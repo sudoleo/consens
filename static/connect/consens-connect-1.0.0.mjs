@@ -106,8 +106,8 @@ function overwrite(file, value) {
   try {
     const bytes = Buffer.from(encode(value));
     const { size } = fs.fstatSync(handle);
-    const text = Buffer.concat([bytes, Buffer.alloc(Math.max(0, size - bytes.length), " ")]);
-    for (let at = 0; at < text.length; ) at += fs.writeSync(handle, text, at, text.length - at, at);
+    const text2 = Buffer.concat([bytes, Buffer.alloc(Math.max(0, size - bytes.length), " ")]);
+    for (let at = 0; at < text2.length; ) at += fs.writeSync(handle, text2, at, text2.length - at, at);
     fs.fsyncSync(handle);
   } finally {
     fs.closeSync(handle);
@@ -143,15 +143,15 @@ function writeJson(file, value) {
   writePrivate(file, encode(value));
 }
 function readJson(file, fallback = null, { damaged } = {}) {
-  let text;
+  let text2;
   try {
-    text = fs.readFileSync(file, "utf8");
+    text2 = fs.readFileSync(file, "utf8");
   } catch (error) {
     if (error.code === "ENOENT") return fallback;
     throw error;
   }
   try {
-    return JSON.parse(text);
+    return JSON.parse(text2);
   } catch {
     if (damaged !== void 0) return damaged;
     throw Object.assign(new Error("damaged"), { code: "damaged" });
@@ -159,7 +159,7 @@ function readJson(file, fallback = null, { damaged } = {}) {
 }
 
 // connect/control.mjs
-var readAddress = (text, base) => URL.canParse(text, base) ? new URL(text, base) : null;
+var readAddress = (text2, base) => URL.canParse(text2, base) ? new URL(text2, base) : null;
 var CLAIM_STALE = 15e3;
 var ASK_AGAIN = 1e4;
 function address(paths) {
@@ -171,11 +171,11 @@ function address(paths) {
 function tell(paths, command2, { timeout = 6e4 } = {}) {
   return new Promise((resolve) => {
     const socket = net.connect(address(paths));
-    let text = "";
+    let text2 = "";
     const finish = () => {
       socket.destroy();
       try {
-        resolve(JSON.parse(text));
+        resolve(JSON.parse(text2));
       } catch {
         resolve(null);
       }
@@ -184,8 +184,8 @@ function tell(paths, command2, { timeout = 6e4 } = {}) {
     socket.on("connect", () => socket.write(`${command2}
 `));
     socket.on("data", (chunk) => {
-      text += chunk;
-      if (text.endsWith("\n")) finish();
+      text2 += chunk;
+      if (text2.endsWith("\n")) finish();
     });
     socket.on("error", finish);
     socket.on("end", finish);
@@ -214,17 +214,17 @@ async function open(paths, commands) {
   const place = address(paths);
   const serve = () => new Promise((resolve, reject) => {
     const server = net.createServer((socket) => {
-      let text = "";
+      let text2 = "";
       socket.on("error", () => {
       });
       socket.setTimeout(12e4, () => socket.destroy());
       socket.on("data", async (chunk) => {
-        text += chunk;
-        const end = text.indexOf("\n");
-        if (text.length > 100) socket.destroy();
+        text2 += chunk;
+        const end = text2.indexOf("\n");
+        if (text2.length > 100) socket.destroy();
         if (end < 0) return;
-        const command2 = text.slice(0, end);
-        text = "";
+        const command2 = text2.slice(0, end);
+        text2 = "";
         const answer = Object.hasOwn(commands, command2) ? await (async () => commands[command2]())().catch(() => ({ error: true })) : { error: true };
         socket.end(`${JSON.stringify(answer ?? {})}
 `);
@@ -303,10 +303,10 @@ var FAILURES = {
 };
 var turnId = (chat, request) => createHash2("sha256").update(`chat-turn\0${chat}\0${request}`).digest("hex").slice(0, 32);
 var iso = (seconds2) => seconds2 ? new Date(seconds2 * 1e3).toISOString() : null;
-var clean = (text) => text.replace(/^\s*(?:[-*•>]+\s+|\d{1,3}[.)]\s+)/, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+var clean = (text2) => text2.replace(/^\s*(?:[-*•>]+\s+|\d{1,3}[.)]\s+)/, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
 var heading = (line2) => clean(/^(?:#{1,6}\s+(.+?)\s*#*|\*\*([^*\n]+)\*\*)$/.exec(line2.trim())?.slice(1).find(Boolean) || "").replace(/:$/, "");
-function reasoningLine(text) {
-  for (const line2 of text.split("\n").reverse()) {
+function reasoningLine(text2) {
+  for (const line2 of text2.split("\n").reverse()) {
     const title = heading(line2);
     if (title && title.length <= LINE_CHARS) return title;
     const sentences = clean(line2).match(/[^.!?]+(?:[.!?](?!\s|$)[^.!?]*)*[.!?]+(?=\s|$)/g) || [];
@@ -315,10 +315,10 @@ function reasoningLine(text) {
   }
   return "";
 }
-function reasoningSections(text) {
+function reasoningSections(text2) {
   const sections = [];
   let used = 0;
-  for (const line2 of text.split("\n")) {
+  for (const line2 of text2.split("\n")) {
     const title = heading(line2);
     const words2 = title || clean(line2);
     if (!words2) continue;
@@ -405,27 +405,27 @@ var Writer = class {
       this.acted = true;
     } else if (event.k === "usage") this.usage(event);
   }
-  text(text) {
+  text(text2) {
     this.advance();
     this.closeThought();
     if (!this.writing) {
       this.writing = true;
       this.status("responding", { status: "responding" });
     }
-    this.turn.assistant_response += text;
-    this.record("delta", { type: "delta", text });
+    this.turn.assistant_response += text2;
+    this.record("delta", { type: "delta", text: text2 });
   }
-  aside(text) {
+  aside(text2) {
     this.turn.assistant_response = "";
     this.writing = false;
     this.status("retract", { status: "working", clear_response: true });
-    this.activity(this.id, "note", "progress", { text: text.length > NOTE_CHARS ? `${text.slice(0, NOTE_CHARS - 1).trimEnd()}…` : text });
+    this.activity(this.id, "note", "progress", { text: text2.length > NOTE_CHARS ? `${text2.slice(0, NOTE_CHARS - 1).trimEnd()}…` : text2 });
   }
-  reasoning({ id, text }) {
+  reasoning({ id, text: text2 }) {
     this.advance();
     if (this.part && this.part !== id) this.thought += "\n\n";
     this.part = id;
-    this.thought = (this.thought + text).slice(0, REASONING_CHARS);
+    this.thought = (this.thought + text2).slice(0, REASONING_CHARS);
     if (this.clock() - this.saidAt < REASONING_PAUSE) return;
     const line2 = reasoningLine(this.thought);
     if (!line2 || line2 === this.said) return;
@@ -470,7 +470,7 @@ var Writer = class {
     this.closeThought();
   }
 };
-var publicReview = ({ agent_review: review, assistant_response: text }) => ({ ...review, versions: [{ id: 1, text, hash: review.answer_hash }] });
+var publicReview = ({ agent_review: review, assistant_response: text2 }) => ({ ...review, versions: [{ id: 1, text: text2, hash: review.answer_hash }] });
 function publicTurn(turn) {
   const { chat_id: _chat, provider: _provider, attachments, ...shown } = turn;
   return {
@@ -888,47 +888,47 @@ var KIND_WORDS = {
   incomplete: ["incomplete", "missing", "omission", "omitted", "gap"]
 };
 var KIND_OF = new Map(Object.entries(KIND_WORDS).flatMap(([kind, words2]) => words2.map((word) => [word, kind])));
-var shorten = (text, limit, end) => {
-  if (text.length <= limit) return text;
-  const chars = Array.from(text);
-  return chars.length <= limit ? text : chars.slice(0, limit - end.length).join("").trimEnd() + end;
+var shorten = (text2, limit, end) => {
+  if (text2.length <= limit) return text2;
+  const chars = Array.from(text2);
+  return chars.length <= limit ? text2 : chars.slice(0, limit - end.length).join("").trimEnd() + end;
 };
 var STRING_END = /\s*(?:[}\]:]|,\s*(?:["{[}\]\d-]|$)|$)/y;
 var TRAILING_COMMA = /,\s*[}\]]/y;
-var matchesAt = (pattern, text, at) => {
+var matchesAt = (pattern, text2, at) => {
   pattern.lastIndex = at;
-  return pattern.test(text);
+  return pattern.test(text2);
 };
-function mended(text) {
+function mended(text2) {
   let out = "";
   let inString = false;
   let escaped = false;
   let last = "";
-  for (let at = 0; at < text.length; at += 1) {
-    const char = text[at];
+  for (let at = 0; at < text2.length; at += 1) {
+    const char = text2[at];
     if (inString) {
       if (escaped) escaped = false;
       else if (char === "\\") escaped = true;
       else if (char === '"') {
-        if (matchesAt(STRING_END, text, at + 1)) inString = false;
+        if (matchesAt(STRING_END, text2, at + 1)) inString = false;
         else out += "\\";
       }
     } else if (char === '"') inString = true;
-    else if (char === "," && !["", "[", "{", ",", ":"].includes(last) && matchesAt(TRAILING_COMMA, text, at)) continue;
+    else if (char === "," && !["", "[", "{", ",", ":"].includes(last) && matchesAt(TRAILING_COMMA, text2, at)) continue;
     out += char;
     if (/\S/.test(char)) last = char;
   }
   return out;
 }
-function valueAt(text, start) {
+function valueAt(text2, start) {
   let depth = 0;
   let inString = false;
   let out = "";
-  for (let at = start; at < text.length; at += 1) {
-    const char = text[at];
+  for (let at = start; at < text2.length; at += 1) {
+    const char = text2[at];
     if (inString) {
       if (char === "\\") {
-        out += char + (text[at + 1] ?? "");
+        out += char + (text2[at + 1] ?? "");
         at += 1;
         continue;
       }
@@ -950,14 +950,14 @@ function valueAt(text, start) {
   }
   return null;
 }
-function single(text) {
-  const found = valueAt(text, 0);
+function single(text2) {
+  const found = valueAt(text2, 0);
   if (!found) return null;
-  for (let at = text.indexOf("{", found.end); at >= 0; at = text.indexOf("{", at + 1)) if (valueAt(text, at)) return null;
+  for (let at = text2.indexOf("{", found.end); at >= 0; at = text2.indexOf("{", at + 1)) if (valueAt(text2, at)) return null;
   return found.value;
 }
-function readReply(text) {
-  const raw = text.trim().replace(/^```[A-Za-z]*\s*|\s*```\s*$/g, "");
+function readReply(text2) {
+  const raw = text2.trim().replace(/^```[A-Za-z]*\s*|\s*```\s*$/g, "");
   const first = raw.indexOf("{");
   for (const candidate of [raw, first < 0 ? "" : raw.slice(first, raw.lastIndexOf("}") + 1)]) {
     try {
@@ -975,22 +975,22 @@ var WRAPPERS = ["<>", "()", "[]", '""', "''", "“”"];
 function sourceUrl(value) {
   if (Array.isArray(value)) return value.map(sourceUrl).find(Boolean) || "";
   if (typeof value !== "string") return "";
-  let text = value.trim();
-  text = /^\[[^\]\n]*\]\((.+)\)$/.exec(text)?.[1].trim() ?? text;
-  while (text.length >= 2 && WRAPPERS.includes(text[0] + text.at(-1))) text = text.slice(1, -1).trim();
-  const count = (sign) => text.split(sign).length;
-  while (text.endsWith(")") && count(")") > count("(")) text = text.slice(0, -1);
-  if (!text || text.length > SOURCE_CHARS || /\s/.test(text) || !/^https?:\/\/[^/?#]/i.test(text)) return "";
+  let text2 = value.trim();
+  text2 = /^\[[^\]\n]*\]\((.+)\)$/.exec(text2)?.[1].trim() ?? text2;
+  while (text2.length >= 2 && WRAPPERS.includes(text2[0] + text2.at(-1))) text2 = text2.slice(1, -1).trim();
+  const count2 = (sign) => text2.split(sign).length;
+  while (text2.endsWith(")") && count2(")") > count2("(")) text2 = text2.slice(0, -1);
+  if (!text2 || text2.length > SOURCE_CHARS || /\s/.test(text2) || !/^https?:\/\/[^/?#]/i.test(text2)) return "";
   try {
-    const url = new URL(text);
-    return url.hostname && !url.username && !url.password ? text : "";
+    const url = new URL(text2);
+    return url.hostname && !url.username && !url.password ? text2 : "";
   } catch {
     return "";
   }
 }
 var line = (value, limit) => typeof value === "string" ? shorten(value.split(/\s+/).filter(Boolean).join(" "), limit, "…") : "";
-function readMarks(text) {
-  const data = readReply(String(text || ""));
+function readMarks(text2) {
+  const data = readReply(String(text2 || ""));
   const given = Array.isArray(data) ? data : data?.marks;
   if (!Array.isArray(given)) return null;
   const marks = [];
@@ -1015,14 +1015,14 @@ var SAME = new Map([..."“”„«»"].map((char) => [char, '"']).concat([..."�
 var SKIPPED = new Set("*`#>_​‌‍⁠\uFEFF");
 var BULLETS = new Set("-+*•");
 var EDGES = ` \\t\\r\\n"'“”„«»‘’…`;
-var trimEdges = (text) => text.replace(new RegExp(`^[${EDGES}]+|[${EDGES}]+$`, "g"), "");
+var trimEdges = (text2) => text2.replace(new RegExp(`^[${EDGES}]+|[${EDGES}]+$`, "g"), "");
 var OPENERS = new Set(`
 :"'“„«‘(`);
 var COMBINING = new RegExp("^\\p{Mn}$", "u");
 var WORD = /^[\p{L}\p{N}]$/u;
-var fold = (text) => text.replace(/[^ı]/gu, (char) => char.toUpperCase().toLowerCase());
-function searchForm(text) {
-  const chars = Array.from(text);
+var fold = (text2) => text2.replace(/[^ı]/gu, (char) => char.toUpperCase().toLowerCase());
+function searchForm(text2) {
+  const chars = Array.from(text2);
   const starts = [];
   chars.reduce((at, char) => {
     starts.push(at);
@@ -1057,11 +1057,11 @@ function searchForm(text) {
   return { form, origin };
 }
 function anchorForm(anchor) {
-  const text = trimEdges(String(anchor || "").normalize("NFKC")).replace(/^\.\.\./, "").replace(/\.\.\.$/, "");
-  return searchForm(trimEdges(text)).form.trim();
+  const text2 = trimEdges(String(anchor || "").normalize("NFKC")).replace(/^\.\.\./, "").replace(/\.\.\.$/, "");
+  return searchForm(trimEdges(text2)).form.trim();
 }
-var charAt = (text, at) => String.fromCodePoint(text.codePointAt(at));
-var charBefore = (text, at) => at > 1 && /[\udc00-\udfff]/.test(text[at - 1]) ? text.slice(at - 2, at) : text[at - 1];
+var charAt = (text2, at) => String.fromCodePoint(text2.codePointAt(at));
+var charBefore = (text2, at) => at > 1 && /[\udc00-\udfff]/.test(text2[at - 1]) ? text2.slice(at - 2, at) : text2[at - 1];
 function locateIn(message, start, end) {
   const { form, origin } = searchForm(message);
   const opens = (at) => {
@@ -1087,20 +1087,20 @@ function locateIn(message, start, end) {
   return null;
 }
 var LINK = /\[([^\]\n]+)\]\((?:https?:\/\/|www\.)[^)\s]*\)/g;
-function visible(text) {
+function visible(text2) {
   let shown = "";
   const origin = [];
   const take = (from, to) => {
-    shown += text.slice(from, to);
+    shown += text2.slice(from, to);
     for (let at = from; at < to; at += 1) origin.push(at);
   };
   let cursor = 0;
-  for (const link of text.matchAll(LINK)) {
+  for (const link of text2.matchAll(LINK)) {
     take(cursor, link.index);
     take(link.index + 1, link.index + 1 + link[1].length);
     cursor = link.index + link[0].length;
   }
-  take(cursor, text.length);
+  take(cursor, text2.length);
   return { shown, origin };
 }
 function locateQuote(answer, quote) {
@@ -1108,16 +1108,16 @@ function locateQuote(answer, quote) {
   if (Array.from(needle).length < MIN_QUOTE_CHARS) return null;
   const parts = quote.split(/\s*(?:\.\.\.|…)\s*/).map(anchorForm).filter(Boolean);
   const labelled = visible(answer);
-  for (const [text, origin] of [[answer, null], [labelled.shown, labelled.origin]]) {
-    const { form } = searchForm(text);
+  for (const [text2, origin] of [[answer, null], [labelled.shown, labelled.origin]]) {
+    const { form } = searchForm(text2);
     const first = form.indexOf(needle);
     if (first >= 0 && form.indexOf(needle, first + 1) >= 0) {
       if (!origin) continue;
       return null;
     }
     let span = null;
-    if (first >= 0) span = locateIn(text, needle, needle);
-    else if (parts.length >= 2 && Math.min(Array.from(parts[0]).length, Array.from(parts.at(-1)).length) >= MIN_QUOTE_CHARS) span = locateIn(text, parts[0], parts.at(-1));
+    if (first >= 0) span = locateIn(text2, needle, needle);
+    else if (parts.length >= 2 && Math.min(Array.from(parts[0]).length, Array.from(parts.at(-1)).length) >= MIN_QUOTE_CHARS) span = locateIn(text2, parts[0], parts.at(-1));
     if (!span || span[1] <= span[0]) continue;
     if (!origin) return span;
     let from = origin[span[0]];
@@ -1175,11 +1175,11 @@ var ABBREVIATIONS = new Set("z.b u.a d.h u.u i.d.r ggf bzw ca etc usw vgl evtl i
 var QUANTITIES = new Set("tsd mio mill mrd bn bln".split(" "));
 var CURRENCY = /^\s*(?:[$€£¥₹₽₩₺₫₴₦₱₪]|(?:USD|EUR|GBP|CHF|JPY|CNY|RMB|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|INR)(?![\p{L}\p{N}_]))/iu;
 var ORDINAL_FOLLOWERS = new Set("januar jänner februar märz marts april mai maj juni juli august september oktober november dezember december jan feb mär mrz apr jun jul aug sep sept okt nov dez jahrhundert jahrhunderts jahrtausend platz rang stelle mal klasse liga runde etappe spieltag tag woche quartal auflage stock stockwerk etage geburtstag jahrestag lauf".split(" "));
-var words = (text) => text.split(/\s+/).filter(Boolean).length;
+var words = (text2) => text2.split(/\s+/).filter(Boolean).length;
 function goesOn(fragment, following) {
-  const text = fragment.trimEnd();
-  if (!text.endsWith(".")) return false;
-  const token = /\S+$/.exec(text.slice(0, -1))?.[0].toLowerCase().replace(/^[("'“„«]+|[("'“„«]+$/g, "");
+  const text2 = fragment.trimEnd();
+  if (!text2.endsWith(".")) return false;
+  const token = /\S+$/.exec(text2.slice(0, -1))?.[0].toLowerCase().replace(/^[("'“„«]+|[("'“„«]+$/g, "");
   if (!token) return false;
   if (new RegExp("^\\p{L}$", "u").test(token)) return true;
   const word = token.replace(/^\.+|\.+$/g, "");
@@ -1188,20 +1188,20 @@ function goesOn(fragment, following) {
   if (/^\d{1,3}$/.test(word.replace(/^[*_~]+|[*_~]+$/g, "")) && ORDINAL_FOLLOWERS.has(next)) return true;
   return QUANTITIES.has(word) && CURRENCY.test(following);
 }
-function sentenceSpans(text) {
+function sentenceSpans(text2) {
   const raw = [];
   let start = 0;
-  for (const match of text.matchAll(SENTENCE_SPLIT)) {
+  for (const match of text2.matchAll(SENTENCE_SPLIT)) {
     const end = match.index + match[0].length;
-    if (end < text.length && new RegExp("^\\p{Lowercase}", "u").test(text.slice(end))) continue;
+    if (end < text2.length && new RegExp("^\\p{Lowercase}", "u").test(text2.slice(end))) continue;
     raw.push([start, match.index + match[1].length]);
     start = end;
   }
-  if (start < text.length) raw.push([start, text.length]);
+  if (start < text2.length) raw.push([start, text2.length]);
   const spans = [];
   for (const span of raw) {
     const before = spans.at(-1);
-    if (before && (goesOn(text.slice(...before), text.slice(span[0])) || words(text.slice(...span)) < MIN_SENTENCE_WORDS)) before[1] = span[1];
+    if (before && (goesOn(text2.slice(...before), text2.slice(span[0])) || words(text2.slice(...span)) < MIN_SENTENCE_WORDS)) before[1] = span[1];
     else spans.push([...span]);
   }
   return spans;
@@ -1223,27 +1223,27 @@ function sentencesOf(answer) {
   let formula = false;
   let columns = 0;
   let next = 0;
-  const add2 = (from, text) => {
-    const begin = from + text.length - text.trimStart().length;
-    spans.push([begin, begin + text.trim().length]);
+  const add2 = (from, text2) => {
+    const begin = from + text2.length - text2.trimStart().length;
+    spans.push([begin, begin + text2.trim().length]);
   };
   lines.forEach((row, index) => {
     const start = next;
     next += row.length + 1;
-    const text = row.trim();
-    if (/^(?:```|~~~)/.test(text)) {
+    const text2 = row.trim();
+    if (/^(?:```|~~~)/.test(text2)) {
       fenced = !fenced;
       return;
     }
     if (formula) {
-      formula = !FORMULA_ENDS.test(text);
+      formula = !FORMULA_ENDS.test(text2);
       return;
     }
-    if (!fenced && FORMULA_OPENS.test(text)) {
-      formula = !FORMULA_ENDS.test(text.slice(2));
+    if (!fenced && FORMULA_OPENS.test(text2)) {
+      formula = !FORMULA_ENDS.test(text2.slice(2));
       return;
     }
-    if (!fenced && text) {
+    if (!fenced && text2) {
       const cells = tableCells(row);
       const below = lines[index + 1] ?? "";
       const rule = tableCells(below);
@@ -1259,27 +1259,27 @@ function sentencesOf(answer) {
       }
     }
     columns = 0;
-    if (fenced || !text || /^[#|]/.test(text) || /^[-*_\s]{3,}$/.test(text) || PICTURES.test(text)) return;
+    if (fenced || !text2 || /^[#|]/.test(text2) || /^[-*_\s]{3,}$/.test(text2) || PICTURES.test(text2)) return;
     const prefix = LINE_PREFIX.exec(row)[0].length;
     const content = row.slice(prefix);
     for (const [from, to] of sentenceSpans(content)) if (words(content.slice(from, to)) >= MIN_SENTENCE_WORDS) add2(start + prefix + from, content.slice(from, to));
   });
   return spans;
 }
-var shownSentence = (text) => text.trim().replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*\*|\*\*|___|__|~~|`/g, "").replaceAll("*", "").replace(/(^|[\s(["'])_([^_\n]+)_(?=$|[\s).,;:!?\]"'])/g, "$1$2").replace(/\[S?\d+(?:\s*,\s*S?\d+)*\]/gi, " ").replace(/\s+([.,;:!?])/g, "$1").replace(/[“”„‘’«»]/g, '"').toLowerCase().split(/\s+/).filter(Boolean).join(" ");
-var clip = (text, limit) => shorten(text.trim(), limit, "...");
+var shownSentence = (text2) => text2.trim().replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*\*|\*\*|___|__|~~|`/g, "").replaceAll("*", "").replace(/(^|[\s(["'])_([^_\n]+)_(?=$|[\s).,;:!?\]"'])/g, "$1$2").replace(/\[S?\d+(?:\s*,\s*S?\d+)*\]/gi, " ").replace(/\s+([.,;:!?])/g, "$1").replace(/[“”„‘’«»]/g, '"').toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+var clip = (text2, limit) => shorten(text2.trim(), limit, "...");
 function placeMarks(answer, model, marks) {
   const spans = sentencesOf(answer);
   const anchors = spans.map(([from, to]) => clip(answer.slice(from, to), ANCHOR_CHARS));
   const claims = /* @__PURE__ */ new Map();
   const unplaced = [];
-  marks.forEach((mark, at) => {
-    const found = locateQuote(answer, mark.quote);
-    const places = found ? [found] : mark.quote.includes("|") ? locateCells(answer, mark.quote) : [];
+  marks.forEach((mark2, at) => {
+    const found = locateQuote(answer, mark2.quote);
+    const places = found ? [found] : mark2.quote.includes("|") ? locateCells(answer, mark2.quote) : [];
     const hits = spans.flatMap(([from, to], index) => places.filter((place) => from < place[1] && place[0] < to).map((place) => ({ index, from, to, place })));
-    const item = { model, kind: mark.kind, note: mark.note, ...mark.source ? { source: mark.source } : {}, mark: at + 1 };
+    const item = { model, kind: mark2.kind, note: mark2.note, ...mark2.source ? { source: mark2.source } : {}, mark: at + 1 };
     if (!hits.length || hits.length > MAX_MARK_SENTENCES) {
-      unplaced.push({ ...item, quote: mark.quote });
+      unplaced.push({ ...item, quote: mark2.quote });
       return;
     }
     for (const { index, from, to, place } of hits) {
@@ -1288,7 +1288,7 @@ function placeMarks(answer, model, marks) {
         claims.set(index, {
           anchor: anchors[index],
           audit: true,
-          kind: mark.kind,
+          kind: mark2.kind,
           agree: [],
           dissent: [],
           sentence_id: index + 1,
@@ -1299,10 +1299,58 @@ function placeMarks(answer, model, marks) {
       const target = clip(answer.slice(Math.max(place[0], from), Math.min(place[1], to)).replace(LINK, "$1"), TARGET_CHARS);
       const said = { ...item, ...target ? { target } : {} };
       if (!claim.dissent.some((other) => other.mark === said.mark && other.target === said.target)) claim.dissent.push(said);
-      if (severity(mark.kind) > severity(claim.kind)) claim.kind = mark.kind;
+      if (severity(mark2.kind) > severity(claim.kind)) claim.kind = mark2.kind;
     }
   });
   return { claims: [...claims.keys()].sort((a, b) => a - b).map((index) => claims.get(index)), unplaced };
+}
+
+// connect/foreign_review.mjs
+var REVIEW_STATES = ["succeeded", "partial", "failed", "cancelled"];
+var REVIEWERS = 9;
+var CLAIMS = 200;
+var MARKS = 200;
+var ENDS = ["completed", "failed", "stopped"];
+var object = (value) => value && typeof value === "object" ? value : {};
+var list = (value, most) => Array.isArray(value) ? value.slice(0, most).map(object) : [];
+var text = (value, most) => typeof value === "string" ? value.slice(0, most).toWellFormed() : "";
+var count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
+var filled = (fields) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null && value !== ""));
+var mark = (given) => ({
+  model: text(given.model, 100),
+  kind: KINDS.includes(given.kind) ? given.kind : "doubtful",
+  note: text(given.note, 1300),
+  ...filled({
+    source: sourceUrl(given.source),
+    mark: count(given.mark),
+    target: text(given.target, 500),
+    quote: text(given.quote, 900),
+    check_question: text(given.check_question, 200)
+  })
+});
+function foreignReview(given) {
+  const { reviewers, claims, unplaced } = object(given);
+  return {
+    reviewers: list(reviewers, REVIEWERS).map((reviewer) => ({
+      provider: text(reviewer.provider, 40),
+      provider_label: text(reviewer.provider_label, 100),
+      model: { model: text(object(reviewer.model).model, 200), label: text(object(reviewer.model).label, 100) },
+      status: ENDS.includes(reviewer.status) ? reviewer.status : "failed",
+      ...reviewer.failure ? { failure: { code: text(object(reviewer.failure).code, 60), error: text(object(reviewer.failure).error, 400) } } : {}
+    })),
+    ...Array.isArray(claims) ? {
+      claims: list(claims, CLAIMS).map((claim) => ({
+        anchor: text(claim.anchor, 600),
+        audit: true,
+        kind: KINDS.includes(claim.kind) ? claim.kind : "doubtful",
+        agree: [],
+        dissent: list(claim.dissent, MARKS).map(mark),
+        ...filled({ sentence_id: count(claim.sentence_id), anchor_occurrence: count(claim.anchor_occurrence) })
+      })),
+      unplaced: list(unplaced, MARKS).map(mark),
+      process: []
+    } : {}
+  };
 }
 
 // connect/runs.mjs
@@ -1357,12 +1405,12 @@ var seconds = (elapsed) => {
   return clock.split(":").reduce((sum, part) => sum * 60 + Number(part), 0) + Number(days) * 86400;
 };
 async function strays({ tmp, workspace = "", since = 0 }, execute = run) {
-  const mark = tmp.replace(/^\/private(?=\/tmp\/)/, "");
+  const mark2 = tmp.replace(/^\/private(?=\/tmp\/)/, "");
   const found = /* @__PURE__ */ new Set();
   if (process.platform === "linux") {
     for (const pid of fs3.readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
       try {
-        if (fs3.readFileSync(`/proc/${pid}/environ`, "latin1").includes(mark)) found.add(Number(pid));
+        if (fs3.readFileSync(`/proc/${pid}/environ`, "latin1").includes(mark2)) found.add(Number(pid));
       } catch {
       }
     }
@@ -1373,7 +1421,7 @@ async function strays({ tmp, workspace = "", since = 0 }, execute = run) {
     for (const line2 of table.split("\n")) {
       const [, pid2, parent, elapsed, command2] = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line2) || [];
       if (!pid2) continue;
-      if (command2.includes(mark)) found.add(Number(pid2));
+      if (command2.includes(mark2)) found.add(Number(pid2));
       else if (parent === "1" && !/ [A-Za-z_]\w*=/.test(command2) && Date.now() - seconds(elapsed) * 1e3 >= since - 1e3) orphans.add(Number(pid2));
     }
     const { stdout: open2 } = await execute("/usr/sbin/lsof", ["-nPwa", "-u", String(process.getuid()), "-d", "cwd,0-20", "-Ffn"]);
@@ -1382,7 +1430,7 @@ async function strays({ tmp, workspace = "", since = 0 }, execute = run) {
     for (const line2 of open2.split("\n")) {
       if (line2[0] === "p") pid = Number(line2.slice(1));
       else if (line2[0] === "f") slot = line2.slice(1);
-      else if (line2.includes(mark)) found.add(pid);
+      else if (line2.includes(mark2)) found.add(pid);
       else if (workspace && slot === "cwd" && orphans.has(pid) && `${line2.slice(1)}/`.startsWith(`${workspace}/`)) found.add(pid);
     }
   }
@@ -1587,7 +1635,7 @@ var LIST_BYTES = PAGE_BYTES / 2;
 var TEMPORARY_TTL = 24 * 3600 * 1e3;
 var TITLE_CHARS = 120;
 var ID = /^[0-9a-f]{32}$/;
-var deriveTitle = (text) => String(text || "").replace(/\s+/g, " ").trim().slice(0, TITLE_CHARS).trim();
+var deriveTitle = (text2) => String(text2 || "").replace(/\s+/g, " ").trim().slice(0, TITLE_CHARS).trim();
 function fitting(chats, bytes) {
   let room = bytes;
   const end = chats.findIndex((chat, index) => {
@@ -1971,8 +2019,8 @@ var MESSAGES = {
   ]
 };
 function say(key, lang = language(), values = {}) {
-  const text = MESSAGES[key][lang === "de" ? 0 : 1];
-  return text.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
+  const text2 = MESSAGES[key][lang === "de" ? 0 : 1];
+  return text2.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
 }
 
 // connect/workspace.mjs
@@ -2559,16 +2607,16 @@ ${keptFiles(kept, path8.basename(folder), this.known.value.language)}`);
    * read, or it stands in the turn as `unread_notes`, also after a crash. On
    * false the page still has it.
    */
-  async note(chatId, request, { id, text }) {
+  async note(chatId, request, { id, text: text2 }) {
     const run2 = this.running.get(chatId);
     if (!run2 || run2.request !== request || run2.stopping || !run2.session) return false;
     if (!run2.notes.has(id)) {
       const note = { read: false };
       run2.notes.set(id, note);
-      note.sent = run2.session.note(id, text).catch(() => false).then((sent) => {
+      note.sent = run2.session.note(id, text2).catch(() => false).then((sent) => {
         if (note.read) return true;
         if (!sent || run2.over) return false;
-        run2.turn.unread_notes = [...run2.turn.unread_notes || [], { id, text }];
+        run2.turn.unread_notes = [...run2.turn.unread_notes || [], { id, text: text2 }];
         this.saveNow(run2);
         return true;
       });
@@ -2605,6 +2653,7 @@ var REVIEWED_CHARS = 1e5;
 var EARLIER_CHARS = 6e4;
 var LONGEST = 10 * 6e4;
 var NOT_SENT = "[left out, too long]";
+var LOST = "consens";
 var MAKERS = { claude: { provider: "anthropic", provider_label: "Anthropic" }, chatgpt: { provider: "openai", provider_label: "OpenAI" } };
 var MEANING = `For each mark:
 - kind: "wrong" when you are confident a statement is false; "doubtful" when a statement of fact may be false, outdated or unsupported; "incomplete" when something important for the user is missing there.
@@ -2620,7 +2669,7 @@ var reviewInstructions = (date = /* @__PURE__ */ new Date()) => [
   MEANING,
   'Reply with only this JSON object and no other text:\n{"marks": [{"quote": "...", "kind": "wrong", "note": "...", "source": "https://..."}]}'
 ].join("\n\n");
-function reviewRequest(turn, before) {
+function reviewMaterial(turn, before) {
   let room = EARLIER_CHARS;
   const earlier = [];
   for (const { question, assistant_response: answer } of [...before].reverse()) {
@@ -2631,9 +2680,10 @@ function reviewRequest(turn, before) {
   }
   const pages = new Map(turn.agent_activity.flatMap((item) => item.sources || []).map(({ url, title }) => [url, { title, url }]));
   const files = [...turn.attachments || [], ...turn.agent_activity.filter((item) => item.name === "vm_share_file").map(({ path: name }) => ({ name }))];
-  return JSON.stringify({ earlier, question: turn.question, answer: turn.assistant_response, web_pages: [...pages.values()].slice(0, 60), files: files.map(({ name }) => name) });
+  return { earlier, question: turn.question, answer: turn.assistant_response, web_pages: [...pages.values()].slice(0, 60), files: files.map(({ name }) => name) };
 }
-var hashOf = (text) => createHash3("sha256").update(text, "utf8").digest("hex");
+var reviewRequest = (turn, before) => JSON.stringify(reviewMaterial(turn, before));
+var hashOf = (text2) => createHash3("sha256").update(text2, "utf8").digest("hex");
 var failure = (code, resetsAt = null) => ({ code, error: FAILURES[code], ...resetsAt ? { resets_at: resetsAt } : {} });
 var Reviews = class {
   /** Reviews stand among the answers in `runs.running`, so that every rule for those holds: how many at once, Stop, a closed provider, sleep, updates. */
@@ -2649,8 +2699,50 @@ var Reviews = class {
   /** The turn with its review as it is now: one that says "running" while nothing runs was cut off with this program. */
   shown(turn) {
     const { agent_review: review } = turn;
-    if (review?.status !== "running" || this.runs.running.get(this.key(turn.chat_id))?.request === review.request_id) return turn;
+    if (review?.status !== "running" || review.source !== "plan" || this.runs.running.get(this.key(turn.chat_id))?.request === review.request_id) return turn;
     return { ...turn, agent_review: this.ended(review, { k: "failed", code: "interrupted" }) };
+  }
+  /** Nobody pays again for a review that runs or is there; the same click twice is one. */
+  stands({ agent_review: review }, request) {
+    return Boolean(review) && (["running", "succeeded", "partial"].includes(review.status) || review.request_id === request);
+  }
+  before(turn) {
+    return this.runs.store.turnsAfter(turn.chat_id, 0).filter((other) => other.position < turn.position);
+  }
+  /** Written down before anything goes to consens: any device then finds a check that is already paid for. */
+  begin(turn, request) {
+    const review = {
+      version: 1,
+      mode: "audit",
+      status: "running",
+      source: "consens",
+      request_id: request,
+      created_at: (/* @__PURE__ */ new Date()).toISOString(),
+      answer_hash: hashOf(turn.assistant_response),
+      answer_version: 1,
+      comparisons: [],
+      audit: { reviewers: [] }
+    };
+    return this.save({ ...turn, agent_review: review });
+  }
+  /** Whether a result may still come for the check of this turn. Another device may have called it lost while it began. */
+  open({ agent_review: review }) {
+    return review.status === "running" || review.audit.reviewers[0]?.provider === LOST;
+  }
+  /** The end of a check at consens: what was found, or why there is nothing. Null when it is not one of this answer. */
+  finish(turn, given, code) {
+    const { agent_review: review, ...rest } = turn;
+    if (code === "not_started") return this.save(rest);
+    if (code) {
+      const reviewer = { provider: LOST, provider_label: "consens", model: { model: "", label: "" }, status: "failed", failure: failure("interrupted") };
+      return this.save({ ...turn, agent_review: { ...review, status: "failed", completed_at: (/* @__PURE__ */ new Date()).toISOString(), audit: { reviewers: [reviewer] } } });
+    }
+    if (given.answer_hash !== review.answer_hash || !REVIEW_STATES.includes(given.status)) return null;
+    return this.save({ ...turn, agent_review: { ...review, status: given.status, completed_at: (/* @__PURE__ */ new Date()).toISOString(), audit: foreignReview(given.audit) } });
+  }
+  save(turn) {
+    this.runs.store.saveTurn(turn);
+    return turn;
   }
   start(chatId, turn, { request, provider, model, label, effort }) {
     const { store, live } = this.runs;
@@ -2666,9 +2758,9 @@ var Reviews = class {
       comparisons: [],
       audit: { reviewers: [{ ...MAKERS[provider], model: { model, label }, status: "running" }] }
     };
-    const reviewed = { ...turn, agent_review: review };
-    store.saveTurn(reviewed);
-    const run2 = { chat: chatId, request, turn: reviewed, live: live.open(chatId, request), provider, model, effort, session: null, stopping: "", startedAt: Date.now() };
+    const reviewed2 = { ...turn, agent_review: review };
+    store.saveTurn(reviewed2);
+    const run2 = { chat: chatId, request, turn: reviewed2, live: live.open(chatId, request), provider, model, effort, session: null, stopping: "", startedAt: Date.now() };
     run2.halted = new Promise((resolve) => {
       run2.halt = resolve;
     });
@@ -2710,11 +2802,10 @@ var Reviews = class {
       });
       run2.session = await Promise.race([opening, run2.halted]) || null;
       if (!run2.session || run2.stopping) return { k: "failed", code: run2.stopping };
-      const before = runs.store.turnsAfter(run2.chat, 0).filter((turn) => turn.position < run2.turn.position);
       const given = run2.halted.then(() => new Promise((resolve) => {
         setTimeout(() => resolve({ k: "failed", code: run2.stopping }), STOP_LIMIT).unref();
       }));
-      return await Promise.race([run2.session.ask(reviewRequest(run2.turn, before), () => {
+      return await Promise.race([run2.session.ask(reviewRequest(run2.turn, this.before(run2.turn)), () => {
       }), given]);
     } finally {
       clearTimeout(timer);
@@ -2781,6 +2872,7 @@ var FILES = 5;
 var json = (status, value) => ({ status, type: "application/json", body: JSON.stringify(value) });
 var success = (value) => json(200, { status: "success", ...value });
 var refuse = (status, code, error, extra = {}) => json(status, { error: error || FAILURES[code] || code, code, ...extra });
+var reviewed = (turn, extra = {}) => json(200, { chat_id: turn.chat_id, turn_id: turn.id, review: turn.agent_review ? publicReview(turn) : null, ...extra });
 var missing = () => refuse(404, "chat_not_found", "Chat not found");
 var page = (query, standard, most) => {
   const limit = Number(query.get("limit") || standard);
@@ -2806,6 +2898,7 @@ var Api = class {
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes/${part}/now`, this.hurry],
       ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.review],
+      ["PATCH", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.checked],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download]
@@ -2936,6 +3029,29 @@ var Api = class {
     }
     return refuse(409, "request_running", "This request is still running.", { recoverable: true, recovery_state: "running" });
   }
+  unreviewable(turn) {
+    if (turn.status !== "completed" || !turn.assistant_response.trim()) return refuse(409, "answer_unavailable", "Only a finished answer can be checked.");
+    return turn.assistant_response.length > REVIEWED_CHARS ? refuse(413, "too_large") : null;
+  }
+  /** consens' models read over an answer: the page sends them what this gives it, and brings back what they found. */
+  checked({ json: body }, id, turnId2) {
+    const { request_id: request, review: given, code } = body;
+    const ends = given !== void 0 || code !== void 0;
+    if (!REQUEST.test(request || "") || given !== void 0 && (!given || typeof given !== "object") || ![void 0, "interrupted", "not_started"].includes(code)) return refuse(422, "invalid_request");
+    const found = this.store.findTurn(id, turnId2);
+    if (!found) return refuse(404, "answer_unavailable", "Answer not found");
+    const turn = this.reviews.shown(found);
+    const ours = turn.agent_review?.request_id === request && turn.agent_review.source === "consens";
+    if (ours && !(given && this.reviews.open(turn)) && turn.agent_review.status !== "running") return reviewed(turn);
+    if (ends) {
+      const ended = ours && this.reviews.finish(turn, given, code);
+      return ended ? reviewed(ended) : refuse(409, "answer_unavailable", "This check does not belong to the answer.");
+    }
+    if (!ours && this.reviews.stands(turn, request)) return reviewed(turn);
+    const closed = this.unreviewable(turn);
+    if (closed) return closed;
+    return reviewed(ours ? turn : this.reviews.begin(turn, request), { request: reviewMaterial(turn, this.reviews.before(turn)) });
+  }
   /** The other plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
   async review({ json: body }, id, turnId2) {
     const request = body.client_request_id;
@@ -2947,13 +3063,10 @@ var Api = class {
     const found = this.store.get(id) && this.store.findTurn(id, turnId2);
     if (!found) return refuse(404, "answer_unavailable", "Answer not found");
     const turn = this.reviews.shown(found);
-    const review = turn.agent_review;
-    if (review && (["running", "succeeded"].includes(review.status) || review.request_id === request)) {
-      return json(200, { chat_id: id, turn_id: turnId2, review: publicReview(turn) });
-    }
-    if (turn.status !== "completed" || !turn.assistant_response.trim()) return refuse(409, "answer_unavailable", "Only a finished answer can be checked.");
+    if (this.reviews.stands(turn, request)) return reviewed(turn);
+    const closed = this.unreviewable(turn);
+    if (closed) return closed;
     if (turn.provider === provider) return refuse(422, "model_unavailable");
-    if (turn.assistant_response.length > REVIEWED_CHARS) return refuse(413, "too_large");
     const refusal = this.reviews.refusal(id, request) || this.providers.unready(turn.provider) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(id, turn, { request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId });
@@ -2972,14 +3085,14 @@ var Api = class {
     return json(200, { status: "not_running" });
   }
   async note({ json: body }, id, request) {
-    const text = typeof body.text === "string" ? body.text.trim() : "";
+    const text2 = typeof body.text === "string" ? body.text.trim() : "";
     const note = body.note_id === void 0 ? randomBytes6(6).toString("hex") : body.note_id;
-    if (!text) return refuse(422, "invalid_request", "Write a message first.");
+    if (!text2) return refuse(422, "invalid_request", "Write a message first.");
     if (!REQUEST.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse(422, "invalid_request");
-    if (text.length > NOTE_CHARS3) return refuse(413, "too_large");
+    if (text2.length > NOTE_CHARS3) return refuse(413, "too_large");
     const gone = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.runs.running.get(id)?.notes.size >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
-    if (await this.runs.note(id, request, { id: note, text })) return json(200, { status: "added", id: note });
+    if (await this.runs.note(id, request, { id: note, text: text2 })) return json(200, { status: "added", id: note });
     const turn = this.store.findTurn(id, turnId(id, request));
     const read = turn?.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${note}`));
     return read ? json(200, { status: "added", id: note }) : gone();
@@ -3095,10 +3208,10 @@ var LONGEST_WAIT = 15e3;
 var TICK = 5e3;
 var REST = 10 * 6e4;
 var RESTING = /* @__PURE__ */ new Set(["disabled", "replaced"]);
-function cut(bytes, most, text) {
+function cut(bytes, most, text2) {
   if (bytes.length <= most) return bytes.length;
   let end = most;
-  if (text) while (end > 0 && (bytes[end] & 192) === 128) end -= 1;
+  if (text2) while (end > 0 && (bytes[end] & 192) === 128) end -= 1;
   return end;
 }
 var isText = (value) => typeof value === "string";
@@ -3157,11 +3270,11 @@ var Exchange = class {
   async writeFile(file) {
     for await (const part of fs7.createReadStream(file, { highWaterMark: CHUNK })) await this.write(part, false);
   }
-  async write(bytes, text) {
+  async write(bytes, text2) {
     let rest = bytes;
     while (rest.length) {
       if (this.closed) throw Object.assign(new Error("closed"), { code: "closed" });
-      const size = cut(rest, Math.min(CHUNK, this.credit), text);
+      const size = cut(rest, Math.min(CHUNK, this.credit), text2);
       if (size <= 0) {
         await new Promise((resolve) => {
           this.wake = resolve;
@@ -3170,7 +3283,7 @@ var Exchange = class {
       }
       const part = rest.subarray(0, size);
       this.credit -= size;
-      this.send({ t: "chunk", id: this.id, ...text ? { data: part.toString("utf8") } : { data: part.toString("base64"), b64: true } });
+      this.send({ t: "chunk", id: this.id, ...text2 ? { data: part.toString("utf8") } : { data: part.toString("base64"), b64: true } });
       rest = rest.subarray(size);
     }
   }
@@ -3368,12 +3481,12 @@ var LiveRun = class {
     this.followers = 0;
   }
   record(type, data) {
-    const text = JSON.stringify(data);
+    const text2 = JSON.stringify(data);
     this.seq += 1;
-    const size = Buffer.byteLength(text) + type.length + FRAME_OVERHEAD;
+    const size = Buffer.byteLength(text2) + type.length + FRAME_OVERHEAD;
     const said = type === "delta" ? data.text : void 0;
     const clears = type === "activity" && data.kind === "status" && data.clear_response === true;
-    this.frames.push({ seq: this.seq, type, text, size, said, clears });
+    this.frames.push({ seq: this.seq, type, text: text2, size, said, clears });
     this.bytes += size;
     while (this.frames.length > 1 && (this.frames.length > this.maxEvents || this.bytes > this.maxBytes)) this.drop();
     this.wake();
@@ -3398,7 +3511,7 @@ var LiveRun = class {
     this.baseText = [this.baseText.join("")];
   }
   get held() {
-    return this.bytes + this.baseText.reduce((sum, text) => sum + text.length, 0);
+    return this.bytes + this.baseText.reduce((sum, text2) => sum + text2.length, 0);
   }
   wake() {
     for (const resolve of this.waiting) resolve();
@@ -3423,7 +3536,7 @@ var LiveRun = class {
   }
   read(after) {
     const { frames, reset, more } = this.slice(after);
-    const plain2 = ({ seq, type, text }) => ({ seq, type, data: JSON.parse(text) });
+    const plain2 = ({ seq, type, text: text2 }) => ({ seq, type, data: JSON.parse(text2) });
     return {
       events: frames.map(plain2),
       last_seq: frames.at(-1)?.seq ?? reset?.seq ?? Math.max(after, 0),
@@ -3445,9 +3558,9 @@ var LiveRun = class {
   }
   async *replay() {
     let after = 0;
-    const pack = ({ seq, type, text }) => `id: ${seq}
+    const pack = ({ seq, type, text: text2 }) => `id: ${seq}
 event: ${type}
-data: ${text}
+data: ${text2}
 
 `;
     for (; ; ) {
@@ -3530,9 +3643,9 @@ var FIXED = [
   "224.0.0.0/3"
 ];
 var WRAPPED = ["2001::/23", "2001:db8::/32", "2002::/16"];
-var add = (list, cidr) => {
+var add = (list2, cidr) => {
   const [address2, bits] = cidr.split("/");
-  list.addSubnet(address2, Number(bits), net2.isIPv6(address2) ? "ipv6" : "ipv4");
+  list2.addSubnet(address2, Number(bits), net2.isIPv6(address2) ? "ipv6" : "ipv4");
 };
 var never = new net2.BlockList();
 [...FIXED, ...WRAPPED].forEach((cidr) => add(never, cidr));
@@ -3623,12 +3736,12 @@ import path11 from "node:path";
 var TEXT_LIMIT = 2e5;
 var TOOL_TEXT = 4e3;
 var clip2 = (value, limit = TOOL_TEXT) => {
-  const text = typeof value === "string" ? value : "";
-  return text.length > limit ? `${text.slice(0, limit)}…` : text;
+  const text2 = typeof value === "string" ? value : "";
+  return text2.length > limit ? `${text2.slice(0, limit)}…` : text2;
 };
 var tail = (value) => {
-  const text = typeof value === "string" ? value : "";
-  return text.length > TOOL_TEXT ? `…${text.slice(-TOOL_TEXT)}` : text;
+  const text2 = typeof value === "string" ? value : "";
+  return text2.length > TOOL_TEXT ? `…${text2.slice(-TOOL_TEXT)}` : text2;
 };
 function webSources(entries) {
   const seen = /* @__PURE__ */ new Set();
@@ -3655,10 +3768,10 @@ var Answer = class {
   }
   add(delta) {
     const room = TEXT_LIMIT - this.text.length;
-    const text = String(delta || "").slice(0, Math.max(0, room));
-    if (!text) return;
-    this.text += text;
-    this.emit({ k: "text", text });
+    const text2 = String(delta || "").slice(0, Math.max(0, room));
+    if (!text2) return;
+    this.text += text2;
+    this.emit({ k: "text", text: text2 });
   }
   /** A new block of text in the same answer starts a new paragraph. */
   paragraph() {
@@ -3666,9 +3779,9 @@ var Answer = class {
   }
   /** What stood there was said before a tool ran, so the answer proper starts empty again. */
   setAside() {
-    const text = this.text.trim();
+    const text2 = this.text.trim();
     this.text = "";
-    if (text) this.emit({ k: "aside", text });
+    if (text2) this.emit({ k: "aside", text: text2 });
   }
   /** `name` is one of ours: command, read, write, edit, search, fetch, view, other. */
   tool(id, change) {
@@ -4097,8 +4210,8 @@ var KINDS2 = {
   sandboxError: "sandbox_unavailable"
 };
 function chatgptFailure(error) {
-  const text = `${error?.message || ""} ${error?.additionalDetails || ""}`;
-  for (const [pattern, code] of CODES) if (pattern.test(text)) return code;
+  const text2 = `${error?.message || ""} ${error?.additionalDetails || ""}`;
+  for (const [pattern, code] of CODES) if (pattern.test(text2)) return code;
   const info = error?.codexErrorInfo;
   if (typeof info === "string") return KINDS2[info] || "provider_error";
   const status = Object.values(info || {})[0]?.httpStatusCode;
@@ -4296,7 +4409,7 @@ var ChatGPTSession = class {
   }
   ask(question, emit, { attachments = [] } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands });
-    const text = question + inlined;
+    const text2 = question + inlined;
     return new Promise((resolve) => {
       const finish = (event) => {
         if (this.turn !== turn) return;
@@ -4313,7 +4426,7 @@ var ChatGPTSession = class {
           threadId: this.thread,
           model: this.model,
           ...this.effort ? { effort: this.effort } : {},
-          input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))]
+          input: [{ type: "text", text: text2 }, ...images.map((url) => ({ type: "image", url }))]
         });
         turn.id ||= started2?.id || "";
         if (turn.stopping) this.interrupt(turn);
@@ -4321,12 +4434,12 @@ var ChatGPTSession = class {
       }).catch((error) => turn.fail(error.code || chatgptFailure(error.detail)));
     });
   }
-  async note(id, text) {
+  async note(id, text2) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
-    turn.notes.set(id, { id, text });
+    turn.notes.set(id, { id, text: text2 });
     try {
-      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, clientUserMessageId: id, input: [{ type: "text", text }] });
+      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, clientUserMessageId: id, input: [{ type: "text", text: text2 }] });
       return true;
     } catch {
       return false;
@@ -4351,19 +4464,19 @@ var ChatGPTSession = class {
 };
 function attachmentsFor(files, { commands, limit = 1e5 } = {}) {
   const images = [];
-  let text = "";
+  let text2 = "";
   for (const { name, source } of files) {
     if (IMAGES.test(name)) images.push(`data:${typeOf(name)};base64,${fs9.readFileSync(source, "base64")}`);
     else if (!commands) {
       const content = fs9.readFileSync(source);
-      if (content.length + text.length <= limit && !content.includes(0)) text += `
+      if (content.length + text2.length <= limit && !content.includes(0)) text2 += `
 
 <file name=${JSON.stringify(name)}>
 ${content}
 </file>`;
     }
   }
-  return { images, text };
+  return { images, text: text2 };
 }
 
 // connect/providers/claude.mjs
@@ -4628,7 +4741,7 @@ var ClaudeSession = class {
     return this.lines.gone;
   }
   /** Resolves with the closing event, `done` or `failed`. Everything before goes to `emit`. */
-  ask(text, emit) {
+  ask(text2, emit) {
     return new Promise((resolve) => {
       const finish = (event) => {
         if (this.turn !== turn) return;
@@ -4640,20 +4753,20 @@ var ClaudeSession = class {
       emit({ k: "status", state: "starting" });
       this.checked.then(() => {
         if (turn.stopping) turn.fail("cancelled");
-        else if (!this.write(text)) turn.fail("provider_error");
+        else if (!this.write(text2)) turn.fail("provider_error");
       });
       if (this.refused) turn.fail("signed_out");
       else if (!this.alive) turn.fail("provider_error");
     });
   }
-  write(text, note) {
+  write(text2, note) {
     const uuid = randomUUID2();
     this.turn?.expect(uuid, note);
-    return this.lines.send({ type: "user", uuid, message: { role: "user", content: text }, parent_tool_use_id: null, session_id: "" });
+    return this.lines.send({ type: "user", uuid, message: { role: "user", content: text2 }, parent_tool_use_id: null, session_id: "" });
   }
-  async note(id, text) {
+  async note(id, text2) {
     await this.checked;
-    return Boolean(this.turn && !this.turn.stopping && this.write(text, { id, text }));
+    return Boolean(this.turn && !this.turn.stopping && this.write(text2, { id, text: text2 }));
   }
   stop() {
     const { turn } = this;
@@ -5133,10 +5246,10 @@ var WORDS = {
   de: { wait: "Bestätige auf deinem Computer", over: "Du kannst dieses Fenster schließen", old: "Dieser Link gilt nicht mehr" },
   en: { wait: "Confirm on your computer", over: "You can close this window", old: "This link is no longer valid" }
 };
-var page2 = (text, nonce, waiting) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>consens</title>
+var page2 = (text2, nonce, waiting) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>consens</title>
 <style nonce="${nonce}">:root{color-scheme:light dark}body{margin:0;height:100vh;display:grid;place-items:center;font:600 20px/1.3 system-ui;letter-spacing:-.01em;color:light-dark(#1d1d1f,#f5f5f7);background:light-dark(#fff,#050505)}</style>
-<p id="text" role="status">${text.now}</p>${waiting ? `<script nonce="${nonce}">
-const over = () => { document.getElementById("text").textContent = ${JSON.stringify(text.over)}; };
+<p id="text" role="status">${text2.now}</p>${waiting ? `<script nonce="${nonce}">
+const over = () => { document.getElementById("text").textContent = ${JSON.stringify(text2.over)}; };
 const wait = () => fetch("/settled").then((answer) => answer.json()).then((end) => { if (end.to) location.replace(end.to); else if (end.over) over(); else wait(); }).catch(over);
 wait();
 </script>` : ""}`;
@@ -5896,10 +6009,10 @@ var Desktop = class {
     if (this.telling) return;
     this.telling = setImmediate(() => {
       this.telling = null;
-      const text = JSON.stringify(this.state());
-      if (text === this.said) return;
-      this.said = text;
-      this.send(text);
+      const text2 = JSON.stringify(this.state());
+      if (text2 === this.said) return;
+      this.said = text2;
+      this.send(text2);
     });
   }
   /** One after the other: a pause must not meet a connection that is just being made. */
@@ -6041,7 +6154,7 @@ var Desktop = class {
 };
 async function desktop({ input = process.stdin, output = process.stdout, ...options2 }) {
   widenPath();
-  const program = new Desktop({ ...options2, send: (text) => output.write(`${text}
+  const program = new Desktop({ ...options2, send: (text2) => output.write(`${text2}
 `) });
   output.on("error", () => {
   });
@@ -6231,8 +6344,8 @@ var Service = class {
   ours() {
     if (!this.installed()) return false;
     const { home } = this.paths;
-    const mark = { darwin: `<string>${xml(home)}</string>`, win32: `${xml(` --home ${worded(home)}`)}</Arguments>` }[this.platform] || quoted(`CONSENS_HOME=${home}`);
-    return fs17.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark);
+    const mark2 = { darwin: `<string>${xml(home)}</string>`, win32: `${xml(` --home ${worded(home)}`)}</Arguments>` }[this.platform] || quoted(`CONSENS_HOME=${home}`);
+    return fs17.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark2);
   }
 };
 
@@ -6294,9 +6407,9 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
     }
   }
   if (left.length && platform === "win32") {
-    const list = left.map((dir) => `'${dir.replaceAll("'", "''")}'`).join(",");
+    const list2 = left.map((dir) => `'${dir.replaceAll("'", "''")}'`).join(",");
     const home = chats ? `; if (-not (Get-ChildItem -Force -LiteralPath '${paths.home.replaceAll("'", "''")}')) { Remove-Item -LiteralPath '${paths.home.replaceAll("'", "''")}' }` : "";
-    start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}${home}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+    start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list2}${home}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   }
   return { signedIn, revoked };
 }
@@ -6502,8 +6615,8 @@ var Cli = class {
       this.say("cancelled");
       return 1;
     }
-    const count = countChats(this.paths);
-    const chats = !count || yes(await this.ask(say("uninstall.chats", this.lang, { count })));
+    const count2 = countChats(this.paths);
+    const chats = !count2 || yes(await this.ask(say("uninstall.chats", this.lang, { count: count2 })));
     const { signedIn, revoked } = await uninstall({
       paths: this.paths,
       service: this.service,

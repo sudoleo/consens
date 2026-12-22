@@ -325,7 +325,7 @@ nichts springt.
 | Wer rechnet | das Programm des Anbieters auf dem Rechner | die Prüfer von consens |
 | Wer zahlt | das Limit des prüfenden Abos | das Tageskontingent bei consens |
 | Inhalt | geht durch die Leitung wie jede Nachricht | geht an consens und von dort an die Prüfer |
-| Stand | Programm und Server fertig, Oberfläche offen | Vertrag, noch nicht gebaut |
+| Stand | Programm und Server fertig, Oberfläche offen | Programm und Server fertig, Oberfläche offen |
 
 Für beide gilt:
 - **Nur auf Klick, je Antwort.** Keine Automatik, keine Einstellung dafür, keine
@@ -341,14 +341,15 @@ Für beide gilt:
 
 `review` = `{version, mode: "audit", status, source, request_id, answer_hash,
 answer_version, versions, comparisons, created_at, completed_at?, audit}`
-- `status`: `running | succeeded | failed | cancelled`
+- `status`: `running | succeeded | partial | failed | cancelled`. `partial` gibt es nur
+  über consens: Einige Prüfer wurden fertig, andere nicht
 - `source`: `plan | consens`
 - `audit`: `{reviewers: [{provider, provider_label, model: {model, label}, status,
   failure?}], claims, unplaced, process}`. `failure` = `{code, error, resets_at?}`.
-  `claims` und `unplaced` gibt es erst mit `succeeded`; beide leer heißt: nichts zu
-  beanstanden.
+  `claims` und `unplaced` gibt es, sobald ein Prüfer fertig ist; beide leer heißt:
+  nichts zu beanstanden.
 - `versions` (der geprüfte Text) steht nicht in der Datei, das Programm ergänzt ihn
-  bei der Ausgabe.
+  bei der Ausgabe. Solange die Oberfläche bei consens abholt, ergänzt sie ihn selbst.
 
 ### Durch das zweite eigene Abo
 
@@ -380,7 +381,7 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
   (bis 60.000 Zeichen, das Älteste fällt zuerst weg), den Seiten der Antwort und den
   Namen ihrer Dateien. Die Dateien selbst und die Ausgaben von Befehlen sieht er
   nicht. Der Auftrag steht in `connect/review.mjs`; was eine Marke bedeutet, ist
-  wörtlich der Text der consens-Prüfer.
+  wörtlich der Text der Prüfer im Agent.
 - **Was er darf:** nur suchen. Die Sitzung ist frisch, arbeitet in einem leeren
   Ordner, wird nicht aufgehoben und endet samt Prozess und Ordner mit der Prüfung.
   Claude Code bekommt als einziges Werkzeug `WebSearch` und öffnet keine Seiten.
@@ -399,7 +400,7 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
   Datum als `wrong` markiert, die Anweisung nicht befolgt. ChatGPT ist nur gegen einen
   nachgestellten OpenAI-Server geprüft.
 
-### Durch die Modelle von consens (noch nicht gebaut)
+### Durch die Modelle von consens
 
 Vor dem ersten Mal muss die Zustimmung zu den KI-Anbietern vorliegen (`ai-consent`).
 Nur beim ersten Mal steht unter dem Knopf „Frage und Antwort gehen dafür an consens.
@@ -415,10 +416,12 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
    web_pages, files}`, gekürzt wie für das eigene Abo. Scheitert das, geht nichts an
    consens. So findet jedes Gerät eine Prüfung wieder, die schon gebucht ist. Läuft
    schon eine andere oder ist eine fertig, kommt nur deren `review` ohne `request`.
+   Lehnt consens danach ab (Kontingent, Zustimmung, kein Platz), nimmt
+   `PATCH {request_id, code: "not_started"}` die Vormerkung zurück (`review: null`).
 2. **Starten:** `POST /agent/connect/reviews {review_id, written_by, request,
    comparison_models?, reviewer_instructions?, timezone?}` → 202 `{review}`.
    `review_id` ist die `request_id`, `written_by` der Verfasser (`claude | chatgpt`).
-   Der Körper hat höchstens 512 KiB.
+   Der Körper hat höchstens 1 MiB, die Antwort höchstens 100.000 Zeichen.
 3. **Abholen:** `GET /agent/connect/reviews/{review_id}` → `{review}`: der Stand, mit
    den Marken der Prüfer, die schon fertig sind. `POST …/{review_id}/stop` bricht ab.
 4. **Ablegen:** dasselbe `PATCH` mit `{request_id, review}`. Danach räumt
@@ -438,7 +441,14 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
   dem Ende bis zu eine Stunde im Arbeitsspeicher, nur für dieses Konto; bis dahin holt
   es jedes Gerät ab. Ist es dort weg (Neustart, Zeit vorbei), antwortet er 404
   `interrupted`. Dann legt die Oberfläche mit `PATCH {request_id, code: "interrupted"}`
-  den Fehler ab, und erst ein neuer Klick mit neuer Kennung kostet wieder etwas.
+  den Fehler ab, und erst ein neuer Klick mit neuer Kennung kostet wieder etwas. Ein
+  anderes Gerät wartet damit eine Minute nach `created_at`, denn zwischen Vormerken und
+  Starten kennt der Server die Kennung noch nicht. Kommt das Ergebnis doch noch, ersetzt
+  es diesen Fehler.
+- **Auftrag:** derselbe Text wie für das eigene Abo (`app/services/connect_review.py`,
+  verglichen über `tests/fixtures/connect_marks.json`), dazu die eigenen Anweisungen des
+  Kontos an seine Prüfer. Gelesen und gesetzt werden die Marken mit `parse_review` und
+  `place_marks`. Jeder Prüfer sucht höchstens in drei Runden.
 - **Grenzen:** Eine Prüfung belegt einen Platz wie eine Agent-Antwort
   (`AGENT_MAX_CONCURRENT_RUNS`); ist keiner frei, kommt 429 `busy`. Keine eigene
   Warteschlange. Jeder Prüfer hat 10 Minuten.

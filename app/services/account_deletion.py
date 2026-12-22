@@ -28,6 +28,7 @@ from app.services import (
 from app.services.api_account_cleanup import FirestoreApiAccountCleanup
 from app.services.chat_store import ChatStore
 from app.services.connect_hub import hub
+from app.services.connect_review import connect_reviews
 
 
 ACCOUNT_DELETION_JOBS_COLLECTION = "account_deletion_jobs"
@@ -256,6 +257,7 @@ class FirestoreAccountDeletion:
     def _delete_connect_devices(self, uid: str) -> None:
         connect_devices.delete_for_account(self._db, uid)
         hub.drop_account(uid, "revoked")
+        connect_reviews.drop_account(uid)
 
     def _delete_ops_tokens(self, uid: str) -> None:
         ops_tokens.delete_for_account(self._db, uid)

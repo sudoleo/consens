@@ -7,7 +7,7 @@ import test from "node:test";
 import { claudeReviewArgs, claudeReviewSettings, codexConfig } from "../../connect/policy.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
-import { MEANING, reviewInstructions, reviewRequest } from "../../connect/review.mjs";
+import { reviewInstructions, reviewRequest } from "../../connect/review.mjs";
 import { FakeServer, computer, fullDisk, newChat, question, tempDir, until } from "./helpers.mjs";
 
 const CLAUDE = "plan:claude:opus";
@@ -76,10 +76,11 @@ test("a long conversation is cut, never the question or the answer", () => {
   assert.match(earlier[1].answer, /left out/);
 });
 
-test("marks mean the same as those of consens' own reviewers", () => {
-  const { meaning } = JSON.parse(fs.readFileSync("tests/fixtures/connect_marks.json", "utf8"));
-  assert.equal(MEANING, meaning);
-  assert.ok(reviewInstructions().includes(meaning));
+test("the other plan is asked in the same words as consens' models (tests/test_connect_marks.py)", () => {
+  const { instructions } = JSON.parse(fs.readFileSync("tests/fixtures/connect_marks.json", "utf8"));
+  const [head, date, ...rest] = reviewInstructions(new Date("2026-12-22T12:00:00Z")).split("\n\n");
+  assert.deepEqual([head, ...rest], instructions);
+  assert.match(date, /December 22, 2026/);
 });
 
 test("one click is one review, on whatever device it is repeated", async (t) => {
@@ -264,4 +265,79 @@ test("neither program gets a tool besides the search", async (t) => {
   assert.equal((await two.ask("{}", () => {})).k, "done");
   const started = fs.readFileSync(path.join(codex.dir, "said.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).find(({ method }) => method === "thread/start");
   assert.deepEqual([started.params.baseInstructions, started.params.developerInstructions, started.params.ephemeral], ["CHECK IT", null, true]);
+});
+
+// --- By consens' models: the page carries question and answer there and the result back ----
+
+/** As the server sends it (app/services/connect_review.py), with more than belongs in it. */
+const found = (hash, more = {}) => ({
+  version: 1, mode: "audit", status: "partial", source: "consens", answer_hash: hash, extra: "x", ...more,
+  audit: {
+    reviewers: [
+      { provider: "gemini", provider_label: "Gemini", model: { model: "google/gemini", label: "Gemini", secret: 1 }, status: "completed" },
+      { provider: "qwen", provider_label: "Qwen", model: { model: "qwen/q", label: "Qwen" }, status: "failed", failure: { code: "provider_error", error: "No." } },
+    ],
+    claims: [{ anchor: "Hello from the fake plan.", kind: "wrong", sentence_id: 1, anchor_occurrence: 0, onclick: "x", dissent: [
+      { model: "Gemini", kind: "wrong", note: "n".repeat(5000), source: "javascript:alert(1)", mark: 1, target: "fake", html: "<b>" }] }],
+    unplaced: [], process: [{ note: "x" }],
+  },
+});
+
+test("a check by consens is written down before it is paid for, and its result kept with the chat", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const { chat, turn, address } = await answered(server, "search");
+  const begun = await server.ask("PATCH", address, { request_id: "c1" });
+  assert.deepEqual([begun.status, begun.json.review.status, begun.json.review.source, begun.json.request], [200, "running", "consens", {
+    earlier: [], question: "search", answer: "Hello from the fake plan.", web_pages: [{ title: "Example", url: "https://example.org/a" }], files: [],
+  }]);
+  const { answer_hash: hash } = begun.json.review;
+  assert.equal(hash, begun.json.review.versions[0].hash);
+  // It goes on without this program: neither the overview nor a restart calls it cut off.
+  assert.equal((await turnsOf(server, chat))[0].agent_review.status, "running");
+  assert.ok(app.runs.idle);
+  // Another device picks it up; the answer of the first request may have been lost on its way.
+  assert.deepEqual([(await server.ask("PATCH", address, { request_id: "c2" })).json.request, (await server.ask("PATCH", address, { request_id: "c1" })).json.request.question], [undefined, "search"]);
+  assert.equal((await server.ask("POST", address, click())).json.review.source, "consens");
+  assert.equal(drivers.chatgpt.log.length, 0);
+
+  assert.equal((await server.ask("PATCH", address, { request_id: "c1", review: found("other") })).status, 409);
+  assert.equal((await server.ask("PATCH", address, { request_id: "c2", review: found(hash) })).status, 409);
+  const { review } = (await server.ask("PATCH", address, { request_id: "c1", review: found(hash) })).json;
+  assert.deepEqual([review.status, review.request_id, review.extra, review.audit.process, review.audit.reviewers.map((one) => one.status)], ["partial", "c1", undefined, [], ["completed", "failed"]]);
+  const [claim] = review.audit.claims;
+  assert.deepEqual([claim.onclick, claim.sentence_id, claim.anchor_occurrence, Object.keys(claim.dissent[0]), claim.dissent[0].note.length], [undefined, 1, 0, ["model", "kind", "note", "mark", "target"], 1300]);
+  assert.equal(review.audit.reviewers[0].model.secret, undefined);
+  // It stands: a second result, a new click and the program's restart change nothing.
+  assert.equal((await server.ask("PATCH", address, { request_id: "c1", review: found(hash, { status: "failed" }) })).json.review.status, "partial");
+  assert.equal((await server.ask("PATCH", address, { request_id: "c3" })).json.review.request_id, "c1");
+  assert.deepEqual(app.store.findTurn(chat, turn.id).agent_review.audit, review.audit);
+});
+
+test("a check consens refused leaves no trace, a lost one says so until its result comes after all", async (t) => {
+  const { server } = await computer(t);
+  const { chat, address } = await answered(server);
+  await server.ask("PATCH", address, { request_id: "c1" });
+  assert.equal((await server.ask("PATCH", address, { request_id: "c1", code: "not_started" })).json.review, null);
+  assert.equal((await turnsOf(server, chat))[0].agent_review, undefined);
+  const { answer_hash: hash } = (await server.ask("PATCH", address, { request_id: "c2" })).json.review;
+  const lost = (await server.ask("PATCH", address, { request_id: "c2", code: "interrupted" })).json.review;
+  assert.deepEqual([lost.status, lost.audit.reviewers[0].failure.code], ["failed", "interrupted"]);
+  assert.equal((await server.ask("PATCH", address, { request_id: "c2", review: found(hash) })).json.review.status, "partial");
+  for (const wrong of [{}, { request_id: "../x" }, { request_id: "c9", code: "other" }, { request_id: "c9", review: null }, { request_id: "c9", review: "x" }]) {
+    assert.equal((await server.ask("PATCH", address, wrong)).status, 422);
+  }
+  assert.equal((await server.ask("PATCH", address.replace(/turns\/.{32}/, `turns/${"0".repeat(32)}`), { request_id: "c4" })).status, 404);
+});
+
+test("nothing is written down for consens while the other plan reads", async (t) => {
+  const { server } = await computer(t);
+  const { chat, address } = await answered(server, "pause");
+  const body = click();
+  const plan = server.request("POST", address, body);
+  await until(() => plan.text().includes("accepted"));
+  const asked = (await server.ask("PATCH", address, { request_id: "c1" })).json;
+  assert.deepEqual([asked.review.source, asked.request], ["plan", undefined]);
+  await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {});
+  await plan.finish();
+  assert.equal((await server.ask("PATCH", address, { request_id: "c1" })).json.review.source, "consens");
 });

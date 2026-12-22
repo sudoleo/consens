@@ -12,7 +12,7 @@ import os
 import random
 from pathlib import Path
 
-from app.services import agent_audit
+from app.services import agent_audit, connect_review
 
 FIXTURE = Path(__file__).parent / "fixtures" / "connect_marks.json"
 MODEL = "Anthropic"
@@ -134,10 +134,10 @@ def read(answer, text):
 
 
 def test_the_fixture_still_shows_how_the_server_reads_a_review():
-    # The part of the reviewers' prompt that says what a mark means: both use the same words.
-    meaning = agent_audit.REVIEW_PROMPT_BODY
     current = {
-        "meaning": meaning[meaning.index("For each mark:"):meaning.index("not as confirmed.") + len("not as confirmed.")],
+        # Both ways of the check ask in the same words, all but the date, and
+        # a mark means there what it means to the agent's reviewers.
+        "instructions": [connect_review.INSTRUCTIONS_HEAD, *connect_review.INSTRUCTIONS_BODY, connect_review.INSTRUCTIONS_REPLY],
         "model": MODEL, "answers": ANSWERS,
         "cases": [{"answer": index, "reply": text, **read(ANSWERS[index], text)} for index, text in cases()],
     }

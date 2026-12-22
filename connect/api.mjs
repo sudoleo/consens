@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
-import { REVIEWED_CHARS } from "./review.mjs";
+import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
 import { ID, deriveTitle } from "./store.mjs";
 import { MAX_FILE, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
 
@@ -22,6 +22,7 @@ const FILES = 5;
 const json = (status, value) => ({ status, type: "application/json", body: JSON.stringify(value) });
 const success = (value) => json(200, { status: "success", ...value });
 const refuse = (status, code, error, extra = {}) => json(status, { error: error || FAILURES[code] || code, code, ...extra });
+const reviewed = (turn, extra = {}) => json(200, { chat_id: turn.chat_id, turn_id: turn.id, review: turn.agent_review ? publicReview(turn) : null, ...extra });
 const missing = () => refuse(404, "chat_not_found", "Chat not found");
 
 const page = (query, standard, most) => {
@@ -47,6 +48,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes/${part}/now`, this.hurry],
       ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.review],
+      ["PATCH", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.checked],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download],
@@ -179,6 +181,31 @@ export class Api {
     return refuse(409, "request_running", "This request is still running.", { recoverable: true, recovery_state: "running" });
   }
 
+  unreviewable(turn) {
+    if (turn.status !== "completed" || !turn.assistant_response.trim()) return refuse(409, "answer_unavailable", "Only a finished answer can be checked.");
+    return turn.assistant_response.length > REVIEWED_CHARS ? refuse(413, "too_large") : null;
+  }
+
+  /** consens' models read over an answer: the page sends them what this gives it, and brings back what they found. */
+  checked({ json: body }, id, turnId) {
+    const { request_id: request, review: given, code } = body;
+    const ends = given !== undefined || code !== undefined;
+    if (!REQUEST.test(request || "") || (given !== undefined && (!given || typeof given !== "object")) || ![undefined, "interrupted", "not_started"].includes(code)) return refuse(422, "invalid_request");
+    const found = this.store.findTurn(id, turnId);
+    if (!found) return refuse(404, "answer_unavailable", "Answer not found");
+    const turn = this.reviews.shown(found);
+    const ours = turn.agent_review?.request_id === request && turn.agent_review.source === "consens";
+    if (ours && !(given && this.reviews.open(turn)) && turn.agent_review.status !== "running") return reviewed(turn);
+    if (ends) {
+      const ended = ours && this.reviews.finish(turn, given, code);
+      return ended ? reviewed(ended) : refuse(409, "answer_unavailable", "This check does not belong to the answer.");
+    }
+    if (!ours && this.reviews.stands(turn, request)) return reviewed(turn);
+    const closed = this.unreviewable(turn);
+    if (closed) return closed;
+    return reviewed(ours ? turn : this.reviews.begin(turn, request), { request: reviewMaterial(turn, this.reviews.before(turn)) });
+  }
+
   /** The other plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
   async review({ json: body }, id, turnId) {
     const request = body.client_request_id;
@@ -190,13 +217,10 @@ export class Api {
     const found = this.store.get(id) && this.store.findTurn(id, turnId);
     if (!found) return refuse(404, "answer_unavailable", "Answer not found");
     const turn = this.reviews.shown(found);
-    const review = turn.agent_review;
-    if (review && (["running", "succeeded"].includes(review.status) || review.request_id === request)) {
-      return json(200, { chat_id: id, turn_id: turnId, review: publicReview(turn) });
-    }
-    if (turn.status !== "completed" || !turn.assistant_response.trim()) return refuse(409, "answer_unavailable", "Only a finished answer can be checked.");
+    if (this.reviews.stands(turn, request)) return reviewed(turn);
+    const closed = this.unreviewable(turn);
+    if (closed) return closed;
     if (turn.provider === provider) return refuse(422, "model_unavailable");
-    if (turn.assistant_response.length > REVIEWED_CHARS) return refuse(413, "too_large");
     const refusal = this.reviews.refusal(id, request) || this.providers.unready(turn.provider) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(id, turn, { request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId });

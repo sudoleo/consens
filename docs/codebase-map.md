@@ -661,6 +661,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `firebase_auth_proxy.py` | Same-Origin-Proxy für Firebases Sign-in-Helfer: `GET/HEAD/POST /__/auth/*` und `GET /__/firebase/init.json` werden transparent an `https://<FIREBASE_PROJECT_ID>.firebaseapp.com` (überschreibbar per `FIREBASE_AUTH_PROXY_UPSTREAM`) weitergereicht (Firebase „redirect best practices“, Proxy-Option). Weitergereicht werden nur Request-Zeile, Content-Negotiation-Header und der Handler-Body, nie Cookies/Authorization; zurück nur Inhalts-/Cache-Header, kein `Set-Cookie`. `CustomSecurityMiddleware` lässt auf diesen Pfaden die App-CSP weg und setzt `X-Frame-Options: SAMEORIGIN` (das `/__/auth/iframe` rahmt die App selbst). Wirksam erst, wenn `FIREBASE_AUTH_DOMAIN` den App-Host nennt (siehe §7). Ohne Projekt-ID 404, Upstream-Fehler neutral 502. Unter `/__/auth/` nur schlichte Helfernamen (Segmente aus `[A-Za-z0-9_.-]`, kein `.`/`..`), sonst 404: Der Server dekodiert `%2F`, httpx löst Punkt-Segmente auf, `..%2F` holte sonst jede Seite der Hosting-Site ohne CSP. |
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
 | `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen und An-/Abmelden bei ChatGPT, `/connect/pair` (samt `/inspect`), `/connect/profile`, der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
+| `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
 | `memory_import.py` | `POST /api/my/memory/import/preview` und `POST /api/my/memory/import` (seit 2026-12-10): Erinnerungen aus eingefügtem Text oder aus der Gedächtnisnotiz, Vorschau ohne Schreiben, dann eine Änderung (`source="import"`), optional mit Leeren der Notiz. Firebase-Auth wie `users.py`, Vorschau hinter `require_ai_consent`. Siehe §3 „Gedächtnis als ein Profil“, **Import aus Text**. |
 | `mcp.py` | `POST /mcp` (seit 2026-12-10): read-only Remote-MCP-Server (Streamable HTTP, zustandslos, nur JSON-Antworten), Auth per `Authorization: Bearer cns_mem_…`; `GET`/`DELETE /mcp` → 405. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -12516,8 +12517,16 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`RAW_BODY_ROUTE`); jede andere Route weist Nullbytes weiter ab.
 - Gegenprüfung durch das zweite eigene Abo (`POST …/turns/{turn}/review`,
   `Route.both_plans`): Der Server lässt sie nur durch, wenn beide Anbieter für das
-  Konto offen sind. Prüfen und Marken setzen geschieht auf dem Rechner. Vertrag und
-  der geplante Weg über consens-Modelle: `docs/connect.md` „Gegenprüfung“.
+  Konto offen sind. Prüfen und Marken setzen geschieht auf dem Rechner. Vertrag für
+  beide Wege: `docs/connect.md` „Gegenprüfung“.
+- Gegenprüfung durch consens-Modelle (`connect_review.py`, `routers/connect_reviews.py`:
+  `POST /agent/connect/reviews`, `GET`/`DELETE …/{id}`, `POST …/{id}/stop`): läuft in
+  `agent_background` auf einem Platz von `agent_capacity`, fragt jeden Prüfer einmal
+  (`AgentCompletion`, je ein Thread) und bucht wie ein Compare-Lauf über
+  `usage_repository` (`connect-review:<id>`, je Prüfer eine Operation). Ergebnis nur im
+  Prozessspeicher, eine Stunde nach dem Ende. Der Beleg bekommt keinen Fingerabdruck des
+  Inhalts. `reviewer_ids` lässt die Modellfamilie der Antwort weg. Kontolöschung:
+  `drop_account`. Tests: `tests/test_connect_review.py`, ohne Modellaufruf.
 - Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
   `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
   Anfrage.
@@ -12540,7 +12549,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
   zieht `marks.mjs` nach: `tests/test_connect_marks.py` vergleicht über
-  `tests/fixtures/connect_marks.json`.
+  `tests/fixtures/connect_marks.json`. `foreign_review.mjs` kürzt, was die Seite vom Weg
+  über consens zurückbringt, auf die bekannten Felder.
 - `control.mjs`: Der Socket in `~/.consens` ist zugleich die Sperre gegen ein
   zweites Programm und der Weg für `status`, `login`, `logout`.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
@@ -13362,6 +13372,7 @@ app/services/
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen
   connect_relay.py           Antworten des Rechners an den Browser: JSON, Dateien, Live-Frames; Ablehnungen (REFUSALS)
+  connect_review.py          Gegenprüfung durch consens-Modelle: Besetzung ohne Familie der Antwort, Lauf, Buchung, Ergebnis nur im Speicher
   memory_connections.py      Zugangstokens für andere KI-Tools (seit 2026-12-10): cns_mem_, nur SHA-256, höchstens 10 je Konto über memory_connection_slots, Widerruf löscht, last_used_at alle 5 min, delete_for_account
   ops_tokens.py              Widget-Tokens des Inhabers (seit 2026-12-21): cns_ops_, nur SHA-256 als Dokument-ID und öffentliche id, Scope ops:read, höchstens 5 je Konto über ops_token_slots, Widerruf löscht, last_used_at alle 5 min, delete_for_account
   ops_snapshot.py            Der Snapshot für das iPhone-Widget (seit 2026-12-21, schema 1): assemble (rein, gleich der Fixture der App), people_stats/account_facts, spend_last_24h, seo_summary, attention_list; read_attention (auch für GET /api/admin/overview); snapshot mit 60-s-Cache, Konten 15 min

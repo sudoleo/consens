@@ -73,6 +73,7 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/requests/{request}/notes", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes/{note}/now", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream", both_plans=True),
+    Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
     Route("GET", "files/{chat}"),
     Route("PUT", "files/{chat}/{file}", body="file"),
     Route("GET", "files/{chat}/{file}", answer="file"),
