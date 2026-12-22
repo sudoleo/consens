@@ -58,6 +58,7 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
 test("the rules name a place as Claude Code does on each system", () => {
   assert.equal(rulePath("/Users/x/a b", "darwin"), "//Users/x/a b");
   assert.equal(rulePath("C:\\Users\\x\\shop", "win32"), "//c/Users/x/shop");
+  assert.equal(rulePath("\\Users\\x", "win32"), "//Users/x");
 });
 
 test("Codex: where commands ask, it has to say so itself", () => {

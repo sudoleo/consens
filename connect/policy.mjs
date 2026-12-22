@@ -99,7 +99,7 @@ export function accessEnv({ access, env = process.env, file }) {
 
 /** `//path` is Claude Code's spelling of an absolute path in Read and Edit rules, and `//c/path` the one with a drive. Any other matches nothing. */
 export const rulePath = (dir, platform = process.platform) => (platform === "win32"
-  ? `//${dir.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, drive) => drive.toLowerCase())}` : `/${dir}`);
+  ? `/${dir.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`)}` : `/${dir}`);
 
 /** Files that would steer a later run if a web page talked the model into writing them. */
 export const STEERING_FILES = [
