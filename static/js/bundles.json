@@ -343,7 +343,7 @@
         },
         {
           "file": "static/js/changed-files.js",
-          "note": "App.changedFiles: the files an answer changed, as rows that open their differences, with Undo and Redo. Knows no route; connect-access.js gives it the ways."
+          "note": "App.changedFiles: the files an answer changed, as rows that open their differences. Knows no route; connect-access.js gives it the way to them."
         },
         {
           "file": "static/js/connect-access.js",

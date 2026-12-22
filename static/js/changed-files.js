@@ -3,14 +3,10 @@
 // list gives it with the ways to more of it.
 //
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
-//   view: {key, files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?,
-//                       sure?: false, kept?: "large"|"linked"|"newer"|"unsure"|"failed"|"other"}], more,
-//          undo: "ready"|"undone"|"", note?: "large"|"space"|"shared",
+//   view: {key, files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?}], more,
 //          there(file) -> whether the answer itself shows this file (optional),
-//          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut},
-//          onUndo(also), onRedo() -> Promise of the new {files, more, undo, note, again?}, or null when
-//          nothing was done; `also`: the paths the user picked among those that are not `sure`,
-//          `again`: it did not go through, with what to say about it ("" when the files say it),
+//          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut}, or of null when
+//          there is no such view anymore: the file stays as its name,
 //          trouble(error) -> why it did not work, in the user's language}
 //
 // Paths and lines are the user's files: only ever text, never translated.
@@ -22,16 +18,10 @@
   // So many rows stand at once; one more row than that is no reason to hide any.
   const FIRST = 6;
   const MOST_LINES = 3000;
-  // Known before anything goes back: these never do, so nobody is asked about them.
-  const NEVER = new Set(["large", "linked", "other"]);
   const MARKS = {
     code: "m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13",
-    check: "m6.5 12.5 3.7 3.7 7.3-8",
-    some: "M7 12h10",
     page: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6",
     picture: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4.5 17l4.5-4.5 3.5 3.5 2.5-2.5 4.5 4.5M15.5 9h.01",
-    undo: "M9 7 4.5 11.5 9 16M5 11.5h9a5 5 0 0 1 0 10h-2",
-    redo: "m15 7 4.5 4.5L15 16M19 11.5h-9a5 5 0 0 0 0 10h2",
     more: "m9 6 6 6-6 6",
   };
   const TYPES = [[/\.(png|jpe?g|gif|webp|avif|svg|heic|ico)$/i, "picture"],
@@ -118,13 +108,12 @@
   }
 
   function item(view, state, file, index) {
-    const undone = view.undo === "undone" && !file.kept;
-    const opens = file.lines && !undone;
     const node = el("li", `changed-files-item is-${file.kind}`);
+    const opens = file.lines && state.lines.get(index) !== null; // null: asked for, and gone
     const row = el(opens ? "button" : "div", "changed-files-file");
     row.append(mark(TYPES.find(([type]) => type.test(file.path))?.[1] || "page", "changed-files-mark"), nameOf(file));
-    const counts = !undone && (file.added || file.removed);
-    const word = file.kept === "failed" ? "Not written" : view.undo === "undone" && file.kept ? "Kept" : undone ? "" : file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : counts ? "" : rights(file.rights);
+    const counts = file.added || file.removed;
+    const word = file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : counts ? "" : rights(file.rights);
     if (word) row.append(el("span", "changed-files-kind", word));
     if (counts) row.append(stat(file.added, file.removed));
     node.append(row);
@@ -164,6 +153,13 @@
           return;
         } finally { row.removeAttribute("aria-busy"); }
       }
+      if (!data) {
+        const held = row === document.activeElement;
+        const plain = item(view, state, file, index);
+        node.replaceWith(plain);
+        if (held) { plain.tabIndex = -1; plain.focus({ preventScroll: true }); }
+        return;
+      }
       if (!node.isConnected || node.classList.contains("is-open")) return;
       state.open.add(index);
       show(data);
@@ -172,178 +168,30 @@
     return node;
   }
 
-  // Files that changed meanwhile without it being certain that the AI did it.
-  // Asked by the user's own click on Undo; none is picked for them. Resolves
-  // to the paths that go back too, or null when it was called off.
-  const unsureOf = view => view.files.filter(file => file.sure === false && !NEVER.has(file.kept));
-  function choice(view, opener) {
-    const unsure = unsureOf(view);
-    const sure = view.files.filter(file => file.sure !== false && !NEVER.has(file.kept)).length;
-    const picked = new Set();
-    const dialog = el("dialog", "modal connect-dialog changed-files-dialog");
-    const sheet = el("div", "modal-content connect-sheet");
-    const title = el("h2", "connect-title", sure ? "Undo these too?" : "Which files should be undone?");
-    title.id = `changed-files-${++ids}`;
-    dialog.setAttribute("aria-labelledby", title.id);
-    const lead = el("p", "connect-lead", "You may have changed these files yourself. The ones you don’t pick stay as they are.");
-    const list = el("div", "changed-files-picks");
-    list.setAttribute("role", "group");
-    list.setAttribute("aria-labelledby", title.id);
-    const pick = (className, run) => {
-      const row = el("button", `changed-files-pick ${className}`.trim());
-      row.type = "button";
-      row.setAttribute("role", "checkbox");
-      const box = el("span", "changed-files-check");
-      box.setAttribute("aria-hidden", "true");
-      row.append(box);
-      row.addEventListener("click", () => { run(); draw(); });
-      return row;
-    };
-    const tick = (row, on) => {
-      if (row.getAttribute("aria-checked") === on) return;
-      row.setAttribute("aria-checked", on);
-      row.firstChild.replaceChildren(...(on === "false" ? [] : [mark(on === "true" ? "check" : "some", "")]));
-    };
-    const rows = unsure.map(file => {
-      const row = pick("", () => { if (!picked.delete(file.path)) picked.add(file.path); });
-      row.append(nameOf(file));
-      return row;
-    });
-    const all = unsure.length > 1 ? pick("is-all", () => {
-      const whole = picked.size === unsure.length;
-      picked.clear();
-      if (!whole) unsure.forEach(file => picked.add(file.path));
-    }) : null;
-    all?.append(el("span", "changed-files-name", "Select all"));
-    list.append(...rows);
-    let chosen = null;
-    const go = el("button", "connect-btn changed-files-go");
-    go.type = "button";
-    go.addEventListener("click", () => {
-      if (!sure && !picked.size && !view.more) return;
-      chosen = unsure.map(file => file.path).filter(path => picked.has(path));
-      App.modalDialog.close(dialog);
-    });
-    const no = el("button", "connect-link", "Cancel");
-    no.type = "button";
-    no.addEventListener("click", () => App.modalDialog.close(dialog));
-    given(go);
-    function draw() {
-      rows.forEach((row, index) => tick(row, String(picked.has(unsure[index].path))));
-      if (all) tick(all, !picked.size ? "false" : picked.size === unsure.length ? "true" : "mixed");
-      const count = sure + picked.size;
-      // Beyond the list nobody here knows how many go back.
-      go.textContent = view.more || !count ? t("Undo the changes") : count === 1 ? t("Undo 1 file") : t("Undo {count} files", { count });
-      go.setAttribute("aria-disabled", String(!count && !view.more));
-    }
-    const foot = el("div", "changed-files-foot");
-    foot.append(go, no);
-    const top = el("div", "changed-files-top");
-    top.append(title, lead, ...(all ? [all] : []));
-    sheet.append(top, list, foot);
-    dialog.append(sheet);
-    document.body.append(dialog);
-    draw();
-    return new Promise(resolve => {
-      App.modalDialog.bind(dialog, { onClose() {
-        resolve(chosen);
-        setTimeout(() => dialog.remove(), 600); // after its way out (overlays.css)
-      } });
-      App.modalDialog.open(dialog, { opener, focus: () => all || rows[0] });
-    });
-  }
-
   function words(text) {
     const line = given(el("p", "changed-files-words", text));
     line.setAttribute("role", "status");
     return line;
   }
 
-  // What stays as it is when the rest goes back, and why.
-  function remark(view) {
-    const kept = why => view.files.filter(file => file.kept === why).length;
-    if (view.undo === "undone") {
-      const newer = kept("newer"), large = kept("large"), linked = kept("linked"), unsure = kept("unsure"), other = kept("other");
-      return [unsure === 1 ? t("One file stayed as it is because you didn’t pick it.") : unsure ? t("{count} files stayed as they are because you didn’t pick them.", { count: unsure }) : "",
-        newer === 1 ? t("One file stayed as it is because it was changed again since.") : newer ? t("{count} files stayed as they are because they were changed again since.", { count: newer }) : "",
-        large === 1 ? t("One file stayed as it is because it is too large.") : large ? t("{count} files stayed as they are because they are too large.", { count: large }) : "",
-        linked === 1 ? t("One file stayed as it is because it also exists under a second name.") : linked ? t("{count} files stayed as they are because they also exist under a second name.", { count: linked }) : "",
-        other === 1 ? t("One file was not undone.") : other ? t("{count} files were not undone.", { count: other }) : ""].filter(Boolean).join(" ");
-    }
-    if (view.undo) return "";
-    if (view.note === "shared") return t("Another chat worked in this folder at the same time, so this can’t be undone here.");
-    return view.note === "large" ? t("The files are too large to be undone here.") : view.note === "space" ? t("There is too little space on the computer to undo this.") : "";
-  }
-
-  // Stands above the files: with 200 of them nobody would see it below.
-  function unwritten(view) {
-    const count = view.undo ? view.files.filter(file => file.kept === "failed").length : 0;
-    if (!count) return [];
-    return [words(count === 1 ? t("One file couldn’t be written. Another app may have it open. Close it and try again.")
-      : t("{count} files couldn’t be written. Another app may have them open. Close it and try again.", { count }))];
-  }
-
-  // Only new files, and the answer shows them all: one line instead of a second
-  // list. One that did not go back has to be named again.
-  const brief = view => Boolean(view.there) && !view.more && view.files.every(file => file.kind === "added"
-    && (!file.kept || (NEVER.has(file.kept) && view.undo !== "undone")) && view.there(file));
+  // Only new files, and the answer shows them all: a second list says nothing new.
+  const told = view => Boolean(view.there) && !view.more && view.files.every(file => file.kind === "added" && view.there(file));
 
   function fill(box, view, state) {
-    const undone = view.undo === "undone";
-    const short = brief(view);
     const { files } = view;
     const count = files.length + view.more;
-    box.classList.toggle("is-undone", undone);
-    box.classList.toggle("is-brief", short);
     const head = el("div", "changed-files-head");
-    const title = given(el("h4", "changed-files-title", undone ? t("Changes undone") : short ? (count === 1 ? t("1 new file") : t("{count} new files", { count })) : count === 1 ? t("1 file changed") : t("{count} files changed", { count })));
+    const title = given(el("h4", "changed-files-title", count === 1 ? t("1 file changed") : t("{count} files changed", { count })));
     title.id = `changed-files-${++ids}`;
     box.setAttribute("aria-labelledby", title.id);
     head.append(title);
     const sum = name => files.reduce((all, file) => all + file[name], 0);
-    if (!undone && !short && !view.more) head.append(stat(sum("added"), sum("removed")));
-    if (view.undo) {
-      const label = undone ? "Redo" : "Undo";
-      const turn = el("button", "changed-files-undo");
-      turn.type = "button";
-      turn.setAttribute("aria-label", t(undone ? "Redo the changes" : "Undo the changes"));
-      turn.append(mark(undone ? "redo" : "undo", "changed-files-glyph"), el("span", "", label));
-      turn.addEventListener("click", async () => {
-        if (state.busy) return;
-        state.busy = true;
-        // One that did not go through is tried again as it was meant.
-        const also = undone ? [] : state.also || (unsureOf(view).length ? await choice(view, turn) : []);
-        if (!also) { state.busy = false; return; }
-        state.also = undone ? null : also;
-        turn.setAttribute("aria-busy", "true");
-        box.querySelector(":scope > .changed-files-words")?.remove();
-        let next = null;
-        try { next = await (undone ? view.onRedo() : view.onUndo(also)); } catch (error) {
-          if (error?.name !== "AbortError") head.after(words(view.trouble(error)));
-        }
-        state.busy = false;
-        turn.removeAttribute("aria-busy");
-        if (!next) return;
-        const { again, ...now } = next;
-        if (again === undefined) state.also = null;
-        const held = box.contains(document.activeElement);
-        state.lines.clear();
-        state.open.clear();
-        Object.assign(view, { more: 0, note: undefined }, now);
-        state.signature = signed(view);
-        fill(box, view, state);
-        if (again) box.querySelector(".changed-files-head").after(words(again));
-        if (held) box.querySelector(".changed-files-undo")?.focus({ preventScroll: true });
-      });
-      head.append(turn);
-    }
-    if (short) { box.replaceChildren(head); return; }
+    if (!view.more) head.append(stat(sum("added"), sum("removed")));
     const list = el("ul", "changed-files-list");
     list.setAttribute("role", "list");
     const whole = state.whole || files.length <= FIRST + 1;
     const rows = (whole ? files : files.slice(0, FIRST)).map((file, index) => item(view, state, file, index));
     list.append(...rows);
-    const said = remark(view);
     const rest = [];
     if (!whole) {
       const all = given(el("button", "changed-files-all", t("Show all {count} files", { count: files.length })));
@@ -360,25 +208,21 @@
       rest.push(all);
     }
     if (view.more) rest.push(given(el("p", "changed-files-note", view.more === 1 ? t("One more file was changed.") : t("{count} more files were changed.", { count: view.more }))));
-    if (said) rest.push(given(el("p", "changed-files-note", said)));
-    box.replaceChildren(head, ...unwritten(view), list, ...rest);
+    box.replaceChildren(head, list, ...rest);
   }
-
-  const signed = view => JSON.stringify([view.key, view.files, view.more, view.undo, view.note, brief(view)]);
 
   function draw(anchor, view) {
     const old = anchor?._changedFiles;
     if (!anchor) return;
-    if (!view?.files?.length || (!view.undo && brief(view))) { old?.box.remove(); delete anchor._changedFiles; return; }
-    const signature = signed(view);
+    if (!view?.files?.length || told(view)) { old?.box.remove(); delete anchor._changedFiles; return; }
+    const signature = JSON.stringify([view.files, view.more]);
     const state = old?.key === view.key ? old : { key: view.key, box: el("section", "changed-files"), lines: new Map(), open: new Set() };
     if (old && old !== state) old.box.remove();
-    if (state.signature !== signature && !state.busy) {
+    if (state.signature !== signature) {
       state.signature = signature;
-      state.also = null;
       state.lines.clear();
       state.open.clear();
-      fill(state.box, { ...view }, state);
+      fill(state.box, view, state);
     }
     anchor._changedFiles = state;
     const above = App.answerTail?.(anchor) || anchor; // the box itself once it stands

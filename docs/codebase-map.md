@@ -12603,15 +12603,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
   dafür weiter nach.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
-  Zeilen, der Unterschied je Datei erst beim Aufklappen, Rückgängig und Wiederherstellen.
-  Vor dem Zurücknehmen fragt es nach Dateien mit `sure: false` und gibt die gewählten
-  weiter (`onUndo(also)`); ging es nicht (`undo_failed`), versucht derselbe Knopf es mit
-  derselben Auswahl noch einmal.
-  Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm die Wege. Die Liste
+  Zeilen, der Unterschied je Datei erst beim Aufklappen. Ohne Ansicht (`lines: false`, oder
+  `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Zurücknehmen kann
+  consens nichts, das sagen die Stufe „Ganzer Computer“ und die Hilfe in einem Satz.
+  Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm den Weg. Die Liste
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
-  (`there`), steht statt der Liste eine Zeile mit der Zahl und Rückgängig; ohne Weg zurück
-  entfällt auch sie. Bleibt beim Zurücknehmen eine Datei liegen, kommt die Liste.
+  (`there`), entfällt die Liste.
 - `connectAccess.card` und `question` schlagen keinen Chat nach: alles kommt über `hold`,
   `decide` und die gereichten Bauteile, es dürfen also mehrere zugleich stehen (Chat und
   Helfer). `connectKey.sent` ist der eine Weg, eine Anfrage zu unterschreiben.
