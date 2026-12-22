@@ -91,7 +91,7 @@ export async function pair({ paths, code, base = BASE, ask = askTerminal, print 
   const account = plainAddress((await post(server, "/connect/pair/inspect", { code: wanted }, request)).account);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
   const before = readJson(paths.device);
-  if (before?.account && before.account !== account) print(say("pair.other", lang, { account: before.account }));
+  if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
   const answer = await ask(say("pair.confirm", lang, { account }));
   if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
   const { device_id: id, token } = await post(server, "/connect/pair", {
@@ -102,6 +102,14 @@ export async function pair({ paths, code, base = BASE, ask = askTerminal, print 
   writeJson(paths.device, device);
   return device;
 }
+
+/** The server refuses it from now on. Whose computer this was stays known, for `status`. */
+export function forgetToken(paths) {
+  const { account, base, name } = readJson(paths.device) || {};
+  writeJson(paths.device, { account, base, name, revoked: true });
+}
+
+export const wasRevoked = (paths) => readJson(paths.device)?.revoked === true;
 
 export function readDevice(paths) {
   const device = readJson(paths.device);

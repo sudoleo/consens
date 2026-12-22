@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { App } from "./app.mjs";
 import { listen } from "./control.mjs";
 import { logger } from "./log.mjs";
-import { readDevice } from "./pair.mjs";
+import { forgetToken, readDevice } from "./pair.mjs";
 import { CodexProgram } from "./programs.mjs";
 import { RealChatGPT, RealClaude } from "./providers/index.mjs";
 import { RESTART, Updater, newer } from "./update.mjs";
@@ -86,8 +86,10 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     },
     onBye: (reason) => {
       if (reason === "update_required") update();
-      if (reason === "disabled") setTimeout(() => app.link.start(), ASK_AGAIN).unref();
-      if (reason === "revoked" || reason === "replaced") finish(0);
+      if (reason === "revoked") {
+        forgetToken(paths);
+        finish(0);
+      }
     },
   });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => finish(0));

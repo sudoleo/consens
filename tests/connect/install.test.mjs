@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { address, listen, tell } from "../../connect/control.mjs";
 import { describe, examine, sleepMinutes } from "../../connect/doctor.mjs";
 import { checkBase, cleanCode, pair, plainAddress, readDevice } from "../../connect/pair.mjs";
-import { dropTmp, locate, writeJson } from "../../connect/paths.mjs";
+import { locate, writeJson } from "../../connect/paths.mjs";
 import { Service, launchAgent, systemdUnit, windowsTask } from "../../connect/service.mjs";
 import { say } from "../../connect/text.mjs";
 import { countChats, uninstall } from "../../connect/uninstall.mjs";
@@ -163,7 +163,14 @@ test("from the code to the running program and away again, in the program as it 
   process.kill(pid, "SIGKILL");
   assert.equal(await new Promise((resolve) => { running.once("exit", resolve); }), 1);
 
-  dropTmp(paths);
+  // Removed on the page: the program ends, forgets its token and says what to do.
+  const last = spawn(process.execPath, [CLI, "run"], { env, stdio: "ignore" });
+  t.after(() => last.kill("SIGKILL"));
+  await until(async () => (await tell(paths, "status"))?.online, 15_000);
+  server.tell({ t: "bye", reason: "revoked" });
+  assert.equal(await new Promise((resolve) => { last.once("exit", resolve); }), 0);
+  assert.ok(!fs.readFileSync(paths.device, "utf8").includes("cns_dev"));
+  assert.match(spawnSync(process.execPath, [CLI, "status"], { env, encoding: "utf8" }).stdout, /muss neu verbunden werden/);
   const log = fs.readFileSync(paths.log, "utf8");
   assert.ok(!log.includes("someone") && !log.includes("cns_dev"));
 });

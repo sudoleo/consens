@@ -1257,7 +1257,8 @@ var HANDSHAKE = 2e4;
 var FIRST_WAIT = 500;
 var LONGEST_WAIT = 15e3;
 var TICK = 5e3;
-var FINAL = /* @__PURE__ */ new Set(["revoked", "disabled"]);
+var REST = 10 * 6e4;
+var RESTING = /* @__PURE__ */ new Set(["disabled", "replaced"]);
 function cut(bytes, most, text) {
   if (bytes.length <= most) return bytes.length;
   let end = most;
@@ -1341,7 +1342,7 @@ var Link = class {
   constructor({ url, token, name, platform, api, providers, on = {}, log = () => {
   }, Socket = globalThis.WebSocket, times = {} }) {
     Object.assign(this, { url, token, name, platform, api, providers, on, log, Socket });
-    this.times = { silence: SILENCE, firstWait: FIRST_WAIT, longestWait: LONGEST_WAIT, tick: TICK, handshake: HANDSHAKE, ...times };
+    this.times = { silence: SILENCE, firstWait: FIRST_WAIT, longestWait: LONGEST_WAIT, tick: TICK, handshake: HANDSHAKE, rest: REST, ...times };
     this.exchanges = /* @__PURE__ */ new Map();
     this.socket = null;
     this.wait = this.times.firstWait;
@@ -1433,11 +1434,11 @@ var Link = class {
     if (this.socket !== socket) return;
     this.drop(reason);
     this.log("line_lost", { reason });
-    this.later();
+    this.later(RESTING.has(reason) ? this.times.rest : 0);
   }
-  later() {
+  later(rest = 0) {
     if (this.stopped) return;
-    const delay = this.wait * (0.5 + Math.random() / 2);
+    const delay = rest ? rest * (0.8 + Math.random() * 0.4) : this.wait * (0.5 + Math.random() / 2);
     this.wait = Math.min(this.times.longestWait, this.wait * 2);
     clearTimeout(this.retry);
     this.retry = setTimeout(() => this.connect(), delay);
@@ -1459,7 +1460,7 @@ var Link = class {
     } else if (t === "ping") this.send({ t: "pong", n: message.n });
     else if (t === "bye") {
       const reason = String(message.reason || "");
-      if (FINAL.has(reason) || reason === "replaced") this.stop();
+      if (reason === "revoked") this.stop();
       else if (reason === "update_required" || reason === "protocol") this.wait = this.times.longestWait;
       this.on.bye?.(reason);
       if (!this.stopped) this.lose(this.socket, reason);
@@ -1804,10 +1805,10 @@ var MESSAGES = {
   "status.online": ["Verbunden mit {account}.", "Connected to {account}."],
   "status.offline": ["Eingerichtet für {account}, im Moment ohne Verbindung zu consens.io.", "Set up for {account}, currently without a connection to consens.io."],
   "status.revoked": [
-    "Dieser Computer wurde auf consens.io getrennt. Zum Verbinden brauchst du dort einen neuen Code.",
-    "This computer was disconnected on consens.io. To connect it again, get a new code there."
+    "Dieser Computer wurde auf consens.io getrennt und muss neu verbunden werden. Den Code dafür bekommst du dort in den Einstellungen.",
+    "This computer was disconnected on consens.io and has to be connected again. You get the code for that in the settings there."
   ],
-  "status.disabled": ["consens.io hat eigene Abos für dieses Konto gerade abgeschaltet.", "consens.io has currently turned off own plans for this account."],
+  "status.disabled": ["consens.io hat eigene Abos für dieses Konto gerade abgeschaltet. Der Computer versucht es alle zehn Minuten wieder.", "consens.io has currently turned off own plans for this account. The computer tries again every ten minutes."],
   "state.absent.claude": [
     "Claude: Claude Code ist nicht installiert. Anleitung: https://code.claude.com/docs/en/setup",
     "Claude: Claude Code is not installed. Instructions: https://code.claude.com/docs/en/setup"
@@ -3592,7 +3593,7 @@ var App = class {
         welcome: (message) => this.welcome(message),
         down: () => {
           this.downSince = Date.now();
-          this.note();
+          this.note(this.farewell);
         },
         bye: (reason) => this.bye(reason),
         login: () => this.providers.login(),
@@ -3615,6 +3616,7 @@ var App = class {
     this.providers.allowed = allowed;
     for (const run2 of this.runs.running.values()) if (!allowed.includes(run2.provider)) this.runs.stop(run2.chat, run2.request, "not_eligible");
     this.downSince = 0;
+    this.farewell = "";
     this.link.announce();
     this.note();
     this.log("connected", { version });
@@ -3634,6 +3636,7 @@ var App = class {
   bye(reason) {
     this.log("goodbye", { reason });
     if (reason === "revoked" || reason === "disabled") this.runs.stopAll("device_offline");
+    this.farewell = reason;
     this.note(reason);
     this.onBye(reason);
   }
@@ -3743,7 +3746,7 @@ async function pair({ paths, code, base = BASE, ask = askTerminal, print = conso
   const account = plainAddress((await post(server, "/connect/pair/inspect", { code: wanted }, request)).account);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
   const before = readJson(paths.device);
-  if (before?.account && before.account !== account) print(say("pair.other", lang, { account: before.account }));
+  if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
   const answer = await ask(say("pair.confirm", lang, { account }));
   if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
   const { device_id: id, token } = await post(server, "/connect/pair", {
@@ -3758,6 +3761,11 @@ async function pair({ paths, code, base = BASE, ask = askTerminal, print = conso
   writeJson(paths.device, device);
   return device;
 }
+function forgetToken(paths) {
+  const { account, base, name } = readJson(paths.device) || {};
+  writeJson(paths.device, { account, base, name, revoked: true });
+}
+var wasRevoked = (paths) => readJson(paths.device)?.revoked === true;
 function readDevice(paths) {
   const device = readJson(paths.device);
   return device?.token && device.account ? { ...device, dir: accountDir(paths, device.account) } : null;
@@ -3877,7 +3885,7 @@ async function examine({ paths, service, base, drivers, request = globalThis.fet
   const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os6.type()} ${os6.release()} ${process.arch}` }]];
   const device = readDevice(paths);
   const live = await tell(paths, "status", { timeout: 5e3 });
-  if (!device) found.push([false, "unpaired"]);
+  if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
   else if (!live) found.push([false, "stopped"]);
   else {
     found.push(service.installed() ? [true, "doctor.running"] : [null, "doctor.manual"]);
@@ -4295,8 +4303,10 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
     },
     onBye: (reason) => {
       if (reason === "update_required") update();
-      if (reason === "disabled") setTimeout(() => app.link.start(), ASK_AGAIN).unref();
-      if (reason === "revoked" || reason === "replaced") finish(0);
+      if (reason === "revoked") {
+        forgetToken(paths);
+        finish(0);
+      }
     }
   });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => finish(0));
@@ -4387,7 +4397,7 @@ var Cli = class {
   }
   async run() {
     if (!readDevice(this.paths)) {
-      this.say("unpaired");
+      this.say(wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 0;
     }
     if (await tell(this.paths, "status", { timeout: 3e3 })) {
@@ -4420,13 +4430,12 @@ var Cli = class {
   async status() {
     const device = readDevice(this.paths);
     if (!device) {
-      this.say("unpaired");
+      this.say(wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 1;
     }
     const live = await tell(this.paths, "status", { timeout: 5e3 });
     if (!live) {
-      const { reason } = readJson(this.paths.status, {}) || {};
-      this.say(reason === "revoked" ? "status.revoked" : "stopped");
+      this.say("stopped");
       return 1;
     }
     const off = !live.online && readJson(this.paths.status, {})?.reason === "disabled";
@@ -4437,7 +4446,7 @@ var Cli = class {
   async login() {
     let live = await tell(this.paths, "status");
     if (!live) {
-      this.say(readDevice(this.paths) ? "stopped" : "unpaired");
+      this.say(readDevice(this.paths) ? "stopped" : wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 1;
     }
     if (!live.allowed.includes("chatgpt")) {

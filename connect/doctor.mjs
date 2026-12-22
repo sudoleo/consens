@@ -2,7 +2,7 @@
 import os from "node:os";
 
 import { tell } from "./control.mjs";
-import { readDevice } from "./pair.mjs";
+import { readDevice, wasRevoked } from "./pair.mjs";
 import { CodexProgram } from "./programs.mjs";
 import { RealChatGPT, RealClaude, sandboxReady } from "./providers/index.mjs";
 import { run } from "./process.mjs";
@@ -37,7 +37,7 @@ export async function examine({ paths, service, base, drivers, request = globalT
   const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os.type()} ${os.release()} ${process.arch}` }]];
   const device = readDevice(paths);
   const live = await tell(paths, "status", { timeout: 5000 });
-  if (!device) found.push([false, "unpaired"]);
+  if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
   else if (!live) found.push([false, "stopped"]);
   else {
     found.push(service.installed() ? [true, "doctor.running"] : [null, "doctor.manual"]);

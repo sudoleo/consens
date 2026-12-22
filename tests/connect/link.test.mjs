@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { cut } from "../../connect/link.mjs";
+import { readJson } from "../../connect/paths.mjs";
 import { FakeServer, computer, newChat, question, sleep, until } from "./helpers.mjs";
 
 test("the greeting carries the token in a header and no origin", async (t) => {
@@ -115,9 +116,9 @@ test("waiting times grow, with chance in them, and start over after a welcome", 
   assert.equal(link.wait, 500);
 });
 
-test("revoked and disabled end everything and stay away, shutdown comes back", async (t) => {
+test("revoked ends for good, disabled ends the answers and looks again later, shutdown comes back", async (t) => {
   for (const reason of ["revoked", "disabled"]) {
-    const { server, app } = await computer(t);
+    const { server, app } = await computer(t, { times: { rest: 400 } });
     const chat = await newChat(server);
     const answer = server.request("POST", "/agent", question(chat, "slow"));
     await until(() => answer.text().includes("event: delta"));
@@ -127,6 +128,10 @@ test("revoked and disabled end everything and stay away, shutdown comes back", a
     await sleep(120);
     assert.equal(server.lines, lines);
     assert.ok(app.store.get(chat), "the chats stay");
+    assert.equal(readJson(app.paths.status).reason, reason);
+    if (reason === "disabled") await until(() => server.lines > lines && app.link.up);
+    else await sleep(500);
+    assert.equal(server.lines, reason === "disabled" ? lines + 1 : lines);
   }
   const { server, app } = await computer(t);
   const { lines } = server;

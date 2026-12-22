@@ -79,10 +79,10 @@ const MESSAGES = {
   "status.online": ["Verbunden mit {account}.", "Connected to {account}."],
   "status.offline": ["Eingerichtet für {account}, im Moment ohne Verbindung zu consens.io.", "Set up for {account}, currently without a connection to consens.io."],
   "status.revoked": [
-    "Dieser Computer wurde auf consens.io getrennt. Zum Verbinden brauchst du dort einen neuen Code.",
-    "This computer was disconnected on consens.io. To connect it again, get a new code there.",
+    "Dieser Computer wurde auf consens.io getrennt und muss neu verbunden werden. Den Code dafür bekommst du dort in den Einstellungen.",
+    "This computer was disconnected on consens.io and has to be connected again. You get the code for that in the settings there.",
   ],
-  "status.disabled": ["consens.io hat eigene Abos für dieses Konto gerade abgeschaltet.", "consens.io has currently turned off own plans for this account."],
+  "status.disabled": ["consens.io hat eigene Abos für dieses Konto gerade abgeschaltet. Der Computer versucht es alle zehn Minuten wieder.", "consens.io has currently turned off own plans for this account. The computer tries again every ten minutes."],
   "state.absent.claude": [
     "Claude: Claude Code ist nicht installiert. Anleitung: https://code.claude.com/docs/en/setup",
     "Claude: Claude Code is not installed. Instructions: https://code.claude.com/docs/en/setup",

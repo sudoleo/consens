@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { tell } from "./control.mjs";
 import { NAMES, describe, examine } from "./doctor.mjs";
 import { logger } from "./log.mjs";
-import { BASE, askTerminal, pair, readDevice } from "./pair.mjs";
+import { BASE, askTerminal, pair, readDevice, wasRevoked } from "./pair.mjs";
 import { locate, readJson, writeJson } from "./paths.mjs";
 import { commandsByDefault } from "./policy.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
@@ -96,7 +96,7 @@ class Cli {
 
   async run() {
     if (!readDevice(this.paths)) {
-      this.say("unpaired");
+      this.say(wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 0;
     }
     if (await tell(this.paths, "status", { timeout: 3000 })) {
@@ -128,13 +128,12 @@ class Cli {
   async status() {
     const device = readDevice(this.paths);
     if (!device) {
-      this.say("unpaired");
+      this.say(wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 1;
     }
     const live = await tell(this.paths, "status", { timeout: 5000 });
     if (!live) {
-      const { reason } = readJson(this.paths.status, {}) || {};
-      this.say(reason === "revoked" ? "status.revoked" : "stopped");
+      this.say("stopped");
       return 1;
     }
     const off = !live.online && readJson(this.paths.status, {})?.reason === "disabled";
@@ -146,7 +145,7 @@ class Cli {
   async login() {
     let live = await tell(this.paths, "status");
     if (!live) {
-      this.say(readDevice(this.paths) ? "stopped" : "unpaired");
+      this.say(readDevice(this.paths) ? "stopped" : wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 1;
     }
     if (!live.allowed.includes("chatgpt")) {

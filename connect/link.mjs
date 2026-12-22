@@ -16,8 +16,9 @@ const HANDSHAKE = 20_000;
 const FIRST_WAIT = 500;
 const LONGEST_WAIT = 15_000;
 const TICK = 5000;
-/** These end the connection for good; the others are a reason to come back. */
-const FINAL = new Set(["revoked", "disabled"]);
+/** Switched off for this account, or taken over by a copy of this computer: worth another look, not a hurried one. */
+const REST = 10 * 60_000;
+const RESTING = new Set(["disabled", "replaced"]);
 
 /** Cuts a piece off the front of `bytes`, never through a character. */
 export function cut(bytes, most, text) {
@@ -111,7 +112,7 @@ export class Link {
    */
   constructor({ url, token, name, platform, api, providers, on = {}, log = () => {}, Socket = globalThis.WebSocket, times = {} }) {
     Object.assign(this, { url, token, name, platform, api, providers, on, log, Socket });
-    this.times = { silence: SILENCE, firstWait: FIRST_WAIT, longestWait: LONGEST_WAIT, tick: TICK, handshake: HANDSHAKE, ...times };
+    this.times = { silence: SILENCE, firstWait: FIRST_WAIT, longestWait: LONGEST_WAIT, tick: TICK, handshake: HANDSHAKE, rest: REST, ...times };
     this.exchanges = new Map();
     this.socket = null;
     this.wait = this.times.firstWait;
@@ -201,12 +202,12 @@ export class Link {
     if (this.socket !== socket) return;
     this.drop(reason);
     this.log("line_lost", { reason });
-    this.later();
+    this.later(RESTING.has(reason) ? this.times.rest : 0);
   }
 
-  later() {
+  later(rest = 0) {
     if (this.stopped) return;
-    const delay = this.wait * (0.5 + Math.random() / 2);
+    const delay = rest ? rest * (0.8 + Math.random() * 0.4) : this.wait * (0.5 + Math.random() / 2);
     this.wait = Math.min(this.times.longestWait, this.wait * 2);
     clearTimeout(this.retry);
     this.retry = setTimeout(() => this.connect(), delay);
@@ -232,7 +233,7 @@ export class Link {
     } else if (t === "ping") this.send({ t: "pong", n: message.n });
     else if (t === "bye") {
       const reason = String(message.reason || "");
-      if (FINAL.has(reason) || reason === "replaced") this.stop();
+      if (reason === "revoked") this.stop();
       else if (reason === "update_required" || reason === "protocol") this.wait = this.times.longestWait;
       this.on.bye?.(reason);
       if (!this.stopped) this.lose(this.socket, reason);

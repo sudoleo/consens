@@ -38,7 +38,7 @@ export class App {
       api: this.api, providers: () => this.providers.shown(), log, ...link,
       on: {
         welcome: (message) => this.welcome(message),
-        down: () => { this.downSince = Date.now(); this.note(); },
+        down: () => { this.downSince = Date.now(); this.note(this.farewell); },
         bye: (reason) => this.bye(reason),
         login: () => this.providers.login(),
         logout: () => this.logout(),
@@ -62,6 +62,7 @@ export class App {
     this.providers.allowed = allowed;
     for (const run of this.runs.running.values()) if (!allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
     this.downSince = 0;
+    this.farewell = "";
     this.link.announce();
     this.note();
     this.log("connected", { version });
@@ -83,6 +84,7 @@ export class App {
   bye(reason) {
     this.log("goodbye", { reason });
     if (reason === "revoked" || reason === "disabled") this.runs.stopAll("device_offline");
+    this.farewell = reason;
     this.note(reason);
     this.onBye(reason);
   }
