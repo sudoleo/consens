@@ -1,0 +1,127 @@
+/** The program itself: chats, provider programs and the line to consens, put together. */
+import fs from "node:fs";
+
+import { Api } from "./api.mjs";
+import { Awake } from "./awake.mjs";
+import { Link } from "./link.mjs";
+import { LiveRuns } from "./live.mjs";
+import { privateDir, writeJson } from "./paths.mjs";
+import { Providers } from "./providers/index.mjs";
+import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
+import { ChatStore } from "./store.mjs";
+import { VERSION } from "./version.mjs";
+
+const CLEAN_EVERY = 10 * 60_000;
+export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
+
+export class App {
+  /**
+   * `device` = {base, token, name, dir}: where consens is, what identifies
+   * this computer there, and the folder of this account's chats.
+   */
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake(), onWelcome = () => {}, onBye = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
+    Object.assign(this, { paths, device, log, onWelcome, onBye, unlinkedLimit });
+    // What a crash left behind; no answer of a former process can still use it.
+    fs.rmSync(paths.tmp, { recursive: true, force: true });
+    privateDir(paths.tmp);
+    this.store = new ChatStore(privateDir(device.dir));
+    this.live = new LiveRuns();
+    this.providers = new Providers({ drivers, paths, log, onChange: () => this.changed() });
+    this.runs = new Runs({
+      store: this.store, live: this.live, drivers, files: paths.files, tmp: paths.tmp, log, awake: () => awake.hold(),
+      profile: () => this.profile(), commands: (id) => this.providers.commands(id),
+      onOutcome: (id, result) => this.providers.outcome(id, result),
+    });
+    this.api = new Api({
+      store: this.store, live: this.live, runs: this.runs, providers: this.providers, log,
+      forgetSessions: (folder) => Object.values(drivers).forEach((driver) => driver.forget?.(folder)),
+    });
+    this.link = new Link({
+      url: `${device.base.replace(/^http/, "ws")}/connect/ws`, token: device.token, name: device.name, platform: PLATFORM,
+      api: this.api, providers: () => this.providers.shown(), log, ...link,
+      on: {
+        welcome: (message) => this.welcome(message),
+        down: () => { this.downSince = Date.now(); this.note(); },
+        bye: (reason) => this.bye(reason),
+        login: () => this.providers.login(),
+        logout: () => this.logout(),
+        refresh: () => this.providers.refresh(),
+      },
+    });
+    this.downSince = Date.now();
+  }
+
+  async start() {
+    this.runs.recover();
+    this.clean();
+    this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
+    this.guard = setInterval(() => this.checkLink(), Math.min(30_000, this.unlinkedLimit));
+    this.link.start();
+    await this.providers.start();
+  }
+
+  welcome({ providers, version, minimum_version: minimum }) {
+    const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
+    this.providers.allowed = allowed;
+    for (const run of this.runs.running.values()) if (!allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
+    this.downSince = 0;
+    this.link.announce();
+    this.note();
+    this.log("connected", { version });
+    this.onWelcome({ version, minimum });
+  }
+
+  /** A program that is still open would keep using the sign-in it has. */
+  async logout() {
+    for (const run of this.runs.running.values()) if (run.provider === "chatgpt") this.runs.stop(run.chat, run.request);
+    this.runs.closeWarm();
+    try {
+      await this.providers.logout();
+    } catch (error) {
+      this.log("logout_failed", { code: error.code || error.name });
+    }
+  }
+
+  bye(reason) {
+    this.log("goodbye", { reason });
+    if (reason === "revoked" || reason === "disabled") this.runs.stopAll("device_offline");
+    this.note(reason);
+    this.onBye(reason);
+  }
+
+  changed() {
+    this.link?.announce();
+    this.note();
+  }
+
+  /** For `consens-connect status`, which is another process. */
+  note(reason = "") {
+    const providers = Object.fromEntries(Object.entries(this.providers?.states || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
+    writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: new Date().toISOString(), providers });
+  }
+
+  /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. */
+  checkLink() {
+    if (this.downSince && Date.now() - this.downSince >= this.unlinkedLimit) this.runs.stopAll("device_offline");
+  }
+
+  clean() {
+    for (const chat of this.store.expired()) if (!this.runs.running.has(chat.id)) this.api.deleteChat(chat.id);
+  }
+
+  async profile() {
+    const response = await fetch(`${this.device.base}/connect/profile`, {
+      headers: { authorization: `Bearer ${this.device.token}` }, redirect: "error", signal: AbortSignal.timeout(5000),
+    });
+    return response.ok ? response.json() : null;
+  }
+
+  stop() {
+    clearInterval(this.cleaner);
+    clearInterval(this.guard);
+    this.providers.stop();
+    this.runs.shutdown();
+    this.link.stop();
+    this.note("stopped");
+  }
+}

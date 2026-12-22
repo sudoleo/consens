@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-import { Answer, clip, webSources } from "../answer.mjs";
+import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { childEnv, claudeArgs, claudeSettings, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
@@ -23,21 +23,27 @@ export function newEnough(version, minimum = MINIMUM_CLAUDE) {
   return true;
 }
 
-/** launchd and systemd start us with a bare PATH, so the usual places are looked up as well. */
-export async function findClaude({ env = process.env, home = os.homedir() } = {}) {
+/**
+ * launchd and systemd start us with a bare PATH, so the usual places are
+ * looked up as well. `outdated` marks one that is too old to be locked in.
+ */
+export async function findClaude({ env = process.env, home = os.homedir(), hint = "" } = {}) {
   const name = process.platform === "win32" ? "claude.exe" : "claude";
-  const folders = [
-    path.join(home, ".local", "bin"), path.join(home, ".claude", "local"),
-    ...(env.PATH || "").split(path.delimiter).filter(Boolean),
-    "/opt/homebrew/bin", "/usr/local/bin",
+  const files = [
+    ...(hint ? [hint] : []),
+    ...[path.join(home, ".local", "bin"), path.join(home, ".claude", "local"),
+      ...(env.PATH || "").split(path.delimiter).filter(Boolean), "/opt/homebrew/bin", "/usr/local/bin"].map((folder) => path.join(folder, name)),
   ];
-  for (const folder of new Set(folders)) {
-    const file = path.join(folder, name);
-    if (!fs.existsSync(file)) continue;
+  let old = null;
+  for (const file of new Set(files)) {
+    if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
     const { code, stdout } = await run(file, ["--version"], { env: childEnv(env) });
-    if (code === 0 && newEnough(stdout)) return { command: file, version: stdout.trim().split(" ")[0] };
+    if (code !== 0) continue;
+    const found = { command: file, version: stdout.trim().split(" ")[0] };
+    if (newEnough(stdout)) return found;
+    old ||= { ...found, outdated: true };
   }
-  return null;
+  return old;
 }
 
 /**
@@ -75,12 +81,18 @@ export function claudeModels(entries) {
 
 const TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 
-function toolTitle(name, input, workspace) {
-  if (name === "Bash") return input.description || input.command;
-  if (name === "WebSearch") return input.query;
-  if (name === "WebFetch") return input.url;
-  const file = input.file_path;
-  return typeof file === "string" ? path.relative(workspace, file) || file : "";
+/** Paths leave this computer only relative to the chat's folder. */
+function shownPath(workspace, file) {
+  if (typeof file !== "string") return "";
+  const relative = path.relative(workspace, path.resolve(workspace, file));
+  return relative.startsWith("..") || path.isAbsolute(relative) ? path.basename(file) : relative;
+}
+
+function toolInput(name, input, workspace) {
+  if (name === "Bash") return { command: String(input.command || "") };
+  if (name === "WebSearch") return { query: String(input.query || "") };
+  if (name === "WebFetch") return { url: String(input.url || "") };
+  return { path: shownPath(workspace, input.file_path) };
 }
 
 export const windowsFrom = (info) => Object.entries(info?.unifiedWindows || {})
@@ -101,7 +113,7 @@ export class ClaudeTurn {
     this.emit = emit;
     this.finish = finish;
     this.answer = new Answer(emit);
-    this.waiting = new Set();
+    this.waiting = new Map();
     this.model = "";
     this.session = "";
     this.error = "";
@@ -110,8 +122,9 @@ export class ClaudeTurn {
     this.thinking = 0;
   }
 
-  expect(uuid) {
-    this.waiting.add(uuid);
+  /** Claude Code repeats every message once it has read it; `note` is what the user sent in between. */
+  expect(uuid, note = null) {
+    this.waiting.set(uuid, note);
   }
 
   message(event) {
@@ -144,16 +157,13 @@ export class ClaudeTurn {
     if (event.error) this.error = ASSISTANT_ERRORS[event.error] || "provider_error";
     for (const block of event.message?.content || []) {
       if (block.type !== "tool_use") continue;
-      const input = block.input || {};
-      this.answer.tool(block.id, {
-        name: TOOL_NAMES[block.name] || "other", title: toolTitle(block.name, input, this.workspace) || block.name,
-        detail: block.name === "Bash" ? input.command : "",
-        sources: block.name === "WebFetch" ? webSources([{ url: input.url }]) : [],
-      });
+      this.answer.tool(block.id, { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
     }
   }
 
   user(event) {
+    const note = event.uuid && this.waiting.get(event.uuid);
+    if (note) this.emit({ k: "note", ...note });
     if (event.uuid) this.waiting.delete(event.uuid);
     const content = event.message?.content;
     for (const block of Array.isArray(content) ? content : []) {
@@ -162,7 +172,13 @@ export class ClaudeTurn {
       const parts = Array.isArray(block.content) ? block.content : [{ text: block.content }];
       const output = parts.map((part) => part?.text || "").join("\n");
       const change = { state: block.is_error ? "failed" : "succeeded" };
-      if (tool.name === "command") change.detail = `${tool.detail}\n\n${output}`.trim();
+      if (tool.name === "command") {
+        const code = /^Exit code (\d+)\n?/.exec(output);
+        // A command that ran and failed is a finished step with an exit code, not a broken tool.
+        if (code) change.state = "succeeded";
+        change.exit_code = code ? Number(code[1]) : block.is_error ? undefined : 0;
+        change.output = code ? output.slice(code[0].length) : output;
+      }
       if (tool.name === "search") {
         const hits = (event.tool_use_result?.results || []).flatMap((result) => result?.content || []);
         change.sources = webSources(hits);
@@ -192,13 +208,13 @@ export class ClaudeTurn {
     const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
     this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0, windows: this.windows });
     this.answer.settle("succeeded");
-    this.finish({ k: "done", text: this.answer.text || clip(event.result, 400_000), model: this.model, session: this.session });
+    this.finish({ k: "done", text: this.answer.text || clip(event.result, TEXT_LIMIT), model: this.model, session: this.session });
   }
 
   fail(code) {
     this.answer.settle("failed");
     const limit = code === "limit_reached" && this.resetsAt ? { resets_at: this.resetsAt } : {};
-    this.finish({ k: "failed", code, ...limit, ...(this.windows.length ? { windows: this.windows } : {}) });
+    this.finish({ k: "failed", code, session: this.session, ...limit, ...(this.windows.length ? { windows: this.windows } : {}) });
   }
 }
 
@@ -253,14 +269,14 @@ export class ClaudeSession {
     });
   }
 
-  write(text) {
+  write(text, note) {
     const uuid = randomUUID();
-    this.turn?.expect(uuid);
+    this.turn?.expect(uuid, note);
     return this.lines.send({ type: "user", uuid, message: { role: "user", content: text }, parent_tool_use_id: null, session_id: "" });
   }
 
-  note(text) {
-    return Boolean(this.turn && !this.turn.stopping && this.write(text));
+  async note(id, text) {
+    return Boolean(this.turn && !this.turn.stopping && this.write(text, { id, text }));
   }
 
   stop() {

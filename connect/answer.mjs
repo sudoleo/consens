@@ -1,11 +1,17 @@
 /** Turns what a provider program reports into our own events, the same for both providers. */
 
-export const TEXT_LIMIT = 400_000;
+export const TEXT_LIMIT = 200_000;
 const TOOL_TEXT = 4000;
 
 export const clip = (value, limit = TOOL_TEXT) => {
   const text = typeof value === "string" ? value : "";
   return text.length > limit ? `${text.slice(0, limit)}…` : text;
+};
+
+/** The end of a command's output says how it went, so that is the part kept. */
+const tail = (value) => {
+  const text = typeof value === "string" ? value : "";
+  return text.length > TOOL_TEXT ? `…${text.slice(-TOOL_TEXT)}` : text;
 };
 
 export function webSources(entries) {
@@ -53,12 +59,13 @@ export class Answer {
     if (text) this.emit({ k: "aside", text });
   }
 
+  /** `name` is one of ours: command, read, write, edit, search, fetch, view, other. */
   tool(id, change) {
     const before = this.tools.get(id);
     if (!before) this.setAside();
-    const tool = { id: clip(String(id), 100), name: "other", state: "running", title: "", detail: "", sources: [], ...before, ...change };
-    tool.title = clip(tool.title, 300);
-    tool.detail = clip(tool.detail);
+    const tool = { id: clip(String(id), 100), name: "other", state: "running", ...before, ...change };
+    for (const key of ["command", "path", "query", "url"]) if (tool[key] !== undefined) tool[key] = clip(tool[key], 2000);
+    if (tool.output !== undefined) tool.output = tail(tool.output);
     this.tools.set(id, tool);
     this.emit({ k: "tool", ...tool });
   }

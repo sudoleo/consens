@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 /** Every path of one installation. Tests and side-by-side installs move it with CONSENS_HOME and CONSENS_FILES. */
 export function locate(env = process.env) {
@@ -10,10 +10,9 @@ export function locate(env = process.env) {
     home,
     files: path.resolve(env.CONSENS_FILES || path.join(os.homedir(), "consens")),
     device: path.join(home, "device.json"),
-    chats: path.join(home, "chats.json"),
-    journal: path.join(home, "journal"),
+    settings: path.join(home, "settings.json"),
+    accounts: path.join(home, "accounts"),
     chatgpt: path.join(home, "chatgpt"),
-    codexHome: path.join(home, "codex"),
     programs: path.join(home, "programs"),
     app: path.join(home, "app"),
     tmp: path.join(home, "tmp"),
@@ -21,6 +20,12 @@ export function locate(env = process.env) {
     lock: path.join(home, "connect.lock"),
     status: path.join(home, "status.json"),
   };
+}
+
+/** One consens account's chats. Another account paired later gets another folder and never sees them. */
+export function accountDir(paths, address) {
+  const key = createHash("sha256").update(address.trim().toLowerCase()).digest("hex").slice(0, 16);
+  return path.join(paths.accounts, key);
 }
 
 /** mkdir's mode only applies to new folders, so an existing one is tightened as well. */

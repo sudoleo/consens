@@ -55,25 +55,31 @@ export function chatgptFailure(error) {
   return status === 429 || status >= 500 || info ? "provider_busy" : "provider_error";
 }
 
+const shownPath = (workspace, file) => {
+  const relative = path.relative(workspace, path.resolve(workspace, file || ""));
+  return relative.startsWith("..") || path.isAbsolute(relative) ? path.basename(file || "") : relative;
+};
+
 function describe(item, workspace) {
   const state = { inProgress: "running", completed: "succeeded", failed: "failed", declined: "failed" }[item.status] || "running";
   if (item.type === "commandExecution") {
-    const detail = [item.command, item.aggregatedOutput].filter(Boolean).join("\n\n");
-    return { name: "command", state, title: item.command || "", detail };
+    // A command that ran and failed is a finished step with an exit code, not a broken tool.
+    const ran = Number.isInteger(item.exitCode);
+    return {
+      name: "command", state: ran ? "succeeded" : state, command: item.command || "",
+      ...(item.aggregatedOutput ? { output: item.aggregatedOutput } : {}), ...(ran ? { exit_code: item.exitCode } : {}),
+    };
   }
   if (item.type === "fileChange") {
-    const files = (item.changes || []).map((change) => path.relative(workspace, change.path || ""));
-    return { name: "edit", state, title: files.join(", "), detail: "" };
+    return { name: "edit", state, path: (item.changes || []).map((change) => shownPath(workspace, change.path)).join(", ") };
   }
   if (item.type === "webSearch") {
     const page = item.action?.type === "openPage" || item.action?.type === "findInPage" ? item.action.url : "";
     const results = Array.isArray(item.results) ? item.results : [];
-    return {
-      name: page ? "fetch" : "search", title: page || item.query || item.action?.query || "", detail: "",
-      sources: webSources(page ? [{ url: page }, ...results] : results),
-    };
+    return page ? { name: "fetch", url: page }
+      : { name: "search", query: item.query || item.action?.query || "", sources: webSources(results) };
   }
-  if (item.type === "imageView") return { name: "read", state: "succeeded", title: path.relative(workspace, item.path || ""), detail: "" };
+  if (item.type === "imageView") return { name: "view", state: "succeeded", path: shownPath(workspace, item.path) };
   return null;
 }
 
@@ -133,7 +139,11 @@ export class ChatGPTTurn {
 
   fail(code) {
     this.answer.settle("failed");
-    this.finish({ k: "failed", code, ...(this.windows.length ? { windows: this.windows } : {}) });
+    const full = code === "limit_reached" && this.windows.filter((entry) => entry.used >= 1 && entry.resets_at);
+    this.finish({
+      k: "failed", code, session: this.thread,
+      ...(full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}), ...(this.windows.length ? { windows: this.windows } : {}),
+    });
   }
 }
 
@@ -151,7 +161,7 @@ export function planWindows(limits) {
 /** One running app-server for one chat. */
 export class ChatGPTSession {
   constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, tokenCommand, baseUrl, env = process.env, onExit = () => {}, overrides = {} }) {
-    Object.assign(this, { workspace, model, effort, instructions, thread: session || "" });
+    Object.assign(this, { workspace, model, effort, instructions, commands, thread: session || "" });
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = new Map();
@@ -224,7 +234,9 @@ export class ChatGPTSession {
     this.thread = thread.id;
   }
 
-  ask(text, emit, { images = [] } = {}) {
+  ask(question, emit, { attachments = [] } = {}) {
+    const { images, text: inlined } = attachmentsFor(this.workspace, attachments, { commands: this.commands });
+    const text = question + inlined;
     return new Promise((resolve) => {
       const finish = (event) => {
         if (this.turn !== turn) return;
@@ -248,11 +260,12 @@ export class ChatGPTSession {
     });
   }
 
-  async note(text) {
+  async note(id, text) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
     try {
       await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, input: [{ type: "text", text }] });
+      turn.emit({ k: "note", id, text });
       return true;
     } catch {
       return false;
