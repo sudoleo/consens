@@ -309,7 +309,7 @@
   "{count} more files were changed.": "{count} weitere Dateien wurden geändert.",
   "New folder": "Neuer Ordner",
   "Every chat gets a folder of its own.": "Jeder Chat bekommt einen eigenen Ordner.",
-  "Your folder": "Dein Ordner",
+  "Your folders": "Deine Ordner",
   "Works in the folder you choose.": "Arbeitet in dem Ordner, den du wählst.",
   "Whole computer": "Ganzer Computer",
   "Works everywhere and doesn’t ask first.": "Arbeitet überall und fragt nicht nach.",
@@ -397,7 +397,7 @@
   "One file couldn’t be written. Another app may have it open. Close it and try again.": "Eine Datei ließ sich nicht schreiben. Vielleicht hat ein anderes Programm sie geöffnet. Schließ es und versuch es noch einmal.",
   "{count} files couldn’t be written. Another app may have them open. Close it and try again.": "{count} Dateien ließen sich nicht schreiben. Vielleicht hat ein anderes Programm sie geöffnet. Schließ es und versuch es noch einmal.",
   "Nothing was changed. {computer} may be out of storage space. Free some up and try again.": "Es wurde nichts geändert. Vielleicht ist auf {computer} kein Speicherplatz mehr frei. Schaff Platz und versuch es noch einmal.",
-  "Your folder needs a new chat": "Für deinen Ordner braucht es einen neuen Chat",
+  "Your folders need a new chat": "Für deine Ordner braucht es einen neuen Chat",
   "This chat began without one of your folders. Choose the folder in a new chat.": "Dieser Chat hat ohne einen deiner Ordner begonnen. Wähl den Ordner in einem neuen Chat.",
   "More access needs a new chat": "Für mehr Zugriff braucht es einen neuen Chat",
   "Some messages here came from a browser that wasn’t allowed on {computer}. This chat keeps its own folder.": "Einige Nachrichten hier kamen aus einem Browser, der auf {computer} nicht freigegeben war. Dieser Chat bleibt in seinem eigenen Ordner.",
@@ -410,5 +410,7 @@
   "Choose a folder": "Ordner wählen",
   "It was moved, renamed or deleted on {computer}. Another folder starts a new chat.": "Er wurde auf {computer} verschoben, umbenannt oder gelöscht. Ein anderer Ordner beginnt einen neuen Chat.",
   "The AI asks to run a command outside the folder": "Die KI möchte einen Befehl außerhalb des Ordners ausführen",
-  "The AI asked to run a command outside the folder": "Die KI wollte einen Befehl außerhalb des Ordners ausführen"
+  "The AI asked to run a command outside the folder": "Die KI wollte einen Befehl außerhalb des Ordners ausführen",
+  "1 new file": "1 neue Datei",
+  "{count} new files": "{count} neue Dateien"
 }

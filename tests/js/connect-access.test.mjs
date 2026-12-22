@@ -240,11 +240,10 @@ describe('what an answer changed', () => {
   }
   const handed = path => ({ name: 'vm_share_file', status: 'succeeded', path });
 
-  it('stands there once: files the AI made and handed over are in the answer already', async () => {
-    expect((await drawn({ files: [file('bericht.pdf')], activity: [handed('bericht.pdf')] })).view).toBe(null);
-    expect((await drawn({ files: [file('bericht.pdf'), file('a.js')], activity: [handed('bericht.pdf')] })).view.files).toHaveLength(2);
-    expect((await drawn({ files: [file('bericht.pdf', { kind: 'changed' })], activity: [handed('bericht.pdf')] })).view.files).toHaveLength(1);
-    expect((await drawn({ files: [file('bericht.pdf')], activity: [handed('bericht.pdf')], more: 2 })).view.files).toHaveLength(1);
+  it('knows which files the answer shows already, unless two share the name', async () => {
+    const there = async (...paths) => { const { view } = await drawn({ files: paths.map(path => file(path)), activity: [handed('bericht.pdf')] }); return view.files.map(view.there); };
+    expect(await there('out/bericht.pdf', 'a.js')).toEqual([true, false]);
+    expect(await there('a/bericht.pdf', 'b/bericht.pdf')).toEqual([false, false]);
   });
 
   it('names what the user picked, and nothing where there was no question', async () => {
@@ -322,7 +321,7 @@ describe('reading what a computer sends', () => {
     const { App } = await boot({ access: { most: 'folder' }, answer: path => (path === '/access/ask' ? [202, { asking: 'access' }] : null) });
     App.toast = vi.fn();
     const { title, detail, children } = App.connectAccess.nativeRow();
-    expect([title, detail, children.map(row => row.title)]).toEqual(['Access', 'New folder', ['New folder', 'Your folder', 'Whole computer']]);
+    expect([title, detail, children.map(row => row.title)]).toEqual(['Access', 'New folder', ['New folder', 'Your folders', 'Whole computer']]);
     children[1].children[0].run();
     expect(App.connectAccess.nativeRow().detail).toBe('website');
     await children[2].run();

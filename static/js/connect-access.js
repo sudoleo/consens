@@ -30,7 +30,7 @@
   };
   const LEVELS = [
     { id: "own", name: "New folder", what: "Every chat gets a folder of its own." },
-    { id: "folder", name: "Your folder", what: "Works in the folder you choose." },
+    { id: "folder", name: "Your folders", what: "Works in the folder you choose." },
     { id: "all", name: "Whole computer", what: "Works everywhere and doesn’t ask first." },
   ];
 
@@ -182,7 +182,7 @@
     return folder ? { ...wanted, name: folder.name } : OWN;
   }
 
-  const nameOf = own => (own.access === "own" ? t("New folder") : own.access === "all" ? t("Whole computer") : own.name || t("Your folder"));
+  const nameOf = own => (own.access === "own" ? t("New folder") : own.access === "all" ? t("Whole computer") : own.name || t("Your folders"));
   const computer = id => connect.deviceName(id);
 
   // `folder`: the one of the list, for "folder".
@@ -342,7 +342,7 @@
   // What only a new chat can have.
   function elsewhere(code, id) {
     const where = { computer: computer(id) };
-    return { folder_needed: ["Your folder needs a new chat", t("This chat began without one of your folders. Choose the folder in a new chat."), [["new-chat-folder", "Start a new chat"]]],
+    return { folder_needed: ["Your folders need a new chat", t("This chat began without one of your folders. Choose the folder in a new chat."), [["new-chat-folder", "Start a new chat"]]],
       chat_unsigned: ["More access needs a new chat", t("Some messages here came from a browser that wasn’t allowed on {computer}. This chat keeps its own folder.", where),
         [["new-chat", "Start a new chat"], ["access", "Choose access"]]] }[code];
   }
@@ -419,7 +419,7 @@
     refresh(id);
     const now = level(id, chat);
     if (view === "folders") {
-      back("Your folder", "access", "access:folder");
+      back("Your folders", "access", "access:folder");
       const has = chat && connect.project(chat);
       if (has && own.folders.some(item => item.id !== has.id)) menu.append(el("p", "model-picker-access-note", "Another folder starts a new chat."));
       for (const folder of own.folders) {
@@ -598,18 +598,20 @@
 
   // --- What an answer changed (changed-files.js) ------------------------------------------
 
-  // Whether every changed file is one the AI made and handed over: those stand
-  // in the answer as files already (agent-workspace.js), and once is enough.
+  // Which files the AI handed over: those stand in the answer already
+  // (agent-workspace.js). It names them without their folder, so of two with
+  // one name nobody knows which one it was.
   function handedOver(turn) {
-    const { files, more, undo } = turn.changes;
+    const nameIn = file => file.path.split("/").at(-1);
     const handed = new Set((turn.agent_activity || []).filter(item => item.name === "vm_share_file" && item.status === "succeeded").map(item => item.path));
-    return !more && undo !== "undone" && files.every(file => file.kind === "added" && handed.has(file.path.split("/").at(-1)));
+    const names = turn.changes.files.map(nameIn);
+    return file => handed.has(nameIn(file)) && names.indexOf(nameIn(file)) === names.lastIndexOf(nameIn(file));
   }
 
   // `turn`: a saved answer of a chat on the user's computer, else nothing is drawn.
   function changes(body, turn) {
     if (!body || !App.changedFiles) return;
-    const own = turn?.changes && turn.status !== "pending" && !handedOver(turn) ? connect.chat(turn.plan_chat) : null;
+    const own = turn?.changes && turn.status !== "pending" ? connect.chat(turn.plan_chat) : null;
     if (!own) { App.changedFiles.draw(body, null); return; }
     const base = `/chats/${own.chat}/turns/${turn.id || turn.turn_id}`;
     const turning = way => async (also = []) => {
@@ -627,7 +629,7 @@
           : t("Nothing was changed. {computer} may be out of storage space. Free some up and try again.", { computer: computer(own.device) }) };
       }
     };
-    App.changedFiles.draw(body, { key: `${turn.plan_chat}:${turn.id || turn.turn_id}`, ...turn.changes,
+    App.changedFiles.draw(body, { key: `${turn.plan_chat}:${turn.id || turn.turn_id}`, ...turn.changes, there: handedOver(turn),
       lines: index => connect.ask(own.device, "GET", `${base}/changes/${index}`),
       onUndo: turning("undo"), onRedo: turning("redo"),
       // Why it did not happen, in words for the user.

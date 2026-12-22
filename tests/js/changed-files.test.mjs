@@ -52,6 +52,49 @@ describe('the list', () => {
   });
 });
 
+describe('new files the answer shows itself', () => {
+  const made = (path, more) => file(path, { kind: 'added', removed: 0, ...more });
+  const there = () => true;
+  const title = () => ctx.document.querySelector('.changed-files-title')?.textContent;
+  const rows = () => ctx.document.querySelectorAll('.changed-files-item').length;
+
+  it('are one line with the way back', () => {
+    const { box, draw } = boot({ files: [made('a.pdf'), made('b.pdf')], there });
+    expect([title(), rows(), box().querySelector('.changed-files-stat')]).toEqual(['2 new files', 0, null]);
+    expect(box().querySelector('.changed-files-undo')).not.toBe(null);
+    draw({ files: [made('a.pdf')] });
+    expect(title()).toBe('1 new file');
+    draw({ undo: '' });
+    expect(box()).toBe(null);
+  });
+
+  it.each([['another file', { there: ({ path }) => path === 'a.pdf' }], ['a changed one', { files: [made('a.pdf'), file('b.pdf')] }], ['more than the list holds', { more: 3 }]])(
+    'are a list with %s', (_, more) => {
+      boot({ files: [made('a.pdf'), made('b.pdf')], there, ...more });
+      expect(rows()).toBe(2);
+    });
+
+  it('go back in one line, and one that stays is named', async () => {
+    const { box, given } = boot({ files: [made('a.pdf'), made('b.pdf')], there });
+    given.onUndo.mockResolvedValueOnce({ files: [made('a.pdf'), made('b.pdf')], more: 0, undo: 'undone' });
+    box().querySelector('.changed-files-undo').click();
+    await settle();
+    expect([title(), rows()]).toEqual(['Changes undone', 0]);
+    given.onRedo.mockResolvedValueOnce({ files: [made('a.pdf', { sure: false }), made('b.pdf')], more: 0, undo: 'ready' });
+    box().querySelector('.changed-files-undo').click();
+    await settle();
+    // Not certain to be the AI's: asked about by name before anything goes back.
+    given.onUndo.mockResolvedValueOnce({ files: [made('a.pdf', { kept: 'unsure' }), made('b.pdf')], more: 0, undo: 'undone' });
+    box().querySelector('.changed-files-undo').click();
+    await settle();
+    expect(ctx.document.querySelector('.changed-files-pick .changed-files-base').textContent).toBe('a.pdf');
+    ctx.document.querySelector('.changed-files-go').click();
+    await settle();
+    expect(given.onUndo).toHaveBeenLastCalledWith([]);
+    expect(rows()).toBe(2);
+  });
+});
+
 describe('a difference', () => {
   it('is fetched once and numbered as the file is now', async () => {
     const { box, given } = boot();

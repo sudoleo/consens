@@ -307,6 +307,40 @@ def test_the_changed_files_open_and_go_back(browser, phase4_server, view):
 
 
 @VIEWS
+def test_new_files_the_answer_shows_go_back_from_one_line(browser, phase4_server, view):
+    names = ["angebot.csv", "kontakte.csv"]
+    files = [{"path": f"export/{name}", "kind": "added", "added": 4, "removed": 0, "lines": True} for name in names]
+    files[1]["sure"] = False
+    context, page, station, row = saved(view, browser, phase4_server, changed(files))
+    answer = station.turns[row["id"]][0]
+    answer["agent_activity"] = [{"id": f"share:{n}", "kind": "tool", "status": "succeeded", "name": "vm_share_file", "path": name} for n, name in enumerate(names)]
+    page.route(f"**/connect/d/{MAC}/files/{row['id']}", lambda route: _json(route, {"files": [
+        {"id": char * 32, "name": name, "kind": "vm_file", "mime": "text/csv", "status": "ready", "turn_id": answer["id"], "size": 64} for char, name in zip("ab", names)]}))
+    try:
+        open_saved(page)
+        box = page.locator(".changed-files")
+        expect(box.locator(".changed-files-title")).to_have_text("2 neue Dateien")
+        expect(box.locator(".changed-files-item")).to_have_count(0)
+        expect(page.locator("#agentAnswer .agent-file-row")).to_have_count(2)
+        picture(page, "3g-neue-dateien", view)
+        # One of them is not certain to be the AI's, so it is asked about by name.
+        box.get_by_role("button", name="Änderungen rückgängig machen").click()
+        dialog = page.locator(".changed-files-dialog")
+        expect(dialog.get_by_role("checkbox")).to_have_count(1)
+        dialog.get_by_role("checkbox", name="kontakte.csv").click()
+        dialog.locator(".changed-files-go").click()
+        expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
+        expect(box.locator(".changed-files-item")).to_have_count(0)
+        assert station.also == [["export/kontakte.csv"]] and any(line.endswith("/undo") for line in station.signed)
+        expect(dialog).to_have_count(0)
+        picture(page, "3h-neue-dateien-rueckgaengig", view)
+        box.locator(".changed-files-undo").click()
+        expect(box.locator(".changed-files-title")).to_have_text("2 neue Dateien")
+    finally:
+        context.close()
+
+
+@VIEWS
 def test_a_new_browser_is_allowed_at_the_computer(browser, phase4_server, view):
     context, page, station = start(browser, phase4_server, view, Station(chats=CHATS, known=""))
     try:
@@ -714,7 +748,7 @@ def test_what_could_not_be_written_stays_and_is_tried_again(browser, phase4_serv
 
 
 @pytest.mark.parametrize("code, title", [("chat_unsigned", "Für mehr Zugriff braucht es einen neuen Chat"),
-                                         ("folder_needed", "Für deinen Ordner braucht es einen neuen Chat")])
+                                         ("folder_needed", "Für deine Ordner braucht es einen neuen Chat")])
 def test_what_only_a_new_chat_can_have_takes_the_words_along(browser, phase4_server, code, title):
     row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={"id": "", "name": "", "access": "own"})
     station = Station(chats=[row], turns={row["id"]: [turn(1, "Hallo", "Hallo zurück.", "claude")]})
@@ -804,6 +838,7 @@ def test_the_line_has_a_number_the_terminal_shows_too(browser, phase4_server, vi
         page.evaluate("() => { App.connectSetup.open({ terminal: true }); }")
         number = page.locator(".connect-number")
         expect(number).to_contain_text("Am Computer steht dieselbe Zahl.")
+        expect(number.locator("strong")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
         digits = re.search(r"\d{4} \d{4}", number.inner_text()).group()
         key = page.evaluate("() => App.connectKey.of(App.connect.user()).then(key => key.id)")
         whole = hashlib.sha256(json.dumps(["consens-pair-1", "K7RQM-4WXTH", key], separators=(",", ":")).encode()).digest()

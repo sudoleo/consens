@@ -12604,8 +12604,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   derselben Auswahl noch einmal.
   Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm die Wege. Die Liste
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
-  Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort, entfällt
-  die Liste (`handedOver`).
+  Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
+  (`there`), steht statt der Liste eine Zeile mit der Zahl und Rückgängig; ohne Weg zurück
+  entfällt auch sie. Bleibt beim Zurücknehmen eine Datei liegen, kommt die Liste.
 - `connectAccess.card` und `question` schlagen keinen Chat nach: alles kommt über `hold`,
   `decide` und die gereichten Bauteile, es dürfen also mehrere zugleich stehen (Chat und
   Helfer). `connectKey.sent` ist der eine Weg, eine Anfrage zu unterschreiben.

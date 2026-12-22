@@ -3,6 +3,7 @@
    lines of a difference. */
 .changed-files { min-width: 0; margin: 26px 0 10px; font-size: var(--font-size-sm); line-height: 1.45; }
 .changed-files-head { display: flex; align-items: center; gap: 10px; min-height: 32px; padding-bottom: 8px; }
+.changed-files.is-brief > .changed-files-head { padding-bottom: 0; }
 .changed-files .changed-files-title { margin: 0; color: var(--ink); font-size: inherit; font-weight: 600; letter-spacing: -0.006em; }
 .changed-files-stat { display: inline-flex; gap: 7px; flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; font-weight: 500; }
 .changed-files-stat .is-added { color: var(--agree); }

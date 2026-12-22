@@ -6,6 +6,7 @@
 //   view: {key, files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?,
 //                       sure?: false, kept?: "large"|"newer"|"unsure"|"failed"}], more,
 //          undo: "ready"|"undone"|"", note?: "large"|"space"|"shared",
+//          there(file) -> whether the answer itself shows this file (optional),
 //          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut},
 //          onUndo(also), onRedo() -> Promise of the new {files, more, undo, note, again?}, or null when
 //          nothing was done; `also`: the paths the user picked among those that are not `sure`,
@@ -278,18 +279,25 @@
       : t("{count} files couldn’t be written. Another app may have them open. Close it and try again.", { count }))];
   }
 
+  // Only new files, and the answer shows them all: one line instead of a second
+  // list. One that did not go back has to be named again.
+  const brief = view => Boolean(view.there) && !view.more && view.files.every(file => file.kind === "added"
+    && (!file.kept || (file.kept === "large" && view.undo !== "undone")) && view.there(file));
+
   function fill(box, view, state) {
     const undone = view.undo === "undone";
+    const short = brief(view);
     const { files } = view;
     const count = files.length + view.more;
     box.classList.toggle("is-undone", undone);
+    box.classList.toggle("is-brief", short);
     const head = el("div", "changed-files-head");
-    const title = given(el("h4", "changed-files-title", undone ? t("Changes undone") : count === 1 ? t("1 file changed") : t("{count} files changed", { count })));
+    const title = given(el("h4", "changed-files-title", undone ? t("Changes undone") : short ? (count === 1 ? t("1 new file") : t("{count} new files", { count })) : count === 1 ? t("1 file changed") : t("{count} files changed", { count })));
     title.id = `changed-files-${++ids}`;
     box.setAttribute("aria-labelledby", title.id);
     head.append(title);
     const sum = name => files.reduce((all, file) => all + file[name], 0);
-    if (!undone && !view.more) head.append(stat(sum("added"), sum("removed")));
+    if (!undone && !short && !view.more) head.append(stat(sum("added"), sum("removed")));
     if (view.undo) {
       const label = undone ? "Redo" : "Undo";
       const turn = el("button", "changed-files-undo");
@@ -325,6 +333,7 @@
       });
       head.append(turn);
     }
+    if (short) { box.replaceChildren(head); return; }
     const list = el("ul", "changed-files-list");
     list.setAttribute("role", "list");
     const whole = state.whole || files.length <= FIRST + 1;
@@ -351,12 +360,12 @@
     box.replaceChildren(head, ...unwritten(view), list, ...rest);
   }
 
-  const signed = view => JSON.stringify([view.key, view.files, view.more, view.undo, view.note]);
+  const signed = view => JSON.stringify([view.key, view.files, view.more, view.undo, view.note, brief(view)]);
 
   function draw(anchor, view) {
     const old = anchor?._changedFiles;
     if (!anchor) return;
-    if (!view?.files?.length) { old?.box.remove(); delete anchor._changedFiles; return; }
+    if (!view?.files?.length || (!view.undo && brief(view))) { old?.box.remove(); delete anchor._changedFiles; return; }
     const signature = signed(view);
     const state = old?.key === view.key ? old : { key: view.key, box: el("section", "changed-files"), lines: new Map(), open: new Set() };
     if (old && old !== state) old.box.remove();
