@@ -169,12 +169,15 @@ def test_the_own_plan_is_absent_until_it_is_open_to_everyone(home, switches, mai
     assert 'id="own-plan"' not in page and "landing-plan.js" not in page and "#connect" not in page
 
 
-@pytest.mark.parametrize("prefix,unchecked", [("", "Other AIs don’t check these answers."),
-                                              ("/de", "Andere KIs prüfen diese Antworten nicht mit.")])
-def test_the_own_plan_says_that_nobody_reviews_it_and_names_chatgpt_alone(home, switches, prefix, unchecked):
+@pytest.mark.parametrize("prefix,on_click,button", [
+    ("", "With one click, other AIs check an answer.", "Have other AIs check this"),
+    ("/de", "Auf Klick prüfen andere KIs eine Antwort.", "Von anderen KIs prüfen lassen")])
+def test_the_own_plan_promises_a_check_on_a_click_and_only_a_chatgpt_plan(home, switches, prefix, on_click, button):
     switches("all", "all")
     page = home.get(prefix + "/").text
     section = page.split('id="own-plan"', 1)[1].split("</section>", 1)[0]
     assert page.index('id="models"') < page.index('id="own-plan"') < page.index('class="lc-end"')
-    assert unchecked in section and 'href="/app#connect"' in section
-    assert "claude" not in section.lower() and "anthropic" not in section.lower()
+    assert on_click in section and button in section and 'href="/app#connect"' in section
+    # Claude checks as a model of consens, inside the picture alone.
+    words = section.split('class="pl-stage"', 1)[0]
+    assert "Claude" not in words and not re.search(r"Claude[- ](Abo|plan|subscription)", section)

@@ -814,9 +814,10 @@ erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
   `#models` das eigene ChatGPT-Abo. Der Abschnitt steht nur im HTML, wenn
   `connect_access.open_to_everyone("chatgpt")` gilt (`CONNECT_ACCESS` und
   `CONNECT_CHATGPT` beide `all`, nur Umgebungsvariablen, kein Datenbankzugriff).
-  Er sagt, dass andere KIs diese Antworten nicht prüfen, und nennt Claude nicht.
-  Das Bild ist Markup: der Laptop aus der Einrichtung, das Menü des Programms
-  auf dem Mac, der Chat am Handy. `landing-plan.js` spielt es einmal ab, wenn es
+  Andere KIs prüfen dort nur auf Klick, das sagt der Text so. Claude kommt nur im
+  Bild als prüfendes Modell von consens vor, nie als Abo. Das Bild ist Markup: links
+  der Laptop aus der Einrichtung mit der Antwort und dem Knopf zum Prüfen, rechts am
+  Handy das Ergebnis. `landing-plan.js` spielt es einmal ab, wenn es
   ins Bild kommt; ohne Skript oder mit reduzierter Bewegung steht es fertig da.
   „ChatGPT-Abo verbinden“ führt auf `/app#connect`.
 - `tests/js/landing-chat.test.mjs` verwendet das Player-Markup der Vorlage.
