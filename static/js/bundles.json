@@ -338,6 +338,10 @@
           "note": "App.connect: the user's own Claude and ChatGPT plans (docs/connect.md): what the page knows of the connected computers, the plan models of the picker, the card of a message that stopped there, and the one place that sends a plan chat's requests to its computer. Before agent-chat.js, chat-list.js and every module that asks it at runtime; firebase.js leaves the access in App.planAccess."
         },
         {
+          "file": "static/js/plan-offer.js",
+          "note": "App.planOffer: where the app mentions the user's own plan before one is connected (the card of a used-up allowance, the last row of the model menu, /app#connect) and the wish made on a phone. Needs App.connect and App.userSettings at load; agent-chat.js, model-picker.js and connect-setup.js ask it at runtime."
+        },
+        {
           "file": "static/js/connect-scene.js",
           "note": "App.connectScene: the drawn laptop and the icons of the set-up dialog. Before connect-setup.js."
         },

@@ -228,7 +228,7 @@
 
   function statusLabel(context) {
     if (context.status === "succeeded") return "Completed";
-    if (context.status === "failed") return "Failed";
+    if (context.status === "failed") return context.metadata?.spent ? "" : "Failed";
     if (context.config?.executionMode === "agent") {
       if (context.status === "canceled") return "Stopped";
       // One word for what the run does, from the same state as the head of
@@ -297,13 +297,16 @@
         window.App.bookmarkUi?.insertSoftly?.(row);
       }
     }
-    for (const status of RUN_STATUSES) row.classList.toggle(`run-status-${status}`, status === context.status);
+    // Used-up allowance: the chat stands there without a verdict.
+    const word = statusLabel(context);
+    for (const status of RUN_STATUSES) row.classList.toggle(`run-status-${status}`, status === context.status && Boolean(word));
     row.classList.toggle("is-pending", context.status === "starting" || context.status === "running");
     // Waiting for the user: nothing works, so nothing pulses (layout.css).
     row.classList.toggle("is-paused", (context.status === "starting" || context.status === "running")
       && Boolean(context.metadata?.hold));
-    setAttributeIfChanged(row, "aria-label", `${context.bookmark.title || context.question}. ${statusLabel(context)}. Open run.`);
-    setIfChanged(row, "title", `${statusLabel(context)} — open this run`);
+    setAttributeIfChanged(row, "aria-label", word ? `${context.bookmark.title || context.question}. ${word}. Open run.`
+      : `${context.bookmark.title || context.question}. Open run.`);
+    setIfChanged(row, "title", word ? `${word} — open this run` : "Open this run");
     const label = row.querySelector(":scope > p");
     // The whole name; the row's own ellipsis cuts it where the space ends.
     if (label) setIfChanged(label, "textContent", String(context.bookmark.title || context.question || "New chat").replace(/\s+/g, " ").trim());

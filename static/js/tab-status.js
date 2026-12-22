@@ -68,7 +68,7 @@
       return run?.metadata?.agentReview?.status === "running" ? "reviewing" : "working";
     }
     if (status === "succeeded") return "ready";
-    if (status === "failed") return "failed";
+    if (status === "failed") return run.metadata?.spent ? null : "failed";
     return null;
   }
   const LABELS = { working: WORKING, reviewing: REVIEWING, paused: PAUSED, asking: YOUR_TURN, ready: READY, failed: FAILED };

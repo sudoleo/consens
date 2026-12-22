@@ -47,6 +47,18 @@ describe("before the first question", () => {
     expect(calls.asked).toEqual([]);
   });
 
+  it("asks only for the yes before a message to the user's own plan, and says that it holds for consens too", async () => {
+    const { App, calls } = boot();
+    App.t = (text, vars) => text.replace("{provider}", vars?.provider);
+    App.aiConsent.set("u1", false);
+    expect(await App.aiConsent.ensure({ certain: true, plan: "ChatGPT" })).toBe(true);
+    expect(calls.asked[0].steps).toEqual(["consent"]);
+    expect(calls.asked[0].lead).toBe("Your question goes to ChatGPT through your computer. If you pick a model from consens later, your yes holds there too.");
+    expect(calls.asked[0].providers).toHaveLength(3);
+    expect(calls.applied).toEqual([]);
+    expect(calls.posts).toHaveLength(1);
+  });
+
   it("names the providers with their logos, saves the yes once, applies the choice and then sends without asking", async () => {
     const { App, calls } = boot();
     App.aiConsent.set("u1", false);

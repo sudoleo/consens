@@ -315,7 +315,7 @@
         answer.insertBefore(activity, answerBody);
         // One of the user's own plan has a code instead of a sentence.
         const plan = window.App.connect?.card?.(turnData.agent_failure, { retry: false });
-        const failureText = plan ? [plan.title + (/[.!?]$/.test(plan.title) ? "" : "."), plan.body].filter(Boolean).join(" ") : turnData.agent_failure?.error && (window.App.agentReview?.failureNote?.(
+        const failureText = window.App.planOffer?.spent(turnData.agent_failure?.code) ? "The day’s allowance was used up." : plan ? [plan.title + (/[.!?]$/.test(plan.title) ? "" : "."), plan.body].filter(Boolean).join(" ") : turnData.agent_failure?.error && (window.App.agentReview?.failureNote?.(
           turnData.agent_failure, turnData.agent_review, turnData.consensus || '') ?? turnData.agent_failure.error);
         // Else which limit of its message the answer ended at, if any
         // (agent-review.js wrapUpNote): one quiet line, as for a failure.

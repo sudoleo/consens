@@ -150,7 +150,7 @@
     title.id = "firstRunConsentTitle";
     title.tabIndex = -1;
     head.append(back, title);
-    const body = element("p", "first-run-lead", t("Your question only goes to the models working on it."));
+    const body = element("p", "first-run-lead");
     const providers = element("details", "first-run-providers");
     const summary = element("summary");
     summary.append(element("span", "first-run-logos"), element("span", "first-run-providers-more", t("AI providers")));
@@ -286,10 +286,13 @@
 
   // steps: both by default; ["consent"] asks only for the agreement (its
   // answer then carries the default view), ["setup"] only the two choices.
-  function ask({ providers = [], steps = ["setup", "consent"], onAgree } = {}) {
+  // lead: the sentence over the providers, where another one says it better.
+  function ask({ providers = [], steps = ["setup", "consent"], onAgree,
+    lead = t("Your question only goes to the models working on it.") } = {}) {
     const node = build();
     answer(null);
     fillProviders(providers);
+    node.querySelector(".first-run-lead").textContent = lead;
     node.querySelector(`input[name="firstRunView"][value="${DEFAULT_VIEW}"]`).checked = true;
     node.querySelector("#firstRunMemory").checked = false;
     const setup = steps.includes("setup");

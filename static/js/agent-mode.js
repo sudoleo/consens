@@ -350,10 +350,14 @@
     if (wasHidden && !tools.hidden) revealBar(tools);
     bar.hidden = !summary;
     document.getElementById("composerModeDescription").textContent = window.App.runMode.copy(mode).description;
-    const models = window.App.modelPrefs.filter(pref => document.getElementById(pref.checkId)?.checked);
+    const chosen = window.App.modelPrefs.filter(pref => document.getElementById(pref.checkId)?.checked);
     const comparisonCount = document.querySelector("#agentComparisonMenuOption .attach-menu-value");
-    if (comparisonCount) comparisonCount.textContent = String(models.length);
+    if (comparisonCount) comparisonCount.textContent = String(chosen.length);
     const icons = document.getElementById("composerModelIcons");
+    // On the user's own plan nobody checks by themselves: the marks beside the
+    // greeting are then the plan's own (renderReviewers).
+    const plan = beta ? window.App.connect?.composer?.() || null : null;
+    const models = plan ? window.App.modelPrefs.filter(pref => pref.provider === plan.family) : chosen;
     // Reasoning's entry in the (+) menu, the Agent's way to its level (the
     // chip shows it beside the chat model, model-picker.js). Compare has the
     // switch row there instead.
@@ -410,7 +414,7 @@
       icons.dataset.models = key;
       icons.dataset.providers = providers;
     }
-    renderReviewers(beta, start, models.length);
+    renderReviewers(beta, start, chosen.length, plan);
     const status = document.getElementById("composerComparisonStatus");
     status.hidden = !summary;
     // The comparison on screen says how far it got. The summary comes
@@ -424,18 +428,21 @@
 
   // The reviewer button can sit under the greeting on a phone. Keep its
   // accessible name and its marks with the control, wherever it stands.
-  function renderReviewers(reviewing, start, count) {
+  function renderReviewers(reviewing, start, count, plan) {
     // The account's reviewers setting (Settings > Agent) says whether they
     // check at all: "Reviewers off", their marks stepped back (composer.css).
     const setting = window.App.words.reviewerSetting();
     // On the user's own plan nobody reviews: nothing stands beside the model.
-    const alone = reviewing && Boolean(window.App.connect?.composer?.());
-    const words = reviewing ? window.App.words.reviewing(count, setting) : "";
+    // A phone's start screen shows no model, so the reviewers' place under the
+    // greeting says there whose plan answers (composer.css .own-plan).
+    const alone = Boolean(plan);
+    document.body.classList.toggle("asks-own-plan", alone);
+    const words = alone ? window.App.connect.PROVIDERS[plan.plan].short : reviewing ? window.App.words.reviewing(count, setting) : "";
     // Where the words do not fit, their short form ("3 AIs"), the same in the
     // chat and on the start screen: the marks never stand without a word on a
     // phone. An attribute is not translated by i18n.js.
-    const short = reviewing ? window.App.words.reviewingShort(count, setting) : "";
-    const title = setting === "off"
+    const short = alone ? words : reviewing ? window.App.words.reviewingShort(count, setting) : "";
+    const title = alone ? "Choose the model for your next message" : setting === "off"
       ? "Reviewers are off: nobody checks the agent’s work. Switch them on here."
       : count < 1
         ? "No reviewer chosen: nobody checks the agent’s work. Choose them here."
@@ -453,19 +460,20 @@
     const picker = document.getElementById("composerModelPicker");
     const label = document.getElementById("composerModelLabel");
     if (label) {
-      label.hidden = !reviewing || alone;
+      label.hidden = !reviewing;
       if (reviewing) write(label, "text", words);
       if (reviewing) label.dataset.short = shortText; else delete label.dataset.short;
     }
     if (picker) {
       // In a chat only the reviewers keep their marks.
       const wasHidden = picker.hidden;
-      picker.hidden = !start || alone;
+      picker.hidden = !start;
+      picker.classList.toggle("own-plan", alone);
       if (wasHidden && !picker.hidden) revealBar(picker);
-      picker.classList.toggle("reviewers-off", reviewing && setting === "off");
+      picker.classList.toggle("reviewers-off", reviewing && !alone && setting === "off");
       // The name holds the words on screen (WCAG 2.5.3).
       write(picker, "aria-label", reviewing ? words : "Configure models for your next question");
-      write(picker, "title", !reviewing ? "Configure models" : setting === "always"
+      write(picker, "title", !reviewing ? "Configure models" : alone ? title : setting === "always"
         ? "Choose the reviewers of the agent’s work" : title);
     }
     const reviewers = document.getElementById("composerReviewers");
