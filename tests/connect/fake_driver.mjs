@@ -5,6 +5,7 @@
  *
  *   think   thoughts before the answer      search  a web search with sources
  *   command a command with output           file    writes ergebnis.csv
+ *   huge    writes film.bin, too large to download
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up
  *   signedout / crash / lost                those failures
  */
@@ -55,6 +56,7 @@ export class FakeSession {
       fs.writeFileSync(path.join(this.options.workspace, "ergebnis.csv"), "a,b\n1,2\n");
       tool({ name: "write", state: "succeeded", path: "ergebnis.csv" });
     }
+    if (wants("huge")) fs.writeFileSync(path.join(this.options.workspace, "film.bin"), Buffer.alloc(5 * 1024 * 1024 + 1));
     say("Hello");
     if (wants("crash")) {
       this.alive = false;

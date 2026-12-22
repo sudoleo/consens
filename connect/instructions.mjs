@@ -3,7 +3,7 @@
 const MEMORY_CHARS = 12_000;
 
 export function instructions({ profile = {}, commands, date = new Date() }) {
-  const { language, timezone, memory } = profile;
+  const { language, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone, memory } = profile;
   let day = "";
   try {
     day = new Intl.DateTimeFormat("en-CA", { timeZone: timezone || undefined, dateStyle: "full" }).format(date);
@@ -15,7 +15,7 @@ export function instructions({ profile = {}, commands, date = new Date() }) {
     "Answer directly and in plain words. Reply in the language of the question.",
     language ? `The app is set to this language: ${String(language).slice(0, 20)}.` : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${String(timezone).slice(0, 64)}.` : ""}`,
-    "Your working folder belongs to this chat alone. Files the person attached are in it. A file you create or change there is shown to the person below your answer, so name it clearly and do not repeat its content. Files over 5 MB are not shown; say in which folder they are.",
+    "Your working folder belongs to this chat alone. Files the person attached are in it. A file you create or change there is shown to the person below your answer, so name it clearly and do not repeat its content. Files over 5 MB stay on the person's computer; the app says so by itself.",
     commands
       ? "Commands run in a sandbox: they can write only to the working folder and reach only the Python and npm package registries."
       : "You cannot run commands here. Do not offer to, and do not say that you ran something.",

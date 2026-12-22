@@ -9,7 +9,6 @@ import { randomBytes } from "node:crypto";
 
 /** What the line carries in either direction. A larger result stays in the folder. */
 export const MAX_FILE = 5 * 1024 * 1024;
-export const MAX_RESULTS = 20;
 const MAX_ENTRIES = 20_000;
 const MAX_DEPTH = 8;
 const SKIP = new Set(["node_modules", "__pycache__", "venv", "env", "site-packages", "target", "dist-info"]);
@@ -96,26 +95,27 @@ export function snapshot(folder) {
 
 export function changedFiles(folder, before) {
   const after = snapshot(folder);
-  return [...after.keys()].filter((name) => after.get(name) !== before.get(name)).sort().slice(0, MAX_RESULTS);
+  return [...after.keys()].filter((name) => after.get(name) !== before.get(name)).sort();
 }
 
 /**
  * Copies a result out of the folder with `adopt(path)`. A command may leave a
  * link behind that points to the user's private files, so the file has to be a
  * plain one with a single name, and still be the same one after the copy.
+ * Returns "taken", "large" for one the line does not carry, or null.
  */
 export function takeResult(folder, name, adopt) {
   const full = path.join(folder, name);
   const look = () => {
     const stat = fs.lstatSync(full);
-    if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_FILE || fs.realpathSync(full) !== full) return null;
-    return `${stat.dev} ${stat.ino} ${stat.size}`;
+    if (!stat.isFile() || stat.nlink !== 1 || fs.realpathSync(full) !== full) return null;
+    return stat.size > MAX_FILE ? "large" : `${stat.dev} ${stat.ino} ${stat.size}`;
   };
   try {
     const before = look();
-    if (!before) return null;
+    if (!before || before === "large") return before;
     const drop = adopt(full);
-    if (look() === before) return true;
+    if (look() === before) return "taken";
     drop();
   } catch { /* gone or unreadable: nothing to share */ }
   return null;

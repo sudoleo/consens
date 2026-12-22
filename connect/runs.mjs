@@ -10,9 +10,11 @@ import { privateDir } from "./paths.mjs";
 import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { instructions, withHistory } from "./instructions.mjs";
 import { deriveTitle } from "./store.mjs";
+import { keptFiles } from "./text.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
 const AT_ONCE = 2;
+const MAX_RESULTS = 20;
 const WARM = 10 * 60_000;
 const SAVE_EVERY = 2000;
 const PROFILE_WAIT = 1000;
@@ -102,6 +104,7 @@ export class Runs {
         result = await this.ask(run, folder);
       }
       if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
+      if (result.k === "done" && result.text && !run.turn.assistant_response) run.writer.text(result.text);
       this.collect(run, folder, before);
       this.end(run, result);
     } finally {
@@ -175,17 +178,25 @@ export class Runs {
   }
 
   collect(run, folder, before) {
-    changedFiles(folder, before).forEach((name, index) => {
+    const kept = [];
+    let shared = 0;
+    for (const name of changedFiles(folder, before)) {
       const file = {
         id: randomBytes(16).toString("hex"), name: path.basename(name), title: "", mime: typeOf(name), size: 0, status: "ready",
         created_at: new Date().toISOString(), kind: "vm_file", turn_id: run.turn.id, origin: { source: "vm", path: name },
       };
-      const taken = takeResult(folder, name, (source) => {
+      const taken = shared === MAX_RESULTS ? "large" : takeResult(folder, name, (source) => {
         this.store.adoptFile(run.chat, file, source);
         return () => this.store.dropFile(run.chat, file.id);
       });
-      if (taken) run.writer.shared(file, index);
-    });
+      if (taken === "large") kept.push(name);
+      if (taken === "taken") {
+        run.writer.shared(file, shared);
+        shared += 1;
+      }
+    }
+    // A result the page cannot offer is named in the answer, or the person would never learn of it.
+    if (kept.length) run.writer.text(`\n\n${keptFiles(kept, path.basename(folder), this.known.value.language)}`);
   }
 
   /** Text so far survives a crash of this program. */
@@ -201,7 +212,6 @@ export class Runs {
     run.writer.end();
     const chat = this.store.get(run.chat);
     if (chat) {
-      if (result.k === "done" && !run.turn.assistant_response) run.turn.assistant_response = result.text || "";
       const saved = this.close(chat, run.turn, result.k === "done" ? null : result);
       run.live.record(result.k === "done" ? "final" : "error", (result.k === "done" ? finalFrame : errorFrame)(saved, run.turn));
     } else run.live.record("error", { error: FAILURES.cancelled, code: "cancelled", recoverable: false });

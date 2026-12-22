@@ -331,3 +331,14 @@ test("deleting a chat takes its records and leaves the user's files", async (t) 
   await sleep(50);
   assert.equal(fs.existsSync(app.store.path(busy)), false);
 });
+
+test("a result too large to download is named in the answer", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  app.runs.known.value = { language: "de" };
+  const answer = await server.ask("POST", "/agent", question(chat, "huge"));
+  const { response } = last(answer).data;
+  assert.ok(response.includes("`film.bin` liegt auf deinem Computer im Chat-Ordner `huge-"), response);
+  assert.equal(answer.frames.filter((frame) => frame.type === "delta").map((frame) => frame.data.text).join(""), response);
+  assert.deepEqual((await server.ask("GET", `/files/${chat}`)).json.files, []);
+});
