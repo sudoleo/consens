@@ -262,23 +262,39 @@ def test_the_list_shows_what_is_live_and_removing_ends_the_line_at_once(server):
 
 def test_the_list_names_the_apps_there_are_and_only_over_https(server, monkeypatch):
     apps = lambda: server.client.get("/agent/connect", headers=headers()).json()["apps"]  # noqa: E731
-    for name in ("CONNECT_APP_MAC_URL", "CONNECT_APP_WINDOWS_URL"):
+    for name in ("CONNECT_APP_MAC_URL", "CONNECT_APP_MAC_INTEL_URL", "CONNECT_APP_WINDOWS_URL"):
         monkeypatch.delenv(name, raising=False)
     assert apps() == {}
     monkeypatch.setenv("CONNECT_APP_MAC_URL", " https://downloads.example/consens.dmg ")
     assert apps() == {"mac": "https://downloads.example/consens.dmg"}
     monkeypatch.setenv("CONNECT_APP_WINDOWS_URL", "https://downloads.example/consens.exe")
     assert set(apps()) == {"mac", "windows"}
+    monkeypatch.setenv("CONNECT_APP_MAC_INTEL_URL", "https://downloads.example/intel.dmg")
+    assert apps()["mac_intel"] == "https://downloads.example/intel.dmg" and len(apps()) == 3
+    monkeypatch.delenv("CONNECT_APP_MAC_INTEL_URL")
     for wrong in ("http://downloads.example/x", "javascript:alert(1)", "https://", "//downloads.example/x", "x",
                   "https://[broken", "https://downloads.example/a b", "https://user:pw@downloads.example/x"):
         monkeypatch.setenv("CONNECT_APP_WINDOWS_URL", wrong)
         assert set(apps()) == {"mac"}, wrong
 
 
+def test_the_list_names_the_guide_only_while_everyone_may_read_it(server, monkeypatch):
+    listed = lambda: server.client.get("/agent/connect", headers=headers()).json()  # noqa: E731
+    assert listed()["help"] is True
+    monkeypatch.setenv("CONNECT_CLAUDE", "off")
+    assert listed()["help"] is True
+    server.admins.add(UID)
+    for name in ("CONNECT_CHATGPT", "CONNECT_ACCESS"):
+        for closed in ("admin", "off", ""):
+            with monkeypatch.context() as switch:
+                switch.setenv(name, closed)
+                assert "help" not in listed(), (name, closed)
+
+
 def test_a_computer_removes_itself_with_its_token_as_often_as_it_likes(server, monkeypatch):
     computer, other = server.connected(), server.connected()
     leave = lambda token: server.client.delete("/connect/device", headers={"Authorization": f"Bearer {token}"})  # noqa: E731
-    # Nobody learns from the answer whether a token was one.
+    # Malformed, never given out or used up: the same answer, which names no reason.
     strangers = [leave("cns_dev_" + "x" * 43), leave("x"), leave(UID), server.client.delete("/connect/device"),
                  server.client.delete("/connect/device", headers={"Cookie": f"session={computer.token}"})]
     assert len(server.repo.list(UID)) == 2
@@ -286,9 +302,10 @@ def test_a_computer_removes_itself_with_its_token_as_often_as_it_likes(server, m
     computer.next("req")
     # Taking access away works with the plans closed, too, and for a blocked account.
     server.inactive.add(UID)
-    answers = [leave(computer.token) for _ in range(3)]
-    assert {(answer.status_code, answer.content) for answer in answers + strangers} == {(204, b"")}
-    assert answers[0].headers["cache-control"] == "private, no-store"
+    left, *again = [leave(computer.token) for _ in range(3)]
+    assert (left.status_code, left.content) == (204, b"") and left.headers["cache-control"] == "private, no-store"
+    assert {(answer.status_code, answer.text) for answer in again + strangers} == {(401, again[0].text)}
+    assert again[0].json()["code"] == "revoked"
     assert computer.bye() == "revoked" and waiting.result(5).json()["code"] == "device_offline"
     assert [row["id"] for row in server.repo.list(UID)] == [other.id]
     assert Computer(server, computer.token, hello=False).bye() == "revoked"
@@ -308,6 +325,7 @@ def test_a_computer_that_repeats_its_goodbye_also_ends_a_line_left_open(server, 
     # Gone from the database, by a process that ended before it could end the line.
     server.repo.remove(UID, computer.id)
     assert leave().status_code == 204 and computer.bye() == "revoked"
+    assert leave().status_code == 401
     limiter.reset()
     assert [leave().status_code for _ in range(21)][-1] == 429
 

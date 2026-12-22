@@ -87,11 +87,10 @@ PROGRAM_VERSION = _program_version()
 
 
 def _app_downloads() -> dict[str, str]:
-    """Where the program is offered as an app, per system. Without an address
-    the page shows the line for the terminal, so a wrong one is none: people
-    install what they find there."""
+    """Where the program is offered as an app, per system. A wrong address
+    counts as none: people install what they find there."""
     found = {}
-    for system in ("mac", "windows"):
+    for system in ("mac", "mac_intel", "windows"):
         url = os.environ.get(f"CONNECT_APP_{system.upper()}_URL", "").strip()
         try:
             parts = urlsplit(url)
@@ -211,7 +210,9 @@ def list_computers(request: Request):
             line.refreshed = time.monotonic()
             hub.tell(uid, row["id"], {"t": "refresh"})
     return {"enabled": bool(providers), "providers": list(providers), "devices": rows,
-            "apps": _app_downloads()}
+            "apps": _app_downloads(),
+            # The guide /help/connect opens with the same switches.
+            **({"help": True} if connect_access.open_to_everyone("chatgpt") else {})}
 
 
 @router.post("/agent/connect/pairings", status_code=201)
@@ -380,22 +381,23 @@ def _mail_new_computer(uid: str, name: str) -> None:
 @router.delete("/connect/device", status_code=204)
 @limiter.limit("20/minute")
 def leave(request: Request):
-    """The computer removes itself. One answer for every token, so that nobody
-    learns whether theirs was one, and for every repetition. Also while the
-    plans are closed: taking access away is always possible."""
+    """The computer removes itself. A repetition gets 401 like every other
+    token that is none, which the program reads as done. Also while the plans
+    are closed: taking access away is always possible."""
     try:
         token_hash = hash_token(_bearer(request.headers.get("authorization")))
     except InvalidToken:
-        return Response(status_code=204)
+        raise _refused("revoked") from None
     # First: a removal that ended before its line did is made good by the next.
     line = hub.of_token(token_hash)
     try:
         device = devices.leave(token_hash) or (line.device if line else None)
     except Exception as exc:
         raise _unavailable("leave", exc) from None
-    if device is not None:
-        hub.drop(device.uid, device.device_id, "revoked")
-        logging.info("Connect computer left device=%s", device.device_id)
+    if device is None:
+        raise _refused("revoked")
+    hub.drop(device.uid, device.device_id, "revoked")
+    logging.info("Connect computer left device=%s", device.device_id)
     return Response(status_code=204)
 
 

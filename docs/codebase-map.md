@@ -14263,8 +14263,9 @@ alte Gemini-ADC-JSON ist entfernt.
   in der normalen `.env` deaktiviert.
 - Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT` (§4 „Eigene
   Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
-  `CONNECT_APP_MAC_URL`, `CONNECT_APP_WINDOWS_URL`: Downloadadressen des Programms
-  (nur https) für `apps` in `GET /agent/connect`; leer = Zeile fürs Terminal.
+  `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL`, `CONNECT_APP_WINDOWS_URL`:
+  Downloadadressen des Programms (nur https) für `apps` in `GET /agent/connect`;
+  leer = dort nicht angeboten.
 - Agent VM: `SPRITES_TOKEN` (Fly.io Sprites, nur im Backend, nie in einer
   VM); ohne ihn melden die VM-Werkzeuge „not available“ (`agent_vm.backend`).
   `AGENT_VM_ACCESS`: leer = VM (Arbeitsplatz mit Browser, Live-Ansicht,

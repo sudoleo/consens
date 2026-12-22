@@ -104,20 +104,22 @@ neuen Rechner geht eine Mail an das Konto.
 
 `DELETE /connect/device` (Geräte-Token) → 204: Der Computer trennt sich selbst.
 Eintrag und Token sind sofort weg, eine offene Leitung endet mit `bye revoked`. Auch
-ein unbekanntes, ungültiges oder schon entferntes Token bekommt 204, damit niemand
-erfährt, ob es eines war; der Aufruf lässt sich also wiederholen. Er geht auch bei
+eine Wiederholung ist erlaubt: Ein schon entferntes Token bekommt 401 `revoked`, genau
+wie ein unbekanntes oder ungültiges, und mehr erfährt niemand. Der Weg geht auch bei
 geschlossenem Schalter, höchstens 20-mal je Minute und Adresse. 503 heißt: nicht
 getrennt, später noch einmal.
 
 Weitere Routen (angemeldet): `GET /agent/connect` → `{enabled, providers,
-devices: [Device], apps: {mac?, windows?}}`; `DELETE /agent/connect/devices/{id}`;
+devices: [Device], apps: {mac?, mac_intel?, windows?}, help?: true}`; `DELETE /agent/connect/devices/{id}`;
 `PATCH /agent/connect/devices/{id} {name}`;
 `POST /agent/connect/devices/{id}/providers/chatgpt/login` und `/logout`
 (für `claude` 404). `GET /agent/connect` schickt verbundenen Rechnern `refresh`,
 höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldung.
-`apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`
-und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt ein System, zeigt die Seite dort
-die Zeile fürs Terminal.
+`help` steht nur da, solange die Anleitung `/help/connect` für alle offen ist
+(`CONNECT_ACCESS` und `CONNECT_CHATGPT` = `all`).
+`apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`,
+`CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt eine
+Adresse, wird die App dort nicht angeboten.
 
 `GET /connect/profile` (Geräte-Token) → `{language, memory}`: dieselben Fakten wie
 der lesende MCP-Zugang, `memory` ist leer, wenn das Gedächtnis aus ist. Die
