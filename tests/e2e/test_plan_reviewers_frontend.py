@@ -225,8 +225,8 @@ def test_the_way_to_a_reviewer(browser, phase4_server, view, language):  # noqa:
         context.close()
 
 
-BEFORE = {"de": "ChatGPT verbessert die Antwort danach einmal. Beides zählt auf dein jeweiliges Limit.",
-          "en": "ChatGPT then improves the answer once. Each uses its own limit."}
+BEFORE = {"de": "ChatGPT verbessert die Antwort danach einmal. Beides zählt auf dein jeweiliges Limit. Je größer die Aufgabe, desto weniger fällt das Prüfen ins Gewicht.",
+          "en": "ChatGPT then improves the answer once. Each uses its own limit. The bigger the task, the less checking adds to it."}
 # The panel scrolls on a computer, the sheet itself on a phone.
 IN_VIEW = "menu => [menu, ...menu.querySelectorAll('.model-picker-panel')].filter(box => box.scrollHeight > box.clientHeight + 1).map(box => [box.className, box.scrollHeight, box.clientHeight])"
 DEPTHS = {

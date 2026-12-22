@@ -916,14 +916,16 @@ Raster des Design-Passes 438aacdc (`cardShell`, `.agent-hold-card`): die
 Glyphe hängt links in einem getönten Kreis (`.agent-hold-glyph`, Pausenton,
 Globus für die Domain, Hausgrün für den Browser und den Key), Titel, Worte,
 Beleg und Entscheidung stehen bündig an einer Kante, Radius `--radius-lg`,
-Abstände aus `--space-*`. **Ein** gefüllter Knopf (`.btn` „Let it continue“,
-„Let it run“, „Allow for this chat“, „Allow“, „Save“) und höchstens ein
+Abstände aus `--space-*`. **Ein** gefüllter Knopf (`.btn` „Let it run“,
+„Allow for this chat“, „Allow“, „Save“) und höchstens ein
 Textlink (`.text-link` „Don’t allow“, „Not now“). **Schreiben geht über das
 Eingabefeld** (die Nachricht ist die Steer-Entscheidung, `steer`; sein
 Platzhalter sagt solange „Or write to the agent…“, `runningPlaceholder`),
-**Stoppen über dessen Stop-Knopf**; „Write to the agent“ (mit eigenem
-Antwortfeld über dem Eingabefeld, `holdReply`) und „Stop“ auf der Karte sind
-weg. Der Grund steht je Zeile als Art, Satz des Prüfers und leise sein Name
+**Stoppen über dessen Stop-Knopf**. Die Pause eines Prüfers sieht dagegen aus
+wie eine Rückfrage der KI (`.is-plain`: weiß, eine Linie, ohne Farbkreis) und
+hat zwei gleich starke Knöpfe, „Stop here“ und „Let it continue“: Anhalten ist
+dort die halbe Antwort, kein Ausweg. Lief der Schritt schon, steht das direkt
+unter dem Grund (`.agent-hold-ran`). Der Grund steht je Zeile als Art, Satz des Prüfers und leise sein Name
 (`.agent-hold-kind`, `-reason-text`, `-by`), der Titel zählt die Prüfer („Two
 reviewers paused the work“). Die eine leise Zeile unter den Worten
 (`.agent-hold-clock`, `role=status`) sagt die Frist erst in den letzten fünf

@@ -1273,7 +1273,8 @@
     // What it reads stands under "Depth", in view with this.
     if (source.depths?.length > 1) {
       return [...(refines ? [t('{provider} then improves the answer once.', { provider: writer })] : []),
-        source.id === 'same' ? t('This uses the same limit as the answer.') : refines ? t('Each uses its own limit.') : t('This uses your {provider} limit.', { provider })];
+        source.id === 'same' ? t('This uses the same limit as the answer.') : refines ? t('Each uses its own limit.') : t('This uses your {provider} limit.', { provider }),
+        t('The bigger the task, the less checking adds to it.')];
     }
     if (source.id === 'same') {
       return [refines ? t('{provider} reads the chat once more, checks the answer and improves it once.', { provider })

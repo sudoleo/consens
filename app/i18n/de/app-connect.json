@@ -408,6 +408,7 @@
   "{provider} then improves the answer once.": "{provider} verbessert die Antwort danach einmal.",
   "{provider} reads the chat and checks the answer.": "{provider} liest den Chat und prüft die Antwort.",
   "{provider} then improves it once.": "{provider} verbessert sie danach einmal.",
+  "The bigger the task, the less checking adds to it.": "Je größer die Aufgabe, desto weniger fällt das Prüfen ins Gewicht.",
   "Each uses its own limit.": "Beides zählt auf dein jeweiliges Limit.",
   "{provider} reads the chat once more, checks the answer and improves it once.": "{provider} liest den Chat noch einmal, prüft die Antwort und verbessert sie einmal.",
   "{provider} reads the chat once more and checks the answer.": "{provider} liest den Chat noch einmal und prüft die Antwort.",
