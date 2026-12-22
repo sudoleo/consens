@@ -582,6 +582,8 @@
   "Project name": "Projektname",
   "Move to project": "In Projekt verschieben",
   "Select": "Auswählen",
+  "Download as Markdown": "Als Markdown laden",
+  "The chat couldn’t be downloaded. Try again.": "Der Chat konnte nicht heruntergeladen werden. Versuch es noch einmal.",
   "Selected chats": "Ausgewählte Chats",
   "Cancel selection": "Auswahl beenden",
   "1 chat selected": "1 Chat ausgewählt",

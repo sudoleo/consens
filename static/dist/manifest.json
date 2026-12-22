@@ -1,5 +1,5 @@
 {
-  "sources": "eadd180455e8",
+  "sources": "7c5254822f83",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -109,6 +109,7 @@
     "static/js/bundles.json",
     "static/js/chat-archive.js",
     "static/js/chat-branch.js",
+    "static/js/chat-download.js",
     "static/js/chat-list.js",
     "static/js/chat-projects.js",
     "static/js/chat-scroll.js",
@@ -639,13 +640,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.d79fbf84eec3.js",
+      "src": "/static/dist/auth.0ed11ea82dc7.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.b8a2c7c595ef.js",
+      "src": "/static/dist/firebase.f7ba585a847e.js",
       "module": true,
       "defer": false
     },

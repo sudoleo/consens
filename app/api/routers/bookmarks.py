@@ -13,7 +13,7 @@ from typing import Literal
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.field_path import FieldPath
-from fastapi import APIRouter, BackgroundTasks, Request, Body, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Request, Response, Body, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
 from app.core import config as cfg
@@ -29,8 +29,9 @@ from app.core.security import (
     TierStatusUnavailable,
 )
 from app.core import security
+from app.core.i18n_middleware import request_language
 from app.services.llm.attachments import normalize_attachment_meta
-from app.services import chat_projects, chat_text_search, persistence_guard, share_snapshots
+from app.services import chat_export, chat_projects, chat_text_search, persistence_guard, share_snapshots
 from app.services.chat_store import (
     CONSENSUS_MAX_LENGTH,
     TURN_PAGE_SIZE,
@@ -1367,6 +1368,45 @@ def load_bookmark_conversation(
             "Error loading bookmark conversation category=%s", safe_exception(exc)
         )
         raise HTTPException(status_code=500, detail="Error loading bookmark conversation") from exc
+
+
+def _zone(name: str):
+    from zoneinfo import ZoneInfo
+    try:
+        return ZoneInfo(name)
+    except Exception:
+        return ZoneInfo("UTC")
+
+
+@router.get("/bookmarks/{bookmark_id}/markdown")
+@limiter.limit("20/minute")
+def download_bookmark_markdown(request: Request, bookmark_id: str,
+                               zone: str = Query(default="UTC", max_length=64)):
+    """The whole chat as Markdown (chat_export.py), in the reader's language
+    and time zone."""
+    uid = _bookmark_uid(request)
+    if not BOOKMARK_ID_RE.fullmatch(bookmark_id):
+        raise HTTPException(status_code=404, detail="Bookmark not found")
+    try:
+        snap = (db_firestore.collection("users").document(uid)
+                .collection("bookmarks").document(bookmark_id).get())
+        if not snap.exists:
+            raise HTTPException(status_code=404, detail="Bookmark not found")
+        bookmark = snap.to_dict() or {}
+        chat_id = str(bookmark.get("chat_id") or "")
+        turns = chat_export.load_turns(_chat_store(), uid, chat_id) if CHAT_ID_RE.fullmatch(chat_id) else []
+        text = chat_export.document(
+            bookmark.get("title") or derive_title(bookmark.get("query") or ""),
+            turns or chat_export.bookmark_turns(bookmark),
+            language=request_language(request), zone=_zone(zone))
+    except HTTPException:
+        raise
+    except ChatNotFound:
+        raise HTTPException(status_code=404, detail="Chat not found") from None
+    except Exception as exc:
+        logging.error("Bookmark markdown failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="Error loading bookmark") from exc
+    return Response(text, media_type="text/markdown; charset=utf-8")
 
 
 @router.post("/bookmark")

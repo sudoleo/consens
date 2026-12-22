@@ -4030,7 +4030,7 @@ function updateBookmarkDOM(bookmark) {
 // ---- A chat row --------------------------------------------------------
 // The title is the row's control (role="button", Enter or Space opens it);
 // a pointer may press anywhere on the row. "…" opens a small menu with Pin,
-// Rename, Move to project, Share, Settle and Delete; a deleted chat can be
+// Rename, Move to project, Share, Download, Select, Settle and Delete; a deleted chat can be
 // taken back for a few seconds, a settled one waits in the archive. One
 // delegated listener serves every row, so a run row that turns into a saved
 // one in place keeps working.
@@ -4045,6 +4045,8 @@ const BOOKMARK_MENU_ITEMS = [
   // On a phone only: elsewhere a glyph in the chat says so (project-instructions.js).
   ["instructions", "Project instructions", "instructions"],
   ["share", "Share", "M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"],
+  // The whole chat as a file (chat-download.js).
+  ["download", "Download as Markdown", "M12 4v11m-4-4 4 4 4-4M5 13v6h14v-6"],
   // Several chats at once from here on (chat-select.js).
   ["select", "Select", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"],
   // Done with it: out of the list, into the archive (settleBookmark).
@@ -4153,6 +4155,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     if (action === "share" && !bookmarkShareable(meta)) continue;
     if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
+    if (action === "download" && !meta) continue;
     if ((action === "pin" && inProject) || (action === "unproject" && !inProject)) continue;
     if (action === "instructions" && !(inProject && projects.hasInstructions(meta.project_id)
         && window.App.popover?.phone?.())) continue;
@@ -4218,6 +4221,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     else if (item.dataset.action === "unproject") projects?.move?.(bookmarkId, null, { keyboard: event.detail === 0 });
     else if (item.dataset.action === "instructions") window.App.projectInstructions?.open(meta.project_id, { opener: button });
     else if (item.dataset.action === "share") shareBookmark(bookmarkId);
+    else if (item.dataset.action === "download") window.App.chatDownload?.(bookmarkId);
     else if (item.dataset.action === "select") window.App.chatSelect?.start(bookmarkId);
     else if (item.dataset.action === "settle") settleBookmarks([bookmarkId], { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.
