@@ -162,7 +162,8 @@ def switches(monkeypatch):
     return turn
 
 
-@pytest.mark.parametrize("main,provider", [("", ""), ("admin", "all"), ("all", "admin"), ("all", "off"), ("off", "all")])
+@pytest.mark.parametrize("main,provider", [("", ""), ("admin", "all"), ("all", "admin"), ("all", "off"), ("off", "all"),
+                                           ("testers", "all"), ("all", "testers")])
 def test_the_own_plan_is_absent_until_it_is_open_to_everyone(home, switches, main, provider):
     switches(main, provider, provider)
     page = home.get("/").text

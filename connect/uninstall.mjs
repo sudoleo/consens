@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 
 import { tell } from "./control.mjs";
 import { POWERSHELL } from "./process.mjs";
-import { readDevice, release } from "./pair.mjs";
+import { leaving, readDevice, release } from "./pair.mjs";
 import { dropTmp, ownNames, readJson, sweep } from "./paths.mjs";
 import { removeEmptyWorkspace } from "./workspace.mjs";
 
@@ -42,7 +42,7 @@ export async function uninstall({ paths, service, account, claude, chats, platfo
   const revoked = signedIn ? await account.signOut().catch(() => false) : true;
   let listed = true;
   try {
-    const device = readDevice(paths);
+    const device = readDevice(paths) || leaving(paths);
     listed = Boolean(device) && !await release(device, request);
   } catch { /* unreadable: consens may still know this computer */ }
   if (chats) forgetChats(paths, claude);

@@ -1,6 +1,8 @@
 """Who may use the own plans, and how a computer gets and loses its token."""
+import hashlib
 import mimetypes
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -43,22 +45,56 @@ def code_of(call, *args, **kwargs):
 # --- the switches -------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("main", "claude", "chatgpt", "admin", "user"), [
-    (None, None, None, ("claude", "chatgpt"), ()),
-    ("all", None, "all", ("claude", "chatgpt"), ("chatgpt",)),
-    ("admin", "all", "all", ("claude", "chatgpt"), ()),
-    ("off", "all", "all", (), ()),
-    ("all", "off", "all", ("chatgpt",), ("chatgpt",)),
-    ("all", "everyone", " ALL ", ("chatgpt",), ("chatgpt",)),
-    ("yes", "all", "all", (), ()),
+BOTH = ("claude", "chatgpt")
+
+
+@pytest.mark.parametrize(("main", "claude", "chatgpt", "admin", "tester", "user"), [
+    (None, None, None, BOTH, (), ()),
+    ("all", None, "all", BOTH, ("chatgpt",), ("chatgpt",)),
+    ("admin", "all", "all", BOTH, (), ()),
+    ("off", "all", "all", (), (), ()),
+    ("all", "off", "all", ("chatgpt",), ("chatgpt",), ("chatgpt",)),
+    ("all", "everyone", " ALL ", ("chatgpt",), ("chatgpt",), ("chatgpt",)),
+    ("yes", "all", "all", (), (), ()),
+    ("testers", "all", "all", BOTH, BOTH, ()),
+    ("all", "testers", "all", BOTH, BOTH, ("chatgpt",)),
+    ("testers", "admin", " Testers ", BOTH, ("chatgpt",), ()),
+    ("testers", None, "off", ("claude",), (), ()),
+    ("admin", "testers", "testers", BOTH, (), ()),
+    ("off", "testers", "testers", (), (), ()),
+    ("tester", "testers", "testers", (), (), ()),
 ])
-def test_the_narrower_switch_counts_and_a_misspelt_one_opens_nothing(monkeypatch, main, claude, chatgpt, admin, user):
+def test_the_narrower_switch_counts_and_a_misspelt_one_opens_nothing(monkeypatch, main, claude, chatgpt, admin, tester, user):
     for name, value in (("CONNECT_ACCESS", main), ("CONNECT_CLAUDE", claude), ("CONNECT_CHATGPT", chatgpt)):
         monkeypatch.delenv(name, raising=False) if value is None else monkeypatch.setenv(name, value)
     monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid == "admin")
+    monkeypatch.setattr(connect_access, "is_connect_tester", lambda uid: uid == "tester")
     assert connect_access.open_providers("admin") == admin
+    assert connect_access.open_providers("admin", is_admin=True) == admin
+    assert connect_access.open_providers("tester") == connect_access.open_providers("tester", is_admin=False) == tester
     assert connect_access.open_providers(UID) == user and connect_access.enabled(UID) is bool(user)
     assert connect_access.open_providers("") == ()
+    # Public pages speak of a plan only where nobody at all is left out.
+    assert connect_access.open_to_everyone("chatgpt") is ("chatgpt" in user)
+
+
+@pytest.mark.parametrize("tier", ["free", "plus", "pro"])
+def test_the_test_group_needs_no_plan_of_consens_and_costs_no_read_of_its_own(monkeypatch, tier):
+    db, reads = FakeChatDatabase(), []
+    db.collection("users").document(UID).set({"tier": tier, "connect_tester": True})
+    # Only the exact value opens it.
+    db.collection("users").document(OTHER).set({"tier": tier, "connect_tester": "yes"})
+    collection = db.collection
+    monkeypatch.setattr(security, "db_firestore", SimpleNamespace(collection=lambda name: reads.append(name) or collection(name)))
+    for name in ("CONNECT_ACCESS", "CONNECT_CLAUDE", "CONNECT_CHATGPT"):
+        monkeypatch.setenv(name, "testers")
+    for uid in (UID, OTHER):
+        security.invalidate_tier_cache(uid)
+    assert security.get_user_tier(UID) == tier and connect_access.open_providers(UID) == BOTH
+    assert connect_access.open_providers(UID) == BOTH and reads == ["users"]
+    assert connect_access.open_providers(OTHER) == ()
+    for uid in (UID, OTHER):
+        security.invalidate_tier_cache(uid)
 
 
 def test_an_unreadable_role_is_no_refusal_and_no_access(monkeypatch):
@@ -101,6 +137,21 @@ def test_a_code_ends_after_ten_minutes_and_a_closed_account_gives_none_away(repo
     assert repo.pairing_status(OTHER, pairing["pairing_id"], now=NOW) == {"status": "expired"}
     for wrong in ("", None, "abc", "0OIL1-UUUUU", 5):
         assert code_of(repo.inspect, wrong) == "invalid_code"
+
+
+def test_a_code_made_for_one_program_works_for_no_other(db, repo):
+    verifier = "v" * 43
+    pairing, code = repo.create_pairing(UID, challenge=hashlib.sha256(verifier.encode()).hexdigest(), now=NOW)
+    for other in (None, "", "w" * 43, hashlib.sha256(verifier.encode()).hexdigest()):
+        assert code_of(repo.inspect, code, verifier=other, now=NOW) == "invalid_code"
+        assert code_of(repo.pair, code, **MACHINE, verifier=other, now=NOW) == "invalid_code"
+    # Refused, not used up: whoever only saw the code cannot take it from the one it was made for.
+    assert repo.inspect(code, verifier=verifier, now=NOW) == UID
+    repo.pair(code, **MACHINE, verifier=verifier, now=NOW)
+    assert code_of(repo.pair, code, **MACHINE, verifier=verifier, now=NOW) == "invalid_code"
+    # The line for the terminal is typed by a person and bound to nothing; a program may prove itself all the same.
+    _, typed = repo.create_pairing(UID, now=NOW)
+    assert repo.inspect(typed, now=NOW) == repo.inspect(typed, verifier=verifier, now=NOW) == UID
 
 
 def test_open_codes_and_computers_are_capped(db, repo):

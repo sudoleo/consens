@@ -434,6 +434,7 @@ def _compute_tier_flags(data: dict) -> dict:
         # fuer Plus bewusst False (siehe app/core/entitlements.py).
         "pro": tier == TIER_PRO,
         "admin": role == "admin",
+        "connect_tester": data.get("connect_tester") is True,
         # Im selben Dokument wie die Stufe: die Pruefung kostet keinen Read.
         "ai_consent": _ai_consent_given(data),
         "audio_consent": audio_allowed(data),
@@ -502,6 +503,13 @@ def is_user_admin(uid: str) -> bool:
         # des Admin-Dashboards; ohne das Flag bleibt der Mock-User Non-Admin.
         return os.environ.get("MOCK_ADMIN") == "1"
     return _get_tier_flags(uid)["admin"]
+
+def is_connect_tester(uid: str) -> bool:
+    """Unlocked by the operator for the own AI plans, whatever the account's tier."""
+    if _mock_auth_enabled() and uid == E2E_MOCK_UID:
+        return False
+    return _get_tier_flags(uid)["connect_tester"]
+
 
 def has_audio_consent(uid: str) -> bool:
     """Display hint only. The reservation reads the current consent in its transaction."""

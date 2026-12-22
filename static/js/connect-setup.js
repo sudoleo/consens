@@ -28,6 +28,8 @@
   const ARRIVAL_MS = 30000;
   // How long a closed window still looks for the computer after a download.
   const DOWNLOAD_MS = 15 * 60 * 1000;
+  // Who has loaded the program here, and when: begun().
+  const START_KEY = "consensio.connectStart.v1";
   // After that a phone still waits for the computer, only less often.
   const WISH_POLL_MS = 60000;
   const t = (text, vars) => App.t(text, vars);
@@ -38,7 +40,7 @@
   const WORDS = {
     mac: {
       lead: "Write from your phone too, and have other AIs check answers.",
-      download: "Download the app for Mac", other: "Download for Windows", here: "Connect this Mac",
+      download: "Download the app for Mac", other: "Download for Windows", here: "Connect this Mac", ask: "Connect this Mac to consens?", asked: "Only do this if you have just opened consens on your Mac.",
       what: "What happens on my Mac?", whatTitle: "What happens on your Mac",
       get: "Open consens in your downloads", open: "Confirm your account there. Then it goes on here by itself.", again: "Download again",
       update: "Update consens on your Mac", newer: "Download the new version and open it. Your chats and sign-ins stay.",
@@ -51,7 +53,7 @@
     },
     windows: {
       lead: "Write from your phone too, and have other AIs check answers.",
-      download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC",
+      download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC", ask: "Connect this PC to consens?", asked: "Only do this if you have just opened consens on your PC.",
       what: "What happens on my PC?", whatTitle: "What happens on your PC",
       get: "Install consens from the Microsoft Store", open: "Open it there and confirm your account. Then it goes on here by itself.", again: "Open the Store again",
       update: "Update consens on your PC", newer: "The new version is in the Microsoft Store. Your chats and sign-ins stay.",
@@ -64,7 +66,7 @@
     },
     linux: {
       lead: "Write from your phone too, and have other AIs check answers.",
-      download: "", other: "", here: "Connect this computer",
+      download: "", other: "", here: "Connect this computer", ask: "Connect this computer to consens?", asked: "Only do this if you have just opened consens on your computer.",
       what: "What happens on my computer?", whatTitle: "What happens on your computer",
       get: "", open: "", again: "", update: "Update consens on your computer", newer: "", waiting: "Waiting for your computer", connected: "Your computer is connected", joining: "Your computer is being connected",
       confirm: "Confirm your account in consens on your computer.",
@@ -140,8 +142,9 @@
   // `view`: the picture the user chose (invite, what, wait, line); what the
   // computer reports goes over it. `known`: the computers that stood there
   // when another one was asked for. `arrived`: when the computer came.
+  // `decide`: takes the answer to "Connect this Mac to consens?".
   const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, error: "", update: "", welcome: false,
-    started: false, arrived: 0, loadedAt: 0, handing: null, mail: "", wishedAt: 0 };
+    started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
   let ui = null;
@@ -157,7 +160,7 @@
 
   // Which picture is due follows from what is known, never from a counter.
   function viewNow() {
-    if (flow.handing) return "joining";
+    if (flow.handing) return flow.decide ? "ask" : "joining";
     if (flow.update) return handheld() ? "elsewhere" : flow.view === "wait" ? "wait" : connect.app(flow.platform) ? "update" : "line";
     const device = computer();
     if (device) {
@@ -339,9 +342,13 @@
     other.addEventListener("click", () => downloading(build));
     return other;
   }
+  function begin() {
+    try { localStorage.setItem(START_KEY, JSON.stringify({ uid: window.auth?.currentUser?.uid || "", at: Date.now() })); } catch (_) { /* no storage: the page asks */ }
+  }
   function downloading(build) {
     flow.build = build;
     flow.loadedAt = Date.now();
+    begin();
     App.trackAppEvent?.("app_connect_download");
     // The click itself starts the download first.
     setTimeout(() => go("wait"), 0);
@@ -434,6 +441,7 @@
         const words = say();
         const again = toProgram(node("a", "connect-link", words.again), connect.app(flow.build) || connect.app(flow.platform));
         again.dataset.focus = "again";
+        again.addEventListener("click", begin);
         return [scene.stage({ platform: flow.platform, cursor: true }), body(headline(words.get),
           lead(flow.update ? "It takes the place of the old version. Then it goes on here by itself." : words.open),
           end(waiting(words.waiting), foot(again, otherMac())))];
@@ -472,6 +480,14 @@
         const words = say();
         return [scene.stage({ platform: system() }), body(headline(words.joining), lead(flow.error || (flow.handing ? words.confirm : "One moment, then it goes on.")),
           end(flow.error ? big("Try again", () => handOver(flow.handing)) : waiting(words.waiting)))];
+      },
+    },
+    ask: {
+      key: () => [system()],
+      draw() {
+        const words = say();
+        return [scene.stage({ platform: system() }), body(headline(words.ask), lead(words.asked),
+          end(big(words.here, () => decided(true)), foot(quiet("Cancel", () => App.modalDialog.close(ui.dialog), "cancel"))))];
       },
     },
     away: {
@@ -718,7 +734,14 @@
       action: { label: "Continue", onAction: () => open({ device: flow.device }) } });
   }
 
+  function decided(yes) {
+    const { decide } = flow;
+    flow.decide = null;
+    decide?.(yes);
+  }
+
   function closed() {
+    decided(false);
     const first = flow.started && connect.firstReady(order(), flow.device);
     if (flow.started || flow.update || flow.handing) Object.assign(flow, FRESH, { asked: {} });
     if (first) {
@@ -742,6 +765,7 @@
   function open({ opener = null, plan = "", device = "", another = false, terminal = false, fresh = false } = {}) {
     if (!connect.allowed().length || !App.modalDialog) return false;
     build();
+    decided(false);
     if (!handheld()) App.planOffer?.opened();
     Object.assign(flow, { plan, device: device || "", known: another ? connect.devices().map(item => item.id) : null, welcome: false, started: false,
       update: "", error: "", handing: null, arrived: fresh ? Date.now() : 0 });
@@ -762,6 +786,7 @@
   function update(device) {
     if (!connect.allowed().length || !App.modalDialog) return false;
     build();
+    decided(false);
     const here = connect.devices().filter(item => item.updateRequired && connect.systemOf(item.platform) === platformHere());
     const stale = connect.devices().find(item => item.id === device) || (!device && here.length === 1 && here[0]);
     Object.assign(flow, FRESH, { asked: {}, update: device || stale?.id || "update", platform: stale ? connect.systemOf(stale.platform) : platformHere() });
@@ -769,18 +794,35 @@
     return appear();
   }
 
+  // Whether this account loaded the program in this browser a moment ago. It
+  // counts once: the next call may come from somebody else's link.
+  function begun() {
+    try {
+      const { uid, at } = JSON.parse(localStorage.getItem(START_KEY) || "null") || {};
+      localStorage.removeItem(START_KEY);
+      const age = Date.now() - Number(at);
+      return Boolean(uid) && uid === window.auth?.currentUser?.uid && age >= 0 && age < DOWNLOAD_MS;
+    } catch (_) { return false; }
+  }
+
   // The program on this computer asks for its code (connect-desktop.js): the
-  // window says so while `run` gets one and leads there.
-  async function handOver(run) {
-    if (!connect.allowed().length || !App.modalDialog) return;
+  // window says so while `run` gets one and leads there. With `ask` nothing
+  // runs before the person has agreed. Resolves to whether they did.
+  async function handOver(run, { ask = false } = {}) {
+    if (!connect.allowed().length || !App.modalDialog) return false;
     build();
-    Object.assign(flow, FRESH, { asked: {}, handing: run, platform: platformHere() });
+    decided(false);
+    const answer = ask ? new Promise(resolve => { flow.decide = resolve; }) : true;
+    Object.assign(flow, FRESH, { asked: {}, handing: run, decide: flow.decide, platform: platformHere() });
     if (ui.dialog.open) draw(); else appear();
+    if (!await answer) return false;
+    draw();
     try { await run(); } catch (error) {
-      if (error?.name === "AbortError") return;
+      if (error?.name === "AbortError") return true;
       flow.error = refusal(error);
       draw();
     }
+    return true;
   }
 
   // --- Said once: whose plan this is ----------------------------------------------
@@ -1095,5 +1137,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, update, handOver, handheld });
+  App.connectSetup = Object.freeze({ open, update, handOver, begun, handheld });
 })();

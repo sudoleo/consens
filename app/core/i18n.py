@@ -145,6 +145,9 @@ class _Pattern:
     names: tuple[str, ...]
     hint: str
     weight: int
+    # "{day} · {time}" has no word of its own, so nothing says that a line of
+    # elements is its sentence: their pieces are looked up.
+    wordless: bool
 
     @classmethod
     def build(cls, key: str, value: str) -> "_Pattern":
@@ -156,7 +159,8 @@ class _Pattern:
             for index, literal in enumerate(literals)
         )
         hint = max(literals, key=len)
-        return cls(key, value, re.compile(regex, re.S), names, hint, sum(len(item) for item in literals))
+        return cls(key, value, re.compile(regex, re.S), names, hint, sum(len(item) for item in literals),
+                   not has_letter(_MARKER.sub("", "".join(literals))))
 
 
 class Catalog:
@@ -196,7 +200,10 @@ class Catalog:
         # is far shorter; anything longer is content and stays as it is.
         if len(text) > PATTERN_TEXT_MAX:
             return None
+        elements = _MARKER.search(text) is not None
         for pattern in self.patterns:
+            if pattern.wordless and elements:
+                continue
             if pattern.hint and pattern.hint not in text:
                 continue
             match = pattern.regex.fullmatch(text)

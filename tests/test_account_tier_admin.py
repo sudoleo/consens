@@ -6,6 +6,7 @@ duerfen es, die Aenderung wird protokolliert, und der TTL-Cache wird verworfen
 """
 
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -283,6 +284,53 @@ def test_a_failed_address_lookup_leaves_the_list_intact(db):
     assert accounts == [{**accounts[0], "uid": "uid-1", "tier": "pro", "email": ""}]
 
 
+def test_the_test_group_leaves_the_plan_alone_and_is_logged(db):
+    db.stores["users"]["uid-1"] = {"tier": "plus", "role": "admin", "tier_note": "kept"}
+    with auth_user(), patch.object(account_tier, "invalidate_tier_cache") as invalidate:
+        account = account_tier.set_connect_tester("uid-1", True, admin_uid="admin-uid", note="Asked by email")
+        assert account["connect_tester"] is True and account["tier"] == "plus"
+        assert account_tier.get_account("uid-1")["connect_tester"] is True
+        assert [item["uid"] for item in account_tier.list_connect_testers()] == ["uid-1"]
+        out = account_tier.set_connect_tester("uid-1", False, admin_uid="admin-uid")
+    assert out["connect_tester"] is False and account_tier.list_connect_testers() == []
+    assert db.stores["users"]["uid-1"] == {"tier": "plus", "role": "admin", "tier_note": "kept", "connect_tester": False}
+    assert [call.args for call in invalidate.call_args_list] == [("uid-1",)] * 2
+    rows = account_tier.list_recent_changes()
+    assert sorted(row["connect_tester"] for row in rows) == [False, True]
+    assert {(row["from_tier"], row["to_tier"], row["changed_by"]) for row in rows} == {("plus", "plus", "admin-uid")}
+    assert "Asked by email" in {row["note"] for row in rows}
+
+
+def test_a_plan_change_says_nothing_of_the_test_group(db):
+    db.stores["users"]["uid-1"] = {"connect_tester": True}
+    with auth_user(), patch.object(account_tier, "invalidate_tier_cache"):
+        assert account_tier.set_tier("uid-1", "pro", admin_uid="admin-uid")["connect_tester"] is True
+    assert db.stores["users"]["uid-1"]["connect_tester"] is True
+    assert account_tier.list_recent_changes()[0]["connect_tester"] is None
+
+
+def test_an_account_being_deleted_joins_no_test_group():
+    fake = FakeDb()
+
+    def blocked(**kwargs):
+        raise account_tier.persistence_guard.AccountDeletionInProgress("gone")
+
+    with patch.object(account_tier, "db_firestore", fake), auth_user(), \
+         patch.object(account_tier.persistence_guard, "ensure_account_write_allowed", blocked), \
+         pytest.raises(account_tier.persistence_guard.AccountDeletionInProgress):
+        account_tier.set_connect_tester("uid-1", True, admin_uid="admin-uid")
+    assert fake.stores["users"] == {} and fake.stores["account_tier_audit"] == {}
+
+
+def test_only_the_operators_route_names_the_test_group():
+    """The field decides about access, so no route of the user may carry it."""
+    root = Path(__file__).resolve().parents[1]
+    naming = {path.relative_to(root).as_posix() for path in (root / "app").rglob("*.py")
+              if "connect_tester" in path.read_text(encoding="utf-8")}
+    assert naming == {"app/core/security.py", "app/services/connect_access.py", "app/services/account_tier.py",
+                      "app/api/routers/admin.py"}
+
+
 def test_account_deletion_removes_the_accounts_audit_rows(db):
     audit = db.stores["account_tier_audit"]
     audit["own"] = {"uid": "gone", "to_tier": "pro", "changed_by": "admin-uid",
@@ -311,6 +359,26 @@ def test_endpoints_require_admin(client, db):
                           json={"identifier": "uid-1", "tier": "pro"}).status_code == 403
         assert client.get("/api/admin/account-tiers",
                           headers=AUTH_HEADER).status_code == 403
+        assert client.put("/api/admin/connect-tester", headers=AUTH_HEADER,
+                          json={"identifier": "uid-1", "tester": True}).status_code == 403
+    assert db.stores["users"] == {}
+
+
+def test_the_test_group_is_set_and_listed_over_the_admin_routes(client, db):
+    p1, p2, p3 = as_admin()
+    with p1, p2, p3, auth_user(), patch.object(account_tier, "invalidate_tier_cache"):
+        put = lambda **body: client.put("/api/admin/connect-tester", headers=AUTH_HEADER, json=body)  # noqa: E731
+        joined = put(identifier="uid-1", tester=True, note="Tester")
+        assert joined.status_code == 200 and joined.json()["account"]["connect_tester"] is True
+        listed = client.get("/api/admin/account-tiers", headers=AUTH_HEADER).json()
+        assert [item["uid"] for item in listed["testers"]] == ["uid-1"] and listed["accounts"] == []
+        for wrong in ({"identifier": "uid-1"}, {"identifier": "uid-1", "tester": "false"},
+                      {"identifier": "uid-1", "tester": False, "tier": "pro"}):
+            assert put(**wrong).status_code == 422
+        assert db.stores["users"]["uid-1"] == {"connect_tester": True}
+        with patch.object(account_tier.persistence_guard, "ensure_account_write_allowed",
+                          side_effect=account_tier.persistence_guard.AccountDeletionInProgress("gone")):
+            assert put(identifier="uid-1", tester=False).status_code == 409
 
 
 def test_put_sets_the_tier(client, db):

@@ -53,8 +53,16 @@ Beide Abos werden zusammen für alle geöffnet. Ohne Eintrag steht jeder Schalte
 schließen; die Texte der öffentlichen Seiten richten sich danach
 ([„Betrieb“](#betrieb)):
 
-- `CONNECT_ACCESS` = `off` | `admin` | `all` (Standard `admin`), Hauptschalter
-- `CONNECT_CLAUDE` / `CONNECT_CHATGPT` = `off` | `admin` | `all` (Standard `admin`)
+- `CONNECT_ACCESS` = `off` | `admin` | `testers` | `all` (Standard `admin`), Hauptschalter
+- `CONNECT_CLAUDE` / `CONNECT_CHATGPT` = dieselben Werte (Standard `admin`)
+- `testers` heißt: der Betreiber und die Konten, die er einzeln freigeschaltet hat.
+  Das geschieht auf der Admin-Seite **Accounts** (Konto suchen, „Test group for their
+  own AI plans“; `PUT /api/admin/connect-tester {identifier, tester, note}`) und steht
+  als `connect_tester` in `users/{uid}`, dem Dokument, aus dem Stufe und Rolle ohnehin
+  gelesen werden: kein weiterer Lesezugriff. Kein anderer Weg schreibt das Feld. Die
+  Stufe (Free, Plus, Pro) spielt keine Rolle, auch Testern gehören höchstens fünf
+  Rechner. Entziehen trennt offene Leitungen so schnell wie der Schalter; nur ein
+  zweiter Prozess während eines Deploys braucht bis zu 60 s.
 - Es gilt jeweils der engere Wert. Der Server prüft ihn in jeder Route, beim
   Verbinden des Rechners und beim Durchreichen jeder Nachricht. Der Rechner kennt
   die erlaubten Anbieter aus `welcome` und startet keinen anderen. Ein unbekannter
@@ -84,18 +92,21 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 1. `POST /agent/connect/pairings` (angemeldet) →
    `{pairing_id, code, expires_at, commands: {mac, linux, windows}}`. Code: 10
    Zeichen ohne verwechselbare Buchstaben (`XXXXX-XXXXX`), 10 Minuten, einmal.
-   Gespeichert wird nur der SHA-256.
+   Gespeichert wird nur der SHA-256. Mit `{challenge}` (64 hex, SHA-256 eines
+   Geheimnisses) gilt der Code nur zusammen mit diesem Geheimnis: `inspect` und
+   `pair` verlangen es dann als `verifier`, sonst `invalid_code`. So bindet ihn die
+   App an sich; die Zeile fürs Terminal tippt ein Mensch, sie bleibt ohne.
 2. Das Installationsskript lädt Node und das Programm nach `~/.consens`, prüft
    SHA-256 und startet `consens-connect pair <code>`. Ohne Code fragt das
    Programm im Terminal danach. Befehle:
    - macOS, Linux: `curl -fsSL <Basis>/static/connect/install.sh | sh -s -- <code>`
    - Windows (PowerShell): `& ([scriptblock]::Create((irm <Basis>/static/connect/install.ps1))) <code>`
-3. `POST /connect/pair/inspect {code}` → `{account}` mit der **vollen** Adresse
+3. `POST /connect/pair/inspect {code, verifier?}` → `{account}` mit der **vollen** Adresse
    des Kontos. Das Programm zeigt sie ganz und fragt „Diesen Computer mit …
    verbinden?“. Ohne Bestätigung passiert nichts: sonst könnte jemand ein Opfer
    mit einem fremden Code dazu bringen, seinen Computer dem Angreifer zu öffnen,
    und eine gekürzte Adresse ließe sich nachahmen.
-4. `POST /connect/pair {code, name, platform, arch, version}` →
+4. `POST /connect/pair {code, verifier?, name, platform, arch, version}` →
    `{device_id, token, account_key}`. Der Rechner legt die Chats unter `account_key`
    ab (fest je Konto, aus ihm folgt kein Konto), nicht unter der Adresse: Die kann
    sich ändern. Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als
@@ -121,8 +132,8 @@ devices: [Device], apps: {mac?, mac_intel?, windows?}, mail, help?: true}`; `DEL
 `POST /agent/connect/devices/{id}/providers/chatgpt/login` und `/logout`
 (für `claude` 404). `GET /agent/connect` schickt verbundenen Rechnern `refresh`,
 höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldung.
-`help` steht nur da, solange die Anleitung `/help/connect` für alle offen ist, also
-mindestens ein Abo (`connect_access.public_plans()`).
+`help` steht da, wenn ein Abo für dieses Konto offen ist: Dieselben Konten dürfen die
+Anleitung `/help/connect` lesen, auch bevor sie öffentlich ist.
 `apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`,
 `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt eine
 Adresse, wird die App dort nicht angeboten.
@@ -162,17 +173,27 @@ Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
 
 1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf zum Laden der App.
 2. consens wartet und geht von selbst weiter.
-3. Der Nutzer öffnet die App. Sie würfelt `state`, lauscht auf
+3. Der Nutzer öffnet die App. Sie würfelt ein Geheimnis (`verifier`), dessen SHA-256
+   (hex) `state` ist, lauscht auf
    `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
    im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
-   (`POST /agent/connect/pairings`) und leitet das Fenster auf
+   (`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
    `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
    eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
    Kontoadresse und koppelt erst nach „Verbinden“. Das Fenster zu schließen heißt
    nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
    eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
    Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
-   `connect=mac` nimmt sie weiter an.
+   `connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
+   Apps; deren Code ist nicht gebunden.
+
+   So eine Adresse kann jeder verlinken. Ohne Klick holt die Seite deshalb nur dann
+   einen Code, wenn dieses Konto in diesem Browser in den letzten 15 Minuten die App
+   geladen hat (`consensio.connectStart.v1`, gilt einmal). Sonst fragt sie „Diesen Mac
+   mit consens verbinden?“, und erst der Knopf holt ihn. „Abbrechen“ vergisst den Aufruf.
+   Der Code steht nur in der Weiterleitung auf den eigenen Computer: Die App antwortet
+   dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
+   `Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
 4. consens: „Dein Computer ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
 
 Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
@@ -184,7 +205,8 @@ weiter. Am Handy gibt es dort nur den Link zum Verschicken.
 **Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
 sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen,
 Pause, Trennen. Konnte das Trennen consens nicht erreichen (`listed`), sagt das Menü, dass
-der Computer dort noch in der Liste steht. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
+der Computer dort noch in der Liste steht. „Stopp“ gilt genau einem Lauf: Im selben Chat
+können eine Antwort und eine Gegenprüfung zugleich laufen. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
 Arbeit endet. Ein zweiter Start öffnet das Menü der App, die schon läuft.
 
 Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
@@ -195,7 +217,8 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
   desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
   liest es ein Wort je Zeile: `connect`, `confirm`, `decline`, `pause`, `resume`,
-  `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `stop_run <chat>`,
+  `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
+  `stop_run <chat> <request>` (ohne `request` von älteren Hüllen: der erste Lauf des Chats),
   `power mains|battery`. Endet die Eingabe, endet das Programm. Stürzt es ab, startet
   die Hülle es neu, mit wachsendem Abstand bis 60 s.
 
@@ -204,10 +227,13 @@ was sie gerade zeigt; Klicks eines Skripts zählen nicht. Token und Code verlass
 Computer nicht über sie.
 
 Findet die App eine Installation aus dem Terminal, entfernt sie deren Dienst und
-arbeitet mit denselben Chats und derselben Verbindung weiter.
+arbeitet mit denselben Chats und derselben Verbindung weiter. Weil dieser Dienst mit dem
+Computer begann, merkt sich das Programm die Übernahme (`adopt` in `settings.json`, noch
+bevor es ihn entfernt) und meldet sie, bis die Hülle ihren eigenen Autostart eingetragen
+hat und `adopted` antwortet.
 
 **Autostart** trägt die App erst nach dem Verbinden ein und beim Trennen wieder aus
-(macOS `SMAppService`, Windows `StartupTask` des Pakets); im Menü lässt er sich
+oder nach der Übernahme einer solchen Installation (macOS `SMAppService`, Windows `StartupTask` des Pakets); im Menü lässt er sich
 abschalten. Nach dem Hochfahren wartet sie 30 s, ihre Prozesse haben niedrigere
 Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
 
@@ -235,7 +261,12 @@ nur zum Probieren.
   Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
   das braucht ein bezahltes Apple-Entwicklerkonto. Aus Downloads oder dem DMG gestartet
   kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
-  Fassung die alte.
+  Fassung die alte (`desktop/src/system/mac_move.rs`). Das Ziel heißt immer
+  `consens.app`, gleich wie der Download heißt; ersetzt wird nur eine App mit unserer
+  Bundle-ID, sonst nimmt sie den Programme-Ordner des Benutzers. Die alte Fassung bleibt
+  als `.consens-old.app` daneben, bis das Programm der neuen geantwortet hat. Geschieht
+  das 60 s lang nicht, kommt sie zurück; ein abgebrochener Umzug wird beim nächsten
+  nachgeholt.
 - Windows: MSIX für den Microsoft Store, der es signiert und aktualisiert. Name und
   Herausgeber kommen aus dem Partner Center. Ein eigenes Installationsprogramm gibt es
   nicht: Unsigniert würde Windows davor warnen. Der Ordner aus
@@ -269,9 +300,10 @@ Server → Rechner
 - `cancel {id}`: Der Browser ist weg. Beendet nur diese Anfrage, nie den Lauf
 - `login {provider: "chatgpt"}` / `logout {provider: "chatgpt"}` / `refresh`
 - `ping {n}`; kommt 45 s nichts, gilt die Leitung für beide als tot
-- `bye {reason}`: `replaced | revoked | disabled | update_required | shutdown | protocol`.
+- `bye {reason}`: `replaced | revoked | disabled | update_required | shutdown | protocol | busy`.
   Nach `shutdown` und `protocol` verbindet der Rechner neu; `shutdown` kommt auch,
-  wenn der Server das Token gerade nicht prüfen kann
+  wenn der Server das Token gerade nicht prüfen kann. `busy`: kein Platz („Obergrenze“);
+  der Rechner versucht es mit wachsendem Abstand und Zufall wieder
 
 Genauer:
 - `id` ist eine Zahl, die der Server je Leitung hochzählt. `path` beginnt mit `/`,
@@ -640,6 +672,7 @@ aufgehört hat, und umgekehrt.
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
 `bin/consens-connect`, `accounts/<Konto>/chats/`, `chatgpt/` (Anmeldung bei OpenAI),
 `programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `device.json`,
+`left.json` (nur nach einem Trennen, das nicht löschen konnte),
 `settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
 33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
@@ -668,6 +701,11 @@ Alles andere in `~/.consens` bleibt. Entfernen und Trennen auf dem Computer
 nehmen ihn mit `DELETE /connect/device` (Geräte-Token) auch auf consens.io von der Liste.
 Das versucht das Programm einmal und höchstens 3 s lang; lokal ist er in jedem Fall
 getrennt. Klappt es nicht, sagt es in einem Satz, dass er noch in den Einstellungen steht.
+Lässt sich das Token nicht löschen, weil ein anderes Programm `device.json` festhält, steht
+in `left.json` der SHA-256 des Tokens, das nicht mehr gilt: Damit verbindet das Programm nie
+wieder, und der nächste Start holt Löschen und Abmelden nach. Geht auch das nicht und ist
+consens nicht erreichbar (`unfinished`), zeigt das Menü „Trennen nicht abgeschlossen“ und
+versucht es beim Öffnen und auf Klick erneut.
 
 **Claude Code installiert der Nutzer selbst**, ab 2.1.345; ältere übergehen
 Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand
@@ -817,6 +855,39 @@ Die Leitungen leben im Speicher des einen Serverprozesses
 (`app/services/connect_hub.py`). Ein zweiter Prozess kennt sie nicht; bei einem
 Neustart verbinden die Rechner nach `bye shutdown` mit dem neuen.
 
+**Obergrenze.** Ein Prozess hält höchstens `CONNECT_MAX_LINES` Rechner zugleich
+(Standard 300; leer, null oder kein Zahlwert zählt als Standard). Der nächste bekommt `bye busy`,
+bevor irgendetwas für ihn gelesen wird. Ein Rechner, der noch eingetragen ist, bekommt
+seinen eigenen Platz zurück. Steht der erste vor der Tür, meldet es ein
+`logging.error` („Connect lines full“) höchstens stündlich.
+
+Eingelassen wird einer nach dem anderen, alle 40 ms (`ADMIT_SECONDS`), denn nach einem
+Neustart kommen alle in derselben halben Sekunde zurück. Wer länger als 12 s warten
+müsste, bekommt ebenfalls `busy`. Die Prüfungen laufen auf acht eigenen Threads
+(`connect-checks`), nicht auf denen der normalen Seitenaufrufe.
+
+Gemessen auf einem Mac (Apple M6, ein Kern, nachgestellte Rechner, 30 ms je
+Datenbankzugriff):
+
+| | Aufwand |
+|---|---|
+| ruhende Leitung | rund 55 KB Speicher, 1 offene Verbindung, 0,002 % eines Kerns |
+| laufende Antwort (20 Stücke/s) | 0,2 % eines Kerns, 1 weitere Verbindung |
+| Verbinden | rund 1–2 ms Rechenzeit, 4 Prüfungen |
+| Absage | 0,3 ms Rechenzeit, keine Prüfung |
+| Startseite und `/about`, Median/95 % bei 0, 100, 500, 1000 ruhenden | 5/11, 4/7, 4/6, 4/8 ms |
+| dieselben Seiten, während 200 zurückkommen | 95 % unter 9 ms, ohne Einlass nacheinander 425 ms (bei 300) |
+
+Ruhende Leitungen sind also billig, teuer sind laufende Antworten und die Rückkehr
+aller. Die Render-Instanz hat 512 MB und einen halben, langsameren Kern; gerechnet ist
+mit einem Sechstel des Macs (Schätzung, dort nicht gemessen). 300 Rechner brauchen dann
+etwa 20 MB und 3 bis 4 % ihrer Rechenzeit, 30 gleichzeitige Antworten rund 35 % dazu. Vor
+einem höheren Wert dort nachmessen.
+
+Das Programm (`connect/link.mjs`) verdoppelt den Abstand bei `busy` von 0,5 auf
+höchstens 15 s, davon zufällig die Hälfte bis alles. Bei weit mehr Rechnern als
+Plätzen sollte es bis auf Minuten gehen: 1000 Abgewiesene klopfen sonst rund 90-mal je Sekunde.
+
 **Öffentliche Texte.** `connect_access.public_plans()` (in Vorlagen `own_plans()`)
 liest nur die Schalter und sagt `both`, `claude`, `chatgpt` oder nichts. Daran hängen
 der Abschnitt `#own-plan` der Startseite, der Footer-Link, die Anleitung, der
@@ -828,8 +899,10 @@ eigener Anmeldeknopf, kein Eindruck einer Partnerschaft.
 
 **Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie ist erst öffentlich,
 wenn ein Abo für alle offen ist, sonst 404. Wem ein Anbieter schon vorher offen steht
-(Stufe `admin`), der sieht die Seite für seine Abos mit dem Sitzungs-Cookie der App,
-`noindex` und ohne Cache. Sprungadressen sind die Fehlercodes selbst
+(Stufe `admin`, freigeschaltete Konten bei `testers`), der sieht die Seite für seine Abos
+mit dem Sitzungs-Cookie der App, `noindex` und ohne Cache, und die App verlinkt sie ihm
+(`help`). Der Link vom Handy zum Computer führt dann nach `/app#connect`, weil die Seite
+auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die Fehlercodes selbst
 (`/help/connect#device_offline`), dazu `#not_found`, `#disabled`, `#connect`, `#phone`,
 `#help`, `#remove`, `#claude_missing`, `#claude_outdated`; ein neuer Code in `connect_hub.ERROR_CODES` braucht dort einen Fall
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne

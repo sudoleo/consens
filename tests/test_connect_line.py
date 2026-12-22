@@ -5,6 +5,7 @@ suite's double. TestClient would not do: it hands over an answer only once it
 is whole, and here it matters when each part arrives.
 """
 import base64
+import hashlib
 import json
 import logging
 import queue
@@ -31,9 +32,10 @@ from app.api.routers import connect as router_module
 from app.core.observability import CorrelationMiddleware, OAuthAccessFilter
 from app.core.rate_limit import api_uid_limiter, limiter
 from app.core.request_limits import RequestBodyLimitMiddleware
+from app.core import security
 from app.core.security import CustomSecurityMiddleware
 from app.core.site import SITE_URL
-from app.services import account_deletion, connect_access, connect_hub, connect_paths, connect_relay
+from app.services import account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive
 from app.services.connect_devices import FirestoreConnectDevices
@@ -62,8 +64,10 @@ class Computer:
         self.pings = 0
         threading.Thread(target=self._read, daemon=True).start()
         if hello is not False:
-            self.send(t="hello", **{"protocol": 2, "version": "1.0.0", "name": "x", "platform": "darwin",
-                                    "providers": PROVIDERS, **(hello or {})})
+            # A full server says so without waiting for it.
+            with suppress(ConnectionClosed):
+                self.send(t="hello", **{"protocol": 2, "version": "1.0.0", "name": "x", "platform": "darwin",
+                                        "providers": PROVIDERS, **(hello or {})})
 
     def _read(self):
         try:
@@ -122,14 +126,14 @@ def server(monkeypatch):
     api_uid_limiter.reset()
     db = FakeChatDatabase()
     hub = connect_hub.Hub()
-    inactive, admins, mails = set(), set(), []
+    inactive, admins, testers, mails = set(), set(), set(), []
     repo = FirestoreConnectDevices(db)
 
     def ensure_active(uid):
         if uid in inactive:
             raise ApiAccountInactive("blocked")
 
-    for name, value in {"hub": hub, "_saved": TTLCache(maxsize=100, ttl=0.01), "devices": repo, "db_firestore": db, "ACCESS_SECONDS": 0.05,
+    for name, value in {"hub": hub, "_saved": TTLCache(maxsize=100, ttl=0.01), "devices": repo, "db_firestore": db, "ACCESS_SECONDS": 0.05, "ADMIT_SECONDS": 0,
                         "memory_repository": FirestoreAgentMemoryRepository(db), "get_user_tier": lambda uid: "free",
                         "refresh_account_status": lambda uid: None,
                         "verify_user_token": lambda token: token if token in {UID, OTHER} else 1 / 0,
@@ -139,6 +143,7 @@ def server(monkeypatch):
     monkeypatch.setattr(router_module.mailer, "is_configured", lambda: True)
     monkeypatch.setattr(router_module.mailer, "deliver_now", mails.append)
     monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid in admins)
+    monkeypatch.setattr(connect_access, "is_connect_tester", lambda uid: uid in testers)
     for name in ("CONNECT_ACCESS", "CONNECT_CLAUDE", "CONNECT_CHATGPT"):
         monkeypatch.setenv(name, "all")
     app = FastAPI()
@@ -176,7 +181,7 @@ def server(monkeypatch):
             **headers(who), **options.pop("headers", {})}, **options)
 
     served = SimpleNamespace(ws=f"ws://127.0.0.1:{port}", port=port, client=client, db=db, hub=hub, repo=repo, mails=mails,
-                             inactive=inactive, admins=admins, connected=connected, ask=ask)
+                             inactive=inactive, admins=admins, testers=testers, connected=connected, ask=ask)
     yield served
     for computer in computers:
         computer.close()
@@ -222,6 +227,19 @@ def test_a_computer_is_connected_with_the_owners_full_address_and_they_get_a_mai
     never = server.client.post("/connect/pair/inspect", json={"code": "ZZZZZ-ZZZZZ"})
     assert again.status_code == never.status_code == 404 and again.json() == never.json()
     assert again.json()["code"] == "invalid_code"
+
+
+def test_the_code_for_the_program_works_only_for_the_program(server):
+    verifier = "v" * 43
+    wanted = {"challenge": hashlib.sha256(verifier.encode()).hexdigest()}
+    code = server.client.post("/agent/connect/pairings", headers=headers(), json=wanted).json()["code"]
+    machine = {"code": code, "platform": "mac", "version": "1.0.0"}
+    for path in ("/connect/pair/inspect", "/connect/pair"):
+        refused = [server.client.post(path, json={**machine, **proof}) for proof in ({}, {"verifier": "w" * 43})]
+        assert [(answer.status_code, answer.json()["code"]) for answer in refused] == [(404, "invalid_code")] * 2
+        assert server.client.post(path, json={**machine, "verifier": verifier}).status_code in (200, 201)
+    for wrong in ("x" * 64, "a" * 63, "a" * 64 + "\n", 5):
+        assert server.client.post("/agent/connect/pairings", headers=headers(), json={"challenge": wrong}).status_code == 422
 
 
 def test_guessing_codes_stops_after_ten_tries_over_both_routes(server):
@@ -278,17 +296,37 @@ def test_the_list_names_the_apps_there_are_and_only_over_https(server, monkeypat
         assert set(apps()) == {"mac"}, wrong
 
 
-def test_the_list_names_the_guide_only_while_everyone_may_read_it(server, monkeypatch):
-    listed = lambda: server.client.get("/agent/connect", headers=headers()).json()  # noqa: E731
-    assert listed()["help"] is True
+def test_the_list_names_the_guide_to_whoever_may_read_it(server, monkeypatch):
+    """/help/connect opens for the same accounts, before it is public (test_connect_guide.py)."""
+    helped = lambda who=UID: server.client.get("/agent/connect", headers=headers(who)).json().get("help", False)  # noqa: E731
+    server.testers.add(UID)
+    assert helped() is helped(OTHER) is True
     monkeypatch.setenv("CONNECT_CLAUDE", "off")
-    assert listed()["help"] is True
-    server.admins.add(UID)
+    assert helped() is helped(OTHER) is True
     for name in ("CONNECT_CHATGPT", "CONNECT_ACCESS"):
-        for closed in ("admin", "off", ""):
+        for value, tester in (("testers", True), ("admin", False), ("off", False), ("", False)):
             with monkeypatch.context() as switch:
-                switch.setenv(name, closed)
-                assert "help" not in listed(), (name, closed)
+                switch.setenv(name, value)
+                assert (helped(), helped(OTHER)) == (tester, False), (name, value)
+
+
+def test_leaving_the_test_group_ends_an_open_line_as_fast_as_the_switch(server, monkeypatch):
+    monkeypatch.setattr(connect_access, "is_connect_tester", security.is_connect_tester)
+    monkeypatch.setattr(security, "db_firestore", server.db)
+    monkeypatch.setattr(account_tier.auth, "get_user", lambda uid: SimpleNamespace(uid=uid, email=""))
+    monkeypatch.setattr(security, "_tier_cache", TTLCache(maxsize=10, ttl=600))
+    monkeypatch.setenv("CONNECT_ACCESS", "testers")
+    assert server.client.post("/agent/connect/pairings", headers=headers()).status_code == 403
+    account_tier.set_connect_tester(UID, True, admin_uid="operator", db=server.db)
+    computer = server.connected()
+    assert computer.welcome["providers"] == ["claude", "chatgpt"]
+    assert server.client.get("/agent/connect", headers=headers(OTHER)).json()["enabled"] is False
+    waiting = server.ask(computer, "GET", "bookmarks")
+    computer.next("req")
+    account_tier.set_connect_tester(UID, False, admin_uid="operator", db=server.db)
+    assert computer.bye() == "disabled" and waiting.result(5).json()["code"] == "device_offline"
+    assert server.ask(computer, "GET", "bookmarks").result(5).json()["code"] == "disabled"
+    assert Computer(server, computer.token, hello=False).bye() == "disabled"
 
 
 def test_a_computer_removes_itself_with_its_token_as_often_as_it_likes(server, monkeypatch):
@@ -616,6 +654,106 @@ def test_a_program_that_repeats_itself_writes_nothing(server, monkeypatch):
     until(lambda: server.repo.list(UID)[0]["providers"]["chatgpt"]["usage_at"] == at)
     del writes[count:]
     assert len(writes) <= 4 and all(later - earlier >= 0.4 for earlier, later in zip(writes, writes[1:]))
+
+
+# --- how many there may be ------------------------------------------------------------
+
+
+def test_a_full_server_refuses_the_next_computer_and_keeps_the_others(server, monkeypatch):
+    monkeypatch.setenv("CONNECT_MAX_LINES", "2")
+    first, second = server.connected(), server.connected()
+    read, authenticate = [], server.repo.authenticate
+    monkeypatch.setattr(server.repo, "authenticate", lambda token: read.append(token) or authenticate(token))
+    _, code = server.repo.create_pairing(OTHER)
+    _, device, token = server.repo.pair(code, name="Mac", platform="mac", arch="", version="1.0.0")
+    # Refused before anything is read, so that knocking costs next to nothing.
+    assert [Computer(server, token, hello=False).bye() for _ in range(3)] == ["busy"] * 3 and read == []
+    asked = server.ask(second, "GET", "bookmarks")
+    request, _ = second.request()
+    second.answer(request, {"bookmarks": []})
+    assert asked.result(5).status_code == 200
+    # A computer that comes back takes its own place, also when its old line looks alive.
+    again = Computer(server, first.token)
+    assert again.next("welcome") and first.bye() == "replaced"
+    assert server.hub.get(OTHER, device["id"]) is None
+    again.close()
+    until(lambda: server.hub.count() == 1)
+    late = Computer(server, token)
+    assert late.next("welcome")
+    late.close()
+
+
+def test_two_computers_never_share_the_last_place(monkeypatch):
+    """Both found room when they knocked; what counts is who registers first."""
+    monkeypatch.setenv("CONNECT_MAX_LINES", "1")
+    hub, line = connect_hub.Hub(), lambda name: SimpleNamespace(  # noqa: E731
+        device=SimpleNamespace(uid=UID, device_id=name, token_hash=name), closed=threading.Event(),
+        loop=SimpleNamespace(call_soon_threadsafe=lambda call: None))
+    first, second = line("one"), line("two")
+    assert hub.has_room("one") and hub.has_room("two")
+    assert hub.register(first, 1.0) is None and hub.register(second, 1.0) == "busy"
+    assert hub.get(UID, "one") is first and hub.get(UID, "two") is None
+    assert hub.has_room("one") and not hub.has_room("two")
+    assert hub.register(line("one"), 1.0) is None
+    hub.unregister(first)
+    assert hub.count() == 1
+    # The process went away while this one stood in the queue.
+    hub.begin_shutdown()
+    assert hub.register(line("one"), 1.0) == "shutdown"
+
+
+@pytest.mark.parametrize("value", ["", "0", "-5", "many", "1e3", " 7 "])
+def test_a_wrong_limit_is_the_usual_one(monkeypatch, value):
+    monkeypatch.setenv("CONNECT_MAX_LINES", value)
+    assert connect_hub.most_lines() == (7 if value == " 7 " else connect_hub.MOST_LINES)
+    monkeypatch.delenv("CONNECT_MAX_LINES")
+    assert connect_hub.most_lines() == connect_hub.MOST_LINES
+
+
+def test_after_a_restart_the_computers_come_in_one_by_one(server, monkeypatch):
+    """They all return within the same half second. Their checks neither come
+    together nor take the threads of the ordinary requests."""
+    tokens = []
+    for index in range(6):
+        _, code = server.repo.create_pairing(f"user-{index}")
+        tokens.append(server.repo.pair(code, name="Mac", platform="mac", arch="", version="1.0.0")[2])
+    monkeypatch.setattr(router_module, "ADMIT_SECONDS", 0.3)
+    monkeypatch.setattr(router_module, "ADMIT_WAIT_SECONDS", 1)
+    at, names, authenticate = [], set(), server.repo.authenticate
+
+    def watched(token):
+        at.append(time.monotonic())
+        names.add(threading.current_thread().name.rsplit("_", 1)[0])
+        return authenticate(token)
+
+    monkeypatch.setattr(server.repo, "authenticate", watched)
+    computers = [Computer(server, token) for token in tokens]
+    said = [computer.next() for computer in computers]
+    assert [message["t"] for message in said].count("welcome") == len(at) >= 4
+    assert {message.get("reason") for message in said if message["t"] == "bye"} <= {"busy"}
+    assert max(at) - min(at) >= 0.5 and names == {"connect-checks"}
+    for computer in computers:
+        computer.close()
+
+
+def test_the_queue_at_the_door_has_an_end_and_empties_itself():
+    hub = connect_hub.Hub()
+    assert [hub.turn(0.3, 1, now=100) for _ in range(6)] == pytest.approx([0, 0.3, 0.6, 0.9, None, None])
+    assert hub.turn(0.3, 1, now=100.5) == pytest.approx(0.7) and hub.turn(0.3, 1, now=100.5) == pytest.approx(1)
+    assert hub.turn(0.3, 1, now=100.5) is None and hub.turn(0.3, 1, now=200) == 0
+
+
+def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
+    computer, held = server.connected(), threading.Event()
+    checks = ThreadPoolExecutor(1)
+    checks.submit(held.wait, 10)
+    monkeypatch.setattr(router_module, "_checks", checks)
+    try:
+        monkeypatch.setenv("CONNECT_ACCESS", "off")
+        assert computer.bye() == "disabled"
+    finally:
+        held.set()
+        checks.shutdown()
 
 
 # --- passing through ------------------------------------------------------------------

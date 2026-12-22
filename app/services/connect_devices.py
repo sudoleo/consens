@@ -5,7 +5,9 @@ makes a code, the program on the computer trades it for a token.
 
 1. **Only hashes are stored.** A code's and a token's SHA-256 are document
    ids. The code is short (about 49 bits), so it lives ten minutes, works once
-   and every guess counts against the address (routers/connect.py).
+   and every guess counts against the address (routers/connect.py). A code the
+   browser hands to the program itself also carries the SHA-256 of a secret
+   only that program knows: whoever else gets to see the code cannot use it.
 2. **Caps and account deletion hold under concurrency.** Everything that
    creates or removes goes through one transaction with the account's slots
    document (``connect_device_slots``) and the deletion tombstone.
@@ -16,6 +18,7 @@ makes a code, the program on the computer trades it for a token.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import secrets
 from dataclasses import dataclass
@@ -119,7 +122,7 @@ class FirestoreConnectDevices:
 
     # --- pairing ------------------------------------------------------------
 
-    def create_pairing(self, uid: str, *, now: datetime | None = None) -> tuple[dict, str]:
+    def create_pairing(self, uid: str, *, challenge: str | None = None, now: datetime | None = None) -> tuple[dict, str]:
         """A pairing and its code, which is returned here and never again."""
         uid = _validate_uid(uid)
         now = now or _utcnow()
@@ -142,7 +145,7 @@ class FirestoreConnectDevices:
                     transaction.delete(self._pairing_ref(pairings[key]["code_hash"]))
             transaction.set(self._pairing_ref(code_hash), {
                 "schema_version": 1, "uid": uid, "pairing_id": pairing_id, "created_at": now,
-                "expires_at": expires_at})
+                "expires_at": expires_at, **({"challenge": challenge} if challenge else {})})
             self._write_slots(transaction, uid, devices, {
                 **{key: pairings[key] for key in keep},
                 pairing_id: {"code_hash": code_hash, "expires_at": expires_at}}, now)
@@ -151,13 +154,13 @@ class FirestoreConnectDevices:
         return ({"pairing_id": pairing_id, "expires_at": _iso(expires_at)},
                 f"{code[:CODE_CHARS // 2]}-{code[CODE_CHARS // 2:]}")
 
-    def inspect(self, code: object, *, now: datetime | None = None) -> str:
+    def inspect(self, code: object, *, verifier: str | None = None, now: datetime | None = None) -> str:
         """The account a code belongs to. Uses nothing up."""
         snap = self._pairing_ref(hash_code(code)).get()
-        return self._pairing(snap, now or _utcnow())["uid"]
+        return self._pairing(snap, now or _utcnow(), verifier)["uid"]
 
     def pair(self, code: object, *, name: object, platform: str, arch: str, version: str,
-             allowed=None, now: datetime | None = None) -> tuple[str, dict, str]:
+             verifier: str | None = None, allowed=None, now: datetime | None = None) -> tuple[str, dict, str]:
         """Trade a code for a device: ``(uid, device, token)``. ``allowed``
         is asked with the account before anything is written."""
         code_ref = self._pairing_ref(hash_code(code))
@@ -165,7 +168,7 @@ class FirestoreConnectDevices:
         name = _name(name, "Computer")
         # Outside the transaction: it reads the account's role, which has no
         # place among the pairing's locks.
-        uid = self._pairing(code_ref.get(), now)["uid"]
+        uid = self._pairing(code_ref.get(), now, verifier)["uid"]
         if allowed is not None and not allowed(uid):
             raise ConnectDeviceError("invalid_code")
         token = TOKEN_PREFIX + secrets.token_urlsafe(32)
@@ -176,7 +179,7 @@ class FirestoreConnectDevices:
         }
 
         def operation(transaction):
-            pairing = self._pairing(code_ref.get(transaction=transaction), now)
+            pairing = self._pairing(code_ref.get(transaction=transaction), now, verifier)
             persistence_guard.ensure_account_write_allowed(uid=uid, db=self._db, transaction=transaction)
             devices, pairings = _slots(self._slots_ref(uid).get(transaction=transaction))
             if pairing["uid"] != uid or pairing["pairing_id"] not in pairings:
@@ -284,9 +287,12 @@ class FirestoreConnectDevices:
     # --- storage ------------------------------------------------------------
 
     @staticmethod
-    def _pairing(snap, now: datetime) -> dict:
+    def _pairing(snap, now: datetime, verifier: str | None) -> dict:
         data = (snap.to_dict() or {}) if snap.exists else {}
         if not data.get("uid") or not PAIRING_ID_RE.fullmatch(str(data.get("pairing_id") or "")) or not _live(data, now):
+            raise ConnectDeviceError("invalid_code")
+        proof = hashlib.sha256(str(verifier or "").encode()).hexdigest()
+        if data.get("challenge") and not hmac.compare_digest(str(data["challenge"]).encode(), proof.encode()):
             raise ConnectDeviceError("invalid_code")
         return data
 

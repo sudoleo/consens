@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::ptr::NonNull;
 use std::time::Duration;
@@ -6,7 +6,7 @@ use std::time::Duration;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
-use objc2_app_kit::{NSApplication, NSRunningApplication, NSToolbar, NSWindow, NSWindowToolbarStyle};
+use objc2_app_kit::{NSApplication, NSToolbar, NSWindow, NSWindowToolbarStyle};
 use objc2_foundation::NSString;
 use tao::dpi::LogicalSize;
 use tao::event_loop::{EventLoop, EventLoopWindowTarget};
@@ -16,6 +16,7 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 use super::Local;
 pub use super::mac_menu::{adorn, special_item, work_item};
+pub use super::mac_move::{on_trial, proven, settle};
 
 pub fn local(at: f64) -> Local {
     let seconds = (at / 1000.0) as libc::time_t;
@@ -173,8 +174,11 @@ pub fn set_autostart(on: bool) {
     let _: bool = unsafe { if on { msg_send![&*item, registerAndReturnError: none] } else { msg_send![&*item, unregisterAndReturnError: none] } };
 }
 
-/// Right after the computer has started everything wants to begin at once; this can wait.
+/// Right after the computer has started everything wants to begin at once; this can wait, unless another copy waits for it.
 pub fn quiet_start() -> Option<Duration> {
+    if on_trial() {
+        return None;
+    }
     let mut booted = libc::timeval { tv_sec: 0, tv_usec: 0 };
     let mut size = std::mem::size_of::<libc::timeval>();
     let asked = unsafe { libc::sysctlbyname(c"kern.boottime".as_ptr(), (&raw mut booted).cast(), &mut size, std::ptr::null_mut(), 0) };
@@ -190,78 +194,4 @@ pub fn pale_symbol() -> bool {
 /// A Mac always has its browser engine.
 pub fn ask_plainly(_: &crate::view::Question) -> Option<bool> {
     None
-}
-
-/// Opened from the downloads or a disk image, the app moves itself to where apps live and starts again there.
-pub fn settle() -> bool {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return false };
-    let Some(app) = std::env::current_exe().ok().and_then(|exe| exe.canonicalize().ok()).and_then(|exe| exe.ancestors().nth(3).map(Path::to_path_buf)) else { return false };
-    // macOS runs an app it does not know yet from a random read-only place.
-    let passing = app.starts_with("/Volumes") || app.starts_with(home.join("Downloads")) || app.components().any(|part| part.as_os_str() == "AppTranslocation");
-    if !passing || app.extension().is_none_or(|end| end != "app") {
-        return false;
-    }
-    // An older version that is running makes room, and the program under it ends with it.
-    let own = std::process::id() as i32;
-    for other in NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str("io.consens.desktop")) {
-        if other.processIdentifier() != own {
-            other.terminate();
-        }
-    }
-    let Some(there) = [PathBuf::from("/Applications"), home.join("Applications")].iter().find_map(|folder| move_into(&app, folder)) else { return false };
-    Command::new("/usr/bin/open").arg("-n").arg(there).status().is_ok_and(|status| status.success())
-}
-
-/// Complete or not at all: what was there stays until the new copy is.
-fn move_into(app: &Path, folder: &Path) -> Option<PathBuf> {
-    let there = folder.join(app.file_name()?);
-    let (fresh, old) = (folder.join(".consens-new.app"), folder.join(".consens-old.app"));
-    let clean = || {
-        [&fresh, &old].iter().for_each(|left| {
-            let _ = std::fs::remove_dir_all(left);
-        })
-    };
-    clean();
-    std::fs::create_dir_all(folder).ok()?;
-    let done = |command: &mut Command| command.status().is_ok_and(|status| status.success());
-    if !done(Command::new("/usr/bin/ditto").arg(app).arg(&fresh)) {
-        clean();
-        return None;
-    }
-    // The person has opened it and macOS has agreed; it would ask a second time for the copy.
-    done(Command::new("/usr/bin/xattr").args(["-dr", "com.apple.quarantine"]).arg(&fresh));
-    let had = std::fs::rename(&there, &old).is_ok();
-    if std::fs::rename(&fresh, &there).is_err() {
-        if had {
-            let _ = std::fs::rename(&old, &there);
-        }
-        clean();
-        return None;
-    }
-    clean();
-    Some(there)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn moving_replaces_the_old_copy_and_loses_the_mark_of_a_download() {
-        let place = std::env::temp_dir().join(format!("consens-move-{}", std::process::id()));
-        let (app, folder) = (place.join("Downloads").join("consens.app"), place.join("Applications"));
-        std::fs::create_dir_all(&app).unwrap();
-        std::fs::create_dir_all(folder.join("consens.app")).unwrap();
-        std::fs::write(folder.join("consens.app").join("old"), "").unwrap();
-        std::fs::write(app.join("new"), "").unwrap();
-        assert!(Command::new("/usr/bin/xattr").args(["-w", "com.apple.quarantine", "0081;0;x;"]).arg(&app).status().unwrap().success());
-        let there = move_into(&app, &folder).unwrap();
-        assert!(there.join("new").exists() && !there.join("old").exists() && app.exists());
-        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
-        let marks = Command::new("/usr/bin/xattr").arg(&there).output().unwrap();
-        assert!(!String::from_utf8_lossy(&marks.stdout).contains("quarantine"));
-        std::fs::write(place.join("file"), "").unwrap();
-        assert!(move_into(&app, &place.join("file").join("no")).is_none());
-        std::fs::remove_dir_all(place).unwrap();
-    }
 }

@@ -110,6 +110,13 @@ def test_entries_that_change_markers_or_placeholders_are_refused(small_catalog):
     assert i18n.Catalog({"{n} left": "{count} übrig"}).rejected
 
 
+def test_a_pattern_without_a_word_leaves_a_line_of_elements_to_its_pieces():
+    current = i18n.Catalog({"{day} · {time}": "{day} · {time}", "Today": "Heute", "{n} doubtful": "{n} zweifelhaft"})
+    assert current.lookup("Today · 15:00") == "Heute · 15:00"
+    assert current.lookup("<0>1 doubtful</0> · <1>2 doubtful</1>") is None
+    assert current.lookup("1 doubtful") == "1 zweifelhaft"
+
+
 def test_a_placeholder_takes_whole_elements_only(monkeypatch):
     current = i18n.Catalog({
         "{answered} of {length}": "{answered} von {length}",

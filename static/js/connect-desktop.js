@@ -8,7 +8,10 @@
 //
 // Anyone can put such an address behind a link. So the way out is written
 // here in full: 127.0.0.1, one port in the open range, one state of a fixed
-// alphabet, and nothing of the address is ever used as an address.
+// alphabet, and nothing of the address is ever used as an address. No code is
+// made before the person agrees, here or by having loaded the program in this
+// browser just before (connectSetup.begun), and it works only for the program
+// whose secret has `state` as its SHA-256.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -16,6 +19,8 @@
   // As long as the program waits and a code is valid.
   const LIFE_MS = 10 * 60 * 1000;
   const STATE = /^[A-Za-z0-9_-]{32,64}$/;
+  // An older program sends a random state, and its code is bound to nothing.
+  const CHALLENGE = /^[0-9a-f]{64}$/;
   const CODE = /^[A-Z0-9]{5}-[A-Z0-9]{5}$/;
 
   // `raw`: every value the address had under each name (app-bootstrap.js).
@@ -66,15 +71,24 @@
   let done = Boolean(arrived?.done);
   let askedToSignIn = false;
   let running = false;
+  let agreed = false;
 
   async function hand() {
-    const made = await App.connect.request("POST", "/agent/connect/pairings", {});
+    const made = await App.connect.request("POST", "/agent/connect/pairings", CHALLENGE.test(call?.state) ? { challenge: call.state } : {});
     const target = address(call, made?.code);
     if (!target) throw new Error("That didn’t work. Try again.");
     // For the way back: which computer that was.
     keep({ pairing: String(made.pairing_id || "") });
     call = null;
     App.connectDesktop.go(target);
+  }
+
+  async function connect() {
+    agreed = agreed || App.connectSetup.begun();
+    agreed = await App.connectSetup.handOver(hand, { ask: !agreed });
+    if (agreed) return;
+    call = null;
+    keep(null);
   }
 
   async function finish() {
@@ -108,10 +122,10 @@
     running = true;
     if (call?.update) { call = null; keep(null); App.connect.load({ force: true }).then(() => App.connectSetup.update()).finally(() => { running = false; }); }
     else if (done) finish().finally(() => { running = false; });
-    else App.connectSetup.handOver(hand).finally(() => { running = false; });
+    else connect().finally(() => { running = false; });
   }
 
-  App.connectDesktop = { read, address, check: go, go: target => window.location.assign(target) };
+  App.connectDesktop = { read, address, check: go, go: target => window.location.replace(target) };
   if (call || done) {
     window.addEventListener("consensio:auth-state", () => setTimeout(go, 0));
     App.connect?.subscribe(() => setTimeout(go, 0));

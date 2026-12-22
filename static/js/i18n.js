@@ -76,6 +76,9 @@
         value,
         hint: literals.reduce((longest, literal) => (literal.length > longest.length ? literal : longest), ""),
         weight: literals.reduce((sum, literal) => sum + literal.length, 0),
+        // "{day} · {time}" has no word of its own, so nothing says that a
+        // line of elements is its sentence: their pieces are looked up.
+        wordless: !LETTER.test(literals.join("").replace(MARKER, "")),
       });
     }
     patterns.sort((a, b) => b.weight - a.weight);
@@ -85,7 +88,9 @@
     const hit = exact.get(text);
     if (hit !== undefined) return hit;
     if (misses.has(text)) return null;
+    const elements = HAS_MARKER.test(text);
     for (const pattern of patterns) {
+      if (pattern.wordless && elements) continue;
       if (pattern.hint && text.indexOf(pattern.hint) === -1) continue;
       const match = pattern.regex.exec(text);
       if (!match) continue;

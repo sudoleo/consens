@@ -253,8 +253,8 @@ def _guide_picture(name: str) -> dict | None:
 
 
 def _preview_plans(request: Request) -> str:
-    """The plans of an account the feature is open for before everyone else:
-    the session cookie of the app says who it is."""
+    """The plans open for the reader before they are for everyone (operator,
+    test group): the session cookie of the app says who it is."""
     token = extract_id_token(request, {})
     if not token:
         return ""

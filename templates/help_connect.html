@@ -77,8 +77,8 @@
 
     <div class="guide-phone" id="phone">
       <p>You set it up on your computer. After that you can write on your phone too.</p>
-      <p class="guide-send" hidden data-copied="Link copied"><button type="button" class="button-secondary">Send the link to my computer</button></p>
-      <p>Or open consens.io/help/connect there.</p>
+      <p class="guide-send" hidden data-copied="Link copied" data-link="{{ '/help/connect' if public else '/app#connect' }}"><button type="button" class="button-secondary">Send the link to my computer</button></p>
+      {% if public %}<p>Or open consens.io/help/connect there.</p>{% else %}<p>Or open consens.io/app there and sign in.</p>{% endif %}
     </div>
 
     <section class="guide-section" id="connect" aria-labelledby="connect-title">

@@ -3,9 +3,14 @@
  * page on 127.0.0.1 that only this attempt knows (docs/connect.md, "Einrichten
  * ohne Terminal"). What the page shows is waiting; the question is asked in the
  * app, never here.
+ *
+ * The address of an attempt can be read by others: it passes the browser and
+ * its history. So `state` is only the print of `verifier`, which stays here
+ * until this program itself hands in the code at consens; whoever sees the
+ * code cannot use it.
  */
 import http from "node:http";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { readAddress } from "./control.mjs";
 
@@ -33,7 +38,8 @@ wait();
 
 export class Arrival {
   constructor({ base, lifetime = LIFETIME }) {
-    Object.assign(this, { base, lifetime, state: randomBytes(32).toString("base64url"), end: null, waiting: new Set() });
+    Object.assign(this, { base, lifetime, verifier: randomBytes(32).toString("base64url"), end: null, waiting: new Set() });
+    this.state = createHash("sha256").update(this.verifier).digest("hex");
     this.code = new Promise((resolve, reject) => { Object.assign(this, { take: resolve, refuse: reject }); });
     this.code.catch(() => {});
   }
@@ -54,11 +60,14 @@ export class Arrival {
     const url = readAddress(request.url, "http://127.0.0.1");
     // Another host name in front of our address is a web page that rebound its own name to this computer.
     const ours = url && request.method === "GET" && request.headers.host === this.host;
-    if (ours && url.pathname === "/pair" && !this.taken && !this.end && same(url.searchParams.get("state"), this.state)) {
-      this.taken = true;
-      this.take(url.searchParams.get("code") || "");
-      // Away from the address that holds the code: a reload must not send it again.
-      response.writeHead(303, { location: "/wait", "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
+    if (ours && url.pathname === "/pair") {
+      const wanted = !this.taken && !this.end && same(url.searchParams.get("state"), this.state);
+      if (wanted) {
+        this.taken = true;
+        this.take(url.searchParams.get("code") || "");
+      }
+      // Away from the address that holds the code, also when it was refused: no page may stand there, and a reload must not send it again.
+      response.writeHead(303, { location: wanted ? "/wait" : "/over", "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
       return;
     }
     if (ours && this.taken && url.pathname === "/settled") {

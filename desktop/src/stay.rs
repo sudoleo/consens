@@ -58,6 +58,8 @@ impl Stay {
     }
 
     fn ended(&mut self, code: Option<i32>) {
+        // The program of the copy that this one replaces can take a moment to end.
+        let code = code.filter(|code| *code != program::ALREADY || self.begun || !system::on_trial());
         match self.program.ended(code) {
             Next::Quit => self.leaving = true,
             Next::Again(wait) => {
@@ -76,17 +78,18 @@ impl Stay {
         let show = self.begun && self.state.shown > before.shown;
         if !self.begun {
             self.begun = true;
+            system::proven();
             if self.state.fresh {
                 self.program.send("connect");
             }
         }
-        if before.connection == "disconnected" && !self.state.account.is_empty() {
-            system::set_autostart(true);
+        if let Some(on) = self.state.autostart_after(&before) {
+            system::set_autostart(on);
             self.state.autostart = system::autostart();
-        }
-        if !before.account.is_empty() && self.state.connection == "disconnected" {
-            system::set_autostart(false);
-            self.state.autostart = system::autostart();
+            // A copy that cannot begin by itself leaves this to the one that can.
+            if self.state.adopt && self.state.autostart.is_some() {
+                self.program.send("adopted");
+            }
         }
         if self.state.running.len() != before.running.len()
             && let Some(mains) = system::mains()
@@ -200,6 +203,9 @@ impl Stay {
             LEAVE => self.show_window(LEAVE),
             AUTOSTART => {
                 system::set_autostart(!system::autostart().unwrap_or(false));
+                if self.state.adopt {
+                    self.program.send("adopted");
+                }
                 self.refresh_menu();
             }
             "quit" => self.leaving = true,

@@ -11940,6 +11940,10 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   `account_tier_audit`; anschließend wird der Tier-Cache verworfen, damit die
   Stufe sofort statt erst nach ≤60 s greift. Ein Konto in Löschung bekommt
   keine neue Stufe (`persistence_guard`). UI: Admin-Seite **Accounts**.
+  Dasselbe Modul schreibt als einziges `users/{uid}.connect_tester`, die Testgruppe
+  der eigenen Abos (`set_connect_tester`, `PUT /api/admin/connect-tester`
+  `{identifier, tester, note}`, unabhängig von der Stufe); `account-tiers` listet sie
+  als `testers`.
 - **Usage ist persistent und tokenbasiert (seit 2026-10-01):** siehe §4 „Ein
   Konto in Euro für alle Modi". `app/services/usage_repository.py`
   (`FirestoreUsageRepository`) hält weiterhin genau einen Beleg pro logischem
@@ -12498,9 +12502,16 @@ Die Chats liegen auf dem Computer des Nutzers. Der Server kennt Konto, Rechner u
 Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 
 - Schalter (`connect_access.py`): `CONNECT_ACCESS`, `CONNECT_CLAUDE`,
-  `CONNECT_CHATGPT` = `off | admin | all`, leer = `admin`, der engere zählt.
-  Gefragt in jeder Route und alle 5 s je offener Leitung (Adminrolle aus dem
+  `CONNECT_CHATGPT` = `off | admin | testers | all`, leer = `admin`, der engere zählt.
+  `testers`: Admins und Konten mit `users/{uid}.connect_tester`
+  (`security.is_connect_tester`, dieselben Konto-Flags wie Stufe und Rolle).
+  Gefragt in jeder Route und alle 5 s je offener Leitung (Rolle und Testgruppe aus dem
   60-s-Cache). `/user_status` nennt die offenen Anbieter in `connect`.
+- Obergrenze (`connect_hub.most_lines`, `CONNECT_MAX_LINES`, Standard 300): `Hub.has_room`
+  vor jedem Lesezugriff, `Hub.register` mit dem letzten Wort, Absage `bye busy`.
+  `Hub.turn` lässt die Rechner nacheinander ein (`ADMIT_SECONDS`). Prüfungen beim
+  Einlass und in `_watch` laufen auf dem Pool `connect-checks`; entscheidet der Schalter
+  allein, fragt `_watch` ohne Thread. Messung: `docs/connect.md` „Obergrenze“.
 - Kopplung und Token (`connect_devices.py`): Code und Token nur als SHA-256, alles
   Anlegen und Löschen in einer Transaktion mit `connect_device_slots/{uid}` und dem
   Lösch-Tombstone. Kontolöschung: Bereich `connect_devices`, trennt auch offene
@@ -12586,7 +12597,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
 - `connect-setup.js` (`App.connectSetup`): Einrichten, neue Fassung, Settings ›
   Connections; `connect-scene.js` zeichnet dazu. `connect-desktop.js` nimmt
-  `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
+  `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt; ohne
+  `connectSetup.begun()` (gerade hier geladen) fragt `handOver(…, {ask: true})`, bevor es
+  einen Code gibt.
 - `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true, plan})`
   (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
   zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
@@ -12647,7 +12660,8 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   (`program.rs`) und ein Fenster, wenn es etwas zu fragen gibt (`window.rs`, eigener
   Prozess, Seite in `ui/`). `view.rs` macht aus dem Zustand (`state.rs`), was Menü und
   Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
-  `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`.
+  `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
+  Programme samt Update und Rückweg in `mac_move.rs`.
 - Gegenstück im Programm: `connect/desktop.mjs` (Zustand und Befehle) und
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.
@@ -13588,7 +13602,8 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
 
 **Firestore-Collections** (verifiziert über Code):
 - `users/{uid}` — `tier` (`free`/`plus`/`pro`, historisch auch `premium` = Pro)
-  plus `tier_updated_at`/`tier_updated_by`/`tier_note`, `role`, `language`
+  plus `tier_updated_at`/`tier_updated_by`/`tier_note`, `role`, `connect_tester`
+  (Testgruppe der eigenen Abos, nur vom Betreiber gesetzt), `language`
   (`en`/`de`, die Sprache der letzten App-Ladung für Konto-Mails, nur der
   Server schreibt sie: `account_language`); Subcollections `bookmarks`, `counters`, `chats`,
   `chat_state`, `watch_state` und `watch_uniques` sowie
@@ -13802,7 +13817,7 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   `name`, `platform`, `arch`, `version`, `created_at`, `last_seen_at`,
   `providers` (Stand der Abos, nie ein Chat). Trennen und Kontolöschung löschen
   das Dokument. `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`,
-  `created_at`, `expires_at`; weg nach Gebrauch oder mit einer der nächsten
+  `created_at`, `expires_at`, bei Codes für die App `challenge`; weg nach Gebrauch oder mit einer der nächsten
   Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
   `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
   Server liest und schreibt (Test in `tests/rules/`).
@@ -13831,7 +13846,8 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   Firestore-Transaktion wie ihren Write. Cleanup-interne Deletes besitzen dafür
   einen benannten Bypass; normale Requests nicht.
 - `account_tier_audit/{id}` — eine unveränderliche Zeile je Stufenwechsel
-  (`uid`, `from_tier`, `to_tier`, `changed_by`, `note`, `changed_at`), von
+  (`uid`, `from_tier`, `to_tier`, `changed_by`, `note`, `changed_at`; mit
+  `connect_tester` eine Änderung der Testgruppe, die Stufe bleibt dann gleich), von
   `app/services/account_tier.py` geschrieben und auf der Admin-Seite **Accounts**
   gelesen. Ein fehlgeschlagener Audit-Write lässt die bereits gesetzte Stufe
   stehen und wird geloggt — der Adminvorgang darf daran nicht scheitern.
@@ -14359,6 +14375,7 @@ alte Gemini-ADC-JSON ist entfernt.
   in der normalen `.env` deaktiviert.
 - Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT` (§4 „Eigene
   Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
+  `CONNECT_MAX_LINES`: gleichzeitig verbundene Rechner, leer = 300.
   `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL`, `CONNECT_APP_WINDOWS_URL`:
   Downloadadressen des Programms (nur https) für `apps` in `GET /agent/connect`;
   leer = dort nicht angeboten.
@@ -14854,7 +14871,8 @@ die Seite `GET /api/admin/overview` neu. **Accounts**: Suche per E-Mail/UID, Pla
 „Save plan“ (sendet die UID des angezeigten Kontos, aktiv nur bei geändertem
 Plan), Liste Plus/Pro mit E-Mail (`account_tier.emails_of`: Firebase Auth
 `get_users` in 100er-Batches, kein Firestore-Read; ein Fehler lässt die UID
-stehen), letzte Änderungen und eingeklappt die API-Schlüssel (`#tab-api`).
+stehen), die Testgruppe der eigenen Abos (Haken am Konto, speichert sofort, und
+Liste), letzte Änderungen und eingeklappt die API-Schlüssel (`#tab-api`).
 **Pages**: Moderation (Reported/All) und darunter der SEO-Puls (`#tab-seo`).
 **Watches**: die Agent-Watches aller Konten, nur lesend
 (`GET /api/admin/agent-watches`: `agent_watches.list_all`, ein Read je

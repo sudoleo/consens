@@ -1001,11 +1001,57 @@ def test_the_program_gets_its_code_and_nobody_else(browser, phase4_server, query
             assert not asked and not [path for _, path in computer.calls if path.endswith("/pairings")]
             expect(dialog).to_have_count(0)
             return
+        # The address came from nowhere this browser knows of: nothing leaves before the click.
+        expect(dialog.get_by_role("heading")).to_have_text("Diesen Mac mit consens verbinden?")
+        page.wait_for_timeout(300)
+        assert not asked and not [path for _, path in computer.calls if path.endswith("/pairings")]
+        shot(page, "einrichtung-nachfrage-desktop-hell")
         computer.devices.append(device())
         computer.pairing = "connected"
+        dialog.get_by_role("button", name="Diesen Mac verbinden").click()
         expect(dialog.get_by_role("heading")).to_have_text("Alles bereit", timeout=9000)
         assert asked == [f"http://127.0.0.1:52431/pair?code=K7RQM-4WXTH&state={CALL}"]
         assert page.evaluate("location.pathname + location.search") == "/app"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("change", ["", "at: Date.now() - 16 * 60000", "uid: 'account-b'"], ids=["just-loaded", "long-ago", "other-account"])
+def test_whoever_has_just_loaded_the_program_is_not_asked_again(browser, phase4_server, change):
+    computer = Computer(apps=APPS)
+    asked = []
+
+    def program(route):
+        asked.append(route.request.url)
+        route.fulfill(status=200, content_type="text/html", body="<title>consens</title>")
+
+    def call():
+        page.goto(f"{phase4_server}/app?connect=desktop&port=52431&state={CALL}", wait_until="commit")
+
+    context, page = open_app(browser, phase4_server, computer, extra=lambda page: page.route(re.compile(r"^http://127\.0\.0\.1:52431/"), program))
+    serve_download(page)
+    try:
+        dialog = open_setup(page)
+        with page.expect_download():
+            dialog.get_by_role("link", name="Programm für den Mac laden").click()
+        expect(dialog.get_by_role("heading")).to_have_text("Öffne consens in deinen Downloads")
+        if change:
+            page.evaluate(f"""() => {{ const key = 'consensio.connectStart.v1';
+              localStorage.setItem(key, JSON.stringify({{ ...JSON.parse(localStorage.getItem(key)), {change} }})); }}""")
+        call()
+        if not change:
+            page.wait_for_url(re.compile(r"^http://127\.0\.0\.1:52431/"))
+            # Once: the next address may be somebody else's.
+            call()
+        expect(dialog.get_by_role("heading")).to_have_text("Diesen Mac mit consens verbinden?")
+        dialog.get_by_role("button", name="Abbrechen").click()
+        expect(dialog).to_be_hidden()
+        page.reload()
+        page.wait_for_function("() => App.connect?.fresh() === true")
+        page.wait_for_timeout(300)
+        expect(page.locator("#connectDialog[open]")).to_have_count(0)
+        assert len(asked) == (0 if change else 1)
+        assert len([path for _, path in computer.calls if path.endswith("/pairings")]) == len(asked)
     finally:
         context.close()
 
@@ -1028,6 +1074,7 @@ def test_a_guest_logs_in_first_and_the_program_goes_on(browser, phase4_server):
         shot(page, "einrichtung-erst-anmelden-desktop-hell")
         page.evaluate("sessionStorage.setItem('in', '1')")
         page.reload(wait_until="commit")
+        page.locator("#connectDialog").get_by_role("button", name="Diesen Mac verbinden").click()
         page.wait_for_url(re.compile(r"^http://127\.0\.0\.1:52431/"))
         assert asked == [f"http://127.0.0.1:52431/pair?code=K7RQM-4WXTH&state={CALL}"]
     finally:

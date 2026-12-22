@@ -62,6 +62,7 @@ words! {
     update: "Update nötig", "Update needed";
     disconnected: "Nicht verbunden", "Not connected";
     left: "Getrennt", "Disconnected";
+    unfinished: "Trennen nicht abgeschlossen", "Disconnecting isn’t finished";
     listed: "Steht noch auf consens.io", "Still listed on consens.io";
     revoked: "Auf consens.io getrennt", "Disconnected on consens.io";
 }
