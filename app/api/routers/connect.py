@@ -1,0 +1,659 @@
+"""The user's own Claude and ChatGPT plans: computers, pairing and the line
+that carries the browser's requests to them (docs/connect.md).
+
+The chats live on the user's computer. What passes here is neither stored nor
+logged: logs name the computer, the kind of request, its status and duration.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import time
+from pathlib import Path
+
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, WebSocket
+from firebase_admin import auth
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.requests import ClientDisconnect
+
+from app.core import config as cfg
+from app.core.observability import safe_exception
+from app.core.rate_limit import (
+    RATE_LIMITED_CODE, ApiUidRateLimitExceeded, api_uid_limiter, client_ip_key, limiter, rate_limit_message,
+)
+from app.core.security import (
+    AuthenticationUnavailable, TierStatusUnavailable, auth_unavailable_error, db_firestore, get_user_tier,
+    verify_user_token,
+)
+from app.core.site import SITE_URL
+from app.services import account_language, connect_access, connect_paths, connect_state, mailer, persistence_guard
+from app.services.agent_memory import FirestoreAgentMemoryRepository
+from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAccountCleanup
+from app.services.connect_devices import (
+    DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken,
+)
+from app.services.connect_hub import (
+    DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, Line, LineError, Pace, hub, parse,
+)
+from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, refusal, refusal_headers, until_gone
+from app.services.memory_mcp import memory_view
+
+router = APIRouter()
+devices = FirestoreConnectDevices(db_firestore)
+account_status = FirestoreApiAccountCleanup(db_firestore)
+memory_repository = FirestoreAgentMemoryRepository(db_firestore)
+
+HELLO_SECONDS = 10
+# How often an open line asks whether its account may still use its plans, and
+# whether the computer is still connected in Firestore (removed by another
+# process during a deploy).
+ACCESS_SECONDS = 5
+RECHECK_SECONDS = SEEN_WRITE_INTERVAL.total_seconds()
+REFRESH_SECONDS = 10
+_PLAN_MODEL = re.compile(r"plan:(claude|chatgpt):[^\s]{1,140}")
+
+
+def _program_version() -> str:
+    """The version this deployment ships, which a computer updates itself to."""
+    try:
+        source = (Path(__file__).resolve().parents[3] / "connect" / "version.mjs").read_text(encoding="utf-8")
+        found = re.search(r'VERSION\s*=\s*"([^"]+)"', source)
+        return connect_state.version_of(found[1] if found else "") or connect_state.MINIMUM_VERSION
+    except OSError:
+        return connect_state.MINIMUM_VERSION
+
+
+PROGRAM_VERSION = _program_version()
+
+
+class PairingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class CodeRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore", strict=True)
+
+    code: str = Field(max_length=40)
+
+
+class PairRequest(CodeRequest):
+    name: str = Field(default="", max_length=200)
+    platform: str = Field(max_length=20)
+    arch: str = Field(default="", max_length=20)
+    version: str = Field(max_length=40)
+
+
+class NameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    name: str = Field(max_length=200)
+
+
+def _refused(code: str) -> HTTPException:
+    return HTTPException(status_code=REFUSALS[code]["status"], detail=failure(code), headers=refusal_headers(code) or None)
+
+
+def _unavailable(operation: str, exc: Exception) -> HTTPException:
+    logging.error("Connect %s failed category=%s", operation, safe_exception(exc))
+    return HTTPException(status_code=503, detail="Your computers are temporarily unavailable. Please retry.",
+                         headers={"Retry-After": "5"})
+
+
+def _bearer(value: str | None) -> str:
+    scheme, _, token = str(value or "").strip().partition(" ")
+    return token.strip() if scheme.lower() == "bearer" else ""
+
+
+def _account(request: Request) -> str:
+    # Only the header, never the session cookie: these routes reach the
+    # user's computer, and a cookie would come along from any other site.
+    token = _bearer(request.headers.get("authorization"))
+    if not token:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    try:
+        return verify_user_token(token)
+    except AuthenticationUnavailable:
+        raise auth_unavailable_error() from None
+    except Exception:
+        raise HTTPException(status_code=401, detail="Authentication failed") from None
+
+
+def _open_providers(uid: str) -> tuple[str, ...]:
+    try:
+        return connect_access.open_providers(uid)
+    except TierStatusUnavailable:
+        raise HTTPException(status_code=503, detail="Account tier is temporarily unavailable. Please retry.",
+                            headers={"Retry-After": "5"}) from None
+
+
+def _allowed(request: Request) -> tuple[str, tuple[str, ...]]:
+    """The account behind the request, refused while its plans are closed."""
+    uid = _account(request)
+    providers = _open_providers(uid)
+    if not providers:
+        hub.drop_account(uid, "disabled")
+        raise _refused("disabled")
+    return uid, providers
+
+
+def _throttle(key: str, operation: str, limit: int, *, window_seconds: int = 60) -> None:
+    try:
+        api_uid_limiter.check(key, operation, limit, window_seconds=window_seconds)
+    except ApiUidRateLimitExceeded as exc:
+        raise HTTPException(status_code=429, detail={"error": rate_limit_message(exc.retry_after),
+                                                     "code": RATE_LIMITED_CODE}, headers=exc.headers) from None
+
+
+def _known_device(device_id: str) -> str:
+    if not DEVICE_ID_RE.fullmatch(device_id):
+        raise _refused("not_found")
+    return device_id
+
+
+# --- The user's computers, from the browser ---------------------------------
+
+
+@router.get("/agent/connect")
+@limiter.limit("60/minute")
+def list_computers(request: Request):
+    """Also with the plans closed: a connected computer can still be removed."""
+    uid = _account(request)
+    providers = _open_providers(uid)
+    try:
+        rows = devices.list(uid)
+    except Exception as exc:
+        raise _unavailable("list", exc) from None
+    for row in rows:
+        line = hub.get(uid, row["id"]) if providers else None
+        said = line.providers if line is not None else row["providers"]
+        row.update(online=line is not None, update_required=connect_state.outdated(row["version"]),
+                   providers={name: said[name] for name in providers if name in said})
+        if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
+            # Whoever looks sees a sign-in made in a terminal a moment ago.
+            line.refreshed = time.monotonic()
+            hub.tell(uid, row["id"], {"t": "refresh"})
+    return {"enabled": bool(providers), "providers": list(providers), "devices": rows}
+
+
+@router.post("/agent/connect/pairings", status_code=201)
+@limiter.limit("10/minute")
+def create_pairing(request: Request, payload: PairingRequest | None = None):
+    """A new code. Its plaintext is in this answer and nowhere else, ever."""
+    uid, _ = _allowed(request)
+    _throttle(uid, "connect_pairing", 30, window_seconds=3600)
+    try:
+        pairing, code = devices.create_pairing(uid)
+    except ConnectDeviceError as exc:
+        raise _refused(exc.code) from None
+    except persistence_guard.AccountDeletionInProgress:
+        raise HTTPException(status_code=403, detail="This account is being deleted.") from None
+    except Exception as exc:
+        raise _unavailable("pairing", exc) from None
+    # The configured address, never the request's Host header: it ends up in
+    # a command the user runs.
+    unix = f"curl -fsSL {SITE_URL}/static/connect/install.sh | sh -s -- {code}"
+    return {**pairing, "code": code, "commands": {
+        "mac": unix, "linux": unix,
+        "windows": f"& ([scriptblock]::Create((irm {SITE_URL}/static/connect/install.ps1))) {code}"}}
+
+
+@router.get("/agent/connect/pairings/{pairing_id}")
+@limiter.limit("60/minute")
+def pairing_status(request: Request, pairing_id: str):
+    uid, _ = _allowed(request)
+    try:
+        return devices.pairing_status(uid, pairing_id)
+    except Exception as exc:
+        raise _unavailable("pairing status", exc) from None
+
+
+@router.patch("/agent/connect/devices/{device_id}")
+@limiter.limit("20/minute")
+def rename_computer(request: Request, device_id: str, payload: NameRequest):
+    uid, _ = _allowed(request)
+    try:
+        devices.rename(uid, _known_device(device_id), payload.name)
+    except ConnectDeviceError as exc:
+        raise _refused(exc.code) from None
+    except persistence_guard.AccountDeletionInProgress:
+        raise HTTPException(status_code=403, detail="This account is being deleted.") from None
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _unavailable("rename", exc) from None
+    return {"status": "success"}
+
+
+@router.delete("/agent/connect/devices/{device_id}")
+@limiter.limit("20/minute")
+def remove_computer(request: Request, device_id: str):
+    """Its token is gone at once and an open line ends with it. Also while
+    the plans are closed: taking access away is always possible."""
+    uid = _account(request)
+    try:
+        devices.remove(uid, _known_device(device_id))
+    except ConnectDeviceError as exc:
+        raise _refused(exc.code) from None
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _unavailable("remove", exc) from None
+    hub.drop(uid, device_id, "revoked")
+    return {"status": "success"}
+
+
+def _sign_in_order(request: Request, device_id: str, provider: str, order: str):
+    uid, providers = _allowed(request)
+    if provider != "chatgpt":
+        # Claude is signed in to by its owner, in Claude Code itself.
+        raise _refused("not_found")
+    if provider not in providers:
+        raise _refused("disabled")
+    _known_device(device_id)
+    if not hub.tell(uid, device_id, {"t": order, "provider": provider}):
+        raise _refused("device_offline" if _owns(uid, device_id) else "not_found")
+    return {"status": "sent"}
+
+
+@router.post("/agent/connect/devices/{device_id}/providers/{provider}/login")
+@limiter.limit("10/minute")
+def sign_in(request: Request, device_id: str, provider: str):
+    return _sign_in_order(request, device_id, provider, "login")
+
+
+@router.post("/agent/connect/devices/{device_id}/providers/{provider}/logout")
+@limiter.limit("10/minute")
+def sign_out(request: Request, device_id: str, provider: str):
+    return _sign_in_order(request, device_id, provider, "logout")
+
+
+def _owns(uid: str, device_id: str) -> bool:
+    try:
+        return devices.owns(uid, device_id)
+    except Exception as exc:
+        raise _unavailable("owner check", exc) from None
+
+
+# --- The program on the computer --------------------------------------------
+
+
+def _may_pair(uid: str) -> bool:
+    try:
+        account_status.ensure_active(uid)
+    except ApiAccountInactive:
+        return False
+    return connect_access.enabled(uid)
+
+
+@router.post("/connect/pair/inspect")
+@limiter.shared_limit("10/minute", scope="connect_pair")
+def inspect_code(request: Request, payload: CodeRequest):
+    """Whose account a code belongs to, in full: the person at the computer
+    decides by it, and a shortened address can be imitated."""
+    try:
+        uid = devices.inspect(payload.code)
+        if not _may_pair(uid):
+            raise ConnectDeviceError("invalid_code")
+        account = str(auth.get_user(uid).email or "").strip()
+    except ConnectDeviceError as exc:
+        raise _refused(exc.code) from None
+    except Exception as exc:
+        raise _unavailable("inspect", exc) from None
+    if not account:
+        raise _refused("invalid_code")
+    return {"account": account}
+
+
+@router.post("/connect/pair", status_code=201)
+@limiter.shared_limit("10/minute", scope="connect_pair")
+def pair_computer(request: Request, payload: PairRequest, background_tasks: BackgroundTasks):
+    """The computer's token. Its plaintext is in this answer and nowhere else, ever."""
+    try:
+        uid, device, token = devices.pair(
+            payload.code, name=payload.name, platform=connect_state.platform_of(payload.platform),
+            arch=payload.arch if re.fullmatch(r"[A-Za-z0-9_-]{1,20}", payload.arch) else "",
+            version=connect_state.version_of(payload.version), allowed=_may_pair)
+    except ConnectDeviceError as exc:
+        raise _refused(exc.code) from None
+    except persistence_guard.AccountDeletionInProgress:
+        raise _refused("invalid_code") from None
+    except Exception as exc:
+        raise _unavailable("pair", exc) from None
+    logging.info("Connect computer paired device=%s platform=%s", device["id"], device["platform"] or "-")
+    background_tasks.add_task(_mail_new_computer, uid, device["name"])
+    return {"device_id": device["id"], "token": token}
+
+
+def _mail_new_computer(uid: str, name: str) -> None:
+    """A computer the user did not connect is somebody else's way in: they hear of each one."""
+    if not mailer.is_configured():
+        return
+    try:
+        recipient = str(auth.get_user(uid).email or "").strip()
+        if recipient:
+            mailer.deliver_now(mailer.build_new_computer_message(
+                recipient=recipient, computer=name, app_url=f"{SITE_URL}/app",
+                language=account_language.of(uid, db=db_firestore)))
+    except Exception as exc:
+        logging.warning("Connect mail not sent category=%s", safe_exception(exc))
+
+
+@router.get("/connect/profile")
+@limiter.limit("60/minute")
+def computer_profile(request: Request):
+    """The facts a message starts with: as much as the read-only memory server gives."""
+    try:
+        device = devices.authenticate(_bearer(request.headers.get("authorization")))
+        account_status.ensure_active(device.uid)
+    except (InvalidToken, ApiAccountInactive):
+        raise _refused("revoked") from None
+    except Exception as exc:
+        raise _unavailable("profile", exc) from None
+    if not _open_providers(device.uid):
+        raise _refused("disabled")
+    _throttle(device.uid, "connect_profile", 60)
+    try:
+        tier = get_user_tier(device.uid)
+    except TierStatusUnavailable:
+        tier = None
+    view = memory_view(memory_repository.snapshot(device.uid, max_notes_chars=cfg.get_memory_char_limit(tier)))
+    return {"language": account_language.of(device.uid, db=db_firestore),
+            "memory": view.memory}
+
+
+# --- The line ----------------------------------------------------------------
+
+
+def _admit(token: str):
+    """``(device, open providers, None)`` or ``(None, (), reason)`` for ``bye``."""
+    try:
+        device = devices.authenticate(token)
+        account_status.ensure_active(device.uid)
+        providers = connect_access.open_providers(device.uid)
+    except (InvalidToken, ApiAccountInactive):
+        return None, (), "revoked"
+    except Exception as exc:
+        # Not known is not refused: "shutdown" lets the computer try again.
+        logging.warning("Connect line check failed category=%s", safe_exception(exc))
+        return None, (), "shutdown"
+    return (device, providers, None) if providers else (None, (), "disabled")
+
+
+async def _refuse_line(websocket: WebSocket, reason: str) -> None:
+    logging.info("Connect line refused reason=%s", reason)
+    try:
+        await websocket.send_text(json.dumps({"t": "bye", "reason": reason}))
+        await websocket.close(code=1000)
+    except Exception as exc:
+        logging.debug("Connect refusal not delivered category=%s", safe_exception(exc))
+
+
+@router.websocket("/connect/ws")
+async def computer_line(websocket: WebSocket):
+    if websocket.headers.get("origin") is not None:
+        # A page in a browser, never our program.
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    try:
+        api_uid_limiter.check("address:" + client_ip_key(websocket), "connect_line", 60)
+    except ApiUidRateLimitExceeded:
+        await _refuse_line(websocket, "shutdown")
+        return
+    if hub.closing:
+        await _refuse_line(websocket, "shutdown")
+        return
+    device, providers, refused = await asyncio.to_thread(
+        _admit, _bearer(websocket.headers.get("authorization")))
+    if refused:
+        await _refuse_line(websocket, refused)
+        return
+    try:
+        hello = parse(await asyncio.wait_for(websocket.receive_text(), HELLO_SECONDS)) or {}
+    except Exception:
+        hello = {}
+    protocol = hello.get("protocol")
+    if hello.get("t") != "hello" or type(protocol) is not int:
+        await _refuse_line(websocket, "protocol")
+        return
+    version = connect_state.version_of(hello.get("version"))
+    said = {"version": version, "providers": connect_state.providers_of(hello.get("providers"))}
+    platform = connect_state.platform_of(hello.get("platform"))
+    if platform:
+        said["platform"] = platform
+    if protocol != PROTOCOL or connect_state.outdated(version):
+        await asyncio.to_thread(_note_seen, device, said)
+        await _refuse_line(websocket, "update_required" if protocol <= PROTOCOL else "protocol")
+        return
+    line = Line(websocket, device)
+    line.providers = said["providers"]
+    hub.register(line)
+    logging.info("Connect line open device=%s version=%s", device.device_id, version)
+    beating = asyncio.ensure_future(_beat(line, providers))
+    try:
+        await _welcome(line, providers)
+        # Read again once registered: a computer removed between the token
+        # check and here would otherwise keep a line nobody ends.
+        if not await asyncio.to_thread(_still_connected, device):
+            await line.end("revoked")
+            return
+        await asyncio.to_thread(_note_seen, device, said)
+        await _listen(line)
+    except LineError:
+        pass
+    finally:
+        beating.cancel()
+        hub.unregister(line)
+        line.lost()
+        logging.info("Connect line closed device=%s", device.device_id)
+        await asyncio.shield(asyncio.to_thread(_note_seen, device, {"providers": line.providers}))
+
+
+async def _welcome(line: Line, providers) -> None:
+    await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
+                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers)})
+
+
+async def _listen(line: Line) -> None:
+    pace = Pace()
+    while not line.closed.is_set():
+        try:
+            text = await line.websocket.receive_text()
+        except Exception:
+            # Closed from either side; a binary message ends it as well.
+            return
+        line.heard = time.monotonic()
+        message = parse(text)
+        if message is None:
+            await line.end("protocol")
+            return
+        kind = message["t"]
+        if kind == "providers":
+            line.providers = connect_state.providers_of(message.get("providers"))
+        elif kind in {"res", "chunk", "end", "pull"} and not line.receive(message):
+            await line.end("protocol")
+            return
+        await pace.wait()
+
+
+async def _beat(line: Line, providers) -> None:
+    """Pings, and the regular questions whether this line may stay."""
+    number, next_ping, checked = 0, 0.0, time.monotonic()
+    noted = line.providers
+    try:
+        while not line.closed.is_set():
+            now = time.monotonic()
+            if now - line.heard > DEAD_SECONDS:
+                await line.end("protocol")
+                return
+            if now >= next_ping:
+                number, next_ping = number + 1, now + HEARTBEAT_SECONDS
+                await line.send({"t": "ping", "n": number})
+            open_now = await asyncio.to_thread(_providers_now, line.device.uid, providers)
+            if not open_now:
+                await line.end("disabled")
+                return
+            if open_now != providers:
+                providers = open_now
+                await _welcome(line, providers)
+            recheck = now - checked >= RECHECK_SECONDS
+            if recheck:
+                checked = now
+                if not await asyncio.to_thread(_still_connected, line.device):
+                    await line.end("revoked")
+                    return
+            if recheck or line.providers is not noted:
+                # The list of models stays shown while the computer is off.
+                noted = line.providers
+                await asyncio.to_thread(_note_seen, line.device, {"providers": noted})
+            await asyncio.sleep(ACCESS_SECONDS)
+    except LineError:
+        pass
+
+
+def _providers_now(uid: str, before):
+    try:
+        return connect_access.open_providers(uid)
+    except TierStatusUnavailable:
+        return before
+
+
+def _still_connected(device) -> bool:
+    try:
+        account_status.ensure_active(device.uid)
+        return devices.current(device.token_hash).uid == device.uid
+    except (InvalidToken, ApiAccountInactive):
+        return False
+    except Exception as exc:
+        logging.warning("Connect recheck unavailable category=%s", safe_exception(exc))
+        return True
+
+
+def _note_seen(device, fields: dict) -> None:
+    try:
+        devices.seen(device.token_hash, **fields)
+    except Exception as exc:
+        # Also a computer removed meanwhile: the time is all that is lost.
+        logging.info("Connect last seen not saved category=%s", safe_exception(exc))
+
+
+# --- Passing through ----------------------------------------------------------
+
+
+def _model_allowed(body: bytes, providers) -> str | None:
+    """Why a message may not go out, by its code. ``model_id`` is the one
+    field read here; the rest of the body stays unseen."""
+    try:
+        payload = json.loads(body)
+    except (ValueError, RecursionError):
+        payload = None
+    model = _PLAN_MODEL.fullmatch(str(payload.get("model_id") or "")) if isinstance(payload, dict) else None
+    if model is None:
+        return "model_unavailable"
+    return None if model[1] in providers else "disabled"
+
+
+def _relay_line(request: Request, device_id: str):
+    uid, providers = _allowed(request)
+    _known_device(device_id)
+    _throttle(uid, "connect_relay", 600)
+    line = hub.get(uid, device_id)
+    if line is None and not _owns(uid, device_id):
+        raise _refused("not_found")
+    return line, providers
+
+
+def _raw_tail(request: Request, device_id: str) -> bytes:
+    raw = request.scope.get("raw_path") or request.url.path.encode()
+    prefix = f"/connect/d/{device_id}/".encode()
+    return raw[len(prefix):] if raw.startswith(prefix) else b"%"
+
+
+@router.api_route("/connect/d/{device_id}/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+@limiter.limit("600/minute")
+async def pass_through(request: Request, device_id: str, path: str):
+    """One request of the owner's browser to their computer, and its answer.
+
+    No header of the browser goes along and none of the computer comes back:
+    from it only a status and a type out of short lists.
+    """
+    started = time.monotonic()
+    line, providers = await asyncio.to_thread(_relay_line, request, device_id)
+    found = connect_paths.match(request.method, _raw_tail(request, device_id))
+    if found is None:
+        return refusal("unknown_path")
+    route, target = found
+
+    def log(status):
+        logging.info("Connect relay device=%s route=%s:%s status=%s ms=%d", device_id, route.method, route.pattern,
+                     status, (time.monotonic() - started) * 1000)
+
+    def refuse(code):
+        response = refusal(code)
+        log(f"{response.status_code}:{code}")
+        return response
+
+    query = connect_paths.clean_query(route, request.query_params.multi_items())
+    if query is None:
+        return refuse("unknown_path")
+    if route.body == "file":
+        # In a header: an address stands in the logs of every proxy on the way.
+        query = {"name": name if connect_paths.FILE_NAME.fullmatch(name := request.headers.get("x-file-name", "")) else ""}
+    try:
+        body = await request.body() if route.body else b""
+    except ClientDisconnect:
+        return refuse("cancelled")
+    if len(body) > route.body_limit:
+        return refuse("too_large")
+    if route.answer == "stream":
+        reason = _model_allowed(body, providers)
+        if reason:
+            return refuse(reason)
+    if line is None:
+        return refuse("device_offline")
+
+    exchange = None
+    gone = asyncio.ensure_future(until_gone(request.receive))
+    try:
+        exchange = line.open()
+        answering = asyncio.ensure_future(_answer(exchange, route, target, query, body, log))
+        await asyncio.wait({gone, answering}, return_when=asyncio.FIRST_COMPLETED)
+        if not answering.done():
+            answering.cancel()
+            await asyncio.gather(answering, return_exceptions=True)
+            raise LineError("cancelled")
+        response = answering.result()
+    except LineError as exc:
+        if exchange is not None:
+            await exchange.close()
+        return refuse(exc.code)
+    except asyncio.TimeoutError:
+        await exchange.close()
+        return refuse("device_offline")
+    except BaseException:
+        if exchange is not None:
+            await exchange.close()
+        raise
+    finally:
+        gone.cancel()
+        await asyncio.gather(gone, return_exceptions=True)
+    return response
+
+
+async def _answer(exchange, route, target, query, body, log):
+    body_type = {"json": connect_paths.JSON_TYPE, "file": connect_paths.BINARY_TYPE}.get(route.body, "")
+    status, said = await exchange.start(method=route.method, path="/" + target, query=query, type=body_type, body=body)
+    kind = connect_paths.answer_type(route, said)
+    if status not in connect_paths.STATUSES or (kind is None and status != 204):
+        raise LineError("provider_error")
+    if status == 204 or kind == connect_paths.JSON_TYPE:
+        response = await collected(exchange, status)
+        await exchange.close()
+        log(status)
+        return response
+    if status != 200:
+        raise LineError("provider_error")
+    return RelayResponse(exchange, status, kind, on_end=lambda: log(status))

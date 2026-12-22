@@ -1228,6 +1228,32 @@ def build_existing_account_message(*, recipient: str, login_url: str,
     return _base_message(recipient, _t("You already have a consens.io account"), plain, html_body)
 
 
+@_localized
+def build_new_computer_message(*, recipient: str, computer: str, app_url: str) -> EmailMessage:
+    """A computer was connected for the account's own plans. Whoever got into
+    the account could have done it: the owner hears of every one."""
+    explained = _t("Claude and ChatGPT can now work for you in consens.io on this computer, "
+                   "each with your own plan. The chats stay on it.")
+    plain = (
+        _t("This computer was connected to your account: {computer}", computer=computer) + "\n\n"
+        + explained + "\n\n"
+        + _t("Wasn't you? Remove it in the settings and change your password: {url}", url=app_url) + "\n"
+    )
+    body = (
+        f'<p class="cx-ink" style="margin:16px 0 0;color:{INK}">{html.escape(computer)}</p>'
+        f'<p class="cx-soft" style="margin:16px 0 0;color:{INK_SOFT}">{html.escape(explained, quote=False)}</p>'
+        + _button_html(app_url, _t("Open consens.io"))
+    )
+    html_body = _shell_html(
+        eyebrow=_t("Account"),
+        heading=_t("A computer was connected"),
+        preheader=_t("Wasn't you? Remove it in the settings."),
+        body=body,
+        footer=_h("Wasn't you? Remove it in the settings and change your password."),
+    )
+    return _base_message(recipient, _t("A computer was connected to your account"), plain, html_body)
+
+
 def deliver_now(message: EmailMessage) -> bool:
     """Synchronous delivery for callers already off the event loop."""
     return _deliver(message)

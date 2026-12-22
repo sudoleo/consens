@@ -851,7 +851,8 @@ def _string_of(node: ast.AST) -> str | None:
 
 
 # Files whose data holds words for the page under other names.
-SERVER_TEXT_KEYS = {"app/services/starter_questions.py": {"label", "question"}, "app/core/config.py": {"label", "hint"}}
+SERVER_TEXT_KEYS = {"app/services/starter_questions.py": {"label", "question"}, "app/core/config.py": {"label", "hint"},
+                    "app/services/connect_relay.py": {"error"}}
 # Files that mark every fixed word themselves: the first argument of these
 # calls is a key, whatever it looks like ("Why" is no prose to the heuristic).
 SERVER_MARKED = {"app/services/mailer.py": {"_t", "_h", "_N"}, "app/core/oauth_callback.py": {"_t"},

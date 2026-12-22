@@ -1,0 +1,160 @@
+"""A computer's answer on its way to the browser.
+
+JSON is collected first, so a line that breaks gives a clean error instead of
+half a document. Files and event streams pass as they come.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+
+from starlette.responses import Response
+
+from app.services import connect_paths
+from app.services.connect_hub import Exchange, LineError
+from app.services.llm.streaming import SSE_HEADERS, SSE_KEEPALIVE_INTERVAL_SECONDS, SSE_PADDING
+
+ANSWER_SECONDS = 60
+FILE_PART_SECONDS = 60
+# The final frame carries a whole turn: 400,000 characters and its activity.
+FRAME_BYTES = 4 * 1024 * 1024
+FRAME_END = b"\n\n"
+
+HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+STREAM_HEADERS = {**SSE_HEADERS, **HEADERS, "Cache-Control": "private, no-store, no-transform"}
+FILE_HEADERS = {**HEADERS, "Content-Disposition": "attachment"}
+
+# Every refusal of the server itself. The page words most of them again from
+# the code, with the computer's name.
+REFUSALS = {
+    "device_offline": {"status": 503, "error": "Your computer is not reachable right now."},
+    "busy": {"status": 429, "error": "Your computer is busy with other requests. Try again in a moment."},
+    "too_large": {"status": 413, "error": "This is too large to send to your computer."},
+    "disabled": {"status": 403, "error": "Your own plans are not available for this account."},
+    "not_found": {"status": 404, "error": "This computer is no longer connected."},
+    "unknown_path": {"status": 404, "error": "This is not available on your computer."},
+    "model_unavailable": {"status": 422, "error": "Choose a model of one of your plans."},
+    "provider_error": {"status": 502, "error": "Your computer could not answer this request."},
+    "invalid_code": {"status": 404, "error": "This code is not valid any more. Create a new one in consens.io."},
+    "invalid_name": {"status": 422, "error": "Give the computer a name of up to 60 characters."},
+    "too_many_computers": {"status": 409, "error": "You can connect up to 5 computers. Remove one first."},
+    "revoked": {"status": 401, "error": "This computer is no longer connected."},
+}
+
+
+def failure(code: str) -> dict:
+    return {"error": REFUSALS.get(code, REFUSALS["provider_error"])["error"], "code": code}
+
+
+def refusal_headers(code: str) -> dict:
+    return {"Retry-After": "2"} if code in {"device_offline", "busy"} else {}
+
+
+def refusal(code: str) -> Response:
+    return Response(json.dumps(failure(code)), status_code=REFUSALS.get(code, REFUSALS["provider_error"])["status"],
+                    media_type=connect_paths.JSON_TYPE, headers={**HEADERS, **refusal_headers(code)})
+
+
+async def collected(exchange: Exchange, status: int, limit: int = connect_paths.JSON_BYTES) -> Response:
+    """The whole JSON answer. LineError when it does not come whole."""
+    body, until = bytearray(), time.monotonic() + ANSWER_SECONDS
+    while True:
+        part = await exchange.read(max(0.0, until - time.monotonic()))
+        if part is None:
+            break
+        body += part
+        if len(body) > limit:
+            raise LineError("too_large")
+    if status == 204:
+        return Response(status_code=204, headers=HEADERS)
+    return Response(bytes(body), status_code=status, media_type=connect_paths.JSON_TYPE, headers=HEADERS)
+
+
+class RelayResponse(Response):
+    """An event stream or a file, part by part. A browser that leaves ends it
+    at once, not with the next part."""
+
+    def __init__(self, exchange: Exchange, status: int, media_type: str, *, on_end=None):
+        self.exchange, self.stream = exchange, media_type == connect_paths.EVENT_STREAM
+        self.on_end = on_end
+        super().__init__(None, status_code=status, headers=STREAM_HEADERS if self.stream else FILE_HEADERS,
+                         media_type=media_type)
+        # Its length is known only at its end.
+        self.raw_headers = [(name, value) for name, value in self.raw_headers if name != b"content-length"]
+
+    async def __call__(self, scope, receive, send):
+        gone = asyncio.ensure_future(until_gone(receive))
+        passing = asyncio.ensure_future(self._stream(send) if self.stream else self._file(send))
+        try:
+            await asyncio.wait({gone, passing}, return_when=asyncio.FIRST_COMPLETED)
+            if passing.done():
+                try:
+                    passing.result()
+                except OSError:
+                    # The browser left while a part was written.
+                    pass
+        finally:
+            for task in (gone, passing):
+                task.cancel()
+            await asyncio.gather(gone, passing, return_exceptions=True)
+            await self.exchange.close()
+            if self.on_end is not None:
+                self.on_end()
+
+    async def _start(self, send):
+        await send({"type": "http.response.start", "status": self.status_code, "headers": self.raw_headers})
+
+    async def _file(self, send):
+        await self._start(send)
+        size = 0
+        while True:
+            try:
+                part = await self.exchange.read(FILE_PART_SECONDS)
+            except (LineError, asyncio.TimeoutError):
+                # Without its last part the transfer counts as broken off, so
+                # no browser keeps half a file as a whole one.
+                return
+            size += len(part or b"")
+            if size > connect_paths.FILE_BYTES:
+                return
+            await send({"type": "http.response.body", "body": part or b"", "more_body": part is not None})
+            if part is None:
+                return
+
+    async def _stream(self, send):
+        async def write(data, more=True):
+            await send({"type": "http.response.body", "body": data, "more_body": more})
+
+        await self._start(send)
+        await write(SSE_PADDING.encode())
+        # Only whole frames pass on: a keepalive or our own error in the
+        # middle of one would make the browser read two broken ones.
+        rest = b""
+        while True:
+            try:
+                part = await self.exchange.read(SSE_KEEPALIVE_INTERVAL_SECONDS)
+            except asyncio.TimeoutError:
+                await write(b": keepalive\n\n")
+                continue
+            except LineError as exc:
+                return await write(self._error(exc.code), more=False)
+            if part is None:
+                return await write(rest, more=False)
+            whole, separator, rest = (rest + part).rpartition(FRAME_END)
+            if separator:
+                await write(whole + separator)
+            if len(rest) > FRAME_BYTES:
+                return await write(self._error("too_large"), more=False)
+
+    @staticmethod
+    def _error(code: str) -> bytes:
+        # The run goes on without the line: the page asks /live for the rest.
+        fields = {"recoverable": True, "recovery_state": "running"} if code == "device_offline" else {}
+        return f"event: error\ndata: {json.dumps({**failure(code), **fields})}\n\n".encode()
+
+
+async def until_gone(receive):
+    while (await receive()).get("type") != "http.disconnect":
+        pass

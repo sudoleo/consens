@@ -1,0 +1,367 @@
+"""The lines to the users' computers and what passes through them.
+
+Process memory only. A computer opens one WebSocket (routers/connect.py); the
+browser's requests travel over it as numbered exchanges, in pieces, each side
+sending only as much as the other allowed (``pull``). Nothing that passes is
+stored, parsed or logged here, and no exception carries any of it: a log line
+or an alert built from one would.
+
+Everything about a line happens on the event loop that accepted it. Threads
+(a removed computer, an account being deleted) use ``drop`` and ``drop_account``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import binascii
+import json
+import logging
+import threading
+import time
+from dataclasses import dataclass, field
+
+from app.core.observability import safe_exception
+
+PROTOCOL = 2
+HEARTBEAT_SECONDS = 20
+DEAD_SECONDS = 45
+MESSAGE_CHARS = 1024 * 1024
+CHUNK_BYTES = 64 * 1024
+# How far the computer may run ahead of a browser that reads slowly.
+WINDOW_BYTES = 256 * 1024
+MAX_OPEN = 16
+SEND_SECONDS = 20
+HEAD_SECONDS = 30
+# A computer that floods the line is read slower, not cut off.
+MESSAGES_PER_SECOND = 500
+MESSAGE_BURST = 2000
+
+ERROR_CODES = frozenset({
+    "device_offline", "signed_out", "limit_reached", "not_eligible", "model_unavailable", "provider_busy",
+    "provider_error", "sandbox_unavailable", "busy", "cancelled", "interrupted", "update_required", "too_large",
+})
+
+
+class LineError(Exception):
+    """An exchange that ended without its answer, by its code alone."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+class Exchange:
+    """One request to the computer and its answer."""
+
+    def __init__(self, line: "Line", number: int):
+        self.line, self.number = line, number
+        self.head: asyncio.Future = asyncio.get_running_loop().create_future()
+        self._incoming: asyncio.Queue = asyncio.Queue()
+        self._granted = self._received = self._consumed = 0
+        self._allowance = 0
+        self._allowed = asyncio.Event()
+        self._sender: asyncio.Task | None = None
+        # ``ended``: nothing more comes. ``over``: the computer knows that, too.
+        self.ended = self.over = self.closed = False
+
+    async def start(self, *, method, path, query, type, body: bytes):
+        await self.line.send({"t": "req", "id": self.number, "method": method, "path": path, "query": query,
+                              "type": type, "length": len(body)})
+        await self._grant(WINDOW_BYTES)
+        if body:
+            self._sender = asyncio.ensure_future(self._send_body(body))
+        else:
+            await self.line.send({"t": "end", "id": self.number})
+        return await asyncio.wait_for(asyncio.shield(self.head), HEAD_SECONDS)
+
+    async def _send_body(self, body: bytes):
+        view, sent = memoryview(body), 0
+        try:
+            while sent < len(view):
+                while self._allowance <= 0:
+                    self._allowed.clear()
+                    await self._allowed.wait()
+                part = view[sent:sent + min(CHUNK_BYTES, self._allowance)]
+                await self.line.send({"t": "chunk", "id": self.number, "b64": True,
+                                      "data": base64.b64encode(part).decode("ascii")})
+                self._allowance -= len(part)
+                sent += len(part)
+            await self.line.send({"t": "end", "id": self.number})
+        except LineError as exc:
+            self.fail(exc.code)
+
+    async def _grant(self, size: int):
+        self._granted += size
+        await self.line.send({"t": "pull", "id": self.number, "bytes": size})
+
+    async def read(self, seconds: float) -> bytes | None:
+        """The next part of the answer, None at its end. The call says that
+        the part before it is used up, which lets the computer send more.
+        LineError when the answer breaks off, TimeoutError when nothing came."""
+        if not self.ended and self._granted - self._consumed <= WINDOW_BYTES // 2:
+            await self._grant(WINDOW_BYTES - (self._granted - self._consumed))
+        item = await asyncio.wait_for(self._incoming.get(), seconds)
+        if isinstance(item, LineError):
+            raise item
+        self._consumed += len(item or b"")
+        return item
+
+    # --- from the computer (Line.receive) -----------------------------------
+
+    def answered(self, status, type_):
+        if self.head.done():
+            return self.fail("provider_error")
+        self.head.set_result((status, type_))
+
+    def arrived(self, data: bytes):
+        self._received += len(data)
+        if not self.head.done() or self._received > self._granted + CHUNK_BYTES:
+            # Without the limit, a program that ignores ``pull`` fills this process.
+            return self.fail("provider_error")
+        if data and not self.ended:
+            self._incoming.put_nowait(data)
+
+    def finished(self, error):
+        self.over = True
+        if error:
+            return self.fail(error)
+        if not self.head.done():
+            return self.fail("provider_error")
+        if not self.ended:
+            self.ended = True
+            self._incoming.put_nowait(None)
+
+    def allow(self, size: int):
+        self._allowance = min(self._allowance + size, 64 * 1024 * 1024)
+        self._allowed.set()
+
+    def fail(self, code: str):
+        if self.ended:
+            return
+        self.ended = True
+        error = LineError(code)
+        if not self.head.done():
+            self.head.set_exception(error)
+            # Nobody may be waiting any more; asyncio would log it as lost.
+            self.head.exception()
+        self._incoming.put_nowait(error)
+
+    async def close(self):
+        """The browser is done with it, or gone: then the computer hears it.
+        Only the request ends, never the run behind it."""
+        if self.closed:
+            return
+        self.closed = True
+        self.line.exchanges.pop(self.number, None)
+        if self._sender is not None:
+            self._sender.cancel()
+        self.ended = True
+        if not self.over:
+            try:
+                await self.line.send({"t": "cancel", "id": self.number})
+            except LineError:
+                pass
+
+
+class Line:
+    """One computer's open WebSocket."""
+
+    def __init__(self, websocket, device):
+        self.websocket, self.device = websocket, device
+        self.loop = asyncio.get_running_loop()
+        self.exchanges: dict[int, Exchange] = {}
+        self.providers: dict = {}
+        self.heard = time.monotonic()
+        self.refreshed = 0.0
+        self.closed = asyncio.Event()
+        self._number = 0
+        self._sending = asyncio.Lock()
+        self._ending: asyncio.Task | None = None
+
+    async def send(self, message: dict):
+        """Whole messages in order. A computer that takes none for a while is gone."""
+        text = json.dumps(message, ensure_ascii=False, separators=(",", ":"))
+        async with self._sending:
+            if self.closed.is_set():
+                raise LineError("device_offline")
+            try:
+                await asyncio.wait_for(self.websocket.send_text(text), SEND_SECONDS)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.lost()
+                raise LineError("device_offline") from None
+
+    def open(self) -> Exchange:
+        if self.closed.is_set():
+            raise LineError("device_offline")
+        if len(self.exchanges) >= MAX_OPEN:
+            raise LineError("busy")
+        self._number += 1
+        exchange = self.exchanges[self._number] = Exchange(self, self._number)
+        return exchange
+
+    def lost(self):
+        """The line is gone: everything waiting on it ends now."""
+        self.closed.set()
+        for exchange in list(self.exchanges.values()):
+            exchange.fail("device_offline")
+
+    def end(self, reason: str):
+        """Close with a reason (docs/connect.md ``bye``), from the line's own loop."""
+        if self._ending is None:
+            self._ending = asyncio.ensure_future(self._end(reason))
+        return self._ending
+
+    async def _end(self, reason: str):
+        try:
+            await self.send({"t": "bye", "reason": reason})
+        except LineError:
+            pass
+        self.lost()
+        try:
+            await self.websocket.close(code=1000)
+        except Exception as exc:
+            logging.debug("Connect line close category=%s", safe_exception(exc))
+
+    def receive(self, message: dict) -> bool:
+        """An answer's part from the computer; False when it breaks the protocol."""
+        kind, number = message.get("t"), message.get("id")
+        if type(number) is not int:
+            return False
+        exchange = self.exchanges.get(number)
+        if exchange is None:
+            # Of a request the browser left: still on its way when we said so.
+            return 0 < number <= self._number
+        if kind == "res":
+            status = message.get("status")
+            exchange.answered(status if type(status) is int else 0, message.get("type"))
+        elif kind == "chunk":
+            data = _decoded(message)
+            if data is None:
+                exchange.fail("provider_error")
+                return False
+            exchange.arrived(data)
+        elif kind == "end":
+            error = message.get("error")
+            exchange.finished(None if error in (None, "") else error if error in ERROR_CODES else "provider_error")
+        elif kind == "pull":
+            size = message.get("bytes")
+            if type(size) is not int or not 0 < size <= 64 * 1024 * 1024:
+                return False
+            exchange.allow(size)
+        return True
+
+
+def _decoded(message: dict) -> bytes | None:
+    data = message.get("data")
+    if not isinstance(data, str):
+        return None
+    try:
+        raw = base64.b64decode(data, validate=True) if message.get("b64") is True else data.encode("utf-8")
+    except (binascii.Error, ValueError):
+        # Also a lone surrogate, which is no text at all.
+        return None
+    return raw if len(raw) <= CHUNK_BYTES else None
+
+
+def parse(text: str) -> dict | None:
+    """One message of the computer, None when it is none."""
+    if len(text) > MESSAGE_CHARS:
+        return None
+    try:
+        message = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    return message if isinstance(message, dict) and isinstance(message.get("t"), str) else None
+
+
+@dataclass
+class Pace:
+    """How fast a computer's messages are read."""
+
+    tokens: float = MESSAGE_BURST
+    at: float = field(default_factory=time.monotonic)
+
+    async def wait(self):
+        now = time.monotonic()
+        self.tokens = min(MESSAGE_BURST, self.tokens + (now - self.at) * MESSAGES_PER_SECOND) - 1
+        self.at = now
+        if self.tokens < 0:
+            await asyncio.sleep(-self.tokens / MESSAGES_PER_SECOND)
+
+
+class Hub:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._lines: dict[tuple[str, str], Line] = {}
+        self.closing = False
+
+    def register(self, line: Line) -> None:
+        """The newest line of a computer counts; the one before it is told."""
+        key = (line.device.uid, line.device.device_id)
+        with self._lock:
+            previous, self._lines[key] = self._lines.get(key), line
+        if previous is not None:
+            self._end(previous, "replaced")
+
+    def unregister(self, line: Line) -> None:
+        key = (line.device.uid, line.device.device_id)
+        with self._lock:
+            if self._lines.get(key) is line:
+                del self._lines[key]
+
+    def get(self, uid: str, device_id: str) -> Line | None:
+        with self._lock:
+            line = self._lines.get((uid, device_id))
+        return line if line is not None and not line.closed.is_set() else None
+
+    def drop(self, uid: str, device_id: str, reason: str = "revoked") -> None:
+        """End a computer's line, from any thread."""
+        line = self.get(uid, device_id)
+        if line is not None:
+            self._end(line, reason)
+
+    def drop_account(self, uid: str, reason: str = "revoked") -> None:
+        with self._lock:
+            lines = [line for (owner, _), line in self._lines.items() if owner == uid]
+        for line in lines:
+            self._end(line, reason)
+
+    def tell(self, uid: str, device_id: str, message: dict) -> bool:
+        """A short message without an answer, from any thread."""
+        line = self.get(uid, device_id)
+        if line is None:
+            return False
+
+        async def send():
+            try:
+                await line.send(message)
+            except LineError:
+                pass
+
+        return self._on_loop(line, lambda: asyncio.ensure_future(send()))
+
+    def begin_shutdown(self) -> None:
+        """The process goes away: the computers connect to the next one."""
+        self.closing = True
+        with self._lock:
+            lines = list(self._lines.values())
+        for line in lines:
+            self._end(line, "shutdown")
+
+    def _end(self, line: Line, reason: str) -> None:
+        self._on_loop(line, lambda: line.end(reason))
+
+    @staticmethod
+    def _on_loop(line: Line, call) -> bool:
+        try:
+            line.loop.call_soon_threadsafe(call)
+            return True
+        except RuntimeError:
+            # The loop ended, and the line with it.
+            return False
+
+
+hub = Hub()
