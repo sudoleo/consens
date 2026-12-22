@@ -1,0 +1,162 @@
+name: Computer app
+
+# desktop/ and the program in connect/ on the two systems people use
+# (docs/connect.md). Nothing here is published: the packages are signed ad hoc
+# or with a certificate that this run makes and throws away.
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'connect/**'
+      - 'tests/connect/**'
+      - 'static/connect/**'
+      - 'scripts/build_connect.mjs'
+      - 'scripts/build_desktop.mjs'
+      - 'package-lock.json'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/desktop/target
+  # The one the crates in Cargo.lock were checked with.
+  RUSTUP_TOOLCHAIN: "1.100.1"
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --target aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/target/*/release/deps
+            desktop/target/*/release/.fingerprint
+            desktop/target/*/release/build
+          key: desktop-mac-${{ hashFiles('desktop/Cargo.lock') }}
+      - name: Rust
+        working-directory: desktop
+        run: |
+          cargo fmt -- --check
+          cargo clippy --locked --all-targets --features picture -- -D warnings
+          cargo test --locked
+      - run: npm run test:connect
+      - name: The real programs of the providers, without an account
+        run: |
+          npm install --global @anthropic-ai/claude-code
+          node desktop/tests/programs.mjs --claude
+      - name: Build, for both processors, within the budget for size
+        run: |
+          node scripts/build_desktop.mjs --arch arm64 --pack
+          node scripts/build_desktop.mjs --arch x64 --pack
+      - name: Budget for memory, processor and disk
+        run: node desktop/tests/rehearse.mjs budget desktop/target/app/arm64/consens.app/Contents/MacOS/consens
+      - name: Connect as a person would
+        run: node desktop/tests/rehearse.mjs pair desktop/target/app/arm64/consens.app/Contents/MacOS/consens desktop/target/pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-pictures
+          path: desktop/target/pictures
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac-packages
+          path: desktop/target/pack
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component clippy
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/target/*/release/deps
+            desktop/target/*/release/.fingerprint
+            desktop/target/*/release/build
+          key: desktop-windows-${{ hashFiles('desktop/Cargo.lock') }}
+      - name: Rust
+        working-directory: desktop
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked
+      - run: npm run test:connect
+      - name: The real programs of the providers, without an account
+        run: |
+          npm install --global '@anthropic-ai/claude-code'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node desktop/tests/programs.mjs --claude
+      - name: A certificate for this run only
+        run: |
+          $password = [guid]::NewGuid().ToString('N')
+          $file = Join-Path $env:RUNNER_TEMP 'consens-test.pfx'
+          $certificate = New-SelfSignedCertificate -Type Custom -Subject 'CN=consens test' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          Export-PfxCertificate -Cert $certificate -FilePath $file -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+          Import-PfxCertificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\TrustedPeople -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+          "::add-mask::$password"
+          "CONSENS_MSIX_CERT=$file" >> $env:GITHUB_ENV
+          "CONSENS_MSIX_CERT_PASSWORD=$password" >> $env:GITHUB_ENV
+      - name: Build, within the budget for size
+        run: node scripts/build_desktop.mjs --arch x64 --pack
+      - name: Budget for memory, processor and disk
+        run: node desktop/tests/rehearse.mjs budget desktop/target/app/x64/consens/consens.exe
+      - name: A browser that opens a page and nothing else
+        run: |
+          $edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+          New-Item -Path $edge -Force | Out-Null
+          New-ItemProperty -Path $edge -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path $edge -Name BrowserSignin -Value 0 -PropertyType DWord -Force | Out-Null
+      - name: Connect as a person would
+        run: node desktop/tests/rehearse.mjs pair desktop/target/app/x64/consens/consens.exe desktop/target/pictures
+      # As the Store delivers it: installed, started by Windows, with an identity.
+      - name: The package, installed, connects as well
+        run: |
+          Add-AppxPackage -Path (Get-ChildItem desktop/target/pack/*.msix).FullName
+          $package = Get-AppxPackage consens.test
+          # Windows starts it, so it sees the user's settings and not this step's.
+          $env:CONSENS_BASE = 'http://127.0.0.1:8123'
+          $env:CONSENS_HOME = Join-Path $env:RUNNER_TEMP 'package\.consens'
+          $env:CONSENS_FILES = Join-Path $env:RUNNER_TEMP 'package\consens'
+          foreach ($name in 'CONSENS_BASE', 'CONSENS_HOME', 'CONSENS_FILES') { [Environment]::SetEnvironmentVariable($name, [Environment]::GetEnvironmentVariable($name), 'User') }
+          node desktop/tests/rehearse.mjs package "$($package.PackageFamilyName)!consens" desktop/target/pictures/package
+          $code = $LASTEXITCODE
+          Remove-AppxPackage $package.PackageFullName
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-pictures
+          path: desktop/target/pictures
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-packages
+          path: desktop/target/pack
+          if-no-files-found: error

@@ -127,32 +127,85 @@ providers: {claude: Provider, chatgpt: Provider}}`
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
 
-## Einrichten ohne Terminal (Mac)
+## Einrichten ohne Terminal (Mac und Windows)
 
-Der Weg für alle, die kein Terminal kennen. Entwurf: vier Bilder, je ein Satz und
-ein Knopf. Die Zeile fürs Terminal bleibt für Windows, Linux und Fachleute hinter
-einem Link.
+Der Weg für alle, die kein Terminal kennen: je Fenster ein Satz und ein Knopf. Die
+Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
 
-1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf „Für den Mac laden“.
+1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf zum Laden der App.
 2. consens wartet und geht von selbst weiter.
-3. Der Nutzer öffnet die Mac-App. Sie würfelt `state`, lauscht auf
-   `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=mac&port=<port>&state=<state>`
+3. Der Nutzer öffnet die App. Sie würfelt `state`, lauscht auf
+   `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
    im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
    (`POST /agent/connect/pairings`) und leitet das Fenster auf
    `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
    eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-   Kontoadresse und koppelt erst nach „Verbinden“. Danach leitet sie den Browser
-   auf `<Basis>/app?connect=done`. `port` ist eine Zahl von 1024 bis 65535, `state`
-   32 bis 64 Zeichen aus `A-Za-z0-9_-`; die Seite baut die Adresse selbst und leitet
-   nirgendwo anders hin.
-4. consens: „Dein Mac ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
+   Kontoadresse und koppelt erst nach „Verbinden“. Das Fenster zu schließen heißt
+   nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
+   eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
+   Seite baut die Adresse selbst und leitet nirgendwo anders hin.
+4. consens: „Dein Computer ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
 
-**Die Mac-App** (`mac/`) wohnt in der Menüleiste und ist die sichtbare Kontrolle:
-Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen, Pause, Mac trennen.
-Sie bringt Node und das Programm mit und enthält keine zweite Logik: Alles geht
-über den Steueranschluss des Programms (`connect/control.mjs`). Pause heißt: keine
-neuen Nachrichten, die Leitung ist zu, laufende Arbeit endet. Verteilt wird sie nur
-signiert und von Apple beglaubigt, weil macOS sonst vor ihr warnt.
+**Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
+sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen,
+Pause, Trennen. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
+Arbeit endet. Ein zweiter Start öffnet das Menü der App, die schon läuft.
+
+Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
+- Die Hülle in Rust zeichnet Symbol und Menü mit den Mitteln des Systems. Ein Fenster
+  gibt es nur für eine Frage, als eigener kurzer Prozess mit dem Browserteil des
+  Systems; danach ist dessen Speicher wieder frei.
+- Das Programm aus `connect/` läuft in mitgeliefertem Node als `consens-connect
+  desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
+  eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
+  liest es ein Wort je Zeile: `connect`, `confirm`, `decline`, `pause`, `resume`,
+  `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `stop_run <chat>`,
+  `power mains|battery`. Endet die Eingabe, endet das Programm. Stürzt es ab, startet
+  die Hülle es neu, mit wachsendem Abstand bis 60 s.
+
+Die Seite im Fenster kommt aus der App, kann nichts laden und darf nur um das bitten,
+was sie gerade zeigt; Klicks eines Skripts zählen nicht. Token und Code verlassen den
+Computer nicht über sie.
+
+Findet die App eine Installation aus dem Terminal, entfernt sie deren Dienst und
+arbeitet mit denselben Chats und derselben Verbindung weiter.
+
+**Autostart** trägt die App erst nach dem Verbinden ein und beim Trennen wieder aus
+(macOS `SMAppService`, Windows `StartupTask` des Pakets); im Menü lässt er sich
+abschalten. Nach dem Hochfahren wartet sie 30 s, ihre Prozesse haben niedrigere
+Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
+
+**Budget.** Die App muss auf einem schwachen Rechner unbemerkt bleiben. Wird eine
+Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
+`desktop/tests/rehearse.mjs budget`):
+
+| | Grenze | Gemessen am 2026-12-22, Mac mit Apple-Chip |
+|---|---|---|
+| Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 MB (Hülle 16, Node 23) |
+| Rechenzeit in Ruhe | 1 s je Stunde | 0,2 s |
+| Schreiben in Ruhe | nichts | nichts |
+| Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 33 und 41) |
+| Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
+
+Dazu kommt, solange eine Antwort läuft, das Programm des Anbieters: Claude Code
+höchstens 50 MB, Codex 33 MB (kurze Antworten ohne Befehle und Werkzeuge; Codex gegen
+einen nachgestellten Server). Windows ist noch nicht gemessen.
+
+**Verteilung.** `node scripts/build_desktop.mjs --pack` baut für das System, auf dem es
+läuft. Ohne die Umgebungsvariablen, die dort unter SIGNING stehen, taugen die Pakete
+nur zum Probieren.
+- Mac: DMG und Zip, je eines für Apple-Chip und Intel (beide in einem wären über dem
+  Budget). Der Browser verrät den Chip nicht verlässlich, die Seite muss also fragen.
+  Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
+  das braucht ein bezahltes Apple-Entwicklerkonto. Aus Downloads oder dem DMG gestartet
+  kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
+  Fassung die alte.
+- Windows: MSIX für den Microsoft Store, der es signiert und aktualisiert. Name und
+  Herausgeber kommen aus dem Partner Center. Ein eigenes Installationsprogramm gibt es
+  nicht: Unsigniert würde Windows davor warnen. Der Ordner aus
+  `desktop/target/app` läuft zum Probieren auch ohne Installation, dann ohne Autostart.
+- Eine eigene Aktualisierung hat die App nicht. Meldet der Server eine neuere Fassung,
+  steht „Neue Version laden“ im Menü und öffnet `<Basis>/app?connect=desktop-update`.
 
 ## Die Leitung: `GET /connect/ws`
 
@@ -315,7 +368,10 @@ Umgebung: Auf dem Mac kann jedes Programm desselben Nutzers die Umgebung der
 anderen lesen.
 
 **Tempo.** Der Prozess für den letzten Chat bleibt nach einer Antwort 10 Minuten
-wach. Gemessen am 2026-12-22 auf dem Mac des Betreibers, von der Frage bis zum
+wach, aber nur auf einem Computer mit mindestens 12 GB Speicher, davon 3 GB frei, und
+am Strom (`connect/resources.mjs`, geprüft alle 2 Minuten); sonst endet er mit der
+Antwort. Alles läuft mit niedrigerer Priorität, was auf einem freien Rechner nichts
+kostet: Claude kalt 1,0 s bis zum ersten Wort. Vor dieser Regel gemessen am 2026-12-22 auf dem Mac des Betreibers, von der Frage bis zum
 ersten Wort:
 - Claude (Sonnet, niedrige Denkstufe): kalt 1,1 s, wach 0,9 s, kalt mit
   fortgesetzter Sitzung 1,0 s. Davon braucht der Start gut 0,1 s, der Rest ist das

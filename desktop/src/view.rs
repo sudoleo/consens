@@ -101,12 +101,17 @@ fn standing(state: &State, words: &Words, now: f64) -> Item {
 pub fn menu(state: &State, now: f64) -> Menu {
     let words = Words::new(&state.language);
     let connected = !matches!(state.connection.as_str(), "" | "disconnected");
-    let works = state.running.iter().take(SHOWN).map(|run| Work {
-        provider: run.provider.clone(),
-        title: if run.title.is_empty() { words.chat() } else { run.title.clone() },
-        text: words.works(name(&run.provider), ((now - run.since).max(0.0) / 60_000.0) as u64),
-        stop: Action { text: words.stop(&run.title), command: format!("stop_run {}", run.chat) },
-    }).collect();
+    let works = state
+        .running
+        .iter()
+        .take(SHOWN)
+        .map(|run| Work {
+            provider: run.provider.clone(),
+            title: if run.title.is_empty() { words.chat() } else { run.title.clone() },
+            text: words.works(name(&run.provider), ((now - run.since).max(0.0) / 60_000.0) as u64),
+            stop: Action { text: words.stop(&run.title), command: format!("stop_run {}", run.chat) },
+        })
+        .collect();
 
     let mut first = vec![];
     if connected {
@@ -195,8 +200,10 @@ mod tests {
 
     #[test]
     fn the_menu_of_a_connected_computer() {
-        let state = state(r#"{"language":"de","connection":"ready","account":"max@beispiel.de","autostart":true,
-            "running":[{"chat":"c1","provider":"claude","since":0,"title":"Reiseplan Lissabon"},{"chat":"c2","provider":"chatgpt","since":7200000,"title":""}]}"#);
+        let state = state(
+            r#"{"language":"de","connection":"ready","account":"max@beispiel.de","autostart":true,
+            "running":[{"chat":"c1","provider":"claude","since":0,"title":"Reiseplan Lissabon"},{"chat":"c2","provider":"chatgpt","since":7200000,"title":""}]}"#,
+        );
         let menu = menu(&state, 125_000.0);
         assert_eq!((menu.works[0].title.as_str(), menu.works[0].text.as_str()), ("Reiseplan Lissabon", "Claude arbeitet seit 2 Min."));
         assert_eq!((menu.works[1].title.as_str(), menu.works[1].text.as_str()), ("Chat", "ChatGPT arbeitet"));
@@ -208,9 +215,18 @@ mod tests {
 
     #[test]
     fn every_connection_has_a_line_and_a_way_on() {
-        for (connection, dot, command) in [("ready", "good", "web"), ("connecting", "quiet", "web"), ("offline", "attention", "web"), ("paused", "quiet", "resume"),
-            ("signed_out", "attention", "signin"), ("disabled", "quiet", "web"), ("update", "attention", "download"), ("limited", "attention", "web"),
-            ("disconnected", "quiet", "connect"), ("", "quiet", "")] {
+        for (connection, dot, command) in [
+            ("ready", "good", "web"),
+            ("connecting", "quiet", "web"),
+            ("offline", "attention", "web"),
+            ("paused", "quiet", "resume"),
+            ("signed_out", "attention", "signin"),
+            ("disabled", "quiet", "web"),
+            ("update", "attention", "download"),
+            ("limited", "attention", "web"),
+            ("disconnected", "quiet", "connect"),
+            ("", "quiet", ""),
+        ] {
             for language in ["de", "en"] {
                 let menu = menu(&State { connection: connection.into(), language: language.into(), ..State::default() }, 0.0);
                 let line = &menu.groups[1][0];

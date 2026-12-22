@@ -9,11 +9,11 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tray_icon::menu::{Menu, MenuEvent};
 use tray_icon::{TrayIcon, TrayIconEvent};
 
+use crate::menu;
 use crate::program::{self, Next, Program};
 use crate::state::State;
 use crate::system::{self, Awake};
 use crate::view::{self, AUTOSTART, LEAVE};
-use crate::menu;
 
 enum News {
     Program(program::News),
@@ -50,7 +50,9 @@ impl Stay {
     fn start(&mut self) {
         self.again = None;
         let tell = self.tell.clone();
-        if !self.program.start(move |news| { let _ = tell.send_event(News::Program(news)); }) {
+        if !self.program.start(move |news| {
+            let _ = tell.send_event(News::Program(news));
+        }) {
             self.ended(None);
         }
     }
@@ -86,7 +88,9 @@ impl Stay {
             system::set_autostart(false);
             self.state.autostart = system::autostart();
         }
-        if self.state.running.len() != before.running.len() && let Some(mains) = system::mains() {
+        if self.state.running.len() != before.running.len()
+            && let Some(mains) = system::mains()
+        {
             self.program.send(if mains { "power mains" } else { "power battery" });
         }
         self.changed();
@@ -153,7 +157,9 @@ impl Stay {
     /// The symbol and the menu behind it.
     fn refresh_menu(&mut self) {
         let look = (!matches!(self.state.connection.as_str(), "ready" | "limited"), system::pale_symbol());
-        if look != self.look && let Some(tray) = &self.tray {
+        if look != self.look
+            && let Some(tray) = &self.tray
+        {
             let (rgba, width, height) = mark(look);
             system::repaint(tray, rgba, width, height);
             self.look = look;
@@ -246,8 +252,18 @@ pub fn run() {
     let tell = events.create_proxy();
     let clicks = tell.clone();
     let mut stay = Stay {
-        tell, program: Program::new(), state: State { language: system::language(), autostart: system::autostart(), ..State::default() }, tray: None, look: (true, system::pale_symbol()), open: None, windows: 0,
-        menus: [None, None], begun: false, awake: Awake::default(), again: None, leaving: false,
+        tell,
+        program: Program::new(),
+        state: State { language: system::language(), autostart: system::autostart(), ..State::default() },
+        tray: None,
+        look: (true, system::pale_symbol()),
+        open: None,
+        windows: 0,
+        menus: [None, None],
+        begun: false,
+        awake: Awake::default(),
+        again: None,
+        leaving: false,
     };
     events.run(move |event, _, flow| {
         match event {
@@ -261,7 +277,9 @@ pub fn run() {
                     }
                 }));
                 let choices = stay.tell.clone();
-                MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| { let _ = choices.send_event(News::Chosen(event.id.0)); })));
+                MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
+                    let _ = choices.send_event(News::Chosen(event.id.0));
+                })));
                 stay.refresh_menu();
                 match system::quiet_start() {
                     Some(wait) => stay.again = Some(Instant::now() + wait),

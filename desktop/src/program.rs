@@ -87,7 +87,12 @@ mod tests {
         let mut program = Program::new();
         assert_eq!(program.ended(Some(0)), Next::Quit);
         assert_eq!(program.ended(Some(ALREADY)), Next::Quit);
-        let waits: Vec<u64> = (0..8).map(|_| match program.ended(None) { Next::Again(wait) => wait.as_secs(), Next::Quit => 0 }).collect();
+        let waits: Vec<u64> = (0..8)
+            .map(|_| match program.ended(None) {
+                Next::Again(wait) => wait.as_secs(),
+                Next::Quit => 0,
+            })
+            .collect();
         assert_eq!(waits, [1, 2, 4, 8, 16, 32, 60, 60]);
     }
 }

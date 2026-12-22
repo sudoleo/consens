@@ -12,7 +12,9 @@ fn plain(text: &str) -> String {
 
 pub fn build(shown: &view::Menu) -> Menu {
     let menu = Menu::new();
-    let add = |item: &dyn IsMenuItem| { let _ = menu.append(item); };
+    let add = |item: &dyn IsMenuItem| {
+        let _ = menu.append(item);
+    };
     for work in &shown.works {
         add(&*system::work_item(work, &plain));
     }

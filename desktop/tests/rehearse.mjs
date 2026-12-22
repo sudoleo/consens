@@ -11,19 +11,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
 
 import { tell } from "../../connect/control.mjs";
 import { locate, readJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
+import { HERE, WINDOWS, check, family, finish, hand, run, total } from "./measure.mjs";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const WINDOWS = process.platform === "win32";
 const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: 1 };
 const SETTLE = 60;
 const WATCH = 180;
-const MB = 1024 * 1024;
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const ACCOUNT = "max@beispiel.de";
 const DEVICE = { id: "d1", token: TOKEN, account: ACCOUNT, key: "c0".repeat(12), name: "Test" };
@@ -33,39 +30,6 @@ const asked = new URLSearchParams(location.search);
 if (asked.get("port")) location.replace("http://127.0.0.1:" + Number(asked.get("port")) + "/pair?code=K7QXM-3PRTA&state=" + asked.get("state"));
 </script>`;
 
-const run = (program, args) => execFileSync(program, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
-let swift;
-function hand(...args) {
-  if (WINDOWS) return run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(HERE, "hand.ps1"), ...args.map(String)]);
-  if (!swift) {
-    swift = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "hand-")), "hand");
-    run("/usr/bin/xcrun", ["swiftc", "-O", path.join(HERE, "hand.swift"), "-o", swift]);
-  }
-  return run(swift, args.map(String));
-}
-
-/** [{pid, parent, name}] of the app: its own process and everything below it. */
-function family(root) {
-  const lines = WINDOWS
-    ? run("powershell.exe", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name) $($_.CommandLine)\" }"])
-    : run("/bin/ps", ["-axwwo", "pid=,ppid=,command="]);
-  const all = lines.split("\n").map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter(Boolean).map(([, pid, parent, name]) => ({ pid: Number(pid), parent: Number(parent), name }));
-  const found = all.filter(({ pid }) => pid === root);
-  for (const member of found) found.push(...all.filter(({ parent, pid }) => parent === member.pid && !found.some((known) => known.pid === pid)));
-  return found;
-}
-
-function usage(pid) {
-  if (WINDOWS) {
-    const [memory, seconds] = hand("usage", pid).split(" ").map(Number);
-    return { memory: memory / MB, seconds };
-  }
-  const [, amount, unit] = /Footprint: ([\d.]+) (KB|MB|GB)/.exec(run("/usr/bin/footprint", [String(pid)]));
-  const [minutes, seconds] = run("/bin/ps", ["-o", "time=", "-p", String(pid)]).split(":").map(Number);
-  return { memory: Number(amount) * { KB: 1 / 1024, MB: 1, GB: 1024 }[unit], seconds: minutes * 60 + seconds };
-}
-
-const total = (members) => members.map(({ pid }) => usage(pid)).reduce((sum, one) => ({ memory: sum.memory + one.memory, seconds: sum.seconds + one.seconds }), { memory: 0, seconds: 0 });
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
 
 async function stage({ port = 0 } = {}) {
@@ -86,12 +50,6 @@ async function stage({ port = 0 } = {}) {
   fs.mkdirSync(home, { recursive: true });
   const more = { CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens"), CONSENS_BASE: server.base };
   return { server, home, more, paths: locate(more), env: { ...process.env, ...more, HOME: home, ...(WINDOWS ? {} : { PATH: "/usr/bin:/bin" }) } };
-}
-
-const checks = [];
-function check(name, good, detail = "") {
-  checks.push(good);
-  console.log(`${good ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
 }
 
 async function budget(program) {
@@ -218,4 +176,4 @@ else {
   console.error("budget <program> | pair <program> <pictures> | package <id> <pictures>");
   process.exit(2);
 }
-process.exit(checks.length && checks.every(Boolean) ? 0 : 1);
+finish();

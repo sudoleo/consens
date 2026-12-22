@@ -236,11 +236,13 @@ pub fn special_item(item: &Item, plain: &dyn Fn(&str) -> String) -> Option<Box<d
 
 fn dot([red, green, blue]: [u8; 3]) -> Option<MenuIcon> {
     const SIDE: u32 = 32;
-    let rgba = (0..SIDE * SIDE).flat_map(|index| {
-        let (x, y) = (f64::from(index % SIDE) - 15.5, f64::from(index / SIDE) - 15.5);
-        let cover = (7.5 - x.hypot(y)).clamp(0.0, 1.0);
-        [red, green, blue, (cover * 255.0) as u8]
-    }).collect();
+    let rgba = (0..SIDE * SIDE)
+        .flat_map(|index| {
+            let (x, y) = (f64::from(index % SIDE) - 15.5, f64::from(index / SIDE) - 15.5);
+            let cover = (7.5 - x.hypot(y)).clamp(0.0, 1.0);
+            [red, green, blue, (cover * 255.0) as u8]
+        })
+        .collect();
     MenuIcon::from_rgba(rgba, SIDE, SIDE).ok()
 }
 

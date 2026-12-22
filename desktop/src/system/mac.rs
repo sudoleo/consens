@@ -14,8 +14,8 @@ use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, WindowBuilderExt
 use tao::window::{Window, WindowBuilder};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
-pub use super::mac_menu::{adorn, special_item, work_item};
 use super::Local;
+pub use super::mac_menu::{adorn, special_item, work_item};
 
 pub fn local(at: f64) -> Local {
     let seconds = (at / 1000.0) as libc::time_t;
@@ -216,7 +216,11 @@ pub fn settle() -> bool {
 fn move_into(app: &Path, folder: &Path) -> Option<PathBuf> {
     let there = folder.join(app.file_name()?);
     let (fresh, old) = (folder.join(".consens-new.app"), folder.join(".consens-old.app"));
-    let clean = || [&fresh, &old].iter().for_each(|left| { let _ = std::fs::remove_dir_all(left); });
+    let clean = || {
+        [&fresh, &old].iter().for_each(|left| {
+            let _ = std::fs::remove_dir_all(left);
+        })
+    };
     clean();
     std::fs::create_dir_all(folder).ok()?;
     let done = |command: &mut Command| command.status().is_ok_and(|status| status.success());

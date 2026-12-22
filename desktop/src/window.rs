@@ -47,8 +47,7 @@ fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
 
 fn serve(path: &str) -> Response<Cow<'static, [u8]>> {
     let (status, kind, body) = file(path).map_or((404, "text/plain", &b""[..]), |(kind, body)| (200, kind, body));
-    Response::builder().status(status).header(header::CONTENT_TYPE, kind).header(header::CONTENT_SECURITY_POLICY, POLICY)
-        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff").body(Cow::Borrowed(body)).unwrap_or_default()
+    Response::builder().status(status).header(header::CONTENT_TYPE, kind).header(header::CONTENT_SECURITY_POLICY, POLICY).header(header::X_CONTENT_TYPE_OPTIONS, "nosniff").body(Cow::Borrowed(body)).unwrap_or_default()
 }
 
 fn heard(text: &str) -> Option<News> {
@@ -99,15 +98,23 @@ pub fn run(kind: &str, picture: Option<system::Picture>) {
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_download_started_handler(|_, _| false)
         .with_ipc_handler(move |request: Request<String>| {
-            if request.uri().to_string().starts_with(address()) && let Some(news) = heard(request.body()) {
+            if request.uri().to_string().starts_with(address())
+                && let Some(news) = heard(request.body())
+            {
                 let _ = teller.send_event(news);
             }
         })
-        .with_incognito(true).with_devtools(false).with_hotkeys_zoom(false).with_accept_first_mouse(false).with_general_autofill_enabled(false)
+        .with_incognito(true)
+        .with_devtools(false)
+        .with_hotkeys_zoom(false)
+        .with_accept_first_mouse(false)
+        .with_general_autofill_enabled(false)
         .with_background_color(system::background())
         .build(&window);
     let Ok(page) = built else {
-        if picture.is_none() && let Some(yes) = system::ask_plainly(&current) {
+        if picture.is_none()
+            && let Some(yes) = system::ask_plainly(&current)
+        {
             say(if yes { &current.button.command } else { &current.cancel.command });
         }
         return;

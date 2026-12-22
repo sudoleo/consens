@@ -3,8 +3,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSFontWeightSemibold, NSImage, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenu, NSMenuItem, NSMutableParagraphStyle,
-    NSParagraphStyleAttributeName, NSAttributedStringNSStringDrawing, NSTextAlignment, NSTextField, NSTextTab, NSView,
+    NSAttributedStringNSStringDrawing, NSButton, NSColor, NSFont, NSFontAttributeName, NSFontWeightSemibold, NSForegroundColorAttributeName, NSImage, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenu,
+    NSMenuItem, NSMutableParagraphStyle, NSParagraphStyleAttributeName, NSTextAlignment, NSTextField, NSTextTab, NSView,
 };
 use objc2_foundation::{NSArray, NSAttributedString, NSData, NSDictionary, NSMutableAttributedString, NSPoint, NSRect, NSSize, NSString};
 use tray_icon::menu::{ContextMenu, IsMenuItem, Menu, MenuItem};
