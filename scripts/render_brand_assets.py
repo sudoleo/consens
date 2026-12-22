@@ -90,7 +90,7 @@ WIDGET_COLOURS = {
 # is not quite flat so that it holds on a dark desktop. macOS keeps a margin
 # around a symbol (824 of 1024 px) and does not cut its corners itself.
 DESKTOP_ICONS = ROOT / "desktop" / "icons"
-DESKTOP_GROUND = ((29, 29, 31), (7, 7, 8))
+DESKTOP_GROUND = ((29, 29, 29), (7, 7, 7))
 DESKTOP_MARK_WIDTH = 47 / 80
 DESKTOP_RADIUS = 0.25
 MAC_TILE = 824 / 1024

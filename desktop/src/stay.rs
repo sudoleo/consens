@@ -224,7 +224,7 @@ fn mark(dimmed: bool) -> (Vec<u8>, u32, u32) {
     let mut rgba = vec![0; reader.output_buffer_size().unwrap_or_default()];
     let info = reader.next_frame(&mut rgba).expect("our own picture");
     if dimmed {
-        rgba.chunks_exact_mut(4).for_each(|pixel| pixel[3] = (u16::from(pixel[3]) * 2 / 5) as u8);
+        rgba.iter_mut().skip(3).step_by(4).for_each(|alpha| *alpha = (u16::from(*alpha) * 2 / 5) as u8);
     }
     (rgba, info.width, info.height)
 }
