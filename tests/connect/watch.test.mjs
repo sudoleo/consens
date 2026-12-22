@@ -48,7 +48,7 @@ test("one session reads round after round, and has the last word on the answer",
 
 test("without a round there is no session, and the answer is checked like any other", async (t) => {
   const { watch, sessions, steps } = reviewer(t);
-  steps(3);
+  steps(2);
   assert.equal(await watch.finish({ answer: "Done." }), null);
   assert.equal(sessions.length, 0);
 });

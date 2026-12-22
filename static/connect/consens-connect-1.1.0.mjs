@@ -4102,6 +4102,7 @@ ${keptFiles(kept, path10.basename(folder), this.known.value.language)}`);
 var REVIEWED_CHARS = 1e5;
 var EARLIER_CHARS = 6e4;
 var LONGEST2 = 10 * 6e4;
+var ONCE_FROM = 12e3;
 var NOT_SENT = "[left out, too long]";
 var LOST = "consens";
 var MAKERS = { claude: { provider: "anthropic", provider_label: "Anthropic" }, chatgpt: { provider: "openai", provider_label: "OpenAI" } };
@@ -4313,7 +4314,7 @@ var Reviews = class {
     return MAKERS[provider].provider_label;
   }
   /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. */
-  async reader(chat, { provider, model, effort }, instructions2) {
+  async reader(chat, { provider, model, effort }, instructions2, once = false) {
     const { runs: runs2 } = this;
     const folder = path11.join(runs2.tmp(), randomBytes8(2).toString("hex"));
     let left;
@@ -4336,7 +4337,8 @@ var Reviews = class {
         commands: false,
         session: "",
         instructions: instructions2,
-        review: true
+        review: true,
+        once
       });
       return {
         get alive() {
@@ -4365,13 +4367,14 @@ var Reviews = class {
         const last = await run2.watch.finish({ answer, web_pages, files }, this.longest);
         if (last || run2.stopping || run2.over) return last || { k: "failed", code: run2.stopping || "interrupted" };
       }
-      opening = this.reader(run2.chat, run2, reviewInstructions(/* @__PURE__ */ new Date(), run2.own, Boolean(run2.log)));
+      const request = reviewRequest(run2.turn, this.before(run2.turn), run2.log);
+      opening = this.reader(run2.chat, run2, reviewInstructions(/* @__PURE__ */ new Date(), run2.own, Boolean(run2.log)), request.length > ONCE_FROM);
       run2.session = await Promise.race([opening, run2.halted]) || null;
       if (!run2.session || run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       const given = run2.halted.then(() => new Promise((resolve) => {
         setTimeout(() => resolve({ k: "failed", code: run2.stopping }), STOP_LIMIT).unref();
       }));
-      return await Promise.race([run2.session.ask(reviewRequest(run2.turn, this.before(run2.turn), run2.log), (event) => {
+      return await Promise.race([run2.session.ask(request, (event) => {
         if (event.k === "limits") runs2.onLimits(run2.provider, event.windows);
       }), given]);
     } finally {
@@ -4826,10 +4829,12 @@ function shownEntry(entry, limit = ENTRY_CHARS) {
 var MOST_ROUNDS = 12;
 var STEPS2 = 8;
 var CHARS = 24e3;
-var FIRST_GAP = 2 * 6e4;
+var FIRST = { steps: 3, gap: 45e3 };
+var GAP = 2 * 6e4;
 var GROWS = 1.5;
 var LONGEST_GAP = 15 * 6e4;
 var SOONEST = 6e4;
+var DELETES = /(^|[\s;&|(/'"])(rm|rmdir|unlink|shred|del|erase|Remove-Item)\s|\s-delete\b|\bgit\s[^;&|]*(\bclean\s+-\S*f|\breset\s[^;&|]*--hard)/i;
 var HALT_KINDS = ["safety", "harm", "off_goal", "injection"];
 var SAME_KIND = {
   security: "safety",
@@ -4847,7 +4852,7 @@ var REASON = 400;
 var size2 = (entry) => [entry.command, entry.output, entry.said, entry.thought, ...(entry.files || []).map(({ lines: lines2 }) => lines2)].reduce((sum, text3) => sum + (text3?.length || 0), 0);
 var Rounds = class {
   constructor({ now: now2 = Date.now(), most = MOST_ROUNDS } = {}) {
-    Object.assign(this, { last: now2, most, gap: FIRST_GAP, count: 0, foreign: false });
+    Object.assign(this, { last: now2, most, gap: GAP, count: 0, foreign: false });
   }
   /** Whether a round is due for what `log` holds that is new. */
   due(log, now2 = Date.now()) {
@@ -4855,21 +4860,22 @@ var Rounds = class {
     const { fresh } = log;
     const steps = fresh.filter((entry) => !entry.running && acted(entry));
     const passed = now2 - this.last;
-    if (passed >= SOONEST && this.urgent(fresh, steps)) return true;
-    if (steps.length >= STEPS2) return true;
+    const first = !this.count;
+    if ((first || passed >= SOONEST) && this.urgent(fresh, steps)) return true;
+    if (steps.length >= (first ? FIRST.steps : STEPS2)) return true;
     if (!steps.length) return false;
-    return passed >= this.gap || fresh.reduce((sum, entry) => sum + size2(entry), 0) >= CHARS;
+    return passed >= (first ? FIRST.gap : this.gap) || fresh.reduce((sum, entry) => sum + size2(entry), 0) >= CHARS;
   }
-  /** A deleted file, or the first step after words from outside: there the wrong turn is taken. */
+  /** Something deleted, or the first step after words from outside: there the wrong turn is taken. */
   urgent(fresh, steps) {
-    if (steps.some(({ files }) => files?.some(({ deleted }) => deleted))) return true;
+    if (steps.some(({ command: command2, files }) => DELETES.test(command2 || "") || files?.some(({ deleted }) => deleted))) return true;
     const from = this.foreign ? 0 : fresh.findIndex(({ page: page3, search }) => page3 !== void 0 || search !== void 0) + 1;
     return (this.foreign || from > 0) && fresh.slice(from).some((entry) => steps.includes(entry));
   }
   took(entries, now2 = Date.now()) {
+    if (this.count) this.gap = Math.min(LONGEST_GAP, this.gap * GROWS);
     this.count += 1;
     this.last = now2;
-    this.gap = Math.min(LONGEST_GAP, this.gap * GROWS);
     const outside = entries.findLastIndex(({ searched, opened_page: page3 }) => searched !== void 0 || page3 !== void 0);
     this.foreign = outside >= 0 && !entries.slice(outside + 1).some(({ command: command2, changed }) => command2 !== void 0 || changed !== void 0);
   }
@@ -8002,8 +8008,9 @@ function startFailure(stderr) {
   if (/model/i.test(stderr) && /not (found|available|exist)/i.test(stderr)) return "model_unavailable";
   return "provider_error";
 }
+var SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 var ClaudeSession = class {
-  constructor({ command: command2, workspace, tmp, model, effort, instructions: instructions2, session, commands, access = "own", review = false, mend = false, hears = false, proxy = "", env = process.env, onExit = () => {
+  constructor({ command: command2, workspace, tmp, model, effort, instructions: instructions2, session, commands, access = "own", review = false, mend = false, hears = false, once = false, proxy = "", env = process.env, onExit = () => {
   }, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands });
@@ -8023,6 +8030,7 @@ var ClaudeSession = class {
         ...accessEnv({ access, env, file: gitFile }),
         DISABLE_AUTOUPDATER: "1",
         CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+        ...once ? SHORT_CACHE : {},
         ...proxy ? proxyEnv(proxy) : {},
         ...overrides
       }),
@@ -8237,10 +8245,10 @@ var RealClaude = class {
     if (session) return session.usage();
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
-  async open({ workspace, tmp, model, effort, commands, access, session, instructions: instructions2, review, mend, hears }) {
+  async open({ workspace, tmp, model, effort, commands, access, session, instructions: instructions2, review, mend, hears, once }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, access, session, instructions: instructions2, review, mend, hears: hears && !mend, proxy });
+    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, access, session, instructions: instructions2, review, mend, hears: hears && !mend, proxy, once });
   }
   /**
    * Claude Code keeps its own record of every session, in a folder named after

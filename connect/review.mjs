@@ -17,6 +17,11 @@ import { STOP_LIMIT } from "./runs.mjs";
 export const REVIEWED_CHARS = 100_000;
 const EARLIER_CHARS = 60_000;
 const LONGEST = 10 * 60_000;
+/**
+ * From here on a question is kept for five minutes only (claude.mjs). Below,
+ * what is the same in every check weighs more, and that is worth the hour.
+ */
+const ONCE_FROM = 12_000;
 const NOT_SENT = "[left out, too long]";
 /** Stands for the reviewers of a check whose result is gone. */
 const LOST = "consens";
@@ -247,7 +252,7 @@ export class Reviews {
   }
 
   /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. */
-  async reader(chat, { provider, model, effort }, instructions) {
+  async reader(chat, { provider, model, effort }, instructions, once = false) {
     const { runs } = this;
     const folder = path.join(runs.tmp(), randomBytes(2).toString("hex"));
     let left;
@@ -258,7 +263,7 @@ export class Reviews {
     try {
       const session = await runs.drivers[provider].open({
         chat, workspace: privateDir(path.join(folder, "empty")), tmp: privateDir(path.join(folder, "t")), home: folder,
-        model, effort, commands: false, session: "", instructions, review: true,
+        model, effort, commands: false, session: "", instructions, review: true, once,
       });
       return {
         get alive() { return session.alive; },
@@ -282,11 +287,12 @@ export class Reviews {
         const last = await run.watch.finish({ answer, web_pages, files }, this.longest);
         if (last || run.stopping || run.over) return last || { k: "failed", code: run.stopping || "interrupted" };
       }
-      opening = this.reader(run.chat, run, reviewInstructions(new Date(), run.own, Boolean(run.log)));
+      const request = reviewRequest(run.turn, this.before(run.turn), run.log);
+      opening = this.reader(run.chat, run, reviewInstructions(new Date(), run.own, Boolean(run.log)), request.length > ONCE_FROM);
       run.session = await Promise.race([opening, run.halted]) || null;
       if (!run.session || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       const given = run.halted.then(() => new Promise((resolve) => { setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref(); }));
-      return await Promise.race([run.session.ask(reviewRequest(run.turn, this.before(run.turn), run.log), (event) => {
+      return await Promise.race([run.session.ask(request, (event) => {
         if (event.k === "limits") runs.onLimits(run.provider, event.windows);
       }), given]);
     } finally {

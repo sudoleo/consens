@@ -42,13 +42,14 @@ const LEFT = 0.3;
 /** `work_check` is the check of depth "work", the word every setting has for it. */
 const STEPS = ["work", "along", "refine", "answer", "work_check"];
 const CHECKS = ["along", "answer", "work_check"];
-const NAMES = ["new", "cached", "stored", "written", "requests"];
+/** `stored` is kept for an hour, `stored_short` for five minutes, which is priced lower. */
+const NAMES = ["new", "cached", "stored", "stored_short", "written", "requests"];
 /**
  * For the guard and the shares only, never for a sum of money: the relation
  * the providers' price lists give to what is read, kept, read again and
  * written. Whether a plan's limit counts alike, nobody says.
  */
-const WEIGHTS = { claude: { new: 1, cached: 0.1, stored: 2, written: 5 }, chatgpt: { new: 1, cached: 0.1, stored: 1, written: 8 } };
+const WEIGHTS = { claude: { new: 1, cached: 0.1, stored: 2, stored_short: 1.25, written: 5 }, chatgpt: { new: 1, cached: 0.1, stored: 1, stored_short: 1, written: 8 } };
 
 const nothing = () => Object.fromEntries(NAMES.map((name) => [name, 0]));
 export const weighed = (step, provider) => Math.round(Object.entries(WEIGHTS[provider]).reduce((sum, [name, weight]) => sum + step[name] * weight, 0));
@@ -71,7 +72,8 @@ export function listen(count) {
     // One message comes in several events, each with the usage so far.
     const { id, usage } = event.type === "assistant" ? event.message || {} : {};
     if (id && usage) {
-      const said = { new: usage.input_tokens || 0, cached: usage.cache_read_input_tokens || 0, stored: usage.cache_creation_input_tokens || 0, written: usage.output_tokens || 0, requests: 1 };
+      const short = usage.cache_creation?.ephemeral_5m_input_tokens || 0;
+      const said = { new: usage.input_tokens || 0, cached: usage.cache_read_input_tokens || 0, stored: Math.max(0, (usage.cache_creation_input_tokens || 0) - short), stored_short: short, written: usage.output_tokens || 0, requests: 1 };
       const before = seen.get(id) || nothing();
       seen.set(id, said);
       count(Object.fromEntries(NAMES.map((name) => [name, Math.max(0, said[name] - before[name])])), this);
@@ -88,7 +90,7 @@ export function listen(count) {
     const last = method === "thread/tokenUsage/updated" ? params.tokenUsage?.last : null;
     if (last && (!params.threadId || !this.thread || params.threadId === this.thread)) {
       const cached = last.cachedInputTokens || 0;
-      count({ new: Math.max(0, (last.inputTokens || 0) - cached), cached, stored: 0, written: last.outputTokens || 0, requests: 1 }, this);
+      count({ new: Math.max(0, (last.inputTokens || 0) - cached), cached, stored: 0, stored_short: 0, written: last.outputTokens || 0, requests: 1 }, this);
     }
     return chatgpt.call(this, method, params);
   };

@@ -266,9 +266,16 @@ export function startFailure(stderr) {
   return "provider_error";
 }
 
+/**
+ * On a plan Claude Code has its whole question kept for an hour, which counts
+ * more than keeping it for five minutes. Whatever is asked once and ends needs
+ * the hour for nothing.
+ */
+const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
+
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, hears = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, hears = false, once = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands });
     /** Its questions that are still open, with what takes each one back. */
@@ -285,7 +292,7 @@ export class ClaudeSession {
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
-        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(proxy ? proxyEnv(proxy) : {}), ...overrides,
+        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(once ? SHORT_CACHE : {}), ...(proxy ? proxyEnv(proxy) : {}), ...overrides,
       }),
       tmp: commands ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),

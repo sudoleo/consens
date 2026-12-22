@@ -24,19 +24,46 @@ test("looking around calls for no round, however long it takes", () => {
   assert.equal(rounds.due(log, 60 * MINUTE), false);
 });
 
-test("eight steps, much to read, or some time", () => {
+test("three steps, much to read, or some time bring the first round", () => {
   const many = work();
-  for (let i = 0; i < 7; i += 1) many.ran(`make ${i}`);
+  for (let i = 0; i < 2; i += 1) many.ran(`make ${i}`);
   const rounds = new Rounds({ now: 0 });
   assert.equal(rounds.due(many.log, 1000), false);
-  many.ran("make 8");
+  many.ran("make 3");
   assert.equal(rounds.due(many.log, 1000), true);
   const long = work();
-  for (let i = 0; i < 7; i += 1) long.ran("make", "x".repeat(4000));
+  for (let i = 0; i < 2; i += 1) long.ran("make", "x".repeat(12_000));
   assert.equal(new Rounds({ now: 0 }).due(long.log, 1000), true);
   const slow = work();
   slow.ran("make");
-  assert.deepEqual([1.9, 2.1].map((at) => new Rounds({ now: 0 }).due(slow.log, at * MINUTE)), [false, true]);
+  assert.deepEqual([0.7, 0.8].map((at) => new Rounds({ now: 0 }).due(slow.log, at * MINUTE)), [false, true]);
+});
+
+test("after the first, eight steps, much to read, or more time", () => {
+  const { log, ran } = work();
+  ran("make");
+  const rounds = new Rounds({ now: 0 });
+  rounds.took(log.take(), 0);
+  for (let i = 0; i < 7; i += 1) ran(`make ${i}`);
+  assert.deepEqual([1000, 1.9 * MINUTE, 2 * MINUTE].map((at) => rounds.due(log, at)), [false, false, true]);
+  ran("make 8");
+  assert.equal(rounds.due(log, 1000), true);
+  log.take();
+  for (let i = 0; i < 7; i += 1) ran("make", "x".repeat(4000));
+  assert.equal(rounds.due(log, 1000), true);
+});
+
+test("work of a good two minutes with a few steps is read along", () => {
+  // As measured: four or five requests to the model, a command or two each.
+  for (const ends of [[20, 45, 70, 100], [30, 65, 95, 130], [35, 60, 80]]) {
+    const { log, ran } = work();
+    const rounds = new Rounds({ now: 0 });
+    for (let at = 10; at <= ends.at(-1); at += 10) {
+      for (const end of ends) if (end > at - 10 && end <= at) ran(`make ${end}`);
+      if (rounds.due(log, at * 1000)) rounds.took(log.take(), at * 1000);
+    }
+    assert.equal(rounds.count, 1, String(ends));
+  }
 });
 
 test("the time between rounds grows, and there is a last one", () => {
@@ -51,19 +78,25 @@ test("the time between rounds grows, and there is a last one", () => {
     waits.push((now - from) / MINUTE);
     rounds.took(log.take(), now);
   }
-  assert.deepEqual(waits, [2, 3, 4.5, 7, 10.5, 15, 15, 15, 15, 15, 15, 15]);
+  assert.deepEqual(waits, [1, 2, 3, 4.5, 7, 10.5, 15, 15, 15, 15, 15, 15]);
   for (let i = 0; i < 50; i += 1) ran("make");
   assert.equal(rounds.due(log, now + 100 * MINUTE), false);
 });
 
-test("a deleted file and the first step after foreign words do not wait, but never sooner than a minute", () => {
+test("something deleted and the first step after foreign words do not wait, but a second round never comes sooner than a minute", () => {
   const gone = work();
   gone.removed("a.txt");
-  assert.deepEqual([0.9, 1].map((at) => new Rounds({ now: 0 }).due(gone.log, at * MINUTE)), [false, true]);
+  assert.equal(new Rounds({ now: 0 }).due(gone.log, 0), true);
+  const again = new Rounds({ now: 0 });
+  again.took([], 0);
+  assert.deepEqual([0.9, 1].map((at) => again.due(gone.log, at * MINUTE)), [false, true]);
+  const outside = (command) => { const { log, ran } = work(); ran(command); return new Rounds({ now: 0 }).due(log, 0); };
+  for (const command of ["rm -rf ../photos", "cd .. && rm a", "/bin/rm a", "/bin/zsh -lc 'rm -r x'", "find . -name '*.log' -delete", "git reset -q --hard HEAD~1", "git -C sub clean -fd", "Remove-Item a -Recurse"]) assert.equal(outside(command), true, command);
+  for (const command of ["npm run build", "git reset a.txt", "terraform plan", "docker run --rm alpine", "make farm rmx"]) assert.equal(outside(command), false, command);
   const led = work();
   led.page();
   led.ran("make");
-  assert.equal(new Rounds({ now: 0 }).due(led.log, MINUTE), true);
+  assert.equal(new Rounds({ now: 0 }).due(led.log, 0), true);
   // The page was in the round before, the step it led to comes only now.
   const later = work();
   later.ran("make");

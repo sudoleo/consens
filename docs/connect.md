@@ -709,12 +709,21 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
   Schritte und Änderungen zuerst. Was fehlt, steht als Lücke darin.
 - Hat die KI am Computer nichts getan, ist die Prüfung in jeder Tiefe dieselbe und kostet
   dasselbe.
+- Was in jeder Prüfung gleich ist (Werkzeug und Anweisungen, rund 1.700 Tokens), steht
+  vorn und kommt bei Claude aus dem Zwischenspeicher des Anbieters. Neu ist jedes Mal das
+  Material selbst. Claude Code ließe es im Abo eine Stunde aufheben, was höher zählt; eine
+  Prüfung am Stück braucht das nicht und nimmt ab 12.000 Zeichen fünf Minuten
+  (`FORCE_PROMPT_CACHING_5M`, `providers/claude.mjs`). Wer in Runden mitliest, behält die
+  Stunde, sonst zahlte er nach einer langen Pause alles neu.
 - Eine Marke ohne Stelle in der Antwort nennt ihren Schritt und steht unter
   `audit.process`, wie im Agent. Sie geht nicht ins Verfeinern.
-- **`along` liest in Runden** (`watch.mjs`, `rounds.mjs`), höchstens zwölf je Antwort: nach
+- **`along` liest in Runden** (`watch.mjs`, `rounds.mjs`), höchstens zwölf je Antwort. Die
+  erste kommt nach drei Schritten oder 45 Sekunden, weil gemessene Aufgaben mit mehreren
+  Schritten nach 81 bis 147 Sekunden fertig waren und sonst nie jemand mitläse. Danach nach
   acht Schritten, nach viel Text oder nach einer Pause, die mit jeder Runde länger wird.
-  Früher kommt eine Runde nur nach dem Löschen einer Datei und nach dem ersten Schritt auf
-  Inhalte aus dem Netz, nie öfter als einmal in der Minute. Jede Runde liest nur, was neu
+  Früher kommt eine Runde nur, wenn etwas gelöscht wurde (auch per Befehl), und nach dem
+  ersten Schritt auf Inhalte aus dem Netz, nach der ersten nie öfter als einmal in der
+  Minute. Nur ansehen und suchen löst nie eine aus. Jede Runde liest nur, was neu
   ist.
 - Vor jeder Runde sieht das Programm nach, ob die Tiefe noch offen ist, ob dem Abo des
   Prüfers in jedem bekannten Zeitraum noch 15 % bleiben und ob 2 GB Arbeitsspeicher frei

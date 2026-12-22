@@ -48,6 +48,26 @@ for (const [writer, reader, label, name] of [[CLAUDE, CHATGPT, "OpenAI", "GPT Te
   });
 }
 
+test("a long question to a reviewer is kept for minutes, a short one like what is the same in every check", async (t) => {
+  const { server, drivers } = await computer(t);
+  for (const words of ["hi", `hi ${"x".repeat(12_000)}`]) {
+    const { address } = await answered(server, words, { model_id: CHATGPT });
+    await server.ask("POST", address, click({ model_id: CLAUDE }));
+  }
+  assert.deepEqual(drivers.claude.log.map(({ once }) => once), [false, true]);
+  if (process.platform === "win32") return;
+  const dir = tempDir(t);
+  const command = path.join(dir, "claude");
+  fs.copyFileSync("tests/connect/fake_claude.mjs", path.join(dir, "claude.mjs"));
+  fs.writeFileSync(command, `#!/bin/sh\nexec "${process.execPath}" "${path.join(dir, "claude.mjs")}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "fake.json"), "{}");
+  fs.mkdirSync(path.join(dir, "empty"));
+  const one = new ClaudeSession({ command, workspace: path.join(dir, "empty"), tmp: path.join(dir, "t"), model: "opus", effort: "", instructions: "CHECK IT", review: true, once: true });
+  t.after(() => one.close());
+  await one.ask("{}", () => {});
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "seen.jsonl"), "utf8").trim()).env.FORCE_PROMPT_CACHING_5M, "1");
+});
+
 test("the reviewer gets the conversation as data and an empty folder that is gone afterwards", async (t) => {
   const { server, drivers, app } = await computer(t);
   const { chat } = await answered(server, "the first question");
@@ -314,6 +334,7 @@ test("neither program gets a tool besides the search", async (t) => {
   assert.equal((await one.ask("{}", () => {})).k, "done");
   const seen = JSON.parse(fs.readFileSync(path.join(claude.dir, "seen.jsonl"), "utf8").trim());
   assert.ok(seen.args.includes("--system-prompt-file"));
+  assert.ok(!("FORCE_PROMPT_CACHING_5M" in seen.env));
   const codex = start("codex");
   const two = new ChatGPTSession({ ...codex.options, codexHome: path.join(codex.dir, "home"), tokenCommand: ["x"] });
   t.after(() => two.close());

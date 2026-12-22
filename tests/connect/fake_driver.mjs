@@ -118,7 +118,7 @@ export class FakeSession {
       tool({ name: "command", state: "succeeded", command: "python3 sum.py", output: "42\n", exit_code: 0 });
     }
     for (let i = 1; wants("steps") && i <= 10 && !this.stopping && this.alive; i += 1) {
-      const command = i === 5 ? "rm -rf build" : `make part-${i}`;
+      const command = i === 3 ? "rm -rf build" : `make part-${i}`;
       emit({ k: "tool", id: `step-${i}`, name: "command", state: "running", command });
       const hint = hints?.();
       if (hint) this.hints = [...this.hints || [], hint];

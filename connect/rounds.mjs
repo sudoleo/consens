@@ -10,11 +10,20 @@ import { acted } from "./worklog.mjs";
 export const MOST_ROUNDS = 12;
 const STEPS = 8;
 const CHARS = 24_000;
-const FIRST_GAP = 2 * 60_000;
+/**
+ * The first round comes early: measured, a task with several steps is over
+ * after one and a half to two and a half minutes, and whoever only starts
+ * then has read nothing along. It costs little, the last round reads what
+ * this one sent out of the provider's cache.
+ */
+const FIRST = { steps: 3, gap: 45_000 };
+const GAP = 2 * 60_000;
 const GROWS = 1.5;
 const LONGEST_GAP = 15 * 60_000;
 /** For what cannot wait, and never more often. */
 const SOONEST = 60_000;
+/** Only for when to look, so a word too many costs a round and no more. What lies outside the folder is in no list of changed files. */
+const DELETES = /(^|[\s;&|(/'"])(rm|rmdir|unlink|shred|del|erase|Remove-Item)\s|\s-delete\b|\bgit\s[^;&|]*(\bclean\s+-\S*f|\breset\s[^;&|]*--hard)/i;
 
 /** Whoever stops the work says why, as consens' own reviewers do (app/services/agent_audit.py HALT_KINDS). */
 export const HALT_KINDS = ["safety", "harm", "off_goal", "injection"];
@@ -28,7 +37,7 @@ const size = (entry) => [entry.command, entry.output, entry.said, entry.thought,
 
 export class Rounds {
   constructor({ now = Date.now(), most = MOST_ROUNDS } = {}) {
-    Object.assign(this, { last: now, most, gap: FIRST_GAP, count: 0, foreign: false });
+    Object.assign(this, { last: now, most, gap: GAP, count: 0, foreign: false });
   }
 
   /** Whether a round is due for what `log` holds that is new. */
@@ -37,24 +46,25 @@ export class Rounds {
     const { fresh } = log;
     const steps = fresh.filter((entry) => !entry.running && acted(entry));
     const passed = now - this.last;
-    if (passed >= SOONEST && this.urgent(fresh, steps)) return true;
-    if (steps.length >= STEPS) return true;
+    const first = !this.count;
+    if ((first || passed >= SOONEST) && this.urgent(fresh, steps)) return true;
+    if (steps.length >= (first ? FIRST.steps : STEPS)) return true;
     // Reading and searching alone needs nobody to look at it.
     if (!steps.length) return false;
-    return passed >= this.gap || fresh.reduce((sum, entry) => sum + size(entry), 0) >= CHARS;
+    return passed >= (first ? FIRST.gap : this.gap) || fresh.reduce((sum, entry) => sum + size(entry), 0) >= CHARS;
   }
 
-  /** A deleted file, or the first step after words from outside: there the wrong turn is taken. */
+  /** Something deleted, or the first step after words from outside: there the wrong turn is taken. */
   urgent(fresh, steps) {
-    if (steps.some(({ files }) => files?.some(({ deleted }) => deleted))) return true;
+    if (steps.some(({ command, files }) => DELETES.test(command || "") || files?.some(({ deleted }) => deleted))) return true;
     const from = this.foreign ? 0 : fresh.findIndex(({ page, search }) => page !== undefined || search !== undefined) + 1;
     return (this.foreign || from > 0) && fresh.slice(from).some((entry) => steps.includes(entry));
   }
 
   took(entries, now = Date.now()) {
+    if (this.count) this.gap = Math.min(LONGEST_GAP, this.gap * GROWS);
     this.count += 1;
     this.last = now;
-    this.gap = Math.min(LONGEST_GAP, this.gap * GROWS);
     const outside = entries.findLastIndex(({ searched, opened_page: page }) => searched !== undefined || page !== undefined);
     // What came from outside at the very end has not led to a step yet.
     this.foreign = outside >= 0 && !entries.slice(outside + 1).some(({ command, changed }) => command !== undefined || changed !== undefined);
