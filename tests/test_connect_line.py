@@ -256,6 +256,18 @@ def test_the_browser_that_connects_a_computer_is_named_to_it_and_to_nobody_else(
         assert server.client.post("/agent/connect/pairings", headers=headers(), json={"key": wrong}).status_code == 422
 
 
+def test_closing_the_page_takes_the_code_and_the_name_back(server):
+    key = {"spki": "A" * 122 + "==", "name": "Annas iPhone"}
+    made = server.client.post("/agent/connect/pairings", headers=headers(), json={"key": key}).json()
+    address = f"/agent/connect/pairings/{made['pairing_id']}"
+    assert server.client.delete(address).status_code == 401
+    assert "Annas iPhone" in repr(server.db.__dict__)
+    for _ in range(2):
+        assert server.client.delete(address, headers=headers()).json() == {"status": "cancelled"}
+    assert "Annas iPhone" not in repr(server.db.__dict__)
+    assert server.client.post("/connect/pair/inspect", json={"code": made["code"]}).status_code != 200
+
+
 def test_the_list_says_whether_a_program_can_work_on_projects(server):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={"access": 1})

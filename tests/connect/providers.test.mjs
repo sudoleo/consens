@@ -12,7 +12,7 @@ import { childEnv, claudeSettings, codexConfig, containedByDefault } from "../..
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { CodexProgram } from "../../connect/programs.mjs";
 import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
-import { ClaudeSession, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
+import { ClaudeSession, ClaudeTurn, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
@@ -390,4 +390,11 @@ test("a new ChatGPT chat inherits the model list, and a lost sign-in stops it be
     session.close();
   }
   assert.deepEqual(fake.said().filter((line) => "cached" in line).map((line) => line.cached), [false, true]);
+});
+
+test("Claude Code's session is known before its answer ends", () => {
+  const seen = [];
+  const turn = new ClaudeTurn({ workspace: "/u/shop", emit: (event) => seen.push(event), finish: () => {} });
+  turn.message({ type: "system", subtype: "init", session_id: "s-1", model: "m" });
+  assert.deepEqual(seen, [{ k: "session", id: "s-1" }]);
 });

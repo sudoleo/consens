@@ -296,6 +296,18 @@ def pairing_status(request: Request, pairing_id: str):
         raise _unavailable("pairing status", exc) from None
 
 
+@router.delete("/agent/connect/pairings/{pairing_id}")
+@limiter.limit("30/minute")
+def cancel_pairing(request: Request, pairing_id: str):
+    """Whoever closes the page takes the code back. Also while the plans are closed."""
+    uid = _account(request)
+    try:
+        devices.cancel_pairing(uid, pairing_id)
+    except Exception as exc:
+        raise _unavailable("pairing", exc) from None
+    return {"status": "cancelled"}
+
+
 @router.patch("/agent/connect/devices/{device_id}")
 @limiter.limit("20/minute")
 def rename_computer(request: Request, device_id: str, payload: NameRequest):

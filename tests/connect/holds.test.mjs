@@ -86,6 +86,35 @@ test("the AI's own question is answered by a click or in words, signed where it 
   assert.match((await response(project.answer)).response, /"picked":\[0,1\]/);
 });
 
+test("two windows that answer differently do not both hear yes", async (t) => {
+  const { server } = await computer(t);
+  const say = async (address, body) => codeOf(await server.ask("POST", address, body));
+  for (const [first, others] of [
+    [{ action: "choose", choices: [0] }, [{ action: "choose", choices: [1] }, { action: "choose", choices: [0, 1] }, { action: "steer", text: "green" }, { action: "deny" }]],
+    [{ action: "steer", text: "green" }, [{ action: "steer", text: "blue" }, { action: "choose", choices: [0] }]],
+  ]) {
+    const { address, hold: { id }, answer } = await asking(server, await newChat(server), "choose several slow");
+    assert.deepEqual(await say(address, { id, ...first }), [200, undefined]);
+    assert.deepEqual(await say(address, { id, ...first }), [200, undefined], "the same click again");
+    for (const other of others) assert.deepEqual(await say(address, { id, ...other }), [409, "hold_over"], JSON.stringify(other));
+    await server.ask("POST", address.replace("hold", "stop"), {});
+    await response(answer);
+  }
+});
+
+test("a question nobody answered before a crash is over afterwards", async (t) => {
+  const { server, app, home } = await computer(t);
+  const chat = await newChat(server);
+  await asking(server, chat, "choose");
+  app.runs.keep(app.runs.running.get(chat));
+  const file = app.store.turnFile(chat, 1);
+  assert.equal(JSON.parse(fs.readFileSync(file)).agent_activity.find(({ kind }) => kind === "hold").state, "waiting");
+  // A second program on the same folder, as after a crash.
+  const later = await computer(t, { home, start: false });
+  later.app.runs.recover();
+  assert.deepEqual([later.app.store.turn(chat, 1).status, later.app.store.turn(chat, 1).agent_activity.find(({ kind }) => kind === "hold").state], ["failed", "over"]);
+});
+
 test("one that waits takes no place, ends with Stop and lets the computer sleep", async (t) => {
   let held = 0;
   const { server, app } = await computer(t, { awake: { hold: () => { held += 1; return () => { held -= 1; }; } } });

@@ -139,6 +139,38 @@ def test_a_code_ends_after_ten_minutes_and_a_closed_account_gives_none_away(repo
         assert code_of(repo.inspect, wrong) == "invalid_code"
 
 
+def test_a_code_nobody_waits_for_leaves_no_name_behind(db, repo):
+    browser = {"spki": "A" * 122 + "==", "name": "Annas iPhone"}
+
+    def made(now=NOW):
+        return repo.create_pairing(UID, browser=browser, now=now)[0]["pairing_id"]
+
+    def kept():
+        return "Annas iPhone" in repr(db.documents)
+
+    pairing = made()
+    repo.cancel_pairing(OTHER, pairing, now=NOW)
+    assert kept(), "only its own account ends it"
+    repo.cancel_pairing(UID, pairing, now=NOW)
+    repo.cancel_pairing(UID, pairing, now=NOW)
+    assert not kept() and repo.pairing_status(UID, pairing, now=NOW) == {"status": "expired"}
+    late = NOW + timedelta(minutes=10)
+    # Its page asks once more, the account makes the next one, or nobody comes back at all.
+    pairing = made()
+    assert repo.pairing_status(UID, pairing, now=late) == {"status": "expired"} and not kept()
+    made()
+    repo.create_pairing(UID, now=late)
+    assert not kept()
+    made()
+    assert connect_devices.cleanup_expired_pairings(db, now=NOW) == 0 and kept()
+    assert connect_devices.cleanup_expired_pairings(db, now=late) == 1 and not kept()
+    # A code that was used stays as the answer to its page.
+    pairing, code = repo.create_pairing(UID, now=late)
+    _, device, _ = repo.pair(code, **MACHINE, now=late)
+    repo.cancel_pairing(UID, pairing["pairing_id"], now=late)
+    assert repo.pairing_status(UID, pairing["pairing_id"], now=late)["device_id"] == device["id"]
+
+
 def test_a_code_made_for_one_program_works_for_no_other(db, repo):
     verifier = "v" * 43
     pairing, code = repo.create_pairing(UID, challenge=hashlib.sha256(verifier.encode()).hexdigest(), now=NOW)
