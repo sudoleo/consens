@@ -242,6 +242,26 @@ test("on a full disk and in a folder that is another one by then there is no lis
   assert.ok(!fs.existsSync(gone.chat) && fs.existsSync(chat));
 });
 
+test("a folder or a chat that goes in the middle of it leaves neither a list nor a trace", (t) => {
+  const here = place({ "a.txt": "1\n" });
+  const swapped = byHand(here);
+  const { readdirSync, writeFileSync } = fs;
+  t.after(() => Object.assign(fs, { readdirSync, writeFileSync }));
+  fs.readdirSync = (dir, ...more) => {
+    if (dir === here.folder) { fs.readdirSync = readdirSync; fs.renameSync(dir, `${dir}-old`); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, "foreign"), "x"); }
+    return readdirSync(dir, ...more);
+  };
+  assert.equal(swapped.finish(), null);
+  assert.ok(!fs.existsSync(swapped.job.shown));
+
+  const gone = place({ "a.txt": "1\n" });
+  const deleted = byHand(gone);
+  gone.write("b.txt", "2\n");
+  fs.writeFileSync = (file, ...more) => { fs.writeFileSync = writeFileSync; fs.rmSync(gone.chat, { recursive: true }); return writeFileSync(file, ...more); };
+  assert.deepEqual([kinds(deleted.finish()), deleted.errors], [{ "b.txt": "added, no lines" }, ["ENOENT"]]);
+  assert.ok(!fs.existsSync(gone.chat));
+});
+
 test("lines that belong together", () => {
   assert.deepEqual(lineDiff("a\nb\nc\n", "a\nx\nc\n").map(([sign, line]) => sign + line), [" a", "-b", "+x", " c"]);
   assert.deepEqual(lineDiff("a\r\nb\r\n", "a\nb\n").map(([sign]) => sign), [" ", " "], "other line ends are no change of the text");

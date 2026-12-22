@@ -41,7 +41,10 @@ export class FakeSession {
     this.id = options.session || `fake-${sessions}`;
   }
 
-  async ask(text, emit, { attachments = [], hold, there } = {}) {
+  async ask(text, emit, { attachments = [], hold, begin = () => null, there } = {}) {
+    await this.options.before?.();
+    const end = begin();
+    if (end) return end;
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
     const question = text.split("</earlier_in_this_chat>").at(-1);
@@ -150,7 +153,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, pace: this.pace }, this.log); }
+  async open(options) { return new FakeSession({ ...options, pace: this.pace, before: this.before }, this.log); }
 
   async login(progress) {
     progress("signing_in");

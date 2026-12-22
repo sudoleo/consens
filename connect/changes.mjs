@@ -18,7 +18,7 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 
 import { count, lineDiff, places } from "./diff.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
-import { privateDir, readJson, writeJson } from "./paths.mjs";
+import { privateDir, readJson } from "./paths.mjs";
 import { plainName } from "./places.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
@@ -192,7 +192,8 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
     shown.push(lines ? { path: file.path, kind: file.kind, ...part } : null);
     found.push({ ...file, lines, ...rights });
   }
-  if (!found.length) return null;
+  // Looking took its time, and what was found is another folder's then as well.
+  if (!found.length || !sameFolder(job.at, identityOf(folder))) return null;
   const written = write(job, shown.slice(0, LISTED));
   return { files: found.slice(0, LISTED).map((file) => (written ? file : { ...file, lines: false })), more: Math.max(0, found.length - LISTED) };
 }
@@ -200,12 +201,15 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
 /** Returns whether the lines are there to be shown. */
 function write({ shown, log }, files) {
   if (!files.some(Boolean)) return true;
+  const written = `${shown}.new`;
   try {
-    // Only this one: a chat deleted meanwhile must not get its folder back.
+    // Only this one folder is made: a chat deleted meanwhile must not get its own back.
     if (!fs.existsSync(path.dirname(shown))) fs.mkdirSync(path.dirname(shown), { mode: 0o700 });
-    writeJson(shown, { files });
+    fs.writeFileSync(written, JSON.stringify({ files }), { mode: 0o600 });
+    fs.renameSync(written, shown);
     return true;
   } catch (error) {
+    fs.rmSync(written, { force: true });
     log(error);
     return false;
   }

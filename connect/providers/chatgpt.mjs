@@ -137,7 +137,9 @@ export class ChatGPTTurn {
 
   completed(turn) {
     if (turn.status !== "completed") {
-      this.fail(turn.status === "interrupted" ? "cancelled" : chatgptFailure(turn.error || this.error));
+      const code = chatgptFailure(turn.error || this.error);
+      // A used-up plan is one for every other chat as well, whoever pressed Stop here.
+      this.fail(turn.status === "interrupted" && code !== "limit_reached" ? "cancelled" : code);
       return;
     }
     this.emit({
@@ -307,7 +309,8 @@ export class ChatGPTSession {
     throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   }
 
-  ask(question, emit, { attachments = [], hold, there = () => true } = {}) {
+  /** `begin` and `there` as in ClaudeSession.ask. */
+  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text = question + inlined;
     return new Promise((resolve) => {
@@ -323,6 +326,8 @@ export class ChatGPTSession {
       this.ready.then(async () => {
         if (turn.stopping) return turn.fail("cancelled");
         turn.thread = this.thread;
+        const end = this.turn === turn && begin();
+        if (end) return finish(end);
         const { turn: started } = await this.request("turn/start", {
           threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}),
           input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))],
