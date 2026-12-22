@@ -75,6 +75,8 @@ async function post(base, address, body, request) {
   throw Object.assign(new Error("refused"), { code: answer.code || answer.detail?.code || (response.status === 429 ? "rate_limited" : "network") });
 }
 
+const ACCOUNT_KEY = /^[0-9a-f]{24}$/;
+
 /** The account's own characters only: nothing that could rewrite the line it stands in. */
 export const plainAddress = (value) => (typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "");
 
@@ -101,11 +103,13 @@ export async function pair({ paths, code, base = BASE, ask = askTerminal, confir
     const answer = await ask(say("pair.confirm", lang, { account }));
     if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
   }
-  const { device_id: id, token } = await post(server, "/connect/pair", {
+  const { device_id: id, token, account_key: key } = await post(server, "/connect/pair", {
     code: wanted, name: computerName(), platform: PLATFORM, arch: process.arch, version: VERSION,
   }, request);
   if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
-  const device = { id, token, account, base: server, name: computerName() };
+  // It names a folder here, so nothing but the agreed form gets through.
+  if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
+  const device = { id, token, account, key, base: server, name: computerName() };
   writeJson(paths.device, device);
   return device;
 }
@@ -120,5 +124,5 @@ export const wasRevoked = (paths) => readJson(paths.device)?.revoked === true;
 
 export function readDevice(paths) {
   const device = readJson(paths.device);
-  return device?.token && device.account ? { ...device, dir: accountDir(paths, device.account) } : null;
+  return device?.token && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
 }

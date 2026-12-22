@@ -638,7 +638,7 @@ import { randomBytes as randomBytes2 } from "node:crypto";
 import fs2 from "node:fs";
 import os2 from "node:os";
 import path3 from "node:path";
-import { createHash as createHash3, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 function locate(env = process.env) {
   const home = path3.resolve(env.CONSENS_HOME || path3.join(os2.homedir(), ".consens"));
   return {
@@ -655,10 +655,7 @@ function locate(env = process.env) {
     status: path3.join(home, "status.json")
   };
 }
-function accountDir(paths, address2) {
-  const key = createHash3("sha256").update(address2.trim().toLowerCase()).digest("hex").slice(0, 16);
-  return path3.join(paths.accounts, key);
-}
+var accountDir = (paths, key) => path3.join(paths.accounts, key);
 function privateDir(dir) {
   fs2.mkdirSync(dir, { recursive: true, mode: 448 });
   if (process.platform !== "win32") fs2.chmodSync(dir, 448);
@@ -1977,7 +1974,7 @@ var Answer = class {
 import fs6 from "node:fs";
 import http from "node:http";
 import path6 from "node:path";
-import { createHash as createHash4, createPublicKey, randomBytes as randomBytes5, randomUUID, timingSafeEqual, verify } from "node:crypto";
+import { createHash as createHash3, createPublicKey, randomBytes as randomBytes5, randomUUID, timingSafeEqual, verify } from "node:crypto";
 var OPENAI = {
   issuer: "https://auth.openai.com",
   authorize: "https://auth.openai.com/api/accounts/authorize",
@@ -2010,7 +2007,7 @@ var SignInError = class extends Error {
 var now = () => Math.floor(Date.now() / 1e3);
 var random = () => randomBytes5(32).toString("base64url");
 var same = (a, b) => {
-  const [left, right] = [a, b].map((value) => createHash4("sha256").update(String(value ?? "")).digest());
+  const [left, right] = [a, b].map((value) => createHash3("sha256").update(String(value ?? "")).digest());
   return timingSafeEqual(left, right);
 };
 async function locked(file, work2) {
@@ -2055,7 +2052,7 @@ var ChatGPTAccount = class {
     return this.file ? readJson(this.file) : null;
   }
   save(record) {
-    const account = createHash4("sha256").update(record.client_id).digest("hex").slice(0, 16);
+    const account = createHash3("sha256").update(record.client_id).digest("hex").slice(0, 16);
     writeJson(path6.join(this.dir, `${account}.json`), record);
     writeJson(path6.join(this.dir, "active.json"), { account });
   }
@@ -2128,7 +2125,7 @@ var ChatGPTAccount = class {
       state: attempt.state,
       nonce: attempt.nonce,
       code_challenge_method: "S256",
-      code_challenge: createHash4("sha256").update(attempt.verifier).digest("base64url")
+      code_challenge: createHash3("sha256").update(attempt.verifier).digest("base64url")
     });
     return `${this.endpoints.authorize}?${query}`;
   }
@@ -3219,9 +3216,10 @@ var Runs = class {
    */
   constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {
   }, onOutcome = () => {
+  }, onChange = () => {
   }, log = () => {
   }, warmFor = WARM }) {
-    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, log, warmFor });
+    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor });
     this.running = /* @__PURE__ */ new Map();
     this.warm = null;
     this.stopped = /* @__PURE__ */ new Map();
@@ -3297,6 +3295,7 @@ var Runs = class {
     const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now() };
     this.running.set(chatId, run2);
     writer.accepted();
+    this.onChange();
     run2.finished = this.drive(run2).catch((error) => {
       this.log("run_failed", { chat: chatId, error: error?.code || error?.name });
       this.end(run2, { k: "failed", code: run2.stopping || error?.code });
@@ -3446,6 +3445,7 @@ ${keptFiles(kept, path10.basename(folder), this.known.value.language)}`);
       run2.live.record(result.k === "done" ? "final" : "error", (result.k === "done" ? finalFrame : errorFrame)(saved, run2.turn));
     } else run2.live.record("error", { error: FAILURES.cancelled, code: "cancelled", recoverable: false });
     this.running.delete(run2.chat);
+    this.onChange();
     this.live.finish(run2.chat, run2.request);
     this.keepWarm(run2);
     this.onOutcome(run2.provider, result);
@@ -3554,8 +3554,9 @@ var App = class {
   constructor({ paths, device, drivers, log = () => {
   }, awake = new Awake(), onWelcome = () => {
   }, onBye = () => {
+  }, onChange = () => {
   }, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
-    Object.assign(this, { paths, device, log, onWelcome, onBye, unlinkedLimit });
+    Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
     const tmp = freshTmp(paths);
     this.store = new ChatStore(privateDir(device.dir));
     this.live = new LiveRuns();
@@ -3570,7 +3571,8 @@ var App = class {
       awake: () => awake.hold(),
       profile: () => this.profile(),
       commands: (id) => this.providers.commands(id),
-      onOutcome: (id, result) => this.providers.outcome(id, result)
+      onOutcome: (id, result) => this.providers.outcome(id, result),
+      onChange: () => this.onChange()
     });
     this.api = new Api({
       store: this.store,
@@ -3648,6 +3650,7 @@ var App = class {
   note(reason = "") {
     const providers = Object.fromEntries(Object.entries(this.providers?.states || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
     writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: (/* @__PURE__ */ new Date()).toISOString(), providers });
+    this.onChange();
   }
   /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. */
   checkLink() {
@@ -3733,8 +3736,9 @@ async function post(base, address2, body, request) {
   if (response.ok) return answer;
   throw Object.assign(new Error("refused"), { code: answer.code || answer.detail?.code || (response.status === 429 ? "rate_limited" : "network") });
 }
+var ACCOUNT_KEY = /^[0-9a-f]{24}$/;
 var plainAddress = (value) => typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "";
-async function pair({ paths, code, base = BASE, ask = askTerminal, print = console.log, request = globalThis.fetch, lang }) {
+async function pair({ paths, code, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }) {
   const server = checkBase(base);
   let wanted = cleanCode(code);
   while (!wanted) {
@@ -3745,11 +3749,15 @@ async function pair({ paths, code, base = BASE, ask = askTerminal, print = conso
   }
   const account = plainAddress((await post(server, "/connect/pair/inspect", { code: wanted }, request)).account);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
-  const before = readJson(paths.device);
-  if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
-  const answer = await ask(say("pair.confirm", lang, { account }));
-  if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
-  const { device_id: id, token } = await post(server, "/connect/pair", {
+  if (confirm) {
+    if (await confirm(account) !== true) return null;
+  } else {
+    const before = readJson(paths.device);
+    if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
+    const answer = await ask(say("pair.confirm", lang, { account }));
+    if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
+  }
+  const { device_id: id, token, account_key: key } = await post(server, "/connect/pair", {
     code: wanted,
     name: computerName(),
     platform: PLATFORM,
@@ -3757,7 +3765,8 @@ async function pair({ paths, code, base = BASE, ask = askTerminal, print = conso
     version: VERSION
   }, request);
   if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
-  const device = { id, token, account, base: server, name: computerName() };
+  if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
+  const device = { id, token, account, key, base: server, name: computerName() };
   writeJson(paths.device, device);
   return device;
 }
@@ -3768,13 +3777,13 @@ function forgetToken(paths) {
 var wasRevoked = (paths) => readJson(paths.device)?.revoked === true;
 function readDevice(paths) {
   const device = readJson(paths.device);
-  return device?.token && device.account ? { ...device, dir: accountDir(paths, device.account) } : null;
+  return device?.token && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
 }
 
 // connect/programs.mjs
 import fs12 from "node:fs";
 import path11 from "node:path";
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 var CODEX = {
@@ -3842,7 +3851,7 @@ var CodexProgram = class {
       try {
         const response = await this.request(url, { signal: AbortSignal.timeout(15 * 6e4) });
         if (!response.ok || !response.body) throw new Error(`status ${response.status}`);
-        const hash = createHash5("sha512");
+        const hash = createHash4("sha512");
         const measure = new Transform({
           transform(chunk, _encoding, done) {
             hash.update(chunk);
@@ -4097,7 +4106,7 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
 // connect/update.mjs
 import fs16 from "node:fs";
 import path14 from "node:path";
-import { createHash as createHash6, createPublicKey as createPublicKey2, verify as verify2 } from "node:crypto";
+import { createHash as createHash5, createPublicKey as createPublicKey2, verify as verify2 } from "node:crypto";
 
 // connect/release-key.mjs
 var RELEASE_KEY = "";
@@ -4161,7 +4170,7 @@ var Updater = class {
       const { refused, refused_at: refusedAt } = this.state;
       if (!newer(version, this.version) || refused === version && Date.now() - refusedAt < REFUSED_FOR) return false;
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
-      if (bytes.length !== size || createHash6("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
+      if (bytes.length !== size || createHash5("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
       privateDir(path14.dirname(this.file(version)));
       writePrivate(this.file(version), bytes);
       writeJson(this.stateFile, { version, previous: this.version, trial: true });
@@ -4243,6 +4252,10 @@ function widenPath() {
   const known2 = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
   process.env.PATH = [...known2, ...more.filter((dir) => !known2.includes(dir))].join(":");
 }
+var realDrivers = ({ paths, log, entry }) => ({
+  claude: new RealClaude({ paths, log }),
+  chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] })
+});
 async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE }) {
   widenPath();
   const log = logger(paths);
@@ -4293,10 +4306,7 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
     paths,
     device,
     log,
-    drivers: drivers || {
-      claude: new RealClaude({ paths, log }),
-      chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] })
-    },
+    drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
       updater.settle();
       if (newer(version, VERSION)) update();

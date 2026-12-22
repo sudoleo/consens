@@ -154,7 +154,7 @@ test("the running program replaces itself, and comes back when the new one never
   const server = await FakeServer.open(t, { pages, providers: [] });
   const { paths, env, install } = installed(t, server.base);
   await install("K7QXM-3PRTA");
-  writeJson(paths.device, { id: "d", token: TOKEN, account: "a@example.com", base: server.base, name: "Test" });
+  writeJson(paths.device, { id: "d", token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: server.base, name: "Test" });
   const running = spawn(path.join(paths.home, "bin", "consens-connect"), ["run"], { env, stdio: "ignore" });
   const ended = new Promise((resolve) => { running.once("exit", resolve); });
   t.after(() => running.kill("SIGKILL"));

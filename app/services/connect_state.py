@@ -6,6 +6,7 @@ in its form is dropped, so one odd model or usage row never costs the rest.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 from datetime import datetime, timezone
@@ -24,6 +25,12 @@ _PLATFORMS = {"mac": "mac", "macos": "mac", "darwin": "mac", "linux": "linux", "
 _VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-[0-9A-Za-z.]{1,20})?")
 _WORD = re.compile(r"[a-z0-9_-]{1,24}")
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\[\]:/-]{0,99}")
+
+
+def account_key(uid: str) -> str:
+    """The name a computer files this account's chats under. The address can
+    change, and the uid is nothing a computer needs to know."""
+    return hashlib.sha256(f"connect-account:{uid}".encode()).hexdigest()[:24]
 
 
 def platform_of(value: object) -> str:

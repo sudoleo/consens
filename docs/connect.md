@@ -90,7 +90,9 @@ Test für alle, Claude bleibt vorerst bei ihm:
    mit einem fremden Code dazu bringen, seinen Computer dem Angreifer zu öffnen,
    und eine gekürzte Adresse ließe sich nachahmen.
 4. `POST /connect/pair {code, name, platform, arch, version}` →
-   `{device_id, token}`. Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als
+   `{device_id, token, account_key}`. Der Rechner legt die Chats unter `account_key`
+   ab (fest je Konto, aus ihm folgt kein Konto), nicht unter der Adresse: Die kann
+   sich ändern. Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als
    SHA-256, nur einmal gezeigt, höchstens 5 Rechner je Konto.
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
    `waiting | connected | expired` samt `device_id`.

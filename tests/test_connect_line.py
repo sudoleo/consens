@@ -8,6 +8,7 @@ import base64
 import json
 import logging
 import queue
+import re
 import socket
 import threading
 import time
@@ -203,7 +204,8 @@ def test_a_computer_is_connected_with_the_owners_full_address_and_they_get_a_mai
     assert asked.json() == {"account": f"{UID}@example.com"} and asked.headers["cache-control"] == "private, no-store"
     paired = server.client.post("/connect/pair", json={"code": made["code"], "name": "Max' <b>Mac</b>", "platform": "darwin",
                                                        "arch": "arm64", "version": "1.0.0"})
-    assert paired.status_code == 201 and set(paired.json()) == {"device_id", "token"}
+    assert paired.status_code == 201 and set(paired.json()) == {"device_id", "token", "account_key"}
+    assert re.fullmatch(r"[0-9a-f]{24}", paired.json()["account_key"]) and UID not in paired.json()["account_key"]
     assert server.client.get(f"/agent/connect/pairings/{made['pairing_id']}", headers=headers()).json() == {
         "status": "connected", "device_id": paired.json()["device_id"]}
     until(lambda: server.mails)

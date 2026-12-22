@@ -18,9 +18,10 @@ const CLI = path.resolve("connect/cli.mjs");
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const mac = { skip: process.platform !== "darwin" };
 
-const account = (address = "someone@example.com") => ({
+const KEY = "c0".repeat(12);
+const account = (address = "someone@example.com", key = KEY) => ({
   "/connect/pair/inspect": ({ code }) => (code === "K7QXM-3PRTA" ? [200, { account: address }] : [404, { code: "invalid_code" }]),
-  "/connect/pair": () => [201, { device_id: "d1", token: TOKEN }],
+  "/connect/pair": () => [201, { device_id: "d1", token: TOKEN, account_key: key }],
 });
 
 function place(t) {
@@ -38,6 +39,19 @@ test("only https, except to this computer itself", () => {
   assert.equal(checkBase("https://www.consens.io/x"), "https://www.consens.io");
   assert.equal(checkBase("http://127.0.0.1:8000"), "http://127.0.0.1:8000");
   for (const wrong of ["http://www.consens.io", "http://127.0.0.1.evil.com", "file:///etc"]) assert.throws(() => checkBase(wrong));
+});
+
+test("chats stay with the account when its address changes, and its key can name no other folder", async (t) => {
+  const paths = place(t);
+  const connect = async (address, key) => {
+    const server = await FakeServer.open(t, { pages: account(address, key) });
+    return pair({ paths, code: "k7qxm3prta", base: server.base, lang: "de", print: () => {}, ask: async () => "j" });
+  };
+  await connect("old@example.com");
+  const before = readDevice(paths).dir;
+  await connect("new@example.com");
+  assert.equal(readDevice(paths).dir, before);
+  for (const wrong of [undefined, "", "../../evil", `${KEY}/x`]) await assert.rejects(connect("a@example.com", wrong ?? null), /account_key/);
 });
 
 test("the whole address is shown before anything is connected, and nothing happens without a yes", async (t) => {
