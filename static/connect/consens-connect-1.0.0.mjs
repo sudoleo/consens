@@ -3436,10 +3436,12 @@ var ClaudeSession = class {
       else if (!this.alive) turn.fail("provider_error");
     });
   }
+  /** Claude Code takes "/clear" and its like for itself, and the model never sees them. After a line break it does not. */
   write(text, note) {
     const uuid = randomUUID2();
     this.turn?.expect(uuid, note);
-    return this.lines.send({ type: "user", uuid, message: { role: "user", content: text }, parent_tool_use_id: null, session_id: "" });
+    return this.lines.send({ type: "user", uuid, message: { role: "user", content: text.startsWith("/") ? `
+${text}` : text }, parent_tool_use_id: null, session_id: "" });
   }
   async note(id, text) {
     await this.checked;

@@ -38,6 +38,14 @@ else {
     } else if (message.type === "user") {
       fs.writeFileSync(path.join(here, "asked"), "");
       const asked = message.message.content;
+      fs.appendFileSync(path.join(here, "said.jsonl"), `${JSON.stringify(asked)}\n`);
+      // Measured with 2.1.355: its own commands never reach the model, wherever in the answer they come.
+      const own = /^\/(clear|compact|context|cost|help|init|model)\b/.exec(asked);
+      if (own) {
+        say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
+        done({ result: `${own[0]} isn't available in this environment.` });
+        continue;
+      }
       if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none" });
       say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
       if (hanging) {

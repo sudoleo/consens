@@ -478,6 +478,12 @@ getrennt. Klappt es nicht, sagt es in einem Satz, dass er noch in den Einstellun
 Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand
 `absent`, ist es zu alt, `error` mit `update_required`.
 
+**Die Frage gilt wörtlich.** Was mit `/`, `!`, `#` oder `@` beginnt, ist Text für das
+Modell und löst nichts im Programm des Anbieters aus. Vor eine Frage oder Notiz mit `/`
+am Anfang setzt das Programm für Claude Code einen Zeilenumbruch, sonst behielte es
+eigene Befehle wie `/clear` für sich. `@datei` holt höchstens eine Datei aus dem Ordner
+des Chats.
+
 **Befehle.** Claude führt sie auf Mac und Linux in seiner Sandbox aus. Bei ChatGPT
 sind sie auf dem Mac aus, denn die Sandbox von Codex lässt Befehle die Umgebung
 anderer Programme lesen; unter Windows sind sie für beide aus. Ändern kann das nur
