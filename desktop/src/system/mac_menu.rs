@@ -59,6 +59,8 @@ pub fn adorn(menu: &Menu, shown: &view::Menu) {
 fn symbol(icon: &str) -> Option<Retained<NSImage>> {
     let name = match icon {
         "folder" => "folder",
+        "lock" => "lock",
+        "hand" => "hand.raised",
         "chat" => "bubble.left",
         "pause" => "pause.circle",
         "play" => "play.circle",

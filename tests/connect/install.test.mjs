@@ -9,10 +9,14 @@ import { spawn, spawnSync } from "node:child_process";
 import { address, listen, tell } from "../../connect/control.mjs";
 import { describe, examine, sleepMinutes } from "../../connect/doctor.mjs";
 import { checkBase, cleanCode, pair, plainAddress, readDevice } from "../../connect/pair.mjs";
-import { locate, writeJson } from "../../connect/paths.mjs";
+import { identityOf } from "../../connect/identity.mjs";
+import { changeSettings, locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { Service, launchAgent, systemdUnit, windowsTask } from "../../connect/service.mjs";
 import { say } from "../../connect/text.mjs";
 import { countChats, uninstall } from "../../connect/uninstall.mjs";
+import { accessOf } from "../../connect/app.mjs";
+import { pairingNumber } from "../../connect/proof.mjs";
+import { Browser } from "./browser.mjs";
 import { FakeServer, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const CLI = path.resolve("connect/cli.mjs");
@@ -93,6 +97,83 @@ test("a code can be typed, and another account's connection is announced first",
   await assert.rejects(pair({ paths, code: "AAAAA-AAAAA", base: server.base, ask: async () => "j" }), { code: "invalid_code" });
 });
 
+test("a browser is approved in the terminal only with a yes beside its number, and connecting works without", async (t) => {
+  assert.equal(pairingNumber("K7QXM-3PRTA", "00112233445566778899aabbccddeeff"), "9470 9092", "the example in docs/connect.md");
+  const browser = await Browser.make("Safari\u202e, Mac");
+  const number = pairingNumber("K7QXM-3PRTA", browser.id);
+  assert.notEqual(pairingNumber("K7QXM-3PRTB", browser.id), number);
+  assert.notEqual(pairingNumber("K7QXM-3PRTA", (await Browser.make()).id), number);
+  const pages = { ...account(), "/connect/pair/inspect": () => [200, { account: "someone@example.com", key: { spki: browser.spki, name: browser.name } }] };
+  const server = await FakeServer.open(t, { pages });
+  const connect = async (answers, more = {}) => {
+    const paths = place(t);
+    const asked = [];
+    const device = await pair({ paths, code: "k7qxm3prta", base: server.base, lang: "de", print: () => {}, ask: async (text) => { asked.push(text); return answers.shift() ?? null; }, ...more });
+    assert.equal(readDevice(paths)?.id, "d1", "connected all the same");
+    return [device.browser, asked];
+  };
+  const [approved, asked] = await connect(["j", "j"]);
+  assert.equal(approved.id, browser.id);
+  assert.ok(asked[1].includes(number) && asked[1].includes("Safari, Mac"));
+  // Enter, a no, no terminal, or typing a number instead of comparing it.
+  for (const answer of ["", "n", undefined, "0000 0000", number]) assert.equal((await connect(["j", answer]))[0], null, String(answer));
+});
+
+/** Types into the program as it ships, in a home without any provider program, so that nobody's real plan is asked. */
+const typed = (paths, base) => (args, input) => new Promise((resolve) => {
+  const env = { PATH: "/usr/bin:/bin", HOME: path.dirname(paths.home), CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
+  const child = spawn("python3", [path.resolve("tests/connect/terminal.py"), process.execPath, CLI, ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
+  let text = "";
+  child.stdout.on("data", (chunk) => { text += chunk; });
+  child.stdin.end(input.map((line) => `${line}\n`).join(""));
+  child.on("close", () => resolve(text));
+});
+
+test("connected anew: the program before ends first, and under the app nothing is granted here", { timeout: 60_000, skip: process.platform === "win32" }, async (t) => {
+  let id = 0;
+  const server = await FakeServer.open(t, { pages: { ...account(), "/connect/pair": () => { id += 1; return [201, { device_id: `d${id}`, token: TOKEN, account_key: KEY }]; } } });
+  const paths = place(t);
+  const type = typed(paths, server.base);
+  await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "1"]);
+  const now = () => accessOf(paths, readDevice(paths));
+  assert.equal(now().most, "all");
+
+  const before = now();
+  const seen = [];
+  const door = await listen(paths, {
+    status: () => ({ online: true }),
+    stop: () => { seen.push(readJson(before.file).most); setTimeout(() => { door.close(); seen.push("gone", readJson(before.file).most); }, 300); return {}; },
+  });
+  await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "3"]);
+  assert.deepEqual(seen, ["all", "gone", "all"], "nothing is written while it still runs");
+  assert.equal(now().most, "own");
+  assert.throws(() => before.grant("all"), { code: "access_denied" });
+  assert.equal(now().most, "own");
+
+  // With the app nothing is connected or granted here, also while it does not run.
+  const written = [paths.device, before.file].map((file) => fs.readFileSync(file, "utf8"));
+  const codes = [];
+  let state = "declined";
+  const app = await listen(paths, {
+    status: () => ({ host: "desktop", online: true, pairing: { attempt: codes.length, state } }), connect: ({ code }) => { codes.push(code); return { attempt: codes.length }; },
+  });
+  assert.match(await type(["pair", "K7QXM-3PRTA"], []), /in der consens-App[^]*Nicht verbunden[^]*bleibt mit someone@example\.com verbunden/);
+  state = "done";
+  assert.match(await type(["pair"], ["k7qxm 3prta"]), /in der consens-App[^]*Verbunden\./);
+  assert.deepEqual(codes, ["K7QXM-3PRTA", "K7QXM-3PRTA"]);
+  app.close();
+  const installed = path.join(paths.home, "the-app.mjs");
+  fs.writeFileSync(installed, "");
+  changeSettings(paths, (settings) => ({ ...settings, app: installed }));
+  for (const args of [["pair", "K7QXM-3PRTA"], ["access", "all"], ["commands", "on"]]) assert.match(await type(args, []), /Öffne dafür die consens-App/, args[0]);
+  assert.deepEqual([paths.device, before.file].map((file) => fs.readFileSync(file, "utf8")), written);
+  assert.equal(readJson(paths.settings).commands, undefined);
+  // Without the app the terminal decides again.
+  fs.rmSync(installed);
+  await type(["access", "folder"], []);
+  assert.equal(now().most, "folder");
+});
+
 test("the mac service starts at login, comes back after a crash and stays away after a normal end", mac, (t) => {
   const file = path.join(tempDir(t), "test.plist");
   fs.writeFileSync(file, launchAgent({ command: ["/a b/node", "/x/<&>\"'.mjs", "run"], home: "/tmp/ü & x" }));
@@ -171,9 +252,10 @@ test("from the code to the running program and away again, in the program as it 
     child.stdin.end(input.map((line) => `${line}\n`).join(""));
     child.on("close", () => resolve(text));
   });
-  const paired = await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j"]);
+  const paired = await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "2"]);
   assert.match(paired, /someone@example\.com/);
   assert.equal(readDevice(paths)?.id, "d1", paired);
+  assert.match(paired, /auf diesem Computer: Deine Ordner\./);
 
   const running = tied(t, process.execPath, [CLI, "run"], { env });
   await until(async () => (await tell(paths, "status"))?.online, 15_000);
@@ -182,6 +264,13 @@ test("from the code to the running program and away again, in the program as it 
   assert.match(status.stdout, /Verbunden mit someone@example\.com/);
   const second = spawnSync(process.execPath, [CLI, "run"], { env, encoding: "utf8" });
   assert.deepEqual([second.stdout.trim(), second.status], ["Das Programm läuft schon.", 3]);
+
+  // The other commands reach the program that runs, and only it writes the file.
+  const project = path.join(path.dirname(paths.home), "Projekte", "mit Leerzeichen");
+  fs.mkdirSync(project, { recursive: true });
+  assert.match(spawnSync(process.execPath, [CLI, "folder", project], { env, encoding: "utf8" }).stdout, /Freigegeben: .*mit Leerzeichen/);
+  assert.match(spawnSync(process.execPath, [CLI, "folder", path.dirname(paths.home)], { env, encoding: "utf8" }).stdout, /kann consens nicht nehmen/);
+  assert.match(spawnSync(process.execPath, [CLI, "asks"], { env, encoding: "utf8" }).stdout, /wartet nichts/);
 
   // A crash brings the program back through the service; here the supervisor reports it.
   const { pid } = await tell(paths, "status");
@@ -203,14 +292,22 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   const paths = place(t);
   const folder = path.join(paths.files, "Chat-0a1b2c3d");
   const empty = path.join(paths.files, "Chat-00000000");
-  for (const dir of [folder, empty]) fs.mkdirSync(dir, { recursive: true });
+  const [older, unknown] = ["11111111", "22222222"].map((id) => path.join(paths.files, `Chat-${id}`));
+  const asked = Date.now();
+  for (const dir of [folder, empty, older, unknown]) fs.mkdirSync(dir, { recursive: true });
+  // Linux knows for sure when a folder was made once something has changed in it.
+  fs.mkdirSync(path.join(older, ".claude"));
   fs.writeFileSync(path.join(folder, "mine.txt"), "x");
   const seed = () => {
-    writeJson(path.join(paths.accounts, "a", "chats", "c1", "chat.json"), { folder });
-    writeJson(path.join(paths.accounts, "a", "chats", "c2", "chat.json"), { folder: empty });
+    writeJson(path.join(paths.accounts, "a", "chats", "c1", "chat.json"), { folder, sessions: { claude: { id: "s2", origin: folder } }, past: [{ provider: "claude", id: "s1", origin: "/u/shop" }] });
+    writeJson(path.join(paths.accounts, "a", "chats", "c2", "chat.json"), { folder: empty, folder_at: identityOf(empty) });
+    // From before that was written down, one with its question and one without.
+    writeJson(path.join(paths.accounts, "a", "chats", "c3", "chat.json"), { folder: older });
+    writeJson(path.join(paths.accounts, "a", "chats", "c3", "turns", "000001.json"), { created_at: new Date(asked).toISOString() });
+    writeJson(path.join(paths.accounts, "a", "chats", "c4", "chat.json"), { folder: unknown });
     writeJson(paths.device, { token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: "https://consens.example" });
   };
-  const forgotten = [];
+  const gone = [];
   let there = true;
   const told = [];
   const request = async (url, { method, headers }) => {
@@ -219,21 +316,21 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
     return new Response(null, { status: 204 });
   };
   const parts = {
-    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (dir) => forgotten.push(dir) },
+    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (_dir, sessions) => sessions.forEach(({ id, origin }) => gone.push(`${id} ${origin}`)) },
     account: { record: () => ({ refresh_token: "r" }), signOut: async () => true },
   };
   seed();
-  assert.equal(countChats(paths), 2);
+  assert.equal(countChats(paths), 4);
   assert.deepEqual(await uninstall({ ...parts, chats: false }), { signedIn: true, revoked: true, listed: false });
   assert.deepEqual(told, [["DELETE", "https://consens.example/connect/device", `Bearer ${TOKEN}`]]);
   assert.deepEqual(fs.readdirSync(paths.home), ["accounts"]);
-  assert.deepEqual(forgotten, []);
+  assert.deepEqual(gone, []);
   seed();
   there = false;
   assert.equal((await uninstall({ ...parts, chats: true })).listed, true);
-  assert.ok(!fs.existsSync(paths.home) && !fs.existsSync(empty));
+  assert.ok(!fs.existsSync(paths.home) && !fs.existsSync(empty) && !fs.existsSync(older) && fs.existsSync(unknown));
+  assert.deepEqual(gone, ["s1 /u/shop", `s2 ${folder}`]);
   assert.ok(fs.existsSync(path.join(folder, "mine.txt")));
-  assert.deepEqual(forgotten.sort(), [empty, folder].sort());
 });
 
 test("the sleep setting is read as each system prints it", async () => {

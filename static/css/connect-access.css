@@ -1,0 +1,123 @@
+/* What the AI may touch on the user's computer (connect-access.js) and the
+   window in which a browser is allowed there (connect-approve.js). Rows on
+   the surface they stand on, no boxes; colour only on a state's dot. */
+
+/* ---- In the model menu ---- */
+.chat-input-container .agent-model-controls .model-picker-access-option { position: relative; flex-wrap: wrap; row-gap: 1px; padding-block: 8px; }
+.model-picker-access-option .model-picker-option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker-access-option > .model-picker-option-chevron { position: absolute; top: 50%; right: 12px; margin: 0; translate: 0 -50%; }
+[data-sheet] .model-picker-access-option > .model-picker-option-chevron { right: 20px; }
+.model-picker-access-option .model-picker-option-description {
+  padding-right: 26px; overflow-wrap: anywhere; text-align: left; text-wrap: pretty; white-space: normal;
+}
+.model-picker-access-option:disabled { opacity: 1; cursor: default; }
+.model-picker-access-option:disabled .model-picker-option-label { color: var(--ink-3); }
+.model-picker-access-note { margin: 0; padding: 10px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; text-align: left; text-wrap: balance; }
+[data-sheet] .model-picker-access-note { padding: 14px 20px 14px 10px; font-size: 15px; }
+[data-sheet] .model-picker-access-option .model-picker-option-description { font-size: 15px; }
+
+/* ---- Beside the model ---- */
+.composer-access {
+  display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 170px; min-height: 36px; padding: 7px 10px;
+  border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-2);
+  font: inherit; font-size: var(--font-size-xs); font-weight: 500; line-height: 20px; cursor: pointer;
+}
+.composer-access-mark { flex: none; display: grid; color: var(--ink-3); }
+.composer-access-mark svg { width: 16px; height: 16px; }
+.composer-access-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-access:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .composer-access:hover { background: var(--hover); } }
+@media (max-width: 700px) { .composer-access { max-width: 152px; padding-inline: 6px; } }
+
+/* ---- A question, on the message field's own surface ---- */
+.agent-hold .agent-hold-card.is-plain {
+  grid-template-columns: 20px minmax(0, 1fr); gap: 0 12px; padding: 18px 18px 16px; border-radius: 22px;
+  background: var(--field); box-shadow: 0 0 0 1px var(--line-soft), var(--field-lift); font-size: var(--font-size-ui);
+}
+.is-plain .agent-hold-glyph { width: 20px; height: 22px; border-radius: 0; background: none; color: var(--ink-3); }
+.is-plain .agent-hold-glyph svg { width: 19px; height: 19px; }
+.is-plain .agent-hold-title { padding-top: 0; font-size: 15px; line-height: 22px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.agent-access-host { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.is-plain .agent-hold-alert { gap: 3px; }
+.is-plain .agent-ask-request { font-size: 14px; }
+.is-plain .agent-hold-evidence { margin-top: 12px; }
+.is-plain .agent-hold-evidence-text {
+  padding: 11px 14px; border-radius: 10px; background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-size: 12.5px;
+}
+.is-plain .agent-hold-evidence-text:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.is-plain .agent-hold-actions { justify-content: flex-end; gap: 6px; margin-top: 16px; background: none; }
+.is-plain .agent-hold-actions > .btn.agent-hold-continue { min-height: 38px; padding: 0 18px; border-radius: var(--radius-pill); }
+.is-plain .agent-hold-actions > .btn.agent-hold-continue[aria-disabled="true"]:not([data-settling]) { opacity: 0.45; cursor: default; }
+.is-plain .agent-hold-actions > .text-link {
+  min-height: 38px; padding: 0 14px; border-radius: var(--radius-pill); color: var(--ink-3); font-weight: 500; text-decoration: none;
+}
+.is-plain .agent-hold-actions:has(> .agent-ask-choice) { justify-content: flex-start; gap: 8px; }
+.is-plain .agent-ask-choice {
+  min-height: 38px; padding: 8px 16px; border-radius: 19px; background: none; box-shadow: inset 0 0 0 1px var(--line); font-weight: 500;
+}
+/* Answers with a word of explanation, or several at a time. */
+.agent-ask-rows { display: grid; margin-top: 10px; }
+.agent-ask-row {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 -10px; padding: 9px 10px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.agent-ask-row-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.agent-ask-row-words strong { display: block; font-weight: 500; }
+.agent-ask-row-words > span { display: block; color: var(--ink-3); font-size: 13.5px; line-height: 1.4; }
+.agent-ask-row-check {
+  flex: none; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 32%, transparent); color: transparent;
+}
+.agent-ask-row-check svg { width: 16px; height: 16px; stroke-width: 2.4; }
+.agent-ask-row[aria-checked="true"] .agent-ask-row-check { background: var(--button-bg); box-shadow: none; color: var(--button-text); }
+@media (hover: hover) and (pointer: fine) {
+  .is-plain .agent-hold-actions > .text-link:hover { background: var(--hover); color: var(--ink); }
+  .is-plain .agent-ask-choice:hover:not(:disabled), .agent-ask-row:hover:not(:disabled) { background: var(--hover); }
+}
+@media (max-width: 1099px) {
+  .agent-hold .agent-hold-card.is-plain { padding-bottom: 0; }
+  .is-plain .agent-hold-actions { margin-top: 0; padding: 14px 0 16px; background: var(--field); }
+}
+@media (pointer: coarse) {
+  .is-plain .agent-hold-actions > :is(.btn.agent-hold-continue, .text-link, .agent-ask-choice) { min-height: 44px; }
+  .is-plain .agent-ask-choice { border-radius: 22px; }
+}
+@media (max-width: 640px) {
+  .is-plain .agent-hold-actions:has(> .agent-hold-continue) { flex-direction: column-reverse; align-items: stretch; gap: 2px; margin-left: -32px; padding-bottom: 8px; }
+  .is-plain .agent-hold-actions > .text-link { justify-content: center; text-align: center; }
+}
+.agent-hold-step-reason.is-command { font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap; }
+
+/* ---- Allowing this browser ---- */
+dialog.modal.connect-dialog.approve-dialog > .modal-content.connect-sheet { height: auto; min-height: 0; }
+.approve-view { display: flex; flex-direction: column; align-items: center; padding: 52px 28px 30px; }
+.approve-code {
+  margin: 26px 0 0; color: var(--ink); font-size: 38px; font-weight: 600; line-height: 46px; letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums; white-space: pre;
+}
+.approve-code.is-over { color: var(--ink-3); }
+.approve-view .approve-state { align-items: center; justify-content: center; min-height: 20px; margin-top: 16px; font-size: 14px; line-height: 20px; text-align: center; }
+.approve-state .connect-dot { transform: none; }
+.approve-view > .connect-btn { margin-top: 22px; }
+.approve-view > .approve-instead { margin-top: 24px; color: var(--ink-3); font-size: 14px; line-height: 20px; }
+.approve-note { margin: 18px 0 0; color: var(--ink-3); font-size: 13px; line-height: 18px; }
+@media (max-width: 640px) { .approve-view { padding-bottom: calc(26px + env(safe-area-inset-bottom, 0px)); } }
+
+/* ---- Settings > Connections: folders and devices of a computer ---- */
+.connect-access-icon { flex: none; display: grid; place-items: center; width: 38px; color: var(--ink-3); }
+.connect-access-icon svg { width: 21px; height: 21px; }
+.connect-settings .connect-access-row { min-height: 52px; }
+.connect-access-list { margin: 0; padding: 0 16px 10px 63px; list-style: none; }
+.connect-access-entry { display: flex; align-items: center; gap: 16px; min-height: 48px; margin: 0; font-size: var(--font-size-ui); }
+.connect-access-words { flex: 1; min-width: 0; }
+.connect-access-name { display: block; overflow-wrap: anywhere; }
+.connect-access-words small { display: block; color: var(--ink-3); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.connect-access-entry > .connect-link { flex: none; color: var(--ink-3); }
+
+.is-plain .agent-hold-where { margin: 8px 0 0; color: var(--ink-3); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+
+@media (forced-colors: active) {
+  .agent-hold .agent-hold-card.is-plain { border: 1px solid CanvasText; }
+  .is-plain .agent-hold-evidence-text, .is-plain .agent-ask-choice, .agent-ask-row-check { border: 1px solid ButtonText; }
+  .agent-ask-row[aria-checked="true"] .agent-ask-row-check { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}

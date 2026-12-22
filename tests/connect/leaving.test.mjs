@@ -150,13 +150,13 @@ test("signing out holds on a full disk, also after a restart", async (t) => {
   assert.ok(!fs.readFileSync(one.file, "utf8").includes("r0"));
 });
 
-test("a new start on a full disk shows the chats; a question gets disk_full, and later its answer", posix, async (t) => {
+test("a new start on a full disk waits for room, touches nothing until then and goes on by itself", posix, async (t) => {
   const line = await FakeServer.open(t);
   const home = tempDir(t);
   const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
   writeJson(paths.device, { ...DEVICE, base: line.base });
   let ended;
-  const run = () => { ended = work({ paths, entry: "x", drivers: drivers() }); };
+  const run = () => { ended = work({ paths, entry: "x", drivers: drivers(), again: 20 }); };
   const up = (lines) => until(() => line.lines === lines && line.said.filter((message) => message.t === "providers").length);
   run();
   await up(1);
@@ -174,36 +174,39 @@ test("a new start on a full disk shows the chats; a question gets disk_full, and
     return this;
   };
   line.said.length = 0;
+  const before = fs.readdirSync(home, { recursive: true }).sort();
   run();
-  await up(2);
-  assert.equal((await line.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns.length, 1);
-  assert.equal((await line.ask("POST", "/agent", question(chat, "now"))).json.code, "disk_full");
+  await sleep(200);
+  assert.deepEqual([line.lines, fs.readdirSync(home, { recursive: true }).sort()], [1, before]);
   net.Server.prototype.listen = real;
   free();
+  await up(2);
+  assert.equal((await line.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns.length, 1);
   assert.equal((await line.ask("POST", "/agent", question(chat, "again"))).frames.at(-1).type, "final");
   line.tell({ t: "bye", reason: "revoked" });
   assert.equal(await ended, 0);
 });
 
-test("a program that got no lock on a full disk takes it later, or ends if another one has it", posix, async (t) => {
+test("a program that gets no lock on a full disk begins with it later, or not at all if another one has it", posix, async (t) => {
   const { listen: real } = net.Server.prototype;
   t.after(() => { net.Server.prototype.listen = real; });
   for (const taken of [false, true]) {
     const paths = locate({ CONSENS_HOME: tempDir(t) });
-    const stopped = [];
     net.Server.prototype.listen = function refuse() {
       setImmediate(() => this.emit("error", Object.assign(new Error("no space"), { code: "ENOSPC" })));
       return this;
     };
-    const door = await listen(paths, { status: () => ({ who: "late" }), stop: () => { stopped.push(1); return {}; } }, { again: 20 });
-    assert.ok(door);
+    let begun = false;
+    const opening = listen(paths, { status: () => ({ who: "late" }) }, { again: 50 }).then((door) => { begun = true; return door; });
+    await sleep(120);
+    assert.equal(begun, false);
     net.Server.prototype.listen = real;
     const other = taken && await listen(paths, { status: () => ({ who: "other" }) });
-    if (taken) await until(() => stopped.length);
-    else await until(async () => (await tell(paths, "status"))?.who === "late");
-    door.close();
+    const door = await opening;
+    assert.equal((await tell(paths, "status")).who, taken ? "other" : "late");
+    assert.equal(Boolean(door), !taken);
+    door?.close();
     if (other) other.close();
-    else assert.equal(await tell(paths, "status"), null);
   }
 });
 
@@ -224,22 +227,22 @@ test("without room the question fails, and what was made for it goes again", pos
   assert.ok(!fs.existsSync(made) && !fs.existsSync(paths.tmp));
 });
 
-test("a computer removed on the website ends, whatever the disk says, and forgets its token", async (t) => {
-  for (const broken of [false, true]) {
-    const line = await FakeServer.open(t);
-    const paths = locate({ CONSENS_HOME: tempDir(t) });
-    writeJson(paths.device, { ...DEVICE, base: line.base });
+test("a computer removed on the website ends, whatever the disk says, and forgets its token as soon as it can", async (t) => {
+  const line = await FakeServer.open(t);
+  const paths = locate({ CONSENS_HOME: tempDir(t) });
+  writeJson(paths.device, { ...DEVICE, base: line.base });
+  // Asked again after every start, consens says the same again.
+  for (const full of [true, false]) {
+    line.said.length = 0;
     const ended = work({ paths, entry: "x", drivers: drivers() });
-    await until(() => line.lines && line.said.some((message) => message.t === "providers"));
-    const free = fullDisk(t);
-    const { writeSync } = fs;
-    if (broken) fs.writeSync = () => { throw Object.assign(new Error("io"), { code: "EIO" }); };
+    await until(() => line.said.some((message) => message.t === "providers"));
+    const free = full ? fullDisk(t) : () => {};
     line.tell({ t: "bye", reason: "revoked" });
     assert.equal(await ended, 0);
-    fs.writeSync = writeSync;
     free();
-    if (!broken) assert.deepEqual([readJson(paths.device).token, wasRevoked(paths), readDevice(paths)], [undefined, true, null]);
+    assert.equal(readDevice(paths) === null, !full);
   }
+  assert.deepEqual([readJson(paths.device).token, wasRevoked(paths)], [undefined, true]);
 });
 
 test("the desktop app does not connect again with a token it could not forget", async (t) => {
@@ -340,7 +343,11 @@ test("a chat deleted while Codex is still being fetched does not come back", pos
 test("forgetting the token keeps whose computer it was", (t) => {
   const paths = locate({ CONSENS_HOME: tempDir(t) });
   writeJson(paths.device, { ...DEVICE, base: "https://x" });
-  fullDisk(t);
+  const free = fullDisk(t);
+  // Without the lock nothing is written, also on a full disk.
+  assert.throws(() => forgetToken(paths), { code: "ENOSPC" });
+  assert.equal(readJson(paths.device).token, DEVICE.token);
+  free();
   forgetToken(paths);
   assert.deepEqual(readJson(paths.device), { account: DEVICE.account, base: "https://x", name: "Test", revoked: true });
 });

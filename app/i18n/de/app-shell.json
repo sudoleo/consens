@@ -239,6 +239,7 @@
   "No chats match “{shown}”": "Keine Chats zu „{shown}“",
   "Your chats can’t be searched right now.": "Deine Chats lassen sich gerade nicht durchsuchen.",
   "Only the names of your chats could be searched. Try again.": "Es konnten nur die Namen deiner Chats durchsucht werden. Versuch es noch einmal.",
+  "Chats on your computer are only found by their name.": "Chats auf deinem Computer findest du nur über ihren Namen.",
   "Choose model: {textContent}": "Modell wählen: {textContent}",
   "Choose model: {label}": "Modell wählen: {label}",
   "Key verified": "Schlüssel bestätigt",

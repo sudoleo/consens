@@ -25,9 +25,14 @@ else {
     process.exit(1);
   }
   let hanging = false;
+  const waiting = new Map();
   let counting = null;
   for await (const line of readline.createInterface({ input: process.stdin })) {
     const message = JSON.parse(line);
+    if (message.type === "control_response") {
+      waiting.get(message.response.request_id)?.(message.response.response);
+      continue;
+    }
     if (message.type === "control_request" && message.request.subtype === "initialize") {
       say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { account: fake.account || { subscriptionType: "Claude Max", apiProvider: "firstParty" }, models: [
         { value: "default", displayName: "Default" }, { value: "opus", displayName: "Opus", supportedEffortLevels: ["low", "high", "odd"] }, { value: "sonnet[1m]", displayName: "Sonnet 1M" }, { value: "../x", displayName: "x" },
@@ -52,6 +57,20 @@ else {
       }
       if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none" });
       say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
+      const asks = /permit (\{.*\})/.exec(asked);
+      if (asks) {
+        const request = JSON.parse(asks[1]);
+        new Promise((resolve) => {
+          waiting.set("p1", resolve);
+          say({ type: "control_request", request_id: "p1", request: { subtype: "can_use_tool", ...request } });
+          if (request.withdraw) setTimeout(() => say({ type: "control_cancel_request", request_id: "p1" }), 20);
+        }).then((answer) => { text(JSON.stringify(answer)); done(); });
+        continue;
+      }
+      if (asked.includes("compact")) {
+        say({ type: "system", subtype: "status", status: "compacting", session_id: "s-1" });
+        say({ type: "system", subtype: "compact_boundary", session_id: "s-1", compact_metadata: { trigger: "auto" } });
+      }
       if (hanging) {
         hanging = false;
         text(`noted ${asked}`);

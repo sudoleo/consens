@@ -320,7 +320,7 @@ html.raw-display .dark-mode {
   }
 
   /* A disabled button keeps a frame that can still be seen in the dark. */
-  html.raw-display :is(button, input):is(:disabled, [aria-disabled="true"]) {
+  html.raw-display :is(button, input):is(:disabled, [aria-disabled="true"]):not([data-settling]) {
     color: GrayText !important;
     border-color: GrayText !important;
   }

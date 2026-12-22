@@ -1,0 +1,921 @@
+"""Work on the user's real folders in the built page (docs/connect.md "An
+echten Projekten arbeiten"): the level of access, questions of the program,
+changed files, allowing a browser.
+
+`Station` plays a computer whose program knows levels, as the contract
+describes it. It checks every signature itself, so a request that a real one
+would refuse is refused here too.
+"""
+import base64
+import hashlib
+import json
+import re
+import time
+
+import pytest
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+from playwright.sync_api import expect
+from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
+    CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, SOL, VIEWS, Computer, _iso, _json, ask, chat_row, device, frame, open_app, open_models,
+    phase4_server, pick, settled, shot, suffix, turn)
+
+WEBSITE, BUDGET, WEATHER = "a00000000001", "a00000000002", "a00000000003"
+FOLDERS = [{"id": WEBSITE, "name": "website", "place": "Projekte"}, {"id": BUDGET, "name": "Haushaltsbuch", "place": "Dokumente"},
+           {"id": WEATHER, "name": "wetter-app", "place": "Projekte"}]
+LEVELS = ["own", "folder", "all"]
+FILES = [{"path": "src/pages/kontakt.html", "kind": "changed", "added": 18, "removed": 3, "lines": True},
+         {"path": "src/components/formular.js", "kind": "added", "added": 12, "removed": 0, "lines": True},
+         {"path": "assets/alt.png", "kind": "deleted", "added": 0, "removed": 0, "lines": False}]
+DIFF = {"path": FILES[0]["path"], "kind": "changed", "from": "12 12", "cut": False, "lines": [
+    [" ", "<main>"], ["-", "  <h1>Kontakt</h1>"], ["+", "  <h1>Schreib uns</h1>"], ["+", "  <form id=\"kontakt\" method=\"post\">"],
+    ["+", "    <input name=\"mail\" type=\"email\" required>"], [" ", "  </form>"], ["@", "40 42"], [" ", "  <footer>"],
+    ["-", "    <a href=\"mailto:alt@example.org\">Mail</a>"], ["+", "    <a href=\"/impressum\">Impressum</a>"], [" ", "  </footer>"]]}
+COMMAND = {"id": "b00000000001", "timeout_seconds": 43200, "kind": "access", "proof": True,
+           "access": {"kind": "command", "command": "npm install --save-dev vite", "why": "Damit läuft die Vorschau der Seite.", "folder": ""}}
+OUTSIDE = {**COMMAND, "id": "b00000000005", "access": {**COMMAND["access"], "command": "brew install imagemagick", "why": "", "outside": True}}
+INSIDE = {**COMMAND, "id": "b00000000006", "access": {**COMMAND["access"], "command": "rm -rf *", "why": "", "folder": "src/pages"}}
+NETWORK = {"id": "b00000000002", "timeout_seconds": 43200, "kind": "access", "proof": True, "access": {"kind": "network", "host": "registry.npmjs.org"}}
+PAGE = {**NETWORK, "id": "b00000000005", "access": {"kind": "network", "host": "developer.mozilla.org", "page": True}}
+PLAIN = {"id": "b00000000003", "timeout_seconds": 43200, "kind": "ask", "ask": "choice", "proof": True, "multiple": False,
+         "request": "Soll das Formular auch eine Kopie an den Absender schicken?", "choices": ["Ja", "Nein", "Nur auf Wunsch"], "options": []}
+ROWS = {**PLAIN, "id": "b00000000004", "request": "Welche Seiten soll ich anpassen?", "multiple": True, "choices": ["Start", "Kontakt", "Impressum"],
+        "options": [{"label": "Start", "description": "Neuer Text und ein Bild"}, {"label": "Kontakt", "description": "Das Formular"},
+                    {"label": "Impressum", "description": "Nur die Adresse"}]}
+
+
+def code_of(key):
+    digits = str(20_000_000 + int(key[:6], 16))  # the real one throws dice
+    return f"{digits[:4]} {digits[4:]}"
+
+
+class Station(Computer):
+    """One computer whose program knows levels. `known`: "allowed", "waiting" or "" for the browser that asks."""
+
+    def __init__(self, *devices, most="all", folders=FOLDERS, known="allowed", **more):
+        super().__init__(*([{**item, "access": 1} for item in devices] or [{**device(), "access": 1}]), **more)
+        self.most, self.folders, self.known, self.asking, self.command = most, [dict(item) for item in folders], known, "", ""
+        self.key, self.spki, self.name, self.nonces, self.signed, self.unsigned = "", "", "", set(), [], []
+        self.others = [{"id": "c" * 32, "name": "Mac, Safari", "state": "allowed", "added_at": _iso(days=-20), "used_at": _iso(hours=-3)}]
+        self.chosen = None
+        self.ahead, self.answers, self.refuse, self.decisions, self.patches, self.gone = 0, [], {}, [], [], set()
+
+    # What the computer keeps
+
+    def list(self, key):
+        self.key = key or self.key
+        own = self.known if key else ""
+        return {"most": self.most, "asking": self.asking, "now": self.now(), "folders": self.folders,
+                **({"chosen": self.chosen} if self.chosen else {}),
+                "commands": {plan: {"own": "contained", "folder": "contained", "all": "free"} for plan in ("claude", "chatgpt")},
+                "key": {"id": key or "", "state": own or "unknown", "code": code_of(key) if own == "waiting" else ""},
+                "devices": ([{"id": key, "name": self.name or "Mac, Chrome", "state": own, "added_at": _iso(), "used_at": _iso()}] if own and key else [])
+                + self.others}
+
+    def now(self):
+        return int(time.time() * 1000) + self.ahead
+
+    def check(self, line, body):
+        """The refusal of a request that needs a signature, or None (docs/connect.md "Unterschrift")."""
+        proof = body.get("proof")
+        if not proof:
+            return {"status": 403, "code": "proof_required"}
+        assert list(body)[-1] == "proof", "the signature is the last field"
+        rest = json.dumps({name: value for name, value in body.items() if name != "proof"}, ensure_ascii=False, separators=(",", ":"))
+        said = json.dumps(["consens-access-1", MAC, line, proof["key"], proof["at"], proof["nonce"], rest], ensure_ascii=False, separators=(",", ":"))
+        if self.spki:
+            raw = base64.urlsafe_b64decode(proof["sign"] + "==")
+            assert len(raw) == 64
+            assert hashlib.sha256(base64.b64decode(self.spki)).hexdigest()[:32] == proof["key"]
+            try:
+                serialization.load_der_public_key(base64.b64decode(self.spki)).verify(
+                    encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big")), said.encode(), ec.ECDSA(hashes.SHA256()))
+            except InvalidSignature:
+                return {"status": 403, "code": "proof_required"}
+        if abs(proof["at"] - self.now()) > 600_000 or proof["nonce"] in self.nonces:
+            return {"status": 403, "code": "proof_expired", "now": self.now()}
+        self.nonces.add(proof["nonce"])
+        self.signed.append(line)
+        return None
+
+    # The routes
+
+    def reach(self, route):
+        request = route.request
+        method, path = request.method, "/" + request.url.split("/connect/d/", 1)[1].split("/", 1)[1].split("?")[0]
+        online = next((item["online"] for item in self.devices if item["id"] == request.url.split("/connect/d/", 1)[1].split("/")[0]), False)
+        body = json.loads(request.post_data) if request.post_data and method in ("POST", "PATCH") else {}
+        line = f"{method} {path}"
+        if not online or not re.search(r"^/access|/access$|/hold$|/changes/|/notes$|^/chats$", path):
+            return super().reach(route)
+        self.calls.append((method, path))
+        if line in self.refuse:
+            status, answer = self.refuse[line]
+            return _json(route, {"error": "x", **answer}, status)
+        if path == "/access":
+            found = re.search(r"key=([0-9a-f]{32})", request.url)
+            return _json(route, self.list(found and found.group(1)))
+        if path == "/access/ask":
+            self.asking = body["what"]
+            return _json(route, {"asking": self.asking, **({"command": self.command} if self.command else {})}, 202)
+        if path == "/access/devices":
+            self.spki, self.name, self.known = body["spki"], body["name"], "waiting"
+            refused = self.check(line, body)
+            if refused:
+                return _json(route, {"error": "x", **refused}, refused["status"])
+            return _json(route, {"id": body["proof"]["key"], "state": "waiting", "code": code_of(body["proof"]["key"])}, 202)
+        if path.startswith("/access/folders/"):
+            self.folders = [item for item in self.folders if item["id"] != path.rsplit("/", 1)[1]]
+            return _json(route, {"status": "ok"})
+        if path.startswith("/access/devices/"):
+            gone = path.rsplit("/", 1)[1]
+            self.others = [item for item in self.others if item["id"] != gone]
+            if gone == self.key:
+                self.known = ""
+            return _json(route, {"status": "ok"})
+        if path == "/chats":
+            return super().reach(route)
+        if path.endswith("/access"):
+            self.patches.append(body["access"])
+            return _json(route, {"project": {"id": "", "name": "", "access": body["access"], "keyed": True}})
+        if path.endswith("/hold") or path.endswith("/notes"):
+            if "proof" in body:
+                refused = self.check(line, body)
+                if refused:
+                    return _json(route, {"error": "x", **refused}, refused["status"])
+            else:
+                self.unsigned.append(line)
+        if path.endswith("/hold"):
+            self.decisions.append({name: value for name, value in body.items() if name != "proof"})
+            return _json(route, {"status": "decided"})
+        if path.endswith("/notes"):
+            self.notes.append(body)
+            return _json(route, {"status": "added", "id": body["note_id"]})
+        if int(path.rsplit("/", 1)[1]) in self.gone:
+            return _json(route, {"error": "x", "code": "changes_gone"}, 404)
+        return _json(route, DIFF)
+
+
+def start(browser, server, view=DESKTOP, station=None, *, model=OPUS, **more):
+    station = station or Station(chats=CHATS)
+    context, page = open_app(browser, server, station, view, handheld=view[0] < 700, **more)
+    pick(page, model)
+    page.wait_for_function("id => App.connectAccess.of(id)?.status === 'ready'", arg=MAC)
+    return context, page, station
+
+
+def in_folder(page):
+    """The level on which the AI asks before commands and addresses."""
+    page.evaluate("([id, folder]) => App.connectAccess.choose('folder', folder, id)", [MAC, FOLDERS[0]])
+
+
+def access_menu(page):
+    open_models(page)
+    menu = page.locator(MENU)
+    settled(menu)
+    menu.locator('[data-picker-level="access"]').click()
+    settled(menu)
+    return menu
+
+
+def begin(page, question="Bau die Kontaktseite um."):
+    ask(page, question)
+    frame(page, "accepted", chat_id=page.evaluate("() => window.__asked.at(-1).body.chat_id"), turn_id="t1", status="accepted")
+
+
+def picture(page, name, view):
+    page.mouse.move(2, 2)
+    shot(page, f"{name}-{suffix(view)}")
+
+
+@VIEWS
+def test_the_level_in_the_menu(browser, phase4_server, view):
+    context, page, _ = start(browser, phase4_server, view)
+    try:
+        menu = access_menu(page)
+        rows = menu.locator(".model-picker-access-option")
+        expect(rows).to_have_count(3)
+        expect(rows.nth(2)).to_have_attribute("aria-selected", "true")
+        picture(page, "1-zugriff", view)
+        rows.nth(1).click()
+        settled(menu)
+        expect(menu.locator(".model-picker-access-option").first).to_contain_text("website")
+        picture(page, "1b-ordner", view)
+        menu.locator(f'[data-focus-key="access:{WEBSITE}"]').click()
+        if view[0] < 700:
+            page.locator("#questionInput").click()
+        expect(page.locator("#composerAccess")).to_contain_text("website")
+        picture(page, "1c-feld", view)
+        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        context.close()
+
+
+@VIEWS
+@pytest.mark.parametrize("hold, name", [(COMMAND, "2-befehl"), (NETWORK, "2b-adresse"), (PAGE, "2g-seite"), (PLAIN, "2c-frage"), (ROWS, "2d-frage-mehrere")],
+                         ids=["command", "network", "page", "plain", "rows"])
+def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, name):
+    context, page, station = start(browser, phase4_server, view)
+    try:
+        in_folder(page)
+        begin(page)
+        assert asked(page)[0]["project"] == {"id": WEBSITE, "access": "folder"}
+        frame(page, "activity", version=1, kind="progress", id="n1/note", text="Ich schaue mir die Seite an.")
+        frame(page, "activity", version=1, kind="hold", id=f"hold/hold-{hold['id']}", state="waiting", halt=hold["kind"],
+              **{name: hold[name] for name in ("access", "ask", "request", "choices") if name in hold})
+        frame(page, "hold", hold={**hold, "at": _iso()})
+        card = page.locator("#agentHold .agent-hold-card")
+        expect(card).to_be_visible()
+        expect(page.locator(".agent-hold-step:visible")).to_be_visible()
+        expect(page.locator(".agent-hold-step:visible")).not_to_contain_text("Wartet")
+        picture(page, name, view)
+        if hold is COMMAND:
+            card.locator(".agent-hold-continue").click()
+        elif hold is NETWORK:
+            expect(card.locator(".agent-hold-title")).to_have_text("Darf Claude mit einem Befehl auf registry.npmjs.org zugreifen?")
+            card.locator(".agent-hold-deny").click()
+        elif hold is PAGE:
+            expect(card.locator(".agent-hold-title")).to_have_text("Darf Claude Seiten von developer.mozilla.org lesen?")
+            card.get_by_role("button", name="Für diesen Chat erlauben").click()
+        elif hold is PLAIN:
+            card.locator(".agent-ask-choice").nth(2).click()
+        else:
+            card.locator(".agent-ask-row").nth(2).click()
+            card.locator(".agent-ask-row").nth(0).click()
+            picture(page, "2e-frage-gewaehlt", view)
+            card.locator(".agent-hold-continue").click()
+        expect(card).to_have_count(0)
+        [said] = station.decisions
+        line = next(line for line in station.signed + station.unsigned if line.endswith("/hold"))
+        assert said["id"] == hold["id"]
+        assert (line in station.signed) == (hold is not NETWORK)
+        assert {name: said[name] for name in ("action", "choice", "choices") if name in said} == {
+            "b00000000001": {"action": "continue"}, "b00000000002": {"action": "deny"}, "b00000000005": {"action": "continue"}, "b00000000003": {"action": "choose", "choice": 2},
+            "b00000000004": {"action": "choose", "choices": [0, 2]}}[hold["id"]]
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_card_takes_no_answer_before_anyone_can_have_read_it(browser, phase4_server, view):
+    context, page, station = start(browser, phase4_server, view)
+    try:
+        in_folder(page)
+        begin(page)
+        card = page.locator("#agentHold .agent-hold-card")
+        frame(page, "hold", hold={**COMMAND, "at": _iso()})
+        yes = card.locator(".agent-hold-continue")
+        yes.click(trial=True)
+        yes.focus()
+        page.mouse.move(2, 2)
+        page.wait_for_timeout(300)
+        # The next question comes, and the click and the Enter that were on their way fall on it.
+        seen = page.evaluate("""async hold => {
+          const look = () => { const style = getComputedStyle(document.querySelector('#agentHold .agent-hold-continue')); return [style.opacity, style.color, style.backgroundColor]; };
+          const before = look();
+          const next = new Promise(resolve => new MutationObserver(resolve).observe(document.querySelector('#agentHold'), { childList: true }));
+          window.__frame('hold', { hold });
+          await next;
+          const button = document.querySelector('#agentHold .agent-hold-continue');
+          button.click();
+          return { same: JSON.stringify(look()) === JSON.stringify(before), waits: button.getAttribute('aria-disabled'),
+            focus: document.activeElement === document.querySelector('#agentHold .agent-hold-card') };
+        }""", {**PAGE, "at": _iso()})
+        page.keyboard.press("Enter")
+        assert seen == {"same": True, "waits": "true", "focus": True}
+        page.wait_for_timeout(700)
+        assert not station.decisions
+        page.keyboard.press("Tab")
+        assert page.evaluate("() => document.activeElement.closest('.agent-hold-actions') !== null")
+        yes.click()
+        expect(card).to_have_count(0)
+        assert [said["id"] for said in station.decisions] == [PAGE["id"]]
+        # A button that waits for a choice keeps waiting.
+        frame(page, "hold", hold={**ROWS, "at": _iso()})
+        page.wait_for_timeout(700)
+        expect(yes).to_have_attribute("aria-disabled", "true")
+    finally:
+        context.close()
+
+
+def changed(files=FILES, **more):
+    return {"files": files, "more": 0, **more}
+
+
+def saved(view, browser, server, changes, access="folder", **more):
+    """A chat that has worked in the user's files, now on `access`."""
+    project = {"id": "", "name": "", "access": access, "keyed": True} if access == "own" else {"id": WEBSITE, "name": "website", "access": access, "keyed": True}
+    row = chat_row(1, "Kontaktseite umbauen", provider="claude", project=project)
+    answer = turn(1, "Bau die Kontaktseite um.", "Die Kontaktseite hat jetzt ein Formular. Das alte Bild habe ich entfernt.", "claude", changes=changes)
+    answer["agent_settings"]["project"] = {"id": WEBSITE, "name": "website", "access": "all" if access == "all" else "folder", "keyed": True}
+    station = Station(chats=[row], turns={row["id"]: [answer]}, **more)
+    context, page, _ = start(browser, server, view, station)
+    return context, page, station, row
+
+
+def open_saved(page, shows=".changed-files"):
+    row = page.locator(".sidebar .bookmark", has_text="Kontaktseite")
+    if page.viewport_size["width"] < 700:
+        page.locator("#toggleSidebarButton").click()
+    row.click()
+    page.wait_for_selector(shows)
+
+
+@VIEWS
+def test_the_changed_files_open(browser, phase4_server, view):
+    context, page, station, _ = saved(view, browser, phase4_server, changed())
+    try:
+        open_saved(page)
+        box = page.locator(".changed-files")
+        expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert")
+        picture(page, "3-dateien", view)
+        box.locator("button.changed-files-file").first.click()
+        expect(box.locator(".file-diff")).to_be_visible()
+        assert box.locator(".file-diff-number").all_inner_texts() == ["12", "", "13", "14", "15", "16", "42", "", "43", "44"]
+        picture(page, "3b-datei-offen", view)
+        expect(box.locator("button:not(.changed-files-file)")).to_have_count(0)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_file_without_a_view_is_only_its_name(browser, phase4_server, view):
+    files = [FILES[0], {"path": "medien/film.mov", "kind": "changed", "added": 0, "removed": 0, "lines": False}, FILES[1],
+             {"path": "bauen.sh", "kind": "changed", "added": 0, "removed": 0, "lines": False, "rights": ["644", "755"]}]
+    context, page, station, _ = saved(view, browser, phase4_server, changed(files))
+    station.gone = {2}
+    try:
+        open_saved(page)
+        box = page.locator(".changed-files")
+        rows = box.locator(".changed-files-item")
+        expect(rows.nth(1).get_by_role("button")).to_have_count(0)
+        expect(rows.nth(3)).to_contain_text("Jetzt ausführbar")
+        before = rows.nth(2).bounding_box()
+        rows.nth(2).get_by_role("button").click()
+        expect(rows.nth(2).get_by_role("button")).to_have_count(0)
+        assert rows.nth(2).bounding_box() == before
+        expect(box.locator(".changed-files-words")).to_have_count(0)
+        picture(page, "3c-ohne-ansicht", view)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_new_files_the_answer_shows_are_not_listed_again(browser, phase4_server, view):
+    names = ["angebot.csv", "kontakte.csv"]
+    files = [{"path": f"export/{name}", "kind": "added", "added": 4, "removed": 0, "lines": True} for name in names]
+    context, page, station, row = saved(view, browser, phase4_server, changed(files))
+    answer = station.turns[row["id"]][0]
+    answer["agent_activity"] = [{"id": f"share:{n}", "kind": "tool", "status": "succeeded", "name": "vm_share_file", "path": name} for n, name in enumerate(names)]
+    page.route(f"**/connect/d/{MAC}/files/{row['id']}", lambda route: _json(route, {"files": [
+        {"id": char * 32, "name": name, "kind": "vm_file", "mime": "text/csv", "status": "ready", "turn_id": answer["id"], "size": 64} for char, name in zip("ab", names)]}))
+    try:
+        open_saved(page, "#agentAnswer .agent-file-row")
+        expect(page.locator("#agentAnswer .agent-file-row")).to_have_count(2)
+        expect(page.locator(".changed-files")).to_have_count(0)
+        picture(page, "3d-neue-dateien", view)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_new_browser_is_allowed_at_the_computer(browser, phase4_server, view):
+    context, page, station = start(browser, phase4_server, view, Station(chats=CHATS, known=""))
+    try:
+        if view[0] < 700:
+            page.locator("#questionInput").click()
+        page.locator("#questionInput").fill("Räum meinen Schreibtisch auf.")
+        notice = page.get_by_role("button", name="Erlauben", exact=True)
+        expect(notice).to_be_visible()
+        picture(page, "4a-hinweis", view)
+        notice.click()
+        dialog = page.locator("#approveDialog")
+        expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
+        assert dialog.locator(".approve-code").inner_text() == code_of(station.key)
+        picture(page, "4-geraet", view)
+        station.known = "allowed"
+        expect(dialog).to_be_hidden(timeout=6000)
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => Boolean(window.__asked)")
+        body = page.evaluate("() => window.__asked[0].body")
+        assert body["project"] == {"id": "", "access": "all"}
+        assert station.check("POST /agent", body) is None
+    finally:
+        context.close()
+
+
+SMALL = (320, 640, "light")
+NARROW = pytest.mark.parametrize("view", [DESKTOP, SMALL], ids=["desktop", "320"])
+
+
+def fits(page):
+    return page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+
+
+def asked(page):
+    return page.evaluate("() => (window.__asked || []).map(({ body }) => body)")
+
+
+def test_a_program_without_levels_changes_nothing(browser, phase4_server):
+    computer = Computer(device(), chats=CHATS)
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        pick(page, OPUS)
+        open_models(page)
+        expect(page.locator(MENU)).to_be_visible()
+        expect(page.locator(f'{MENU} [data-picker-level="access"]')).to_have_count(0)
+        page.keyboard.press("Escape")
+        begin(page)
+        [body] = asked(page)
+        assert "project" not in body and "proof" not in body
+        expect(page.locator("#composerAccess")).to_have_count(0)
+        assert not [path for _method, path in computer.calls if "/access" in path]
+    finally:
+        context.close()
+
+
+def test_the_level_by_keyboard(browser, phase4_server):
+    context, page, _ = start(browser, phase4_server)
+    try:
+        chip = page.locator("#composerAccess")
+        expect(chip).to_have_attribute("aria-label", "Zugriff: Ganzer Computer")
+        chip.focus()
+        page.keyboard.press("Enter")
+        menu = page.locator(MENU)
+        settled(menu)
+        focused = "() => document.activeElement.dataset.focusKey"
+        for _ in range(6):
+            if page.evaluate(focused) == "access:folder":
+                break
+            page.keyboard.press("ArrowDown")
+        assert page.evaluate(focused) == "access:folder"
+        page.keyboard.press("ArrowRight")
+        expect(menu.locator(f'[data-focus-key="access:{WEBSITE}"]')).to_be_visible()
+        page.keyboard.press("ArrowLeft")
+        expect(menu.locator('[data-focus-key="access:own"]')).to_be_visible()
+        assert page.evaluate(focused) == "access:folder"
+        page.locator('[data-focus-key="access:own"]').focus()
+        page.keyboard.press("Enter")
+        expect(menu).to_have_count(0)
+        expect(chip).to_have_count(0)
+        begin(page)
+        assert asked(page)[0]["project"] == {"id": "", "access": "own"}
+    finally:
+        context.close()
+
+
+@NARROW
+def test_more_is_given_at_the_computer_alone(browser, phase4_server, view):
+    context, page, station = start(browser, phase4_server, view, Station(chats=CHATS, most="own"))
+    try:
+        expect(page.locator("#composerAccess")).to_have_count(0)
+        menu = access_menu(page)
+        menu.locator('[data-focus-key="access:all"]').click()
+        expect(menu.locator('[data-focus-key="access:all"]')).to_contain_text("Bestätige es auf MacBook Pro.")
+        assert fits(page)
+        shot(page, f"5-warten-{view[0]}")
+        station.most, station.asking = "all", ""
+        expect(menu.locator('[data-focus-key="access:all"]')).to_have_attribute("aria-selected", "true", timeout=6000)
+        station.refuse["POST /access/ask"] = (409, {"code": "declined"})
+        if view is DESKTOP:
+            menu.locator('[data-focus-key="access:folder"]').click()
+            menu.locator('[data-focus-key="access:choose"]').click()
+            expect(menu.locator('[data-focus-key="access:choose"]')).to_contain_text("Das wurde auf MacBook Pro abgelehnt.")
+            station.refuse.clear()
+            menu.locator('[data-focus-key="access:choose"]').click()
+            expect(menu.locator('[data-focus-key="access:choose"]')).to_contain_text("Das Fenster ist auf MacBook Pro offen.")
+            station.folders.insert(0, {"id": "a00000000009", "name": "steuer", "place": "Dokumente"})
+            station.asking = ""
+            expect(page.locator("#composerAccess")).to_contain_text("steuer", timeout=6000)
+            # The same folder again: only `chosen` tells it from a closed window.
+            page.keyboard.press("Escape")
+            for chosen, now in (({"id": WEBSITE, "at": 1}, "website"), (None, "")):
+                if chosen is None:
+                    access_menu(page).locator('[data-focus-key="access:own"]').click()
+                page.evaluate("id => App.connectAccess.askThere(id, 'folder')", MAC)
+                page.wait_for_function("id => App.connectAccess.of(id).asking === 'folder'", arg=MAC)
+                station.chosen, station.asking = chosen or station.chosen, ""
+                page.wait_for_function("id => App.connectAccess.of(id).asking === ''", arg=MAC)
+                expect(page.locator("#composerAccess")).to_have_text(now) if now else expect(page.locator("#composerAccess")).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("access", ["folder", "own"])
+def test_an_unknown_phone_writes_into_a_project_chat_only_once_allowed(browser, phase4_server, access):
+    """`own`: turned down since. What was said before still wants a signature after it."""
+    context, page, station, row = saved(PHONE, browser, phase4_server, changed(), access=access, known="")
+    try:
+        open_saved(page)
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Die Kontaktseite hat jetzt ein Formular.")
+        field = page.locator("#questionInput")
+        field.click()
+        field.fill("Mach das Formular kürzer.")
+        expect(page.locator("#sendButton")).to_be_disabled()
+        page.get_by_role("button", name="Erlauben", exact=True).click()
+        dialog = page.locator("#approveDialog")
+        expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
+        expect(dialog.locator(".approve-instead")).to_have_text("Ohne Erlaubnis in einem neuen Chat weitermachen")
+        shot(page, f"4c-projekt-chat-{access}")
+        station.known = "allowed"
+        expect(dialog).to_be_hidden(timeout=6000)
+        assert field.input_value() == "Mach das Formular kürzer." and not asked(page)
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => Boolean(window.__asked)")
+        [body] = asked(page)
+        assert body["chat_id"] == row["id"] and body["project"] == {"id": WEBSITE if access == "folder" else "", "access": access}
+        assert station.check("POST /agent", body) is None
+    finally:
+        context.close()
+
+
+def test_without_the_approval_the_words_go_to_a_new_chat(browser, phase4_server):
+    context, page, _, row = saved(PHONE, browser, phase4_server, changed(), known="")
+    try:
+        open_saved(page)
+        field = page.locator("#questionInput")
+        field.click()
+        field.fill("Mach das Formular kürzer.")
+        page.get_by_role("button", name="Erlauben", exact=True).click()
+        page.get_by_role("button", name="Ohne Erlaubnis in einem neuen Chat weitermachen").click()
+        expect(page.locator("#approveDialog")).to_be_hidden()
+        expect(page.locator(".changed-files")).to_have_count(0)
+        assert field.input_value() == "Mach das Formular kürzer."
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => Boolean(window.__asked)")
+        [body] = asked(page)
+        assert body["chat_id"] != row["id"] and body["project"] == {"id": "", "access": "own"} and "proof" not in body
+    finally:
+        context.close()
+
+
+def test_a_chat_goes_down_at_once_and_stays_in_its_folder(browser, phase4_server):
+    context, page, station, row = saved(DESKTOP, browser, phase4_server, changed(), access="all")
+    try:
+        open_saved(page)
+        expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
+        access_menu(page).locator('[data-focus-key="access:own"]').click()
+        expect(page.locator("#composerAccess")).to_have_count(0)
+        assert station.patches == ["own"] and not station.signed
+        # Another folder begins a new chat with it.
+        menu = access_menu(page)
+        menu.locator('[data-focus-key="access:folder"]').click()
+        expect(menu).to_contain_text("Ein anderer Ordner beginnt einen neuen Chat.")
+        menu.locator(f'[data-focus-key="access:{BUDGET}"]').click()
+        expect(page.locator("#composerAccess")).to_contain_text("Haushaltsbuch")
+        begin(page, "Trag den Einkauf ein.")
+        [body] = asked(page)
+        assert body["chat_id"] != row["id"] and body["project"] == {"id": BUDGET, "access": "folder"}
+        station.spki = page.evaluate("() => App.connectKey.of(App.connect.user()).then(key => key.spki)")
+        assert station.check("POST /agent", body) is None
+    finally:
+        context.close()
+
+
+def test_a_message_the_computer_does_not_take(browser, phase4_server):
+    context, page, _ = start(browser, phase4_server)
+    try:
+        page.evaluate("refusal => { window.__refuse = refusal; }", {"status": 409, "code": "folder_gone", "error": "x"})
+        field = page.locator("#questionInput")
+        field.fill("Räum auf.")
+        page.locator("#sendButton").click()
+        panel = page.locator(".plan-card:visible")
+        expect(panel).to_contain_text("Den Ordner gibt es nicht mehr")
+        expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
+        shot(page, "6-ordner-weg")
+        panel.get_by_role("button", name="Ordner wählen").click()
+        expect(page.locator(f'{MENU} [data-focus-key="access:{BUDGET}"]')).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_a_wrong_clock_is_put_right_once(browser, phase4_server):
+    station = Station(chats=CHATS)
+    station.ahead = 40 * 60 * 1000
+    context, page, _ = start(browser, phase4_server, station=station)
+    try:
+        in_folder(page)
+        begin(page)
+        frame(page, "hold", hold={**COMMAND, "at": _iso(minutes=40)})
+        card = page.locator("#agentHold .agent-hold-card")
+        expect(card).to_be_visible()
+        card.locator(".agent-hold-always").click()
+        expect(card).to_have_count(0)
+        assert [said["action"] for said in station.decisions] == ["always"]
+        assert [path for _method, path in station.calls if path.endswith("/hold")].__len__() == 2
+        # A computer that stays apart says what to do.
+        station.refuse[next(line for line in station.signed if line.endswith("/hold"))] = (403, {"code": "proof_expired", "now": station.now()})
+        frame(page, "hold", hold={**NETWORK, "at": _iso(minutes=40)})
+        card.locator(".agent-hold-continue").click()
+        expect(card).to_contain_text("Stell die Uhrzeit")
+        expect(card.locator(".agent-hold-deny")).to_be_enabled()
+    finally:
+        context.close()
+
+
+@NARROW
+def test_a_question_outlives_a_sleeping_computer(browser, phase4_server, view):
+    context, page, station = start(browser, phase4_server, view)
+    try:
+        in_folder(page)
+        begin(page)
+        long = "find . -name '*.tmp' -print0 | xargs -0 rm --\u202e\u200b " + "/sehr/langer/pfad" * 30
+        frame(page, "hold", hold={**COMMAND, "at": _iso(), "access": {**COMMAND["access"], "command": long, "why": "<img src=x onerror=alert(1)>"}})
+        card = page.locator("#agentHold .agent-hold-card")
+        expect(card.locator(".agent-hold-evidence-text")).to_contain_text(r"--\u{202e}\u{200b} /sehr")
+        expect(card.locator(".agent-ask-request")).to_have_text("<img src=x onerror=alert(1)>")
+        expect(card.locator(".agent-hold-continue")).to_be_in_viewport()
+        assert fits(page)
+        shot(page, f"7-langer-befehl-{view[0]}")
+        station.devices[0]["online"] = False
+        card.locator(".agent-hold-continue").click()
+        expect(card).to_contain_text("MacBook Pro ist nicht erreichbar. Deine Antwort ist nicht angekommen.")
+        assert not station.decisions
+        station.devices[0]["online"] = True
+        # Decided at the computer meanwhile: the card goes without a word.
+        station.refuse[f"POST /agent/chats/{asked(page)[0]['chat_id']}/requests/{asked(page)[0]['client_request_id']}/hold"] = (409, {"code": "hold_over"})
+        card.locator(".agent-hold-continue").click()
+        expect(card).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_two_windows_have_one_question(browser, phase4_server):
+    row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={"id": WEBSITE, "name": "website", "access": "folder"})
+    station = Station(chats=[row])
+    running = {**turn(1, "Bau die Kontaktseite um.", "", "claude"), "status": "pending", "completed_at": None, "hold": {**COMMAND, "at": _iso()}}
+    base = station.reach
+
+    def reach(route):
+        path = route.request.url.split("?")[0]
+        if path.endswith("/conversation"):
+            return _json(route, {"status": "success", "chat_id": row["id"], "turns": [], "has_more": False, "next_cursor": None, "running": running})
+        if path.endswith("/live"):
+            return _json(route, {"known": True, "done": False, "events": [], "last_seq": 0, "more": False})
+        return base(route)
+
+    station.reach = reach
+    context, page, _ = start(browser, phase4_server, station=station)
+    try:
+        page.evaluate("() => { window.__refuse = { status: 200, recovery_state: 'running' }; }")
+        page.locator(".sidebar .bookmark", has_text="Kontaktseite").click()
+        card = page.locator("#agentHold .agent-hold-card")
+        expect(card).to_contain_text("Darf Claude diesen Befehl ausführen?")
+        card.locator(".agent-hold-deny").click()
+        expect(card).to_have_count(0)
+        assert station.decisions[0]["action"] == "deny" and not [line for line in station.signed if line.endswith("/hold")]
+    finally:
+        context.close()
+
+
+@NARROW
+def test_two_hundred_files_and_long_paths(browser, phase4_server, view):
+    files = [{"path": f"{'ein-sehr-langer-ordnername/' * 6}{'datei' * 20}-{number}.js", "kind": "changed", "added": number * 1000, "removed": 3, "lines": True}
+             for number in range(200)]
+    context, page, _, _ = saved(view, browser, phase4_server, changed(files, more=41))
+    try:
+        open_saved(page)
+        box = page.locator(".changed-files")
+        expect(box.locator(".changed-files-title")).to_have_text("241 Dateien geändert")
+        expect(box.locator(".changed-files-item")).to_have_count(6)
+        assert fits(page)
+        shot(page, f"8-viele-dateien-{view[0]}")
+        box.locator(".changed-files-all").click()
+        expect(box.locator(".changed-files-item")).to_have_count(200)
+        assert page.evaluate("() => document.activeElement.closest('.changed-files-item') === document.querySelectorAll('.changed-files-item')[6]")
+        page.keyboard.press("Enter")
+        expect(box.locator(".file-diff")).to_have_count(1)
+        assert fits(page)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("code, title", [("chat_unsigned", "Für mehr Zugriff braucht es einen neuen Chat"),
+                                         ("folder_needed", "Für deine Ordner braucht es einen neuen Chat")])
+def test_what_only_a_new_chat_can_have_takes_the_words_along(browser, phase4_server, code, title):
+    row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={"id": "", "name": "", "access": "own"})
+    station = Station(chats=[row], turns={row["id"]: [turn(1, "Hallo", "Hallo zurück.", "claude")]})
+    context, page, _ = start(browser, phase4_server, station=station)
+    try:
+        page.locator(".sidebar .bookmark", has_text="Kontaktseite").click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Hallo zurück.")
+        access_menu(page).locator('[data-focus-key="access:all"]').click()
+        page.evaluate("refusal => { window.__refuse = refusal; }", {"status": 409, "code": code, "error": "x"})
+        page.locator("#questionInput").fill("Räum die Downloads auf.")
+        page.locator("#sendButton").click()
+        panel = page.locator(".plan-card:visible")
+        expect(panel).to_contain_text(title)
+        shot(page, f"6b-{code}")
+        page.evaluate("() => { window.__refuse = null; window.__asked = []; }")
+        panel.get_by_role("button", name="Neuen Chat starten").click()
+        expect(page.locator("#questionInput")).to_have_value("Räum die Downloads auf.")
+        expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
+        menu = page.locator(f'{MENU} [data-focus-key="access:own"]')
+        if code == "folder_needed":
+            expect(menu).to_be_visible()
+            page.keyboard.press("Escape")
+        else:
+            expect(menu).to_have_count(0)
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => window.__asked.length > 0")
+        [body] = asked(page)
+        assert body["chat_id"] != row["id"] and body["project"] == {"id": "", "access": "all"} and body["question"] == "Räum die Downloads auf."
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_command_says_where_it_runs(browser, phase4_server, view):
+    context, page, _ = start(browser, phase4_server, view)
+    try:
+        in_folder(page)
+        begin(page)
+        card = page.locator("#agentHold .agent-hold-card")
+        for hold, name in ((INSIDE, ""), (OUTSIDE, "2f-befehl-ausserhalb")):
+            step = {"version": 1, "kind": "hold", "id": f"hold/hold-{hold['id']}", "halt": "access", "access": hold["access"]}
+            frame(page, "activity", **step, state="waiting")
+            frame(page, "hold", hold={**hold, "at": _iso()})
+            expect(card).to_contain_text(hold["access"]["command"])
+            if hold is INSIDE:
+                expect(card.locator(".agent-hold-where")).to_have_text("Im Ordner src/pages")
+            else:
+                expect(card.get_by_role("heading")).to_have_text("Darf Claude diesen Befehl außerhalb des Ordners ausführen?")
+                expect(card.locator(".agent-hold-where")).to_have_count(0)
+                expect(page.locator(".agent-hold-step:visible").last).to_contain_text("außerhalb des Ordners")
+                picture(page, name, view)
+            card.locator(".agent-hold-deny").click()
+            expect(card).to_have_count(0)
+            frame(page, "activity", **step, state="deny")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_the_folder_goes_while_the_answer_begins(browser, phase4_server, view):
+    row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={"id": WEBSITE, "name": "website", "access": "folder", "keyed": True})
+    station = Station(chats=[row], turns={row["id"]: [turn(1, "Bau die Kontaktseite um.", "", "claude", failure={"code": "folder_gone", "error": "x"})]})
+    context, page, _ = start(browser, phase4_server, view, station)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row['id']}")
+        panel = page.locator(".plan-card:visible")
+        expect(panel).to_contain_text("Den Ordner gibt es nicht mehr")
+        expect(panel).to_contain_text("Er wurde auf MacBook Pro verschoben, umbenannt oder gelöscht.")
+        picture(page, "6c-ordner-weg-waehrenddessen", view)
+        station.folders[0]["gone"] = True
+        panel.get_by_role("button", name="Ordner wählen").click()
+        menu = page.locator(MENU)
+        expect(menu.locator(f'[data-focus-key="access:{BUDGET}"]')).to_be_visible()
+        settled(menu)
+        menu.locator(f'[data-focus-key="access:{BUDGET}"]').click()
+        expect(page.locator("#composerAccess")).to_contain_text("Haushaltsbuch")
+        assert not page.evaluate("() => App.agentChat.openChat()")
+        expect(page.locator("#questionInput")).to_have_value("Bau die Kontaktseite um.")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_the_line_has_a_number_the_terminal_shows_too(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Computer(), view, handheld=False)
+    try:
+        page.evaluate("() => { App.connectSetup.open({ terminal: true }); }")
+        number = page.locator(".connect-number")
+        expect(number).to_contain_text("Am Computer steht dieselbe Zahl.")
+        expect(number.locator("strong")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
+        digits = re.search(r"\d{4} \d{4}", number.inner_text()).group()
+        key = page.evaluate("() => App.connectKey.of(App.connect.user()).then(key => key.id)")
+        whole = hashlib.sha256(json.dumps(["consens-pair-1", "K7RQM-4WXTH", key], separators=(",", ":")).encode()).digest()
+        assert digits.replace(" ", "") == f"{int.from_bytes(whole[:6], 'big') % 100_000_000:08d}"
+        page.wait_for_timeout(400)
+        assert page.evaluate("() => { const view = document.querySelector('.connect-view'); return view.scrollHeight <= view.clientHeight; }")
+        picture(page, "11-zahl-beim-verbinden", view)
+    finally:
+        context.close()
+
+
+def test_a_browser_without_webcrypto_shows_no_number(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(), DESKTOP, before="Object.defineProperty(Crypto.prototype, 'subtle', { value: undefined });")
+    try:
+        page.evaluate("() => { App.connectSetup.open({ terminal: true }); }")
+        expect(page.locator("#connectDialog code")).to_contain_text("K7RQM")
+        expect(page.locator(".connect-number")).to_be_hidden()
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_nothing_is_decided_there_yet(browser, phase4_server, view):
+    """Connected in the terminal while the app runs: its window has the question."""
+    context, page, station = start(browser, phase4_server, view, Station(chats=CHATS, most=""))
+    try:
+        page.evaluate("id => { App.connectSetup.open({ device: id, fresh: true }); }", MAC)
+        dialog = page.locator("#connectDialog")
+        expect(dialog.locator(".connect-foot")).to_have_text("Leg auf MacBook Pro fest, womit die KI arbeiten darf.")
+        page.wait_for_timeout(400)
+        picture(page, "10-noch-offen-verbunden", view)
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        station.asking = "access"
+        page.evaluate("id => App.connectAccess.refresh(id, { force: true })", MAC)
+        menu = access_menu(page)
+        expect(menu.locator(".model-picker-access-note")).to_have_text("Auf MacBook Pro wartet eine Frage auf dich.")
+        picture(page, "10b-noch-offen-menue", view)
+        # What is picked meanwhile waits for the same answer, without a second question.
+        menu.locator('[data-focus-key="access:all"]').click()
+        expect(menu.locator('[data-focus-key="access:all"]')).to_contain_text("Bestätige es auf MacBook Pro.")
+        assert not [path for _, path in station.calls if path == "/access/ask"]
+        station.most, station.asking = "all", ""
+        expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer", timeout=6000)
+    finally:
+        context.close()
+
+
+def test_the_other_window_was_faster(browser, phase4_server):
+    """It said no, this one says yes: what counts is what the computer took."""
+    context, page, station = start(browser, phase4_server)
+    try:
+        in_folder(page)
+        begin(page)
+        chat = asked(page)[0]["chat_id"]
+        step = {"version": 1, "kind": "hold", "id": f"hold/hold-{COMMAND['id']}", "halt": "access", "access": COMMAND["access"]}
+        frame(page, "activity", **step, state="waiting")
+        frame(page, "hold", hold={**COMMAND, "at": _iso()})
+        card = page.locator("#agentHold .agent-hold-card")
+        expect(card).to_be_visible()
+        station.refuse = {line: (409, {"code": "hold_over"}) for line in [f"POST /agent/chats/{chat}/requests/{asked(page)[0]['client_request_id']}/hold"]}
+        card.locator(".agent-hold-continue").click()
+        expect(card).to_have_count(0)
+        assert not station.decisions
+        frame(page, "activity", **step, state="deny")
+        expect(page.locator(".agent-hold-step:visible")).to_contain_text("nicht erlaubt")
+    finally:
+        context.close()
+
+
+@NARROW
+def test_settings_list_folders_and_devices(browser, phase4_server, view):
+    context, page, station = start(browser, phase4_server, view)
+    try:
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        if view[0] < 700:
+            page.locator('[data-settings-open-page="ownPlansSettings"]').click()
+        rows = page.locator(".connect-settings .connect-access-row")
+        expect(rows).to_have_count(2)
+        rows.nth(0).click()
+        expect(page.locator(".connect-access-entry")).to_have_count(3)
+        shot(page, f"9-einstellungen-ordner-{view[0]}")
+        page.get_by_role("button", name="Entfernen: Haushaltsbuch").click()
+        expect(page.locator(".connect-access-entry")).to_have_count(2)
+        rows.nth(1).click()
+        expect(page.locator(".connect-access-list")).to_contain_text("Dieses Gerät")
+        shot(page, f"9b-einstellungen-geraete-{view[0]}")
+        page.get_by_role("button", name="Entfernen: Mac, Safari").click()
+        expect(page.locator(".connect-access-entry")).to_have_count(1)
+        assert fits(page)
+    finally:
+        context.close()
+
+
+def test_logging_out_takes_the_key_along(browser, phase4_server):
+    context, page, station = start(browser, phase4_server)
+    try:
+        first = page.evaluate("() => App.connectKey.of('account-a').then(key => key.id)")
+        readable = page.evaluate("() => App.connectKey.of('account-a').then(key => crypto.subtle.exportKey('pkcs8', key.privateKey)).then(() => true, () => false)")
+        assert first == station.key and readable is False
+        page.reload()
+        page.wait_for_function("() => App.connect?.fresh() === true")
+        assert page.evaluate("() => App.connectKey.of('account-a').then(key => key.id)") == first
+        page.evaluate("id => App.connectAccess.refresh(id, { force: true })", MAC)
+        page.evaluate("() => App.connectAccess.leave()")
+        assert ("DELETE", f"/access/devices/{first}") in station.calls and station.known == ""
+        assert page.evaluate("() => App.connectKey.of('account-a').then(key => key.id)") != first
+    finally:
+        context.close()
+
+
+def test_a_browser_without_storage_keeps_its_key_for_the_page(browser, phase4_server):
+    context, page, station = start(browser, phase4_server, station=Station(chats=CHATS, known=""),
+                                   before="Object.defineProperty(window, 'indexedDB', { value: { open() { throw new Error('private'); } } });")
+    try:
+        page.locator("#questionInput").fill("Räum auf.")
+        page.get_by_role("button", name="Erlauben", exact=True).click()
+        dialog = page.locator("#approveDialog")
+        expect(dialog).to_contain_text("In einem privaten Fenster gilt das, bis du es schließt.")
+        # Declined at the computer: the page says so and offers the way without it.
+        expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"\d{4} \d{4}"))
+        station.known = ""
+        expect(dialog).to_contain_text("hat es nicht erlaubt.", timeout=6000)
+        shot(page, "4b-abgelehnt")
+        dialog.get_by_role("button", name="Ohne Erlaubnis in einem neuen Ordner arbeiten").click()
+        expect(dialog).to_be_hidden()
+        expect(page.locator("#composerAccess")).to_have_count(0)
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => Boolean(window.__asked)")
+        assert asked(page)[0]["project"]["access"] == "own"
+    finally:
+        context.close()

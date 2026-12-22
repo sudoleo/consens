@@ -32,14 +32,9 @@ export function family(root) {
   return found;
 }
 
-function usage(pid) {
-  if (WINDOWS) {
-    const [memory, seconds] = hand("usage", pid).split(" ").map(Number);
-    return { memory: memory / MB, seconds };
-  }
-  const [, amount, unit] = /Footprint: ([\d.]+) (KB|MB|GB)/.exec(run("/usr/bin/footprint", [String(pid)]));
-  const [minutes, seconds] = run("/bin/ps", ["-o", "time=", "-p", String(pid)]).split(":").map(Number);
-  return { memory: Number(amount) * { KB: 1 / 1024, MB: 1, GB: 1024 }[unit], seconds: minutes * 60 + seconds };
+export function usage(pid) {
+  const [memory, seconds] = hand("usage", pid).split(" ").map(Number);
+  return { memory: memory / MB, seconds };
 }
 
 export const total = (members) => members.map(({ pid }) => usage(pid)).reduce((sum, one) => ({ memory: sum.memory + one.memory, seconds: sum.seconds + one.seconds }), { memory: 0, seconds: 0 });

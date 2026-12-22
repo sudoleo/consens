@@ -17,6 +17,7 @@ export function locate(env = process.env) {
     programs: path.join(home, "programs"),
     app: path.join(home, "app"),
     tmp: path.join(home, "tmp"),
+    changes: path.join(home, "changes"),
     log: path.join(home, "connect.log"),
     status: path.join(home, "status.json"),
     usage: path.join(home, "usage.json"),
@@ -27,7 +28,7 @@ const temporaryName = (file) => `${file}.${process.pid}.${randomBytes(4).toStrin
 
 /** What this program and its installers put into `home`. Whole names only: other tools and the user keep something there as well. */
 export function ownNames({ home, files: _, ...paths }) {
-  const own = new Set([...Object.values(paths).map((file) => path.basename(file)), "node", "connect.log.1", "connect.sock", "connect.sock.claim"]);
+  const own = new Set([...Object.values(paths).map((file) => path.basename(file)), "node", "device.json.lock", "settings.json.lock", "connect.log.1", "connect.sock", "connect.sock.claim"]);
   return fs.readdirSync(home).filter((name) => own.has(name) || own.has(/^(.+)\.\d+\.[0-9a-f]{8}$/.exec(name)?.[1]));
 }
 
@@ -94,7 +95,13 @@ export function dropTmp(paths) {
   sweep(paths.tmp);
 }
 
-export function writePrivate(file, content) {
+/** `change` gets what the settings are now and returns what they are to be, while no other program changes them. */
+export function changeSettings(paths, change) {
+  locked(paths.settings, (held) => writeJson(paths.settings, change(readJson(paths.settings, {}) || {}), held));
+}
+
+/** `ready` is asked right before the new content takes its place. */
+export function writePrivate(file, content, ready = () => true) {
   privateDir(path.dirname(file));
   const temporary = temporaryName(file);
   let handle = fs.openSync(temporary, "wx", 0o600);
@@ -103,6 +110,7 @@ export function writePrivate(file, content) {
     fs.fsyncSync(handle);
     fs.closeSync(handle);
     handle = null;
+    if (!ready()) throw Object.assign(new Error("lock"), { code: "lock" });
     replace(temporary, file);
   } catch (error) {
     // On a full disk every attempt would leave one more behind.
@@ -128,6 +136,81 @@ function overwrite(file, value) {
   }
 }
 
+/** A lock without a number in it is one that was being written. Its program is still at it only for a moment. */
+const LOCK_STALE = 3000;
+const CLOCKS = 60_000;
+const LOCK_WAIT = 4000;
+
+/** Whether the program that holds a lock is gone. One with our own number is, for here nothing else runs meanwhile. */
+function dead(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (pid === process.pid) return true;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error.code === "ESRCH";
+  }
+}
+
+function abandoned(owner, since) {
+  const pid = Number(owner.split(" ")[0]);
+  if (!pid) return Math.abs(Date.now() - since) > LOCK_STALE;
+  return dead(pid) || since < Date.now() - os.uptime() * 1000 - CLOCKS;
+}
+
+/**
+ * `work` changes `file` while no other program does. It must not wait for
+ * anything. Only a lock whose program is gone counts for nothing, also one from
+ * before the computer started: numbers are given out again then. `held`, which
+ * `work` gets and asks last, says whether it still has the lock. Without one,
+ * also on a full disk, nothing is changed and the caller gets the error.
+ */
+export function locked(file, work) {
+  const lock = `${file}.lock`;
+  const mine = `${process.pid} ${randomBytes(8).toString("hex")}`;
+  const owner = () => {
+    try {
+      return fs.readFileSync(lock, "utf8");
+    } catch {
+      return null;
+    }
+  };
+  privateDir(path.dirname(file));
+  for (const end = Date.now() + LOCK_WAIT; ;) {
+    try {
+      fs.writeFileSync(lock, mine, { flag: "wx", mode: 0o600 });
+      break;
+    } catch (error) {
+      if (noSpace(error)) {
+        if (owner() === "") sweep(lock);
+        throw error;
+      }
+      // Windows says so of one that is just going.
+      if (error.code !== "EEXIST" && !(process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(error.code))) throw error;
+    }
+    const other = owner();
+    const since = fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+    if (other !== null && since !== undefined && abandoned(other, since)) {
+      const away = temporaryName(lock);
+      try {
+        fs.renameSync(lock, away);
+        // Somebody was faster, and this is already the lock of the next one.
+        if (fs.readFileSync(away, "utf8") !== other) fs.linkSync(away, lock);
+      } catch { /* gone, or taken again */ }
+      sweep(away);
+      continue;
+    }
+    if (Date.now() > end) throw Object.assign(new Error("lock"), { code: "lock" });
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
+  try {
+    return work(() => owner() === mine);
+  } finally {
+    if (owner() === mine) sweep(lock);
+  }
+}
+
 const ROOM = 64 * 1024;
 
 /**
@@ -136,13 +219,13 @@ const ROOM = 64 * 1024;
  * writing another one does not do; APFS gives its room back only later.
  * `write` keeps the value in `temporary`, `settle` puts it in its place.
  */
-export function reserve(file, temporary = temporaryName(file)) {
+export function reserve(file, temporary = temporaryName(file), room = ROOM) {
   privateDir(path.dirname(file));
   const drop = () => fs.rmSync(temporary, { force: true });
   try {
     const handle = fs.openSync(temporary, "w", 0o600);
     try {
-      fs.writeFileSync(handle, " ".repeat(ROOM));
+      fs.writeFileSync(handle, " ".repeat(room));
       fs.fsyncSync(handle);
     } finally {
       fs.closeSync(handle);
@@ -165,8 +248,8 @@ export function forgetIn(file, value) {
 
 export const noSpace = (error) => ["ENOSPC", "EDQUOT"].includes(error?.code);
 
-export function writeJson(file, value) {
-  writePrivate(file, encode(value));
+export function writeJson(file, value, ready) {
+  writePrivate(file, encode(value), ready);
 }
 
 /**

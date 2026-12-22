@@ -12,6 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
+import { identityOf, sameFolder } from "./identity.mjs";
+
 /** What the line carries in either direction. A larger result stays in the folder. */
 export const MAX_FILE = 5 * 1024 * 1024;
 /** Darwin's O_NOFOLLOW_ANY, which Node does not name: no part of the path may be a link. */
@@ -34,17 +36,49 @@ export function createWorkspace(root, title) {
   return folder;
 }
 
-/** The folder must still be the one made here: not moved away, not a link to somewhere else. */
-export function openWorkspace(root, folder) {
+/** The folder must still be the one made here, not a link to somewhere else and with `at` (identity.mjs) no other one at its place. */
+export function openWorkspace(root, folder, at = "") {
   try {
-    return path.dirname(folder) === fs.realpathSync(root) && fs.lstatSync(folder).isDirectory() && fs.realpathSync(folder) === folder;
+    return path.dirname(folder) === fs.realpathSync(root) && fs.lstatSync(folder).isDirectory() && fs.realpathSync(folder) === folder
+      && (!at || sameFolder(at, identityOf(folder)));
   } catch {
     return false;
   }
 }
 
-export function removeEmptyWorkspace(folder) {
-  if (!folder) return true;
+/** The folder is made right after the question is written down. A slow disk may take seconds for that, and nothing else belongs in between. */
+const MADE_WITHIN = 60_000;
+/** Some disks note times in steps of two seconds, so one may seem to be from before. */
+const COARSE = 2000;
+
+/**
+ * For a chat from before `folder_at` was written down: which folder this is,
+ * when it shows itself that it was made for the chat, by its name and by when
+ * it was made. `asked` are the times of the chat's questions. Returns "" where
+ * that does not fit or the disk does not know when a folder was made.
+ */
+export function provenWorkspace(root, folder, asked) {
+  if (!/-[0-9a-f]{8}$/.test(folder) || !openWorkspace(root, folder)) return "";
+  const at = identityOf(folder);
+  const [, born, unsure] = at.split(" ");
+  const made = Number(born) / 1e6;
+  if (unsure || !(made > 0)) return "";
+  for (const time of asked) if (made >= time - COARSE && made <= time + MADE_WITHIN) return at;
+  return "";
+}
+
+const missing = (folder) => {
+  try {
+    return !fs.lstatSync(folder, { throwIfNoEntry: false });
+  } catch {
+    return false;
+  }
+};
+
+/** Returns whether nothing is left there. Never throws. What is not proven by `at` to be the folder made here is left alone. */
+export function removeEmptyWorkspace(root, folder, at) {
+  if (!folder || missing(folder)) return true;
+  if (!at || !openWorkspace(root, folder, at)) return false;
   // Claude Code leaves these two behind, empty.
   for (const dir of [path.join(folder, ".claude", ".cc-writes"), path.join(folder, ".claude")]) {
     try {
@@ -76,7 +110,7 @@ const samePlace = (a, b) => a.dev === b.dev && a.ino === b.ino;
  * one, so nothing can be exchanged in between. Windows has neither way; no
  * command ever runs there beside us, so looking before and after is enough.
  */
-function openNoLinks(folder, name, flags, mode) {
+export function openNoLinks(folder, name, flags, mode) {
   const { O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   const full = path.join(folder, name);
   if (process.platform === "darwin") return fs.openSync(full, flags | NOFOLLOW_ANY | O_NONBLOCK, mode);

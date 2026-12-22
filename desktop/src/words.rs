@@ -21,15 +21,14 @@ macro_rules! words {
 
 words! {
     connect_title: "Diesen {} mit\nconsens verbinden?", "Connect this {}\nto consens?";
-    account: "Dein consens-Konto", "Your consens account";
-    fact_folder: "Arbeitet nur im eigenen Ordner „consens“", "Works only in its own “consens” folder";
-    fact_keys: "Deine Zugänge bleiben auf diesem {}", "Your sign-ins stay on this {}";
+    also_allowed: "Erlaubt auch diesen Browser:", "Also allows this browser:";
     connect: "Verbinden", "Connect";
     cancel: "Abbrechen", "Cancel";
 
     failed_title: "Das hat nicht geklappt", "That didn’t work";
     failed_network: "consens ist gerade nicht erreichbar.", "consens can’t be reached right now.";
     failed_code: "Der Link aus dem Browser gilt nicht mehr.", "The link from the browser is no longer valid.";
+    failed_typed: "Dieser Code gilt nicht mehr. Hol dir auf consens.io einen neuen.", "This code is no longer valid. Get a new one on consens.io.";
     failed_many: "Mit deinem Konto sind schon fünf Computer verbunden. Trenne zuerst einen in den Einstellungen auf consens.io.", "Five computers are already connected to your account. Disconnect one in the settings on consens.io first.";
     failed_often: "Warte einen Moment und versuche es dann noch einmal.", "Wait a moment, then try again.";
     failed_space: "Auf diesem {} ist kein Platz mehr. Mach etwas frei und versuche es noch einmal.", "This {} is out of space. Free some up, then try again.";
@@ -39,6 +38,42 @@ words! {
     leave_title: "Diesen {} trennen?", "Disconnect this {}?";
     leave_text: "Deine Chats und Dateien bleiben auf diesem {}.", "Your chats and files stay on this {}.";
     leave: "Trennen", "Disconnect";
+
+    access_title: "Was darf consens\nauf diesem {}?", "What may consens\ndo on this {}?";
+    access_text: "Du kannst es jederzeit im Menü ändern.", "You can change it in the menu at any time.";
+    access_item: "Zugriff …", "Access …";
+    save: "Übernehmen", "Save";
+    level_all: "Ganzer Computer", "Whole computer";
+    level_all_text: "Darf überall lesen, ändern und Befehle ausführen, ohne zu fragen.", "May read and change anything and run commands, without asking.";
+    level_folder: "Deine Ordner", "Your folders";
+    level_folder_text: "Du wählst die Ordner. Für alles andere fragt es.", "You choose the folders. It asks for anything else.";
+    level_own: "Neuer Ordner", "New folder";
+    level_own_text: "Jeder Chat bekommt einen eigenen Ordner.", "Every chat gets a folder of its own.";
+
+    folder_title: "In welchem Ordner darf consens arbeiten?", "Which folder may consens work in?";
+    folder_choose: "Erlauben", "Allow";
+    folder_missing: "Diesen Ordner gibt es nicht. Wähle einen anderen.", "This folder doesn’t exist. Choose another one.";
+    folder_blocked: "Diesen Ordner kann consens nicht nehmen. Wähle einen Ordner darin.", "consens can’t use this folder. Choose a folder inside it.";
+    folder_remote: "Ordner auf Netzlaufwerken gehen nicht. Wähle einen auf diesem {}.", "Folders on network drives don’t work. Choose one on this {}.";
+
+    device_title: "Dieses Gerät erlauben?", "Allow this device?";
+    device_text: "Es darf dann auf diesem {} arbeiten. Erlaube es nur, wenn dort dieselbe Zahl steht.", "It may then work on this {}. Allow it only if it shows the same number.";
+    allow: "Erlauben", "Allow";
+    deny: "Nicht erlauben", "Don’t allow";
+
+    commands_text: "Nur im eigenen Ordner eines Chats und abgeschirmt vom Rest des Computers.", "Only in a chat’s own folder and shielded from the rest of the computer.";
+    commands_warn: "ChatGPT-Befehle können dabei die Umgebungsvariablen deiner anderen Programme lesen. Liegen dort Schlüssel, kann eine Antwort sie sehen.", "ChatGPT’s commands can still read the environment variables of your other programs. If keys are kept there, an answer can see them.";
+
+    command_text: "Er läuft mit deinen Rechten auf diesem {}.", "It runs with your rights on this {}.";
+    once: "Einmal erlauben", "Allow once";
+    always: "In diesem Chat immer erlauben", "Always allow in this chat";
+    for_chat: "Für diesen Chat erlauben", "Allow for this chat";
+    to_the_end: "Scrolle bis zum Ende, um ihn zu erlauben.", "Scroll to the end to allow it.";
+    see_command: "Befehl ansehen …", "View command …";
+    see_address: "Adresse ansehen …", "View address …";
+    see_question: "Frage ansehen …", "View question …";
+    failed_any: "Das hat nicht geklappt. Versuche es noch einmal.", "That didn’t work. Try again.";
+    close: "Schließen", "Close";
 
     folder: "Ordner öffnen", "Open folder";
     web: "consens öffnen", "Open consens";
@@ -81,6 +116,44 @@ impl Words {
             (false, 1..60) => format!("{provider} has been working for {minutes} min"),
             (false, _) => format!("{provider} has been working for {} h", minutes / 60),
         }
+    }
+
+    pub fn waits(&self, provider: &str) -> String {
+        if self.german { format!("{provider} wartet auf dich") } else { format!("{provider} is waiting for you") }
+    }
+
+    pub fn may_run(&self, provider: &str) -> String {
+        if self.german { format!("Darf {provider} diesen\nBefehl ausführen?") } else { format!("May {provider} run\nthis command?") }
+    }
+
+    pub fn may_open(&self, provider: &str) -> String {
+        if self.german { format!("Darf {provider} diese\nAdresse öffnen?") } else { format!("May {provider} open\nthis address?") }
+    }
+
+    pub fn may_read(&self, provider: &str) -> String {
+        if self.german { format!("Darf {provider} Seiten von\ndieser Adresse lesen?") } else { format!("May {provider} read pages\nfrom this address?") }
+    }
+
+    pub fn may_always_run(&self, who: &[&str]) -> String {
+        let names = who.join(if self.german { " und " } else { " and " });
+        match (self.german, who.len() > 1) {
+            (true, false) => format!("Darf {names} ungefragt\nBefehle ausführen?"),
+            (true, true) => format!("Dürfen {names}\nungefragt Befehle ausführen?"),
+            (false, _) => format!("May {names} run\ncommands without asking?"),
+        }
+    }
+
+    pub fn replaces(&self, account: &str) -> String {
+        if self.german { format!("Die Verbindung mit {account} endet dann.") } else { format!("The connection with {account} then ends.") }
+    }
+
+    pub fn outside(&self, path: &str) -> String {
+        if self.german { format!("Außerhalb des Ordners: {path}") } else { format!("Outside the folder: {path}") }
+    }
+
+    /// The AI's own reason, marked as its words.
+    pub fn says(&self, provider: &str, why: &str) -> String {
+        if self.german { format!("{provider}: „{why}“") } else { format!("{provider}: “{why}”") }
     }
 
     pub fn stop(&self, chat: &str) -> String {

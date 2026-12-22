@@ -345,12 +345,28 @@
           "note": "App.connect: the user's own Claude and ChatGPT plans (docs/connect.md): what the page knows of the connected computers, the plan models of the picker, the card of a message that stopped there, and the one place that sends a plan chat's requests to its computer. Before agent-chat.js, chat-list.js and every module that asks it at runtime; firebase.js leaves the access in App.planAccess."
         },
         {
+          "file": "static/js/connect-key.js",
+          "note": "App.connectKey: this browser's own key per account (WebCrypto, IndexedDB), with which it signs what a computer takes only from an approved browser. connect.js, connect-access.js and connect-setup.js use it at runtime."
+        },
+        {
+          "file": "static/js/changed-files.js",
+          "note": "App.changedFiles: the files an answer changed, as rows that open their differences. Knows no route; connect-access.js gives it the way to them."
+        },
+        {
+          "file": "static/js/connect-access.js",
+          "note": "App.connectAccess: what the AI may touch on the user's computer (docs/connect.md \"An echten Projekten arbeiten\"): the level in the model menu and beside the model, what a message carries of it, the program's questions. Needs App.connect and App.connectKey at load; model-picker.js, agent-mode.js, agent-chat.js and thread-history.js ask it at runtime."
+        },
+        {
           "file": "static/js/plan-offer.js",
           "note": "App.planOffer: where the app mentions the user's own plan before one is connected (the card of a used-up allowance, the last row of the model menu, /app#connect) and the wish made on a phone. Needs App.connect and App.userSettings at load; agent-chat.js, model-picker.js and connect-setup.js ask it at runtime."
         },
         {
           "file": "static/js/connect-scene.js",
           "note": "App.connectScene: the drawn laptop and the icons of the set-up dialog. Before connect-setup.js."
+        },
+        {
+          "file": "static/js/connect-approve.js",
+          "note": "App.connectApprove: the window in which this browser asks a computer to be allowed there, and the rows for folders and devices in Settings > Connections. Needs App.connect and App.connectAccess at load, App.connectScene and App.modalDialog at runtime."
         },
         {
           "file": "static/js/connect-setup.js",

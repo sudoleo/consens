@@ -342,7 +342,7 @@ test("settings that cannot be read are not taken for the standard ones", async (
   const { app, paths } = await computer(t);
   writeJson(paths.settings, { commands: { claude: false } });
   app.providers.sandbox = true;
-  assert.equal(app.providers.commands("claude"), false);
+  assert.equal(app.providers.commands("claude"), "");
   const free = stuck(t, /settings\.json/);
   assert.throws(() => app.providers.commands("claude"), { code: "EBUSY" });
   free();

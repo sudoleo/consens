@@ -396,6 +396,7 @@
     if (select.disabled) App.collapseExpandedModelPicker?.(select, { ownLevelsOnly: true });
     if (effort.disabled || effort.parentElement.hidden) App.collapseExpandedModelPicker?.(effort);
     window.syncCustomModelPickers?.();
+    App.connectAccess?.chip();
   }
   // The Agent's settings card (agent-settings.js): the pick for the next
   // message, in this chat and as the account's choice, as if made in the picker.
@@ -659,6 +660,7 @@
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId });
       // Copy first among the answer's actions (answer-copy.js), for any
       // answer that stands, also in a temporary chat.
+      App.connectAccess?.changes(document.getElementById('agentAnswerBody'), basis.currentTurn);
       App.answerCopy?.button?.(document.getElementById('agentAnswerBody'), {
         eligible: basis.currentTurn?.status !== 'pending' && Boolean(String(basis.consensus || '').trim()) });
       App.planReview?.attach(document.getElementById('agentAnswerBody'), basis.currentTurn, { eligible: own && Boolean(String(basis.consensus || '').trim()) });
@@ -701,6 +703,7 @@
       App.followup?.markWatchRun?.(document.getElementById("threadAsk"), null);
       App.answerCopy?.button?.(document.getElementById("agentAnswerBody"), {});
       App.planReview?.attach(document.getElementById("agentAnswerBody"), null);
+      App.connectAccess?.changes(document.getElementById("agentAnswerBody"), null);
       App.watch?.answerButton?.(document.getElementById("agentAnswerBody"), {});
       App.answerShare?.button?.(document.getElementById("agentAnswerBody"), {});
       App.chatBranch?.button?.(document.getElementById("agentAnswerBody"), {});
@@ -985,6 +988,15 @@
     render();
     retryFailed();
   }
+  // This chat cannot have what was picked (connect-access.js): a new one with
+  // what stands in the field, else with the message that got no answer here.
+  function anotherChat() {
+    const context = registry.visible(), basis = registry.getSelectedConversationBasis();
+    const unanswered = context ? context.status === "failed" && context.question : basis?.currentTurn?.status === "failed" && basis.question;
+    startElsewhere({ ...selection() }, document.getElementById("questionInput")?.value.trim() ? null : unanswered || null);
+  }
+  // The chat the next message goes to; "" for a new one.
+  const openChat = () => registry.visible()?.metadata.chatId || registry.getSelectedConversationIdentity()?.chatId || "";
   // The set-up ended (connect-setup.js): its first model is the pick.
   function choosePlan(model) {
     if (!canUse()) return;
@@ -1292,6 +1304,7 @@
     // Copy, the first of the answer's actions (answer-copy.js): whatever
     // answer stands once the run is over, a stopped one too; with Watch and
     // Share at the end of a review that may still correct a sentence.
+    App.connectAccess?.changes(answerBody, running ? null : state.completedTurn);
     App.answerCopy?.button?.(answerBody, { eligible: stands && state.completedTurn?.status !== 'pending'
       && Boolean(String(answerBody?.dataset.markdown || '').trim()) });
     App.planReview?.attach(answerBody, state.completedTurn, { eligible: own && stands && Boolean(String(answerBody?.dataset.markdown || '').trim()) });
@@ -1556,6 +1569,15 @@
     else if (action === 'ask-consens') askConsens();
     else if (action?.startsWith('ask-plan:')) askPlan(action.slice('ask-plan:'.length));
     else if (action === 'plans-reload') App.connect?.load?.({ force: true });
+    else if (action === 'new-chat') anotherChat();
+    else if (action === 'new-chat-folder') {
+      anotherChat();
+      App.connectAccess?.open();
+    }
+    else if (action === 'access') App.connectAccess?.open();
+    else if (action === 'access-folders') App.connectAccess?.open('folders');
+    else if (action === 'access-reload') App.connectAccess?.reload();
+    else if (action === 'approve') App.connectAccess?.approve();
     else if (action === 'connect-update') App.connectSetup?.update?.(chatSide() || selection().device_id);
     else if (action?.startsWith('connect:')) {
       App.connectSetup?.open?.({ plan: action.slice('connect:'.length), device: chatSide() || selection().device_id || "" });
@@ -2093,6 +2115,8 @@
     // decides, nothing guesses at the words: a key someone writes into a
     // message unasked stays a message.
     const open = openHold(context);
+    // Words for the question before stay in the field.
+    if (open && settling.has(document.getElementById("agentHold"))) return true;
     if (open?.ask === "secret") {
       const field = document.querySelector("#agentHold .agent-ask-secret-input");
       if (!field || field.disabled) return true;
@@ -2105,13 +2129,14 @@
       field.focus({ preventScroll: true });
       return true;
     }
+    if (planRun(context) && App.connectAccess?.holdsBack(planRun(context))) return true;
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     if (openHold(context)) {
       // Paused by a reviewer: the message is the decision (renderHold). One
       // the agent did not get returns to its chat: by then another chat, or
       // another account, may have the field.
-      if (!(await decideHold(context, "steer", text)) && registry.isAuthCurrent(context)) {
+      if (!(await decideHold(context, askedBy(openHold(context)), "steer", text)) && registry.isAuthCurrent(context)) {
         App.composerDrafts?.giveBack(context, { text });
       }
       return true;
@@ -2393,6 +2418,7 @@
   const holdKinds = { safety: "Security-critical step", harm: "Possible damage", off_goal: "Far off your request",
     injection: "Prompt injection", unchecked: "Not checked" };
   let holdTimer = null;
+  let shownHold = null; // what the card in #agentHold asks (askedBy)
   // Every card names its deadline only in its last minutes: "Stops in 30
   // minutes" from the first second is a threat that does not count for 25
   // minutes.
@@ -2403,7 +2429,52 @@
     const hold = context?.metadata?.hold;
     return hold && registry.isExecuting(context.runId) && registry.isAuthCurrent(context) ? hold : null;
   }
+  // A card, or a reason that joined it, may come up right under a finger on
+  // its way down, which meant what stood there before, or the page itself. So
+  // for a moment nobody can have read it, it takes no answer. Its buttons say
+  // so without looking different (data-settling), and none is `disabled`, which
+  // would drop the focus.
+  const SETTLE_MS = 500;
+  const settling = new WeakMap(); // host -> {timer, buttons}
+  function holdStill(event) {
+    if (!settling.has(event.currentTarget) || !event.target.closest("button, .agent-ask-secret")) return;
+    if (event.type === "keydown" && event.key !== "Enter") return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  function settle(host) {
+    settled(host);
+    for (const type of ["click", "keydown"]) host.addEventListener(type, holdStill, true);
+    const buttons = [...host.querySelectorAll('button:not([aria-disabled="true"])')];
+    for (const button of buttons) {
+      button.dataset.settling = "";
+      button.setAttribute("aria-disabled", "true");
+    }
+    settling.set(host, { buttons, timer: setTimeout(settled, SETTLE_MS, host) });
+  }
+  function settled(host) {
+    const now = settling.get(host);
+    if (!now) return;
+    clearTimeout(now.timer);
+    settling.delete(host);
+    for (const button of now.buttons) {
+      delete button.dataset.settling;
+      button.removeAttribute("aria-disabled");
+    }
+  }
+  // What a card asks: the pause, and how many halts have joined it.
+  function askedBy(hold) {
+    return { id: hold.id, revision: Number.isInteger(hold.revision) && hold.revision > 0 ? hold.revision : 0 };
+  }
+  function waitingFor(context, seen) {
+    const hold = openHold(context), now = hold && askedBy(hold);
+    if (now?.id === seen.id && now.revision === seen.revision) return hold;
+    renderHold();
+    return null;
+  }
   function holdClock(hold) {
+    // Only a deadline the user's computer named.
+    if (hold.plan && !(hold.timeout_seconds > 0)) return "";
     // The server's time, unless this clock runs behind it.
     const at = Date.parse(hold.at);
     const since = Number.isFinite(at) ? Math.min(at, hold.receivedAt) : hold.receivedAt;
@@ -2417,7 +2488,7 @@
       return minutes > 1 ? App.t("The agent waits {count} more minutes", { count: minutes })
         : "The agent waits less than a minute more";
     }
-    if (hold.domain) {
+    if (hold.domain || hold.access) {
       return minutes > 1 ? App.t("Not allowed in {count} minutes without your decision", { count: minutes })
         : "Not allowed within a minute without your decision";
     }
@@ -2429,13 +2500,13 @@
   // locked and nothing said so. The pressed button says it is on its
   // way meanwhile, and the Stop button beside the field stays a Stop.
   const DECISION_TIMEOUT_MS = 15000;
-  async function postDecision(context, path, body) {
+  async function postDecision(context, path, body, { sign } = {}) {
     const url = `/agent/chats/${encodeURIComponent(context.metadata.chatId)}/requests/${encodeURIComponent(context.requestIdentity)}/${path}`;
     let response = null, data = {};
     try {
       await App.withRequestDeadline(async signal => {
         const token = await window.auth.currentUser.getIdToken();
-        response = await chatFetch(url, { method: "POST", body: JSON.stringify(body), signal,
+        response = await chatFetch(url, { method: "POST", body: JSON.stringify(body), signal, ...(sign === undefined ? {} : { sign }),
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
         if (!response.ok) data = await response.json().catch(() => ({}));
       }, { timeoutMs: DECISION_TIMEOUT_MS });
@@ -2454,15 +2525,27 @@
   // every decision the card's `revision` the user saw: a
   // reviewer's halt that joined the card after it opens as the next card
   // instead of counting as decided with it.
-  async function decideHold(context, action, text = "", choice = null) {
-    const hold = openHold(context);
+  // `choices`: the places of several answers. A question of the user's own
+  // computer takes a yes only from a browser that is allowed there (`proof`).
+  // `seen`: what stood on the card. A card can outlive its question, while it
+  // fades or while the browser is being allowed, and the run may wait for
+  // another one by then: a yes never counts for that one, the card of the
+  // one that waits comes instead.
+  async function decideHold(context, seen, action, text = "", choice = null, choices = null) {
+    let hold = waitingFor(context, seen);
     if (!hold || hold.deciding) return false;
+    const { revision } = seen;
+    const signs = hold.proof === true && action !== "deny";
+    if (signs) {
+      if (!(await App.connectAccess?.ready(planRun(context)))) return false;
+      hold = waitingFor(context, { id: hold.id, revision });
+      if (!hold || hold.deciding) return false;
+    }
     hold.deciding = action;
     hold.failed = "";
     renderHold();
-    const revision = Number.isInteger(hold.revision) && hold.revision > 0 ? hold.revision : 0;
     const { response, data } = await postDecision(context, "hold",
-      { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }) });
+      { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}) }, { sign: signs });
     // Decided, or the response or the pause is over (decided in another
     // tab): the card goes, the activity keeps the record. True only when
     // this decision, and a message with it, was taken.
@@ -2473,7 +2556,8 @@
     // Refused (no room for another message) or lost: the card stays until
     // the run says the pause is over, so a decision stays possible; the
     // Stop button beside the field always is.
-    undecided(context, hold, refusal(data, "Your decision did not reach the server. Try again."));
+    undecided(context, hold, planRun(context) ? App.connectAccess?.refused(planRun(context), response ? data.code : "device_offline")
+      : refusal(data, "Your decision did not reach the server. Try again."));
     renderHold();
     return false;
   }
@@ -2498,8 +2582,8 @@
   // a password field's value as the account's password once it disappeared,
   // and a single line dropped the line breaks of a PEM key. Enter saves,
   // Shift+Enter starts a new line.
-  async function saveSecret(context, input) {
-    const hold = openHold(context);
+  async function saveSecret(context, seen, input) {
+    const hold = waitingFor(context, seen);
     if (!hold || hold.deciding) return;
     if (!input.value.trim()) {
       input.focus();
@@ -2520,7 +2604,7 @@
     undecided(context, hold, refusal(data, "The key did not reach your workspace. Try again."));
     renderHold();
   }
-  function secretField(context, hold) {
+  function secretField(context, hold, seen) {
     const name = String(hold.secret || "");
     const field = document.createElement("div");
     field.className = "agent-ask-secret";
@@ -2537,7 +2621,7 @@
     input.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
       event.preventDefault();
-      saveSecret(context, input);
+      saveSecret(context, seen, input);
     });
     const note = document.createElement("p");
     note.className = "agent-ask-secret-note";
@@ -2783,7 +2867,7 @@
   // are data (untranslated): the reason as the quiet line under the title,
   // like an ask card's request. "Allow
   // for this chat" is the decision "continue", "Don't allow" is "deny".
-  function domainCard(context, hold) {
+  function domainCard(context, hold, seen) {
     const { card, body, alert, title } = cardShell("agent-domain-card", holdGlyphs.domain);
     title.dataset.i18nSkip = "";
     title.textContent = App.t("The agent asks to reach {domain}", { domain: String(hold.domain || "") });
@@ -2799,8 +2883,8 @@
     what.className = "agent-hold-note";
     what.textContent = "The workspace reaches only package sources. If you allow it, the agent can reach this address for the rest of this chat.";
     body.append(what, cardStatus(), cardActions(
-      holdButton("Allow for this chat", "btn agent-hold-continue", () => decideHold(context, "continue")),
-      holdButton("Don’t allow", "text-link agent-hold-deny", () => decideHold(context, "deny"))));
+      holdButton("Allow for this chat", "btn agent-hold-continue", () => decideHold(context, seen, "continue")),
+      holdButton("Don’t allow", "text-link agent-hold-deny", () => decideHold(context, seen, "deny"))));
     return card;
   }
   // The agent hands a step to the user (ask_user, agent_ask.py):
@@ -2819,7 +2903,7 @@
   // Per question: "offered" (the open view took the browser for the user),
   // "user" (the user had it in this window, so a hand-back here answers it).
   const askSeen = new Map();
-  function askCard(context, hold) {
+  function askCard(context, hold, seen) {
     const kind = askTitles[hold.ask] ? hold.ask : "confirm";
     const { card, body, alert, title } = cardShell(`agent-ask-card is-${kind}`,
       holdGlyphs[kind === "choice" ? "confirm" : kind] || holdGlyphs.browser);
@@ -2836,15 +2920,15 @@
     let actions;
     if (kind === "confirm") {
       actions = cardActions(
-        holdButton("Allow", "btn agent-hold-continue", () => decideHold(context, "continue")),
-        holdButton("Don’t allow", "text-link agent-hold-deny", () => decideHold(context, "deny")));
+        holdButton("Allow", "btn agent-hold-continue", () => decideHold(context, seen, "continue")),
+        holdButton("Don’t allow", "text-link agent-hold-deny", () => decideHold(context, seen, "deny")));
     } else if (kind === "choice") {
       // The agent's answers are data (untranslated), all equal: none wears
       // the one filled button. Each is the decision "choose" with its
       // place; words in the field below answer as well (steer).
       const choices = (Array.isArray(hold.choices) ? hold.choices : []).slice(0, 4);
       actions = cardActions(...choices.map((choice, index) => {
-        const button = holdButton(String(choice), "agent-ask-choice", () => decideHold(context, "choose", "", index));
+        const button = holdButton(String(choice), "agent-ask-choice", () => decideHold(context, seen, "choose", "", index));
         button.dataset.i18nSkip = "";
         return button;
       }));
@@ -2852,12 +2936,12 @@
       // The field below takes no words for the agent while this card is
       // open (steer): what it holds moves into the key field. "Not
       // now" is the answer without a key.
-      const field = secretField(context, hold);
+      const field = secretField(context, hold, seen);
       const input = field.querySelector(".agent-ask-secret-input");
       body.append(field);
       actions = cardActions(
-        holdButton("Save", "btn agent-hold-continue", () => saveSecret(context, input)),
-        holdButton("Not now", "text-link agent-hold-deny", () => decideHold(context, "deny")));
+        holdButton("Save", "btn agent-hold-continue", () => saveSecret(context, seen, input)),
+        holdButton("Not now", "text-link agent-hold-deny", () => decideHold(context, seen, "deny")));
     } else {
       // The server knows a takeover from any window; this one's view only its own.
       const holding = kind === "takeover" || App.workspaceView?.holder?.() === "user";
@@ -2865,21 +2949,27 @@
         holding ? holdButton("Hand back", "btn agent-hold-hand-back", () => App.workspaceView?.handBack?.())
           : holdButton("Open the browser", "btn agent-hold-open", () => App.workspaceView?.open?.({ takeOver: true })),
         kind === "browser" && !holding ? holdButton("Not now", "text-link agent-hold-skip",
-          () => decideHold(context, "continue")) : null);
+          () => decideHold(context, seen, "continue")) : null);
     }
     body.append(cardStatus(), actions);
     return card;
   }
-  function holdCard(context, hold) {
-    if (hold.ask) return askCard(context, hold);
-    if (hold.domain) return domainCard(context, hold);
+  function holdCard(context, hold, seen) {
+    if (hold.plan) {
+      return App.connectAccess[hold.access ? "card" : "question"](hold, {
+        shell: cardShell, status: cardStatus, actions: cardActions, button: holdButton,
+        provider: App.connect.PROVIDERS[App.connect.planOf(context.config.agentSettings?.model_id)]?.name || "Agent",
+        decide: (action, { choice = null, choices = null } = {}) => decideHold(context, seen, action, "", choice, choices) });
+    }
+    if (hold.ask) return askCard(context, hold, seen);
+    if (hold.domain) return domainCard(context, hold, seen);
     const kind = hold.kind === "unchecked" ? "is-unchecked" : hold.gate ? "is-gate" : "is-halt";
     const { card, body, alert, title } = cardShell(kind, holdGlyphs.pause);
     title.textContent = holdTitle(hold);
     alert.append(...reasonLines(hold));
     if (hold.step) body.append(holdEvidence(hold));
     body.append(cardStatus(), cardActions(holdButton(hold.gate ? "Let it run" : "Let it continue",
-      "btn agent-hold-continue", () => decideHold(context, "continue"))));
+      "btn agent-hold-continue", () => decideHold(context, seen, "continue"))));
     return card;
   }
   // The card goes the way it came: it fades and sinks 3px, then makes
@@ -2965,10 +3055,17 @@
     const key = hold.ask === "browser" ? `${hold.id}:${App.workspaceView?.holder?.() || ""}` : hold.id;
     const reasons = reasonsKey(hold);
     const fresh = host.dataset.id !== key;
+    const asked = askedBy(hold);
+    const unread = !host.dataset.id || shownHold?.id !== asked.id || shownHold.revision !== asked.revision;
+    // The button in use goes with its card: the focus stays at this place, on the next question.
+    const held = fresh && host.contains(document.activeElement);
     if (fresh) {
       host.dataset.id = key;
       host.dataset.reasons = reasons;
-      host.replaceChildren(holdCard(context, hold));
+      shownHold = asked;
+      const card = holdCard(context, hold, shownHold);
+      card.tabIndex = -1;
+      host.replaceChildren(card);
     } else if (host.dataset.reasons !== reasons) {
       // The same pause with another reason (a second halt): only its
       // lines and its count change, the card with its decision stays.
@@ -2979,9 +3076,13 @@
         for (const line of old) line.remove();
       }
       const title = host.querySelector(".agent-hold-title");
-      if (title && !hold.ask && !hold.domain) title.textContent = holdTitle(hold);
+      if (title && !hold.ask && !hold.domain && !hold.access) title.textContent = holdTitle(hold);
     }
+    // The card stays while halts join: from here on it has shown them.
+    Object.assign(shownHold, asked);
     host.hidden = false;
+    if (held) host.firstElementChild.focus({ preventScroll: true });
+    if (unread) settle(host);
     fitHold();
     if (fresh) for (const field of host.querySelectorAll(".agent-hold-evidence-text")) fadeCut(field);
     // The one quiet line: a failed decision first, then the words just moved
@@ -3217,7 +3318,7 @@
       record.followup = Boolean(basis.currentTurn || basis.historyTurns?.length);
       // Kept for a reload of this tab, like a run sent here.
       writePending(uid, [...readPending(uid).filter(item => item.body.client_request_id !== requestId), record].slice(-4));
-      resume(record, uid, { basis: basis.chatId === chatId ? basis : null });
+      resume(record, uid, { basis: basis.chatId === chatId ? basis : null, hold: turn.hold });
       return true;
     } finally {
       followingElsewhere.delete(requestId);
@@ -3229,7 +3330,7 @@
   // the reviewers check every answer and their notes reach the agent. With
   // reviewers only for the workspace it is not known before the answer.
   const refinesAnswer = body => body.findings_to_agent === true && body.reviewers === "always";
-  async function resume(record, uid, { basis = null } = {}) {
+  async function resume(record, uid, { basis = null, hold = null } = {}) {
     if (!canUse() || window.auth.currentUser.uid !== uid) return;
     const body = { ...record.body, recover_only: false };
     const settings = record.settings || { model_id: body.model_id, reasoning_effort: body.reasoning_effort };
@@ -3247,6 +3348,7 @@
           comparisonModels: body.comparison_models ?? null,
           googleSelection: body.google_selection || null, googleDataConsent: body.google_data_consent === true },
         metadata: { draftQuestion: "", quotedContext: "", fileIds: body.file_ids || [], agentActivity: [],
+          ...(hold ? { hold: { ...hold, receivedAt: Date.now() } } : {}),
           agentSettings: settings, chatId: body.chat_id, requestSent: true, resumed: true,
           findingsToAgent: refinesAnswer(body),
           // Knows none of its chat's earlier turns (run-registry findByBookmarkId).
@@ -3816,6 +3918,8 @@
     if (basis && (!basis.chatId || basis.continuationUnavailable)) {
       App.showPopup?.("Reopen this saved chat before continuing."); return;
     }
+    // What the AI may touch there, as it stands beside the model now.
+    const planProject = own ? await App.connectAccess?.forMessage(own.device_id, home || "") : undefined;
     // A temporary chat (temporary-chat.js): the first message of a new chat
     // starts one while the (+) switch is on; a later message, or a retry,
     // stays in it. Its runs carry its token, so leaving it stops them.
@@ -3853,7 +3957,7 @@
             comparisonModels: own ? {} : comparisonModels,
             googleSelection: own ? null : retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: !own && (retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true),
-            temporary, projectId, ...(own ? { planDevice: own.device_id } : {}) },
+            temporary, projectId, ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
           metadata: { unsent: true, draftQuestion: draft, quotedContext: retry ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
             ...(retry ? { fileIds: retry.fileIds } : {}),
@@ -3955,6 +4059,7 @@
         google_data_consent: context.config.googleDataConsent === true,
         timezone: deviceTimezone(),
         ...(context.config.projectId ? { project_id: context.config.projectId } : {}),
+        ...(context.config.planProject ? { project: context.config.planProject } : {}),
         // Who checks this message's work: what the composer showed (Settings >
         // Agent); nobody without a chosen reviewer ("No cross-check").
         reviewers: Object.keys(context.config.comparisonModels).length ? App.words.reviewerSetting() : "off",
@@ -3997,7 +4102,7 @@
     pick: () => selection(), modelLabel, effortLabel, applyPick,
     // connect-setup.js: the first model of a plan just connected, and whether
     // the chat on screen is one of consens (a plan's message starts another).
-    choosePlan, atConsens: () => chatSide() === "",
+    choosePlan, anotherChat, act: runNoticeAction, openChat, atConsens: () => chatSide() === "",
     render: () => renderShell(), renderShell, project, send, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
     followRunning,

@@ -1433,6 +1433,9 @@
             }
             empty.textContent = texts?.failed() ? "Only the names of your chats could be searched. Try again."
               : `No chats match “${shown}”`;
+            // The text of the chats on the user's own computers is not at consens.
+            const own = !texts?.failed() && [...container.querySelectorAll(".bookmark")].some(row => window.App.connect?.chat?.(row.dataset.id));
+            if (own) empty.append(document.createElement("br"), "Chats on your computer are only found by their name.");
             if (empty.parentElement !== container) container.prepend(empty);
             if (empty.hidden) empty.hidden = false;
           } else if (empty && !empty.hidden) {

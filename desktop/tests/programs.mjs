@@ -15,6 +15,7 @@ import { CODEX, CodexProgram } from "../../connect/programs.mjs";
 import { run } from "../../connect/process.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { claudeStatus, findClaude } from "../../connect/providers/claude.mjs";
+import { levels } from "./levels.mjs";
 import { check, family, finish, sleep, total } from "./measure.mjs";
 import { rules } from "./rules.mjs";
 
@@ -73,6 +74,7 @@ async function codex() {
   if (end.k !== "done") console.log(session.lines.stderr);
   session.close();
   await session.gone;
+  await levels({ codex: command });
 }
 
 async function claude() {
@@ -83,6 +85,7 @@ async function claude() {
   const { state } = await claudeStatus(found.command, env);
   check("Claude Code says that nobody is signed in", state === "signed_out", state);
   await rules(found.command);
+  await levels({ claude: found.command });
 }
 
 await codex();
