@@ -143,7 +143,7 @@ export class ChatGPTTurn {
       return;
     }
     this.emit({
-      k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0,
+      k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0, cached_tokens: this.usage?.cachedInputTokens || 0,
     });
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
@@ -189,7 +189,7 @@ export function planWindows(limits) {
 
 /** One running app-server for one chat. */
 export class ChatGPTSession {
-  constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
+  constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
     Object.assign(this, { workspace, model, effort, instructions, commands, review, onIdleLimits, thread: session || "" });
     this.resuming = Boolean(session);
     this.turn = null;
@@ -202,7 +202,7 @@ export class ChatGPTSession {
     privateDir(tmp);
     privateDir(codexHome);
     writePrivate(path.join(codexHome, "config.toml"), codexConfig({
-      workspace, tmp, tokenCommand, commands, access, review, baseUrl, gitConfig: access === "all" ? "" : path.join(tmp, GIT_CONFIG), sshAgent: env.SSH_AUTH_SOCK,
+      workspace, tmp, tokenCommand, commands, access, review, mend, baseUrl, gitConfig: access === "all" ? "" : path.join(tmp, GIT_CONFIG), sshAgent: env.SSH_AUTH_SOCK,
     }));
     if (access !== "all") writePrivate(path.join(tmp, GIT_CONFIG), gitConfig(access));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {

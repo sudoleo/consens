@@ -212,6 +212,23 @@ export const claudeReviewArgs = ({ settingsFile, promptFile, model, effort }) =>
 ];
 
 /**
+ * Mending an answer needs the conversation it came from and nothing else. The
+ * tools stay named as they were, because another list would make the plan pay
+ * for reading the whole conversation anew; each one asks, and nobody says yes.
+ */
+export function claudeMendSettings(options) {
+  const { permissions, sandbox } = claudeSettings({ ...options, access: "own" });
+  return {
+    permissions: { ...permissions, allow: [], ask: ["Read", "Write", "Edit", "Bash", "WebSearch", "WebFetch"] },
+    sandbox: { ...sandbox, autoAllowBashIfSandboxed: false },
+    ...PRIVATE,
+  };
+}
+
+/** On a copy that is never written down: the provider's own record of the chat stays as it is. */
+export const claudeMendArgs = (options) => [...claudeArgs({ ...options, access: "own", pages: options.pages || options.access === "all" }), "--fork-session", "--no-session-persistence"];
+
+/**
  * Where the provider's own sandbox was measured to keep commands away from the
  * user's secrets. Codex on macOS keeps them out of files, network and keychain,
  * but lets a command read the environment of the user's other programs
@@ -261,14 +278,16 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  * `review`: for reading over an answer. Nothing can be written, no picture
  * opened, and the search reads OpenAI's own copy of the web: with "live" the
  * model may open any address, and an address can carry the chat away.
+ * `mend`: for mending one, the same without any search.
  */
-export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
+export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", review: reads = false, mend = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
+  const review = reads || mend;
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 ${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}
 ${commands === "asks" ? 'approvals_reviewer = "user"' : 'approval_policy = "never"'}
-web_search = "${review ? "cached" : "live"}"
+web_search = "${mend ? "disabled" : review ? "cached" : "live"}"
 project_doc_max_bytes = 0
 project_doc_fallback_filenames = []
 project_root_markers = []
