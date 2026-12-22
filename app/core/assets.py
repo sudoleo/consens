@@ -306,10 +306,10 @@ def font_preload_urls() -> list[str]:
     return _memoize("font-preloads", [TYPOGRAPHY_FILE], read)
 
 
-def _own_plan_open(provider: str = "chatgpt") -> bool:
+def _own_plans() -> str:
     from app.services import connect_access
 
-    return connect_access.open_to_everyone(provider)
+    return connect_access.public_plans()
 
 
 def register_asset_globals(templates) -> None:
@@ -324,7 +324,7 @@ def register_asset_globals(templates) -> None:
     register_math_globals(templates)
     register_answer_globals(templates)
     # The footer stands on every page and links the guide only while it is public.
-    templates.env.globals["own_plan_open"] = _own_plan_open
+    templates.env.globals["own_plans"] = _own_plans
 
 
 # Local dependencies a stylesheet or ES module pulls in by URL. Their bytes

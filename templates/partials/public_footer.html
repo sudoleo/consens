@@ -6,7 +6,12 @@
         <a href="/app">App</a>
         <a href="/#watch">Watches</a>
         <a href="/#models">Models</a>
-        {%- if own_plan_open is defined and own_plan_open() %}
+        {%- set plans = own_plans() if own_plans is defined else "" %}
+        {%- if plans == "both" %}
+        <a href="/help/connect">Your Claude or ChatGPT plan</a>
+        {%- elif plans == "claude" %}
+        <a href="/help/connect">Your Claude plan</a>
+        {%- elif plans == "chatgpt" %}
         <a href="/help/connect">Your ChatGPT plan</a>
         {%- endif %}
       </div>

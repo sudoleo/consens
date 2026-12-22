@@ -1,4 +1,4 @@
-// The picture of the own ChatGPT plan plays once when it comes into view.
+// The picture of the own plan plays once when it comes into view.
 // Without this script, or with reduced motion, it simply stands there finished.
 (() => {
   "use strict";

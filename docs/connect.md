@@ -37,6 +37,8 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
 Quellen (gelesen am 2026-12-22):
 [Claude Code, Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
 [Agent SDK, Overview](https://code.claude.com/docs/en/agent-sdk/overview),
+[Use the Claude Agent SDK with your Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
+(`claude -p` und Programme Dritter zählen zu den Limits des Abos),
 [ChatGPT plan usage for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source),
 [Preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations),
 [UI/UX guidelines](https://developers.openai.com/siwc/ui-ux-guidelines).
@@ -44,12 +46,12 @@ Quellen (gelesen am 2026-12-22):
 | | Eigener Computer | Cloud-Rechner von consens |
 |---|---|---|
 | ChatGPT | Open-Source-Weg | braucht OpenAIs Freigabe, deshalb nur Betreiber |
-| Claude | eigenes Claude Code des Nutzers | erlaubt unter Bedingungen, nur Betreiber bis zur Klärung |
+| Claude | eigenes Claude Code des Nutzers | nur Betreiber |
 
-Ob consens ein Claude Code des Nutzers fernsteuern darf, sagen Anthropics
-Seiten nicht ausdrücklich. Deshalb hat **jeder Anbieter einen eigenen Schalter**.
-Beide stehen zuerst auf `admin`. ChatGPT öffnet der Betreiber nach bestandenem
-Test für alle, Claude bleibt vorerst bei ihm:
+Beide Abos werden zusammen für alle geöffnet. Ohne Eintrag steht jeder Schalter auf
+`admin`. **Jeder Anbieter behält seinen eigenen Schalter** und lässt sich einzeln
+schließen; die Texte der öffentlichen Seiten richten sich danach
+([„Betrieb“](#betrieb)):
 
 - `CONNECT_ACCESS` = `off` | `admin` | `testers` | `all` (Standard `admin`), Hauptschalter
 - `CONNECT_CLAUDE` / `CONNECT_CHATGPT` = dieselben Werte (Standard `admin`)
@@ -130,7 +132,7 @@ devices: [Device], apps: {mac?, mac_intel?, windows?}, mail, help?: true}`; `DEL
 `POST /agent/connect/devices/{id}/providers/chatgpt/login` und `/logout`
 (für `claude` 404). `GET /agent/connect` schickt verbundenen Rechnern `refresh`,
 höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldung.
-`help` steht da, wenn ChatGPT für dieses Konto offen ist: Dieselben Konten dürfen die
+`help` steht da, wenn ein Abo für dieses Konto offen ist: Dieselben Konten dürfen die
 Anleitung `/help/connect` lesen, auch bevor sie öffentlich ist.
 `apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`,
 `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt eine
@@ -804,7 +806,7 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 
 ## Der Einstieg
 
-Wie jemand erfährt, dass sein eigenes ChatGPT-Abo hier geht. Nur Stellen, die der
+Wie jemand erfährt, dass sein eigenes Abo hier geht. Nur Stellen, die der
 Nutzer selbst öffnet oder auslöst, und nur für Konten, für die `connect_access` einen
 Anbieter öffnet. Von selbst öffnet sich ein Fenster nur einmal, nach dem Wunsch vom Handy. Alles steht in `static/js/plan-offer.js`
 (`App.planOffer`), die Fenster in `connect-setup.js`.
@@ -815,11 +817,11 @@ Anbieter öffnet. Von selbst öffnet sich ein Fenster nur einmal, nach dem Wunsc
   nicht „Fehlgeschlagen“, denn es ist nichts kaputt. `agent_token_reservation` (der
   Rest reicht für dieses Modell nicht) bekommt dieselbe Karte mit „Kleineres Modell
   wählen“. Darunter steht genau eine Zeile zum Abo:
-  - bereit: „Mit ChatGPT-Abo fragen“ öffnet einen neuen Chat mit der Nachricht im
+  - bereit: „Mit ChatGPT-Abo fragen“ (oder Claude) öffnet einen neuen Chat mit der Nachricht im
     Feld, gesendet wird nichts von selbst;
   - verbunden, Computer aus: wann es wieder geht, ohne Knopf;
-  - nicht verbunden: „Du bezahlst schon ChatGPT?“ mit „ChatGPT-Abo verbinden“. Diese
-    Fassung steht an höchstens drei Kalendertagen (`plan_offer`). Wer den Knopf
+  - nicht verbunden: „Du bezahlst schon Claude oder ChatGPT?“ mit „Claude oder ChatGPT
+    verbinden“, bei nur einem offenen Anbieter mit dessen Namen allein. Diese Fassung steht an höchstens drei Kalendertagen (`plan_offer`). Wer den Knopf
     drückt, beginnt neu zu zählen.
   Im Verlauf bleibt nur „Das Tageskontingent war aufgebraucht.“
 - **Modellauswahl.** Letzte Zeile nach einem Strich, bis ein Abo verbunden ist.
@@ -886,21 +888,30 @@ Das Programm (`connect/link.mjs`) verdoppelt den Abstand bei `busy` von 0,5 auf
 höchstens 15 s, davon zufällig die Hälfte bis alles. Bei weit mehr Rechnern als
 Plätzen sollte es bis auf Minuten gehen: 1000 Abgewiesene klopfen sonst rund 90-mal je Sekunde.
 
-**Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie, der Footer-Link,
-der Sitemap-Eintrag und der Absatz `#own-plan` in `/privacy` erscheinen erst, wenn
-`connect_access.open_to_everyone("chatgpt")` gilt, sonst 404. Wem der Anbieter schon
-vorher offen steht (Stufe `admin`, freigeschaltete Konten bei `testers`), der sieht die
-Seite mit dem Sitzungs-Cookie der App, `noindex` und ohne Cache, und die App verlinkt sie
-ihm (`help`). Der Link vom Handy zum Computer führt dann nach `/app#connect`, weil die
-Seite auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die Fehlercodes selbst
+**Öffentliche Texte.** `connect_access.public_plans()` (in Vorlagen `own_plans()`)
+liest nur die Schalter und sagt `both`, `claude`, `chatgpt` oder nichts. Daran hängen
+der Abschnitt `#own-plan` der Startseite, der Footer-Link, die Anleitung, der
+Sitemap-Eintrag, der Absatz `#own-plan` und die Messereignisse in `/privacy` und die
+Sätze zum eigenen Abo in `/terms`. Jede Fassung ist ein ganzer Satz, nie aus Namen
+zusammengesetzt. Der Normalfall ist `both`. Regeln für Claude auf diesen Seiten:
+„Claude Code“ nur als Text, kein Logo von Anthropic (auch nicht in den Bildern), kein
+eigener Anmeldeknopf, kein Eindruck einer Partnerschaft.
+
+**Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie ist erst öffentlich,
+wenn ein Abo für alle offen ist, sonst 404. Wem ein Anbieter schon vorher offen steht
+(Stufe `admin`, freigeschaltete Konten bei `testers`), der sieht die Seite für seine Abos
+mit dem Sitzungs-Cookie der App, `noindex` und ohne Cache, und die App verlinkt sie ihm
+(`help`). Der Link vom Handy zum Computer führt dann nach `/app#connect`, weil die Seite
+auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die Fehlercodes selbst
 (`/help/connect#device_offline`), dazu `#not_found`, `#disabled`, `#connect`, `#phone`,
-`#help`, `#remove`; ein neuer Code in `connect_hub.ERROR_CODES` braucht dort einen Fall
+`#help`, `#remove`, `#claude_missing`, `#claude_outdated`; ein neuer Code in `connect_hub.ERROR_CODES` braucht dort einen Fall
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
 JavaScript. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
 seltenen unter „Weitere Meldungen“.
 Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
-in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`.
+in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Was ein Abo
+zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für ChatGPT allein).
 
 **Fakten für Datenschutzerklärung und Hilfeseite.**
 - Gespeichert wird je Rechner: Name, Betriebssystem, Bauart, Version des Programms,

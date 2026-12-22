@@ -1,4 +1,4 @@
-/* The visitor's own ChatGPT plan (partials/landing_own_plan.html). One picture
+/* The visitor's own plan (partials/landing_own_plan.html). One picture
    unit (--u) carries every size, so the scene scales as one drawing. */
 .pl {
   overflow: hidden;
@@ -26,6 +26,7 @@
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
+.pl-note + .pl-note { margin-top: 6px; text-wrap: balance; }
 /* A line never breaks inside one thought where both would fit. */
 .pl-note span { display: inline-block; text-wrap: balance; }
 .pl-stage {

@@ -68,8 +68,11 @@ def every_mail(language):
                                                           reset_url="https://auth.example.test/x", language=language),
         "sign-in welcome": mailer.build_sign_in_message(recipient="r@example.test", first=True, language=language,
                                                         sign_in_url="https://www.consens.io/app#signin=x"),
-        "plan setup": mailer.build_plan_setup_message(recipient="r@example.test", plan="ChatGPT", language=language,
+        "plan setup": mailer.build_plan_setup_message(recipient="r@example.test", language=language,
                                                       setup_url="https://www.consens.io/app#connect"),
+        **{f"plan setup {plans}": mailer.build_plan_setup_message(
+            recipient="r@example.test", plans=plans, language=language, setup_url="https://www.consens.io/app#connect")
+           for plans in ("claude", "chatgpt")},
         "sign-in": mailer.build_sign_in_message(recipient="r@example.test", first=False, language=language,
                                                 sign_in_url="https://www.consens.io/app#signin=x"),
     }

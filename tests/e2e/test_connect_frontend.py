@@ -877,6 +877,20 @@ def test_a_used_up_allowance_offers_the_own_plan(browser, phase4_server, view):
         context.close()
 
 
+@VIEWS
+def test_a_used_up_allowance_offers_both_plans(browser, phase4_server, view):
+    context, page, _ = _spent(browser, phase4_server, Computer(access=("claude", "chatgpt"), apps=APPS), view)
+    card = page.locator("#agentPlanCard")
+    try:
+        expect(card.locator(".plan-card-offer")).to_contain_text("Du bezahlst schon Claude oder ChatGPT? Damit kannst du hier weiterfragen.")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        shot(page, f"einstieg-kontingent-beide-{suffix(view)}")
+        card.get_by_role("button", name="Claude oder ChatGPT verbinden").click()
+        expect(page.locator("#connectDialog")).to_be_visible()
+    finally:
+        context.close()
+
+
 def test_the_offer_stands_on_three_days_at_most(browser, phase4_server):
     context, page, _ = _spent(browser, phase4_server, Computer(access=("chatgpt",), apps=APPS),
                               settings={"plan_offer": {"days": 3, "last": "2026-01-03"}})
