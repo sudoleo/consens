@@ -198,6 +198,8 @@ async function move(app) {
   const { server, home, paths, more } = await stage({ ownHome: false });
   fs.mkdirSync(paths.home, { recursive: true });
   fs.writeFileSync(paths.device, JSON.stringify({ ...DEVICE, base: server.base }));
+  // For every app that is opened from now on: the one that moves opens the next one by itself.
+  for (const [key, value] of Object.entries(more)) run("/bin/launchctl", ["setenv", key, value]);
   const there = "/Applications/consens.app";
   const word = (inside) => path.join(inside, "Contents", "Resources", "version.txt");
   const volumes = [];
@@ -213,7 +215,7 @@ async function move(app) {
     run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", `consens ${version}`, "-srcfolder", folder, "-format", "UDRO", image]);
     run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
     volumes.push(`/Volumes/consens ${version}`);
-    run("/usr/bin/open", [...Object.entries(more).flatMap(([key, value]) => ["--env", `${key}=${value}`]), path.join(volumes.at(-1), name)]);
+    run("/usr/bin/open", [path.join(volumes.at(-1), name)]);
   };
   const running = () => run("/bin/ps", ["-axwwo", "command="]).split("\n").filter((line) => /consens[^/]*\.app\/Contents\/MacOS\/consens$/.test(line.trim()));
   const rest = () => fs.readdirSync("/Applications").filter((name) => name.startsWith(".consens-"));
@@ -235,6 +237,7 @@ async function move(app) {
   } finally {
     try { run("/usr/bin/pkill", ["-x", "consens"]); } catch { /* none was left */ }
     await sleep(3000);
+    for (const key of Object.keys(more)) run("/bin/launchctl", ["unsetenv", key]);
     fs.rmSync(there, { recursive: true, force: true });
     for (const volume of volumes) run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", volume]);
     server.close();
