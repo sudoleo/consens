@@ -1372,6 +1372,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   hat einen eigenen Schlüssel, die Tonspur bleibt in der Seite.
   Tests in `tests/js/native-chat.test.mjs`, `tests/e2e/test_ios_navigation.py`,
   `ChatMenuTests.swift`, `ChatComposerTests.swift` und `FirstInputTests.swift`.
+- **`native-entry.js`** (Gruppe `auth` nach `native-chat.js`, nur in der App)
+  nimmt, was von außen in die iPhone-App kommt (Siri und Kurzbefehle, Menü des
+  App-Symbols, geöffnete Dateien; `Entrance.swift`, `Door.swift`): das
+  abbrechbare Ereignis `consens-native:enter` mit `{view, question?, files?}`.
+  Es wechselt über `App.nativeNavigation.reach(tab)` an Ort und Stelle, legt
+  die Frage mit `App.composerInvite.ask` ins Feld (wie `#q=`, gesendet wird
+  nie) und Dateien mit `App.attachments.add(files, "opened")` dazu, sobald der
+  Kontostatus bekannt ist. Ohne `preventDefault()` lädt die App die Adresse.
+  Tests: `tests/js/native-entry.test.mjs`, `EntranceTests.swift`,
+  `DoorTests.swift`; das Ereignis steht in `Fixtures/bridge/entrance.json`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
@@ -12197,7 +12207,8 @@ Nachzug der Prüfung) und zeichnet fertige Antworten mit
 „Ask on the side“ im Markier-Menü (`memory-edit.js`), in der iPhone-App das „…“
 der Antwort. Ab 1100px dockt er rechts an (`body.side-chat-docked`,
 `side-chat.css`), wo dem Chat weniger als 560px blieben, schwebt er darüber, am
-Handy ist er ein Blatt (`side-chat-covers`). Er öffnet nur per Klick, schließt
+Handy ist er ein Blatt (`side-chat-covers`), in der iPhone-App endet es über der
+Tastatur (`--keyboard-inset`). Er öffnet nur per Klick, schließt
 mit dem Wechsel des Chats und gibt seinen Platz an Dateivorschau,
 Aktivitäts-Panel und Arbeitsplatz ab; der Antwort-Leser öffnet über ihm als
 Dialog. „Use in chat“ legt eine Antwort als Zitat ins Hauptfeld
@@ -17302,7 +17313,8 @@ am Laufende offen, solange sie im Bild ist (oberhalb des Viewports klappt sie mi
 MutationObserver vor dem ersten Paint `agent-mode-enabled`, das gespeicherte
 Theme (`body.dark-mode` nach `localStorage.theme`, sonst Systemvorgabe — vorher
 erst in `app-init.js`, jeder dunkle Reload malte zuerst hell, und iPhone-Safari
-behielt das Weiß hinter der Statusleiste), den
+behielt das Weiß hinter der Statusleiste; `App.theme` in `app-init.js` kennt
+die Wahl und folgt ohne eine dem System auch im laufenden Betrieb), den
 Sidebar-Zustand (`sidebar_collapsed`, sonst Gast zu/Konto offen; Overlay < 1100 px
 immer zu), `#authTopActions`
 nur für Gäste ohne `id_token` und bei `html.agent-shell-expected` die

@@ -1707,6 +1707,15 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Das Ende einer langen Antwort öffnen und eine mehrzeilige Rückfrage
       schreiben. Das Ende bleibt über dem Feld sichtbar. Wer nach oben
       scrollt, behält die Lesestelle.
+- [ ] iPhone-App von außen: „Frag consens“ in Kurzbefehle mit einer Frage
+      starten (App beendet, App offen in den Einstellungen): Die Frage steht
+      in einem neuen Chat im Feld, gesendet ist nichts. App-Symbol lang
+      drücken: Neuer Chat, Verlauf und Watches führen dorthin. In „Dateien“
+      zwei PDFs über „Teilen › consens“ öffnen: beide hängen am Feld.
+- [ ] iPhone-App, Profil › Anzeige › Erscheinungsbild auf „Automatisch“ und iOS im
+      Kontrollzentrum umschalten: Seite, Statusleiste und Tastatur folgen.
+      „Nebenbei fragen“ öffnen und schreiben: Das Feld steht über
+      der Tastatur. Einen Chat im Verlauf umbenennen: Die Zeile bleibt sichtbar.
 - [ ] In einer geprüften Antwort „…“ antippen, kopieren und die
       Anmerkungen öffnen. „Quellen“ führt direkt zur vollständigen Liste,
       auch bei mehreren Seiten derselben Domain und ohne geladene Icons.

@@ -364,11 +364,8 @@
   const SENTENCE_END = /[.!?…]["’”)]?$/;
   const ENGINE_NAMES = new Set(["TypeError", "SyntaxError", "ReferenceError", "RangeError", "EvalError", "URIError", "InternalError"]);
 
-  const OFFLINE = "You’re offline.";
-  const UNREACHABLE = "consens.io can’t be reached right now.";
   const TRY_AGAIN = "Check your connection and try again.";
   const LATER = "Try again in a moment.";
-  const TIMEOUT = "The connection is taking too long.";
   // `context` names what was being done; it decides the next step a
   // sentence ends with and the words for a failure without any.
   const CONTEXTS = {
@@ -467,17 +464,17 @@
       case "aborted":
         return "";
       case "offline":
-        return OFFLINE + " " + (words.next || TRY_AGAIN);
+        return `You’re offline. ${words.next || TRY_AGAIN}`;
       case "unreachable":
-        return UNREACHABLE + " " + (words.next || LATER);
+        return `consens.io can’t be reached right now. ${words.next || LATER}`;
       case "timeout":
         return serverMessage && !ENGINE.test(serverMessage) ? serverMessage
-          : TIMEOUT + " " + (words.next || "Try again.");
+          : `The connection is taking too long. ${words.next || "Try again."}`;
       case "rate_limited":
         // The server words its own wait (rate_limit_message); without it the
         // same rule from `retry_after`.
         return serverMessage && !ENGINE.test(serverMessage) ? serverMessage
-          : "Too many requests in a short time. " + waitWords(Number(error.retryAfter) || 0);
+          : `Too many requests in a short time. ${waitWords(Number(error.retryAfter) || 0)}`;
       case "session":
         return serverMessage && !ENGINE.test(serverMessage) ? serverMessage : STATUS_WORDS[401];
       case "message":

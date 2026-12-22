@@ -821,6 +821,10 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
       box-shadow: none;
       background: transparent !important;
       pointer-events: none;
+      /* The app draws the field: no surface here that could cut or tint
+         the quote and the files above it. */
+      overflow: visible;
+      &::before { display: none; }
     }
     & .chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips, .attach-menu),
     & .chat-input-container [data-sheet] { pointer-events: auto; }
@@ -829,6 +833,8 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
       border-radius: 16px;
       background: var(--raise);
     }
+    & .chat-input-container > #attachmentBar { padding: 0; background: transparent; }
+    & #attachmentBar .attachment-chip { border-color: transparent; border-radius: 16px; background: var(--raise); }
     /* A model sheet stays inside this group in the DOM, even when it
        presents in the top layer. Keep its ancestors out of the layout. */
     & body .chat-input-container > .composer-models {
