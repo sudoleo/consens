@@ -676,6 +676,8 @@
         question: basis.currentTurn?.question || basis.question,
         eligible: !own && basis.temporary !== true && basis.currentTurn?.status === 'completed'
           && Boolean(String(basis.consensus || '').trim()) });
+      App.chatBranch?.button?.(document.getElementById('agentAnswerBody'), { turnId: basis.currentTurn?.id || basis.turnId,
+        eligible: !own && basis.temporary !== true && basis.currentTurn?.status === 'completed' });
       App.agentGithub?.render(document.getElementById('agentAnswerBody'), { key: `${basis.chatId}:${basis.turnId}`,
         proposal: basis.currentTurn?.status === 'completed' ? basis.currentTurn.agent_pull_request : null,
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId });
@@ -698,6 +700,7 @@
       App.planReview?.attach(document.getElementById("agentAnswerBody"), null);
       App.watch?.answerButton?.(document.getElementById("agentAnswerBody"), {});
       App.answerShare?.button?.(document.getElementById("agentAnswerBody"), {});
+      App.chatBranch?.button?.(document.getElementById("agentAnswerBody"), {});
       App.agentSettings?.render(document.getElementById("agentAnswerBody"), {});
       App.agentGithub?.render(document.getElementById("agentAnswerBody"), {});
     }
@@ -1301,6 +1304,9 @@
       question: context.question,
       eligible: !own && context.config.temporary !== true && stands && state.completedTurn?.status === 'completed'
         && Boolean(String(state.text || '').trim()) });
+    // The chat goes on from here in a new one (chat-branch.js).
+    App.chatBranch?.button?.(answerBody, { turnId: state.completedTurn?.id,
+      eligible: !own && context.config.temporary !== true && stands && state.completedTurn?.status === 'completed' });
     // A settings change the Agent prepared: its card, applied with one click.
     // Keyed like the saved chat's view (chat:turn), so applying or dismissing
     // holds when the chat is opened again.

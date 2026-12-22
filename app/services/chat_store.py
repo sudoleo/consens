@@ -649,7 +649,8 @@ class ChatStore:
         self._transaction_runner = transaction_runner
 
     def create_chat(self, uid: str, *, title: str = "", execution_mode: str = "consensus",
-                    temporary: bool = False) -> dict:
+                    temporary: bool = False, side_of: str | None = None) -> dict:
+        """``side_of``: the chat a temporary one is asked beside (chat_branches.py)."""
         if execution_mode not in {"consensus", "agent"}:
             raise ValueError("Invalid execution mode")
         if temporary and execution_mode != "agent":
@@ -672,6 +673,8 @@ class ChatStore:
         }
         if temporary:
             document["temporary"] = True
+        if side_of:
+            document["side_of"] = side_of
 
         def operation(transaction):
             tombstone, counter_snapshot, existing_snapshot = read_together(
@@ -1458,11 +1461,12 @@ class ChatStore:
             job_snapshot = job_ref.get(transaction=transaction)
             if not chat_snapshot.exists:
                 raise ChatNotFound("Chat not found")
-            status = (chat_snapshot.to_dict() or {}).get("status")
+            chat = chat_snapshot.to_dict() or {}
+            status = chat.get("status")
             if status == CHAT_STATUS_DELETING:
                 if not job_snapshot.exists:
                     transaction.set(job_ref, _new_deletion_job(uid, chat_id, now))
-                return
+                return None
             if status != CHAT_STATUS_ACTIVE:
                 raise ChatNotFound("Chat not found")
             counter = counter_snapshot.to_dict() if counter_snapshot.exists else {}
@@ -1477,8 +1481,18 @@ class ChatStore:
                 "updated_at": firestore.SERVER_TIMESTAMP,
             })
             transaction.set(job_ref, _new_deletion_job(uid, chat_id, now))
+            return chat.get("side_chat_id")
 
-        self._transaction(operation)
+        side = self._transaction(operation)
+        if side:
+            # The questions asked beside it go with it (chat_branches.py).
+            # One that fails here ends at its own deadline (_expire_later).
+            try:
+                self.request_chat_deletion(uid, side)
+            except ChatNotFound:
+                pass
+            except Exception as exc:
+                logging.warning("side chat not deleted with its chat category=%s", safe_exception(exc))
         # A response still running in the chat ends now, before the cascade
         # removes its files and workspace folder: a chat deleted in the
         # sidebar (DELETE /bookmark), a temporary chat left mid-answer
@@ -1505,8 +1519,13 @@ class ChatStore:
                 # tombstoned by request_chat_deletion. Drop the stale job.
                 job_ref.delete()
                 return True
+            side = (snapshot.to_dict() or {}).get("side_chat_id") if snapshot.exists else None
             self._purge_chat(uid, chat_id, job_ref=job_ref)
             job_ref.delete()
+            if side:
+                # Asked for with this one (request_chat_deletion); its own job
+                # stays for the retention loop where this fails.
+                self.run_chat_deletion(uid, side)
             return True
         except ChatWorkspaceWaiting as exc:
             category = exc.category

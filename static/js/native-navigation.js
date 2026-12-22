@@ -28,7 +28,7 @@
 
   const backdrops = ".memory-edit-backdrop, .agent-google-overlay, .claim-sheet-backdrop";
   function covered() {
-    return document.body.matches(".file-viewer-open, .workspace-view-open, .agent-sidebar-sheet, .answer-reader-modal")
+    return document.body.matches(".file-viewer-open, .side-chat-covers, .workspace-view-open, .agent-sidebar-sheet, .answer-reader-modal")
       || editor.classList.contains("is-dictating")
       || !!document.querySelector(`dialog[open]:not(#systemPromptModal), [data-sheet]:not([data-sheet=ghost]),
         :is(${backdrops}):not([hidden])`);

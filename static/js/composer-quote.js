@@ -33,14 +33,14 @@
     };
   }
 
-  function normalize(raw) {
+  function normalize(raw, max = MAX_QUOTE_CHARS) {
     const text = String(raw || "")
       .replace(/\r\n?/g, "\n")
       .replace(/[ \t]+/g, " ")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
-    if (text.length <= MAX_QUOTE_CHARS) return text;
-    const end = /[\uD800-\uDBFF]/.test(text[MAX_QUOTE_CHARS - 1]) ? MAX_QUOTE_CHARS - 1 : MAX_QUOTE_CHARS;
+    if (text.length <= max) return text;
+    const end = /[\uD800-\uDBFF]/.test(text[max - 1]) ? max - 1 : max;
     return text.slice(0, end).trimEnd() + "…";
   }
 
@@ -84,6 +84,16 @@
       return;
     }
     state.items.push({ text, comment: "", range });
+    render();
+  }
+
+  // An answer from the side chat (side-chat.js), taken over as a whole: this
+  // chat never saw it, so it needs more of it than a passage it wrote itself.
+  function whole(raw, max) {
+    const text = normalize(raw, max);
+    if (!text) return;
+    const item = { text, comment: "" };
+    state.items = window.App.passages?.enabled() ? [...state.items, item] : [item];
     render();
   }
 
@@ -200,6 +210,7 @@
   window.App.quote = {
     set,
     add,
+    whole,
     apply,
     snapshot,
     clear,

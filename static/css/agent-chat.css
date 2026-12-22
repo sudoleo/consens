@@ -1087,7 +1087,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
   .agent-review > :is(.agent-agreement, .agent-review-status, .agent-review-reviewers) { order: 1; }
   .agent-review > .agent-agreement::after { content: none; }
   .agent-evidence-grid > .agent-evidence-link,
-  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-more-pill) {
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-branch-pill, .side-chat-take, .agent-more-pill) {
     position: relative; left: -13px; isolation: isolate;
     display: inline-flex; align-items: center; justify-content: center; gap: 4px;
     flex: none; width: auto; min-width: 44px; max-width: none; height: 44px; min-height: 44px; margin: -6px 0; padding: 0 13px;
@@ -1095,7 +1095,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
     font-size: 0.8125rem; font-weight: 400; line-height: 1; transform: none;
   }
   .agent-evidence-grid > .agent-evidence-link::before,
-  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-more-pill)::before {
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-branch-pill, .side-chat-take, .agent-more-pill)::before {
     content: ""; position: absolute; inset: 4px; z-index: -1; border-radius: 18px; background: transparent;
     transition: background-color var(--dur-press) var(--ease-out);
   }
@@ -1110,11 +1110,13 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
   .agent-evidence-grid > .agent-evidence-link[data-section="differences"] { order: 4; }
   .agent-evidence-grid > .agent-evidence-link:is([data-section="sources"], [data-section="answers"]) { order: 5; }
   :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill.agent-watch-pill { order: 6; }
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-branch-pill, .side-chat-take) { order: 6; }
   .agent-review > .consensus-share-pill.agent-more-pill { order: 7; }
-  /* Only a row with its "…" hands Answers to it; a row without one (the
-     demo's answer has no actions) keeps the cell. */
+  /* Only a row with its "…" hands Answers and Continue in a new chat to it;
+     a row without one (the demo's answer has no actions) keeps the cell. */
   .agent-review:has(> .agent-more-pill) > .agent-evidence-grid > .agent-evidence-link[data-section="answers"],
-  .agent-review:not(:has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden]))) > .consensus-share-pill.agent-more-pill,
+  .agent-review:has(> .agent-more-pill) > .consensus-share-pill.agent-branch-pill,
+  .agent-review:not(:has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden]), > .agent-branch-pill)) > .consensus-share-pill.agent-more-pill,
   .agent-watch-pill-row > .consensus-share-pill.agent-more-pill { display: none; }
   .agent-evidence-grid .consensus-tab-label,
   :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill > span { display: none; }

@@ -477,7 +477,8 @@ body.dark-mode {
   }
 }
 body :is(.model-picker-menu, .attach-menu, .bookmark-menu, .email-popup, .consensus-actions-menu,
-  .agent-files-menu, .memory-selection-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .sidebar-quota)[data-popover]:not([data-sheet]),
+  .agent-files-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .sidebar-quota)[data-popover]:not([data-sheet]),
+body #memorySelectionMenu,
 .confirm-dialog > .confirm-modal-content {
   background: var(--menu-fill, var(--menu-panel));
   border: 1px solid var(--menu-edge);

@@ -71,10 +71,20 @@ def test_german_selection_actions_fit_on_a_phone(browser, phase4_server, width):
         page.locator("#agentAnswerBody p").first.dispatch_event("pointerdown", {"pointerType": "touch", "isPrimary": True})
         page.evaluate(SELECT_WORDS, ["#agentAnswerBody", "race", "Monaco"])
         menu = page.locator("#memorySelectionMenu")
+        fits = '''el => el.scrollWidth <= el.clientWidth + 1
+            && [...el.querySelectorAll('button:not([hidden])')].every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1)'''
         correct = menu.get_by_role("button", name="Gedächtnis korrigieren")
+        more = menu.get_by_role("button", name="Weitere Aktionen")
+        expect(more).to_be_visible()
+        expect(correct).to_be_hidden()
+        assert menu.evaluate(fits)
+        _snapshot(page, f"selection-de-{width}-closed")
+        more.tap()
         expect(correct).to_be_visible()
-        assert menu.evaluate('''el => el.scrollWidth <= el.clientWidth + 1
-            && [...el.querySelectorAll('button')].every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1)''')
+        # Past the settle time of the selection the tap may have ended.
+        page.wait_for_timeout(450)
+        expect(correct).to_be_visible()
+        assert menu.evaluate(fits)
         assert menu.get_by_role("button", name="Merken").locator("span").bounding_box()["height"] < 20
         _snapshot(page, f"selection-de-{width}")
         correct.tap()
