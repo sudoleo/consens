@@ -110,5 +110,14 @@ def providers_of(value: object) -> dict:
             "detail": detail if isinstance(detail, str) and detail in ERROR_CODES else "",
             "account": _account(raw.get("account")), "plan": _word(raw.get("plan")),
             "models": _models(raw.get("models")), "usage": _usage(raw.get("usage")),
+            "usage_at": _moment(raw.get("usage_at")),
         }
     return result
+
+
+def same_news(before: dict, after: dict) -> bool:
+    """Whether ``after`` says nothing new but that it is fresh. ``usage_at``
+    moves with every look at the plans and alone is not worth a write."""
+    def news(providers):
+        return {name: {**said, "usage_at": ""} for name, said in providers.items()}
+    return news(before) == news(after)

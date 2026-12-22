@@ -8,7 +8,8 @@ import http from "node:http";
 import path from "node:path";
 import { createHash, createPublicKey, randomBytes, randomUUID, timingSafeEqual, verify } from "node:crypto";
 
-import { privateDir, readJson, writeJson } from "../paths.mjs";
+import { readAddress } from "../control.mjs";
+import { forgetIn, noSpace, readJson, replace, reserve, writeJson } from "../paths.mjs";
 
 export const OPENAI = {
   issuer: "https://auth.openai.com",
@@ -46,14 +47,18 @@ const same = (a, b) => {
   return timingSafeEqual(left, right);
 };
 
-/** Different programs of ours (service, token helper, doctor) must not use the same rotating token at once. */
-async function locked(file, work) {
+/**
+ * Different programs of ours (service, token helper, doctor) must not use the
+ * same rotating token at once. `regardless` of a full disk is for signing out.
+ */
+async function locked(file, work, { regardless = false } = {}) {
   const deadline = Date.now() + 45_000;
   for (;;) {
     try {
       fs.closeSync(fs.openSync(file, "wx", 0o600));
       break;
     } catch (error) {
+      if (regardless && noSpace(error)) return work();
       if (error.code !== "EEXIST") throw error;
       let age = 0;
       try {
@@ -73,23 +78,40 @@ async function locked(file, work) {
 
 export class ChatGPTAccount {
   constructor(dir, { endpoints = OPENAI, fetch: request = globalThis.fetch } = {}) {
-    this.dir = privateDir(dir);
+    this.dir = dir;
     this.endpoints = endpoints;
     this.request = request;
     this.attempt = null;
     this.lockFile = path.join(dir, "refresh.lock");
+    this.renewed = path.join(dir, "renewed.json");
+    this.unsaved = null;
   }
 
   get file() {
-    const active = readJson(path.join(this.dir, "active.json"));
+    const active = readJson(path.join(this.dir, "active.json"), null, { damaged: null });
     return /^[a-f0-9]{16}$/.test(active?.account || "") ? path.join(this.dir, `${active.account}.json`) : null;
   }
 
+  /** Each token works once, so the newest place counts: memory, then what a full disk kept from moving, then the file. */
   record() {
-    return this.file ? readJson(this.file) : null;
+    if (this.unsaved) return this.unsaved;
+    const record = this.file ? readJson(this.file, null, { damaged: null }) : null;
+    const renewed = record && readJson(this.renewed, null, { damaged: null });
+    return renewed?.client_id === record?.client_id ? renewed : record;
+  }
+
+  /** Brings the newest tokens into their file. What a crash left half done is no JSON and goes. */
+  settle() {
+    if (this.unsaved) {
+      writeJson(this.file, this.unsaved);
+      fs.rmSync(this.renewed, { force: true });
+      this.unsaved = null;
+    } else if (this.file && readJson(this.renewed, null, { damaged: null })?.client_id) replace(this.renewed, this.file);
+    else fs.rmSync(this.renewed, { force: true });
   }
 
   save(record) {
+    this.settle();
     const account = createHash("sha256").update(record.client_id).digest("hex").slice(0, 16);
     writeJson(path.join(this.dir, `${account}.json`), record);
     writeJson(path.join(this.dir, "active.json"), { account });
@@ -97,7 +119,7 @@ export class ChatGPTAccount {
 
   hostId() {
     const file = path.join(this.dir, "host.json");
-    const known = readJson(file)?.ext_agent_host_id;
+    const known = readJson(file, null, { damaged: null })?.ext_agent_host_id;
     if (known) return known;
     const id = `urn:uuid:${randomUUID()}`;
     writeJson(file, { ext_agent_host_id: id });
@@ -174,8 +196,8 @@ export class ChatGPTAccount {
 
   /** A wrong or repeated callback gets an error page and leaves the waiting attempt alone. */
   answer(request, response, attempt, resolve) {
-    const url = new URL(request.url, attempt.redirect);
-    const expected = request.method === "GET" && url.pathname === CALLBACK
+    const url = readAddress(request.url, attempt.redirect);
+    const expected = request.method === "GET" && url?.pathname === CALLBACK
       && request.headers.host === new URL(attempt.redirect).host && same(url.searchParams.get("state"), attempt.state);
     response.writeHead(expected ? 200 : 400, {
       "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer",
@@ -285,25 +307,41 @@ export class ChatGPTAccount {
       return left > margin || (left > 30 && early) ? record.access_token : null;
     };
     const current = usable();
-    if (current) return current;
-    return locked(this.lockFile, async () => {
-      const renewed = usable();
-      if (renewed) return renewed;
+    if (current && !this.unsaved) return current;
+    try {
+      return await locked(this.lockFile, async () => {
+        this.settle();
+        return usable() || await this.renew();
+      });
+    } catch (error) {
       const record = this.record();
-      try {
-        const tokens = await this.post(this.endpoints.token, {
-          grant_type: "refresh_token", client_id: record.client_id, refresh_token: record.refresh_token,
-          resource: this.endpoints.resource,
-        });
-        const next = this.withTokens(record, tokens);
-        this.save(next);
-        return next.access_token;
-      } catch (error) {
-        if (error.code === "signed_out") this.forgetTokens();
-        else if (record.expires_at - now() > 30) return record.access_token;
-        throw error;
-      }
-    });
+      if (record?.refresh_token && record.expires_at - now() > 30) return record.access_token;
+      throw noSpace(error) ? new SignInError("disk_full") : error;
+    }
+  }
+
+  /** The room for the new tokens comes first: once OpenAI has answered, the old one is spent. */
+  async renew() {
+    const record = this.record();
+    const room = reserve(this.file, this.renewed);
+    let next;
+    try {
+      next = this.withTokens(record, await this.post(this.endpoints.token, {
+        grant_type: "refresh_token", client_id: record.client_id, refresh_token: record.refresh_token,
+        resource: this.endpoints.resource,
+      }));
+    } catch (error) {
+      room.drop();
+      if (error.code === "signed_out") this.forgetTokens();
+      throw error;
+    }
+    this.unsaved = next;
+    try {
+      room.write(next);
+      this.unsaved = null;
+      room.settle();
+    } catch { /* stays where it is until the next call */ }
+    return next.access_token;
   }
 
   /** The registration stays: signing in again reuses the issued client and this host's id. */
@@ -311,7 +349,9 @@ export class ChatGPTAccount {
     const record = this.record();
     if (!record) return;
     const { client_id, email, issuer, subject, ext_agent_host_id } = record;
-    this.save({ client_id, email, issuer, subject, ext_agent_host_id });
+    this.unsaved = null;
+    forgetIn(this.file, { client_id, email, issuer, subject, ext_agent_host_id });
+    fs.rmSync(this.renewed, { force: true });
   }
 
   /** Resolves to false when OpenAI could not be reached and only this computer forgot the tokens. */
@@ -336,6 +376,6 @@ export class ChatGPTAccount {
       }
       this.forgetTokens();
       return revoked;
-    });
+    }, { regardless: true });
   }
 }

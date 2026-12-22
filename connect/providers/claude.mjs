@@ -5,6 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
+import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { childEnv, claudeArgs, claudeSettings, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
@@ -14,6 +15,12 @@ import { maskAccount } from "../text.mjs";
 export const MINIMUM_CLAUDE = "2.1.345";
 
 const INTERRUPT_GRACE = 5000;
+const ACCOUNT_LIMIT = 30_000;
+const USAGE_LIMIT = 10_000;
+
+/** Whether Claude Code itself says that the plan pays. With any kind of key each word would cost money nobody agreed to. */
+const paidByPlan = (account) => Boolean(account?.subscriptionType) && !account.apiKeySource && (account.apiProvider || "firstParty") === "firstParty";
+const billedToKey = (event) => event.type === "system" && event.subtype === "init" && event.apiKeySource && event.apiKeySource !== "none";
 
 export function newEnough(version, minimum = MINIMUM_CLAUDE) {
   const parts = /(\d+)\.(\d+)\.(\d+)/.exec(version || "");
@@ -34,6 +41,8 @@ export async function findClaude({ env = process.env, home = os.homedir(), hint 
     ...[path.join(home, ".local", "bin"), path.join(home, ".claude", "local"),
       ...(env.PATH || "").split(path.delimiter).filter(Boolean), "/opt/homebrew/bin", "/usr/local/bin"].map((folder) => path.join(folder, name)),
   ];
+  // npm puts a script beside its packages there, which only a shell can start; the program itself lies in the package.
+  if (process.platform === "win32") files.push(...files.map((file) => path.join(path.dirname(file), "node_modules", "@anthropic-ai", "claude-code", "bin", name)));
   let old = null;
   for (const file of new Set(files)) {
     if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
@@ -101,6 +110,22 @@ export const windowsFrom = (info) => Object.entries(info?.unifiedWindows || {})
     window, used: Math.min(1, Math.max(0, value.utilization)), resets_at: Number(value.resetsAt) || null,
   }));
 
+/**
+ * What the Agent SDK's `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`
+ * sends. Claude Code asks for it itself and no model is involved. Without
+ * `skip_behaviors` it would first read every transcript of the last week.
+ */
+const GET_USAGE = { subtype: "get_usage", skip_behaviors: true };
+
+/** The windows out of its answer, in percent there, or null: the shape may change, and then the last known state stays. */
+export function windowsOf(answer) {
+  const windows = ["five_hour", "seven_day"].flatMap((window) => {
+    const { utilization, resets_at: resetsAt } = answer?.rate_limits?.[window] || {};
+    return Number.isFinite(utilization) ? [{ window, used: Math.min(1, Math.max(0, utilization / 100)), resets_at: Date.parse(resetsAt) / 1000 || null }] : [];
+  });
+  return windows.length ? windows : null;
+}
+
 const ASSISTANT_ERRORS = {
   authentication_failed: "signed_out", oauth_org_not_allowed: "not_eligible", billing_error: "limit_reached",
   rate_limit: "limit_reached", overloaded: "provider_busy", server_error: "provider_busy", model_not_found: "model_unavailable",
@@ -118,7 +143,6 @@ export class ClaudeTurn {
     this.session = "";
     this.error = "";
     this.resetsAt = null;
-    this.windows = [];
     this.thinking = 0;
   }
 
@@ -132,7 +156,6 @@ export class ClaudeTurn {
     if (event.type === "system" && event.subtype === "init") {
       this.session = event.session_id || this.session;
       this.model = event.model || this.model;
-      if (event.apiKeySource && event.apiKeySource !== "none") this.fail("signed_out");
     } else if (event.type === "stream_event") this.stream(event.event || {});
     else if (event.type === "assistant") this.assistant(event);
     else if (event.type === "user") this.user(event);
@@ -188,7 +211,7 @@ export class ClaudeTurn {
   }
 
   limits(info) {
-    this.windows = windowsFrom(info);
+    this.emit({ k: "limits", windows: windowsFrom(info) });
     if (info.status === "rejected") {
       this.error = "limit_reached";
       this.resetsAt = Number(info.resetsAt) || null;
@@ -206,7 +229,7 @@ export class ClaudeTurn {
     }
     const usage = event.usage || {};
     const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
-    this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0, windows: this.windows });
+    this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0 });
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text || clip(event.result, TEXT_LIMIT), model: this.model, session: this.session });
   }
@@ -214,13 +237,13 @@ export class ClaudeTurn {
   fail(code) {
     this.answer.settle("failed");
     const limit = code === "limit_reached" && this.resetsAt ? { resets_at: this.resetsAt } : {};
-    this.finish({ k: "failed", code, session: this.session, ...limit, ...(this.windows.length ? { windows: this.windows } : {}) });
+    this.finish({ k: "failed", code, session: this.session, ...limit });
   }
 }
 
 /** What went wrong before Claude Code could answer at all, read from its exit. */
 export function startFailure(stderr) {
-  if (/no conversation found|session.*not found/i.test(stderr)) return "session_lost";
+  if (/no conversation found with session id/i.test(stderr)) return "session_lost";
   if (/sandbox/i.test(stderr)) return "sandbox_unavailable";
   if (/log ?in|authenticat|credential/i.test(stderr)) return "signed_out";
   if (/model/i.test(stderr) && /not (found|available|exist)/i.test(stderr)) return "model_unavailable";
@@ -229,7 +252,7 @@ export function startFailure(stderr) {
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, env = process.env, onExit = () => {}, overrides = {} }) {
+  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     this.workspace = workspace;
     privateDir(tmp);
@@ -237,21 +260,53 @@ export class ClaudeSession {
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
     writePrivate(settingsFile, JSON.stringify(claudeSettings({ workspace, tmp, commands })));
     if (promptFile) writePrivate(promptFile, instructions);
-    this.lines = new JsonLines(command, claudeArgs({ settingsFile, promptFile, model, effort, session, commands }), {
+    this.lines = new JsonLines(command, claudeArgs({ settingsFile, promptFile, model, effort, session, commands, pages: Boolean(proxy) }), {
       cwd: workspace,
       env: childEnv(env, {
-        CLAUDE_CODE_TMPDIR: tmp, GIT_CONFIG_GLOBAL: os.devNull, DISABLE_AUTOUPDATER: "1", ...overrides,
+        CLAUDE_CODE_TMPDIR: tmp, GIT_CONFIG_GLOBAL: os.devNull, DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(proxy ? proxyEnv(proxy) : {}), ...overrides,
       }),
-      onMessage: (event) => this.turn?.message(event),
+      tmp: commands ? tmp : "",
+      onMessage: (event) => this.receive(event),
       onExit: (_code, stderr) => {
         this.turn?.fail(this.turn.stopping ? "cancelled" : this.turn.error || startFailure(stderr));
+        this.settle();
         onExit();
       },
     });
+    this.replies = new Map();
+    // Asked before the first question: afterwards the first words would already be paid for.
+    this.checked = new Promise((resolve) => { this.settle = resolve; });
+    this.limit = setTimeout(() => this.lines.kill(), accountLimit);
+    this.limit.unref();
+    this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize" } });
+  }
+
+  receive(event) {
+    this.heard = Date.now();
+    if (event.type === "control_response" && event.response?.request_id === "account") {
+      clearTimeout(this.limit);
+      if (paidByPlan(event.response.response?.account)) this.settle();
+      else this.refuse();
+    } else if (event.type === "control_response" && this.replies.has(event.response?.request_id)) this.replies.get(event.response.request_id)(event.response.response);
+    else if (billedToKey(event)) this.refuse();
+    else if (this.turn) this.turn.message(event);
+    // Claude Code went to work on its own, for example because a command of the last answer ended. Nobody asked for that.
+    else if (["assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init")) this.lines.kill("SIGKILL");
+  }
+
+  refuse() {
+    this.refused = true;
+    this.lines.kill("SIGKILL");
+    this.turn?.fail("signed_out");
+    this.settle();
   }
 
   get alive() {
     return this.lines.alive;
+  }
+
+  get gone() {
+    return this.lines.gone;
   }
 
   /** Resolves with the closing event, `done` or `failed`. Everything before goes to `emit`. */
@@ -265,18 +320,39 @@ export class ClaudeSession {
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
-      if (!this.write(text)) turn.fail("provider_error");
+      this.checked.then(() => {
+        if (turn.stopping) turn.fail("cancelled");
+        else if (!this.write(text)) turn.fail("provider_error");
+      });
+      if (this.refused) turn.fail("signed_out");
+      else if (!this.alive) turn.fail("provider_error");
     });
   }
 
+  /** Claude Code takes "/clear" and its like for itself, and the model never sees them. After a line break it does not. */
   write(text, note) {
     const uuid = randomUUID();
     this.turn?.expect(uuid, note);
-    return this.lines.send({ type: "user", uuid, message: { role: "user", content: text }, parent_tool_use_id: null, session_id: "" });
+    return this.lines.send({ type: "user", uuid, message: { role: "user", content: text.startsWith("/") ? `\n${text}` : text }, parent_tool_use_id: null, session_id: "" });
   }
 
   async note(id, text) {
+    await this.checked;
     return Boolean(this.turn && !this.turn.stopping && this.write(text, { id, text }));
+  }
+
+  /** The plan's windows, also while an answer is running, or null when Claude Code does not say. */
+  usage(limit = USAGE_LIMIT) {
+    const id = randomUUID();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => this.replies.get(id)(null), limit);
+      this.replies.set(id, (answer) => {
+        clearTimeout(timer);
+        this.replies.delete(id);
+        resolve(windowsOf(answer));
+      });
+      if (!this.lines.send({ type: "control_request", request_id: id, request: GET_USAGE })) this.replies.get(id)(null);
+    });
   }
 
   stop() {
@@ -294,25 +370,48 @@ export class ClaudeSession {
   }
 }
 
-/** Asks Claude Code which models the plan offers. Starts no answer and costs nothing. */
-export function readClaudeModels({ command, env = childEnv(), cwd = os.tmpdir(), timeout = 20000 }) {
-  return new Promise((resolve) => {
-    const finish = (models) => {
-      clearTimeout(timer);
-      lines.kill();
-      resolve(models);
-    };
-    const timer = setTimeout(() => finish([]), timeout);
-    const lines = new JsonLines(command, [
+/**
+ * Puts questions to a Claude Code that answers about itself only: no model is
+ * asked and nothing is paid. Resolves to the answers that came in time. The
+ * first question is always `initialize`; where no plan would pay, it is the last.
+ */
+async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout }, ...more) {
+  const requests = [{ subtype: "initialize" }, ...more];
+  const answers = [];
+  let timer;
+  let lines;
+  await new Promise((resolve) => {
+    timer = setTimeout(resolve, timeout);
+    const next = () => lines.send({ type: "control_request", request_id: String(answers.length), request: requests[answers.length] });
+    lines = new JsonLines(command, [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--restricted",
       "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--tools", "",
     ], {
       env, cwd,
       onMessage: (event) => {
-        if (event.type === "control_response") finish(claudeModels(event.response?.response?.models));
+        if (event.type !== "control_response") return;
+        answers.push(event.response?.response || {});
+        if (answers.length === requests.length || !paidByPlan(answers[0].account)) resolve();
+        else next();
       },
-      onExit: () => finish([]),
+      onExit: resolve,
     });
-    lines.send({ type: "control_request", request_id: "models", request: { subtype: "initialize" } });
+    next();
   });
+  clearTimeout(timer);
+  lines.kill();
+  return answers;
+}
+
+/** Which models the plan offers, or null when no plan would pay. */
+export async function readClaudeModels({ timeout = 20_000, ...options }) {
+  const [first] = await inquire({ ...options, timeout });
+  if (!first) return [];
+  return paidByPlan(first.account) ? claudeModels(first.models) : null;
+}
+
+/** How much of the plan is used, or null when Claude Code does not say. */
+export async function readClaudeUsage({ timeout = USAGE_LIMIT, ...options }) {
+  const [, usage] = await inquire({ ...options, timeout }, GET_USAGE);
+  return windowsOf(usage);
 }

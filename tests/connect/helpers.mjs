@@ -2,11 +2,12 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { once } from "node:events";
 
 import { App } from "../../connect/app.mjs";
-import { locate } from "../../connect/paths.mjs";
+import { dropTmp, locate } from "../../connect/paths.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 
 const { WebSocketServer } = createRequire(import.meta.url)("ws");
@@ -24,13 +25,47 @@ export async function until(check, limit = 5000) {
 }
 
 const folders = [];
-process.once("exit", () => folders.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
+/** Folders go at the very end: programs still ending write into them. The one in /tmp is known only by the link in its home. */
+process.once("exit", () => {
+  for (const dir of folders) {
+    for (const home of [dir, ...fs.readdirSync(dir).map((name) => path.join(dir, name))]) dropTmp({ tmp: path.join(home, "tmp") });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
-/** Folders go at the very end: programs still ending write into them. */
 export function tempDir() {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-connect-")));
   folders.push(dir);
   return dir;
+}
+
+/**
+ * A disk with no room left, as APFS behaves on a real one: nothing new can be
+ * made, but what is there can be read, removed and written over. Returns what
+ * gives the room back.
+ */
+export function fullDisk(t) {
+  const real = {};
+  const no = () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
+  const free = () => Object.assign(fs, real);
+  t.after(free);
+  const full = {
+    writeFileSync: no, appendFileSync: no, symlinkSync: no, mkdtempSync: no, renameSync: no, copyFileSync: no, truncateSync: no,
+    openSync: (file, flags = "r", ...rest) => (/^[wa]/.test(flags) || (typeof flags === "number" && flags & fs.constants.O_CREAT) ? no() : real.openSync(file, flags, ...rest)),
+    mkdirSync: (dir, ...rest) => (fs.existsSync(dir) ? real.mkdirSync(dir, ...rest) : no()),
+  };
+  for (const [name, refuse] of Object.entries(full)) {
+    real[name] = fs[name];
+    fs[name] = refuse;
+  }
+  return free;
+}
+
+/** Starts a program that goes with this test, however the test ends. */
+export function tied(t, command, args, options) {
+  const child = spawn(process.execPath, [path.resolve("tests/connect/tied.mjs"), command, ...args], { ...options, stdio: ["pipe", "ignore", "ignore"] });
+  t.after(() => child.stdin.end());
+  return child;
 }
 
 /** The server's end of the line, as routers/connect.py speaks it. */
@@ -88,7 +123,10 @@ export class FakeServer {
       exchange.parts.push(part);
       if (exchange.refill) this.tell({ t: "pull", id: message.id, bytes: part.length });
     }
-    if (message.t === "pull") exchange.pulled += message.bytes;
+    if (message.t === "pull") {
+      exchange.pulled += message.bytes;
+      this.pump(exchange, message.bytes);
+    }
     if (message.t === "end") Object.assign(exchange, { done: true, error: message.error });
   }
 
@@ -108,9 +146,22 @@ export class FakeServer {
     this.open.set(id, exchange);
     this.tell({ t: "req", id, method, path: address, query: Object.fromEntries(new URLSearchParams(search)), type: bytes.length ? type : "", length: bytes.length });
     if (window) this.tell({ t: "pull", id, bytes: window });
-    for (let at = 0; at < bytes.length; at += 65536) this.tell({ t: "chunk", id, data: bytes.subarray(at, at + 65536).toString("base64"), b64: true });
-    this.tell({ t: "end", id });
+    exchange.rest = bytes;
+    this.pump(exchange, 65536);
     return exchange;
+  }
+
+  /** The first 64 KiB of a body go out with the request, the rest only when asked for. */
+  pump(exchange, room) {
+    if (!exchange.rest) return;
+    for (let left = room; left > 0 && exchange.rest.length; left -= 65536) {
+      const part = exchange.rest.subarray(0, Math.min(left, 65536));
+      exchange.rest = exchange.rest.subarray(part.length);
+      this.tell({ t: "chunk", id: exchange.id, data: part.toString("base64"), b64: true });
+    }
+    if (exchange.rest.length) return;
+    exchange.rest = null;
+    this.tell({ t: "end", id: exchange.id });
   }
 
   async ask(method, target, body, options) { return this.request(method, target, body, options).finish(); }
@@ -140,6 +191,7 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
     paths, device: { base: line.base, token: "cns_dev_test", name: "Test", dir: path.join(home, "accounts", "a") }, drivers,
     awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, ...times } }, ...options,
   });
+  app.runs.mayWarm = async () => true;
   app.runs.known = { at: Date.now(), value: {} };
   t.after(() => app.stop());
   if (start) {

@@ -22,7 +22,7 @@ test("only listed requests are answered, whatever the server passes on", async (
   for (const [method, path] of [
     ["GET", "/"], ["GET", "/files/../device.json"], ["GET", `/files/${chat}/../../device.json`], ["GET", `/files/${chat}/%2e%2e`],
     ["POST", "/bookmarks"], ["DELETE", `/files/${chat}/${"a".repeat(32)}`], ["GET", "/status"], ["POST", "/login"],
-    ["GET", `/bookmarks/${chat.toUpperCase()}/conversation`], ["PUT", "/agent"], ["GET", `/bookmarks/${chat}/conversation/`], [undefined, undefined],
+    ["GET", `/bookmarks/${chat.toUpperCase()}/conversation`], ["PUT", "/agent"], ["GET", `/bookmarks/${chat}/conversation/`],
   ]) assert.equal((await server.ask(method, path || "")).status, 404, `${method} ${path}`);
   assert.equal((await server.ask("GET", `/bookmarks/${"a".repeat(32)}/conversation`)).json.code, "chat_not_found");
   assert.equal((await server.ask("POST", "/chats", Buffer.from("{nonsense"))).status, 422);

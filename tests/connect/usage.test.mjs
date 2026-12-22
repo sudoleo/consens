@@ -1,0 +1,190 @@
+/** How much of a plan is used: also without an answer, never at the user's cost, and never more than somebody wants to know. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { locate } from "../../connect/paths.mjs";
+import { ChatGPTTurn, planWindows } from "../../connect/providers/chatgpt.mjs";
+import { ClaudeSession, readClaudeUsage } from "../../connect/providers/claude.mjs";
+import { Providers, RealChatGPT } from "../../connect/providers/index.mjs";
+import { FakeDriver } from "./fake_driver.mjs";
+import { FakeServer, computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+
+const posix = { skip: process.platform === "win32" };
+const LIMITS = { subtype: "success", response: { rate_limits_available: true, rate_limits: {
+  five_hour: { utilization: 12.5, resets_at: "2030-03-17T17:46:40+00:00" }, seven_day: { utilization: 140, resets_at: null }, seven_day_opus: { utilization: 3, resets_at: null },
+} } };
+const READ = [{ window: "five_hour", used: 0.125, resets_at: 1900000000 }, { window: "seven_day", used: 1, resets_at: null }];
+
+function claude(t, behaviour) {
+  const dir = tempDir(t);
+  const command = path.join(dir, "claude");
+  fs.copyFileSync("tests/connect/fake_claude.mjs", path.join(dir, "claude.mjs"));
+  fs.writeFileSync(command, `#!/bin/sh\nexec "${process.execPath}" "${path.join(dir, "claude.mjs")}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "fake.json"), JSON.stringify(behaviour));
+  const lines = (name) => (fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
+  return { dir, command, started: () => lines("seen.jsonl").length, asked: () => lines("usage.jsonl"), question: () => fs.existsSync(path.join(dir, "asked")) };
+}
+
+const seen = (usage) => usage.map(({ window, used, resets_at: until }) => [window, used, until]);
+
+test("Claude Code says what is used without being asked a question", posix, async (t) => {
+  const fake = claude(t, { usage: LIMITS });
+  assert.deepEqual(await readClaudeUsage({ command: fake.command }), READ);
+  assert.deepEqual(fake.asked(), [{ subtype: "get_usage", skip_behaviors: true }]);
+  assert.ok(!fake.question());
+});
+
+test("whatever comes back instead of the usage is no usage, and no error", posix, async (t) => {
+  for (const usage of [
+    { subtype: "error", error: "unknown request" }, { subtype: "success", response: {} }, { subtype: "success", response: { rate_limits: null } },
+    { subtype: "success", response: { rate_limits: { five_hour: "soon", seven_day: { utilization: null } } } },
+  ]) assert.equal(await readClaudeUsage({ command: claude(t, { usage }).command }), null);
+  const from = Date.now();
+  assert.equal(await readClaudeUsage({ command: claude(t, {}).command, timeout: 600 }), null);
+  assert.ok(Date.now() - from < 1500);
+  assert.equal(await readClaudeUsage({ command: "/nowhere/claude", timeout: 600 }), null);
+  const key = claude(t, { usage: LIMITS, account: { apiKeySource: "ANTHROPIC_API_KEY" } });
+  assert.equal(await readClaudeUsage({ command: key.command }), null);
+  assert.deepEqual(key.asked(), []);
+});
+
+test("an open Claude Code is asked instead of a new one, also in the middle of an answer", posix, async (t) => {
+  const fake = claude(t, { usage: LIMITS });
+  const workspace = path.join(fake.dir, "work");
+  fs.mkdirSync(workspace);
+  const { app, server, drivers } = await computer(t);
+  drivers.claude.open = async (options) => new ClaudeSession({ ...options, command: fake.command, workspace });
+  Object.defineProperty(drivers.claude, "usage", { value: async (session) => (session ? session.usage() : null) });
+  const chat = await newChat(server);
+  const states = app.providers.states.claude;
+  const answer = server.request("POST", "/agent", question(chat, "hang"));
+  await until(() => answer.text().includes("begun"));
+  const read = async () => { app.providers.asked = {}; app.providers.states.claude.usage_at = ""; await app.providers.askUsage(); return seen(app.providers.states.claude.usage); };
+  const wanted = [["five_hour", 0.125, "2030-03-17T17:46:40.000Z"], ["seven_day", 1, null]];
+  assert.deepEqual(await read(), wanted);
+  await server.ask("POST", `/agent/chats/${chat}/requests/${app.runs.running.get(chat).request}/stop`, {});
+  await answer.finish();
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  await until(() => app.runs.warm);
+  assert.ok(states);
+  const before = fake.started();
+  assert.deepEqual(await read(), wanted);
+  assert.equal(fake.started(), before);
+});
+
+test("an ordinary answer brings the state along, and what it leaves out stays", posix, async (t) => {
+  const fake = claude(t, {});
+  const workspace = path.join(fake.dir, "work");
+  fs.mkdirSync(workspace);
+  const { app, server, drivers } = await computer(t);
+  await until(() => app.providers.states.claude.usage.length);
+  drivers.claude.open = async (options) => new ClaudeSession({ ...options, command: fake.command, workspace });
+  await server.ask("POST", "/agent", question(await newChat(server), "hi"));
+  assert.deepEqual(seen(app.providers.states.claude.usage), [["five_hour", 0.1, "2030-03-17T17:46:40.000Z"], ["seven_day", 0.3, "2030-03-23T12:40:00.000Z"]]);
+});
+
+test("Codex reports changes, and nothing it leaves out is lost", () => {
+  const said = [];
+  const limits = {};
+  const turn = () => new ChatGPTTurn({ workspace: "/w", emit: (event) => said.push(event), finish() {}, limits });
+  const tell = (rateLimits) => { turn().notification("account/rateLimits/updated", { rateLimits }); return planWindows(limits); };
+  const five = { window: "five_hour", used: 0.2, resets_at: 1900000000 };
+  const week = { window: "seven_day", used: 0.5, resets_at: 1900500000 };
+  assert.deepEqual(tell({ limitId: "codex", primary: { usedPercent: 20, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: 1900500000 } }), [five, week]);
+  assert.deepEqual(tell({ limitId: null, primary: { usedPercent: 25, windowDurationMins: null, resetsAt: null }, secondary: null }), [{ ...five, used: 0.25 }, week]);
+  assert.deepEqual(tell({ limitId: "codex_one_model", primary: { usedPercent: 99, windowDurationMins: 300, resetsAt: 1 }, secondary: null }), [{ ...five, used: 0.25 }, week]);
+  assert.deepEqual(said.at(-1), { k: "limits", windows: [{ ...five, used: 0.25 }, week] });
+});
+
+function plans(t, { home = tempDir(t), account = "m…k@g…l.com" } = {}) {
+  const claudeDriver = new FakeDriver("claude");
+  const found = { state: "ready", detail: "", account, plan: "max", models: [], usage: [] };
+  claudeDriver.look = async () => found;
+  const providers = new Providers({ drivers: { claude: claudeDriver, chatgpt: new FakeDriver("chatgpt") }, paths: locate({ CONSENS_HOME: home }) });
+  providers.allowed = ["claude", "chatgpt"];
+  const count = () => (claudeDriver.usageAsked || []).length;
+  return { providers, claude: claudeDriver, found, count, home, state: () => providers.states.claude };
+}
+
+test("asked once after the start, then only on request, at most once a minute and together", async (t) => {
+  const { providers, claude: driver, count, state } = plans(t);
+  await providers.refresh();
+  await until(() => state().usage.length === 2);
+  assert.ok(Math.abs(Date.parse(state().usage_at) - Date.now()) < 1000);
+  for (let i = 0; i < 3; i += 1) await providers.refresh();
+  await providers.askUsage();
+  assert.equal(count(), 1);
+  const later = () => { providers.asked = {}; state().usage_at = new Date(Date.now() - 61_000).toISOString(); };
+  later();
+  driver.says = async () => { await sleep(30); return [{ window: "five_hour", used: 0.7, resets_at: null }]; };
+  await Promise.all([providers.askUsage(), providers.askUsage(), providers.askUsage("claude")]);
+  assert.equal(count(), 2);
+  // The whole state replaces the one before, also what is no longer in it.
+  assert.deepEqual(state().usage.map((entry) => [entry.window, entry.used]), [["five_hour", 0.7]]);
+  for (const says of [async () => null, async () => { throw new Error("gone"); }]) {
+    later();
+    const { usage_at: at } = state();
+    driver.says = says;
+    await providers.askUsage();
+    await providers.askUsage();
+    assert.deepEqual([state().usage[0].used, state().usage_at, state().state], [0.7, at, "ready"]);
+  }
+  assert.equal(count(), 4);
+});
+
+test("the state and its time survive a restart, but not another account or a sign-out", async (t) => {
+  const one = plans(t);
+  await one.providers.refresh();
+  await until(() => one.state().usage.length);
+  const { usage, usage_at: at } = one.state();
+  const two = plans(t, { home: one.home });
+  assert.deepEqual([two.state().usage, two.state().usage_at], [usage, at]);
+  await two.providers.refresh();
+  assert.deepEqual([two.state().usage_at, two.count()], [at, 0]);
+  const file = fs.readFileSync(locate({ CONSENS_HOME: one.home }).usage, "utf8");
+  assert.deepEqual(Object.keys(JSON.parse(file).claude).sort(), ["account", "usage", "usage_at"]);
+
+  const other = plans(t, { home: one.home, account: "a…b@c…d.com" });
+  other.claude.says = async () => null;
+  await other.providers.refresh();
+  await until(() => other.count() === 1);
+  assert.deepEqual([other.state().usage, other.state().usage_at], [[], ""]);
+
+  const three = plans(t);
+  await three.providers.refresh();
+  await until(() => three.state().usage.length);
+  const back = { ...three.found };
+  Object.assign(three.found, { state: "signed_out", detail: "signed_out", account: "" });
+  await three.providers.refresh();
+  assert.deepEqual([three.state().usage, three.state().usage_at], [[], ""]);
+  Object.assign(three.found, back);
+  await three.providers.refresh();
+  await until(() => three.count() === 2 && three.state().usage.length);
+});
+
+test("the page asks through the line and gets the state like any other", async (t) => {
+  const { app, server, drivers } = await computer(t);
+  const last = () => server.said.filter((message) => message.t === "providers").at(-1)?.providers;
+  await until(() => last()?.claude.usage.length === 2);
+  drivers.claude.says = async () => { await sleep(50); return [{ window: "five_hour", used: 0.9, resets_at: null }]; };
+  app.providers.asked = {};
+  app.providers.states.claude.usage_at = "";
+  const from = Date.now();
+  const answer = await server.ask("POST", "/usage", {});
+  assert.deepEqual([answer.status, answer.json, Date.now() - from < 45], [200, { status: "success" }, true]);
+  await until(() => last().claude.usage[0].used === 0.9);
+  assert.match(last().claude.usage_at, /^\d{4}-.*Z$/);
+  assert.deepEqual([last().chatgpt.usage, last().chatgpt.usage_at], [[], ""]);
+  assert.equal((await server.ask("GET", "/usage")).status, 404);
+});
+
+test("nothing is asked for a plan the server does not allow, and Codex is not started for nothing", async (t) => {
+  const line = await FakeServer.open(t, { providers: ["chatgpt"] });
+  const { app, drivers } = await computer(t, { server: line });
+  await app.providers.refresh();
+  await app.providers.askUsage();
+  assert.equal(drivers.claude.usageAsked, undefined);
+  assert.equal(RealChatGPT.prototype.usage, undefined);
+});

@@ -1119,7 +1119,7 @@
       const place = index ? el('div', 'model-picker-plan-head') : head;
       if (index) state.menu.append(place);
       place.append(statusLine(part.tone, part.words));
-      if (part.help) place.append(sideAction(select, state, part.kind === 'update' ? 'Show the command' : 'Show how', part.help, part.key));
+      if (part.help) place.append(sideAction(select, state, 'Show how', part.help, part.key));
       const list = el('div', 'model-picker-plan-models');
       list.setAttribute('role', 'listbox');
       list.setAttribute('aria-label', `${window.App.t(side.title)}. ${part.words}`);

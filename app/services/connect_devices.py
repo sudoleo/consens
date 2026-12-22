@@ -243,6 +243,24 @@ class FirestoreConnectDevices:
 
         self._transaction(operation)
 
+    def leave(self, token_hash: str, *, now: datetime | None = None) -> AuthenticatedDevice | None:
+        """Remove the computer a token belongs to; None when there is none (any more)."""
+        now = now or _utcnow()
+
+        def operation(transaction):
+            ref = self._ref(token_hash)
+            device = _authenticated(ref.get(transaction=transaction), token_hash)
+            if device is None:
+                return None
+            devices, pairings = _slots(self._slots_ref(device.uid).get(transaction=transaction))
+            transaction.delete(ref)
+            # Without its slot the account is being deleted: nothing may come back.
+            if devices.pop(device.device_id, None) is not None:
+                self._write_slots(transaction, device.uid, devices, pairings, now)
+            return device
+
+        return self._transaction(operation)
+
     def owns(self, uid: str, device_id: str) -> bool:
         devices, _ = _slots(self._slots_ref(_validate_uid(uid)).get())
         return device_id in devices
@@ -253,12 +271,10 @@ class FirestoreConnectDevices:
     def current(self, token_hash: str) -> AuthenticatedDevice:
         """The device behind a token hash as stored now: an open line asks
         again whether its computer was removed (in another process, too)."""
-        snap = self._ref(token_hash).get()
-        data = (snap.to_dict() or {}) if snap.exists else {}
-        uid, device_id = str(data.get("uid") or "").strip(), str(data.get("device_id") or "")
-        if not uid or not DEVICE_ID_RE.fullmatch(device_id):
+        device = _authenticated(self._ref(token_hash).get(), token_hash)
+        if device is None:
             raise InvalidToken("Invalid token")
-        return AuthenticatedDevice(uid=uid, device_id=device_id, token_hash=token_hash)
+        return device
 
     def seen(self, token_hash: str, *, now: datetime | None = None, **fields) -> None:
         """When the computer was last connected and what it said about itself.
@@ -309,6 +325,14 @@ def delete_for_account(db, uid: str) -> None:
         for snap in db.collection(name).where(filter=FieldFilter("uid", "==", uid)).stream():
             snap.reference.delete()
     db.collection(SLOTS_COLLECTION).document(uid).delete()
+
+
+def _authenticated(snapshot, token_hash: str) -> AuthenticatedDevice | None:
+    data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+    uid, device_id = str(data.get("uid") or "").strip(), str(data.get("device_id") or "")
+    if not uid or not DEVICE_ID_RE.fullmatch(device_id):
+        return None
+    return AuthenticatedDevice(uid=uid, device_id=device_id, token_hash=token_hash)
 
 
 def _live(item: dict, now: datetime) -> bool:

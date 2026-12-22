@@ -40,5 +40,11 @@ def open_providers(uid: str, *, is_admin: bool | None = None) -> tuple[str, ...]
                  if _LEVELS[levels[provider]] == "all" or (_LEVELS[levels[provider]] == "admin" and admin))
 
 
+def open_to_everyone(provider: str) -> bool:
+    """Whether public pages may speak of this plan. Reads the switches alone,
+    no account and no database."""
+    return min(_level(MAIN_SWITCH), _level(PROVIDER_SWITCHES[provider])) == _LEVELS.index("all")
+
+
 def enabled(uid: str) -> bool:
     return bool(open_providers(uid))

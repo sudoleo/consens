@@ -1,0 +1,38 @@
+[package]
+name = "consens"
+version = "1.0.0"
+description = "consens"
+edition = "2024"
+publish = false
+
+[features]
+# `consens --picture`: a window's picture without a window anybody sees. Never in what people get.
+picture = ["dep:block2", "dep:objc2-web-kit"]
+
+[dependencies]
+png = "=0.18.1"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tao = { version = "=0.38.0", default-features = false, features = ["rwh_06"] }
+tray-icon = { version = "=0.28.0", default-features = false }
+wry = { version = "=0.58.2", default-features = false, features = ["os-webview"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = { version = "=0.6.2", optional = true }
+libc = "=0.2.192"
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSAppearance", "NSApplication", "NSAttributedString", "NSBitmapImageRep", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl", "NSFont", "NSFontDescriptor", "NSImage", "NSImageRep", "NSImageView", "NSMenu", "NSMenuItem", "NSParagraphStyle", "libc", "NSResponder", "NSRunningApplication", "NSStringDrawing", "NSText", "NSTextField", "NSStatusBarButton", "NSStatusItem", "NSToolbar", "NSView", "NSWindow", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSAttributedString", "NSString", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSValue", "NSLocale", "NSArray"] }
+objc2-web-kit = { version = "=0.3.2", default-features = false, optional = true, features = ["std", "WKWebView", "WKSnapshotConfiguration", "objc2-app-kit", "block2"] }
+objc2-quartz-core = { version = "=0.3.2", default-features = false, features = ["std", "CALayer", "objc2-core-foundation", "objc2-core-graphics"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.62.2", default-features = false, features = ["std", "ApplicationModel"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Storage_Packaging_Appx", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Time", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

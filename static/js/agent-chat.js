@@ -853,6 +853,11 @@
       control.textContent = link ? action.label : action[1];
       actions.append(control);
     });
+    if (card.help) {
+      const more = document.createElement("a");
+      Object.assign(more, { className: "connect-link plan-card-help", href: card.help, target: "_blank", rel: "noopener", textContent: "More about this" });
+      actions.append(more);
+    }
     const body = document.createElement("p");
     body.className = "plan-card-body";
     body.textContent = card.body;
@@ -864,7 +869,7 @@
       now.textContent = card.now;
       body.append(" ", now);
     }
-    host.replaceChildren(title, ...(card.body ? [body] : []), ...(card.actions.length ? [actions] : []),
+    host.replaceChildren(title, ...(card.body ? [body] : []), ...(actions.childElementCount ? [actions] : []),
       ...(card.offer ? [App.planOffer.draw(card.offer)] : []));
   }
   function renderError(error) {

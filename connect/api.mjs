@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicTurn, turnId } from "./frames.mjs";
+import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { ID, deriveTitle } from "./store.mjs";
 import { MAX_FILE, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
@@ -40,6 +41,7 @@ export class Api {
       ["POST", "/chats", this.create],
       ["DELETE", `/chats/${chat}`, this.remove],
       ["POST", "/agent", this.ask],
+      ["POST", "/usage", this.usage],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
@@ -62,7 +64,6 @@ export class Api {
 
   async handle({ route, query = {}, body = Buffer.alloc(0) }) {
     const [chat, ...rest] = route.params;
-    if (chat && !this.store.get(chat)) return missing();
     const request = { query: new URLSearchParams(query && typeof query === "object" ? query : {}), body };
     if (["POST", "PATCH"].includes(route.method)) {
       try {
@@ -71,11 +72,12 @@ export class Api {
       if (!request.json || typeof request.json !== "object" || Array.isArray(request.json)) return refuse(422, "invalid_request");
     }
     try {
+      if (chat && !this.store.get(chat)) return missing();
       return await route.handler.call(this, request, ...(chat ? [chat, ...rest] : []));
     } catch (error) {
       if (error.code === "invalid_cursor") return refuse(400, "invalid_cursor");
       this.log("request_failed", { route: route.pattern, error: error.code || error.name });
-      return refuse(500, error.code === "ENOSPC" ? "too_large" : "provider_error");
+      return refuse(500, noSpace(error) ? "disk_full" : "provider_error");
     }
   }
 
@@ -128,7 +130,13 @@ export class Api {
     return !removeEmptyWorkspace(folder);
   }
 
-  ask({ json: body }) {
+  /** Somebody opened the overview. What the plans say arrives as an ordinary state of the providers. */
+  usage() {
+    this.providers.askUsage();
+    return success({});
+  }
+
+  async ask({ json: body }) {
     const id = ID.test(body.chat_id) ? body.chat_id : "";
     const chat = this.store.get(id);
     if (!chat) return missing();
@@ -148,6 +156,11 @@ export class Api {
     const ids = Array.isArray(body.file_ids) ? body.file_ids : [];
     const files = ids.map((file) => this.store.file(id, file));
     if (ids.length > FILES || new Set(ids).size !== ids.length || files.includes(null)) return refuse(422, "invalid_request", "Invalid file IDs");
+    // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
+    if (this.providers.refusal(provider, model) === "signed_out") {
+      await this.providers.seen(provider);
+      if (!this.store.get(id)) return missing();
+    }
     const refusal = this.runs.refusal(id, request) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
 

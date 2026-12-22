@@ -26,7 +26,7 @@
   const PICK_KEY = "consensio.planPick.v1";
   const FRESH_MS = 15000;
 
-  const state = { uid: "", known: false, allowed: [], status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 };
+  const state = { uid: "", known: false, allowed: [], status: "idle", devices: [], apps: {}, mail: false, help: false, loadedAt: 0 };
   // Counts accounts: an answer for the one before never lands on the next.
   let generation = 0;
   let loading = null;
@@ -105,6 +105,7 @@
       state.devices = (Array.isArray(data?.devices) ? data.devices : []).map(readDevice).filter(Boolean);
       state.apps = data?.apps && typeof data.apps === "object" ? data.apps : {};
       state.mail = data?.mail === true;
+      state.help = data?.help === true;
       state.status = "ready";
       state.loadedAt = Date.now();
       return true;
@@ -120,8 +121,13 @@
     return running;
   }
 
+  // The guide's place for a case (an error code or a section), "" while the
+  // page is not open to this account.
+  const guide = (place = "") => (state.help ? `/help/connect${place && `#${place}`}` : "");
+
   // Where the consens program for this system can be downloaded; "" while
-  // there is none. The one switch between the download and the line for the
+  // there is none. `mac` is the one for Apple chips, `mac_intel` the other:
+  // the browser does not say which one a Mac has. The one switch between the download and the line for the
   // terminal: every surface asks here.
   function app(platform) {
     const address = text(state.apps[platform], 500);
@@ -235,7 +241,7 @@
     if (!device) return { kind: "gone", words: t("This computer is no longer connected.") };
     const provider = device.providers[plan];
     if (!device.online) return { kind: "offline", words: t("{computer} isn’t reachable.", { computer: device.name }) };
-    if (device.updateRequired) return { kind: "update", words: t("The consens program on {computer} is out of date.", { computer: device.name }) };
+    if (device.updateRequired) return { kind: "update", words: t("The consens app on {computer} is out of date.", { computer: device.name }) };
     if (provider.state === "limited") {
       const reset = resetOf(provider);
       if (reset && reset <= Date.now()) return null;
@@ -457,6 +463,7 @@
   // `unsent`: the message never left and is back in the field.
   function card(failure, { retry = true, answered = false, unsent = false, device = "" } = {}) {
     const view = cardOf(failure, { retry, answered, device });
+    if (view) view.help = guide(failure.code || failure.error_code);
     if (view && unsent) view.body = [view.body, t("Your message is back in the field.")].filter(Boolean).join(" ");
     return view;
   }
@@ -491,7 +498,7 @@
     }
     if (code === "not_eligible") {
       return { title: t("This {provider} plan can’t be used here", vars), tone: "dispute",
-        body: t("{provider} doesn’t allow this plan in other programs. An account from work or school may need an administrator’s approval.", vars),
+        body: t("{provider} doesn’t allow this plan in other apps. An account from work or school may need an administrator’s approval.", vars),
         actions: [other] };
     }
     if (code === "sandbox_unavailable") {
@@ -499,14 +506,14 @@
         body: t("On {computer}, programs can’t be kept inside this chat’s folder. That is why nothing was run.", vars), actions: [other] };
     }
     if (code === "update_required") {
-      return { title: "The consens program is out of date", tone: "partial",
-        body: t("It updates itself on {computer}. If that takes longer than a few minutes, run the setup command there once more. Your chats stay.", vars),
-        actions: [...again, ["connect-update", "Show the command"], other] };
+      return { title: "The consens app is out of date", tone: "partial",
+        body: t("Update it on {computer}, then try again. Your chats stay.", vars),
+        actions: [["connect-update", "Show how"], ...again, other] };
     }
     if (code === "interrupted") {
       return { title: "The answer was interrupted", tone: "partial",
-        body: answered ? t("The program on {computer} stopped in the middle. The text above stays. It is unclear how far it got, so nothing starts again by itself.", vars)
-          : t("The program on {computer} stopped in the middle. It is unclear how far it got, so nothing starts again by itself.", vars),
+        body: answered ? t("The consens app on {computer} stopped in the middle. The text above stays. It is unclear how far it got, so nothing starts again by itself.", vars)
+          : t("The consens app on {computer} stopped in the middle. It is unclear how far it got, so nothing starts again by itself.", vars),
         actions: [...(retry ? [["continue", "Continue"]] : []), other] };
     }
     const simple = {
@@ -820,7 +827,7 @@
   window.addEventListener("online", comeBack);
 
   App.connect = {
-    PROVIDERS, FILE_LIMIT, app, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isTemporary: id => temporaryChats.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
     load, request, inUse,
