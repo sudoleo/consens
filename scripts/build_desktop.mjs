@@ -6,12 +6,14 @@
  *   node scripts/build_desktop.mjs --arch x64      for another processor
  *   node scripts/build_desktop.mjs --pack          also what people download, into desktop/target/pack
  *
- * Without the variables under SIGNING the packages are for trying only.
+ * Without the variables under SIGNING the packages are for trying only. The last
+ * line says whether they may be handed out.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { bundle } from "./build_connect.mjs";
@@ -21,6 +23,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DESKTOP = path.join(ROOT, "desktop");
 const TARGET = path.resolve(process.env.CARGO_TARGET_DIR || path.join(DESKTOP, "target"));
 const OUT = path.join(DESKTOP, "target");
+const MB = 1024 * 1024;
 const run = (program, args, options = {}) => execFileSync(program, args, { stdio: ["ignore", "inherit", "inherit"], ...options });
 
 /** The runtime is the one the terminal installation uses, with the same sums: static/connect/install.sh and install.ps1. */
@@ -86,44 +89,129 @@ async function mac(arch) {
   fs.copyFileSync(licence, at("Resources", "node-license.txt"));
   icns(path.join(DESKTOP, "icons", "mac.png"), at("Resources", "consens.icns"));
   fs.writeFileSync(at("Info.plist"), fs.readFileSync(path.join(DESKTOP, "mac", "Info.plist"), "utf8").replaceAll("VERSION", VERSION));
-  sign(app);
+  sign(app, arch);
   return app;
 }
 
 /**
  * SIGNING, by the environment alone; without it the packages are for trying.
- *   macOS    CONSENS_SIGN_IDENTITY   a "Developer ID Application: …" in the keychain
+ *   macOS    CONSENS_SIGN_IDENTITY   "Developer ID Application" of our team, in the keychain
  *            CONSENS_NOTARY_PROFILE  the keychain profile of `xcrun notarytool store-credentials`
  *   Windows  CONSENS_MSIX_NAME, CONSENS_MSIX_PUBLISHER, CONSENS_MSIX_PUBLISHER_NAME, CONSENS_MSIX_TITLE
  *            as the Partner Center names them. The Store signs; CONSENS_MSIX_CERT (.pfx) and
  *            CONSENS_MSIX_CERT_PASSWORD are only for trying a package.
  */
-function sign(app) {
-  const identity = process.env.CONSENS_SIGN_IDENTITY || "-";
-  const more = identity === "-" ? [] : ["--timestamp"];
-  const one = (file, ...args) => run("/usr/bin/codesign", ["--force", "--options", "runtime", ...more, "--sign", identity, ...args, file], { stdio: ["ignore", "ignore", "inherit"] });
-  one(path.join(app, "Contents", "MacOS", "consens-connect"), "--identifier", "io.consens.desktop.connect", "--entitlements", path.join(DESKTOP, "mac", "node.entitlements"));
-  one(app);
-  run("/usr/bin/codesign", ["--verify", "--strict", "--deep", app]);
+const TEAM = "LGQH8TJ4BQ";
+const { CONSENS_SIGN_IDENTITY: IDENTITY = "", CONSENS_NOTARY_PROFILE: NOTARY = "" } = process.env;
+/** What Node needs under the hardened runtime, measured by leaving each one out: V8 for Intel does not start without the second. */
+const ENTITLED = { arm64: ["com.apple.security.cs.allow-jit"], x64: ["com.apple.security.cs.allow-jit", "com.apple.security.cs.allow-unsigned-executable-memory"] };
+
+/** Both streams: codesign, spctl and stapler say what they found on the one for errors. */
+function ask(program, args) {
+  const { status, stdout, stderr } = spawnSync(program, args, { encoding: "utf8", maxBuffer: 64 * MB });
+  return { good: status === 0, said: `${stdout}${stderr}`.trim() };
 }
 
+function must(program, args, ...parts) {
+  const { good, said } = ask(program, args);
+  const missing = parts.find((part) => !said.includes(part));
+  if (!good || missing) throw new Error(`${path.basename(program)} ${args.join(" ")}${missing ? `: no "${missing}"` : ""}\n${said}`);
+  return said;
+}
+
+/** Before the long build: Apple takes nothing signed with another kind of certificate. */
+function ready() {
+  if (NOTARY && !IDENTITY.startsWith("Developer ID Application")) throw new Error("CONSENS_NOTARY_PROFILE needs CONSENS_SIGN_IDENTITY=\"Developer ID Application\".");
+  if (IDENTITY && !ask("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]).said.includes(IDENTITY)) throw new Error(`No certificate "${IDENTITY}" in the keychain.`);
+}
+
+const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
+/** Everything the system would run as machine code, wherever it lies. */
+function programs(app) {
+  const starts = ["cffaedfe", "cefaedfe", "cafebabe", "cafebabf"];
+  return files(app).filter((file) => {
+    const handle = fs.openSync(file);
+    const start = Buffer.alloc(4);
+    fs.readSync(handle, start, 0, 4, 0);
+    fs.closeSync(handle);
+    return starts.includes(start.toString("hex"));
+  }).map((file) => path.relative(path.join(app, "Contents"), file)).sort();
+}
+
+function sign(app, arch) {
+  const one = (file, ...args) => run("/usr/bin/codesign", ["--force", "--options", "runtime", ...(IDENTITY ? ["--timestamp"] : []), "--sign", IDENTITY || "-", ...args, file], { stdio: ["ignore", "ignore", "inherit"] });
+  one(path.join(app, "Contents", "MacOS", "consens-connect"), "--identifier", "io.consens.desktop.connect", "--entitlements", path.join(DESKTOP, "mac", `node-${arch}.entitlements`));
+  one(app);
+  signed(app, arch);
+}
+
+/** Nothing unsigned, nothing without the hardened runtime and nothing allowed that is not needed. */
+function signed(app, arch) {
+  must("/usr/bin/codesign", ["--verify", "--deep", "--strict", "--verbose=2", app]);
+  const found = programs(app);
+  if (found.join() !== "MacOS/consens,MacOS/consens-connect") throw new Error(`Other programs in the app than known: ${found.join(", ")}`);
+  for (const name of found) {
+    const file = path.join(app, "Contents", name);
+    const how = must("/usr/bin/codesign", ["-dvvv", file], ...(IDENTITY ? ["Timestamp=", `TeamIdentifier=${TEAM}`] : []));
+    if (!/flags=\S*\bruntime\b/.test(how)) throw new Error(`${name} has no hardened runtime.`);
+    const allowed = [...ask("/usr/bin/codesign", ["-d", "--entitlements", "-", "--xml", file]).said.matchAll(/<key>([^<]+)<\/key>/g)].map(([, key]) => key).sort();
+    const wanted = name.endsWith("consens-connect") ? ENTITLED[arch] : [];
+    if (allowed.join() !== wanted.join()) throw new Error(`${name} may do other things than it needs: ${allowed.join(", ") || "nothing"}`);
+  }
+}
+
+/** Why Apple refuses a package is only in the log, and whether `submit` ends with an error then is not promised. */
 function notarize(file) {
-  if (process.env.CONSENS_NOTARY_PROFILE) run("/usr/bin/xcrun", ["notarytool", "submit", file, "--keychain-profile", process.env.CONSENS_NOTARY_PROFILE, "--wait"]);
+  const tool = (...args) => spawnSync("/usr/bin/xcrun", ["notarytool", ...args, "--keychain-profile", NOTARY], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).stdout;
+  const { id, status } = JSON.parse(tool("submit", file, "--wait", "--output-format", "json") || "{}");
+  if (status !== "Accepted") throw new Error(`Apple says ${status || "nothing"}: ${path.basename(file)}\n${id ? tool("log", id) : ""}`);
+  console.log(`ok   Apple has accepted ${path.basename(file)} (${id})`);
+}
+
+const staple = (file) => run("/usr/bin/xcrun", ["stapler", "staple", "-q", file]);
+
+/** As a stranger's Mac looks at it, without asking Apple. `more` tells spctl what a disk image is. */
+function trusted(file, ...more) {
+  must("/usr/sbin/spctl", ["-a", "-vv", ...more, file], "accepted", "source=Notarized Developer ID", TEAM);
+  must("/usr/bin/xcrun", ["stapler", "validate", file]);
+}
+
+/** What people get, taken out of the packages again. */
+function unpacked(dmg, zip, arch) {
+  const place = fs.mkdtempSync(path.join(os.tmpdir(), "consens-pack-"));
+  const volume = path.join(place, "volume");
+  fs.mkdirSync(volume);
+  try {
+    run("/usr/bin/ditto", ["-x", "-k", zip, place]);
+    run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", volume, dmg]);
+    for (const folder of [place, volume]) {
+      const app = path.join(folder, "consens.app");
+      signed(app, arch);
+      if (NOTARY) trusted(app);
+    }
+    if (IDENTITY) must("/usr/bin/codesign", ["--verify", "--strict", "--verbose=2", dmg]);
+    if (IDENTITY) must("/usr/bin/codesign", ["-dvvv", dmg], "Timestamp=", `TeamIdentifier=${TEAM}`);
+    if (NOTARY) trusted(dmg, "-t", "open", "--context", "context:primary-signature");
+  } finally {
+    if (fs.existsSync(path.join(volume, "consens.app"))) run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", volume]);
+    fs.rmSync(place, { recursive: true, force: true });
+  }
+  console.log(NOTARY ? `ok   signed, notarized and stapled, to be handed out: ${arch}` : `ok   ${IDENTITY ? "signed, but not notarized" : "not signed"}, for trying only: ${arch}`);
 }
 
 function packMac(app, arch) {
   const pack = path.join(OUT, "pack");
   fs.mkdirSync(pack, { recursive: true });
-  const stapled = (file) => { if (process.env.CONSENS_NOTARY_PROFILE) run("/usr/bin/xcrun", ["stapler", "staple", file]); };
   const zip = path.join(pack, `consens-${VERSION}-mac-${arch}.zip`);
-  fs.rmSync(zip, { force: true });
-  const pressed = () => run("/usr/bin/ditto", ["-c", "-k", "--keepParent", app, zip]);
+  const pressed = () => {
+    fs.rmSync(zip, { force: true });
+    run("/usr/bin/ditto", ["-c", "-k", "--keepParent", app, zip]);
+  };
   pressed();
-  if (process.env.CONSENS_NOTARY_PROFILE) {
+  if (NOTARY) {
     notarize(zip);
     // The proof belongs to the app, so the archive is made once more with it.
-    stapled(app);
-    fs.rmSync(zip);
+    staple(app);
     pressed();
   }
   const content = path.join(OUT, "dmg");
@@ -134,9 +222,12 @@ function packMac(app, arch) {
   const dmg = path.join(pack, `consens-${VERSION}-mac-${arch}.dmg`);
   run("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-volname", "consens", "-srcfolder", content, "-format", "ULMO", dmg]);
   fs.rmSync(content, { recursive: true });
-  if (process.env.CONSENS_SIGN_IDENTITY) run("/usr/bin/codesign", ["--sign", process.env.CONSENS_SIGN_IDENTITY, "--timestamp", dmg]);
-  notarize(dmg);
-  stapled(dmg);
+  if (IDENTITY) run("/usr/bin/codesign", ["--sign", IDENTITY, "--timestamp", dmg]);
+  if (NOTARY) {
+    notarize(dmg);
+    staple(dmg);
+  }
+  unpacked(dmg, zip, arch);
   return [dmg, zip];
 }
 
@@ -187,7 +278,6 @@ function packWindows(app, arch) {
 }
 
 /** The budget of docs/connect.md. Whoever breaks it hears it here. */
-const MB = 1024 * 1024;
 const size = (file) => (fs.lstatSync(file).isDirectory() ? fs.readdirSync(file).reduce((sum, name) => sum + size(path.join(file, name)), 0) : fs.lstatSync(file).size);
 function budget(app, packs) {
   let good = true;
@@ -204,6 +294,7 @@ const arch = args.includes("--arch") ? args[args.indexOf("--arch") + 1] : proces
 if (!["arm64", "x64"].includes(arch)) throw new Error("--arch arm64 or x64");
 if (!["darwin", "win32"].includes(process.platform)) throw new Error("The app is built on macOS or Windows.");
 const [build, pack] = process.platform === "darwin" ? [mac, packMac] : [windows, packWindows];
+if (process.platform === "darwin") ready();
 const app = await build(arch);
 const packs = args.includes("--pack") ? pack(app, arch) : [];
 if (!budget(app, packs)) process.exitCode = 1;

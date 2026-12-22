@@ -8,7 +8,7 @@
 //! it shows (view.rs).
 use std::borrow::Cow;
 use std::io::{BufRead, BufReader, Write};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
@@ -17,11 +17,14 @@ use tao::window::WindowBuilder;
 use wry::http::{Request, Response, header};
 use wry::{NewWindowResponse, WebContext, WebViewBuilder};
 
+use crate::questions::person;
 use crate::state::State;
 use crate::system;
 use crate::view;
 
 const WIDTH: f64 = 420.0;
+/// A click that was meant for what stood here before must not answer what stands here now.
+const PAUSE: Duration = Duration::from_millis(600);
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'";
 enum News {
     State(Box<State>),
@@ -59,14 +62,34 @@ fn heard(text: &str) -> Option<News> {
     }
 }
 
-pub fn run(kind: &str, picture: Option<system::Picture>) {
-    let kind = if kind == view::LEAVE { view::LEAVE } else { "pair" };
+/// The system's own window for a folder. It says one thing and ends.
+fn choose_folder(state: &State, lines: impl Iterator<Item = std::io::Result<String>> + Send + 'static) {
+    std::thread::spawn(move || {
+        lines.map_while(Result::ok).for_each(drop);
+        std::process::exit(0);
+    });
+    let (title, button) = view::folder(state);
+    system::choose_folder(&title, &button, |path| {
+        if let Some(path) = path.as_deref().and_then(std::path::Path::to_str) {
+            say(&person(serde_json::json!({ "do": "folder", "path": path })));
+        }
+        std::process::exit(0);
+    });
+}
+
+/// `quiet`: the window comes to the front and the keyboard stays where it is.
+pub fn run(kind: &str, quiet: bool, picture: Option<system::Picture>) {
+    let kind = [view::LEAVE, view::ACCESS, view::DEVICE, view::HOLD, view::FOLDER, view::COMMANDS].into_iter().find(|known| *known == kind).unwrap_or(view::PAIR);
     let mut lines = BufReader::new(std::io::stdin()).lines();
     let Some(state) = lines.next().and_then(Result::ok).and_then(|line| serde_json::from_str::<State>(&line).ok()) else { return };
+    if kind == view::FOLDER {
+        return choose_folder(&state, lines);
+    }
 
     let mut events = EventLoopBuilder::<News>::with_user_event().build();
     match &picture {
         Some(picture) => picture.prepare(&mut events),
+        None if quiet => system::prepare_quiet_window(&mut events),
         None => system::prepare_window(&mut events),
     }
     let unseen = picture.is_some();
@@ -82,7 +105,7 @@ pub fn run(kind: &str, picture: Option<system::Picture>) {
         }
     });
 
-    let builder = WindowBuilder::new().with_title("consens").with_inner_size(LogicalSize::new(WIDTH, 500.0)).with_resizable(false).with_visible(false);
+    let builder = WindowBuilder::new().with_title("consens").with_inner_size(LogicalSize::new(WIDTH, 500.0)).with_resizable(false).with_visible(false).with_focused(!quiet);
     let Ok(window) = system::window(builder).build(&events) else { return };
     system::finish_window(&window);
 
@@ -105,9 +128,11 @@ pub fn run(kind: &str, picture: Option<system::Picture>) {
             }
         })
         .with_incognito(true)
+        .with_focused(!quiet)
         .with_devtools(false)
         .with_hotkeys_zoom(false)
-        .with_accept_first_mouse(false)
+        // A window that did not take the keyboard is still answered with one click.
+        .with_accept_first_mouse(quiet)
         .with_general_autofill_enabled(false)
         .with_background_color(system::background())
         .build(&window);
@@ -122,6 +147,7 @@ pub fn run(kind: &str, picture: Option<system::Picture>) {
 
     let teller = events.create_proxy();
     let mut visible = false;
+    let mut since = Instant::now();
     events.run(move |event, target, flow| {
         match event {
             Event::NewEvents(StartCause::Init) => *flow = ControlFlow::Wait,
@@ -132,6 +158,7 @@ pub fn run(kind: &str, picture: Option<system::Picture>) {
                         let _ = page.evaluate_script(&format!("window.show({text})"));
                     }
                     current = next;
+                    since = Instant::now();
                 }
             }
             Event::UserEvent(News::Height(height)) => {
@@ -149,6 +176,10 @@ pub fn run(kind: &str, picture: Option<system::Picture>) {
                 }
                 if !visible {
                     visible = true;
+                    since = Instant::now();
+                    if quiet {
+                        return system::show_quietly(&window, target, size);
+                    }
                     system::place(&window, target, size);
                     window.set_visible(true);
                     window.set_focus();
@@ -161,11 +192,11 @@ pub fn run(kind: &str, picture: Option<system::Picture>) {
                 }
             }
             Event::UserEvent(News::Do(command)) => {
-                if picture.is_none() && current.allows(&command) {
+                if picture.is_none() && current.allows(&command) && (command == current.cancel.command || since.elapsed() > PAUSE) {
                     if command != view::CLOSE {
                         say(&command);
                     }
-                    if kind == view::LEAVE {
+                    if kind == view::LEAVE || command == view::CLOSE {
                         *flow = ControlFlow::Exit;
                     }
                 }

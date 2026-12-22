@@ -185,12 +185,20 @@ Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldung
 (`desktop/tests/programs.mjs`), ob Claude Code die
 Regeln für den Ordner des Chats und für „Deine Ordner“ auf diesem System einhält (`desktop/tests/rules.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
-gegen einen nachgestellten Server, unter Windows auch mit dem installierten Paket
+gegen einen nachgestellten Server, auch noch einmal aus dem Terminal samt `commands on`,
+unter Windows auch mit dem installierten Paket
 (`desktop/tests/rehearse.mjs`). Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
 und `package` übernehmen Bildschirm und Maus und gehören deshalb nicht auf einen
-Rechner, an dem jemand sitzt. `rehearse.mjs move` spielt am Mac ersten Start, Update und
-ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Ein Fenster zeichnet `consens --picture pair light
-<Datei>` unsichtbar (gebaut mit `--features picture`).
+Rechner, an dem jemand sitzt, ebenso `rehearse.mjs ask`: Es öffnet jedes Fenster einzeln,
+prüft, dass die Tastatur bleibt, wo sie war, und antwortet mit einem Klick (der
+Benutzerordner aus dem Ordnerdialog ist dabei der, den das Programm ablehnt). Mit `look` am
+Ende klickt es nicht und zeigt nur drei Fenster für ein paar Sekunden. `rehearse.mjs move` spielt am Mac ersten Start, Update und
+ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Hat GitHub keinen Mac mit Apple-Chip frei („not acquired by
+Runner“), prüft `gh workflow run desktop.yml -f mac=macos-26-intel` nur den Mac-Teil mit
+der Fassung für Intel. Als Beleg taugt dort der Umzug; der Rechner ist so langsam, dass
+Rechenzeit und Ordnerdialog dort nichts aussagen. Ein Fenster zeichnet `consens --picture pair light
+<Datei>` unsichtbar (gebaut mit `--features picture`). Die Seite darin prüft
+`tests/js/connect-desktop-window.test.mjs`.
 
 Browser-Tests und der Rules-Test brauchen die
 [Warteschlange](#warteschlange-für-browser--und-rules-läufe) und werden deshalb

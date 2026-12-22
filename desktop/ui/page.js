@@ -3,7 +3,10 @@
   const send = (message) => window.ipc.postMessage(message);
   const SHAPES = {
     folder: "M3.5 7.2a2 2 0 0 1 2-2h3.7a2 2 0 0 1 1.5.7l1 1.2h6.8a2 2 0 0 1 2 2v7.7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z",
-    lock: "M7.4 10.5h9.2a2.4 2.4 0 0 1 2.4 2.4v4.7a2.4 2.4 0 0 1-2.4 2.4H7.4A2.4 2.4 0 0 1 5 17.6v-4.7a2.4 2.4 0 0 1 2.4-2.4zM8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5M12 14.2v2",
+    chat: "M5.5 5h13a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H11l-4.5 3.4v-3.4h-1a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
+    why: "M12 3.8l1.7 5.1a2.2 2.2 0 0 0 1.4 1.4l5.1 1.7-5.1 1.7a2.2 2.2 0 0 0-1.4 1.4L12 20.2l-1.7-5.1a2.2 2.2 0 0 0-1.4-1.4L3.8 12l5.1-1.7a2.2 2.2 0 0 0 1.4-1.4z",
+    browser: "M5.5 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3.5 9.2h17",
+    check: "M5 12.6l4.6 4.6L19 7.6",
   };
   const MARK = "M95.43 44.45A100 100 0 0 1 278.58 99.97C226.84 82.75 154.84 59.05 95.43 44.45ZM95.43 44.45C85.37 41.97 75.68 39.76 66.5 37.88C54.64 35.46 2.13 23.8 0 40.5C-1.46 51.97 27.18 76.29 36 83.5C50.54 95.39 65.26 106.58 80.13 117.52A100 100 0 0 1 95.43 44.45ZM80.13 117.52C98.07 130.73 116.22 143.58 134.5 156.88C156.88 173.18 162.12 175.98 186.34 199.7A100 100 0 0 1 80.13 117.52Z";
 
@@ -32,28 +35,100 @@
     return element;
   };
 
+  // Kept when the state is told again: it is the person's, not the app's.
+  let picked = -1;
+  function choices(view, go) {
+    if (!view.choices[picked]) picked = view.choices.findIndex((choice) => choice.command === view.button.command);
+    const group = make("div", "choices", ...view.choices.map((choice) => {
+      const one = make("button", "choice", make("span", "", make("b", "", choice.title), make("small", "", choice.text)), icon("check"));
+      one.type = "button";
+      one.setAttribute("role", "radio");
+      return one;
+    }));
+    const all = [...group.children];
+    const pick = (index, focus) => {
+      picked = index;
+      all.forEach((one, at) => {
+        one.setAttribute("aria-checked", String(at === index));
+        one.tabIndex = at === index ? 0 : -1;
+      });
+      if (go.dataset.command) go.dataset.command = view.choices[index].command;
+      if (focus) all[index].focus();
+    };
+    group.setAttribute("role", "radiogroup");
+    if (view.busy) group.inert = true;
+    group.addEventListener("click", (event) => {
+      const index = all.indexOf(event.target.closest(".choice"));
+      if (index >= 0) pick(index, false);
+    });
+    group.addEventListener("keydown", (event) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      pick((picked + step + all.length) % all.length, true);
+    });
+    pick(picked, false);
+    return group;
+  }
+
+  // Cut where it would take too much room, so the pointer brings the whole of it.
+  function fact({ icon: name, text }) {
+    const line = make("span", "", text);
+    line.title = text;
+    return make("div", `fact ${name}`, icon(name), line);
+  }
+
   function question(view) {
+    const go = button("go", view.button.command, view.busy, make("span", "", view.button.text));
     const parts = [
       make("div", "app", drawing("0 0 279 200", { fill: "currentColor" }, MARK)),
       make("h1", "", view.title),
     ];
+    if (view.name) parts.push(make("p", "name", view.name));
+    if (view.code) parts.push(make("p", "code", view.code));
     if (view.text) parts.push(make("p", "text", view.text));
-    if (view.account) {
-      parts.push(make("div", "account", make("span", "letter", view.account[0].toUpperCase()), make("div", "", make("b", "", view.account_label), make("small", "", view.account))));
+    if (view.quote) {
+      const quote = make("pre", "quote", view.quote);
+      quote.tabIndex = 0;
+      parts.push(quote);
+      if (view.to_the_end) parts.push(make("p", "to-the-end", view.to_the_end));
     }
-    if (view.facts.length) parts.push(make("div", "facts", ...view.facts.map((fact) => make("div", "fact", icon(fact.icon), make("span", "", fact.text)))));
-    const go = button("go", view.button.command, view.busy, make("span", "", view.button.text));
+    if (view.choices.length) parts.push(choices(view, go));
+    if (view.facts.length) parts.push(make("div", "facts", ...view.facts.map(fact)));
     if (view.busy) {
       const spin = drawing("0 0 18 18", { class: "spin", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round" }, "M9 1.5A7.5 7.5 0 0 1 16.5 9");
       go.append(spin);
       go.setAttribute("aria-label", view.button.text);
       go.setAttribute("aria-busy", "true");
     }
-    parts.push(go, button("cancel", view.cancel.command, view.busy, view.cancel.text));
+    parts.push(go);
+    if (view.more) parts.push(button("cancel", view.more.command, view.busy, view.more.text));
+    if (view.cancel.text) parts.push(button("cancel", view.cancel.command, view.busy, view.cancel.text));
     const main = make("main", "question", ...parts);
     main.setAttribute("role", "dialog");
     main.setAttribute("aria-label", view.title.replace("\n", " "));
+    if (view.careful) main.dataset.careful = "";
     return main;
+  }
+
+  /** Nobody agrees to a command whose end they have not seen. */
+  function untilTheEnd(main) {
+    const quote = main.querySelector(".quote");
+    if (!quote || quote.scrollHeight <= quote.clientHeight + 1) return;
+    const yes = [...main.querySelectorAll("[data-command]")].filter((one) => one !== main.lastChild).map((one) => [one, one.dataset.command]);
+    for (const [one] of yes) {
+      delete one.dataset.command;
+      one.setAttribute("aria-disabled", "true");
+    }
+    main.dataset.long = "";
+    quote.addEventListener("scroll", () => {
+      if (!("long" in main.dataset) || quote.scrollTop + quote.clientHeight < quote.scrollHeight - 4) return;
+      delete main.dataset.long;
+      for (const [one, command] of yes) {
+        one.dataset.command = command;
+        one.removeAttribute("aria-disabled");
+      }
+    });
   }
 
   let last = "";
@@ -64,6 +139,7 @@
     // What had the keyboard keeps it.
     const held = document.activeElement?.dataset?.command;
     document.body.replaceChildren(question(view));
+    untilTheEnd(document.body.firstChild);
     if (held) document.querySelector(`[data-command="${CSS.escape(held)}"]`)?.focus();
     send(`height ${Math.ceil(document.body.firstChild.getBoundingClientRect().height)}`);
   };
@@ -75,6 +151,8 @@
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") send("close");
+    // The return key belongs to whatever is being typed; the space bar still presses the button.
+    if (event.key === "Enter" && event.target.closest("[data-careful]")) event.preventDefault();
   });
   for (const name of ["contextmenu", "dragstart", "drop", "dragover"]) document.addEventListener(name, (event) => event.preventDefault());
   if (/Mac/.test(navigator.platform)) document.documentElement.classList.add("mac");
