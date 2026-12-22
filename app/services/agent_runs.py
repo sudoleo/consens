@@ -281,7 +281,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 and (page.get("has_more") or len(earlier) == target["position"] - 1))
 
     def messages(self, uid, chat_id, target, model=None, config=None, sources=None, context=None, first_page=None,
-                 history_chars=None, summary=None, corrected=None):
+                 history_chars=None, summary=None, corrected=None, before=None):
         """The conversation for the target turn. ``sources``, a list, receives
         the saved sources of the earlier turns it includes (read_source may
         open them; agent_read_source, "Sources from the chat itself").
@@ -312,7 +312,12 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         writes it in its first step): ``end``, the index where the messages
         that stay word for word begin, ``through``, the position of the last
         message it covers, ``turns`` and ``partial``. A Watch's scheduled run
-        (``history_chars``) neither reads nor plans one."""
+        (``history_chars``) neither reads nor plans one.
+
+        ``before``: the turns of the chat a side question is asked beside
+        (chat_branches.Beside), in front of the side chat's own. That chat
+        grows on its own, so a summary the side chat planned would cover
+        other messages the next time: it neither reads nor plans one."""
         from app.services import agent_compaction
         config = config or prompt_config.get_config()
         system_prompt = config["prompts"]["agent"]
@@ -322,6 +327,31 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         saved_summary, summary_at = None, -1
         cursor = ""
         after = max(0, target["position"] - 1 - SHORT_HISTORY_TURNS) if history_chars else 0
+
+        def take(turn, position, summarized=True):
+            nonlocal saved_summary, summary_at
+            question, answer = turn["question"], turn.get("assistant_response", turn.get("consensus", ""))
+            if isinstance(turn.get("app_context"), str) and turn["app_context"]:
+                question = with_app_context(question, turn["app_context"])
+            record = turn.get("agent_work_record")
+            if turn["status"] == "failed":
+                # Match the visible saved conversation without claiming that
+                # an interrupted answer or its review completed successfully.
+                # With a work record (after any broken-off run with tool
+                # calls) the next attempt builds on it.
+                answer = ("[This previous turn did not finish successfully. The saved response below may be incomplete or unreviewed.]\n\n" + answer
+                          if answer else FAILED_TURN_RESUME if isinstance(record, str) and record
+                          else "[This previous turn did not finish successfully. No assistant answer was saved.]")
+            earlier.append((position, question, answer, turn.get("sources") or [],
+                            record if isinstance(record, str) else ""))
+            found = turn.get("agent_history_summary")
+            if (summarized and isinstance(found, dict) and agent_compaction.is_summary(found.get("content"))
+                    and type(found.get("through")) is int and position > summary_at):
+                saved_summary, summary_at = found, position
+
+        for turn in before or ():
+            take(turn, turn["position"])
+        offset = max((turn["position"] for turn in before or ()), default=0)
         while True:
             # Agent answers live on the turn itself. Do not issue an empty
             # model_answers subcollection query for every message in history.
@@ -333,24 +363,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 turn = snapshot.to_dict() or {}
                 if turn["position"] >= target["position"] or not in_history(turn):
                     continue
-                question, answer = turn["question"], turn.get("assistant_response", turn.get("consensus", ""))
-                if isinstance(turn.get("app_context"), str) and turn["app_context"]:
-                    question = with_app_context(question, turn["app_context"])
-                record = turn.get("agent_work_record")
-                if turn["status"] == "failed":
-                    # Match the visible saved conversation without claiming that
-                    # an interrupted answer or its review completed successfully.
-                    # With a work record (after any broken-off run with tool
-                    # calls) the next attempt builds on it.
-                    answer = ("[This previous turn did not finish successfully. The saved response below may be incomplete or unreviewed.]\n\n" + answer
-                              if answer else FAILED_TURN_RESUME if isinstance(record, str) and record
-                              else "[This previous turn did not finish successfully. No assistant answer was saved.]")
-                earlier.append((turn["position"], question, answer, turn.get("sources") or [],
-                                record if isinstance(record, str) else ""))
-                found = turn.get("agent_history_summary")
-                if (isinstance(found, dict) and agent_compaction.is_summary(found.get("content"))
-                        and type(found.get("through")) is int and turn["position"] > summary_at):
-                    saved_summary, summary_at = found, turn["position"]
+                take(turn, offset + turn["position"], summarized=before is None)
             cursor = page.get("next_cursor") or ""
             if not cursor:
                 break
@@ -379,7 +392,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 sources.extend(source for source in saved if isinstance(source, dict))
         replayed = sizes[start:]
         held = sum(replayed) + (len(saved_summary["content"]) if saved_summary is not None else 0)
-        if summary is not None and not history_chars and held > agent_compaction.HISTORY_SUMMARY_ABOVE_CHARS:
+        if summary is not None and not history_chars and before is None and held > agent_compaction.HISTORY_SUMMARY_ABOVE_CHARS:
             keep = agent_compaction.history_keep(replayed)
             if keep < len(replayed):
                 summary.update({

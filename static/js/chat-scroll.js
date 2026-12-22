@@ -269,6 +269,8 @@
   }
   function preserveAbove(element, anchor = null) {
     if (!element?.isConnected || !valid() || occupied() || window.scrollY <= 0) return null;
+    // The side chat scrolls on its own (side-chat.js), over a page that stays.
+    if (element.closest(".side-chat")) return null;
     const bounds = element.getBoundingClientRect();
     if (bounds.bottom > 0) return null;
     // The next content edge includes collapsing margins outside the activity.

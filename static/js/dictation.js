@@ -319,7 +319,7 @@
   }
 
   function obscured() {
-    return document.body.matches(".is-watch-view, .workspace-view-open, .file-viewer-open, .answer-reader-modal")
+    return document.body.matches(".is-watch-view, .workspace-view-open, .file-viewer-open, .side-chat-covers, .answer-reader-modal")
       || !!document.querySelector("dialog[open]:not(#launchDictationDialog), .sidebar.active, [data-sheet]:not([data-sheet=ghost])");
   }
 

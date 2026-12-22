@@ -4699,6 +4699,8 @@ window.App.bookmarkUi = Object.freeze({
   finalizeRun: finalizeRegistryRunBookmark,
   settleStopped: settleStoppedRunBookmark,
   addListRows,
+  // A chat the server just made (chat-branch.js): its row, first in the list.
+  added: bookmark => upsertBookmarkMeta(bookmark),
   // A new chat on the user's own computer has the computer's id from its
   // start there: its row and its run are that chat's from then on.
   adoptRunId(context, id) {

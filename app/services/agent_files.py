@@ -453,16 +453,20 @@ class AgentFiles:
                 if preview:
                     self._delete_object(object_key + PREVIEW_SUFFIX)
             return
-        self._delete_object(data["object_key"])
-        if isinstance(data.get("preview"), dict):
-            self._delete_object(preview_key(data))
+        # A branch's record of another chat's file (chat_branches._attached):
+        # the bytes and their place in the quota are that chat's.
+        linked = data.get("linked") is True
+        if not linked:
+            self._delete_object(data["object_key"])
+            if isinstance(data.get("preview"), dict):
+                self._delete_object(preview_key(data))
         def finish(tx):
             current = ref.get(transaction=tx).to_dict()
             usage = quota.get(transaction=tx).to_dict() or {}
             if current:
                 tx.delete(ref)
                 # During account deletion do not recreate an already removed quota.
-                if usage:
+                if usage and not linked:
                     stored = current.get("size", 0) + ((current.get("preview") or {}).get("size", 0)
                                                        if isinstance(current.get("preview"), dict) else 0)
                     tx.set(quota, _quota(usage, -1 if current.get("kind", "upload") in UPLOAD_KINDS else 0, -1, -stored))

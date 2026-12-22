@@ -91,6 +91,7 @@ def test_reader_selection_actions_reach_composer_and_memory(browser, phase4_serv
             if mode != 'direct':
                 page.locator('#agentModeAnswersToggle').click()
             select_answer_text(page)
+            page.locator('[data-selection-action="more"]').click()
             page.locator(f'[data-memory-intent="{intent}"]').click()
             expect(page.locator('#memoryEditBackdrop')).to_be_visible()
             expect(page.locator('#memoryEditCorrection')).to_be_focused()

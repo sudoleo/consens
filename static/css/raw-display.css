@@ -345,6 +345,10 @@ html.raw-display .dark-mode {
     max-width: calc(25 * var(--inter-ch)) !important;
   }
 
+  html.raw-display .side-chat-empty {
+    max-width: calc(34 * var(--inter-ch)) !important;
+  }
+
   /* A table as HTML draws it with border="1": a line round every cell. The
      side padding is split, so every column keeps its width. */
   html.raw-display .markdown-table :is(th, td) {
@@ -406,6 +410,7 @@ html.raw-display .dark-mode {
     .auth-modal,
     .feedback-modal,
     .settings-modal-content,
+    .side-chat,
     .faq-modal,
     .pro-modal-content,
     .memory-edit-dialog,
