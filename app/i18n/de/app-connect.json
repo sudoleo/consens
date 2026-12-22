@@ -226,5 +226,6 @@
   "Nothing is known yet about the limits of your {provider} plan.": "Zu den Limits deines {provider}-Abos gibt es noch keine Angaben.",
   "{percent} of today’s allowance left, full again at {time}": "{percent} des heutigen Kontingents übrig, wieder voll um {time}",
   "{count} of {limit}": "{count} von {limit}",
-  "Limits": "Limits"
+  "Limits": "Limits",
+  "Your account has no email address.": "Zu deinem Konto gibt es keine E-Mail-Adresse."
 }

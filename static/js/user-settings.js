@@ -347,6 +347,36 @@
     normalize: value => (value === "none" || HIGHLIGHT_FILTERS.includes(value) ? value : undefined),
   });
 
+  // plan_offer, plan_wish ---------------------------------------------------
+  // What plan-offer.js remembers of the way to an own plan: on how many days
+  // the offer stood, and the day the set-up was wanted on a phone.
+  const PLAN_OFFER_DAYS = 3;
+
+  function calendarDay(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const time = Date.parse(value + "T00:00:00Z");
+    return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+  }
+
+  function planOfferValue(value) {
+    if (!isPlainObject(value) || !Number.isInteger(value.days) || value.days < 1 || value.days > PLAN_OFFER_DAYS
+      || !calendarDay(value.last)) return undefined;
+    return { days: value.days, last: value.last };
+  }
+
+  function planWishValue(value) {
+    if (!isPlainObject(value) || !calendarDay(value.day)) return undefined;
+    return { day: value.day, opened: value.opened === true };
+  }
+
+  function jsonSetting(key, normalize) {
+    return keyed([key], {
+      read: () => normalize(parseJson(readKey(key))),
+      write(value) { writeKey(key, value === null ? null : JSON.stringify(value)); },
+      normalize,
+    });
+  }
+
   const DEFINITIONS = Object.freeze({
     run_mode: runMode,
     agent_model: agentModel,
@@ -381,6 +411,10 @@
     // Agent, reviewer-instructions.js). agent-chat.js sends them with each
     // message whose work is reviewed.
     reviewer_instructions: reviewerInstructions,
+    plan_offer: jsonSetting("consensio.planOffer.v1", planOfferValue),
+    plan_wish: jsonSetting("consensio.planWish.v1", planWishValue),
+    // OpenAI's one message after the first sign-in (connect-setup.js).
+    plan_welcomed: booleanSetting("consensio.planWelcomed.v1"),
   });
   const NAMES = Object.freeze(Object.keys(DEFINITIONS));
 
