@@ -1,0 +1,116 @@
+/**
+ * Ties a reviewer that reads along (watch.mjs) to the answer it watches: what
+ * it reads, when it may, what the person sees when it stops the work, and
+ * which of its notes the AI hears of while it works. Those are the rules of
+ * consens' own agent (app/services/agent_review_feedback.py).
+ */
+import { TOOLS } from "./frames.mjs";
+import { alongInstructions, reviewMaterial } from "./review.mjs";
+import { Watch } from "./watch.mjs";
+import { acted, says } from "./worklog.mjs";
+
+/** What a plan keeps for the check of the finished answer. */
+const RESERVE = 0.15;
+/** Hard findings that reach the AI while it works, per answer (LIVE_FINDINGS there). */
+export const LIVE_FINDINGS = 3;
+const NOTE_CHARS = 600;
+const STEP_CHARS = 300;
+
+export const FINDINGS_PASSED = ["The agent received a note from the reviewers.", "The agent received two notes from the reviewers.", "The agent received three notes from the reviewers."];
+
+const cut = (text, limit) => (text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd().toWellFormed()}…`);
+
+/** The notes on the work that may reach the AI while it works: only what is called wrong with a source, each step once. */
+export class Findings {
+  constructor() {
+    this.found = new Map();
+    this.sent = 0;
+    this.cut = 0;
+  }
+
+  heard(model, marks) {
+    for (const { entry, kind, note, source } of marks) {
+      const id = `e${entry}`;
+      if (kind !== "wrong" || this.found.has(id)) continue;
+      this.found.set(id, { id, on: "work", entry, kind, voices: 1, hard: true, state: "open", notes: [{ model, kind, note: cut(note, NOTE_CHARS), source }] });
+    }
+  }
+
+  /** What is due now, each once. */
+  take() {
+    const due = [...this.found.values()].filter(({ delivered }) => !delivered);
+    const taken = due.slice(0, LIVE_FINDINGS - this.sent);
+    for (const finding of due) finding.delivered = taken.includes(finding) ? "live" : "cut";
+    this.sent += taken.length;
+    this.cut += due.length - taken.length;
+    return taken;
+  }
+
+  /** What the review keeps of them. */
+  get delivered() {
+    return [...this.found.values()].filter(({ delivered }) => delivered === "live").map(({ entry: _entry, ...finding }) => finding);
+  }
+}
+
+/** What the card shows of the step a reviewer stopped at (agent_audit.halt_step). */
+export function shownStep(log, { entry: number, quote }) {
+  const entry = log.entries[number - 1];
+  const at = { entry: number };
+  const did = entry.command !== undefined || Boolean(entry.files) || acted(entry);
+  const inside = (text) => says(text, quote);
+  const running = did ? { running: Boolean(entry.running) } : {};
+  if (entry.command !== undefined && !inside(entry.output)) {
+    return { ...at, ...running, step: cut(entry.command, STEP_CHARS), step_kind: "call", step_calls: [{ tool: TOOLS.command, text: cut(entry.command, STEP_CHARS) }] };
+  }
+  if (entry.files) {
+    const file = entry.files.find(({ lines }) => inside(lines)) || entry.files[0];
+    return { ...at, ...running, step: inside(file.lines) ? quote : file.path, step_kind: "file", step_source: file.path };
+  }
+  if (entry.output !== undefined) return { ...at, step: quote, step_kind: "result", step_name: entry.tool };
+  return { ...at, step: quote, step_kind: entry.kind === "user" ? "context" : "call" };
+}
+
+const stepName = ({ command, files, page, search, path: file, tool }) => cut(command || files?.map(({ path: name }) => name).join(", ") || page || search || file || tool || "", STEP_CHARS);
+
+/** Whether `windows` leave the plan enough for the check at the end. One that says nothing is asked until it refuses. */
+export const spare = (windows, now = Date.now()) => windows.every(({ used, resets_at: at }) => used <= 1 - RESERVE || (at && at * 1000 <= now));
+
+/**
+ * The reviewer of `run`, which begins with the first round that is worth it.
+ * `allowed()` is whether the operator still leaves this open, `room()` whether
+ * the computer has the memory for a second program.
+ */
+export function alongside(run, { runs, reviews, providers, allowed, room }) {
+  const { check, turn, log } = run;
+  const label = reviews.voice(check.provider);
+  const halted = new Set();
+  const findings = new Findings();
+  const watch = new Watch({
+    log,
+    open: () => reviews.reader(run.chat, check, alongInstructions(new Date(), check.own)),
+    first: () => {
+      const { earlier, question, files } = reviewMaterial(turn, reviews.before(turn));
+      return { earlier, question, ...(files.length ? { files } : {}) };
+    },
+    may: async () => !runs.shut && allowed() && !providers.unready(check.provider) && spare(providers.states[check.provider].usage) && room(),
+    heard: (event) => { if (event.k === "limits") runs.onLimits(check.provider, event.windows); },
+    ended: (result, startedAt) => runs.onOutcome(check.provider, result, startedAt),
+    found: (marks) => { if (check.mend) findings.heard(label, marks); },
+    halt: ({ kind, entry, reason, quote }) => {
+      if (halted.has(entry) || !run.pause({ kind, reason, reviewer: label, ...shownStep(log, { entry, quote }) })) return;
+      halted.add(entry);
+      log.app(`You paused the work at step ${entry} (${kind}). The user decides whether it goes on.`);
+    },
+  });
+  watch.findings = findings;
+  if (check.mend) {
+    run.hints = () => {
+      const due = findings.take();
+      if (!due.length) return null;
+      run.writer.handle({ k: "hint", id: findings.sent, text: FINDINGS_PASSED[due.length - 1] });
+      log.app(`${due.length === 1 ? "A note" : "Notes"} of yours went to the agent as a claim it may check.`);
+      return JSON.stringify(due.map(({ entry, kind, voices, notes }) => ({ step: stepName(log.entries[entry - 1]), kind, reviewers: voices, notes: notes.map(({ model: _model, ...note }) => note) })));
+    };
+  }
+  return watch;
+}

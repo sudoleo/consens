@@ -19,10 +19,11 @@ export class Watch {
    * `open()` resolves to a reviewer's session, `first()` is what it reads before
    * the work itself, `may()` resolves to whether another round is affordable
    * now: the plan's rest and the memory. `heard(event)` gets what the session
-   * reports, `halt({kind, entry, reason, quote})` stops the work.
+   * reports, `found(marks)` what a round marked, and
+   * `halt({kind, entry, reason, quote})` stops the work.
    */
-  constructor({ log, open, first, may, halt, heard = () => {}, ended = () => {}, clock = Date.now, look = LOOK, limit = ROUND_LIMIT }) {
-    Object.assign(this, { log, open, first, may, halt, heard, ended, clock, limit });
+  constructor({ log, open, first, may, halt, found = () => {}, heard = () => {}, ended = () => {}, clock = Date.now, look = LOOK, limit = ROUND_LIMIT }) {
+    Object.assign(this, { log, open, first, may, halt, found, heard, ended, clock, limit });
     this.rounds = new Rounds({ now: clock() });
     this.session = null;
     this.busy = null;
@@ -71,14 +72,15 @@ export class Watch {
     }
     this.failures = 0;
     this.marks = [...this.marks, ...read.marks].slice(-KEPT_MARKS);
+    this.found(read.marks);
     if (read.halt) this.halt(read.halt);
   }
 
   /** `limit` of its own, as a hanging program must not hold the next round for ever. */
-  async ask(material) {
+  async ask(material, limit = this.limit) {
     const startedAt = this.clock();
     let timer;
-    const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ k: "failed", code: "late" }), this.limit); });
+    const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ k: "failed", code: "late" }), limit); });
     try {
       const fresh = !this.session?.alive;
       if (fresh) {
@@ -127,16 +129,16 @@ export class Watch {
   /**
    * The answer stands. Resolves to the reviewer's last word on it in the same
    * session, which has read the work already, or to null when that session is
-   * gone or never began: then the answer is checked like any other.
+   * gone, breaks or never began: then the answer is checked like any other.
    */
-  async finish(material) {
+  async finish(material, limit) {
     clearInterval(this.timer);
     await this.busy;
     if (this.stopped || !this.session?.alive) return null;
     this.stopped = "over";
-    const result = await this.ask({ ...material, work: this.log.take(), answer_is_final: true });
+    const result = await this.ask({ ...material, work: this.log.take(), answer_is_final: true }, limit);
     this.drop();
-    return result.k === "done" ? result : null;
+    return result.code === "provider_error" ? null : result;
   }
 
   /** The person stopped the answer or it failed. */

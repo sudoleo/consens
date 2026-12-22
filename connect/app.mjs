@@ -151,7 +151,7 @@ export class App {
 
   /** What a person at this computer can decide, for its window and its terminal. */
   local() {
-    const holds = [...this.runs.running.values()].filter((run) => run.holds?.open).map(({ chat, request, provider, holds: { hold, folder } }) => {
+    const holds = [...this.runs.running.values()].filter((run) => run.holds?.open && !run.holds.hold.reviewer).map(({ chat, request, provider, holds: { hold, folder } }) => {
       const { title, temporary } = this.store.get(chat) || {};
       return { chat, request, provider, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold, folder) };
     });

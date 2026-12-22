@@ -27,6 +27,7 @@ export const FAILURES = {
   sandbox_unavailable: "The protection for commands is not available on this computer.",
   busy: "Another answer is still running on this computer.",
   cancelled: "This response was stopped.",
+  hold_timeout: "Stopped, because nobody decided whether the work goes on.",
   interrupted: "The computer stopped while this answer was running.",
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
@@ -147,7 +148,8 @@ export class Writer {
     else if (event.k === "note") {
       this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, from_user: true });
       this.acted = true;
-    } else if (event.k === "compact") this.status("compact", { status: event.state });
+    } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });
+    else if (event.k === "compact") this.status("compact", { status: event.state });
     else if (event.k === "usage") this.usage(event);
   }
 

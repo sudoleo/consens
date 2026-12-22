@@ -38,6 +38,10 @@ function changedLines({ was, text, hunks }) {
   return text.slice(0, WHOLE_FILE).split("\n").map((line) => `+${line}`).join("\n");
 }
 
+const plain = (text) => String(text).replace(/\s+/g, " ").trim().toLowerCase();
+/** Whether `words` stand in `text`, however they are broken into lines. */
+export const says = (text, words) => Boolean(text) && Boolean(plain(words)) && plain(text).includes(plain(words));
+
 export class WorkLog {
   constructor({ folder, home = os.homedir() }) {
     this.folder = folder;
@@ -77,6 +81,11 @@ export class WorkLog {
     else if (event.k === "aside") this.push({ kind: "step", said: this.clean(event.text) });
     else if (event.k === "note") this.push({ kind: "user", user_added: this.clean(event.text) });
     else if (event.k === "reasoning") this.thought(event);
+  }
+
+  /** What this app did to the work in between. */
+  app(text) {
+    this.push({ kind: "app", app: text });
   }
 
   thought({ id, text }) {
@@ -158,16 +167,15 @@ export class WorkLog {
 
   /** Whether these words stand in that step. A reviewer who stops the work has to show them. */
   holds(number, words) {
-    const plain = (text) => String(text).replace(/\s+/g, " ").trim().toLowerCase();
     const entry = Number.isInteger(number) && this.entries[number - 1];
     const texts = entry ? [entry.command, entry.output, entry.said, entry.thought, entry.user_added, entry.search, entry.page, entry.path, ...(entry.files || []).flatMap((file) => [file.path, file.lines])] : [];
-    return Boolean(plain(words)) && texts.some((text) => text && plain(text).includes(plain(words)));
+    return texts.some((text) => says(text, words));
   }
 
   /** `[kind, name]` of an entry, as the page shows it at a note on the work, or null. */
   place(number) {
     const entry = Number.isInteger(number) && this.entries[number - 1];
-    return entry ? { entry_kind: entry.kind === "user" ? "context" : entry.kind, entry_name: entry.tool || "" } : null;
+    return entry ? { entry_kind: ["user", "app"].includes(entry.kind) ? "context" : entry.kind, entry_name: entry.tool || "" } : null;
   }
 }
 
@@ -198,6 +206,7 @@ export function shownEntry(entry, limit = ENTRY_CHARS) {
   const cut = (text) => shortened(text, limit);
   const { number, kind, command, output, exit_code: code, running, failed, search, page, path: file, files } = entry;
   const shown = { entry: number };
+  if (kind === "app") return { ...shown, app_note: entry.app };
   if (kind === "user") return { ...shown, user_added: cut(entry.user_added) };
   if (entry.thought !== undefined) return { ...shown, thought: cut(withoutSecrets(entry.thought)) };
   if (entry.said !== undefined) return { ...shown, said: cut(entry.said) };

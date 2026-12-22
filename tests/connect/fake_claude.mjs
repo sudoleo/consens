@@ -27,6 +27,7 @@ else {
   let hanging = false;
   const waiting = new Map();
   let counting = null;
+  let hooks = {};
   for await (const line of readline.createInterface({ input: process.stdin })) {
     const message = JSON.parse(line);
     if (message.type === "control_response") {
@@ -34,6 +35,7 @@ else {
       continue;
     }
     if (message.type === "control_request" && message.request.subtype === "initialize") {
+      hooks = message.request.hooks || {};
       say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { account: fake.account || { subscriptionType: "Claude Max", apiProvider: "firstParty" }, models: [
         { value: "default", displayName: "Default" }, { value: "opus", displayName: "Opus", supportedEffortLevels: ["low", "high", "odd"] }, { value: "sonnet[1m]", displayName: "Sonnet 1M" }, { value: "../x", displayName: "x" },
       ] } } });
@@ -65,6 +67,25 @@ else {
           say({ type: "control_request", request_id: "p1", request: { subtype: "can_use_tool", ...request } });
           if (request.withdraw) setTimeout(() => say({ type: "control_cancel_request", request_id: "p1" }), 20);
         }).then((answer) => { text(JSON.stringify(answer)); done(); });
+        continue;
+      }
+      if (asked.includes("a step")) {
+        // One of a helper of its own, then one of the answer, one after the other as in the real program.
+        const heard = [];
+        const [, step] = /a step that (\w+)/.exec(asked) || [];
+        const event = step === "fails" ? "PostToolUseFailure" : "PostToolUse";
+        const callback = hooks[event]?.[0].hookCallbackIds[0];
+        const turn = async () => {
+          for (const agent of callback ? [{ agent_id: "h1" }, {}] : []) {
+            heard.push(await new Promise((resolve) => {
+              waiting.set(`h${heard.length}`, resolve);
+              say({ type: "control_request", request_id: `h${heard.length}`, request: { subtype: "hook_callback", callback_id: callback, input: { hook_event_name: event, tool_name: "Bash", ...agent } } });
+            }));
+          }
+          text(JSON.stringify(heard));
+          done();
+        };
+        turn();
         continue;
       }
       if (asked.includes("compact")) {

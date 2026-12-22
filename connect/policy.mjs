@@ -121,11 +121,17 @@ const KEY_PLACES = [".ssh", ".aws", ".gnupg", ".consens", ".codex", ".kube", ".d
 const PRIVATE = {
   claudeMdExcludes: ["**/CLAUDE.md", "**/CLAUDE.local.md", "**/AGENTS.md", "**/.claude/**"],
   autoMemoryEnabled: false,
-  disableAllHooks: true,
 };
 
-export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own" }) {
-  if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...PRIVATE };
+/**
+ * Hooks of the person's or a project's are not read at all, as no settings of
+ * theirs are (`--setting-sources ""`). `hears`: this program has one of its
+ * own (claude.mjs), which the switch would turn off as well.
+ */
+const privateFor = (hears) => ({ ...PRIVATE, ...(hears ? {} : { disableAllHooks: true }) });
+
+export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own", hears = false }) {
+  if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...privateFor(hears) };
   const rule = rulePath(workspace);
   const asks = given === "asks";
   const commands = Boolean(given) && !asks;
@@ -169,7 +175,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       },
       credentials: { preset: "standard" },
     },
-    ...PRIVATE,
+    ...privateFor(hears),
   };
 }
 
@@ -203,7 +209,7 @@ export function claudeReviewSettings() {
       blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true,
       allow: ["WebSearch"], deny: ["Read", "Edit", "Write", "Bash", "WebFetch"],
     },
-    ...PRIVATE,
+    ...privateFor(false),
   };
 }
 
@@ -228,7 +234,7 @@ export function claudeMendSettings(options) {
   return {
     permissions: { ...permissions, allow: [], ask: ["Read", "Write", "Edit", "Bash", "WebSearch", "WebFetch"] },
     sandbox: { ...sandbox, autoAllowBashIfSandboxed: false },
-    ...PRIVATE,
+    ...privateFor(false),
   };
 }
 

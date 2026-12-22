@@ -1,6 +1,7 @@
 /**
- * What an answer waits for: a yes to a command or an address, or the person's
- * word on a question of the AI. One is open at a time, the others wait behind
+ * What an answer waits for: a yes to a command or an address, the person's
+ * word on a question of the AI, or whether the work goes on that a reviewer
+ * stopped (pause.mjs). One is open at a time, the others wait behind
  * it. Frames and activities are those of consens' own agent
  * (DelegationLoop.request_hold), so the page draws the same card.
  *
@@ -36,7 +37,8 @@ export class Holds {
 
   /**
    * `{command, why, folder, outside}`, `{host}` that a command wants to reach,
-   * `{host, page: true}` the AI wants to read from, or `{question, options, multiple}`.
+   * `{host, page: true}` the AI wants to read from, `{question, options, multiple}`,
+   * or `{halt, seconds}` of a reviewer.
    * Resolves to `{action, text?, picked?}`, where only "continue" is a yes.
    * `withdrawn` is a promise for the provider program taking it back.
    */
@@ -68,7 +70,7 @@ export class Holds {
         entry.resolve({ action: known });
         continue;
       }
-      const { command, why, folder, outside, host, page, question, options = [], multiple } = entry.request;
+      const { command, why, folder, outside, host, page, question, options = [], multiple, halt, seconds = this.seconds } = entry.request;
       const asks = question !== undefined;
       // Cut, it would no longer be what runs, and nobody can judge what they do not see.
       if (command !== undefined && command.length > COMMAND) {
@@ -76,11 +78,11 @@ export class Holds {
         continue;
       }
       entry.hold = {
-        id: randomBytes(6).toString("hex"), at: new Date().toISOString(), timeout_seconds: this.seconds, kind: asks ? "ask" : "access", proof: asks ? this.signed : true,
-        ...(asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
-          : { access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}) } }),
+        id: randomBytes(6).toString("hex"), at: new Date().toISOString(), timeout_seconds: seconds, kind: asks ? "ask" : "access", proof: asks || halt ? this.signed : true,
+        ...(halt || (asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
+          : { access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}) } })),
       };
-      entry.timer = setTimeout(() => this.drop(entry, "timeout"), this.seconds * 1000);
+      entry.timer = setTimeout(() => this.drop(entry, "timeout"), seconds * 1000);
       entry.timer.unref();
       this.open = entry;
       this.show(entry.hold, { state: "waiting", ...said(entry.hold) });
@@ -109,7 +111,7 @@ export class Holds {
       if (!picked.length || !picked.every((index) => Number.isInteger(index) && index >= 0 && index < offered.length)) return "invalid";
     } else if (action === "steer") {
       if (!words) return "invalid";
-    } else if (action !== "deny" && !(kind === "access" && (action === "continue" || (action === "always" && (access.kind === "command" || access.page))))) return "invalid";
+    } else if (action !== "deny" && !(entry.request.halt && action === "continue") && !(kind === "access" && (action === "continue" || (action === "always" && (access.kind === "command" || access.page))))) return "invalid";
     const { command, folder = "", host, page } = entry.request;
     if (action === "always" && command !== undefined) this.remember({ commands: [...this.remembered().commands || [], { command, folder }].slice(-REMEMBERED) });
     if (["continue", "always"].includes(action) && host !== undefined) {
@@ -129,7 +131,8 @@ export class Holds {
     if (this.open !== entry) return;
     this.open = null;
     const { hold } = entry;
-    this.show(null, { id: hold.id, state: action, ...(more.picked ? { choice: more.picked.map((index) => hold.choices[index]).join(", ") } : {}) });
+    // A no to the work itself is a Stop, in the words of consens' own agent.
+    this.show(null, { id: hold.id, state: entry.request.halt && action === "deny" ? "stop" : action, ...(more.picked ? { choice: more.picked.map((index) => hold.choices[index]).join(", ") } : {}) });
     this.onChange();
     this.next();
   }
@@ -145,5 +148,5 @@ export class Holds {
 }
 
 /** What stays in the turn of a question. */
-const said = ({ kind, access, ask, request, choices }) => (kind === "ask" ? { halt: kind, ask, request, choices }
+const said = ({ kind, access, ask, request, choices, reviewer, reason, entry }) => (reason ? { halt: kind, reviewer, reason, entry } : kind === "ask" ? { halt: kind, ask, request, choices }
   : { halt: kind, access: access.kind === "command" ? { kind: "command", command: cut(access.command, 2000), folder: access.folder, ...(access.outside ? { outside: true } : {}) } : access });

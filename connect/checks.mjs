@@ -6,13 +6,15 @@
  */
 import { randomUUID } from "node:crypto";
 
+import { alongside } from "./along.mjs";
 import { validEffort, validModel } from "./policy.mjs";
+import { roomForSecond } from "./resources.mjs";
 import { REVIEWED_CHARS } from "./review.mjs";
 import { WorkLog } from "./worklog.mjs";
 
 const SOURCES = ["other", "same", "consens"];
-/** How far a plan looks: at the answer, or also at the work that led to it (worklog.mjs). */
-const DEPTHS = ["answer", "work"];
+/** How far a plan looks: at the answer, also at the work that led to it (worklog.mjs), or along with it (watch.mjs). */
+const DEPTHS = ["answer", "work", "along"];
 const OWN_WORDS = 1000;
 
 /** The person's own words to their reviewers, as consens takes them (user_settings.reviewer_instructions). */
@@ -22,8 +24,8 @@ export const ownWords = (value) => {
 };
 
 export class Checks {
-  constructor({ runs, reviews, providers }) {
-    Object.assign(this, { runs, reviews, providers });
+  constructor({ runs, reviews, providers, room = roomForSecond }) {
+    Object.assign(this, { runs, reviews, providers, room });
     /** Which sources may check by themselves, per answering provider, as the server last said. */
     this.open = {};
     this.depths = [];
@@ -57,9 +59,14 @@ export class Checks {
 
   /** What the provider program of an answer reports. The work is written down only where somebody is to read it. */
   heard(run, event) {
-    if (run.check?.depth !== "work") return;
+    const { check } = run;
+    if (!["work", "along"].includes(check?.depth)) return;
     run.log ||= new WorkLog({ folder: run.folder });
-    run.log.add(event);
+    if (check.depth === "along") {
+      const { runs, reviews, providers, room } = this;
+      run.watch ||= alongside(run, { runs, reviews, providers, room, allowed: () => this.may(run.provider, check.source) && this.depths.includes("along") });
+      run.watch.add(event);
+    } else run.log.add(event);
   }
 
   /** The answer is about to be saved as finished: its review goes with it, so every page knows of it at once. */
@@ -72,9 +79,10 @@ export class Checks {
   }
 
   ended(run) {
-    if (run.turn.status !== "completed") return;
-    this.reviews.mender.answered(run);
-    const { agent_review: review } = run.turn;
-    if (review?.status === "running") this.reviews.launch({ ...run.turn }, { ...run.check, request: review.request_id, log: run.log?.worked ? run.log : null });
+    const { turn, check, log, watch } = run;
+    const { status, agent_review: review } = turn;
+    if (status === "completed") this.reviews.mender.answered(run);
+    if (status === "completed" && review?.status === "running") this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: log?.worked ? log : null, watch });
+    else watch?.close();
   }
 }

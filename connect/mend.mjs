@@ -69,18 +69,23 @@ export class Mender {
   /**
    * The finished review as it stands before the pass: with `pass`, what the
    * author gets, or closed because there is nothing to mend or no way to.
+   * `live` is what it heard of while it worked (along.mjs).
    */
-  prepare(turn, review) {
+  prepare(turn, given, live = null) {
+    const heard = live?.delivered || [];
+    const { feedback: before } = given.audit;
+    const review = before && live ? { ...given, audit: { ...given.audit, feedback: { ...before, findings: heard, counts: { ...before.counts, delivered: heard.length, cut: live.cut } } } } : given;
     if (review.audit.feedback?.status !== "live") return { review };
     if (!["succeeded", "partial"].includes(review.status)) return { review: closed(review) };
     const { findings, claims, unplaced } = register({ claims: review.audit.claims || [], unplaced: review.audit.unplaced || [] });
     const { due, cut, items } = correctable(turn.assistant_response, findings);
-    const named = { ...review, audit: { ...review.audit, claims, unplaced, feedback: { ...review.audit.feedback, findings: findings.map(publicFinding) } } };
+    const named = { ...review, audit: { ...review.audit, claims, unplaced, feedback: { ...review.audit.feedback, findings: [...heard, ...findings.map(publicFinding)] } } };
     const refusal = due.length ? this.refusal(turn) : "";
     if (!due.length || refusal) return { review: closed(named, refusal) };
     due.forEach((finding) => Object.assign(finding, { state: "checking", delivered: "final" }));
     cut.forEach((finding) => { finding.delivered = "cut"; });
-    const feedback = { status: "checking", findings: findings.map(publicFinding), counts: { delivered: due.length, corrected: 0, disputed: 0, cut: cut.length } };
+    const { counts } = review.audit.feedback;
+    const feedback = { status: "checking", findings: [...heard, ...findings.map(publicFinding)], counts: { ...counts, delivered: counts.delivered + due.length, cut: counts.cut + cut.length } };
     return { review: { ...named, audit: { ...named.audit, feedback } }, pass: { due, items } };
   }
 

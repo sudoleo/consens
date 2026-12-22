@@ -57,6 +57,13 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
     assert.ok(args.includes("--strict-mcp-config") && args.includes("--disable-slash-commands"));
     assert.equal(args[args.indexOf("--setting-sources") + 1], "");
   }
+  // Its own hook needs the switch out of the way. What keeps every other hook away are the setting sources above.
+  for (const access of ["own", "folder", "all"]) {
+    const options = { workspace, tmp: "/t", home: "/Users/x", access, commands: access === "all" ? "free" : "contained" };
+    const { disableAllHooks, ...usual } = claudeSettings(options);
+    assert.equal(disableAllHooks, true);
+    assert.deepEqual(claudeSettings({ ...options, hears: true }), usual);
+  }
 });
 
 test("Codex: where commands ask, it has to say so itself", () => {

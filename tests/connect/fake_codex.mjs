@@ -74,6 +74,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     else if (/run `|patch `|unknown|choose|compact/.test(asked)) work(asked);
     else {
       tell("item/agentMessage/delta", { itemId: "m1", delta: "hello" });
+      if (asked.includes("a step")) tell("item/started", { item: { type: "commandExecution", id: "c9", status: "inProgress", command: "ls", cwd: process.cwd() } });
       if (!asked.includes("hang")) end("completed");
     }
   } else if (method === "turn/steer") {

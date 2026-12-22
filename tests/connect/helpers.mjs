@@ -82,7 +82,7 @@ export class FakeServer {
     return server;
   }
 
-  constructor({ providers = ["claude", "chatgpt"], checks = ALL_CHECKS, depths = ["work"], greet = true, window = 256 * 1024, pages = {} } = {}) {
+  constructor({ providers = ["claude", "chatgpt"], checks = ALL_CHECKS, depths = ["work", "along"], greet = true, window = 256 * 1024, pages = {} } = {}) {
     Object.assign(this, { providers, checks, depths, greet, window, pages, asked: [], lines: 0, hellos: [], said: [], next: 0, open: new Map(), headers: [] });
     this.http = http.createServer((request, response) => this.page(request, response)).listen(0, "127.0.0.1");
     this.wss = new WebSocketServer({ server: this.http, maxPayload: 1024 * 1024 });

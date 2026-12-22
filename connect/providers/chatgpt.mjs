@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { ASK_USER, codexRequest } from "../asking.mjs";
 import { Answer, clip, webSources } from "../answer.mjs";
+import { FINDINGS_OPEN } from "../corrections.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines } from "../process.mjs";
@@ -239,7 +240,10 @@ export class ChatGPTSession {
       this.calls.delete(message.id);
       if (message.error) call?.reject(Object.assign(new Error("rpc"), { detail: message.error }));
       else call?.resolve(message.result || {});
-    } else if (message.method && this.turn) this.turn.notification(message.method, message.params || {});
+    } else if (message.method && this.turn) {
+      this.turn.notification(message.method, message.params || {});
+      if (this.turn && message.method === "item/started" && ["commandExecution", "fileChange"].includes(message.params?.item?.type)) this.hint(this.turn);
+    }
     else if (message.method === "account/rateLimits/updated" && mergeLimits(this.limits, message.params?.rateLimits)) {
       this.onIdleLimits(planWindows(this.limits));
     }
@@ -256,6 +260,19 @@ export class ChatGPTSession {
     }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send(result ? { id, result } : { id, error: { code: -32601, message: "not available" } });
+  }
+
+  /**
+   * Only while a step runs: Codex then reads it with the result. Between steps
+   * it would break off what the model is just saying and ask it once more.
+   * As untrusted context it reaches the model like the result of a tool.
+   */
+  hint(turn) {
+    const hint = !turn.stopping && turn.id && turn.hints?.();
+    if (!hint) return;
+    this.request("turn/steer", {
+      threadId: this.thread, expectedTurnId: turn.id, input: [{ type: "text", text: FINDINGS_OPEN }], additionalContext: { consens_reviewers: { kind: "untrusted", name: "consens_reviewers", value: hint } },
+    }).catch(() => {});
   }
 
   steer(turn, text, id) {
@@ -309,7 +326,7 @@ export class ChatGPTSession {
     throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   }
 
-  ask(question, emit, { attachments = [], hold, there = () => true } = {}) {
+  ask(question, emit, { attachments = [], hold, there = () => true, hints } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text = question + inlined;
     return new Promise((resolve) => {
@@ -319,7 +336,7 @@ export class ChatGPTSession {
         resolve(event);
       };
       const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, thread: this.thread, model: this.model, limits: this.limits });
-      Object.assign(turn, { hold, there });
+      Object.assign(turn, { hold, there, hints });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {

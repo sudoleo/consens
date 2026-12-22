@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 
 import { claudePermission } from "../asking.mjs";
 import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
+import { FINDINGS_OPEN } from "../corrections.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { realFolder } from "../places.mjs";
@@ -134,6 +135,13 @@ const ASSISTANT_ERRORS = {
   rate_limit: "limit_reached", overloaded: "provider_busy", server_error: "provider_busy", model_not_found: "model_unavailable",
 };
 
+/**
+ * Claude Code asks this program after each step. What it is told then goes to
+ * the model with the step's result, marked as context, where a message would
+ * count as the person's own word and could start the answer again.
+ */
+const AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].map((event) => [event, [{ matcher: null, hookCallbackIds: [event] }]]));
+
 /** One question answered by Claude Code. Fed with its messages, it emits ours and resolves at the end. */
 export class ClaudeTurn {
   constructor({ workspace, emit, finish }) {
@@ -260,7 +268,7 @@ export function startFailure(stderr) {
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, hears = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands });
     /** Its questions that are still open, with what takes each one back. */
@@ -268,7 +276,7 @@ export class ClaudeSession {
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, hears })));
     const gitFile = path.join(tmp, GIT_CONFIG);
     if (access !== "all") writePrivate(gitFile, gitConfig(access));
     if (promptFile) writePrivate(promptFile, instructions);
@@ -292,7 +300,7 @@ export class ClaudeSession {
     this.checked = new Promise((resolve) => { this.settle = resolve; });
     this.limit = setTimeout(() => this.lines.kill(), accountLimit);
     this.limit.unref();
-    this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize" } });
+    this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...(hears ? { hooks: AFTER_A_STEP } : {}) } });
   }
 
   receive(event) {
@@ -313,6 +321,12 @@ export class ClaudeSession {
   /** Claude Code asks and waits, without a limit of its own. */
   async permit({ request_id: id, request = {} }) {
     const { turn } = this;
+    if (request.subtype === "hook_callback") {
+      // Not to a helper of its own: the notes are about the answer.
+      const hint = request.input?.agent_id || turn?.stopping ? null : turn?.hints?.();
+      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: hint ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: `${FINDINGS_OPEN}\n${hint}` } } : {} } });
+      return;
+    }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const response = turn?.hold && request.subtype === "can_use_tool"
       ? await claudePermission(request, { access: this.access, commands: this.commands, folder: this.workspace, there: turn.there, hold: turn.hold, withdrawn }).catch(() => null) : null;
@@ -336,7 +350,7 @@ export class ClaudeSession {
   }
 
   /** Resolves with the closing event, `done` or `failed`. Everything before goes to `emit`. */
-  ask(text, emit, { hold, there = () => true } = {}) {
+  ask(text, emit, { hold, there = () => true, hints } = {}) {
     return new Promise((resolve) => {
       const finish = (event) => {
         if (this.turn !== turn) return;
@@ -344,7 +358,7 @@ export class ClaudeSession {
         resolve(event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish });
-      Object.assign(turn, { hold, there });
+      Object.assign(turn, { hold, there, hints });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(() => {

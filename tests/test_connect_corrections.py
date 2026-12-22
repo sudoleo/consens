@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import random
+import re
 from pathlib import Path
 
 from app.services import agent_audit
@@ -145,3 +146,15 @@ def test_the_fixture_still_shows_how_the_server_corrects_an_answer():
     if os.environ.get("CONNECT_MARKS_WRITE"):
         FIXTURE.write_text(json.dumps(current, ensure_ascii=False).replace('{"answer": ', '\n{"answer": ') + "\n", encoding="utf-8")
     assert json.loads(FIXTURE.read_text(encoding="utf-8")) == json.loads(json.dumps(current))
+
+
+def test_the_ai_hears_of_findings_while_it_works_in_the_same_words():
+    root = Path(__file__).parents[1] / "connect"
+    corrections = (root / "corrections.mjs").read_text(encoding="utf-8")
+    header = re.search(r'^const HEADER = (".*");$', corrections, re.M)
+    opening = re.search(r"^export const FINDINGS_OPEN = `(.*)`;$", corrections, re.M)
+    assert opening.group(1).replace("${HEADER}", json.loads(header.group(1))) == fb.FINDINGS_OPEN
+    along = (root / "along.mjs").read_text(encoding="utf-8")
+    passed = re.search(r"^export const FINDINGS_PASSED = (\[.*\]);$", along, re.M)
+    assert json.loads(passed.group(1)) == list(fb.FINDINGS_PASSED.values())
+    assert re.search(r"^export const LIVE_FINDINGS = (\d+);$", along, re.M).group(1) == str(fb.LIVE_FINDINGS)

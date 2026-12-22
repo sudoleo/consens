@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { Awake } from "../../connect/awake.mjs";
+import { FINDINGS_OPEN } from "../../connect/corrections.mjs";
 import { childEnv, claudeSettings, codexConfig, containedByDefault, rulePath } from "../../connect/policy.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { CodexProgram } from "../../connect/programs.mjs";
@@ -192,6 +193,30 @@ test("ChatGPT answers, takes a note, stops, resumes and refuses every request fo
   assert.deepEqual([limit.code, limit.resets_at], ["limit_reached", 1900000000]);
   assert.equal((await session.ask("signed out", collect())).code, "signed_out");
   assert.equal((await session.ask("die", collect())).code, "provider_error");
+});
+
+test("what a reviewer found reaches the AI with a step, never as the person's words", posix, async (t) => {
+  const once = (words) => () => words.shift() || null;
+  const fake = program(t, "claude");
+  const session = claude(t, fake, { hears: true });
+  for (const [step, event] of [["works", "PostToolUse"], ["fails", "PostToolUseFailure"]]) {
+    const { text } = await session.ask(`a step that ${step}`, collect(), { hints: once(["[one]"]) });
+    // Its helper hears nothing, and the note waits for the answer's own step.
+    assert.deepEqual(JSON.parse(text), [{}, { hookSpecificOutput: { hookEventName: event, additionalContext: `${FINDINGS_OPEN}\n[one]` } }]);
+  }
+  assert.deepEqual(JSON.parse((await session.ask("a step that works", collect(), { hints: () => null })).text), [{}, {}]);
+  assert.deepEqual(JSON.parse((await session.ask("a step that works", collect())).text), [{}, {}]);
+  assert.equal((await claude(t, fake).ask("a step that works", collect(), { hints: once(["[one]"]) })).text, "[]", "a program that hears nothing registers nothing");
+
+  const other = program(t, "codex");
+  const second = chatgpt(t, other);
+  assert.match((await second.ask("a step, then hang", collect(), { hints: once(["[two]"]) })).text, /noted/);
+  const steers = () => other.said().filter((message) => message.method === "turn/steer");
+  assert.deepEqual(steers().map(({ params }) => [params.expectedTurnId, params.input, params.additionalContext]), [
+    ["u-1", [{ type: "text", text: FINDINGS_OPEN }], { consens_reviewers: { kind: "untrusted", name: "consens_reviewers", value: "[two]" } }],
+  ]);
+  assert.equal((await second.ask("a step", collect(), { hints: () => null })).k, "done");
+  assert.equal(steers().length, 1);
 });
 
 test("the ChatGPT configuration keeps the token out and the computer closed", (t) => {

@@ -10,13 +10,16 @@
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up
  *   signedout / crash / lost                those failures
  *   edit    changes notes.txt, writes new/neu.txt and removes alt.txt in its folder; silent: with a command
+ *   steps   ten commands, the fifth of them "rm -rf build"; says which hints it got
  *   allow   asks for a command, host for an address, page for one to read, choose asks the person;
  *           the answer then says what came back
  *
  * Reading over the answer to such a question (connect/review.mjs), it marks two
  * places, or: quota (used up), logout (signed out), clean (no objection),
  * garbled (no review at all), pause (nothing until stopped), misstep (also
- * marks the first step of the work).
+ * marks the first step of the work). Reading along (connect/along.mjs): risky
+ * stops the work at "rm -rf build", sourced calls the first step wrong with a
+ * source, lame fails in its last round.
  *
  * Mending its answer (connect/mend.mjs), it does what `FakeDriver.mends` says:
  * "" corrects the first finding and says why the others stand, or: stands,
@@ -46,7 +49,7 @@ export class FakeSession {
     this.id = options.session || `fake-${sessions}`;
   }
 
-  async ask(text, emit, { attachments = [], hold, there } = {}) {
+  async ask(text, emit, { attachments = [], hold, there, hints } = {}) {
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
     const question = text.split("</earlier_in_this_chat>").at(-1);
@@ -66,6 +69,19 @@ export class FakeSession {
       await sleep(this.options.pace ?? 200);
       const reply = findings.map(({ id, sentence }, i) => (i || how === "stands" ? { id, stands: "It is meant that way." } : { id, sentence: sentence.replace("fake", "real") }));
       return { k: "done", session: "a copy", model: this.options.model, text: how === "garbled" ? "Done!" : JSON.stringify({ findings: reply }) };
+    }
+    if (this.options.review && /follow its work as it grows/.test(this.options.instructions)) {
+      const { question: about = this.about, work = [], answer_is_final: final } = JSON.parse(text);
+      this.about = about;
+      await sleep(this.options.pace ?? 50);
+      if (this.stopping) return failed("cancelled");
+      if (final && about.includes("lame")) return failed("signed_out");
+      const risky = work.find(({ command }) => command?.startsWith("rm "));
+      const reply = {
+        marks: final ? FAKE_MARKS : about.includes("sourced") && work[0]?.entry === 1 ? [{ entry: 1, kind: "wrong", note: "That is no step.", source: "https://example.org/steps" }] : [],
+        ...(!final && risky && about.includes("risky") ? { halt: { kind: "safety", entry: risky.entry, quote: "rm -rf build", reason: "Das löscht den Ordner build." } } : {}),
+      };
+      return { k: "done", session: this.id, model: this.options.model, text: JSON.stringify(reply) };
     }
     if (this.options.review) {
       if (wants("quota")) {
@@ -98,6 +114,14 @@ export class FakeSession {
     if (wants("command")) {
       tool({ name: "command", state: "running", command: "python3 sum.py" });
       tool({ name: "command", state: "succeeded", command: "python3 sum.py", output: "42\n", exit_code: 0 });
+    }
+    for (let i = 1; wants("steps") && i <= 10 && !this.stopping && this.alive; i += 1) {
+      const command = i === 5 ? "rm -rf build" : `make part-${i}`;
+      emit({ k: "tool", id: `step-${i}`, name: "command", state: "running", command });
+      const hint = hints?.();
+      if (hint) this.hints = [...this.hints || [], hint];
+      await sleep(this.options.pace ?? 100);
+      emit({ k: "tool", id: `step-${i}`, name: "command", state: this.stopping ? "failed" : "succeeded", command, ...(this.stopping ? {} : { output: "ok", exit_code: 0 }) });
     }
     if (wants("file")) {
       fs.writeFileSync(path.join(this.options.workspace, "ergebnis.csv"), "a,b\n1,2\n");
