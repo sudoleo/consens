@@ -5,17 +5,21 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 import { Access } from "../../connect/access.mjs";
-import { accessOf } from "../../connect/app.mjs";
+import { identityOf } from "../../connect/identity.mjs";
+import { accessOf, beginAccess } from "../../connect/app.mjs";
 import { chatMeta } from "../../connect/frames.mjs";
 import { forgetToken, readDevice } from "../../connect/pair.mjs";
 import { locate, locked, writeJson } from "../../connect/paths.mjs";
 import { blocked } from "../../connect/places.mjs";
 import { plainText, visible } from "../../connect/proof.mjs";
 import { Browser } from "./browser.mjs";
-import { computer, granted, newChat, question, tempDir, until } from "./helpers.mjs";
+import { setCommands } from "../../connect/providers/index.mjs";
+import { computer, connected, granted, newChat, question, tempDir, until } from "./helpers.mjs";
 
+const readSafely = (read) => { try { return read(); } catch { return null; } };
 const codeOf = ({ status, json }) => [status, json?.code];
 
 const inFolder = (chat, text, folder, more = {}) => question(chat, text, { project: { id: folder, access: "folder" }, ...more });
@@ -101,7 +105,7 @@ test("a signature holds for one computer, one address, one text and one time", a
   await app.stop();
   const next = await computer(t, { home, userHome: path.dirname(path.dirname(app.access.state.folders[0].path)) });
   assert.deepEqual(codeOf(await next.server.ask("POST", "/agent", note)), [403, "proof_expired"], "also after a restart");
-  assert.equal(fs.statSync(path.join(paths.accounts, "a", "access.json")).mode & 0o777, process.platform === "win32" ? 0o666 : 0o600);
+  assert.equal(fs.statSync(app.access.file).mode & 0o777, process.platform === "win32" ? 0o666 : 0o600);
 });
 
 test("a clock set back makes no old signature good again, and one set forward by mistake locks nobody out", async () => {
@@ -228,7 +232,7 @@ test("a program that still works for the connection before can write and grant n
   const chat = await newChat(server);
   const slow = server.request("POST", "/agent", await browser.sign("POST /agent", inFolder(chat, "slow", folder)));
   await until(() => slow.text().includes("event: delta"));
-  const file = path.join(paths.accounts, "a", "access.json");
+  const file = app.access.file;
   const next = await Browser.make("New");
   const anew = new Access({ file, device: "ffeeddccbbaa9988" });
   assert.deepEqual([anew.most, anew.state.devices, anew.state.folders.length], ["", [], 1], "nothing of before counts even without begin");
@@ -247,11 +251,11 @@ test("a program that still works for the connection before can write and grant n
 
 test("another connection ends what still begins for the one before, and no old program takes the file back", async (t) => {
   const { app, server, browser, folder, paths, drivers } = await granted(t);
-  const file = path.join(paths.accounts, "a", "access.json");
+  const file = app.access.file;
   // Nothing tells the program: it has to notice by itself.
   app.access.onLess = () => {};
-  const { begin } = app.undo;
-  app.undo.begin = async (...args) => { const job = await begin.apply(app.undo, args); new Access({ file, device: "ffeeddccbbaa9988" }).begin("own", null); return job; };
+  const { begin } = app.changes;
+  app.changes.begin = (...args) => { const job = begin.apply(app.changes, args); new Access({ file, device: "ffeeddccbbaa9988" }).begin("own", null); return job; };
   const answer = await browser.send(server, "POST /agent", inFolder(await newChat(server), "edit", folder));
   assert.deepEqual([answer.frames.at(-1).data.code, drivers.claude.log.length, app.access.most], ["cancelled", 0, ""]);
   const late = new Access({ file, device: "0011223344556677" });
@@ -303,18 +307,19 @@ test("a lock somebody left behind holds nobody up", () => {
   const lock = `${file}.lock`;
   const gone = spawnSync(process.execPath, ["-e", ""]).pid;
   const leave = (text, age = 0) => { fs.writeFileSync(lock, text); const at = Date.now() / 1000 - age; fs.utimesSync(lock, at, at); };
-  for (const [text, age] of [[`${gone} ab`, 0], [`${process.ppid} ab`, 60], ["", 60], [`${process.ppid} ab`, -3600]]) {
+  // The last one is from before the computer started: its number may be somebody else's by now.
+  for (const [text, age] of [[`${gone} ab`, 0], ["", 60], ["", -3600], [`${process.ppid} ab`, os.uptime() + 3600]]) {
     leave(text, age);
     const begun = Date.now();
     assert.equal(locked(file, (held) => held()), true, text);
     assert.ok(Date.now() - begun < 2000 && !fs.existsSync(lock));
   }
-  // One somebody holds right now is waited for.
-  leave(`${process.ppid} ab`);
-  const begun = Date.now();
-  locked(file, () => {});
-  assert.ok(Date.now() - begun > 1000);
-  assert.deepEqual(fs.readdirSync(path.dirname(file)), []);
+  // One of a living program holds, however old it looks: nothing is changed, and it stays.
+  for (const age of [0, 60, -3600]) {
+    leave(`${process.ppid} ab`, age);
+    assert.throws(() => locked(file, () => assert.fail("changed without the lock")), { code: "lock" });
+    assert.equal(fs.readFileSync(lock, "utf8"), `${process.ppid} ab`);
+  }
 });
 
 test("a chat works in the very folder it was asked for, not in another one of that name", async (t) => {
@@ -324,12 +329,12 @@ test("a chat works in the very folder it was asked for, not in another one of th
   const chat = await newChat(server);
   const file = "ab".repeat(16);
   assert.equal((await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"))).status, 200);
-  const { begin } = app.undo;
-  app.undo.begin = async (...args) => { const job = await begin.apply(app.undo, args); swap(); return job; };
+  const { begin } = app.changes;
+  app.changes.begin = (...args) => { const job = begin.apply(app.changes, args); swap(); return job; };
   const answer = await browser.send(server, "POST /agent", inFolder(chat, "edit", folder, { file_ids: [file] }));
   assert.equal(answer.frames.at(-1).data.code, "folder_gone", answer.text);
   assert.deepEqual([fs.readdirSync(project), fs.readdirSync(`${project}-old`), drivers.claude.log.length], [[], [], 0]);
-  app.undo.begin = begin;
+  app.changes.begin = begin;
   back();
   // The provider program that is still ready belongs to the folder it was started in.
   const next = await newChat(server);
@@ -342,17 +347,6 @@ test("a chat works in the very folder it was asked for, not in another one of th
   await browser.send(server, "POST /agent", inFolder(next, "hi", folder));
   assert.ok(app.runs.warm !== warm && !warm.session.alive);
   back();
-
-  // Taken back over the line: another folder there is out of reach.
-  const edited = await newChat(server);
-  const { turn } = (await browser.send(server, "POST /agent", inFolder(edited, "edit", folder))).frames.at(-1).data;
-  swap();
-  for (const name of ["notes.txt", "new/neu.txt"]) { fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true }); fs.copyFileSync(path.join(`${project}-old`, name), path.join(project, name)); }
-  const undo = `POST /chats/${edited}/turns/${turn.id}/undo`;
-  assert.deepEqual(codeOf(await browser.send(server, undo)), [409, "undo_unavailable"]);
-  assert.deepEqual(fs.readdirSync(project).sort(), ["new", "notes.txt"]);
-  back();
-  assert.equal((await browser.send(server, undo)).json.changes.undo, "undone");
 });
 
 test("a yes that comes when the folder is another one is none", async (t) => {
@@ -380,8 +374,8 @@ test("a yes that comes when the folder is another one is none", async (t) => {
 test("nothing starts for a device that was taken away meanwhile", async (t) => {
   const { server, app, browser, folder, drivers } = await granted(t);
   app.access.onLess = () => {};
-  const { begin } = app.undo;
-  app.undo.begin = async (...args) => { const job = await begin.apply(app.undo, args); app.access.removeDevice(browser.id); return job; };
+  const { begin } = app.changes;
+  app.changes.begin = (...args) => { const job = begin.apply(app.changes, args); app.access.removeDevice(browser.id); return job; };
   const answer = await browser.send(server, "POST /agent", inFolder(await newChat(server), "hi", folder));
   assert.deepEqual([answer.frames.at(-1).data.code, drivers.claude.log.length], ["cancelled", 0]);
 });
@@ -410,6 +404,39 @@ test("what was allowed for good holds for one folder on one level, and the memor
   assert.equal(app.store.get(chat).allowed, undefined, "and down");
 });
 
+test("a thread of ChatGPT that was told the memory does not go on above the chat's own folder, any other does", async (t) => {
+  const { server, app, browser, drivers, paths } = await granted(t);
+  // The same rules on every level, so nothing else begins a new thread.
+  setCommands(paths, "chatgpt", false);
+  const { log } = drivers.chatgpt;
+  const send = async (chat, text, access) => {
+    const answer = await browser.send(server, "POST /agent", question(chat, text, { model_id: "plan:chatgpt:gpt-test", project: { id: "", access } }));
+    assert.equal(answer.frames.at(-1).data.turn?.status, "completed", answer.text);
+    return log.at(-1);
+  };
+  app.runs.known = { at: Date.now(), value: { memory: "I like tea." } };
+  const chat = await newChat(server);
+  const { id } = await send(chat, "first", "own");
+  app.runs.closeWarm();
+  assert.equal((await send(chat, "second", "own")).session, id, "on its own level it goes on");
+  const raised = await send(chat, "third", "all");
+  assert.equal(raised.session, "");
+  assert.ok(raised.text.includes("Person: first") && raised.text.includes("Person: second") && !raised.instructions.includes("I like tea"));
+  app.runs.closeWarm();
+  const later = await send(chat, "fourth", "all");
+  assert.deepEqual([later.session, later.text], [raised.id, "fourth"], "once is enough");
+  assert.equal((await send(chat, "fifth", "own")).session, raised.id);
+  // An older record does not say whether it was told.
+  const { memory, ...before } = app.store.get(chat).sessions.chatgpt;
+  assert.equal(memory, false);
+  app.store.save({ ...app.store.get(chat), sessions: { chatgpt: before } });
+  assert.equal((await send(chat, "sixth", "all")).session, "");
+  app.runs.known = { at: Date.now(), value: {} };
+  const without = await newChat(server);
+  const begun = await send(without, "first", "own");
+  assert.equal((await send(without, "second", "all")).session, begun.id, "nothing to forget");
+});
+
 test("a folder that is exchanged between the question and the start is not worked in", async (t) => {
   const { server, app, browser, folder, project, user, drivers } = await granted(t);
   const foreign = path.join(user, "Foreign");
@@ -417,19 +444,19 @@ test("a folder that is exchanged between the question and the start is not worke
   const swap = () => { fs.renameSync(project, `${project}-old`); fs.symlinkSync(foreign, project, "junction"); };
   const back = () => { fs.unlinkSync(project); fs.renameSync(`${project}-old`, project); };
   const send = async (text, more) => (await browser.send(server, "POST /agent", inFolder(await newChat(server), text, folder, more))).frames.at(-1).data.code;
-  const { begin } = app.undo;
+  const { begin } = app.changes;
   let opened = 0;
   const { open } = drivers.claude;
   drivers.claude.open = (...args) => { opened += 1; return open.apply(drivers.claude, args); };
   // While the copy is made, and with an attachment that would lie there.
-  app.undo.begin = async (...args) => { const job = await begin.apply(app.undo, args); swap(); return job; };
+  app.changes.begin = (...args) => { const job = begin.apply(app.changes, args); swap(); return job; };
   const chat = await newChat(server);
   const file = "ab".repeat(16);
   assert.equal((await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"))).status, 200);
   const answer = await browser.send(server, "POST /agent", inFolder(chat, "hi", folder, { file_ids: [file] }));
   assert.equal(answer.frames.at(-1).data.code, "folder_gone", answer.text);
   assert.deepEqual([fs.readdirSync(foreign), drivers.claude.log.length, opened], [[], 0, 0]);
-  app.undo.begin = begin;
+  app.changes.begin = begin;
   back();
   // While the provider program opens, which can mean a download or a sign-in: nothing is asked in it.
   drivers.claude.open = async (...args) => { const session = await open.apply(drivers.claude, args); swap(); return session; };
@@ -560,7 +587,7 @@ test("the page can ask for more, never give it, and is not heard twice after two
 test("a damaged file grants nothing, and one that cannot be written lets nobody through", async (t) => {
   const { app, server, browser, folder, paths, drivers } = await granted(t);
   const chat = await newChat(server);
-  const file = path.join(paths.accounts, "a", "access.json");
+  const file = app.access.file;
   const real = fs.openSync;
   fs.openSync = (name, ...rest) => { if (String(name).startsWith(file)) throw Object.assign(new Error("full"), { code: "ENOSPC" }); return real(name, ...rest); };
   t.after(() => { fs.openSync = real; });
@@ -663,4 +690,253 @@ test("with a chat go all the sessions it ever had, wherever it worked", async (t
   assert.equal(new Set(ids).size, 2);
   await server.ask("DELETE", `/chats/${chat}`);
   assert.deepEqual(drivers.claude.sessions.map(({ id, origin }) => [id, origin]), [[ids[0], project], [ids[1], own], ["cut-off", own]]);
+});
+
+test("an always counts for the connection it was said under, and without its name for none", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  const always = { commands: [{ command: "git push", folder: "" }] };
+  const asks = async (allowed) => {
+    app.store.save({ ...app.store.get(chat), allowed });
+    const answer = server.request("POST", "/agent", question(chat, "allow"));
+    await until(() => app.runs.running.get(chat)?.holds.hold || answer.done);
+    const asked = !answer.done;
+    app.runs.stopAll();
+    await answer.finish();
+    return asked;
+  };
+  assert.deepEqual([await asks({ ...always, connection: app.device.id }), await asks({ ...always, connection: "ffeeddccbbaa9988" }), await asks(always)], [false, true, true]);
+  // What is added under the new connection does not bring the old ones back.
+  app.store.save({ ...app.store.get(chat), allowed: { ...always, connection: "ffeeddccbbaa9988" } });
+  const browser = await (await Browser.make()).approved(app);
+  const answer = server.request("POST", "/agent", question(chat, "page"));
+  const run = await until(() => app.runs.running.get(chat));
+  const hold = await until(() => run.holds.hold);
+  assert.equal((await browser.send(server, `POST /agent/chats/${chat}/requests/${run.request}/hold`, { id: hold.id, action: "always" })).status, 200);
+  await answer.finish();
+  assert.deepEqual(app.store.get(chat).allowed, { pages: ["example.org"], connection: app.device.id });
+});
+
+test("what was chosen while connecting counts for that very connection or for none", async () => {
+  const paths = locate({ CONSENS_HOME: tempDir() });
+  const connect = (letter) => { connected(paths, { id: letter, token: `cns_dev_${letter.repeat(43)}` }); return readDevice(paths); };
+  const first = connect("a");
+  const second = connect("b");
+  assert.equal(beginAccess(paths, second, "own", null), true);
+  const browser = await Browser.make();
+  // The terminal of the first connection answers late.
+  assert.equal(beginAccess(paths, first, "all", browser), false);
+  const now = accessOf(paths, second);
+  assert.deepEqual([now.most, now.state.devices], ["own", []]);
+  assert.equal(JSON.parse(fs.readFileSync(now.file, "utf8")).connection, "b");
+});
+
+test("only the connection that can be read as this one counts, everywhere alike", async (t) => {
+  const { app, paths } = await granted(t);
+  const still = () => [app.access.connected, app.access.still({ access: "all" })];
+  const said = fs.readFileSync(paths.device, "utf8");
+  assert.deepEqual(still(), [true, true]);
+  for (const spoil of [
+    () => fs.rmSync(paths.device), () => fs.writeFileSync(paths.device, "{"), () => writeJson(paths.device, { ...JSON.parse(said), account: "" }),
+    () => writeJson(paths.left, { token: createHash("sha256").update(app.device.token).digest("hex") }),
+    () => { fs.rmSync(paths.device); fs.mkdirSync(paths.device); },
+  ]) {
+    spoil();
+    assert.deepEqual([still(), readSafely(() => readDevice(paths))], [[false, false], null], String(spoil));
+    fs.rmSync(paths.device, { recursive: true, force: true });
+    fs.rmSync(paths.left, { force: true });
+    fs.writeFileSync(paths.device, said);
+    assert.deepEqual(still(), [true, true]);
+  }
+});
+
+test("what works or waits in a folder that is another one by now ends by itself", async (t) => {
+  const { server, app, browser, folder, project } = await granted(t);
+  const swap = () => { fs.renameSync(project, `${project}-old`); fs.mkdirSync(project); };
+  const back = () => { fs.rmdirSync(project); fs.renameSync(`${project}-old`, project); };
+  const answer = server.request("POST", "/agent", await browser.sign("POST /agent", inFolder(await newChat(server), "slow", folder)));
+  await until(() => answer.text().includes("event: delta"));
+  app.runs.enforce();
+  assert.equal([...app.runs.running.values()][0].stopping, "", "nothing has changed yet");
+  swap();
+  app.runs.enforce();
+  assert.equal((await answer.finish()).frames.at(-1).data.code, "folder_gone");
+  back();
+  await browser.send(server, "POST /agent", inFolder(await newChat(server), "hi", folder));
+  app.runs.enforce();
+  const { warm } = app.runs;
+  assert.ok(warm);
+  swap();
+  app.runs.enforce();
+  assert.deepEqual([app.runs.warm, warm.session.alive], [null, false]);
+  back();
+});
+
+test("this program puts nothing into a folder of the person's own: attachments lie in the chat's, for reading", async (t) => {
+  const { server, app, browser, folder, project, drivers } = await granted(t);
+  fs.writeFileSync(path.join(project, "mine.txt"), "mine");
+  const chat = await newChat(server);
+  const file = "ab".repeat(16);
+  await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"));
+  const ask = async (text, more) => { const answer = await browser.send(server, "POST /agent", inFolder(chat, text, folder, more)); assert.equal(answer.status, 200, answer.text); return drivers.claude.log.at(-1); };
+  const first = await ask("hi");
+  assert.deepEqual([first.reads, app.store.get(chat).folder], [[], ""]);
+  const before = fs.readdirSync(project);
+  const asked = await ask("read it", { file_ids: [file] });
+  const { folder: desk } = app.store.get(chat);
+  assert.deepEqual([asked.reads, asked.session, fs.readdirSync(project).filter((name) => name.startsWith("a-")), before], [[desk], first.id, [], ["mine.txt"]], "and the session goes on");
+  assert.equal(path.dirname(desk), fs.realpathSync(app.paths.files));
+  const [name] = fs.readdirSync(desk);
+  assert.equal(fs.readFileSync(path.join(desk, name), "utf8"), "hello");
+  assert.ok(asked.text.includes(`[Attached files in ${desk}: ${name}]`) && asked.instructions.includes(desk));
+  assert.deepEqual((await ask("and again")).reads, [desk]);
+
+  // Whoever names more to be read names a chat's own folder, or the answer does not begin.
+  const other = await newChat(server);
+  await server.ask("POST", "/agent", question(other, "hi"));
+  const theirs = app.store.get(other).folder;
+  const run = (reads) => app.runs.readable({ chat, place: { path: project }, reads });
+  assert.deepEqual(run([theirs]), [desk, theirs]);
+  const stranger = path.join(app.paths.files, "stranger");
+  fs.mkdirSync(stranger);
+  for (const wrong of [app.paths.files, app.paths.home, project, stranger, `${theirs}/..`, path.join(theirs, "x"), ""]) assert.throws(() => run([wrong]), { code: "folder_gone" }, wrong);
+  fs.renameSync(theirs, `${theirs}-old`);
+  fs.symlinkSync(project, theirs, "junction");
+  assert.throws(() => run([theirs]), { code: "folder_gone" });
+  // Nothing of the kind comes in over the line.
+  await browser.send(server, "POST /agent", inFolder(chat, "hi", folder, { reads: [app.paths.home] }));
+  assert.deepEqual(drivers.claude.log.at(-1).reads, [desk]);
+});
+
+test("a chat's own folder counts only as long as it is the one that was made for it", async (t) => {
+  const { server, app, browser, folder, drivers } = await granted(t);
+  const chat = await newChat(server);
+  const file = "ab".repeat(16);
+  await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"));
+  const ask = async () => { assert.equal((await browser.send(server, "POST /agent", inFolder(chat, "hi", folder, { file_ids: [file] }))).status, 200); return drivers.claude.log.at(-1).reads; };
+  const [first] = await ask();
+  assert.equal(app.store.get(chat).folder_at, identityOf(first));
+  const swap = (dir) => { fs.renameSync(dir, `${dir}-old`); fs.mkdirSync(dir); };
+  // While the program waits for the next question.
+  assert.ok(app.runs.warm);
+  swap(first);
+  app.runs.enforce();
+  assert.equal(app.runs.warm, null);
+  fs.writeFileSync(path.join(first, "foreign.txt"), "x");
+  const [second] = await ask();
+  assert.notEqual(second, first);
+  assert.deepEqual([fs.readdirSync(first), fs.readdirSync(second).length], [["foreign.txt"], 1]);
+  // While an answer runs.
+  const answer = server.request("POST", "/agent", await browser.sign("POST /agent", inFolder(chat, "slow", folder)));
+  await until(() => answer.text().includes("event: delta"));
+  swap(second);
+  app.runs.enforce();
+  assert.equal((await answer.finish()).frames.at(-1).data.code, "folder_gone");
+  // Not even an empty one goes when it is another one.
+  assert.equal((await server.ask("DELETE", `/chats/${chat}`)).json.folder_kept, true);
+  assert.ok(fs.existsSync(second));
+});
+
+test("a question does not go out beside a folder that was exchanged while the program opened, nor does that program wait for another", async (t) => {
+  const { server, app, browser, folder, drivers } = await granted(t);
+  const chat = await newChat(server);
+  const file = "ab".repeat(16);
+  await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"));
+  drivers.claude.before = async () => { const dir = app.store.get(chat).folder; fs.renameSync(dir, `${dir}-old`); fs.mkdirSync(dir); };
+  const { frames } = await browser.send(server, "POST /agent", inFolder(chat, "hi", folder, { file_ids: [file] }));
+  assert.deepEqual([frames.at(-1).data.code, drivers.claude.log.length, app.runs.warm], ["folder_gone", 0, null]);
+});
+
+test("nothing is taken for a result out of a folder that came to the place of the chat's", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const answer = server.request("POST", "/agent", question(chat, "hush"));
+  await until(() => answer.text().includes("event: delta"));
+  const { folder } = app.store.get(chat);
+  fs.renameSync(folder, `${folder}-old`);
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "foreign.csv"), "x");
+  app.runs.enforce();
+  assert.equal((await answer.finish()).frames.at(-1).data.code, "folder_gone");
+  assert.deepEqual((await server.ask("GET", `/files/${chat}`)).json.files, []);
+  assert.equal(app.store.turn(chat, 1).changes, undefined);
+});
+
+test("what is chosen while connecting anew is written down in one go, with the computer's lock held", () => {
+  const paths = locate({ CONSENS_HOME: tempDir() });
+  connected(paths, { id: "a", token: `cns_dev_${"a".repeat(43)}` });
+  beginAccess(paths, readDevice(paths), "all", null);
+  connected(paths, { id: "b", token: `cns_dev_${"b".repeat(43)}` });
+  const { begin } = Access.prototype;
+  const begun = [];
+  Access.prototype.begin = function (level, ...rest) { begun.push([level, fs.existsSync(`${paths.device}.lock`)]); const result = begin.call(this, level, ...rest); begun.push(fs.existsSync(`${paths.device}.lock`)); return result; };
+  try {
+    assert.equal(beginAccess(paths, readDevice(paths), "folder", null), true);
+  } finally {
+    Access.prototype.begin = begin;
+  }
+  assert.deepEqual(begun, [["folder", true], true]);
+});
+
+/** As a program from before `folder_at` left a chat. `ago`: how long before its folder was made it was asked, in ms. */
+function older(app, chat, ago = 0) {
+  const { folder_at: _, past: _past, ...kept } = app.store.get(chat);
+  for (const session of Object.values(kept.sessions)) delete session.origin;
+  app.store.save(kept);
+  for (let position = 1; position <= kept.turn_count; position += 1) {
+    const turn = app.store.turn(chat, position);
+    app.store.saveTurn({ ...turn, created_at: new Date(Date.parse(turn.created_at) - ago).toISOString() });
+  }
+  app.runs.closeWarm();
+  return kept;
+}
+
+test("a chat from an earlier version keeps its folder and its session, and is noted after the start", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chats = [await newChat(server), await newChat(server)];
+  for (const chat of chats) await server.ask("POST", "/agent", question(chat, "hi"));
+  const kept = chats.map((chat) => older(app, chat));
+  await app.runs.proveAll();
+  for (const { id, folder, updated_at } of kept) {
+    const now = JSON.parse(fs.readFileSync(app.store.path(id, "chat.json"), "utf8"));
+    assert.deepEqual([now.folder, now.folder_at, now.updated_at], [folder, identityOf(folder), updated_at]);
+  }
+  await server.ask("POST", "/agent", question(chats[0], "hi"));
+  const { workspace, session } = drivers.claude.log.at(-1);
+  assert.deepEqual([workspace, session], [kept[0].folder, kept[0].sessions.claude.id]);
+  assert.equal((await server.ask("DELETE", `/chats/${chats[1]}`)).json.folder_kept, false);
+});
+
+test("what cannot show that it is the folder of an earlier chat is neither used nor deleted", async (t) => {
+  const { server, app, browser, folder, drivers } = await granted(t);
+  const swap = (dir) => { fs.renameSync(dir, `${dir}-old`); fs.mkdirSync(dir); };
+  const [own, project, idle] = [await newChat(server), await newChat(server), await newChat(server)];
+  const file = "ab".repeat(16);
+  await server.ask("PUT", `/files/${project}/${file}?name=a.txt`, Buffer.from("hello"));
+  const attach = async () => { await browser.send(server, "POST /agent", inFolder(project, "hi", folder, { file_ids: [file] })); return drivers.claude.log.at(-1); };
+  for (const chat of [own, idle]) await server.ask("POST", "/agent", question(chat, "hi"));
+  await attach();
+  const places = [own, project, idle].map((chat) => older(app, chat, 3600_000).folder);
+  places.forEach(swap);
+  await app.runs.proveAll();
+  assert.deepEqual([own, project, idle].map((chat) => app.store.get(chat).folder_at), [undefined, undefined, undefined]);
+  await server.ask("POST", "/agent", question(own, "hi"));
+  const { workspace } = drivers.claude.log.at(-1);
+  assert.ok(!places.includes(workspace) && workspace === app.store.get(own).folder);
+  const { reads } = await attach();
+  assert.deepEqual(reads, [app.store.get(project).folder]);
+  assert.ok(!places.includes(reads[0]) && fs.readdirSync(reads[0]).length === 1);
+  assert.equal((await server.ask("DELETE", `/chats/${idle}`)).json.folder_kept, true);
+  for (const place of places) assert.deepEqual(fs.readdirSync(place), []);
+});
+
+test("deleting a chat says so even when its folder cannot be looked at", { skip: process.platform === "win32" }, async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  fs.chmodSync(app.paths.files, 0o000);
+  t.after(() => fs.chmodSync(app.paths.files, 0o700));
+  const { status, json } = await server.ask("DELETE", `/chats/${chat}`);
+  assert.deepEqual([status, json.folder_kept, app.store.get(chat)], [200, true, null]);
 });

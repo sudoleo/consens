@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+/** Continue in a new chat (chat-branch.js): its place in the row, the copy, its failure. */
+const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise(resolve => setTimeout(resolve, 0)); };
+function boot({ status = 201, native = false } = {}) {
+  let shown = { chatId: "main1", bookmarkId: "b1" };
+  const app = loadScripts(["static/js/chat-branch.js"], {
+    body: `<section class="agent-answer"><div id="answer"></div><div class="agent-watch-pill-row"><button id="copy"></button><button id="share"></button></div></section>`,
+    before(window) {
+      window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
+      const data = status < 300 ? { chat_id: "c2", bookmark_meta: { id: "b2", chat_id: "c2" } } : { error: "This message is still being answered." };
+      window.fetch = vi.fn(async () => ({ ok: status < 300, status, json: async () => data, text: async () => JSON.stringify(data) }));
+      window.openBookmark = vi.fn(async () => {});
+      window.App = {
+        nativeChat: native ? {} : null,
+        runRegistry: { visible: () => null, getSelectedConversationIdentity: () => shown },
+        withRequestDeadline: operation => operation(new window.AbortController().signal),
+        bookmarkUi: { added: vi.fn() }, sideChat: { open: vi.fn() }, toast: vi.fn(), trackAppEvent: vi.fn(),
+      };
+    },
+  });
+  const answer = app.document.getElementById("answer");
+  answer._copyPill = app.document.getElementById("copy");
+  answer._sharePill = app.document.getElementById("share");
+  return { ...app, answer, show: next => { shown = next; } };
+}
+
+describe("Continue in a new chat (chat-branch.js)", () => {
+  it("stands last in the answer's row, once, and leaves with it", () => {
+    const { window, answer, document } = boot();
+    const row = document.querySelector(".agent-watch-pill-row");
+    window.App.chatBranch.button(answer, { turnId: "t1", eligible: true });
+    window.App.chatBranch.button(answer, { turnId: "t1", eligible: true });
+    expect([...row.children].map(node => node.id || node.className)).toEqual(["copy", "share", "consensus-share-pill agent-branch-pill"]);
+    // The row became the evidence row's: the pill goes with Copy.
+    const review = document.createElement("section");
+    review.append(answer._copyPill, answer._sharePill);
+    row.after(review);
+    window.App.chatBranch.button(answer, { turnId: "t1", eligible: true });
+    expect(review.lastElementChild).toBe(answer._branchPill);
+    expect(row.isConnected).toBe(false);
+    window.App.chatBranch.button(answer, {});
+    expect(document.querySelector(".agent-branch-pill")).toBeNull();
+  });
+
+  it("copies up to its answer and opens the new chat", async () => {
+    const { window, answer } = boot();
+    window.App.chatBranch.button(answer, { turnId: "t1", eligible: true });
+    answer._branchPill.click();
+    answer._branchPill.click();
+    await settle();
+    expect(window.fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = window.fetch.mock.calls[0];
+    expect(url).toBe("/agent/chats/main1/branch");
+    expect(JSON.parse(options.body)).toEqual({ turn_id: "t1", bookmark_id: "b1" });
+    expect(window.App.bookmarkUi.added).toHaveBeenCalledWith({ id: "b2", chat_id: "c2" });
+    expect(window.openBookmark).toHaveBeenCalledWith("b2");
+    expect(answer._branchPill.disabled).toBe(false);
+  });
+
+  it("does not take the reader out of a chat opened meanwhile", async () => {
+    const { window, answer, show } = boot();
+    window.App.chatBranch.button(answer, { turnId: "t1", eligible: true });
+    answer._branchPill.click();
+    show({ chatId: "other", bookmarkId: "b9" });
+    await settle();
+    expect(window.App.bookmarkUi.added).toHaveBeenCalled();
+    expect(window.openBookmark).not.toHaveBeenCalled();
+  });
+
+  it("says why it failed and can be tried again", async () => {
+    const { window, answer } = boot({ status: 409 });
+    window.App.chatBranch.button(answer, { turnId: "t1", eligible: true });
+    answer._branchPill.click();
+    await settle();
+    expect(window.App.toast).toHaveBeenCalledWith({ message: "This message is still being answered.", tone: "error" });
+    expect(answer._branchPill.disabled).toBe(false);
+  });
+
+  it("brings the side question to the iPhone app's row, whose top bar is native", () => {
+    const { window, answer } = boot({ native: true });
+    window.App.chatBranch.button(answer, { turnId: "t1", eligible: true });
+    answer._sidePill.click();
+    expect(window.App.sideChat.open).toHaveBeenCalled();
+  });
+});

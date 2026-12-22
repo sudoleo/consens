@@ -4,13 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { isMainThread } from "node:worker_threads";
 
-import { accessOf } from "./app.mjs";
+import { beginAccess } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
 import { NAMES, describe, examine } from "./doctor.mjs";
 import { logger } from "./log.mjs";
-import { BASE, PAIR_ERRORS, askCode, askTerminal, pair, readDevice, wasRevoked, yes } from "./pair.mjs";
+import { BASE, PAIR_ERRORS, askCode, askTerminal, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
 import { changeSettings, locate, readJson } from "./paths.mjs";
 import { commandMode, containedByDefault } from "./policy.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
@@ -82,8 +83,21 @@ class Cli {
     }
     const level = await this.first();
     await this.quiet();
-    // Before anything connects: what an earlier connection was allowed is over.
-    accessOf(this.paths, readDevice(this.paths)).begin(level, device.browser);
+    // Before anything connects: what an earlier connection was allowed is over. Without it there is no connection either.
+    let failed = "";
+    try {
+      if (!beginAccess(this.paths, device, level, device.browser)) failed = "network";
+    } catch (error) {
+      failed = unwritten(error).code;
+    }
+    if (failed) {
+      try {
+        forgetToken(this.paths, device.token);
+      } catch { /* It is taken back at consens, and here it grants nothing. */ }
+      await release(device);
+      this.say(`error.${failed}`, { home: this.paths.home });
+      return 1;
+    }
     this.say("access.now", { level: this.level(level) });
     if (level === "folder") this.say("folder.hint");
     // This runs in the user's own terminal, whose PATH the service will not have.
@@ -352,7 +366,8 @@ export async function main(argv, more = {}) {
   return cli[command](rest);
 }
 
-const started = process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+// Built into one file, this is also what a thread of changes.mjs starts with.
+const started = isMainThread && process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (started) {
   const code = await main(process.argv.slice(2));
   // Written answers first: exit() does not wait for a pipe.

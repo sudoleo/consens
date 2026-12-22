@@ -7,23 +7,25 @@ import { tell } from "./control.mjs";
 import { POWERSHELL } from "./process.mjs";
 import { leaving, readDevice, release } from "./pair.mjs";
 import { dropTmp, ownNames, readJson, sweep } from "./paths.mjs";
-import { sessionsOf } from "./store.mjs";
-import { removeEmptyWorkspace } from "./workspace.mjs";
+import { askedAt, sessionsOf } from "./store.mjs";
+import { provenWorkspace, removeEmptyWorkspace } from "./workspace.mjs";
 
 /** Claude Code's own records of our chats lie outside our folder and have to be forgotten one by one. */
 function forgetChats(paths, claude) {
   for (const account of folders(paths.accounts)) {
     for (const chat of folders(path.join(paths.accounts, account, "chats"))) {
+      const dir = path.join(paths.accounts, account, "chats", chat);
       let folder = "";
+      let at = "";
       let sessions = [];
       try {
-        const kept = readJson(path.join(paths.accounts, account, "chats", chat, "chat.json")) || {};
-        ({ folder = "" } = kept);
+        const kept = readJson(path.join(dir, "chat.json")) || {};
+        ({ folder = "", folder_at: at = "" } = kept);
         sessions = sessionsOf(kept);
+        if (folder) at ||= provenWorkspace(paths.files, folder, askedAt(dir));
       } catch { /* one that cannot be read must not keep the others */ }
       claude.forget(folder, sessions);
-      if (!folder) continue;
-      removeEmptyWorkspace(folder);
+      removeEmptyWorkspace(paths.files, folder, at);
     }
   }
 }

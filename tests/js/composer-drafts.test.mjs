@@ -723,6 +723,12 @@ describe("after a reload", () => {
     app.type("sk-not-for-the-store");
     expect(app.leave()).toBe(null);
     app.document.getElementById("agentHold").hidden = true;
+    // The card can time out or be answered in another tab before pagehide.
+    expect(app.leave()).toBe(null);
+    app.show("beta");
+    expect(app.leave()).toBe(null);
+    app.show("alpha");
+    expect(app.input.value).toBe("sk-not-for-the-store");
     app.type("Something else");
     expect(app.leave()).toContain("Something else");
   });

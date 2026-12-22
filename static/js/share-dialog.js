@@ -797,7 +797,8 @@
       row = document.createElement("div");
       row.className = "agent-watch-pill-row";
     }
-    if (row.lastElementChild !== button) row.appendChild(button);
+    const last = [watch, copy].find(pill => pill?.parentNode === row);
+    if (last ? last.nextElementSibling !== button : row.lastElementChild !== button) last ? last.after(button) : row.append(button);
     if (ownRow && ownRow !== row && !ownRow.children.length) ownRow.remove();
     // Also off the page: a history turn is built before it is inserted.
     const after = review || window.App.answerTail?.(answerBody) || answerBody;

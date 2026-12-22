@@ -1,5 +1,6 @@
 /** A reviewer that reads along with the work, stops it for the person and lets the AI hear of what is wrong (connect/along.mjs, pause.mjs). */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 
 import { Findings, LIVE_FINDINGS, shownStep, spare } from "../../connect/along.mjs";
@@ -70,6 +71,60 @@ test("a halt cuts the work off, and the person lets it go on in the same session
   assert.match(second.text, /^\[consens\.io, written by the app: the work was paused for the user and goes on now\./);
   assert.doesNotMatch(second.text, /build|review/i, "it is not told who stopped it");
   await review();
+});
+
+/** Holds back the next question to `driver`, after its program is open. Resolves to what lets it go out. */
+function before(driver) {
+  let open;
+  driver.before = () => { driver.before = null; return new Promise((resolve) => { open = resolve; }); };
+  return until(() => open);
+}
+const usedUp = async (server, model_id) => server.ask("POST", "/agent", question(await newChat(server), "limit", { model_id }));
+
+test("no round is asked for once the reviewer's plan is used up, and none after it", async (t) => {
+  const { server, asked, run, drivers } = await working(t, "steps");
+  const open = await before(drivers.chatgpt);
+  await usedUp(server, CHATGPT);
+  open();
+  const { data } = (await asked).frames.at(-1);
+  assert.deepEqual([data.turn.status, data.turn.agent_review], ["completed", undefined]);
+  assert.equal(drivers.chatgpt.log.filter(({ review }) => review).length, 0);
+  assert.equal(run.turn.status, "completed");
+});
+
+test("the last word is not asked for once the reviewer's plan is used up", async (t) => {
+  const { server, asked, drivers, readers, review } = await working(t, "steps");
+  await until(() => readers().length === 1);
+  const ready = before(drivers.chatgpt);
+  await asked;
+  const open = await ready;
+  await usedUp(server, CHATGPT);
+  open();
+  const { agent_review: found } = await review();
+  assert.deepEqual([found.audit.reviewers[0].failure.code, readers().length], ["limit_reached", 1]);
+});
+
+test("after a halt the work is not asked for once its plan is used up, but once it is free again", async (t) => {
+  for (const [resets_at, code, asks] of [[1_900_000_000, "limit_reached", 1], [1, undefined, 2]]) {
+    const { app, asked, hold, decide, drivers } = await working(t, "risky steps");
+    await hold();
+    await until(() => app.runs.running.size === 1);
+    app.runs.giveUp("claude", { code: "limit_reached", resets_at });
+    await decide("continue");
+    const { data } = (await asked).frames.at(-1);
+    assert.deepEqual([data.code, drivers.claude.log.length], [code, asks]);
+  }
+});
+
+test("after a halt nothing goes on in a folder that is another one by now", async (t) => {
+  const { asked, run, hold, decide, drivers } = await working(t, "risky steps");
+  await hold();
+  await until(() => run.entry.session.alive === false);
+  fs.renameSync(run.folder, `${run.folder}-old`);
+  fs.mkdirSync(run.folder);
+  await decide("continue");
+  const { data } = (await asked).frames.at(-1);
+  assert.deepEqual([data.code, drivers.claude.log.length], ["folder_gone", 1]);
 });
 
 test("a message goes on with the work, a no and no decision at all end it", async (t) => {

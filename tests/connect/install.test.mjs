@@ -9,6 +9,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { address, listen, tell } from "../../connect/control.mjs";
 import { describe, examine, sleepMinutes } from "../../connect/doctor.mjs";
 import { checkBase, cleanCode, pair, plainAddress, readDevice } from "../../connect/pair.mjs";
+import { identityOf } from "../../connect/identity.mjs";
 import { changeSettings, locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { Service, launchAgent, systemdUnit, windowsTask } from "../../connect/service.mjs";
 import { say } from "../../connect/text.mjs";
@@ -291,14 +292,21 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   const paths = place(t);
   const folder = path.join(paths.files, "Chat-0a1b2c3d");
   const empty = path.join(paths.files, "Chat-00000000");
-  for (const dir of [folder, empty]) fs.mkdirSync(dir, { recursive: true });
+  const [older, unknown] = ["11111111", "22222222"].map((id) => path.join(paths.files, `Chat-${id}`));
+  const asked = Date.now();
+  for (const dir of [folder, empty, older, unknown]) fs.mkdirSync(dir, { recursive: true });
+  // Linux knows for sure when a folder was made once something has changed in it.
+  fs.mkdirSync(path.join(older, ".claude"));
   fs.writeFileSync(path.join(folder, "mine.txt"), "x");
   const seed = () => {
     writeJson(path.join(paths.accounts, "a", "chats", "c1", "chat.json"), { folder, sessions: { claude: { id: "s2", origin: folder } }, past: [{ provider: "claude", id: "s1", origin: "/u/shop" }] });
-    writeJson(path.join(paths.accounts, "a", "chats", "c2", "chat.json"), { folder: empty });
+    writeJson(path.join(paths.accounts, "a", "chats", "c2", "chat.json"), { folder: empty, folder_at: identityOf(empty) });
+    // From before that was written down, one with its question and one without.
+    writeJson(path.join(paths.accounts, "a", "chats", "c3", "chat.json"), { folder: older });
+    writeJson(path.join(paths.accounts, "a", "chats", "c3", "turns", "000001.json"), { created_at: new Date(asked).toISOString() });
+    writeJson(path.join(paths.accounts, "a", "chats", "c4", "chat.json"), { folder: unknown });
     writeJson(paths.device, { token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: "https://consens.example" });
   };
-  const forgotten = [];
   const gone = [];
   let there = true;
   const told = [];
@@ -308,22 +316,21 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
     return new Response(null, { status: 204 });
   };
   const parts = {
-    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (dir, sessions) => { forgotten.push(dir); sessions.forEach(({ id, origin }) => gone.push(`${id} ${origin}`)); } },
+    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (_dir, sessions) => sessions.forEach(({ id, origin }) => gone.push(`${id} ${origin}`)) },
     account: { record: () => ({ refresh_token: "r" }), signOut: async () => true },
   };
   seed();
-  assert.equal(countChats(paths), 2);
+  assert.equal(countChats(paths), 4);
   assert.deepEqual(await uninstall({ ...parts, chats: false }), { signedIn: true, revoked: true, listed: false });
   assert.deepEqual(told, [["DELETE", "https://consens.example/connect/device", `Bearer ${TOKEN}`]]);
   assert.deepEqual(fs.readdirSync(paths.home), ["accounts"]);
-  assert.deepEqual(forgotten, []);
+  assert.deepEqual(gone, []);
   seed();
   there = false;
   assert.equal((await uninstall({ ...parts, chats: true })).listed, true);
-  assert.ok(!fs.existsSync(paths.home) && !fs.existsSync(empty));
+  assert.ok(!fs.existsSync(paths.home) && !fs.existsSync(empty) && !fs.existsSync(older) && fs.existsSync(unknown));
   assert.deepEqual(gone, ["s1 /u/shop", `s2 ${folder}`]);
   assert.ok(fs.existsSync(path.join(folder, "mine.txt")));
-  assert.deepEqual(forgotten.sort(), [empty, folder].sort());
 });
 
 test("the sleep setting is read as each system prints it", async () => {

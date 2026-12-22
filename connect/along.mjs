@@ -80,7 +80,7 @@ export const spare = (windows, now = Date.now()) => windows.every(({ used, reset
  * `allowed()` is whether the operator still leaves this open, `room()` whether
  * the computer has the memory for a second program.
  */
-export function alongside(run, { runs, reviews, providers, allowed, room }) {
+export function alongside(run, { runs, reviews, providers, allowed, room, hindered }) {
   const { check, turn, log } = run;
   const label = reviews.voice(check.provider);
   // On the card and in the activity it goes by its model, as every reviewer does.
@@ -95,8 +95,7 @@ export function alongside(run, { runs, reviews, providers, allowed, room }) {
       return { earlier, question, ...(files.length ? { files } : {}) };
     },
     may: async () => !runs.shut && allowed() && !providers.unready(check.provider) && spare(providers.states[check.provider].usage) && room(),
-    heard: (event) => { if (event.k === "limits") runs.onLimits(check.provider, event.windows); },
-    ended: (result, startedAt) => runs.onOutcome(check.provider, result, startedAt),
+    asks: () => runs.asking(check.provider, () => hindered(run) || (run.over ? null : runs.hindered(run))),
     found: (marks) => { if (check.mend) findings.heard(label, marks); },
     halt: ({ kind, entry, reason, quote }) => {
       if (halted.has(entry) || !run.pause({ kind, reason, reviewer: name, ...shownStep(log, { entry, quote }) })) return;

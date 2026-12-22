@@ -64,9 +64,16 @@ export class Checks {
     run.log ||= new WorkLog({ folder: run.folder });
     if (check.depth === "along") {
       const { runs, reviews, providers, room } = this;
-      run.watch ||= alongside(run, { runs, reviews, providers, room, allowed: () => this.may(run.provider, check.source) && this.depths.includes("along") });
+      run.watch ||= alongside(run, { runs, reviews, providers, room, hindered: (one) => this.hindered(one), allowed: () => this.may(run.provider, check.source) && this.depths.includes("along") });
       run.watch.add(event);
     } else run.log.add(event);
+  }
+
+  /** Right before the reviewer of an answer is asked: how that ends without asking, or null. */
+  hindered({ check, provider, place, device }) {
+    const { runs, providers } = this;
+    if (providers.usedUp(check.provider)) return { k: "failed", code: "limit_reached", resets_at: Math.ceil(providers.freeAt[check.provider] / 1000) };
+    return runs.shut || !this.may(provider, check.source) || !runs.access.still({ ...place, device }) ? { k: "failed", code: "interrupted" } : null;
   }
 
   /** The answer is about to be saved as finished: its review goes with it, so every page knows of it at once. */
@@ -82,7 +89,7 @@ export class Checks {
     const { turn, check, log, watch } = run;
     const { status, agent_review: review } = turn;
     if (status === "completed") this.reviews.mender.answered(run);
-    if (status === "completed" && review?.status === "running") this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: log?.worked ? log : null, watch });
+    if (status === "completed" && review?.status === "running") this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: log?.worked ? log : null, watch, hindered: () => this.hindered(run) });
     else watch?.close();
     run.log = null;
     run.watch = null;

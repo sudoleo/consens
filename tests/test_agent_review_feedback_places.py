@@ -4,6 +4,7 @@ comparison question left four of six findings with "no place it could safely
 rewrite", three in table cells and one beside a price with "$". Only the
 sentences quoted from that run are used here."""
 import json
+import time
 
 import pytest
 
@@ -42,6 +43,17 @@ def place(answer, words):
 
 
 # --- Table cells ---------------------------------------------------------------
+
+def test_a_padded_dash_in_a_body_cell_takes_one_pass():
+    from app.services.agent_audit import locate_cells
+
+    answer = "| Item | Price |\n|-|-|\n| -" + " " * 40000 + "unknown | Price pending |"
+    start = answer.index("Price pending")
+    began = time.thread_time()
+    assert fb.safe_place(answer, start, start + len("Price pending"))
+    assert locate_cells(answer, "| - unknown | Price pending |") == [(start, start + len("Price pending"))]
+    assert time.thread_time() - began < 1
+
 
 def test_a_body_cell_of_a_table_is_a_place_and_stays_a_cell():
     start, end, before = place(TABLE, "Keine: kein Graph-Editor")

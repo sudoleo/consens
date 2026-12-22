@@ -37,24 +37,44 @@ const fold = (value) => (caseless ? value.normalize("NFC").toLowerCase() : value
 
 /**
  * What a name is compared by where it must not slip through in another
- * spelling. A Mac's disk takes "ſ" for "s", the Kelvin sign for "k" and "ß" for
- * "ss", which small letters alone do not show. For a path it goes part by part.
+ * spelling. A Mac's disk takes "ſ" for "s", the Kelvin sign for "k" and "ß" and
+ * "ẞ" for "ss", which small letters alone do not show, and leaves out signs
+ * nobody sees. For a path it goes part by part.
  */
-export const plainName = (name) => name.normalize("NFKC").toUpperCase().toLowerCase().normalize("NFKC");
+export const plainName = (name) => name.replace(/\p{Cf}/gu, "").normalize("NFKC").toLowerCase().toUpperCase().toLowerCase().normalize("NFKC");
 
-/** Whether `inner` is `outer` or lies in it. */
+/** Which file or folder this is on the disk, "" for none. */
+function onDisk(file) {
+  try {
+    const { dev, ino } = fs.statSync(file, { bigint: true });
+    return `${dev} ${ino}`;
+  } catch {
+    return "";
+  }
+}
+
+/** The folders above a file up to `folder`, or null when it does not lie in there. The disk is asked: only that knows whether two spellings are one name. */
+export function wayUp(folder, file) {
+  const wanted = onDisk(folder);
+  const way = [];
+  for (let at = path.dirname(file); wanted; at = path.dirname(at)) {
+    way.push(at);
+    if (onDisk(at) === wanted) return way;
+    if (path.dirname(at) === at) return null;
+  }
+  return null;
+}
+
+/** Whether a real path is this folder or lies in it. */
+export const lies = (folder, real) => (onDisk(folder) !== "" && onDisk(folder) === onDisk(real)) || Boolean(wayUp(folder, real));
+
+/** Whether `inner` is called like `outer` or like something in it. It rather says yes, so it is good for keeping things out and never for letting them in. */
 export function within(outer, inner) {
   const way = path.relative(fold(outer), fold(inner));
   return way === "" || (way !== ".." && !way.startsWith(`..${path.sep}`) && !path.isAbsolute(way));
 }
 
-/** Whether one lies in the other, whatever they are called: Windows has a second, short name for many folders. */
-export function overlap(a, b) {
-  const [one, two] = [a, b].map((folder) => realFolder(folder) || folder);
-  return within(one, two) || within(two, one);
-}
-
-export const samePath = (a, b) => fold(a) === fold(b);
+const samePath = (a, b) => fold(a) === fold(b);
 
 /** The real path of a folder, or "" when there is none. */
 export function realFolder(folder) {

@@ -23,10 +23,11 @@ const DO = {
     access.askCommands(wanted);
     return "";
   },
-  /** The yes to that question. */
-  commands: ({ access, paths }) => {
+  /** The yes to that question. `ids` are the providers the window named, and it holds for those and no others. */
+  commands: ({ access, paths }, { ids }) => {
+    if (!Array.isArray(ids) || !ids.length) return "invalid";
     const { commands } = access;
-    if (!commands.length) return "over";
+    if (commands.length !== ids.length || !commands.every((id) => ids.includes(id))) return "over";
     for (const id of commands) setCommands(paths, id, true);
     access.commandsGiven();
     return "";

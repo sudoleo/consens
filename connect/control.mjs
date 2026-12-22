@@ -70,24 +70,18 @@ export function taken(paths) {
 
 /**
  * Resolves to the open door, or null when another program already answers. A
- * full disk has no room for the socket either. The chats matter more than the
- * lock then, so the program goes on and takes it once it can, or ends if
- * somebody else has it by that time.
+ * full disk has no room for the socket either. Without it nobody knows whether
+ * this is the only program, so it waits for room before anything begins.
  */
 export async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
-  let door;
-  let timer;
-  const attempt = async () => {
+  for (;;) {
     try {
-      door = await open(paths, commands);
-      return Boolean(door);
+      return await open(paths, commands);
     } catch (error) {
       if (!noSpace(error)) throw error;
-      timer = setTimeout(async () => { if (!await attempt().catch(() => false)) commands.stop?.(); }, again);
-      return true;
+      await new Promise((resolve) => { setTimeout(resolve, again); });
     }
-  };
-  return await attempt() ? { close: () => { clearTimeout(timer); door?.close(); } } : null;
+  }
 }
 
 /** Resolves to the server, or null when another program has the place. Throws when there is no room or no way into the folder. */

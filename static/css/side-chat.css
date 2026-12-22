@@ -1,0 +1,208 @@
+/* A question on the side (side-chat.js): the small chat beside a chat. From
+   1100px it stands in its own lane at the right edge and the chat narrows
+   and re-centres beside it, as beside a file (file-viewer.css); with less
+   room it floats over the chat's right side, on a phone it is a sheet over
+   the whole screen. Its messages are the thread's own boxes, one step
+   smaller, and only its list scrolls. */
+.side-chat {
+  --side-chat-width: 420px;
+  --side-chat-offset: 24px 0;
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: calc(var(--z-header) + 3);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(var(--side-chat-width), 100vw);
+  background: var(--ground);
+  color: var(--ink);
+  font-size: var(--font-size-ui);
+  box-shadow: var(--lift);
+  outline: none;
+}
+.side-chat[hidden], .side-chat [hidden] { display: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .side-chat { transition: opacity var(--dur-layer) var(--ease-out), translate var(--dur-layer) var(--ease-out); }
+  .side-chat.is-leaving {
+    opacity: 0;
+    translate: var(--side-chat-offset);
+    transition-duration: var(--dur-state);
+    transition-timing-function: var(--ease-in);
+    pointer-events: none;
+  }
+  @starting-style {
+    .side-chat:not([hidden]) { opacity: 0; translate: var(--side-chat-offset); }
+  }
+}
+
+@media (min-width: 1100px) {
+  .side-chat.is-docked { z-index: 125; border-left: 1px solid var(--line-soft); box-shadow: none; }
+  /* The chat's lane. The repeated class outranks the activity panel's lane
+     (agent-chat.css), which the side chat covers. */
+  body.side-chat-docked.side-chat-docked { padding-right: calc(10px + 420px); }
+  body.single-agent-active.side-chat-docked.side-chat-docked.side-chat-docked:not(.answer-reader-docked) .container {
+    --agent-chat-width: min(var(--app-container-width), calc(100vw - var(--app-sidebar-offset) - 420px - 48px));
+    margin-left: calc((var(--app-sidebar-offset) + 100% - var(--agent-chat-width)) / 2);
+  }
+  body.side-chat-docked.side-chat-docked.side-chat-docked .view-switch {
+    left: calc(50vw + var(--app-sidebar-offset) / 2 - 210px);
+  }
+  body.side-chat-docked.side-chat-docked.side-chat-docked .app-top-actions { right: calc(420px + 12px); }
+}
+
+/* ---- Head ---- */
+.side-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: max(10px, env(safe-area-inset-top, 0px)) 12px 10px 20px;
+}
+.side-chat .side-chat-title { flex: 1; text-align: start; min-width: 0; margin: 0; font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); line-height: 1.3; }
+.side-chat-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
+}
+.side-chat-tool svg { width: 18px; height: 18px; }
+.side-chat-tool:disabled { opacity: .45; cursor: default; }
+.side-chat-tool:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) {
+  .side-chat-tool:enabled:hover { background: var(--hover); color: var(--ink); }
+}
+
+/* ---- Its messages ---- */
+.side-chat-scroll {
+  container: side-chat / size;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  padding: 0 20px;
+}
+.side-chat-list { font-size: .9375rem; }
+.side-chat-list > .thread-history-turn.is-agent-turn { box-sizing: border-box; margin: 0; padding: 8px 0 28px; }
+/* The newest question can stand at the top from the start: its answer grows
+   into room that is already there, and nothing scrolls. */
+.side-chat-list > .thread-history-turn.is-agent-turn:last-child { min-height: 100cqh; }
+.side-chat-list .thread-history-turn.is-agent-turn > .thread-history-question { margin: 0 0 var(--space-4); }
+.side-chat-list .thread-ask-bubble { max-width: 86%; padding: 9px 14px; }
+.side-chat-list :is(.thread-history-question-text, .consensus-answer-body) { font-size: inherit; line-height: 1.6; }
+.side-chat-empty { margin: 8px 0 0; max-width: 34ch; color: var(--ink-3); line-height: 1.55; text-wrap: pretty; }
+.side-chat-problem { margin: 0; color: var(--ink-2); line-height: 1.5; }
+.side-chat-again {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.side-chat-again:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 3px; }
+
+/* ---- Its field: the composer's surface, one row ---- */
+.side-chat-form { flex: none; margin: 0; padding: 8px 14px max(14px, env(safe-area-inset-bottom, 0px)); }
+.side-chat-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0 6px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--composer-pill-radius);
+  background: var(--composer-surface);
+  box-shadow: var(--composer-shadow);
+  transition: box-shadow var(--dur-press) var(--ease-standard);
+}
+.side-chat-field:focus-within { box-shadow: var(--composer-shadow-active); }
+/* The field around it shows the focus, as the composer's does. */
+.side-chat .side-chat-field .side-chat-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  max-height: 180px;
+  margin: 0;
+  padding: 7px 4px 7px 12px;
+  border: 0;
+  outline: 0;
+  border-radius: 0;
+  box-shadow: none;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: .9375rem;
+  line-height: 1.45;
+  overflow-y: auto;
+}
+.side-chat-input::placeholder { color: var(--ink-3); opacity: 1; }
+.side-chat-send { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; margin: 0; padding: 0; }
+.side-chat-quote {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 2px 12px;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.side-chat-quote-text {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+/* An answer came while the side chat was closed: a small dot on its glyph. */
+.side-chat-button { position: relative; }
+.side-chat-button.has-news::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+/* The dashed switch of a temporary chat explains itself; pressed there it
+   turns nothing off. This one closes what it opened. */
+.side-chat-button[aria-pressed="true"] { cursor: pointer; pointer-events: auto; }
+
+@media (max-width: 640px) {
+  .side-chat { --side-chat-offset: 0 100%; inset: 0; width: 100%; box-shadow: none; }
+  .side-chat-head { padding-left: 16px; }
+  .side-chat-tool { width: 44px; height: 44px; border-radius: 50%; }
+  .side-chat-tool svg { width: 20px; height: 20px; }
+  .side-chat-scroll { padding: 0 16px; }
+  .side-chat-list { font-size: 1rem; }
+  /* 16px, or iOS zooms the page into the field. */
+  .side-chat .side-chat-input:is(*, :focus) { font-size: 1rem; }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .side-chat { transition-duration: var(--dur-sheet); }
+  .side-chat.is-leaving { opacity: 1; transition-duration: var(--dur-sheet-out); transition-timing-function: var(--ease-leave); }
+  @starting-style { .side-chat:not([hidden]) { opacity: 1; } }
+}

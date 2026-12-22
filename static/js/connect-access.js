@@ -31,7 +31,7 @@
   const LEVELS = [
     { id: "own", name: "New folder", what: "Every chat gets a folder of its own." },
     { id: "folder", name: "Your folders", what: "Works in the folder you choose." },
-    { id: "all", name: "Whole computer", what: "Works everywhere and doesn’t ask first." },
+    { id: "all", name: "Whole computer", what: "Works everywhere and doesn’t ask first. Only a backup or Git can undo changes, not consens." },
   ];
 
   function el(tag, className, words = "") {
@@ -614,30 +614,11 @@
     const own = turn?.changes && turn.status !== "pending" ? connect.chat(turn.plan_chat) : null;
     if (!own) { App.changedFiles.draw(body, null); return; }
     const base = `/chats/${own.chat}/turns/${turn.id || turn.turn_id}`;
-    const turning = way => async (also = []) => {
-      const sign = ["folder", "all"].includes(turn.agent_settings?.project?.access);
-      if (sign && !(await ready(own.device))) return null;
-      try {
-        const data = await connect.ask(own.device, "POST", `${base}/${way}`, also.length ? { also } : {}, { sign });
-        turn.changes = connect.readChanges(data?.changes) || turn.changes;
-        return turn.changes;
-      } catch (error) {
-        const left = error?.code === "undo_failed" && connect.readChanges(error.data?.changes);
-        if (!left) throw error;
-        turn.changes = left;
-        return { ...left, again: left.files.some(file => file.kept === "failed") ? ""
-          : t("Nothing was changed. {computer} may be out of storage space. Free some up and try again.", { computer: computer(own.device) }) };
-      }
-    };
     App.changedFiles.draw(body, { key: `${turn.plan_chat}:${turn.id || turn.turn_id}`, ...turn.changes, there: handedOver(turn),
-      lines: index => connect.ask(own.device, "GET", `${base}/changes/${index}`),
-      onUndo: turning("undo"), onRedo: turning("redo"),
-      // Why it did not happen, in words for the user.
-      trouble: error => (error?.code === "busy" ? t("This works once the running answer is finished.")
-        : error?.code === "undo_unavailable" ? t("The earlier versions of these files are no longer kept.")
-          : error?.code === "access_denied" ? t("Not allowed on {computer}", { computer: computer(own.device) })
-            : ["device_unknown", "proof_required", "proof_expired"].includes(error?.code) ? refused(own.device, error.code)
-              : error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(own.device) }) : t("That didn’t work. Try again.")) });
+      lines: index => connect.ask(own.device, "GET", `${base}/changes/${index}`)
+        .catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
+      trouble: error => (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(own.device) })
+        : t("That didn’t work. Try again.")) });
   }
 
   // --- Wiring -----------------------------------------------------------------------------

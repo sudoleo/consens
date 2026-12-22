@@ -60,7 +60,7 @@ class Station(Computer):
         self.key, self.spki, self.name, self.nonces, self.signed, self.unsigned = "", "", "", set(), [], []
         self.others = [{"id": "c" * 32, "name": "Mac, Safari", "state": "allowed", "added_at": _iso(days=-20), "used_at": _iso(hours=-3)}]
         self.chosen = None
-        self.ahead, self.answers, self.refuse, self.decisions, self.patches, self.changes, self.also = 0, [], {}, [], [], {}, []
+        self.ahead, self.answers, self.refuse, self.decisions, self.patches, self.gone = 0, [], {}, [], [], set()
 
     # What the computer keeps
 
@@ -108,7 +108,7 @@ class Station(Computer):
         online = next((item["online"] for item in self.devices if item["id"] == request.url.split("/connect/d/", 1)[1].split("/")[0]), False)
         body = json.loads(request.post_data) if request.post_data and method in ("POST", "PATCH") else {}
         line = f"{method} {path}"
-        if not online or not re.search(r"^/access|/access$|/hold$|/changes/|/undo$|/redo$|/notes$|^/chats$", path):
+        if not online or not re.search(r"^/access|/access$|/hold$|/changes/|/notes$|^/chats$", path):
             return super().reach(route)
         self.calls.append((method, path))
         if line in self.refuse:
@@ -140,7 +140,7 @@ class Station(Computer):
         if path.endswith("/access"):
             self.patches.append(body["access"])
             return _json(route, {"project": {"id": "", "name": "", "access": body["access"], "keyed": True}})
-        if path.endswith("/hold") or path.endswith("/undo") or path.endswith("/redo") or path.endswith("/notes"):
+        if path.endswith("/hold") or path.endswith("/notes"):
             if "proof" in body:
                 refused = self.check(line, body)
                 if refused:
@@ -153,16 +153,9 @@ class Station(Computer):
         if path.endswith("/notes"):
             self.notes.append(body)
             return _json(route, {"status": "added", "id": body["note_id"]})
-        if "/changes/" in path:
-            return _json(route, DIFF)
-        undone = path.endswith("/undo")
-        if undone:
-            self.also.append(body.get("also"))
-        self.changes = {**self.changes, "undo": "undone" if undone else "ready", "files": [
-            {**item, "kept": "unsure"} if undone and item.get("sure") is False and item["path"] not in (body.get("also") or [])
-            else {name: value for name, value in item.items() if name != "kept"} if item.get("kept") in ("unsure", "failed") else item
-            for item in self.changes["files"]]}
-        return _json(route, {"changes": self.changes})
+        if int(path.rsplit("/", 1)[1]) in self.gone:
+            return _json(route, {"error": "x", "code": "changes_gone"}, 404)
+        return _json(route, DIFF)
 
 
 def start(browser, server, view=DESKTOP, station=None, *, model=OPUS, **more):
@@ -308,7 +301,7 @@ def test_a_card_takes_no_answer_before_anyone_can_have_read_it(browser, phase4_s
 
 
 def changed(files=FILES, **more):
-    return {"files": files, "more": 0, "undo": "ready", **more}
+    return {"files": files, "more": 0, **more}
 
 
 def saved(view, browser, server, changes, access="folder", **more):
@@ -318,21 +311,20 @@ def saved(view, browser, server, changes, access="folder", **more):
     answer = turn(1, "Bau die Kontaktseite um.", "Die Kontaktseite hat jetzt ein Formular. Das alte Bild habe ich entfernt.", "claude", changes=changes)
     answer["agent_settings"]["project"] = {"id": WEBSITE, "name": "website", "access": "all" if access == "all" else "folder", "keyed": True}
     station = Station(chats=[row], turns={row["id"]: [answer]}, **more)
-    station.changes = changes
     context, page, _ = start(browser, server, view, station)
     return context, page, station, row
 
 
-def open_saved(page):
+def open_saved(page, shows=".changed-files"):
     row = page.locator(".sidebar .bookmark", has_text="Kontaktseite")
     if page.viewport_size["width"] < 700:
         page.locator("#toggleSidebarButton").click()
     row.click()
-    page.wait_for_selector(".changed-files")
+    page.wait_for_selector(shows)
 
 
 @VIEWS
-def test_the_changed_files_open_and_go_back(browser, phase4_server, view):
+def test_the_changed_files_open(browser, phase4_server, view):
     context, page, station, _ = saved(view, browser, phase4_server, changed())
     try:
         open_saved(page)
@@ -343,46 +335,47 @@ def test_the_changed_files_open_and_go_back(browser, phase4_server, view):
         expect(box.locator(".file-diff")).to_be_visible()
         assert box.locator(".file-diff-number").all_inner_texts() == ["12", "", "13", "14", "15", "16", "42", "", "43", "44"]
         picture(page, "3b-datei-offen", view)
-        box.locator(".changed-files-undo").click()
-        expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
-        assert any(line.endswith("/undo") for line in station.signed)
-        picture(page, "3c-rueckgaengig", view)
-        box.locator(".changed-files-undo").click()
-        expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert")
+        expect(box.locator("button:not(.changed-files-file)")).to_have_count(0)
     finally:
         context.close()
 
 
 @VIEWS
-def test_new_files_the_answer_shows_go_back_from_one_line(browser, phase4_server, view):
+def test_a_file_without_a_view_is_only_its_name(browser, phase4_server, view):
+    files = [FILES[0], {"path": "medien/film.mov", "kind": "changed", "added": 0, "removed": 0, "lines": False}, FILES[1],
+             {"path": "bauen.sh", "kind": "changed", "added": 0, "removed": 0, "lines": False, "rights": ["644", "755"]}]
+    context, page, station, _ = saved(view, browser, phase4_server, changed(files))
+    station.gone = {2}
+    try:
+        open_saved(page)
+        box = page.locator(".changed-files")
+        rows = box.locator(".changed-files-item")
+        expect(rows.nth(1).get_by_role("button")).to_have_count(0)
+        expect(rows.nth(3)).to_contain_text("Jetzt ausführbar")
+        before = rows.nth(2).bounding_box()
+        rows.nth(2).get_by_role("button").click()
+        expect(rows.nth(2).get_by_role("button")).to_have_count(0)
+        assert rows.nth(2).bounding_box() == before
+        expect(box.locator(".changed-files-words")).to_have_count(0)
+        picture(page, "3c-ohne-ansicht", view)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_new_files_the_answer_shows_are_not_listed_again(browser, phase4_server, view):
     names = ["angebot.csv", "kontakte.csv"]
     files = [{"path": f"export/{name}", "kind": "added", "added": 4, "removed": 0, "lines": True} for name in names]
-    files[1]["sure"] = False
     context, page, station, row = saved(view, browser, phase4_server, changed(files))
     answer = station.turns[row["id"]][0]
     answer["agent_activity"] = [{"id": f"share:{n}", "kind": "tool", "status": "succeeded", "name": "vm_share_file", "path": name} for n, name in enumerate(names)]
     page.route(f"**/connect/d/{MAC}/files/{row['id']}", lambda route: _json(route, {"files": [
         {"id": char * 32, "name": name, "kind": "vm_file", "mime": "text/csv", "status": "ready", "turn_id": answer["id"], "size": 64} for char, name in zip("ab", names)]}))
     try:
-        open_saved(page)
-        box = page.locator(".changed-files")
-        expect(box.locator(".changed-files-title")).to_have_text("2 neue Dateien")
-        expect(box.locator(".changed-files-item")).to_have_count(0)
+        open_saved(page, "#agentAnswer .agent-file-row")
         expect(page.locator("#agentAnswer .agent-file-row")).to_have_count(2)
-        picture(page, "3g-neue-dateien", view)
-        # One of them is not certain to be the AI's, so it is asked about by name.
-        box.get_by_role("button", name="Änderungen rückgängig machen").click()
-        dialog = page.locator(".changed-files-dialog")
-        expect(dialog.get_by_role("checkbox")).to_have_count(1)
-        dialog.get_by_role("checkbox", name="kontakte.csv").click()
-        dialog.locator(".changed-files-go").click()
-        expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
-        expect(box.locator(".changed-files-item")).to_have_count(0)
-        assert station.also == [["export/kontakte.csv"]] and any(line.endswith("/undo") for line in station.signed)
-        expect(dialog).to_have_count(0)
-        picture(page, "3h-neue-dateien-rueckgaengig", view)
-        box.locator(".changed-files-undo").click()
-        expect(box.locator(".changed-files-title")).to_have_text("2 neue Dateien")
+        expect(page.locator(".changed-files")).to_have_count(0)
+        picture(page, "3d-neue-dateien", view)
     finally:
         context.close()
 
@@ -681,14 +674,12 @@ def test_two_windows_have_one_question(browser, phase4_server):
 def test_two_hundred_files_and_long_paths(browser, phase4_server, view):
     files = [{"path": f"{'ein-sehr-langer-ordnername/' * 6}{'datei' * 20}-{number}.js", "kind": "changed", "added": number * 1000, "removed": 3, "lines": True}
              for number in range(200)]
-    context, page, _, _ = saved(view, browser, phase4_server, changed(files, more=41, undo="", note="shared"))
+    context, page, _, _ = saved(view, browser, phase4_server, changed(files, more=41))
     try:
         open_saved(page)
         box = page.locator(".changed-files")
         expect(box.locator(".changed-files-title")).to_have_text("241 Dateien geändert")
         expect(box.locator(".changed-files-item")).to_have_count(6)
-        expect(box).to_contain_text("Ein anderer Chat hat gleichzeitig in diesem Ordner gearbeitet.")
-        expect(box.locator(".changed-files-undo")).to_have_count(0)
         assert fits(page)
         shot(page, f"8-viele-dateien-{view[0]}")
         box.locator(".changed-files-all").click()
@@ -697,99 +688,6 @@ def test_two_hundred_files_and_long_paths(browser, phase4_server, view):
         page.keyboard.press("Enter")
         expect(box.locator(".file-diff")).to_have_count(1)
         assert fits(page)
-    finally:
-        context.close()
-
-
-@VIEWS
-def test_files_the_user_may_have_changed_are_asked_about(browser, phase4_server, view):
-    files = [FILES[0], {**FILES[1], "sure": False}, {**FILES[2], "sure": False},
-             {"path": "bauen.sh", "kind": "changed", "added": 0, "removed": 0, "lines": False, "rights": ["644", "755"], "sure": False}]
-    context, page, station, _ = saved(view, browser, phase4_server, changed(files))
-    try:
-        open_saved(page)
-        box, dialog = page.locator(".changed-files"), page.locator(".changed-files-dialog")
-        expect(box.locator(".changed-files-item").last).to_contain_text("Jetzt ausführbar")
-        box.locator(".changed-files-undo").click()
-        expect(dialog.get_by_role("heading")).to_have_text("Auch diese zurücknehmen?")
-        rows = dialog.get_by_role("checkbox")
-        expect(rows).to_have_count(4)
-        expect(dialog.locator('[aria-checked="true"]')).to_have_count(0)
-        go = dialog.locator(".changed-files-go")
-        expect(go).to_have_text("1 Datei zurücknehmen")
-        page.wait_for_timeout(400)
-        picture(page, "3d-rueckfrage", view)
-        page.keyboard.press("Escape")
-        expect(dialog).to_have_count(0)
-        assert not station.also
-        box.locator(".changed-files-undo").click()
-        dialog.get_by_role("checkbox", name="Alle auswählen").click()
-        expect(go).to_have_text("4 Dateien zurücknehmen")
-        rows.nth(2).click()
-        expect(rows.first).to_have_attribute("aria-checked", "mixed")
-        page.wait_for_timeout(400)
-        picture(page, "3e-rueckfrage-gewaehlt", view)
-        go.click()
-        expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
-        assert station.also == [["src/components/formular.js", "bauen.sh"]] and any(line.endswith("/undo") for line in station.signed)
-        expect(box).to_contain_text("Eine Datei blieb, wie sie ist, weil du sie nicht ausgewählt hast.")
-        page.wait_for_timeout(400)
-        picture(page, "3f-rueckfrage-danach", view)
-        expect(dialog).to_have_count(0)
-    finally:
-        context.close()
-
-
-@NARROW
-def test_two_hundred_unsure_files_keep_the_button_in_sight(browser, phase4_server, view):
-    files = [{"path": f"{'ein-langer-ordnername/' * 6}datei-{number}.js", "kind": "changed", "added": 1, "removed": 3, "lines": True, "sure": False}
-             for number in range(200)]
-    context, page, station, _ = saved(view, browser, phase4_server, changed(files))
-    try:
-        open_saved(page)
-        page.locator(".changed-files-undo").click()
-        dialog = page.locator(".changed-files-dialog")
-        expect(dialog.get_by_role("heading")).to_have_text("Welche Dateien zurücknehmen?")
-        go = dialog.locator(".changed-files-go")
-        expect(go).to_have_attribute("aria-disabled", "true")
-        page.wait_for_timeout(600)
-        go.click(force=True)
-        expect(dialog).to_be_visible()
-        assert fits(page) and dialog.evaluate("node => node.scrollWidth <= node.clientWidth")
-        shot(page, f"8b-viele-rueckfragen-{view[0]}")
-        dialog.locator(".changed-files-pick").last.scroll_into_view_if_needed()
-        for part in (".connect-title", ".is-all", ".changed-files-go", ".connect-link"):
-            expect(dialog.locator(part)).to_be_in_viewport(ratio=1)
-        dialog.locator(".is-all").click()
-        expect(go).to_have_text("200 Dateien zurücknehmen")
-        go.click()
-        expect(page.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
-        assert len(station.also[0]) == 200
-    finally:
-        context.close()
-
-
-def test_what_could_not_be_written_stays_and_is_tried_again(browser, phase4_server):
-    files = [{**FILES[0], "sure": False}, *FILES[1:]]
-    context, page, station, row = saved(PHONE, browser, phase4_server, changed(files))
-    try:
-        open_saved(page)
-        box, line = page.locator(".changed-files"), f"POST /chats/{row['id']}/turns/{1:032x}/undo"
-        station.refuse[line] = (409, {"code": "undo_failed", "changes": changed([{**files[0], "kept": "failed"}, *files[1:]])})
-        box.locator(".changed-files-undo").click()
-        dialog = page.locator(".changed-files-dialog")
-        dialog.get_by_role("checkbox").first.click()
-        dialog.locator(".changed-files-go").click()
-        expect(box).to_contain_text("Eine Datei ließ sich nicht schreiben.")
-        expect(box.locator(".changed-files-item").first).to_contain_text("Nicht geschrieben")
-        expect(dialog).to_have_count(0)
-        page.wait_for_timeout(400)
-        shot(page, "9c-nicht-geschrieben")
-        station.refuse.clear()
-        box.locator(".changed-files-undo").click()
-        expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
-        expect(box).not_to_contain_text("ließ sich nicht schreiben")
-        assert station.also == [[FILES[0]["path"]]]
     finally:
         context.close()
 
@@ -952,24 +850,6 @@ def test_the_other_window_was_faster(browser, phase4_server):
         assert not station.decisions
         frame(page, "activity", **step, state="deny")
         expect(page.locator(".agent-hold-step:visible")).to_contain_text("nicht erlaubt")
-    finally:
-        context.close()
-
-
-def test_what_cannot_be_undone_says_why(browser, phase4_server):
-    files = [{**FILES[0], "kept": "newer"}, *FILES[1:]]
-    context, page, station, row = saved(DESKTOP, browser, phase4_server, changed(files))
-    try:
-        open_saved(page)
-        box, line = page.locator(".changed-files"), f"POST /chats/{row['id']}/turns/{1:032x}/undo"
-        station.refuse[line] = (409, {"code": "busy"})
-        box.locator(".changed-files-undo").click()
-        expect(box).to_contain_text("Das geht, sobald die laufende Antwort fertig ist.")
-        station.refuse.clear()
-        box.locator(".changed-files-undo").click()
-        expect(box).to_contain_text("Eine Datei bleibt, wie sie ist, weil sie seitdem noch einmal geändert wurde.")
-        expect(box).not_to_contain_text("Das geht, sobald")
-        expect(box.locator(".changed-files-item").first).to_contain_text("Behalten")
     finally:
         context.close()
 

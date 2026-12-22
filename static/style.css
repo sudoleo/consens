@@ -32,6 +32,7 @@
 @import url('./css/agent-workspace.css');
 @import url('./css/workspace-view.css');
 @import url('./css/file-viewer.css');
+@import url('./css/side-chat.css');
 /* The composer row's layout, for every mode (see its header). */
 @import url('./css/composer.css');
 /* The user's own Claude or ChatGPT plan (connect*.js). */

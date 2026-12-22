@@ -231,6 +231,8 @@ export class ClaudeTurn {
     if (info.status === "rejected") {
       this.error = "limit_reached";
       this.resetsAt = Number(info.resetsAt) || null;
+      // Where the person lets it go on beyond the plan, the answer does.
+      if (!info.isUsingOverage) this.emit({ k: "spent", resets_at: this.resetsAt });
     }
   }
 
@@ -275,7 +277,7 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, hears = false, once = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, hears = false, once = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands });
     /** Its questions that are still open, with what takes each one back. */
@@ -283,12 +285,12 @@ export class ClaudeSession {
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, hears })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears })));
     const gitFile = path.join(tmp, GIT_CONFIG);
     if (access !== "all") writePrivate(gitFile, gitConfig(access));
     if (promptFile) writePrivate(promptFile, instructions);
     const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort })
-      : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, model, effort, session, commands, access, pages: Boolean(proxy) || access === "all" });
+      : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, model, effort, session, commands, access, reads, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
@@ -356,8 +358,12 @@ export class ClaudeSession {
     return this.lines.gone;
   }
 
-  /** Resolves with the closing event, `done` or `failed`. Everything before goes to `emit`. */
-  ask(text, emit, { hold, there = () => true, hints } = {}) {
+  /**
+   * Resolves with the closing event, `done` or `failed`. Everything before goes
+   * to `emit`. `begin` is asked at the last moment before the provider is; an
+   * event it returns is the end instead. `there` as in asking.mjs.
+   */
+  ask(text, emit, { hold, begin = () => null, there = () => true, hints } = {}) {
     return new Promise((resolve) => {
       const finish = (event) => {
         if (this.turn !== turn) return;
@@ -369,8 +375,10 @@ export class ClaudeSession {
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(() => {
-        if (turn.stopping) turn.fail("cancelled");
-        else if (!this.write(text)) turn.fail("provider_error");
+        if (turn.stopping) return turn.fail("cancelled");
+        const end = this.turn === turn && begin();
+        if (end) return finish(end);
+        return this.write(text) || turn.fail("provider_error");
       });
       if (this.refused) turn.fail("signed_out");
       else if (!this.alive) turn.fail("provider_error");

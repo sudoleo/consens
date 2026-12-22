@@ -2,14 +2,15 @@
  * Codex has no tool of its own for reading a file: it uses `cat`, `sed -n` and
  * `rg`. Where every command asks first, a person would have to say yes dozens
  * of times to what "Deine Ordner" allows anyway. So a short list of commands
- * that can only read, and only in the folder, goes without a question.
+ * that can only read, and only in the folder or in `also`, which it may read as
+ * well, goes without a question.
  *
  * Everything not understood here asks. That is the rule for any change, too.
  */
 import fs from "node:fs";
 import path from "node:path";
 
-import { realFolder, within } from "./places.mjs";
+import { lies } from "./places.mjs";
 
 const SHELLS = /^(\/usr)?\/bin\/(ba|z|da)?sh$/;
 
@@ -53,23 +54,26 @@ const TOOLS = {
   head: { flags: /^-\d{1,9}$/, valued: { "-n": NUMBER, "-c": NUMBER } },
   tail: { flags: /^-\d{1,9}$/, valued: { "-n": /^\+?\d{1,9}$/, "-c": NUMBER } },
   sed: { flags: /^-n$/, first: /^\d{1,9}(,(\d{1,9}|\$))?p$/, must: "-n" },
-  grep: { flags: /^-[nivlcwFEoqshHr]+$/, valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER }, first: /^/ },
+  grep: { flags: /^-[nivlcwFEoqshH]+$/, valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER }, first: /^/ },
   rg: {
     flags: /^(-[nivlcwFoSsHNu]+|--(hidden|no-heading|line-number|ignore-case|files-with-matches|fixed-strings|smart-case|count|no-ignore|with-filename|heading|word-regexp))$/,
-    valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER, "-g": /^/, "--glob": /^/, "-t": /^\w+$/, "--type": /^\w+$/ }, first: /^/, alone: true, list: "--files",
+    valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER, "-g": /^/, "--glob": /^/, "-t": /^\w+$/, "--type": /^\w+$/ }, first: /^/, list: "--files",
   },
 };
 
-function reads(command, folder, cwd) {
+function reads(command, folders, cwd) {
   const [name, ...rest] = command;
   const tool = Object.hasOwn(TOOLS, name) ? TOOLS[name] : null;
   if (!tool) return false;
   const files = [];
+  let lists = false;
   let { first } = tool;
   for (let i = 0; i < rest.length; i += 1) {
     const word = rest[i];
-    if (tool.list === word && !files.length) first = null;
-    else if (word.startsWith("-")) {
+    if (tool.list === word && !files.length) {
+      first = null;
+      lists = true;
+    } else if (word.startsWith("-")) {
       const value = tool.valued && Object.hasOwn(tool.valued, word) ? tool.valued[word] : null;
       if (value) {
         i += 1;
@@ -82,24 +86,28 @@ function reads(command, folder, cwd) {
   }
   if (first || files.length > (tool.most ?? Infinity) || (tool.must && !rest.includes(tool.must))) return false;
   // Without a file it reads what comes in from the command before, or waits for somebody to type.
-  if (!files.length && !command.piped && !tool.alone && tool.most !== 0) return false;
-  return files.every((file) => inside(folder, path.resolve(cwd, file)));
+  if (!files.length && !command.piped && !tool.alone && !lists && tool.most !== 0) return false;
+  // What a search finds below a folder nobody has looked at one by one, and a file there may have a second name.
+  const whole = tool.alone || lists;
+  return files.every((file) => inside(folders, path.resolve(cwd, file), whole));
 }
 
-/** Where it really is, whatever links lead there. */
-function inside(folder, file) {
+/** Where it really is, whatever links lead there. A file with a second name may lie elsewhere just as well. */
+function inside(folders, file, whole = true) {
   try {
-    return within(realFolder(folder) || folder, fs.realpathSync.native(file));
+    const real = fs.realpathSync.native(file);
+    const stat = fs.statSync(real);
+    return (whole || stat.isFile()) && !(stat.isFile() && stat.nlink > 1) && folders.some((folder) => lies(folder, real));
   } catch {
     return false;
   }
 }
 
-/** Whether a command, as Codex reports it, can do nothing but read in the folder. */
-export function readsOnly(command, { folder, cwd }) {
-  if (process.platform === "win32" || typeof cwd !== "string" || !inside(folder, cwd)) return false;
+/** Whether a command, as Codex reports it, can do nothing but read there. */
+export function readsOnly(command, { folder, also = [], cwd }) {
+  if (process.platform === "win32" || typeof cwd !== "string" || !inside([folder], cwd)) return false;
   const commands = words(script(command));
-  return Boolean(commands) && commands.every((one) => reads(one, folder, cwd));
+  return Boolean(commands) && commands.every((one) => reads(one, [folder, ...also], cwd));
 }
 
 /** Whether a command does nothing but read, wherever that is. It says when a reviewer has to look, never what may run. */

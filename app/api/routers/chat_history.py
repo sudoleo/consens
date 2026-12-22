@@ -87,6 +87,8 @@ class TaskChecksRequest(BaseModel):
 CHAT_UID_RATE_LIMITS = {
     "create_chat": 20,
     "delete_chat": 30,
+    "branch_chat": 10,
+    "side_chat": 60,
     "task_checks": 60,
 }
 

@@ -322,6 +322,8 @@ def test_what_a_computer_says_is_cut_to_its_form():
     assert claude["models"][0]["efforts"] == ["low"] and claude["models"][0]["default"] is False
     assert len(claude["models"]) == 30 and len(claude["models"][0]["label"]) <= 80
     assert claude["usage"] == [{"window": "five_hour", "used": 1.0, "resets_at": "2026-12-22T17:00:00+00:00"}]
+    huge = connect_state.providers_of({"claude": {"usage": [{"window": "five_hour", "used": 10 ** 400}, {"window": "seven_day", "used": -(10 ** 400)}]}})
+    assert [row["used"] for row in huge["claude"]["usage"]] == [1.0, 0.0]
     assert chatgpt == {"state": "error", "detail": "limit_reached", "account": "s…e@e…e.com", "plan": "", "models": [], "usage": [],
                        "usage_at": ""}
     assert claude["usage_at"] == "2026-12-22T10:00:00.123000+00:00"

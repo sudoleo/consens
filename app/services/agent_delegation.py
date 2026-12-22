@@ -443,8 +443,14 @@ class DelegationLoop(AgentLoop):
                  file_context=None, google_selection=None, google_data_consent=False,
                  agent_preferences=None, memory=None, google_data=None, chat_sources=None, workspace_closed=False,
                  reviewers="always", temporary=False, watch_run=None, history_summary=None,
-                 findings_to_agent=False, reviewer_instructions=None, **kwargs):
+                 findings_to_agent=False, reviewer_instructions=None, side=False, **kwargs):
         super().__init__(**kwargs)
+        # A question beside a chat (chat_branches.py): it answers in words,
+        # read in a narrow panel. What ends in a card or a file of its own
+        # (settings, documents, pictures) belongs to that chat, and so does
+        # the workspace (routers/agent.py turns it off); the question's app
+        # context says so (SIDE_NOTE), in place of the temporary chat's block.
+        self.side = side
         # A scheduled run of a Watch (agent_watches.py):
         # nobody is there to answer a card, so a hold ends at once
         # (``hold_timeout``) and the run has its own tools (agent_watch.py
@@ -649,7 +655,7 @@ class DelegationLoop(AgentLoop):
                 fact += " " + AGENT_REVIEW_OFF_COMPARE_FACT
             self.messages[0]["content"] += "\n\n" + fact + (
                 "" if own_search or reviewers == "off" else " " + AGENT_PROVIDER_SEARCH_FACT)
-            if temporary:
+            if temporary and not side:
                 from app.services.prompt_defaults import AGENT_TEMPORARY_CHAT_PROMPT
                 self.messages[0]["content"] += "\n\n" + AGENT_TEMPORARY_CHAT_PROMPT
         if not self.policy.account_budget_only:
@@ -696,10 +702,11 @@ class DelegationLoop(AgentLoop):
                                              argument_limit=24_000)
                 # The same bounds as reading: the server fetches the page
                 # (agent_web_images.py, docs/agent-mode.md "Bilder").
-                from app.services.agent_web_images import WebImageTools
-                self.image_tools = WebImageTools(self)
-                self.registry = ToolRegistry([*self.registry.tools.values(), *self.image_tools.tools()],
-                                             argument_limit=24_000)
+                if not side:
+                    from app.services.agent_web_images import WebImageTools
+                    self.image_tools = WebImageTools(self)
+                    self.registry = ToolRegistry([*self.registry.tools.values(), *self.image_tools.tools()],
+                                                 argument_limit=24_000)
 
         if self.file_context:
             from app.services.agent_files import AUDIT_UNTRUSTED
@@ -714,12 +721,13 @@ class DelegationLoop(AgentLoop):
                 self.messages[0]["content"] += "\n" + AUDIT_UNTRUSTED
                 self._app_context("Files available in this chat: " + json.dumps(catalog))
                 self.registry = ToolRegistry([*self.registry.tools.values(), *self.file_context.tools()], argument_limit=24_000)
-            from app.services.agent_documents import DocumentTools
-            self.documents = DocumentTools(self)
-            self.registry = ToolRegistry([*self.registry.tools.values(), *self.documents.tools()], argument_limit=24_000)
-            self.messages[0]["content"] += (
-                "\nDocuments are created and revised with the document tools before the answer; saved ones appear "
-                "as cards below it, without links.")
+            if not side:
+                from app.services.agent_documents import DocumentTools
+                self.documents = DocumentTools(self)
+                self.registry = ToolRegistry([*self.registry.tools.values(), *self.documents.tools()], argument_limit=24_000)
+                self.messages[0]["content"] += (
+                    "\nDocuments are created and revised with the document tools before the answer; saved ones appear "
+                    "as cards below it, without links.")
         # Google access enabled for this message may need action preparation
         # before the answer, so the answer never skips the routing round then.
         # Read-only Google has nothing to prepare.
@@ -773,7 +781,7 @@ class DelegationLoop(AgentLoop):
         # A settings change the user asks for is prepared, never written
         # (agent_settings.py): on their own account-mode turns, also with
         # Google data (only enumerated values, no text leaves the chat).
-        if self.comparison is not None and self.policy.account_budget_only:
+        if self.comparison is not None and self.policy.account_budget_only and not side:
             from app.services import agent_settings
             self.settings_tools = agent_settings.SettingsTools(self, google_data=bool(google_selection or google_data))
             self.messages[0]["content"] += "\n\n" + agent_settings.AUDIT_PROMPT

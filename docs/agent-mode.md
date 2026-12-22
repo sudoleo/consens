@@ -4097,15 +4097,20 @@ der VM) und, nur mit der VM, der Checkpoint:
   sobald die Antwort fixiert ist (eine Version in der Review,
   `readsMessages`): Danach macht der Agent keinen Schritt mehr. Was der Lauf
   nicht las, geht nach seinem Ende als nächste Nachricht raus; nach Stop oder
-  Fehler steht es wieder im Feld (`flushQueue`). Ist inzwischen ein anderer
-  Chat offen, wartet es vollständig als Entwurf in seinem Chat
+  Fehler steht es wieder im Feld (`flushQueue`). Stand dort vor dem Versand
+  schon neuer Text, bleibt beides im Feld, die wartende Nachricht zuerst.
+  Ist inzwischen ein anderer Chat offen, wartet sie als Entwurf in ihrem Chat
   (`composer-drafts.js`), und die Meldung „Not sent: …“ führt mit „Open chat“
   dorthin.
   `POST /agent/chats/{chat}/requests/{request_id}/notes` (`text` 1–4.000
-  Zeichen, optional `now`) prüft den laufenden Turn und legt die Nachricht am
-  Root-Beleg ab (`AgentSessionStore.add_user_note`, höchstens
-  `USER_NOTES_MAX` = 10 je Antwort); der Lauf dieses Prozesses bekommt sie
-  sofort (`DelegationLoop.receive`), der Wächter-Thread liest sie sonst bei
+  Zeichen, optional `now` und `note_id` im Format `[0-9a-f]{12}`) prüft
+  den laufenden Turn und legt die Nachricht am Root-Beleg ab
+  (`AgentSessionStore.add_user_note`, höchstens `USER_NOTES_MAX` = 10 je
+  Antwort). Vergibt der Browser die ID, erkennt er die gelesene Nachricht
+  auch dann, wenn die Antwort vor der POST-Bestätigung eintrifft oder ein
+  zweiter Tab denselben Text schickt. Ohne ID erzeugt der Server eine.
+  Der Lauf dieses Prozesses bekommt die Nachricht sofort
+  (`DelegationLoop.receive`), der Wächter-Thread liest sie sonst bei
   der Lease-Prüfung mit (`check_delegation` gibt den Root zurück, kein
   zusätzlicher Lesezugriff). Die Schleife hängt sie vor dem nächsten Schritt
   an (`_take_notes`: „[The user wrote this while you were working; it comes

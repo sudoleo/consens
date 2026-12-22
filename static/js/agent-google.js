@@ -1137,7 +1137,8 @@
   }
   function refreshActions(chatId, force = false) {
     const panel = host();
-    if (!chatId || !uid() || !App.agentChat?.isSelected?.()) {
+    // A chat of the user's own plan has no actions, and consens never hears of it.
+    if (!chatId || App.connect?.chat?.(chatId) || !uid() || !App.agentChat?.isSelected?.()) {
       ++actionGeneration; loadedKey = ''; shownChat = '';
       for (const entry of schedules.values()) clearTimeout(entry.timer);
       schedules.clear();

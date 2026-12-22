@@ -30,7 +30,7 @@ from app.core.security import (
 )
 from app.core import security
 from app.services.llm.attachments import normalize_attachment_meta
-from app.services import chat_projects, persistence_guard, share_snapshots
+from app.services import chat_projects, chat_text_search, persistence_guard, share_snapshots
 from app.services.chat_store import (
     CONSENSUS_MAX_LENGTH,
     TURN_PAGE_SIZE,
@@ -543,6 +543,26 @@ def load_bookmarks(
     except Exception as exc:
         logging.error("Error loading bookmarks category=%s", safe_exception(exc))
         raise HTTPException(status_code=500, detail="Error loading bookmarks")
+
+
+class ChatSearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    query: StrictStr = Field(min_length=1, max_length=chat_text_search.MAX_QUERY_CHARS)
+
+
+# POST: what a person searches for belongs in no access log.
+@router.post("/bookmarks/search")
+@limiter.limit("60/minute")
+def search_bookmarks(request: Request, payload: ChatSearchRequest):
+    """The chats whose messages hold the words, with where they stand. Names
+    and latest questions are the browser's to search (app-init.js)."""
+    uid = _bookmark_uid(request)
+    try:
+        return {"status": "success", "results": chat_text_search.search(db_firestore, uid, payload.query)}
+    except Exception as exc:
+        logging.error("Error searching chats category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="Your chats can’t be searched right now.") from exc
 
 
 # Declared before /bookmarks/{bookmark_id}, which would take "archived" as an
@@ -1120,10 +1140,11 @@ def load_bookmark_conversation(
     if not BOOKMARK_ID_RE.fullmatch(bookmark_id):
         raise HTTPException(status_code=404, detail="Bookmark not found")
     try:
-        snap = (
+        entry_ref = (
             db_firestore.collection("users").document(uid)
-            .collection("bookmarks").document(bookmark_id).get()
+            .collection("bookmarks").document(bookmark_id)
         )
+        snap = entry_ref.get()
         if not snap.exists:
             raise HTTPException(status_code=404, detail="Bookmark not found")
         bookmark = snap.to_dict() or {}
@@ -1170,6 +1191,13 @@ def load_bookmark_conversation(
             }
         running = (_running_agent_turn(page["turns"], more=page.get("has_more") is True)
                    if agent_history else None)
+        if bookmark.get(chat_text_search.INDEXED_FIELD) != chat_text_search.INDEX_VERSION:
+            # A chat from before its text was indexed: its messages are read
+            # here anyway, page after page to its end.
+            chat_text_search.later(
+                db_firestore, uid, chat_id, bookmark_id,
+                [turn for turn in page["turns"] if turn.get("status") in {"completed", "failed"}],
+                whole=None if page.get("has_more") is True else entry_ref)
         return {
             "status": "success",
             "chat_id": chat_id,

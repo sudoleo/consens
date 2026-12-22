@@ -5,37 +5,51 @@ import { Access } from "./access.mjs";
 import { Api } from "./api.mjs";
 import { Awake } from "./awake.mjs";
 import { Checks } from "./checks.mjs";
+import { Changes } from "./changes.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
 import { Mender } from "./mend.mjs";
 import { decideHere, shownHold } from "./person.mjs";
-import { dropTmp, freshTmp, privateDir, readJson, writeJson } from "./paths.mjs";
+import { connectedAs } from "./pair.mjs";
+import { dropTmp, freshTmp, locked, privateDir, writeJson } from "./paths.mjs";
 import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { ChatStore } from "./store.mjs";
-import { Undo } from "./undo.mjs";
 import { VERSION } from "./version.mjs";
 
 const CLEAN_EVERY = 10 * 60_000;
+/** Takes a thread each time, and what it clears away is a day old. */
+const SWEEP_EVERY = 60 * 60_000;
 const LAST_WAIT = 4000;
 export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 
-/** What the chats of `device`'s account may do here. */
+const openAccess = (paths, device, more = {}) => new Access({
+  file: path.join(device.dir, "access.json"), device: device.id, own: [paths.home, paths.files], replaced: () => !connectedAs(paths, device), ...more,
+});
+
+/** What the chats of `device`'s account may do here. Takes the lock of the device, so never call it where that is held. */
 export function accessOf(paths, device, more = {}) {
-  const now = () => readJson(paths.device, null, { damaged: null });
-  const replaced = () => {
-    const other = now();
-    return Boolean(other) && (other.revoked === true || other.token !== device.token);
-  };
-  const access = new Access({ file: path.join(device.dir, "access.json"), device: device.id, own: [paths.home, paths.files], replaced, ...more });
+  const access = openAccess(paths, device, more);
   // Connected, and cut off before the file knew of it. Nothing of what the connection before was allowed counts, and nobody is locked out.
   try {
-    if (!access.connected && device.token && now()?.token === device.token) access.begin("", null);
+    if (!access.connected) whileConnected(paths, device, () => { if (!access.connected) access.begin("", null); });
   } catch { /* Then it grants nothing until the next start. */ }
   return access;
 }
+
+/** Does `work` only while `device` is the connection this computer has, and nobody can change that meanwhile. Returns whether it did. */
+function whileConnected(paths, device, work) {
+  return locked(paths.device, () => {
+    if (!connectedAs(paths, device)) return false;
+    work();
+    return true;
+  });
+}
+
+/** What the person chose while this very `device`, as `pair` returned it, was being connected. Returns false when the computer has another connection by now: then the choice counts for nothing. */
+export const beginAccess = (paths, device, level, browser) => whileConnected(paths, device, () => openAccess(paths, device).begin(level, browser));
 
 export class App {
   /**
@@ -50,17 +64,17 @@ export class App {
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
     this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.runs.enforce() });
-    this.undo = new Undo({ dir: paths.undo, log });
+    this.changes = new Changes({ dir: paths.changes, kept: (chat) => this.store.path(chat, "changes"), log });
     this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
-      access: this.access, undo: this.undo, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access),
+      access: this.access, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
     });
     const reviews = new Reviews(this.runs, new Mender(this.runs, this.providers));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, undo: this.undo, terminal, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, changes: this.changes, terminal, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -80,9 +94,10 @@ export class App {
 
   async start() {
     this.runs.recover();
-    // Only where the folder may still be worked in. Otherwise it waits for somebody to press the button again.
-    this.undo.resume((record, chat, turn) => this.api.mayTouch(record.folder, chat, turn));
+    this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
     this.clean();
+    this.changes.clean();
+    this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
     this.guard = setInterval(() => { this.checkLink(); this.runs.enforce(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
     this.link.start();
@@ -165,7 +180,6 @@ export class App {
   }
 
   clean() {
-    this.undo.clean();
     for (const chat of this.store.expired()) if (!this.runs.of(chat.id).length) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
   }
 
@@ -179,6 +193,7 @@ export class App {
   /** Resolves when the provider programs are gone, or a moment later if one will not go. */
   stop() {
     clearInterval(this.cleaner);
+    clearInterval(this.sweeper);
     clearInterval(this.guard);
     this.providers.stop();
     const gone = this.runs.shutdown();

@@ -112,7 +112,10 @@ export class ChatGPTTurn {
     else if (method === "account/rateLimits/updated") {
       if (mergeLimits(this.limits, params.rateLimits)) this.emit({ k: "limits", windows: planWindows(this.limits) });
     }
-    else if (method === "error" && !params.willRetry) this.error = params.error;
+    else if (method === "error" && !params.willRetry) {
+      this.error = params.error;
+      if (chatgptFailure(params.error) === "limit_reached") this.emit({ k: "spent", ...this.free() });
+    }
     else if (method === "turn/completed") this.completed(params.turn || {});
   }
 
@@ -140,7 +143,9 @@ export class ChatGPTTurn {
 
   completed(turn) {
     if (turn.status !== "completed") {
-      this.fail(turn.status === "interrupted" ? "cancelled" : chatgptFailure(turn.error || this.error));
+      const code = chatgptFailure(turn.error || this.error);
+      // A used-up plan is one for every other chat as well, whoever pressed Stop here.
+      this.fail(turn.status === "interrupted" && code !== "limit_reached" ? "cancelled" : code);
       return;
     }
     this.emit({
@@ -150,13 +155,15 @@ export class ChatGPTTurn {
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
   }
 
+  /** When a used-up plan is free again, as far as Codex said. */
+  free() {
+    const full = planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
+    return full.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {};
+  }
+
   fail(code) {
     this.answer.settle("failed");
-    const full = code === "limit_reached" && planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
-    this.finish({
-      k: "failed", code, session: this.thread,
-      ...(full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}),
-    });
+    this.finish({ k: "failed", code, session: this.thread, ...(code === "limit_reached" ? this.free() : {}) });
   }
 }
 
@@ -190,8 +197,8 @@ export function planWindows(limits) {
 
 /** One running app-server for one chat. */
 export class ChatGPTSession {
-  constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
-    Object.assign(this, { workspace, model, effort, instructions, commands, review, mend, onIdleLimits, thread: session || "" });
+  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
+    Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, onIdleLimits, thread: session || "" });
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = new Map();
@@ -203,7 +210,7 @@ export class ChatGPTSession {
     privateDir(tmp);
     privateDir(codexHome);
     writePrivate(path.join(codexHome, "config.toml"), codexConfig({
-      workspace, tmp, tokenCommand, commands, access, review, mend, baseUrl, gitConfig: access === "all" ? "" : path.join(tmp, GIT_CONFIG), sshAgent: env.SSH_AUTH_SOCK,
+      workspace, tmp, tokenCommand, commands, access, reads, review, mend, baseUrl, gitConfig: access === "all" ? "" : path.join(tmp, GIT_CONFIG), sshAgent: env.SSH_AUTH_SOCK,
     }));
     if (access !== "all") writePrivate(path.join(tmp, GIT_CONFIG), gitConfig(access));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
@@ -256,7 +263,7 @@ export class ChatGPTSession {
     const { turn } = this;
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const result = turn?.hold ? await codexRequest(method, params || {}, {
-      folder: this.workspace, commands: this.commands, patches: this.patches, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
+      folder: this.workspace, reads: this.reads, commands: this.commands, patches: this.patches, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
     }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send(result ? { id, result } : { id, error: { code: -32601, message: "not available" } });
@@ -326,7 +333,8 @@ export class ChatGPTSession {
     throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   }
 
-  ask(question, emit, { attachments = [], hold, there = () => true, hints } = {}) {
+  /** `begin` and `there` as in ClaudeSession.ask. */
+  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true, hints } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text = question + inlined;
     return new Promise((resolve) => {
@@ -342,6 +350,8 @@ export class ChatGPTSession {
       this.ready.then(async () => {
         if (turn.stopping) return turn.fail("cancelled");
         turn.thread = this.thread;
+        const end = this.turn === turn && begin();
+        if (end) return finish(end);
         const { turn: started } = await this.request("turn/start", {
           threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}),
           input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))],
@@ -386,8 +396,9 @@ export class ChatGPTSession {
 
 /**
  * Pictures travel as input. Without commands Codex has no other way to open a
- * text file either, and where each one asks it would cost the person a yes. Read from this program's own copy: in the chat's folder a
- * command may have put something else under the name.
+ * text file either, and where each one asks it would cost the person a yes.
+ * Read from this program's own copy: in the chat's folder a command may have
+ * put something else under the name.
  */
 export function attachmentsFor(files, { commands, limit = 100_000 } = {}) {
   const images = [];

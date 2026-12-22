@@ -22,8 +22,8 @@ export class Watch {
    * reports, `found(marks)` what a round marked, and
    * `halt({kind, entry, reason, quote})` stops the work.
    */
-  constructor({ log, open, first, may, halt, found = () => {}, heard = () => {}, ended = () => {}, clock = Date.now, look = LOOK, limit = ROUND_LIMIT }) {
-    Object.assign(this, { log, open, first, may, halt, found, heard, ended, clock, limit });
+  constructor({ log, open, first, may, halt, found = () => {}, asks = () => ({}), clock = Date.now, look = LOOK, limit = ROUND_LIMIT }) {
+    Object.assign(this, { log, open, first, may, halt, found, asks, clock, limit });
     this.rounds = new Rounds({ now: clock() });
     this.session = null;
     this.busy = null;
@@ -78,7 +78,7 @@ export class Watch {
 
   /** `limit` of its own, as a hanging program must not hold the next round for ever. */
   async ask(material, limit = this.limit) {
-    const startedAt = this.clock();
+    const { heard = () => {}, begin, ended = () => {} } = this.asks();
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ k: "failed", code: "late" }), limit); });
     try {
@@ -93,8 +93,8 @@ export class Watch {
         this.session = session;
       }
       const text = JSON.stringify({ ...(fresh ? { ...this.first(), ...(this.marks.length ? { your_earlier_marks: this.marks } : {}) } : {}), ...material });
-      const result = await Promise.race([this.session.ask(text, this.heard), late, this.closing()]) || { k: "failed", code: "cancelled" };
-      this.ended(result, startedAt);
+      const result = await Promise.race([this.session.ask(text, heard, { begin }), late, this.closing()]) || { k: "failed", code: "cancelled" };
+      ended(result);
       return result;
     } finally {
       clearTimeout(timer);

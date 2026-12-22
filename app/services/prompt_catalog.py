@@ -58,6 +58,11 @@ def _temporary_chat():
     return AGENT_TEMPORARY_CHAT_PROMPT
 
 
+def _side_chat():
+    from app.services.chat_branches import SIDE_NOTE, SIDE_PENDING_NOTE
+    return SIDE_NOTE + "\n\nWhile that chat's agent works, also:\n" + SIDE_PENDING_NOTE.format(question="<question>")
+
+
 def _vm():
     from app.services.prompt_defaults import AGENT_VM_PROMPT
     return AGENT_VM_PROMPT
@@ -107,6 +112,11 @@ _ENTRIES = (
      "the account's chats, cannot be shared and writes nothing to memory or the workspace's notes; with "
      "readable memory its memory block ends with agent_memory.py:AUDIT_MEMORY_TEMPORARY_PROMPT.",
      "prompt_defaults.py:AGENT_TEMPORARY_CHAT_PROMPT", _temporary_chat),
+    ("agent_side_chat", "Agent: side question",
+     "App context of a question asked in the side chat (\"Ask on the side\"), sent with the question itself: the "
+     "agent reads the messages of the chat it is asked beside, then those of the side chat, and has no workspace, "
+     "documents, pictures or settings card. The \"Agent: temporary chat\" facts are left out there.",
+     "chat_branches.py:SIDE_NOTE", _side_chat),
     ("comparison", "Agent: comparison models",
      "System prompt of each model compare_models asks, each in a fresh conversation of its own, shown for depth "
      "\"full\" (3 search rounds). Quick depth allows one search round and adds brief-answer guidance instead. "

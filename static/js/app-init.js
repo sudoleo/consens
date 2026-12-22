@@ -1385,7 +1385,8 @@
 
 
         // A search without a match says so in one quiet line; an empty list
-        // of a new account stays empty on purpose.
+        // of a new account stays empty on purpose. A chat found by its words
+        // (chat-search.js) shows them under its name.
         window.filterBookmarks = function (query, { pending = false } = {}) {
           const shown = String(query || "").trim();
           const q = shown.toLowerCase();
@@ -1404,21 +1405,29 @@
             const project = projectOf?.(row);
             return Boolean(project && window.App.chatProjects?.nameOf(project)?.toLowerCase().includes(q));
           };
+          const texts = window.App.chatSearch;
           container?.querySelectorAll(".bookmark").forEach(el => {
-            const match = !q || matchesQuery(el);
+            const named = !q || matchesQuery(el);
+            const hit = named ? null : texts?.hitOf(el);
+            texts?.show(el, hit);
+            const match = named || Boolean(hit);
             const display = match ? "" : "none";
             if (el.style.display !== display) el.style.display = display;
             if (match && !el.classList.contains("is-undo-pending")) matches += 1;
           });
           let empty = document.getElementById("bookmarksSearchEmpty");
-          if (q && !matches && container && !pending) {
+          if (q && !matches && container && !pending && !texts?.asking()) {
             if (!empty) {
               empty = document.createElement("p");
               empty.id = "bookmarksSearchEmpty";
               empty.className = "bookmarks-search-empty";
               empty.setAttribute("role", "status");
             }
-            empty.textContent = `No chats match “${shown}”`;
+            empty.textContent = texts?.failed() ? "Only the names of your chats could be searched. Try again."
+              : `No chats match “${shown}”`;
+            // The text of the chats on the user's own computers is not at consens.
+            const own = !texts?.failed() && [...container.querySelectorAll(".bookmark")].some(row => window.App.connect?.chat?.(row.dataset.id));
+            if (own) empty.append(document.createElement("br"), "Chats on your computer are only found by their name.");
             if (empty.parentElement !== container) container.prepend(empty);
             if (empty.hidden) empty.hidden = false;
           } else if (empty && !empty.hidden) {
@@ -1438,6 +1447,7 @@
           if (!bookmarkSearchHead || !bookmarkSearchTrigger || !bookmarkSearchInput) return;
           if (clear) {
             bookmarkSearchInput.value = "";
+            window.App.chatSearch?.look("");
             window.filterBookmarks("");
           }
           bookmarkSearchHead.classList.toggle("is-searching", isOpen);
@@ -1476,6 +1486,7 @@
         // the drawer, or announce an empty result before the page arrives.
         let searchesInFlight = 0;
         bookmarkSearchInput?.addEventListener("input", async function () {
+          window.App.chatSearch?.look(this.value);
           if (!this.value.trim()) {
             window.filterBookmarks("");
             return;

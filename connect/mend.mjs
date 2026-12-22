@@ -36,7 +36,7 @@ export function closed(review, skipped = "") {
   return { ...review, audit: { ...review.audit, feedback: { ...feedback, status: "done", ...(skipped ? { skipped } : {}), findings } } };
 }
 
-const WHY = { cancelled: "stopped", newer_message: "newer_message", limit_reached: "limit_reached", late: "no_time" };
+const WHY = { cancelled: "stopped", newer_message: "newer_message", limit_reached: "limit_reached", unavailable: "unavailable", late: "no_time" };
 
 export class Mender {
   constructor(runs, providers, { longest = LONGEST } = {}) {
@@ -125,13 +125,23 @@ export class Mender {
     };
   }
 
+  /** Right before the author is asked: how the pass ends without that, or null. */
+  hindered(provider, from) {
+    if (this.providers.usedUp(provider)) return { k: "failed", code: "limit_reached" };
+    try {
+      this.runs.intact(from);
+      return this.runs.shut ? { k: "failed", code: "unavailable" } : null;
+    } catch {
+      return { k: "failed", code: "unavailable" };
+    }
+  }
+
   async ask(run, turn, request, anew) {
     const { runs } = this;
-    const { turn: _turn, from: _from, ...opened } = this.opened.get(turn.chat_id);
+    const { turn: _turn, from, ...opened } = this.opened.get(turn.chat_id);
     const { provider } = turn;
-    const startedAt = Date.now();
-    run.provider = provider;
-    run.session = null;
+    // From here on it is a question to the author's plan, and what the reviewer's said counts no more.
+    Object.assign(run, { provider, session: null, askedAt: Date.now(), spent: null, said: null, refused: false });
     let left;
     const gone = new Promise((resolve) => { left = resolve; }).then(() => runs.leaving.delete(gone));
     runs.leaving.add(gone);
@@ -146,10 +156,8 @@ export class Mender {
       const session = await Promise.race([opening, halted, late]);
       if (session.k) return session;
       run.session = session;
-      const result = await Promise.race([session.ask(request, (event) => {
-        if (event.k === "limits") runs.onLimits(provider, event.windows);
-      }), halted, late]);
-      runs.onOutcome(provider, result, startedAt);
+      const result = await Promise.race([session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => { run.spent ||= this.hindered(provider, from); return run.spent; } }), halted, late]);
+      runs.heard(run, result);
       return result;
     } finally {
       clearTimeout(timer);

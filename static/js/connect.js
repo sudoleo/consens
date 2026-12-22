@@ -746,18 +746,13 @@
   const amount = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
 
   // What an answer changed in its folder (changed-files.js).
-  const KEPT = ["large", "linked", "newer", "unsure", "failed"];
   function readChanges(raw) {
     if (!record(raw) || !Array.isArray(raw.files)) return null;
     // Its place in the list is the file's address: nothing is left out here.
     const files = raw.files.slice(0, 200).map(file => ({ path: typeof file?.path === "string" ? file.path.slice(0, 1000) : "",
       kind: ["added", "deleted"].includes(file?.kind) ? file.kind : "changed", added: amount(file?.added), removed: amount(file?.removed),
-      lines: file?.lines === true, ...(file?.sure === false ? { sure: false } : {}),
-      ...(Array.isArray(file?.rights) && file.rights.length === 2 ? { rights: file.rights.map(value => text(value, 4)) } : {}),
-      // A newer program may name a reason this page does not know: the file stayed all the same.
-      ...(file?.kept ? { kept: KEPT.includes(file.kept) ? file.kept : "other" } : {}) }));
-    return files.length ? { files, more: amount(raw.more), undo: ["ready", "undone"].includes(raw.undo) ? raw.undo : "",
-      ...(["large", "space", "shared"].includes(raw.note) ? { note: raw.note } : {}) } : null;
+      lines: file?.lines === true, ...(Array.isArray(file?.rights) && file.rights.length === 2 ? { rights: file.rights.map(value => text(value, 4)) } : {}) }));
+    return files.length ? { files, more: amount(raw.more) } : null;
   }
 
   // Why a reviewer stops the work (connect/along.mjs), as with consens' own agent.
@@ -989,7 +984,7 @@
     // The families that read its answers at consens, without a lineup of the user's.
     reviewers: plan => (Array.isArray(state.reviewers?.[plan]) ? state.reviewers[plan] : []),
     // The state of the access moved on: every surface draws again.
-    changed: emit, user: () => state.uid, readChanges,
+    changed: emit, user: () => state.uid,
     project: id => projects.get(id) || null, learn,
     // Whether the server can send the way to the computer by email.
     mail: () => state.mail,

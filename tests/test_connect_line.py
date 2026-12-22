@@ -424,6 +424,28 @@ def test_only_chatgpt_can_be_signed_in_to_from_the_page(server):
     assert offline.status_code == 503 and offline.json()["code"] == "device_offline"
 
 
+@pytest.mark.parametrize("account", [False, True])
+def test_revocation_does_not_wait_for_the_websocket_goodbye(server, monkeypatch, account):
+    computer = server.connected()
+    asked = {"Authorization": f"Bearer {computer.token}"}
+    # A slow socket can keep the goodbye waiting behind a write.
+    pending = []
+    end = server.hub._end
+    monkeypatch.setattr(server.hub, "_end", lambda line, reason: pending.append((line, reason)))
+    if account:
+        server.inactive.add(UID)
+        server.hub.drop_account(UID)
+    else:
+        assert server.client.delete(f"/agent/connect/devices/{computer.id}", headers=headers()).status_code == 200
+    try:
+        assert server.client.get("/connect/profile", headers=asked).status_code == 401
+        assert server.hub.get(UID, computer.id) is None
+    finally:
+        for line, reason in pending:
+            end(line, reason)
+    assert computer.bye() == "revoked"
+
+
 def test_the_profile_gives_the_memory_only_while_it_is_on(server):
     computer = server.connected()
     asked = {"Authorization": f"Bearer {computer.token}"}
@@ -572,6 +594,20 @@ def test_a_silent_line_is_dead_and_a_deleted_account_ends_its_lines(server, monk
     second = server.connected()
     monkeypatch.setattr(router_module, "DEAD_SECONDS", 0.2)
     assert second.bye() == "protocol"
+
+
+def test_a_computer_that_takes_nothing_more_gives_its_place_back(server, monkeypatch):
+    computer = server.connected()
+    line = server.hub.get(UID, computer.id)
+
+    async def blocked(text):
+        await connect_hub.asyncio.Event().wait()
+
+    monkeypatch.setattr(connect_hub, "SEND_SECONDS", 0.05)
+    monkeypatch.setattr(line.websocket, "send_text", blocked)
+    # The computer itself still holds its end open and says nothing.
+    assert server.hub.tell(UID, computer.id, {"t": "ping", "n": 0})
+    until(lambda: server.hub.count() == 0)
 
 
 def test_a_restart_says_so_before_the_line_closes(server):
@@ -854,8 +890,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
     ("PATCH", f"chats/{CHAT}/access", {"access": "own"}),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/hold", {"id": "0123456789ab", "action": "continue", "proof": {"nonce": "x"}}),
-    ("GET", f"chats/{CHAT}/turns/{FILE}/changes/199", None), ("POST", f"chats/{CHAT}/turns/{FILE}/undo", {"proof": {}}),
-    ("POST", f"chats/{CHAT}/turns/{FILE}/redo", {}),
+    ("GET", f"chats/{CHAT}/turns/{FILE}/changes/199", None),
 ])
 def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, method, path, body):
     computer = server.connected()
@@ -977,7 +1012,7 @@ def test_a_full_disk_is_said_by_its_name(server):
 
 def test_what_the_computer_says_about_a_folder_arrives_by_its_name(server):
     computer = server.connected()
-    for code in ("folder_gone", "folder_needed", "chat_unsigned", "undo_failed", "hold_over"):
+    for code in ("folder_gone", "folder_needed", "chat_unsigned", "hold_over"):
         asked = server.ask(computer, "POST", "chats", json={})
         computer.answer(computer.request()[0], {"code": code, "error": "x"}, status=409)
         assert (asked.result(5).status_code, asked.result().json()["code"]) == (409, code)
@@ -1174,6 +1209,11 @@ def test_a_computer_that_ignores_the_limits_loses_the_request_not_the_server(ser
     line = server.hub.get(UID, computer.id)
     until(lambda: line.exchanges[request["id"]].ended)
     asked.cancel()
+    # An end with no code in it breaks off its request, not the line.
+    asked = server.ask(computer, "GET", "bookmarks")
+    request, _ = computer.request()
+    computer.send(t="end", id=request["id"], error={"code": "busy"})
+    assert asked.result(5).status_code == 502
     # Endless JSON is no answer either.
     asked = server.ask(computer, "GET", "bookmarks")
     request, _ = computer.request()

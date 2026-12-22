@@ -60,6 +60,7 @@ describe("no browser windows and no full-screen glass (E1, G1)", () => {
           if (value.trim() === "none") continue;
           for (const selector of splitSelectors(rule.selector)) {
             const menu = file === "static/css/overlays.css" && (selector.endsWith("[data-popover]:not([data-sheet])")
+              || selector === "body #memorySelectionMenu"
               || selector === ".confirm-dialog > .confirm-modal-content");
             const navigation = file === "static/css/native-navigation.css" && [
               'html.native-tabs-ready #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden])',

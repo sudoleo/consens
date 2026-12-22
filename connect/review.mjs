@@ -194,7 +194,7 @@ export class Reviews {
       let result = await this.drive(run).catch((error) => ({ k: "failed", code: noSpace(error) ? "disk_full" : error?.code }));
       if (run.over) return;
       if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
-      this.runs.onOutcome(run.provider, result, run.startedAt);
+      this.runs.heard(run, result);
       const { review, pass } = this.mender.prepare(run.turn, this.ended(run.turn.agent_review, result, run.turn, run.log, run.watch?.marks), run.watch?.findings);
       run.turn.agent_review = review;
       if (!pass) {
@@ -207,9 +207,9 @@ export class Reviews {
     });
   }
 
-  follow(turn, { request, provider, model, effort, own, log = null, watch = null }, work) {
+  follow(turn, { request, provider, model, effort, own, log = null, watch = null, hindered = () => null }, work) {
     const { chat_id: chat } = turn;
-    const run = { chat, request, turn, live: this.runs.live.open(chat, request), provider, model, effort, own, log, watch, apart: true, session: null, stopping: "", startedAt: Date.now() };
+    const run = { chat, request, turn, live: this.runs.live.open(chat, request), provider, model, effort, own, log, watch, hindered, apart: true, session: null, stopping: "", startedAt: Date.now() };
     run.halted = new Promise((resolve) => { run.halt = resolve; });
     run.halted.then(() => watch?.close());
     run.leave = () => {
@@ -284,16 +284,22 @@ export class Reviews {
       if (run.watch) {
         const { answer, web_pages, files } = reviewMaterial(run.turn, []);
         const last = await run.watch.finish({ answer, web_pages, files }, this.longest);
+        // Its plan has heard of it already.
+        if (last) run.said = last;
         if (last || run.stopping || run.over) return last || { k: "failed", code: run.stopping || "interrupted" };
       }
       const request = reviewRequest(run.turn, this.before(run.turn), run.log);
       opening = this.reader(run.chat, run, reviewInstructions(new Date(), run.own, Boolean(run.log)), request.length > ONCE_FROM);
       run.session = await Promise.race([opening, run.halted]) || null;
       if (!run.session || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      // The plan was used up while its program was still opening.
+      if (run.spent) return run.spent;
       const given = run.halted.then(() => new Promise((resolve) => { setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref(); }));
-      return await Promise.race([run.session.ask(request, (event) => {
-        if (event.k === "limits") runs.onLimits(run.provider, event.windows);
-      }), given]);
+      const result = await Promise.race([
+        run.session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => { run.spent ||= run.hindered(); return run.spent; } }), given,
+      ]);
+      runs.heard(run, result);
+      return result;
     } finally {
       clearTimeout(timer);
       release();

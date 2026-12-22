@@ -14,7 +14,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { App } from "../../connect/app.mjs";
-import { locate } from "../../connect/paths.mjs";
+import { readDevice } from "../../connect/pair.mjs";
+import { locate, writeJson } from "../../connect/paths.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { ScriptedDriver } from "./scripted.mjs";
 
@@ -25,8 +26,9 @@ if (!base || !token) {
 }
 const home = process.env.CONSENS_HOME || fs.mkdtempSync(path.join(os.tmpdir(), "consens-test-"));
 const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
+writeJson(paths.device, { id: "test", token, account: "test@example.com", key: "a".repeat(24), base, name: "Testrechner" });
 const app = new App({
-  paths, device: { base, token, name: "Testrechner", dir: path.join(home, "accounts", "test") },
+  paths, device: readDevice(paths),
   drivers: Object.fromEntries(["claude", "chatgpt"].map((id) => [id, script ? new ScriptedDriver(id, script) : new FakeDriver(id, { signedIn: !out.split(",").includes(id) })])),
   log: (event, data) => console.log(event, JSON.stringify(data)),
   awake: { hold: () => () => {} },

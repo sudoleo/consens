@@ -184,7 +184,8 @@ Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 Änderungen an `desktop/` oder `connect/` und über „Run workflow“: Format und Clippy,
 die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldung
 (`desktop/tests/programs.mjs`), ob Claude Code die
-Regeln für den Ordner des Chats und für „Deine Ordner“ auf diesem System einhält (`desktop/tests/rules.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
+Regeln für den Ordner des Chats und für „Deine Ordner“ auf diesem System einhält (`desktop/tests/rules.mjs`), was beide Programme nach einem Wechsel der Stufe
+wirklich anfragen (`desktop/tests/levels.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
 gegen einen nachgestellten Server, auch noch einmal aus dem Terminal samt `commands on`,
 unter Windows auch mit dem installierten Paket
 (`desktop/tests/rehearse.mjs`). Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
@@ -788,8 +789,8 @@ Remove-Item Env:RUN_E2E
 
 ### Eigene Abos: echte Projekte ohne Konto
 
-`tests/e2e/test_connect_access_real.py` geht den Weg von der Wahl eines Ordners bis zum
-Rückgängig durch die gebaute Seite, den Server mit Emulator und das Programm.
+`tests/e2e/test_connect_access_real.py` geht den Weg von der Wahl eines Ordners bis zu
+den geänderten Dateien durch die gebaute Seite, den Server mit Emulator und das Programm.
 Nachgestellt sind nur die Programme der Anbieter (`tests/connect/fake_driver.mjs`) und
 der Mensch am Computer (`tests/connect/person.mjs`). Er braucht kein Konto und läuft in
 der CI mit.

@@ -179,6 +179,79 @@ test("the author's plan is known to be used up: the marks show at once", async (
   assert.equal(app.api.reviews.mender.refusal(app.store.findTurn(chat, turn.id)), "limit_reached");
 });
 
+/** Holds back the next question to `driver` that `holds` picks, after its program is open. Resolves to what lets it go out. */
+function before(driver) {
+  let open;
+  driver.before = () => { driver.before = null; return new Promise((resolve) => { open = resolve; }); };
+  return until(() => open);
+}
+
+for (const [way, words, model_id, reader] of [
+  ["the check", "command hi", CLAUDE, CHATGPT], ["the check", "command hi", CHATGPT, CLAUDE],
+]) {
+  test(`${way} by ${reader.split(":")[1]} is not asked for once its plan is used up`, async (t) => {
+    const { server, drivers } = await computer(t);
+    const driver = drivers[reader.split(":")[1]];
+    const ready = before(driver);
+    const { done } = await asked(server, words, { model_id, ...wish({ depth: "work", model_id: reader }) });
+    const open = await ready;
+    await server.ask("POST", "/agent", question(await newChat(server), "limit", { model_id: reader }));
+    const [out] = [driver.log.length];
+    open();
+    const { agent_review: review } = await done();
+    assert.deepEqual([review.status, review.audit.reviewers[0].failure.code, driver.log.length], ["failed", "limit_reached", out]);
+  });
+}
+
+for (const [session, model_id, reader, words] of [["its own session", CLAUDE, CHATGPT, "hi"], ["its own session", CHATGPT, CLAUDE, "hi"], ["a new session", CHATGPT, CLAUDE, "vast"]]) {
+  test(`mending by ${model_id.split(":")[1]} in ${session} is not asked for once the plan is used up`, async (t) => {
+    const { server, drivers, app } = await computer(t);
+    const [author, checker] = [model_id, reader].map((id) => drivers[id.split(":")[1]]);
+    const checked = before(checker);
+    const { done, until: reached } = await asked(server, words, { model_id, ...wish({ model_id: reader }) });
+    const check = await checked;
+    const ready = before(author);
+    check();
+    const open = await ready;
+    await reached(mending);
+    await server.ask("POST", "/agent", question(await newChat(server), "limit", { model_id }));
+    open();
+    const { agent_review: review, assistant_response: text } = await done();
+    assert.deepEqual([text, review.status, review.audit.feedback.skipped], ["Hello from the fake plan.", "succeeded", "limit_reached"]);
+    assert.equal(author.log.filter(({ mend }) => mend).length, 0);
+    assert.equal(app.providers.states[model_id.split(":")[1]].state, "limited");
+  });
+}
+
+test("a check and its mending count for their own plans, and a refusal in the middle counts at once", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  drivers.claude.mends = "quota";
+  const { agent_review: review } = await (await asked(server)).done();
+  assert.equal(review.audit.feedback.skipped, "limit_reached");
+  assert.deepEqual([app.providers.states.claude.state, app.providers.states.chatgpt.state], ["limited", "ready"]);
+  const second = await computer(t);
+  const { agent_review: refused } = await (await asked(second.server, "quota")).done();
+  assert.equal(refused.audit.reviewers[0].failure.code, "limit_reached");
+  assert.deepEqual([second.app.providers.states.claude.state, second.app.providers.states.chatgpt.state], ["ready", "limited"]);
+});
+
+test("nothing is mended in a folder that is another one by now", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const checked = before(drivers.chatgpt);
+  const { chat, done, until: reached } = await asked(server);
+  const check = await checked;
+  const ready = before(drivers.claude);
+  check();
+  const open = await ready;
+  await reached(mending);
+  const { folder } = app.store.get(chat);
+  fs.renameSync(folder, `${folder}-old`);
+  fs.mkdirSync(folder);
+  open();
+  const { agent_review: review } = await done();
+  assert.deepEqual([review.audit.feedback.skipped, drivers.claude.log.filter(({ mend }) => mend).length], ["unavailable", 0]);
+});
+
 test("a new message ends the correction and is answered at once", async (t) => {
   const { server, drivers, app } = await computer(t);
   drivers.claude.mends = "pause";
@@ -278,7 +351,7 @@ test("a crash in the middle reads as cut off, not as running", async (t) => {
   const other = await computer(t, { start: false });
   other.app.store.save({ ...app.store.get(chat), running: 0 });
   other.app.store.saveTurn(saved);
-  const { agent_review: review } = other.app.api.shown(other.app.store.findTurn(chat, turn.id));
+  const { agent_review: review } = other.app.api.reviews.shown(other.app.store.findTurn(chat, turn.id));
   assert.deepEqual([review.audit.feedback.status, review.audit.feedback.skipped, review.audit.feedback.findings[0].state], ["done", "run_interrupted", "open"]);
 });
 

@@ -30,7 +30,9 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { App } from "../../connect/app.mjs";
-import { changeSettings, locate } from "../../connect/paths.mjs";
+import { identityOf } from "../../connect/identity.mjs";
+import { readDevice } from "../../connect/pair.mjs";
+import { changeSettings, locate, writeJson } from "../../connect/paths.mjs";
 import { ChatGPTTurn } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeTurn } from "../../connect/providers/claude.mjs";
 import { realDrivers, widenPath } from "../../connect/work.mjs";
@@ -134,7 +136,9 @@ export async function measure({ tasks, out, drivers, paths, say = console.log, c
 
   const state = { check: "along", steps: new WeakMap(), task: null, over: "" };
   for (const driver of Object.values(drivers)) watched(driver, state);
-  const app = new App({ paths, device: { id: "measure", base: "http://127.0.0.1:9", token: "none", name: "measure", dir: path.join(paths.home, "accounts", "measure") }, drivers, log: () => {} });
+  // Nothing runs without a connection; behind this one there is nobody.
+  writeJson(paths.device, { id: "measure", token: "none", account: "measure@example.com", key: "0".repeat(24), base: "http://127.0.0.1:9", name: "measure" });
+  const app = new App({ paths, device: readDevice(paths), drivers, log: () => {} });
   if (room) app.checks.room = room;
   const stop = (why) => { state.over ||= why; app.runs.stopAll(); };
   const quiet = counting((more, turn) => {
@@ -197,7 +201,7 @@ export async function measure({ tasks, out, drivers, paths, say = console.log, c
       if (task.files) {
         const folder = createWorkspace(paths.files, task.name);
         fs.cpSync(task.files, folder, { recursive: true });
-        app.store.save({ ...app.store.get(chat.id), folder });
+        app.store.save({ ...app.store.get(chat.id), folder, folder_at: identityOf(folder) });
       }
       const begun = Date.now();
       // While it works: a limit is looked at as well as the tokens.
