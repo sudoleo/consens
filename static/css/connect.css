@@ -414,7 +414,16 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .model-picker-plan-rows { display: grid; gap: 1px; }
 /* Who checks (plan-checker.js). */
 .model-picker-checker-note { margin: 0; padding: 2px 10px 8px; }
-.model-picker-checker-words { gap: 7px; padding-top: 4px; }
+.model-picker-checker-words { gap: 4px; padding-top: 4px; }
+/* How far it looks: words, the chosen one on a quiet ground. The sentence keeps
+   two lines, so that nothing moves with the choice. */
+.model-picker-checker-depth { margin: 7px 10px 2px; padding-top: 9px; border-top: 1px solid var(--line); }
+.model-picker-checker-depths { display: flex; align-items: center; gap: 2px; margin-right: -4px; }
+.model-picker-checker-depth-name { margin-right: auto; color: var(--ink-3); font-size: var(--font-size-xs); }
+.model-picker-checker-depths > button { min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs); cursor: pointer; transition: color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard); }
+@media (hover: hover) and (pointer: fine) { .model-picker-checker-depths > button:hover { color: var(--ink); } }
+.model-picker-checker-depths > button[aria-checked="true"] { background: var(--selected); color: var(--ink); font-weight: var(--font-weight-semibold); }
+.model-picker-checker-depth > p { min-height: 2.9em; margin: 5px 0 0; }
 /* The list ends above its button without half a line showing. */
 .model-picker-menu:not([data-sheet]) .model-picker-plan-models:has(+ .model-picker-checker-start) .model-picker-custom-option .model-picker-preset-hint { display: none; }
 .model-picker-checker-model { margin-left: 3px; color: var(--ink-3); font-weight: var(--font-weight-regular); }
@@ -479,7 +488,13 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 @media (max-width: 360px) { [data-sheet].has-rail .model-picker-preset-option.is-locked .model-picker-preset-marks { display: none; } }
 [data-popover][data-sheet].has-rail .model-picker-list > .model-picker-head > .model-picker-back-option { padding-left: 0 !important; }
 [data-sheet].has-rail .model-picker-checker-note { padding: 4px 20px 12px 10px; }
-[data-sheet].has-rail .model-picker-checker-words { gap: 10px; }
+[data-sheet].has-rail .model-picker-checker-words { gap: 6px; }
+[data-sheet].has-rail .model-picker-checker-costs { font-size: 13px; }
+[data-sheet].has-rail .model-picker-checker-depth { margin: 8px 20px 4px 10px; padding-top: 10px; }
+[data-sheet].has-rail .model-picker-checker-depths { gap: 0; margin-right: -8px; }
+[data-sheet].has-rail :is(.model-picker-checker-depth-name, .model-picker-checker-depths > button) { font-size: 15px; }
+[data-sheet].has-rail .model-picker-checker-depths > button { min-height: 44px; padding: 0 9px; }
+@media (max-width: 400px) { [data-sheet].has-rail .model-picker-checker-depth-name { display: none; } [data-sheet].has-rail .model-picker-checker-depths { justify-content: space-between; margin-inline: -9px; } }
 /* The shadow covers the sheet's own edge under it, where a row would show again. */
 [data-sheet].has-rail .model-picker-checker-start { bottom: 0; grid-template-columns: minmax(0, 1fr); padding: 18px 20px 12px 10px; background: linear-gradient(transparent, var(--raise) 14px); box-shadow: 0 28px 0 var(--raise); }
 [data-sheet].has-rail .model-picker-checker-start .connect-btn { min-height: 48px; padding-inline: 8px; font-size: 16px; }

@@ -1278,7 +1278,7 @@
     const reads = consens ? t('consens reads the chat, not your files, and checks the answer.') : t('{provider} reads the chat and checks the answer.', { provider });
     if (!refines) return [reads, consens ? t('It uses your daily allowance.') : t('This uses your {provider} limit.', { provider })];
     return [reads, t('{provider} then improves it once.', { provider: writer }),
-      consens ? t('This uses your daily allowance and your {provider} limit.', { provider: writer }) : t('Each uses its own limit.')];
+      consens ? t('Uses your daily allowance and {provider} limit.', { provider: writer }) : t('Each uses its own limit.')];
   }
 
   function drawCheckerSource(select, state, checker, source) {
@@ -1300,7 +1300,11 @@
     }
     if (source.state === 'gone') place.append(statusLine('off', source.title));
     const note = words => { const line = given(el('p', 'model-picker-plan-note', words)); place.append(line); return line; };
-    if (!agreed) note(checkerTerms(source, checker.writer).join(' '));
+    if (!agreed) {
+      const terms = checkerTerms(source, checker.writer), costs = terms.pop();
+      note(terms.join(' '));
+      note(costs).classList.add('model-picker-checker-costs');
+    }
     if (!place.childElementCount) place.remove();
     const list = el('div', 'model-picker-plan-models');
     list.setAttribute('role', 'listbox');
@@ -1328,6 +1332,7 @@
           focusPickerMenu(state);
         } });
     }
+    if (source.depths?.length > 1) state.menu.append(checkerDepth(select, state, source));
     // An own set is put together elsewhere: coming back, it still has to start.
     if (source.model && (!agreed || (preset === 'custom' && source.id === 'consens' && !current))) {
       const foot = el('div', 'model-picker-checker-start');
@@ -1355,6 +1360,38 @@
       renderCustomModelPicker(select, { back: true });
       state.menu.querySelector('[data-focus-key="level:checker"]')?.focus({ preventScroll: true });
     }
+  }
+
+  const CHECK_DEPTHS = {
+    answer: ['Quick', '{provider} reads only the chat and the answer.'],
+    work: ['Normal', '{provider} also reads the commands and changed files at the end.'],
+    along: ['Thorough', '{provider} reads along during the work and pauses it when a step looks risky.'],
+  };
+
+  // How far the reviewer looks, in one line: what that means for the chosen one
+  // stands below, as this decides what goes to the provider.
+  function checkerDepth(select, state, source) {
+    const box = el('div', 'model-picker-checker-depth');
+    const row = el('div', 'model-picker-checker-depths');
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', 'Depth');
+    row.append(el('span', 'model-picker-checker-depth-name', 'Depth'));
+    for (const id of source.depths) {
+      const option = el('button', '', CHECK_DEPTHS[id][0]);
+      option.type = 'button';
+      option.dataset.focusKey = `checker-depth:${id}`;
+      option.setAttribute('role', 'radio');
+      option.setAttribute('aria-checked', String(id === source.depth));
+      option.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        window.App.planChecker.pickDepth(id);
+        renderCustomModelPicker(select);
+        state.menu.querySelector(`[data-focus-key="checker-depth:${id}"]`)?.focus({ preventScroll: true });
+      });
+      row.append(option);
+    }
+    box.append(row, given(el('p', 'model-picker-plan-note', window.App.t(CHECK_DEPTHS[source.depth][1], { provider: source.name }))));
+    return box;
   }
 
   function checkerOption(label, selected, key, onPick, raw = true) {

@@ -160,7 +160,8 @@ def choose(page, view, source, terms, name):
     menu = page.locator(MENU)
     menu.locator('[data-picker-level="checker"]').click()
     menu.locator(f'[data-picker-level="checker:{source}"]').click()
-    expect(menu).to_contain_text(terms)
+    expect(menu.locator(".model-picker-checker-costs")).to_be_visible()
+    assert " ".join(menu.locator(".model-picker-checker-words p").all_inner_texts()) == terms
     snap(page, name)
     menu.locator('[data-focus-key="checker-start"]').click()
     page.mouse.click(200, 90 if view[0] < 700 else 700)
@@ -251,7 +252,7 @@ def test_consens_checks_and_the_answer_is_refined(browser, served, view):
     page.on("request", lambda request: asked.append(request.post_data_json) if request.method == "POST" and request.url.endswith("/agent/connect/reviews") else None)
     answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
     choose(page, view, "consens", "consens liest den Chat, nicht deine Dateien, und prüft die Antwort. ChatGPT verbessert sie danach einmal. "
-           "Das zählt auf dein Tageskontingent und dein ChatGPT-Limit.", f"consens-1-wahl-{tag}")
+           "Zählt auf Tageskontingent und ChatGPT-Limit.", f"consens-1-wahl-{tag}")
 
     ask(page, QUESTION)
     expect(body).to_contain_text("wirklich zurückholen lassen.", timeout=20000)

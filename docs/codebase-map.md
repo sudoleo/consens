@@ -12524,7 +12524,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect_access.automatic_checks` (`CONNECT_CHECK_OFF`) sagt Rechner und Seite, was offen
   ist; `Line.checks` ist die Fähigkeit des Programms. Wer bei consens liest, sagt der Server
   (`reviewers` in `GET /agent/connect`), damit Zeichen und Anzahl am Feld stimmen
-  (`planChecker.consensFamilies`). Tests: `tests/connect/checks.test.mjs`,
+  (`planChecker.consensFamilies`). Was die Prüfer der eigenen Abos von der Arbeit sehen
+  („Tiefe“, `plan_checker_depth`), schreibt `connect/worklog.mjs` mit; `connect/secrets.mjs`
+  nimmt Schlüssel vorher heraus. Tests: `tests/connect/worklog.test.mjs`,
+  `tests/connect/checks.test.mjs`,
   `tests/js/plan-checker.test.mjs`, `tests/e2e/test_plan_reviewers_frontend.py`,
   `tests/connect/corrections.test.mjs`, `tests/test_connect_corrections.py`.
 - Gegenprüfung durch consens-Modelle (`connect_review.py`, `routers/connect_reviews.py`:

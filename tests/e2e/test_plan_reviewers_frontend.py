@@ -41,9 +41,9 @@ SMALL = (320, 640, "light")
 LISTS = {"chatgpt": GPT, "claude": CLAUDE}
 
 
-def mac(check=True, **providers):
+def mac(check=1, **providers):
     """ChatGPT tells no program how much of a plan is left (docs/connect.md): no usage there."""
-    return ({"check": 1} if check else {}) | device(**{"claude": {**provider("claude"), "models": CLAUDE}, "chatgpt": {**provider("chatgpt"), "models": GPT, "usage": []}} | providers)
+    return ({"check": check} if check else {}) | device(**{"claude": {**provider("claude"), "models": CLAUDE}, "chatgpt": {**provider("chatgpt"), "models": GPT, "usage": []}} | providers)
 
 CHIP = "#composerReviewers"
 TASK = "Der Export verliert bei großen Dateien die letzten Zeilen. Woran liegt das?"
@@ -73,7 +73,7 @@ class Along(Station):
         self.checks, self.asked, self.kept, self.at_consens, self.marked = checks, [], None, None, []
 
     def state(self):
-        return {**super().state(), "checks": self.checks, "reviewers": {"claude": ["openai", "gemini"], "chatgpt": ["anthropic", "gemini"]}}
+        return {**super().state(), "checks": self.checks, "check_depths": ["work", "along"], "reviewers": {"claude": ["openai", "gemini"], "chatgpt": ["anthropic", "gemini"]}}
 
     def review(self, status, who=(), found=(), feedback=None):
         """`who`: (reviewer, status, marks)."""
@@ -155,11 +155,11 @@ TERMS = {
     "de": {"other": "Claude liest den Chat und prüft die Antwort. ChatGPT verbessert sie danach einmal. Beides zählt auf dein jeweiliges Limit.",
            "same": "ChatGPT liest den Chat noch einmal, prüft die Antwort und verbessert sie einmal. Das zählt auf dasselbe Limit wie die Antwort.",
            "consens": "consens liest den Chat, nicht deine Dateien, und prüft die Antwort. ChatGPT verbessert sie danach einmal. "
-                      "Das zählt auf dein Tageskontingent und dein ChatGPT-Limit."},
+                      "Zählt auf Tageskontingent und ChatGPT-Limit."},
     "en": {"other": "Claude reads the chat and checks the answer. ChatGPT then improves it once. Each uses its own limit.",
            "same": "ChatGPT reads the chat once more, checks the answer and improves it once. This uses the same limit as the answer.",
            "consens": "consens reads the chat, not your files, and checks the answer. ChatGPT then improves it once. "
-                      "This uses your daily allowance and your ChatGPT limit."},
+                      "Uses your daily allowance and ChatGPT limit."},
 }
 
 
@@ -180,7 +180,7 @@ def look_around(page, view, language):
     snap(page, f"03-pruefer-quellen-{tag}")
     for number, source in enumerate(("other", "same", "consens"), 4):
         menu_level(page, f"checker:{source}")
-        expect(menu).to_contain_text(TERMS[language][source])
+        assert " ".join(menu.locator(".model-picker-checker-words p").all_inner_texts()) == TERMS[language][source]
         snap(page, f"0{number}-pruefer-{source}-{tag}")
         button = menu.locator('[data-focus-key="checker-start"]').bounding_box()
         assert button["x"] + button["width"] <= page.viewport_size["width"] - (18 if view[0] < 700 else 0), "it ends where the rows end"
@@ -219,6 +219,47 @@ def test_the_way_to_a_reviewer(browser, phase4_server, view, language):  # noqa:
     context, page = open_app(browser, phase4_server, Along(mac()), view, language=language)
     try:
         look_around(page, view, language)
+    finally:
+        context.close()
+
+
+DEPTHS = {
+    "de": {"answer": "Claude liest nur den Chat und die Antwort.", "work": "Claude liest am Ende auch die Befehle und geänderten Dateien.",
+           "along": "Claude liest während der Arbeit mit und hält sie an, wenn ein Schritt riskant aussieht."},
+    "en": {"answer": "Claude reads only the chat and the answer.", "work": "Claude also reads the commands and changed files at the end.",
+           "along": "Claude reads along during the work and pauses it when a step looks risky."},
+}
+
+
+@pytest.mark.parametrize("view, language", [(DESKTOP, "de"), (PHONE_DARK, "de"), (DARK, "en"), (SMALL, "en"), (SMALL, "de")],
+                         ids=["desktop", "handy", "englisch", "klein", "klein-deutsch"])
+def test_how_far_a_reviewer_looks(browser, phase4_server, view, language):  # noqa: F811
+    context, page = open_app(browser, phase4_server, Along(mac(check=3)), view, language=language)
+    menu, tag = page.locator(MENU), f"{place_of(view)}-{language}"
+    try:
+        pick(page, ASTRA)
+        open_models(page)
+        menu_level(page, "checker", "checker:other")
+        row = menu.locator(".model-picker-checker-depths")
+        assert row.get_by_role("radio", checked=True).get_attribute("data-focus-key") == "checker-depth:work", "the usual one"
+        assert row.evaluate("row => row.scrollWidth <= row.clientWidth + 1 && [...row.children].every(item => item.scrollWidth <= item.clientWidth + 1)"), "whole words"
+        snap(page, f"40-tiefe-vor-der-wahl-{tag}")
+        menu.locator('[data-focus-key="checker-start"]').click()
+        page.wait_for_timeout(400)
+        menu_level(page, "checker", "checker:other")
+        tops = set()
+        for number, depth in enumerate(("answer", "work", "along"), 41):
+            row.locator(f'[data-focus-key="checker-depth:{depth}"]').click()
+            words = menu.locator(".model-picker-checker-depth > p")
+            expect(words).to_have_text(DEPTHS[language][depth])
+            expect(row.locator(f'[data-focus-key="checker-depth:{depth}"]')).to_be_focused()
+            page.wait_for_timeout(300)
+            tops.add(round(row.bounding_box()["y"]))
+            snap(page, f"{number}-tiefe-{depth}-{tag}")
+        assert len(tops) == 1, "the row stays where it was pressed"
+        menu.locator('[data-focus-key="back:checker"]').click()
+        menu_level(page, "checker:consens")
+        expect(row).to_have_count(0)
     finally:
         context.close()
 
@@ -401,7 +442,7 @@ def test_where_nothing_checks_by_itself(browser, phase4_server, view):  # noqa: 
     """A program from before, and what the operator closed: the choice stays,
     the reason stands there, the message goes without it."""
     shut = {**OPEN, "chatgpt": ["consens"]}
-    for name, computer, why in (("38-altes-programm", Along(mac(check=False)), "Das consens-Programm auf MacBook Pro ist veraltet"),
+    for name, computer, why in (("38-altes-programm", Along(mac(check=0)), "Das consens-Programm auf MacBook Pro ist veraltet"),
                                 ("39-abgeschaltet", Along(mac(), checks=shut), "Automatisches Prüfen ist gerade abgeschaltet")):
         context, page, _ = scene(browser, phase4_server, view, computer, choice="other")
         try:

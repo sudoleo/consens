@@ -19,7 +19,7 @@ const finding = (state, more = {}) => ({ id: 's1', kind: 'wrong', voices: 1, sta
 let ctx;
 afterEach(() => { ctx?.dom.window.close(); ctx = null; });
 
-async function boot({ choice = 'consens', check = true, checks = OPEN, consent = false, refine = true, lineup = ['anthropic', 'openai'], preset = 'fast',
+async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['work', 'along'], consent = false, refine = true, lineup = ['anthropic', 'openai'], preset = 'fast',
   answer = () => new Promise(() => {}), online = true, saved, seen = true, budget = 'ok', settings: more = {} } = {}) {
   const calls = [], state = { answer, checks, check };
   const settings = new Map(Object.entries({ plan_checker: choice, plan_checker_known: choice, findings_to_agent: refine, ...more }));
@@ -43,8 +43,8 @@ async function boot({ choice = 'consens', check = true, checks = OPEN, consent =
       w.fetch = async (url, options = {}) => {
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
         if (path === '/agent/connect') {
-          return new Response(JSON.stringify({ checks: state.checks, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'] },
-            devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online, ...(state.check ? { check: 1 } : {}), providers: { claude: plan('claude'), chatgpt: plan('gpt') } }] }));
+          return new Response(JSON.stringify({ checks: state.checks, check_depths: depths, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'] },
+            devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online, ...(state.check ? { check: state.check } : {}), providers: { claude: plan('claude'), chatgpt: plan('gpt') } }] }));
         }
         calls.push([method, path, body]);
         const given = await state.answer(method, path, body);
@@ -79,6 +79,30 @@ describe('what a message carries', () => {
   ])('%s', async (_, options, wish) => {
     const { w } = await boot(options);
     expect(w.App.planChecker.wish('chatgpt', DEVICE)).toEqual(wish);
+  });
+});
+
+describe('how far a reviewer of the own plans looks', () => {
+  it.each([
+    ['usually also at the work', { check: 3 }, ['answer', 'work', 'along'], 'work'],
+    ['along with it, once picked', { check: 3, settings: { plan_checker_depth: 'along' } }, ['answer', 'work', 'along'], 'along'],
+    ['only at the answer, once picked', { check: 3, settings: { plan_checker_depth: 'answer' } }, ['answer', 'work', 'along'], undefined],
+    ['at less, never at more, where the program cannot', { check: 2, settings: { plan_checker_depth: 'along' } }, ['answer', 'work'], 'work'],
+    ['at the answer with the first program that checks', {}, ['answer'], undefined],
+    ['at the answer where the operator closed the rest', { check: 3, depths: [] }, ['answer'], undefined],
+  ])('%s', async (_, options, depths, depth) => {
+    const { w } = await boot({ choice: 'other', ...options });
+    expect(w.App.planChecker.sources().find(source => source.id === 'other').depths).toEqual(depths);
+    expect(w.App.planChecker.wish('chatgpt', DEVICE).depth).toBe(depth);
+  });
+
+  it('is kept for both plans, and consens has none', async () => {
+    const { w, settings } = await boot({ check: 3 });
+    w.App.planChecker.pickDepth('along');
+    expect(settings.get('plan_checker_depth')).toBe('along');
+    const by = Object.fromEntries(w.App.planChecker.sources().map(source => [source.id, source]));
+    expect([by.other.depth, by.same.depth, by.consens.depths]).toEqual(['along', 'along', undefined]);
+    expect(w.App.planChecker.wish('chatgpt', DEVICE)).toEqual({ source: 'consens', findings_to_agent: true });
   });
 });
 

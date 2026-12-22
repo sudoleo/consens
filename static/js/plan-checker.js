@@ -16,6 +16,11 @@
   const SETTING = "plan_checker";
   const KNOWN = "plan_checker_known";
   const SOURCES = ["other", "same", "consens"];
+  // How far one of the user's plans looks: at the answer, also at the work once
+  // it is done, or along with it. Without a step on the computer all are the same.
+  const DEPTH = "plan_checker_depth";
+  const DEPTHS = ["answer", "work", "along"];
+  const USUAL = "work";
   const OTHER = { claude: "chatgpt", chatgpt: "claude" };
 
   const t = (text, vars) => App.t(text, vars);
@@ -46,6 +51,14 @@
     return models.map((model, index) => ({ id: model.model_id.split(":").slice(2).join(":"), label: model.label, chosen: index === at }));
   }
 
+  // What its program can do and the operator leaves open. One not (yet) there is
+  // never chosen for the user: the next one down looks at less, not at more.
+  const depthsOf = device => DEPTHS.filter((id, index) => (index ? device.check > index && App.connect.depths().includes(id) : true));
+  function depthOf(device) {
+    const wanted = DEPTHS.includes(get(DEPTH)) ? get(DEPTH) : USUAL;
+    return depthsOf(device).findLast(id => DEPTHS.indexOf(id) <= DEPTHS.indexOf(wanted));
+  }
+
   // Why nothing checks by itself here, whoever is chosen: the program is from
   // before that, or the operator closed it. The button below an answer stays.
   function closed(id, device, plan) {
@@ -65,7 +78,7 @@
     // Whose limit it uses, before anything else. ChatGPT tells only with an
     // answer how much is left: by now that number may be wrong.
     const pays = [t("Your {provider} plan", names), plan !== "chatgpt" && left?.words].filter(Boolean).join(", ");
-    const base = { id, plan, family: provider.family, name: provider.name, models, model, why, left };
+    const base = { id, plan, family: provider.family, name: provider.name, models, model, why, left, depths: depthsOf(device), depth: depthOf(device) };
     const say = (state, words, short, hint, title = words) => ({ ...base, state, words, short, hint, title });
     if (why?.kind === "limited") {
       const at = freeAt(device, plan), time = at && clock(at);
@@ -167,6 +180,8 @@
 
   const pickModel = (plan, id) => change({ [modelSetting(plan)]: id });
 
+  const pickDepth = id => change({ [DEPTH]: id });
+
   function turn(on) {
     if (!on) change({ [SETTING]: "off" });
     else if (known()[0]) start(known()[0]);
@@ -181,7 +196,8 @@
     const more = { ...(get("findings_to_agent") !== false ? { findings_to_agent: true } : {}), ...(words ? { reviewer_instructions: words } : {}) };
     if (source === "consens") return { source, ...more };
     const model = modelOf(device, source === "other" ? OTHER[plan] : plan);
-    return model ? { source, model_id: model, ...more } : null;
+    const depth = depthOf(device);
+    return model ? { source, model_id: model, ...(depth === "answer" ? {} : { depth }), ...more } : null;
   }
 
   function modelOf(device, plan) {
@@ -193,5 +209,5 @@
   App.connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), source: active, sources, start, turn, pickModel, wish, modelOf, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), source: active, sources, start, turn, pickModel, pickDepth, wish, modelOf, agreed: id => known().includes(id) };
 })();

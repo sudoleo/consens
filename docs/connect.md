@@ -672,7 +672,7 @@ dass das Verfeinern das Limit des antwortenden Abos nutzt.
 | `same` | das antwortende Abo in einer eigenen, frischen Sitzung | ebenso |
 | `consens` | die Modelle von consens | die Seite, die das Ende der Antwort miterlebt. Ist keine offen, bleibt der Klick-Knopf |
 
-`POST /agent` trägt dafür `check: {source, model_id?, reasoning_effort?,
+`POST /agent` trägt dafür `check: {source, model_id?, reasoning_effort?, depth?,
 findings_to_agent?, reviewer_instructions?}`. `model_id` ist bei `other` und `same` das
 Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
 - **Die Antwort hängt nie an der Prüfung.** Ein `check`, der nicht passt, nicht erlaubt ist
@@ -692,13 +692,36 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
   laufen dürfen, wohl aber zu den sechs offenen Programmen. Davon belegen Prüfungen
   höchstens vier.
 
-**Fähigkeit:** Die Begrüßung des Programms trägt `check: 1`, die Geräteliste
-`check: true`. Ohne sie bietet die Oberfläche keine Prüfer an, und es bleibt beim Klick.
+**Tiefe:** Wie viel ein Prüfer aus einem eigenen Abo (`other`, `same`) liest, gilt für das
+Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
+
+| `depth` | Wort | Was er bekommt |
+|---|---|---|
+| fehlt, `answer` | Schnell | Chat und Antwort |
+| `work` | Normal | dazu einmal am Ende das Protokoll der Arbeit: Befehle mit Ausgabe, gelesene und geänderte Dateien |
+
+- Das Protokoll (`worklog.mjs`) schreibt das Programm mit, nicht die KI. Es steht nur im
+  Arbeitsspeicher, solange Antwort und Prüfung laufen, und geht nur an den gewählten
+  Anbieter, nie an consens. Schlüssel, Passwörter und Inhalte von Dateien, die dafür da
+  sind, kommen gar nicht erst hinein (`secrets.mjs`).
+- Am Ende sind es höchstens 60.000 Zeichen: Anfang und Ende je Schritt, die letzten
+  Schritte und Änderungen zuerst. Was fehlt, steht als Lücke darin.
+- Hat die KI am Computer nichts getan, ist die Prüfung in jeder Tiefe dieselbe und kostet
+  dasselbe.
+- Eine Marke ohne Stelle in der Antwort nennt ihren Schritt und steht unter
+  `audit.process`, wie im Agent. Sie geht nicht ins Verfeinern.
+- Eine unbekannte oder geschlossene Tiefe wird zur nächsten darunter, nie zu einer
+  darüber. `consens` bekommt nie ein Protokoll und zeigt keine Tiefe.
+
+**Fähigkeit:** Die Begrüßung des Programms trägt `check` als Zahl, die Geräteliste gibt
+sie weiter: 1 prüft die Antwort, 2 auch die Arbeit am Ende. Ohne sie bietet die
+Oberfläche keine Prüfer an, und es bleibt beim Klick.
 
 **Schalter des Betreibers:** `CONNECT_CHECK_OFF` nennt, was nicht von selbst prüfen darf,
 mit Komma getrennt: `all`, ein antwortender Anbieter (`claude`, `chatgpt`) oder Anbieter
 und Quelle (`claude:other`, `chatgpt:same`, `claude:consens` …). Ein unbekanntes Wort
-zählt als `all`. Der Server schickt jedem Programm in `welcome` und der Oberfläche in
+zählt als `all`. `work` schließt jede Tiefe über der Antwort; was offen ist, steht als
+`check_depths` neben `checks`. Der Server schickt jedem Programm in `welcome` und der Oberfläche in
 `GET /agent/connect` unter `checks` je Anbieter die offenen Quellen
 (`{claude: ["other", …], chatgpt: […]}`). Das Programm hält sich daran, ohne die Angabe
 prüft es nichts von selbst. `POST /agent/connect/reviews` mit `automatic: true` lehnt eine
