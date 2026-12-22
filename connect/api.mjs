@@ -191,7 +191,6 @@ export class Api {
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
     // Nothing waits between here and the start, so what is checked is what begins.
     const place = this.access.place(this.store.get(id), body.project);
-    if (place.path && this.runs.worksIn(place.path)) return refuse(409, "busy", "", { recoverable: false });
     const device = this.access.admit(asked, { access: place.access, folder: place.id });
 
     const live = this.runs.start(id, {

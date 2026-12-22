@@ -17,6 +17,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { count, lineDiff, places } from "./diff.mjs";
 import { noSpace, privateDir, readJson, sweep, writeJson } from "./paths.mjs";
+import { within } from "./places.mjs";
 import { run } from "./process.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
@@ -101,7 +102,7 @@ const nobody = { files: new Map(), dirs: new Set(), whole: true };
 export class Undo {
   constructor({ dir, limits = {}, clock = Date.now, log = () => {} }) {
     Object.assign(this, { dir, limits: { ...LIMITS, ...limits }, clock, log });
-    this.busy = new Map();
+    this.jobs = new Set();
   }
 
   recordFile(chat, turn) { return path.join(this.dir, "records", `${chat}-${turn}.json`); }
@@ -113,8 +114,10 @@ export class Undo {
    * its list says why nothing can be taken back.
    */
   async begin({ chat, turn, folder, over = () => false }) {
-    const job = { chat, turn, folder, place: this.placeOf(folder), before: nobody, base: {}, note: "" };
-    this.busy.set(job.place, (this.busy.get(job.place) || 0) + 1);
+    const job = { chat, turn, folder, place: this.placeOf(folder), before: nobody, base: {}, note: "", shared: false };
+    // Whose change is whose cannot be told where two worked at once, so neither can take back the other's work.
+    for (const other of this.jobs) if (within(other.folder, folder) || within(folder, other.folder)) other.shared = job.shared = true;
+    this.jobs.add(job);
     try {
       job.before = list(folder, this.limits);
       const sizes = [...job.before.files.values()].map(({ size }) => (size > this.limits.file ? 0 : size));
@@ -195,9 +198,7 @@ export class Undo {
       this.log("undo_failed", { error: error.code || error.name });
       return null;
     } finally {
-      const left = (this.busy.get(job.place) || 1) - 1;
-      if (left) this.busy.set(job.place, left);
-      else this.busy.delete(job.place);
+      this.jobs.delete(job);
       this.thin(job);
     }
   }
@@ -247,7 +248,7 @@ export class Undo {
       } catch { /* copied anew the next time */ }
     }
     if (!found.length) return null;
-    const note = job.note || (full ? "space" : "");
+    const note = job.shared ? "shared" : job.note || (full ? "space" : "");
     const back = !note && found.some((entry) => !entry.kept);
     if (back) {
       writeJson(this.recordFile(job.chat, job.turn), {
@@ -405,7 +406,7 @@ export class Undo {
       all = fs.readdirSync(path.join(this.dir, "places")).map((name) => path.join(this.dir, "places", name));
     } catch { /* nothing yet */ }
     for (const place of all) {
-      if (this.busy.has(place)) continue;
+      if ([...this.jobs].some((job) => job.place === place)) continue;
       const last = readJson(path.join(place, "last.json"), null, { damaged: null });
       const fresh = last && now - last.at < BASE_DAYS * DAY;
       const ids = used.get(place) || new Set();

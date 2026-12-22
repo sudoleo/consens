@@ -77,7 +77,7 @@ export class Runs {
     return this.running.has(key) || working >= AT_ONCE || this.running.size >= OPEN ? "busy" : null;
   }
 
-  /** Whether an answer works in this folder, above it or in it. Two at once would take each other's changes for their own. */
+  /** Whether an answer works in this folder, above it or in it. */
   worksIn(folder) {
     return [...this.running.values()].some((run) => run.folder && (within(run.folder, folder) || within(folder, run.folder)));
   }
@@ -151,7 +151,7 @@ export class Runs {
       const { turn, place } = run;
       const folder = place.path || this.folder(run.chat);
       run.folder = folder;
-      const copy = async () => { run.changing = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, over: () => Boolean(run.stopping || run.over) }); };
+      const copy = async () => { run.changing = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, over: () => Boolean(run.stopping || run.over) }); if (run.over) this.undo?.finish(run.changing); };
       // In a folder of the person's own, an attachment is a change like any other and goes with the rest.
       if (place.path) await copy();
       for (const file of turn.attachments || []) {

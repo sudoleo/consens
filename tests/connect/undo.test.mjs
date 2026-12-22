@@ -125,6 +125,55 @@ test("what is too large is named and left alone, and a folder that is too large 
   }
 });
 
+test("answers that worked in a folder at the same time have a list and no way back, a later one has it again", async () => {
+  const { folder, undo, write, read, at, answer } = place({ "a.txt": "one\n", "sub/b.txt": "one\n" });
+  const begin = (letter, where = folder) => undo.begin({ chat: letter.repeat(32), turn: TURN, folder: where });
+  const shared = (changes) => { assert.deepEqual([changes.undo, changes.note, changes.files.some(({ lines }) => lines)], ["", "shared", false]); return Object.keys(kinds(changes)); };
+  // One begins while the other works, and stays when the first has ended.
+  const first = await begin("1");
+  write("a.txt", "first\n");
+  const second = await begin("2");
+  write("sub/b.txt", "second\n");
+  assert.deepEqual(shared(undo.finish(first)), ["a.txt", "sub/b.txt"]);
+  // It met only the one that ended before it, and only the third that began after that.
+  const third = await begin("3", at("sub"));
+  write("sub/c.txt", "third\n");
+  assert.deepEqual(shared(undo.finish(second)), ["sub/b.txt", "sub/c.txt"]);
+  assert.deepEqual(shared(undo.finish(third)), ["c.txt"], "a folder in the folder counts as the same");
+  // Both began before either had copied anything.
+  const both = await Promise.all([begin("4", at("sub")), begin("5")]);
+  write("sub/b.txt", "both\n");
+  for (const job of both) shared(undo.finish(job));
+  for (const letter of "12345") assert.equal(undo.apply(letter.repeat(32), TURN), null);
+
+  const later = await answer(() => write("a.txt", "later\n"));
+  assert.deepEqual([later.undo, later.note], ["ready", undefined]);
+  undo.apply(CHAT, TURN);
+  assert.deepEqual([read("a.txt"), read("sub/b.txt")], ["first\n", "both\n"]);
+  // A folder beside it has nothing to do with it.
+  const beside = place();
+  const apart = [await begin("6"), await undo.begin({ chat: "7".repeat(32), turn: TURN, folder: beside.folder })];
+  write("a.txt", "x\n");
+  beside.write("a.txt", "x\n");
+  assert.deepEqual(apart.map((job) => undo.finish(job).undo), ["ready", "ready"]);
+});
+
+test("two chats answer in one folder at the same time", async (t) => {
+  const { server, app, browser, folder, project: real } = await granted(t);
+  const project = { id: folder, access: "folder" };
+  const open = async (text) => server.request("POST", "/agent", await browser.sign("POST /agent", question(await newChat(server), text, { project })));
+  const slow = await open("edit hush");
+  await until(() => fs.existsSync(path.join(real, "new/neu.txt")));
+  const other = await (await open("edit")).finish();
+  assert.deepEqual([other.status, other.frames.at(-1).data.turn.changes.note], [200, "shared"]);
+  const [run] = app.runs.running.values();
+  await app.runs.stop(run.chat, run.request);
+  await slow.finish();
+  assert.equal(app.store.shown(() => app.store.turn(run.chat, 1)).changes.note, "shared");
+  const after = await (await open("edit")).finish();
+  assert.equal(after.frames.at(-1).data.turn.changes.undo, "ready");
+});
+
 test("on a full disk the answer still comes, without a way back and without losing a file", async (t) => {
   const full = place();
   const free = fullDisk(t);
@@ -192,7 +241,6 @@ test("over the line: the list, the lines and the way back, signed in a folder of
   const slow = server.request("POST", "/agent", await browser.sign("POST /agent", question(other, "hush", { project: { id: folder, access: "folder" } })));
   await until(() => app.runs.worksIn(real));
   assert.equal((await browser.send(server, `POST ${base}/undo`)).json.code, "busy");
-  assert.equal((await browser.send(server, "POST /agent", question(await newChat(server), "hi", { project: { id: folder, access: "folder" } }))).json.code, "busy");
   await app.runs.stop(other, [...app.runs.running.values()][0].request);
   await slow.finish();
 
