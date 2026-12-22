@@ -926,6 +926,9 @@ der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `d
 - Was sich ohne Klick am Computer öffnet, nimmt die Tastatur nicht weg. Es liegt über den
   anderen Fenstern, und ein Klick genügt zur Antwort. Ausnahme ist das Verbinden: Damit
   hat der Nutzer gerade selbst begonnen.
+- Der Ordnerdialog beginnt im Benutzerordner. Den nimmt das Programm nie
+  (`connect/places.mjs`), ein voreiliges „Erlauben“ gibt also nichts frei: Der Dialog kommt
+  mit dem Grund wieder.
 - Bei Gerät, Befehl und Adresse antwortet die Eingabetaste nie. In jedem Fenster zählt
   ein Ja erst 0,6 s nach dem Öffnen oder Wechseln des Inhalts.
 - Ein Befehl, der nicht ganz zu sehen ist, lässt sich erst erlauben, wenn sein Ende auf dem

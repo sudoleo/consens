@@ -2,7 +2,8 @@ use std::ffi::c_void;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
-use std::time::Duration;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event_loop::{EventLoop, EventLoopWindowTarget};
@@ -11,21 +12,23 @@ use tao::window::{Window, WindowBuilder};
 use tray_icon::menu::{Icon as MenuIcon, IconMenuItem, IsMenuItem, Menu};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use windows::ApplicationModel::{StartupTask, StartupTaskState};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx};
-use windows::Win32::UI::Shell::{FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
+use windows::Win32::UI::Shell::{FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH};
 use windows::core::HSTRING;
-use windows_sys::Win32::Foundation::{ERROR_SUCCESS, FILETIME, RECT, SYSTEMTIME};
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, FILETIME, LPARAM, LRESULT, RECT, SYSTEMTIME, WPARAM};
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DwmSetWindowAttribute};
 use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
 use windows_sys::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED, GetSystemPowerStatus, SYSTEM_POWER_STATUS, SetThreadExecutionState};
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows_sys::Win32::System::SystemInformation::GetTickCount64;
-use windows_sys::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
+use windows_sys::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, GetCurrentThreadId};
 use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows_sys::Win32::UI::Controls::{SetWindowThemeAttribute, WTA_NONCLIENT, WTA_OPTIONS, WTNCA_NODRAWCAPTION, WTNCA_NODRAWICON};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    HWND_TOPMOST, IDOK, MB_DEFBUTTON2, MB_ICONQUESTION, MB_OKCANCEL, MB_SETFOREGROUND, MessageBoxW, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, SystemParametersInfoW,
+    CBTACTIVATESTRUCT, CallNextHookEx, CreateWindowExW, HCBT_ACTIVATE, HWND_TOPMOST, IDOK, MB_DEFBUTTON2, MB_ICONQUESTION, MB_OKCANCEL, MB_SETFOREGROUND, MessageBoxW, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, SetWindowsHookExW, SystemParametersInfoW, WH_CBT, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use super::Local;
@@ -115,12 +118,15 @@ pub fn finish_window(window: &Window) {
     unsafe { SetWindowThemeAttribute(hwnd, WTA_NONCLIENT, (&raw const options).cast(), size_of::<WTA_OPTIONS>() as u32) };
 }
 
+/// The screen without the taskbar.
+fn free_area() -> Option<RECT> {
+    let mut free = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    (unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut free).cast(), 0) } != 0).then_some(free)
+}
+
 /// In the corner beside the clock, where the symbol is.
 pub fn place<T>(window: &Window, _: &EventLoopWindowTarget<T>, _: LogicalSize<f64>) {
-    let mut free = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-    if unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut free).cast(), 0) } == 0 {
-        return;
-    }
+    let Some(free) = free_area() else { return };
     let (size, gap) = (window.outer_size(), (12.0 * window.scale_factor()) as i32);
     window.set_outer_position(PhysicalPosition::new((free.right - size.width as i32 - gap).max(free.left), (free.bottom - size.height as i32 - gap).max(free.top)));
 }
@@ -133,6 +139,24 @@ pub fn show_quietly<T>(window: &Window, target: &EventLoopWindowTarget<T>, size:
     unsafe { SetWindowPos(window.hwnd() as *mut c_void, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW) };
 }
 
+/// The system's dialog takes the keyboard as soon as it opens. It gets it from a click, or a moment later from whoever switches to it.
+unsafe extern "system" fn without_keyboard(code: i32, window: WPARAM, more: LPARAM) -> LRESULT {
+    static FIRST: OnceLock<Instant> = OnceLock::new();
+    if code == HCBT_ACTIVATE as i32 && unsafe { (*(more as *const CBTACTIVATESTRUCT)).fMouse } == 0 && FIRST.get_or_init(Instant::now).elapsed() < Duration::from_secs(1) {
+        return 1;
+    }
+    unsafe { CallNextHookEx(std::ptr::null_mut(), code, window, more) }
+}
+
+/// Never seen. What belongs to it lies in front of the others, as it does itself.
+fn in_front() -> Option<HWND> {
+    let free = free_area()?;
+    let (width, height) = (free.right - free.left, free.bottom - free.top);
+    let nothing = std::ptr::null_mut();
+    let owner = unsafe { CreateWindowExW(WS_EX_TOPMOST, wide("STATIC").as_ptr(), std::ptr::null(), WS_POPUP, free.left, free.top, width, height, nothing, nothing, nothing, std::ptr::null()) };
+    (!owner.is_null()).then_some(HWND(owner))
+}
+
 fn pick_folder(title: &str, button: &str) -> Option<PathBuf> {
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok().ok()?;
@@ -140,12 +164,19 @@ fn pick_folder(title: &str, button: &str) -> Option<PathBuf> {
         dialog.SetOptions(dialog.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
         dialog.SetTitle(&HSTRING::from(title)).ok()?;
         dialog.SetOkButtonLabel(&HSTRING::from(button)).ok()?;
-        dialog.Show(None).ok()?;
+        if let Some(home) = std::env::home_dir()
+            && let Ok(home) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(home.as_path()), None)
+        {
+            let _ = dialog.SetFolder(&home);
+        }
+        SetWindowsHookExW(WH_CBT, Some(without_keyboard), std::ptr::null_mut(), GetCurrentThreadId());
+        dialog.Show(in_front()).ok()?;
         // The process ends right after this, and its memory with it.
         dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?.to_string().ok().map(PathBuf::from)
     }
 }
 
+/// It begins in the user's own folder, which the program never takes: a hasty yes allows nothing (connect/places.mjs).
 /// `done` ends the process.
 pub fn choose_folder(title: &str, button: &str, done: fn(Option<PathBuf>)) {
     done(pick_folder(title, button));

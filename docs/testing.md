@@ -188,9 +188,12 @@ gegen einen nachgestellten Server, unter Windows auch mit dem installierten Pake
 (`desktop/tests/rehearse.mjs`). Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
 und `package` übernehmen Bildschirm und Maus und gehören deshalb nicht auf einen
 Rechner, an dem jemand sitzt, ebenso `rehearse.mjs ask`: Es öffnet jedes Fenster einzeln,
-prüft, dass die Tastatur bleibt, wo sie war, und antwortet mit einem Klick. Mit `look` am
+prüft, dass die Tastatur bleibt, wo sie war, und antwortet mit einem Klick (der
+Benutzerordner aus dem Ordnerdialog ist dabei der, den das Programm ablehnt). Mit `look` am
 Ende klickt es nicht und zeigt nur drei Fenster für ein paar Sekunden. `rehearse.mjs move` spielt am Mac ersten Start, Update und
-ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Ein Fenster zeichnet `consens --picture pair light
+ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Hat GitHub keinen Mac mit Apple-Chip frei („not acquired by
+Runner“), prüft `gh workflow run desktop.yml -f mac=macos-26-intel` nur den Mac-Teil mit
+der Fassung für Intel: dieselbe Logik samt Umzug, aber nicht das Paket für Apple-Chips. Ein Fenster zeichnet `consens --picture pair light
 <Datei>` unsichtbar (gebaut mit `--features picture`). Die Seite darin prüft
 `tests/js/connect-desktop-window.test.mjs`.
 

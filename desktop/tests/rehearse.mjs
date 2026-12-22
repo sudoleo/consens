@@ -211,7 +211,8 @@ async function asks(program, pictures, look) {
     { kind: "hold", about: "short", press: up(121), expect: '"action":"continue"' },
     { kind: "hold", about: "long", name: "hold-long", press: up(121), expect: "" },
     { kind: "access", press: up(85), state: { most: "" }, expect: '"level":"all"' },
-    { kind: "folder", state: { question: "folder" }, press: ({ x, y, width, height }) => (WINDOWS ? [x + width - 150, y + height - 28] : [x + width - 55, y + height - 30]), expect: '"do":"folder"' },
+    // Without choosing anything: the user's own folder, which the program refuses.
+    { kind: "folder", state: { question: "folder" }, press: ({ x, y, width, height }) => (WINDOWS ? [x + width - 150, y + height - 28] : [x + width - 55, y + height - 30]), expect: `"path":${JSON.stringify(os.homedir())}` },
   ];
   for (const one of look ? all.filter(({ name, kind }) => !name && kind !== "access") : all) await ask(program, pictures, one, look);
 }

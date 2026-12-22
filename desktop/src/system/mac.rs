@@ -8,7 +8,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSFloatingWindowLevel, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSToolbar, NSWindow, NSWindowToolbarStyle};
-use objc2_foundation::NSString;
+use objc2_foundation::{NSString, NSURL};
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event_loop::{EventLoop, EventLoopWindowTarget};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, WindowBuilderExtMacOS, WindowExtMacOS};
@@ -69,6 +69,7 @@ pub fn show_quietly<T>(window: &Window, target: &EventLoopWindowTarget<T>, size:
     }
 }
 
+/// It begins in the user's own folder, which the program never takes: a hasty yes allows nothing (connect/places.mjs).
 /// `done` ends the process.
 pub fn choose_folder(title: &str, button: &str, done: fn(Option<PathBuf>)) {
     let Some(main) = MainThreadMarker::new() else { return };
@@ -79,6 +80,9 @@ pub fn choose_folder(title: &str, button: &str, done: fn(Option<PathBuf>)) {
     panel.setCanChooseDirectories(true);
     panel.setCanCreateDirectories(true);
     panel.setAllowsMultipleSelection(false);
+    if let Some(home) = std::env::home_dir().as_deref().and_then(std::path::Path::to_str) {
+        panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(home))));
+    }
     panel.setMessage(Some(&NSString::from_str(title)));
     panel.setPrompt(Some(&NSString::from_str(button)));
     panel.setLevel(NSFloatingWindowLevel);

@@ -105,7 +105,7 @@ pub fn run(kind: &str, quiet: bool, picture: Option<system::Picture>) {
         }
     });
 
-    let builder = WindowBuilder::new().with_title("consens").with_inner_size(LogicalSize::new(WIDTH, 500.0)).with_resizable(false).with_visible(false);
+    let builder = WindowBuilder::new().with_title("consens").with_inner_size(LogicalSize::new(WIDTH, 500.0)).with_resizable(false).with_visible(false).with_focused(!quiet);
     let Ok(window) = system::window(builder).build(&events) else { return };
     system::finish_window(&window);
 
@@ -128,6 +128,7 @@ pub fn run(kind: &str, quiet: bool, picture: Option<system::Picture>) {
             }
         })
         .with_incognito(true)
+        .with_focused(!quiet)
         .with_devtools(false)
         .with_hotkeys_zoom(false)
         // A window that did not take the keyboard is still answered with one click.
