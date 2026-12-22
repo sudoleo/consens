@@ -126,6 +126,7 @@ jobs:
       - run: npm ci
       - run: npm test -- --reporter=default --reporter=junit --outputFile=test-results/frontend.xml
       - run: npm run build:check
+      - run: npm run test:connect
       - uses: actions/upload-artifact@v7
         if: always()
         with:

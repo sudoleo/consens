@@ -171,6 +171,13 @@ oder eine Datei, die ihre Tests lesen (`IOS_READS`: `native-bridge.js`,
 ihrer Dateien (`Info.plist`, `Contents.json`) wählen keine Web-Tests, und
 `ALWAYS` läuft für eine Änderung nur an der App nicht.
 
+Das Programm für eigene Abos (`connect/`) prüft `npm run test:connect` (`node
+--test`, rund 6 s): `check changed` startet es ganz bei Änderungen an `connect/`,
+`static/connect/`, `tests/connect/` oder `scripts/build_connect.mjs`, die CI im Job
+`frontend` immer. Es läuft nur mit nachgestellten Anbietern, Servern und Schlüsseln
+und richtet keinen Dienst ein. Schlägt der erste Test fehl, hilft `npm run
+build:connect`. Unter Windows entfallen die Tests, die eine Shell brauchen.
+
 Browser-Tests und der Rules-Test brauchen die
 [Warteschlange](#warteschlange-für-browser--und-rules-läufe) und werden deshalb
 nur genannt, zusammen mit dem fertigen Aufruf. Ein Browser-Test wird nach

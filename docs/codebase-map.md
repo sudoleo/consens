@@ -12508,6 +12508,28 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - Tests: `tests/test_connect_devices.py`, `tests/test_connect_line.py` (echter
   uvicorn und echter WebSocket gegen das Datenbank-Double).
 
+**Das Programm auf dem Computer** (`connect/`, reines ESM, Node ab 22, keine
+Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
+[`docs/connect.md`](connect.md#das-programm-im-einzelnen)):
+
+- `cli.mjs` (Befehle, Aufseher `run`) startet `work.mjs`, dieses `app.mjs`:
+  `store.mjs` (Chats als Dateien), `runs.mjs` (ein Lauf je Chat), `live.mjs` und
+  `frames.mjs` (Frames und Turns in der Form von `routers/agent.py`), `api.mjs`
+  (Positivliste), `link.mjs` (Leitung), `workspace.mjs` (Ordner des Chats).
+- `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
+  `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
+  `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
+- `control.mjs`: Der Socket in `~/.consens` ist zugleich die Sperre gegen ein
+  zweites Programm und der Weg für `status`, `login`, `logout`.
+- `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
+  und `manifest.json`. Beide sind eingecheckt; nach jeder Änderung an `connect/`:
+  `npm run build:connect`.
+- `tests/fixtures/connect_shapes.json` hält die Formen fest, die der Server liefert
+  (`tests/test_connect_shapes.py`), und `tests/connect/shapes.test.mjs` misst das
+  Programm daran. Wer dort eine Form ändert, merkt es an beiden Tests.
+- `tests/connect/computer.mjs`: ein Rechner mit nachgestellten Abos, um Server und
+  Oberfläche ohne Konto bei einem Anbieter zu probieren.
+
 ### Das Widget des Inhabers (iPhone, seit 2026-12-21)
 - Wozu: Das Widget der iPhone-App auf Home- und Sperrbildschirm zeigt dem
   Inhaber, was gerade bei consens los ist, alle 15 bis 60 Minuten neu. Die
