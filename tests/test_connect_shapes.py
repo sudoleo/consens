@@ -8,9 +8,11 @@ then bring connect/frames.mjs along.
 """
 import json
 import os
+import re
 from pathlib import Path
 
 from app.api.routers import bookmarks
+from app.services import connect_paths
 from app.services.agent_live import AgentLiveBuffers
 from app.services.chat_store import _idempotent_turn_id, chat_metadata, turn_detail
 from app.services.llm.agent_client import AgentCompletion
@@ -62,3 +64,17 @@ def test_the_fixture_still_shows_what_the_server_sends():
     if os.environ.get("CONNECT_SHAPES_WRITE"):
         FIXTURE.write_text(json.dumps(current, indent=1, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
     assert json.loads(FIXTURE.read_text(encoding="utf-8")) == current
+
+
+def test_the_program_knows_every_route_the_server_lets_through_and_no_other():
+    source = (Path(__file__).parents[1] / "connect" / "api.mjs").read_text(encoding="utf-8")
+    known = [(method, re.compile(path.replace("${chat}", "[0-9a-f]{32}").replace("${part}", "[^/]{1,200}")
+                                 .replace("?<", "?P<").replace("\\\\", "\\")))
+             for method, path in re.findall(r"""\["([A-Z]+)", ["`]([^"`]+)["`], this\.""", source)]
+    parts = {"request": "r-1", "note": "c" * 32, "folder": "0123456789ab", "index": "7"}
+    paths = [(route.method, "/" + re.sub(r"\{(\w+)\}", lambda match: parts.get(match[1], "ab" * 16), route.pattern))
+             for route in connect_paths.ROUTES]
+    for method, path in paths:
+        assert any(verb == method and known_path.fullmatch(path) for verb, known_path in known), (method, path)
+    for verb, known_path in known:
+        assert any(verb == method and known_path.fullmatch(path) for method, path in paths), (verb, known_path.pattern)

@@ -95,14 +95,16 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Gespeichert wird nur der SHA-256. Mit `{challenge}` (64 hex, SHA-256 eines
    Geheimnisses) gilt der Code nur zusammen mit diesem Geheimnis: `inspect` und
    `pair` verlangen es dann als `verifier`, sonst `invalid_code`. So bindet ihn die
-   App an sich; die Zeile fürs Terminal tippt ein Mensch, sie bleibt ohne.
+   App an sich; die Zeile fürs Terminal tippt ein Mensch, sie bleibt ohne. Mit
+   `{key: {spki, name}}` ist der Browser am neuen Rechner gleich
+   [freigegeben](#unterschrift).
 2. Das Installationsskript lädt Node und das Programm nach `~/.consens`, prüft
    SHA-256 und startet `consens-connect pair <code>`. Ohne Code fragt das
    Programm im Terminal danach. Befehle:
    - macOS, Linux: `curl -fsSL <Basis>/static/connect/install.sh | sh -s -- <code>`
    - Windows (PowerShell): `& ([scriptblock]::Create((irm <Basis>/static/connect/install.ps1))) <code>`
-3. `POST /connect/pair/inspect {code, verifier?}` → `{account}` mit der **vollen** Adresse
-   des Kontos. Das Programm zeigt sie ganz und fragt „Diesen Computer mit …
+3. `POST /connect/pair/inspect {code, verifier?}` → `{account, key?}` mit der **vollen** Adresse
+   des Kontos und dem Schlüssel aus Schritt 1. Das Programm zeigt sie ganz und fragt „Diesen Computer mit …
    verbinden?“. Ohne Bestätigung passiert nichts: sonst könnte jemand ein Opfer
    mit einem fremden Code dazu bringen, seinen Computer dem Angreifer zu öffnen,
    und eine gekürzte Adresse ließe sich nachahmen.
@@ -149,7 +151,7 @@ der lesende MCP-Zugang, `memory` ist leer, wenn das Gedächtnis aus ist. Die
 Zeitzone weiß der Rechner selbst, consens speichert keine.
 Der Rechner holt sie zu Beginn einer Nachricht und wartet höchstens 1 s darauf.
 
-`Device` = `{id, name, platform, version, online, last_seen_at, update_required,
+`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access,
 providers: {claude: Provider, chatgpt: Provider}}`
 
 `Provider` = `{state, detail, account, plan, models, usage, usage_at}`

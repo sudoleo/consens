@@ -110,11 +110,21 @@ def _app_downloads() -> dict[str, str]:
     return found
 
 
+class BrowserKey(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # A P-256 key as WebCrypto exports it. The computer reads it, this server only hands it on.
+    spki: str = Field(pattern=r"^[A-Za-z0-9+/]{122}==$")
+    name: str = Field(default="", max_length=200)
+
+
 class PairingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     # Only the program that knows what this is the SHA-256 of can use the code.
     challenge: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    # The browser this comes from is approved with the computer it connects.
+    key: BrowserKey | None = None
 
 
 class CodeRequest(BaseModel):
@@ -215,7 +225,7 @@ def list_computers(request: Request):
         line = hub.get(uid, row["id"]) if providers else None
         said = line.providers if line is not None else row["providers"]
         # An open line passed the check with the version it has now.
-        row.update(online=line is not None,
+        row.update(online=line is not None, access=line.access if line is not None else row["access"],
                    update_required=line is None and connect_state.outdated(row["version"]),
                    providers={name: said[name] for name in providers if name in said})
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
@@ -260,7 +270,8 @@ def create_pairing(request: Request, payload: PairingRequest | None = None):
     uid, _ = _allowed(request)
     _throttle(uid, "connect_pairing", 30, window_seconds=3600)
     try:
-        pairing, code = devices.create_pairing(uid, challenge=payload.challenge if payload else None)
+        browser = payload.key.model_dump() if payload and payload.key else None
+        pairing, code = devices.create_pairing(uid, challenge=payload.challenge if payload else None, browser=browser)
     except ConnectDeviceError as exc:
         raise _refused(exc.code) from None
     except persistence_guard.AccountDeletionInProgress:
@@ -369,7 +380,7 @@ def inspect_code(request: Request, payload: CodeRequest):
     """Whose account a code belongs to, in full: the person at the computer
     decides by it, and a shortened address can be imitated."""
     try:
-        uid = devices.inspect(payload.code, verifier=payload.verifier)
+        uid, key = devices.look(payload.code, verifier=payload.verifier)
         if not _may_pair(uid):
             raise ConnectDeviceError("invalid_code")
         account = str(auth.get_user(uid).email or "").strip()
@@ -379,7 +390,7 @@ def inspect_code(request: Request, payload: CodeRequest):
         raise _unavailable("inspect", exc) from None
     if not account:
         raise _refused("invalid_code")
-    return {"account": account}
+    return {"account": account, **({"key": key} if key else {})}
 
 
 @router.post("/connect/pair", status_code=201)
@@ -562,7 +573,8 @@ async def computer_line(websocket: WebSocket):
         await _refuse_line(websocket, "protocol")
         return
     version = connect_state.version_of(hello.get("version"))
-    said = {"version": version, "providers": connect_state.providers_of(hello.get("providers"))}
+    said = {"version": version, "providers": connect_state.providers_of(hello.get("providers")),
+            "access": connect_state.access_of(hello.get("access"))}
     platform = connect_state.platform_of(hello.get("platform"))
     if platform:
         said["platform"] = platform
@@ -571,7 +583,7 @@ async def computer_line(websocket: WebSocket):
         await _refuse_line(websocket, "update_required" if protocol <= PROTOCOL else "protocol")
         return
     line = Line(websocket, device)
-    line.providers, line.unsaved, line.checked = said["providers"], said, since
+    line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since
     refused = hub.register(line, since)
     if refused:
         await _refuse_line(websocket, refused)

@@ -187,6 +187,7 @@ class Line:
         self.loop = asyncio.get_running_loop()
         self.exchanges: dict[int, Exchange] = {}
         self.providers: dict = {}
+        self.access = 0
         # What the computer said and Firestore does not know yet.
         self.unsaved: dict = {}
         self.heard = self.checked = time.monotonic()
