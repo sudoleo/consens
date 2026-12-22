@@ -1,0 +1,207 @@
+"""Who may use the own plans, and how a computer gets and loses its token."""
+import mimetypes
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.core import security, static_delivery
+from app.core.rate_limit import limiter
+from app.services import connect_access, connect_devices, connect_state, mailer, persistence_guard
+from app.services.agent_memory import looks_like_secret
+from app.services.connect_devices import ConnectDeviceError, FirestoreConnectDevices, InvalidToken
+from app.services.telegram_notifier import _scrub_alert_text
+from test_chat_history import FakeChatDatabase
+
+UID, OTHER = "plan-owner", "someone-else"
+NOW = datetime(2026, 12, 22, 12, tzinfo=timezone.utc)
+MACHINE = {"name": "MacBook", "platform": "mac", "arch": "arm64", "version": "1.0.0"}
+
+
+@pytest.fixture
+def db():
+    return FakeChatDatabase()
+
+
+@pytest.fixture
+def repo(db):
+    return FirestoreConnectDevices(db)
+
+
+def connect(repo, uid=UID, *, now=NOW, **machine):
+    _, code = repo.create_pairing(uid, now=now)
+    return repo.pair(code, **{**MACHINE, **machine}, now=now)
+
+
+def code_of(call, *args, **kwargs):
+    with pytest.raises(ConnectDeviceError) as refused:
+        call(*args, **kwargs)
+    return refused.value.code
+
+
+# --- the switches -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("main", "claude", "chatgpt", "admin", "user"), [
+    (None, None, None, ("claude", "chatgpt"), ()),
+    ("all", None, "all", ("claude", "chatgpt"), ("chatgpt",)),
+    ("admin", "all", "all", ("claude", "chatgpt"), ()),
+    ("off", "all", "all", (), ()),
+    ("all", "off", "all", ("chatgpt",), ("chatgpt",)),
+    ("all", "everyone", " ALL ", ("chatgpt",), ("chatgpt",)),
+    ("yes", "all", "all", (), ()),
+])
+def test_the_narrower_switch_counts_and_a_misspelt_one_opens_nothing(monkeypatch, main, claude, chatgpt, admin, user):
+    for name, value in (("CONNECT_ACCESS", main), ("CONNECT_CLAUDE", claude), ("CONNECT_CHATGPT", chatgpt)):
+        monkeypatch.delenv(name, raising=False) if value is None else monkeypatch.setenv(name, value)
+    monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid == "admin")
+    assert connect_access.open_providers("admin") == admin
+    assert connect_access.open_providers(UID) == user and connect_access.enabled(UID) is bool(user)
+    assert connect_access.open_providers("") == ()
+
+
+def test_an_unreadable_role_is_no_refusal_and_no_access(monkeypatch):
+    def unavailable(uid):
+        raise security.TierStatusUnavailable("down")
+    monkeypatch.setattr(connect_access, "is_user_admin", unavailable)
+    with pytest.raises(security.TierStatusUnavailable):
+        connect_access.open_providers(UID)
+    for name in ("CONNECT_ACCESS", "CONNECT_CLAUDE", "CONNECT_CHATGPT"):
+        monkeypatch.setenv(name, "all")
+    assert connect_access.open_providers(UID) == ("claude", "chatgpt")
+
+
+# --- pairing ------------------------------------------------------------------
+
+
+def test_a_code_becomes_one_token_and_only_hashes_are_stored(db, repo):
+    pairing, code = repo.create_pairing(UID, now=NOW)
+    assert len(code) == 11 and code[5] == "-" and not set(code) & set("01ILOU")
+    assert repo.pairing_status(UID, pairing["pairing_id"], now=NOW) == {"status": "waiting"}
+    assert repo.inspect(code.lower().replace("-", " "), now=NOW) == UID
+    uid, device, token = repo.pair(code, **MACHINE, now=NOW)
+    assert uid == UID and connect_devices.TOKEN_RE.fullmatch(token)
+    assert token not in repr(db.documents) and code.replace("-", "") not in repr(db.documents)
+    assert repo.pairing_status(UID, pairing["pairing_id"], now=NOW) == {"status": "connected", "device_id": device["id"]}
+    assert repo.authenticate(token).device_id == device["id"]
+    assert repo.list(UID) == [device] and repo.owns(UID, device["id"])
+    # Used up: the second computer with it learns no more than one with a wrong code.
+    assert code_of(repo.pair, code, **MACHINE, now=NOW) == code_of(repo.inspect, "ZZZZZ-ZZZZZ", now=NOW) == "invalid_code"
+    assert looks_like_secret(f"my token is {token}") and token not in _scrub_alert_text(token, limit=500)
+
+
+def test_a_code_ends_after_ten_minutes_and_a_closed_account_gives_none_away(repo):
+    pairing, code = repo.create_pairing(UID, now=NOW)
+    assert code_of(repo.pair, code, **MACHINE, now=NOW, allowed=lambda uid: False) == "invalid_code"
+    late = NOW + timedelta(minutes=10)
+    assert code_of(repo.inspect, code, now=late) == code_of(repo.pair, code, **MACHINE, now=late) == "invalid_code"
+    assert repo.pairing_status(UID, pairing["pairing_id"], now=late) == {"status": "expired"}
+    # Somebody else's pairing looks like none.
+    assert repo.pairing_status(OTHER, pairing["pairing_id"], now=NOW) == {"status": "expired"}
+    for wrong in ("", None, "abc", "0OIL1-UUUUU", 5):
+        assert code_of(repo.inspect, wrong) == "invalid_code"
+
+
+def test_open_codes_and_computers_are_capped(db, repo):
+    codes = [repo.create_pairing(UID, now=NOW + timedelta(seconds=index))[1] for index in range(5)]
+    assert len([path for path in db.documents if path[0] == connect_devices.PAIRINGS_COLLECTION]) == 3
+    assert code_of(repo.inspect, codes[0], now=NOW) == "invalid_code" and repo.inspect(codes[-1], now=NOW) == UID
+    for index in range(connect_devices.MAX_DEVICES - 1):
+        connect(repo, now=NOW, name=f"Computer {index}")
+    later = NOW + timedelta(minutes=1)
+    last = [repo.create_pairing(UID, now=later)[1] for _ in range(2)]
+    repo.pair(last[0], **MACHINE, now=NOW)
+    assert code_of(repo.pair, last[1], **MACHINE, now=NOW) == "too_many_computers"
+    assert code_of(repo.create_pairing, UID, now=NOW) == "too_many_computers"
+    assert len(repo.list(UID)) == connect_devices.MAX_DEVICES
+
+
+def test_removing_deletes_and_only_the_owner_can(db, repo):
+    _, device, token = connect(repo)
+    assert code_of(repo.remove, OTHER, device["id"]) == code_of(repo.rename, OTHER, device["id"], "x") == "not_found"
+    repo.rename(UID, device["id"], "  Work\n laptop ")
+    assert repo.list(UID)[0]["name"] == "Work laptop"
+    assert code_of(repo.rename, UID, device["id"], " \n ") == "invalid_name"
+    repo.remove(UID, device["id"])
+    with pytest.raises(InvalidToken):
+        repo.authenticate(token)
+    assert repo.list(UID) == [] and code_of(repo.remove, UID, device["id"]) == "not_found"
+    # Its last message must not bring it back.
+    with pytest.raises(Exception):
+        repo.seen(connect_devices.hash_token(token), providers={})
+    assert not [path for path in db.documents if path[0] == connect_devices.DEVICES_COLLECTION]
+
+
+def test_a_deleted_account_keeps_nothing_and_gets_nothing_new(db, repo):
+    connect(repo)
+    _, code = repo.create_pairing(UID, now=NOW)
+    connect(repo, OTHER)
+    persistence_guard.deletion_ref(db, UID).set({"uid": UID, "status": "pending"})
+    with pytest.raises(persistence_guard.AccountDeletionInProgress):
+        repo.create_pairing(UID)
+    with pytest.raises(persistence_guard.AccountDeletionInProgress):
+        repo.pair(code, **MACHINE, now=NOW)
+    connect_devices.delete_for_account(db, UID)
+    left = [data for path, data in db.documents.items() if path[0].startswith("connect_")]
+    assert left and all(data["uid"] == OTHER for data in left)
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_the_mail_about_a_new_computer_speaks_the_readers_language(language):
+    mail = mailer.build_new_computer_message(recipient="a@example.com", computer="<b>Mac</b>",
+                                             app_url="https://example.com/app", language=language)
+    assert ("Computer wurde mit deinem Konto verbunden" in mail["Subject"]) is (language == "de")
+    page = mail.get_body(("html",)).get_content()
+    assert "&lt;b&gt;Mac&lt;/b&gt;" in page and "https://example.com/app" in page
+
+
+def test_the_install_scripts_are_text_and_never_kept():
+    # PowerShell reads a type it does not know in a legacy charset.
+    assert [mimetypes.guess_type(f"install.{kind}")[0] for kind in ("sh", "ps1")] == ["text/plain", "text/plain"]
+    assert static_delivery.static_cache_control("/static/connect/install.sh") == "no-cache"
+
+
+def test_the_account_status_names_only_open_plans(monkeypatch):
+    from app.api.routers import users
+    monkeypatch.setenv("CONNECT_ACCESS", "all")
+    monkeypatch.setenv("CONNECT_CHATGPT", "all")
+    monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: False)
+    monkeypatch.setattr(users, "verify_user_token", lambda token: UID)
+    monkeypatch.setattr(users, "get_user_tier", lambda uid: "free")
+    monkeypatch.setattr(users, "is_user_admin", lambda uid: False)
+    monkeypatch.setattr(users, "_token_budget", lambda uid, tier: {})
+    monkeypatch.setattr(users.security, "has_audio_consent", lambda uid: False)
+    monkeypatch.setattr(users.account_language, "record", lambda *args, **kwargs: None)
+    limiter.reset()
+    app = FastAPI()
+    app.state.limiter = limiter
+    app.include_router(users.router)
+    client = TestClient(app)
+    ask = lambda: client.get("/user_status", headers={"Authorization": "Bearer x"}).json()["connect"]  # noqa: E731
+    assert ask() == {"chatgpt": True}
+    monkeypatch.setenv("CONNECT_ACCESS", "off")
+    assert ask() == {}
+
+
+# --- what a computer says -------------------------------------------------------
+
+
+def test_what_a_computer_says_is_cut_to_its_form():
+    said = connect_state.providers_of({
+        "claude": {"state": "ready", "detail": "Provider says: <b>hi</b>", "account": "someone@example.com", "plan": "max",
+                   "models": [{"id": "opus", "label": "Opus\x00 5.6 " + "x" * 200, "efforts": ["low", "LOW DOWN", 3], "default": 1},
+                              {"id": "opus"}, {"id": "<script>"}, "x", *({"id": f"m{i}"} for i in range(80))],
+                   "usage": [{"window": "five_hour", "used": 7, "resets_at": "2026-12-22T18:00:00+01:00"},
+                             {"window": "seven_day", "used": float("nan")}, {"window": "year", "used": 0}], "secret": "x"},
+        "chatgpt": {"state": ["ready"], "detail": "limit_reached", "account": "s…e@e…e.com", "usage": 3},
+        "gemini": {"state": "ready"}})
+    claude, chatgpt = said["claude"], said["chatgpt"]
+    assert set(said) == {"claude", "chatgpt"} and "secret" not in claude
+    assert claude["detail"] == "" and claude["account"] == "" and claude["plan"] == "max"
+    assert claude["models"][0]["efforts"] == ["low"] and claude["models"][0]["default"] is False
+    assert len(claude["models"]) == 30 and len(claude["models"][0]["label"]) <= 80
+    assert claude["usage"] == [{"window": "five_hour", "used": 1.0, "resets_at": "2026-12-22T17:00:00+00:00"}]
+    assert chatgpt == {"state": "error", "detail": "limit_reached", "account": "s…e@e…e.com", "plan": "", "models": [], "usage": []}
+    assert connect_state.providers_of([1]) == {}
+    assert connect_state.outdated("0.9.9") and connect_state.outdated(None) and not connect_state.outdated("1.0.0")

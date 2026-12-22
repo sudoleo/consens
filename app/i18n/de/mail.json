@@ -191,5 +191,13 @@
   "Stop emails from this Watch": "Keine E-Mails mehr von dieser Watch",
   "This Watch runs the consens.io Agent on a schedule. {link}.": "Diese Watch lässt den Agenten von consens.io nach Zeitplan laufen. {link}.",
   "Stop emails from this Watch: {url}": "Keine E-Mails mehr von dieser Watch: {url}",
-  "This Watch is archived": "Diese Watch ist archiviert"
+  "This Watch is archived": "Diese Watch ist archiviert",
+  "Claude and ChatGPT can now work for you in consens.io on this computer, each with your own plan. The chats stay on it.": "Claude und ChatGPT können jetzt in consens.io auf diesem Computer für dich arbeiten, jeweils mit deinem eigenen Abo. Die Chats bleiben auf ihm.",
+  "This computer was connected to your account: {computer}": "Dieser Computer wurde mit deinem Konto verbunden: {computer}",
+  "Wasn't you? Remove it in the settings and change your password: {url}": "Das warst nicht du? Entferne ihn in den Einstellungen und ändere dein Passwort: {url}",
+  "Open consens.io": "consens.io öffnen",
+  "A computer was connected": "Ein Computer wurde verbunden",
+  "Wasn't you? Remove it in the settings.": "Das warst nicht du? Entferne ihn in den Einstellungen.",
+  "Wasn't you? Remove it in the settings and change your password.": "Das warst nicht du? Entferne ihn in den Einstellungen und ändere dein Passwort.",
+  "A computer was connected to your account": "Ein Computer wurde mit deinem Konto verbunden"
 }

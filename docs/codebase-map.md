@@ -660,6 +660,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `auth.py` | `/register`, `POST /auth/email-link/account` und `POST /auth/email-link` (seit 2026-11-16: wessen Link, ohne ihn zu verbrauchen; dann Code aus der Anmeldemail → Firebase-Custom-Token; siehe „Anmelden per E-Mail-Link“ in §4), `/confirm-registration` (setzt nach verifiziertem Login zusätzlich eine kurzlebige HttpOnly-Session für private servergerenderte Seiten), `DELETE /auth/session` (lokales Logout-Cleanup). `/register` gibt für Neuanlage, Bestand und Create-Race exakt `{"status":"check_inbox"}` zurück, nie UID/E-Mail/Custom-Token. Das optionale Feld `password_setup` (nur gesetzt von einer auf dem iPhone-Home-Bildschirm abgelegten App, siehe „Anmelden per E-Mail-Link“ in §4) verlangt statt des Anmeldelinks die Passwort-Setup-Mail; Antwort und Grenzen bleiben gleich. Unbekannte Adressen erhalten ein serverseitig zufälliges, dem anonymen Aufrufer unbekanntes Übergangspasswort; neue und bestehende Adressen bekommen danach dieselbe Art Mail: seit 2026-11-16 einen Anmeldelink mit EINEM Knopf (`registration.deliver_sign_in_email` → `sign_in_links.issue` + `mailer.build_sign_in_message`; Wortlaut „Welcome …/Confirm and log in“ für Konten ohne ersten Login, `needs_password_setup`, sonst „Your login link …/Log in“). Sie verlangt eigenes SMTP und Firestore; fehlt eines oder scheitert der Versand, wird der Code verworfen und es geht der frühere Passwort-Setup-Weg raus: der Admin-SDK-Reset-Link (`continueUrl = {PUBLIC_SITE_URL}/app?setup=1`) in einer EIGENEN SMTP-Mail (`registration.send_own_setup_email` → `mailer.build_account_setup_message` „Finish setting up …“ bzw. `build_existing_account_message` „You already have an account“), sonst Firebases `PASSWORD_RESET`-Mail (lehnt Firebase die Continue-URL mit 400 ab, ohne sie). Grund für eigene Mails: Firebases Vorlage sagt „Reset your password“ und ist in diesem Projekt gesperrt. Die HTTP-Antwort bleibt in allen Fällen identisch. Neben dem IP-Limit (3/min) gehen pro Adresse höchstens 5 Setup-Mails je Stunde raus (prozesslokal über `api_uid_limiter`, Schlüssel = SHA-256 der Adresse); darüber antwortet `/register` gleich und versendet nichts, damit niemand über viele IPs ein fremdes Postfach flutet. Der Browser versucht keinen Login mit den eingesendeten Legacy-Credentials. Nur ein tatsächlich neues Konto löst den PII-freien Telegram-Admin-Alert aus. `/confirm-registration` prüft Revocation live und erkennt damit auch gerade neu angelegte Google-Konten serverseitig; es läuft bei jedem Login und Seitenaufruf und ist deshalb nur gegen Fluten begrenzt (30/min pro IP). |
 | `firebase_auth_proxy.py` | Same-Origin-Proxy für Firebases Sign-in-Helfer: `GET/HEAD/POST /__/auth/*` und `GET /__/firebase/init.json` werden transparent an `https://<FIREBASE_PROJECT_ID>.firebaseapp.com` (überschreibbar per `FIREBASE_AUTH_PROXY_UPSTREAM`) weitergereicht (Firebase „redirect best practices“, Proxy-Option). Weitergereicht werden nur Request-Zeile, Content-Negotiation-Header und der Handler-Body, nie Cookies/Authorization; zurück nur Inhalts-/Cache-Header, kein `Set-Cookie`. `CustomSecurityMiddleware` lässt auf diesen Pfaden die App-CSP weg und setzt `X-Frame-Options: SAMEORIGIN` (das `/__/auth/iframe` rahmt die App selbst). Wirksam erst, wenn `FIREBASE_AUTH_DOMAIN` den App-Host nennt (siehe §7). Ohne Projekt-ID 404, Upstream-Fehler neutral 502. Unter `/__/auth/` nur schlichte Helfernamen (Segmente aus `[A-Za-z0-9_.-]`, kein `.`/`..`), sonst 404: Der Server dekodiert `%2F`, httpx löst Punkt-Segmente auf, `..%2F` holte sonst jede Seite der Hosting-Site ohne CSP. |
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
+| `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen und An-/Abmelden bei ChatGPT, `/connect/pair` (samt `/inspect`), `/connect/profile`, der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
 | `memory_import.py` | `POST /api/my/memory/import/preview` und `POST /api/my/memory/import` (seit 2026-12-10): Erinnerungen aus eingefügtem Text oder aus der Gedächtnisnotiz, Vorschau ohne Schreiben, dann eine Änderung (`source="import"`), optional mit Leeren der Notiz. Firebase-Auth wie `users.py`, Vorschau hinter `require_ai_consent`. Siehe §3 „Gedächtnis als ein Profil“, **Import aus Text**. |
 | `mcp.py` | `POST /mcp` (seit 2026-12-10): read-only Remote-MCP-Server (Streamable HTTP, zustandslos, nur JSON-Antworten), Auth per `Authorization: Bearer cns_mem_…`; `GET`/`DELETE /mcp` → 405. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -12470,6 +12471,43 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Widerruf, Kontolöschung, Endpunkte), `tests/test_memory_mcp.py` (Rundläufe
   beider Revisionen, pausiert/leer, Auth, Limits, Origin, Body, Logs).
 
+### Eigene Abos (connect)
+
+Vertrag zwischen Programm, Server und Oberfläche: [`docs/connect.md`](connect.md).
+Die Chats liegen auf dem Computer des Nutzers. Der Server kennt Konto, Rechner und
+Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
+
+- Schalter (`connect_access.py`): `CONNECT_ACCESS`, `CONNECT_CLAUDE`,
+  `CONNECT_CHATGPT` = `off | admin | all`, leer = `admin`, der engere zählt.
+  Gefragt in jeder Route und alle 5 s je offener Leitung (Adminrolle aus dem
+  60-s-Cache). `/user_status` nennt die offenen Anbieter in `connect`.
+- Kopplung und Token (`connect_devices.py`): Code und Token nur als SHA-256, alles
+  Anlegen und Löschen in einer Transaktion mit `connect_device_slots/{uid}` und dem
+  Lösch-Tombstone. Kontolöschung: Bereich `connect_devices`, trennt auch offene
+  Leitungen. `cns_dev_` steht in `agent_memory._SECRET_PATTERNS` und
+  `telegram_notifier._SECRET_PATTERNS`. Neuer Rechner: Mail
+  (`mailer.build_new_computer_message`).
+- Leitung (`connect_hub.py`): eine `Line` je Rechner, die neueste gilt, darin
+  höchstens 16 `Exchange`. Alles einer Leitung läuft auf ihrem Event-Loop; Threads
+  rufen nur `drop`, `drop_account`, `tell`. Rückstau über `pull` in beide
+  Richtungen, 256 KiB Fenster. Prozessspeicher: setzt den einen Worker voraus wie
+  `agent_background`. SIGTERM schickt `bye shutdown`, bevor uvicorn schließt.
+- Durchreichen (`connect_paths.py`, `connect_relay.py`): Positivliste gegen die
+  rohen Bytes des Pfads, JSON wird gesammelt, Dateien und Live-Frames laufen durch.
+  Der SSE-Weg ist die asynchrone Fassung von `iter_sse_with_keepalive` (Polster,
+  Kopfzeilen, Lebenszeichen), schreibt aber nur zwischen ganzen Frames.
+- **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
+  `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
+  Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`
+  schickt einen Marker durch alle Wege und sucht ihn danach.
+- `RequestBodyLimitMiddleware` lässt auf `PUT …/files/…` rohe Bytes zu
+  (`RAW_BODY_ROUTE`); jede andere Route weist Nullbytes weiter ab.
+- Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
+  `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
+  Anfrage.
+- Tests: `tests/test_connect_devices.py`, `tests/test_connect_line.py` (echter
+  uvicorn und echter WebSocket gegen das Datenbank-Double).
+
 ### Das Widget des Inhabers (iPhone, seit 2026-12-21)
 - Wozu: Das Widget der iPhone-App auf Home- und Sperrbildschirm zeigt dem
   Inhaber, was gerade bei consens los ist, alle 15 bis 60 Minuten neu. Die
@@ -13274,6 +13312,12 @@ app/services/
   chat_store.py              Firestore-Pfade, Turn-Anlage und -Lesen (Antwortdokumente gespeicherter Consensus-Turns), Idempotenz, Cursor + Allowlists, Loesch-Kaskade
   chat_projects.py           Projekte der Sidebar (seit 2026-11-19): Liste in chat_state/projects (create/rename/delete in einer Transaktion mit Löschsperre, MAX_PROJECTS 100), project_id am Bookmark, clear_bookmarks nach dem Löschen
   agent_memory.py            Agent-Memory: Einzel-Erinnerungen mit Gruppe (ein Dokument), Umzug der Kurzfelder (migrate_profile), Verlauf (list_changes), Opt-in-Fence, update_memory ohne Belegzitat (AuditMemoryChange; seit 2026-10-28 im Audit, seit 2026-10-31 überall, evidence_matches/user_words nur noch für Einstellungen und Links), Secret-Prüfung, Undo-Log, Prompt-Fakten AUDIT_MEMORY_*
+  connect_access.py          Schalter der eigenen Abos (CONNECT_*), offene Anbieter je Konto
+  connect_devices.py         Kopplungscodes und Rechner-Tokens cns_dev_ (nur SHA-256), höchstens 5 Rechner und 3 offene Codes je Konto, delete_for_account
+  connect_state.py           Was ein Rechner über sich und seine Abos sagt, auf seine Form gekürzt; MINIMUM_VERSION
+  connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
+  connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen
+  connect_relay.py           Antworten des Rechners an den Browser: JSON, Dateien, Live-Frames; Ablehnungen (REFUSALS)
   memory_connections.py      Zugangstokens für andere KI-Tools (seit 2026-12-10): cns_mem_, nur SHA-256, höchstens 10 je Konto über memory_connection_slots, Widerruf löscht, last_used_at alle 5 min, delete_for_account
   ops_tokens.py              Widget-Tokens des Inhabers (seit 2026-12-21): cns_ops_, nur SHA-256 als Dokument-ID und öffentliche id, Scope ops:read, höchstens 5 je Konto über ops_token_slots, Widerruf löscht, last_used_at alle 5 min, delete_for_account
   ops_snapshot.py            Der Snapshot für das iPhone-Widget (seit 2026-12-21, schema 1): assemble (rein, gleich der Fixture der App), people_stats/account_facts, spend_last_24h, seo_summary, attention_list; read_attention (auch für GET /api/admin/overview); snapshot mit 60-s-Cache, Konten 15 min
@@ -13606,6 +13650,15 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
 - `memory_connection_slots/{uid}` — `uid`, `connections {connection_id:
   token_hash}`, `updated_at`: hält das Limit von 10 Verbindungen auch bei
   parallelen Anlagen; gelöscht mit dem Konto.
+- `connect_devices/{sha256(token)}` — verbundene Rechner für eigene Abos
+  (§4 „Eigene Abos (connect)“): `schema_version`, `uid`, `device_id` (16 hex),
+  `name`, `platform`, `arch`, `version`, `created_at`, `last_seen_at`,
+  `providers` (Stand der Abos, nie ein Chat). Trennen und Kontolöschung löschen
+  das Dokument. `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`,
+  `created_at`, `expires_at`; weg nach Gebrauch oder mit einer der nächsten
+  Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
+  `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
+  Server liest und schreibt (Test in `tests/rules/`).
 - `ops_tokens/{sha256(token)}` — Widget-Tokens eines Admins (seit 2026-12-21,
   §4 „Das Widget des Inhabers“): `schema_version`, `uid`, `label`,
   `scope="ops:read"`, `created_at`, `last_used_at`. Die Dokument-ID ist auch
@@ -14157,6 +14210,8 @@ alte Gemini-ADC-JSON ist entfernt.
   `FIRESTORE_EMULATOR_HOST` sowie die in `app/core/e2e_profile.py` fest
   allowgelisteten Demo-Projekt-ID. Das Profil ist in Produktion verboten und
   in der normalen `.env` deaktiviert.
+- Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT` (§4 „Eigene
+  Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
 - Agent VM: `SPRITES_TOKEN` (Fly.io Sprites, nur im Backend, nie in einer
   VM); ohne ihn melden die VM-Werkzeuge „not available“ (`agent_vm.backend`).
   `AGENT_VM_ACCESS`: leer = VM (Arbeitsplatz mit Browser, Live-Ansicht,

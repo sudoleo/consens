@@ -8,7 +8,7 @@ from native_support import native_db, tree
 from test_file_storage_transactions import cloud_files, save
 
 
-AREAS = {"api_access", "memory_connections", "ops_tokens", "agent_workspace", "user_subcollections", "chats", "waitlist_feedback", "tier_audit", "owned_shares", "pending_results",
+AREAS = {"api_access", "memory_connections", "connect_devices", "ops_tokens", "agent_workspace", "user_subcollections", "chats", "waitlist_feedback", "tier_audit", "owned_shares", "pending_results",
     "answer_receipts", "orphan_watches", "agent_watches", "watch_indexes", "watch_brief", "memory_review", "notification_outbox",
     "persistence_guards", "email_follows", "sign_in_links", "profile", "firebase_auth"}
 
@@ -24,7 +24,7 @@ def seed(db, uid):
         refs.append(ref)
     for collection, field, value in (
         ("api_consensus_keys", "uid", uid), ("api_consensus_runs", "uid", uid), ("memory_connections", "uid", uid),
-        ("ops_tokens", "uid", uid),
+        ("ops_tokens", "uid", uid), ("connect_devices", "uid", uid), ("connect_pairings", "uid", uid),
         ("pro_waitlist", "uid", uid), ("feedback", "uid", uid), ("account_tier_audit", "uid", uid), ("pending_results", "owner_uid", uid),
         ("answer_receipts", "owner_uid", uid), ("notification_outbox", "uid", uid), ("sign_in_links", "uid", uid),
         ("watch_followers", "email", uid + "@example.invalid"), ("topic_followers", "email", uid + "@example.invalid"),
@@ -45,6 +45,9 @@ def seed(db, uid):
     slots = db.tracked("memory_connection_slots", uid)
     slots.set({"uid": uid, "connections": {}})
     refs.append(slots)
+    device_slots = db.tracked("connect_device_slots", uid)
+    device_slots.set({"uid": uid, "devices": {}, "pairings": {}})
+    refs.append(device_slots)
     ops_slots = db.tracked("ops_token_slots", uid)
     ops_slots.set({"uid": uid, "tokens": []})
     refs.append(ops_slots)

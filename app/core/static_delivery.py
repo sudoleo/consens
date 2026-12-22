@@ -45,6 +45,10 @@ mimetypes.add_type("font/woff2", ".woff2")
 # pdf.js (static/vendor/pdfjs) is ES modules: a browser runs a module only
 # with a script type, and nosniff forbids guessing one.
 mimetypes.add_type("text/javascript", ".mjs")
+# The install scripts of the user's own plans (static/connect): PowerShell
+# reads a type it does not know in a legacy charset.
+mimetypes.add_type("text/plain", ".ps1")
+mimetypes.add_type("text/plain", ".sh")
 
 IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 REVALIDATE_CACHE_CONTROL = "no-cache"

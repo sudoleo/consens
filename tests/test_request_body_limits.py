@@ -236,7 +236,8 @@ def _declared(path, size):
 
 
 @pytest.mark.parametrize("path", ["/chats", "/agent", "/api/watch", "/register", "/api/v1/consensus",
-                                  "/__/auth/handler", "/bookmarks/b1/title", "/unknown-route"])
+                                  "/__/auth/handler", "/bookmarks/b1/title", "/unknown-route",
+                                  "/connect/d/" + "0" * 16 + "/agent", "/connect/pair"])
 def test_only_upload_routes_accept_large_bodies(path):
     # 16 MB were allowed everywhere, parsed before auth and
     # rate limits (about a second of CPU and 380 MB per request).
@@ -247,7 +248,8 @@ def test_only_upload_routes_accept_large_bodies(path):
 
 @pytest.mark.parametrize("path,size", [("/ask_openai", 14 * 1024 * 1024), ("/ask_deepseek", 14 * 1024 * 1024),
                                        ("/agent/chats/" + "a" * 32 + "/files", 7_100_000),
-                                       ("/bookmark", 1_500_000)])
+                                       ("/bookmark", 1_500_000),
+                                       (f"/connect/d/{'0' * 16}/files/{'a' * 32}/{'b' * 32}", 5 * 1024 * 1024)])
 def test_upload_routes_keep_room_for_their_largest_valid_body(path, size):
     assert _declared(path, size) == 204
     assert _declared(path, DEFAULT_MAX_REQUEST_BODY_BYTES + 1) == 413

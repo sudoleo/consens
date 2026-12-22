@@ -1562,5 +1562,17 @@
   "All details": "Alle Details",
   "All {count} notes": "Alle {count} Anmerkungen",
   "Not reviewed because the reviewers did not finish": "Nicht geprüft, weil die Prüfer nicht fertig geworden sind",
-  "Stopped. These notes came while the agent was working.": "Gestoppt. Diese Anmerkungen kamen, während der Agent arbeitete."
+  "Stopped. These notes came while the agent was working.": "Gestoppt. Diese Anmerkungen kamen, während der Agent arbeitete.",
+  "Your computer is not reachable right now.": "Dein Computer ist gerade nicht erreichbar.",
+  "Your computer is busy with other requests. Try again in a moment.": "Dein Computer bearbeitet gerade andere Anfragen. Versuch es gleich noch einmal.",
+  "This is too large to send to your computer.": "Das ist zu groß, um es an deinen Computer zu schicken.",
+  "Your own plans are not available for this account.": "Eigene Abos sind für dieses Konto nicht verfügbar.",
+  "This computer is no longer connected.": "Dieser Computer ist nicht mehr verbunden.",
+  "This is not available on your computer.": "Das gibt es auf deinem Computer nicht.",
+  "Choose a model of one of your plans.": "Wähle ein Modell aus einem deiner Abos.",
+  "Your computer could not answer this request.": "Dein Computer konnte diese Anfrage nicht beantworten.",
+  "This code is not valid any more. Create a new one in consens.io.": "Dieser Code gilt nicht mehr. Erstelle in consens.io einen neuen.",
+  "Give the computer a name of up to 60 characters.": "Gib dem Computer einen Namen mit höchstens 60 Zeichen.",
+  "You can connect up to 5 computers. Remove one first.": "Du kannst höchstens 5 Computer verbinden. Entferne zuerst einen.",
+  "Your computers are temporarily unavailable. Please retry.": "Deine Computer sind gerade nicht abrufbar. Versuch es bitte noch einmal."
 }

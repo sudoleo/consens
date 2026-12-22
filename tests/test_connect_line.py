@@ -1,0 +1,704 @@
+"""The line to the user's computer, over a real server and a real WebSocket.
+
+``Computer`` stands for the program (docs/connect.md); the database is the
+suite's double. TestClient would not do: it hands over an answer only once it
+is whole, and here it matters when each part arrives.
+"""
+import base64
+import json
+import logging
+import queue
+import socket
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+
+import httpx
+import pytest
+import uvicorn
+from fastapi import FastAPI
+from fastapi.exceptions import HTTPException
+from slowapi.errors import RateLimitExceeded
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.sync.client import connect as open_socket
+
+import main
+from app.api.routers import connect as router_module
+from app.core.observability import CorrelationMiddleware, OAuthAccessFilter
+from app.core.rate_limit import api_uid_limiter, limiter
+from app.core.request_limits import RequestBodyLimitMiddleware
+from app.core.security import CustomSecurityMiddleware
+from app.core.site import SITE_URL
+from app.services import account_deletion, connect_access, connect_hub, connect_paths, connect_relay
+from app.services.agent_memory import FirestoreAgentMemoryRepository
+from app.services.api_account_cleanup import ApiAccountInactive
+from app.services.connect_devices import FirestoreConnectDevices
+from app.services.llm.streaming import SSE_PADDING
+from test_chat_history import FakeChatDatabase
+
+UID, OTHER = "plan-owner", "someone-else"
+CHAT, FILE, NOTE = "a" * 32, "b" * 32, "c" * 12
+MARKER = "zebra-geheim-4711"
+PROVIDERS = {"chatgpt": {"state": "ready", "models": [{"id": "gpt-6", "label": "GPT-6", "default": True}]},
+             "claude": {"state": "signed_out"}}
+
+
+def headers(who=UID):
+    return {"Authorization": f"Bearer {who}"}
+
+
+class Computer:
+    """The program's end of the line. ``next`` gives the server's messages
+    without its pings, ``answer`` a whole answer."""
+
+    def __init__(self, server, token, *, hello=None, **options):
+        self.socket = open_socket(server.ws + "/connect/ws", additional_headers={"Authorization": f"Bearer {token}"},
+                                  legacy=True, **options)
+        self.messages = queue.Queue()
+        self.pings = 0
+        threading.Thread(target=self._read, daemon=True).start()
+        if hello is not False:
+            self.send(t="hello", **{"protocol": 2, "version": "1.0.0", "name": "x", "platform": "darwin",
+                                    "providers": PROVIDERS, **(hello or {})})
+
+    def _read(self):
+        try:
+            for text in self.socket:
+                message = json.loads(text)
+                if message["t"] == "ping":
+                    self.pings += 1
+                    self.send(t="pong", n=message["n"])
+                else:
+                    self.messages.put(message)
+        except ConnectionClosed:
+            pass
+        self.messages.put({"t": "closed"})
+
+    def send(self, **message):
+        self.socket.send(json.dumps(message))
+
+    def next(self, kind=None, timeout=5):
+        while True:
+            message = self.messages.get(timeout=timeout)
+            if kind is None or message["t"] == kind:
+                return message
+
+    def request(self):
+        """The next request with its whole body."""
+        request, body = self.next("req"), b""
+        if request["length"]:
+            self.send(t="pull", id=request["id"], bytes=request["length"])
+        while (message := self.next())["t"] != "end":
+            if message["t"] == "chunk":
+                assert message["id"] == request["id"] and len(message["data"]) <= 90_000
+                body += base64.b64decode(message["data"])
+        return request, body
+
+    def answer(self, request, body, *, status=200, type="application/json"):
+        self.send(t="res", id=request["id"], status=status, type=type)
+        if body:
+            self.send(t="chunk", id=request["id"], data=body if isinstance(body, str) else json.dumps(body))
+        self.send(t="end", id=request["id"])
+
+    def bye(self):
+        reason = self.next("bye")["reason"]
+        assert self.next()["t"] == "closed"
+        return reason
+
+    def close(self):
+        self.socket.close()
+
+
+@pytest.fixture
+def server(monkeypatch):
+    limiter.reset()
+    api_uid_limiter.reset()
+    db = FakeChatDatabase()
+    hub = connect_hub.Hub()
+    inactive, admins, mails = set(), set(), []
+    repo = FirestoreConnectDevices(db)
+
+    def ensure_active(uid):
+        if uid in inactive:
+            raise ApiAccountInactive("blocked")
+
+    for name, value in {"hub": hub, "devices": repo, "db_firestore": db, "ACCESS_SECONDS": 0.05,
+                        "memory_repository": FirestoreAgentMemoryRepository(db), "get_user_tier": lambda uid: "free",
+                        "verify_user_token": lambda token: token if token in {UID, OTHER} else 1 / 0,
+                        "account_status": SimpleNamespace(ensure_active=ensure_active)}.items():
+        monkeypatch.setattr(router_module, name, value)
+    monkeypatch.setattr(router_module.auth, "get_user", lambda uid: SimpleNamespace(email=f"{uid}@example.com"))
+    monkeypatch.setattr(router_module.mailer, "is_configured", lambda: True)
+    monkeypatch.setattr(router_module.mailer, "deliver_now", mails.append)
+    monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid in admins)
+    for name in ("CONNECT_ACCESS", "CONNECT_CLAUDE", "CONNECT_CHATGPT"):
+        monkeypatch.setenv(name, "all")
+    app = FastAPI()
+    app.state.limiter = limiter
+    app.add_exception_handler(HTTPException, main.handle_http_exception)
+    app.add_exception_handler(RateLimitExceeded, main.handle_rate_limit)
+    app.add_middleware(CustomSecurityMiddleware)
+    app.add_middleware(RequestBodyLimitMiddleware)
+    app.add_middleware(CorrelationMiddleware)
+    app.include_router(router_module.router)
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    process = uvicorn.Server(uvicorn.Config(app, log_config=None, lifespan="off", timeout_graceful_shutdown=2))
+    thread = threading.Thread(target=process.run, kwargs={"sockets": [listener]}, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not process.started and time.monotonic() < deadline:
+        time.sleep(0.01)
+    client = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10)
+    pool = ThreadPoolExecutor(8)
+    computers = []
+
+    def connected(uid=UID, **options):
+        _, code = repo.create_pairing(uid)
+        _, device, token = repo.pair(code, name="MacBook", platform="mac", arch="arm64", version="1.0.0")
+        computer = Computer(served, token, **options)
+        computers.append(computer)
+        computer.token, computer.id = token, device["id"]
+        computer.welcome = computer.next("welcome")
+        return computer
+
+    def ask(computer, method, path, *, who=UID, **options):
+        return pool.submit(client.request, method, f"/connect/d/{computer.id}/{path}", headers={
+            **headers(who), **options.pop("headers", {})}, **options)
+
+    served = SimpleNamespace(ws=f"ws://127.0.0.1:{port}", port=port, client=client, db=db, hub=hub, repo=repo, mails=mails,
+                             inactive=inactive, admins=admins, connected=connected, ask=ask)
+    yield served
+    for computer in computers:
+        computer.close()
+    pool.shutdown(wait=False, cancel_futures=True)
+    client.close()
+    process.should_exit = True
+    thread.join(10)
+
+
+def until(check, seconds=5):
+    deadline = time.monotonic() + seconds
+    while not (value := check()):
+        assert time.monotonic() < deadline, "did not happen in time"
+        time.sleep(0.01)
+    return value
+
+
+def message(**fields):
+    return {"question": "Hi", "client_request_id": "r-1", "model_id": "plan:chatgpt:gpt-6", **fields}
+
+
+# --- connecting a computer ------------------------------------------------------
+
+
+def test_a_computer_is_connected_with_the_owners_full_address_and_they_get_a_mail(server):
+    made = server.client.post("/agent/connect/pairings", headers=headers()).json()
+    assert made["commands"]["mac"] == made["commands"]["linux"]
+    assert made["commands"]["mac"] == f"curl -fsSL {SITE_URL}/static/connect/install.sh | sh -s -- {made['code']}"
+    assert made["commands"]["windows"].endswith(f"{SITE_URL}/static/connect/install.ps1))) {made['code']}")
+    asked = server.client.post("/connect/pair/inspect", json={"code": made["code"]})
+    assert asked.json() == {"account": f"{UID}@example.com"} and asked.headers["cache-control"] == "private, no-store"
+    paired = server.client.post("/connect/pair", json={"code": made["code"], "name": "Max' <b>Mac</b>", "platform": "darwin",
+                                                       "arch": "arm64", "version": "1.0.0"})
+    assert paired.status_code == 201 and set(paired.json()) == {"device_id", "token"}
+    assert server.client.get(f"/agent/connect/pairings/{made['pairing_id']}", headers=headers()).json() == {
+        "status": "connected", "device_id": paired.json()["device_id"]}
+    until(lambda: server.mails)
+    mail = server.mails[0]
+    assert mail["To"] == f"{UID}@example.com" and "Max' <b>Mac</b>" in mail.get_body(("plain",)).get_content()
+    assert "<b>Mac</b>" not in mail.get_body(("html",)).get_content()
+    again = server.client.post("/connect/pair/inspect", json={"code": made["code"]})
+    never = server.client.post("/connect/pair/inspect", json={"code": "ZZZZZ-ZZZZZ"})
+    assert again.status_code == never.status_code == 404 and again.json() == never.json()
+    assert again.json()["code"] == "invalid_code"
+
+
+def test_guessing_codes_stops_after_ten_tries_over_both_routes(server):
+    body = {"code": "ZZZZZ-ZZZZZ", "platform": "mac", "version": "1.0.0"}
+    tries = [server.client.post("/connect/pair" + ("/inspect" if index % 2 else ""), json=body).status_code
+             for index in range(10)]
+    assert tries == [404] * 10
+    assert server.client.post("/connect/pair", json=body).status_code == 429
+    assert server.client.post("/connect/pair/inspect", json=body).status_code == 429
+
+
+def test_the_list_shows_what_is_live_and_removing_ends_the_line_at_once(server):
+    computer = server.connected()
+    assert computer.welcome["providers"] == ["claude", "chatgpt"] and computer.welcome["protocol"] == 2
+    listed = server.client.get("/agent/connect", headers=headers()).json()
+    assert listed["enabled"] is True and listed["providers"] == ["claude", "chatgpt"]
+    [device] = listed["devices"]
+    assert device["online"] is True and device["update_required"] is False and device["platform"] == "mac"
+    assert device["providers"]["chatgpt"]["models"][0]["id"] == "gpt-6"
+    assert computer.next("refresh")
+    computer.send(t="providers", providers={"chatgpt": {"state": "limited"}})
+    until(lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"].get("chatgpt", {}).get("state")
+          == "limited")
+    assert server.client.get("/agent/connect", headers=headers(OTHER)).json()["devices"] == []
+    path = f"/agent/connect/devices/{computer.id}"
+    assert server.client.patch(path, headers=headers(OTHER), json={"name": "x"}).status_code == 404
+    assert server.client.delete(path, headers=headers(OTHER)).status_code == 404
+    assert server.client.patch(path, headers=headers(), json={"name": "Work"}).status_code == 200
+    waiting = server.ask(computer, "GET", "bookmarks")
+    computer.next("req")
+    assert server.client.delete(path, headers=headers()).status_code == 200
+    assert computer.bye() == "revoked"
+    assert waiting.result(5).json()["code"] == "device_offline"
+    assert server.ask(computer, "GET", "bookmarks").result(5).status_code == 404
+    late = Computer(server, computer.token, hello=False)
+    assert late.bye() == "revoked"
+
+
+def test_only_chatgpt_can_be_signed_in_to_from_the_page(server):
+    computer = server.connected()
+    path = f"/agent/connect/devices/{computer.id}/providers"
+    assert server.client.post(f"{path}/chatgpt/login", headers=headers()).status_code == 200
+    assert computer.next("login") == {"t": "login", "provider": "chatgpt"}
+    assert server.client.post(f"{path}/chatgpt/logout", headers=headers()).status_code == 200
+    assert computer.next("logout")["provider"] == "chatgpt"
+    for provider in ("claude", "gemini"):
+        assert server.client.post(f"{path}/{provider}/login", headers=headers()).status_code == 404
+    assert server.client.post(f"{path}/chatgpt/login", headers=headers(OTHER)).status_code == 404
+    computer.close()
+    until(lambda: server.hub.get(UID, computer.id) is None)
+    offline = server.client.post(f"{path}/chatgpt/login", headers=headers())
+    assert offline.status_code == 503 and offline.json()["code"] == "device_offline"
+
+
+def test_the_profile_gives_the_memory_only_while_it_is_on(server):
+    computer = server.connected()
+    asked = {"Authorization": f"Bearer {computer.token}"}
+    FirestoreAgentMemoryRepository(server.db).apply(UID, [{"op": "add", "id": "", "text": "Rides a tram."}], origin="user")
+    profile = server.client.get("/connect/profile", headers=asked).json()
+    assert profile["language"] == "en" and "Rides a tram." in profile["memory"]
+    server.db.collection("users").document(UID).collection("memory").document("profile").set({"enabled": False}, merge=True)
+    assert server.client.get("/connect/profile", headers=asked).json()["memory"] == ""
+    assert server.client.get("/connect/profile", headers=headers()).status_code == 401
+    server.inactive.add(UID)
+    assert server.client.get("/connect/profile", headers=asked).status_code == 401
+
+
+# --- the switches -----------------------------------------------------------------
+
+
+def test_closed_plans_are_closed_in_every_route_but_a_computer_can_still_be_removed(server, monkeypatch):
+    computer = server.connected()
+    monkeypatch.setenv("CONNECT_ACCESS", "off")
+    assert computer.bye() == "disabled"
+    listed = server.client.get("/agent/connect", headers=headers()).json()
+    assert listed["enabled"] is False and listed["providers"] == []
+    assert listed["devices"][0]["online"] is False and listed["devices"][0]["providers"] == {}
+    device = f"/agent/connect/devices/{computer.id}"
+    for method, path, body in (("POST", "/agent/connect/pairings", {}), ("GET", f"/agent/connect/pairings/{'0' * 32}", None),
+                               ("PATCH", device, {"name": "x"}), ("POST", f"{device}/providers/chatgpt/login", None),
+                               ("GET", f"/connect/d/{computer.id}/bookmarks", None)):
+        refused = server.client.request(method, path, headers=headers(), json=body)
+        assert (refused.status_code, refused.json()["code"]) == (403, "disabled"), path
+    assert server.client.get("/connect/profile", headers={"Authorization": f"Bearer {computer.token}"}).status_code == 403
+    assert Computer(server, computer.token, hello=False).bye() == "disabled"
+    assert server.client.delete(device, headers=headers()).status_code == 200
+
+
+def test_one_closed_provider_is_told_to_the_computer_and_gets_no_message(server, monkeypatch):
+    computer = server.connected()
+    monkeypatch.setenv("CONNECT_CLAUDE", "admin")
+    assert computer.next("welcome")["providers"] == ["chatgpt"]
+    refused = server.ask(computer, "POST", "agent", json=message(model_id="plan:claude:opus")).result(5)
+    assert (refused.status_code, refused.json()["code"]) == (403, "disabled")
+    for wrong in (None, "claude-opus", "plan:gemini:x", ["plan:chatgpt:gpt-6"]):
+        refused = server.ask(computer, "POST", "agent", json=message(model_id=wrong)).result(5)
+        assert (refused.status_code, refused.json()["code"]) == (422, "model_unavailable")
+    assert server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"].keys() == {"chatgpt"}
+    # None of them reached it: the next request is this one.
+    asked = server.ask(computer, "GET", "bookmarks")
+    request, _ = computer.request()
+    assert request["path"] == "/bookmarks"
+    computer.answer(request, {"bookmarks": []})
+    assert asked.result(5).status_code == 200
+
+
+# --- the line itself ----------------------------------------------------------------
+
+
+def test_a_line_opens_only_for_a_program_with_a_token_and_a_greeting(server):
+    computer = server.connected()
+    with pytest.raises(InvalidStatus):
+        open_socket(server.ws + "/connect/ws", origin="https://www.consens.io",
+                    additional_headers={"Authorization": f"Bearer {computer.token}"})
+    assert Computer(server, "cns_dev_" + "x" * 43, hello=False).bye() == "revoked"
+    assert Computer(server, "", hello=False).bye() == "revoked"
+    assert Computer(server, computer.token, hello={"version": "0.1.0"}).bye() == "update_required"
+    assert Computer(server, computer.token, hello={"protocol": 1}).bye() == "update_required"
+    assert Computer(server, computer.token, hello={"protocol": 3}).bye() == "protocol"
+    for bad in ("{", "[]", '{"t": 5}', '{"t":"hello"}', "[" * 5000):
+        other = Computer(server, computer.token, hello=False)
+        other.socket.send(bad)
+        assert other.bye() == "protocol"
+    # None of the refused ones took the place of the line that works.
+    asked = server.ask(computer, "GET", "bookmarks")
+    computer.answer(computer.request()[0], {})
+    assert asked.result(5).status_code == 200
+
+
+def test_the_newest_line_of_a_computer_counts(server):
+    computer = server.connected()
+    waiting = server.ask(computer, "GET", "bookmarks")
+    computer.next("req")
+    newer = Computer(server, computer.token)
+    assert newer.next("welcome")
+    assert computer.bye() == "replaced" and waiting.result(5).json()["code"] == "device_offline"
+    newer.id = computer.id
+    asked = server.ask(newer, "GET", "bookmarks")
+    newer.answer(newer.request()[0], {"bookmarks": [1]})
+    assert asked.result(5).json() == {"bookmarks": [1]}
+
+
+def test_a_silent_line_is_dead_and_a_deleted_account_ends_its_lines(server, monkeypatch):
+    computer = server.connected()
+    until(lambda: computer.pings)
+    server.hub.drop_account(OTHER)
+    monkeypatch.setattr(account_deletion, "hub", server.hub)
+    account_deletion.FirestoreAccountDeletion(server.db)._delete_connect_devices(UID)
+    assert computer.bye() == "revoked"
+    assert not [path for path in server.db.documents if path[0].startswith("connect_")]
+    second = server.connected()
+    monkeypatch.setattr(router_module, "DEAD_SECONDS", 0.2)
+    assert second.bye() == "protocol"
+
+
+def test_a_restart_says_so_before_the_line_closes(server):
+    computer = server.connected()
+    server.hub.begin_shutdown()
+    assert computer.bye() == "shutdown"
+    assert Computer(server, computer.token, hello=False).bye() == "shutdown"
+
+
+# --- passing through ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("method", "path", "body"), [
+    ("GET", "bookmarks?cursor=abc&limit=20", None), ("GET", f"bookmarks/{CHAT}/conversation?limit=5", None),
+    ("PATCH", f"bookmarks/{CHAT}/title", {"title": "Ü"}), ("PATCH", f"bookmarks/{CHAT}/pin", {"pinned": True}),
+    ("POST", "chats", {"title": "", "temporary": True}), ("DELETE", f"chats/{CHAT}", None), ("POST", "agent", message()),
+    ("GET", f"agent/chats/{CHAT}/live?request_id=r%3A1&after=7", None),
+    ("POST", f"agent/chats/{CHAT}/requests/r%3A1/stop", None), ("POST", f"agent/chats/{CHAT}/requests/r.1/notes", {"text": "x"}),
+    ("POST", f"agent/chats/{CHAT}/requests/r-1/notes/{NOTE}/now", None), ("GET", f"files/{CHAT}", None),
+])
+def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, method, path, body):
+    computer = server.connected()
+    asked = server.ask(computer, method, path, json=body, headers={"Cookie": "session=s3cret", "X-Extra": "s3cret"})
+    request, sent = computer.request()
+    assert set(request) == {"t", "id", "method", "path", "query", "type", "length"}
+    assert request["method"] == method and request["path"] == "/" + path.split("?")[0].replace("%3A", ":")
+    assert request["query"].get("request_id", "r:1") == "r:1" and "s3cret" not in json.dumps(request)
+    assert json.loads(sent or b"null") == body
+    computer.answer(request, {"ok": "ä"}, status=200)
+    answer = asked.result(5)
+    assert answer.json() == {"ok": "ä"} and answer.headers["content-type"] == "application/json"
+    assert answer.headers["cache-control"] == "private, no-store" and answer.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize(("method", "path"), [
+    ("GET", ""), ("GET", "bookmarks/"), ("GET", "bookmarks%2F" + CHAT), ("GET", f"files/{CHAT}/..%2f..%2fetc"),
+    ("GET", f"files/{CHAT}%252F{FILE}"), ("GET", f"files/{CHAT}/%2e%2e"), ("GET", f"files/{CHAT}//{FILE}"), ("PUT", "bookmarks"),
+    ("GET", "files"), ("GET", f"files/{CHAT}/"), ("PUT", f"files/{CHAT}"), ("DELETE", f"files/{CHAT}/{FILE}"),
+    ("POST", "bookmarks"), ("GET", "agent"), ("GET", "device.json"), ("POST", f"agent/chats/{CHAT}/requests/a..b/stop"),
+    ("GET", f"bookmarks/{CHAT.upper()}/conversation"), ("GET", f"bookmarks/{CHAT}/conversation%00"),
+    ("GET", "bookmarks?limit=1&limit=2"), ("GET", "bookmarks?limit=-1"), ("GET", f"agent/chats/{CHAT}/live?request_id=../x"),
+])
+def test_everything_else_is_404_and_never_reaches_the_computer(server, method, path):
+    computer = server.connected()
+    # A raw socket: a client library would tidy the path before it leaves.
+    with socket.create_connection(("127.0.0.1", server.port)) as raw:
+        raw.sendall((f"{method} /connect/d/{computer.id}/{path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {UID}\r\n"
+                     "Content-Length: 0\r\nConnection: close\r\n\r\n").encode())
+        assert raw.recv(200).startswith(b"HTTP/1.1 404")
+    time.sleep(0.05)
+    assert computer.messages.empty()
+
+
+def test_a_foreign_and_an_unknown_computer_look_the_same(server):
+    computer = server.connected()
+    foreign = server.ask(computer, "GET", "bookmarks", who=OTHER).result(5)
+    computer.close()
+    until(lambda: server.hub.get(UID, computer.id) is None)
+    gone = server.ask(computer, "GET", "bookmarks", who=OTHER).result(5)
+    unknown = server.client.get(f"/connect/d/{'0' * 16}/bookmarks", headers=headers(OTHER))
+    malformed = server.client.get("/connect/d/nonsense/bookmarks", headers=headers(OTHER))
+    for answer in (foreign, gone, unknown, malformed):
+        assert answer.status_code == 404 and answer.json() == unknown.json()
+    # The owner is told it is off, at once.
+    started = time.monotonic()
+    offline = server.ask(computer, "GET", "bookmarks").result(5)
+    assert (offline.status_code, offline.json()["code"]) == (503, "device_offline") and time.monotonic() - started < 1
+    # A cookie is no login here: any other site's page would bring it along.
+    assert server.client.get(f"/connect/d/{computer.id}/bookmarks", headers={"Cookie": f"session={UID}"}).status_code == 401
+
+
+@pytest.mark.parametrize(("status", "type", "expected"), [
+    (200, "text/html", 502), (200, None, 502), (401, "application/json", 502), (302, "application/json", 502),
+    (True, "application/json", 502), (409, "application/json", 409), (204, "", 204), (200, "text/event-stream", 502),
+])
+def test_only_known_statuses_and_types_come_back(server, status, type, expected):
+    computer = server.connected()
+    asked = server.ask(computer, "GET", "bookmarks")
+    computer.answer(computer.request()[0], "" if status == 204 else '{"error":"x"}', status=status, type=type)
+    answer = asked.result(5)
+    assert answer.status_code == expected
+    assert answer.headers.get("content-type", "application/json") == "application/json"
+
+
+def test_files_go_up_as_bytes_and_come_down_as_downloads(server):
+    computer = server.connected()
+    raw = bytes(range(256)) * 1024
+    path = f"files/{CHAT}/{FILE}"
+    asked = server.ask(computer, "PUT", path, content=raw, headers={"X-File-Name": "B%C3%BCcher.pdf", "Content-Type": "image/png"})
+    request, sent = computer.request()
+    assert sent == raw and request["length"] == len(raw)
+    assert request["query"] == {"name": "B%C3%BCcher.pdf"} and request["type"] == "application/octet-stream"
+    computer.answer(request, {"id": FILE}, status=201)
+    assert asked.result(5).status_code == 201
+    too_large = server.ask(computer, "PUT", path, content=b"x" * (connect_paths.FILE_BYTES + 1)).result(5)
+    assert too_large.status_code == 413
+    for said, told in (("image/png", "image/png"), ("text/html", "application/octet-stream"),
+                       ("image/svg+xml", "application/octet-stream"), ("text/plain", "text/plain; charset=utf-8")):
+        asked = server.ask(computer, "GET", path)
+        request, _ = computer.request()
+        computer.send(t="res", id=request["id"], status=200, type=said)
+        computer.send(t="chunk", id=request["id"], b64=True, data=base64.b64encode(raw[:60000]).decode())
+        computer.send(t="end", id=request["id"])
+        answer = asked.result(5)
+        assert answer.content == raw[:60000] and answer.headers["content-type"] == told
+        assert answer.headers["content-disposition"] == "attachment" and answer.headers["x-content-type-options"] == "nosniff"
+    # Half a file is no file.
+    asked = server.ask(computer, "GET", path)
+    request, _ = computer.request()
+    computer.send(t="res", id=request["id"], status=200, type="application/pdf")
+    computer.send(t="chunk", id=request["id"], data="half")
+    computer.send(t="end", id=request["id"], error="provider_error")
+    with pytest.raises(httpx.RemoteProtocolError):
+        asked.result(5)
+
+
+def stream(server, computer):
+    return server.client.stream("POST", f"/connect/d/{computer.id}/agent", headers=headers(), json=message())
+
+
+def start_stream(computer, then):
+    """Answers the next request with an event stream, beside the test's own reading."""
+    def work():
+        request, _ = computer.request()
+        computer.send(t="res", id=request["id"], status=200, type="text/event-stream")
+        then(request["id"])
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    return thread
+
+
+def test_frames_pass_at_once_with_the_headers_and_padding_of_every_stream(server, monkeypatch):
+    monkeypatch.setattr(connect_relay, "SSE_KEEPALIVE_INTERVAL_SECONDS", 0.2)
+    computer = server.connected()
+    seen, numbers = threading.Event(), []
+
+    def frames(number):
+        numbers.append(number)
+        computer.send(t="chunk", id=number, data='event: accepted\ndata: {"a":1}\n\nevent: del')
+        assert seen.wait(5)
+        # Longer than a keepalive in the middle of a frame: none may fall into it.
+        time.sleep(0.5)
+        computer.send(t="chunk", id=number, data='ta\ndata: {"text":"ä"}\n\n')
+        computer.send(t="end", id=number)
+
+    start_stream(computer, frames)
+    text = ""
+    with stream(server, computer) as answer:
+        assert answer.headers["content-type"] == "text/event-stream; charset=utf-8"
+        assert "no-transform" in answer.headers["cache-control"] and "no-store" in answer.headers["cache-control"]
+        assert answer.headers["x-accel-buffering"] == "no"
+        for part in answer.iter_text():
+            text += part
+            if "accepted" in text:
+                seen.set()
+    assert text.startswith(SSE_PADDING)
+    assert ": keepalive\n\n" in text and 'event: delta\ndata: {"text":"ä"}\n\n' in text
+    assert text.replace(": keepalive\n\n", "") == (
+        SSE_PADDING + 'event: accepted\ndata: {"a":1}\n\nevent: delta\ndata: {"text":"ä"}\n\n')
+
+
+def test_a_browser_that_leaves_cancels_only_its_request(server):
+    computer = server.connected()
+    start_stream(computer, lambda number: computer.send(t="chunk", id=number, data="event: accepted\ndata: {}\n\n"))
+    with stream(server, computer) as answer:
+        next(answer.iter_text())
+    cancelled = computer.next("cancel")
+    # What was still on its way does no harm.
+    computer.send(t="chunk", id=cancelled["id"], data="late")
+    computer.send(t="end", id=cancelled["id"])
+    asked = server.ask(computer, "GET", "bookmarks")
+    computer.answer(computer.request()[0], {})
+    assert asked.result(5).status_code == 200
+    # Also one that leaves before the answer began.
+    with pytest.raises(httpx.ReadTimeout):
+        server.client.get(f"/connect/d/{computer.id}/bookmarks", headers=headers(), timeout=0.3)
+    assert computer.next("cancel")["id"] > cancelled["id"]
+
+
+def test_a_broken_line_ends_every_open_request_at_once(server):
+    computer = server.connected()
+    waiting = server.ask(computer, "GET", "bookmarks")
+    computer.next("req")
+    start_stream(computer, lambda number: (computer.send(t="chunk", id=number, data="event: accepted\ndata: {}\n\nevent: ha"),
+                                           computer.close()))
+    text, started = "", time.monotonic()
+    with stream(server, computer) as answer:
+        for part in answer.iter_text():
+            text += part
+    assert time.monotonic() - started < 3
+    last = text.split("\n\n")[-2]
+    assert last.startswith("event: error\n") and json.loads(last.split("data: ")[1])["code"] == "device_offline"
+    assert "event: ha" not in text
+    assert waiting.result(5).json()["code"] == "device_offline"
+
+
+def test_a_slow_browser_holds_the_computer_back(server):
+    """The computer may send what ``pull`` allowed, and the next allowance
+    comes only once the browser took the parts before it."""
+    computer = server.connected()
+    frame = "data: " + "x" * 60_000 + "\n\n"
+    allowed, sent, stop = [0], [0], threading.Event()
+
+    def flood(number):
+        while not stop.is_set() and sent[0] < 40_000_000:
+            while allowed[0] - sent[0] < len(frame):
+                try:
+                    pulled = computer.next("pull", timeout=0.5)
+                except queue.Empty:
+                    return
+                allowed[0] += pulled["bytes"]
+            computer.send(t="chunk", id=number, data=frame)
+            sent[0] += len(frame)
+
+    # request() skips the pulls that came before the answer began.
+    original = computer.next
+
+    def counted(kind=None, timeout=5):
+        got = original(None, timeout)
+        while kind and got["t"] != kind:
+            if got["t"] == "pull":
+                allowed[0] += got["bytes"]
+            got = original(None, timeout)
+        if got["t"] == "pull" and kind is None:
+            allowed[0] += got["bytes"]
+        return got
+
+    computer.next = counted
+    worker = start_stream(computer, flood)
+    with stream(server, computer) as answer:
+        reader = answer.iter_raw()
+        next(reader)
+        worker.join(20)
+        assert not worker.is_alive()
+        held = sent[0]
+        # The window and what the sockets between the two hold.
+        assert 256 * 1024 <= held < 20_000_000
+        stop.set()
+
+
+def test_a_computer_that_ignores_the_limits_loses_the_request_not_the_server(server, monkeypatch):
+    computer = server.connected()
+    asked = server.ask(computer, "GET", f"files/{CHAT}/{FILE}")
+    request, _ = computer.request()
+    monkeypatch.setattr(connect_relay.RelayResponse, "_file", lambda self, send: time_forever())
+    computer.send(t="res", id=request["id"], status=200, type="application/pdf")
+    for _ in range(8):
+        computer.send(t="chunk", id=request["id"], data="x" * 60_000)
+    line = server.hub.get(UID, computer.id)
+    until(lambda: line.exchanges[request["id"]].ended)
+    asked.cancel()
+    # More than a megabyte of JSON is no answer either.
+    asked = server.ask(computer, "GET", "bookmarks")
+    request, _ = computer.request()
+    computer.send(t="res", id=request["id"], status=200, type="application/json")
+    for _ in range(20):
+        computer.send(t="chunk", id=request["id"], data="x" * 60_000)
+        time.sleep(0.01)
+    assert asked.result(5).status_code in {413, 502}
+    # A malformed part ends the line: the two no longer agree on what was said.
+    computer.send(t="chunk", id=10_000, data="x")
+    assert computer.bye() == "protocol"
+
+
+async def time_forever():
+    import asyncio
+    await asyncio.sleep(3600)
+
+
+def test_sixteen_open_requests_are_enough(server):
+    computer = server.connected()
+    from concurrent.futures import wait
+    pool = ThreadPoolExecutor(17)
+    asked = [pool.submit(server.client.get, f"/connect/d/{computer.id}/bookmarks", headers=headers()) for _ in range(17)]
+    done, _ = wait(asked, timeout=5, return_when="FIRST_COMPLETED")
+    [refused] = done
+    assert refused.result().status_code == 429 and refused.result().json()["code"] == "busy"
+    computer.close()
+    assert {item.result(5).json()["code"] for item in asked} == {"busy", "device_offline"}
+    pool.shutdown()
+
+
+# --- nothing stays --------------------------------------------------------------------
+
+
+def test_nothing_that_passes_is_stored_or_logged(server, caplog):
+    """A marker through the message, the answer, a file and its name, and
+    every way a request can fail."""
+    caplog.set_level(logging.DEBUG)
+    caplog.handler.addFilter(OAuthAccessFilter())
+    # What production prints: websockets writes frames only at DEBUG.
+    for name in ("uvicorn.error", "httpcore", "httpx", "websockets", "websockets.client", "websockets.server"):
+        logging.getLogger(name).setLevel(logging.INFO if name == "uvicorn.error" else logging.WARNING)
+    before = {path: dict(data) for path, data in server.db.documents.items()}
+    computer = server.connected(hello={"providers": {"chatgpt": {"state": "ready", "detail": MARKER, "error": MARKER}},
+                                       "extra": MARKER})
+
+    def good(number):
+        computer.send(t="chunk", id=number, data=f"event: final\ndata: {MARKER}\n\n")
+        computer.send(t="end", id=number)
+
+    start_stream(computer, good)
+    with stream(server, computer) as answer:
+        assert MARKER in "".join(answer.iter_text())
+
+    asked = server.ask(computer, "PATCH", f"bookmarks/{CHAT}/title?note={MARKER}", json={"title": MARKER})
+    computer.answer(computer.request()[0], {"title": MARKER})
+    assert asked.result(5).status_code == 200
+    asked = server.ask(computer, "PUT", f"files/{CHAT}/{FILE}", content=MARKER.encode(), headers={"X-File-Name": MARKER})
+    computer.answer(computer.request()[0], {"error": MARKER, "code": "provider_error"}, status=500)
+    assert asked.result(5).status_code == 500
+
+    asked = server.ask(computer, "GET", f"files/{CHAT}")
+    computer.answer(computer.request()[0], {"files": [{"id": FILE, "name": MARKER}]})
+    assert asked.result(5).json()["files"][0]["name"] == MARKER
+
+    broken = [dict(t="res", status=MARKER, type=MARKER), dict(t="res", status=200, type=f"text/{MARKER}"),
+              dict(t="end", error=MARKER), dict(t="chunk", data=MARKER)]
+    for part in broken:
+        asked = server.ask(computer, "GET", f"bookmarks?cursor={MARKER}")
+        computer.send(**part, id=computer.request()[0]["id"])
+        failed = asked.result(5)
+        assert failed.status_code == 502 and MARKER not in failed.text
+    assert server.ask(computer, "GET", MARKER).result(5).status_code == 404
+    assert server.ask(computer, "POST", "agent", content=f'{{"model_id": "{MARKER}", {MARKER}').result(5).status_code == 422
+    computer.socket.send("{" + MARKER)
+    assert computer.bye() == "protocol"
+    until(lambda: "Connect line closed" in caplog.text)
+
+    assert '"POST /connect/d/[redacted] HTTP/1.1" 200' in caplog.text
+    assert "Connect relay" in caplog.text and "route=PATCH:bookmarks/{chat}/title" in caplog.text
+    for secret in (MARKER, CHAT, FILE, computer.token, "example.com", "MacBook"):
+        assert secret not in caplog.text, secret
+    assert MARKER not in repr(server.db.documents) and CHAT not in repr(server.db.documents)
+    assert {path[0] for path in server.db.documents if path not in before} <= {"connect_devices", "connect_device_slots"}
