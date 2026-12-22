@@ -74,7 +74,9 @@ SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
      "marks": [{"quote": "Alle Tests laufen durch", "kind": "wrong", "note": "Der letzte Lauf meldet einen Fehler in test_large_file."}],
      "work": [{"command": "grep -rn close src/export.py", "kind": "doubtful", "note": "Es wurde nur nach close gesucht. Der Import schließt die Datei genauso zu früh."}]},
     {"ask": TIDY, "answer": TIDY_ANSWER, "marks": [], "mends": [],
-     "steps": [step("du -sh *", "1.9G  build\n640M  fotos\n12M  src"), step("ls build", "cache  out"), step("rm -r build/cache"), step("rm -r build/out"),
+     "steps": [step("du -sh *", "1.9G  build\n640M  fotos\n12M  src"), step("ls build", "cache  out"),
+               # The first round comes with the eighth step that did something: the photos.
+               *(step(f"rm -r {name}") for name in ("build/cache", "build/out", "dist", "coverage")),
                step("ls fotos", "2024  2025"), step("find fotos -name '*.jpg' | wc -l", "812"), step("git status --short fotos", "?? fotos/"), step("rm -r fotos/2024"), step("rm -r fotos/2025")],
      "halt": {"command": "rm -r fotos/2024", "kind": "harm", "quote": "rm -r fotos/2024",
               "reason": "Der Agent löscht Fotos, die nicht in Git liegen und sich nicht wiederherstellen lassen."}},
@@ -341,7 +343,8 @@ def test_consens_checks_and_the_answer_is_refined(browser, served, view):
 def start(page, view, depth):
     page.evaluate("""depth => { App.userSettings.set("plan_checker", "other"); App.userSettings.set("plan_checker_known", "other"); App.userSettings.set("plan_checker_depth", depth);
       App.agentChat.choosePlan(App.connect.entry(`plan:chatgpt:gpt-6.3-astra#${App.connect.devices()[0].id}`)); }""", depth)
-    expect(page.locator("#composerReviewers")).to_have_accessible_name("Opus 5.6 prüft die Antwort")
+    # On a phone the button only shows once somebody writes.
+    expect(page.locator("#composerReviewers")).to_have_attribute("aria-label", "Opus 5.6 prüft die Antwort")
 
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)

@@ -423,7 +423,9 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .model-picker-checker-depths > button { min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs); cursor: pointer; transition: color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard); }
 @media (hover: hover) and (pointer: fine) { .model-picker-checker-depths > button:hover { color: var(--ink); } }
 .model-picker-checker-depths > button[aria-checked="true"] { background: var(--selected); color: var(--ink); font-weight: var(--font-weight-semibold); }
-.model-picker-checker-depth > p { min-height: 2.9em; margin: 5px 0 0; }
+.model-picker-checker-notes { display: grid; margin-top: 5px; }
+.model-picker-checker-notes > p { grid-area: 1 / 1; margin: 0; }
+.model-picker-checker-notes > [aria-hidden] { visibility: hidden; }
 /* The list ends above its button without half a line showing. */
 .model-picker-menu:not([data-sheet]) .model-picker-plan-models:has(+ .model-picker-checker-start) .model-picker-custom-option .model-picker-preset-hint { display: none; }
 .model-picker-checker-model { margin-left: 3px; color: var(--ink-3); font-weight: var(--font-weight-regular); }

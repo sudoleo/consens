@@ -225,7 +225,7 @@ def test_the_way_to_a_reviewer(browser, phase4_server, view, language):  # noqa:
 
 DEPTHS = {
     "de": {"answer": "Claude liest nur den Chat und die Antwort.", "work": "Claude liest am Ende auch die Befehle und geänderten Dateien.",
-           "along": "Claude liest während der Arbeit mit und hält sie an, wenn ein Schritt riskant aussieht."},
+           "along": "Claude liest schon bei der Arbeit mit und hält sie an, wenn ein Schritt riskant aussieht."},
     "en": {"answer": "Claude reads only the chat and the answer.", "work": "Claude also reads the commands and changed files at the end.",
            "along": "Claude reads along during the work and pauses it when a step looks risky."},
 }
@@ -250,7 +250,7 @@ def test_how_far_a_reviewer_looks(browser, phase4_server, view, language):  # no
         tops = set()
         for number, depth in enumerate(("answer", "work", "along"), 41):
             row.locator(f'[data-focus-key="checker-depth:{depth}"]').click()
-            words = menu.locator(".model-picker-checker-depth > p")
+            words = menu.locator(".model-picker-checker-notes > p:not([aria-hidden])")
             expect(words).to_have_text(DEPTHS[language][depth])
             expect(row.locator(f'[data-focus-key="checker-depth:{depth}"]')).to_be_focused()
             page.wait_for_timeout(300)
@@ -427,7 +427,7 @@ def test_with_the_notes_kept_back_nobody_refines(browser, phase4_server):  # noq
         page.evaluate("() => App.userSettings.set('findings_to_agent', false)")
         open_models(page)
         menu_level(page, "checker", "checker:other")
-        expect(page.locator(MENU)).to_contain_text("Claude liest den Chat und prüft die Antwort. Das zählt auf dein Claude-Limit.")
+        expect(page.locator(MENU)).to_contain_text(re.compile(r"Claude liest den Chat und prüft die Antwort\.\s*Das zählt auf dein Claude-Limit\."))
         expect(page.locator(MENU)).not_to_contain_text("verbessert")
         page.locator(MENU).locator('[data-focus-key="checker-start"]').click()
         close(page)

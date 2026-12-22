@@ -1390,7 +1390,14 @@
       });
       row.append(option);
     }
-    box.append(row, given(el('p', 'model-picker-plan-note', window.App.t(CHECK_DEPTHS[source.depth][1], { provider: source.name }))));
+    // All of them take the room of the longest: the row must not move under the finger.
+    const notes = el('div', 'model-picker-checker-notes');
+    for (const id of source.depths) {
+      const note = given(el('p', 'model-picker-plan-note', window.App.t(CHECK_DEPTHS[id][1], { provider: source.name })));
+      if (id !== source.depth) note.setAttribute('aria-hidden', 'true');
+      notes.append(note);
+    }
+    box.append(row, notes);
     return box;
   }
 
