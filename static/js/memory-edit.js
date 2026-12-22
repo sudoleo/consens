@@ -10,6 +10,7 @@
     requestId: null,
     requestFeedback: null,
     returnFocus: null,
+    place: null,
     // Account the selection/dialog belongs to ({uid, generation}); the Undo
     // toast keeps its own binding because it outlives the dialog.
     binding: null,
@@ -48,9 +49,11 @@
     return error;
   }
   const icons = {
-    ask: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.25 7.5h9M9.25 12h9M9.25 16.5h5.5"/><path d="M5.25 6.5v11"/></svg>',
+    ask: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6.5 4 11.5l5 5"/><path d="M4.5 11.5h9.25a6 6 0 0 1 6 6v.75"/></svg>',
     remember: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3.75a6.25 6.25 0 0 0-3.87 11.16L7.5 19.75l4.5-2.5 4.5 2.5-.63-4.84A6.25 6.25 0 0 0 12 3.75Z"/><path d="M9.5 10.5h5M12 8v5"/></svg>',
     correct: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14.75 5.25 4 4L9.5 18.5l-4.75.75.75-4.75 9.25-9.25Z"/><path d="m12.75 7.25 4 4"/></svg>',
+    side: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14.5 9.5A1.5 1.5 0 0 1 13 11H7l-3.5 3V4.5A1.5 1.5 0 0 1 5 3h8a1.5 1.5 0 0 1 1.5 1.5Z"/><path d="M18 9.5h1A1.5 1.5 0 0 1 20.5 11v10L17 18h-6a1.5 1.5 0 0 1-1.5-1.5V15"/></svg>',
+    more: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>',
     close: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>',
     check: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9"/></svg>'
   };
@@ -76,8 +79,21 @@
     return selection?.kind === "consensus" || selection?.kind === "model_answer";
   }
 
+  // The passage goes into the side chat's field (side-chat.js); what stands
+  // in the chat's own field stays.
+  function askOnTheSide() {
+    if (!state.selection || !canAskAbout(state.selection)) return;
+    hideMenu();
+    window.getSelection?.()?.removeAllRanges?.();
+    if (state.selection.reader) window.App?.answerReader?.close({ focus: false });
+    window.App.sideChat?.open?.({ quote: state.selection.text });
+    window.App?.trackAppEvent?.("app_quote_asked", { source: state.selection.kind, side: true });
+  }
+
   function askAboutSelection() {
     if (!state.selection || !canAskAbout(state.selection)) return;
+    // Selected in the side chat: the question stays there.
+    if (state.selection.side) return askOnTheSide();
     hideMenu();
     const selection = window.getSelection?.();
     const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
@@ -97,17 +113,21 @@
     menu.hidden = true;
     menu.setAttribute("role", "toolbar");
     menu.setAttribute("aria-label", "Actions for selected text");
-    // Zuerst die Frage, dann das Gedaechtnis: nach einer Antwort ist
-    // "nachfragen" der haeufigere Griff, und er braucht kein Konto.
+    // Asking is what a selection is for. The memory is changed rarely, so
+    // its two actions wait behind the dots and then take the bar.
     menu.innerHTML = `
       <button type="button" class="memory-selection-action" data-selection-group="ask" data-selection-action="ask">
         ${icons.ask}<span>Ask about this</span>
       </button>
-      <span class="memory-selection-divider" data-selection-group="between" aria-hidden="true"></span>
+      <button type="button" class="memory-selection-action" data-selection-group="side" data-selection-action="side">
+        ${icons.side}<span>Ask on the side</span>
+      </button>
+      <button type="button" class="memory-selection-action memory-selection-more" data-selection-group="more" data-selection-action="more" aria-label="More actions" aria-expanded="false">
+        ${icons.more}
+      </button>
       <button type="button" class="memory-selection-action" data-selection-group="memory" data-memory-intent="add">
         ${icons.remember}<span>Remember</span>
       </button>
-      <span class="memory-selection-divider" data-selection-group="memory" aria-hidden="true"></span>
       <button type="button" class="memory-selection-action" data-selection-group="memory" data-memory-intent="correct">
         ${icons.correct}<span>Correct memory</span>
       </button>`;
@@ -153,6 +173,10 @@
     }, true);
     menu.querySelector("[data-selection-action='ask']")
       ?.addEventListener("click", askAboutSelection);
+    menu.querySelector("[data-selection-action='side']")
+      ?.addEventListener("click", askOnTheSide);
+    menu.querySelector("[data-selection-action='more']")
+      ?.addEventListener("click", showMemoryActions);
     menu.querySelectorAll("[data-memory-intent]").forEach(button => {
       button.addEventListener("click", () => openDialog(button.dataset.memoryIntent, button));
     });
@@ -209,19 +233,20 @@
     if (!kind || !text || text.length > 2000) return null;
     const sourceElement = sourceNode?.nodeType === Node.ELEMENT_NODE ? sourceNode : sourceNode?.parentElement;
     const readerDialog = sourceElement?.closest('.answer-reader-dialog[open]');
-    const selection = { text, kind, reader: !!readerDialog };
+    const selection = { text, kind, reader: !!readerDialog, side: !!sourceElement?.closest(".side-chat") };
     // Zitieren braucht kein Konto, Memory schon. Bleibt nichts uebrig, bleibt
     // auch das Menue weg — ein Balken mit einem ausgegrauten Rest ist keine
     // Auswahl, sondern eine Werbeflaeche.
     const askable = canAskAbout(selection);
     const rememberable = !!user();
-    return askable || rememberable ? { selection, askable, rememberable, readerDialog } : null;
+    const beside = askable && !selection.side && window.App?.sideChat?.available?.() === true;
+    return askable || rememberable ? { selection, askable, beside, rememberable, readerDialog } : null;
   }
 
   function showSelection(text, kind, rect, sourceNode = null, { touch = lastPointer === "touch" || lastPointer === "pen" } = {}) {
     const actions = selectionActions(text, kind, sourceNode);
     if (!actions || !rect) return hideMenu();
-    const { selection, askable, rememberable, readerDialog } = actions;
+    const { selection, askable, beside, rememberable, readerDialog } = actions;
     state.selection = selection;
     state.binding = currentBinding();
     const menu = document.getElementById("memorySelectionMenu");
@@ -229,27 +254,51 @@
     // its dialog until an action returns to the composer or the Memory dialog.
     const menuHost = readerDialog || document.body;
     if (menu.parentElement !== menuHost) menuHost.appendChild(menu);
-    menu.querySelectorAll("[data-selection-group]").forEach(node => {
-      const group = node.dataset.selectionGroup;
-      node.hidden = group === "ask" ? !askable
-        : group === "memory" ? !rememberable
-        : !(askable && rememberable);
+    showGroups(menu, {
+      ask: askable, side: beside, more: rememberable, memory: false
     });
     window.App?.motion?.resume?.(menu);
     menu.hidden = false;
+    // Unseen until the frame that has measured it.
     menu.style.visibility = "hidden";
+    state.place = () => placeMenu(menu, rect, touch, readerDialog);
     requestAnimationFrame(() => {
-      const menuWidth = menu.offsetWidth;
-      const menuHeight = menu.offsetHeight;
-      const center = rect.left + (rect.width / 2);
-      const left = Math.max(10, Math.min(window.innerWidth - menuWidth - 10, center - (menuWidth / 2)));
-      const below = rect.bottom + 10;
-      const top = touch ? touchMenuTop(rect, menuHeight, readerDialog)
-        : below + menuHeight <= window.innerHeight - 10 ? below : Math.max(10, rect.top - menuHeight - 10);
-      menu.style.left = `${left}px`;
-      menu.style.top = `${top}px`;
+      state.place();
       menu.style.visibility = "visible";
     });
+  }
+
+  function showGroups(menu, groups) {
+    menu.querySelectorAll("[data-selection-group]").forEach(node => {
+      node.hidden = !groups[node.dataset.selectionGroup];
+    });
+    menu.querySelector(".memory-selection-more").setAttribute("aria-expanded", String(groups.memory === true));
+  }
+
+  const memoryActionsOpen = () => {
+    const menu = document.getElementById("memorySelectionMenu");
+    return !!menu && !menu.hidden && !menu.querySelector("[data-memory-intent]").hidden;
+  };
+
+  function showMemoryActions() {
+    if (!state.selection || !user()) return;
+    const menu = document.getElementById("memorySelectionMenu");
+    showGroups(menu, { memory: true });
+    // The dots are gone from under the focus; the first action takes it.
+    menu.querySelector("[data-memory-intent]").focus({ preventScroll: true });
+    state.place?.();
+  }
+
+  function placeMenu(menu, rect, touch, readerDialog) {
+    const menuWidth = menu.offsetWidth;
+    const menuHeight = menu.offsetHeight;
+    const center = rect.left + (rect.width / 2);
+    const left = Math.max(10, Math.min(window.innerWidth - menuWidth - 10, center - (menuWidth / 2)));
+    const below = rect.bottom + 10;
+    const top = touch ? touchMenuTop(rect, menuHeight, readerDialog)
+      : below + menuHeight <= window.innerHeight - 10 ? below : Math.max(10, rect.top - menuHeight - 10);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
   }
 
   function selectedRange() {
@@ -335,9 +384,8 @@
     showSelection(text, kind, range.getBoundingClientRect(), range.commonAncestorContainer, { touch });
   }
 
-  // A finger selects without a mouseup: on a phone "Ask
-  // about this", "Remember" and "Correct memory" never appeared. After a
-  // touch the selection itself is watched: while the handles move the menu
+  // A finger selects without a mouseup, so after a touch
+  // the selection itself is watched: while the handles move the menu
   // waits, once the selection has stood still for a moment it shows; a
   // selection that is gone takes the menu with it (unless the finger is on
   // the menu, whose tap ends the selection).
@@ -349,6 +397,9 @@
     if (nativeMenu && !sameRange(selectedRange())) nativeMenu = null;
     if (lastPointer !== "touch" && lastPointer !== "pen") return;
     clearTimeout(selectionTimer);
+    // The tap on the dots can end the selection (WebKit gives a tapped button
+    // no focus either); the two actions keep its text until a tap elsewhere.
+    if (memoryActionsOpen()) return;
     const menu = document.getElementById("memorySelectionMenu");
     if (menu && !menu.hidden && window.getSelection()?.toString().trim()) menu.style.visibility = "hidden";
     selectionTimer = setTimeout(() => {
@@ -668,6 +719,7 @@
     ensureUi();
     document.addEventListener("pointerdown", event => {
       if (event.target?.closest?.(".memory-selection-menu")) return;
+      if (memoryActionsOpen()) hideMenu();
       lastPointer = event.pointerType || "";
     }, true);
     document.addEventListener("selectionchange", onSelectionChange);

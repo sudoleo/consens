@@ -1,0 +1,206 @@
+// =====================================================================
+// chat-search.js
+// App.chatSearch: the words inside the chats. The sidebar's search shows the
+// chats whose name, question or project holds the words at once (app-init.js
+// filterBookmarks); this module asks the server for the chats whose messages
+// hold them (POST /bookmarks/search, chat_text_search.py). Such a row shows
+// the words where they stand, and opening it goes to that place.
+//
+// Chats on the user's own computers are not in it: consens has no text of
+// theirs.
+// =====================================================================
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const MIN_CHARS = 3;
+  const WAIT_MS = 250;
+  const HIGHLIGHT = "chat-search";
+
+  // What the server found for `term`; kept while a longer term is asked for,
+  // so the rows do not leave and come back with every letter.
+  let found = { term: "", hits: new Map() };
+  let wanted = "";
+  let state = "idle";
+  let timer = 0;
+  let request = null;
+  let uid = "";
+
+  const clean = value => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const refresh = () => window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "");
+
+  function stop() {
+    clearTimeout(timer);
+    request?.abort();
+    request = null;
+  }
+
+  function look(value) {
+    const term = clean(value);
+    if (term === wanted && state !== "failed") return;
+    stop();
+    wanted = term;
+    if (!found.term || !term.startsWith(found.term)) found = { term: "", hits: new Map() };
+    if (term.length < MIN_CHARS || !window.auth?.currentUser) { state = "idle"; return; }
+    state = "asking";
+    timer = setTimeout(() => ask(term), WAIT_MS);
+  }
+
+  async function ask(term) {
+    const user = window.auth?.currentUser;
+    if (!user) { state = "idle"; return; }
+    const mine = request = new AbortController();
+    try {
+      const token = await user.getIdToken(false);
+      if (request !== mine) return;
+      const response = await fetch("/bookmarks/search", {
+        method: "POST", signal: mine.signal,
+        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ query: term.slice(0, 200) })
+      });
+      const data = await response.json();
+      if (request !== mine) return;
+      if (!response.ok || !Array.isArray(data.results)) throw new Error(String(response.status));
+      found = { term, hits: new Map(data.results.map(hit => [hit.bookmark_id, hit])) };
+      state = "ready";
+    } catch (error) {
+      if (request !== mine) return;
+      console.warn("Chat text search unavailable:", error);
+      state = "failed";
+    }
+    request = null;
+    refresh();
+  }
+
+  // The hit of a row under the term now in the field.
+  function hitOf(row) {
+    if (!wanted || !found.term || !wanted.startsWith(found.term)) return null;
+    return found.hits.get(row.dataset.id) || null;
+  }
+
+  // The words under a row that is only there because of them.
+  function show(row, hit) {
+    let line = row.querySelector(":scope > .bookmark-hit");
+    const title = row.querySelector(":scope > p");
+    if (!hit) {
+      if (!line) return;
+      line.remove();
+      row.classList.remove("has-hit");
+      title?.removeAttribute("aria-describedby");
+      return;
+    }
+    const words = [hit.before, hit.match, hit.after].map(part => String(part || ""));
+    if (line?.dataset.words === words.join("\n")) return;
+    if (!line) {
+      line = document.createElement("span");
+      line.className = "bookmark-hit";
+      line.id = `chatHit-${row.dataset.id}`;
+      // Words of a chat, never the app's own.
+      line.setAttribute("translate", "no");
+      title?.after(line);
+      row.classList.add("has-hit");
+      title?.setAttribute("aria-describedby", line.id);
+    }
+    line.dataset.words = words.join("\n");
+    const mark = document.createElement("mark");
+    mark.textContent = words[1];
+    line.replaceChildren(words[0], mark, words[2]);
+  }
+
+  // --- The place in the opened chat -------------------------------------
+
+  function surfaces(hit) {
+    const turn = document.querySelector(`.thread-history-turn[data-turn-id="${CSS.escape(hit.turn_id)}"]`);
+    const question = hit.place === "question";
+    // Not in the history: the chat's newest message, on the live surface.
+    const nodes = turn ? [turn.querySelector(question ? ".thread-history-question-text" : ".thread-history-answer-body")]
+      : question ? [document.querySelector("#threadAsk .thread-ask-text")]
+        : ["agentAnswerBody", "consensusAnswerBody"].map(id => document.getElementById(id));
+    return nodes.filter(Boolean);
+  }
+
+  // The page's text as the search reads it (one space between words), with
+  // the node each letter stands in.
+  function letters(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const places = [];
+    let text = "";
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (let at = 0; at < node.data.length; at += 1) {
+        const letter = /\s/.test(node.data[at]) ? " " : node.data[at].toLowerCase();
+        if (letter.length !== 1 || (letter === " " && (!text || text.endsWith(" ")))) continue;
+        text += letter;
+        places.push([node, at]);
+      }
+    }
+    return { text, places };
+  }
+
+  function rangeOf(hit) {
+    const match = clean(hit.match);
+    if (!match) return null;
+    const before = String(hit.before || "").replace("…", "").toLowerCase().slice(-12);
+    for (const root of surfaces(hit)) {
+      const { text, places } = letters(root);
+      let at = before ? text.indexOf(before + match) : -1;
+      at = at >= 0 ? at + before.length : text.indexOf(match);
+      if (at < 0) continue;
+      const range = document.createRange();
+      const [last, end] = places[at + match.length - 1];
+      range.setStart(...places[at]);
+      range.setEnd(last, end + 1);
+      return range;
+    }
+    return null;
+  }
+
+  function untint() {
+    window.CSS?.highlights?.delete?.(HIGHLIGHT);
+  }
+  function tint(range) {
+    if (!window.CSS?.highlights || typeof window.Highlight !== "function") return;
+    CSS.highlights.set(HIGHLIGHT, new Highlight(range));
+  }
+
+  // Opens a row found by its text at that text. False for any other row:
+  // its chat opens as always.
+  function open(id) {
+    const row = document.querySelector(`#bookmarksContainer .bookmark.has-hit[data-id="${CSS.escape(id)}"]`);
+    const hit = row && hitOf(row);
+    if (!hit) return false;
+    untint();
+    let range = null;
+    App.chatScroll?.returnTo?.(() => {
+      // A redraw leaves the old range empty, not off the page.
+      if (!range || range.collapsed || !range.startContainer.isConnected) {
+        range = rangeOf(hit);
+        if (range) tint(range);
+      }
+      const box = range?.getBoundingClientRect();
+      if (!box?.height) return null;
+      // A third down the window: what led to the words stands above them.
+      return Math.max(0, box.top + window.scrollY - window.innerHeight * .3);
+    });
+    // The chat on screen is not drawn again and would stay where it is.
+    if (row.classList.contains("is-active") && !document.body.classList.contains("is-watch-view")) App.chatScroll?.opened?.();
+    else window.openBookmark(id);
+    return true;
+  }
+
+  // The tint shows where to look; it ends with the reader's next step, not
+  // by itself. A tap on a row sets its own.
+  document.addEventListener("pointerdown", untint, { capture: true, passive: true });
+  document.addEventListener("keydown", untint, true);
+
+  window.addEventListener("consensio:auth-state", event => {
+    const now = event.detail?.uid || "";
+    if (now === uid) return;
+    uid = now;
+    stop();
+    untint();
+    wanted = "";
+    state = "idle";
+    found = { term: "", hits: new Map() };
+  });
+
+  App.chatSearch = Object.freeze({ look, hitOf, show, open, asking: () => state === "asking", failed: () => state === "failed" });
+})();

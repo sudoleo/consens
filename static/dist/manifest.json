@@ -1,5 +1,5 @@
 {
-  "sources": "98812f718e91",
+  "sources": "0f8c814a8a4b",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -67,6 +67,7 @@
     "static/css/send-glow.css",
     "static/css/settings-memory.css",
     "static/css/shell.css",
+    "static/css/side-chat.css",
     "static/css/skeleton.css",
     "static/css/source-pill.css",
     "static/css/status-palette.css",
@@ -110,9 +111,11 @@
     "static/js/bundles.json",
     "static/js/changed-files.js",
     "static/js/chat-archive.js",
+    "static/js/chat-branch.js",
     "static/js/chat-list.js",
     "static/js/chat-projects.js",
     "static/js/chat-scroll.js",
+    "static/js/chat-search.js",
     "static/js/code-highlight.js",
     "static/js/composer-autosize.js",
     "static/js/composer-collapse.js",
@@ -177,6 +180,7 @@
     "static/js/settings-phone.js",
     "static/js/settings-search.js",
     "static/js/share-dialog.js",
+    "static/js/side-chat.js",
     "static/js/sidebar-quota.js",
     "static/js/sidebar-resize.js",
     "static/js/sources.js",
@@ -639,13 +643,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.00ddbeb088bf.js",
+      "src": "/static/dist/auth.f8f571fc89e4.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.145a39ea336a.js",
+      "src": "/static/dist/firebase.21693709af06.js",
       "module": true,
       "defer": false
     },
@@ -657,13 +661,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.0b093331e63f.js",
+      "src": "/static/dist/app.f5071173795c.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.42b5cbeaa204.css",
+    "app": "/static/dist/app.4bdff0ef8eb4.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -671,7 +675,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "59ff1f80edb2",
+      "hash": "dcb2744d212d",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -717,6 +721,7 @@
         "static/css/send-glow.css",
         "static/css/settings-memory.css",
         "static/css/shell.css",
+        "static/css/side-chat.css",
         "static/css/skeleton.css",
         "static/css/source-pill.css",
         "static/css/status-palette.css",
@@ -776,16 +781,16 @@
     }
   },
   "previous_assets": [
-    "app.ca915bfae690.css",
-    "app.2498aacaa18f.css",
-    "app.603d8edef7e6.js",
-    "app.a27a0dc3e10d.js",
+    "app.c52de002ee1f.css",
+    "app.b003cf6f26eb.css",
+    "app.f983c28c6847.js",
+    "app.e51c8bf32371.js",
+    "auth.00ddbeb088bf.js",
     "auth.bff52ed7bc12.js",
-    "auth.e9bf0023b509.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
-    "firebase.262b8abef43d.js",
-    "firebase.2e96e55631cf.js",
+    "firebase.518378cb93d5.js",
+    "firebase.8e95099e7fc2.js",
     "head.713d5c452642.js",
     "head.905bcc47fe4e.js",
     "home.a7f7720c222c.css",

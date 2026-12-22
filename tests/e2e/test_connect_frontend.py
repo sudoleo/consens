@@ -1564,6 +1564,46 @@ def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_serve
 
 
 @VIEWS
+def test_search_and_the_side_chat_know_what_lives_on_the_computer(browser, phase4_server, view):
+    """The server has no text of these chats: the search says so where it finds
+    nothing, and nothing of consens' own chats is offered beside them."""
+    row = CHATS[0]
+    turns = [turn(1, "Was steht in Paragraf 3?", "Die Kaution beträgt drei Monatsmieten.", "claude"),
+             turn(2, "Und in Paragraf 4?", "Die Miete ist am dritten Werktag fällig.", "claude")]
+    computer = Computer(device(), chats=CHATS, turns={row["id"]: turns})
+    context, page = open_app(browser, phase4_server, computer, view, handheld=view[0] < 700,
+                             extra=lambda page: page.route("**/bookmarks/search", lambda route: _json(route, {"results": []})))
+    try:
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        else:
+            page.locator("#bookmarkSearchTrigger").click()
+        field, empty = page.locator("#chatSearch"), page.locator("#bookmarksSearchEmpty")
+        field.fill("kaution")
+        expect(empty).to_have_text("Keine Chats zu „kaution“Chats auf deinem Computer findest du nur über ihren Namen.")
+        page.wait_for_timeout(300)
+        shot(page, f"suche-{suffix(view)}")
+        field.fill("mietvertrag")
+        expect(empty).to_be_hidden()
+        seen = leaks(page)
+        page.locator(".sidebar .bookmark:visible").first.click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("dritten Werktag")
+        expect(page.locator("#threadHistory .thread-history-turn")).to_have_count(1)
+        expect(page.locator("#sideChatButton")).to_be_hidden()
+        page.evaluate("""() => { const range = document.createRange(), words = document.querySelector('#agentAnswerBody p');
+          range.selectNodeContents(words); getSelection().removeAllRanges(); getSelection().addRange(range);
+          words.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }""")
+        page.wait_for_timeout(400)
+        expect(page.locator(".agent-branch-pill, .agent-side-pill, [data-selection-action='side']:visible")).to_have_count(0)
+        if view[0] > 700:
+            expect(page.locator("#memorySelectionMenu [data-selection-action='ask']")).to_be_visible()
+        assert not [path for _, path, _ in seen if row["id"] in path and not path.startswith("/connect/")]
+        assert not [path for _, path, body in seen if "Kaution" in body or "Werktag" in body]
+    finally:
+        context.close()
+
+
+@VIEWS
 def test_limits_have_one_window(browser, phase4_server, view):
     computer = Computer(device(), chats=CHATS)
     context, page = open_app(browser, phase4_server, computer, view)

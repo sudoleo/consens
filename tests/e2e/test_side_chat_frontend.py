@@ -1,0 +1,287 @@
+"""The side chat beside a chat (side-chat.js) and Continue in a new chat
+(chat-branch.js), in the built app with every API mocked: it docks beside the
+chat on a desktop and covers a phone, the chat behind it stays as it is, and
+an answer goes into the chat only when the user takes it there."""
+import json
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+from test_agent_workspace_frontend import CHAT, TURN_TWO, _routes, _shot
+from test_phase4_frontend import phase4_server, _real_firebase_page, _json  # noqa: F401
+from test_agent_chat_frontend import _choose_mode
+from test_persisted_journeys import Journey, journey_server  # noqa: F401
+
+SIDE = 'd' * 32
+COPY = 'e' * 32
+MAIN = {'id': 'b_agent_main', 'chat_id': CHAT, 'title': 'Trip to Rome', 'query': 'Plan three days in Rome', 'mode': 'Agent',
+        'execution_mode': 'agent', 'has_consensus': True, 'title_source': 'generated', 'timestamp': '2026-12-20T10:00:00Z'}
+ANSWER = """Three days are enough for the big sights if you book two of them ahead.
+
+**Day 1:** Colosseum, Forum and Palatine, in the evening Monti.
+
+**Day 2:** Vatican Museums at 8:00, St Peter's, Castel Sant'Angelo.
+
+**Day 3:** Pantheon, Piazza Navona, Trastevere.
+
+Book the Colosseum and the Vatican Museums now: both sell out weeks ahead."""
+SIDE_ANSWER = "Yes. The combined ticket is valid for **24 hours**, so you can visit the Forum the next morning."
+
+
+def _turn(turn_id, question, answer, **more):
+    return {'id': turn_id, 'turn_id': turn_id, 'question': question, 'consensus': answer, 'execution_mode': 'agent', 'status': 'completed',
+            'created_at': '2026-12-20T10:00:00Z', 'sources': [], 'agent_activity': [],
+            'agent_settings': {'model_id': 'deepseek/deepseek-v4.1-flash', **more}}
+
+
+def _open(browser, server, width, *, dark=False, german=False):
+    context, page = _real_firebase_page(browser, server, has_touch=width < 700)
+    if german:
+        context.add_cookies([{'name': 'consens_lang', 'value': 'de', 'url': server}])
+    calls, errors = [], []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.set_viewport_size({'width': width, 'height': 860})
+    _routes(page, [])
+    page.route(f'**/agent/chats/{CHAT}/files', lambda r: _json(r, {'files': []}))
+
+    def side(route):
+        if route.request.method == 'GET':
+            return _json(route, {'status': 'success', 'side': None})
+        calls.append(('side', route.request.post_data_json))
+        route.fulfill(status=201, content_type='application/json', body=json.dumps({'status': 'success', 'chat_id': SIDE}))
+    page.route(f'**/agent/chats/{CHAT}/side', side)
+
+    def branch(route):
+        source = re.search(r'/chats/(\w+)/branch', route.request.url).group(1)
+        calls.append(('branch', source, route.request.post_data_json))
+        entry = {**MAIN, 'id': 'b_agent_copy', 'chat_id': COPY, 'title': 'Trip to Rome (2)'}
+        route.fulfill(status=201, content_type='application/json',
+                      body=json.dumps({'status': 'success', 'chat_id': COPY, 'bookmark_meta': entry}))
+    page.route('**/agent/chats/*/branch', branch)
+
+    def answer(route):
+        payload = route.request.post_data_json
+        calls.append(('ask', payload))
+        turn = _turn('9' * 32, payload['question'], SIDE_ANSWER, temporary=True, side={'chat_id': CHAT, 'position': 1})
+        frames = [('delta', {'text': SIDE_ANSWER[:30]}), ('delta', {'text': SIDE_ANSWER[30:]}),
+                  ('final', {'chat_id': SIDE, 'turn_id': turn['id'], 'turn': turn, 'response': SIDE_ANSWER, 'temporary': True})]
+        route.fulfill(content_type='text/event-stream',
+                      body=''.join(f'event: {name}\ndata: {json.dumps(data)}\n\n' for name, data in frames))
+    page.route('**/agent', answer)
+    if german:
+        page.reload()
+    page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
+    page.evaluate("dark => { document.documentElement.classList.toggle('dark-mode', dark); document.body.classList.toggle('dark-mode', dark); }", dark)
+    _choose_mode(page, 'agent')
+    expect(page.locator('#agentModelDropdown')).to_be_enabled()
+    expect(page.locator('#sideChatButton')).to_be_hidden()
+    page.evaluate("""([meta, turn]) => { window.exitHeroMode?.(); App.bookmarkUi.added(meta);
+      App.runRegistry.showSavedView({type:'bookmark'}, {bookmarkId: meta.id, chatId: meta.chat_id, turnId: turn.id, title: meta.title,
+        executionMode:'agent', question: turn.question, consensus: turn.consensus, currentTurn: turn}); }""",
+                  [MAIN, _turn(TURN_TWO, MAIN['query'], ANSWER)])
+    expect(page.locator('#agentAnswerBody')).to_contain_text('Three days are enough')
+    return context, page, calls, errors
+
+
+def _place(page):
+    return page.evaluate("""() => { const at = selector => { const box = document.querySelector(selector).getBoundingClientRect();
+      return [box.left, box.top, box.right].map(Math.round); };
+      return { answer: at('#agentAnswerBody'), field: at('.chat-input-container'), scroll: scrollY }; }""")
+
+
+@pytest.mark.parametrize('width,dark', [(1440, False), (900, False), (390, True)])
+def test_a_side_question_leaves_the_chat_as_it_is(browser, phase4_server, width, dark):
+    context, page, calls, errors = _open(browser, phase4_server, width, dark=dark)
+    name = f'side-chat-{width}-{"dark" if dark else "light"}'
+    try:
+        page.locator('#questionInput').fill('My draft')
+        _shot(page, f'{name}-0-closed')
+        page.locator('#sideChatButton').click()
+        panel = page.locator('#sideChat')
+        field = panel.locator('.side-chat-input')
+        expect(field).to_be_focused()
+        expect(panel.locator('.side-chat-empty').first).to_contain_text('never sees your questions')
+        page.wait_for_timeout(500)
+        _shot(page, f'{name}-1-empty')
+        box, room = panel.bounding_box(), _place(page)
+        # The page keeps the strip of its scrollbar.
+        inner = page.evaluate("Math.round(document.querySelector('#sideChat').offsetParent?.clientWidth || document.body.parentElement.getBoundingClientRect().width)")
+        assert round(box['x'] + box['width']) == inner, (box, inner)
+        if width == 1440:
+            # The chat narrows beside it: nothing of it lies beneath the panel.
+            assert room['answer'][2] <= box['x'] and room['field'][2] <= box['x']
+        else:
+            assert box['width'] == (inner if width < 700 else 420)
+        assert page.evaluate("document.querySelector('#appMain').inert") is (width < 700)
+        field.fill('Can I do the Forum on another day?')
+        field.press('Enter') if width > 700 else panel.locator('.side-chat-send').click()
+        turn = panel.locator('.thread-history-turn')
+        expect(turn).to_have_count(1)
+        expect(turn.locator('.consensus-answer-body')).to_contain_text('valid for 24 hours')
+        expect(turn.locator('.side-chat-take')).to_have_count(1)
+        # Neither shared nor branched from here: it is not one of the chats.
+        expect(turn.locator('.agent-share-pill, .agent-branch-pill')).to_have_count(0)
+        page.wait_for_timeout(700)
+        _shot(page, f'{name}-2-answer')
+        assert calls[0] == ('side', {})
+        asked = calls[1][1]
+        assert asked['chat_id'] == SIDE and asked['question'] == 'Can I do the Forum on another day?' and asked['file_ids'] == []
+        # The chat, its field and its list are untouched.
+        expect(page.locator('#questionInput')).to_have_value('My draft')
+        expect(page.locator('#threadHistory .thread-history-turn')).to_have_count(0)
+        expect(page.locator('#bookmarksContainer .bookmark')).to_have_count(1)
+        # A second question stands at the top; the page itself never scrolls.
+        before = page.evaluate('scrollY')
+        field.fill('And with children?')
+        panel.locator('.side-chat-send').click()
+        expect(turn).to_have_count(2)
+        expect(turn.nth(1).locator('.side-chat-take')).to_have_count(1)
+        page.wait_for_timeout(700)
+        gap = page.evaluate("""() => document.querySelector('.side-chat-list > :last-child').getBoundingClientRect().top
+          - document.querySelector('.side-chat-scroll').getBoundingClientRect().top""")
+        assert abs(gap) <= 1 and page.evaluate('scrollY') == before
+        assert [call[0] for call in calls] == ['side', 'ask', 'ask']
+        _shot(page, f'{name}-3-second')
+        # Taken over: a quote in the chat's own field, its draft kept.
+        turn.nth(1).hover()
+        turn.nth(1).locator('.side-chat-take').click()
+        expect(page.locator('#composerQuoteText')).to_contain_text('valid for 24 hours')
+        expect(page.locator('#questionInput')).to_have_value('My draft')
+        if width > 700:
+            page.locator('#sideChat .side-chat-close').click()
+        expect(panel).to_be_hidden()
+        page.wait_for_timeout(300)
+        _shot(page, f'{name}-4-taken')
+        assert page.evaluate("document.querySelector('#appMain').inert") is False
+        # Opened again, it is still there.
+        page.locator('#sideChatButton').click()
+        expect(turn).to_have_count(2)
+        page.keyboard.press('Escape')
+        expect(panel).to_be_hidden()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert not errors
+    finally: context.close()
+
+
+def test_selected_text_can_be_asked_about_on_the_side(browser, phase4_server):
+    context, page, calls, errors = _open(browser, phase4_server, 1440)
+    try:
+        page.evaluate("""() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('#agentAnswerBody p'));
+          getSelection().removeAllRanges(); getSelection().addRange(range);
+          document.querySelector('#agentAnswerBody p').dispatchEvent(new MouseEvent('mouseup', {bubbles: true})); }""")
+        menu = page.locator('#memorySelectionMenu')
+        expect(menu).to_be_visible()
+        page.wait_for_timeout(200)
+        _shot(page, 'side-chat-selection')
+        # The memory's two actions wait behind the dots, in the same bar.
+        expect(menu.get_by_role('button', name='Remember')).to_be_hidden()
+        menu.get_by_role('button', name='More actions').click()
+        expect(menu.get_by_role('button', name='Correct memory')).to_be_visible()
+        expect(menu.get_by_role('button', name='Ask on the side')).to_be_hidden()
+        _shot(page, 'side-chat-selection-memory')
+        page.evaluate("document.body.classList.add('dark-mode')")
+        page.wait_for_timeout(300)
+        _shot(page, 'side-chat-selection-dark')
+        page.evaluate("document.body.classList.remove('dark-mode')")
+        page.locator('#agentAnswerBody p').first.dispatch_event('mouseup')
+        menu.get_by_role('button', name='Ask on the side').click()
+        panel = page.locator('#sideChat')
+        expect(panel.locator('.side-chat-quote-text')).to_contain_text('Three days are enough')
+        expect(page.locator('#composerQuote')).to_be_hidden()
+        page.wait_for_timeout(400)
+        _shot(page, 'side-chat-quote')
+        panel.locator('.side-chat-input').fill('Which two?')
+        page.keyboard.press('Enter')
+        expect(panel.locator('.thread-ask-quote')).to_contain_text('Three days are enough')
+        expect(panel.locator('.side-chat-take')).to_have_count(1)
+        assert calls[1][1]['question'].startswith('Which two?\n\nQuoted from the previous answer:')
+        # Text of the side chat stays there.
+        page.evaluate("""() => { const p = document.querySelector('#sideChat .consensus-answer-body p'); const range = document.createRange();
+          range.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(range);
+          p.dispatchEvent(new MouseEvent('mouseup', {bubbles: true})); }""")
+        expect(menu.get_by_role('button', name='Ask on the side')).to_be_hidden()
+        menu.get_by_role('button', name='Ask about this').click()
+        expect(panel.locator('.side-chat-quote-text')).to_contain_text('valid for 24 hours')
+        expect(page.locator('#composerQuote')).to_be_hidden()
+        assert not errors
+    finally: context.close()
+
+
+@pytest.mark.parametrize('width', [1440, 390])
+def test_an_answer_continues_in_a_new_chat(browser, phase4_server, width):
+    context, page, calls, errors = _open(browser, phase4_server, width)
+    try:
+        page.route('**/bookmark/b_agent_copy*', lambda r: _json(r, {'bookmark': {**MAIN, 'id': 'b_agent_copy', 'chat_id': COPY,
+                   'title': 'Trip to Rome (2)', 'responses': {'consensus': ANSWER}}}))
+        page.evaluate("() => { window.__opened = []; window.openBookmark = async id => { window.__opened.push(id); }; }")
+        page.locator('#agentAnswer').hover()
+        pill = page.locator('#agentAnswer .agent-branch-pill')
+        expect(pill).to_have_count(1)
+        page.wait_for_timeout(300)
+        _shot(page, f'branch-{width}-row')
+        pill.click()
+        expect(page.locator('#bookmarksContainer .bookmark')).to_have_count(2)
+        page.wait_for_function('window.__opened.length === 1')
+        assert page.evaluate('window.__opened') == ['b_agent_copy']
+        assert calls == [('branch', CHAT, {'turn_id': TURN_TWO, 'bookmark_id': MAIN['id']})]
+        expect(page.locator('.toast')).to_contain_text('New chat from here')
+        page.wait_for_timeout(300)
+        _shot(page, f'branch-{width}-done')
+        assert not errors
+    finally: context.close()
+
+
+def test_side_chat_and_branch_on_the_real_server(browser, journey_server):
+    """The routes, the store and Firestore's own transactions behind both."""
+    app = Journey(browser, journey_server)
+    page = app.page
+    try:
+        app.open()
+        page.locator('#attachTrigger').click()
+        page.locator('#runModeControl [data-value="agent"]').click()
+        expect(page.locator('#agentModelDropdown')).to_be_enabled()
+        page.locator('#questionInput').fill('Plan three days in Rome')
+        page.locator('#sendButton').click()
+        expect(page.locator('#agentAnswerBody')).not_to_be_empty(timeout=20000)
+        app.settled(bookmark=True)
+        row = page.locator('#bookmarksContainer .bookmark')
+        expect(row).to_have_count(1)
+        page.locator('#sideChatButton').click()
+        panel = page.locator('#sideChat')
+        panel.locator('.side-chat-input').fill('Which day is the longest?')
+        panel.locator('.side-chat-send').click()
+        expect(panel.locator('.side-chat-take')).to_have_count(1, timeout=20000)
+        chats = app.settled()['collections']['chats']
+        _shot(page, 'side-chat-real')
+        side = next(chat for chat in chats.values() if chat['data'].get('side_of'))
+        main_id, main = next((key, chat) for key, chat in chats.items() if not chat['data'].get('side_of'))
+        assert side['data']['temporary'] is True and side['data']['side_of'] == main_id
+        assert [turn['data']['question'] for turn in main['children']['turns'].values()] == ['Plan three days in Rome']
+        # Not one of the chats of the list, but there again after a reload.
+        expect(row).to_have_count(1)
+        page.reload()
+        page.wait_for_function('uid => window.__consensioAuthState?.uid === uid', arg=app.uid)
+        row.click()
+        expect(page.locator('#agentAnswerBody')).not_to_be_empty(timeout=20000)
+        page.locator('#sideChatButton').click()
+        expect(panel.locator('.thread-history-question-text')).to_have_text('Which day is the longest?')
+        # Kept as its own chat: with the messages it was asked beside.
+        panel.get_by_role('button', name='Keep as its own chat').click()
+        expect(row).to_have_count(2)
+        expect(panel).to_be_hidden()
+        expect(page.locator('#threadHistory .thread-history-question-text')).to_have_text('Plan three days in Rome')
+        expect(page.locator('#threadAsk .thread-ask-text')).to_have_text('Which day is the longest?')
+        _shot(page, 'side-chat-kept')
+        # And from an earlier answer of it, a chat that ends there.
+        page.locator('#threadHistory .thread-history-answer').hover()
+        page.locator('#threadHistory .agent-branch-pill').click()
+        expect(row).to_have_count(3)
+        expect(page.locator('#threadAsk .thread-ask-text')).to_have_text('Plan three days in Rome')
+        expect(page.locator('#threadHistory .thread-history-turn')).to_have_count(0)
+        # The copy is a chat like the others: it goes on.
+        page.locator('#questionInput').fill('And a fourth day?')
+        page.locator('#sendButton').click()
+        expect(page.locator('#threadHistory .thread-history-turn')).to_have_count(1)
+        app.settled()
+    finally: app.close()

@@ -233,6 +233,10 @@
           "note": "App.answerCopy: Copy under an Agent answer (first of its actions, Watch and Share follow) and the one preparation of an answer for the clipboard. consensus-actions.js copies through it at click time; uses App.sourceRefs (sources.js)."
         },
         "static/js/share-dialog.js",
+        {
+          "file": "static/js/chat-branch.js",
+          "note": "App.chatBranch: Continue in a new chat, the last of the answer's actions. After answer-copy.js and share-dialog.js, beside whose pills it stands; opens the copy through App.bookmarkUi and window.openBookmark at runtime."
+        },
         "static/js/consensus-actions.js",
         {
           "file": "static/js/watch-fields.js",
@@ -370,6 +374,10 @@
           "note": "App.connectDesktop: hands a pairing code to the consens program that opened /app?connect=desktop, and shows the result when it comes back. Needs App.connect and App.connectSetup at load; app-bootstrap.js took the values out of the address."
         },
         {
+          "file": "static/js/chat-search.js",
+          "note": "App.chatSearch: the sidebar search through the words of the chats, their excerpt under a row and the way to that place. app-init.js (filterBookmarks) and firebase.js ask it at runtime."
+        },
+        {
           "file": "static/js/connect-chats.js",
           "note": "App.connectChats: the chats on the user's computers in the sidebar: their mark and state, and the newest ones kept in this browser. chat-list.js and firebase.js ask it at runtime."
         },
@@ -404,6 +412,10 @@
           "note": "App.temporaryChat: the temporary Agent chat of this tab (the switch at the top right, the dashed field and the note under it, leaving it deletes it). Listens to App.runRegistry; agent-chat.js, run-view.js and app-update.js ask it at runtime."
         },
         "static/js/agent-chat.js",
+        {
+          "file": "static/js/side-chat.js",
+          "note": "App.sideChat: the small chat beside a chat (its own runs, not App.runRegistry's). After agent-chat.js and temporary-chat.js; memory-edit.js and chat-branch.js open it at runtime."
+        },
         {
           "file": "static/js/run-view.js",
           "note": "Projects only runRegistry.visibleRunId into the shared DOM; must follow thread-history.js (history renderer) and precede query-send.js."

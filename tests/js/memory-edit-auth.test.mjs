@@ -46,6 +46,7 @@ function selectAndOpen(ctx) {
   const question = ctx.document.getElementById("questionInput");
   question.setSelectionRange(0, question.value.length);
   question.dispatchEvent(new ctx.window.KeyboardEvent("keyup", { key: "Shift", bubbles: true }));
+  ctx.document.querySelector('[data-selection-action="more"]').click();
   ctx.document.querySelector('[data-memory-intent="add"]').click();
   expect(ctx.document.getElementById("memoryEditBackdrop").hidden).toBe(false);
 }
