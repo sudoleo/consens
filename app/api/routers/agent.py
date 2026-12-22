@@ -21,7 +21,7 @@ from app.core.security import (
 )
 from app.api.routers.chat_history import _chat_uid, _raise_store_error
 from app.api.routers.bookmarks import _bookmark_meta, prepare_agent_share_result
-from app.services import chat_projects, persistence_guard, prompt_config
+from app.services import chat_projects, chat_text_search, persistence_guard, prompt_config
 from app.services import agent_quota, agent_secrets, agent_vm
 from app.services.agent_memory import FirestoreAgentMemoryRepository, MemorySnapshot
 from app.services.agent_comparison import AgentPreferences, comparison_selection
@@ -284,6 +284,9 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
         "consensus_model": turn["consensus_model"], "included_providers": [], "model_labels": {},
         "responses": {"consensus": turn.get("consensus", ""), "differences": "", "differences_data": None},
     }
+    if turn["position"] == 1:
+        # Its text is indexed message by message from here on (_index_text).
+        patch[chat_text_search.INDEXED_FIELD] = chat_text_search.INDEX_VERSION
     if not existing.exists and _project_exists(uid, getattr(payload, "project_id", None)):
         patch[chat_projects.FIELD] = payload.project_id
     patch.update(extra or {})
@@ -293,6 +296,13 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
             current.get("chat_id") == payload.chat_id and current.get("agent_turn_position", 0) <= turn["position"]),
         patch=patch)
     return _bookmark_meta(payload.bookmark_id, bookmark)
+
+
+def _index_text(uid, payload, store, turn):
+    """The message's words for the sidebar's search, beside the answer
+    (chat_text_search.py). A Watch's run that found nothing adds none."""
+    if not _temporary(turn) and not _quiet_watch_run(turn):
+        chat_text_search.later(store.db, uid, payload.chat_id, payload.bookmark_id, [turn])
 
 
 def _list_started_chat(uid, payload, store, turn):
@@ -345,6 +355,7 @@ def _watch_history_chars():
 def _final(uid, payload, store, turn):
     bookmark_meta = None if _temporary(turn) else _save_bookmark(uid, payload, store, turn,
                                                                 quiet=_quiet_watch_run(turn))
+    _index_text(uid, payload, store, turn)
     # Tell the browser whether the next message needs Google consent. The
     # chat marker can be set by a tool during this turn (Gmail evidence).
     settings = turn.get("agent_settings") or {}
@@ -403,6 +414,7 @@ def _save_interrupted(uid, payload, store, turn_id):
             # A Watch's failed run moves nothing in the sidebar either.
             turn["bookmark_meta"] = _save_bookmark(uid, payload, store, turn,
                                                    quiet=bool((turn.get("agent_settings") or {}).get("watch_run")))
+            _index_text(uid, payload, store, turn)
         except Exception as exc:
             logging.warning("Interrupted Agent bookmark unavailable category=%s", safe_exception(exc))
     return turn

@@ -591,6 +591,27 @@ body.is-guest .sidebar-search-box {
   }
 }
 
+/* A chat the search found by its words (chat-search.js): the words where
+   they stand, two lines at most, under the chat's name. */
+.bookmark-hit {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 1px;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.bookmark-hit > mark { background: none; color: var(--ink); font-weight: var(--font-weight-medium); }
+.bookmark.is-renaming > .bookmark-hit { display: none; }
+/* The words take the row's full width, so its "…" stands beside the name. */
+.sidebar .bookmark.has-hit { display: block; }
+.sidebar .bookmark.has-hit > .bookmark-menu-button { top: 17px !important; }
+/* The same words in the opened chat, until the reader's next step. */
+::highlight(chat-search) { background-color: var(--selected); color: var(--ink); }
+
 /* The list in groups (chat-list.js): pinned, projects and history. A quiet
    word over each group; no rule, no capitals. */
 .chat-list-heading {
@@ -4330,6 +4351,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
      them block layout and their own padding). */
   .sidebar .bookmark.is-pending { display: flex; padding-top: 0; padding-bottom: 0; padding-left: 10px; }
   .sidebar .bookmark p { flex: 1; min-width: 0; line-height: var(--line-height-tight); }
+  .sidebar .bookmark.has-hit { padding-block: 10px; }
   @media (hover: hover) and (pointer: fine) {
     .sidebar .bookmark:hover { background: var(--drawer-tint); }
   }
@@ -4823,6 +4845,9 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .sidebar .bookmark,
   .sidebar .bookmark.is-pending { min-height: 48px; padding: 0 44px 0 12px; font-size: var(--font-size-base); -webkit-touch-callout: none; }
   .sidebar .bookmark > p { padding-block: 14px; line-height: 20px; }
+  .sidebar .bookmark.has-hit { padding-block: 0 12px; }
+  .sidebar .bookmark.has-hit > p { padding-block: 12px 2px; }
+  .sidebar .bookmark.has-hit > .bookmark-menu-button { top: 22px !important; }
   .sidebar .bookmark.in-project { padding-left: 48px; }
   .sidebar :is(.bookmark, .chat-project) .bookmark-menu-button {
     right: 0 !important; width: 44px; min-width: 44px; height: 44px; border-radius: var(--radius-sm);

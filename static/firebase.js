@@ -4089,14 +4089,15 @@ document.addEventListener("click", event => {
   const row = event.target.closest(".bookmark");
   if (!row || row.classList.contains("run-entry") || row.classList.contains("is-pending")
       || row.classList.contains("is-deleting") || row.classList.contains("is-renaming") || !row.dataset.id) return;
-  window.openBookmark(row.dataset.id);
+  if (!window.App.chatSearch?.open(row.dataset.id)) window.openBookmark(row.dataset.id);
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "Enter" && event.key !== " ") return;
   const label = event.target.closest?.("#bookmarksContainer .bookmark:not(.run-entry, .is-pending) > p[role='button']");
   if (!label || label.closest(".is-renaming")) return;
   event.preventDefault();
-  window.openBookmark(label.parentElement.dataset.id);
+  const id = label.parentElement.dataset.id;
+  if (!window.App.chatSearch?.open(id)) window.openBookmark(id);
 });
 
 // The menu lives on <body>, so the list's scrolling and soft edge never cut

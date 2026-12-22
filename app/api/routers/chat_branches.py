@@ -10,7 +10,7 @@ from app.api.routers.agent import _save_bookmark, require_agent_access
 from app.api.routers.chat_history import _chat_uid, _raise_store_error
 from app.core.rate_limit import limiter
 from app.core.security import db_firestore
-from app.services import chat_branches, chat_projects, persistence_guard
+from app.services import chat_branches, chat_projects, chat_text_search, persistence_guard
 from app.services.agent_runs import AgentRunStore
 
 router = APIRouter()
@@ -58,7 +58,9 @@ def branch_chat(request: Request, chat_id: str, payload: BranchRequest):
         try:
             # "generated": the name stands; the chat gets no other one from its question.
             bookmark = _save_bookmark(uid, target, store, store.get_turn(uid, chat["id"], turn_id),
-                                      extra={"title_source": "generated"} if chat["title"] else None)
+                                      # Its copied messages are searched once it is opened.
+                                      extra={chat_text_search.INDEXED_FIELD: 0,
+                                             **({"title_source": "generated"} if chat["title"] else {})})
         except Exception:
             # Without its entry nobody could open or delete it.
             store.delete_chat(uid, chat["id"])
