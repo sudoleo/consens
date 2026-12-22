@@ -47,6 +47,8 @@ export function tell(paths, command, { timeout = 60_000 } = {}) {
 /** Resolves to the open server, or null when another program already answers. */
 export async function listen(paths, commands) {
   const place = address(paths);
+  // On a first start nobody else may have made it yet, and the socket lies in it.
+  fs.mkdirSync(paths.home, { recursive: true, mode: 0o700 });
   const serve = () => new Promise((resolve, reject) => {
     const server = net.createServer((socket) => {
       let text = "";

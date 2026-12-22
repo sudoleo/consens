@@ -44,6 +44,7 @@ function tell(paths, command2, { timeout = 6e4 } = {}) {
 }
 async function listen(paths, commands) {
   const place = address(paths);
+  fs.mkdirSync(paths.home, { recursive: true, mode: 448 });
   const serve = () => new Promise((resolve, reject) => {
     const server = net.createServer((socket) => {
       let text = "";
