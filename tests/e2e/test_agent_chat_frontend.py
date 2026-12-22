@@ -65,8 +65,10 @@ def _open_agent_level(page, level, tap=False):
     chip = page.locator(".agent-model-picker .model-picker-display")
     row = page.locator(f'.agent-model-picker [data-picker-level="{level}"]')
     # A phone's empty start rests as the chat's pill (composer.css): the chip
-    # is in the opened field.
-    if page.evaluate("() => document.body.classList.contains('composer-collapsed')"):
+    # is in the opened field. A tap that took the focus out of the field folds
+    # it in a timer of its own (composer-collapse.js): read behind that one.
+    if page.evaluate("() => new Promise(resolve => setTimeout("
+                     "() => resolve(document.body.classList.contains('composer-collapsed')), 0))"):
         field = page.locator("#questionInput")
         field.tap() if tap else field.click()
         page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
