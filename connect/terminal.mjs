@@ -3,10 +3,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { accessOf } from "./app.mjs";
-import { taken, tell } from "./control.mjs";
+import { appSetUp, taken, tell } from "./control.mjs";
 import { NAMES } from "./doctor.mjs";
 import { readDevice } from "./pair.mjs";
-import { decideHere } from "./person.mjs";
+import { decideHere, onlyLess } from "./person.mjs";
 import { say } from "./text.mjs";
 
 const LEVELS = { 1: "all", 2: "folder", 3: "own" };
@@ -34,7 +34,7 @@ export class Terminal {
 
   text(key, values = {}) { return say(key, this.lang, { command: this.command, ...values }); }
 
-  /** The running program decides, and under the desktop app its window decides everything but a no. Without one its file is written here, which nobody else then does. */
+  /** The running program decides. Where there is the desktop app, its window decides everything but a no, also while it does not run. Without either the file is written here. */
   async tell(request) {
     const device = readDevice(this.paths);
     if (!device) {
@@ -52,7 +52,7 @@ export class Terminal {
       return null;
     }
     const access = accessOf(this.paths, device, { home: this.home });
-    const error = await decideHere({ access }, request);
+    const error = appSetUp(this.paths) && (request.do === "ask" || !onlyLess(request, access.most)) ? "window" : await decideHere({ access, paths: this.paths }, request);
     return { ...access.local(), holds: [], error };
   }
 
@@ -153,6 +153,10 @@ export class Terminal {
       }
       if (now.window && !put.size) this.say("asks.window");
       put.add(question || device?.id || open.hold.id);
+      if (question === "commands") {
+        this.say("commands.window");
+        continue;
+      }
       if (question) {
         if (await this[question]([])) return 1;
         continue;
@@ -176,7 +180,7 @@ export class Terminal {
       options.forEach(({ label, description }, index) => this.print(`  ${index + 1}  ${label}${description ? `: ${description}` : ""}`));
       return this.ask(this.text(multiple ? "asks.numbers" : "asks.number"));
     }
-    if (access.kind === "network") return this.ask(this.text("asks.network", { ...values, host: access.host }));
+    if (access.kind === "network") return this.ask(this.text(access.page ? "asks.page" : "asks.network", { ...values, host: access.host }));
     this.say("asks.command", { ...values, text: access.command.split("\n").map((line) => `    ${line}`).join("\n") });
     if (access.folder) this.say("asks.folder", { folder: access.folder });
     if (access.why) this.say("asks.why", { why: access.why });

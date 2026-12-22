@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { address, listen, tell } from "../../connect/control.mjs";
 import { describe, examine, sleepMinutes } from "../../connect/doctor.mjs";
 import { checkBase, cleanCode, pair, plainAddress, readDevice } from "../../connect/pair.mjs";
-import { locate, writeJson } from "../../connect/paths.mjs";
+import { changeSettings, locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { Service, launchAgent, systemdUnit, windowsTask } from "../../connect/service.mjs";
 import { say } from "../../connect/text.mjs";
 import { countChats, uninstall } from "../../connect/uninstall.mjs";
@@ -115,8 +115,6 @@ test("a browser is approved in the terminal only with a yes beside its number, a
   assert.ok(asked[1].includes(number) && asked[1].includes("Safari, Mac"));
   // Enter, a no, no terminal, or typing a number instead of comparing it.
   for (const answer of ["", "n", undefined, "0000 0000", number]) assert.equal((await connect(["j", answer]))[0], null, String(answer));
-  const [left, once] = await connect(["j", "j"], { browsers: false });
-  assert.deepEqual([left, once.length], [null, 1], "under the desktop app only the account is asked for here");
 });
 
 /** Types into the program as it ships, in a home without any provider program, so that nobody's real plan is asked. */
@@ -142,7 +140,7 @@ test("connected anew: the program before ends first, and under the app nothing i
   const seen = [];
   const door = await listen(paths, {
     status: () => ({ online: true }),
-    stop: () => { seen.push(before.read().most); setTimeout(() => { door.close(); seen.push("gone", before.read().most); }, 300); return {}; },
+    stop: () => { seen.push(readJson(before.file).most); setTimeout(() => { door.close(); seen.push("gone", readJson(before.file).most); }, 300); return {}; },
   });
   await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "3"]);
   assert.deepEqual(seen, ["all", "gone", "all"], "nothing is written while it still runs");
@@ -150,14 +148,28 @@ test("connected anew: the program before ends first, and under the app nothing i
   assert.throws(() => before.grant("all"), { code: "access_denied" });
   assert.equal(now().most, "own");
 
-  const written = JSON.stringify(now().read());
-  let reloaded = 0;
-  const app = await listen(paths, { status: () => ({ host: "desktop", online: true }), reload: () => { reloaded += 1; return {}; } });
-  t.after(() => app.close());
-  const text = await type(["pair", "K7QXM-3PRTA"], ["j"]);
-  assert.match(text, /fragt dich jetzt die consens-App/);
-  assert.ok(!text.includes("Ganzer Computer"));
-  assert.deepEqual([reloaded, JSON.stringify(now().read()), now().most], [1, written, ""]);
+  // With the app nothing is connected or granted here, also while it does not run.
+  const written = [paths.device, before.file].map((file) => fs.readFileSync(file, "utf8"));
+  const codes = [];
+  let state = "declined";
+  const app = await listen(paths, {
+    status: () => ({ host: "desktop", online: true, pairing: { attempt: codes.length, state } }), connect: ({ code }) => { codes.push(code); return { attempt: codes.length }; },
+  });
+  assert.match(await type(["pair", "K7QXM-3PRTA"], []), /in der consens-App[^]*Nicht verbunden[^]*bleibt mit someone@example\.com verbunden/);
+  state = "done";
+  assert.match(await type(["pair"], ["k7qxm 3prta"]), /in der consens-App[^]*Verbunden\./);
+  assert.deepEqual(codes, ["K7QXM-3PRTA", "K7QXM-3PRTA"]);
+  app.close();
+  const installed = path.join(paths.home, "the-app.mjs");
+  fs.writeFileSync(installed, "");
+  changeSettings(paths, (settings) => ({ ...settings, app: installed }));
+  for (const args of [["pair", "K7QXM-3PRTA"], ["access", "all"], ["commands", "on"]]) assert.match(await type(args, []), /Öffne dafür die consens-App/, args[0]);
+  assert.deepEqual([paths.device, before.file].map((file) => fs.readFileSync(file, "utf8")), written);
+  assert.equal(readJson(paths.settings).commands, undefined);
+  // Without the app the terminal decides again.
+  fs.rmSync(installed);
+  await type(["access", "folder"], []);
+  assert.equal(now().most, "folder");
 });
 
 test("the mac service starts at login, comes back after a crash and stays away after a normal end", mac, (t) => {

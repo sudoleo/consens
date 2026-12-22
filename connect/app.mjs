@@ -7,7 +7,7 @@ import { Awake } from "./awake.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
 import { decideHere, shownHold } from "./person.mjs";
-import { dropTmp, freshTmp, privateDir, writeJson } from "./paths.mjs";
+import { dropTmp, freshTmp, privateDir, readJson, writeJson } from "./paths.mjs";
 import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
@@ -21,7 +21,19 @@ const LAST_WAIT = 4000;
 export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 
 /** What the chats of `device`'s account may do here. */
-export const accessOf = (paths, device, more = {}) => new Access({ file: path.join(device.dir, "access.json"), device: device.id, own: [paths.home, paths.files], ...more });
+export function accessOf(paths, device, more = {}) {
+  const now = () => readJson(paths.device, null, { damaged: null });
+  const replaced = () => {
+    const other = now();
+    return Boolean(other) && (other.revoked === true || other.token !== device.token);
+  };
+  const access = new Access({ file: path.join(device.dir, "access.json"), device: device.id, own: [paths.home, paths.files], replaced, ...more });
+  // Connected, and cut off before the file knew of it. Nothing of what the connection before was allowed counts, and nobody is locked out.
+  try {
+    if (!access.connected && device.token && now()?.token === device.token) access.begin("", null);
+  } catch { /* Then it grants nothing until the next start. */ }
+  return access;
+}
 
 export class App {
   /**
@@ -68,7 +80,7 @@ export class App {
     this.undo.resume((record, chat, turn) => this.api.mayTouch(record.folder, chat, turn));
     this.clean();
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
-    this.guard = setInterval(() => { this.checkLink(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
+    this.guard = setInterval(() => { this.checkLink(); this.runs.enforce(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
     this.link.start();
     await this.providers.start();
   }
