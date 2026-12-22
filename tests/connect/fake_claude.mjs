@@ -27,12 +27,13 @@ else {
   for await (const line of readline.createInterface({ input: process.stdin })) {
     const message = JSON.parse(line);
     if (message.type === "control_request" && message.request.subtype === "initialize") {
-      say({ type: "control_response", response: { subtype: "success", response: { models: [
+      say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { account: fake.account || { subscriptionType: "Claude Max", apiProvider: "firstParty" }, models: [
         { value: "default", displayName: "Default" }, { value: "opus", displayName: "Opus", supportedEffortLevels: ["low", "high", "odd"] }, { value: "sonnet[1m]", displayName: "Sonnet 1M" }, { value: "../x", displayName: "x" },
       ] } } });
     } else if (message.type === "control_request" && !fake.deaf) {
       if (hanging) done({ subtype: "error_during_execution", is_error: true });
     } else if (message.type === "user") {
+      fs.writeFileSync(path.join(here, "asked"), "");
       const asked = message.message.content;
       if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none" });
       say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
@@ -50,7 +51,15 @@ else {
       } else if (asked.includes("signed out")) {
         say({ type: "assistant", error: "authentication_failed", message: { content: [{ type: "text", text: "Please run /login" }] } });
         done({ is_error: true });
-      } else if (asked.includes("die")) process.exit(1);
+      } else if (asked.includes("wake")) {
+        text("hello");
+        done();
+        setTimeout(() => {
+          say({ type: "system", subtype: "init", session_id: "s-1", apiKeySource: "none" });
+          text("unasked");
+        }, 50);
+      } else if (asked.includes("odd")) say({ type: "assistant", message: { content: 7 } });
+      else if (asked.includes("die")) process.exit(1);
       else {
         text("hello");
         done();

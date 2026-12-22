@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { iso } from "../frames.mjs";
+import { Guard, ownProxy } from "../guard.mjs";
 import { readJson, writeJson, writePrivate } from "../paths.mjs";
 import { commandsByDefault, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
@@ -17,9 +18,9 @@ import { ChatGPTAccount } from "./siwc.mjs";
 
 export const PROVIDERS = ["claude", "chatgpt"];
 const EMPTY = { state: "absent", detail: "", account: "", plan: "", models: [], usage: [] };
-const WATCH_EVERY = 3000;
 const LOOK_AGAIN = 10_000;
 const FULL_LOOK = 10 * 60_000;
+const LONGEST_TIMER = 2 ** 31 - 1;
 
 /** Linux has a sandbox only where bubblewrap may make one, which some distributions forbid. */
 export async function sandboxReady() {
@@ -43,7 +44,7 @@ function claudeMarks(home = os.homedir()) {
 
 export class RealClaude {
   constructor({ paths, log = () => {} }) {
-    Object.assign(this, { paths, log, program: null });
+    Object.assign(this, { paths, log, program: null, guard: new Guard() });
   }
 
   async look() {
@@ -54,6 +55,7 @@ export class RealClaude {
     if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
     const status = await claudeStatus(this.program.command);
     const models = status.state === "ready" ? await readClaudeModels({ command: this.program.command }) : [];
+    if (!models) return { ...EMPTY, state: "signed_out", detail: "signed_out" };
     return { ...EMPTY, ...status, models };
   }
 
@@ -63,7 +65,8 @@ export class RealClaude {
 
   async open({ workspace, tmp, model, effort, commands, session, instructions }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
-    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, session, instructions });
+    const proxy = ownProxy() ? "" : await this.guard.address().catch(() => "");
+    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, session, instructions, proxy });
   }
 
   /**
@@ -156,34 +159,40 @@ export class Providers {
     this.looking = {};
     this.looked = {};
     this.freeAt = {};
+    this.timers = {};
     this.sandbox = false;
   }
 
   async start() {
     this.sandbox = await sandboxReady();
-    this.timer = setInterval(() => this.watch(), WATCH_EVERY);
-    this.timer.unref();
     await this.refresh();
   }
 
   stop() {
-    clearInterval(this.timer);
+    for (const timer of Object.values(this.timers)) clearTimeout(timer);
   }
 
-  /** A sign-in made in a terminal shows up by itself; asking the program costs a second, so only after a change. */
-  watch() {
-    for (const id of PROVIDERS) {
+  /**
+   * Somebody looks, or asks a question: only then is it worth starting the
+   * provider programs, and not even then if nothing can have changed.
+   */
+  async seen(only) {
+    await Promise.all((only ? [only] : PROVIDERS).map((id) => {
       const since = Date.now() - (this.looked[id] || 0);
-      const settled = ["ready", "limited"].includes(this.states[id].state);
-      const changed = this.marks[id] !== undefined && this.drivers[id].marks() !== this.marks[id];
-      if ((changed && !settled && since > LOOK_AGAIN) || (this.states[id].state === "absent" && since > 3 * LOOK_AGAIN) || since > FULL_LOOK) {
-        this.refresh(id);
-      }
-      const { state, usage } = this.states[id];
-      if (state === "limited" && this.freeAt[id] && Date.now() >= this.freeAt[id]) {
-        this.set(id, { state: "ready", detail: "", usage: usage.filter((entry) => Date.parse(entry.resets_at || "") > Date.now()) });
-      }
-    }
+      const settled = ["ready", "limited"].includes(this.states[id].state) && this.drivers[id].marks() === this.marks[id];
+      return since > (settled ? FULL_LOOK : LOOK_AGAIN) ? this.refresh(id) : this.looking[id];
+    }));
+  }
+
+  /** The page gets to know by itself that a used-up plan is free again. */
+  freeLater(id) {
+    clearTimeout(this.timers[id]);
+    const left = this.freeAt[id] - Date.now();
+    this.timers[id] = setTimeout(() => {
+      if (Date.now() < this.freeAt[id]) this.freeLater(id);
+      else if (this.states[id].state === "limited") this.set(id, { state: "ready", detail: "", usage: this.states[id].usage.filter((entry) => Date.parse(entry.resets_at || "") > Date.now()) });
+    }, Math.min(Math.max(left, 0), LONGEST_TIMER));
+    this.timers[id].unref();
   }
 
   async refresh(only) {
@@ -230,6 +239,7 @@ export class Providers {
     } else if (result.code === "limit_reached") {
       this.freeAt[id] = result.resets_at ? result.resets_at * 1000 : Date.now() + 30 * 60_000;
       this.set(id, { ...change, state: "limited", detail: "limit_reached" });
+      this.freeLater(id);
     } else {
       this.set(id, change);
       if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);

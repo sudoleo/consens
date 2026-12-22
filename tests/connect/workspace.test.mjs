@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { spawn, spawnSync } from "node:child_process";
 
 import { dropTmp, freshTmp, locate } from "../../connect/paths.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, removeEmptyWorkspace, safeName, snapshot, takeResult } from "../../connect/workspace.mjs";
-import { tempDir } from "./helpers.mjs";
+import { tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 
@@ -23,6 +24,7 @@ test("two chats with one title get two folders", (t) => {
   assert.notEqual(a, b);
   assert.match(path.relative(root, a), /^Plan-[0-9a-f]{8}$/);
   assert.ok(openWorkspace(root, a));
+  if (process.platform !== "win32") for (const place of [root, a]) assert.equal(fs.statSync(place).mode & 0o777, 0o700);
   assert.ok(!openWorkspace(root, path.dirname(root)));
   fs.mkdirSync(path.join(a, ".claude", ".cc-writes"), { recursive: true });
   assert.ok(removeEmptyWorkspace(a));
@@ -68,27 +70,59 @@ test("results: plain changed files only", posix, (t) => {
   fs.linkSync(secret, path.join(folder, "hard.txt"));
   fs.writeFileSync(path.join(folder, "big.bin"), Buffer.alloc(5 * 1024 * 1024 + 1));
   assert.deepEqual(changedFiles(folder, before), ["big.bin", "hard.txt", path.join("sub", "new.txt")]);
-  const taken = [];
-  const take = (name) => takeResult(folder, name, (file) => { taken.push(file); return () => taken.pop(); });
-  for (const name of ["link.txt", "linkdir/secret", "hard.txt", "../../secret", "gone"]) assert.equal(take(name), null, name);
-  assert.equal(take("big.bin"), "large");
-  assert.equal(take("sub/new.txt"), "taken");
-  assert.equal(taken.length, 1);
+  spawnSync("mkfifo", [path.join(folder, "pipe")]);
+  for (const name of ["link.txt", "linkdir/secret", "hard.txt", "../../secret", secret, "gone", "sub", "pipe"]) assert.equal(takeResult(folder, name), null, name);
+  assert.equal(takeResult(folder, "big.bin"), "large");
+  assert.equal(String(takeResult(folder, path.join("sub", "new.txt"))), "new");
 });
 
-test("a file swapped while it is copied is dropped again", posix, (t) => {
+/** Exchanges a file, or the folder it lies in, for a link to the outside and back, as fast as it can. */
+const FLIP = `const fs = require("fs"); const [dir, secret] = process.argv.slice(1); process.chdir(dir);
+fs.symlinkSync(secret + "/a.txt", ".link"); fs.symlinkSync(secret, ".dir");
+for (;;) { fs.renameSync("a.txt", ".real"); fs.renameSync(".link", "a.txt"); fs.renameSync("a.txt", ".link"); fs.renameSync(".real", "a.txt");
+  fs.renameSync("sub", ".sub"); fs.renameSync(".dir", "sub"); fs.renameSync("sub", ".dir"); fs.renameSync(".sub", "sub"); }`;
+
+test("nothing from outside is taken, however fast a command exchanges file and link", posix, async (t) => {
   const dir = tempDir(t);
   const folder = createWorkspace(path.join(dir, "consens"), "x");
-  fs.writeFileSync(path.join(dir, "secret"), "secret");
-  const file = path.join(folder, "a.txt");
-  fs.writeFileSync(file, "fine");
-  let dropped = false;
-  assert.equal(takeResult(folder, "a.txt", () => {
-    fs.rmSync(file);
-    fs.symlinkSync(path.join(dir, "secret"), file);
-    return () => { dropped = true; };
-  }), null);
-  assert.ok(dropped);
+  const secret = path.join(dir, "secret");
+  for (const [place, words] of [[secret, "private"], [folder, "harmless"], [path.join(folder, "sub"), "harmless"]]) {
+    fs.mkdirSync(place, { recursive: true });
+    fs.writeFileSync(path.join(place, "a.txt"), words);
+  }
+  const child = spawn(process.execPath, ["-e", FLIP, folder, secret], { stdio: "ignore" });
+  t.after(() => child.kill("SIGKILL"));
+  await until(() => fs.existsSync(path.join(folder, ".dir")));
+  let taken = 0;
+  for (const end = Date.now() + 1500; Date.now() < end;) {
+    for (const name of ["a.txt", path.join("sub", "a.txt")]) {
+      const bytes = takeResult(folder, name);
+      if (bytes) taken += 1;
+      assert.ok(!bytes || String(bytes) === "harmless");
+    }
+  }
+  assert.ok(taken > 100, `only ${taken}`);
+});
+
+test("an attachment does not go where a command has put a link", posix, (t) => {
+  const dir = tempDir(t);
+  const folder = createWorkspace(path.join(dir, "consens"), "x");
+  const [source, secret] = [path.join(dir, "bytes"), path.join(dir, "secret")];
+  fs.writeFileSync(source, "hello");
+  fs.writeFileSync(secret, "private");
+  const file = { id: "ab".repeat(16), name: "notes.txt" };
+  for (const trap of [(place) => fs.symlinkSync(secret, place), (place) => fs.linkSync(secret, place), (place) => fs.symlinkSync(path.join(dir, "new"), place), (place) => fs.mkdirSync(place)]) {
+    const place = path.join(folder, "notes-ababab.txt");
+    fs.rmSync(place, { recursive: true, force: true });
+    trap(place);
+    const name = placeAttachment(folder, file, source);
+    assert.match(name, /^notes-[0-9a-f]{8}\.txt$/);
+    assert.equal(fs.readFileSync(path.join(folder, name), "utf8"), "hello");
+  }
+  assert.equal(fs.readFileSync(secret, "utf8"), "private");
+  assert.ok(!fs.existsSync(path.join(dir, "new")));
+  const again = { id: "cd".repeat(16), name: "notes.txt" };
+  assert.equal(placeAttachment(folder, again, source), placeAttachment(folder, again, source));
 });
 
 test("the providers' temporary folder stays short under any user name and is taken away again", { skip: process.platform === "win32" }, (t) => {

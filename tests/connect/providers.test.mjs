@@ -188,10 +188,11 @@ test("the ChatGPT configuration keeps the token out and the computer closed", (t
   fs.writeFileSync(path.join(dir, "a.txt"), "words");
   fs.writeFileSync(path.join(dir, "b.bin"), Buffer.from([0, 1]));
   fs.writeFileSync(path.join(dir, "c.png"), "x");
-  const { images, text: inlined } = attachmentsFor(dir, ["a.txt", "b.bin", "c.png"], { commands: false });
-  assert.deepEqual(images, [path.join(dir, "c.png")]);
+  const files = ["a.txt", "b.bin", "c.png"].map((name) => ({ name, source: path.join(dir, name) }));
+  const { images, text: inlined } = attachmentsFor(files, { commands: false });
+  assert.deepEqual(images, [`data:image/png;base64,${Buffer.from("x").toString("base64")}`]);
   assert.equal(inlined, "\n\n<file name=\"a.txt\">\nwords\n</file>");
-  assert.equal(attachmentsFor(dir, ["a.txt"], { commands: true }).text, "");
+  assert.equal(attachmentsFor(files, { commands: true }).text, "");
 });
 
 test("ChatGPT's models and windows are cut to what the page can show", async () => {
@@ -240,7 +241,7 @@ test("the computer stays awake once for all answers and only while there is one"
   };
   for (const platform of ["darwin", "linux", "win32"]) {
     started.length = 0;
-    const awake = new Awake({ platform, start });
+    const awake = new Awake({ platform, start, later: 0 });
     const [one, two] = [awake.hold(), awake.hold()];
     one();
     one();
@@ -252,7 +253,7 @@ test("the computer stays awake once for all answers and only while there is one"
   }
 });
 
-test("a sign-in made in the terminal shows by itself, a used-up plan frees itself", async (t) => {
+test("a look finds a sign-in made in the terminal, asks nothing in vain, and a used-up plan frees itself", async (t) => {
   let mark = "1";
   let found = { state: "signed_out", detail: "signed_out", account: "", plan: "", models: [], usage: [] };
   let looks = 0;
@@ -263,21 +264,23 @@ test("a sign-in made in the terminal shows by itself, a used-up plan frees itsel
   providers.allowed = ["claude"];
   await providers.refresh();
   const before = looks;
-  providers.watch();
+  await providers.seen();
   assert.equal(looks, before);
   mark = "2";
   found = { ...found, state: "ready", detail: "", models: [{ id: "opus", label: "Opus" }] };
   providers.looked.claude -= 11_000;
-  providers.watch();
-  await until(() => providers.states.claude.state === "ready");
+  await providers.seen("claude");
+  assert.equal(providers.states.claude.state, "ready");
+  providers.looked.claude -= 60_000;
+  await providers.seen("claude");
+  assert.equal(looks, before + 1);
   assert.equal(providers.refusal("claude", "opus"), null);
   assert.equal(providers.refusal("claude", "other"), "model_unavailable");
   assert.equal(providers.refusal("chatgpt", "x"), "not_eligible");
   providers.outcome("claude", { k: "failed", code: "limit_reached", resets_at: Date.now() / 1000 + 0.05 });
   assert.equal(providers.states.claude.state, "limited");
-  await sleep(70);
-  providers.watch();
-  assert.equal(providers.states.claude.state, "ready");
+  await until(() => providers.states.claude.state === "ready");
+  assert.equal(looks, before + 1);
 });
 
 test("only Claude Code's record of our own folder is ever deleted", (t) => {

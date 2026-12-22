@@ -73,6 +73,14 @@ const MESSAGES = {
   ],
   "error.rate_limited": ["Das waren zu viele Versuche. Warte eine Minute und versuche es noch einmal.", "Too many attempts. Wait a minute and try again."],
   "error.network": ["consens.io ist gerade nicht zu erreichen. Prüfe die Internetverbindung und versuche es noch einmal.", "consens.io cannot be reached right now. Check the internet connection and try again."],
+  "error.disk_full": [
+    "Auf diesem Computer ist kein Platz mehr. Mach etwas Platz frei und versuche es noch einmal.",
+    "There is no space left on this computer. Free up some space and try again.",
+  ],
+  "error.not_writable": [
+    "Der Ordner {home} lässt sich nicht beschreiben. Prüfe, ob er dir gehört, und versuche es noch einmal.",
+    "The folder {home} cannot be written to. Check that it belongs to you, then try again.",
+  ],
   "unpaired": ["Dieser Computer ist mit keinem consens-Konto verbunden.", "This computer is not connected to a consens account."],
   "stopped": ["Das Programm läuft gerade nicht. Starten: {command} run", "The program is not running. Start it: {command} run"],
   "already": ["Das Programm läuft schon.", "The program is already running."],

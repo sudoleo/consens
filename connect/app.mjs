@@ -10,6 +10,7 @@ import { ChatStore } from "./store.mjs";
 import { VERSION } from "./version.mjs";
 
 const CLEAN_EVERY = 10 * 60_000;
+const LAST_WAIT = 4000;
 export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 
 export class App {
@@ -17,17 +18,18 @@ export class App {
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake(), onWelcome = () => {}, onBye = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
-    Object.assign(this, { paths, device, log, onWelcome, onBye, unlinkedLimit });
-    // What a crash left behind; no answer of a former process can still use it.
-    const tmp = freshTmp(paths);
-    this.store = new ChatStore(privateDir(device.dir));
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
+    Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
+    // What a crash left behind; no answer of a former process can still use it. A new one is made for the first question.
+    dropTmp(paths);
+    let tmp;
+    this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
     this.providers = new Providers({ drivers, paths, log, onChange: () => this.changed() });
     this.runs = new Runs({
-      store: this.store, live: this.live, drivers, files: paths.files, tmp, log, awake: () => awake.hold(),
+      store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
       profile: () => this.profile(), commands: (id) => this.providers.commands(id),
-      onOutcome: (id, result) => this.providers.outcome(id, result),
+      onOutcome: (id, result) => this.providers.outcome(id, result), onChange: () => this.onChange(),
     });
     this.api = new Api({
       store: this.store, live: this.live, runs: this.runs, providers: this.providers, log,
@@ -42,7 +44,7 @@ export class App {
         bye: (reason) => this.bye(reason),
         login: () => this.providers.login(),
         logout: () => this.logout(),
-        refresh: () => this.providers.refresh(),
+        refresh: () => this.providers.seen(),
       },
     });
     this.downSince = Date.now();
@@ -52,7 +54,7 @@ export class App {
     this.runs.recover();
     this.clean();
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
-    this.guard = setInterval(() => this.checkLink(), Math.min(30_000, this.unlinkedLimit));
+    this.guard = setInterval(() => { this.checkLink(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
     this.link.start();
     await this.providers.start();
   }
@@ -66,6 +68,7 @@ export class App {
     this.link.announce();
     this.note();
     this.log("connected", { version });
+    this.runs.refreshProfile();
     this.onWelcome({ version, minimum });
   }
 
@@ -94,10 +97,15 @@ export class App {
     this.note();
   }
 
-  /** For `consens-connect status`, which is another process. */
+  /** For `consens-connect status`, which is another process. A full disk must not end the program over it. */
   note(reason = "") {
     const providers = Object.fromEntries(Object.entries(this.providers?.states || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
-    writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: new Date().toISOString(), providers });
+    try {
+      writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: new Date().toISOString(), providers });
+    } catch (error) {
+      this.log("save_failed", { error: error.code || error.name });
+    }
+    this.onChange();
   }
 
   /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. */
@@ -106,7 +114,7 @@ export class App {
   }
 
   clean() {
-    for (const chat of this.store.expired()) if (!this.runs.running.has(chat.id)) this.api.deleteChat(chat.id);
+    for (const chat of this.store.expired()) if (!this.runs.running.has(chat.id)) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
   }
 
   async profile() {
@@ -116,13 +124,19 @@ export class App {
     return response.ok ? response.json() : null;
   }
 
+  /** Resolves when the provider programs are gone, or a moment later if one will not go. */
   stop() {
     clearInterval(this.cleaner);
     clearInterval(this.guard);
     this.providers.stop();
-    this.runs.shutdown();
-    dropTmp(this.paths);
+    const gone = this.runs.shutdown();
     this.link.stop();
     this.note("stopped");
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, LAST_WAIT); });
+    return Promise.race([gone, late]).then(() => {
+      clearTimeout(timer);
+      dropTmp(this.paths);
+    });
   }
 }

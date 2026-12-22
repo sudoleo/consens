@@ -6,9 +6,10 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { tell } from "./control.mjs";
+import { desktop } from "./desktop.mjs";
 import { NAMES, describe, examine } from "./doctor.mjs";
 import { logger } from "./log.mjs";
-import { BASE, askTerminal, pair, readDevice, wasRevoked } from "./pair.mjs";
+import { BASE, PAIR_ERRORS, askTerminal, pair, readDevice, wasRevoked } from "./pair.mjs";
 import { locate, readJson, writeJson } from "./paths.mjs";
 import { commandsByDefault } from "./policy.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
@@ -20,6 +21,9 @@ import { uninstall, countChats } from "./uninstall.mjs";
 import { Updater, supervise } from "./update.mjs";
 import { VERSION } from "./version.mjs";
 import { ALREADY, work } from "./work.mjs";
+
+/** Longer than the program itself needs to end its answers, shorter than the service waits for us. */
+const LAST_WAIT = 8000;
 
 const yes = (answer) => /^\s*(j|ja|y|yes)\s*$/i.test(answer || "");
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -67,8 +71,7 @@ class Cli {
         },
       });
     } catch (error) {
-      const known = ["invalid_code", "too_many_computers", "rate_limited"].includes(error.code);
-      this.say(`error.${known ? error.code : "network"}`);
+      this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`, { home: this.paths.home });
       const before = readDevice(this.paths);
       if (before) this.say("pair.still", { account: before.account });
       return 1;
@@ -80,8 +83,11 @@ class Cli {
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
     if (claude) writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: claude.command });
-    if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
-    if (!await this.service.install()) {
+    // The desktop app does the work here and only has to hear of the new connection.
+    const running = await tell(this.paths, "status", { timeout: 3000 });
+    if (running?.host === "desktop") await tell(this.paths, "reload");
+    else if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
+    else if (!await this.service.install()) {
       this.say("pair.no_service");
       return 0;
     }
@@ -99,19 +105,26 @@ class Cli {
       this.say(wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 0;
     }
-    if (await tell(this.paths, "status", { timeout: 3000 })) {
+    const other = await tell(this.paths, "status", { timeout: 3000 });
+    if (other) {
       this.say("already");
+      // The desktop app stays, so there is nothing to wait for.
+      if (other.host === "desktop") return 0;
       // For the service this is no good end: the one still answering may be the old one on its way out.
       return process.stdout.isTTY ? 0 : ALREADY;
     }
     const updater = new Updater({ paths: this.paths, log: logger(this.paths) });
     let child;
     let stopping = false;
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => { stopping = true; child?.kill("SIGTERM"); });
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => {
+      stopping = true;
+      child?.kill("SIGTERM");
+      setTimeout(() => child?.kill("SIGKILL"), LAST_WAIT).unref();
+    });
     return supervise({
       updater,
       start: (version) => {
-        child = spawn(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
+        child = spawn(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
         const own = child;
         const ended = new Promise((resolve) => {
           own.once("error", () => resolve(1));
@@ -120,6 +133,11 @@ class Cli {
         return { ended, stop: () => own.kill("SIGKILL") };
       },
     });
+  }
+
+  /** Only the desktop app calls this (desktop.mjs). */
+  desktop() {
+    return desktop({ paths: this.paths, entry: fs.realpathSync(process.argv[1]), base: this.flags.base || this.env.CONSENS_BASE || BASE, service: this.service });
   }
 
   work() {
@@ -137,7 +155,7 @@ class Cli {
       this.say("stopped");
       return 1;
     }
-    const off = !live.online && readJson(this.paths.status, {})?.reason === "disabled";
+    const off = !live.online && readJson(this.paths.status, {}, { damaged: {} })?.reason === "disabled";
     this.say(live.online ? "status.online" : off ? "status.disabled" : "status.offline", { account: device.account });
     for (const [id, state] of Object.entries(live.providers)) if (!live.allowed.length || live.allowed.includes(id)) this.say(...describe(id, state));
     return 0;
@@ -254,7 +272,7 @@ class Cli {
   }
 }
 
-const COMMANDS = ["pair", "run", "work", "status", "login", "logout", "commands", "doctor", "uninstall", "token", "version", "help"];
+const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "commands", "doctor", "uninstall", "token", "version", "help"];
 
 export async function main(argv, more = {}) {
   const { command, rest, flags } = options(argv);

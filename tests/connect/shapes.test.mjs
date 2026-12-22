@@ -106,7 +106,6 @@ test("the live buffer answers like the server's", () => {
 test("a poll stays small and says when there is more", () => {
   const run = new LiveRun();
   for (let i = 0; i < 40; i += 1) run.record("delta", { type: "delta", text: "x".repeat(30_000) });
-  run.finish();
   let after = 0;
   let text = "";
   for (let polls = 0; ; polls += 1) {
@@ -114,10 +113,12 @@ test("a poll stays small and says when there is more", () => {
     assert.ok(JSON.stringify(part).length < 1024 * 1024 && polls < 10);
     text += part.events.map((event) => event.data.text).join("");
     after = part.last_seq;
-    if (part.done) break;
-    assert.ok(part.more);
+    if (!part.more) break;
   }
   assert.equal(text.length, 1_200_000);
+  assert.equal(run.read(after).done, false);
+  run.finish();
+  assert.equal(run.read(after).done, true);
 });
 
 test("thoughts are quoted whole or not at all", () => {

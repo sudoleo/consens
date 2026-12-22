@@ -12527,7 +12527,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `cli.mjs` (Befehle, Aufseher `run`) startet `work.mjs`, dieses `app.mjs`:
   `store.mjs` (Chats als Dateien), `runs.mjs` (ein Lauf je Chat), `live.mjs` und
   `frames.mjs` (Frames und Turns in der Form von `routers/agent.py`), `api.mjs`
-  (Positivliste), `link.mjs` (Leitung), `workspace.mjs` (Ordner des Chats).
+  (Positivliste), `link.mjs` (Leitung), `workspace.mjs` (Ordner des Chats; nur hier
+  werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten).
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.

@@ -1,0 +1,260 @@
+/** What the desktop app relies on: connecting through the browser, pausing, disconnecting, and that only one program works. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import test from "node:test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+
+import { listen, tell } from "../../connect/control.mjs";
+import { Desktop } from "../../connect/desktop.mjs";
+import { readDevice } from "../../connect/pair.mjs";
+import { locate, readJson, writeJson } from "../../connect/paths.mjs";
+import { freeMemory, mayStayWarm, pluggedIn } from "../../connect/resources.mjs";
+import { Service } from "../../connect/service.mjs";
+import { FakeDriver } from "./fake_driver.mjs";
+import { FakeServer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+
+const TOKEN = `cns_dev_${"a".repeat(43)}`;
+const KEY = "c0".repeat(12);
+const DEVICE = { id: "d1", token: TOKEN, account: "someone@example.com", key: KEY, name: "Test" };
+const CODE = "K7QXM-3PRTA";
+const account = {
+  "/connect/pair/inspect": ({ code }) => (code === CODE ? [200, { account: DEVICE.account }] : [404, { code: "invalid_code" }]),
+  "/connect/pair": () => [201, { device_id: "d1", token: TOKEN, account_key: KEY }],
+  "/connect/device": () => [204, ""],
+};
+
+/** The app's end of the pipes, with everything it was told. */
+async function app(t, { paired = false, server, pages = account, home = tempDir(t), service = {}, start = true, ...options } = {}) {
+  const line = server || await FakeServer.open(t, { pages });
+  const paths = locate({ CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens") });
+  if (paired) writeJson(paths.device, { ...DEVICE, base: line.base });
+  const told = [];
+  const opened = [];
+  const removed = [];
+  const program = new Desktop({
+    paths, base: line.base, log: () => {}, send: (text) => told.push(JSON.parse(text)), open: async (target) => { opened.push(target); },
+    drivers: { claude: new FakeDriver("claude", { pace: 20 }), chatgpt: new FakeDriver("chatgpt", { pace: 5 }) },
+    service: { ours: () => false, remove: async () => { removed.push(1); }, ...service }, app: { link: { times: { firstWait: 10, longestWait: 50 } } }, ...options,
+  });
+  program.lookForClaude = async () => {};
+  t.after(() => program.stop());
+  const is = (connection) => until(() => told.at(-1)?.connection === connection);
+  const at = (step) => until(() => told.at(-1)?.pairing?.step === step);
+  const started = start ? await program.start() : null;
+  return { program, paths, server: line, told, opened, removed, is, at, started, last: () => told.at(-1) };
+}
+
+const where = (address) => Object.fromEntries(new URL(address).searchParams);
+const local = (address, target, headers = {}) => new Promise((resolve, reject) => {
+  http.get({ host: "127.0.0.1", port: where(address).port, path: target, headers }, (response) => {
+    let text = "";
+    response.on("data", (part) => { text += part; }).on("end", () => resolve({ status: response.statusCode, headers: response.headers, text }));
+  }).on("error", reject);
+});
+const bring = (address, code = CODE) => local(address, `/pair?code=${code}&state=${where(address).state}`);
+
+test("the first start: browser, the whole address, a yes, and only then a connection", async (t) => {
+  const one = await app(t);
+  await one.is("disconnected");
+  assert.equal(one.last().fresh, true);
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  const [address] = one.opened;
+  assert.equal(new URL(address).pathname, "/app");
+  const { connect, port, state } = where(address);
+  assert.equal(connect, "desktop");
+  assert.ok(Number(port) >= 1024);
+  assert.match(state, /^[\w-]{43}$/);
+
+  const back = await bring(address);
+  assert.deepEqual([back.status, back.headers.location], [303, "/wait"]);
+  const page = await local(address, "/wait", { "accept-language": "de-DE" });
+  assert.match(page.text, /Bestätige auf deinem Computer/);
+  assert.match(page.headers["content-security-policy"], /default-src 'none'/);
+  await one.at("confirm");
+  assert.equal(one.last().pairing.account, DEVICE.account);
+  assert.ok(!one.server.asked.includes("/connect/pair") && !fs.existsSync(one.paths.device));
+
+  const settled = local(address, "/settled");
+  one.program.receive("confirm");
+  await one.is("ready");
+  assert.equal(one.last().pairing, null);
+  assert.equal(one.last().account, DEVICE.account);
+  assert.deepEqual(JSON.parse((await settled).text), { to: `${one.server.base}/app?connect=done` });
+  assert.ok(!JSON.stringify(one.told).includes(TOKEN));
+  await assert.rejects(until(async () => { await local(address, "/wait"); return false; }, 5000), /ECONNREFUSED/);
+});
+
+test("the way back takes only its own state, once, and no page that calls itself something else", async (t) => {
+  const one = await app(t);
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  const [address] = one.opened;
+  const { state, port } = where(address);
+  assert.equal((await local(address, `/pair?code=${CODE}&state=${"x".repeat(43)}`)).status, 400);
+  assert.equal((await local(address, `/pair?code=${CODE}&state=${state}`, { host: `evil.example:${port}` })).status, 400);
+  assert.equal((await local(address, "/wait")).status, 400);
+  assert.equal(one.last().pairing.step, "browser");
+  assert.equal((await bring(address)).status, 303);
+  assert.equal((await bring(address)).status, 400);
+  // "connect" again only brings the page back; "confirm" before there is a question does nothing.
+  await one.at("confirm");
+  one.program.receive("decline");
+  await until(() => one.last().pairing === null);
+  assert.ok(!one.server.asked.includes("/connect/pair") && !fs.existsSync(one.paths.device));
+});
+
+test("an attempt nobody finishes ends by itself, a wrong code says so and can be tried again", async (t) => {
+  const short = await app(t, { app: { lifetime: 40 } });
+  short.program.receive("connect");
+  await short.at("browser");
+  await until(() => short.last().pairing === null);
+
+  const one = await app(t);
+  one.program.receive("connect");
+  await until(() => one.opened.length);
+  one.program.receive("confirm");
+  await bring(one.opened[0], "WRONG-WRONG");
+  await one.at("failed");
+  assert.equal(one.last().pairing.error, "invalid_code");
+  one.program.receive("connect");
+  await until(() => one.opened.length === 2);
+  assert.notEqual(where(one.opened[1]).state, where(one.opened[0]).state);
+  one.program.receive("decline");
+  await until(() => one.last().pairing === null);
+});
+
+test("what runs is shown and can be stopped, a pause ends it and outlasts a restart", async (t) => {
+  const one = await app(t, { paired: true });
+  await one.is("ready");
+  const chat = await newChat(one.server);
+  one.server.request("POST", "/agent", question(chat, "slow"));
+  await until(() => one.last().running.length === 1);
+  assert.deepEqual([one.last().running[0].chat, one.last().running[0].provider], [chat, "claude"]);
+  one.program.receive("stop_run nonsense");
+  one.program.receive(`stop_run ${chat}`);
+  await until(() => !one.last().running.length);
+
+  one.server.request("POST", "/agent", question(chat, "slow again"));
+  await until(() => one.last().running.length === 1);
+  one.program.receive("pause");
+  await one.is("paused");
+  assert.equal(one.last().running.length, 0);
+  assert.equal(one.last().account, DEVICE.account);
+  await one.program.stop();
+  const lines = one.server.lines;
+
+  const again = await app(t, { server: one.server, home: path.dirname(one.paths.home) });
+  await again.is("paused");
+  await sleep(60);
+  assert.equal(one.server.lines, lines);
+  again.program.receive("resume");
+  await again.is("ready");
+  assert.equal("paused" in readJson(again.paths.settings, {}), false);
+});
+
+test("disconnecting forgets the key here and tells consens, a computer removed there says so", async (t) => {
+  const one = await app(t, { paired: true });
+  await one.is("ready");
+  one.program.receive("disconnect");
+  await one.is("disconnected");
+  await until(() => one.server.asked.includes("/connect/device"));
+  assert.equal(readDevice(one.paths), null);
+  assert.ok(!fs.readFileSync(one.paths.device, "utf8").includes(TOKEN));
+  assert.deepEqual([one.last().revoked, one.last().fresh], [false, false]);
+
+  const two = await app(t, { paired: true });
+  await two.is("ready");
+  two.server.tell({ t: "bye", reason: "revoked" });
+  await two.is("disconnected");
+  assert.equal(two.last().revoked, true);
+});
+
+test("every state of the line has its word", async (t) => {
+  const one = await app(t, { paired: true, patience: 60 });
+  await one.is("ready");
+  const { states } = one.program.app.providers;
+  const word = (claude, chatgpt) => { states.claude.state = claude; states.chatgpt.state = chatgpt; return one.program.connection(); };
+  assert.equal(word("signed_out", "absent"), "signed_out");
+  assert.equal(word("limited", "signed_out"), "limited");
+  assert.equal(word("limited", "ready"), "ready");
+  word("ready", "ready");
+  one.server.greet = false;
+  one.server.cut();
+  await one.is("connecting");
+  await one.is("offline");
+  one.server.greet = true;
+  one.server.cut();
+  await one.is("ready");
+  one.server.greet = false;
+  one.server.tell({ t: "bye", reason: "update_required" });
+  await one.is("update");
+  one.server.greet = true;
+  one.server.cut();
+  await one.is("ready");
+  one.server.tell({ t: "bye", reason: "disabled" });
+  await one.is("disabled");
+});
+
+test("an installation from the terminal is taken over, a second app stands back", async (t) => {
+  const home = tempDir(t);
+  const paths = locate({ CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens") });
+  fs.mkdirSync(paths.home, { recursive: true });
+  let stopped = 0;
+  const old = await listen(paths, { status: () => ({ pid: 1 }), stop: () => { stopped += 1; setTimeout(() => old.close(), 20); return {}; } });
+  const one = await app(t, { paired: true, home, service: { ours: () => true } });
+  assert.deepEqual([one.started, one.removed.length, stopped], [true, 1, 1]);
+  await one.is("ready");
+  assert.equal((await tell(paths, "status")).host, "desktop");
+  const two = await app(t, { server: one.server, home });
+  assert.equal(two.started, false);
+  await until(() => one.last().shown === 1);
+  // Any program of this user can say "show", so it may do no more than that.
+  const { shown: _, ...rest } = one.last();
+  assert.deepEqual(await tell(paths, "show"), {});
+  await until(() => one.last().shown === 2);
+  assert.deepEqual({ ...one.last(), shown: 0 }, { ...rest, shown: 0 });
+  assert.deepEqual(one.opened, []);
+});
+
+test("only a service of this very installation is removed", async (t) => {
+  const home = tempDir(t);
+  for (const platform of ["darwin", "linux"]) {
+    const at = (name) => new Service({ platform, home, command: ["/node", "/x.mjs", "run"], uid: 1, execute: async () => ({ code: 0 }), paths: { home: path.join(home, name) } });
+    assert.equal(at("a").ours(), false);
+    fs.mkdirSync(path.dirname(at("a").file), { recursive: true });
+    await at("a").install();
+    assert.deepEqual([at("a").ours(), at("a b").ours(), at("").ours()], [true, false, false]);
+  }
+});
+
+test("the real program speaks over its pipes and ends with them", async (t) => {
+  const home = tempDir(t);
+  const env = { ...process.env, CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens"), HOME: home, USERPROFILE: home, CONSENS_BASE: "http://127.0.0.1:9" };
+  const start = () => spawn(process.execPath, [path.resolve("connect/cli.mjs"), "desktop"], { env, stdio: ["pipe", "pipe", "inherit"] });
+  const child = start();
+  t.after(() => child.kill("SIGKILL"));
+  const [first] = await once(child.stdout, "data");
+  assert.equal(JSON.parse(first).connection, "disconnected");
+  const second = start();
+  assert.deepEqual(await once(second, "exit"), [3, null]);
+  child.stdin.end();
+  assert.deepEqual(await once(child, "exit"), [0, null]);
+});
+
+test("a provider program stays ready only where nobody misses the memory", async () => {
+  const GB = 1024 ** 3;
+  const warm = (total, free, mains) => mayStayWarm({ total: total * GB, free: async () => free * GB, mains: async () => mains });
+  assert.equal(await warm(16, 6, true), true);
+  assert.equal(await warm(8, 6, true), false);
+  assert.equal(await warm(16, 2, true), false);
+  assert.equal(await warm(16, 6, false), false);
+  const says = (stdout) => async () => ({ code: 0, stdout });
+  assert.equal(await freeMemory({ platform: "darwin", execute: says("40\n"), total: 1000 }), 400);
+  assert.equal(await pluggedIn({ platform: "darwin", execute: says("Now drawing from 'AC Power'\n") }), true);
+  assert.equal(await pluggedIn({ platform: "darwin", execute: says("Now drawing from 'Battery Power'\n") }), false);
+  assert.equal(await pluggedIn({ platform: "win32" }), false);
+});

@@ -7,6 +7,14 @@ import net from "node:net";
 import path from "node:path";
 import { createHash } from "node:crypto";
 
+import { noSpace } from "./paths.mjs";
+
+/** What a browser or anybody else on this computer asked for, or null: "//" is no address, and URL throws on it. */
+export const readAddress = (text, base) => (URL.canParse(text, base) ? new URL(text, base) : null);
+
+const CLAIM_STALE = 15_000;
+const ASK_AGAIN = 10_000;
+
 export function address(paths) {
   const key = createHash("sha256").update(paths.home).digest("hex").slice(0, 16);
   if (process.platform === "win32") return `\\\\.\\pipe\\consens-connect-${key}`;
@@ -39,8 +47,29 @@ export function tell(paths, command, { timeout = 60_000 } = {}) {
   });
 }
 
-/** Resolves to the open server, or null when another program already answers. */
-export async function listen(paths, commands) {
+/**
+ * Resolves to the open door, or null when another program already answers. A
+ * full disk has no room for the socket either. The chats matter more than the
+ * lock then, so the program goes on and takes it once it can, or ends if
+ * somebody else has it by that time.
+ */
+export async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
+  let door;
+  let timer;
+  const attempt = async () => {
+    try {
+      door = await open(paths, commands);
+      return Boolean(door);
+    } catch {
+      timer = setTimeout(async () => { if (!await attempt()) commands.stop?.(); }, again);
+      return true;
+    }
+  };
+  return await attempt() ? { close: () => { clearTimeout(timer); door?.close(); } } : null;
+}
+
+/** Throws only when there is no room. */
+async function open(paths, commands) {
   const place = address(paths);
   const serve = () => new Promise((resolve, reject) => {
     const server = net.createServer((socket) => {
@@ -54,7 +83,7 @@ export async function listen(paths, commands) {
         if (end < 0) return;
         const command = text.slice(0, end);
         text = "";
-        const answer = Object.hasOwn(commands, command) ? await Promise.resolve(commands[command]()).catch(() => ({ error: true })) : { error: true };
+        const answer = Object.hasOwn(commands, command) ? await (async () => commands[command]())().catch(() => ({ error: true })) : { error: true };
         socket.end(`${JSON.stringify(answer ?? {})}\n`);
       });
     });
@@ -64,11 +93,35 @@ export async function listen(paths, commands) {
       resolve(server);
     });
   });
-  try {
-    return await serve();
-  } catch (error) {
-    if (error.code !== "EADDRINUSE" || await tell(paths, "status", { timeout: 3000 })) return null;
-    fs.rmSync(place, { force: true });
-    return serve();
+  // Two that start together beside a dead one's socket: only the one holding `claim` may take it away.
+  const claim = `${place}.claim`;
+  for (;;) {
+    try {
+      return await serve();
+    } catch (error) {
+      if (noSpace(error)) throw error;
+      // A pipe on Windows is gone with its program, so there one is still there.
+      if (error.code !== "EADDRINUSE" || process.platform === "win32" || await tell(paths, "status", { timeout: 3000 })) return null;
+    }
+    try {
+      fs.writeFileSync(claim, "", { flag: "wx", mode: 0o600 });
+    } catch (error) {
+      if (noSpace(error)) throw error;
+      if (error.code !== "EEXIST") return null;
+      if (Date.now() - (fs.statSync(claim, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > CLAIM_STALE) fs.rmSync(claim, { force: true });
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+      continue;
+    }
+    try {
+      // Whoever held the claim before may have begun to serve in the meantime.
+      if (await tell(paths, "status", { timeout: 3000 })) return null;
+      fs.rmSync(place, { force: true });
+      return await serve();
+    } catch (error) {
+      if (noSpace(error)) throw error;
+      return null;
+    } finally {
+      fs.rmSync(claim, { force: true });
+    }
   }
 }

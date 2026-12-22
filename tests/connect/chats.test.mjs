@@ -76,6 +76,7 @@ test("a cut line at any point loses nothing", async (t) => {
     for (;;) {
       const { json } = await server.ask("GET", `/agent/chats/${chat}/live?request_id=${body.client_request_id}&after=${after}`);
       assert.equal(json.known, true);
+      if (json.reset) text = json.reset.text;
       for (const event of json.events) if (event.type === "delta") text += event.data.text;
       after = json.last_seq;
       if (json.done) break;
@@ -161,7 +162,7 @@ test("a crash ends the answer as interrupted and never repeats it", async (t) =>
   await until(() => answer.text().includes("event: delta"));
   // A crash runs no code of ours: the line just ends and nothing more is written.
   app.runs.keep(app.runs.running.get(chat));
-  app.runs.store = { ...app.store, get: () => null, saveTurn() {}, save() {} };
+  app.runs.store = { ...app.store, get: () => null, gone: () => false, saveTurn() {}, save() {} };
   app.runs.drive = async () => {};
   app.link.stop();
   const next = await computer(t, { server, home });
@@ -269,8 +270,8 @@ test("attachments go in under a name of their own", async (t) => {
   assert.deepEqual((await put("../../CLAUDE.md")).json.file.name, "CLAUDE.md");
   const answer = await server.ask("POST", "/agent", question(chat, "read it", { file_ids: [id] }));
   const [{ attachments, workspace }] = drivers.claude.log;
-  assert.deepEqual(attachments, ["CLAUDE-ababab.md"]);
-  assert.equal(fs.readFileSync(path.join(workspace, attachments[0]), "utf8"), "hello");
+  assert.deepEqual(attachments.map((file) => file.name), ["CLAUDE-ababab.md"]);
+  assert.equal(fs.readFileSync(path.join(workspace, attachments[0].name), "utf8"), "hello");
   assert.deepEqual(last(answer).data.turn.attachments, [{ name: "CLAUDE.md", mime: "text/markdown", size: 5, id }]);
   assert.deepEqual(last(answer).data.turn.agent_settings.file_ids, [id]);
   assert.equal((await server.ask("GET", `/files/${chat}/${id}`)).text, "hello");

@@ -6,9 +6,10 @@
 import fs from "node:fs";
 
 import { PROTOCOL, VERSION } from "./version.mjs";
-import { JSON_LIMIT } from "./api.mjs";
 
 const CHUNK = 64 * 1024;
+/** So much of a body the server sends with its request; it saves a way there and back on nearly every message. */
+const FREE = CHUNK;
 const FRAME_LIMIT = 1024 * 1024;
 const MAX_OPEN = 16;
 const SILENCE = 45_000;
@@ -28,13 +29,33 @@ export function cut(bytes, most, text) {
   return end;
 }
 
+const isText = (value) => typeof value === "string";
+const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/** What each message must look like before anything reads it. Unknown kinds are ignored, for servers newer than this program. */
+const FORMS = {
+  req: (m) => isCount(m.id) && isText(m.method) && isText(m.path) && isCount(m.length) && (m.query === undefined || (isObject(m.query) && Object.values(m.query).every(isText))),
+  chunk: (m) => isCount(m.id) && isText(m.data),
+  end: (m) => isCount(m.id),
+  pull: (m) => isCount(m.id) && isCount(m.bytes),
+  cancel: (m) => isCount(m.id),
+  bye: (m) => isText(m.reason),
+};
+const wellFormed = (message) => isText(message.t) && (!Object.hasOwn(FORMS, message.t) || FORMS[message.t](message));
+
 class Exchange {
   constructor(line, id, route, request) {
-    Object.assign(this, { line, id, route, request });
+    // Numbers start anew on every line, so an answer belongs to the line its question came on.
+    Object.assign(this, { line, id, route, request, socket: line.socket });
     this.credit = 0;
     this.body = [];
     this.received = 0;
     this.closed = false;
+  }
+
+  send(message) {
+    if (this.line.socket === this.socket) this.line.send(message);
   }
 
   allow(bytes) {
@@ -61,7 +82,7 @@ class Exchange {
     this.answered = true;
     this.bodyDone = true;
     try {
-      this.line.send({ t: "res", id: this.id, status: response.status, type: response.type });
+      this.send({ t: "res", id: this.id, status: response.status, type: response.type });
       if (response.stream) for await (const part of response.stream) await this.write(Buffer.from(part), true);
       else if (response.file) await this.writeFile(response.file);
       else await this.write(Buffer.from(response.body), true);
@@ -87,20 +108,20 @@ class Exchange {
       }
       const part = rest.subarray(0, size);
       this.credit -= size;
-      this.line.send({ t: "chunk", id: this.id, ...(text ? { data: part.toString("utf8") } : { data: part.toString("base64"), b64: true }) });
+      this.send({ t: "chunk", id: this.id, ...(text ? { data: part.toString("utf8") } : { data: part.toString("base64"), b64: true }) });
       rest = rest.subarray(size);
     }
   }
 
   end(error) {
-    this.line.send({ t: "end", id: this.id, ...(error ? { error } : {}) });
+    this.send({ t: "end", id: this.id, ...(error ? { error } : {}) });
     this.close();
   }
 
   /** Ends this request only. The answer behind it goes on. */
   close() {
     this.closed = true;
-    this.line.exchanges.delete(this.id);
+    if (this.line.exchanges.get(this.id) === this) this.line.exchanges.delete(this.id);
     this.wake?.();
   }
 }
@@ -226,13 +247,17 @@ export class Link {
 
   receive(message) {
     const { t, id } = message;
+    if (!wellFormed(message)) {
+      this.lose(this.socket, "protocol");
+      return;
+    }
     if (t === "welcome") {
       this.up = true;
       this.wait = this.times.firstWait;
       this.on.welcome?.(message);
     } else if (t === "ping") this.send({ t: "pong", n: message.n });
     else if (t === "bye") {
-      const reason = String(message.reason || "");
+      const { reason } = message;
       if (reason === "revoked") this.stop();
       else if (reason === "update_required" || reason === "protocol") this.wait = this.times.longestWait;
       this.on.bye?.(reason);
@@ -241,7 +266,7 @@ export class Link {
     else if (t === "req") this.request(message);
     else if (t === "chunk") this.exchanges.get(id)?.take(message);
     else if (t === "end") this.exchanges.get(id)?.answer();
-    else if (t === "pull") this.exchanges.get(id)?.allow(Number.isInteger(message.bytes) && message.bytes > 0 ? message.bytes : 0);
+    else if (t === "pull") this.exchanges.get(id)?.allow(message.bytes);
     else if (t === "cancel") this.exchanges.get(id)?.close();
     else if (t === "login" || t === "logout") {
       if (message.provider === "chatgpt") this.on[t]?.();
@@ -250,7 +275,7 @@ export class Link {
 
   request(message) {
     const { id, method, path } = message;
-    if (!Number.isInteger(id) || this.exchanges.has(id)) return;
+    if (this.exchanges.has(id)) return;
     const route = this.api.match(method, path);
     const refusal = !route ? [404, "not_available"] : this.exchanges.size >= MAX_OPEN ? [429, "busy"]
       : message.length > route.bytes ? [413, "too_large"] : null;
@@ -261,7 +286,7 @@ export class Link {
       exchange.finish({ status, type: "application/json", body: JSON.stringify({ error: code, code }) });
       return;
     }
-    // Small enough to be allowed at once: the route's own limit is the bound.
-    if (message.length > 0) this.send({ t: "pull", id, bytes: Math.min(message.length, route.bytes || JSON_LIMIT) });
+    // Small enough to be allowed at once: the route's own limit is the bound. The first piece comes unasked.
+    if (message.length > FREE) this.send({ t: "pull", id, bytes: message.length - FREE });
   }
 }

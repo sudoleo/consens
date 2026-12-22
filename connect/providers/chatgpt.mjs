@@ -7,6 +7,7 @@ import { privateDir, writePrivate } from "../paths.mjs";
 import { childEnv, codexConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines } from "../process.mjs";
 import { VERSION } from "../version.mjs";
+import { typeOf } from "../workspace.mjs";
 import { AGENT_NAME } from "./siwc.mjs";
 
 const REQUEST_TIMEOUT = 30_000;
@@ -93,6 +94,7 @@ export class ChatGPTTurn {
     this.windows = [];
     this.open = "";
     this.error = null;
+    this.notes = new Map();
   }
 
   notification(method, params) {
@@ -111,6 +113,11 @@ export class ChatGPTTurn {
   }
 
   item(item, completed) {
+    // Codex repeats a message once the model gets to see it.
+    if (item.type === "userMessage" && this.notes.has(item.clientId)) {
+      this.emit({ k: "note", ...this.notes.get(item.clientId) });
+      this.notes.delete(item.clientId);
+    }
     if (item.type === "agentMessage") {
       if (!completed && this.open && this.open !== item.id) this.answer.setAside();
       if (completed && item.text && this.open !== item.id) {
@@ -172,6 +179,7 @@ export class ChatGPTSession {
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
       env: childEnv(env, { CODEX_HOME: codexHome, ...overrides }),
+      tmp: commands ? tmp : "",
       onMessage: (message) => this.message(message),
       onExit: () => {
         for (const { reject } of this.calls.values()) reject(new Error("exit"));
@@ -188,7 +196,12 @@ export class ChatGPTSession {
     return this.lines.alive;
   }
 
+  get gone() {
+    return this.lines.gone;
+  }
+
   message(message) {
+    this.heard = Date.now();
     if (message.id !== undefined && message.method) {
       this.lines.send({ id: message.id, error: { code: -32601, message: "not available" } });
     } else if (message.id !== undefined) {
@@ -196,7 +209,9 @@ export class ChatGPTSession {
       this.calls.delete(message.id);
       if (message.error) call?.reject(Object.assign(new Error("rpc"), { detail: message.error }));
       else call?.resolve(message.result || {});
-    } else if (message.method) this.turn?.notification(message.method, message.params || {});
+    } else if (message.method && this.turn) this.turn.notification(message.method, message.params || {});
+    // Work nobody asked for would use up the plan unseen.
+    else if (message.method === "turn/started" || message.method === "item/started") this.lines.kill("SIGKILL");
   }
 
   request(method, params) {
@@ -225,8 +240,10 @@ export class ChatGPTSession {
     if (this.resuming) {
       try {
         await this.request("thread/resume", { threadId: this.thread, ...shared });
-      } catch {
-        throw Object.assign(new Error("session"), { code: "session_lost" });
+      } catch (error) {
+        // Only when Codex says so: after a timeout the record is still there, and a new session would forget it.
+        const lost = /no rollout found|thread not found/i.test(error.detail?.message || "");
+        throw Object.assign(new Error("session"), { code: lost ? "session_lost" : error.detail ? chatgptFailure(error.detail) : "provider_busy" });
       }
       return;
     }
@@ -235,7 +252,7 @@ export class ChatGPTSession {
   }
 
   ask(question, emit, { attachments = [] } = {}) {
-    const { images, text: inlined } = attachmentsFor(this.workspace, attachments, { commands: this.commands });
+    const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands });
     const text = question + inlined;
     return new Promise((resolve) => {
       const finish = (event) => {
@@ -251,7 +268,7 @@ export class ChatGPTSession {
         turn.thread = this.thread;
         const { turn: started } = await this.request("turn/start", {
           threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}),
-          input: [{ type: "text", text }, ...images.map((file) => ({ type: "localImage", path: file }))],
+          input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))],
         });
         turn.id ||= started?.id || "";
         if (turn.stopping) this.interrupt(turn);
@@ -263,9 +280,9 @@ export class ChatGPTSession {
   async note(id, text) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
+    turn.notes.set(id, { id, text });
     try {
-      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, input: [{ type: "text", text }] });
-      turn.emit({ k: "note", id, text });
+      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, clientUserMessageId: id, input: [{ type: "text", text }] });
       return true;
     } catch {
       return false;
@@ -291,15 +308,18 @@ export class ChatGPTSession {
   }
 }
 
-/** Pictures travel as input; without commands Codex has no other way to open a text file either. */
-export function attachmentsFor(workspace, names, { commands, limit = 100_000 } = {}) {
+/**
+ * Pictures travel as input; without commands Codex has no other way to open a
+ * text file either. Read from this program's own copy: in the chat's folder a
+ * command may have put something else under the name.
+ */
+export function attachmentsFor(files, { commands, limit = 100_000 } = {}) {
   const images = [];
   let text = "";
-  for (const name of names) {
-    const file = path.join(workspace, name);
-    if (IMAGES.test(name)) images.push(file);
+  for (const { name, source } of files) {
+    if (IMAGES.test(name)) images.push(`data:${typeOf(name)};base64,${fs.readFileSync(source, "base64")}`);
     else if (!commands) {
-      const content = fs.readFileSync(file);
+      const content = fs.readFileSync(source);
       if (content.length + text.length <= limit && !content.includes(0)) text += `\n\n<file name=${JSON.stringify(name)}>\n${content}\n</file>`;
     }
   }

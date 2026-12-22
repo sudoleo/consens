@@ -58,7 +58,7 @@ export class Updater {
   }
 
   get state() {
-    return readJson(this.stateFile, {}) || {};
+    return readJson(this.stateFile, {}, { damaged: {} }) || {};
   }
 
   async get(address, limit) {
@@ -137,6 +137,8 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
       code = await child.ended;
     }
     if (code === RESTART) continue;
+    // Somebody ended it on purpose. That says nothing about the version, which goes on proving itself next time.
+    if (code === 0) return code;
     if (updater.state.trial && updater.state.version === own) {
       updater.back();
       continue;

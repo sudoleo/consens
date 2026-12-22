@@ -6,6 +6,7 @@
  *   think   thoughts before the answer      search  a web search with sources
  *   command a command with output           file    writes ergebnis.csv
  *   huge    writes film.bin, too large to download
+ *   deaf    ends without having read a note, hush says nothing more until stopped
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up
  *   signedout / crash / lost                those failures
  */
@@ -65,12 +66,13 @@ export class FakeSession {
     for (let i = 0; wants("slow") && i < 60 && !this.stopping && this.alive; i += 1) {
       await sleep(this.options.pace ?? 200);
       say(` ${i}`);
-      while (this.notes.length) {
+      while (this.notes.length && !wants("deaf")) {
         const note = this.notes.shift();
         emit({ k: "note", ...note });
         say(` [${note.text}]`);
       }
     }
+    while (wants("hush") && !this.stopping && this.alive) await sleep(5);
     if (this.stopping) return failed("cancelled");
     say(" from the fake plan.");
     emit({ k: "usage", input_tokens: 10, output_tokens: 5 });

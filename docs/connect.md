@@ -171,7 +171,8 @@ Rechner → Server
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
 - `end {id, error?}`
-- `pull {id, bytes}`: so viel vom Anfragekörper darf noch kommen
+- `pull {id, bytes}`: so viel vom Anfragekörper darf über die ersten 64 KiB hinaus
+  noch kommen
 - `pong {n}`
 
 Server → Rechner
@@ -192,8 +193,14 @@ Genauer:
 - `bytes` in `pull` zählt den Inhalt nach dem Entpacken, ebenso die 64 KiB je
   `chunk`. Mit `b64: true` ist `data` Base64, sonst Text.
 - Der Server gibt nach jedem `req` 256 KiB frei und füllt nach, sobald der Browser
-  gelesen hat. Den Anfragekörper schickt er immer als Base64 und erst nach `pull`;
-  ohne Körper (`length: 0`) kommt gleich `end`.
+  gelesen hat. Den Anfragekörper schickt er immer als Base64. Die ersten 64 KiB
+  gehen ohne `pull` gleich nach `req` hinaus, das spart je Nachricht einen Hin- und
+  Rückweg. Für den Rest schickt der Rechner ein `pull` über `length` minus 65.536.
+  `end` folgt auf das letzte Stück, bei `length: 0` gleich auf `req`. Lehnt der Rechner
+  ab (`res` ohne `pull`), kommt vom Rest nichts mehr. Was zu einer schon beantworteten
+  `id` noch eintrifft, übergeht er.
+- Antworten gehören zu der Leitung, auf der ihre Anfrage kam. Nach dem Neuverbinden
+  schickt der Rechner auf der neuen nichts zu Anfragen der alten.
 - Wer mehr schickt als freigegeben, verliert diese Anfrage. Kaputtes JSON, ein
   falscher `chunk` oder eine nie vergebene `id` beenden die Leitung (`protocol`).
 - Frames einer Live-Antwort enden mit `\n\n`. Der Server reicht nur ganze Frames
@@ -240,7 +247,9 @@ Pfade, Feldnamen, Frames und Turn-Formen sind die der vorhandenen Agent-Routen
 Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 `{bookmark}` sind dieselbe Kennung (32 Hex-Zeichen, vom Rechner gewürfelt).
 
-- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`
+- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`.
+  `query` ist auf 500 Zeichen gekürzt. Eine Seite endet auch vor `limit`, wenn sie zu
+  groß würde (`has_more`), und `pinned` nennt dann nur die zuletzt angehefteten
 - `GET /bookmarks/{chat}/conversation?cursor&limit`: Turns samt `running`
 - `PATCH /bookmarks/{chat}/title`, `PATCH /bookmarks/{chat}/pin`
 - `POST /chats {title, temporary}`, `DELETE /chats/{chat}` (mit Rückfrage der
@@ -262,10 +271,33 @@ Programm mitten in einem Lauf, endet dieser mit `interrupted` und wird nicht
 wiederholt: Was er schon getan hat, ist unbekannt. Temporäre Chats stehen in
 keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
 
+**Eine Notiz verschwindet nie.** `{status: "added"}` heißt: Der Rechner hat sie
+gespeichert und dem Anbieter gegeben. Gelesen ist sie erst mit dem Ereignis
+`note-<id>` (`from_user: true`) in der Antwort. Endet die Antwort vorher, auch durch
+Stopp, Fehler oder Absturz, steht sie im Turn unter `unread_notes: [{id, text}]`: in
+`final.turn`, bei Fehlern in `saved_answer.turn` und im Verlauf. Das Feld fehlt, wenn
+alles gelesen ist. Die Oberfläche legt diese Texte zurück ins Eingabefeld, je `id`
+einmal. Bei 409 `not_running` hat der Rechner die Notiz nicht genommen, dann hat die
+Seite sie noch selbst; das gilt auch für die Wiederholung einer Notiz, die schon in
+`unread_notes` steht.
+
+**Lesefehler.** Kann der Rechner eine Datei gerade nicht lesen, antwortet er 500
+`provider_error` und nie „gibt es nicht“. Die Seite darf dieselbe Anfrage mit
+derselben `client_request_id` wiederholen, ohne dass etwas doppelt läuft.
+
+**Stille.** Kommt vom Anbieterprogramm 30 Minuten lang gar nichts, auch kein
+unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error`).
+
+`/live` hält eine beendete Antwort nur verdichtet: Wer hinter dem Ende ist, bekommt
+`reset` mit dem Text und das letzte Ereignis mit dem ganzen Turn. Ältere beendete
+Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
+
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large`. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Texte
+too_large | disk_full`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
+Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
+Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Texte
 schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
 
 Die Oberfläche glaubt dem Rechner so wenig wie jeder Modellantwort: Text geht
@@ -282,6 +314,21 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   bestimmen nie einen Pfad. Schreiben nur dort.
 - `~/.consens` (Programm, Chats, Zugänge) hat Rechte 0700, Dateien darin 0600.
   Chats liegen je consens-Konto getrennt; ein anderes Konto sieht sie nie.
+- Die Sandbox gilt für den Anbieter, nicht für das Programm selbst. Deshalb öffnet
+  das Programm im Chat-Ordner nichts über einen Link, auch nicht in einem Teil des
+  Pfads, prüft jede Datei am geöffneten Handle und liest nur aus diesem. Anhänge für
+  ChatGPT kommen aus der eigenen Ablage, nie aus dem Ordner.
+- Ohne Frage des Nutzers kein Modellaufruf. Hintergrundbefehle sind in Claude Code
+  abgeschaltet; beginnt ein Anbieterprogramm von selbst zu arbeiten, wird es beendet.
+- Es zahlt das Abo oder niemand. Vor der ersten Frage nennt Claude Code sein Konto;
+  hat es einen API-Schlüssel oder kein Abo, wird nichts gefragt (`signed_out`).
+- Seiten liest Claude über einen Durchgang im Programm (`connect/guard.mjs`). Er löst
+  den Namen selbst auf und verbindet nur zu öffentlichen Adressen, nie ins eigene
+  Netz. Hat der Nutzer einen eigenen Proxy eingestellt, fällt das Lesen von Seiten
+  weg, die Suche bleibt. ChatGPT sucht bei OpenAI, nicht vom Rechner aus.
+- Mit der Sitzung enden auch die Programme, die ihre Befehle gestartet haben, nach
+  Stopp sofort. Auf dem Mac entgeht dem ein Programm, das sich absichtlich von
+  Sitzung, Ordner und Ausgabe löst; es bleibt in der Sandbox gefangen.
 - Lesen im Heimatordner nur dort; insbesondere nie Zugänge, Schlüssel, Browser-
   und Mailprofile, `~/.consens`.
 - Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Fehlt sie auf dem
@@ -326,7 +373,19 @@ aufgehört hat, und umgekehrt.
 `programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `device.json`,
 `settings.json`, `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
-33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet.
+33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
+entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
+nächste Start genau den Ordner weg, auf den der Verweis zeigt.
+
+**Volle Platte.** Das Programm startet auch dann und zeigt die Chats; eine neue Frage
+endet mit `disk_full`. Vor einem Schritt, der sich nicht zurücknehmen lässt (Token bei
+OpenAI erneuern, Computer koppeln), belegt es den Platz für das Ergebnis und lässt den
+Schritt sonst sein. Ein Token, der einmal gilt, wird nie ein zweites Mal gesendet: Der
+neue gilt, sobald OpenAI geantwortet hat, auch wenn er noch nicht an seinem Platz liegt.
+
+**Entfernen.** `consens-connect uninstall` nimmt nur, was das Programm selbst angelegt
+hat, nach genauem Namen, und den Dienst nur, wenn er zu dieser Installation gehört.
+Alles andere in `~/.consens` bleibt.
 
 **Claude Code installiert der Nutzer selbst**, ab 2.1.345; ältere übergehen
 Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand
@@ -340,7 +399,8 @@ arbeitet ChatGPT mit Suche, Bildern, kleinen Textanhängen und eigenen Dateien.
 
 **Dienst.** LaunchAgent, systemd-Benutzerdienst oder geplante Aufgabe, immer mit den
 Rechten des Nutzers. Der Aufseher `run` hält eine Fassung am Laufen, der Dienst den
-Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Nur während eine Antwort
+Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Endet der Aufseher, endet auch
+die Fassung unter ihm. Nur während eine Antwort
 läuft, hält das Programm den Computer wach.
 
 **Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt
