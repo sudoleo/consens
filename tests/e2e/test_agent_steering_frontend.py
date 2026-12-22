@@ -5,14 +5,12 @@ user's message once the agent read it. Built /app and real Firebase UI with
 isolated HTTP fixtures; no paid calls. The run's side is covered in
 tests/test_agent_notes.py.
 """
-import json
+import re
 
 import pytest
 from playwright.sync_api import expect
 from test_agent_chat_frontend import CATALOG, _choose_mode, _snapshot
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json  # noqa: F401  (fixture)
-
-NOTE_ID = "abc123def456"
 
 
 @pytest.mark.parametrize("width,dark", [(1280, False), (390, True)])
@@ -27,13 +25,14 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
         page.evaluate("dark => { document.documentElement.classList.toggle('dark-mode', dark); document.body.classList.toggle('dark-mode', dark); }", dark)
         _choose_mode(page, "agent")
         # A response that stays open; the run's endpoints answer as the server does.
-        page.evaluate("""noteId => {
+        page.evaluate("""() => {
           const original = window.fetch;
           window.__notes = [];
           window.fetch = async (url, options) => {
             if (String(url).endsWith('/notes')) {
-              window.__notes.push({ url, body: JSON.parse(options.body) });
-              return new Response(JSON.stringify({ status: 'added', id: window.__notes.length === 1 ? noteId : 'fed654cba321' }),
+              const body = JSON.parse(options.body);
+              window.__notes.push({ url, body });
+              return new Response(JSON.stringify({ status: 'added', id: body.note_id }),
                 { headers: { 'Content-Type': 'application/json' } });
             }
             if (String(url).endsWith('/now')) {
@@ -48,7 +47,7 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
               options.signal.addEventListener('abort', () => controller.error(new DOMException('Stopped', 'AbortError')));
             }}), {headers:{'Content-Type':'text/event-stream'}});
           };
-        }""", NOTE_ID)
+        }""")
         field = page.locator("#questionInput")
         field.fill("Compare the mortgage rates")
         page.locator("#sendButton").click()
@@ -64,15 +63,18 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
         expect(row.locator(".agent-queue-state")).to_have_text("Read before the next step")
         now = row.locator(".agent-queue-now")
         expect(now).to_have_text("Send now")
-        assert page.evaluate("() => window.__notes[0].body") == {"text": "Only the 2026 figures"}
+        first = page.evaluate("() => window.__notes[0].body")
+        note_id = first.pop("note_id")
+        assert re.fullmatch(r"[0-9a-f]{12}", note_id)
+        assert first == {"text": "Only the 2026 figures"}
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         _snapshot(page, f"agent-steer-waiting-{width}-{'dark' if dark else 'light'}")
         now.click()
         expect(row.locator(".agent-queue-state")).to_have_text("Sending now…")
         expect(row.locator(".agent-queue-now")).to_have_count(0)
-        assert page.evaluate("() => window.__notes[1].url").endswith(f"/notes/{NOTE_ID}/now")
+        assert page.evaluate("() => window.__notes[1].url").endswith(f"/notes/{note_id}/now")
         # The run read it: off the queue, into the turn as the user's message.
-        page.evaluate(f"""() => window.__emitAgent({{version:1, step_id:'completion:1', id:'completion:1/note-{NOTE_ID}',
+        page.evaluate(f"""() => window.__emitAgent({{version:1, step_id:'completion:1', id:'completion:1/note-{note_id}',
           kind:'progress', text:'Only the 2026 figures', from_user:true}})""")
         page.evaluate("""() => window.__emitAgent({version:1, step_id:'completion:1', kind:'tool',
           id:'completion:1:call/tool', name:'web_search', status:'running'})""")
@@ -96,7 +98,9 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
             field.fill("In German, please")
             field.press("Control+Enter")
             expect(row.locator(".agent-queue-state")).to_have_text("Sending now…")
-            assert page.evaluate("() => window.__notes[2].body") == {"text": "In German, please", "now": True}
+            second = page.evaluate("() => window.__notes[2].body")
+            assert second.pop("note_id") != note_id
+            assert second == {"text": "In German, please", "now": True}
         page.wait_for_function("() => Date.now() - App.runRegistry.visible().startedAt > 800")
         field.fill("")
         page.locator("#sendButton").click()

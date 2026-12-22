@@ -53,6 +53,20 @@ def test_a_message_goes_onto_the_running_response(api):
     assert refused.status_code == 409 and refused.json()["code"] == "not_running"
 
 
+def test_a_note_has_its_browsers_id_even_before_the_post_returns(api):
+    client, store, _ = api
+    chat, turn_id, loop = running(store)
+    url = f"/agent/chats/{chat}/requests/req-1/notes"
+    note = {"text": "Also check prices", "note_id": "abcd01234567"}
+    for _ in range(2):
+        response = client.post(url, json=note, headers=AUTH)
+        assert response.status_code == 200 and response.json()["id"] == note["note_id"]
+    assert client.post(url, json={**note, "text": "Other words"}, headers=AUTH).status_code == 409
+    assert client.post(url, json={**note, "note_id": "wrong"}, headers=AUTH).status_code == 422
+    [stored] = store.check_delegation(UID, chat, turn_id, loop.run_token)["user_notes"]
+    assert stored["id"] == note["note_id"] and stored["text"] == note["text"]
+
+
 def test_a_message_reaches_a_run_of_this_process_at_once(api):
     """A-T4: the run has it when the request answers, not with its watcher's
     next look; that look finds it on the root again and takes it once."""

@@ -587,10 +587,13 @@
     }
     renderControls(look);
     resumePending();
+    if (deferredFollow && deferredFollow.user !== window.auth?.currentUser) deferredFollow = null;
     if (deferredFollow && canUse()) {
       const deferred = deferredFollow;
       deferredFollow = null;
-      setTimeout(() => followRunning(deferred), 0);
+      setTimeout(() => {
+        if (deferred.user === window.auth?.currentUser) followRunning(deferred);
+      }, 0);
     }
     const modeChanged = document.body.classList.contains("single-agent-active") !== (look || demoView);
     document.body.classList.toggle("single-agent-active", look || demoView);
@@ -1964,7 +1967,7 @@
   // storage until the page saw the turn end, so a reload can follow it again.
   // Long enough for a long VM run (2 h) with a pause for the user (30 min).
   const PENDING_MAX_AGE_MS = 3 * 60 * 60 * 1000;
-  let resumedFor = '';
+  let resumedFor = null;
   function pendingKey(uid) { return `agent_pending_runs_${uid}`; }
   function readPending(uid) {
     try {
@@ -2060,9 +2063,8 @@
     else delete record.queue;
     writePending(uid, list);
   }
-  // After a reload. A message whose POST was on its way (no id came back)
-  // may have reached the run: it waits like a delivered one and is known by
-  // its words once the run reads it (delivered), else it goes out after.
+  // A POST still in flight at reload may have reached the run. Wait for
+  // its activity like a delivered message instead of posting it again.
   function restoreQueue(saved) {
     return (Array.isArray(saved) ? saved : [])
       .filter(item => item && typeof item.text === "string" && item.text.trim()).slice(0, 20)
@@ -2150,30 +2152,24 @@
     if (!context.metadata.chatId || !context.metadata.runActive || item.tried) return;
     item.tried = true;
     item.state = "sending";
-    // Named here for the user's computer: its turn can name the message before
-    // this page has the POST's answer, or without that answer (flushQueue).
-    if (planRun(context)) item.id ||= crypto.randomUUID().replaceAll("-", "");
+    // The activity and even the final answer can overtake the POST receipt.
+    // Two tabs may send the same words, so only the id identifies this note.
+    item.id ||= crypto.randomUUID().replaceAll("-", "").slice(0, planRun(context) ? 32 : 12);
     persistQueue(context);
     renderQueue();
     try {
       const token = await window.auth.currentUser.getIdToken();
       const response = await chatFetch(notesUrl(context), { method: "POST",
-        body: JSON.stringify({ text: item.text, ...(item.id ? { note_id: item.id } : {}), ...(item.now ? { now: true } : {}) }),
+        body: JSON.stringify({ text: item.text, note_id: item.id, ...(item.now ? { now: true } : {}) }),
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
       const data = await response.json().catch(() => ({}));
       // Read before this answer arrived (delivered): done, never sent again.
-      if (response.ok && data.id && context.metadata.readNotes?.some(note => note.id === data.id)) unqueue(context, item);
+      if (response.ok && data.id && context.metadata.readNotes?.has(data.id)) unqueue(context, item);
       else if (response.ok && data.id) Object.assign(item, { state: item.now ? "now" : "waiting", noteId: data.id });
       else item.state = "queued";
     } catch (_) {
-      // Unreachable now: it goes out with the next message instead. The run
-      // may have taken it all the same, only its answer got lost: once the
-      // activity shows its words, it is read (delivered) and not sent again.
+      // A lost receipt leaves the id in the queue for the activity to match.
       item.state = "queued";
-      item.unsure = true;
-      const read = context.metadata.readNotes || [];
-      const index = read.findIndex(note => note.text === item.text);
-      if (index >= 0) { read.splice(index, 1); unqueue(context, item); }
     }
     persistQueue(context);
     renderQueue();
@@ -2215,20 +2211,17 @@
     return true;
   }
   // The activity showed the message under "You": the run has read it. Its
-  // id comes with the step that read it ("completion:3/note-<id>",
-  // agent_loop.activity); matched as "note-<id>" alone, a read message
-  // stayed queued and went out again after the response. The run can read
-  // it before this page has the POST's answer with the id: kept as read, so
-  // deliver drops it then instead of sending it again as a new, paid message.
+  // id can include the step that read it ("completion:3/note-<id>").
+  // A receipt that supplies a different id can still match the activity.
   function delivered(context, event) {
     const match = typeof event?.id === "string" ? /(?:^|\/)note-([^/]+)$/.exec(event.id) : null;
     if (!event?.from_user || !match) return;
     const queue = queueOf(context);
     let index = queue.findIndex(item => [item.noteId, item.id].includes(match[1]));
-    // A message whose POST had no answer (a reload, a lost connection): its words.
-    if (index < 0) index = queue.findIndex(item => item.unsure && item.text === String(event.text || "").trim());
+    // A pending record saved without an id has only its words.
+    if (index < 0) index = queue.findIndex(item => !item.id && item.unsure && item.text === String(event.text || "").trim());
     if (index >= 0) { queue.splice(index, 1); persistQueue(context); renderQueue(); }
-    else (context.metadata.readNotes ||= []).push({ id: match[1], text: String(event.text || "").trim() });
+    else (context.metadata.readNotes ||= new Set()).add(match[1]);
   }
   // The start of waiting messages, for a popup that says they were not sent.
   function queueStart(queue) {
@@ -2275,9 +2268,14 @@
     return notes.filter(note => fresh.includes(note.id) && !here.includes(note.id)).map(note => ({ text: note.text, noteId: note.id }));
   }
   function returnUnread(basis) {
-    const text = takeUnread(basis.currentTurn).map(note => note.text).join("\n\n");
-    // After the drawing that found them.
-    if (text) setTimeout(() => App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: basis.bookmarkId } }, { text }), 0);
+    const user = window.auth?.currentUser;
+    if (!user || !basis.currentTurn?.unread_notes?.length) return;
+    // Mark them returned only after the drawing, in the same login.
+    setTimeout(() => {
+      if (user !== window.auth?.currentUser) return;
+      const text = takeUnread(basis.currentTurn).map(note => note.text).join("\n\n");
+      if (text) App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: basis.bookmarkId } }, { text });
+    }, 0);
   }
   // The response is over: what it did not read goes out now, or back into
   // the field when it stopped or failed.
@@ -2310,22 +2308,30 @@
     const answered = hasAnswered(context) && !taken;
     if (answered && !input.value.trim()) {
       setTimeout(() => {
+        if (!registry.isAuthCurrent(context)) return;
         if (!registry.onScreen(context.runId)) { elsewhere(); return; }
-        if (input.value.trim() || registry.isExecuting(registry.visible()?.runId)) return;
+        if (input.value.trim() || registry.isExecuting(registry.visible()?.runId)) {
+          restoreWaiting();
+          return;
+        }
         input.value = text;
         input.dispatchEvent(new Event("input", { bubbles: true }));
         window.sendQuestion?.();
       }, 0);
       return;
     }
-    // Older text first: a new draft follows the waiting message, the run's
-    // own question (restoreUnsentDraft, refused before it started) leads it.
-    const ownQuestion = context.metadata.draftRestored
-      && input.value.trim() === String(context.metadata.draftQuestion || "").trim();
-    input.value = !input.value.trim() ? text : ownQuestion ? `${input.value}\n\n${text}` : `${text}\n\n${input.value}`;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    App.showPopup?.(answered ? "Your waiting message is back in the field, before your new text."
-      : "Your waiting message is back in the field: the response ended before it could take it.");
+    restoreWaiting();
+
+    function restoreWaiting() {
+      // Older text first: a new draft follows the waiting message, the run's
+      // own question (restoreUnsentDraft, refused before it started) leads it.
+      const ownQuestion = context.metadata.draftRestored
+        && input.value.trim() === String(context.metadata.draftQuestion || "").trim();
+      input.value = !input.value.trim() ? text : ownQuestion ? `${input.value}\n\n${text}` : `${text}\n\n${input.value}`;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      App.showPopup?.(answered ? "Your waiting message is back in the field, before your new text."
+        : "Your waiting message is back in the field: the response ended before it could take it.");
+    }
   }
   const queueLabels = { queued: "Sends after this response", sending: "Sending…", waiting: "Read before the next step",
     now: "Sending now…" };
@@ -3190,14 +3196,18 @@
   // when the mode switch stands on Compare: a turn that may wait for
   // the user is followed whatever the next message would run with.
   function resumePending() {
-    const uid = window.auth?.currentUser?.uid;
-    if (!uid || resumedFor === uid || !canUse()) return;
-    resumedFor = uid;
+    const user = window.auth?.currentUser;
+    const uid = user?.uid;
+    if (!uid || resumedFor === user || !canUse()) return;
+    resumedFor = user;
+    // The next record and the composer may already belong to another login.
+    const current = () => window.auth?.currentUser === user && user.uid === uid;
     const records = readPending(uid);
     if (!records.length) return;
     // Outside the current render: creating a run renders the shell again.
     setTimeout(async () => {
       for (const record of records) {
+        if (!current()) return;
         if (registry.list().some(run => run.requestIdentity === record.body.client_request_id)) continue;
         if (record.stop) {
           // Stopped before the reload, Stop not yet confirmed: deliver it.
@@ -3206,6 +3216,7 @@
           continue;
         }
         const state = await resumeState(record);
+        if (!current()) return;
         // Followed meanwhile: the chat was opened while its turn runs (followRunning).
         if (registry.list().some(run => run.requestIdentity === record.body.client_request_id)) continue;
         // A message that waited for the response was dropped with the record
@@ -3272,7 +3283,7 @@
     const requestId = typeof turn?.client_request_id === "string" ? turn.client_request_id : "";
     if (!uid || !chatId || !bookmarkId || !requestId || !turn.question) return false;
     if (!canUse()) {
-      deferredFollow = accessPending() ? { chatId, bookmarkId, turn } : null;
+      deferredFollow = accessPending() ? { chatId, bookmarkId, turn, user: window.auth.currentUser } : null;
       return false;
     }
     if (followingElsewhere.has(requestId) || registry.list().some(run => run.requestIdentity === requestId)) return false;

@@ -387,14 +387,16 @@ class Hub:
         """End a computer's line, from any thread, also one about to open."""
         with self._lock:
             self._remember((uid, device_id), reason)
-        line = self.get(uid, device_id)
+            # The profile trusts a registered line. A blocked WebSocket write
+            # can delay the goodbye well past the revocation.
+            line = self._lines.pop((uid, device_id), None)
         if line is not None:
             self._end(line, reason)
 
     def drop_account(self, uid: str, reason: str = "revoked") -> None:
         with self._lock:
             self._remember((uid, ""), reason)
-            lines = [line for (owner, _), line in self._lines.items() if owner == uid]
+            lines = [self._lines.pop(key) for key in list(self._lines) if key[0] == uid]
         for line in lines:
             self._end(line, reason)
 

@@ -38,7 +38,7 @@
   let seeded = "";
   // Words brought by a link or a guest's question: a draft once edited.
   let prefill = "";
-  // Words the field got back from a draft that may be a key (secretAsked).
+  // The key prompt may close in another tab before the delayed save.
   let withheld = "";
   // Runs whose words came back already.
   const returned = new WeakSet();
@@ -80,7 +80,6 @@
   }
 
   function put({ text = "", quote = "", tray = null, secret = false } = {}) {
-    withheld = secret ? text : "";
     App.quote?.set?.(quote);
     if (tray) App.attachments?.exchange?.(tray);
     const input = field();
@@ -90,6 +89,8 @@
     // Also when both drafts are empty: a dictation started for the chat before
     // ends with it (dictation.js).
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    // The card on screen during the swap may still belong to the previous chat.
+    withheld = secret ? text : "";
     window.syncDemoChipState?.();
     if (text || App.quote?.has?.() || window.pendingAttachments?.length) App.composer?.expand?.();
   }
@@ -244,6 +245,7 @@
   document.addEventListener("input", event => {
     if (event.target !== field()) return;
     clearTimeout(saveTimer);
+    if (!typed() || secretAsked() || (withheld && event instanceof InputEvent)) withheld = typed();
     // Sent, or taken back: gone from the store at once.
     if (!typed()) { seeded = ""; save(); }
     else saveTimer = setTimeout(save, SAVE_AFTER_MS);

@@ -1256,6 +1256,7 @@ def restore_agent_vm(request: Request, chat_id: str, turn_id: str):
 
 class AgentNoteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    note_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{12}$")
     text: str = Field(min_length=1, max_length=4000)
     # "Send now": the message breaks off what runs (DelegationLoop._hurry).
     now: bool = False
@@ -1293,7 +1294,7 @@ def add_agent_note(request: Request, chat_id: str, request_id: str, payload: Age
         turn_id = _running_turn_id(store, uid, chat_id, request_id)
         if turn_id is None:
             return JSONResponse({"error": _NOT_RUNNING, "code": "not_running"}, status_code=409)
-        note = store.add_user_note(uid, chat_id, turn_id, text, now=payload.now)
+        note = store.add_user_note(uid, chat_id, turn_id, text, now=payload.now, note_id=payload.note_id)
         loop = agent_background.run_loop(uid, chat_id, request_id)
         if loop is not None:
             # This process runs it: the run has it at once.
