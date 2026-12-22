@@ -20,7 +20,7 @@ from queue import Empty, Queue
 import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import MENU, open_models, settled
-from test_connect_real import DESKTOP, Device
+from test_connect_real import DESKTOP, PHONE, Device
 
 from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
 
@@ -85,14 +85,31 @@ class Person:
         except Empty:
             pytest.fail(f"no {event}: {''.join(self.log)[-3000:]}")
 
-    def does(self, words):
-        self.process.stdin.write(f"{words}\n")
+    def does(self, do, **more):
+        """Decides something there and returns what is open afterwards."""
+        self.process.stdin.write(f"{json.dumps({'do': do, **more})}\n")
         self.process.stdin.flush()
-        return self.next("done")["result"]
+        now = self.next("decided")
+        assert now["error"] == "", now
+        return now
+
+    def sees(self, check):
+        """Looks until something is asked of them."""
+        for _ in range(100):
+            if found := check(self.does("show")):
+                return found
+            time.sleep(0.1)
+        pytest.fail("nothing was asked at the computer")
 
     def close(self):
         self.process.kill()
         self.process.wait(timeout=15)
+
+
+def sends(page, text):
+    page.locator("#questionInput").click()
+    page.locator("#questionInput").fill(text)
+    page.locator("#sendButton").click()
 
 
 def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
@@ -100,42 +117,42 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
     project.mkdir()
     (project / "notes.txt").write_text("one\ntwo\n", encoding="utf-8")
     (project / "alt.txt").write_text("old\n", encoding="utf-8")
-    device = Device(browser, server, DESKTOP, tmp_path, "tisch")
-    page, person = device.page, None
+    pictures = Path(os.environ.get("AGENT_SCREENSHOTS") or tmp_path)
+    pictures.mkdir(parents=True, exist_ok=True)
+    desk = Device(browser, server, DESKTOP, pictures, "echt-tisch")
+    page, person, phone = desk.page, None, None
     try:
-        made = page.evaluate("() => App.connectSetup.newPairing()")
-        person = Person(server, tmp_path / "home", made["code"])
-        assert person.does("grant folder") is True
-        assert person.does(f"folder {project}") == ""
+        # Connected from this browser, which is allowed there from the start.
+        person = Person(server, tmp_path / "home", page.evaluate("() => App.connectSetup.newPairing()")["code"])
         page.wait_for_function("async () => { await App.connect.load({ force: true }); return App.connect.devices()[0]?.access === 1"
                                " && App.connect.devices()[0].providers.claude?.state === 'ready'; }", timeout=30000)
-        page.evaluate("id => App.agentChat.choosePlan(App.connect.entry('plan:claude:opus#' + id))", person.device)
-        page.wait_for_function("id => App.connectAccess.of(id)?.status === 'ready'", arg=person.device)
+        choose = "id => App.agentChat.choosePlan(App.connect.entry('plan:claude:opus#' + id))"
+        page.evaluate(choose, person.device)
+        page.wait_for_function("id => App.connectAccess.of(id)?.key.state === 'allowed'", arg=person.device)
+        chip = page.locator("#composerAccess")
+        expect(chip).to_have_count(0)
 
-        # Nothing beyond what the computer allows is offered as chosen.
-        expect(page.locator("#composerAccess")).to_have_count(0)
+        # The level is asked for here and given there, and so is the folder.
         open_models(page)
         menu = page.locator(MENU)
         menu.locator('[data-picker-level="access"]').click()
         settled(menu)
+        menu.locator('[data-focus-key="access:all"]').click()
+        assert person.sees(lambda now: now["question"]) == "access"
+        person.does("grant", level="all")
+        expect(chip).to_contain_text("Ganzer Computer", timeout=10000)
         menu.locator('[data-focus-key="access:folder"]').click()
-        menu.locator(".model-picker-access-option", has_text="shop").click()
-        expect(page.locator("#composerAccess")).to_contain_text("shop")
+        menu.locator('[data-focus-key="access:choose"]').click()
+        assert person.sees(lambda now: now["question"]) == "folder"
+        person.does("folder", path=str(project))
+        expect(chip).to_contain_text("shop", timeout=10000)
+        page.keyboard.press("Escape")
 
-        # This browser is let in at the computer, if the pairing has not done it.
-        page.locator("#questionInput").fill("edit allow choose several")
-        allow = page.get_by_role("button", name="Erlauben", exact=True)
-        if page.evaluate("id => App.connectAccess.of(id).key.state", person.device) != "allowed":
-            allow.click()
-            code = page.locator("#approveDialog .approve-code")
-            expect(code).to_have_text(re.compile(r"^\d{4} \d{4}$"))
-            assert person.does("approve") == [code.inner_text()]
-            expect(page.locator("#approveDialog")).to_be_hidden(timeout=10000)
-        page.locator("#sendButton").click()
-
+        # A command is allowed, the question answered.
+        sends(page, "edit allow choose several")
         card = page.locator("#agentHold .agent-hold-card")
         expect(card.locator(".agent-hold-evidence-text")).to_have_text("git push", timeout=20000)
-        device.shot("befehl")
+        desk.shot("befehl")
         card.locator(".agent-hold-continue").click()
         expect(card.locator(".agent-ask-row")).to_have_count(2)
         card.locator(".agent-ask-row").nth(1).click()
@@ -151,7 +168,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         box.locator(".changed-files-item", has_text="notes.txt").locator("button").click()
         expect(box.locator(".file-diff-line.is-added .file-diff-text")).to_have_text("from the answer")
         assert box.locator(".file-diff-line.is-added .file-diff-number").inner_text() == "3"
-        device.shot("dateien")
+        desk.shot("dateien")
         box.locator(".changed-files-undo").click()
         expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
         assert (project / "notes.txt").read_text(encoding="utf-8") == "one\ntwo\n"
@@ -160,21 +177,43 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert")
         assert (project / "new/neu.txt").exists()
 
-        # The chat keeps its folder over a reload; the key is still the same one.
+        # After a reload the chat, its folder and the key are still there. A no goes on without.
         page.reload()
-        device.ready()
+        desk.ready()
         page.locator(".sidebar .bookmark").first.click()
-        expect(page.locator(".changed-files .changed-files-title")).to_have_text("3 Dateien geändert", timeout=20000)
-        expect(page.locator("#composerAccess")).to_contain_text("shop")
+        expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert", timeout=20000)
+        expect(chip).to_contain_text("shop")
+        sends(page, "allow")
+        card.locator(".agent-hold-deny").click(timeout=20000)
+        expect(answer).to_contain_text('allow={"action":"deny"}', timeout=20000)
+        expect(answer).to_contain_text("from the fake plan.", timeout=20000)
 
-        # Taken away at any time: the next message on it is refused in words.
-        page.evaluate("id => App.connectAccess.refresh(id, { force: true })", person.device)
-        assert person.does("grant own") is True
-        page.locator("#questionInput").fill("hello")
-        page.locator("#sendButton").click()
-        expect(page.locator(".plan-card:visible")).to_contain_text("nicht erlaubt", timeout=20000)
-        assert not device.errors
+        # Another device of the account: the same number here and there, then it may.
+        phone = Device(browser, server, PHONE, pictures, "echt-handy")
+        phone.rows().first.click()
+        other = phone.page
+        expect(other.locator(".changed-files").first).to_be_visible(timeout=20000)
+        other.locator("#questionInput").click()
+        other.locator("#questionInput").fill("hello")
+        other.get_by_role("button", name="Erlauben", exact=True).click()
+        code = other.locator("#approveDialog .approve-code")
+        expect(code).to_have_text(re.compile(r"^\d{4} \d{4}$"))
+        [waiting] = person.sees(lambda now: now["waiting"])
+        assert waiting["code"] == code.inner_text()
+        phone.shot("geraet")
+        person.does("approve", id=waiting["id"])
+        expect(other.locator("#approveDialog")).to_be_hidden(timeout=10000)
+        other.locator("#sendButton").click()
+        expect(other.locator("#agentAnswerBody")).to_contain_text("Hello from the fake plan.", timeout=20000)
+
+        # Taken away at any time: what comes next is refused in words.
+        person.does("grant", level="own")
+        sends(other, "hello again")
+        expect(other.locator("body")).to_contain_text(re.compile("nicht erlaubt|darf dort nicht mehr arbeiten"), timeout=20000)
+        assert not desk.errors and not phone.errors
     finally:
         if person:
             person.close()
-        device.context.close()
+        for one in (desk, phone):
+            if one:
+                one.context.close()
