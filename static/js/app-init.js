@@ -1283,6 +1283,10 @@
             // of the control that was clicked, not out of the chip.
             const anchor = trigger.id === "sidebarModelPicker" ? null : trigger;
             const openPicker = () => {
+              if (anchor?.id === "composerReviewers" && window.App.planChecker?.view?.()) {
+                window.App.openModelPicker(document.getElementById("agentModelDropdown"), { level: "checker", anchor });
+                return;
+              }
               window.App.openModelPicker(consensusSelect, { anchor });
               consensusSelect._customModelPicker?.displayButton?.focus({ preventScroll: true });
             };

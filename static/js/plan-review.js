@@ -49,6 +49,9 @@
   const readMark = raw => ({ model: text(raw.model), kind: kind(raw.kind), note: text(raw.note),
     ...filled({ source: link(raw.source), mark: count(raw.mark), target: text(raw.target), quote: text(raw.quote), check_question: text(raw.check_question) }) });
 
+  // What was found on the work itself, while it ran.
+  const readStep = raw => ({ ...readMark(raw), live: true, ...filled({ entry: count(raw.entry), entry_kind: text(raw.entry_kind), entry_name: text(raw.entry_name) }) });
+
   function read(raw, answer) {
     const review = record(raw);
     if (review.mode !== "audit" || !(review.status === "running" || ENDS.includes(review.status)) || !text(review.request_id)) return null;
@@ -63,7 +66,8 @@
           ...(reviewer.failure ? { failure: filled({ code: text(record(reviewer.failure).code), resets_at: text(record(reviewer.failure).resets_at) }) } : {}) })),
         claims: list(audit.claims).map(claim => ({ anchor: text(claim.anchor), audit: true, kind: kind(claim.kind), agree: [],
           dissent: list(claim.dissent).map(readMark), ...filled({ sentence_id: count(claim.sentence_id), anchor_occurrence: count(claim.anchor_occurrence) }) })),
-        unplaced: list(audit.unplaced).map(readMark), process: [] } };
+        unplaced: list(audit.unplaced).map(readMark), process: review.live === true ? list(audit.process).map(readStep) : [] },
+      ...(review.live === true ? { live: true, ...filled({ checked_until: text(review.checked_until) }) } : {}) };
   }
 
   // --- Each answer's check ----------------------------------------------------
@@ -82,7 +86,7 @@
   }
 
   const running = check => check.review?.status === "running";
-  const notes = review => review.audit.claims.length + review.audit.unplaced.length;
+  const notes = review => review.audit.claims.length + review.audit.unplaced.length + review.audit.process.length;
 
   // What the answer's row shows of it. A check that found nothing because it
   // broke is no result: its reason and the button stand there instead.
@@ -106,7 +110,7 @@
   }
 
   function problemOf(review) {
-    if (review?.status !== "failed" || notes(review)) return null;
+    if (review?.status !== "failed" || (notes(review) && !review.live)) return null;
     const [first] = review.audit.reviewers;
     const code = first?.failure?.code || "";
     // Of consens' models only one reason is for the user to know.
@@ -145,6 +149,18 @@
     return t("{provider} can check again from {time}.", { provider: nameOf(plan), time: today ? App.format.time(at) : App.format.upcoming(at) });
   }
 
+  // Checked along, but never the finished answer: how far it got, and from
+  // when the rest can be done. The answer never looks checked.
+  function halfWords(check) {
+    const { live, checked_until: until } = check.review || {};
+    if (!live || !until || check.problem?.code !== "limit_reached") return "";
+    const plan = OTHER[check.writer], at = Date.parse(check.problem.at) || 0;
+    const vars = { provider: nameOf(plan), until: App.format.time(Date.parse(until)) };
+    if (at <= Date.now()) return t("{provider} checked along until {until}, but not the finished answer.", vars);
+    const today = new Date(at).toDateString() === new Date().toDateString();
+    return t("{provider} checked along until {until} and can check the finished answer from {time}.", { ...vars, time: today ? App.format.time(at) : App.format.upcoming(at) });
+  }
+
   function problemWords(check) {
     const { problem } = check;
     if (!problem) return "";
@@ -168,6 +184,8 @@
   // Why it stopped, and when a way is open again.
   function wordsFor(check) {
     const { limited, full } = ways(check);
+    const half = halfWords(check);
+    if (half) return [half, full ? t("From {time} you can have other AIs check this answer.", { time: full }) : ""].filter(Boolean).join(" ");
     return [limited && check.problem?.code === "limit_reached" ? "" : problemWords(check), limited ? limitWords(limited.plan, limited.at) : "",
       full ? t("From {time} you can have other AIs check this answer.", { time: full }) : ""].filter(Boolean).join(" ");
   }

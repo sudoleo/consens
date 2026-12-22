@@ -403,6 +403,8 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 .model-picker-status { display: flex; align-items: baseline; gap: 7px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; }
 .model-picker-plan-note { text-align: left; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; text-wrap: pretty; }
 .model-picker-side-action { justify-self: start; margin-top: 8px; }
+.model-picker-checker-intro { gap: 8px; }
+[data-sheet].has-rail .model-picker-checker-intro { gap: 12px; }
 .model-picker-plan-models { display: grid; gap: 1px; }
 .model-picker-plan-foot { display: grid; gap: 1px; margin-top: auto; padding-top: 6px; }
 .model-picker-plan-foot::before { content: ""; height: 1px; margin: 0 10px 5px; background: var(--line); }
@@ -424,7 +426,7 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 }
 /* A plan's side with more to say (a note, a button) grows: its last line,
    when the limit is full again, must not be cut. */
-.model-picker-menu.has-rail.is-open:not([data-sheet]):has(.model-picker-plan-foot) { height: auto; min-height: calc(200px + var(--rail-rows, 3) * 36px); }
+.model-picker-menu.has-rail.is-open:not([data-sheet]):has(.model-picker-plan-foot, .model-picker-checker-intro) { height: auto; min-height: calc(200px + var(--rail-rows, 3) * 36px); }
 .model-picker-menu.has-rail:not([data-sheet]) > .model-picker-rail { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .model-picker-menu.has-rail:not([data-sheet]) > .model-picker-panel { overflow: hidden auto; padding: 7px; overscroll-behavior: contain; scrollbar-width: thin; }
 .model-picker-menu.has-rail:not([data-sheet]) .model-picker-custom-head {
@@ -577,6 +579,8 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   transition: opacity var(--dur-press) var(--ease-standard);
 }
 .plan-chat-mark :is(img, svg, .model-mark) { width: 14px; height: 14px; }
+.sidebar .bookmark[data-own-plan].run-entry { padding-right: calc(96px + var(--space-4)); }
+.sidebar .bookmark:has(> .run-entry-status) > .plan-chat-mark { opacity: 0; }
 .sidebar .bookmark.is-away > p { color: var(--ink-3); }
 .sidebar .bookmark.is-away > .plan-chat-mark { opacity: 0.45; filter: grayscale(1); }
 .sidebar .bookmark:has(> .bookmark-menu-button:focus-visible) > .plan-chat-mark,
@@ -585,7 +589,7 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   .sidebar .bookmark:hover > .plan-chat-mark { opacity: 0; }
 }
 @media (hover: none) {
-  .sidebar .bookmark[data-own-plan] { padding-right: 44px; }
+  .sidebar .bookmark[data-own-plan]:not(.run-entry) { padding-right: 44px; }
   .plan-chat-mark { right: 14px; }
 }
 /* While the row says how its answer stands, the word has the mark's place (layout.css). */

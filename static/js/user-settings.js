@@ -419,6 +419,11 @@
     plan_wish: jsonSetting("consensio.planWish.v1", planWishValue),
     // OpenAI's one message after the first sign-in (connect-setup.js).
     plan_welcomed: booleanSetting("consensio.planWelcomed.v1"),
+    // Whether the other own plan checks along while one works (plan-checker.js),
+    // nobody unless switched on; and with which of its models.
+    plan_checker: patternSetting("consensio.planChecker.v1", /^(on|off)$/),
+    plan_checker_claude: patternSetting("consensio.planCheckerClaude.v1", /^[\w.:-]{1,80}$/),
+    plan_checker_chatgpt: patternSetting("consensio.planCheckerChatgpt.v1", /^[\w.:-]{1,80}$/),
   });
   const NAMES = Object.freeze(Object.keys(DEFINITIONS));
 

@@ -1150,6 +1150,11 @@
       foot.append(valueRow(state.secondaryLabel, window.App.t(effort.selectedOptions[0]?.textContent || 'Auto'), 'secondary',
         () => enterOwnLevel(select, state, 'secondary')));
     }
+    const checker = planOf(select) === state.side ? window.App.planChecker?.view?.() : null;
+    if (checker) {
+      foot.append(valueRow('Reviewer', window.App.t(checker.on ? '{provider} checks along' : 'Off', { provider: checker.name }), 'checker',
+        () => enterOwnLevel(select, state, 'checker')));
+    }
     const access = planOf(select) === state.side && window.App.connectAccess?.value();
     if (access) foot.append(valueRow('Access', access, 'access', () => enterOwnLevel(select, state, 'access')));
     const part = currentPart(select, side);
@@ -1159,6 +1164,86 @@
     }
     if (foot.childElementCount) state.menu.append(foot);
     syncCustomModelPicker(select);
+  }
+
+  // The other own plan checks along (plan-checker.js): before the first time
+  // what it does and what it uses, with the one button that switches it on;
+  // from then on the switch and which of its models checks.
+  function drawCheckerLevel(select, state) {
+    const { planChecker } = window.App;
+    const checker = planChecker?.view?.();
+    if (!checker) return false;
+    const back = renderBackRow(select, state, 'Reviewer', 'overview', select, 'level:checker');
+    const head = el('div', 'model-picker-head');
+    back.replaceWith(head);
+    head.append(back);
+    if (!checker.known) {
+      const names = { provider: checker.name, writer: checker.writer };
+      const intro = el('div', 'model-picker-plan-head model-picker-checker-intro');
+      const button = el('button', 'connect-btn is-small model-picker-side-action', window.App.t('Let {provider} check along', names));
+      button.type = 'button';
+      button.dataset.focusKey = 'checker-on';
+      button.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        planChecker.turn(true);
+        renderCustomModelPicker(select);
+        focusPickerMenu(state);
+      });
+      intro.append(given(el('p', 'model-picker-plan-title', window.App.t('{provider} can check along', names))),
+        given(el('p', 'model-picker-plan-note', window.App.t('{provider} reads along while {writer} works and points out mistakes. If a step looks risky, the work pauses until you decide.', names))),
+        given(el('p', 'model-picker-plan-note', [window.App.t('For this, {provider} gets the chat and the steps of the work.', names),
+          window.App.t('This uses the limit of your {provider} plan. Limits shows what is left.', names)].join(' '))), button);
+      state.menu.append(intro);
+      syncCustomModelPicker(select);
+      return true;
+    }
+    const control = el('button', 'model-picker-switch');
+    control.type = 'button';
+    control.dataset.focusKey = 'checker-switch';
+    control.setAttribute('role', 'switch');
+    control.setAttribute('aria-label', 'Reviewer');
+    control.setAttribute('aria-checked', String(checker.on));
+    control.addEventListener('click', event => {
+      event.preventDefault(); event.stopPropagation();
+      planChecker.turn(!checker.on);
+      renderCustomModelPicker(select);
+    });
+    head.append(control);
+    const place = el('div', 'model-picker-plan-head');
+    const tone = !checker.on || checker.why?.kind === 'offline' ? 'away' : checker.why ? 'off' : 'on';
+    const reason = checker.why && checker.why.kind !== 'limited' ? checker.why.words.replace(/\.$/, '') : checker.words;
+    place.append(statusLine(tone, checker.on ? reason : window.App.t('Nobody checks along')));
+    if (checker.on && checker.state === 'last') place.append(given(el('p', 'model-picker-plan-note', checker.title)));
+    const part = window.App.connect.side(checker.plan).parts.find(item => item.device.id === checker.device.id);
+    if (checker.on && part?.help) place.append(sideAction(select, state, 'Show how', part.help, 'checker-help'));
+    state.menu.append(place);
+    const list = el('div', 'model-picker-plan-models');
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', 'Reviewer');
+    for (const model of checker.on ? checker.models : []) {
+      const row = el('button', 'model-picker-option');
+      row.type = 'button';
+      row.tabIndex = -1;
+      row.dataset.focusKey = `checker:${model.id}`;
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(model.chosen));
+      row.classList.toggle('is-selected', model.chosen);
+      row.append(given(el('span', 'model-picker-option-label', model.label)));
+      row.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        planChecker.choose(checker.plan, model.id);
+        collapseExpandedModelPicker(select);
+      });
+      list.append(row);
+    }
+    state.menu.append(list);
+    if (checker.on && checker.left) {
+      const foot = el('div', 'model-picker-plan-foot');
+      foot.append(valueRow(checker.left.words, '', 'limits', openLimits, checker.left.full));
+      state.menu.append(foot);
+    }
+    syncCustomModelPicker(select);
+    return true;
   }
 
   // The computer whose limits are shown: the chosen model's, else the first.
@@ -1650,7 +1735,8 @@
     state.menu.style.setProperty('--rail-rows', window.App.connect.menuRows());
     const owner = getModelPickerState(primary);
     if (primary !== select || !owner.side) owner.side = 'consens';
-    if (owner.side === 'consens' || state.view === 'secondary') drawOwnLevel(select, state);
+    if (state.view === 'checker' && drawCheckerLevel(select, state)) { /* drawn */ }
+    else if (owner.side === 'consens' || state.view === 'secondary') drawOwnLevel(select, state);
     else if (['access', 'folders'].includes(state.view) && window.App.connectAccess?.value()) drawAccess(select, state);
     else { state.view = 'overview'; drawPlanSide(select, state); }
     setInRail(primary, owner);
@@ -1974,7 +2060,7 @@
     }
     if (state.secondarySelect) state.view = level === "secondary" ? 'secondary' : 'models';
     if (state.companion) {
-      state.view = ["secondary", "models", "access"].includes(level) ? level : "overview";
+      state.view = ["secondary", "models", "access", "checker"].includes(level) ? level : "overview";
     }
 
     if (hasRail(select)) state.side = planOf(select) || 'consens';

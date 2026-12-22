@@ -15,6 +15,11 @@
 .agent-watch-pill-row > .plan-check > :first-child { margin-left: 8px; }
 .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 12px; }
 .agent-review:has(> .plan-check:not(:empty)) > .agent-evidence-links { margin-left: 0; }
+/* A check that ended half way says so in its own sentence, under what it
+   found; the general one beside it would say the same again. */
+.agent-review:has(> .plan-check > .plan-check-words) > .agent-review-status { display: none; }
+.agent-review.is-audit > .plan-check > .plan-check-words { order: 8; flex: 1 0 100%; padding: 10px 0 0; }
+
 /* One line says that it runs, also once the first notes are there. */
 .agent-review:has(> .plan-check > .plan-check-run) > :is(.agent-review-status, .agent-review-reviewers) { display: none; }
 
@@ -25,7 +30,7 @@
   .plan-check-run { min-height: 40px; }
   .plan-check-run, .plan-check-stop, .plan-check-words, .plan-check-hint { font-size: 0.9375rem; }
   .plan-check > .plan-check-stop { order: 4; margin-left: 16px; }
-  .plan-check > .plan-check-words { order: 8; flex: 1 0 100%; padding: 8px 0 0; }
+  .plan-check > .plan-check-words { order: 8; flex: 1 0 100%; padding: 12px 0 0; }
   /* Who asked for the check is told its result in words, below the row:
      above it, the answer's end would move. */
   .agent-review:has(> .plan-check) > .agent-evidence-grid > [data-glyph="clear"] > .consensus-tab-label { display: inline; }

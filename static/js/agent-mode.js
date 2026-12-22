@@ -438,6 +438,8 @@
     const alone = Boolean(plan);
     document.body.classList.toggle("asks-own-plan", alone);
     const words = alone ? [window.App.t(window.App.connect.PROVIDERS[plan.plan].short), window.App.connectAccess?.beside()].filter(Boolean).join(" · ") : reviewing ? window.App.words.reviewing(count, setting) : "";
+    // Beside it stands who checks the plan's answers (plan-checker.js).
+    const checker = alone ? window.App.planChecker?.view?.() : null;
     // Where the words do not fit, their short form ("3 AIs"), the same in the
     // chat and on the start screen: the marks never stand without a word on a
     // phone. An attribute is not translated by i18n.js.
@@ -478,8 +480,29 @@
     }
     const reviewers = document.getElementById("composerReviewers");
     if (!reviewers) return;
-    reviewers.hidden = !reviewing || start || alone;
+    reviewers.hidden = !checker && (!reviewing || start || alone);
+    reviewers.dataset.state = checker?.state || "";
     if (reviewers.hidden) return;
+    if (checker) {
+      reviewers.classList.toggle("reviewers-off", checker.state !== "on" && checker.state !== "last");
+      write(reviewers, "aria-label", checker.words);
+      write(reviewers, "title", checker.title);
+      const caption = document.getElementById("composerReviewersLabel");
+      if (caption) {
+        write(caption, "text", checker.words);
+        caption.dataset.short = checker.short;
+      }
+      const own = document.getElementById("composerReviewerIcons");
+      if (own && own.dataset.models !== `plan:${checker.family}`) {
+        const mark = document.createElement("span");
+        mark.className = "composer-model-icon";
+        mark.setAttribute("aria-hidden", "true");
+        mark.append(window.App.createModelMark({ provider: checker.family, label: checker.name }));
+        own.replaceChildren(mark);
+        own.dataset.models = `plan:${checker.family}`;
+      }
+      return;
+    }
     reviewers.classList.toggle("reviewers-off", setting === "off");
     write(reviewers, "aria-label", words);
     // What the icons are, said beside them and in the tooltip: new users did

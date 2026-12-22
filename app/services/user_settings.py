@@ -172,6 +172,13 @@ class UserSettings(_Strict):
     plan_wish: Optional[PlanWishSetting] = None
     # OpenAI's one message after the first sign-in was seen.
     plan_welcomed: Optional[bool] = None
+    # Whether the other own plan checks along while one works (plan-checker.js).
+    # None is nobody: it uses the limit of a second plan, so it starts only
+    # with the user's own switch. And with which of its models; None is the
+    # plan's first.
+    plan_checker: Optional[Literal["on", "off"]] = None
+    plan_checker_claude: Optional[str] = Field(default=None, pattern=r"^[\w.:-]{1,80}$")
+    plan_checker_chatgpt: Optional[str] = Field(default=None, pattern=r"^[\w.:-]{1,80}$")
 
     @field_validator("system_prompt")
     @classmethod
