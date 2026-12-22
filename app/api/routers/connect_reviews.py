@@ -16,6 +16,7 @@ from app.api.routers.agent import require_model_access
 from app.api.routers.connect import _account, _allowed, _refused, _throttle
 from app.core.rate_limit import limiter
 from app.core.security import TierStatusUnavailable, get_user_tier, require_ai_consent
+from app.services import connect_access
 from app.services.agent_background import AgentRunStopped, AgentShuttingDown
 from app.services.agent_runtime import AgentCapacityExceeded
 from app.services.connect_relay import HEADERS
@@ -50,6 +51,8 @@ class ReviewRequest(BaseModel):
     comparison_models: dict[str, str] | None = Field(default=None, max_length=9)
     reviewer_instructions: str | None = Field(default=None, max_length=MAX_REVIEWER_INSTRUCTIONS_CHARS)
     timezone: str | None = Field(default=None, max_length=64)
+    # Nobody clicked: the person chose consens as the reviewer of their plan.
+    automatic: bool = False
 
     @field_validator("reviewer_instructions")
     @classmethod
@@ -88,7 +91,8 @@ def _start(request: Request, body: bytes) -> dict:
         payload = ReviewRequest.model_validate_json(body)
     except ValidationError:
         raise _no("invalid_request") from None
-    if payload.written_by not in providers:
+    if payload.written_by not in providers or (
+            payload.automatic and "consens" not in connect_access.automatic_checks(providers)[payload.written_by]):
         raise _refused("disabled")
     require_ai_consent(uid)
     try:

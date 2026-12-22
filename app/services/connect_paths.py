@@ -47,7 +47,6 @@ class Route:
     query: dict = field(default_factory=dict)
     body: str = ""            # "json", "file" or none
     answer: str = "json"      # "json", "stream" (or JSON) or "file"
-    both_plans: bool = False  # what one plan wrote goes to the other
 
     @property
     def regex(self):
@@ -74,7 +73,7 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/requests/{request}/stop", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes/{note}/now", body="json"),
-    Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream", both_plans=True),
+    Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream"),
     Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
     Route("POST", "usage", body="json"),
     # Working on real projects. None of these grants anything: that happens at

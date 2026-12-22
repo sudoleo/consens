@@ -1,10 +1,11 @@
 // App.planChecker: who checks the answers of the user's own plans
 // (docs/connect.md "Prüfer"). One choice for the account, off until it is
 // made: the other plan, the plan that answers itself, or consens' models.
-// This file knows the choice, whether it can check right now and what is said
-// about it; model-picker.js draws its level, agent-mode.js the words beside
-// the model. Checking runs elsewhere and ends as an ordinary check
-// (plan-review.js).
+// This file knows the choice, whether it can check right now, what is said
+// about it and what goes along with a message (`wish`); model-picker.js draws
+// its level, agent-mode.js the words beside the model. The computer checks
+// (connect/checks.mjs), or consens for the page that saw the answer end
+// (plan-review.js), and both end as an ordinary check.
 //
 // The choice is a relation, not a model: "the other plan" turns round with the
 // plan that answers, and each plan remembers its model. A limit that is used
@@ -16,9 +17,6 @@
   const KNOWN = "plan_checker_known";
   const SOURCES = ["other", "same", "consens"];
   const OTHER = { claude: "chatgpt", chatgpt: "claude" };
-  // Below this share of the window that ends first, the rest is kept for the
-  // finished answer: rounds along the way would use it up before that.
-  const RESERVE = 0.15;
 
   const t = (text, vars) => App.t(text, vars);
   const get = name => App.userSettings?.get?.(name);
@@ -48,11 +46,18 @@
     return models.map((model, index) => ({ id: model.model_id.split(":").slice(2).join(":"), label: model.label, chosen: index === at }));
   }
 
+  // Why nothing checks by itself here, whoever is chosen: the program is from
+  // before that, or the operator closed it. The button below an answer stays.
+  function closed(id, device, plan) {
+    if (device.online && !device.check) return { kind: "update", words: t("The consens app on {computer} is out of date.", { computer: device.name }) };
+    return App.connect.checks(plan).includes(id) ? null : { kind: "shut", words: t("Automatic checking is off right now.") };
+  }
+
   // One of the user's plans as a reviewer.
-  function ofPlan(id, device, plan) {
+  function ofPlan(id, device, plan, shut) {
     const { connect } = App;
     const provider = connect.PROVIDERS[plan];
-    const why = connect.blocked(device, plan);
+    const why = shut || connect.blocked(device, plan);
     const models = modelsOf(device, plan);
     const model = models.find(item => item.chosen);
     const names = { provider: provider.name, model: model?.label || provider.name };
@@ -74,16 +79,15 @@
         models.length || !link ? why?.words || t("Not connected yet") : t("Not connected yet"), why?.words);
     }
     if (!model) return say("gone", t("Choose a new reviewer"), t("Reviewer"), pays, t("The model you chose is no longer there."));
-    const tightest = limits(device, plan).sort((a, b) => a.share - b.share)[0];
-    if (tightest?.share < RESERVE) {
-      return say("last", t("{model} checks the answer", names), t("Checks at the end"), pays,
-        t("{provider} has {share} left. That is kept for the finished answer.", { ...names, share: tightest.left }));
-    }
-    return say("on", t("{model} checks along", names), t("{model} checks", names), pays);
+    return say("on", t("{model} checks the answer", names), t("{model} checks", names), pays);
   }
 
   // consens' own reviewers: the same choice as for consens' own models.
-  function ofConsens() {
+  function ofConsens(shut) {
+    if (shut) {
+      return { id: "consens", plan: "", family: "consens", name: "consens", models: [], model: null, why: shut, left: null, state: "away",
+        words: t("{provider} isn’t checking", { provider: "consens" }), short: t("Without {provider}", { provider: "consens" }), hint: shut.words, title: shut.words };
+    }
     const count = App.getSelectedModelCount?.() || 0;
     if (!count) {
       const words = t("Choose a new reviewer");
@@ -115,7 +119,11 @@
     const from = writer();
     if (!from) return null;
     const other = OTHER[from.plan];
-    return [App.connect.allowed().includes(other) && ofPlan("other", from.device, other), ofPlan("same", from.device, from.plan), ofConsens()].filter(Boolean);
+    const all = SOURCES.filter(id => id !== "other" || App.connect.allowed().includes(other)).map(id => [id, closed(id, from.device, from.plan)])
+      // What is closed stands there only for whoever chose it.
+      .filter(([id, shut]) => !shut || id === active())
+      .map(([id, shut]) => (id === "consens" ? ofConsens(shut) : ofPlan(id, from.device, id === "other" ? other : from.plan, shut)));
+    return all.length ? all : null;
   }
 
   // What stands beside the model and in the menu's row.
@@ -150,9 +158,26 @@
     else if (known()[0]) start(known()[0]);
   }
 
+  // What a message to one of the plans carries (POST /agent `check`), or null.
+  function wish(plan, id) {
+    const source = active();
+    const device = App.connect.devices().find(item => item.id === id);
+    if (!source || !device?.check || closed(source, device, plan)) return null;
+    const words = get("reviewer_instructions");
+    const more = { ...(get("findings_to_agent") !== false ? { findings_to_agent: true } : {}), ...(words ? { reviewer_instructions: words } : {}) };
+    if (source === "consens") return { source, ...more };
+    const model = modelOf(device, source === "other" ? OTHER[plan] : plan);
+    return model ? { source, model_id: model, ...more } : null;
+  }
+
+  function modelOf(device, plan) {
+    const model = modelsOf(device, plan).find(item => item.chosen);
+    return model ? `plan:${plan}:${model.id}` : "";
+  }
+
   const redraw = () => App.renderComposerMode?.();
   App.connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, source: active, sources, start, turn, pickModel, agreed: id => known().includes(id) };
+  App.planChecker = { view, source: active, sources, start, turn, pickModel, wish, modelOf, agreed: id => known().includes(id) };
 })();

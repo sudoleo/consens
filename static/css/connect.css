@@ -415,9 +415,6 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 /* Who checks (plan-checker.js). */
 .model-picker-checker-note { margin: 0; padding: 2px 10px 8px; }
 .model-picker-checker-words { gap: 7px; padding-top: 4px; }
-.model-picker-checker-more .model-picker-plan-note { font-size: var(--font-size-ui); color: var(--ink-2); }
-.model-picker-checker-more { gap: 11px; }
-.model-picker-checker-why { font-size: inherit; }
 /* The list ends above its button without half a line showing. */
 .model-picker-menu:not([data-sheet]) .model-picker-plan-models:has(+ .model-picker-checker-start) .model-picker-custom-option .model-picker-preset-hint { display: none; }
 .model-picker-checker-model { margin-left: 3px; color: var(--ink-3); font-weight: var(--font-weight-regular); }
@@ -449,8 +446,6 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 /* A plan's side with more to say (a note, a button) grows: its last line,
    when the limit is full again, must not be cut. */
 .model-picker-menu.has-rail.is-open:not([data-sheet]):has(.model-picker-plan-foot, .model-picker-plan-rows, .model-picker-plan-models, .model-picker-checker-source) { height: auto; min-height: calc(200px + var(--rail-rows, 3) * 36px); }
-/* The explanation behind "Why?" takes the height of the view it was opened from. */
-.model-picker-menu.has-rail.is-open.keeps-height { min-height: var(--picker-keep, 0) !important; }
 .model-picker-menu.has-rail:not([data-sheet]) > .model-picker-rail { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .model-picker-menu.has-rail:not([data-sheet]) > .model-picker-panel { overflow: hidden auto; padding: 7px; overscroll-behavior: contain; scrollbar-width: thin; }
 .model-picker-menu.has-rail:not([data-sheet]) .model-picker-custom-head {

@@ -6,6 +6,7 @@
  *     node tests/connect/computer.mjs
  *
  * What the fakes do is decided by the words of the question, see fake_driver.mjs.
+ * With CONSENS_TEST_SCRIPT they say what a script holds instead (scripted.mjs).
  * CONSENS_HOME keeps its chats; without it they go into a new temporary folder.
  */
 import fs from "node:fs";
@@ -15,8 +16,9 @@ import path from "node:path";
 import { App } from "../../connect/app.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
+import { ScriptedDriver } from "./scripted.mjs";
 
-const { CONSENS_TEST_BASE: base, CONSENS_TEST_TOKEN: token, CONSENS_TEST_SIGNED_OUT: out = "" } = process.env;
+const { CONSENS_TEST_BASE: base, CONSENS_TEST_TOKEN: token, CONSENS_TEST_SIGNED_OUT: out = "", CONSENS_TEST_SCRIPT: script = "" } = process.env;
 if (!base || !token) {
   console.error("CONSENS_TEST_BASE and CONSENS_TEST_TOKEN are needed.");
   process.exit(2);
@@ -25,7 +27,7 @@ const home = process.env.CONSENS_HOME || fs.mkdtempSync(path.join(os.tmpdir(), "
 const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
 const app = new App({
   paths, device: { base, token, name: "Testrechner", dir: path.join(home, "accounts", "test") },
-  drivers: Object.fromEntries(["claude", "chatgpt"].map((id) => [id, new FakeDriver(id, { signedIn: !out.split(",").includes(id) })])),
+  drivers: Object.fromEntries(["claude", "chatgpt"].map((id) => [id, script ? new ScriptedDriver(id, script) : new FakeDriver(id, { signedIn: !out.split(",").includes(id) })])),
   log: (event, data) => console.log(event, JSON.stringify(data)),
   awake: { hold: () => () => {} },
 });

@@ -126,7 +126,6 @@ export class Mender {
       run.session = session;
       const result = await Promise.race([session.ask(request, (event) => {
         if (event.k === "limits") runs.onLimits(provider, event.windows);
-        run.onUsage?.("mend", event);
       }), halted, late]);
       runs.onOutcome(provider, result, startedAt);
       return result;

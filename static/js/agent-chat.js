@@ -1169,6 +1169,9 @@
     // A run on the user's own plan: nothing of consens is offered on it.
     const own = Boolean(planRun(context));
     if (own && !running) App.planReview?.sync(state.completedTurn);
+    // The check of an own plan's answer goes on after its run, like the
+    // reviewers after a hand-over (followReview).
+    const following = context.metadata.reviewTail === true || (!running && state.completedTurn?.agent_review?.going === true);
     // A message refused before it started is back in the composer instead.
     const retry = !running && context.metadata.requestSent && !context.metadata.restoreDraft;
     // The streamed text is fixed once the review holds it as a version: from
@@ -1227,10 +1230,10 @@
       highlights: running ? App.agentDelegation?.liveHighlights?.(context.metadata.chatId, context.metadata.agentTurnId) : [],
       reconnecting: context.metadata.reconnecting === true && context.metadata.offline === true,
       computer: own ? App.connect.deviceName(planRun(context)) : "",
-      reviewEnded: !running && !context.metadata.reviewTail,
+      reviewEnded: !running && !following,
       // The review can change the answer after its last word.
-      refines: context.metadata.findingsToAgent === true,
-      reviewLive: running || context.metadata.reviewTail === true,
+      refines: context.metadata.findingsToAgent === true || (own && following),
+      reviewLive: running || following,
       runId: context.runId,
     });
     // Evidence links and Copy belong to a finished answer. While the run
@@ -1278,7 +1281,7 @@
         { sources: state.completedTurn?.sources, events: live ? [] : state.completedTurn?.agent_activity || context.metadata.agentActivity,
           key: state.completedTurn?.id || context.runId, question: context.question, reveal: Boolean(context.metadata.revealMarks),
           liveId: context.metadata.offline || context.metadata.reconnecting ? null : context.runId,
-          ended: !running && !context.metadata.reviewTail });
+          ended: !running && !following });
     }
     // A pasted text the Agent checked (turns saved before 2026-10-31): the
     // result card above the answer.
@@ -1371,6 +1374,7 @@
     // Waiting messages the run read: also those only the saved turn names (a
     // turn followed after its live frames were gone), never sent again.
     for (const item of turn.agent_activity || []) delivered(context, item);
+    if (own) App.planReview?.finished(turn);
     context.consensus.text = context.consensus.streamText = data.response;
     context.consensus.status = "complete";
     context.consensus.completedTurn = turn;
@@ -3697,6 +3701,17 @@
       key: saved.id || id, question: saved.question, reveal: true, ended: !context.metadata.reviewTail });
     node.dataset.turnKey = App.followup?.turnKey?.(saved) || node.dataset.turnKey;
   }
+  // The check of an own plan's answer moved on (plan-review.js), which changed
+  // ``turn`` in place: its run draws again, and the next message continues it.
+  function checkMoved(turn) {
+    for (const run of registry.list()) {
+      const saved = run.consensus.completedTurn;
+      if (!saved || (saved !== turn && saved.id !== turn.id)) continue;
+      if (saved !== turn) Object.assign(saved, { agent_review: turn.agent_review, consensus: turn.consensus });
+      if (run.completedBasis) registry.setCompletedBasis(run.runId, { ...run.completedBasis, currentTurn: saved });
+      else registry.update(run.runId, () => {});
+    }
+  }
   // The end the server reported (terminal frame, polled frame or saved
   // turn): adopt the answer, or throw its failure for failRun.
   function adopt(context, result) {
@@ -3981,6 +3996,8 @@
       // message they review; the server gives them to nobody else.
       const reviewerInstructions = body.reviewers !== "off" && App.userSettings?.get?.("reviewer_instructions");
       if (reviewerInstructions) body.reviewer_instructions = reviewerInstructions;
+      const check = own && App.planChecker?.wish?.(own.plan, own.device_id);
+      if (check) body.check = check;
       context.metadata.findingsToAgent = refinesAnswer(body);
       // A reload ends a temporary chat (temporary-chat.js): nothing to follow then.
       if (!context.config.temporary) rememberPending(context, body);
@@ -4012,7 +4029,7 @@
     // connect-setup.js: the first model of a plan just connected, and whether
     // the chat on screen is one of consens (a plan's message starts another).
     choosePlan, anotherChat, act: runNoticeAction, openChat, atConsens: () => chatSide() === "",
-    render: () => renderShell(), renderShell, project, send, steer, steering, revealPendingReview, syncPendingReview,
+    render: () => renderShell(), renderShell, project, checkMoved, send, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
     followRunning,
     tokenBudget: () => App.tokenBudget?.current?.() || null, receiveBudget,

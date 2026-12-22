@@ -23,6 +23,10 @@
 /* One line says that it runs, also once the first notes are there. */
 .agent-review:has(> .plan-check > .plan-check-run) > :is(.agent-review-status, .agent-review-reviewers) { display: none; }
 
+/* Under an answer that is refined afterwards the row speaks as at consens. The
+   way to stop stands before those words: they come and go, it stays. */
+@media (min-width: 641px) { .agent-review.is-audit > .plan-check > .plan-check-stop:only-child { order: 1; } }
+
 @media (max-width: 640px) {
   .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 0; }
   .plan-check > :is(.plan-check-press, .plan-check-run) { order: 4; margin: -4px 0; }
@@ -35,4 +39,6 @@
      above it, the answer's end would move. */
   .agent-review:has(> .plan-check) > .agent-evidence-grid > [data-glyph="clear"] > .consensus-tab-label { display: inline; }
   .agent-review:has(> .plan-check) > .agent-review-status { order: 8; margin: 8px 0 0; }
+  /* The words below say that it runs: a mark of its own would take a line. */
+  .agent-review:has(> .plan-check > .plan-check-stop:only-child) > .agent-review-reviewers { display: none; }
 }

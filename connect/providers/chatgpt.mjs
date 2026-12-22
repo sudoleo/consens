@@ -143,7 +143,7 @@ export class ChatGPTTurn {
       return;
     }
     this.emit({
-      k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0, cached_tokens: this.usage?.cachedInputTokens || 0,
+      k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0,
     });
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });

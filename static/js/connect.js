@@ -64,7 +64,9 @@
     return { id: text(raw.id), name: text(raw.name) || t("Computer"), platform: text(raw.platform, 40), version: text(raw.version, 40),
       online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
       // Whether its program knows levels of access (connect-access.js).
-      access: Number.isInteger(raw.access) ? raw.access : 0, providers };
+      access: Number.isInteger(raw.access) ? raw.access : 0,
+      // Whether it has answers checked by itself (plan-checker.js). Known only while it is there.
+      check: raw.check === true, providers };
   }
 
   function user() {
@@ -117,6 +119,7 @@
       state.apps = data?.apps && typeof data.apps === "object" ? data.apps : {};
       state.mail = data?.mail === true;
       state.help = data?.help === true;
+      state.checks = record(data?.checks) ? data.checks : {};
       state.status = "ready";
       state.loadedAt = Date.now();
       return true;
@@ -621,7 +624,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "project"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "project", "check"];
   const ROUTES = [
     { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, to: id => `/bookmarks/${id}/conversation`, query: true },
     { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/title$/, to: id => `/bookmarks/${id}/title`, body: ["title"] },
@@ -789,6 +792,7 @@
     turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids"]), device_id: device,
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
+    if (settings.check === "consens") turn.agent_settings.check = "consens";
     const project = readProject(settings.project), changes = readChanges(raw.changes), hold = readHold(raw.hold, device);
     if (project) turn.agent_settings.project = project;
     if (changes) turn.changes = changes;
@@ -963,6 +967,8 @@
     isTemporary: id => temporaryChats.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
     load, request, ask, inUse,
+    // Who may check the answers of this plan by itself, as the operator says.
+    checks: plan => (Array.isArray(state.checks?.[plan]) ? state.checks[plan] : []),
     // The state of the access moved on: every surface draws again.
     changed: emit, user: () => state.uid, readChanges,
     project: id => projects.get(id) || null, learn,

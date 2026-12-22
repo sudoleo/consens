@@ -675,7 +675,8 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
 - Der Prüfer bekommt denselben Auftrag wie beim Klick, dazu die eigenen Anweisungen des
   Kontos an seine Prüfer (`reviewer_instructions`), wörtlich wie im Agent.
 - Eine Prüfung nimmt keiner Antwort den Platz: Sie zählt nicht zu den zwei, die zugleich
-  laufen dürfen, wohl aber zu den sechs offenen Programmen.
+  laufen dürfen, wohl aber zu den sechs offenen Programmen. Davon belegen Prüfungen
+  höchstens vier.
 
 **Fähigkeit:** Die Begrüßung des Programms trägt `check: 1`, die Geräteliste
 `check: true`. Ohne sie bietet die Oberfläche keine Prüfer an, und es bleibt beim Klick.

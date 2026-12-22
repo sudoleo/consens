@@ -16,6 +16,8 @@ from app.core.security import is_connect_tester, is_user_admin
 PROVIDERS = ("claude", "chatgpt")
 MAIN_SWITCH = "CONNECT_ACCESS"
 PROVIDER_SWITCHES = {"claude": "CONNECT_CLAUDE", "chatgpt": "CONNECT_CHATGPT"}
+CHECK_SWITCH = "CONNECT_CHECK_OFF"
+CHECK_SOURCES = ("other", "same", "consens")
 # Each level opens what the one before it opens. "testers" adds the accounts the
 # operator unlocked one by one (account_tier.set_connect_tester).
 _LEVELS = ("off", "admin", "testers", "all")
@@ -65,6 +67,20 @@ def public_plans() -> str:
 
 def named(providers: tuple[str, ...]) -> str:
     return "both" if len(providers) > 1 else "".join(providers)
+
+
+def automatic_checks(providers: tuple[str, ...]) -> dict[str, list[str]]:
+    """Which reviewers may check by themselves, per answering provider: the
+    other plan, the same one, consens' models. ``CONNECT_CHECK_OFF`` closes
+    some; the click on an answer's button is never closed here."""
+    closed = {word.strip() for word in os.environ.get(CHECK_SWITCH, "").lower().split(",") if word.strip()}
+    known = {f"{provider}:{source}" for provider in PROVIDERS for source in CHECK_SOURCES} | set(PROVIDERS)
+    # A misspelt word must never leave open what was to be closed.
+    if closed - known:
+        return {provider: [] for provider in providers}
+    return {provider: [source for source in CHECK_SOURCES
+                       if not closed & {provider, f"{provider}:{source}"} and (source != "other" or len(providers) > 1)]
+            for provider in providers}
 
 
 def app_downloads() -> dict[str, str]:

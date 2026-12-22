@@ -77,9 +77,10 @@ test("a long conversation is cut, never the question or the answer", () => {
 });
 
 test("the other plan is asked in the same words as consens' models (tests/test_connect_marks.py)", () => {
-  const { instructions } = JSON.parse(fs.readFileSync("tests/fixtures/connect_marks.json", "utf8"));
+  const { instructions, own_words: own } = JSON.parse(fs.readFileSync("tests/fixtures/connect_marks.json", "utf8"));
   const [head, date, ...rest] = reviewInstructions(new Date("2026-12-22T12:00:00Z")).split("\n\n");
   assert.deepEqual([head, ...rest], instructions);
+  assert.ok(reviewInstructions(new Date(), "Look at $& the plan.").includes(`\n\n${own.replace("{instructions}", () => "Look at $& the plan.")}\n\n`));
   assert.match(date, /December 22, 2026/);
 });
 

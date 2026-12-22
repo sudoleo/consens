@@ -223,7 +223,6 @@ export class Reviews {
       const given = run.halted.then(() => new Promise((resolve) => { setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref(); }));
       return await Promise.race([run.session.ask(reviewRequest(run.turn, this.before(run.turn)), (event) => {
         if (event.k === "limits") runs.onLimits(run.provider, event.windows);
-        run.onUsage?.("review", event);
       }), given]);
     } finally {
       clearTimeout(timer);

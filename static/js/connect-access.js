@@ -575,8 +575,8 @@
       box.append(words);
       body.append(box, el("p", "agent-ask-ran", ran ? "This command has already run." : "This command has not run yet."));
     }
-    body.append(status(), actions(button("Stop here", "text-link agent-hold-deny", () => decide("deny")), null,
-      button("Let it continue", "btn agent-hold-continue", () => decide("continue"))));
+    body.append(status(), actions(button("Stop here", "agent-ask-choice agent-hold-deny", () => decide("deny")), null,
+      button("Let it continue", "agent-ask-choice agent-hold-continue", () => decide("continue"))));
     return node;
   }
 

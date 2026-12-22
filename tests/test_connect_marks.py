@@ -138,6 +138,7 @@ def test_the_fixture_still_shows_how_the_server_reads_a_review():
         # Both ways of the check ask in the same words, all but the date, and
         # a mark means there what it means to the agent's reviewers.
         "instructions": [connect_review.INSTRUCTIONS_HEAD, *connect_review.INSTRUCTIONS_BODY, connect_review.INSTRUCTIONS_REPLY],
+        "own_words": agent_audit.REVIEW_PROMPT_INSTRUCTIONS,
         "model": MODEL, "answers": ANSWERS,
         "cases": [{"answer": index, "reply": text, **read(ANSWERS[index], text)} for index, text in cases()],
     }

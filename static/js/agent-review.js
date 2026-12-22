@@ -698,9 +698,12 @@
   // stands at the sentences: a mark could go with the sentence it marks.
   // `ended` false: the run (or its review) still goes on. Once it ended
   // without the agent's pass done (a crash), the review shows what it has.
+  // An own plan's check (plan-review.js) says itself that it goes on (`going`),
+  // wherever its answer is drawn.
+  const endedOf = (review, ended) => (review?.going === true ? false : ended);
   function withheld(review, ended) {
     const feedback = review?.audit?.feedback;
-    return Boolean(feedback) && feedback.status !== 'done' && ended === false;
+    return Boolean(feedback) && feedback.status !== 'done' && endedOf(review, ended) === false;
   }
   // The agent's pass over the findings: those it checks now, those it
   // improved, those whose sentence it kept with a reason (`disputed`),
@@ -829,7 +832,7 @@
     // One phrase for the reviewers' round and the agent's pass: to the
     // reader both are the answer being refined.
     const checking = () => ['refining…'];
-    if (ended === false && (!AUDIT_ENDED.has(review.status) || pass.status !== 'done')) return { live: true, parts: checking() };
+    if (endedOf(review, ended) === false && (!AUDIT_ENDED.has(review.status) || pass.status !== 'done')) return { live: true, parts: checking() };
     // A review this view saw no end of (a saved turn still under way).
     if (!AUDIT_ENDED.has(review.status)) return { live: false, parts: checking() };
     if (review.status === 'cancelled') return { live: false, parts: ['check stopped'] };
@@ -1707,7 +1710,7 @@
     // deadline counts as ended (sweepUntil).
     const pass = passOf(review.audit);
     const sweep = sweepKey(lineage, pass);
-    const hold = deferred || withheld(review, body._sweepEnded === sweep || evidence.ended);
+    const hold = deferred || (body._sweepEnded !== sweep && withheld(review, evidence.ended));
     // The agent checks findings now: the line under the row says how many
     // (only while this view follows the run).
     const checking = !deferred && hold && exact && pass?.status === 'checking' ? pass.checking : [];
@@ -1757,7 +1760,7 @@
     sweepUntil(body, noted || checking.length ? sweep : '', () => render(body, review, { ...evidence, ended: true }));
     // The reviewers can finish a frame before the correction starts.
     // Keep one clock across both while the same answer is pending.
-    const follow = pending && !empty && !deferred && evidence.ended === false && raw.trim().length >= REVIEW_FOCUS_MIN
+    const follow = pending && !empty && !deferred && endedOf(review, evidence.ended) === false && raw.trim().length >= REVIEW_FOCUS_MIN
       ? evidence.liveId : null;
     const signature = JSON.stringify(['audit', review, raw, exact, turnSources, body._agentRenderSerial || 0, follow,
       ...(review.audit.feedback ? [hold, still] : [])]);

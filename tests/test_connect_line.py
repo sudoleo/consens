@@ -461,6 +461,36 @@ def test_closed_plans_are_closed_in_every_route_but_a_computer_can_still_be_remo
     assert server.client.delete(device, headers=headers()).status_code == 200
 
 
+ALL_CHECKS = {provider: ["other", "same", "consens"] for provider in ("claude", "chatgpt")}
+
+
+@pytest.mark.parametrize(("off", "claude", "chatgpt"), [
+    ("", ALL_CHECKS["claude"], ALL_CHECKS["chatgpt"]), (" , ", ALL_CHECKS["claude"], ALL_CHECKS["chatgpt"]),
+    ("claude", [], ALL_CHECKS["chatgpt"]), ("Claude:Other, chatgpt:same", ["same", "consens"], ["other", "consens"]),
+    ("all", [], []), ("claude:othr", [], []), ("gemini", [], []),
+])
+def test_the_operator_says_what_checks_by_itself(monkeypatch, off, claude, chatgpt):
+    monkeypatch.setenv("CONNECT_CHECK_OFF", off)
+    assert connect_access.automatic_checks(("claude", "chatgpt")) == {"claude": claude, "chatgpt": chatgpt}
+    assert connect_access.automatic_checks(("claude",)) == {"claude": [source for source in claude if source != "other"]}
+
+
+def test_a_computer_hears_within_seconds_what_may_check_by_itself(server, monkeypatch):
+    computer = server.connected(hello={"check": 1})
+    assert computer.welcome["checks"] == ALL_CHECKS
+    listed = lambda: server.client.get("/agent/connect", headers=headers()).json()  # noqa: E731
+    assert listed()["checks"] == ALL_CHECKS and listed()["devices"][0]["check"] is True
+    monkeypatch.setenv("CONNECT_CHECK_OFF", "claude:other")
+    assert computer.next("welcome")["checks"] == {**ALL_CHECKS, "claude": ["same", "consens"]}
+    assert listed()["checks"]["claude"] == ["same", "consens"]
+    computer.close()
+    until(lambda: not listed()["devices"][0]["online"])
+    assert "check" not in listed()["devices"][0]
+    older = Computer(server, computer.token)
+    assert older.next("welcome") and "check" not in listed()["devices"][0]
+    older.close()
+
+
 def test_one_closed_provider_is_told_to_the_computer_and_gets_no_message(server, monkeypatch):
     computer = server.connected()
     monkeypatch.setenv("CONNECT_CLAUDE", "admin")
@@ -470,11 +500,10 @@ def test_one_closed_provider_is_told_to_the_computer_and_gets_no_message(server,
     for wrong in (None, "claude-opus", "plan:gemini:x", ["plan:chatgpt:gpt-6"]):
         refused = server.ask(computer, "POST", "agent", json=message(model_id=wrong)).result(5)
         assert (refused.status_code, refused.json()["code"]) == (422, "model_unavailable")
-    # What Claude wrote does not go to ChatGPT either while Claude is closed.
+    # Nor does it review. Whose answer the open one reads only the computer knows (tests/connect/review.test.mjs).
     review = f"agent/chats/{CHAT}/turns/{FILE}/review"
-    for model in ("plan:chatgpt:gpt-6", "plan:claude:opus"):
-        refused = server.ask(computer, "POST", review, json=message(model_id=model)).result(5)
-        assert (refused.status_code, refused.json()["code"]) == (403, "disabled")
+    refused = server.ask(computer, "POST", review, json=message(model_id="plan:claude:opus")).result(5)
+    assert (refused.status_code, refused.json()["code"]) == (403, "disabled")
     assert server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"].keys() == {"chatgpt"}
     # None of them reached it: the next request is this one.
     asked = server.ask(computer, "GET", "bookmarks")

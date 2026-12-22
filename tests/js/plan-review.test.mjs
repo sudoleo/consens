@@ -249,12 +249,12 @@ it('lets a stop wait for the start it belongs to', async () => {
 it('believes the computer no more than a model: known fields, no other address than the web', async () => {
   const { w } = await boot();
   const read = w.App.planReview.read(review({ status: 'succeeded', html: '<b>', audit: { ...found, feedback: { status: 'running' },
-    claims: [{ ...found.claims[0], kind: 'x', dissent: [{ ...found.claims[0].dissent[0], source: 'javascript:alert(1)', finding: 'f' }] }] } }), ANSWER);
+    claims: [{ ...found.claims[0], kind: 'x', dissent: [{ ...found.claims[0].dissent[0], source: 'javascript:alert(1)', unheard: 'f' }] }] } }), ANSWER);
   expect(read).not.toHaveProperty('html');
   expect(read.audit).not.toHaveProperty('feedback');
   expect(read.audit.claims[0].kind).toBe('doubtful');
   expect(read.audit.claims[0].dissent[0]).not.toHaveProperty('source');
-  expect(read.audit.claims[0].dissent[0]).not.toHaveProperty('finding');
+  expect(read.audit.claims[0].dissent[0]).not.toHaveProperty('unheard');
   for (const wrong of [null, [], { mode: 'x' }, review({ status: 'direct' }), review({ request_id: '' })]) expect(w.App.planReview.read(wrong)).toBeNull();
 });
 

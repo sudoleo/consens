@@ -21,6 +21,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -207,18 +208,18 @@ def stamp(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp() * 1000
 
 
-@pytest.fixture()
-def server(tmp_path):
+@contextmanager
+def serving(tmp_path, port=PORT, **switches):
     env = {**os.environ, "E2E_TEST_MODE": "1", "FIRESTORE_EMULATOR_HOST": os.environ.get("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8085"),
            "GOOGLE_CLOUD_PROJECT": E2E_PROJECT_ID, "GCLOUD_PROJECT": E2E_PROJECT_ID, "FIREBASE_PROJECT_ID": E2E_PROJECT_ID,
            "MOCK_LLM": "1", "MOCK_AUTH": "0", "MOCK_LLM_DELAY_MS": "0", "OPENROUTER_API_KEY": "e2e-dummy-key", "CONNECT_ACCESS": "all", "CONNECT_CLAUDE": "all",
            # Codex would be fetched for the first look at a plan nobody asks here.
-           "CONNECT_CHATGPT": "off"}
+           "CONNECT_CHATGPT": "off", **switches}
     env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
     assert_safe_e2e_environment(env)
-    base, log = f"http://127.0.0.1:{PORT}", tmp_path / "server.txt"
+    base, log = f"http://127.0.0.1:{port}", tmp_path / "server.txt"
     with log.open("w", encoding="utf-8") as out:
-        process = subprocess.Popen([sys.executable, "-m", "uvicorn", "tests.e2e.connect_real_server:app", "--port", str(PORT), "--log-level", "warning"],
+        process = subprocess.Popen([sys.executable, "-m", "uvicorn", "tests.e2e.connect_real_server:app", "--port", str(port), "--log-level", "warning"],
                                    cwd=ROOT, env=env, stdout=out, stderr=out)
         try:
             for _ in range(600):
@@ -235,6 +236,12 @@ def server(tmp_path):
                 process.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 process.kill()
+
+
+@pytest.fixture()
+def server(tmp_path):
+    with serving(tmp_path) as served:
+        yield served
 
 
 class Device:

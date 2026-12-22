@@ -12509,10 +12509,18 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   schickt einen Marker durch alle Wege und sucht ihn danach.
 - `RequestBodyLimitMiddleware` lässt auf `PUT …/files/…` rohe Bytes zu
   (`RAW_BODY_ROUTE`); jede andere Route weist Nullbytes weiter ab.
-- Gegenprüfung durch das zweite eigene Abo (`POST …/turns/{turn}/review`,
-  `Route.both_plans`): Der Server lässt sie nur durch, wenn beide Anbieter für das
-  Konto offen sind. Prüfen und Marken setzen geschieht auf dem Rechner. Vertrag für
-  beide Wege: `docs/connect.md` „Gegenprüfung“.
+- Gegenprüfung durch ein eigenes Abo (`POST …/turns/{turn}/review`): Der Server prüft
+  nur, ob der Anbieter des Prüfers offen ist. Von wem die Antwort ist, weiß allein der
+  Rechner, er verlangt auch deren Anbieter offen (`api.mjs`). Prüfen und Marken setzen
+  geschieht dort. Vertrag für beide Wege: `docs/connect.md` „Gegenprüfung“.
+- Gewählter Prüfer (`docs/connect.md` „Prüfer“, „Verfeinern“): `check` in
+  `POST /agent`; `connect/checks.mjs` beginnt die Prüfung nach jeder Antwort,
+  `connect/review.mjs` führt sie, `connect/mend.mjs` lässt das antwortende Abo einmal
+  nachbessern, `connect/corrections.mjs` hält dafür die Regeln aus
+  `agent_review_feedback.py` (gemeinsamer Maßstab `tests/fixtures/connect_corrections.json`).
+  `connect_access.automatic_checks` (`CONNECT_CHECK_OFF`) sagt Rechner und Seite, was offen
+  ist; `Line.checks` ist die Fähigkeit des Programms. Tests: `tests/connect/checks.test.mjs`,
+  `tests/connect/corrections.test.mjs`, `tests/test_connect_corrections.py`.
 - Gegenprüfung durch consens-Modelle (`connect_review.py`, `routers/connect_reviews.py`:
   `POST /agent/connect/reviews`, `GET`/`DELETE …/{id}`, `POST …/{id}/stop`): läuft in
   `agent_background` auf einem Platz von `agent_capacity`, fragt jeden Prüfer einmal
@@ -14426,6 +14434,7 @@ alte Gemini-ADC-JSON ist entfernt.
   in der normalen `.env` deaktiviert.
 - Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT` (§4 „Eigene
   Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
+  `CONNECT_CHECK_OFF`: was nicht von selbst prüft, leer = alles offen.
   `CONNECT_MAX_LINES`: gleichzeitig verbundene Rechner, leer = 300.
   `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL`, `CONNECT_APP_WINDOWS_URL`:
   Downloadadressen des Programms (nur https, `connect_access.app_downloads()`) für `apps`

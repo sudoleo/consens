@@ -1209,10 +1209,7 @@
     const checker = planChecker?.view?.();
     if (!checker) return false;
     const source = checker.all.find(item => state.view === `checker:${item.id}`);
-    const why = checker.all.find(item => state.view === `checker-why:${item.id}`);
-    state.menu.classList.toggle('keeps-height', Boolean(why));
-    if (why) drawCheckerWhy(select, state, why);
-    else if (source) drawCheckerSource(select, state, checker, source);
+    if (source) drawCheckerSource(select, state, checker, source);
     else drawCheckerSources(select, state, checker);
     syncCustomModelPicker(select);
     return true;
@@ -1270,11 +1267,16 @@
   }
 
   // Who gets what and which limit it uses: read once, before agreeing.
-  function checkerTerms(source) {
-    const t = window.App.t, names = { provider: source.name };
-    if (source.id === 'consens') return [t('consens gets the chat, not your files.'), t('It uses your daily allowance.')];
-    return [t('{provider} reads the chat and the steps of the work.', names),
-      source.id === 'same' ? t('This uses the same limit as the work.') : t('This uses your {provider} limit.', names)];
+  // Without "Pass notes to the agent" nobody refines, and nothing is said of it.
+  function checkerTerms(source, writer) {
+    const t = window.App.t, names = { provider: source.name }, refines = window.App.userSettings?.get?.('findings_to_agent') !== false;
+    if (source.id === 'same') {
+      return [t('{provider} gets the chat and the answer once more.', names),
+        refines ? t('Checking and refining use the same limit as the answer.') : t('Checking uses the same limit as the answer.')];
+    }
+    return [...(source.id === 'consens' ? [t('consens gets the chat, not your files.'), t('It uses your daily allowance.')]
+      : [t('{provider} gets the chat and the answer.', names), t('This uses your {provider} limit.', names)]),
+      ...(refines ? [t('{provider} then refines the answer once.', { provider: writer }), t('This uses your {provider} limit.', { provider: writer })] : [])];
   }
 
   function drawCheckerSource(select, state, checker, source) {
@@ -1285,7 +1287,7 @@
     state.menu.append(place);
     const side = source.plan && window.App.connect.side(source.plan);
     const part = side && side.parts.find(item => item.device.id === window.App.connect.composer().device);
-    if (source.why && source.why.kind !== 'offline' && (source.models.length || part?.help)) place.append(statusLine('off', source.why.kind === 'limited' ? source.hint : source.why.words.replace(/\.$/, '')));
+    if (source.why && source.why.kind !== 'offline' && (source.models.length || part?.help || !source.plan)) place.append(statusLine('off', source.why.kind === 'limited' ? source.hint : source.why.words.replace(/\.$/, '')));
     if (part?.help) place.append(sideAction(select, state, 'Show how', part.help, 'checker-help'));
     if (source.plan && !source.models.length) {
       if (side.connect && !part?.help) {
@@ -1296,20 +1298,8 @@
     }
     if (source.state === 'gone') place.append(statusLine('off', source.title));
     const note = words => { const line = given(el('p', 'model-picker-plan-note', words)); place.append(line); return line; };
-    if (!agreed) note(checkerTerms(source).join(' '));
-    if (source.plan) {
-      const more = el('button', 'connect-link model-picker-checker-why', window.App.t('Why?'));
-      more.type = 'button';
-      more.dataset.focusKey = 'checker-why';
-      more.addEventListener('click', event => {
-        event.preventDefault(); event.stopPropagation();
-        // The next view is as high as this one: nothing moves under the pointer.
-        state.menu.style.setProperty('--picker-keep', `${state.menu.offsetHeight}px`);
-        enterOwnLevel(select, state, `checker-why:${source.id}`);
-        focusPickerMenu(state);
-      });
-      note(`${window.App.t('On long tasks, checking uses far less than the work itself.')} `).append(more);
-    } else note(window.App.t('It checks the finished answer.'));
+    if (!agreed) note(checkerTerms(source, checker.writer).join(' '));
+    if (!place.childElementCount) place.remove();
     const list = el('div', 'model-picker-plan-models');
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', 'Reviewer');
@@ -1361,17 +1351,6 @@
       renderCustomModelPicker(select, { back: true });
       state.menu.querySelector('[data-focus-key="level:checker"]')?.focus({ preventScroll: true });
     }
-  }
-
-  // Why checking uses little, and when it does not.
-  function drawCheckerWhy(select, state, source) {
-    const t = window.App.t, names = { provider: source.name };
-    renderBackRow(select, state, 'Why?', `checker:${source.id}`, select, 'checker-why');
-    const place = el('div', 'model-picker-plan-head model-picker-checker-words model-picker-checker-more');
-    for (const words of [t('{provider} reads every step in full only once. What it already knows comes from a cache and counts less.', names),
-      t('For a short question, checking uses about as much as the answer.'),
-      t('After a long break, {provider} reads the chat in full once more.', names)]) place.append(given(el('p', 'model-picker-plan-note', words)));
-    state.menu.append(place);
   }
 
   function checkerOption(label, selected, key, onPick, raw = true) {
@@ -1876,7 +1855,6 @@
     const primary = state.parent || select;
     const railed = hasRail(primary);
     state.menu.classList.toggle('has-rail', railed);
-    state.menu.classList.remove('keeps-height');
     if (!railed) { drawOwnLevel(select, state); return; }
     state.menu.style.setProperty('--rail-rows', window.App.connect.menuRows());
     const owner = getModelPickerState(primary);

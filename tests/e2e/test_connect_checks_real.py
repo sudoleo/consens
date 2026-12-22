@@ -1,0 +1,218 @@
+"""A reviewer chosen for an own plan, from the choice to the refined answer:
+the built page, the app with its Firestore emulator and the program with its
+own checks and corrections (connect/checks.mjs, mend.mjs). Only the two plans
+are played, by tests/connect/scripted.mjs. No provider is reached.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import httpx
+import pytest
+from playwright.sync_api import expect
+from test_connect_frontend import DESKTOP, MENU, PHONE_DARK, open_models, shot, suffix
+from test_connect_real import E2E_PROJECT_ID, FIREBASE_APP_STUB, FIREBASE_AUTH_STUB, UID, serving, until
+
+ROOT = Path(__file__).resolve().parents[2]
+PORT = 8048
+GPT = [{"id": "gpt-6.3-astra", "label": "GPT-6.3-Astra", "efforts": ["low", "medium", "high"], "default": True},
+       {"id": "gpt-6.2-sol", "label": "GPT-6.2-Sol", "efforts": ["low", "medium"], "default": False}]
+CLAUDE = [{"id": "claude-opus-5.6", "label": "Claude Opus 5.6", "efforts": ["low", "medium", "high"], "default": True},
+          {"id": "claude-sonnet-5.6", "label": "Claude Sonnet 5.6", "efforts": ["low", "medium"], "default": False}]
+QUESTION = "Wie sichere ich meine Familienfotos so, dass nichts verloren geht?"
+ANSWER = """Am sichersten ist die 3-2-1-Regel: drei Kopien auf zwei verschiedenen Medien, eine davon außer Haus.
+
+- **Zu Hause:** eine externe Festplatte am Mac. Time Machine sichert stündlich und hebt jede dieser Sicherungen einen Monat lang auf.
+- **Außer Haus:** ein Cloud-Dienst, der gelöschte Dateien und alte Fassungen mindestens 30 Tage behält.
+- **Gegen Plattenfehler:** Zwei gespiegelte Platten (RAID 1) ersetzen die zweite Sicherung.
+
+Für die meisten Familien reichen die externe Festplatte und der Cloud-Dienst. Prüf einmal im Jahr, ob sich ein paar Fotos wirklich zurückholen lassen."""
+SPARE = "Behält ein normaler USB-Stick die Fotos zehn Jahre lang?"
+SPARE_ANSWER = "Verlass dich nicht darauf. Ein USB-Stick kann ohne Strom schon nach wenigen Jahren Daten verlieren. Nimm für lange Zeit eine Festplatte und kopier die Fotos alle paar Jahre auf eine neue."
+SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
+    {"ask": QUESTION, "answer": ANSWER,
+     "marks": [
+         {"quote": "hebt jede dieser Sicherungen einen Monat lang auf", "kind": "wrong", "source": "https://support.apple.com/de-de/104984",
+          "note": "Stündliche Sicherungen bleiben 24 Stunden, tägliche einen Monat und wöchentliche, bis die Platte voll ist."},
+         {"quote": "ersetzen die zweite Sicherung", "kind": "wrong", "source": "https://support.apple.com/de-de/guide/disk-utility/dskua23150fd/mac",
+          "note": "RAID 1 schreibt jedes Löschen sofort auf beide Platten. Es hilft nur, wenn eine davon ausfällt."},
+         {"quote": "reichen die externe Festplatte und der Cloud-Dienst", "kind": "doubtful",
+          "note": "Hängt die Platte immer am Mac, kann ein Schadprogramm die Fotos dort und in der Cloud zugleich verschlüsseln."}],
+     "mends": [
+         {"holds": "hebt jede dieser Sicherungen einen Monat lang auf", "now": "behält stündliche Sicherungen 24 Stunden, tägliche einen Monat und wöchentliche, bis die Platte voll ist"},
+         {"holds": "ersetzen die zweite Sicherung", "now": "helfen, wenn eine davon ausfällt, ersetzen aber keine Sicherung"},
+         {"holds": "reichen die externe Festplatte", "stands": "Der Cloud-Dienst behält alte Fassungen mindestens 30 Tage. Damit lassen sich die Fotos auch dann zurückholen."}]},
+    {"ask": SPARE, "answer": SPARE_ANSWER, "quota": "review", "marks": [], "mends": []},
+]}
+
+
+class Computer:
+    """The program of this repository, connected as a person's computer."""
+
+    def __init__(self, base, script):
+        # Short, because the program's socket lies in it.
+        self.home, self.folder = Path(tempfile.mkdtemp(prefix="cc-")).resolve(), None
+        self.folder = self.home / "script"
+        self.folder.mkdir()
+        (self.folder / "script.json").write_text(json.dumps(script), encoding="utf-8")
+        code = httpx.post(f"{base}/agent/connect/pairings", headers={"Authorization": f"Bearer token-{UID}"}, json={}).json()["code"]
+        paired = httpx.post(f"{base}/connect/pair", json={"code": code, "name": "MacBook Pro", "platform": "darwin", "arch": "arm64",
+                                                          "version": json.loads((ROOT / "static/connect/manifest.json").read_text())["version"]})
+        assert paired.status_code in (200, 201), paired.text
+        self.log = (self.home / "log.txt").open("w", encoding="utf-8")
+        self.process = subprocess.Popen(
+            [shutil.which("node"), "tests/connect/computer.mjs"], cwd=ROOT, stdout=self.log, stderr=self.log,
+            env={**os.environ, "CONSENS_TEST_BASE": base, "CONSENS_TEST_TOKEN": paired.json()["token"], "CONSENS_TEST_SCRIPT": str(self.folder),
+                 "CONSENS_HOME": str(self.home / "h")})
+
+    def let(self, *steps):
+        for step in steps:
+            (self.folder / step).touch()
+
+    def hold(self):
+        for step in ("review", "mend"):
+            (self.folder / step).unlink(missing_ok=True)
+
+    def turns(self):
+        return [json.loads(file.read_text(encoding="utf-8")) for file in sorted(self.home.glob("h/accounts/*/chats/*/turns/*.json"))]
+
+    def close(self):
+        self.process.terminate()
+        try:
+            self.process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+        self.log.close()
+        shutil.rmtree(self.home, ignore_errors=True)
+
+
+@pytest.fixture()
+def served(tmp_path):
+    # The account of the test before is gone, with its choice and its computer.
+    emulator, project = os.environ["FIRESTORE_EMULATOR_HOST"], E2E_PROJECT_ID
+    httpx.delete(f"http://{emulator}/emulator/v1/projects/{project}/databases/(default)/documents").raise_for_status()
+    with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all") as (base, log):
+        computer = Computer(base, SCRIPT)
+        try:
+            yield base, computer
+        finally:
+            shown = (computer.home / "log.txt").read_text(encoding="utf-8")
+            computer.close()
+            print(shown[-3000:], log.read_text(encoding="utf-8")[-3000:])
+
+
+def open_page(browser, base, view):
+    width, height, scheme = view
+    phone = width < 700
+    context = browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme, is_mobile=phone, has_touch=phone, device_scale_factor=2 if phone else 1)
+    context.add_cookies([{"name": "consens_lang", "value": "de", "url": base}])
+    context.add_init_script(f"window.__E2E_INITIAL_UID = {json.dumps(UID)};")
+    for part, source in (("app", FIREBASE_APP_STUB), ("auth", FIREBASE_AUTH_STUB)):
+        context.route(f"https://www.gstatic.com/firebasejs/9.22.0/firebase-{part}.js",
+                      lambda route, _request, source=source: route.fulfill(content_type="application/javascript", body=source))
+    context.route("https://cloud.umami.is/**", lambda route: route.fulfill(content_type="application/javascript", body=""))
+    page = context.new_page()
+    page.failures = []
+    page.on("pageerror", lambda error: page.failures.append(str(error)[:300]))
+    page.goto(f"{base}/app", wait_until="domcontentloaded")
+    page.wait_for_function("() => window.__consensioAuthState?.known === true && window.App?.connect?.devices?.()[0]?.providers.claude?.state === 'ready'"
+                           " && App.connect.devices()[0].providers.chatgpt.state === 'ready'", timeout=30000)
+    return page
+
+
+def snap(page, name):
+    page.mouse.move(2, 200)
+    page.wait_for_timeout(500)
+    shot(page, name)
+
+
+def whole(page):
+    """The answer's row above the field, also on a phone."""
+    page.evaluate("() => document.querySelector('#agentAnswerBody')._copyPill?.parentElement.scrollIntoView({ block: 'center' })")
+
+
+def ask(page, question):
+    page.locator("#questionInput").click()
+    page.locator("#questionInput").fill(question)
+    page.locator("#sendButton").click()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, view):
+    base, computer = served
+    tag = suffix(view)
+    page = open_page(browser, base, view)
+    answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
+    page.evaluate("() => App.agentChat.choosePlan(App.connect.entry(`plan:chatgpt:gpt-6.3-astra#${App.connect.devices()[0].id}`))")
+    if view[0] < 700:
+        page.locator("#questionInput").click()
+    open_models(page)
+    menu = page.locator(MENU)
+    menu.locator('[data-picker-level="checker"]').click()
+    menu.locator('[data-picker-level="checker:other"]').click()
+    expect(menu).to_contain_text("Claude bekommt den Chat und die Antwort. Das zählt auf dein Claude-Limit. "
+                                 "Danach verfeinert ChatGPT die Antwort einmal. Das zählt auf dein ChatGPT-Limit.")
+    snap(page, f"1-wahl-{tag}")
+    menu.locator('[data-focus-key="checker-start"]').click()
+    page.mouse.click(200, 90 if view[0] < 700 else 700)
+
+    ask(page, QUESTION)
+    expect(body).to_contain_text("wirklich zurückholen lassen.", timeout=20000)
+    expect(answer.locator(".plan-check-stop")).to_be_visible(timeout=10000)
+    expect(page.locator(".plan-check-press")).to_have_count(0)
+    page.wait_for_timeout(1500)
+    whole(page)
+    snap(page, f"2-antwort-wird-geprueft-{tag}")
+    assert not body.locator(".cx-claim.is-audit").count()
+
+    computer.let("review")
+    expect(body.locator(".cx-claim.is-agent-checking").first).to_be_visible(timeout=10000)
+    whole(page)
+    snap(page, f"3-wird-verfeinert-{tag}")
+    assert "einen Monat lang auf" in body.inner_text(), "nothing changes before it is there"
+
+    # What somebody is reading never changes under their eyes: they take it over, as at consens.
+    computer.let("mend")
+    update = answer.get_by_role("button", name=re.compile("aktualisieren", re.I)).first
+    expect(update).to_be_visible(timeout=15000)
+    page.wait_for_timeout(800)
+    snap(page, f"4a-verbessert-{tag}")
+    update.click()
+    expect(answer.locator(".agent-activity")).to_contain_text("geprüft von Claude · 2 Sätze verbessert", timeout=15000)
+    expect(body).to_contain_text("behält stündliche Sicherungen 24 Stunden")
+    page.wait_for_timeout(2500)
+    whole(page)
+    snap(page, f"4-ergebnis-{tag}")
+    [turn] = computer.turns()
+    assert "behält stündliche Sicherungen 24 Stunden" in turn["assistant_response"] and "ersetzen aber keine Sicherung" in turn["assistant_response"]
+    assert turn["agent_review"]["audit"]["feedback"]["counts"] == {"delivered": 3, "corrected": 2, "disputed": 1, "cut": 0}
+    answer.locator(".agent-evidence-link").first.click()
+    page.wait_for_timeout(700)
+    snap(page, f"5-anmerkungen-{tag}")
+    page.keyboard.press("Escape")
+
+    # The page as anybody opens it later.
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function("() => window.App?.connect?.devices?.()[0]?.providers.claude?.state === 'ready'", timeout=30000)
+    if not body.inner_text().strip():
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator(".sidebar .bookmark p:visible").first.click()
+    expect(body).to_contain_text("behält stündliche Sicherungen 24 Stunden", timeout=15000)
+    expect(body.locator(".cx-claim.is-audit")).to_have_count(1)
+    expect(answer).to_contain_text("geprüft von Claude · 2 Sätze verbessert")
+    snap(page, f"4b-spaeter-geoeffnet-{tag}")
+
+    # The reviewer's plan runs out on the next answer: it stays, unchecked, with the reason.
+    ask(page, SPARE)
+    expect(body).to_contain_text("alle paar Jahre auf eine neue.", timeout=20000)
+    expect(page.locator(".plan-check-words").last).to_contain_text(re.compile(r"Claude .* ab "), timeout=15000)
+    snap(page, f"6-pruefer-limit-leer-{tag}")
+    until(lambda: len(computer.turns()) == 2)
+    assert computer.turns()[1]["agent_review"]["status"] == "failed"
+    assert page.failures == []
+    page.context.close()

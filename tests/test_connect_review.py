@@ -287,6 +287,8 @@ def test_what_has_to_be_true_before_anything_goes_out(server, monkeypatch):
         assert (refused.status_code, refused.json()["code"]) == (422, "invalid_request") and MARKER not in refused.text
     premium = next(model for model in cfg.PREMIUM_MODELS if model in cfg.PROVIDERS["gemini"].models)
     assert post(server, comparison_models={"gemini": premium}).status_code == 403
+    monkeypatch.setenv("CONNECT_CHECK_OFF", "chatgpt:consens")
+    assert post(server, automatic=True).json()["code"] == "disabled"
     monkeypatch.setenv("CONNECT_CHATGPT", "off")
     assert post(server).json()["code"] == "disabled"
     assert server.models.asked == [] and ledger(server) == {}

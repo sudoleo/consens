@@ -210,12 +210,14 @@ def list_computers(request: Request):
         # An open line passed the check with the version it has now.
         row.update(online=line is not None, access=line.access if line is not None else row["access"],
                    update_required=line is None and connect_state.outdated(row["version"]),
-                   providers={name: said[name] for name in providers if name in said})
+                   providers={name: said[name] for name in providers if name in said},
+                   **({"check": True} if line is not None and line.checks else {}))
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
             # Whoever looks sees a sign-in made in a terminal a moment ago.
             line.refreshed = time.monotonic()
             hub.tell(uid, row["id"], {"t": "refresh"})
     return {"enabled": bool(providers), "providers": list(providers), "devices": rows,
+            "checks": connect_access.automatic_checks(providers),
             "apps": connect_access.app_downloads(), "mail": mailer.is_configured(),
             # Whoever may use a plan may read its guide /help/connect, also before it is public (pages.py).
             **({"help": True} if providers else {})}
@@ -578,6 +580,7 @@ async def computer_line(websocket: WebSocket):
         await _refuse_line(websocket, "update_required" if protocol <= PROTOCOL else "protocol")
         return
     line = Line(websocket, device)
+    line.checks = connect_state.checks_of(hello.get("check"))
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since
     refused = hub.register(line, since)
     if refused:
@@ -602,7 +605,8 @@ async def computer_line(websocket: WebSocket):
 
 async def _welcome(line: Line, providers) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
-                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers)})
+                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers),
+                     "checks": connect_access.automatic_checks(providers)})
 
 
 async def _listen(line: Line) -> None:
@@ -648,7 +652,8 @@ async def _ping(line: Line) -> None:
 
 
 async def _watch(line: Line, providers) -> None:
-    """Whether the account may still use its plans, and which."""
+    """Whether the account may still use its plans, which, and what checks by itself."""
+    checks = connect_access.automatic_checks(providers)
     try:
         while not line.closed.is_set():
             # Without a thread where the switch alone decides: closing must not
@@ -658,8 +663,8 @@ async def _watch(line: Line, providers) -> None:
             if not open_now:
                 await line.end("disabled")
                 return
-            if open_now != providers:
-                providers = open_now
+            if (open_now, connect_access.automatic_checks(open_now)) != (providers, checks):
+                providers, checks = open_now, connect_access.automatic_checks(open_now)
                 await _welcome(line, providers)
             await asyncio.sleep(ACCESS_SECONDS)
     except LineError:
@@ -816,8 +821,6 @@ async def pass_through(request: Request, device_id: str, path: str):
         return refuse("too_large")
     if route.answer == "stream":
         reason = _model_allowed(body, providers)
-        if route.both_plans and not reason and len(providers) < len(connect_access.PROVIDERS):
-            reason = "disabled"
         if reason:
             return refuse(reason)
     if line is None:

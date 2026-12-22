@@ -237,10 +237,7 @@ export class ClaudeTurn {
     }
     const usage = event.usage || {};
     const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
-    this.emit({
-      k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0,
-      cached_tokens: usage.cache_read_input_tokens || 0, stored_tokens: usage.cache_creation_input_tokens || 0,
-    });
+    this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0 });
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text || clip(event.result, TEXT_LIMIT), model: this.model, session: this.session });
   }
