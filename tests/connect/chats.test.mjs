@@ -269,8 +269,8 @@ test("attachments go in under a name of their own", async (t) => {
   assert.deepEqual((await put("../../CLAUDE.md")).json.file.name, "CLAUDE.md");
   const answer = await server.ask("POST", "/agent", question(chat, "read it", { file_ids: [id] }));
   const [{ attachments, workspace }] = drivers.claude.log;
-  assert.deepEqual(attachments, ["CLAUDE-ababab.md"]);
-  assert.equal(fs.readFileSync(path.join(workspace, attachments[0]), "utf8"), "hello");
+  assert.deepEqual(attachments.map((file) => file.name), ["CLAUDE-ababab.md"]);
+  assert.equal(fs.readFileSync(path.join(workspace, attachments[0].name), "utf8"), "hello");
   assert.deepEqual(last(answer).data.turn.attachments, [{ name: "CLAUDE.md", mime: "text/markdown", size: 5, id }]);
   assert.deepEqual(last(answer).data.turn.agent_settings.file_ids, [id]);
   assert.equal((await server.ask("GET", `/files/${chat}/${id}`)).text, "hello");

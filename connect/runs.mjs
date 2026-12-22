@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
-import { privateDir, sweep } from "./paths.mjs";
+import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { mayStayWarm } from "./resources.mjs";
 import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { instructions, withHistory } from "./instructions.mjs";
@@ -33,6 +33,7 @@ export class Runs {
     Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor, mayWarm });
     this.running = new Map();
     this.warm = null;
+    this.leaving = new Set();
     this.stopped = new Map();
     this.known = { at: 0, value: {} };
   }
@@ -46,8 +47,8 @@ export class Runs {
     for (const chat of this.store.chats.values()) {
       if (!chat.running) continue;
       const turn = this.store.turn(chat.id, chat.running);
-      if (turn?.status === "pending") this.close(chat, turn, { code: "interrupted" });
-      else this.store.save({ ...chat, running: 0 });
+      if (turn?.status === "pending") this.store.keep(this.close(chat, turn, { code: "interrupted" }), turn);
+      else this.store.keep({ ...chat, running: 0 });
     }
   }
 
@@ -81,12 +82,13 @@ export class Runs {
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
     const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: new Map(), startedAt: Date.now() };
+    run.halted = new Promise((resolve) => { run.halt = resolve; });
     this.running.set(chatId, run);
     writer.accepted();
     this.onChange();
     run.finished = this.drive(run).catch((error) => {
       this.log("run_failed", { chat: chatId, error: error?.code || error?.name });
-      this.end(run, { k: "failed", code: run.stopping || error?.code });
+      this.end(run, { k: "failed", code: run.stopping || (noSpace(error) ? "disk_full" : error?.code) });
     });
     return live;
   }
@@ -129,7 +131,7 @@ export class Runs {
 
   remember(chatId, provider, session) {
     const chat = this.store.get(chatId);
-    if (chat) this.store.save({ ...chat, sessions: { ...chat.sessions, [provider]: session } });
+    if (chat) this.store.keep({ ...chat, sessions: { ...chat.sessions, [provider]: session } });
   }
 
   async ask(run, folder) {
@@ -146,20 +148,28 @@ export class Runs {
       const profile = { ...await this.readProfile(), ...(run.timezone ? { timezone: run.timezone } : {}) };
       if (run.stopping) return { k: "failed", code: run.stopping };
       const tmp = privateDir(path.join(this.tmp, randomBytes(2).toString("hex")));
-      entry = {
-        key, chat: chatId, tmp, session: await this.drivers[provider].open({
-          chat: chatId, workspace: folder, tmp, model, effort, commands, session: known?.id || "",
-          instructions: instructions({ profile, commands }), home: this.store.path(chatId),
-        }),
-      };
+      entry = { key, chat: chatId, tmp, session: null };
+      const opening = this.drivers[provider].open({
+        chat: chatId, workspace: folder, tmp, model, effort, commands, session: known?.id || "",
+        instructions: instructions({ profile, commands }), home: this.store.path(chatId),
+      }).then((session) => { entry.session = session; });
+      // Opening may mean downloading Codex or waiting for a sign-in. Stop does not wait for that.
+      await Promise.race([opening, run.halted]).catch((error) => {
+        sweep(tmp);
+        throw error;
+      });
+      if (!entry.session) {
+        opening.then(() => this.discard(entry), () => sweep(tmp));
+        return { k: "failed", code: run.stopping };
+      }
     }
     run.session = entry.session;
     run.entry = entry;
     if (run.stopping) return { k: "failed", code: run.stopping };
     run.writer.started();
     const missed = this.store.turnsAfter(chatId, known?.seen || 0).filter((earlier) => earlier.position < turn.position);
-    const attached = (turn.attachments || []).map((file) => file.placed);
-    const question = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.join(", ")}]` : turn.question;
+    const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
+    const question = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     const result = await entry.session.ask(withHistory(missed, question), (event) => {
       if (!run.over) run.writer.handle(event);
     }, { attachments: attached });
@@ -185,19 +195,22 @@ export class Runs {
     const kept = [];
     let shared = 0;
     for (const name of changedFiles(folder, before)) {
+      const bytes = shared === MAX_RESULTS ? "large" : takeResult(folder, name);
+      if (bytes === "large") kept.push(name);
+      if (!Buffer.isBuffer(bytes)) continue;
       const file = {
-        id: randomBytes(16).toString("hex"), name: path.basename(name), title: "", mime: typeOf(name), size: 0, status: "ready",
+        id: randomBytes(16).toString("hex"), name: path.basename(name), title: "", mime: typeOf(name), size: bytes.length, status: "ready",
         created_at: new Date().toISOString(), kind: "vm_file", turn_id: run.turn.id, origin: { source: "vm", path: name },
       };
-      const taken = shared === MAX_RESULTS ? "large" : takeResult(folder, name, (source) => {
-        this.store.adoptFile(run.chat, file, source);
-        return () => this.store.dropFile(run.chat, file.id);
-      });
-      if (taken === "large") kept.push(name);
-      if (taken === "taken") {
-        run.writer.shared(file, shared);
-        shared += 1;
+      try {
+        this.store.saveFile(run.chat, file, bytes);
+      } catch {
+        this.store.dropFile(run.chat, file.id);
+        kept.push(name);
+        continue;
       }
+      run.writer.shared(file, shared);
+      shared += 1;
     }
     // A result the page cannot offer is named in the answer, or the person would never learn of it.
     if (kept.length) run.writer.text(`\n\n${keptFiles(kept, path.basename(folder), this.known.value.language)}`);
@@ -207,18 +220,23 @@ export class Runs {
   keep(run) {
     if (run.over || run.live.seq === run.kept) return;
     run.kept = run.live.seq;
-    if (this.store.get(run.chat)) this.store.saveTurn(run.turn);
+    try {
+      if (this.store.get(run.chat)) this.store.saveTurn(run.turn);
+    } catch (error) {
+      this.log("save_failed", { chat: run.chat, error: error.code || error.name });
+    }
   }
 
   end(run, result) {
     if (run.over) return;
     run.over = true;
-    run.writer.end();
-    const chat = this.store.get(run.chat);
-    if (chat) {
-      const saved = this.close(chat, run.turn, result.k === "done" ? null : result);
-      run.live.record(result.k === "done" ? "final" : "error", (result.k === "done" ? finalFrame : errorFrame)(saved, run.turn));
-    } else run.live.record("error", { error: FAILURES.cancelled, code: "cancelled", recoverable: false });
+    // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
+    try {
+      this.conclude(run, result);
+    } catch (error) {
+      this.log("end_failed", { chat: run.chat, error: error?.code || error?.name });
+      run.live.record("error", { error: FAILURES.provider_error, code: "provider_error", recoverable: false });
+    }
     this.running.delete(run.chat);
     this.onChange();
     this.live.finish(run.chat, run.request);
@@ -227,6 +245,27 @@ export class Runs {
     this.log("run_ended", { chat: run.chat, provider: run.provider, code: result.code || "ok", ms: Date.now() - run.startedAt });
   }
 
+  conclude(run, result) {
+    const { turn } = run;
+    run.writer.end();
+    const chat = this.store.get(run.chat);
+    if (!chat) {
+      run.live.record("error", { error: FAILURES.cancelled, code: "cancelled", recoverable: false });
+      return;
+    }
+    let failure = result.k === "done" ? null : result;
+    let saved = this.close(chat, turn, failure);
+    const error = this.store.keep(saved, turn);
+    if (error) {
+      this.log("save_failed", { chat: run.chat, error: error.code || error.name });
+      failure ||= { code: noSpace(error) ? "disk_full" : "provider_error" };
+      saved = this.close(chat, turn, failure);
+      this.store.keep(saved, turn);
+    }
+    run.live.record(failure ? "error" : "final", (failure ? errorFrame : finalFrame)(saved, turn));
+  }
+
+  /** Marks the turn as over and returns the chat as it is afterwards. */
   close(chat, turn, failure) {
     const now = new Date().toISOString();
     turn.updated_at = now;
@@ -239,17 +278,14 @@ export class Runs {
         agent_failure: { code, error: FAILURES[code], ...(resetsAt ? { resets_at: resetsAt } : {}) },
       });
     } else Object.assign(turn, { status: "completed", completed_at: now, agent_finish_reason: "stop" });
-    this.store.saveTurn(turn);
-    const next = { ...chat, updated_at: now, running: 0, ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
-    this.store.save(next);
-    return next;
+    return { ...chat, updated_at: now, running: 0, ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
   }
 
-  /** The last chat's program stays ready for the next question. */
+  /** The last chat's program stays ready for the next question. After a Stop it goes, and with it what its commands left running. */
   keepWarm(run) {
     const { entry } = run;
     if (!entry) return;
-    if (!entry.session.alive || !this.store.get(run.chat) || this.shut) {
+    if (run.stopping || !entry.session.alive || !this.store.get(run.chat) || this.shut) {
       this.discard(entry);
       return;
     }
@@ -278,7 +314,8 @@ export class Runs {
 
   discard(entry) {
     entry.session.close();
-    setTimeout(() => sweep(entry.tmp), 5000).unref();
+    const gone = Promise.resolve(entry.session.gone).then(() => { sweep(entry.tmp); this.leaving.delete(gone); });
+    this.leaving.add(gone);
   }
 
   /** `reason` is why it ends: the user's Stop, or a rule of this program. */
@@ -287,6 +324,7 @@ export class Runs {
     if (!run || run.request !== request) return false;
     if (!run.stopping) {
       run.stopping = reason;
+      run.halt();
       run.session?.stop();
     }
     return true;
@@ -326,13 +364,14 @@ export class Runs {
     return this.running.get(chatId)?.request === request && this.running.get(chatId).notes.has(id);
   }
 
-  /** This program is closing: what still runs is recorded as cut off, with the text it has. */
+  /** This program is closing: what still runs is recorded as cut off, with the text it has. Resolves when no provider program is left. */
   shutdown() {
     this.shut = true;
     for (const run of [...this.running.values()]) {
+      run.halt();
       this.end(run, { k: "failed", code: "interrupted" });
-      run.session?.close();
     }
     this.closeWarm();
+    return Promise.all(this.leaving);
   }
 }

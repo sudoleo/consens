@@ -8,6 +8,7 @@ import http from "node:http";
 import path from "node:path";
 import { createHash, createPublicKey, randomBytes, randomUUID, timingSafeEqual, verify } from "node:crypto";
 
+import { readAddress } from "../control.mjs";
 import { privateDir, readJson, writeJson } from "../paths.mjs";
 
 export const OPENAI = {
@@ -174,8 +175,8 @@ export class ChatGPTAccount {
 
   /** A wrong or repeated callback gets an error page and leaves the waiting attempt alone. */
   answer(request, response, attempt, resolve) {
-    const url = new URL(request.url, attempt.redirect);
-    const expected = request.method === "GET" && url.pathname === CALLBACK
+    const url = readAddress(request.url, attempt.redirect);
+    const expected = request.method === "GET" && url?.pathname === CALLBACK
       && request.headers.host === new URL(attempt.redirect).host && same(url.searchParams.get("state"), attempt.state);
     response.writeHead(expected ? 200 : 400, {
       "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer",

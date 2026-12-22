@@ -2,6 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { once } from "node:events";
 
@@ -31,6 +32,13 @@ export function tempDir() {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-connect-")));
   folders.push(dir);
   return dir;
+}
+
+/** Starts a program that goes with this test, however the test ends. */
+export function tied(t, command, args, options) {
+  const child = spawn(process.execPath, [path.resolve("tests/connect/tied.mjs"), command, ...args], { ...options, stdio: ["pipe", "ignore", "ignore"] });
+  t.after(() => child.stdin.end());
+  return child;
 }
 
 /** The server's end of the line, as routers/connect.py speaks it. */

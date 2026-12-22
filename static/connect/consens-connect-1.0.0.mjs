@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // connect/cli.mjs
-import fs18 from "node:fs";
+import fs19 from "node:fs";
 import path19 from "node:path";
 import { spawn as spawn5 } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,8 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { createHash } from "node:crypto";
+var readAddress = (text, base) => URL.canParse(text, base) ? new URL(text, base) : null;
+var CLAIM_STALE = 15e3;
 function address(paths) {
   const key = createHash("sha256").update(paths.home).digest("hex").slice(0, 16);
   if (process.platform === "win32") return `\\\\.\\pipe\\consens-connect-${key}`;
@@ -55,7 +57,7 @@ async function listen(paths, commands) {
         if (end < 0) return;
         const command2 = text.slice(0, end);
         text = "";
-        const answer = Object.hasOwn(commands, command2) ? await Promise.resolve(commands[command2]()).catch(() => ({ error: true })) : { error: true };
+        const answer = Object.hasOwn(commands, command2) ? await (async () => commands[command2]())().catch(() => ({ error: true })) : { error: true };
         socket.end(`${JSON.stringify(answer ?? {})}
 `);
       });
@@ -66,18 +68,37 @@ async function listen(paths, commands) {
       resolve(server);
     });
   });
-  try {
-    return await serve();
-  } catch (error) {
-    if (error.code !== "EADDRINUSE" || await tell(paths, "status", { timeout: 3e3 })) return null;
-    if (process.platform === "win32") return null;
-    fs.rmSync(place, { force: true });
-    return serve();
+  const claim = `${place}.claim`;
+  for (; ; ) {
+    try {
+      return await serve();
+    } catch (error) {
+      if (error.code !== "EADDRINUSE" || process.platform === "win32" || await tell(paths, "status", { timeout: 3e3 })) return null;
+    }
+    try {
+      fs.writeFileSync(claim, "", { flag: "wx", mode: 384 });
+    } catch (error) {
+      if (error.code !== "EEXIST") return null;
+      if (Date.now() - (fs.statSync(claim, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > CLAIM_STALE) fs.rmSync(claim, { force: true });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
+      continue;
+    }
+    try {
+      if (await tell(paths, "status", { timeout: 3e3 })) return null;
+      fs.rmSync(place, { force: true });
+      return await serve();
+    } catch {
+      return null;
+    } finally {
+      fs.rmSync(claim, { force: true });
+    }
   }
 }
 
 // connect/desktop.mjs
-import fs15 from "node:fs";
+import fs16 from "node:fs";
 import path16 from "node:path";
 import readline2 from "node:readline";
 
@@ -105,10 +126,11 @@ var FAILURES = {
   cancelled: "This response was stopped.",
   interrupted: "The computer stopped while this answer was running.",
   update_required: "The program on this computer needs an update.",
-  too_large: "This is too large."
+  too_large: "This is too large.",
+  disk_full: "There is no space left on this computer."
 };
 var turnId = (chat, request) => createHash2("sha256").update(`chat-turn\0${chat}\0${request}`).digest("hex").slice(0, 32);
-var iso = (seconds) => seconds ? new Date(seconds * 1e3).toISOString() : null;
+var iso = (seconds2) => seconds2 ? new Date(seconds2 * 1e3).toISOString() : null;
 var clean = (text) => text.replace(/^\s*(?:[-*•>]+\s+|\d{1,3}[.)]\s+)/, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
 var heading = (line) => clean(/^(?:#{1,6}\s+(.+?)\s*#*|\*\*([^*\n]+)\*\*)$/.exec(line.trim())?.slice(1).find(Boolean) || "").replace(/:$/, "");
 function reasoningLine(text) {
@@ -352,9 +374,100 @@ function errorFrame(chat, turn) {
   };
 }
 
-// connect/policy.mjs
+// connect/paths.mjs
+import fs2 from "node:fs";
 import os from "node:os";
 import path2 from "node:path";
+import { randomBytes } from "node:crypto";
+function locate(env = process.env) {
+  const home = path2.resolve(env.CONSENS_HOME || path2.join(os.homedir(), ".consens"));
+  return {
+    home,
+    files: path2.resolve(env.CONSENS_FILES || path2.join(os.homedir(), "consens")),
+    device: path2.join(home, "device.json"),
+    settings: path2.join(home, "settings.json"),
+    accounts: path2.join(home, "accounts"),
+    chatgpt: path2.join(home, "chatgpt"),
+    programs: path2.join(home, "programs"),
+    app: path2.join(home, "app"),
+    tmp: path2.join(home, "tmp"),
+    log: path2.join(home, "connect.log"),
+    status: path2.join(home, "status.json")
+  };
+}
+var ownNames = (paths) => fs2.readdirSync(paths.home).filter((name) => ["node", "bin"].includes(name) || /^(install|connect\.sock|connect\.log)(\.|$)/.test(name) || Object.values(paths).some((file) => file !== paths.home && path2.dirname(file) === paths.home && (name === path2.basename(file) || name.startsWith(`${path2.basename(file)}.`))));
+var accountDir = (paths, key) => path2.join(paths.accounts, key);
+function privateDir(dir) {
+  fs2.mkdirSync(dir, { recursive: true, mode: 448 });
+  if (process.platform !== "win32") fs2.chmodSync(dir, 448);
+  return dir;
+}
+function freshTmp(paths) {
+  dropTmp(paths);
+  if (process.platform === "win32") return privateDir(paths.tmp);
+  const dir = fs2.mkdtempSync(path2.join(fs2.realpathSync("/tmp"), "c-"));
+  privateDir(paths.home);
+  fs2.symlinkSync(dir, paths.tmp);
+  return dir;
+}
+function replace(from, to) {
+  for (let left = process.platform === "win32" ? 12 : 0; ; left -= 1) {
+    try {
+      fs2.renameSync(from, to);
+      return;
+    } catch (error) {
+      if (!left || !["EPERM", "EACCES", "EBUSY"].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+function sweep(target) {
+  try {
+    fs2.rmSync(target, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+  }
+}
+function dropTmp(paths) {
+  let target = "";
+  try {
+    target = fs2.readlinkSync(paths.tmp);
+  } catch {
+  }
+  if (/^(\/private)?\/tmp\/c-\w{6}$/.test(target)) sweep(target);
+  sweep(paths.tmp);
+}
+function writePrivate(file, content) {
+  privateDir(path2.dirname(file));
+  const temporary = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
+  let handle = fs2.openSync(temporary, "wx", 384);
+  try {
+    fs2.writeFileSync(handle, content);
+    fs2.fsyncSync(handle);
+    fs2.closeSync(handle);
+    handle = null;
+    replace(temporary, file);
+  } catch (error) {
+    if (handle !== null) fs2.closeSync(handle);
+    fs2.rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+var noSpace = (error) => ["ENOSPC", "EDQUOT"].includes(error?.code);
+function writeJson(file, value) {
+  writePrivate(file, `${JSON.stringify(value, null, 1)}
+`);
+}
+function readJson(file, fallback = null) {
+  try {
+    return JSON.parse(fs2.readFileSync(file, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+// connect/policy.mjs
+import os2 from "node:os";
+import path3 from "node:path";
 var MODEL = /^[a-z0-9][a-z0-9._-]{0,63}(\[1m\])?$/i;
 var EFFORTS = /* @__PURE__ */ new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 var validModel = (value) => typeof value === "string" && MODEL.test(value);
@@ -433,7 +546,7 @@ function childEnv(source = process.env, extra = {}) {
   }
   return { ...env, ...extra };
 }
-var rulePath = (dir) => `/${dir.split(path2.sep).join("/").replace(/^([A-Za-z]):/, "/$1:")}`;
+var rulePath = (dir) => `/${dir.split(path3.sep).join("/").replace(/^([A-Za-z]):/, "/$1:")}`;
 var STEERING_FILES = [
   "CLAUDE.md",
   "CLAUDE.local.md",
@@ -444,7 +557,7 @@ var STEERING_FILES = [
   ".codex",
   ".agents"
 ];
-function claudeSettings({ workspace, tmp, home = os.homedir(), commands }) {
+function claudeSettings({ workspace, tmp, home = os2.homedir(), commands }) {
   const rule = rulePath(workspace);
   return {
     permissions: {
@@ -465,7 +578,7 @@ function claudeSettings({ workspace, tmp, home = os.homedir(), commands }) {
         denyRead: [home, "/tmp", "/private/tmp", "/private/var/folders", "/var/tmp", "/private/var/tmp"],
         allowRead: [workspace, tmp],
         allowWrite: [tmp],
-        denyWrite: STEERING_FILES.map((name) => path2.join(workspace, name))
+        denyWrite: STEERING_FILES.map((name) => path3.join(workspace, name))
       },
       network: {
         allowedDomains: COMMAND_HOSTS.map((host) => `${host}:443`),
@@ -480,8 +593,8 @@ function claudeSettings({ workspace, tmp, home = os.homedir(), commands }) {
     disableAllHooks: true
   };
 }
-function claudeArgs({ settingsFile, promptFile, model, effort, session, commands }) {
-  const tools = ["Read", "Write", "Edit", ...commands ? ["Bash"] : [], "WebSearch", "WebFetch"];
+function claudeArgs({ settingsFile, promptFile, model, effort, session, commands, pages = true }) {
+  const tools = ["Read", "Write", "Edit", ...commands ? ["Bash"] : [], "WebSearch", ...pages ? ["WebFetch"] : []];
   return [
     "-p",
     "--input-format",
@@ -620,7 +733,7 @@ exclude = ["*TOKEN*", "*SECRET*", "*KEY*", "SSH_*"]
 
 [shell_environment_policy.set]
 TMPDIR = ${toml(tmp)}
-TMPPREFIX = ${toml(path2.join(tmp, "zsh"))}
+TMPPREFIX = ${toml(path3.join(tmp, "zsh"))}
 GIT_CONFIG_GLOBAL = ${toml(process.platform === "win32" ? "NUL" : "/dev/null")}
 `;
 }
@@ -629,93 +742,6 @@ GIT_CONFIG_GLOBAL = ${toml(process.platform === "win32" ? "NUL" : "/dev/null")}
 import fs3 from "node:fs";
 import path4 from "node:path";
 import { randomBytes as randomBytes2 } from "node:crypto";
-
-// connect/paths.mjs
-import fs2 from "node:fs";
-import os2 from "node:os";
-import path3 from "node:path";
-import { randomBytes } from "node:crypto";
-function locate(env = process.env) {
-  const home = path3.resolve(env.CONSENS_HOME || path3.join(os2.homedir(), ".consens"));
-  return {
-    home,
-    files: path3.resolve(env.CONSENS_FILES || path3.join(os2.homedir(), "consens")),
-    device: path3.join(home, "device.json"),
-    settings: path3.join(home, "settings.json"),
-    accounts: path3.join(home, "accounts"),
-    chatgpt: path3.join(home, "chatgpt"),
-    programs: path3.join(home, "programs"),
-    app: path3.join(home, "app"),
-    tmp: path3.join(home, "tmp"),
-    log: path3.join(home, "connect.log"),
-    status: path3.join(home, "status.json")
-  };
-}
-var accountDir = (paths, key) => path3.join(paths.accounts, key);
-function privateDir(dir) {
-  fs2.mkdirSync(dir, { recursive: true, mode: 448 });
-  if (process.platform !== "win32") fs2.chmodSync(dir, 448);
-  return dir;
-}
-function freshTmp(paths) {
-  dropTmp(paths);
-  if (process.platform === "win32") return privateDir(paths.tmp);
-  const dir = fs2.mkdtempSync(path3.join(fs2.realpathSync("/tmp"), "c-"));
-  privateDir(paths.home);
-  fs2.symlinkSync(dir, paths.tmp);
-  return dir;
-}
-function replace(from, to) {
-  for (let left = process.platform === "win32" ? 12 : 0; ; left -= 1) {
-    try {
-      fs2.renameSync(from, to);
-      return;
-    } catch (error) {
-      if (!left || !["EPERM", "EACCES", "EBUSY"].includes(error.code)) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-    }
-  }
-}
-function sweep(target) {
-  try {
-    fs2.rmSync(target, { recursive: true, force: true, maxRetries: 3 });
-  } catch {
-  }
-}
-function dropTmp(paths) {
-  let target = "";
-  try {
-    target = fs2.readlinkSync(paths.tmp);
-  } catch {
-  }
-  if (/^(\/private)?\/tmp\/c-\w{6}$/.test(target)) sweep(target);
-  sweep(paths.tmp);
-}
-function writePrivate(file, content) {
-  privateDir(path3.dirname(file));
-  const temporary = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
-  const handle = fs2.openSync(temporary, "wx", 384);
-  try {
-    fs2.writeFileSync(handle, content);
-    fs2.fsyncSync(handle);
-  } finally {
-    fs2.closeSync(handle);
-  }
-  replace(temporary, file);
-}
-function writeJson(file, value) {
-  writePrivate(file, `${JSON.stringify(value, null, 1)}
-`);
-}
-function readJson(file, fallback = null) {
-  try {
-    return JSON.parse(fs2.readFileSync(file, "utf8"));
-  } catch {
-    return fallback;
-  }
-}
-
-// connect/store.mjs
 var PAGE_BYTES = 9e5;
 var TEMPORARY_TTL = 24 * 3600 * 1e3;
 var TITLE_CHARS = 120;
@@ -734,6 +760,7 @@ var ChatStore = class {
   constructor(dir) {
     this.dir = privateDir(path4.join(dir, "chats"));
     this.chats = /* @__PURE__ */ new Map();
+    this.late = /* @__PURE__ */ new Map();
     for (const id of fs3.readdirSync(this.dir)) {
       const chat = ID.test(id) && readJson(path4.join(this.dir, id, "chat.json"));
       if (chat?.id === id) this.chats.set(id, chat);
@@ -765,22 +792,49 @@ var ChatStore = class {
     this.save(chat);
     return chat;
   }
+  write(file, value) {
+    writeJson(file, value);
+    this.late.delete(file);
+  }
   save(chat) {
-    writeJson(this.path(chat.id, "chat.json"), chat);
+    this.write(this.path(chat.id, "chat.json"), chat);
     this.chats.set(chat.id, chat);
+  }
+  /**
+   * For what must not fail: the end of an answer. What the disk does not take
+   * stays here, is what everybody reads, and is written once there is room.
+   * Returns the error, or null.
+   */
+  keep(chat, turn = null) {
+    if (turn) this.late.set(this.turnFile(chat.id, turn.position), turn);
+    this.late.set(this.path(chat.id, "chat.json"), chat);
+    this.chats.set(chat.id, chat);
+    return this.flush();
+  }
+  flush() {
+    for (const [file, value] of this.late) {
+      try {
+        this.write(file, value);
+      } catch (error) {
+        return error;
+      }
+    }
+    return null;
   }
   delete(id) {
     this.chats.delete(id);
+    for (const file of this.late.keys()) if (file.startsWith(this.path(id) + path4.sep)) this.late.delete(file);
     fs3.rmSync(this.path(id), { recursive: true, force: true });
   }
   turnFile(id, position) {
     return this.path(id, "turns", `${String(position).padStart(6, "0")}.json`);
   }
   saveTurn(turn) {
-    writeJson(this.turnFile(turn.chat_id, turn.position), turn);
+    this.write(this.turnFile(turn.chat_id, turn.position), turn);
   }
   turn(id, position) {
-    return readJson(this.turnFile(id, position));
+    const file = this.turnFile(id, position);
+    return this.late.get(file) || readJson(file);
   }
   /** Newest first: the one asked for is nearly always the last. */
   findTurn(id, turnId2) {
@@ -839,15 +893,6 @@ var ChatStore = class {
     writePrivate(this.path(id, "files", file.id), bytes);
     writeJson(this.path(id, "files", `${file.id}.json`), file);
   }
-  /** Several hundred megabytes of results are cloned by the file system where it can, not copied. */
-  adoptFile(id, file, source) {
-    const target = this.path(id, "files", file.id);
-    privateDir(path4.dirname(target));
-    file.size = fs3.statSync(source).size;
-    fs3.copyFileSync(source, target, fs3.constants.COPYFILE_EXCL | fs3.constants.COPYFILE_FICLONE);
-    fs3.chmodSync(target, 384);
-    writeJson(`${target}.json`, file);
-  }
   dropFile(id, fileId) {
     for (const name of [fileId, `${fileId}.json`]) fs3.rmSync(this.path(id, "files", name), { force: true });
   }
@@ -873,6 +918,7 @@ import fs4 from "node:fs";
 import path5 from "node:path";
 import { randomBytes as randomBytes3 } from "node:crypto";
 var MAX_FILE = 5 * 1024 * 1024;
+var NOFOLLOW_ANY = 536870912;
 var MAX_ENTRIES = 2e4;
 var MAX_DEPTH = 8;
 var SKIP = /* @__PURE__ */ new Set(["node_modules", "__pycache__", "venv", "env", "site-packages", "target", "dist-info"]);
@@ -881,9 +927,9 @@ function safeName(value, fallback, limit = 60) {
   return !name || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) ? fallback : name;
 }
 function createWorkspace(root, title) {
-  fs4.mkdirSync(root, { recursive: true });
+  fs4.mkdirSync(root, { recursive: true, mode: 448 });
   const folder = path5.join(fs4.realpathSync(root), `${safeName(title, "Chat", 40)}-${randomBytes3(4).toString("hex")}`);
-  fs4.mkdirSync(folder);
+  fs4.mkdirSync(folder, { mode: 448 });
   return folder;
 }
 function openWorkspace(root, folder) {
@@ -897,7 +943,7 @@ function removeEmptyWorkspace(folder) {
   if (!folder) return true;
   for (const dir of [path5.join(folder, ".claude", ".cc-writes"), path5.join(folder, ".claude")]) {
     try {
-      fs4.rmdirSync(dir);
+      if (fs4.realpathSync(path5.dirname(dir)) === path5.dirname(dir)) fs4.rmdirSync(dir);
     } catch {
     }
   }
@@ -927,13 +973,50 @@ var TYPES = {
   zip: "application/zip"
 };
 var typeOf = (name) => TYPES[path5.extname(name).slice(1).toLowerCase()] || "application/octet-stream";
+var samePlace = (a, b) => a.dev === b.dev && a.ino === b.ino;
+function openNoLinks(folder, name, flags, mode) {
+  const { O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK } = fs4.constants;
+  const full = path5.join(folder, name);
+  if (process.platform === "darwin") return fs4.openSync(full, flags | NOFOLLOW_ANY | O_NONBLOCK, mode);
+  if (process.platform === "linux") {
+    const parts = name.split(path5.sep);
+    let dir = fs4.openSync(folder, O_DIRECTORY | O_NOFOLLOW);
+    try {
+      for (const part of parts.slice(0, -1)) {
+        const next = fs4.openSync(`/proc/self/fd/${dir}/${part}`, O_DIRECTORY | O_NOFOLLOW);
+        fs4.closeSync(dir);
+        dir = next;
+      }
+      return fs4.openSync(`/proc/self/fd/${dir}/${parts.at(-1)}`, flags | O_NOFOLLOW | O_NONBLOCK, mode);
+    } finally {
+      fs4.closeSync(dir);
+    }
+  }
+  const parent = path5.dirname(full);
+  const straight = () => fs4.realpathSync(parent) === parent;
+  if (!straight()) throw new Error("link");
+  const handle = fs4.openSync(full, flags, mode);
+  if (straight() && samePlace(fs4.lstatSync(full), fs4.fstatSync(handle))) return handle;
+  fs4.closeSync(handle);
+  throw new Error("link");
+}
+var plain = (stat) => stat.isFile() && stat.nlink === 1;
 function placeAttachment(folder, file, source) {
   const extension = safeName(path5.extname(file.name).slice(1), "", 10);
   const stem = safeName(path5.basename(file.name, path5.extname(file.name)), "Datei", 50);
-  const name = `${stem}-${file.id.slice(0, 6)}${extension ? `.${extension}` : ""}`;
-  const target = path5.join(folder, name);
-  if (!fs4.existsSync(target)) fs4.copyFileSync(source, target, fs4.constants.COPYFILE_EXCL | fs4.constants.COPYFILE_FICLONE);
-  return name;
+  for (let id = file.id.slice(0, 6); ; id = randomBytes3(4).toString("hex")) {
+    const name = `${stem}-${id}${extension ? `.${extension}` : ""}`;
+    const there = fs4.lstatSync(path5.join(folder, name), { throwIfNoEntry: false });
+    if (there && plain(there)) return name;
+    if (there) continue;
+    const handle = openNoLinks(folder, name, fs4.constants.O_WRONLY | fs4.constants.O_CREAT | fs4.constants.O_EXCL, 384);
+    try {
+      fs4.writeFileSync(handle, fs4.readFileSync(source));
+    } finally {
+      fs4.closeSync(handle);
+    }
+    return name;
+  }
 }
 function snapshot(folder) {
   const files = /* @__PURE__ */ new Map();
@@ -942,6 +1025,7 @@ function snapshot(folder) {
     let entries;
     try {
       entries = fs4.readdirSync(dir, { withFileTypes: true });
+      if (fs4.realpathSync(dir) !== dir) return;
     } catch {
       return;
     }
@@ -966,22 +1050,23 @@ function changedFiles(folder, before) {
   const after = snapshot(folder);
   return [...after.keys()].filter((name) => after.get(name) !== before.get(name)).sort();
 }
-function takeResult(folder, name, adopt) {
-  const full = path5.join(folder, name);
-  const look = () => {
-    const stat = fs4.lstatSync(full);
-    if (!stat.isFile() || stat.nlink !== 1 || fs4.realpathSync(full) !== full) return null;
-    return stat.size > MAX_FILE ? "large" : `${stat.dev} ${stat.ino} ${stat.size}`;
-  };
+function takeResult(folder, name) {
+  if (path5.isAbsolute(name) || path5.normalize(name) !== name || name.split(path5.sep)[0] === "..") return null;
+  let handle;
   try {
-    const before = look();
-    if (!before || before === "large") return before;
-    const drop = adopt(full);
-    if (look() === before) return "taken";
-    drop();
+    handle = openNoLinks(folder, name, fs4.constants.O_RDONLY);
+    const stat = fs4.fstatSync(handle);
+    if (!plain(stat)) return null;
+    if (stat.size > MAX_FILE) return "large";
+    const bytes = Buffer.alloc(stat.size);
+    let got = 0;
+    for (let more = -1; more && got < bytes.length; got += more) more = fs4.readSync(handle, bytes, got, bytes.length - got, got);
+    return bytes.subarray(0, got);
   } catch {
+    return null;
+  } finally {
+    if (handle !== void 0) fs4.closeSync(handle);
   }
-  return null;
 }
 
 // connect/api.mjs
@@ -1049,7 +1134,7 @@ var Api = class {
     } catch (error) {
       if (error.code === "invalid_cursor") return refuse(400, "invalid_cursor");
       this.log("request_failed", { route: route.pattern, error: error.code || error.name });
-      return refuse(500, error.code === "ENOSPC" ? "too_large" : "provider_error");
+      return refuse(500, noSpace(error) ? "disk_full" : "provider_error");
     }
   }
   list({ query }) {
@@ -1216,6 +1301,7 @@ var Api = class {
 import { spawn as spawn2 } from "node:child_process";
 
 // connect/process.mjs
+import fs5 from "node:fs";
 import os3 from "node:os";
 import path6 from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -1252,9 +1338,55 @@ function killTree(pid, signal = "SIGTERM") {
     }
   }
 }
+var seconds = (elapsed) => {
+  const [days, clock] = elapsed.includes("-") ? elapsed.split("-") : [0, elapsed];
+  return clock.split(":").reduce((sum, part) => sum * 60 + Number(part), 0) + Number(days) * 86400;
+};
+async function strays({ tmp, workspace = "", since = 0 }, execute = run) {
+  const mark = tmp.replace(/^\/private(?=\/tmp\/)/, "");
+  const found = /* @__PURE__ */ new Set();
+  if (process.platform === "linux") {
+    for (const pid of fs5.readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
+      try {
+        if (fs5.readFileSync(`/proc/${pid}/environ`, "latin1").includes(mark)) found.add(Number(pid));
+      } catch {
+      }
+    }
+  }
+  if (process.platform === "darwin") {
+    const orphans = /* @__PURE__ */ new Set();
+    const { stdout: table } = await execute("/bin/ps", ["-xwwEo", "pid=,ppid=,etime=,command="]);
+    for (const line of table.split("\n")) {
+      const [, pid2, parent, elapsed, command2] = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line) || [];
+      if (!pid2) continue;
+      if (command2.includes(mark)) found.add(Number(pid2));
+      else if (parent === "1" && !/ [A-Za-z_]\w*=/.test(command2) && Date.now() - seconds(elapsed) * 1e3 >= since - 1e3) orphans.add(Number(pid2));
+    }
+    const { stdout: open } = await execute("/usr/sbin/lsof", ["-nPwa", "-u", String(process.getuid()), "-d", "cwd,0-20", "-Ffn"]);
+    let pid = 0;
+    let slot = "";
+    for (const line of open.split("\n")) {
+      if (line[0] === "p") pid = Number(line.slice(1));
+      else if (line[0] === "f") slot = line.slice(1);
+      else if (line.includes(mark)) found.add(pid);
+      else if (workspace && slot === "cwd" && orphans.has(pid) && `${line.slice(1)}/`.startsWith(`${workspace}/`)) found.add(pid);
+    }
+  }
+  found.delete(process.pid);
+  return [...found];
+}
+async function endStrays(session, execute) {
+  for (const pid of await strays(session, execute).catch(() => [])) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+    }
+  }
+}
 var JsonLines = class {
-  constructor(command2, args, { cwd, env, onMessage, onExit }) {
+  constructor(command2, args, { cwd, env, tmp = "", onMessage, onExit }) {
     this.alive = true;
+    const since = Date.now();
     this.stderr = "";
     this.child = spawn(command2, args, {
       cwd,
@@ -1278,7 +1410,11 @@ var JsonLines = class {
             message = JSON.parse(line);
           } catch {
           }
-          if (message && typeof message === "object") onMessage(message);
+          try {
+            if (message && typeof message === "object") onMessage(message);
+          } catch {
+            this.kill();
+          }
         }
         end = rest.indexOf("\n");
       }
@@ -1289,12 +1425,18 @@ var JsonLines = class {
     });
     this.child.stdin.on("error", () => {
     });
+    let left;
+    this.gone = new Promise((resolve) => {
+      left = resolve;
+    });
     let ended = false;
     const finish = (code) => {
       if (ended) return;
       ended = true;
       this.alive = false;
       onExit(code, this.stderr);
+      if (tmp) endStrays({ tmp, workspace: cwd, since }).then(left);
+      else left();
     };
     this.child.on("error", () => finish(-1));
     this.child.on("close", finish);
@@ -1305,10 +1447,10 @@ var JsonLines = class {
 `);
     return true;
   }
-  kill() {
+  kill(signal) {
     if (!this.alive) return;
     const { pid } = this.child;
-    killTree(pid);
+    killTree(pid, signal);
     setTimeout(() => {
       if (this.alive) killTree(pid, "SIGKILL");
     }, 3e3).unref();
@@ -1382,7 +1524,7 @@ var Awake = class {
 };
 
 // connect/link.mjs
-import fs5 from "node:fs";
+import fs6 from "node:fs";
 
 // connect/version.mjs
 var VERSION = "1.0.0";
@@ -1405,6 +1547,18 @@ function cut(bytes, most, text) {
   if (text) while (end > 0 && (bytes[end] & 192) === 128) end -= 1;
   return end;
 }
+var isText = (value) => typeof value === "string";
+var isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+var isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+var FORMS = {
+  req: (m) => isCount(m.id) && isText(m.method) && isText(m.path) && isCount(m.length) && (m.query === void 0 || isObject(m.query) && Object.values(m.query).every(isText)),
+  chunk: (m) => isCount(m.id) && isText(m.data),
+  end: (m) => isCount(m.id),
+  pull: (m) => isCount(m.id) && isCount(m.bytes),
+  cancel: (m) => isCount(m.id),
+  bye: (m) => isText(m.reason)
+};
+var wellFormed = (message) => isText(message.t) && (!Object.hasOwn(FORMS, message.t) || FORMS[message.t](message));
 var Exchange = class {
   constructor(line, id, route, request) {
     Object.assign(this, { line, id, route, request });
@@ -1444,7 +1598,7 @@ var Exchange = class {
     }
   }
   async writeFile(file) {
-    for await (const part of fs5.createReadStream(file, { highWaterMark: CHUNK })) await this.write(part, false);
+    for await (const part of fs6.createReadStream(file, { highWaterMark: CHUNK })) await this.write(part, false);
   }
   async write(bytes, text) {
     let rest = bytes;
@@ -1593,13 +1747,17 @@ var Link = class {
   }
   receive(message) {
     const { t, id } = message;
+    if (!wellFormed(message)) {
+      this.lose(this.socket, "protocol");
+      return;
+    }
     if (t === "welcome") {
       this.up = true;
       this.wait = this.times.firstWait;
       this.on.welcome?.(message);
     } else if (t === "ping") this.send({ t: "pong", n: message.n });
     else if (t === "bye") {
-      const reason = String(message.reason || "");
+      const { reason } = message;
       if (reason === "revoked") this.stop();
       else if (reason === "update_required" || reason === "protocol") this.wait = this.times.longestWait;
       this.on.bye?.(reason);
@@ -1608,7 +1766,7 @@ var Link = class {
     else if (t === "req") this.request(message);
     else if (t === "chunk") this.exchanges.get(id)?.take(message);
     else if (t === "end") this.exchanges.get(id)?.answer();
-    else if (t === "pull") this.exchanges.get(id)?.allow(Number.isInteger(message.bytes) && message.bytes > 0 ? message.bytes : 0);
+    else if (t === "pull") this.exchanges.get(id)?.allow(message.bytes);
     else if (t === "cancel") this.exchanges.get(id)?.close();
     else if (t === "login" || t === "logout") {
       if (message.provider === "chatgpt") this.on[t]?.();
@@ -1616,7 +1774,7 @@ var Link = class {
   }
   request(message) {
     const { id, method, path: path20 } = message;
-    if (!Number.isInteger(id) || this.exchanges.has(id)) return;
+    if (this.exchanges.has(id)) return;
     const route = this.api.match(method, path20);
     const refusal = !route ? [404, "not_available"] : this.exchanges.size >= MAX_OPEN ? [429, "busy"] : message.length > route.bytes ? [413, "too_large"] : null;
     const exchange = new Exchange(this, id, route || { bytes: 0 }, message);
@@ -1694,14 +1852,14 @@ var LiveRun = class {
   }
   read(after) {
     const { frames, reset, more } = this.slice(after);
-    const plain = ({ seq, type, text }) => ({ seq, type, data: JSON.parse(text) });
+    const plain2 = ({ seq, type, text }) => ({ seq, type, data: JSON.parse(text) });
     return {
-      events: frames.map(plain),
+      events: frames.map(plain2),
       last_seq: frames.at(-1)?.seq ?? reset?.seq ?? Math.max(after, 0),
       done: this.done && !more,
       known: true,
       more,
-      ...reset ? { reset: { seq: reset.seq, text: reset.text, frames: reset.frames.map(plain) } } : {}
+      ...reset ? { reset: { seq: reset.seq, text: reset.text, frames: reset.frames.map(plain2) } } : {}
     };
   }
   /** The whole answer as server-sent events. Leaving the loop early stops nothing. */
@@ -1756,9 +1914,117 @@ var LiveRuns = class {
 };
 
 // connect/providers/index.mjs
-import fs9 from "node:fs";
-import os5 from "node:os";
+import fs10 from "node:fs";
+import os6 from "node:os";
 import path10 from "node:path";
+
+// connect/guard.mjs
+import http from "node:http";
+import net2 from "node:net";
+import os4 from "node:os";
+import { lookup } from "node:dns/promises";
+import { randomBytes as randomBytes5 } from "node:crypto";
+var DIAL = 15e3;
+var FIXED = [
+  "0.0.0.0/8",
+  "10.0.0.0/8",
+  "100.64.0.0/10",
+  "127.0.0.0/8",
+  "169.254.0.0/16",
+  "172.16.0.0/12",
+  "192.0.0.0/24",
+  "192.0.2.0/24",
+  "192.168.0.0/16",
+  "198.18.0.0/15",
+  "198.51.100.0/24",
+  "203.0.113.0/24",
+  "224.0.0.0/3"
+];
+var WRAPPED = ["2001::/23", "2001:db8::/32", "2002::/16"];
+var add = (list, cidr) => {
+  const [address2, bits] = cidr.split("/");
+  list.addSubnet(address2, Number(bits), net2.isIPv6(address2) ? "ipv6" : "ipv4");
+};
+var never = new net2.BlockList();
+[...FIXED, ...WRAPPED].forEach((cidr) => add(never, cidr));
+var global = new net2.BlockList();
+add(global, "2000::/3");
+function isPublic(address2, interfaces = os4.networkInterfaces()) {
+  const family = net2.isIP(address2);
+  if (!family || address2.includes("%")) return false;
+  if (never.check(address2, `ipv${family}`) || family === 6 && !global.check(address2, "ipv6")) return false;
+  const own = new net2.BlockList();
+  for (const { cidr } of Object.values(interfaces).flat()) if (cidr) add(own, cidr);
+  return !own.check(address2, `ipv${family}`);
+}
+var DIRECT = ".anthropic.com,.claude.ai,.claude.com,localhost,127.0.0.1";
+var proxyEnv = (address2) => Object.fromEntries([
+  ...["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"].map((name) => [name, address2]),
+  ["NO_PROXY", DIRECT],
+  ["no_proxy", DIRECT]
+]);
+var ownProxy = (env = process.env) => Object.keys(env).some((name) => /^(https?|all)_proxy$/i.test(name) && env[name]);
+var Guard = class {
+  constructor({ find = (name) => lookup(name, { all: true }), allowed = isPublic, dial = net2.connect } = {}) {
+    Object.assign(this, { find, allowed, dial, secret: randomBytes5(24).toString("base64url") });
+  }
+  /** Resolves to what the provider program gets as HTTPS_PROXY. */
+  async address() {
+    this.opened ||= new Promise((resolve, reject) => {
+      const server = http.createServer((_request, response) => response.writeHead(405, { connection: "close" }).end());
+      server.on("connect", (request, socket, head) => this.connect(request, socket, head));
+      server.on("clientError", (_error, socket) => socket.destroy());
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => resolve(server));
+      server.unref();
+    }).catch((error) => {
+      this.opened = null;
+      throw error;
+    });
+    return `http://consens:${this.secret}@127.0.0.1:${(await this.opened).address().port}`;
+  }
+  async connect(request, socket, head) {
+    socket.on("error", () => socket.destroy());
+    const refuse2 = (status) => socket.end(`HTTP/1.1 ${status}\r
+connection: close\r
+\r
+`);
+    if (request.headers["proxy-authorization"] !== `Basic ${Buffer.from(`consens:${this.secret}`).toString("base64")}`) return refuse2("407 Proxy Authentication Required");
+    const [, host, port] = /^\[?([^[\]]+?)\]?:(\d{1,5})$/.exec(request.url) || [];
+    if (!host || !(Number(port) > 0 && Number(port) < 65536)) return refuse2("400 Bad Request");
+    let addresses;
+    try {
+      addresses = net2.isIP(host) ? [{ address: host }] : await this.find(host);
+    } catch {
+      return refuse2("502 Bad Gateway");
+    }
+    const open = addresses.filter(({ address: address2 }) => this.allowed(address2));
+    if (!open.length) return refuse2("403 Forbidden");
+    return this.pass(open, Number(port), socket, head, refuse2);
+  }
+  pass([{ address: address2 }, ...rest], port, socket, head, refuse2) {
+    const line = this.dial({ host: address2, port });
+    let open = false;
+    line.setTimeout(DIAL, () => {
+      if (!open) line.destroy(new Error("late"));
+    });
+    line.once("connect", () => {
+      open = true;
+      socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      if (head.length) line.write(head);
+      line.pipe(socket).pipe(line);
+    });
+    line.on("error", () => {
+      if (open) socket.destroy();
+      else if (rest.length && !socket.destroyed) this.pass(rest, port, socket, head, refuse2);
+      else refuse2("502 Bad Gateway");
+    });
+    line.on("close", () => {
+      if (open) socket.end();
+    });
+    socket.once("close", () => line.destroy());
+  }
+};
 
 // connect/text.mjs
 import { spawnSync as spawnSync2 } from "node:child_process";
@@ -1931,7 +2197,7 @@ function say(key, lang = language(), values = {}) {
 }
 
 // connect/providers/chatgpt.mjs
-import fs7 from "node:fs";
+import fs8 from "node:fs";
 import path8 from "node:path";
 
 // connect/answer.mjs
@@ -2002,10 +2268,10 @@ var Answer = class {
 };
 
 // connect/providers/siwc.mjs
-import fs6 from "node:fs";
-import http from "node:http";
+import fs7 from "node:fs";
+import http2 from "node:http";
 import path7 from "node:path";
-import { createHash as createHash3, createPublicKey, randomBytes as randomBytes5, randomUUID, timingSafeEqual, verify } from "node:crypto";
+import { createHash as createHash3, createPublicKey, randomBytes as randomBytes6, randomUUID, timingSafeEqual, verify } from "node:crypto";
 var OPENAI = {
   issuer: "https://auth.openai.com",
   authorize: "https://auth.openai.com/api/accounts/authorize",
@@ -2036,7 +2302,7 @@ var SignInError = class extends Error {
   }
 };
 var now = () => Math.floor(Date.now() / 1e3);
-var random = () => randomBytes5(32).toString("base64url");
+var random = () => randomBytes6(32).toString("base64url");
 var same = (a, b) => {
   const [left, right] = [a, b].map((value) => createHash3("sha256").update(String(value ?? "")).digest());
   return timingSafeEqual(left, right);
@@ -2045,16 +2311,16 @@ async function locked(file, work2) {
   const deadline = Date.now() + 45e3;
   for (; ; ) {
     try {
-      fs6.closeSync(fs6.openSync(file, "wx", 384));
+      fs7.closeSync(fs7.openSync(file, "wx", 384));
       break;
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
       let age = 0;
       try {
-        age = Date.now() - fs6.statSync(file).mtimeMs;
+        age = Date.now() - fs7.statSync(file).mtimeMs;
       } catch {
       }
-      if (age > LOCK_STALE) fs6.rmSync(file, { force: true });
+      if (age > LOCK_STALE) fs7.rmSync(file, { force: true });
       else if (Date.now() > deadline) throw new SignInError("provider_busy");
       else await new Promise((resolve) => {
         setTimeout(resolve, 100);
@@ -2064,7 +2330,7 @@ async function locked(file, work2) {
   try {
     return await work2();
   } finally {
-    fs6.rmSync(file, { force: true });
+    fs7.rmSync(file, { force: true });
   }
 }
 var ChatGPTAccount = class {
@@ -2114,7 +2380,7 @@ var ChatGPTAccount = class {
     let timer;
     try {
       const callback = new Promise((resolve, reject) => {
-        server = http.createServer((request, response) => this.answer(request, response, attempt, resolve));
+        server = http2.createServer((request, response) => this.answer(request, response, attempt, resolve));
         timer = setTimeout(() => reject(new SignInError("cancelled")), ATTEMPT_TIMEOUT);
         attempt.cancel = () => reject(new SignInError("cancelled"));
       });
@@ -2162,8 +2428,8 @@ var ChatGPTAccount = class {
   }
   /** A wrong or repeated callback gets an error page and leaves the waiting attempt alone. */
   answer(request, response, attempt, resolve) {
-    const url = new URL(request.url, attempt.redirect);
-    const expected = request.method === "GET" && url.pathname === CALLBACK && request.headers.host === new URL(attempt.redirect).host && same(url.searchParams.get("state"), attempt.state);
+    const url = readAddress(request.url, attempt.redirect);
+    const expected = request.method === "GET" && url?.pathname === CALLBACK && request.headers.host === new URL(attempt.redirect).host && same(url.searchParams.get("state"), attempt.state);
     response.writeHead(expected ? 200 : 400, {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
@@ -2501,6 +2767,7 @@ var ChatGPTSession = class {
     this.lines = new JsonLines(command2, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
       env: childEnv(env, { CODEX_HOME: codexHome, ...overrides }),
+      tmp: commands ? tmp : "",
       onMessage: (message) => this.message(message),
       onExit: () => {
         for (const { reject } of this.calls.values()) reject(new Error("exit"));
@@ -2516,6 +2783,9 @@ var ChatGPTSession = class {
   get alive() {
     return this.lines.alive;
   }
+  get gone() {
+    return this.lines.gone;
+  }
   message(message) {
     if (message.id !== void 0 && message.method) {
       this.lines.send({ id: message.id, error: { code: -32601, message: "not available" } });
@@ -2524,7 +2794,8 @@ var ChatGPTSession = class {
       this.calls.delete(message.id);
       if (message.error) call?.reject(Object.assign(new Error("rpc"), { detail: message.error }));
       else call?.resolve(message.result || {});
-    } else if (message.method) this.turn?.notification(message.method, message.params || {});
+    } else if (message.method && this.turn) this.turn.notification(message.method, message.params || {});
+    else if (message.method === "turn/started" || message.method === "item/started") this.lines.kill("SIGKILL");
   }
   request(method, params) {
     return new Promise((resolve, reject) => {
@@ -2563,7 +2834,7 @@ var ChatGPTSession = class {
     this.thread = thread.id;
   }
   ask(question, emit, { attachments = [] } = {}) {
-    const { images, text: inlined } = attachmentsFor(this.workspace, attachments, { commands: this.commands });
+    const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands });
     const text = question + inlined;
     return new Promise((resolve) => {
       const finish = (event) => {
@@ -2581,7 +2852,7 @@ var ChatGPTSession = class {
           threadId: this.thread,
           model: this.model,
           ...this.effort ? { effort: this.effort } : {},
-          input: [{ type: "text", text }, ...images.map((file) => ({ type: "localImage", path: file }))]
+          input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))]
         });
         turn.id ||= started2?.id || "";
         if (turn.stopping) this.interrupt(turn);
@@ -2617,14 +2888,13 @@ var ChatGPTSession = class {
     this.lines.kill();
   }
 };
-function attachmentsFor(workspace, names, { commands, limit = 1e5 } = {}) {
+function attachmentsFor(files, { commands, limit = 1e5 } = {}) {
   const images = [];
   let text = "";
-  for (const name of names) {
-    const file = path8.join(workspace, name);
-    if (IMAGES.test(name)) images.push(file);
+  for (const { name, source } of files) {
+    if (IMAGES.test(name)) images.push(`data:${typeOf(name)};base64,${fs8.readFileSync(source, "base64")}`);
     else if (!commands) {
-      const content = fs7.readFileSync(file);
+      const content = fs8.readFileSync(source);
       if (content.length + text.length <= limit && !content.includes(0)) text += `
 
 <file name=${JSON.stringify(name)}>
@@ -2636,12 +2906,15 @@ ${content}
 }
 
 // connect/providers/claude.mjs
-import fs8 from "node:fs";
-import os4 from "node:os";
+import fs9 from "node:fs";
+import os5 from "node:os";
 import path9 from "node:path";
 import { randomUUID as randomUUID2 } from "node:crypto";
 var MINIMUM_CLAUDE = "2.1.345";
 var INTERRUPT_GRACE2 = 5e3;
+var ACCOUNT_LIMIT = 3e4;
+var paidByPlan = (account) => Boolean(account?.subscriptionType) && !account.apiKeySource && (account.apiProvider || "firstParty") === "firstParty";
+var billedToKey = (event) => event.type === "system" && event.subtype === "init" && event.apiKeySource && event.apiKeySource !== "none";
 function newEnough(version, minimum = MINIMUM_CLAUDE) {
   const parts = /(\d+)\.(\d+)\.(\d+)/.exec(version || "");
   if (!parts) return false;
@@ -2649,7 +2922,7 @@ function newEnough(version, minimum = MINIMUM_CLAUDE) {
   for (let i = 0; i < 3; i += 1) if (Number(parts[i + 1]) !== wanted[i]) return Number(parts[i + 1]) > wanted[i];
   return true;
 }
-async function findClaude({ env = process.env, home = os4.homedir(), hint = "" } = {}) {
+async function findClaude({ env = process.env, home = os5.homedir(), hint = "" } = {}) {
   const name = process.platform === "win32" ? "claude.exe" : "claude";
   const files = [
     ...hint ? [hint] : [],
@@ -2664,7 +2937,7 @@ async function findClaude({ env = process.env, home = os4.homedir(), hint = "" }
   if (process.platform === "win32") files.push(...files.map((file) => path9.join(path9.dirname(file), "node_modules", "@anthropic-ai", "claude-code", "bin", name)));
   let old = null;
   for (const file of new Set(files)) {
-    if (!path9.isAbsolute(file) || !fs8.existsSync(file)) continue;
+    if (!path9.isAbsolute(file) || !fs9.existsSync(file)) continue;
     const { code, stdout } = await run(file, ["--version"], { env: childEnv(env) });
     if (code !== 0) continue;
     const found = { command: file, version: stdout.trim().split(" ")[0] };
@@ -2674,7 +2947,7 @@ async function findClaude({ env = process.env, home = os4.homedir(), hint = "" }
   return old;
 }
 async function claudeStatus(command2, env = childEnv()) {
-  const { stdout } = await run(command2, ["auth", "status", "--json"], { env, cwd: os4.tmpdir() });
+  const { stdout } = await run(command2, ["auth", "status", "--json"], { env, cwd: os5.tmpdir() });
   let status;
   try {
     status = JSON.parse(stdout);
@@ -2751,7 +3024,6 @@ var ClaudeTurn = class {
     if (event.type === "system" && event.subtype === "init") {
       this.session = event.session_id || this.session;
       this.model = event.model || this.model;
-      if (event.apiKeySource && event.apiKeySource !== "none") this.fail("signed_out");
     } else if (event.type === "stream_event") this.stream(event.event || {});
     else if (event.type === "assistant") this.assistant(event);
     else if (event.type === "user") this.user(event);
@@ -2837,8 +3109,8 @@ function startFailure(stderr) {
   return "provider_error";
 }
 var ClaudeSession = class {
-  constructor({ command: command2, workspace, tmp, model, effort, instructions: instructions2, session, commands, env = process.env, onExit = () => {
-  }, overrides = {} }) {
+  constructor({ command: command2, workspace, tmp, model, effort, instructions: instructions2, session, commands, proxy = "", env = process.env, onExit = () => {
+  }, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     this.workspace = workspace;
     privateDir(tmp);
@@ -2846,23 +3118,51 @@ var ClaudeSession = class {
     const promptFile = instructions2 ? path9.join(tmp, "claude-instructions.txt") : "";
     writePrivate(settingsFile, JSON.stringify(claudeSettings({ workspace, tmp, commands })));
     if (promptFile) writePrivate(promptFile, instructions2);
-    this.lines = new JsonLines(command2, claudeArgs({ settingsFile, promptFile, model, effort, session, commands }), {
+    this.lines = new JsonLines(command2, claudeArgs({ settingsFile, promptFile, model, effort, session, commands, pages: Boolean(proxy) }), {
       cwd: workspace,
       env: childEnv(env, {
         CLAUDE_CODE_TMPDIR: tmp,
-        GIT_CONFIG_GLOBAL: os4.devNull,
+        GIT_CONFIG_GLOBAL: os5.devNull,
         DISABLE_AUTOUPDATER: "1",
+        CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+        ...proxy ? proxyEnv(proxy) : {},
         ...overrides
       }),
-      onMessage: (event) => this.turn?.message(event),
+      tmp: commands ? tmp : "",
+      onMessage: (event) => this.receive(event),
       onExit: (_code, stderr) => {
         this.turn?.fail(this.turn.stopping ? "cancelled" : this.turn.error || startFailure(stderr));
+        this.settle();
         onExit();
       }
     });
+    this.checked = new Promise((resolve) => {
+      this.settle = resolve;
+    });
+    this.limit = setTimeout(() => this.lines.kill(), accountLimit);
+    this.limit.unref();
+    this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize" } });
+  }
+  receive(event) {
+    if (event.type === "control_response" && event.response?.request_id === "account") {
+      clearTimeout(this.limit);
+      if (paidByPlan(event.response.response?.account)) this.settle();
+      else this.refuse();
+    } else if (billedToKey(event)) this.refuse();
+    else if (this.turn) this.turn.message(event);
+    else if (["assistant", "stream_event"].includes(event.type) || event.type === "system" && event.subtype === "init") this.lines.kill("SIGKILL");
+  }
+  refuse() {
+    this.refused = true;
+    this.lines.kill("SIGKILL");
+    this.turn?.fail("signed_out");
+    this.settle();
   }
   get alive() {
     return this.lines.alive;
+  }
+  get gone() {
+    return this.lines.gone;
   }
   /** Resolves with the closing event, `done` or `failed`. Everything before goes to `emit`. */
   ask(text, emit) {
@@ -2875,7 +3175,12 @@ var ClaudeSession = class {
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
-      if (!this.write(text)) turn.fail("provider_error");
+      this.checked.then(() => {
+        if (turn.stopping) turn.fail("cancelled");
+        else if (!this.write(text)) turn.fail("provider_error");
+      });
+      if (this.refused) turn.fail("signed_out");
+      else if (!this.alive) turn.fail("provider_error");
     });
   }
   write(text, note) {
@@ -2884,6 +3189,7 @@ var ClaudeSession = class {
     return this.lines.send({ type: "user", uuid, message: { role: "user", content: text }, parent_tool_use_id: null, session_id: "" });
   }
   async note(id, text) {
+    await this.checked;
     return Boolean(this.turn && !this.turn.stopping && this.write(text, { id, text }));
   }
   stop() {
@@ -2899,7 +3205,7 @@ var ClaudeSession = class {
     this.lines.kill();
   }
 };
-function readClaudeModels({ command: command2, env = childEnv(), cwd = os4.tmpdir(), timeout = 2e4 }) {
+function readClaudeModels({ command: command2, env = childEnv(), cwd = os5.tmpdir(), timeout = 2e4 }) {
   return new Promise((resolve) => {
     const finish = (models) => {
       clearTimeout(timer);
@@ -2925,7 +3231,8 @@ function readClaudeModels({ command: command2, env = childEnv(), cwd = os4.tmpdi
       env,
       cwd,
       onMessage: (event) => {
-        if (event.type === "control_response") finish(claudeModels(event.response?.response?.models));
+        const { account, models } = event.type === "control_response" ? event.response?.response || {} : {};
+        if (event.type === "control_response") finish(paidByPlan(account) ? claudeModels(models) : null);
       },
       onExit: () => finish([])
     });
@@ -2940,16 +3247,16 @@ var LOOK_AGAIN = 1e4;
 var FULL_LOOK = 10 * 6e4;
 var LONGEST_TIMER = 2 ** 31 - 1;
 async function sandboxReady() {
-  if (process.platform === "darwin") return fs9.existsSync("/usr/bin/sandbox-exec");
+  if (process.platform === "darwin") return fs10.existsSync("/usr/bin/sandbox-exec");
   if (process.platform !== "linux") return false;
   const { code } = await run("bwrap", ["--ro-bind", "/", "/", "--unshare-all", "true"], { timeout: 5e3 });
   const { code: socat } = await run("socat", ["-V"], { timeout: 5e3 });
   return code === 0 && socat === 0;
 }
-function claudeMarks(home = os5.homedir()) {
+function claudeMarks(home = os6.homedir()) {
   return [path10.join(home, ".claude.json"), path10.join(home, ".claude", ".credentials.json")].map((file) => {
     try {
-      return fs9.statSync(file).mtimeMs;
+      return fs10.statSync(file).mtimeMs;
     } catch {
       return 0;
     }
@@ -2958,7 +3265,7 @@ function claudeMarks(home = os5.homedir()) {
 var RealClaude = class {
   constructor({ paths, log = () => {
   } }) {
-    Object.assign(this, { paths, log, program: null });
+    Object.assign(this, { paths, log, program: null, guard: new Guard() });
   }
   async look() {
     const hint = readJson(this.paths.settings, {})?.claude;
@@ -2967,6 +3274,7 @@ var RealClaude = class {
     if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
     const status = await claudeStatus(this.program.command);
     const models = status.state === "ready" ? await readClaudeModels({ command: this.program.command }) : [];
+    if (!models) return { ...EMPTY, state: "signed_out", detail: "signed_out" };
     return { ...EMPTY, ...status, models };
   }
   marks() {
@@ -2974,28 +3282,29 @@ var RealClaude = class {
   }
   async open({ workspace, tmp, model, effort, commands, session, instructions: instructions2 }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
-    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, session, instructions: instructions2 });
+    const proxy = ownProxy() ? "" : await this.guard.address().catch(() => "");
+    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, session, instructions: instructions2, proxy });
   }
   /**
    * Claude Code keeps its own record of every session, in a folder named after
    * the working folder. Ours ends in the random part this program chose, so
    * nothing the user did elsewhere can be in it.
    */
-  forget(workspace, home = os5.homedir()) {
+  forget(workspace, home = os6.homedir()) {
     const name = workspace.replace(/[^a-zA-Z0-9]/g, "-");
     if (name.length > 200 || !/-[0-9a-f]{8}$/.test(name)) return;
     const folder = path10.join(home, ".claude", "projects", name);
     try {
-      if (fs9.lstatSync(folder).isDirectory()) fs9.rmSync(folder, { recursive: true, force: true });
+      if (fs10.lstatSync(folder).isDirectory()) fs10.rmSync(folder, { recursive: true, force: true });
     } catch {
     }
   }
 };
 function passOn(from, to) {
-  const [ours, theirs] = [from, to].map((file) => fs9.statSync(file, { throwIfNoEntry: false })?.mtimeMs || 0);
+  const [ours, theirs] = [from, to].map((file) => fs10.statSync(file, { throwIfNoEntry: false })?.mtimeMs || 0);
   if (ours <= theirs) return;
-  writePrivate(to, fs9.readFileSync(from));
-  fs9.utimesSync(to, new Date(ours), new Date(ours));
+  writePrivate(to, fs10.readFileSync(from));
+  fs10.utimesSync(to, new Date(ours), new Date(ours));
 }
 var RealChatGPT = class {
   constructor({ paths, program, tokenCommand, openPage: openPage2, log = () => {
@@ -3018,7 +3327,7 @@ var RealChatGPT = class {
   }
   marks() {
     try {
-      return String(fs9.statSync(path10.join(this.paths.chatgpt, "active.json")).mtimeMs);
+      return String(fs10.statSync(path10.join(this.paths.chatgpt, "active.json")).mtimeMs);
     } catch {
       return "";
     }
@@ -3185,11 +3494,11 @@ function setCommands(paths, id, value) {
 
 // connect/runs.mjs
 import path12 from "node:path";
-import { randomBytes as randomBytes6 } from "node:crypto";
+import { randomBytes as randomBytes7 } from "node:crypto";
 
 // connect/resources.mjs
-import fs10 from "node:fs";
-import os6 from "node:os";
+import fs11 from "node:fs";
+import os7 from "node:os";
 import path11 from "node:path";
 var GB = 1024 ** 3;
 var WARM_TOTAL = 12 * GB;
@@ -3202,20 +3511,20 @@ async function pluggedIn({ platform = process.platform, execute = run, supplies 
   if (told !== null) return told;
   if (platform === "darwin") return /'AC Power'/.test((await execute("/usr/bin/pmset", ["-g", "batt"], { timeout: 3e3 })).stdout);
   if (platform !== "linux") return false;
-  const read = (name, file) => fs10.readFileSync(path11.join(supplies, name, file), "utf8").trim();
+  const read = (name, file) => fs11.readFileSync(path11.join(supplies, name, file), "utf8").trim();
   try {
-    const all = fs10.readdirSync(supplies);
+    const all = fs11.readdirSync(supplies);
     return !all.some((name) => read(name, "type") === "Battery") || all.some((name) => read(name, "type") === "Mains" && read(name, "online") === "1");
   } catch {
     return false;
   }
 }
-async function freeMemory({ platform = process.platform, execute = run, total = os6.totalmem(), free = os6.freemem } = {}) {
+async function freeMemory({ platform = process.platform, execute = run, total = os7.totalmem(), free = os7.freemem } = {}) {
   if (platform !== "darwin") return free();
   const { stdout } = await execute("/usr/sbin/sysctl", ["-n", "kern.memorystatus_level"], { timeout: 3e3 });
   return total * (Number(stdout) || 0) / 100;
 }
-async function mayStayWarm({ total = os6.totalmem(), free = freeMemory, mains = pluggedIn } = {}) {
+async function mayStayWarm({ total = os7.totalmem(), free = freeMemory, mains = pluggedIn } = {}) {
   return total >= WARM_TOTAL && await free() >= WARM_FREE && mains();
 }
 
@@ -3292,6 +3601,7 @@ var Runs = class {
     Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor, mayWarm });
     this.running = /* @__PURE__ */ new Map();
     this.warm = null;
+    this.leaving = /* @__PURE__ */ new Set();
     this.stopped = /* @__PURE__ */ new Map();
     this.known = { at: 0, value: {} };
   }
@@ -3303,8 +3613,8 @@ var Runs = class {
     for (const chat of this.store.chats.values()) {
       if (!chat.running) continue;
       const turn = this.store.turn(chat.id, chat.running);
-      if (turn?.status === "pending") this.close(chat, turn, { code: "interrupted" });
-      else this.store.save({ ...chat, running: 0 });
+      if (turn?.status === "pending") this.store.keep(this.close(chat, turn, { code: "interrupted" }), turn);
+      else this.store.keep({ ...chat, running: 0 });
     }
   }
   /** null, or the code of the reason why no answer can start now. */
@@ -3363,12 +3673,15 @@ var Runs = class {
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
     const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now() };
+    run2.halted = new Promise((resolve) => {
+      run2.halt = resolve;
+    });
     this.running.set(chatId, run2);
     writer.accepted();
     this.onChange();
     run2.finished = this.drive(run2).catch((error) => {
       this.log("run_failed", { chat: chatId, error: error?.code || error?.name });
-      this.end(run2, { k: "failed", code: run2.stopping || error?.code });
+      this.end(run2, { k: "failed", code: run2.stopping || (noSpace(error) ? "disk_full" : error?.code) });
     });
     return live;
   }
@@ -3406,7 +3719,7 @@ var Runs = class {
   }
   remember(chatId, provider, session) {
     const chat = this.store.get(chatId);
-    if (chat) this.store.save({ ...chat, sessions: { ...chat.sessions, [provider]: session } });
+    if (chat) this.store.keep({ ...chat, sessions: { ...chat.sessions, [provider]: session } });
   }
   async ask(run2, folder) {
     const { chat: chatId, provider, model, effort, turn } = run2;
@@ -3421,33 +3734,39 @@ var Runs = class {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...run2.timezone ? { timezone: run2.timezone } : {} };
       if (run2.stopping) return { k: "failed", code: run2.stopping };
-      const tmp = privateDir(path12.join(this.tmp, randomBytes6(2).toString("hex")));
-      entry = {
-        key,
+      const tmp = privateDir(path12.join(this.tmp, randomBytes7(2).toString("hex")));
+      entry = { key, chat: chatId, tmp, session: null };
+      const opening = this.drivers[provider].open({
         chat: chatId,
+        workspace: folder,
         tmp,
-        session: await this.drivers[provider].open({
-          chat: chatId,
-          workspace: folder,
-          tmp,
-          model,
-          effort,
-          commands,
-          session: known2?.id || "",
-          instructions: instructions({ profile, commands }),
-          home: this.store.path(chatId)
-        })
-      };
+        model,
+        effort,
+        commands,
+        session: known2?.id || "",
+        instructions: instructions({ profile, commands }),
+        home: this.store.path(chatId)
+      }).then((session) => {
+        entry.session = session;
+      });
+      await Promise.race([opening, run2.halted]).catch((error) => {
+        sweep(tmp);
+        throw error;
+      });
+      if (!entry.session) {
+        opening.then(() => this.discard(entry), () => sweep(tmp));
+        return { k: "failed", code: run2.stopping };
+      }
     }
     run2.session = entry.session;
     run2.entry = entry;
     if (run2.stopping) return { k: "failed", code: run2.stopping };
     run2.writer.started();
     const missed = this.store.turnsAfter(chatId, known2?.seen || 0).filter((earlier) => earlier.position < turn.position);
-    const attached = (turn.attachments || []).map((file) => file.placed);
+    const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
     const question = attached.length ? `${turn.question}
 
-[Attached files in the working folder: ${attached.join(", ")}]` : turn.question;
+[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     const result = await entry.session.ask(withHistory(missed, question), (event) => {
       if (!run2.over) run2.writer.handle(event);
     }, { attachments: attached });
@@ -3473,27 +3792,30 @@ var Runs = class {
     const kept = [];
     let shared = 0;
     for (const name of changedFiles(folder, before)) {
+      const bytes = shared === MAX_RESULTS ? "large" : takeResult(folder, name);
+      if (bytes === "large") kept.push(name);
+      if (!Buffer.isBuffer(bytes)) continue;
       const file = {
-        id: randomBytes6(16).toString("hex"),
+        id: randomBytes7(16).toString("hex"),
         name: path12.basename(name),
         title: "",
         mime: typeOf(name),
-        size: 0,
+        size: bytes.length,
         status: "ready",
         created_at: (/* @__PURE__ */ new Date()).toISOString(),
         kind: "vm_file",
         turn_id: run2.turn.id,
         origin: { source: "vm", path: name }
       };
-      const taken = shared === MAX_RESULTS ? "large" : takeResult(folder, name, (source) => {
-        this.store.adoptFile(run2.chat, file, source);
-        return () => this.store.dropFile(run2.chat, file.id);
-      });
-      if (taken === "large") kept.push(name);
-      if (taken === "taken") {
-        run2.writer.shared(file, shared);
-        shared += 1;
+      try {
+        this.store.saveFile(run2.chat, file, bytes);
+      } catch {
+        this.store.dropFile(run2.chat, file.id);
+        kept.push(name);
+        continue;
       }
+      run2.writer.shared(file, shared);
+      shared += 1;
     }
     if (kept.length) run2.writer.text(`
 
@@ -3503,17 +3825,21 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
   keep(run2) {
     if (run2.over || run2.live.seq === run2.kept) return;
     run2.kept = run2.live.seq;
-    if (this.store.get(run2.chat)) this.store.saveTurn(run2.turn);
+    try {
+      if (this.store.get(run2.chat)) this.store.saveTurn(run2.turn);
+    } catch (error) {
+      this.log("save_failed", { chat: run2.chat, error: error.code || error.name });
+    }
   }
   end(run2, result) {
     if (run2.over) return;
     run2.over = true;
-    run2.writer.end();
-    const chat = this.store.get(run2.chat);
-    if (chat) {
-      const saved = this.close(chat, run2.turn, result.k === "done" ? null : result);
-      run2.live.record(result.k === "done" ? "final" : "error", (result.k === "done" ? finalFrame : errorFrame)(saved, run2.turn));
-    } else run2.live.record("error", { error: FAILURES.cancelled, code: "cancelled", recoverable: false });
+    try {
+      this.conclude(run2, result);
+    } catch (error) {
+      this.log("end_failed", { chat: run2.chat, error: error?.code || error?.name });
+      run2.live.record("error", { error: FAILURES.provider_error, code: "provider_error", recoverable: false });
+    }
     this.running.delete(run2.chat);
     this.onChange();
     this.live.finish(run2.chat, run2.request);
@@ -3521,6 +3847,26 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
     this.onOutcome(run2.provider, result);
     this.log("run_ended", { chat: run2.chat, provider: run2.provider, code: result.code || "ok", ms: Date.now() - run2.startedAt });
   }
+  conclude(run2, result) {
+    const { turn } = run2;
+    run2.writer.end();
+    const chat = this.store.get(run2.chat);
+    if (!chat) {
+      run2.live.record("error", { error: FAILURES.cancelled, code: "cancelled", recoverable: false });
+      return;
+    }
+    let failure = result.k === "done" ? null : result;
+    let saved = this.close(chat, turn, failure);
+    const error = this.store.keep(saved, turn);
+    if (error) {
+      this.log("save_failed", { chat: run2.chat, error: error.code || error.name });
+      failure ||= { code: noSpace(error) ? "disk_full" : "provider_error" };
+      saved = this.close(chat, turn, failure);
+      this.store.keep(saved, turn);
+    }
+    run2.live.record(failure ? "error" : "final", (failure ? errorFrame : finalFrame)(saved, turn));
+  }
+  /** Marks the turn as over and returns the chat as it is afterwards. */
   close(chat, turn, failure) {
     const now2 = (/* @__PURE__ */ new Date()).toISOString();
     turn.updated_at = now2;
@@ -3535,16 +3881,13 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
         agent_failure: { code, error: FAILURES[code], ...resetsAt ? { resets_at: resetsAt } : {} }
       });
     } else Object.assign(turn, { status: "completed", completed_at: now2, agent_finish_reason: "stop" });
-    this.store.saveTurn(turn);
-    const next = { ...chat, updated_at: now2, running: 0, ...turn.assistant_response ? { answered: true, provider: turn.provider } : {} };
-    this.store.save(next);
-    return next;
+    return { ...chat, updated_at: now2, running: 0, ...turn.assistant_response ? { answered: true, provider: turn.provider } : {} };
   }
-  /** The last chat's program stays ready for the next question. */
+  /** The last chat's program stays ready for the next question. After a Stop it goes, and with it what its commands left running. */
   keepWarm(run2) {
     const { entry } = run2;
     if (!entry) return;
-    if (!entry.session.alive || !this.store.get(run2.chat) || this.shut) {
+    if (run2.stopping || !entry.session.alive || !this.store.get(run2.chat) || this.shut) {
       this.discard(entry);
       return;
     }
@@ -3570,7 +3913,11 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
   }
   discard(entry) {
     entry.session.close();
-    setTimeout(() => sweep(entry.tmp), 5e3).unref();
+    const gone = Promise.resolve(entry.session.gone).then(() => {
+      sweep(entry.tmp);
+      this.leaving.delete(gone);
+    });
+    this.leaving.add(gone);
   }
   /** `reason` is why it ends: the user's Stop, or a rule of this program. */
   stop(chatId, request, reason = "cancelled") {
@@ -3578,6 +3925,7 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
     if (!run2 || run2.request !== request) return false;
     if (!run2.stopping) {
       run2.stopping = reason;
+      run2.halt();
       run2.session?.stop();
     }
     return true;
@@ -3610,19 +3958,21 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
   knowsNote(chatId, request, id) {
     return this.running.get(chatId)?.request === request && this.running.get(chatId).notes.has(id);
   }
-  /** This program is closing: what still runs is recorded as cut off, with the text it has. */
+  /** This program is closing: what still runs is recorded as cut off, with the text it has. Resolves when no provider program is left. */
   shutdown() {
     this.shut = true;
     for (const run2 of [...this.running.values()]) {
+      run2.halt();
       this.end(run2, { k: "failed", code: "interrupted" });
-      run2.session?.close();
     }
     this.closeWarm();
+    return Promise.all(this.leaving);
   }
 };
 
 // connect/app.mjs
 var CLEAN_EVERY = 10 * 6e4;
+var LAST_WAIT = 4e3;
 var PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 var App = class {
   /**
@@ -3687,7 +4037,10 @@ var App = class {
     this.runs.recover();
     this.clean();
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
-    this.guard = setInterval(() => this.checkLink(), Math.min(3e4, this.unlinkedLimit));
+    this.guard = setInterval(() => {
+      this.checkLink();
+      this.store.flush();
+    }, Math.min(3e4, this.unlinkedLimit));
     this.link.start();
     await this.providers.start();
   }
@@ -3724,10 +4077,14 @@ var App = class {
     this.link?.announce();
     this.note();
   }
-  /** For `consens-connect status`, which is another process. */
+  /** For `consens-connect status`, which is another process. A full disk must not end the program over it. */
   note(reason = "") {
     const providers = Object.fromEntries(Object.entries(this.providers?.states || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
-    writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: (/* @__PURE__ */ new Date()).toISOString(), providers });
+    try {
+      writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: (/* @__PURE__ */ new Date()).toISOString(), providers });
+    } catch (error) {
+      this.log("save_failed", { error: error.code || error.name });
+    }
     this.onChange();
   }
   /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. */
@@ -3735,7 +4092,7 @@ var App = class {
     if (this.downSince && Date.now() - this.downSince >= this.unlinkedLimit) this.runs.stopAll("device_offline");
   }
   clean() {
-    for (const chat of this.store.expired()) if (!this.runs.running.has(chat.id)) this.api.deleteChat(chat.id);
+    for (const chat of this.store.expired()) if (!this.runs.running.has(chat.id)) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
   }
   async profile() {
     const response = await fetch(`${this.device.base}/connect/profile`, {
@@ -3745,20 +4102,28 @@ var App = class {
     });
     return response.ok ? response.json() : null;
   }
+  /** Resolves when the provider programs are gone, or a moment later if one will not go. */
   stop() {
     clearInterval(this.cleaner);
     clearInterval(this.guard);
     this.providers.stop();
-    this.runs.shutdown();
-    dropTmp(this.paths);
+    const gone = this.runs.shutdown();
     this.link.stop();
     this.note("stopped");
+    let timer;
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, LAST_WAIT);
+    });
+    return Promise.race([gone, late]).then(() => {
+      clearTimeout(timer);
+      dropTmp(this.paths);
+    });
   }
 };
 
 // connect/arrival.mjs
-import http2 from "node:http";
-import { randomBytes as randomBytes7, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+import http3 from "node:http";
+import { randomBytes as randomBytes8, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 var LIFETIME = 10 * 6e4;
 var POLL = 25e3;
 var GOODBYE = 3e3;
@@ -3779,7 +4144,7 @@ wait();
 </script>` : ""}`;
 var Arrival = class {
   constructor({ base, lifetime = LIFETIME }) {
-    Object.assign(this, { base, lifetime, state: randomBytes7(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
+    Object.assign(this, { base, lifetime, state: randomBytes8(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
     this.code = new Promise((resolve, reject) => {
       Object.assign(this, { take: resolve, refuse: reject });
     });
@@ -3788,7 +4153,7 @@ var Arrival = class {
   }
   /** Resolves to the page to open in the browser. */
   async start() {
-    this.server = http2.createServer((request, response) => this.answer(request, response));
+    this.server = http3.createServer((request, response) => this.answer(request, response));
     await new Promise((resolve, reject) => {
       this.server.once("error", reject);
       this.server.listen(0, "127.0.0.1", resolve);
@@ -3798,8 +4163,8 @@ var Arrival = class {
     return `${this.base}/app?connect=desktop&port=${this.server.address().port}&state=${this.state}`;
   }
   answer(request, response) {
-    const url = new URL(request.url, "http://127.0.0.1");
-    const ours = request.method === "GET" && request.headers.host === this.host;
+    const url = readAddress(request.url, "http://127.0.0.1");
+    const ours = url && request.method === "GET" && request.headers.host === this.host;
     if (ours && url.pathname === "/pair" && !this.taken && !this.end && same2(url.searchParams.get("state"), this.state)) {
       this.taken = true;
       this.take(url.searchParams.get("code") || "");
@@ -3812,7 +4177,7 @@ var Arrival = class {
     }
     const words = /^de/i.test(request.headers["accept-language"] || "") ? WORDS.de : WORDS.en;
     const waiting = Boolean(ours && this.taken && url.pathname === "/wait");
-    const nonce = randomBytes7(16).toString("base64");
+    const nonce = randomBytes8(16).toString("base64");
     response.writeHead(waiting ? 200 : 400, {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
@@ -3855,23 +4220,26 @@ var Arrival = class {
 };
 
 // connect/log.mjs
-import fs11 from "node:fs";
+import fs12 from "node:fs";
 var LIMIT = 1024 * 1024;
 function logger(paths) {
   privateDir(paths.home);
   return (event, data = {}) => {
     try {
-      if ((fs11.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT) fs11.renameSync(paths.log, `${paths.log}.1`);
-      fs11.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
+      if ((fs12.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT) fs12.renameSync(paths.log, `${paths.log}.1`);
+      fs12.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
 `, { mode: 384 });
     } catch {
     }
   };
 }
+function survive(log) {
+  for (const event of ["unhandledRejection", "uncaughtException"]) process.on(event, (error) => log("error", { error: error?.code || error?.name }));
+}
 
 // connect/pair.mjs
-import fs12 from "node:fs";
-import os7 from "node:os";
+import fs13 from "node:fs";
+import os8 from "node:os";
 import readline from "node:readline/promises";
 import tty from "node:tty";
 import { spawnSync as spawnSync3 } from "node:child_process";
@@ -3891,14 +4259,14 @@ function computerName() {
     const { stdout } = spawnSync3("/usr/sbin/scutil", ["--get", "ComputerName"], { encoding: "utf8", timeout: 3e3 });
     if (stdout?.trim()) return stdout.trim().slice(0, 60);
   }
-  return os7.hostname().replace(/\.(local|lan|home|fritz\.box)$/i, "").slice(0, 60) || "Computer";
+  return os8.hostname().replace(/\.(local|lan|home|fritz\.box)$/i, "").slice(0, 60) || "Computer";
 }
 async function askTerminal(question) {
   let input = process.stdin;
   let opened = false;
   if (!input.isTTY) {
     try {
-      input = new tty.ReadStream(fs12.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
+      input = new tty.ReadStream(fs13.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
       opened = true;
     } catch {
       return null;
@@ -3977,7 +4345,7 @@ function readDevice(paths) {
 }
 
 // connect/update.mjs
-import fs13 from "node:fs";
+import fs14 from "node:fs";
 import path13 from "node:path";
 import { createHash as createHash4, createPublicKey as createPublicKey2, verify as verify2 } from "node:crypto";
 
@@ -4059,9 +4427,9 @@ var Updater = class {
     const { state } = this;
     if (!state.trial || state.version !== this.version) return;
     writeJson(this.stateFile, { version: state.version, previous: state.previous });
-    writePrivate(path13.join(this.dir, "consens-connect.mjs"), fs13.readFileSync(this.file(state.version)));
-    for (const name of fs13.readdirSync(path13.join(this.dir, "versions"))) {
-      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs13.rmSync(path13.join(this.dir, "versions", name), { force: true });
+    writePrivate(path13.join(this.dir, "consens-connect.mjs"), fs14.readFileSync(this.file(state.version)));
+    for (const name of fs14.readdirSync(path13.join(this.dir, "versions"))) {
+      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs14.rmSync(path13.join(this.dir, "versions", name), { force: true });
     }
   }
   back() {
@@ -4075,7 +4443,7 @@ var Updater = class {
 async function supervise({ updater, start, trialTime = 3 * 6e4 }) {
   for (; ; ) {
     const { version, trial } = updater.state;
-    const own = version && fs13.existsSync(updater.file(version)) ? version : null;
+    const own = version && fs14.existsSync(updater.file(version)) ? version : null;
     const child = start(own);
     let timer;
     const late = trial && own ? new Promise((resolve) => {
@@ -4093,6 +4461,7 @@ async function supervise({ updater, start, trialTime = 3 * 6e4 }) {
       code = await child.ended;
     }
     if (code === RESTART) continue;
+    if (code === 0) return code;
     if (updater.state.trial && updater.state.version === own) {
       updater.back();
       continue;
@@ -4102,12 +4471,12 @@ async function supervise({ updater, start, trialTime = 3 * 6e4 }) {
 }
 
 // connect/work.mjs
-import os8 from "node:os";
+import os9 from "node:os";
 import path15 from "node:path";
 import { spawn as spawn3 } from "node:child_process";
 
 // connect/programs.mjs
-import fs14 from "node:fs";
+import fs15 from "node:fs";
 import path14 from "node:path";
 import { createHash as createHash5 } from "node:crypto";
 import { Transform } from "node:stream";
@@ -4135,7 +4504,7 @@ var CodexProgram = class {
   get command() {
     const [triple] = this.pins.packages[this.platform] || [];
     const file = triple && path14.join(this.folder, "package", "vendor", triple, "bin", process.platform === "win32" ? "codex.exe" : "codex");
-    return file && fs14.existsSync(file) ? file : null;
+    return file && fs15.existsSync(file) ? file : null;
   }
   /** The program's path. The first call downloads it, about 150 MB. */
   ensure() {
@@ -4149,17 +4518,17 @@ var CodexProgram = class {
     const [, checksum] = this.pins.packages[this.platform] || [];
     if (!checksum) throw Object.assign(new Error("platform"), { code: "provider_error" });
     privateDir(this.dir);
-    const work2 = fs14.mkdtempSync(path14.join(this.dir, "new-"));
+    const work2 = fs15.mkdtempSync(path14.join(this.dir, "new-"));
     try {
       const archive = path14.join(work2, "codex.tgz");
       await this.download(archive, checksum);
       const folder = privateDir(path14.join(work2, "content"));
       const { code } = await run(system("tar"), ["-xzf", archive, "-C", folder], { timeout: 18e4 });
       if (code !== 0) throw Object.assign(new Error("unpack"), { code: "provider_error" });
-      fs14.rmSync(this.folder, { recursive: true, force: true });
+      fs15.rmSync(this.folder, { recursive: true, force: true });
       replace(folder, this.folder);
       if (!this.command) throw Object.assign(new Error("content"), { code: "provider_error" });
-      for (const name of fs14.readdirSync(this.dir)) {
+      for (const name of fs15.readdirSync(this.dir)) {
         if (name.startsWith("codex-") && path14.join(this.dir, name) !== this.folder) sweep(path14.join(this.dir, name));
       }
       return this.command;
@@ -4184,7 +4553,7 @@ var CodexProgram = class {
             done(null, chunk);
           }
         });
-        await pipeline(response.body, measure, fs14.createWriteStream(target, { mode: 384 }));
+        await pipeline(response.body, measure, fs15.createWriteStream(target, { mode: 384 }));
         if (hash.digest("base64") === checksum) return;
         failure = new Error("checksum");
       } catch (error) {
@@ -4212,7 +4581,7 @@ function openPage(url, start = spawn3) {
 }
 function widenPath() {
   if (process.platform === "win32") return;
-  const more = ["/opt/homebrew/bin", "/usr/local/bin", path15.join(os8.homedir(), ".local", "bin")];
+  const more = ["/opt/homebrew/bin", "/usr/local/bin", path15.join(os9.homedir(), ".local", "bin")];
   const known2 = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
   process.env.PATH = [...known2, ...more.filter((dir) => !known2.includes(dir))].join(":");
 }
@@ -4291,12 +4660,13 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
     }
   });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => finish(0));
-  process.on("unhandledRejection", (error) => log("error", { error: error?.code || error?.name }));
+  if (process.connected) process.once("disconnect", () => finish(0));
+  survive(log);
   log("started", { version: VERSION });
   await app.start();
   const code = await ended;
   clearTimeout(timer);
-  app.stop();
+  await app.stop();
   door.close();
   log("ended", { code });
   return code;
@@ -4314,6 +4684,7 @@ var Desktop = class {
     this.attempt = null;
     this.outdated = false;
     this.newest = "";
+    this.shown = 0;
     this.revoked = false;
     this.said = "";
     this.ended = new Promise((resolve) => {
@@ -4324,7 +4695,10 @@ var Desktop = class {
   /** Resolves to false when another desktop app is at work here already. */
   async start() {
     const other = await tell(this.paths, "status", { timeout: 3e3 });
-    if (other?.host === "desktop") return false;
+    if (other?.host === "desktop") {
+      await tell(this.paths, "show", { timeout: 3e3 });
+      return false;
+    }
     if (this.service.ours()) await this.service.remove();
     if (other) {
       await tell(this.paths, "stop", { timeout: 5e3 });
@@ -4347,6 +4721,11 @@ var Desktop = class {
       reload: async () => {
         await this.close();
         this.begin();
+        return {};
+      },
+      show: () => {
+        this.shown += 1;
+        this.tell();
         return {};
       },
       stop: () => {
@@ -4402,7 +4781,7 @@ var Desktop = class {
     });
     app.onChange = () => {
     };
-    app.stop();
+    await app.stop();
     this.app = null;
   }
   welcome(version) {
@@ -4427,7 +4806,7 @@ var Desktop = class {
     if (process.platform === "win32" || await findClaude({ hint: readJson(this.paths.settings, {})?.claude })) return;
     const { stdout } = await run(process.env.SHELL || "/bin/zsh", ["-ilc", "command -v claude"], { timeout: 5e3 });
     const found = stdout.trim().split("\n").at(-1);
-    if (!path16.isAbsolute(found || "") || !fs15.existsSync(found)) return;
+    if (!path16.isAbsolute(found || "") || !fs16.existsSync(found)) return;
     writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: found });
     this.app?.providers.refresh("claude");
   }
@@ -4458,14 +4837,15 @@ var Desktop = class {
       account: this.device?.account || "",
       revoked: !this.device && this.revoked,
       // Never connected before: the app may begin by itself.
-      fresh: !this.device && !fs15.existsSync(this.paths.device),
+      fresh: !this.device && !fs16.existsSync(this.paths.device),
       running: [...app?.runs.running.values() || []].map(({ chat, provider, startedAt }) => {
         const { title, temporary } = app.store.get(chat) || {};
         return { chat, provider, since: startedAt, title: temporary ? "" : title || "" };
       }),
       limited: connection !== "limited" ? null : this.limit(),
       pairing: attempt && { step: attempt.step, account: attempt.account, error: attempt.error },
-      newest: this.newest
+      newest: this.newest,
+      shown: this.shown
     };
   }
   /** Which plan is used up, and until when if its provider said so. */
@@ -4598,7 +4978,7 @@ var Desktop = class {
     });
   }
   folder() {
-    fs15.mkdirSync(this.paths.files, { recursive: true });
+    fs16.mkdirSync(this.paths.files, { recursive: true, mode: 448 });
     return this.open(this.paths.files);
   }
   web() {
@@ -4621,7 +5001,7 @@ var Desktop = class {
   async stop() {
     clearTimeout(this.later);
     this.attempt?.arrival.settle({ over: true });
-    this.app?.stop();
+    await this.app?.stop();
     this.door?.close();
   }
 };
@@ -4633,10 +5013,10 @@ async function desktop({ input = process.stdin, output = process.stdout, ...opti
   });
   if (!await program.start()) return ALREADY;
   const lines = readline2.createInterface({ input });
-  lines.on("line", (line) => Promise.resolve(program.receive(line)).catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
+  lines.on("line", (line) => (async () => program.receive(line))().catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
   lines.on("close", () => program.finish(0));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => program.finish(0));
-  process.on("unhandledRejection", (error) => program.log("error", { error: error?.code || error?.name }));
+  survive(program.log);
   const code = await program.ended;
   await program.stop();
   program.log("ended", { code });
@@ -4644,7 +5024,7 @@ async function desktop({ input = process.stdin, output = process.stdout, ...opti
 }
 
 // connect/doctor.mjs
-import os9 from "node:os";
+import os10 from "node:os";
 var NAMES = { claude: "Claude", chatgpt: "ChatGPT" };
 async function sleepMinutes({ platform = process.platform, execute = run } = {}) {
   if (platform === "darwin") {
@@ -4662,11 +5042,11 @@ async function sleepMinutes({ platform = process.platform, execute = run } = {})
   if (kind.code !== 0) return null;
   if (/nothing/.test(kind.stdout)) return 0;
   const { stdout } = await execute("gsettings", ["get", "org.gnome.settings-daemon.plugins.power", "sleep-inactive-ac-timeout"], { timeout: 5e3 });
-  const seconds = Number(/(\d+)\s*$/.exec(stdout)?.[1]);
-  return Number.isFinite(seconds) ? Math.round(seconds / 60) : null;
+  const seconds2 = Number(/(\d+)\s*$/.exec(stdout)?.[1]);
+  return Number.isFinite(seconds2) ? Math.round(seconds2 / 60) : null;
 }
 async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady }) {
-  const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os9.type()} ${os9.release()} ${process.arch}` }]];
+  const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os10.type()} ${os10.release()} ${process.arch}` }]];
   const device = readDevice(paths);
   const live = await tell(paths, "status", { timeout: 5e3 });
   if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
@@ -4700,8 +5080,8 @@ function describe2(id, { state, detail, account }) {
 }
 
 // connect/service.mjs
-import fs16 from "node:fs";
-import os10 from "node:os";
+import fs17 from "node:fs";
+import os11 from "node:os";
 import path17 from "node:path";
 var LABEL = "io.consens.connect";
 var UNIT = "consens-connect.service";
@@ -4763,7 +5143,7 @@ function windowsTask({ command: command2, home, user }) {
 `;
 }
 var Service = class {
-  constructor({ paths, command: command2, home = os10.homedir(), platform = process.platform, execute = run, uid = process.getuid?.() }) {
+  constructor({ paths, command: command2, home = os11.homedir(), platform = process.platform, execute = run, uid = process.getuid?.() }) {
     Object.assign(this, { paths, command: command2, home, platform, execute, uid });
   }
   get file() {
@@ -4778,9 +5158,9 @@ var Service = class {
   /** Safe to repeat: whatever ran before is replaced. Resolves to whether the system took it. */
   async install() {
     const options2 = { command: this.command, home: this.paths.home };
-    fs16.mkdirSync(path17.dirname(this.file), { recursive: true });
+    fs17.mkdirSync(path17.dirname(this.file), { recursive: true });
     if (this.platform === "darwin") {
-      fs16.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
+      fs17.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
       await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
       for (let i = 0; i < 10; i += 1) {
         if (await this.call("/bin/launchctl", "bootstrap", `gui/${this.uid}`, this.file)) return true;
@@ -4791,11 +5171,11 @@ var Service = class {
       return false;
     }
     if (this.platform === "linux") {
-      fs16.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
+      fs17.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
       return await this.call("systemctl", "--user", "daemon-reload") && await this.call("systemctl", "--user", "enable", UNIT) && this.call("systemctl", "--user", "restart", UNIT);
     }
-    const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os10.userInfo().username}` : os10.userInfo().username;
-    fs16.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
+    const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os11.userInfo().username}` : os11.userInfo().username;
+    fs17.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
     await this.call(system("schtasks"), "/End", "/TN", TASK);
     return await this.call(system("schtasks"), "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call(system("schtasks"), "/Run", "/TN", TASK);
   }
@@ -4806,22 +5186,22 @@ var Service = class {
       await this.call(system("schtasks"), "/End", "/TN", TASK);
       await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F");
     }
-    fs16.rmSync(this.file, { force: true });
+    fs17.rmSync(this.file, { force: true });
     if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
   }
   installed() {
-    return fs16.existsSync(this.file);
+    return fs17.existsSync(this.file);
   }
   /** The system keeps one service per person, so it may belong to an installation in another folder. */
   ours() {
     if (!this.installed()) return false;
     const { home } = this.paths;
-    return this.platform === "win32" || fs16.readFileSync(this.file, "utf8").includes(this.platform === "darwin" ? `<string>${xml(home)}</string>` : quoted(`CONSENS_HOME=${home}`));
+    return this.platform === "win32" || fs17.readFileSync(this.file, "utf8").includes(this.platform === "darwin" ? `<string>${xml(home)}</string>` : quoted(`CONSENS_HOME=${home}`));
   }
 };
 
 // connect/uninstall.mjs
-import fs17 from "node:fs";
+import fs18 from "node:fs";
 import path18 from "node:path";
 import { spawn as spawn4 } from "node:child_process";
 function forgetChats(paths, claude) {
@@ -4836,7 +5216,7 @@ function forgetChats(paths, claude) {
 }
 var folders = (dir) => {
   try {
-    return fs17.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    return fs18.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   } catch {
     return [];
   }
@@ -4853,23 +5233,30 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
   if (chats) forgetChats(paths, claude);
   dropTmp(paths);
   const left = [];
-  for (const name of fs17.existsSync(paths.home) ? fs17.readdirSync(paths.home) : []) {
+  for (const name of fs18.existsSync(paths.home) ? ownNames(paths) : []) {
     if (!chats && name === path18.basename(paths.accounts)) continue;
     try {
-      fs17.rmSync(path18.join(paths.home, name), { recursive: true, force: true });
+      fs18.rmSync(path18.join(paths.home, name), { recursive: true, force: true });
     } catch {
       left.push(path18.join(paths.home, name));
     }
   }
-  if (!left.length && chats) fs17.rmSync(paths.home, { recursive: true, force: true });
+  if (!left.length && chats) {
+    try {
+      fs18.rmdirSync(paths.home);
+    } catch {
+    }
+  }
   if (left.length && platform === "win32") {
-    const list = left.concat(chats ? [paths.home] : []).map((dir) => `'${dir.replaceAll("'", "''")}'`).join(",");
-    start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+    const list = left.map((dir) => `'${dir.replaceAll("'", "''")}'`).join(",");
+    const home = chats ? `; if (-not (Get-ChildItem -Force -LiteralPath '${paths.home.replaceAll("'", "''")}')) { Remove-Item -LiteralPath '${paths.home.replaceAll("'", "''")}' }` : "";
+    start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}${home}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   }
   return { signedIn, revoked };
 }
 
 // connect/cli.mjs
+var LAST_WAIT2 = 8e3;
 var yes = (answer) => /^\s*(j|ja|y|yes)\s*$/i.test(answer || "");
 var sleep = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms);
@@ -4894,9 +5281,9 @@ var Cli = class {
     this.paths = locate(flags.home ? { ...env, CONSENS_HOME: flags.home } : env);
     Object.assign(this, { flags, print, ask, env, lang: language(env) });
     const installed = path19.join(this.paths.app, "consens-connect.mjs");
-    this.entry = fs18.existsSync(installed) ? installed : fs18.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
+    this.entry = fs19.existsSync(installed) ? installed : fs19.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
     const short = path19.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");
-    this.name = fs18.existsSync(short) ? short : `node ${this.entry}`;
+    this.name = fs19.existsSync(short) ? short : `node ${this.entry}`;
     this.service = new Service({ paths: this.paths, command: [process.execPath, this.entry, "run"] });
   }
   say(key, values = {}) {
@@ -4962,11 +5349,12 @@ var Cli = class {
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => {
       stopping = true;
       child?.kill("SIGTERM");
+      setTimeout(() => child?.kill("SIGKILL"), LAST_WAIT2).unref();
     });
     return supervise({
       updater,
       start: (version) => {
-        child = spawn5(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
+        child = spawn5(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
         const own = child;
         const ended = new Promise((resolve) => {
           own.once("error", () => resolve(1));
@@ -4978,10 +5366,10 @@ var Cli = class {
   }
   /** Only the desktop app calls this (desktop.mjs). */
   desktop() {
-    return desktop({ paths: this.paths, entry: fs18.realpathSync(process.argv[1]), base: this.flags.base || this.env.CONSENS_BASE || BASE, service: this.service });
+    return desktop({ paths: this.paths, entry: fs19.realpathSync(process.argv[1]), base: this.flags.base || this.env.CONSENS_BASE || BASE, service: this.service });
   }
   work() {
-    return work({ paths: this.paths, entry: fs18.realpathSync(process.argv[1]) });
+    return work({ paths: this.paths, entry: fs19.realpathSync(process.argv[1]) });
   }
   async status() {
     const device = readDevice(this.paths);
@@ -5082,7 +5470,7 @@ var Cli = class {
     if (signedIn) this.say(revoked ? "logout.done" : "logout.local");
     this.say("logout.claude");
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
-    if (fs18.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
+    if (fs19.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
     this.say("uninstall.site");
     return 0;
   }
@@ -5116,7 +5504,7 @@ async function main(argv, more = {}) {
   }
   return cli[command2](rest);
 }
-var started = process.argv[1] && fs18.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+var started = process.argv[1] && fs19.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (started) {
   const code = await main(process.argv.slice(2));
   process.stdout.write("", () => process.exit(code));

@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 
 import { tell } from "./control.mjs";
 import { POWERSHELL } from "./process.mjs";
-import { dropTmp, readJson } from "./paths.mjs";
+import { dropTmp, ownNames, readJson } from "./paths.mjs";
 import { removeEmptyWorkspace } from "./workspace.mjs";
 
 /** Claude Code's own records of our chats lie outside our folder and have to be forgotten one by one. */
@@ -39,7 +39,7 @@ export async function uninstall({ paths, service, account, claude, chats, platfo
   if (chats) forgetChats(paths, claude);
   dropTmp(paths);
   const left = [];
-  for (const name of fs.existsSync(paths.home) ? fs.readdirSync(paths.home) : []) {
+  for (const name of fs.existsSync(paths.home) ? ownNames(paths) : []) {
     if (!chats && name === path.basename(paths.accounts)) continue;
     try {
       fs.rmSync(path.join(paths.home, name), { recursive: true, force: true });
@@ -47,11 +47,16 @@ export async function uninstall({ paths, service, account, claude, chats, platfo
       left.push(path.join(paths.home, name));
     }
   }
-  if (!left.length && chats) fs.rmSync(paths.home, { recursive: true, force: true });
+  if (!left.length && chats) {
+    try {
+      fs.rmdirSync(paths.home);
+    } catch { /* gone, or somebody else keeps something there */ }
+  }
   if (left.length && platform === "win32") {
     // Windows does not delete a program that is running, and the one running is ours.
-    const list = left.concat(chats ? [paths.home] : []).map((dir) => `'${dir.replaceAll("'", "''")}'`).join(",");
-    start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+    const list = left.map((dir) => `'${dir.replaceAll("'", "''")}'`).join(",");
+    const home = chats ? `; if (-not (Get-ChildItem -Force -LiteralPath '${paths.home.replaceAll("'", "''")}')) { Remove-Item -LiteralPath '${paths.home.replaceAll("'", "''")}' }` : "";
+    start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}${home}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   }
   return { signedIn, revoked };
 }

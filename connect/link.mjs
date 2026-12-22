@@ -28,6 +28,21 @@ export function cut(bytes, most, text) {
   return end;
 }
 
+const isText = (value) => typeof value === "string";
+const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/** What each message must look like before anything reads it. Unknown kinds are ignored, for servers newer than this program. */
+const FORMS = {
+  req: (m) => isCount(m.id) && isText(m.method) && isText(m.path) && isCount(m.length) && (m.query === undefined || (isObject(m.query) && Object.values(m.query).every(isText))),
+  chunk: (m) => isCount(m.id) && isText(m.data),
+  end: (m) => isCount(m.id),
+  pull: (m) => isCount(m.id) && isCount(m.bytes),
+  cancel: (m) => isCount(m.id),
+  bye: (m) => isText(m.reason),
+};
+const wellFormed = (message) => isText(message.t) && (!Object.hasOwn(FORMS, message.t) || FORMS[message.t](message));
+
 class Exchange {
   constructor(line, id, route, request) {
     Object.assign(this, { line, id, route, request });
@@ -226,13 +241,17 @@ export class Link {
 
   receive(message) {
     const { t, id } = message;
+    if (!wellFormed(message)) {
+      this.lose(this.socket, "protocol");
+      return;
+    }
     if (t === "welcome") {
       this.up = true;
       this.wait = this.times.firstWait;
       this.on.welcome?.(message);
     } else if (t === "ping") this.send({ t: "pong", n: message.n });
     else if (t === "bye") {
-      const reason = String(message.reason || "");
+      const { reason } = message;
       if (reason === "revoked") this.stop();
       else if (reason === "update_required" || reason === "protocol") this.wait = this.times.longestWait;
       this.on.bye?.(reason);
@@ -241,7 +260,7 @@ export class Link {
     else if (t === "req") this.request(message);
     else if (t === "chunk") this.exchanges.get(id)?.take(message);
     else if (t === "end") this.exchanges.get(id)?.answer();
-    else if (t === "pull") this.exchanges.get(id)?.allow(Number.isInteger(message.bytes) && message.bytes > 0 ? message.bytes : 0);
+    else if (t === "pull") this.exchanges.get(id)?.allow(message.bytes);
     else if (t === "cancel") this.exchanges.get(id)?.close();
     else if (t === "login" || t === "logout") {
       if (message.provider === "chatgpt") this.on[t]?.();
@@ -250,7 +269,7 @@ export class Link {
 
   request(message) {
     const { id, method, path } = message;
-    if (!Number.isInteger(id) || this.exchanges.has(id)) return;
+    if (this.exchanges.has(id)) return;
     const route = this.api.match(method, path);
     const refusal = !route ? [404, "not_available"] : this.exchanges.size >= MAX_OPEN ? [429, "busy"]
       : message.length > route.bytes ? [413, "too_large"] : null;

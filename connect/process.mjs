@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -44,10 +45,68 @@ export function killTree(pid, signal = "SIGTERM") {
   }
 }
 
-/** A provider program that speaks one JSON object per line in both directions. */
+const seconds = (elapsed) => {
+  const [days, clock] = elapsed.includes("-") ? elapsed.split("-") : [0, elapsed];
+  return clock.split(":").reduce((sum, part) => sum * 60 + Number(part), 0) + Number(days) * 86_400;
+};
+
+/**
+ * What a command left behind after cutting itself loose from its parents. The
+ * session's temporary folder has a random name that only its own processes can
+ * know. macOS hides the environment of its own programs (sh, perl), so those
+ * are recognised by what they have open, or as orphans that began during the
+ * session, in the chat's folder: a person's own shell there is none of that.
+ */
+export async function strays({ tmp, workspace = "", since = 0 }, execute = run) {
+  const mark = tmp.replace(/^\/private(?=\/tmp\/)/, "");
+  const found = new Set();
+  if (process.platform === "linux") {
+    for (const pid of fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
+      try {
+        if (fs.readFileSync(`/proc/${pid}/environ`, "latin1").includes(mark)) found.add(Number(pid));
+      } catch { /* somebody else's, or gone */ }
+    }
+  }
+  if (process.platform === "darwin") {
+    const orphans = new Set();
+    const { stdout: table } = await execute("/bin/ps", ["-xwwEo", "pid=,ppid=,etime=,command="]);
+    for (const line of table.split("\n")) {
+      const [, pid, parent, elapsed, command] = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line) || [];
+      if (!pid) continue;
+      if (command.includes(mark)) found.add(Number(pid));
+      else if (parent === "1" && !/ [A-Za-z_]\w*=/.test(command) && Date.now() - seconds(elapsed) * 1000 >= since - 1000) orphans.add(Number(pid));
+    }
+    const { stdout: open } = await execute("/usr/sbin/lsof", ["-nPwa", "-u", String(process.getuid()), "-d", "cwd,0-20", "-Ffn"]);
+    let pid = 0;
+    let slot = "";
+    for (const line of open.split("\n")) {
+      if (line[0] === "p") pid = Number(line.slice(1));
+      else if (line[0] === "f") slot = line.slice(1);
+      else if (line.includes(mark)) found.add(pid);
+      else if (workspace && slot === "cwd" && orphans.has(pid) && (`${line.slice(1)}/`).startsWith(`${workspace}/`)) found.add(pid);
+    }
+  }
+  found.delete(process.pid);
+  return [...found];
+}
+
+export async function endStrays(session, execute) {
+  for (const pid of await strays(session, execute).catch(() => [])) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch { /* already gone */ }
+  }
+}
+
+/**
+ * A provider program that speaks one JSON object per line in both directions.
+ * `gone` resolves when it has ended and, where commands ran in `tmp`, nothing
+ * of them is left either.
+ */
 export class JsonLines {
-  constructor(command, args, { cwd, env, onMessage, onExit }) {
+  constructor(command, args, { cwd, env, tmp = "", onMessage, onExit }) {
     this.alive = true;
+    const since = Date.now();
     this.stderr = "";
     this.child = spawn(command, args, {
       cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true,
@@ -66,7 +125,12 @@ export class JsonLines {
           try {
             message = JSON.parse(line);
           } catch { /* a warning printed to stdout is not part of the protocol */ }
-          if (message && typeof message === "object") onMessage(message);
+          try {
+            if (message && typeof message === "object") onMessage(message);
+          } catch {
+            // Something we cannot read any more ends this answer, not the whole program.
+            this.kill();
+          }
         }
         end = rest.indexOf("\n");
       }
@@ -76,12 +140,16 @@ export class JsonLines {
       this.stderr = (this.stderr + chunk).slice(-8000);
     });
     this.child.stdin.on("error", () => {});
+    let left;
+    this.gone = new Promise((resolve) => { left = resolve; });
     let ended = false;
     const finish = (code) => {
       if (ended) return;
       ended = true;
       this.alive = false;
       onExit(code, this.stderr);
+      if (tmp) endStrays({ tmp, workspace: cwd, since }).then(left);
+      else left();
     };
     this.child.on("error", () => finish(-1));
     this.child.on("close", finish);
@@ -93,10 +161,10 @@ export class JsonLines {
     return true;
   }
 
-  kill() {
+  kill(signal) {
     if (!this.alive) return;
     const { pid } = this.child;
-    killTree(pid);
+    killTree(pid, signal);
     setTimeout(() => {
       if (this.alive) killTree(pid, "SIGKILL");
     }, 3000).unref();

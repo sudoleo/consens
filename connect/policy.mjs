@@ -95,8 +95,8 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands }
   };
 }
 
-export function claudeArgs({ settingsFile, promptFile, model, effort, session, commands }) {
-  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", "WebFetch"];
+export function claudeArgs({ settingsFile, promptFile, model, effort, session, commands, pages = true }) {
+  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : [])];
   return [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     "--include-partial-messages", "--replay-user-messages",

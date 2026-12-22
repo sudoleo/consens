@@ -21,6 +21,11 @@ export function locate(env = process.env) {
   };
 }
 
+/** What this program and its installers put into `home`. Other tools of consens may keep something there as well. */
+export const ownNames = (paths) => fs.readdirSync(paths.home).filter((name) => ["node", "bin"].includes(name)
+  || /^(install|connect\.sock|connect\.log)(\.|$)/.test(name)
+  || Object.values(paths).some((file) => file !== paths.home && path.dirname(file) === paths.home && (name === path.basename(file) || name.startsWith(`${path.basename(file)}.`))));
+
 /** One consens account's chats. Another account paired later gets another folder and never sees them. */
 export const accountDir = (paths, key) => path.join(paths.accounts, key);
 
@@ -81,15 +86,22 @@ export function dropTmp(paths) {
 export function writePrivate(file, content) {
   privateDir(path.dirname(file));
   const temporary = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
-  const handle = fs.openSync(temporary, "wx", 0o600);
+  let handle = fs.openSync(temporary, "wx", 0o600);
   try {
     fs.writeFileSync(handle, content);
     fs.fsyncSync(handle);
-  } finally {
     fs.closeSync(handle);
+    handle = null;
+    replace(temporary, file);
+  } catch (error) {
+    // On a full disk every attempt would leave one more behind.
+    if (handle !== null) fs.closeSync(handle);
+    fs.rmSync(temporary, { force: true });
+    throw error;
   }
-  replace(temporary, file);
 }
+
+export const noSpace = (error) => ["ENOSPC", "EDQUOT"].includes(error?.code);
 
 export function writeJson(file, value) {
   writePrivate(file, `${JSON.stringify(value, null, 1)}\n`);

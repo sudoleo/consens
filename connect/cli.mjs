@@ -22,6 +22,9 @@ import { Updater, supervise } from "./update.mjs";
 import { VERSION } from "./version.mjs";
 import { ALREADY, work } from "./work.mjs";
 
+/** Longer than the program itself needs to end its answers, shorter than the service waits for us. */
+const LAST_WAIT = 8000;
+
 const yes = (answer) => /^\s*(j|ja|y|yes)\s*$/i.test(answer || "");
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -114,11 +117,15 @@ class Cli {
     const updater = new Updater({ paths: this.paths, log: logger(this.paths) });
     let child;
     let stopping = false;
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => { stopping = true; child?.kill("SIGTERM"); });
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => {
+      stopping = true;
+      child?.kill("SIGTERM");
+      setTimeout(() => child?.kill("SIGKILL"), LAST_WAIT).unref();
+    });
     return supervise({
       updater,
       start: (version) => {
-        child = spawn(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
+        child = spawn(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
         const own = child;
         const ended = new Promise((resolve) => {
           own.once("error", () => resolve(1));

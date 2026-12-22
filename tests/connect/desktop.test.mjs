@@ -211,7 +211,13 @@ test("an installation from the terminal is taken over, a second app stands back"
   assert.equal((await tell(paths, "status")).host, "desktop");
   const two = await app(t, { server: one.server, home });
   assert.equal(two.started, false);
-  assert.equal(one.last().connection, "ready");
+  await until(() => one.last().shown === 1);
+  // Any program of this user can say "show", so it may do no more than that.
+  const { shown: _, ...rest } = one.last();
+  assert.deepEqual(await tell(paths, "show"), {});
+  await until(() => one.last().shown === 2);
+  assert.deepEqual({ ...one.last(), shown: 0 }, { ...rest, shown: 0 });
+  assert.deepEqual(one.opened, []);
 });
 
 test("only a service of this very installation is removed", async (t) => {

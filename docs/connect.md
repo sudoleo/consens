@@ -262,7 +262,9 @@ keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large`. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Texte
+too_large | disk_full`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
+Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
+Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Texte
 schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
 
 Die Oberfläche glaubt dem Rechner so wenig wie jeder Modellantwort: Text geht
@@ -279,6 +281,21 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   bestimmen nie einen Pfad. Schreiben nur dort.
 - `~/.consens` (Programm, Chats, Zugänge) hat Rechte 0700, Dateien darin 0600.
   Chats liegen je consens-Konto getrennt; ein anderes Konto sieht sie nie.
+- Die Sandbox gilt für den Anbieter, nicht für das Programm selbst. Deshalb öffnet
+  das Programm im Chat-Ordner nichts über einen Link, auch nicht in einem Teil des
+  Pfads, prüft jede Datei am geöffneten Handle und liest nur aus diesem. Anhänge für
+  ChatGPT kommen aus der eigenen Ablage, nie aus dem Ordner.
+- Ohne Frage des Nutzers kein Modellaufruf. Hintergrundbefehle sind in Claude Code
+  abgeschaltet; beginnt ein Anbieterprogramm von selbst zu arbeiten, wird es beendet.
+- Es zahlt das Abo oder niemand. Vor der ersten Frage nennt Claude Code sein Konto;
+  hat es einen API-Schlüssel oder kein Abo, wird nichts gefragt (`signed_out`).
+- Seiten liest Claude über einen Durchgang im Programm (`connect/guard.mjs`). Er löst
+  den Namen selbst auf und verbindet nur zu öffentlichen Adressen, nie ins eigene
+  Netz. Hat der Nutzer einen eigenen Proxy eingestellt, fällt das Lesen von Seiten
+  weg, die Suche bleibt. ChatGPT sucht bei OpenAI, nicht vom Rechner aus.
+- Mit der Sitzung enden auch die Programme, die ihre Befehle gestartet haben, nach
+  Stopp sofort. Auf dem Mac entgeht dem ein Programm, das sich absichtlich von
+  Sitzung, Ordner und Ausgabe löst; es bleibt in der Sandbox gefangen.
 - Lesen im Heimatordner nur dort; insbesondere nie Zugänge, Schlüssel, Browser-
   und Mailprofile, `~/.consens`.
 - Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Fehlt sie auf dem
@@ -337,7 +354,8 @@ arbeitet ChatGPT mit Suche, Bildern, kleinen Textanhängen und eigenen Dateien.
 
 **Dienst.** LaunchAgent, systemd-Benutzerdienst oder geplante Aufgabe, immer mit den
 Rechten des Nutzers. Der Aufseher `run` hält eine Fassung am Laufen, der Dienst den
-Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Nur während eine Antwort
+Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Endet der Aufseher, endet auch
+die Fassung unter ihm. Nur während eine Antwort
 läuft, hält das Programm den Computer wach.
 
 **Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt
