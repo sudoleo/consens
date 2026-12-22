@@ -254,7 +254,7 @@ async function asks(program, pictures, look) {
     { kind: "device", about: "d1", press: up(85), expect: '"do":"approve"' },
     { kind: "hold", about: "short", press: up(121), expect: '"action":"continue"' },
     { kind: "hold", about: "long", name: "hold-long", press: up(121), expect: "" },
-    { kind: "commands", press: up(85), state: { question: "commands", commands: ["claude", "chatgpt"] }, expect: '"do":"commands"' },
+    { kind: "commands", press: up(85), state: { question: "commands", commands: ["claude", "chatgpt"] }, expect: '"ids":["claude","chatgpt"]' },
     { kind: "access", press: up(85), state: { most: "" }, expect: '"level":"all"' },
     // Without choosing anything: the user's own folder, which the program refuses.
     { kind: "folder", state: { question: "folder" }, press: ({ x, y, width, height }) => (WINDOWS ? [x + width - 150, y + height - 28] : [x + width - 55, y + height - 30]), expect: `"path":${JSON.stringify(os.homedir())}` },

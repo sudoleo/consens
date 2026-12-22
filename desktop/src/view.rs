@@ -270,15 +270,22 @@ fn access(state: &State) -> Question {
 /// Whether the chats with a folder of their own may run commands there without asking.
 fn commands(state: &State) -> Question {
     let words = Words::new(&state.language);
-    let who: Vec<&str> = state.person.iter().flat_map(|person| &person.commands).map(|provider| name(provider)).collect();
+    let ids: Vec<&String> = state.person.iter().flat_map(|person| &person.commands).collect();
+    let decline = person(json!({ "do": "decline" }));
+    // Only the error is left of a question that is over.
+    if ids.is_empty() {
+        return Question { title: words.failed_title(), text: failure(&words, &state.problem), button: Action { text: words.close(), command: decline }, ..Question::default() };
+    }
+    let who: Vec<&str> = ids.iter().map(|id| name(id)).collect();
     // Measured on the Mac: what shields ChatGPT's commands there does not hide this.
     let reads = cfg!(target_os = "macos") && who.contains(&"ChatGPT");
     let text = if reads { format!("{}\n\n{}", words.commands_text(), words.commands_warn()) } else { words.commands_text() };
     Question {
         title: words.may_always_run(&who),
         text: if state.problem.is_empty() { text } else { failure(&words, &state.problem) },
-        button: Action { text: words.allow(), command: person(json!({ "do": "commands" })) },
-        cancel: Action { text: words.deny(), command: person(json!({ "do": "decline" })) },
+        // The yes counts for those named above, also when the question has changed meanwhile.
+        button: Action { text: words.allow(), command: person(json!({ "do": "commands", "ids": ids })) },
+        cancel: Action { text: words.deny(), command: decline },
         careful: true,
         ..Question::default()
     }
@@ -502,10 +509,13 @@ mod tests {
         let asked = |who: &str| question(COMMANDS, &state(&format!(r#"{{"language":"de","person":{{"question":"commands","commands":{who}}}}}"#)));
         let both = asked(r#"["claude","chatgpt"]"#);
         assert!(both.careful && both.title.starts_with("Dürfen Claude und ChatGPT"));
-        assert!(both.allows(r#"person {"do":"commands"}"#) && both.allows(r#"person {"do":"decline"}"#));
+        assert!(both.allows(r#"person {"do":"commands","ids":["claude","chatgpt"]}"#) && both.allows(r#"person {"do":"decline"}"#));
         assert_eq!(both.text.contains("Umgebungsvariablen"), cfg!(target_os = "macos"));
         let claude = asked(r#"["claude"]"#);
         assert!(claude.title.starts_with("Darf Claude ") && !claude.text.contains("Umgebungsvariablen"));
+        assert!(claude.allows(r#"person {"do":"commands","ids":["claude"]}"#) && !claude.allows(&both.button.command));
+        let over = question(COMMANDS, &State { problem: "disk_full".into(), ..state(r#"{"language":"de","person":{"most":"own"}}"#) });
+        assert!(over.button.command == r#"person {"do":"decline"}"# && over.title == "Das hat nicht geklappt");
     }
 
     #[test]
