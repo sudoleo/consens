@@ -4712,6 +4712,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   display: flex; align-items: center; gap: 2px; height: 80px; padding: 6px 12px 8px;
   background: var(--sidebar-bg);
 }
+.sidebar:has(> .chat-select-bar:not(.is-leaving)) > .sidebar-settings { visibility: hidden; }
 .chat-select-count {
   flex: 1; min-width: 0; padding-left: 4px; overflow: hidden; color: var(--ink); font-size: var(--font-size-ui);
   font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap;
@@ -4736,6 +4737,9 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 @media (max-width: 1099px) {
   .sidebar .is-selecting .bookmark.is-pickable::after { right: 14px; width: 20px; height: 20px; }
   .sidebar .is-selecting .bookmark.is-picked::before { right: 21px; width: 6px; height: 11px; }
+  /* Rows stand without a gap here: picked neighbours are one tone. */
+  .sidebar .is-selecting .is-picked:has(+ .is-picked) { border-bottom-right-radius: 0; border-bottom-left-radius: 0; }
+  .sidebar .is-selecting .is-picked + .is-picked { border-top-left-radius: 0; border-top-right-radius: 0; }
   .chat-select-bar { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
   .chat-select-action { width: 44px; height: 44px; }
   .chat-select-action svg { width: 21px; height: 21px; }
