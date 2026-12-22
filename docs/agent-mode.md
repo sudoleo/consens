@@ -954,7 +954,9 @@ lösen kann (`notes_full`, `invalid_action`, `vm_unavailable`), mit dem Satz
 des Servers. Vorher hing der POST bei einer halboffenen Verbindung
 minutenlang, Stop eingeschlossen. Antwortet der Server `409 hold_over`
 (anderswo entschieden, der Stream tot), geht die Karte (`holdDone`); bei der
-Key-Karte sagt ein Hinweis den Grund.
+Key-Karte sagt ein Hinweis den Grund. Eine Nachricht als Entscheidung (`steer`),
+die der Agent so nicht bekam, geht an ihren Chat zurück
+(`composerDrafts.giveBack`), nie in das Feld eines inzwischen offenen anderen.
 Endet der Lauf mit einem Fehler (`failRun`), endet eine laufende Prüfung wie
 nach einem Reload (`failed`, `missing` vor dem Start), statt bis zum Neuöffnen
 „Reviewing the answer…“ zu zeigen. Kommt ein zweiter Halt auf die offene Pause

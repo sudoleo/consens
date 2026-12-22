@@ -147,3 +147,59 @@ describe("a stopped message", () => {
     dom.window.close();
   });
 });
+
+/**
+ * A follow-up that ends without an answer, by Stop or by a failure, once its
+ * review has begun: the chat it belongs to goes on.
+ */
+describe("a follow-up that ended after its review began", () => {
+  const BASIS = { chatId: CHAT, turnId: "c".repeat(32), bookmarkId: "b_agent_1", executionMode: "agent", question: "First",
+    consensus: "An answer.", currentTurn: { id: "c".repeat(32), question: "First", consensus: "An answer.", status: "completed" } };
+
+  async function followUp(window, document, { temporary = false, end }) {
+    window.streamSSERequest = vi.fn((_url, _payload, signal, handlers) => new Promise((resolve, reject) => {
+      handlers.accepted?.receive?.({ chat_id: CHAT, turn_id: TURN }, "1");
+      handlers.review?.receive?.({ review: { status: "running", audit: { reviewers: [] } } });
+      if (window.streamSSERequest.mock.calls.length === 1 && end === "fail") reject(new Error("The provider failed"));
+      signal?.addEventListener("abort", () => reject(new DOMException("Stopped", "AbortError")));
+    }));
+    await selectAgent(window);
+    window.App.runRegistry.showSavedView({ bookmarkId: BASIS.bookmarkId }, { ...BASIS, temporary });
+    document.getElementById("questionInput").value = "Second";
+    const second = window.App.agentChat.send();
+    await vi.waitFor(() => expect(window.App.runRegistry.visible()?.metadata.agentReview).toBeTruthy());
+    const run = window.App.runRegistry.visible();
+    if (end === "stop") window.App.runRegistry.cancel(run.runId, "user");
+    await second;
+    return run;
+  }
+
+  async function next(window, document) {
+    document.getElementById("questionInput").value = "Third";
+    const third = window.App.agentChat.send();
+    await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalledTimes(2));
+    const body = window.streamSSERequest.mock.calls[1][1];
+    window.App.runRegistry.cancel(window.App.runRegistry.visible().runId, "user");
+    await third;
+    return body;
+  }
+
+  it("goes on in its chat after a failure", async () => {
+    const { window, document, dom } = boot();
+    await followUp(window, document, { end: "fail" });
+    expect((await next(window, document)).chat_id).toBe(CHAT);
+    expect(window.fetch.mock.calls.filter(([url, init]) => String(url) === "/chats" && init?.method === "POST")).toHaveLength(0);
+    dom.window.close();
+  });
+
+  it("goes on in its temporary chat after Stop", async () => {
+    const { window, document, dom } = boot();
+    const start = vi.fn(() => "another");
+    window.App.temporaryChat = { token: chatId => chatId === CHAT ? "own" : "", armed: () => false,
+      unanswered: () => window.App.runRegistry.visible()?.metadata.temporaryToken === "own", start, adopt: () => true, leave: vi.fn() };
+    await followUp(window, document, { temporary: true, end: "stop" });
+    expect((await next(window, document)).chat_id).toBe(CHAT);
+    expect(start).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+});

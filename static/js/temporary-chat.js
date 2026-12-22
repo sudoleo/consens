@@ -314,7 +314,14 @@
     // Before agent-chat.js is there, nothing is known yet: the switch stays.
     if (!App.agentChat) return;
     const agent = App.agentChat.isSelected?.() === true;
-    if (armed && (!agent || !newChatShown() || guest())) { armed = false; keepArmed(); }
+    if (armed && (!agent || !newChatShown() || guest())) {
+      // Announced like a tap: the field's draft is no temporary one any more
+      // (composer-drafts.js). emit() comes back here for the rest.
+      armed = false;
+      keepArmed();
+      emit();
+      return;
+    }
     // A saved chat that still loads is no new chat. The choice made before
     // stays: a load that fails gives the start screen back as it was.
     const fresh = agent && newChatShown() && !registry().opening?.() && !guest();

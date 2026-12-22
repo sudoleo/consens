@@ -1189,7 +1189,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`metadata.unsent`, etwa beim Hochladen) zählt als Entwurf ihres Chats und
   geht mit `rememberPending` in den Lauf-Eintrag über. Chats, die noch kein
   Server kennt, legen ihre Worte unter „neu“ ab. Nicht gespeichert wird,
-  was im Feld steht, solange der Agent nach einem Schlüssel fragt, und eine
+  was im Feld steht, solange der Agent nach einem Schlüssel fragt (auch nicht,
+  wenn es beim Chatwechsel zum Entwurf wird, `secret`), und eine
   unveränderte Vorbefüllung (`prefilled`: `#q=`, Frage eines Gasts). Die hat im
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
@@ -4974,7 +4975,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Chat steht dort ohne Einblenden), der
   Umschalter bleibt stehen; aus einem Thread heraus
   blendet er mit (`is-switch-out/in`, nur Desktop). Ein Chat aus der
-  Seitenleiste schließt Watches ohne Scroll-Rücksprung. **Jeder Start einer
+  Seitenleiste schließt Watches ohne Scroll-Rücksprung, außer es ist der Chat
+  dahinter: Der steht wieder an seiner Stelle. **Jeder Start einer
   Watch** geht über `startWatch(options)`: auf der offenen Watch-Seite ohne
   `chatId` an ihr eigenes Feld (`App.watchDashboard.compose`, seit
   2026-11-04; einen Knopf „New Watch“ gibt es nicht mehr), sonst und von der
@@ -7777,7 +7779,10 @@ Live-Fläche wandert dabei unverändert in den Verlauf (`markLiveTurn`). Die
 Run-Zeile wird sofort die gespeicherte Zeile des Chats mit Menü
 (`App.bookmarkUi.settleStopped`, Meta vorläufig in `bookmarksData`, wenn der
 Chat dort noch fehlt), Löschen geht ohne Reload. Ein temporärer Chat beginnt
-weiter neu, ein Stop vor dem Absenden behält nichts. Nach dem Absenden liegt `{at, body, title, followup, settings,
+nach dem Stop seiner ersten Nachricht neu, ein Stop vor dem Absenden behält
+nichts. Eine gescheiterte Folge-Nachricht und eine gestoppte im temporären Chat
+lassen die Basis davor gewählt, auch mit begonnener Prüfung: Ohne Basis begänne
+die nächste Nachricht still einen anderen Chat. Nach dem Absenden liegt `{at, body, title, followup, settings,
 attachmentMeta, stop?, queue?}` in `sessionStorage["agent_pending_runs_<uid>"]` (≤ 4,
 3 h: lange VM-Läufe mit Pause), bis der Tab ein bekanntes Ende gesehen hat
 (Erfolg/gespeicherter Fehler; ein Transportproblem behält ihn); nach einem
@@ -7860,7 +7865,10 @@ getrenntem Zitat und seinen Dateien an seinen Chat zurück
 (`composerDrafts.giveBack`): ins Feld, wenn der Chat auf dem Schirm steht, sonst
 in dessen Entwurf. Dafür gilt die Kontobindung. Steht im Feld schon Neueres,
 kommen nur die Dateien dazu; die Worte stehen weiter in der Nachricht im
-Thread, wo der Stift sie zurückholt.
+Thread, wo der Stift sie zurückholt (`metadata.threadOnly`; ein Neuladen findet
+sie als Entwurf). Zeigt ein gespeicherter Chat danach etwas anderes (nächste
+Nachricht, anderer Chat), werden sie sein Entwurf; die Zeile eines neuen Chats
+bleibt auch dann, wenn nur der neuere Entwurf rausgeht.
 Nach Dispatch erfolgt keine automatische Rückgabe als ungesendete Nachricht:
 die bestehende reine Recovery bleibt für unklaren Serverstatus zuständig.
 
@@ -17006,7 +17014,8 @@ Sidebar-Eintrag (Folgefrage: Zeile kehrt zum gespeicherten Chat zurück).
 Ausnahme ist die erste Nachricht eines neuen Chats, deren Worte nicht ins Feld
 zurückkamen (ein anderer Chat ist offen, oder im Feld steht schon Neueres):
 Ihre Zeile bleibt als „Failed“ stehen, weil nur sie zu den Worten führt. Der
-nächste Versuch aus ihrer Ansicht ersetzt sie.
+nächste Versuch aus ihrer Ansicht ersetzt sie, außer es geht nur der neuere
+Entwurf raus (`metadata.threadOnly`).
 `agent_token_reservation`/`agent_tokens_exhausted` erhalten Klartext mit
 Rücksetzzeit in Ortszeit und Aktionen; ohne Antworttext kehrt die Frage in den
 Composer zurück. Budget-Polling läuft nur im Agent-Modus: alle 5 min, bei

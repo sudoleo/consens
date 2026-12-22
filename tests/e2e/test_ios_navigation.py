@@ -1438,3 +1438,39 @@ def test_history_opens_from_a_thread_and_returns_to_the_same_answer(browser, pha
         page.locator("#mobileNewRunButton").tap()
         state(page, "chat")
         expect(page.locator("#questionInput")).to_have_value("")
+
+
+def test_the_chat_behind_watches_comes_back_where_it_was_read(browser, phase4_server):
+    """From a chat to Watches, to History, and a tap on the same chat's row."""
+    turns = [{"id": f"a{n}" * 16, "question": f"Question {n}", "consensus": "A long answer. " * 200, "status": "completed",
+              "mode": "Agent", "execution_mode": "agent", "position": n} for n in (1, 2, 3)]
+    chat = {"id": "alpha", "query": "Question 3", "title": "Alpha", "mode": "Agent", "has_consensus": True}
+    detail = {**chat, "chat_id": "a" * 32, "turn_id": turns[-1]["id"], "responses": {"consensus": turns[-1]["consensus"]}}
+    with phone(browser, phase4_server) as page:
+        page.route("**/bookmarks?*", lambda r: _json(r, {"bookmarks": [chat], "next_cursor": None}))
+        page.route("**/agent/chats/*/files*", lambda r: _json(r, {"files": [], "documents": []}))
+        page.route("**/bookmarks/alpha", lambda r: _json(r, {"bookmark": detail}))
+        page.route("**/bookmarks/alpha/conversation*", lambda r: _json(r, {
+            "chat_id": "a" * 32, "turns": turns, "has_more": False}))
+        page.wait_for_function("() => document.documentElement.classList.contains('native-tabs-ready')")
+        page.evaluate("loadBookmarks()")
+        row = page.locator('.bookmark[data-id="alpha"] p')
+
+        def history():
+            page.evaluate("toggleSidebarButton.click()")
+            state(page, "history")
+
+        history()
+        row.tap()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("A long answer.")
+        page.wait_for_function("() => scrollY > 1000 && !document.body.classList.contains('chat-scroll-following')")
+        page.evaluate("scrollTo({top: 900, behavior: 'instant'})")
+        history()
+        tap(page, "watches")
+        state(page, "watches")
+        tap(page, "history")
+        state(page, "history")
+        row.tap()
+        expect(page.locator("#watchDashboard")).to_be_hidden()
+        page.wait_for_function("() => !appSidebar.classList.contains('active')")
+        assert page.evaluate("scrollY") == 900

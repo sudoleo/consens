@@ -29,7 +29,7 @@
   const SAVE_AFTER_MS = 400;
 
   // The drafts of the chats that are not on screen, oldest first:
-  // key -> { text, quote, tray, temporary }.
+  // key -> { text, quote, tray, temporary, secret }.
   const drafts = new Map();
   let owner = { key: NEW };
   // The account whose drafts were read at load, before Firebase confirmed it.
@@ -38,6 +38,8 @@
   let seeded = "";
   // Words brought by a link or a guest's question: a draft once edited.
   let prefill = "";
+  // Words the field got back from a draft that may be a key (secretAsked).
+  let withheld = "";
   // Runs whose words came back already.
   const returned = new WeakSet();
   let stored = true;
@@ -59,7 +61,7 @@
   function place() {
     const registry = App.runRegistry;
     const opening = registry?.opening?.();
-    if (opening) return { key: opening };
+    if (opening) return { key: opening, opening: true };
     const run = registry?.visible?.();
     if (run) return placeOf(run);
     const chosen = registry?.getSelectedConversationIdentity?.()?.bookmarkId;
@@ -67,12 +69,18 @@
     return App.temporaryChat?.armed?.() ? { key: TEMPORARY, temporary: true } : { key: NEW };
   }
 
+  // While the agent asks for a key, what is typed may be that key. A chat that
+  // loads has the field already, the card is still that of the chat before.
+  const secretAsked = () => !owner.opening
+    && Boolean(document.querySelector("#agentHold:not([hidden]) .agent-ask-secret-input"));
+
   function take() {
-    return { text: typed(), quote: App.quote?.snapshot?.() || "",
+    return { text: typed(), secret: secretAsked() || Boolean(withheld) && typed() === withheld, quote: App.quote?.snapshot?.() || "",
       tray: App.attachments?.exchange?.(null) || null };
   }
 
-  function put({ text = "", quote = "", tray = null } = {}) {
+  function put({ text = "", quote = "", tray = null, secret = false } = {}) {
+    withheld = secret ? text : "";
     App.quote?.set?.(quote);
     if (tray) App.attachments?.exchange?.(tray);
     const input = field();
@@ -109,10 +117,11 @@
 
   // The older message first, as in the field (agent-chat.js flushQueue).
   // ``after``: words of the same message that came back before these.
-  function merge(draft, { text = "", quote = "", tray = null, files = tray?.files || [], after = "" }) {
+  function merge(draft, { text = "", quote = "", tray = null, files = tray?.files || [], after = "", secret = false }) {
     const led = after && draft.text.startsWith(after);
     draft.text = led ? join(after, text, draft.text.slice(after.length).trimStart()) : join(text, draft.text);
     if (quote && !draft.quote) draft.quote = quote;
+    if (secret) draft.secret = true;
     if (files.length) {
       draft.tray ||= { reads: 0, files: [] };
       draft.tray.files.unshift(...files);
@@ -155,6 +164,7 @@
     for (const key of [...drafts.keys()]) forgetDraft(key);
     App.attachments?.exchange?.(null);
     App.quote?.clear?.();
+    withheld = "";
     owner = place();
     if (seeded) put();
     write(null);
@@ -193,15 +203,17 @@
       const place = lost.has(key) ? NEW : key;
       if (text?.trim()) texts.set(place, join(texts.get(place), text));
     };
-    // A message on its way that no server has yet.
+    // A message no server has: on its way, or failed beside a newer draft and
+    // only in the thread since (agent-chat.js restoreUnsentDraft).
     for (const run of runs) {
       const { key, temporary } = placeOf(run);
-      if (run.metadata?.unsent && !temporary && !returned.has(run) && App.runRegistry.isExecuting(run.runId)) add(key, run.metadata.draftQuestion);
+      const waits = App.runRegistry.isExecuting(run.runId) || run.metadata?.threadOnly;
+      if (run.metadata?.unsent && !temporary && !returned.has(run) && waits) {
+        add(key, join(run.metadata.draftQuestion, ...(run.metadata.queue || []).map(item => item.text)));
+      }
     }
-    // While the agent asks for a key, what is typed may be that key.
-    const secret = document.querySelector("#agentHold:not([hidden]) .agent-ask-secret-input");
-    if (!owner.temporary && !secret && typed() !== prefill) add(owner.key, typed());
-    for (const [key, draft] of [...drafts].reverse()) if (!draft.temporary) add(key, draft.text);
+    if (!owner.temporary && !secretAsked() && typed() !== prefill && typed() !== withheld) add(owner.key, typed());
+    for (const [key, draft] of [...drafts].reverse()) if (!draft.temporary && !draft.secret) add(key, draft.text);
     let left = MAX_STORED_CHARS;
     const list = [...texts].filter(([, text]) => {
       if (text.length > left) return false;
@@ -275,6 +287,6 @@
     // A deleted chat's draft goes with it.
     drop: key => { forgetDraft(key); save(); },
     // Something waits that a reload would lose (app-update.js).
-    waiting: () => [...drafts.values()].some(draft => !stored || draft.quote || draft.tray || draft.temporary),
+    waiting: () => [...drafts.values()].some(draft => !stored || draft.quote || draft.tray || draft.temporary || draft.secret),
   });
 })();

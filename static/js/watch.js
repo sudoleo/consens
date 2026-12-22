@@ -558,8 +558,12 @@
     // menu and rename field act on the row and keep the page.
     document.getElementById("bookmarksContainer")?.addEventListener("click", event => {
       if (!watchViewIsOpen() || event.target.closest(".bookmark-menu-button, .bookmark-rename-input")) return;
-      if (!event.target.closest(".bookmark")) return;
-      closeWatchDashboard({ animate: false, restoreScroll: false });
+      const row = event.target.closest(".bookmark");
+      if (!row) return;
+      // openBookmark scrolls another chat to its place, but does not draw the
+      // one behind Watches again: that one needs its own place back.
+      const behind = window.App.runRegistry?.getSelectedConversationIdentity?.()?.bookmarkId;
+      closeWatchDashboard({ animate: false, restoreScroll: Boolean(behind) && row.dataset.id === behind });
     }, true);
   }
 

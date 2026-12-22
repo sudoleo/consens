@@ -75,7 +75,7 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
         return { ok: true, json: async () => String(url).startsWith("/agent/models") ? structuredClone(CATALOG)
           : url === "/chats" ? { chat: { id: CHAT.new } } : url === "/prepare" ? { system_prompt: "" } : { files: [] } };
       });
-      window.streamSSERequest = vi.fn((url, body) => new Promise(resolve => runs.push({ url, body, resolve })));
+      window.streamSSERequest = vi.fn((url, body, _signal, handlers) => new Promise(resolve => runs.push({ url, body, handlers, resolve })));
       window.acceptPersistedConsensusBookmark = vi.fn();
       window.saveBookmark = vi.fn(async () => ({}));
       before?.(window);
@@ -417,6 +417,74 @@ describe("a message that fails while another chat is open", () => {
     expect(app.input.value).toBe("Already the next one");
   });
 
+  it("keeps the row of a message that stood beside a newer one, also when that one goes out", async () => {
+    const app = await boot();
+    app.type("First message");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    const run = app.registry.visible();
+    app.type("Already the next one");
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(run.status).toBe("failed"));
+    await app.settle();
+    app.leave();
+    expect(app.drafts()).toEqual({ new: "First message\n\nAlready the next one" });
+    app.window.App.attachments.exchange(null);
+    await app.apart();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    expect(app.runs[0].body.question).toBe("Already the next one");
+    const row = app.document.querySelector(`.bookmark.run-entry[data-run-id="${run.runId}"]`);
+    row.click();
+    expect(app.registry.visible().question).toBe("First message");
+    app.leave();
+    expect(app.drafts()).toEqual({ new: "First message" });
+  });
+
+  it.each(["another chat", "the next message"])("in a saved chat is its draft again once %s takes its place", async next => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("First message");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    const run = app.registry.visible();
+    app.type("Already the next one");
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(run.status).toBe("failed"));
+    await app.settle();
+    expect(app.input.value).toBe("Already the next one");
+    app.window.App.attachments.exchange(null);
+    if (next === "another chat") {
+      app.show("beta");
+      await app.settle();
+      expect(app.input.value).toBe("");
+      app.show("alpha");
+      expect(app.input.value).toBe("First message\n\nAlready the next one");
+      return;
+    }
+    await app.apart();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    expect(app.runs[0].body.question).toBe("Already the next one");
+    expect(app.input.value).toBe("First message");
+  });
+
+  it("has its stored file again when the server refuses the message itself", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("With a file");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.uploads[0].store();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.runs[0].resolve({ ok: false, status: 429, streamed: false, data: { error: "Too many requests." } });
+    await vi.waitFor(() => expect(app.input.value).toBe("With a file"));
+    expect(app.files()).toEqual(["plan.txt"]);
+  });
+
   it("comes back before the new chat's other draft when it fails on screen", async () => {
     const app = await boot();
     app.type("First message");
@@ -465,6 +533,59 @@ describe("a message that fails while another chat is open", () => {
   });
 });
 
+describe("a message to an agent that waits for the user", () => {
+  // The pause's answer from the server, once the test gives it.
+  async function paused() {
+    let decide = null;
+    const app = await boot({ before(window) {
+      const fetch = window.fetch;
+      window.fetch = vi.fn((url, options) => String(url).endsWith("/hold")
+        ? new Promise((resolve, reject) => { decide = { over: () => resolve({ ok: false, status: 409,
+          json: async () => ({ code: "hold_over", error: "This pause is already over." }) }), lost: () => reject(new TypeError("Failed to fetch")) }; })
+        : fetch(url, options));
+    } });
+    app.show("alpha");
+    app.type("Question in alpha");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold" hidden></div>');
+    app.runs[0].handlers.hold.receive({ hold: { id: "a1b2c3d4e5f6", reviewer: "Claude", kind: "harm", reason: "Deletes it.",
+      step: "rm", step_kind: "step", at: new Date().toISOString(), timeout_seconds: 1800 } });
+    app.type("Keep the folder");
+    const sending = app.window.sendQuestion();
+    await vi.waitFor(() => expect(decide).not.toBe(null));
+    expect(app.input.value).toBe("");
+    return { app, sending, decide };
+  }
+
+  it.each(["over", "lost"])("comes back before newer words when the pause's answer is %s", async how => {
+    const { app, sending, decide } = await paused();
+    app.type("And another thing");
+    decide[how]();
+    await sending;
+    expect(app.input.value).toBe("Keep the folder\n\nAnd another thing");
+  });
+
+  it.each(["over", "lost"])("stays in its chat when another one is open by then (%s)", async how => {
+    const { app, sending, decide } = await paused();
+    app.show("beta");
+    decide[how]();
+    await sending;
+    expect(app.input.value).toBe("");
+    app.document.querySelector(".bookmark.run-entry").click();
+    expect(app.input.value).toBe("Keep the folder");
+  });
+
+  it("is in nobody else's field after a logout", async () => {
+    const { app, sending, decide } = await paused();
+    app.window.auth.currentUser = null;
+    app.registry.clearAll("logout");
+    decide.lost();
+    await sending;
+    expect(app.input.value).toBe("");
+  });
+});
+
 describe("after a reload", () => {
   it("each chat and the new one have their words, not their quotes or files", async () => {
     const before = await boot();
@@ -508,6 +629,20 @@ describe("after a reload", () => {
     expect(app.drafts()).toEqual({ alpha: "The next one" });
     app.type("");
     expect(app.window.sessionStorage.getItem(STORE)).toBe(null);
+  });
+
+  it("so are the messages that wait behind it", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("With a file");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.type("And then this");
+    await app.window.App.agentChat.steer();
+    expect(app.input.value).toBe("");
+    app.leave();
+    expect(app.drafts()).toEqual({ alpha: "With a file\n\nAnd then this" });
   });
 
   it("a comparison on its way is the new chat's draft until the models are asked", async () => {
@@ -569,6 +704,16 @@ describe("after a reload", () => {
     expect(app.window.App.composerDrafts.waiting()).toBe(true);
   });
 
+  it("but words typed after Compare turned the switch off are", async () => {
+    const app = await boot({ scripts: ["static/js/temporary-chat.js"] });
+    app.window.App.temporaryChat.arm(true);
+    app.window.App.runMode.set("compare");
+    expect(app.window.App.temporaryChat.armed()).toBe(false);
+    app.type("For the comparison");
+    app.leave();
+    expect(app.drafts()).toEqual({ new: "For the comparison" });
+  });
+
   it("words typed while the agent asks for a key were not stored", async () => {
     const app = await boot();
     app.show("alpha");
@@ -578,6 +723,31 @@ describe("after a reload", () => {
     app.document.getElementById("agentHold").hidden = true;
     app.type("Something else");
     expect(app.leave()).toContain("Something else");
+  });
+
+  it("nor were they when another chat was opened over them", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("Question in alpha");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold" hidden></div>');
+    app.runs[0].handlers.hold.receive({ hold: { id: "a1b2c3d4e5f6", ask: "secret", secret: "API_KEY", request: "The key?",
+      at: new Date().toISOString(), timeout_seconds: 1800 } });
+    expect(app.document.querySelector("#agentHold:not([hidden]) .agent-ask-secret-input")).not.toBe(null);
+    app.type("sk-not-for-the-store");
+    app.registry.beginOpening("beta");
+    app.type("About beta");
+    expect(String(app.leave())).not.toContain("sk-not-for-the-store");
+    app.show("beta");
+    // app-init.js does this with every input; the card goes with its chat.
+    app.window.App.agentChat.syncComposer();
+    expect(String(app.leave())).not.toContain("sk-not-for-the-store");
+    expect(app.drafts()).toEqual({ beta: "About beta" });
+    expect(app.window.App.composerDrafts.waiting()).toBe(true);
+    app.document.querySelector(".bookmark.run-entry").click();
+    expect(app.input.value).toBe("sk-not-for-the-store");
+    expect(String(app.leave())).not.toContain("sk-not-for-the-store");
   });
 
   it("a link's question wins over the stored draft, which comes back after it", async () => {

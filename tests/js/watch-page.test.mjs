@@ -1170,6 +1170,25 @@ describe("The page beside the chat (J1, J6)", () => {
     expect(page.hidden).toBe(true);
   });
 
+  // Opening Watches scrolled the window to its top. openBookmark puts it
+  // where another chat belongs, but leaves the one behind Watches as it is.
+  it("gives the chat behind Watches its place back when its own row is tapped", () => {
+    for (const [tapped, place] of [["b1", 640], ["b2", 0]]) {
+      const { window, document } = boot({ watches: [], path: "/app" });
+      document.documentElement.classList.add("native-tabs-ready");
+      document.getElementById("bookmarksContainer").innerHTML =
+        '<div class="bookmark" data-id="b1"><p>Behind</p></div><div class="bookmark" data-id="b2"><p>Another</p></div>';
+      window.App.runRegistry = { getSelectedConversationIdentity: () => ({ bookmarkId: "b1" }) };
+      window.scrollTo = (x, y) => { window.scrollY = y; };
+      window.scrollY = 640;
+      window.openWatchDashboard();
+      expect(window.scrollY).toBe(0);
+      document.querySelector(`.bookmark[data-id="${tapped}"] > p`).click();
+      expect(document.getElementById("watchDashboard").hidden).toBe(true);
+      expect(window.scrollY).toBe(place);
+    }
+  });
+
   // openBookmark calls it: Enter on a row and a Watch's card open the chat
   // without a click, and it loaded unseen behind Watches.
   it("leaves Watches for a chat opened without a click", () => {

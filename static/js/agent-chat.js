@@ -1529,7 +1529,7 @@
   // A message that was not sent goes back to its chat (composer-drafts.js),
   // with its quotation and its files. Beside a newer draft in the field its
   // words stay in the thread, where the pencil still brings them back (then
-  // false); its files have no other place than the field.
+  // false, ``threadOnly``); its files have no other place than the field.
   function restoreUnsentDraft(context) {
     if ((context.metadata.requestSent && !context.metadata.restoreDraft) || context.metadata.draftRestored
         || !registry.isAuthCurrent(context)) return;
@@ -1538,11 +1538,25 @@
     const here = registry.onScreen(context.runId);
     if (here && (document.getElementById('questionInput')?.value || App.quote?.text?.())) {
       if (files.length) App.composerDrafts?.giveBack(context, { files });
+      context.metadata.threadOnly = true;
+      threadOnly = context;
       return false;
     }
     if (here && context.basis) registry.selectConversationBasis(context.basis);
     App.composerDrafts?.giveBack(context, { text: context.metadata.draftQuestion, quote: context.metadata.quotedContext, files });
   }
+  // A saved chat is drawn without such a message once anything else is shown
+  // (a new chat's keeps its row, releaseRunRow): its words are its draft then.
+  // After the change: Send empties the field for the next message first.
+  let threadOnly = null;
+  window.addEventListener("consensio:run-registry-change", () => queueMicrotask(() => {
+    const context = threadOnly;
+    if (!context || registry.isVisible(context.runId)) return;
+    threadOnly = null;
+    if (!context.metadata.threadOnly || !context.basis?.bookmarkId || !registry.isAuthCurrent(context)) return;
+    context.metadata.threadOnly = false;
+    App.composerDrafts?.giveBack(context, { text: context.metadata.draftQuestion, quote: context.metadata.quotedContext });
+  }));
   // The pencil at the newest message of an Agent chat (#threadAsk): it puts
   // the message back into the box to be edited and sent again as a new one;
   // nothing is replaced, nothing branches. Only while no run goes on in the
@@ -1566,6 +1580,8 @@
     const draft = input.value;
     if (!draft.trim()) input.value = question;
     else if (!draft.includes(question)) input.value = `${draft.replace(/\s+$/, '')}\n\n${question}`;
+    const run = registry.visible();
+    if (run?.metadata.threadOnly) run.metadata.threadOnly = false;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     App.composer?.expand?.();
     if (!App.nativeChat?.focus()) input.focus({ preventScroll: true });
@@ -1846,10 +1862,11 @@
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     if (openHold(context)) {
-      // Paused by a reviewer: the message is the decision (renderHold).
-      if (!(await decideHold(context, "steer", text)) && !input.value.trim()) {
-        input.value = text;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
+      // Paused by a reviewer: the message is the decision (renderHold). One
+      // the agent did not get returns to its chat: by then another chat, or
+      // another account, may have the field.
+      if (!(await decideHold(context, "steer", text)) && registry.isAuthCurrent(context)) {
+        App.composerDrafts?.giveBack(context, { text });
       }
       return true;
     }
@@ -2160,10 +2177,11 @@
     const { response, data } = await postDecision(context, "hold",
       { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }) });
     // Decided, or the response or the pause is over (decided in another
-    // tab): the card goes, the activity keeps the record.
+    // tab): the card goes, the activity keeps the record. True only when
+    // this decision, and a message with it, was taken.
     if (response && (response.ok || data.code === "not_running" || data.code === "hold_over")) {
       holdDone(context, hold);
-      return true;
+      return response.ok;
     }
     // Refused (no room for another message) or lost: the card stays until
     // the run says the pause is over, so a decision stays possible; the
@@ -2749,7 +2767,7 @@
     context.consensus.error = null;
     context.bookmark.status = "canceled";
     if (context.metadata.agentReview) context.metadata.agentReview = { ...context.metadata.agentReview, status: "cancelled" };
-    else if (context.basis && registry.visible()?.runId === context.runId) registry.selectConversationBasis(context.basis);
+    if (context.basis && registry.visible()?.runId === context.runId) registry.selectConversationBasis(context.basis);
     // Only the person's Stop ends the turn; a logout or account switch
     // leaves it running to its saved answer.
     if (reason === "user" && context.metadata.requestSent) {
@@ -2765,7 +2783,8 @@
   // message continues it, with the stopped one above it, and the row is the
   // chat's saved row with its menu at once. Without its turn id the turn
   // may not have started: the chat goes on from the message before. A
-  // temporary chat starts anew instead (send()).
+  // temporary chat goes on from the message before too, or starts anew where
+  // it was the first (send()).
   function keepStoppedChat(context) {
     const chatId = context.metadata.chatId;
     if (!chatId || context.config.temporary) return;
@@ -3396,7 +3415,9 @@
   // happened in plain words (offline, unreachable, too slow), never the
   // engine's ("Failed to fetch", "Load failed").
   const NOT_SENT_ALREADY_SAYS = new Set(["offline", "unreachable", "timeout", "unknown"]);
-  function failRun(context, error) {
+  // ``files``: the message's, as they stood in the field. Uploading empties
+  // the run's own list, and a message that comes back needs them again.
+  function failRun(context, error, files = []) {
     // Flat ({error, code}) or wrapped ({error: {error, error_code}}, {detail}).
     const failure = App.errorFields?.(error.failure) || error.failure || {};
     const code = failure.code || failure.error_code;
@@ -3413,6 +3434,7 @@
     // failed, like a refused pipeline run (query-send.js finishFailed).
     const asked = context.metadata.requestSent === true;
     if (error.notDispatched || !context.metadata.requestSent) {
+      if (files.length) context.attachments = files;
       // Never offer "Check saved answer" or keep a Failed sidebar row for a
       // message that the server refused before starting it.
       context.metadata.requestSent = false;
@@ -3423,6 +3445,7 @@
       releaseRunRow(context);
     } else if (['agent_token_reservation', 'agent_tokens_exhausted'].includes(code) && !context.consensus.streamText) {
       // An admission refusal produced no answer: offer the question again.
+      if (files.length) context.attachments = files;
       context.metadata.recoverable = false;
       context.metadata.restoreDraft = true;
       context.metadata.unsent = true;
@@ -3443,7 +3466,8 @@
     }
     if (asked) App.trackAnswer?.(context, "failed");
     registry.setStatus(context.runId, "failed", { message: context.consensus.error.message });
-    if (!context.metadata.agentReview && context.basis && registry.visible()?.runId === context.runId) registry.selectConversationBasis(context.basis);
+    // Without it the next message would silently begin another chat.
+    if (context.basis && registry.visible()?.runId === context.runId) registry.selectConversationBasis(context.basis);
   }
   async function send(recovery = null, { retry = null } = {}) {
     if (recovery) return recoverAnswer(recovery);
@@ -3524,8 +3548,10 @@
       // (agent-workspace.js upload), not shown and then covered again.
       if (context.attachments.length) App.attachments?.markUploading?.(context.runId, context.attachments);
       // The new run takes over the failed run's sidebar row, also that of a
-      // first message that never went out and is sent again from its view.
-      const replaced = retry?.runId || (before?.status === "failed" && before.metadata.unsent && !basis ? before.runId : "");
+      // first message that never went out and is sent again from its view;
+      // not when its words stayed there and only a newer draft goes out.
+      const replaced = retry?.runId || (before?.status === "failed" && before.metadata.unsent && !before.metadata.threadOnly && !basis
+        ? before.runId : "");
       if (replaced) {
         const failed = registry.get(replaced);
         if (failed) failed.bookmark.uiReady = true;
@@ -3556,6 +3582,7 @@
     }
     App.composer?.collapse?.({ force: true });
     if (!recovery && !retry) App.revealSentMessage?.();
+    const files = context.attachments;
     try {
       const token = await App.withRequestDeadline(() => window.auth.currentUser.getIdToken(), { signal });
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
@@ -3626,7 +3653,7 @@
       adopt(context, result);
     } catch (error) {
       if (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context)) return;
-      failRun(context, error);
+      failRun(context, error, files);
     } finally {
       context.controllers.query = null;
       App.attachments?.markUploading?.(context.runId, []);
