@@ -135,8 +135,10 @@ höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldu
 `help` steht da, wenn ein Abo für dieses Konto offen ist: Dieselben Konten dürfen die
 Anleitung `/help/connect` lesen, auch bevor sie öffentlich ist.
 `apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`,
-`CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt eine
-Adresse, wird die App dort nicht angeboten.
+`CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`
+(`connect_access.app_downloads()`, in Vorlagen ebenso). Fehlt eine Adresse, wird die App
+dort nicht angeboten: Fenster und Anleitung führen auf diesem System über die Zeile für
+das Terminal. Die Adresse für Intel zählt nur zusammen mit der für den Mac.
 
 `POST /agent/connect/setup-mail` schickt den Weg vom Handy zum Computer: eine Mail
 mit `<Basis>/app#connect`. Sie geht nur an die Adresse des angemeldeten Kontos, die
@@ -909,6 +911,8 @@ Sätze zum eigenen Abo in `/terms`. Jede Fassung ist ein ganzer Satz, nie aus Na
 zusammengesetzt. Der Normalfall ist `both`. Regeln für Claude auf diesen Seiten:
 „Claude Code“ nur als Text, kein Logo von Anthropic (auch nicht in den Bildern), kein
 eigener Anmeldeknopf, kein Eindruck einer Partnerschaft.
+Der Abschnitt der Startseite verlangt zusätzlich, dass es die App für mindestens ein System
+zum Herunterladen gibt (`app_downloads()`); alles andere hängt nur an `public_plans()`.
 
 **Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie ist erst öffentlich,
 wenn ein Abo für alle offen ist, sonst 404. Wem ein Anbieter schon vorher offen steht
@@ -919,11 +923,17 @@ auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die F
 (`/help/connect#device_offline`), dazu `#not_found`, `#disabled`, `#connect`, `#phone`,
 `#help`, `#remove`, `#claude_missing`, `#claude_outdated`; ein neuer Code in `connect_hub.ERROR_CODES` braucht dort einen Fall
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
-JavaScript. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
+JavaScript. Die ersten zwei Schritte gibt es je System in zwei Fassungen, je nachdem ob
+`app_downloads()` dafür eine Adresse nennt: App laden und öffnen, oder Zeile kopieren, im
+Terminal oder in PowerShell einfügen und dort das Konto bestätigen. Symbol, Menü und
+Deinstallation der App kommen in der Hilfe nur vor, wenn es sie für ein System gibt; der Weg
+für im Terminal Verbundene steht immer da. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
 seltenen unter „Weitere Meldungen“.
 Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
-in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Was ein Abo
+in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Die Terminals sind
+gezeichnet, ihre Worte kommen aus `static/connect/install.*` und `connect/text.mjs`: Wer dort
+etwas ändert, was beim Verbinden erscheint, macht `terminal-…` neu (`--only terminal-`). Was ein Abo
 zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für ChatGPT allein).
 
 **Fakten für Datenschutzerklärung und Hilfeseite.**
