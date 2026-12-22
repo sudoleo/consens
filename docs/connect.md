@@ -754,6 +754,12 @@ text  = JSON.stringify(["consens-access-1", device_id, "POST /agent", key, at, n
 proof = {key, at: Date.now(), nonce: 32 Hex-Zeichen, sign: base64url(ECDSA-SHA-256(text), 64 Bytes r‖s)}
 ```
 
+**Ein Chat, der einmal auf `folder` oder `all` gearbeitet hat, bleibt dabei:** Jede
+weitere Nachricht und Notiz braucht eine Unterschrift, auch auf `own` und nach dem
+Herunterstufen, denn die nächste Antwort liest alles, was vorher im Chat stand. Die
+Seite unterschreibt am einfachsten immer, sobald ihr Browser freigegeben ist; wo es
+nicht nötig ist, stört es nicht.
+
 Das dritte Feld ist Methode und Pfad, wie er hinter `/connect/d/{device_id}` steht,
 ohne Prozentzeichen-Schreibweise. Damit gilt eine
 Unterschrift für einen Computer, einen Chat, eine Stufe, einen Text und ein einziges
