@@ -694,7 +694,7 @@ def test_settings_search_leads_to_account_actions_without_running_them(browser, 
         if phone:
             expect(page.locator("#settingsHits .settings-hit-section")).to_have_text("Account")
             expect(hits.first).to_have_text("Plan")
-            expect(hits).to_contain_text(["Daily allowance", "Archived chats", "Log out", "Delete account"])
+            expect(hits).to_contain_text(["Limits", "Archived chats", "Log out", "Delete account"])
             search.press("Escape")
             expect(hits).to_have_count(0)
             expect(page.locator("#settingsAccountRow")).to_be_visible()
