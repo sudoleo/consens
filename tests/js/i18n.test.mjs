@@ -182,6 +182,21 @@ describe("i18n.js on a German page", () => {
     expect(document.getElementById("p").textContent).toBe("Zu Vergleich wechseln");
   });
 
+  it("keeps a pattern without a word of its own away from a line of elements", async () => {
+    const { window, document } = germanPage("<main></main>", {
+      "{day} · {time}": "{day} · {time}", "Today": "Heute",
+      "{n} doubtful": "{n} zweifelhaft", "{n} incomplete": "{n} unvollständig",
+    });
+    const tally = document.createElement("p");
+    tally.innerHTML = "<span>1 doubtful</span> · <span>1 incomplete</span>";
+    const when = document.createElement("p");
+    when.textContent = "Today · 15:00";
+    document.querySelector("main").append(tally, when);
+    await settle(window);
+    expect(tally.textContent).toBe("1 zweifelhaft · 1 unvollständig");
+    expect(when.textContent).toBe("Heute · 15:00");
+  });
+
   it("never lets a placeholder take half an element: the line falls back to its pieces", async () => {
     const { window, document } = germanPage("<main></main>", {
       "{answered} of {length}": "{answered} von {length}",
