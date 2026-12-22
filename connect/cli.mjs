@@ -19,7 +19,7 @@ import { language, say } from "./text.mjs";
 import { uninstall, countChats } from "./uninstall.mjs";
 import { Updater, supervise } from "./update.mjs";
 import { VERSION } from "./version.mjs";
-import { work } from "./work.mjs";
+import { ALREADY, work } from "./work.mjs";
 
 const yes = (answer) => /^\s*(j|ja|y|yes)\s*$/i.test(answer || "");
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -101,7 +101,8 @@ class Cli {
     }
     if (await tell(this.paths, "status", { timeout: 3000 })) {
       this.say("already");
-      return 0;
+      // For the service this is no good end: the one still answering may be the old one on its way out.
+      return process.stdout.isTTY ? 0 : ALREADY;
     }
     const updater = new Updater({ paths: this.paths, log: logger(this.paths) });
     let child;

@@ -156,7 +156,8 @@ test("from the code to the running program and away again, in the program as it 
   assert.equal(server.headers.at(-1).authorization, `Bearer ${TOKEN}`);
   const status = spawnSync(process.execPath, [CLI, "status"], { env, encoding: "utf8" });
   assert.match(status.stdout, /Verbunden mit someone@example\.com/);
-  assert.equal(spawnSync(process.execPath, [CLI, "run"], { env, encoding: "utf8" }).stdout.trim(), "Das Programm läuft schon.");
+  const second = spawnSync(process.execPath, [CLI, "run"], { env, encoding: "utf8" });
+  assert.deepEqual([second.stdout.trim(), second.status], ["Das Programm läuft schon.", 3]);
 
   // A crash brings the program back through the service; here the supervisor reports it.
   const { pid } = await tell(paths, "status");
