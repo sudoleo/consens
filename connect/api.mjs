@@ -4,9 +4,10 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicTurn, turnId } from "./frames.mjs";
+import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
+import { REVIEWED_CHARS } from "./review.mjs";
 import { ID, deriveTitle } from "./store.mjs";
 import { MAX_FILE, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
 
@@ -29,8 +30,8 @@ const page = (query, standard, most) => {
 };
 
 export class Api {
-  constructor({ store, live, runs, providers, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, providers, forgetSessions, log });
+  constructor({ store, live, runs, reviews, providers, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, providers, forgetSessions, log });
     const chat = "([0-9a-f]{32})";
     const part = "([^/]{1,200})";
     this.routes = [
@@ -45,6 +46,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes/${part}/now`, this.hurry],
+      ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.review],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download],
@@ -89,7 +91,7 @@ export class Api {
     const { turns, ...more } = this.store.conversation(id, page(query, 50, 100));
     const running = turns.findLast((turn) => turn.status === "pending");
     return success({
-      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map(publicTurn), ...more,
+      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more,
       running: running ? {
         id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position,
         attachments: publicTurn(running).attachments || [],
@@ -168,13 +170,37 @@ export class Api {
   /** A question that is here already never starts a second time. */
   repeat(chat, turn, question, recover) {
     if (turn.question !== question) return refuse(409, "request_conflict", "Request identity conflicts with another turn", { recoverable: false });
-    if (turn.status === "completed" || (recover && turn.status === "failed")) return json(200, finalFrame(chat, turn));
+    if (turn.status === "completed" || (recover && turn.status === "failed")) return json(200, finalFrame(chat, this.reviews.shown(turn)));
     if (turn.status === "failed") {
       return refuse(409, "answer_unavailable", "This run ended without a saved answer. Send a new message to try again.", {
         recoverable: false, recovery_state: "unavailable",
       });
     }
     return refuse(409, "request_running", "This request is still running.", { recoverable: true, recovery_state: "running" });
+  }
+
+  /** The other plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
+  async review({ json: body }, id, turnId) {
+    const request = body.client_request_id;
+    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
+    const effortId = body.reasoning_effort || "default";
+    if (!REQUEST.test(request || "")) return refuse(422, "invalid_request");
+    if (!provider || !validModel(model) || !(effortId === "default" || validEffort(effortId))) return refuse(422, "model_unavailable");
+    if (this.providers.refusal(provider, model) === "signed_out") await this.providers.seen(provider);
+    const found = this.store.get(id) && this.store.findTurn(id, turnId);
+    if (!found) return refuse(404, "answer_unavailable", "Answer not found");
+    const turn = this.reviews.shown(found);
+    const review = turn.agent_review;
+    if (review && (["running", "succeeded"].includes(review.status) || review.request_id === request)) {
+      return json(200, { chat_id: id, turn_id: turnId, review: publicReview(turn) });
+    }
+    if (turn.status !== "completed" || !turn.assistant_response.trim()) return refuse(409, "answer_unavailable", "Only a finished answer can be checked.");
+    if (turn.provider === provider) return refuse(422, "model_unavailable");
+    if (turn.assistant_response.length > REVIEWED_CHARS) return refuse(413, "too_large");
+    const refusal = this.reviews.refusal(id, request) || this.providers.unready(turn.provider) || this.providers.refusal(provider, model);
+    if (refusal) return refuse(409, refusal);
+    const live = this.reviews.start(id, turn, { request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId });
+    return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
 
   follow({ query }, id) {

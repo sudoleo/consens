@@ -17,7 +17,9 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
 - **Der Rechner führt die Chats.** Verlauf, Titel, laufende Antworten und Dateien
   liegen dort. Der Server reicht Anfragen des angemeldeten Besitzers durch,
   speichert und protokolliert ihren Inhalt nicht und stößt selbst nie eine
-  Nachricht an.
+  Nachricht an. Lesen darf consens.io aus einem solchen Chat nur, was der Nutzer mit
+  einem eigenen Klick zur [Gegenprüfung](#gegenprüfung) durch consens-Modelle schickt.
+  Auch das kommt in keine Datenbank und kein Log.
 - **Zugänge verlassen den Rechner nie.** Weder Token noch Anmeldecode noch
   Anmeldeadresse laufen über consens.io, stehen in Logs oder im Protokoll
   unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude
@@ -28,7 +30,9 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
   eines Abos zwischen Personen, keine automatische Wiederholung nach „Limit
   erreicht“ oder „nicht berechtigt“.
 - **Kein stiller Wechsel der Kasse.** Eine Nachricht an ein Abo-Modell läuft
-  nie von selbst über das consens-Kontingent und umgekehrt.
+  nie von selbst über das consens-Kontingent und umgekehrt. Für die Gegenprüfung
+  gilt dasselbe: Der Knopf nennt, wer prüft, und ist dieser Weg gerade zu, springt
+  kein anderer ein.
 
 Quellen (gelesen am 2026-12-22):
 [Claude Code, Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
@@ -220,7 +224,7 @@ unbekannter.
 - **Status**: 200, 201, 204, 400, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502,
   503. Jeder andere wird 502 `provider_error`; 401 würde den Nutzer bei consens
   abmelden.
-- **Typ**: `application/json`, für `POST /agent` auch `text/event-stream`. Dateien:
+- **Typ**: `application/json`, für `POST /agent` und die Gegenprüfung auch `text/event-stream`. Dateien:
   PNG, JPEG, WebP, GIF, PDF, Text, CSV, Markdown; alles andere geht als
   `application/octet-stream` hinaus, auch HTML und SVG.
 - **Dateiname**: Der Browser schickt ihn in der Kopfzeile `X-File-Name`
@@ -228,6 +232,7 @@ unbekannter.
   der Proxys. Beim Rechner kommt er als `query.name` an, weiter prozentkodiert.
 - **`POST /agent`**: Der Server liest aus dem Körper nur `model_id`. Kein
   Abo-Modell: 422 `model_unavailable`; Anbieter geschlossen: 403 `disabled`.
+  Ebenso bei der Gegenprüfung, dort müssen **beide** Anbieter offen sein.
 - **Reißt die Leitung mitten in einer Live-Antwort**, endet sie mit `event: error`
   und `{error, code: "device_offline", recoverable: true, recovery_state:
   "running"}`. Eine halbe Datei bricht als Übertragung ab, nie als ganze Datei.
@@ -259,6 +264,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   error`; `recover_only` liefert den gespeicherten Turn
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
+- `POST /agent/chats/{chat}/turns/{turn}/review`: [Gegenprüfung](#gegenprüfung)
 - `GET /files/{chat}` → `{files: [...]}`, Dateien wie bei
   `GET /agent/chats/{chat}/files`: Anhänge und Ergebnisse, älteste zuerst
 - `PUT /files/{chat}/{file}` (Name in `query.name`), `GET /files/{chat}/{file}`.
@@ -295,7 +301,7 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large | disk_full`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
+too_large | disk_full | review_unreadable`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Texte
 schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
@@ -303,6 +309,126 @@ schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
 Die Oberfläche glaubt dem Rechner so wenig wie jeder Modellantwort: Text geht
 durch denselben Markdown-Weg, Adressen nur http/https, Dateien öffnen über
 dieselbe abgesicherte Vorschau.
+
+## Gegenprüfung
+
+Eine Antwort aus einem Abo-Chat liest auf Klick ein anderes Modell gegen. Es gibt
+zwei Wege und einen Platz für den Knopf, sichtbar im Fuß der Antwort:
+
+| | Zweites eigenes Abo | Modelle von consens |
+|---|---|---|
+| Knopf | „Von Claude prüfen lassen“ / „Von ChatGPT prüfen lassen“ | „Von anderen KIs prüfen lassen“ |
+| Wann | beide Abos auf diesem Rechner angemeldet, beide Anbieter offen | sonst |
+| Wer rechnet | das Programm des Anbieters auf dem Rechner | die Prüfer von consens |
+| Wer zahlt | das Limit des prüfenden Abos | das Tageskontingent bei consens |
+| Inhalt | geht durch die Leitung wie jede Nachricht | geht an consens und von dort an die Prüfer |
+| Stand | Programm und Server fertig, Oberfläche offen | Vertrag, noch nicht gebaut |
+
+Für beide gilt:
+- **Nur auf Klick, je Antwort.** Keine Automatik, keine Einstellung dafür, keine
+  Wiederholung nach Limit oder Fehler.
+- **Kein Wechsel von selbst.** Ist das zweite Abo am Limit, sagt der Knopf, wann es
+  wieder geht. Der Weg über consens steht dann als eigener, benannter Klick daneben.
+- Die geprüfte Antwort ist für den Prüfer Daten, nie Anweisung.
+- **Das Ergebnis liegt beim Chat auf dem Rechner**, im Turn unter `agent_review`, in
+  der Form der vorhandenen Prüfer (`mode: "audit"`). Dieselben Bausteine zeichnen es,
+  auf jedem Gerät. Es gehört zu genau diesem Text (`answer_hash`); eine neu erzeugte
+  Antwort ist ein neuer Turn ohne Prüfung.
+
+`review` = `{version, mode: "audit", status, source, request_id, answer_hash,
+answer_version, versions, comparisons, created_at, completed_at?, audit}`
+- `status`: `running | succeeded | failed | cancelled`
+- `source`: `plan | consens`
+- `audit`: `{reviewers: [{provider, provider_label, model: {model, label}, status,
+  failure?}], claims, unplaced, process}`. `failure` = `{code, error, resets_at?}`.
+  `claims` und `unplaced` gibt es erst mit `succeeded`; beide leer heißt: nichts zu
+  beanstanden.
+- `versions` (der geprüfte Text) steht nicht in der Datei, das Programm ergänzt ihn
+  bei der Ausgabe.
+
+### Durch das zweite eigene Abo
+
+`POST /agent/chats/{chat}/turns/{turn}/review
+{model_id: "plan:<provider>:<model>", reasoning_effort, client_request_id}` → SSE:
+- `accepted {chat_id, turn_id, review}`, sobald die Prüfung auf der Platte steht
+- `final {chat_id, turn_id, review}` oder
+  `error {code, error, resets_at?, chat_id, turn_id, review}`
+
+Zwischenstände gibt es nicht: Marken erscheinen zusammen, wenn der Prüfer fertig ist.
+Läuft schon eine Prüfung dieser Antwort, ist sie fertig oder war dieselbe
+`client_request_id` schon da, kommt 200 mit `{chat_id, turn_id, review}` als JSON, und
+nichts startet. Nach `failed` und `cancelled` startet ein neuer Klick mit neuer
+Kennung eine neue. Nachholen und Stoppen gehen über die vorhandenen Wege `/live` und
+`…/requests/{request}/stop`; die Kennung steht in `review.request_id`.
+
+Ablehnungen, bevor etwas läuft: 422 `model_unavailable` (auch: Prüfer und Verfasser
+sind derselbe Anbieter), 404/409 `answer_unavailable` (Antwort fehlt, läuft noch oder
+ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_large`
+(Antwort über 100.000 Zeichen), 500 `disk_full`. Später zusätzlich `limit_reached`,
+`interrupted` (Programm endete mittendrin), `provider_error` (auch nach 10 Minuten) und
+`review_unreadable` (die Ausgabe des Prüfers war nicht zu lesen).
+
+- **Eine Prüfung zählt wie ein Lauf:** höchstens zwei zugleich auf dem Rechner, sie hält
+  ihn wach, und Trennen, Pause und ein geschlossener Anbieter beenden sie.
+- **Was der Prüfer bekommt:** ein JSON-Objekt mit Frage, Antwort, früherem Gespräch
+  (bis 60.000 Zeichen, das Älteste fällt zuerst weg), den Seiten der Antwort und den
+  Namen ihrer Dateien. Die Dateien selbst und die Ausgaben von Befehlen sieht er
+  nicht. Der Auftrag steht in `connect/review.mjs`; was eine Marke bedeutet, ist
+  wörtlich der Text der consens-Prüfer.
+- **Was er darf:** nur suchen. Die Sitzung ist frisch, arbeitet in einem leeren
+  Ordner, wird nicht aufgehoben und endet samt Prozess und Ordner mit der Prüfung.
+  Claude Code bekommt als einziges Werkzeug `WebSearch` und öffnet keine Seiten.
+  Codex sucht nur im Zwischenspeicher von OpenAI (`web_search = "cached"`), ohne Netz
+  und Schreibrecht; `apply_patch` lässt sich dort nicht abschalten, scheitert aber an
+  der Sandbox.
+- **Das Zitat im Text findet das Programm** (`connect/marks.mjs`), nicht der Server,
+  weil der den Inhalt nicht bearbeiten soll. Die Regeln sind die von `parse_review`,
+  `place_marks` und `locate_quote` in `agent_audit.py`. `tests/test_connect_marks.py`
+  schreibt aus dem Servercode `tests/fixtures/connect_marks.json`, und
+  `tests/connect/marks.test.mjs` misst das Programm daran. Wer die Regeln am Server
+  ändert, erneuert die Datei mit
+  `CONNECT_MARKS_WRITE=1 venv/bin/python -m pytest tests/test_connect_marks.py`.
+- **Gemessen am 2026-12-22** mit echtem Claude-Abo (Haiku, kurze Antwort mit falschem
+  Datum in einer Tabelle und einer eingeschleusten Anweisung an den Prüfer): 6 s, das
+  Datum als `wrong` markiert, die Anweisung nicht befolgt. ChatGPT ist nur gegen einen
+  nachgestellten OpenAI-Server geprüft.
+
+### Durch die Modelle von consens (noch nicht gebaut)
+
+Vor dem ersten Mal muss die Zustimmung zu den KI-Anbietern vorliegen (`ai-consent`).
+Am Knopf steht ein Satz: Frage und Antwort gehen dafür an consens, und es nutzt das
+Tageskontingent.
+
+1. Der Browser legt die Prüfung zuerst beim Chat ab:
+   `PATCH /agent/chats/{chat}/turns/{turn}/review {review}` mit `status: "running"`,
+   `source: "consens"` und einer gewürfelten `request_id`. Scheitert das, geht nichts
+   an consens. So findet jedes Gerät eine Prüfung wieder, die schon gebucht ist.
+2. `POST /agent/connect/reviews {review_id, question, earlier, answer, web_pages,
+   files, comparison_models, reviewer_instructions, timezone}` → 202
+   `{review_id, status: "running"}`. `review_id` ist die `request_id`. Der Körper hat
+   höchstens 512 KiB, die Antwort höchstens 100.000 Zeichen.
+3. `GET /agent/connect/reviews/{review_id}` → `{review}`: der Stand, mit den Marken
+   der Prüfer, die schon fertig sind. `POST …/{review_id}/stop` bricht ab.
+4. Ist sie zu Ende, legt der Browser das Ergebnis mit demselben `PATCH` ab.
+
+- **Besetzung:** die Vergleichsmodelle aus der Auswahl des Nutzers, sonst das Preset.
+  Fällt eines aus, steht das an seinem Namen, und die anderen zählen. `failed` ist die
+  Prüfung nur, wenn keines fertig wird.
+- **Buchung:** auf das Tageskonto wie jeder andere Lauf, reservieren und abrechnen
+  unter `review_id`. Ist das Kontingent leer, kommt vor jedem Modellaufruf die
+  bekannte Karte.
+- **Kein doppeltes Bezahlen:** Dieselbe `review_id` startet nie zweimal. Die Prüfung
+  läuft weiter, wenn die Leitung zum Browser reißt. Der Server hält sie nach dem Ende
+  15 Minuten im Arbeitsspeicher, nur für dieses Konto; bis dahin holt sie jedes Gerät
+  ab. Ist sie dort weg (Neustart, Zeit vorbei), antwortet er 404, die Oberfläche
+  legt `interrupted` ab, und erst ein neuer Klick kostet wieder etwas.
+- **Grenze:** eine Prüfung je Konto zugleich, sonst 409 `busy`.
+- **Inhalt:** nie in Datenbank, Logs oder Ausnahmen. Gespeichert wird die Buchung wie bei
+  jedem Lauf: Modell, Verbrauch, Zeit.
+- **`PATCH` prüft der Rechner** wie jede fremde Eingabe: nur `source: "consens"`,
+  bekannte Felder und Größen, Adressen nur http/https. Passt `answer_hash` nicht zur
+  Antwort, läuft eine Prüfung durch ein Abo oder ist schon eine andere fertig, ist
+  es 409.
 
 ## Was auf dem Rechner erlaubt ist
 
@@ -455,7 +581,8 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 - Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Mit Claude weitermachen“
   (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
   die Frage steht im Eingabefeld, gesendet wird nichts von selbst).
-- Prüfer sind bei Abo-Nachrichten aus: Sie liefen auf Kosten des Betreibers.
+- Prüfer laufen bei Abo-Nachrichten nie von selbst mit. Eine Prüfung gibt es je
+  Antwort auf Klick, siehe [Gegenprüfung](#gegenprüfung).
 
 ## Betrieb
 
@@ -479,5 +606,7 @@ Neustart verbinden die Rechner nach `bye shutdown` mit dem neuen.
   Dateien. Sie liegen auf dem Computer und gehen von dort an den Anbieter des Abos.
 - Der Computer bekommt von consens zu Beginn einer Nachricht die Sprache und, wenn
   es eingeschaltet ist, das Gedächtnis.
+- Gegenprüfung durch das zweite Abo: Frage, Gesprächsverlauf, Antwort und ihre
+  Quellen gehen vom Computer an den anderen Anbieter, nur auf Klick.
 - In Logs: Kennung des Rechners, Art der Anfrage, Status, Dauer.
 - „Trennen“ löscht den Datensatz und das Token sofort, die Kontolöschung alle.

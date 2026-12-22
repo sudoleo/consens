@@ -26,7 +26,7 @@ export const UNLINKED_LIMIT = 60 * 60_000;
 /** Without any sign of the provider program. Longer than its longest command (10 minutes) and than any known silent thinking. */
 const SILENCE = 30 * 60_000;
 /** An interrupted provider program is killed long before that. */
-const STOP_LIMIT = 15_000;
+export const STOP_LIMIT = 15_000;
 /** The list searches in it and shows its beginning; the turn holds the whole question. */
 const LISTED_QUESTION = 500;
 
@@ -63,10 +63,17 @@ export class Runs {
     }
   }
 
-  /** null, or the code of the reason why no answer can start now. */
-  refusal(chat, request) {
+  /** null, or the code of the reason why no answer can start now. `key`: a review's place in `running` (review.mjs). */
+  refusal(chat, request, key = chat) {
     if (this.stopped.has(`${chat} ${request}`)) return "cancelled";
-    return this.running.has(chat) || this.running.size >= AT_ONCE ? "busy" : null;
+    return this.running.has(key) || this.running.size >= AT_ONCE ? "busy" : null;
+  }
+
+  /** Every run begins here, an answer or a review: `run.work` does it and ends it. */
+  launch(key, run) {
+    this.running.set(key, run);
+    this.onChange();
+    run.finished = run.work();
   }
 
   start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone }) {
@@ -94,13 +101,12 @@ export class Runs {
     const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
     const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now() };
     run.halted = new Promise((resolve) => { run.halt = resolve; });
-    this.running.set(chatId, run);
-    writer.accepted();
-    this.onChange();
-    run.finished = this.drive(run).catch((error) => {
+    run.work = () => this.drive(run).catch((error) => {
       this.log("run_failed", { chat: chatId, error: error?.code || error?.name });
       this.end(run, { k: "failed", code: run.stopping || (noSpace(error) ? "disk_full" : error?.code) });
     });
+    writer.accepted();
+    this.launch(chatId, run);
     return live;
   }
 
@@ -369,8 +375,8 @@ export class Runs {
 
   /** `reason` is why it ends: the user's Stop, or a rule of this program. */
   stop(chatId, request, reason = "cancelled") {
-    const run = this.running.get(chatId);
-    if (!run || run.request !== request) return false;
+    const run = this.of(chatId).find((other) => other.request === request);
+    if (!run) return false;
     if (!run.stopping) {
       run.stopping = reason;
       run.halt();
@@ -379,10 +385,14 @@ export class Runs {
     return true;
   }
 
+  /** The chat's answer and the review of an earlier one (review.mjs), as far as they run. */
+  of(chatId) {
+    return [...this.running.values()].filter((run) => run.chat === chatId);
+  }
+
   /** Ends whatever this program still does for a chat, so its folder and records can go. */
   async release(chatId) {
-    const run = this.running.get(chatId);
-    if (run) {
+    for (const run of this.of(chatId)) {
       this.stop(chatId, run.request);
       await run.finished;
     }
@@ -440,8 +450,11 @@ export class Runs {
   shutdown() {
     this.shut = true;
     for (const run of [...this.running.values()]) {
-      run.halt();
-      this.end(run, { k: "failed", code: "interrupted" });
+      if (run.leave) run.leave();
+      else {
+        run.halt();
+        this.end(run, { k: "failed", code: "interrupted" });
+      }
     }
     this.closeWarm();
     return Promise.all(this.leaving);

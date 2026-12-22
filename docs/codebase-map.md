@@ -12514,6 +12514,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   schickt einen Marker durch alle Wege und sucht ihn danach.
 - `RequestBodyLimitMiddleware` lässt auf `PUT …/files/…` rohe Bytes zu
   (`RAW_BODY_ROUTE`); jede andere Route weist Nullbytes weiter ab.
+- Gegenprüfung durch das zweite eigene Abo (`POST …/turns/{turn}/review`,
+  `Route.both_plans`): Der Server lässt sie nur durch, wenn beide Anbieter für das
+  Konto offen sind. Prüfen und Marken setzen geschieht auf dem Rechner. Vertrag und
+  der geplante Weg über consens-Modelle: `docs/connect.md` „Gegenprüfung“.
 - Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
   `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
   Anfrage.
@@ -12532,6 +12536,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
+- `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
+  `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
+  Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
+  zieht `marks.mjs` nach: `tests/test_connect_marks.py` vergleicht über
+  `tests/fixtures/connect_marks.json`.
 - `control.mjs`: Der Socket in `~/.consens` ist zugleich die Sperre gegen ein
   zweites Programm und der Weg für `status`, `login`, `logout`.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`

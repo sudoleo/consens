@@ -9,6 +9,10 @@
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up
  *   signedout / crash / lost                those failures
+ *
+ * Reading over the answer to such a question (connect/review.mjs), it marks two
+ * places, or: quota (used up), logout (signed out), clean (no objection),
+ * garbled (no review at all), pause (nothing until stopped).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -19,6 +23,11 @@ export const FAKE_MODELS = {
   claude: [{ id: "opus", label: "Claude Opus", efforts: ["low", "high"], default: true }, { id: "sonnet", label: "Claude Sonnet", efforts: ["low"], default: false }],
   chatgpt: [{ id: "gpt-test", label: "GPT Test", efforts: ["low", "medium"], default: true }],
 };
+
+export const FAKE_MARKS = [
+  { quote: "the fake plan", kind: "wrong", note: "There is no such plan.", source: "https://example.org/plans" },
+  { quote: "Not in the answer", kind: "incomplete", note: "Something is missing." },
+];
 
 let sessions = 0;
 
@@ -35,6 +44,14 @@ export class FakeSession {
     const question = text.split("</earlier_in_this_chat>").at(-1);
     const wants = (word) => question.includes(word);
     const failed = (code, more = {}) => ({ k: "failed", code, session: this.id, ...more });
+    if (this.options.review) {
+      if (wants("quota")) return failed("limit_reached", { resets_at: 1_900_000_000, windows: [{ window: "five_hour", used: 1, resets_at: 1_900_000_000 }] });
+      if (wants("logout")) return failed("signed_out");
+      while (wants("pause") && !this.stopping && this.alive) await sleep(5);
+      if (this.stopping) return failed("cancelled");
+      await sleep(this.options.pace ?? 200);
+      return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : FAKE_MARKS }) };
+    }
     if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };
     if (wants("signedout")) return failed("signed_out");
     if (wants("limit")) return failed("limit_reached", { resets_at: 1_900_000_000, windows: [{ window: "five_hour", used: 1, resets_at: 1_900_000_000 }] });

@@ -167,15 +167,15 @@ export function planWindows(limits) {
 
 /** One running app-server for one chat. */
 export class ChatGPTSession {
-  constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, tokenCommand, baseUrl, env = process.env, onExit = () => {}, overrides = {} }) {
-    Object.assign(this, { workspace, model, effort, instructions, commands, thread: session || "" });
+  constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, review = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, overrides = {} }) {
+    Object.assign(this, { workspace, model, effort, instructions, commands, review, thread: session || "" });
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = new Map();
     this.next = 0;
     privateDir(tmp);
     privateDir(codexHome);
-    writePrivate(path.join(codexHome, "config.toml"), codexConfig({ workspace, tmp, tokenCommand, commands, baseUrl }));
+    writePrivate(path.join(codexHome, "config.toml"), codexConfig({ workspace, tmp, tokenCommand, commands, review, baseUrl }));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
       env: childEnv(env, { CODEX_HOME: codexHome, ...overrides }),
@@ -247,7 +247,8 @@ export class ChatGPTSession {
       }
       return;
     }
-    const { thread } = await this.request("thread/start", shared);
+    // A review replaces what makes Codex a coding agent, and leaves no record.
+    const { thread } = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true } : shared);
     this.thread = thread.id;
   }
 

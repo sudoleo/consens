@@ -29,6 +29,7 @@ export const FAILURES = {
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
   disk_full: "There is no space left on this computer.",
+  review_unreadable: "The review could not be read.",
 };
 
 export const turnId = (chat, request) => createHash("sha256").update(`chat-turn\0${chat}\0${request}`).digest("hex").slice(0, 32);
@@ -216,11 +217,15 @@ export class Writer {
   }
 }
 
+/** With the text it belongs to: the page draws a review only over exactly that. */
+export const publicReview = ({ agent_review: review, assistant_response: text }) => ({ ...review, versions: [{ id: 1, text, hash: review.answer_hash }] });
+
 /** The turn as the page gets it. What only this program needs stays here. */
 export function publicTurn(turn) {
   const { chat_id: _chat, provider: _provider, attachments, ...shown } = turn;
   return {
     ...shown, consensus: turn.assistant_response, model_answers: {},
+    ...(turn.agent_review ? { agent_review: publicReview(turn) } : {}),
     ...(attachments ? { attachments: attachments.map(({ placed: _placed, ...file }) => file) } : {}),
   };
 }

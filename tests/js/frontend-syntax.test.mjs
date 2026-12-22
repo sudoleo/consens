@@ -9,6 +9,8 @@
  * Skripte) und die aktuell ausgelieferten Bundles laut static/dist/manifest.json.
  * Aeltere Bundles unter previous_assets bleiben aussen vor: sie werden nur fuer
  * schon offene Seiten vorgehalten und altern mit dem naechsten Build heraus.
+ * static/connect ist ein Programm fuer Node auf dem Computer des Nutzers, kein
+ * Browser liest es.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -43,7 +45,7 @@ function lookbehindHits(relative, text = readFileSync(path.join(ROOT, relative),
 
 const manifest = JSON.parse(readFileSync(path.join(ROOT, "static/dist/manifest.json"), "utf8"));
 const builtScripts = manifest.scripts.map((script) => script.src.replace(/^\//, ""));
-const sourceFiles = walk("static", [".js", ".mjs"], ["static/dist"]);
+const sourceFiles = walk("static", [".js", ".mjs"], ["static/dist", "static/connect"]);
 const templateFiles = walk("templates", [".html"]);
 
 describe("frontend syntax for older browsers", () => {

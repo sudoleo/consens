@@ -112,6 +112,36 @@ export function claudeArgs({ settingsFile, promptFile, model, effort, session, c
 }
 
 /**
+ * Reading over an answer needs its text and nothing of this computer: one tool,
+ * the search at Anthropic. It opens no address, so an answer that talks the
+ * reviewer into something has no way out. "@file" in the text would otherwise
+ * be put into the question by Claude Code itself.
+ */
+export function claudeReviewSettings() {
+  return {
+    permissions: {
+      defaultMode: "dontAsk", disableBypassPermissionsMode: "disable",
+      blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true,
+      allow: ["WebSearch"], deny: ["Read", "Edit", "Write", "Bash", "WebFetch"],
+    },
+    claudeMdExcludes: ["**/CLAUDE.md", "**/CLAUDE.local.md", "**/AGENTS.md", "**/.claude/**"],
+    autoMemoryEnabled: false,
+    disableAllHooks: true,
+  };
+}
+
+export const claudeReviewArgs = ({ settingsFile, promptFile, model, effort }) => [
+  "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages",
+  "--restricted", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--no-session-persistence",
+  "--permission-mode", "dontAsk", "--permission-prompts", "none",
+  "--tools", "WebSearch",
+  "--settings", settingsFile,
+  "--system-prompt-file", promptFile,
+  "--model", model,
+  ...(effort ? ["--effort", effort] : []),
+];
+
+/**
  * Where the provider's own sandbox was measured to keep commands away from the
  * user's secrets. Codex on macOS keeps them out of files, network and keychain,
  * but lets a command read the environment of the user's other programs
@@ -141,13 +171,17 @@ const CODEX_OFF = [
  *
  * The token comes from a command instead of `env_key`: on macOS any program of
  * the same user, also a sandboxed one, can read another program's environment.
+ *
+ * `review`: for reading over an answer. Nothing can be written, no picture
+ * opened, and the search reads OpenAI's own copy of the web: with "live" the
+ * model may open any address, and an address can carry the chat away.
  */
-export function codexConfig({ workspace, tmp, tokenCommand, commands, baseUrl = "https://api.openai.com/v1" }) {
+export function codexConfig({ workspace, tmp, tokenCommand, commands, review = false, baseUrl = "https://api.openai.com/v1" }) {
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 default_permissions = "consens"
 approval_policy = "never"
-web_search = "live"
+web_search = "${review ? "cached" : "live"}"
 project_doc_max_bytes = 0
 project_doc_fallback_filenames = []
 project_root_markers = []
@@ -173,7 +207,7 @@ refresh_interval_ms = 300000
 network_proxy = true
 shell_tool = ${commands}
 unified_exec = ${commands}
-${CODEX_OFF.map((name) => `${name} = false`).join("\n")}
+${[...CODEX_OFF, ...(review ? ["view_image"] : [])].map((name) => `${name} = false`).join("\n")}
 
 [skills]
 include_instructions = false
@@ -202,14 +236,14 @@ extends = ":workspace"
 ":tmpdir" = "deny"
 ":slash_tmp" = "deny"
 "/var/tmp" = "deny"
-${toml(tmp)} = "write"
+${toml(tmp)} = "${review ? "deny" : "write"}"
 
 [permissions.consens.filesystem.":workspace_roots"]
-"." = "write"
+"." = "${review ? "read" : "write"}"
 ${STEERING_FILES.map((name) => `${toml(name)} = "read"`).join("\n")}
 
 [permissions.consens.network]
-enabled = true
+enabled = ${!review}
 allow_local_binding = false
 enable_socks5 = false
 

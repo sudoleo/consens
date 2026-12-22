@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
-import { childEnv, claudeArgs, claudeSettings, validEffort, validModel } from "../policy.mjs";
+import { childEnv, claudeArgs, claudeReviewArgs, claudeReviewSettings, claudeSettings, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { maskAccount } from "../text.mjs";
 
@@ -236,15 +236,17 @@ export function startFailure(stderr) {
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, review = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     this.workspace = workspace;
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(claudeSettings({ workspace, tmp, commands })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : claudeSettings({ workspace, tmp, commands })));
     if (promptFile) writePrivate(promptFile, instructions);
-    this.lines = new JsonLines(command, claudeArgs({ settingsFile, promptFile, model, effort, session, commands, pages: Boolean(proxy) }), {
+    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort })
+      : claudeArgs({ settingsFile, promptFile, model, effort, session, commands, pages: Boolean(proxy) });
+    this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
         CLAUDE_CODE_TMPDIR: tmp, GIT_CONFIG_GLOBAL: os.devNull, DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(proxy ? proxyEnv(proxy) : {}), ...overrides,
