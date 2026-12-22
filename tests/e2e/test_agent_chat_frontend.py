@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import expect
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json
 
 INCOMPLETE_NOTE = "This answer may be incomplete because the run ended early. Everything received has been saved, and you can ask again at any time."
@@ -66,19 +66,22 @@ def _open_agent_level(page, level, tap=False):
     row = page.locator(f'.agent-model-picker [data-picker-level="{level}"]')
     # A phone's empty start rests as the chat's pill (composer.css): the chip
     # is in the opened field. A tap that took the focus out of the field folds
-    # it in a timer of its own (composer-collapse.js): read behind that one.
-    if page.evaluate("() => new Promise(resolve => setTimeout("
-                     "() => resolve(document.body.classList.contains('composer-collapsed')), 0))"):
-        field = page.locator("#questionInput")
-        field.tap() if tap else field.click()
-        page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
-                               " && !document.body.classList.contains('composer-animating')")
-    if tap:
-        chip.tap()
-        row.tap()
-    else:
-        chip.click()
-        row.click()
+    # it only afterwards (composer-collapse.js), on a busy machine under this
+    # very click: a folded field is opened again, any other miss is a failure.
+    folded = "() => document.body.classList.contains('composer-collapsed')"
+    for last in (False, True):
+        if page.evaluate(folded):
+            field = page.locator("#questionInput")
+            field.tap() if tap else field.click()
+            page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
+                                   " && !document.body.classList.contains('composer-animating')")
+        try:
+            chip.tap(timeout=5000) if tap else chip.click(timeout=5000)
+            break
+        except PlaywrightTimeoutError:
+            if last or not page.evaluate(folded):
+                raise
+    row.tap() if tap else row.click()
     # On a phone the level before slides away as an inert copy of the menu
     # for one motion (popover.js turn()); the tests mean the menu itself.
     page.wait_for_function("() => !document.querySelector('.model-picker-menu[data-sheet=\"ghost\"]')")
