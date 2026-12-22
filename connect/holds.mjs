@@ -35,7 +35,7 @@ export class Holds {
   }
 
   /**
-   * `{command, why, folder}`, `{host}` or `{question, options, multiple}`.
+   * `{command, why, folder, outside}`, `{host}` or `{question, options, multiple}`.
    * Resolves to `{action, text?, picked?}`, where only "continue" is a yes.
    * `withdrawn` is a promise for the provider program taking it back.
    */
@@ -67,7 +67,7 @@ export class Holds {
         entry.resolve({ action: known });
         continue;
       }
-      const { command, why, folder, host, question, options = [], multiple } = entry.request;
+      const { command, why, folder, outside, host, question, options = [], multiple } = entry.request;
       const asks = question !== undefined;
       // Cut, it would no longer be what runs, and nobody can judge what they do not see.
       if (command !== undefined && command.length > COMMAND) {
@@ -77,7 +77,7 @@ export class Holds {
       entry.hold = {
         id: randomBytes(6).toString("hex"), at: new Date().toISOString(), timeout_seconds: this.seconds, kind: asks ? "ask" : "access", proof: asks ? this.signed : true,
         ...(asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
-          : { access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: cut(folder, 500) } : { kind: "network", host: cut(host, 300) } }),
+          : { access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}) } : { kind: "network", host: cut(host, 300) } }),
       };
       entry.timer = setTimeout(() => this.drop(entry, "timeout"), this.seconds * 1000);
       entry.timer.unref();
@@ -88,6 +88,9 @@ export class Holds {
   }
 
   get hold() { return this.open?.hold || null; }
+
+  /** Where the open command wants to run, also outside. Only for the person at the computer. */
+  get folder() { return this.open?.request.folder || ""; }
 
   /**
    * What a person said. Returns "" or why it does not count: "over", or
@@ -139,4 +142,4 @@ export class Holds {
 
 /** What stays in the turn of a question. */
 const said = ({ kind, access, ask, request, choices }) => (kind === "ask" ? { halt: kind, ask, request, choices }
-  : { halt: kind, access: access.kind === "command" ? { kind: "command", command: cut(access.command, 2000), folder: access.folder } : access });
+  : { halt: kind, access: access.kind === "command" ? { kind: "command", command: cut(access.command, 2000), folder: access.folder, ...(access.outside ? { outside: true } : {}) } : access });

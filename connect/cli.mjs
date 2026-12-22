@@ -6,11 +6,11 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { accessOf } from "./app.mjs";
-import { tell } from "./control.mjs";
+import { taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
 import { NAMES, describe, examine } from "./doctor.mjs";
 import { logger } from "./log.mjs";
-import { BASE, PAIR_ERRORS, askTerminal, pair, readDevice, wasRevoked } from "./pair.mjs";
+import { BASE, PAIR_ERRORS, askTerminal, pair, readDevice, wasRevoked, yes } from "./pair.mjs";
 import { locate, readJson, writeJson } from "./paths.mjs";
 import { commandMode, containedByDefault } from "./policy.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
@@ -27,7 +27,6 @@ import { ALREADY, work } from "./work.mjs";
 /** Longer than the program itself needs to end its answers, shorter than the service waits for us. */
 const LAST_WAIT = 8000;
 
-const yes = (answer) => /^\s*(j|ja|y|yes)\s*$/i.test(answer || "");
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export function options(argv) {
@@ -62,9 +61,12 @@ class Cli {
   }
 
   async pair([code]) {
+    // The app does the work here and asks in its own window what the new connection may do.
+    let app = await this.hosted();
     let device;
     try {
       device = await pair({
+        browsers: !app,
         paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print,
         ask: async (question) => {
           const answer = await this.ask(question);
@@ -82,16 +84,20 @@ class Cli {
       this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
       return 1;
     }
-    // Before anything connects: what an earlier connection was allowed is over.
-    const access = accessOf(this.paths, readDevice(this.paths));
-    access.begin("", device.browser);
-    await this.first(access);
+    const level = app ? "" : await this.first();
+    app = await this.hosted();
+    if (app) this.say("pair.window");
+    else {
+      await this.quiet();
+      // Before anything connects: what an earlier connection was allowed is over.
+      accessOf(this.paths, readDevice(this.paths)).begin(level, device.browser);
+      this.say("access.now", { level: this.level(level) });
+      if (level === "folder") this.say("folder.hint");
+    }
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
     if (claude) writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: claude.command });
-    // The desktop app does the work here and only has to hear of the new connection.
-    const running = await tell(this.paths, "status", { timeout: 3000 });
-    if (running?.host === "desktop") await tell(this.paths, "reload");
+    if (app) await tell(this.paths, "reload");
     else if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
     else if (!await this.service.install()) {
       this.say("pair.no_service");
@@ -106,14 +112,20 @@ class Cli {
     return 0;
   }
 
-  /** What this computer lets the chats do. Just Enter takes the first, any other word the least. Not over the running program: that one still has the connection before this. */
-  async first(access) {
+  async hosted() { return (await tell(this.paths, "status", { timeout: 3000 }))?.host === "desktop"; }
+
+  /** What this computer lets the chats do. Just Enter takes the first, any other word the least, "" stands for no answer. */
+  async first() {
     const answer = await this.ask(say("access.first", this.lang));
-    if (answer === null) return;
-    const level = { "": "all", 1: "all", 2: "folder", 3: "own" }[answer.trim()] || "own";
-    access.grant(level);
-    this.say("access.now", { level: say(`level.${level}`, this.lang) });
-    if (level === "folder") this.say("folder.hint");
+    return answer === null ? "" : { "": "all", 1: "all", 2: "folder", 3: "own" }[answer.trim()] || "own";
+  }
+
+  level(name) { return say(`level.${name || "none"}`, this.lang); }
+
+  /** The program that still works for the connection before this ends. One that does not is refused by the file (access.mjs). */
+  async quiet() {
+    if (!await tell(this.paths, "stop", { timeout: 5000 })) return;
+    for (let i = 0; i < 100 && await taken(this.paths); i += 1) await sleep(100);
   }
 
   get terminal() {

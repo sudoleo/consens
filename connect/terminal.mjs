@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { accessOf } from "./app.mjs";
-import { tell } from "./control.mjs";
+import { taken, tell } from "./control.mjs";
 import { NAMES } from "./doctor.mjs";
 import { readDevice } from "./pair.mjs";
 import { decideHere } from "./person.mjs";
@@ -34,7 +34,7 @@ export class Terminal {
 
   text(key, values = {}) { return say(key, this.lang, { command: this.command, ...values }); }
 
-  /** The running program decides. Without one its file is written here, which nobody else then does. */
+  /** The running program decides, and under the desktop app its window decides everything but a no. Without one its file is written here, which nobody else then does. */
   async tell(request) {
     const device = readDevice(this.paths);
     if (!device) {
@@ -45,6 +45,10 @@ export class Terminal {
     if (live?.folders) return live;
     if (live) {
       this.say("access.old");
+      return null;
+    }
+    if (await taken(this.paths)) {
+      this.say("access.silent");
       return null;
     }
     const access = accessOf(this.paths, device, { home: this.home });
@@ -147,6 +151,7 @@ export class Terminal {
         this.say(put.size ? "asks.done" : "asks.none");
         return 0;
       }
+      if (now.window && !put.size) this.say("asks.window");
       put.add(question || device?.id || open.hold.id);
       if (question) {
         if (await this[question]([])) return 1;

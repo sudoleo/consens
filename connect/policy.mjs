@@ -80,7 +80,8 @@ export function gitIdentity(home = os.homedir()) {
     const [, name, value] = /^\s*(name|email)\s*=\s*"?([^"\\#;]*?)"?\s*$/i.exec(line) || [];
     if (section === "user" && value) found[name.toLowerCase()] = value;
   }
-  return `[user]\n${Object.entries(found).map(([name, value]) => `\t${name} = "${value}"\n`).join("")}`;
+  // Without it git takes any folder with the right files in it for a repository, and its config names programs to run.
+  return `[safe]\n\tbareRepository = explicit\n[user]\n${Object.entries(found).map(([name, value]) => `\t${name} = "${value}"\n`).join("")}`;
 }
 
 /** The variables that differ by what a chat may do. `file` is where `gitIdentity` was written. */
@@ -98,6 +99,9 @@ export const STEERING_FILES = [
   "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", ".mcp.json", ".claude", ".codex", ".agents",
 ];
 
+/** The same for git in a folder of the user's: a command the person allows would run what these name. */
+export const GIT_FILES = [".git", ".husky", ".githooks"];
+
 /** A rule against these holds even for a command that may leave the sandbox, so nobody is asked about them. Not ~/.claude: Claude Code reads long results of its own from there. */
 const KEY_PLACES = [".ssh", ".aws", ".gnupg", ".consens", ".codex", ".kube", ".docker", "Library/Keychains"];
 
@@ -113,7 +117,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
   const asks = given === "asks";
   const commands = Boolean(given) && !asks;
   const project = access === "folder";
-  const locked = project ? [...STEERING_FILES, ".git"] : STEERING_FILES;
+  const locked = project ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   return {
     permissions: {
       // Whatever would ask comes to asking.mjs, which says no to all but the few things it knows.
@@ -127,6 +131,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
         ...KEY_PLACES.map((name) => `Read(${rulePath(path.join(home, name))}/**)`),
         ...(project ? locked.flatMap((name) => [`Edit(${rule}/**/${name})`, `Edit(${rule}/**/${name}/**)`]) : []),
+        ...(project ? [`Edit(${rule}/**/HEAD)`] : []),
       ],
     },
     sandbox: {
@@ -250,7 +255,7 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  * model may open any address, and an address can carry the chat away.
  */
 export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
-  const locked = access === "folder" ? [...STEERING_FILES, ".git"] : STEERING_FILES;
+  const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 ${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}

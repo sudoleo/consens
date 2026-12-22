@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 
 import { PLATFORM } from "./app.mjs";
 import { accountDir, forgetIn, noSpace, readJson, reserve, sweep, writeJson } from "./paths.mjs";
-import { readBrowser } from "./proof.mjs";
+import { pairingNumber, readBrowser } from "./proof.mjs";
 import { say } from "./text.mjs";
 import { VERSION } from "./version.mjs";
 
@@ -62,6 +62,8 @@ export async function askTerminal(question) {
   }
 }
 
+export const yes = (answer) => /^\s*(j|ja|y|yes)\s*$/i.test(answer || "");
+
 async function post(base, address, body, request) {
   let response;
   try {
@@ -106,11 +108,13 @@ export const plainAddress = (value) => (typeof value === "string" && /^[\x21-\x7
 /**
  * Resolves to the device, or null when the person said no; `browser` in it is
  * for `Access.begin` and not written down. A window asks with `confirm`, which
- * gets the account and the browser's name and resolves to true; a terminal with
- * `ask`.
+ * gets the account and the browser's name and resolves to true; it opened that
+ * browser itself. A terminal asks with `ask`, and for the browser once more
+ * with a number to compare, since anybody can send somebody a line to run.
+ * Without `browsers` it leaves that to the app that is running.
  * `verifier` proves that the code was asked for by this very program (arrival.mjs).
  */
-export async function pair({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }) {
+export async function pair({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang, browsers = true }) {
   const server = checkBase(base);
   let wanted = cleanCode(code);
   while (!wanted) {
@@ -121,17 +125,21 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
   }
   const said = await post(server, "/connect/pair/inspect", { code: wanted, verifier }, request);
   const account = plainAddress(said.account);
-  // The browser the person began in. It may work here from the start (access.mjs).
-  const browser = readBrowser(said.key);
+  // The browser the code was asked for in. It may work here from the start (access.mjs).
+  let browser = readBrowser(said.key);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
   if (confirm) {
     if (await confirm(account, browser?.name || "") !== true) return null;
   } else {
     const before = readJson(paths.device, null, { damaged: null });
     if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
-    if (browser) print(say("pair.browser", lang, { name: browser.name }));
     const answer = await ask(say("pair.confirm", lang, { account }));
-    if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
+    if (!yes(answer)) return null;
+    if (browser && browsers && !yes(await ask(say("pair.browser", lang, { name: browser.name, number: pairingNumber(wanted, browser.id) })))) {
+      browser = null;
+      print(say("pair.browser_no", lang));
+    }
+    if (!browsers) browser = null;
   }
   let room;
   try {

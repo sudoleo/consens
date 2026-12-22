@@ -135,8 +135,8 @@ zahl = (die ersten 6 Bytes von hash als Zahl, höchstwertiges zuerst) % 10000000
 
 Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 9092`.
 
-- Den Code würfelt der Server erst, nachdem er den Schlüssel hat. Deshalb kann niemand
-  einen Schlüssel passend zu einer Zahl suchen, und acht Ziffern genügen.
+- Den Code würfelt der Server erst, nachdem er den Schlüssel hat. Deshalb kann kein
+  Außenstehender einen Schlüssel passend zu einer Zahl suchen, und acht Ziffern genügen.
 - Die Seite rechnet selbst und zeigt dazu den Satz: „Am Computer steht dieselbe Zahl.
   Gib diesen Browser dort nur frei, wenn sie übereinstimmt.“ Ohne `key` (kein WebCrypto) zeigt
   sie keine.
@@ -950,7 +950,7 @@ pairing: {step: "confirm", account, browser, error}   // browser: Name des Brows
 running: [{…, waiting: true | false}]                 // wartet auf einen Menschen
 person: null | {most, question: "" | "access" | "folder",
   folders: [{id, path}], devices: [{id, name}], waiting: [{id, name, code}],
-  holds: [{chat, request, provider, title, hold}]}    // hold wie oben
+  holds: [{chat, request, provider, title, hold}]}    // hold wie oben, `folder` außerhalb mit ganzem Pfad statt `outside`
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
 ```
 

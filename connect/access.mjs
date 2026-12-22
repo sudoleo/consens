@@ -29,7 +29,7 @@ const SHOWN_FOLDERS = 50;
 const KEPT_FOLDERS = 200;
 const DEVICES = 20;
 const FOLDER_ID = /^[0-9a-f]{12}$/;
-const EMPTY = { version: 1, most: "", folders: [], devices: [], nonces: {}, floor: 0, declined: [], chosen: null };
+const EMPTY = { version: 1, connection: "", most: "", folders: [], devices: [], nonces: {}, floor: 0, declined: [], chosen: null };
 
 const WORDS = {
   proof_required: "This computer needs a confirmation from an approved device.",
@@ -80,17 +80,23 @@ export class Access {
     Object.assign(this, { file, device, home, own, clock, onChange, onLess });
     this.waiting = new Map();
     this.question = null;
+    // Read now, or a program that needs it only after the computer was connected anew would take itself for the new one.
+    try {
+      this.known = this.state;
+    } catch { /* Whoever asks for it hears why. */ }
   }
 
   /** Read once, then this program is the only one that writes it. A damaged file grants nothing; one that cannot be read now is an error, not an empty one. */
   get state() {
     if (!this.known) {
-      const found = readJson(this.file, {}, { damaged: {} });
+      const found = this.read();
+      this.base = madeFor(found);
+      const ours = !this.base || !this.device || this.base === this.device;
       const list = (value, good) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === "object" && good(entry)) : []);
       this.known = {
-        ...EMPTY, most: LEVELS.includes(found?.most) ? found.most : "",
+        ...EMPTY, connection: this.base, most: ours && LEVELS.includes(found?.most) ? found.most : "",
         folders: list(found?.folders, ({ id, path: place }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place)),
-        devices: list(found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
+        devices: list(ours && found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
         nonces: found?.nonces && typeof found.nonces === "object" ? found.nonces : {},
         floor: Number.isSafeInteger(found?.floor) ? found.floor : 0,
         chosen: FOLDER_ID.test(found?.chosen?.id) && Number.isSafeInteger(found.chosen.at) ? { id: found.chosen.id, at: found.chosen.at } : null,
@@ -100,10 +106,23 @@ export class Access {
     return this.known;
   }
 
-  /** On the disk first: what is not written down did not happen. */
+  read() { return readJson(this.file, {}, { damaged: {} }); }
+
+  /**
+   * On the disk first: what is not written down did not happen. The file
+   * belongs to one connection. When the computer was connected anew, a program
+   * still working for the one before must not write its own state over it, and
+   * may do nothing more either.
+   */
   save(change) {
-    const next = { ...this.state, ...change };
+    const next = { ...this.state, ...change, connection: this.device || this.state.connection };
+    if (madeFor(this.read()) !== this.base) {
+      this.known = { ...EMPTY };
+      this.onLess();
+      no(409, "access_denied");
+    }
     writeJson(this.file, next);
+    this.base = next.connection;
     this.known = next;
     this.onChange();
   }
@@ -151,6 +170,9 @@ export class Access {
     const real = realFolder(place);
     return real === place && !blocked(real, { home: this.home, own: this.own });
   }
+
+  /** Asked again right before something is put there or begins there: `place` as `place()` returned it. */
+  intact(place) { return !place.path || this.usable(place); }
 
   /** The open question at the computer, for the page. */
   get asking() {
@@ -365,5 +387,8 @@ export class Access {
     };
   }
 }
+
+/** Whose connection wrote the file, "" for none. */
+const madeFor = (found) => (typeof found?.connection === "string" ? found.connection : "");
 
 const iso = (at) => (Number.isFinite(at) ? new Date(at).toISOString() : null);

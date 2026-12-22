@@ -12493,7 +12493,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“): Der Server reicht
   `access…`, `…/hold`, `…/changes`, `…/undo` und `…/redo` nur durch. Erteilen kann er
   nichts, dafür gibt es keine Route; Stufe, Ordner und Unterschriften prüft der Rechner
-  (`connect/access.mjs`). `test_connect_shapes.py` hält beide Routenlisten gleich.
+  (`connect/access.mjs`). Läuft die
+  App, kommen ein Ja und jedes Erteilen nur aus ihrem Fenster, der Socket nimmt nur
+  Weniger an (`onlyLess` in `connect/person.mjs`). `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
   Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`

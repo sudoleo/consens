@@ -152,6 +152,7 @@ export class Runs {
       const folder = place.path || this.folder(run.chat);
       run.folder = folder;
       const ended = () => Boolean(run.stopping || run.over);
+      this.intact(run);
       const copy = async () => {
         const job = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, over: ended });
         if (run.over) this.undo?.finish(job);
@@ -161,6 +162,7 @@ export class Runs {
       // In a folder of the person's own, an attachment is a change like any other and goes with the rest.
       if (place.path) await copy();
       if (ended()) return stopped();
+      this.intact(run);
       for (const file of turn.attachments || []) {
         const source = this.store.path(run.chat, "files", file.id);
         file.placed = placeAttachment(folder, file, source);
@@ -187,6 +189,11 @@ export class Runs {
       clearInterval(saving);
       run.release();
     }
+  }
+
+  /** The copy, a place in the queue and a sign-in all take time, and the folder can be another one afterwards. */
+  intact({ place }) {
+    if (!this.access.intact(place)) throw Object.assign(new Error("folder"), { code: "folder_gone" });
   }
 
   showHold(run, hold, { id, state, ...more }) {
@@ -287,6 +294,7 @@ export class Runs {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...(run.timezone ? { timezone: run.timezone } : {}) };
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      this.intact(run);
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
       entry = { key, chat: chatId, provider, tmp, place, session: null };
       const opening = this.drivers[provider].open({
@@ -313,6 +321,12 @@ export class Runs {
     if (run.over) {
       this.discard(entry);
       return { k: "failed", code: "interrupted" };
+    }
+    try {
+      this.intact(run);
+    } catch (error) {
+      this.discard(entry);
+      throw error;
     }
     run.session = entry.session;
     run.entry = entry;

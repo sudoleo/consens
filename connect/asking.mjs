@@ -6,11 +6,10 @@
  * `hold(request, withdrawn)` resolves to `{action, text, picked}`.
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 import { within } from "./places.mjs";
-import { STEERING_FILES } from "./policy.mjs";
+import { GIT_FILES, STEERING_FILES } from "./policy.mjs";
 import { inside, readsOnly, script } from "./quiet.mjs";
 
 const NOT_HERE = "This is not available here. Go on without it.";
@@ -69,22 +68,26 @@ export const ASK_USER = {
   },
 };
 
-const LOCKED = new Set([...STEERING_FILES, ".git"].map((name) => name.toLowerCase()));
+const LOCKED = new Set([...STEERING_FILES, ...GIT_FILES].map((name) => name.toLowerCase()));
+
+/** Whether git would take a folder for a repository, whatever it is called. */
+const repository = (folder) => ["HEAD", "objects"].every((name) => fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false }));
 
 /** Whether a file of the folder may be written: it really lies in there, and nothing that steers later answers or git. */
 export function mayWrite(folder, file) {
   if (typeof file !== "string" || !path.isAbsolute(file) || path.normalize(file) !== file || !within(folder, file)) return false;
   if (path.relative(folder, file).split(path.sep).some((part) => LOCKED.has(part.toLowerCase()))) return false;
+  // Without a HEAD no folder is a repository, and this is the only way to get one.
+  if (path.basename(file).toLowerCase() === "head") return false;
+  for (let above = path.dirname(file); within(folder, above); above = path.dirname(above)) if (repository(above)) return false;
   if (fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
   let parent = path.dirname(file);
   while (!fs.lstatSync(parent, { throwIfNoEntry: false })) parent = path.dirname(parent);
   return inside(folder, parent);
 }
 
-function shownFolder(folder, cwd) {
-  if (within(folder, cwd)) return path.relative(folder, cwd);
-  return within(os.homedir(), cwd) ? path.join("~", path.relative(os.homedir(), cwd)) : cwd;
-}
+/** Relative in the folder, the whole path outside: the page gets only the first. */
+const placeOf = (folder, cwd) => (within(folder, cwd) ? { folder: path.relative(folder, cwd) } : { folder: cwd, outside: true });
 
 /**
  * What `codex app-server` asks, answered with its own result, or null for what
@@ -110,7 +113,7 @@ export async function codexRequest(method, params, { folder, commands, patches, 
   const { command, cwd, reason, networkApprovalContext: network, additionalPermissions: more } = params;
   if (commands !== "asks" || typeof command !== "string" || !command || typeof cwd !== "string" || network || more) return answer(false);
   if (readsOnly(command, { folder, cwd })) return answer(true);
-  const said = await hold({ command: script(command) || command, why: reason || "", folder: shownFolder(folder, cwd) }, withdrawn);
+  const said = await hold({ command: script(command) || command, why: reason || "", ...placeOf(folder, cwd) }, withdrawn);
   if (said.action !== "continue" && said.text) tell(refusal(said));
   return answer(said.action === "continue");
 }

@@ -48,6 +48,16 @@ export function tell(paths, command, { timeout = 60_000 } = {}) {
   });
 }
 
+/** Whether a program holds the place, also one that does not answer. What a crash left behind takes no connection. */
+export function taken(paths) {
+  return new Promise((resolve) => {
+    const socket = net.connect(address(paths));
+    const over = (there) => { socket.destroy(); resolve(there); };
+    socket.on("connect", () => over(true));
+    socket.on("error", () => over(false));
+  });
+}
+
 /**
  * Resolves to the open door, or null when another program already answers. A
  * full disk has no room for the socket either. The chats matter more than the
