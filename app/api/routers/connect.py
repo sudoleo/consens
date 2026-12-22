@@ -104,11 +104,15 @@ def _app_downloads() -> dict[str, str]:
 class PairingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
+    # Only the program that knows what this is the SHA-256 of can use the code.
+    challenge: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
 
 class CodeRequest(BaseModel):
     model_config = ConfigDict(extra="ignore", strict=True)
 
     code: str = Field(max_length=40)
+    verifier: str | None = Field(default=None, max_length=100)
 
 
 class PairRequest(CodeRequest):
@@ -222,7 +226,7 @@ def create_pairing(request: Request, payload: PairingRequest | None = None):
     uid, _ = _allowed(request)
     _throttle(uid, "connect_pairing", 30, window_seconds=3600)
     try:
-        pairing, code = devices.create_pairing(uid)
+        pairing, code = devices.create_pairing(uid, challenge=payload.challenge if payload else None)
     except ConnectDeviceError as exc:
         raise _refused(exc.code) from None
     except persistence_guard.AccountDeletionInProgress:
@@ -331,7 +335,7 @@ def inspect_code(request: Request, payload: CodeRequest):
     """Whose account a code belongs to, in full: the person at the computer
     decides by it, and a shortened address can be imitated."""
     try:
-        uid = devices.inspect(payload.code)
+        uid = devices.inspect(payload.code, verifier=payload.verifier)
         if not _may_pair(uid):
             raise ConnectDeviceError("invalid_code")
         account = str(auth.get_user(uid).email or "").strip()
@@ -350,7 +354,7 @@ def pair_computer(request: Request, payload: PairRequest, background_tasks: Back
     """The computer's token. Its plaintext is in this answer and nowhere else, ever."""
     try:
         uid, device, token = devices.pair(
-            payload.code, name=payload.name, platform=connect_state.platform_of(payload.platform),
+            payload.code, verifier=payload.verifier, name=payload.name, platform=connect_state.platform_of(payload.platform),
             arch=payload.arch if re.fullmatch(r"[A-Za-z0-9_-]{1,20}", payload.arch) else "",
             version=connect_state.version_of(payload.version), allowed=_may_pair)
     except ConnectDeviceError as exc:

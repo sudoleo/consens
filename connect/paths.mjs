@@ -10,6 +10,7 @@ export function locate(env = process.env) {
     home,
     files: path.resolve(env.CONSENS_FILES || path.join(os.homedir(), "consens")),
     device: path.join(home, "device.json"),
+    left: path.join(home, "left.json"),
     settings: path.join(home, "settings.json"),
     accounts: path.join(home, "accounts"),
     chatgpt: path.join(home, "chatgpt"),

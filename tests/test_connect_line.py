@@ -5,6 +5,7 @@ suite's double. TestClient would not do: it hands over an answer only once it
 is whole, and here it matters when each part arrives.
 """
 import base64
+import hashlib
 import json
 import logging
 import queue
@@ -222,6 +223,19 @@ def test_a_computer_is_connected_with_the_owners_full_address_and_they_get_a_mai
     never = server.client.post("/connect/pair/inspect", json={"code": "ZZZZZ-ZZZZZ"})
     assert again.status_code == never.status_code == 404 and again.json() == never.json()
     assert again.json()["code"] == "invalid_code"
+
+
+def test_the_code_for_the_program_works_only_for_the_program(server):
+    verifier = "v" * 43
+    wanted = {"challenge": hashlib.sha256(verifier.encode()).hexdigest()}
+    code = server.client.post("/agent/connect/pairings", headers=headers(), json=wanted).json()["code"]
+    machine = {"code": code, "platform": "mac", "version": "1.0.0"}
+    for path in ("/connect/pair/inspect", "/connect/pair"):
+        refused = [server.client.post(path, json={**machine, **proof}) for proof in ({}, {"verifier": "w" * 43})]
+        assert [(answer.status_code, answer.json()["code"]) for answer in refused] == [(404, "invalid_code")] * 2
+        assert server.client.post(path, json={**machine, "verifier": verifier}).status_code in (200, 201)
+    for wrong in ("x" * 64, "a" * 63, "a" * 64 + "\n", 5):
+        assert server.client.post("/agent/connect/pairings", headers=headers(), json={"challenge": wrong}).status_code == 422
 
 
 def test_guessing_codes_stops_after_ten_tries_over_both_routes(server):

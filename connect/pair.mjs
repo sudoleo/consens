@@ -3,10 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import readline from "node:readline/promises";
 import tty from "node:tty";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { PLATFORM } from "./app.mjs";
-import { accountDir, forgetIn, noSpace, readJson, reserve } from "./paths.mjs";
+import { accountDir, forgetIn, noSpace, readJson, reserve, sweep, writeJson } from "./paths.mjs";
 import { say } from "./text.mjs";
 import { VERSION } from "./version.mjs";
 
@@ -104,8 +105,9 @@ export const plainAddress = (value) => (typeof value === "string" && /^[\x21-\x7
 /**
  * Resolves to the device, or null when the person said no. A window asks with
  * `confirm`, which gets the account and resolves to true; a terminal with `ask`.
+ * `verifier` proves that the code was asked for by this very program (arrival.mjs).
  */
-export async function pair({ paths, code, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }) {
+export async function pair({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }) {
   const server = checkBase(base);
   let wanted = cleanCode(code);
   while (!wanted) {
@@ -114,7 +116,7 @@ export async function pair({ paths, code, base = BASE, ask = askTerminal, confir
     wanted = cleanCode(typed);
     if (!wanted) print(say("pair.code_form", lang));
   }
-  const account = plainAddress((await post(server, "/connect/pair/inspect", { code: wanted }, request)).account);
+  const account = plainAddress((await post(server, "/connect/pair/inspect", { code: wanted, verifier }, request)).account);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
   if (confirm) {
     if (await confirm(account) !== true) return null;
@@ -132,7 +134,7 @@ export async function pair({ paths, code, base = BASE, ask = askTerminal, confir
   }
   try {
     const { device_id: id, token, account_key: key } = await post(server, "/connect/pair", {
-      code: wanted, name: computerName(), platform: PLATFORM, arch: process.arch, version: VERSION,
+      code: wanted, verifier, name: computerName(), platform: PLATFORM, arch: process.arch, version: VERSION,
     }, request);
     if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
     // It names a folder here, so nothing but the agreed form gets through.
@@ -145,22 +147,51 @@ export async function pair({ paths, code, base = BASE, ask = askTerminal, confir
       await release(device, request);
       throw unwritten(error);
     }
+    sweep(paths.left);
     return device;
   } finally {
     room.drop();
   }
 }
 
-/** The server refuses it from now on. Whose computer this was stays known, for `status`. */
+const print = (token) => createHash("sha256").update(token).digest("hex");
+
+/**
+ * This computer connects no more, whatever happens next. Whose it was stays
+ * known, for `status`. Another program may hold the file; then `left.json`
+ * remembers which token is over, and `readDevice` does not give it out again.
+ * Returns whether the token itself is gone, and throws when neither can be
+ * written.
+ */
 export function forgetToken(paths) {
-  const { account, base, name } = readJson(paths.device, null, { damaged: null }) || {};
-  forgetIn(paths.device, { account, base, name, revoked: true });
+  const { account, base, name, token } = readJson(paths.device, null, { damaged: null }) || {};
+  try {
+    forgetIn(paths.device, { account, base, name, revoked: true });
+  } catch (error) {
+    if (!token) throw error;
+    writeJson(paths.left, { token: print(token) });
+    return false;
+  }
+  sweep(paths.left);
+  return true;
 }
 
 export const wasRevoked = (paths) => readJson(paths.device, null, { damaged: null })?.revoked === true;
 
-export function readDevice(paths) {
+function readBoth(paths) {
   // Without a readable one only connecting again helps, and that is what the person is told.
   const device = readJson(paths.device, null, { damaged: null });
-  return device?.token && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
+  if (!device?.token) return [null, false];
+  return [device, readJson(paths.left, null, { damaged: null })?.token === print(device.token)];
+}
+
+export function readDevice(paths) {
+  const [device, left] = readBoth(paths);
+  return device && !left && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
+}
+
+/** A connection that is over while its token could not be taken out yet. */
+export function leaving(paths) {
+  const [device, left] = readBoth(paths);
+  return left ? device : null;
 }

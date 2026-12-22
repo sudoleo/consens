@@ -11,7 +11,7 @@ const call = (more = {}) => ({ connect: ['desktop'], port: ['49152'], state: [ST
 let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
-function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1' }, stored = null } = {}) {
+function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1' }, stored = null, begun = true, agrees = true } = {}) {
   const seen = [];
   ctx = loadScripts(['static/js/connect-desktop.js'], { before(w) {
     if (stored) w.sessionStorage.setItem('consensio.desktopCall.v1', JSON.stringify(stored));
@@ -19,7 +19,13 @@ function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: C
     w.App = { takeDesktopCall: () => arrived, planAccess: { uid }, authState: { known: true, uid }, toast: vi.fn(), openAuthModal: vi.fn(),
       connect: { subscribe() {}, allowed: () => plans, load: vi.fn(async () => true),
         request: vi.fn(async (method, path) => (method === 'POST' ? made : { device_id: 'dev_1' })) },
-      connectSetup: { handOver: vi.fn(async run => { w.App.connectDesktop.go = target => seen.push(target); await run().catch(error => seen.push(error.message)); }),
+      connectSetup: { begun: vi.fn(() => begun),
+        handOver: vi.fn(async (run, { ask }) => {
+          if (ask && !await agrees) return false;
+          w.App.connectDesktop.go = target => seen.push(target);
+          await run().catch(error => seen.push(error.message));
+          return true;
+        }),
         open: vi.fn(), update: vi.fn() } };
   } });
   return { w: ctx.window, App: ctx.window.App, desktop: ctx.window.App.connectDesktop, seen };
@@ -61,6 +67,41 @@ describe('the hand-over', () => {
     await vi.waitFor(() => expect(seen).toEqual([`http://127.0.0.1:49152/pair?code=${CODE}&state=${STATE}`]));
     expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toContain('"pairing":"p1"');
     expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).not.toContain(CODE);
+  });
+
+  it('makes no code for an address from elsewhere before the person agrees', async () => {
+    let agree;
+    const { App, seen } = boot(call(), { begun: false, agrees: new Promise(resolve => { agree = resolve; }) });
+    await vi.waitFor(() => expect(App.connectSetup.handOver).toHaveBeenCalledWith(expect.any(Function), { ask: true }));
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(App.connect.request).not.toHaveBeenCalled();
+    agree(true);
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+  });
+
+  it('forgets the call when the person does not agree', async () => {
+    const { w, App, desktop, seen } = boot(call(), { begun: false, agrees: false });
+    await vi.waitFor(() => expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toBe(null));
+    desktop.check();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(App.connectSetup.handOver).toHaveBeenCalledTimes(1);
+    expect(App.connect.request).not.toHaveBeenCalled();
+    expect(seen).toEqual([]);
+  });
+
+  it('asks nothing of whoever has just loaded the program here', async () => {
+    const { App, seen } = boot(call());
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    expect(App.connectSetup.handOver).toHaveBeenCalledWith(expect.any(Function), { ask: false });
+  });
+
+  it('binds the code to the program whose secret the state stands for', async () => {
+    const state = 'a1'.repeat(32);
+    const { App } = boot(call({ state: [state] }));
+    await vi.waitFor(() => expect(App.connect.request).toHaveBeenCalledWith('POST', '/agent/connect/pairings', { challenge: state }));
+    ctx.window.close();
+    const older = boot(call());
+    await vi.waitFor(() => expect(older.App.connect.request).toHaveBeenCalledWith('POST', '/agent/connect/pairings', {}));
   });
 
   it('goes nowhere with a code of another form', async () => {
