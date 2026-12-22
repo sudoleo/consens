@@ -403,7 +403,10 @@ neue gilt, sobald OpenAI geantwortet hat, auch wenn er noch nicht an seinem Plat
 
 **Entfernen.** `consens-connect uninstall` nimmt nur, was das Programm selbst angelegt
 hat, nach genauem Namen, und den Dienst nur, wenn er zu dieser Installation gehört.
-Alles andere in `~/.consens` bleibt.
+Alles andere in `~/.consens` bleibt. Entfernen und Trennen auf dem Computer
+nehmen ihn mit `DELETE /connect/device` (Geräte-Token) auch auf consens.io von der Liste.
+Das versucht das Programm einmal und höchstens 3 s lang; lokal ist er in jedem Fall
+getrennt. Klappt es nicht, sagt es in einem Satz, dass er noch in den Einstellungen steht.
 
 **Claude Code installiert der Nutzer selbst**, ab 2.1.345; ältere übergehen
 Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand

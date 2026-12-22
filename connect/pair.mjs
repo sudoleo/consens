@@ -80,9 +80,20 @@ export const PAIR_ERRORS = ["invalid_code", "too_many_computers", "rate_limited"
 
 const unwritten = (error) => Object.assign(new Error("unwritten"), { code: noSpace(error) ? "disk_full" : "not_writable" });
 
-/** consens forgets the computer. It works without that too: the token is gone here. */
+/**
+ * Takes the computer off the list at consens, asked once and not for long: here
+ * it is disconnected either way. Resolves to false when it may still be listed.
+ */
 export async function release({ base, token }, request = globalThis.fetch) {
-  await request(`${base}/connect/device`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(10_000) }).catch(() => {});
+  try {
+    const { ok, status } = await request(`${base}/connect/device`, {
+      method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(3000),
+    });
+    // 401: consens does not know this token any more, so there is nothing to take off.
+    return ok || status === 401;
+  } catch {
+    return false;
+  }
 }
 
 const ACCOUNT_KEY = /^[0-9a-f]{24}$/;

@@ -164,7 +164,17 @@ test("disconnecting forgets the key here and tells consens, a computer removed t
   await until(() => one.server.asked.includes("/connect/device"));
   assert.equal(readDevice(one.paths), null);
   assert.ok(!fs.readFileSync(one.paths.device, "utf8").includes(TOKEN));
-  assert.deepEqual([one.last().revoked, one.last().fresh], [false, false]);
+  await sleep(50);
+  assert.deepEqual([one.last().revoked, one.last().fresh, one.last().listed], [false, false, false]);
+
+  // Not reachable: disconnected here at once, and the person hears that the computer is still on the list there.
+  const away = await app(t, { paired: true, pages: { ...account, "/connect/device": () => [503, {}] } });
+  await away.is("ready");
+  away.program.receive("disconnect");
+  await away.is("disconnected");
+  assert.equal(readDevice(away.paths), null);
+  await until(() => away.last().listed);
+  assert.equal(away.server.asked.filter((page) => page === "/connect/device").length, 1);
 
   const two = await app(t, { paired: true });
   await two.is("ready");

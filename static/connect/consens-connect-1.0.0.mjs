@@ -2357,7 +2357,10 @@ var MESSAGES = {
   "uninstall.kept": ["Die Chats bleiben in {folder}.", "The chats stay in {folder}."],
   "uninstall.done": ["consens connect ist entfernt.", "consens connect has been removed."],
   "uninstall.files": ["Deine Dateien in {folder} sind noch da.", "Your files in {folder} are still there."],
-  "uninstall.site": ["Entferne den Computer noch in den Einstellungen auf consens.io aus der Liste.", "Also remove the computer from the list in the settings on consens.io."],
+  "uninstall.listed": [
+    "consens.io war nicht zu erreichen, deshalb steht dieser Computer dort noch in den Einstellungen. Entferne ihn dort.",
+    "consens.io could not be reached, so this computer is still listed there in the settings. Remove it there."
+  ],
   "cancelled": ["Nichts geändert.", "Nothing changed."],
   "help": [
     `consens connect verbindet deine Abos bei Claude und ChatGPT mit consens.io.
@@ -4754,8 +4757,17 @@ async function post(base, address2, body, request) {
 var PAIR_ERRORS = ["invalid_code", "too_many_computers", "rate_limited", "disk_full", "not_writable"];
 var unwritten = (error) => Object.assign(new Error("unwritten"), { code: noSpace(error) ? "disk_full" : "not_writable" });
 async function release({ base, token }, request = globalThis.fetch) {
-  await request(`${base}/connect/device`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(1e4) }).catch(() => {
-  });
+  try {
+    const { ok, status } = await request(`${base}/connect/device`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(3e3)
+    });
+    return ok || status === 401;
+  } catch {
+    return false;
+  }
 }
 var ACCOUNT_KEY = /^[0-9a-f]{24}$/;
 var plainAddress = (value) => typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "";
@@ -5164,6 +5176,7 @@ var Desktop = class {
     this.shown = 0;
     this.revoked = false;
     this.spent = "";
+    this.listed = false;
     this.said = "";
     this.ended = new Promise((resolve) => {
       this.finish = resolve;
@@ -5324,6 +5337,8 @@ var Desktop = class {
       connection,
       account: this.device?.account || "",
       revoked: !this.device && this.revoked,
+      // Disconnected here, but consens could not be told: the person has to take it off the list there.
+      listed: !this.device && this.listed,
       // Never connected before: the app may begin by itself.
       fresh: !this.device && !fs16.existsSync(this.paths.device),
       running: [...app?.runs.running.values() || []].map(({ chat, provider, startedAt }) => {
@@ -5386,6 +5401,7 @@ var Desktop = class {
     };
     this.attempt = attempt;
     this.revoked = false;
+    this.listed = false;
     try {
       attempt.url = await arrival.start();
       this.tell();
@@ -5461,7 +5477,8 @@ var Desktop = class {
       await this.close();
       this.forget();
       this.begin();
-      await release(device);
+      this.listed = !await release(device);
+      this.tell();
     });
   }
   folder() {
@@ -5715,7 +5732,7 @@ var folders = (dir) => {
   }
 };
 var countChats = (paths) => folders(paths.accounts).reduce((sum, account) => sum + folders(path18.join(paths.accounts, account, "chats")).length, 0);
-async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn4 }) {
+async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn4, request }) {
   if (service.ours()) await service.remove();
   await tell(paths, "stop", { timeout: 5e3 });
   for (let i = 0; i < 50 && await tell(paths, "status", { timeout: 1e3 }); i += 1) await new Promise((resolve) => {
@@ -5723,6 +5740,12 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
   });
   const signedIn = Boolean(account.record()?.refresh_token);
   const revoked = signedIn ? await account.signOut().catch(() => false) : true;
+  let listed = true;
+  try {
+    const device = readDevice(paths);
+    listed = Boolean(device) && !await release(device, request);
+  } catch {
+  }
   if (chats) forgetChats(paths, claude);
   dropTmp(paths);
   const left = [];
@@ -5751,7 +5774,7 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
     const home = chats ? `; if (-not (Get-ChildItem -Force -LiteralPath '${paths.home.replaceAll("'", "''")}')) { Remove-Item -LiteralPath '${paths.home.replaceAll("'", "''")}' }` : "";
     start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}${home}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   }
-  return { signedIn, revoked };
+  return { signedIn, revoked, listed };
 }
 
 // connect/cli.mjs
@@ -5957,7 +5980,7 @@ var Cli = class {
     }
     const count = countChats(this.paths);
     const chats = !count || yes(await this.ask(say("uninstall.chats", this.lang, { count })));
-    const { signedIn, revoked } = await uninstall({
+    const { signedIn, revoked, listed } = await uninstall({
       paths: this.paths,
       service: this.service,
       account: new ChatGPTAccount(this.paths.chatgpt),
@@ -5969,7 +5992,7 @@ var Cli = class {
     this.say("logout.claude");
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
     if (fs19.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
-    this.say("uninstall.site");
+    if (listed) this.say("uninstall.listed");
     return 0;
   }
   /** For Codex, which asks here whenever it needs a fresh token. */
