@@ -1644,7 +1644,10 @@ zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für Ch
   Quellen gehen vom Computer an den anderen Anbieter, auf Klick oder nach jeder Antwort,
   wenn der Nutzer das andere Abo als Prüfer gewählt hat. Prüft das antwortende Abo selbst,
   bleibt alles bei diesem Anbieter. Beim Verfeinern gehen die Anmerkungen an das Abo, das
-  geantwortet hat.
+  geantwortet hat. In den Tiefen `work` und `along` gehört die Aufzeichnung der Arbeit
+  dazu („Tiefe“), beim Klick nie.
+- `tests/connect/privacy.test.mjs` hält jedes Feld, das ein Prüfer bekommt, gegen die Worte in
+  `templates/privacy.html`; ein neues Feld braucht dort einen Satz.
 - Gegenprüfung durch consens-Modelle: derselbe Umfang geht an consens und von dort an die
   Anbieter der Prüfer, auf Klick oder nach jeder Antwort, wenn der Nutzer das gewählt hat.
 - In Logs: Kennung des Rechners, Art der Anfrage, Status, Dauer.

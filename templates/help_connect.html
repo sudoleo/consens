@@ -164,10 +164,11 @@
     <section class="guide-section guide-check" id="check" aria-labelledby="check-title">
       <div>
         <h2 id="check-title">Have your answers checked by other AIs</h2>
-        <p>Click “Have other AIs check this” under an answer, and other AIs look for mistakes in it.</p>
-        <p class="guide-small">This counts towards your daily allowance in consens. The chat up to that answer goes to consens and to the AIs that check it.</p>
+        <p>Click “Have other AIs check this” under an answer. Or choose a reviewer next to the model, and new answers are checked and improved by themselves.</p>
         {%- if plans == "both" %}
-        <p class="guide-small">If Claude and ChatGPT are both ready on your computer, the other one checks instead. This counts towards that plan.</p>
+        <p class="guide-small">Your other plan, the same plan or consens can check. Before you switch it on, you see what the reviewer reads and whose limit it uses. Nothing is checked by itself until you choose.</p>
+        {%- else %}
+        <p class="guide-small">The same plan or consens can check. Before you switch it on, you see what the reviewer reads and whose limit it uses. Nothing is checked by itself until you choose.</p>
         {%- endif %}
       </div>
       <figure>
@@ -335,7 +336,11 @@
         </details>
         <details>
           <summary>Do other AIs check along?</summary>
-          <p id="reviewers">Only when you click the button below an answer. The chat up to that answer then goes to consens and to the AIs that check it.{% if plans == "both" %} <span>If a second plan of yours is signed in on the same computer, that one checks instead. The chat then goes straight from the computer to its provider.</span>{% endif %}</p>
+          <p id="reviewers">Only when you choose a reviewer or click the button below an answer. If one of your plans checks, the chat goes straight from your computer to its provider, with Normal and Thorough also commands and changed files. If consens checks, only the chat goes to consens and to the AIs that check it.</p>
+        </details>
+        <details>
+          <summary>What do Quick, Normal and Thorough mean?</summary>
+          <p id="depths">This is how much your plan reads when it checks by itself. Quick: the chat and the answer. Normal: also the commands and changed files, at the end. Thorough: it reads along during the work and pauses it when a step looks dangerous. Then you decide. If the AI only answered and did nothing on your computer, all three are the same.</p>
         </details>
         <details>
           <summary>Which files can the AI work with?</summary>

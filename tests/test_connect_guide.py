@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 
 from app.api.routers import pages
 from app.core.security import AuthenticationUnavailable
-from app.services import connect_access, connect_hub
+from app.services import connect_access, connect_hub, connect_review
+from app.services.user_settings import UserSettings
 from main import app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -223,17 +224,40 @@ def test_every_error_of_the_line_has_its_place(client, switches, downloads, chat
 
 
 def test_a_second_plan_is_told_only_where_there_is_one(client, switches, monkeypatch):
-    """With two plans the check does not go to consens (docs/connect.md "Gegenprüfung")."""
-    words = "If a second plan of yours is signed in on the same computer"
+    """Only then another plan of the reader can check (docs/connect.md "Prüfer")."""
+    words = {"/help/connect": "Your other plan, the same plan or consens can check", "/privacy": "all of this goes to a second provider"}
     for claude, told in (("off", False), ("admin", False), ("all", True)):
         switches("all", "all", claude=claude)
-        assert (words in client.get("/help/connect").text) is told
+        for path, word in words.items():
+            assert (word in client.get(path).text) is told, path
+        assert ("<p class=\"guide-small\">The same plan or consens can check." in client.get("/help/connect").text) is not told
     monkeypatch.setattr(pages, "verify_user_token", lambda token: token)
     monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: False)
     monkeypatch.setattr(connect_access, "is_connect_tester", lambda uid: True)
     for claude, told in (("admin", False), ("testers", True)):
         switches("testers", "all", claude=claude)
-        assert (words in client.get("/help/connect", headers={"Cookie": "session=tester"}).text) is told
+        assert (words["/help/connect"] in client.get("/help/connect", headers={"Cookie": "session=tester"}).text) is told
+
+
+def test_what_is_said_about_the_reviewers_is_what_they_do(client, switches):
+    """What goes to a reviewer from the computer is held against the notice in tests/connect/privacy.test.mjs."""
+    switches("all", "all", claude="all")
+    privacy, guide = (client.get(path).text for path in ("/privacy", "/help/connect"))
+    # Nobody checks until one is chosen, and the choice is all that is stored of it.
+    choice = {name for name in UserSettings.model_fields if name.startswith("plan_checker")}
+    assert choice == {"plan_checker", "plan_checker_known", "plan_checker_depth", "plan_checker_claude", "plan_checker_chatgpt"}
+    assert all(UserSettings.model_fields[name].default is None for name in choice)
+    assert "Nothing is checked by itself until you choose." in guide
+    assert "Which reviewer you chose, with its model and depth, is stored with the settings of your account." in privacy
+    # test_connect_review.py: nothing of it is stored or logged, and the result goes after this time.
+    assert connect_review.KEEP_SECONDS == 60 * 60 and "memory for at most one hour" in privacy
+    # The three depths by the names the app gives them.
+    picker = (ROOT / "static/js/model-picker.js").read_text("utf-8")
+    question = re.search(r"<summary>What do (\w+), (\w+) and (\w+) mean\?</summary>", guide).groups()
+    assert all(re.search(rf"['\"]{name}['\"]", picker) for name in question) and len(connect_access.CHECK_DEPTHS) == 2
+    assert all(f"“{name}”" in privacy for name in question[1:])
+    # "You can switch this off in the settings."
+    assert "findings_to_agent" in UserSettings.model_fields and 'id="findingsToAgentSwitch"' in (ROOT / "templates/index.html").read_text("utf-8")
 
 
 def test_the_invented_mistake_is_called_an_example(client, switches):
