@@ -47,6 +47,28 @@ describe("before the first question", () => {
     expect(calls.asked).toEqual([]);
   });
 
+  // A message to the user's own plan goes past the server's gate.
+  it("sends to the user's own plan only with a yes that is known", async () => {
+    const no = boot({ answer: false });
+    expect(await no.App.aiConsent.ensure({ certain: true })).toBe(false);
+    no.App.aiConsent.set("someone-else", true);
+    expect(await no.App.aiConsent.ensure({ certain: true })).toBe(false);
+    expect(no.calls.asked).toHaveLength(2);
+    const yes = boot();
+    expect(await yes.App.aiConsent.ensure({ certain: true })).toBe(true);
+    expect(await yes.App.aiConsent.ensure({ certain: true })).toBe(true);
+    expect(yes.calls.asked).toHaveLength(1);
+    const known = boot();
+    known.App.aiConsent.set("u1", true);
+    expect(await known.App.aiConsent.ensure({ certain: true })).toBe(true);
+    expect(known.calls.asked).toEqual([]);
+    const guest = boot({ uid: "" });
+    expect(await guest.App.aiConsent.ensure({ certain: true })).toBe(false);
+    const bare = boot();
+    delete bare.App.firstRun;
+    expect(await bare.App.aiConsent.ensure({ certain: true })).toBe(false);
+  });
+
   it("names the providers with their logos, saves the yes once, applies the choice and then sends without asking", async () => {
     const { App, calls } = boot();
     App.aiConsent.set("u1", false);

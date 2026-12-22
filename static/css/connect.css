@@ -83,7 +83,7 @@
 .dark-mode .connect-btn.is-light .connect-mark :is(img, .model-mark) { filter: invert(1); }
 @media (hover: hover) and (pointer: fine) {
   .connect-btn:hover:not(:disabled) { background: var(--button-bg-hover); }
-  .connect-btn.is-light:hover:not(:disabled) { background: color-mix(in srgb, var(--connect-light), var(--ink) 5%); }
+  .connect-btn.is-light:hover:not(:disabled) { background: var(--selected); }
 }
 @media (pointer: coarse) {
   .connect-btn.is-small { height: 40px; padding: 0 16px; font-size: 0.9375rem; }
@@ -179,7 +179,7 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet {
 .connect-close { right: 18px; }
 .connect-back { left: 18px; }
 @media (hover: hover) and (pointer: fine) {
-  .connect-round:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); color: var(--ink); }
+  .connect-round:hover { background: var(--selected); color: var(--ink); }
 }
 
 .connect-stage {
@@ -524,7 +524,7 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 @media (hover: hover) and (pointer: fine) {
   .connect-more:hover:not(:disabled) { background: var(--hover); }
   button.connect-plan:hover { background: var(--hover); }
-  .connect-add:hover { background: color-mix(in srgb, var(--ink) 8%, var(--connect-surface)); }
+  .connect-add:hover { background: var(--selected); }
 }
 .connect-rename {
   width: 100%;

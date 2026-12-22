@@ -1,0 +1,139 @@
+// A message on the user's own plan (static/js/agent-chat.js with connect.js
+// and ai-consent.js): the same yes as for every other message, nothing of it
+// to a consens route, and what the answer did not read back in the field.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadScripts } from './helpers/appWindow.mjs';
+
+const BODY = `<textarea id="questionInput"></textarea><button id="sendButton"></button><div id="threadHistory"></div>
+  <div id="agentModelControls"><div class="select-wrapper agent-model-picker"><select id="agentModelDropdown"></select></div>
+  <div class="select-wrapper agent-effort-control"><select id="agentReasoningEffort"></select></div><button id="agentModelsRetry" hidden></button></div>
+  <section id="agentAnswer" hidden><div id="agentAnswerActivity"></div><div id="agentAnswerBody"></div><p id="agentAnswerError" hidden></p>
+  <div id="agentPlanCard" hidden></div><button id="agentRecover" hidden></button></section>`;
+const DEVICE = 'dev_1';
+const CHAT = 'c'.repeat(32);
+const PICK = { model_id: 'plan:claude:m1', device_id: DEVICE };
+const DEVICES = [{ id: DEVICE, name: 'MacBook Pro', platform: 'macos', online: true,
+  providers: { claude: { state: 'ready', models: [{ id: 'm1', label: 'M1', efforts: [], default: true }], usage: [] } } }];
+
+let ctx;
+afterEach(() => { ctx?.window.close(); ctx = null; });
+
+async function boot({ given = true, agrees = true, turn = {}, ok = true } = {}) {
+  const calls = [];
+  const streams = [];
+  const asked = vi.fn(async options => (agrees && await options.onAgree() ? {} : null));
+  ctx = loadScripts(['user-settings', 'run-mode', 'run-registry', 'composer-drafts', 'token-budget', 'model-picker', 'request-deadline',
+    'ai-consent', 'connect', 'agent-activity', 'composer-quote', 'agent-chat'].map(name => `static/js/${name}.js`), {
+    body: BODY,
+    before(w) {
+      w.localStorage.setItem('consensio.settingsReset', '2026-10-12');
+      w.auth = { currentUser: { uid: 'owner', getIdToken: async () => 'token' } };
+      w.App = { agentAccess: { uid: 'owner', allowed: true }, showPopup: vi.fn(), followup: { renderStoredTurns: vi.fn() }, modelPrefs: [],
+        getModelOptionLabel: option => option?.textContent || '', firstRun: { ask: asked, apply: vi.fn() }, createModelMark: () => w.document.createElement('i') };
+      w.injectMarkdown = (element, markdown) => { element.textContent = markdown; };
+      w.acceptPersistedConsensusBookmark = vi.fn();
+      w.fetch = vi.fn(async (url, options = {}) => {
+        calls.push([options.method || 'GET', String(url)]);
+        const data = url === '/agent/connect' ? { enabled: true, devices: DEVICES }
+          : String(url).endsWith('/chats') ? { chat: { id: CHAT } }
+            : url === '/agent/models' ? { default_model_id: 'x', models: [{ id: 'x', label: 'X', reasoning_efforts: ['default'] }] } : {};
+        return new Response(JSON.stringify(data));
+      });
+      // Where the request would go is connect.js's word (markdown-stream.js).
+      w.streamSSERequest = vi.fn(async (url, payload) => {
+        const own = w.App.connect.stream(url, payload);
+        streams.push(own?.url || url);
+        if (!ok) return { ok: false, status: 200, streamed: true, data: own.frame('error', { code: 'provider_busy', error: 'busy' }) };
+        return { ok: true, data: own.frame('final', { response: 'Answer', chat_id: CHAT, turn_id: 'b'.repeat(32), bookmark_meta: { id: CHAT, title: 'T', provider: 'claude' },
+          turn: { id: 'b'.repeat(32), question: 'Question', consensus: 'Answer', ...turn } }) };
+      });
+    },
+  });
+  const { window: w, document: d } = ctx;
+  d.dispatchEvent(new w.Event('DOMContentLoaded'));
+  if (given !== null) w.App.aiConsent.set('owner', given);
+  w.App.connect.setAccess('owner', { claude: true });
+  w.App.runMode.set('agent');
+  await vi.waitFor(() => expect(w.App.connect.status()).toBe('ready'));
+  await vi.waitFor(() => expect(d.getElementById('agentModelDropdown').disabled).toBe(false));
+  w.App.agentChat.choosePlan(PICK);
+  const send = async words => { d.getElementById('questionInput').value = words; await w.App.agentChat.send(); };
+  return { w, d, calls, streams, asked, send, field: d.getElementById('questionInput') };
+}
+
+describe('the yes before a message to the own plan', () => {
+  it.each([['said no', false], ['is not known yet', null]])('nothing is sent while the account %s', async (_, given) => {
+    const { calls, streams, asked, send, field } = await boot({ given, agrees: false });
+    calls.length = 0;
+    await send('What does the lease say?');
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(streams).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(field.value).toBe('What does the lease say?');
+  });
+
+  it('is asked once, and then the message goes', async () => {
+    const { asked, streams, send } = await boot({ given: false });
+    await send('One');
+    expect(streams).toHaveLength(1);
+    await send('Two');
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(streams).toHaveLength(2);
+  });
+
+  it('holds back a retry too', async () => {
+    const { w, d, streams, asked, send } = await boot({ ok: false, agrees: false });
+    await send('One');
+    expect(streams).toHaveLength(1);
+    w.App.aiConsent.refused({ code: 'ai_consent_required' });
+    w.App.agentChat.project(w.App.runRegistry.list()[0]);
+    d.querySelector('#agentPlanCard [data-action="retry"]').click();
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+    expect(streams).toHaveLength(1);
+  });
+});
+
+describe('a message on the own plan', () => {
+  it('goes to the computer alone', async () => {
+    const { calls, streams, send, w } = await boot();
+    calls.length = 0;
+    await send('What does the lease say?');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(streams).toEqual([`/connect/d/${DEVICE}/agent`]);
+    expect(calls[0]).toEqual(['POST', `/connect/d/${DEVICE}/chats`]);
+    expect(calls.map(([, url]) => url).filter(url => !/^\/(connect\/|agent\/connect$|agent\/models$)/.test(url))).toEqual([]);
+    expect(w.App.showPopup).not.toHaveBeenCalled();
+  });
+
+  it('puts what the answer did not read back into the field, once and unsent', async () => {
+    const { w, streams, send, field } = await boot({ turn: { unread_notes: [{ id: 'n1', text: 'And the rent?' }, { id: 7, text: 'x' }, { id: 'n2', text: ' ' }] } });
+    await send('What does the lease say?');
+    await vi.waitFor(() => expect(field.value).toBe('And the rent?'));
+    expect(streams).toHaveLength(1);
+    expect(JSON.parse(w.localStorage.getItem('consensio.returnedNotes.v1'))).toEqual(['n1']);
+    await send('Next question');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(field.value).toBe('');
+  });
+
+  // After a crash of the program, and on a second device: the saved turn
+  // alone names them, and something may be typed in the field already.
+  it.each([['is empty', '', 'And the rent?'], ['holds a new text', 'New text', 'And the rent?\n\nNew text']])(
+    'puts them back from the saved chat while the field %s', async (_, typed, expected) => {
+      const { w, streams, field } = await boot();
+      const id = `pc_${DEVICE}_${CHAT}`;
+      const currentTurn = { id: 't1', status: 'failed', execution_mode: 'agent', question: 'Q', agent_failure: { code: 'interrupted', plan: 'claude' },
+        unread_notes: [{ id: 'n1', text: 'And the rent?' }] };
+      const type = words => { field.value = words; field.dispatchEvent(new w.Event('input', { bubbles: true })); };
+      const open = () => w.App.runRegistry.showSavedView({ bookmarkId: id }, { chatId: id, bookmarkId: id, executionMode: 'agent', currentTurn, historyTurns: [] });
+      open();
+      type(typed);
+      w.App.agentChat.renderShell();
+      await vi.waitFor(() => expect(field.value).toBe(expected));
+      type('');
+      w.App.agentChat.renderShell(true);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(field.value).toBe('');
+      expect(streams).toEqual([]);
+    });
+});

@@ -50,6 +50,7 @@ def provider(plan, state="ready", detail="", used=(0.38, 0.61)):
         "account": "m…k@g…l.com" if ready else "", "plan": {"claude": "max", "chatgpt": "plus"}[plan] if ready else "",
         "usage": [{"window": "five_hour", "used": used[0], "resets_at": _iso(hours=2, minutes=10)},
                   {"window": "seven_day", "used": used[1], "resets_at": _iso(days=3)}] if ready else [],
+        "usage_at": _iso(minutes=-1) if ready else "",
     }
 
 
@@ -183,6 +184,8 @@ class Computer:
             return _json(route, {"file": {"id": rest[2], "name": name, "mime": "text/plain", "size": len(request.post_data_buffer)}})
         if rest[0] == "files":
             return _json(route, {"files": []})
+        if path.endswith("/notes"):
+            return _json(route, {"status": "added", "id": "note1"})
         if path.endswith("/live"):
             return _json(route, {"known": False, "done": False, "events": [], "last_seq": 0, "more": False})
         return _json(route, {"status": "success"})
@@ -208,7 +211,7 @@ class Screen:
 
 
 def open_app(browser, server, computer, view=DESKTOP, *, language="de", handheld=False, agent="", before="", path="/app", extra=None,
-             ready="() => App.connect?.fresh() === true"):
+             uid="account-a", ready="() => App.connect?.fresh() === true"):
     def routes(page):
         page.route("**/agent/models", lambda route: _json(route, {**agent_model_options(), "token_budget": BUDGET}))
         page.route("**/agent/budget", lambda route: _json(route, {"token_budget": BUDGET}))
@@ -220,7 +223,7 @@ def open_app(browser, server, computer, view=DESKTOP, *, language="de", handheld
             extra(page)
 
     theme = f"localStorage.setItem('theme', {json.dumps(view[2])});"
-    context, page = _real_firebase_page(Screen(browser, server, view, language, IPHONE if handheld else agent), server, path=path,
+    context, page = _real_firebase_page(Screen(browser, server, view, language, IPHONE if handheld else agent), server, uid, path=path,
                                         init_script=theme + STREAM + before, before_goto=routes)
     page.wait_for_function(ready)
     return context, page
@@ -773,6 +776,30 @@ def test_the_program_gets_its_code_and_nobody_else(browser, phase4_server, query
         context.close()
 
 
+def test_a_guest_logs_in_first_and_the_program_goes_on(browser, phase4_server):
+    """The sign-in reloads the page; the call is still known then."""
+    computer = Computer(apps=APPS)
+    asked = []
+
+    def program(route):
+        asked.append(route.request.url)
+        route.fulfill(status=200, content_type="text/html", body="<title>consens</title>")
+
+    signed_in = "if (sessionStorage.getItem('in')) window.__E2E_INITIAL_UID = 'account-a';"
+    context, page = open_app(browser, phase4_server, computer, path=f"/app?connect=desktop&port=52431&state={CALL}", uid=None, before=signed_in,
+                             extra=lambda page: page.route(re.compile(r"^http://127\.0\.0\.1:52431/"), program), ready="() => true")
+    try:
+        expect(page.get_by_text("Melde dich an, um deinen Computer zu verbinden.")).to_be_visible()
+        assert page.evaluate("location.search") == "" and not asked and not computer.calls
+        shot(page, "einrichtung-erst-anmelden-desktop-hell")
+        page.evaluate("sessionStorage.setItem('in', '1')")
+        page.reload(wait_until="commit")
+        page.wait_for_url(re.compile(r"^http://127\.0\.0\.1:52431/"))
+        assert asked == [f"http://127.0.0.1:52431/pair?code=K7RQM-4WXTH&state={CALL}"]
+    finally:
+        context.close()
+
+
 def test_the_program_comes_back_to_the_connected_computer(browser, phase4_server):
     """connect=done, also in a tab that knows nothing of the way there."""
     computer = Computer(device(claude=provider("claude", "signed_out", "signed_out"), chatgpt=provider("chatgpt", "signed_out", "signed_out")), apps=APPS)
@@ -880,6 +907,47 @@ def test_an_answer_runs_on_the_computer_and_nowhere_else(browser, phase4_server,
             assert own or not re.search(r"pc_|" + chat, path), (method, path)
             assert own or not any(word in body for word in ("Kündigungsfrist", "Mietvertrag", chat)), (method, path, body[:200])
             assert not re.match(r"^/(chats|agent|bookmarks|drafts)$", path) or method == "GET", (method, path)
+    finally:
+        context.close()
+
+
+def test_what_the_answer_did_not_read_comes_back_once(browser, phase4_server):
+    """The computer names such messages in the turn: into the field, never
+    sent again by itself, and not a second time after a reload."""
+    row = CHATS[0]["id"]
+    computer = Computer(device(), chats=CHATS)
+    context, page = open_app(browser, phase4_server, computer)
+    field = page.locator("#questionInput")
+    try:
+        pick(page, SOL)
+        ask(page, "Fass den Vertrag zusammen")
+        asked = page.evaluate("window.__asked[0]")
+        chat = asked["body"]["chat_id"]
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        frame(page, "activity", version=1, step_id="completion:0", kind="status", id="completion:0/status", status="working", text="Working")
+        field.fill("Und die Nebenkosten?")
+        page.locator("#sendButton").click()
+        expect(page.locator("#agentQueue")).to_contain_text("Und die Nebenkosten?")
+        done = turn(0xd, "Fass den Vertrag zusammen", "Fertig.", id="d" * 32, client_request_id=asked["body"]["client_request_id"],
+                    unread_notes=[{"id": "note1", "text": "Und die Nebenkosten?"}])
+        frame(page, "final", response="Fertig.", turn=done, chat_id=chat, turn_id="d" * 32,
+              bookmark_meta=next(item for item in computer.chats if item["id"] == chat))
+        page.evaluate("() => window.__end()")
+        expect(field).to_have_value("Und die Nebenkosten?")
+        page.wait_for_timeout(500)
+        assert page.evaluate("window.__asked.length") == 1
+        field.fill("")
+        # Another chat, whose message waited on another device.
+        computer.turns[row] = [turn(7, "Frage", "Antwort", unread_notes=[{"id": "note2", "text": "Bitte kürzer"}, {"id": "note1", "text": "alt"}])]
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+        expect(field).to_have_value("Bitte kürzer")
+        field.fill("")
+        page.reload()
+        page.wait_for_function("() => (window.bookmarksData || []).length >= 3")
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Antwort")
+        page.wait_for_timeout(500)
+        expect(field).to_have_value("")
     finally:
         context.close()
 
@@ -1141,7 +1209,9 @@ def test_limits_have_one_window(browser, phase4_server, view):
         expect(window.locator(".limits-head b")).to_have_text(["consens", "ChatGPT", "Claude"])
         own, chatgpt, _claude = limits(page)
         assert own[:4] == ["consens", "Free", "Heute", "61 % übrig"]
-        assert chatgpt[:4] == ["ChatGPT", "Plus", "5 Stunden", "62 % übrig"]
+        # ChatGPT says from when it is: only an answer brings a new state.
+        assert re.fullmatch(r"Plus · Stand \d\d:\d\d", chatgpt[1]) and _claude[1] == "Max"
+        assert chatgpt[2:4] == ["5 Stunden", "62 % übrig"]
         assert re.match(r"Wieder voll um \d\d:\d\d", chatgpt[4])
         assert chatgpt[5:7] == ["Woche", "39 % übrig"]
         assert "€" not in window.inner_text()
@@ -1210,7 +1280,7 @@ def test_limits_scroll_inside_a_low_window(browser, phase4_server):
         box = window.bounding_box()
         assert box["y"] >= 8 and box["y"] + box["height"] <= 600
         assert window.evaluate("el => el.scrollHeight > el.clientHeight || el.firstElementChild.getBoundingClientRect().top >= 8")
-        assert [group[1] for group in limits(page)[1:3]] == ["Plus · MacBook Pro", "Plus · Studio-PC"]
+        assert [group[1].rsplit(" · ", 1)[0] for group in limits(page)[1:3]] == ["Plus · MacBook Pro", "Plus · Studio-PC"]
         shot(page, "limits-1280x600-desktop-hell")
         # Over the chat: the sidebar does not cut it.
         assert page.evaluate("""() => { const box = document.querySelector('#sidebarQuota').getBoundingClientRect();
@@ -1274,6 +1344,57 @@ def test_limits_have_a_page_in_the_settings_of_a_phone(browser, phase4_server):
         row.click()
         expect(page.locator("#settingsQuotaSources .limits-head b")).to_have_text(["consens", "ChatGPT", "Claude"])
         shot(page, "limits-einstellungen-handy-hell")
+    finally:
+        context.close()
+
+
+def test_states_stay_readable_with_forced_colours(browser, phase4_server):
+    """A contrast mode drops backgrounds: dots, bars and the chosen side keep
+    a shape of their own."""
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS))
+    page.emulate_media(forced_colors="active", reduced_motion="reduce")
+    seen = """el => getComputedStyle(el).backgroundColor !== getComputedStyle(document.body).backgroundColor"""
+    try:
+        open_models(page)
+        side(page, "Claude, über dein Abo").click()
+        assert page.locator(".model-picker-status-dot").evaluate(seen)
+        assert side(page, "Claude, über dein Abo").evaluate("el => getComputedStyle(el).outlineStyle") == "solid"
+        shot(page, "menue-kontrast")
+        page.locator(MENU).locator('[data-picker-level="limits"]').click()
+        assert all(bar.evaluate(seen) for bar in page.locator(LIMITS).locator(".limit-bar > i").all())
+        shot(page, "limits-kontrast")
+        page.keyboard.press("Escape")
+        open_setup(page)
+        assert page.evaluate("""() => document.querySelector('#connectDialog').getAnimations({ subtree: true })
+          .every(animation => animation.effect.getComputedTiming().iterations !== Infinity)"""), "nothing keeps moving"
+        shot(page, "einrichtung-kontrast")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_nothing_moves_once_the_computer_answers(browser, phase4_server, view):
+    """The second visit: the model's button and the list stand from the start."""
+    late = """if (sessionStorage.getItem('late')) { const now = window.fetch;
+      window.fetch = async (url, options) => { if (url === '/agent/connect') await new Promise(done => setTimeout(done, 2500)); return now(url, options); }; }"""
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS, saved=SAVED), view, before=late)
+    places = """() => [...document.querySelectorAll('#bookmarksContainer .bookmark, .agent-model-picker .model-picker-display, .chat-input-container')]
+      .map(el => { const box = el.getBoundingClientRect(); return [el.dataset.id || el.className.split(' ')[0], ...[box.x, box.y, box.width, box.height].map(Math.round)]; })"""
+    listed = "() => (window.bookmarksData || []).length >= 5 && document.querySelectorAll('#bookmarksContainer .bookmark').length >= 5"
+    try:
+        pick(page, SOL)
+        page.wait_for_function(listed)
+        page.wait_for_timeout(500)
+        page.evaluate("sessionStorage.setItem('late', '1')")
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function(listed)
+        page.wait_for_function("() => document.querySelector('.agent-model-picker .model-picker-display')?.textContent.includes('Sol')")
+        page.wait_for_timeout(300)
+        before, known = page.evaluate(places), page.evaluate("App.connect.status()")
+        page.wait_for_function("() => App.connect.status() === 'ready'")
+        page.wait_for_timeout(500)
+        assert known == "loading"
+        assert page.evaluate(places) == before
     finally:
         context.close()
 
