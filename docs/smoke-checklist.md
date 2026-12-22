@@ -88,6 +88,11 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Ctrl+K öffnet die Suche, ein Wort aus der Frage (nicht dem Titel) findet
       den Chat. Ein Bild im Chat öffnen und schließen → es blendet mittig aus,
       ohne in die linke obere Ecke zu springen.
+- [ ] Suche im Text der Chats (echtes Firestore): ein Wort suchen, das nur in
+      einer Antwort steht → der Chat erscheint mit der Stelle unter seinem
+      Namen, ein Klick öffnet ihn dort, das Wort ist getönt. Ein Chat von vor
+      der Textsuche wird erst gefunden, nachdem er einmal geöffnet war. Ein
+      gelöschter Chat ist auch über seinen Text nicht mehr zu finden.
 - [ ] Erledigt/Archiv (2026-12-10, echtes Firestore): einen angehefteten
       Chat über ··· → Settle ablegen → er verschwindet sofort, die Meldung sagt,
       dass er unter „Archived chats“ im Kontomenü liegt, mit Undo; nach Reload

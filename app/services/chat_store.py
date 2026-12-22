@@ -1367,6 +1367,8 @@ class ChatStore:
         """
         for chat_ref in _child_documents(self._chats_ref(uid)):
             self.delete_chat(uid, chat_ref.id, allow_account_deletion=True)
+        from app.services import chat_text_search
+        chat_text_search.delete_for_account(self.db, uid)
         for state_ref in _child_documents(
             self.db.collection("users").document(uid).collection("chat_state")
         ):
@@ -1569,8 +1571,9 @@ class ChatStore:
         days, and the chat's words go now. The job keeps what that part needs
         (``workspace_part``) and retries it alone (ChatWorkspaceWaiting).
         Without a job (account deletion) a failure stops the cascade."""
-        from app.services import agent_watches
+        from app.services import agent_watches, chat_text_search
         from app.services.agent_files import AgentFiles
+        chat_text_search.delete_for_chat(self.db, uid, chat_id)
         # Its Watch runs in it (agent_watches.py): gone first, so no run starts in a chat that is leaving.
         agent_watches.delete_for_chat(self.db, uid, chat_id)
         AgentFiles(self.db).cleanup_chat(uid, chat_id)

@@ -1,0 +1,120 @@
+/**
+ * The sidebar's search through the words of the chats (chat-search.js):
+ * when it asks, what a found row shows, and the place an opened chat goes to.
+ */
+import { afterEach, expect, it, vi } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const contexts = [];
+afterEach(() => { vi.useRealTimers(); contexts.splice(0).forEach(ctx => ctx.window.close()); });
+
+const HIT = { bookmark_id: "b_rome", turn_id: "t1", place: "answer", before: "Eat in ", match: "Trastevere", after: ", away" };
+const BODY = `<input id="chatSearch"><div id="bookmarksContainer">
+    <div class="bookmark" data-id="b_rome"><p role="button">Trip</p></div>
+    <div class="bookmark" data-id="b_tax"><p role="button">Tax</p></div></div>
+  <article class="thread-history-turn" data-turn-id="t1"><div class="thread-history-question-text">Food?</div>
+    <div class="thread-history-answer-body"><p>Trastevere is old. Eat
+      in <a>Tras</a><b>tevere</b>, away from it.</p></div></article>
+  <div id="agentAnswerBody"><p>Trastevere again</p></div>`;
+
+function boot(answer = async () => ({ ok: true, status: 200, json: async () => ({ results: [HIT] }) })) {
+  const calls = [];
+  const ctx = loadScripts(["static/js/chat-search.js"], { body: BODY, before(window) {
+    window.auth = { currentUser: { uid: "a", getIdToken: async () => "token" } };
+    window.App = { chatScroll: { returnTo: vi.fn(), opened: vi.fn() } };
+    window.filterBookmarks = vi.fn();
+    window.openBookmark = vi.fn();
+    window.CSS = { escape: value => value };
+    window.fetch = (path, options) => { calls.push([path, JSON.parse(options.body).query, options.signal]); return answer(); };
+  } });
+  contexts.push(ctx);
+  return { ...ctx, search: ctx.window.App.chatSearch, calls, row: id => ctx.document.querySelector(`[data-id="${id}"]`) };
+}
+const later = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+it("asks once the typing rests, never for one or two letters", async () => {
+  const { search, calls, window, row } = boot();
+  search.look("tr");
+  expect(search.asking()).toBe(false);
+  search.look("tras");
+  search.look("Trastevere ");
+  expect(search.asking()).toBe(true);
+  await later(320);
+  expect(calls.map(call => call.slice(0, 2))).toEqual([["/bookmarks/search", "trastevere"]]);
+  expect(search.asking()).toBe(false);
+  expect(window.filterBookmarks).toHaveBeenCalledTimes(1);
+  expect(search.hitOf(row("b_rome"))).toEqual(HIT);
+  expect(search.hitOf(row("b_tax"))).toBeNull();
+  // A longer term keeps the rows until its own answer; another one does not.
+  search.look("trastevere away");
+  expect(search.hitOf(row("b_rome"))).toEqual(HIT);
+  search.look("tax");
+  expect(search.hitOf(row("b_rome"))).toBeNull();
+});
+
+it("drops the answer to a term typed past, and everything with the account", async () => {
+  const waiting = [];
+  const { search, window, row } = boot(() => new Promise(resolve => waiting.push(resolve)));
+  search.look("trastevere");
+  await later(300);
+  search.look("colosseum");
+  waiting[0]({ ok: true, status: 200, json: async () => ({ results: [HIT] }) });
+  await later(10);
+  expect(window.filterBookmarks).not.toHaveBeenCalled();
+  await later(300);
+  window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: "b" } }));
+  waiting[1]({ ok: true, status: 200, json: async () => ({ results: [HIT] }) });
+  await later(10);
+  expect(search.hitOf(row("b_rome"))).toBeNull();
+  expect(search.asking()).toBe(false);
+});
+
+it("says that it failed, and asks again for the same words", async () => {
+  const { search, calls } = boot(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+  search.look("rome");
+  await later(300);
+  expect(search.failed()).toBe(true);
+  search.look("rome");
+  expect(search.asking()).toBe(true);
+  await later(300);
+  expect(calls).toHaveLength(2);
+});
+
+it("shows the words under the name, as text, and takes them away again", () => {
+  const { search, row } = boot();
+  search.show(row("b_rome"), { ...HIT, before: "<b>x</b> " });
+  const line = row("b_rome").querySelector(".bookmark-hit");
+  expect(line.textContent).toBe("<b>x</b> Trastevere, away");
+  expect(line.querySelector("mark").textContent).toBe("Trastevere");
+  expect(row("b_rome").querySelector("p").getAttribute("aria-describedby")).toBe(line.id);
+  search.show(row("b_rome"), null);
+  expect(row("b_rome").querySelector(".bookmark-hit")).toBeNull();
+  expect(row("b_rome").querySelector("p").hasAttribute("aria-describedby")).toBe(false);
+});
+
+it("opens a found chat at its words, across marks and line breaks", async () => {
+  const { search, window, row } = boot();
+  let measured = null;
+  window.Range.prototype.getBoundingClientRect = function () { measured = this.toString(); return { top: 900, height: 20 }; };
+  window.innerHeight = 1000;
+  expect(search.open("b_rome")).toBe(false);
+  search.look("trastevere");
+  await later(300);
+  search.show(row("b_rome"), search.hitOf(row("b_rome")));
+  expect(search.open("b_rome")).toBe(true);
+  expect(window.openBookmark).toHaveBeenCalledWith("b_rome");
+  const place = window.App.chatScroll.returnTo.mock.calls[0][0];
+  expect(place()).toBe(600);
+  expect(measured).toBe("Trastevere");
+  // The second one: the words before it decide.
+  expect(window.App.chatScroll.opened).not.toHaveBeenCalled();
+  // The chat on screen is not loaded again.
+  row("b_rome").classList.add("is-active");
+  search.open("b_rome");
+  expect(window.App.chatScroll.opened).toHaveBeenCalledTimes(1);
+  expect(window.openBookmark).toHaveBeenCalledTimes(1);
+  // Words that are not on the page leave the opening as it always is.
+  window.document.querySelector(".thread-history-turn").remove();
+  window.document.getElementById("agentAnswerBody").textContent = "Something else";
+  expect(place()).toBeNull();
+});

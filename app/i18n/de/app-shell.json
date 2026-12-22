@@ -236,6 +236,8 @@
   "You have excluded this answer. It is minimized, and its model is left out of your next run.": "Du hast diese Antwort ausgeschlossen. Sie ist eingeklappt, und ihr Modell bleibt beim nächsten Lauf außen vor.",
   "Choose model: {selectedLabel}": "Modell wählen: {selectedLabel}",
   "No chats match “{shown}”": "Keine Chats zu „{shown}“",
+  "Your chats can’t be searched right now.": "Deine Chats lassen sich gerade nicht durchsuchen.",
+  "Only the names of your chats could be searched. Try again.": "Es konnten nur die Namen deiner Chats durchsucht werden. Versuch es noch einmal.",
   "Choose model: {textContent}": "Modell wählen: {textContent}",
   "Choose model: {label}": "Modell wählen: {label}",
   "Key verified": "Schlüssel bestätigt",

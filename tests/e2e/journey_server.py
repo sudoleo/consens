@@ -128,8 +128,15 @@ def guard(uid, secret):
         raise HTTPException(403, 'Invalid harness request')
 
 
+def plain(value):
+    # The searchable chat text is stored compressed, and JSON carries no bytes.
+    if isinstance(value, dict):
+        return {key: plain(item) for key, item in value.items()}
+    return f'<{len(value)} bytes>' if isinstance(value, bytes) else value
+
+
 def tree(ref):
-    return {snap.id: {'data': snap.to_dict(), 'children': {
+    return {snap.id: {'data': plain(snap.to_dict()), 'children': {
         collection.id: tree(collection) for collection in snap.reference.collections()
     }} for snap in ref.stream()}
 
