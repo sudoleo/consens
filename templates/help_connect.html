@@ -119,24 +119,27 @@
         </li>
         <li id="confirm">
           <div class="guide-stage">
-            <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-mac", "Terminal with the pasted line, your account and the question whether to connect it") }}{% endif %}</div>
-            <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the pasted line, your account and the question whether to connect it") }}{% endif %}</div>
+            <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-mac", "Terminal with the pasted line, the questions about your account and this browser, and the number") }}{% endif %}</div>
+            <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the pasted line, the questions about your account and this browser, and the number") }}{% endif %}</div>
           </div>
           {%- if apps.mac %}
           <h3 class="on-mac">Open it and confirm</h3>
           <p class="on-mac">Open consens in your downloads. If your Mac asks whether you really want to, click “Open”.</p>
+          <p class="on-mac">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
           {%- else %}
           <h3 class="on-mac">Paste it and confirm</h3>
-          <p class="on-mac">Press Command and Space, type “Terminal” and press Return. Paste the line there and press Return. If the account shown is yours, type “y” and press Return.</p>
+          <p class="on-mac">Press Command and Space, type “Terminal” and press Return. Paste the line there and press Return.</p>
+          <p class="on-mac">It then asks three things: whether the account is yours, whether to allow this browser, and <a href="#files">what the AI can work with</a>. Allow the browser only if the number matches the one in consens.</p>
           {%- endif %}
           {%- if apps.windows %}
           <h3 class="on-windows">Open it and confirm</h3>
           <p class="on-windows">Install consens in the Store and open it. Then this window appears.</p>
+          <p class="on-windows">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
           {%- else %}
           <h3 class="on-windows">Paste it and confirm</h3>
-          <p class="on-windows">Press the Windows key, type “PowerShell” and press Enter. Paste the line there and press Enter. If the account shown is yours, type “y” and press Enter.</p>
+          <p class="on-windows">Press the Windows key, type “PowerShell” and press Enter. Paste the line there and press Enter.</p>
+          <p class="on-windows">It then asks three things: whether the account is yours, whether to allow this browser, and <a href="#files">what the AI can work with</a>. Allow the browser only if the number matches the one in consens.</p>
           {%- endif %}
-          <p>There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
         </li>
         <li id="signin">
           <div class="guide-stage">

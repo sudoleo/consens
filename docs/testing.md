@@ -799,7 +799,8 @@ CONNECT_REAL=dry pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_r
 CONNECT_REAL=claude CONNECT_REAL_OUT=<Ordner> pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_real.py
 ```
 
-`dry` nimmt einen Ersatz ohne Verbrauch, zuerst damit prüfen. `claude` stellt mit
+`dry` nimmt einen Ersatz ohne Verbrauch, zuerst damit prüfen. `CONNECT_REAL_PROGRAM=<Datei>`
+nimmt ein anderes gebautes Programm als das in `static/connect`, etwa eines vor dem Signieren. `claude` stellt mit
 Haiku höchstens `CONNECT_REAL_MOST` Fragen (Vorgabe 12, ein Lauf braucht 7) und
 bricht vor der ersten ab, wenn schon mehr als 80 % eines Limits verbraucht sind.
 In `CONNECT_REAL_OUT` liegen danach `result.json` mit den Messwerten, Protokolle
