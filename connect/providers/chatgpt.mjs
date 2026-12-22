@@ -110,7 +110,10 @@ export class ChatGPTTurn {
     else if (method === "account/rateLimits/updated") {
       if (mergeLimits(this.limits, params.rateLimits)) this.emit({ k: "limits", windows: planWindows(this.limits) });
     }
-    else if (method === "error" && !params.willRetry) this.error = params.error;
+    else if (method === "error" && !params.willRetry) {
+      this.error = params.error;
+      if (chatgptFailure(params.error) === "limit_reached") this.emit({ k: "spent", ...this.free() });
+    }
     else if (method === "turn/completed") this.completed(params.turn || {});
   }
 
@@ -137,7 +140,9 @@ export class ChatGPTTurn {
 
   completed(turn) {
     if (turn.status !== "completed") {
-      this.fail(turn.status === "interrupted" ? "cancelled" : chatgptFailure(turn.error || this.error));
+      const code = chatgptFailure(turn.error || this.error);
+      // A used-up plan is one for every other chat as well, whoever pressed Stop here.
+      this.fail(turn.status === "interrupted" && code !== "limit_reached" ? "cancelled" : code);
       return;
     }
     this.emit({
@@ -147,13 +152,15 @@ export class ChatGPTTurn {
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
   }
 
+  /** When a used-up plan is free again, as far as Codex said. */
+  free() {
+    const full = planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
+    return full.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {};
+  }
+
   fail(code) {
     this.answer.settle("failed");
-    const full = code === "limit_reached" && planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
-    this.finish({
-      k: "failed", code, session: this.thread,
-      ...(full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}),
-    });
+    this.finish({ k: "failed", code, session: this.thread, ...(code === "limit_reached" ? this.free() : {}) });
   }
 }
 
@@ -307,7 +314,8 @@ export class ChatGPTSession {
     throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   }
 
-  ask(question, emit, { attachments = [], hold, there = () => true } = {}) {
+  /** `begin` and `there` as in ClaudeSession.ask. */
+  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text = question + inlined;
     return new Promise((resolve) => {
@@ -323,6 +331,8 @@ export class ChatGPTSession {
       this.ready.then(async () => {
         if (turn.stopping) return turn.fail("cancelled");
         turn.thread = this.thread;
+        const end = this.turn === turn && begin();
+        if (end) return finish(end);
         const { turn: started } = await this.request("turn/start", {
           threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}),
           input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))],

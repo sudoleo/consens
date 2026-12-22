@@ -7,7 +7,7 @@ import { Worker } from "node:worker_threads";
 
 import { EventEmitter } from "node:events";
 
-import { Changes, LIMITS, compare, copy, list, tidy } from "../../connect/changes.mjs";
+import { Changes, LIMITS, clean, compare, copy, list, tidy } from "../../connect/changes.mjs";
 import { lineDiff } from "../../connect/diff.mjs";
 import { bundle } from "../../scripts/build_connect.mjs";
 import { identityOf } from "../../connect/identity.mjs";
@@ -16,6 +16,9 @@ import { computer, fullDisk, granted, newChat, question, sleep, tempDir, until }
 const posix = { skip: process.platform === "win32" };
 const [CHAT, TURN, NEXT] = ["a", "b", "c"].map((letter) => letter.repeat(32));
 
+/** Time enough for every thread: a busy computer must not decide what a test sees. */
+const PATIENT = { before: 30_000, after: 30_000 };
+
 function place(files, limits) {
   const [folder, dir, chat] = ["project", "changes", "chat"].map((name) => path.join(tempDir(), name));
   for (const made of [folder, chat]) fs.mkdirSync(made);
@@ -23,7 +26,7 @@ function place(files, limits) {
   const write = (name, text) => { fs.mkdirSync(path.dirname(at(name)), { recursive: true }); fs.writeFileSync(at(name), text); };
   for (const [name, text] of Object.entries(files)) write(name, text);
   const logged = [];
-  const changes = new Changes({ dir, limits, kept: () => path.join(chat, "changes"), log: (_event, { error }) => logged.push(error) });
+  const changes = new Changes({ dir, limits: { ...PATIENT, ...limits }, kept: () => path.join(chat, "changes"), log: (_event, { error }) => logged.push(error) });
   return {
     folder, dir, chat, changes, at, write, logged,
     async answer(change, turn = TURN) {
@@ -174,13 +177,14 @@ test("copies are made once, go with the file and the day, and only the last fold
 });
 
 test("only our own copies are cleaned away, and nothing that goes wrong there gets out", posix, async (t) => {
-  const { changes, dir, logged } = place({});
+  const { changes, dir, logged, chat } = place({});
   const [old, link] = ["1", "2"].map((letter) => path.join(dir, letter.repeat(32)));
   const [notes, elsewhere] = [path.join(dir, "Notes"), tempDir()];
   for (const made of [old, notes]) fs.mkdirSync(made, { recursive: true });
   const mine = path.join(old, "3".repeat(32));
   for (const file of [mine, path.join(old, "mine.txt"), path.join(notes, "a.txt"), path.join(elsewhere, "4".repeat(32))]) fs.writeFileSync(file, "x");
   fs.symlinkSync(elsewhere, link);
+  fs.chmodSync(elsewhere, 0o755);
   for (const made of [old, notes, elsewhere]) fs.utimesSync(made, 1, 1);
   changes.clean();
   await until(() => !fs.existsSync(mine));
@@ -190,18 +194,39 @@ test("only our own copies are cleaned away, and nothing that goes wrong there ge
   const far = place({ "a.txt": "1\n" });
   fs.symlinkSync(elsewhere, far.dir);
   assert.deepEqual(kinds(await far.answer(() => far.write("a.txt", "2\n"))), { "a.txt": "changed, no lines" });
-  far.changes.clean();
-  assert.deepEqual(fs.readdirSync(elsewhere), ["4".repeat(32)]);
-  const { lstatSync } = fs;
-  t.after(() => { fs.lstatSync = lstatSync; });
-  fs.lstatSync = () => { throw Object.assign(new Error("disk"), { code: "EIO" }); };
+  clean(far.dir, []);
+  assert.deepEqual([fs.readdirSync(elsewhere), fs.statSync(elsewhere).mode & 0o777], [["4".repeat(32)], 0o755]);
+  // Nor is anything written through a link in the place of one copy, nor read through it.
+  const one = place({ "a.txt": "1\n" });
+  const first = byHand(one);
+  first.copy();
+  const [name] = fs.readdirSync(first.job.place);
+  const target = path.join(tempDir(), "target");
+  for (const text of ["other text\n", "2\n"]) {
+    fs.writeFileSync(target, text);
+    fs.rmSync(path.join(first.job.place, name));
+    fs.symlinkSync(target, path.join(first.job.place, name));
+    first.copy();
+    assert.equal(fs.readFileSync(target, "utf8"), text);
+  }
+  one.write("a.txt", "new\n");
+  assert.deepEqual(kinds(first.finish()), { "a.txt": "changed, no lines" });
+  // The disk is asked in the thread alone, and what it refuses is only noted.
+  const real = { lstatSync: fs.lstatSync, readdirSync: fs.readdirSync };
+  t.after(() => Object.assign(fs, real));
+  for (const call of Object.keys(real)) fs[call] = () => assert.fail("asked here");
   changes.clean();
-  fs.lstatSync = lstatSync;
-  assert.deepEqual(logged, ["EIO"]);
+  Object.assign(fs, real);
+  fs.rmSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { mode: 0o000 });
+  changes.clean();
+  await until(() => logged.length);
+  fs.chmodSync(dir, 0o700);
+  assert.deepEqual([[...new Set(logged)], fs.existsSync(chat)], [["EACCES"], true]);
 });
 
 test("20,000 files hold up nothing else here, and a thread that does not answer costs only the list", async () => {
-  const many = place({});
+  const many = place({}, LIMITS);
   for (let i = 0; i < 20; i += 1) fs.mkdirSync(many.at(`${i}`));
   for (let i = 0; i < 20_000; i += 1) fs.writeFileSync(many.at(`${i % 20}/${i}.txt`), `${i}\n`);
   let [last, longest] = [performance.now(), 0];
@@ -240,6 +265,26 @@ test("on a full disk and in a folder that is another one by then there is no lis
   const gone = place({ "a.txt": "1\n" });
   assert.deepEqual(kinds(await gone.answer(() => { gone.write("a.txt", "2\n"); fs.rmSync(gone.chat, { recursive: true }); })), { "a.txt": "changed, no lines" });
   assert.ok(!fs.existsSync(gone.chat) && fs.existsSync(chat));
+});
+
+test("a folder or a chat that goes in the middle of it leaves neither a list nor a trace", (t) => {
+  const here = place({ "a.txt": "1\n" });
+  const swapped = byHand(here);
+  const { readdirSync, writeFileSync } = fs;
+  t.after(() => Object.assign(fs, { readdirSync, writeFileSync }));
+  fs.readdirSync = (dir, ...more) => {
+    if (dir === here.folder) { fs.readdirSync = readdirSync; fs.renameSync(dir, `${dir}-old`); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, "foreign"), "x"); }
+    return readdirSync(dir, ...more);
+  };
+  assert.equal(swapped.finish(), null);
+  assert.ok(!fs.existsSync(swapped.job.shown));
+
+  const gone = place({ "a.txt": "1\n" });
+  const deleted = byHand(gone);
+  gone.write("b.txt", "2\n");
+  fs.writeFileSync = (file, ...more) => { fs.writeFileSync = writeFileSync; fs.rmSync(gone.chat, { recursive: true }); return writeFileSync(file, ...more); };
+  assert.deepEqual([kinds(deleted.finish()), deleted.errors], [{ "b.txt": "added, no lines" }, ["ENOENT"]]);
+  assert.ok(!fs.existsSync(gone.chat));
 });
 
 test("lines that belong together", () => {
@@ -299,7 +344,7 @@ test("built into one file, the thread does its work and nothing else of the prog
   const { folder, dir, chat, at } = place({ "a.txt": "1\n" });
   const file = path.join(tempDir(), "consens connect.mjs");
   fs.writeFileSync(file, await bundle());
-  const changes = new Changes({ dir, kept: () => path.join(chat, "changes"), limits: { before: 10_000, after: 10_000 }, start: (workerData) => new Worker(file, { workerData }) });
+  const changes = new Changes({ dir, kept: () => path.join(chat, "changes"), limits: PATIENT, start: (workerData) => new Worker(file, { workerData }) });
   const job = changes.begin({ chat: CHAT, turn: TURN, folder });
   assert.equal(await job.ready, true);
   fs.writeFileSync(at("a.txt"), "2\n");

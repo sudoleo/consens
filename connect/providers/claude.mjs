@@ -220,6 +220,8 @@ export class ClaudeTurn {
     if (info.status === "rejected") {
       this.error = "limit_reached";
       this.resetsAt = Number(info.resetsAt) || null;
+      // Where the person lets it go on beyond the plan, the answer does.
+      if (!info.isUsingOverage) this.emit({ k: "spent", resets_at: this.resetsAt });
     }
   }
 
@@ -332,8 +334,12 @@ export class ClaudeSession {
     return this.lines.gone;
   }
 
-  /** Resolves with the closing event, `done` or `failed`. Everything before goes to `emit`. */
-  ask(text, emit, { hold, there = () => true } = {}) {
+  /**
+   * Resolves with the closing event, `done` or `failed`. Everything before goes
+   * to `emit`. `begin` is asked at the last moment before the provider is; an
+   * event it returns is the end instead. `there` as in asking.mjs.
+   */
+  ask(text, emit, { hold, begin = () => null, there = () => true } = {}) {
     return new Promise((resolve) => {
       const finish = (event) => {
         if (this.turn !== turn) return;
@@ -345,8 +351,10 @@ export class ClaudeSession {
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(() => {
-        if (turn.stopping) turn.fail("cancelled");
-        else if (!this.write(text)) turn.fail("provider_error");
+        if (turn.stopping) return turn.fail("cancelled");
+        const end = this.turn === turn && begin();
+        if (end) return finish(end);
+        return this.write(text) || turn.fail("provider_error");
       });
       if (this.refused) turn.fail("signed_out");
       else if (!this.alive) turn.fail("provider_error");

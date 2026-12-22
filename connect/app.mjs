@@ -18,6 +18,8 @@ import { ChatStore } from "./store.mjs";
 import { VERSION } from "./version.mjs";
 
 const CLEAN_EVERY = 10 * 60_000;
+/** Takes a thread each time, and what it clears away is a day old. */
+const SWEEP_EVERY = 60 * 60_000;
 const LAST_WAIT = 4000;
 export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 
@@ -88,7 +90,10 @@ export class App {
 
   async start() {
     this.runs.recover();
+    this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
     this.clean();
+    this.changes.clean();
+    this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
     this.guard = setInterval(() => { this.checkLink(); this.runs.enforce(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
     this.link.start();
@@ -170,7 +175,6 @@ export class App {
   }
 
   clean() {
-    this.changes.clean();
     for (const chat of this.store.expired()) if (!this.runs.of(chat.id).length) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
   }
 
@@ -184,6 +188,7 @@ export class App {
   /** Resolves when the provider programs are gone, or a moment later if one will not go. */
   stop() {
     clearInterval(this.cleaner);
+    clearInterval(this.sweeper);
     clearInterval(this.guard);
     this.providers.stop();
     const gone = this.runs.shutdown();

@@ -143,7 +143,8 @@ export class Api {
   async deleteChat(id) {
     await this.runs.release(id);
     const chat = this.store.get(id) || {};
-    const { folder, folder_at: at } = chat;
+    const { folder } = chat;
+    const at = this.runs.made(folder) ? this.store.get(id).folder_at : "";
     // While the chat is still there: cut off in between, it is deleted once more and nothing is left behind.
     this.forgetSessions(folder, sessionsOf(chat));
     this.store.delete(id);

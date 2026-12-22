@@ -162,10 +162,14 @@ export class Reviews {
       });
       run.session = await Promise.race([opening, run.halted]) || null;
       if (!run.session || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      // The plan was used up while its program was still opening.
+      if (run.spent) return run.spent;
       const given = run.halted.then(() => new Promise((resolve) => { setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref(); }));
-      return await Promise.race([run.session.ask(reviewRequest(run.turn, this.before(run.turn)), (event) => {
-        if (event.k === "limits") runs.onLimits(run.provider, event.windows);
-      }), given]);
+      const result = await Promise.race([
+        run.session.ask(reviewRequest(run.turn, this.before(run.turn)), (event) => runs.ofPlan(run, event), { begin: () => run.spent || null }), given,
+      ]);
+      runs.heard(run, result);
+      return result;
     } finally {
       clearTimeout(timer);
       release();
@@ -210,7 +214,7 @@ export class Reviews {
     running.delete(this.key(run.chat));
     live.finish(run.chat, run.request);
     runs.onChange();
-    runs.onOutcome(run.provider, result, run.startedAt);
+    runs.heard(run, result);
     runs.log("review_ended", { chat: run.chat, provider: run.provider, code: failed?.code || "ok", ms: Date.now() - run.startedAt });
   }
 }

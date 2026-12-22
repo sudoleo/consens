@@ -7,14 +7,14 @@
  *   command a command with output           file    writes ergebnis.csv
  *   huge    writes film.bin, too large to download
  *   deaf    ends without having read a note, hush says nothing more until stopped
- *   slow    a word every 200 ms, 60 words   limit   the plan is used up
+ *   slow    a word every 200 ms, 60 words   limit   the plan is used up (with hush: ends once stopped)
  *   signedout / crash / lost                those failures
  *   edit    changes notes.txt, writes new/neu.txt and removes alt.txt in its folder
  *   allow   asks for a command, host for an address, page for one to read, choose asks the person;
  *           the answer then says what came back
  *
  * Reading over the answer to such a question (connect/review.mjs), it marks two
- * places, or: quota (used up), logout (signed out), clean (no objection),
+ * places, or: quota (used up, with pause: ends once stopped), logout (signed out), clean (no objection),
  * garbled (no review at all), pause (nothing until stopped).
  */
 import fs from "node:fs";
@@ -41,18 +41,24 @@ export class FakeSession {
     this.id = options.session || `fake-${sessions}`;
   }
 
-  async ask(text, emit, { attachments = [], hold, there } = {}) {
+  async ask(text, emit, { attachments = [], hold, begin = () => null, there } = {}) {
+    await this.options.before?.();
+    const end = begin();
+    if (end) return end;
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
     const question = text.split("</earlier_in_this_chat>").at(-1);
     const wants = (word) => question.includes(word);
     const failed = (code, more = {}) => ({ k: "failed", code, session: this.id, ...more });
     const limits = (used) => emit({ k: "limits", windows: [{ window: "five_hour", used, resets_at: 1_900_000_000 }] });
+    const usedUp = async (waits) => {
+      limits(1);
+      emit({ k: "spent", resets_at: 1_900_000_000 });
+      while (waits && !this.stopping && this.alive) await sleep(5);
+      return waits ? failed("cancelled") : failed("limit_reached", { resets_at: 1_900_000_000 });
+    };
     if (this.options.review) {
-      if (wants("quota")) {
-        limits(1);
-        return failed("limit_reached", { resets_at: 1_900_000_000 });
-      }
+      if (wants("quota")) return usedUp(wants("pause"));
       if (wants("logout")) return failed("signed_out");
       while (wants("pause") && !this.stopping && this.alive) await sleep(5);
       if (this.stopping) return failed("cancelled");
@@ -61,10 +67,7 @@ export class FakeSession {
     }
     if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };
     if (wants("signedout")) return failed("signed_out");
-    if (wants("limit")) {
-      limits(1);
-      return failed("limit_reached", { resets_at: 1_900_000_000 });
-    }
+    if (wants("limit")) return usedUp(wants("hush"));
     let answer = "";
     const say = (part) => { answer += part; emit({ k: "text", text: part }); };
     const tool = (change) => emit({ k: "tool", id: `call-${change.name}`, ...change });
@@ -150,7 +153,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, pace: this.pace }, this.log); }
+  async open(options) { return new FakeSession({ ...options, pace: this.pace, before: this.before }, this.log); }
 
   async login(progress) {
     progress("signing_in");

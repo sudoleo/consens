@@ -46,10 +46,39 @@ export function openWorkspace(root, folder, at = "") {
   }
 }
 
-/** Returns whether nothing is left there. Another folder at its place is left alone. */
+/** The folder is made right after the question is written down. A slow disk may take seconds for that, and nothing else belongs in between. */
+const MADE_WITHIN = 60_000;
+/** Some disks note times in steps of two seconds, so one may seem to be from before. */
+const COARSE = 2000;
+
+/**
+ * For a chat from before `folder_at` was written down: which folder this is,
+ * when it shows itself that it was made for the chat, by its name and by when
+ * it was made. `asked` are the times of the chat's questions. Returns "" where
+ * that does not fit or the disk does not know when a folder was made.
+ */
+export function provenWorkspace(root, folder, asked) {
+  if (!/-[0-9a-f]{8}$/.test(folder) || !openWorkspace(root, folder)) return "";
+  const at = identityOf(folder);
+  const [, born, unsure] = at.split(" ");
+  const made = Number(born) / 1e6;
+  if (unsure || !(made > 0)) return "";
+  for (const time of asked) if (made >= time - COARSE && made <= time + MADE_WITHIN) return at;
+  return "";
+}
+
+const missing = (folder) => {
+  try {
+    return !fs.lstatSync(folder, { throwIfNoEntry: false });
+  } catch {
+    return false;
+  }
+};
+
+/** Returns whether nothing is left there. Never throws. What is not proven by `at` to be the folder made here is left alone. */
 export function removeEmptyWorkspace(root, folder, at) {
-  if (!folder || !fs.lstatSync(folder, { throwIfNoEntry: false })) return true;
-  if (!openWorkspace(root, folder, at)) return false;
+  if (!folder || missing(folder)) return true;
+  if (!at || !openWorkspace(root, folder, at)) return false;
   // Claude Code leaves these two behind, empty.
   for (const dir of [path.join(folder, ".claude", ".cc-writes"), path.join(folder, ".claude")]) {
     try {

@@ -817,9 +817,6 @@ test("a chat's own folder counts only as long as it is the one that was made for
   const ask = async () => { assert.equal((await browser.send(server, "POST /agent", inFolder(chat, "hi", folder, { file_ids: [file] }))).status, 200); return drivers.claude.log.at(-1).reads; };
   const [first] = await ask();
   assert.equal(app.store.get(chat).folder_at, identityOf(first));
-  // One from before that was written down is noted with the next answer.
-  app.store.save({ ...app.store.get(chat), folder_at: undefined });
-  assert.deepEqual([await ask(), app.store.get(chat).folder_at], [[first], identityOf(first)]);
   const swap = (dir) => { fs.renameSync(dir, `${dir}-old`); fs.mkdirSync(dir); };
   // While the program waits for the next question.
   assert.ok(app.runs.warm);
@@ -841,6 +838,31 @@ test("a chat's own folder counts only as long as it is the one that was made for
   assert.ok(fs.existsSync(second));
 });
 
+test("a question does not go out beside a folder that was exchanged while the program opened, nor does that program wait for another", async (t) => {
+  const { server, app, browser, folder, drivers } = await granted(t);
+  const chat = await newChat(server);
+  const file = "ab".repeat(16);
+  await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"));
+  drivers.claude.before = async () => { const dir = app.store.get(chat).folder; fs.renameSync(dir, `${dir}-old`); fs.mkdirSync(dir); };
+  const { frames } = await browser.send(server, "POST /agent", inFolder(chat, "hi", folder, { file_ids: [file] }));
+  assert.deepEqual([frames.at(-1).data.code, drivers.claude.log.length, app.runs.warm], ["folder_gone", 0, null]);
+});
+
+test("nothing is taken for a result out of a folder that came to the place of the chat's", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const answer = server.request("POST", "/agent", question(chat, "hush"));
+  await until(() => answer.text().includes("event: delta"));
+  const { folder } = app.store.get(chat);
+  fs.renameSync(folder, `${folder}-old`);
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "foreign.csv"), "x");
+  app.runs.enforce();
+  assert.equal((await answer.finish()).frames.at(-1).data.code, "folder_gone");
+  assert.deepEqual((await server.ask("GET", `/files/${chat}`)).json.files, []);
+  assert.equal(app.store.turn(chat, 1).changes, undefined);
+});
+
 test("what is chosen while connecting anew is written down in one go, with the computer's lock held", () => {
   const paths = locate({ CONSENS_HOME: tempDir() });
   connected(paths, { id: "a", token: `cns_dev_${"a".repeat(43)}` });
@@ -855,4 +877,66 @@ test("what is chosen while connecting anew is written down in one go, with the c
     Access.prototype.begin = begin;
   }
   assert.deepEqual(begun, [["folder", true], true]);
+});
+
+/** As a program from before `folder_at` left a chat. `ago`: how long before its folder was made it was asked, in ms. */
+function older(app, chat, ago = 0) {
+  const { folder_at: _, past: _past, ...kept } = app.store.get(chat);
+  for (const session of Object.values(kept.sessions)) delete session.origin;
+  app.store.save(kept);
+  for (let position = 1; position <= kept.turn_count; position += 1) {
+    const turn = app.store.turn(chat, position);
+    app.store.saveTurn({ ...turn, created_at: new Date(Date.parse(turn.created_at) - ago).toISOString() });
+  }
+  app.runs.closeWarm();
+  return kept;
+}
+
+test("a chat from an earlier version keeps its folder and its session, and is noted after the start", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chats = [await newChat(server), await newChat(server)];
+  for (const chat of chats) await server.ask("POST", "/agent", question(chat, "hi"));
+  const kept = chats.map((chat) => older(app, chat));
+  await app.runs.proveAll();
+  for (const { id, folder, updated_at } of kept) {
+    const now = JSON.parse(fs.readFileSync(app.store.path(id, "chat.json"), "utf8"));
+    assert.deepEqual([now.folder, now.folder_at, now.updated_at], [folder, identityOf(folder), updated_at]);
+  }
+  await server.ask("POST", "/agent", question(chats[0], "hi"));
+  const { workspace, session } = drivers.claude.log.at(-1);
+  assert.deepEqual([workspace, session], [kept[0].folder, kept[0].sessions.claude.id]);
+  assert.equal((await server.ask("DELETE", `/chats/${chats[1]}`)).json.folder_kept, false);
+});
+
+test("what cannot show that it is the folder of an earlier chat is neither used nor deleted", async (t) => {
+  const { server, app, browser, folder, drivers } = await granted(t);
+  const swap = (dir) => { fs.renameSync(dir, `${dir}-old`); fs.mkdirSync(dir); };
+  const [own, project, idle] = [await newChat(server), await newChat(server), await newChat(server)];
+  const file = "ab".repeat(16);
+  await server.ask("PUT", `/files/${project}/${file}?name=a.txt`, Buffer.from("hello"));
+  const attach = async () => { await browser.send(server, "POST /agent", inFolder(project, "hi", folder, { file_ids: [file] })); return drivers.claude.log.at(-1); };
+  for (const chat of [own, idle]) await server.ask("POST", "/agent", question(chat, "hi"));
+  await attach();
+  const places = [own, project, idle].map((chat) => older(app, chat, 3600_000).folder);
+  places.forEach(swap);
+  await app.runs.proveAll();
+  assert.deepEqual([own, project, idle].map((chat) => app.store.get(chat).folder_at), [undefined, undefined, undefined]);
+  await server.ask("POST", "/agent", question(own, "hi"));
+  const { workspace } = drivers.claude.log.at(-1);
+  assert.ok(!places.includes(workspace) && workspace === app.store.get(own).folder);
+  const { reads } = await attach();
+  assert.deepEqual(reads, [app.store.get(project).folder]);
+  assert.ok(!places.includes(reads[0]) && fs.readdirSync(reads[0]).length === 1);
+  assert.equal((await server.ask("DELETE", `/chats/${idle}`)).json.folder_kept, true);
+  for (const place of places) assert.deepEqual(fs.readdirSync(place), []);
+});
+
+test("deleting a chat says so even when its folder cannot be looked at", { skip: process.platform === "win32" }, async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  fs.chmodSync(app.paths.files, 0o000);
+  t.after(() => fs.chmodSync(app.paths.files, 0o700));
+  const { status, json } = await server.ask("DELETE", `/chats/${chat}`);
+  assert.deepEqual([status, json.folder_kept, app.store.get(chat)], [200, true, null]);
 });

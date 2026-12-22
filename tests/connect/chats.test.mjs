@@ -272,6 +272,148 @@ test("limits and sign-ins", async (t) => {
   }
 });
 
+/** Holds back what the end of an answer in this chat waits for. */
+function holdBack(app, chat) {
+  const finish = app.changes.finish.bind(app.changes);
+  let go;
+  const free = new Promise((resolve) => { go = resolve; });
+  app.changes.finish = async (job) => { if (job.chat === chat) await free; return finish(job); };
+  return go;
+}
+
+test("a used-up plan is asked by nobody else from the moment its provider says so", async (t) => {
+  const { app, server, drivers } = await computer(t);
+  const [waits, spent] = [await newChat(server), await newChat(server)];
+  const go = holdBack(app, spent);
+  let open;
+  drivers.claude.before = () => { drivers.claude.before = null; return new Promise((resolve) => { open = resolve; }); };
+  const first = server.request("POST", "/agent", question(waits, "hi"));
+  await until(() => open);
+  const second = server.request("POST", "/agent", question(spent, "limit"));
+  await until(() => app.providers.states.claude.state === "limited");
+  assert.ok(app.runs.running.has(spent), "its own end still waits for the list of changed files");
+  open();
+  assert.equal(last(await first.finish()).data.code, "limit_reached");
+  assert.deepEqual(drivers.claude.log.map(({ text }) => text), ["limit"]);
+  go();
+  assert.equal(last(await second.finish()).data.code, "limit_reached");
+});
+
+/** The next question to this plan waits right before it is asked. Resolves to what lets it go on. */
+function waiting(driver) {
+  let open;
+  driver.before = () => { driver.before = null; return new Promise((resolve) => { open = resolve; }); };
+  return until(() => open).then(() => open);
+}
+
+test("a refusal counts before the answer is over, and an answer that comes all the same lifts it", async (t) => {
+  const { app, server, drivers } = await computer(t);
+  const [waits, spent] = [await newChat(server), await newChat(server)];
+  const ready = waiting(drivers.claude);
+  const first = server.request("POST", "/agent", question(waits, "hi"));
+  const open = await ready;
+  const asked = question(spent, "limit hush");
+  const second = server.request("POST", "/agent", asked);
+  await until(() => app.providers.states.claude.state === "limited");
+  open();
+  assert.equal(last(await first.finish()).data.code, "limit_reached");
+  await server.ask("POST", `/agent/chats/${spent}/requests/${asked.client_request_id}/stop`, {});
+  assert.equal(last(await second.finish()).data.code, "cancelled");
+  assert.deepEqual([drivers.claude.log.map(({ text }) => text), app.providers.states.claude.state], [["limit hush"], "limited"]);
+  const { open: real } = drivers.claude;
+  drivers.claude.open = async (options) => Object.assign(await real.call(drivers.claude, options), {
+    ask: async (_text, emit) => { emit({ k: "spent", resets_at: 1_900_000_000 }); return { k: "done", text: "Paid otherwise.", session: "s", model: "opus" }; },
+  });
+  assert.equal(last(await server.ask("POST", "/agent", question(await newChat(server), "hi"))).type, "final");
+  assert.equal(app.providers.states.claude.state, "ready");
+});
+
+test("a question that waited while the plan was used up does not close it again", async (t) => {
+  const { app, server, drivers } = await computer(t);
+  const [waits, other] = [await newChat(server), await newChat(server)];
+  const ready = waiting(drivers.claude);
+  const first = server.request("POST", "/agent", question(waits, "hi"));
+  const open = await ready;
+  await server.ask("POST", "/agent", question(other, "limit"));
+  assert.equal(last(await server.ask("POST", "/agent", question(other, "hi"))).type, "final");
+  assert.equal(app.providers.states.claude.state, "ready");
+  open();
+  assert.equal(last(await first.finish()).data.code, "limit_reached");
+  assert.equal(app.providers.states.claude.state, "ready");
+});
+
+test("what a provider program still says after this one began to close changes nothing", async (t) => {
+  for (const result of [{ k: "failed", code: "session_lost" }, { k: "done", text: "late", session: "late", model: "opus" }]) {
+    const { app, server, drivers } = await computer(t);
+    const chat = await newChat(server);
+    await server.ask("POST", "/agent", question(chat, "hi"));
+    app.runs.closeWarm();
+    const { open } = drivers.claude;
+    let go;
+    drivers.claude.open = async (options) => Object.assign(await open.call(drivers.claude, options), {
+      ask: async (_text, emit) => {
+        await new Promise((resolve) => { go = resolve; });
+        for (const event of [{ k: "session", id: "late" }, { k: "text", text: "late" }]) emit(event);
+        return result;
+      },
+    });
+    server.request("POST", "/agent", question(chat, "again"));
+    await until(() => go);
+    const { finished } = app.runs.running.get(chat);
+    await app.runs.shutdown();
+    const kept = () => [app.store.get(chat), app.store.turn(chat, 2)].map((value) => JSON.stringify(value));
+    const before = kept();
+    go();
+    await finished;
+    assert.deepEqual(kept(), before);
+    assert.equal(app.store.turn(chat, 2).error_code, "interrupted");
+  }
+});
+
+test("a Stop counts until the very end of an answer", async (t) => {
+  const { app, server } = await computer(t);
+  const chat = await newChat(server);
+  const go = holdBack(app, chat);
+  const asked = question(chat, "hi");
+  const answer = server.request("POST", "/agent", asked);
+  await until(() => app.runs.running.get(chat)?.said);
+  assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${asked.client_request_id}/stop`, {})).status, 200);
+  go();
+  const { data } = last(await answer.finish());
+  assert.equal(data.code, "cancelled");
+  assert.match(data.saved_answer.turn.assistant_response, /^Hello/);
+});
+
+test("closing the program waits for a provider program that nobody has asked yet", async (t) => {
+  for (const early of [true, false]) {
+    const { app, server, drivers } = await computer(t);
+    const open = drivers.claude.open.bind(drivers.claude);
+    let [opened, go, closed, leave] = [false, () => {}, false, () => {}];
+    drivers.claude.open = async (options) => {
+      const session = await open(options);
+      opened = true;
+      session.gone = new Promise((resolve) => { leave = resolve; });
+      session.close = () => { closed = true; };
+      if (early) await new Promise((resolve) => { go = resolve; });
+      return session;
+    };
+    // Open, and the folder is still being looked at.
+    if (!early) { const { begin } = app.changes; app.changes.begin = (job) => Object.assign(begin.call(app.changes, job), { ready: new Promise(() => {}) }); }
+    server.request("POST", "/agent", question(await newChat(server), "hi"));
+    await until(() => opened);
+    await sleep(20);
+    let over = false;
+    const end = app.runs.shutdown().then(() => { over = true; });
+    go();
+    await until(() => closed);
+    await sleep(20);
+    assert.equal(over, false);
+    leave();
+    await end;
+    assert.equal(drivers.claude.log.length, 0);
+  }
+});
+
 test("a plan the server closed starts nothing and stops", async (t) => {
   const { server, app } = await computer(t);
   const chat = await newChat(server);
