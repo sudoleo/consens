@@ -210,9 +210,34 @@ def list_computers(request: Request):
             line.refreshed = time.monotonic()
             hub.tell(uid, row["id"], {"t": "refresh"})
     return {"enabled": bool(providers), "providers": list(providers), "devices": rows,
-            "apps": _app_downloads(),
+            "apps": _app_downloads(), "mail": mailer.is_configured(),
             # The guide /help/connect opens with the same switches.
             **({"help": True} if connect_access.open_to_everyone("chatgpt") else {})}
+
+
+@router.post("/agent/connect/setup-mail")
+@limiter.limit("6/minute")
+def mail_setup_link(request: Request):
+    """The way from a phone to the computer: a mail to the account's own
+    address. The request names no address and the link holds no secret, so a
+    stolen session gains nothing here but a mail to its owner."""
+    uid, providers = _allowed(request)
+    if not mailer.is_configured():
+        raise HTTPException(status_code=503, detail="The email couldn’t be sent right now. Try again in a moment.")
+    _throttle(uid, "connect_setup_mail", 3, window_seconds=600)
+    _throttle(uid, "connect_setup_mail_day", 10, window_seconds=86400)
+    try:
+        recipient = str(auth.get_user(uid).email or "").strip()
+    except Exception as exc:
+        raise _unavailable("setup mail", exc) from None
+    if not recipient:
+        raise HTTPException(status_code=409, detail="Your account has no email address.")
+    message = mailer.build_plan_setup_message(
+        recipient=recipient, plan="ChatGPT" if "chatgpt" in providers else "Claude",
+        setup_url=f"{SITE_URL}/app#connect", language=account_language.of(uid, db=db_firestore))
+    if not mailer.deliver_now(message):
+        raise HTTPException(status_code=502, detail="The email couldn’t be sent right now. Try again in a moment.")
+    return {"status": "sent"}
 
 
 @router.post("/agent/connect/pairings", status_code=201)

@@ -84,6 +84,23 @@ def test_changes_are_checked_setting_by_setting():
     assert rejected == ["claim_counts", "theme"]
 
 
+def test_the_way_to_an_own_plan_is_kept_in_whole_days():
+    way = {"plan_offer": {"days": 2, "last": "2026-12-22"}, "plan_wish": {"day": "2026-12-22"},
+           "plan_welcomed": True}
+    kept = {**way, "plan_wish": {"day": "2026-12-22", "opened": False}}
+    assert user_settings.validate_changes(way) == (kept, [])
+    assert user_settings.sanitize_settings(kept) == kept
+    for name, value in (("plan_offer", {"days": 0, "last": "2026-12-22"}),
+                        ("plan_offer", {"days": 4, "last": "2026-12-22"}),
+                        ("plan_offer", {"days": 1}),
+                        ("plan_offer", {"days": 1, "last": "2026-02-30"}),
+                        ("plan_wish", {"day": "20261222"}),
+                        ("plan_wish", {"day": "2026-W52-2"}),
+                        ("plan_wish", "2026-12-22"),
+                        ("plan_welcomed", "yes")):
+        assert user_settings.validate_changes({name: value}) == ({}, [name])
+
+
 def test_every_saved_prompt_fits_a_run_behind_the_date_line():
     longest_date_line = "Today is Wednesday, 2026-10-12. "
     assert len(longest_date_line) <= user_settings.SYSTEM_PROMPT_DATE_LINE_RESERVE
@@ -377,6 +394,7 @@ def test_the_browser_keeps_and_checks_the_settings_the_server_stores():
     assert int(const("MAX_SYSTEM_PROMPT_CHARS")) == user_settings.MAX_SYSTEM_PROMPT_CHARS
     assert int(const("MAX_SYSTEM_PROMPT_BYTES")) == user_settings.MAX_SYSTEM_PROMPT_BYTES
     assert int(const("MAX_REVIEWER_INSTRUCTIONS_CHARS")) == user_settings.MAX_REVIEWER_INSTRUCTIONS_CHARS
+    assert int(const("PLAN_OFFER_DAYS")) == user_settings.PLAN_OFFER_DAYS
     assert sorted(json.loads(const("RUN_MODES"))) == choices(fields["run_mode"].annotation)
     assert sorted(json.loads(const("AGREEMENT_DISPLAY_MODES"))) == choices(fields["agreement_display"].annotation)
     assert sorted(json.loads(const("HIGHLIGHT_FILTERS")) + ["none"]) == choices(fields["consensus_highlights"].annotation)

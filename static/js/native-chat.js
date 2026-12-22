@@ -122,6 +122,8 @@
   // Match a single, still available path. The row above a user's choice
   // may have arrived in the meantime (e.g. Drive), shifting every index.
   // Only transient indices go to the host, never option values or handlers.
+  const ownPlan = () => byId("composerModelPicker")?.classList.contains("own-plan") === true;
+
   function menuContents(kind) {
     const model = App.nativeModelMenu(modelSelect());
     const actions = [];
@@ -130,7 +132,8 @@
       rows = model.models ? Object.values(model) : model.reviewers?.children || [];
     } else if (kind === "reviewers" && !App.isGuest?.() && App.composer.isStartScreen()
         && plainStart() && !model.reviewers?.disabled) {
-      rows = model.reviewers?.children || [];
+      // Under the greeting stands the user's own plan then (agent-mode.js).
+      rows = ownPlan() ? Object.values(model) : model.reviewers?.children || [];
     } else if (kind === "options" && !plus.disabled && !plus.hidden) {
       rows = optionsMenu(model);
     }
@@ -267,7 +270,7 @@
       channel, revision, focus, surface: view, language: root.lang === "de" ? "de" : "en",
       menus: menus && wired && !!App.nativeModelMenu, demoPreview: preview,
       voice: voice && view === "web" ? App.dictation?.voice?.() ?? null : null,
-      mark, reviewers, providers, named: providers ? namedReviewers(providers) : "",
+      mark, reviewers, providers, named: providers && !ownPlan() ? namedReviewers(providers) : "",
       text: text.length > maxNativeText ? "" : text, caret: text.length > maxNativeText ? null : input.selectionEnd,
       pasteLimit: wired && App.runMode?.effective() === "agent" && !!window.auth?.currentUser
         ? Number(window.APP_LIMITS?.consensus_max_question_chars || 8000) : null,

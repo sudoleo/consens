@@ -989,14 +989,16 @@
   }
 
   // --- The user's own plans (connect.js) ------------------------------------
-  // An account that may use them has one menu in two columns: the marks of
-  // Claude, ChatGPT and consens, and beside them at once what is behind the
-  // chosen one. A plan shows its models, where it runs and what is left of
-  // it; consens the overview below, with its reviewers. Every other account
-  // has the overview alone, as if this section did not exist.
+  // With a plan in use the menu has two columns: the marks of Claude, ChatGPT
+  // and consens, and beside them at once what is behind the chosen one. A plan
+  // shows its models, where it runs and what is left of it; consens the
+  // overview below, with its reviewers. Before that the overview stands alone,
+  // with one row at its end that leads to the set-up (plan-offer.js row).
 
   function hasRail(select) {
-    return select?.id === 'agentModelDropdown' && Boolean(window.App.connect?.allowed?.().length);
+    const { connect } = window.App;
+    return select?.id === 'agentModelDropdown' && Boolean(connect?.allowed?.().length)
+      && (connect.inUse() || Boolean(connect.planOf(select.value)));
   }
 
   // The plan of the current choice; "" for a model of consens.
@@ -1195,7 +1197,10 @@
   function followPlans(select) {
     window.App.connect?.subscribe?.(() => window.setTimeout(() => {
       const state = getModelPickerState(select);
-      if (expandedModelPicker === select && hasRail(select) && state.menu.dataset.owner === select.id) renderCustomModelPicker(select);
+      if (expandedModelPicker !== select || state.menu.dataset.owner !== select.id) return;
+      if (hasRail(select)) state.side ||= planOf(select) || 'consens';
+      else if (state.view !== 'overview') return;
+      renderCustomModelPicker(select);
     }));
   }
 
@@ -1330,6 +1335,29 @@
       disabled: state.companion.disabled,
       onEnter: () => enterCompanion(state)
     });
+    if (!hasRail(select)) renderConnectRow(select, state);
+  }
+
+  function renderConnectRow(select, state) {
+    const way = select.id === 'agentModelDropdown' && window.App.planOffer?.row();
+    if (!way) return;
+    const row = el('button', 'model-picker-option model-picker-row-open model-picker-connect-row');
+    Object.assign(row, { type: 'button', tabIndex: -1 });
+    row.dataset.focusKey = 'connect';
+    row.setAttribute('role', 'menuitem');
+    row.setAttribute('aria-haspopup', 'dialog');
+    const chevron = el('span', 'model-picker-option-chevron');
+    chevron.setAttribute('aria-hidden', 'true');
+    row.append(...way.families.map(createFamilyMark), el('span', 'model-picker-option-label', way.label), chevron);
+    row.addEventListener('click', event => {
+      event.preventDefault(); event.stopPropagation();
+      const opener = state.displayButton;
+      collapseExpandedModelPicker(select);
+      way.run(opener);
+    });
+    const rule = el('div', 'model-picker-connect-rule');
+    rule.setAttribute('role', 'separator');
+    state.menu.append(rule, row);
   }
 
   // --- Custom: die ganze Aufstellung eines Laufs -------------------------
@@ -1472,6 +1500,8 @@
       detail: !state.presets && !on ? t("Off") : `${t(count === 1 ? "1 model" : count + " models")} · ${name}`,
       disabled: target.disabled, children,
     };
+    const way = !state.presets && !hasRail(select) && window.App.planOffer?.row();
+    if (way) result.connect = { title: t(way.label), symbol: "laptopcomputer", run: () => way.run(state.displayButton) };
     return result;
   }
 

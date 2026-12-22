@@ -660,7 +660,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `auth.py` | `/register`, `POST /auth/email-link/account` und `POST /auth/email-link` (seit 2026-11-16: wessen Link, ohne ihn zu verbrauchen; dann Code aus der Anmeldemail → Firebase-Custom-Token; siehe „Anmelden per E-Mail-Link“ in §4), `/confirm-registration` (setzt nach verifiziertem Login zusätzlich eine kurzlebige HttpOnly-Session für private servergerenderte Seiten), `DELETE /auth/session` (lokales Logout-Cleanup). `/register` gibt für Neuanlage, Bestand und Create-Race exakt `{"status":"check_inbox"}` zurück, nie UID/E-Mail/Custom-Token. Das optionale Feld `password_setup` (nur gesetzt von einer auf dem iPhone-Home-Bildschirm abgelegten App, siehe „Anmelden per E-Mail-Link“ in §4) verlangt statt des Anmeldelinks die Passwort-Setup-Mail; Antwort und Grenzen bleiben gleich. Unbekannte Adressen erhalten ein serverseitig zufälliges, dem anonymen Aufrufer unbekanntes Übergangspasswort; neue und bestehende Adressen bekommen danach dieselbe Art Mail: seit 2026-11-16 einen Anmeldelink mit EINEM Knopf (`registration.deliver_sign_in_email` → `sign_in_links.issue` + `mailer.build_sign_in_message`; Wortlaut „Welcome …/Confirm and log in“ für Konten ohne ersten Login, `needs_password_setup`, sonst „Your login link …/Log in“). Sie verlangt eigenes SMTP und Firestore; fehlt eines oder scheitert der Versand, wird der Code verworfen und es geht der frühere Passwort-Setup-Weg raus: der Admin-SDK-Reset-Link (`continueUrl = {PUBLIC_SITE_URL}/app?setup=1`) in einer EIGENEN SMTP-Mail (`registration.send_own_setup_email` → `mailer.build_account_setup_message` „Finish setting up …“ bzw. `build_existing_account_message` „You already have an account“), sonst Firebases `PASSWORD_RESET`-Mail (lehnt Firebase die Continue-URL mit 400 ab, ohne sie). Grund für eigene Mails: Firebases Vorlage sagt „Reset your password“ und ist in diesem Projekt gesperrt. Die HTTP-Antwort bleibt in allen Fällen identisch. Neben dem IP-Limit (3/min) gehen pro Adresse höchstens 5 Setup-Mails je Stunde raus (prozesslokal über `api_uid_limiter`, Schlüssel = SHA-256 der Adresse); darüber antwortet `/register` gleich und versendet nichts, damit niemand über viele IPs ein fremdes Postfach flutet. Der Browser versucht keinen Login mit den eingesendeten Legacy-Credentials. Nur ein tatsächlich neues Konto löst den PII-freien Telegram-Admin-Alert aus. `/confirm-registration` prüft Revocation live und erkennt damit auch gerade neu angelegte Google-Konten serverseitig; es läuft bei jedem Login und Seitenaufruf und ist deshalb nur gegen Fluten begrenzt (30/min pro IP). |
 | `firebase_auth_proxy.py` | Same-Origin-Proxy für Firebases Sign-in-Helfer: `GET/HEAD/POST /__/auth/*` und `GET /__/firebase/init.json` werden transparent an `https://<FIREBASE_PROJECT_ID>.firebaseapp.com` (überschreibbar per `FIREBASE_AUTH_PROXY_UPSTREAM`) weitergereicht (Firebase „redirect best practices“, Proxy-Option). Weitergereicht werden nur Request-Zeile, Content-Negotiation-Header und der Handler-Body, nie Cookies/Authorization; zurück nur Inhalts-/Cache-Header, kein `Set-Cookie`. `CustomSecurityMiddleware` lässt auf diesen Pfaden die App-CSP weg und setzt `X-Frame-Options: SAMEORIGIN` (das `/__/auth/iframe` rahmt die App selbst). Wirksam erst, wenn `FIREBASE_AUTH_DOMAIN` den App-Host nennt (siehe §7). Ohne Projekt-ID 404, Upstream-Fehler neutral 502. Unter `/__/auth/` nur schlichte Helfernamen (Segmente aus `[A-Za-z0-9_.-]`, kein `.`/`..`), sonst 404: Der Server dekodiert `%2F`, httpx löst Punkt-Segmente auf, `..%2F` holte sonst jede Seite der Hosting-Site ohne CSP. |
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
-| `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen und An-/Abmelden bei ChatGPT, `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
+| `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
 | `memory_import.py` | `POST /api/my/memory/import/preview` und `POST /api/my/memory/import` (seit 2026-12-10): Erinnerungen aus eingefügtem Text oder aus der Gedächtnisnotiz, Vorschau ohne Schreiben, dann eine Änderung (`source="import"`), optional mit Leeren der Notiz. Firebase-Auth wie `users.py`, Vorschau hinter `require_ai_consent`. Siehe §3 „Gedächtnis als ein Profil“, **Import aus Text**. |
@@ -11671,6 +11671,8 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   dafür den übersetzten Text der `.feedback-note`. Der Fuß am Eingabefeld
   bleibt im DOM für die Startfragen, ist in der App aber ausgeblendet.
   Im Browser steht der Hinweis weiterhin beim Feld.
+  Für eine Nachricht ans eigene Abo (`ensure({plan})`) fehlt Schritt (1): der
+  Dialog beginnt bei der Zustimmung und wendet keine Lesart an.
   Die Einwilligung fürs Diktat bleibt separat beim Mikrofon. Der Zurückpfeil
   behält die Auswahl (`App.popover.turn`). X, Escape oder Hintergrund
   schließen ohne Senden, die Frage bleibt im Feld. „Agree and start“
@@ -12062,7 +12064,14 @@ nur der Systemprompt der Prüfer enthält ihn, der Agent sieht und ändert ihn
 nie; siehe „Anweisung an die Prüfer“ in §4),
 `plan_check_explained` (keine Wahl, steht nicht in Settings: `plan-review.js` setzt sie
 nach der ersten fertigen Gegenprüfung durch consens-Modelle, danach bleibt der Satz unter
-dem Knopf weg).
+dem Knopf weg),
+`plan_offer` (`{days: 1..3, last}`: an wie vielen Tagen das Angebot des eigenen
+Abos unter dem leeren Kontingent stand), `plan_wish` (`{day, opened}`: der Tag, an
+dem jemand die Einrichtung am Handy wollte; `opened`, sobald sie sich am Computer
+einmal von selbst geöffnet hat) und `plan_welcomed` (OpenAIs einmaliges Willkommen
+gesehen). Alle drei setzt nur die Oberfläche der eigenen Abos, siehe
+[`docs/connect.md`](connect.md#der-einstieg); Tage sind Kalendertage des Browsers
+(`YYYY-MM-DD`).
 **Ausgemustert (2026-10-31):** `agent_preferences` (Antworttiefe, Antwortstart,
 Agent-Freiheit, Antwortprüfung, Way of working, VM) mit dem Vergleichsmodus des
 Agenten: ein alter Tab, der sie noch schickt, bekommt sie einzeln in
@@ -12496,7 +12505,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Lösch-Tombstone. Kontolöschung: Bereich `connect_devices`, trennt auch offene
   Leitungen. `cns_dev_` steht in `agent_memory._SECRET_PATTERNS` und
   `telegram_notifier._SECRET_PATTERNS`. Neuer Rechner: Mail
-  (`mailer.build_new_computer_message`).
+  (`mailer.build_new_computer_message`). `POST /agent/connect/setup-mail` schickt den
+  Link zur Einrichtung an die Adresse des Kontos (`mailer.build_plan_setup_message`),
+  begrenzt je Konto; die Anfrage kann keine Adresse nennen.
 - Leitung (`connect_hub.py`): eine `Line` je Rechner, die neueste gilt, darin
   höchstens 16 `Exchange`. Alles einer Leitung läuft auf ihrem Event-Loop; Threads
   rufen nur `drop`, `drop_account`, `tell`. Rückstau über `pull` in beide
@@ -12572,7 +12583,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-setup.js` (`App.connectSetup`): Einrichten, neue Fassung, Settings ›
   Connections; `connect-scene.js` zeichnet dazu. `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
-- `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true})`
+- `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true, plan})`
   (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
   zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
 - Die Auswahl steht in `model-picker.js` (Spalte der Anbieter), Limits in `limits.js`
@@ -12580,6 +12591,21 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
   `agent-chat-plan.test.mjs`, `limits.test.mjs`, `tests/e2e/test_connect_frontend.py`
   (Endpunkte nachgestellt).
+
+**Einstieg im Browser** (`static/js/plan-offer.js`, `App.planOffer`; geladen direkt
+nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
+[`docs/connect.md`](connect.md#der-einstieg)):
+- `row()` für die letzte Zeile der Modellauswahl (`model-picker.js`
+  `renderConnectRow`, in der iPhone-App `nativeModelMenu().connect`), `card(code, …)`
+  und `draw(offer)` für die Karte des leeren Kontingents (`agent-chat.js`
+  `#agentPlanCard`), `spent(code)` für alle, die einen Lauf ohne Kontingent nicht als
+  Fehler zeigen (`agent-activity.js`, `run-view.js`, `tab-status.js`,
+  `thread-history.js`), `wish/want/settle/opened` für den Wunsch vom Handy.
+- `connect.inUse()` sagt, ob ein Abo verbunden ist: Erst dann hat die Modellauswahl
+  zwei Spalten.
+- `App.aiConsent.ensure({plan})` überspringt den ersten Schritt des Dialogs vor der
+  ersten Frage und ändert keine Lesart.
+- Tests: `tests/js/plan-offer.test.mjs`, `tests/e2e/test_connect_frontend.py`.
 
 **Das Programm auf dem Computer** (`connect/`, reines ESM, Node ab 22, keine
 Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in

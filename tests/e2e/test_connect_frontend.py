@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 from playwright.sync_api import expect
-from test_phase4_frontend import phase4_server, _json, _real_firebase_page  # noqa: F401 - pytest finds the server here
+from test_phase4_frontend import phase4_server, _json, _real_firebase_page, _route_account_settings  # noqa: F401 - pytest finds the server here
 
 from app.services.llm.agent_client import agent_model_options
 
@@ -105,10 +105,10 @@ STREAM = r"""
 class Computer:
     """The server's routes for the user's computers, and one computer's chats."""
 
-    def __init__(self, *devices, chats=(), turns=None, access=("claude", "chatgpt"), saved=(), consent=True, apps=None):
+    def __init__(self, *devices, chats=(), turns=None, access=("claude", "chatgpt"), saved=(), consent=True, apps=None, mail=False):
         self.saved, self.consent, self.apps = list(saved), consent, apps or {}
         self.devices, self.chats, self.turns, self.access = list(devices), list(chats), dict(turns or {}), access
-        self.pairing, self.calls, self.uploads, self.notes, self.help = "waiting", [], [], [], False
+        self.pairing, self.calls, self.uploads, self.notes, self.help, self.mail = "waiting", [], [], [], False, mail
 
     def routes(self):
         return {
@@ -122,7 +122,7 @@ class Computer:
         }
 
     def state(self):
-        return {"enabled": bool(self.access), "providers": list(self.access), "devices": self.devices, "apps": self.apps,
+        return {"enabled": bool(self.access), "providers": list(self.access), "devices": self.devices, "apps": self.apps, "mail": self.mail,
                 **({"help": True} if self.help else {})}
 
     def manage(self, route):
@@ -134,6 +134,8 @@ class Computer:
             return _json(route, {"pairing_id": "p1", "code": code, "expires_at": _iso(minutes=10), "commands": {
                 "mac": unix, "linux": unix,
                 "windows": f"& ([scriptblock]::Create((irm {SITE}/static/connect/install.ps1))) {code}"}}, 201)
+        if path.endswith("/setup-mail"):
+            return _json(route, {"status": "sent"})
         if "/pairings/" in path:
             return _json(route, {"status": self.pairing, "device_id": self.devices[-1]["id"] if self.pairing == "connected" else None})
         found = next((item for item in self.devices if item["id"] == path.split("/")[4]), None)
@@ -331,7 +333,11 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         menu.get_by_role("option", name="Opus 5.6").click()
         expect(menu).to_have_count(0)
         # The field names the mark, the model and its level, nothing beside them.
-        expect(page.locator(BESIDE)).to_have_count(0)
+        # A phone's start page has the field without a model: the line under the greeting names the plan.
+        if view[0] > 700:
+            expect(page.locator(BESIDE)).to_have_count(0)
+        else:
+            expect(page.locator("#composerModelPicker")).to_contain_text("Claude-Abo")
         chip = page.locator(".agent-model-picker .model-picker-display")
         expect(chip).to_have_attribute("title", "Opus 5.6 antwortet über dein Claude-Abo auf MacBook Pro")
         expect(chip).to_have_accessible_name(re.compile("Claude-Abo auf MacBook Pro"))
@@ -561,13 +567,13 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
         dialog = open_setup(page)
         expect(dialog.get_by_role("heading")).to_have_text("Nutze dein Claude- und ChatGPT-Abo in consens")
         expect(dialog.locator(".connect-notch")).to_have_count(1 if system == "mac" else 0)
-        download = dialog.get_by_role("link", name="Für den Mac laden" if system == "mac" else "Im Microsoft Store laden")
+        download = dialog.get_by_role("link", name="Programm für den Mac laden" if system == "mac" else "Im Microsoft Store laden")
         expect(dialog.get_by_role("link", name="Mac mit Intel-Prozessor")).to_have_count(1 if system == "mac" else 0)
         places["invite"] = place(page)
         shot(page, f"einrichtung-1-{tag}{suffix(view)}")
         dialog.get_by_role("button", name=f"Was passiert auf dem {own}?").click()
         expect(dialog.get_by_role("heading", level=2)).to_have_text(f"Was auf deinem {own} passiert")
-        expect(dialog).to_contain_text(f"Dein {own} muss dafür an und wach sein.")
+        expect(dialog).to_contain_text(f"Für Antworten muss dein {own} an und online sein.")
         places["what"] = place(page)
         shot(page, f"einrichtung-1b-{tag}{suffix(view)}")
         dialog.get_by_role("button", name="Zurück").click()
@@ -674,10 +680,13 @@ def test_the_menu_leads_straight_to_the_set_up(browser, phase4_server, view):
     dialog = page.locator("#connectDialog")
     try:
         open_models(page)
-        side(page, "Claude, über dein Abo").click()
-        button = page.locator(MENU).get_by_role("button", name="Claude verbinden")
+        # No second column before the first plan: one row, and it is the last.
+        expect(page.locator(MENU).get_by_role("tab")).to_have_count(0)
+        row = page.locator(".model-picker-connect-row")
+        expect(row).to_have_text("Claude oder ChatGPT verbinden")
+        assert page.locator(MENU).evaluate("el => [...el.querySelectorAll('button')].filter(button => button.checkVisibility()).pop().matches('.model-picker-connect-row')")
         shot(page, f"menue-verbinden-{suffix(view)}")
-        button.click()
+        row.click()
         expect(dialog).to_have_attribute("data-view", "invite")
         # Opened with the pointer: the focus is inside and draws no ring.
         assert dialog.evaluate("el => el.contains(document.activeElement) && getComputedStyle(document.activeElement).outlineStyle === 'none'")
@@ -704,6 +713,211 @@ def test_a_phone_leads_to_the_computer_and_goes_on_by_itself(browser, phase4_ser
         assert place(page)["main"] == first["main"]
         shot(page, f"einrichtung-am-telefon-verbunden-{suffix(view)}")
         assert not [path for method, path in computer.calls if path.endswith("/pairings")]
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [PHONE, PHONE_DARK], ids=suffix)
+def test_a_phone_mails_the_link_and_waits(browser, phase4_server, view):
+    computer = Computer(access=("chatgpt",), apps=APPS, mail=True)
+    account = {}
+    context, page = open_app(browser, phase4_server, computer, view, handheld=True,
+                             extra=lambda page: account.update(_route_account_settings(page)))
+    try:
+        dialog = open_setup(page)
+        expect(dialog.get_by_role("heading")).to_have_text("Nutze dein ChatGPT-Abo in consens")
+        shot(page, f"einstieg-handy-einladung-{suffix(view)}")
+        dialog.get_by_role("button", name="Link per Mail schicken").click()
+        expect(dialog.get_by_role("heading")).to_have_text("Öffne die Mail an deinem Computer")
+        assert computer.calls.count(("POST", "/agent/connect/setup-mail")) == 1
+        expect(dialog.locator(".connect-wait")).to_have_text("Warte auf deinen Computer")
+        shot(page, f"einstieg-handy-mail-{suffix(view)}")
+        page.wait_for_function("() => App.userSettings.get('plan_wish')?.opened === false")
+        computer.devices.append(device())
+        computer.devices[0]["providers"].pop("claude")
+        expect(dialog.get_by_role("button", name="Loslegen")).to_be_visible(timeout=9000)
+        page.wait_for_function("() => !App.userSettings.get('plan_wish')")
+        dialog.get_by_role("button", name="Loslegen").click()
+        expect(dialog).to_be_hidden()
+    finally:
+        context.close()
+
+
+def test_a_wish_opens_the_set_up_once_on_the_computer(browser, phase4_server):
+    computer = Computer(access=("chatgpt",), apps=APPS, mail=True)
+    account = {}
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    def settings(page):
+        account.update(_route_account_settings(page, {"plan_wish": {"day": today, "opened": False}}, revision=1))
+
+    context, page = open_app(browser, phase4_server, computer, extra=settings)
+    dialog = page.locator("#connectDialog")
+    try:
+        expect(dialog).to_be_visible()
+        expect(dialog).to_have_attribute("data-view", "invite")
+        page.wait_for_function("() => App.userSettings.get('plan_wish')?.opened === true")
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        page.evaluate("() => App.connect.load({ force: true })")
+        page.wait_for_timeout(500)
+        expect(dialog).to_be_hidden()
+    finally:
+        context.close()
+
+
+def test_a_guest_logs_in_first(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(access=("chatgpt",), apps=APPS), path="/app#connect",
+                             before="window.__E2E_INITIAL_UID = null;", ready="() => Boolean(document.querySelector('dialog[open]'))")
+    try:
+        opened = page.locator("dialog[open]")
+        expect(opened).to_have_count(1)
+        expect(opened).to_contain_text("Melde dich an, um deinen Computer zu verbinden.")
+        assert page.evaluate("location.hash") == "#connect", "the address stays, so it goes on after the login"
+        shot(page, "einstieg-gast-desktop-hell")
+    finally:
+        context.close()
+
+
+def test_the_link_of_the_mail_opens_the_set_up(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(access=("chatgpt",), apps=APPS), path="/app#connect")
+    try:
+        expect(page.locator("#connectDialog")).to_have_attribute("data-view", "invite")
+        expect(page.locator("#connectDialog")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_the_welcome_comes_right_after_the_sign_in(browser, phase4_server):
+    computer = Computer(device(chatgpt=provider("chatgpt", "signed_out", "signed_out")), access=("chatgpt",), apps=APPS)
+    computer.devices[0]["providers"].pop("claude")
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        dialog = open_setup(page)
+        expect(dialog.get_by_role("button", name="Weiter mit ChatGPT")).to_be_visible()
+        shot(page, "einstieg-anmelden-desktop-hell")
+        computer.devices[0]["providers"]["chatgpt"] = provider("chatgpt")
+        expect(dialog.get_by_role("heading")).to_have_text("Du nutzt dein ChatGPT-Abo", timeout=9000)
+        shot(page, "einstieg-willkommen-desktop-hell")
+        dialog.get_by_role("button", name="Verstanden").click()
+        expect(dialog).to_be_hidden()
+        assert page.evaluate("App.agentChat.pick().model_id") == "plan:chatgpt:gpt-5.6-sol"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [PHONE, PHONE_DARK], ids=suffix)
+def test_the_start_of_a_phone_names_the_plan(browser, phase4_server, view):
+    """The field shows no model there, so the line of consens' own checkers
+    says instead what answers now."""
+    computer = Computer(device(), access=("chatgpt",), saved=SAVED)
+    computer.devices[0]["providers"].pop("claude")
+    context, page = open_app(browser, phase4_server, computer, view)
+    line = page.locator("#composerModelPicker")
+    try:
+        expect(line).to_be_visible()
+        expect(line).not_to_contain_text("Abo")
+        pick(page, SOL)
+        expect(line).to_be_visible()
+        expect(line).to_contain_text("ChatGPT-Abo")
+        shot(page, f"einstieg-handy-start-{suffix(view)}")
+        line.click()
+        expect(page.locator(MENU).get_by_role("option").first).to_have_text("GPT-5.6 Sol")
+    finally:
+        context.close()
+
+
+# consens refuses the message because today's allowance is used up.
+SPENT = r"""
+(() => {
+  const original = window.fetch;
+  window.fetch = (url, options = {}) => {
+    if (String(url) !== '/agent' || options.method !== 'POST') return original(url, options);
+    const said = { type: 'error', error: 'x', code: 'agent_tokens_exhausted', recoverable: false,
+      token_budget: { limit: 660000, used: 660000, remaining: 0, observed_at: 9 } };
+    return Promise.resolve(new Response(`event: error\ndata: ${JSON.stringify(said)}\n\n`, { headers: { 'Content-Type': 'text/event-stream' } }));
+  };
+})();
+"""
+
+
+def _spent(browser, server, computer, view=DESKTOP, settings=None):
+    """The card of a message the used-up allowance stopped, and the account."""
+    account = {}
+
+    def routes(page):
+        account["state"] = _route_account_settings(page, settings, revision=1 if settings else 0)
+        page.route("**/chats", lambda route: _json(route, {"chat": {"id": "a" * 32}}))
+
+    context, page = open_app(browser, server, computer, view, before=SPENT, extra=routes)
+    field = page.locator("#questionInput")
+    field.click()
+    field.fill("Welche Wärmepumpe passt zu einem Altbau?")
+    page.locator("#sendButton").click()
+    expect(page.locator("#agentPlanCard")).to_be_visible()
+    return context, page, account["state"]
+
+
+@VIEWS
+def test_a_used_up_allowance_offers_the_own_plan(browser, phase4_server, view):
+    context, page, _ = _spent(browser, phase4_server, Computer(access=("chatgpt",), apps=APPS, saved=SAVED), view)
+    card = page.locator("#agentPlanCard")
+    try:
+        expect(card.locator(".plan-card-title")).to_have_text("Dein Tageskontingent ist aufgebraucht")
+        expect(card).to_contain_text("ist es wieder voll.")
+        expect(card.locator(".plan-card-offer")).to_contain_text("Du bezahlst schon ChatGPT? Damit kannst du hier weiterfragen.")
+        expect(page.locator("body")).not_to_contain_text("Fehlgeschlagen")
+        expect(page.locator("#questionInput")).to_have_value("Welche Wärmepumpe passt zu einem Altbau?")
+        page.wait_for_function("() => App.userSettings.get('plan_offer')?.days === 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        shot(page, f"einstieg-kontingent-{suffix(view)}")
+        card.get_by_role("button", name="ChatGPT-Abo verbinden").click()
+        expect(page.locator("#connectDialog")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_the_offer_stands_on_three_days_at_most(browser, phase4_server):
+    context, page, _ = _spent(browser, phase4_server, Computer(access=("chatgpt",), apps=APPS),
+                              settings={"plan_offer": {"days": 3, "last": "2026-01-03"}})
+    try:
+        expect(page.locator("#agentPlanCard .plan-card-title")).to_have_text("Dein Tageskontingent ist aufgebraucht")
+        expect(page.locator(".plan-card-offer")).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("online", [True, False])
+def test_a_used_up_allowance_names_the_connected_plan(browser, phase4_server, online):
+    computer = Computer(device(online=online), access=("chatgpt",))
+    computer.devices[0]["providers"].pop("claude")
+    context, page, _ = _spent(browser, phase4_server, computer)
+    offer = page.locator(".plan-card-offer")
+    try:
+        shot(page, f"einstieg-kontingent-{'verbunden' if online else 'computer-aus'}-desktop-hell")
+        if not online:
+            expect(offer).to_contain_text("Dein ChatGPT-Abo kann antworten, sobald MacBook Pro an ist.")
+            expect(offer.get_by_role("button")).to_have_count(0)
+            return
+        offer.get_by_role("button", name="Mit ChatGPT-Abo fragen").click()
+        # A new chat with the message in the field: nothing is sent by itself.
+        expect(page.locator("#questionInput")).to_have_value("Welche Wärmepumpe passt zu einem Altbau?")
+        assert page.evaluate("App.agentChat.pick().model_id") == "plan:chatgpt:gpt-5.6-sol"
+        assert not page.evaluate("window.__asked")
+    finally:
+        context.close()
+
+
+def test_without_plans_a_used_up_allowance_says_nothing_of_them(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(access=()), before=SPENT,
+                             extra=lambda page: page.route("**/chats", lambda route: _json(route, {"chat": {"id": "a" * 32}})),
+                             ready="() => document.querySelector('#agentModelDropdown')?.dataset.catalog === 'ready'")
+    try:
+        page.locator("#questionInput").fill("Welche Wärmepumpe passt zu einem Altbau?")
+        page.locator("#sendButton").click()
+        expect(page.locator("#agentAnswerError")).to_be_visible()
+        expect(page.locator("#agentPlanCard")).to_be_hidden()
+        expect(page.locator("#agentWorkspace, body").first).not_to_contain_text("Abo verbinden")
     finally:
         context.close()
 
@@ -1004,12 +1218,19 @@ def test_the_first_message_asks_for_the_same_consent_as_every_other(browser, pha
     agreed = []
     page.route("**/api/my/ai-consent", lambda route: (agreed.append(route.request.method), _json(route, {"ai_consent": True})))
     dialog = page.locator("#firstRunDialog")
+
+    def only_the_consent():
+        # An answer nobody reviews has no question of how much of a review to show.
+        expect(dialog).to_be_visible()
+        expect(dialog.locator(".first-run-next")).to_be_hidden()
+        expect(dialog).to_contain_text("über deinen Computer an ChatGPT")
+
     try:
         pick(page, SOL)
         sent = lambda: page.evaluate("window.__asked") or ("POST", f"/connect/d/{MAC}/chats") in computer.calls  # noqa: E731
         page.locator("#questionInput").fill("Was steht heute an?")
         page.locator("#sendButton").click()
-        expect(dialog).to_be_visible()
+        only_the_consent()
         dialog.locator(".close-button").click()
         expect(dialog).to_be_hidden()
         expect(page.locator("#questionInput")).to_have_value("Was steht heute an?")
@@ -1019,7 +1240,8 @@ def test_the_first_message_asks_for_the_same_consent_as_every_other(browser, pha
         page.evaluate("() => { App.agentChat.send(); }")
         expect(dialog).to_be_visible()
         assert page.locator("dialog[open]").count() == 1 and not sent()
-        dialog.locator(".first-run-next").click()
+        only_the_consent()
+        shot(page, "zustimmung-abo-desktop-hell")
         dialog.locator(".confirm-accept").click()
         page.wait_for_function("() => Boolean(window.__frame)")
         assert agreed == ["POST"]

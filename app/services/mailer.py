@@ -1254,6 +1254,26 @@ def build_new_computer_message(*, recipient: str, computer: str, app_url: str) -
     return _base_message(recipient, _t("A computer was connected to your account"), plain, html_body)
 
 
+@_localized
+def build_plan_setup_message(*, recipient: str, plan: str, setup_url: str) -> EmailMessage:
+    """Asked for on a phone: the link that opens the set-up on the computer."""
+    lead = _t("Open this link on the computer where you want to use your {plan} plan.", plan=plan)
+    ignore = _t("Didn't ask for it? Just ignore this email, nothing has changed.")
+    plain = f"{lead}\n{setup_url}\n\n{ignore}\n"
+    body = (
+        f'<p class="cx-soft" style="margin:16px 0 0;color:{INK_SOFT}">{html.escape(lead, quote=False)}</p>'
+        + _button_html(setup_url, _t("Set up"))
+    )
+    html_body = _shell_html(
+        eyebrow=_t("Account"),
+        heading=_t("Go on at your computer"),
+        preheader=lead,
+        body=body,
+        footer=html.escape(ignore, quote=False),
+    )
+    return _base_message(recipient, _t("Your link for the computer"), plain, html_body)
+
+
 def deliver_now(message: EmailMessage) -> bool:
     """Synchronous delivery for callers already off the event loop."""
     return _deliver(message)

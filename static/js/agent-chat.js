@@ -635,7 +635,7 @@
         turnId: basis.currentTurn?.status === 'completed' ? basis.currentTurn.id || basis.turnId : '',
         checked: basis.currentTurn?.task_checks });
       renderAnswer(basis.consensus || "", failure?.error || (own && failure?.code) ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
-        { model: basis.currentTurn?.agent_settings?.model_id, device: planComputer(basis.chatId) })
+        { model: basis.currentTurn?.agent_settings?.model_id, device: planComputer(basis.chatId), past: !endedToday(basis.currentTurn) })
         : (basis.currentTurn?.status === 'failed' ? 'This response did not finish successfully.'
           : wrapUpNotice(basis.currentTurn, { resume: !basis.continuationUnavailable })),
         { owner: `${basis.chatId}:${basis.turnId}`, review: basis.currentTurn?.agent_review });
@@ -865,7 +865,16 @@
     const body = document.createElement("p");
     body.className = "plan-card-body";
     body.textContent = card.body;
-    host.replaceChildren(title, ...(card.body ? [body] : []), ...(actions.childElementCount ? [actions] : []));
+    if (card.now) {
+      // Only true while this message is the newest: it does not move up into
+      // the history (liveTurn.take).
+      const now = document.createElement("span");
+      now.className = "plan-card-now";
+      now.textContent = card.now;
+      body.append(" ", now);
+    }
+    host.replaceChildren(title, ...(card.body ? [body] : []), ...(actions.childElementCount ? [actions] : []),
+      ...(card.offer ? [App.planOffer.draw(card.offer)] : []));
   }
   function renderError(error) {
     renderPlanCard(error?.card || null);
@@ -900,13 +909,17 @@
   const BOOKMARK_FAILURES = new Set(['bookmark_count_limit', 'bookmark_storage_limit', 'bookmark_too_large', 'bookmark_unavailable']);
   // Budget refusals carry a stable code; show a plain next step in the
   // reader's unit, the allowance, never ledger terms.
-  function failureNotice(failure, review, text, { retry = true, model = null, device = "", unsent = false } = {}) {
+  function failureNotice(failure, review, text, { retry = true, model = null, device = "", unsent = false, kept = false, past = false } = {}) {
     const code = failure?.code || failure?.error_code;
     if (device || isPlanId(model)) {
       const card = App.connect?.card?.({ ...failure, plan: failure?.plan || App.connect.planOf(model) },
         { retry, unsent, answered: Boolean(String(text || "").trim()), device });
       if (card) return { card };
     }
+    // The allowance of a day that is over holds nobody up any more.
+    if (past && App.planOffer?.spent(code)) return { text: "The day’s allowance was used up.", calm: true, actions: retry ? [['retry', 'Retry']] : [] };
+    const spent = App.planOffer?.card(code, { clock: resetTime(), kept });
+    if (spent) return { card: spent };
     if (code === 'agent_token_reservation') {
       return { text: 'Not enough of today’s allowance is left for this step. '
         + `Try a smaller model or fewer comparison models, or wait for the reset at ${resetTime()}.`,
@@ -976,6 +989,16 @@
     rememberSelection(value);
     render();
   }
+  // "Ask with your ChatGPT plan" under a used-up allowance: a new chat with
+  // what stands in the field, else with the message that got no answer.
+  function askPlan(id) {
+    const model = App.connect?.entry(id);
+    if (!model || !canUse()) return;
+    const context = registry.visible();
+    const written = document.getElementById("questionInput")?.value.trim() && !context?.metadata.threadOnly;
+    startElsewhere({ model_id: model.model_id, device_id: model.device_id, reasoning_effort: "default" },
+      written ? null : context?.question || registry.getSelectedConversationBasis()?.question || "");
+  }
   // "Ask a consens model" on a plan's card: a new chat at consens with the
   // question in the field. Sending it is the user's own next step.
   function askConsens() {
@@ -985,15 +1008,18 @@
     const question = context?.question || registry.getSelectedConversationBasis()?.question || "";
     if (model) startElsewhere({ model_id: model.id, reasoning_effort: effortFor(model, "default") }, question);
   }
+  // In the days of the allowance (UTC).
+  function endedToday(turn) {
+    const ended = Date.parse(turn?.completed_at || turn?.updated_at || turn?.created_at || '');
+    return Number.isFinite(ended) && new Date(ended).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+  }
   // Under an answer that ended at a limit of its message (agent-review.js
   // wrapUpNote): which limit, and Continue where a follow-up goes on with the
   // work. The day's reset only for a response of today's (UTC) allowance.
   function wrapUpNotice(turn, { resume = true } = {}) {
     const note = App.agentReview?.wrapUpNote?.(turn);
     if (!note) return '';
-    const ended = Date.parse(turn.completed_at || turn.updated_at || turn.created_at || '');
-    const today = Number.isFinite(ended) && new Date(ended).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
-    if (note.reason === 'allowance' && today) {
+    if (note.reason === 'allowance' && endedToday(turn)) {
       return { text: `This response ended early because today’s allowance is nearly used up. It resets at ${resetTime()}.`, calm: true };
     }
     return { text: note.text, calm: true, actions: resume && note.resume ? [['continue', 'Continue']] : [] };
@@ -1082,7 +1108,7 @@
       // run on screen: the turn in the history keeps its words, not these
       // buttons (a saved failure there reads as one, thread-history.js).
       panel.querySelector("#agentAnswerErrorActions")?.remove();
-      panel.querySelector("#agentPlanCard .plan-card-actions")?.remove();
+      panel.querySelectorAll("#agentPlanCard :is(.plan-card-actions, .plan-card-offer, .plan-card-now)").forEach(part => part.remove());
       panel.querySelector("#agentRecover")?.remove();
       for (const el of [ask, ...ask.querySelectorAll("[id]"), panel, ...panel.querySelectorAll("[id]")]) {
         if (contract.has(el.id)) el.removeAttribute("id");
@@ -1136,15 +1162,17 @@
     renderAnswer(state.text || state.streamText || "", failure ? failureNotice(failure,
       state.completedTurn?.agent_review || context.metadata.agentReview, running ? "" : state.text || state.streamText || "",
       { retry, model: state.completedTurn?.agent_settings?.model_id || context.config.agentSettings?.model_id,
-        device: planRun(context), unsent: Boolean(context.metadata.unsent) })
+        device: planRun(context), unsent: Boolean(context.metadata.unsent),
+        kept: Boolean(context.metadata.draftRestored && !context.metadata.threadOnly) })
       : (running ? "" : wrapUpNotice(state.completedTurn)),
       { streaming: running && !state.text && !settled, owner: context.runId,
         review: state.completedTurn?.agent_review || context.metadata.agentReview });
     // A finished turn is what the next message continues (setCompletedBasis).
     markLiveTurn(running ? null : state.completedTurn || context.metadata.stoppedTurn || null);
     // A message that never left (offline, refused before it started) is
-    // back in the box and says so: no "Failed after 0s" above that line.
-    const unsent = !running && context.status === "failed" && !context.metadata.requestSent;
+    // back in the box and says so: no "Failed after 0s" above that line, nor
+    // above the card of a used-up allowance.
+    const unsent = !running && context.status === "failed" && (!context.metadata.requestSent || context.metadata.spent);
     const activity = activityHost(unsent ? `${context.runId}:unsent` : context.runId);
     // What the activity reads of the answer: whether there is one (its lines
     // give way, "Writing answer…") and whether it is the version the review
@@ -1504,6 +1532,7 @@
     else if (action === 'continue') continueWork();
     else if (action === 'status-retry') App.retryAccountStatus?.();
     else if (action === 'ask-consens') askConsens();
+    else if (action?.startsWith('ask-plan:')) askPlan(action.slice('ask-plan:'.length));
     else if (action === 'plans-reload') App.connect?.load?.({ force: true });
     else if (action === 'connect-update') App.connectSetup?.update?.(chatSide() || selection().device_id);
     else if (action?.startsWith('connect:')) {
@@ -3686,6 +3715,7 @@
       context.metadata.recoverable = false;
       context.metadata.restoreDraft = true;
       context.metadata.unsent = true;
+      context.metadata.spent = Boolean(App.agentActivity?.spent?.(failure, context.metadata.agentActivity));
     } else if (code === 'hold_timeout' && !context.consensus.streamText) {
       // A pause nobody decided ends the run with nothing saved to check:
       // Retry stays, "Check saved answer" would find nothing.
@@ -3738,7 +3768,7 @@
     }
     // The way to the user's computer has no gate at the server: the same yes
     // as for every other message is asked for here, also on a retry.
-    if (own && !(await App.aiConsent?.ensure?.({ certain: true }))) return;
+    if (own && !(await App.aiConsent?.ensure?.({ certain: true, plan: App.connect.PROVIDERS[own.plan].name }))) return;
     const basis = retry ? retry.basis || null : registry.getSelectedConversationBasis();
     // A chat stays where it began (chatSide): nothing goes over to the other side.
     const home = basis?.chatId || retry?.chatId;

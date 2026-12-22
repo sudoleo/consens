@@ -540,9 +540,9 @@
     });
     return image;
   }
-  function seedModelIcons(icons) {
+  function seedModelIcons(icons, plan) {
     if (icons.childElementCount) return;
-    const families = checkedFamilies();
+    const families = plan ? (window.MODEL_FAMILIES || []).filter(family => family.provider === plan.family) : checkedFamilies();
     icons.replaceChildren(...families.map(family => {
       const mark = document.createElement("span");
       mark.className = "composer-model-icon";
@@ -738,13 +738,20 @@
     }
     const icons = once("icons", document.getElementById("composerModelIcons"));
     if (icons) {
-      seedModelIcons(icons);
+      const plan = agentLook && rememberedPlan();
+      seedModelIcons(icons, plan);
       // The reviewers' words stand before their marks in the markup (CSS
       // puts them after), so they are parsed by now.
       const label = document.getElementById("composerModelLabel");
-      const plan = agentLook && rememberedPlan();
-      if (label && plan) label.parentElement.hidden = true;
-      else if (label && agentLook) {
+      if (label && plan) {
+        // As agent-mode.js draws it: visible under a phone's greeting only.
+        document.body.classList.add("asks-own-plan");
+        label.parentElement.classList.add("own-plan");
+        label.textContent = plan.plan === "claude" ? "Claude plan" : "ChatGPT plan";
+        label.dataset.short = window.App.t?.(label.textContent) ?? label.textContent;
+        label.hidden = false;
+        label.parentElement.setAttribute("aria-label", label.textContent);
+      } else if (label && agentLook) {
         const count = checkedFamilies().length;
         const setting = window.App.words.reviewerSetting();
         const words = window.App.words.reviewing(count, setting);

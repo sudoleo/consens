@@ -199,5 +199,10 @@
   "A computer was connected": "Ein Computer wurde verbunden",
   "Wasn't you? Remove it in the settings.": "Das warst nicht du? Entferne ihn in den Einstellungen.",
   "Wasn't you? Remove it in the settings and change your password.": "Das warst nicht du? Entferne ihn in den Einstellungen und ändere dein Passwort.",
-  "A computer was connected to your account": "Ein Computer wurde mit deinem Konto verbunden"
+  "A computer was connected to your account": "Ein Computer wurde mit deinem Konto verbunden",
+  "Open this link on the computer where you want to use your {plan} plan.": "Öffne diesen Link an dem Computer, auf dem du dein {plan}-Abo nutzen willst.",
+  "Didn't ask for it? Just ignore this email, nothing has changed.": "Nicht angefordert? Dann ignorier diese E-Mail einfach, es hat sich nichts geändert.",
+  "Set up": "Einrichten",
+  "Go on at your computer": "Weiter geht es an deinem Computer",
+  "Your link for the computer": "Dein Link für den Computer"
 }

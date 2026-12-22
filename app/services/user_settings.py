@@ -16,11 +16,11 @@ role live there (see docs/codebase-map.md, "Datenhaltung").
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated, Any, Literal, Optional
 
 from firebase_admin import firestore
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.services import persistence_guard
 from app.services.llm.agent_client import REASONING_EFFORT_PATTERN
@@ -54,6 +54,19 @@ FamilyLabel = Annotated[str, Field(pattern=FAMILY_LABEL_PATTERN)]
 PresetId = Annotated[str, Field(pattern=PRESET_ID_PATTERN)]
 
 
+def _calendar_day(value: str) -> str:
+    # fromisoformat also reads "20261222" and week dates.
+    if date.fromisoformat(value).isoformat() != value:
+        raise ValueError("Not a calendar day.")
+    return value
+
+
+# A day as the browser's own calendar has it (YYYY-MM-DD).
+Day = Annotated[str, Field(min_length=10, max_length=10), AfterValidator(_calendar_day)]
+# How many days the used-up allowance offers the own plan (plan-offer.js).
+PLAN_OFFER_DAYS = 3
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -70,6 +83,21 @@ class CompareModelSetting(_Strict):
 
     enabled: Optional[bool] = None
     model: Optional[ModelId] = None
+
+
+class PlanOfferSetting(_Strict):
+    """On how many days the offer stood under a used-up allowance, and the last of them."""
+
+    days: int = Field(ge=1, le=PLAN_OFFER_DAYS)
+    last: Day
+
+
+class PlanWishSetting(_Strict):
+    """The day the user asked for the set-up on a phone. ``opened`` once their
+    computer showed it by itself: the phone goes on waiting for the plan."""
+
+    day: Day
+    opened: bool = False
 
 
 class UserSettings(_Strict):
@@ -136,6 +164,14 @@ class UserSettings(_Strict):
     # once one is through, the sentence about what it sends stays away, on
     # every device. No choice of the user, so Settings does not show it.
     plan_check_explained: Optional[bool] = None
+    # The way to the user's own ChatGPT plan (plan-offer.js, connect-setup.js):
+    # the account remembers it, so that neither the offer nor the greeting
+    # comes again in the next browser.
+    plan_offer: Optional[PlanOfferSetting] = None
+    # None again once a plan is connected.
+    plan_wish: Optional[PlanWishSetting] = None
+    # OpenAI's one message after the first sign-in was seen.
+    plan_welcomed: Optional[bool] = None
 
     @field_validator("system_prompt")
     @classmethod

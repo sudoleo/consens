@@ -2580,8 +2580,16 @@
   }
 
   // options.vmRestore: what the VM's restore action does (agent-chat.js).
+  // Refused because the day's allowance was used up, before any work was
+  // done: nothing broke and nothing ran, so neither the thread nor the chat
+  // list says "Failed" (plan-offer.js has the words).
+  function spent(failure, events) {
+    return Boolean(App.planOffer?.spent(failure?.code || failure?.error_code))
+      && (events || []).every(item => ["usage", "status"].includes(item?.kind));
+  }
   function renderTurn(host, turn, options = {}) {
     const events = turn?.agent_activity || [];
+    if (!(turn?.consensus || turn?.assistant_response) && spent(turn?.agent_failure, events)) return;
     const terminal = events.filter(item => item.kind === "status" && ["succeeded", "failed", "cancelled", "canceled"].includes(item.status)).at(-1);
     const status = turn?.error_code === "cancelled" ? "cancelled" : terminal?.status
       || (turn?.status === "failed" ? "failed" : "succeeded");
@@ -2590,5 +2598,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, label, reveal, dispose, savedDuration, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, spent, label, reveal, dispose, savedDuration, toolName, phase, PHASE_WORDS };
 })();
