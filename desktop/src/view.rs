@@ -19,6 +19,7 @@ pub const CLOSE: &str = "close";
 pub const PAIR: &str = "pair";
 pub const DEVICE: &str = "device";
 pub const FOLDER: &str = "folder";
+pub const COMMANDS: &str = "commands";
 
 const DAY: f64 = 24.0 * 3600.0 * 1000.0;
 /// More would push the entries off a small screen.
@@ -209,8 +210,10 @@ pub fn pair(state: &State) -> Question {
     let words = Words::new(&state.language);
     let pairing = state.pairing.clone().unwrap_or_default();
     let cancel = Action { text: words.cancel(), command: "decline".into() };
+    let here = !state.account.is_empty();
     if pairing.step == "failed" {
         let text = match pairing.error.as_str() {
+            "invalid_code" if here => words.failed_typed(),
             "invalid_code" => words.failed_code(),
             "too_many_computers" => words.failed_many(),
             "rate_limited" => words.failed_often(),
@@ -218,11 +221,17 @@ pub fn pair(state: &State) -> Question {
             "not_writable" => words.failed_folder(),
             _ => words.failed_network(),
         };
+        // It began in a terminal and goes on there. The connection that stands is not touched.
+        if here {
+            return Question { title: words.failed_title(), text, button: Action { text: words.close(), command: "decline".into() }, ..Question::default() };
+        }
         return Question { title: words.failed_title(), text, button: Action { text: words.again(), command: "connect".into() }, cancel, ..Question::default() };
     }
     Question {
         title: words.connect_title(),
         name: pairing.account,
+        text: if here { words.replaces(&state.account) } else { String::new() },
+        careful: !state.begun_here(),
         choices: levels(&words, |level| format!("confirm {level}")),
         facts: if pairing.browser.is_empty() { vec![] } else { vec![Fact { icon: "browser", text: format!("{} {}", words.also_allowed(), pairing.browser) }] },
         button: Action { text: words.connect(), command: "confirm all".into() },
@@ -254,6 +263,23 @@ fn access(state: &State) -> Question {
         choices: levels(&words, command),
         button: Action { text: words.save(), command: command(if most.is_empty() { "all" } else { most }) },
         cancel: Action { text: words.cancel(), command: CLOSE.into() },
+        ..Question::default()
+    }
+}
+
+/// Whether the chats with a folder of their own may run commands there without asking.
+fn commands(state: &State) -> Question {
+    let words = Words::new(&state.language);
+    let who: Vec<&str> = state.person.iter().flat_map(|person| &person.commands).map(|provider| name(provider)).collect();
+    // Measured on the Mac: what shields ChatGPT's commands there does not hide this.
+    let reads = cfg!(target_os = "macos") && who.contains(&"ChatGPT");
+    let text = if reads { format!("{}\n\n{}", words.commands_text(), words.commands_warn()) } else { words.commands_text() };
+    Question {
+        title: words.may_always_run(&who),
+        text: if state.problem.is_empty() { text } else { failure(&words, &state.problem) },
+        button: Action { text: words.allow(), command: person(json!({ "do": "commands" })) },
+        cancel: Action { text: words.deny(), command: person(json!({ "do": "decline" })) },
+        careful: true,
         ..Question::default()
     }
 }
@@ -317,6 +343,7 @@ pub fn question(kind: &str, state: &State) -> Question {
     match kind {
         LEAVE => leave(state),
         ACCESS => access(state),
+        COMMANDS => commands(state),
         DEVICE => device(state),
         HOLD => hold(state),
         _ => pair(state),
@@ -465,6 +492,27 @@ mod tests {
         assert_eq!(chosen("folder"), r#"person {"do":"grant","level":"folder"}"#);
         // Nobody has been asked yet.
         assert_eq!(chosen(""), r#"person {"do":"grant","level":"all"}"#);
+    }
+
+    #[test]
+    fn the_window_for_commands_names_whose_and_what_they_can_read() {
+        let asked = |who: &str| question(COMMANDS, &state(&format!(r#"{{"language":"de","person":{{"question":"commands","commands":{who}}}}}"#)));
+        let both = asked(r#"["claude","chatgpt"]"#);
+        assert!(both.careful && both.title.starts_with("Dürfen Claude und ChatGPT"));
+        assert!(both.allows(r#"person {"do":"commands"}"#) && both.allows(r#"person {"do":"decline"}"#));
+        assert_eq!(both.text.contains("Umgebungsvariablen"), cfg!(target_os = "macos"));
+        let claude = asked(r#"["claude"]"#);
+        assert!(claude.title.starts_with("Darf Claude ") && !claude.text.contains("Umgebungsvariablen"));
+    }
+
+    #[test]
+    fn a_second_connection_says_that_the_first_one_ends() {
+        let asked = |step: &str| pair(&state(&format!(r#"{{"language":"de","account":"alt@b.de","pairing":{{"step":"{step}","account":"neu@b.de","error":"invalid_code"}}}}"#)));
+        let view = asked("confirm");
+        assert!(view.careful && view.name == "neu@b.de" && view.text.contains("alt@b.de"));
+        // Trying again would begin in the browser, which is not where this came from.
+        let failed = asked("failed");
+        assert!(failed.button.command == "decline" && !failed.allows("connect") && failed.cancel.text.is_empty());
     }
 
     #[test]

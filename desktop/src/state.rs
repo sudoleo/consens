@@ -36,6 +36,8 @@ pub struct Person {
     /// How far the chats may go: "all", "folder", "own", or empty when nobody has been asked yet.
     pub most: String,
     pub question: String,
+    /// Whose commands `question` is about when it is "commands".
+    pub commands: Vec<String>,
     pub waiting: Vec<Device>,
     pub holds: Vec<Asked>,
 }
@@ -125,6 +127,11 @@ impl State {
     /// Whether there is something only the person can answer.
     pub fn asks(&self) -> bool {
         matches!(self.step(), "confirm" | "connecting" | "failed")
+    }
+
+    /// The person began in this app, which opened the browser. Otherwise somebody runs a line in a terminal, also while an account is connected.
+    pub fn begun_here(&self) -> bool {
+        self.account.is_empty() && self.pairing.as_ref().is_some_and(|pairing| !pairing.browser.is_empty())
     }
 
     pub fn count(&self) -> u64 {

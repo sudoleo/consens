@@ -26,7 +26,7 @@ html:not(.mac) .question { padding-top: 26px; }
 .app svg { width: 47px; }
 h1 { margin: 22px 0 0; font-size: 23px; line-height: 1.2; font-weight: 700; letter-spacing: -.018em; white-space: pre-line; }
 html:not(.mac) h1 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
-.text { margin: 12px 0 0; font-size: 14px; line-height: 1.45; color: var(--dim); text-wrap: balance; }
+.text { margin: 12px 0 0; font-size: 14px; line-height: 1.45; color: var(--dim); text-wrap: balance; white-space: pre-line; overflow-wrap: anywhere; }
 /* The whole address, however long: it is what the person agrees to. */
 .name { margin: 10px 0 0; font-size: 15px; line-height: 1.4; font-weight: 500; overflow-wrap: anywhere; }
 .code { margin: 14px 0 0; font-size: 40px; line-height: 1.15; font-weight: 650; letter-spacing: .02em; font-variant-numeric: tabular-nums; }

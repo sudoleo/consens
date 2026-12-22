@@ -278,7 +278,7 @@ Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 | | Grenze | Gemessen am 2026-12-22, Mac mit Apple-Chip |
 |---|---|---|
 | Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
-| Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus 3 Minuten |
+| Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Maschinen braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches |
 | Schreiben in Ruhe | nichts | nichts |
 | Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
 | Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
@@ -1002,6 +1002,7 @@ der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `d
 |---|---|---|
 | Verbinden mit Stufe | nach dem Browser | nicht verbinden |
 | Zugriff | bei `question: "access"`, bei leerem `most` einmal je Verbindung, im Menü | nein; bei leerem `most` `grant own`, also wie bisher; aus dem Menü nichts |
+| Befehle ohne Rückfrage | bei `question: "commands"`, für die Anbieter in `commands` | nein |
 | Ordner (Dialog des Systems) | bei `question: "folder"`; nach einem Fehler noch einmal, mit dem Grund darüber | nein |
 | Gerät mit Name und Zahl | bei `waiting` | nein |
 | Befehl oder Adresse | nur aus dem Menü | nichts, die Frage bleibt offen |
@@ -1009,12 +1010,13 @@ der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `d
 - Steht schon eine Stufe, ist sie gewählt, nicht die weiteste: Eine Seite kann das Fenster
   öffnen, aber keine höhere Stufe vorschlagen.
 - Was sich ohne Klick am Computer öffnet, nimmt die Tastatur nicht weg. Es liegt über den
-  anderen Fenstern, und ein Klick genügt zur Antwort. Ausnahme ist das Verbinden: Damit
-  hat der Nutzer gerade selbst begonnen.
+  anderen Fenstern, und ein Klick genügt zur Antwort. Ausnahme ist das Verbinden aus der
+  App: Damit hat der Nutzer dort gerade selbst begonnen. Kommt es aus dem Terminal, bleibt
+  die Tastatur dort, und bei schon verbundenem Computer sagt das Fenster, welche Verbindung endet.
 - Der Ordnerdialog beginnt im Benutzerordner. Den nimmt das Programm nie
   (`connect/places.mjs`), ein voreiliges „Erlauben“ gibt also nichts frei: Der Dialog kommt
   mit dem Grund wieder.
-- Bei Gerät, Befehl und Adresse antwortet die Eingabetaste nie. In jedem Fenster zählt
+- Bei Gerät, Befehl, Adresse, „ungefragt“ und beim Verbinden aus dem Terminal antwortet die Eingabetaste nie. In jedem Fenster zählt
   ein Ja erst 0,6 s nach dem Öffnen oder Wechseln des Inhalts.
 - Ein Befehl, der nicht ganz zu sehen ist, lässt sich erst erlauben, wenn sein Ende auf dem
   Bildschirm war. Fehlt unter Windows der Browserteil des Systems, fragt ein einfaches

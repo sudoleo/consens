@@ -27,7 +27,9 @@ import { HERE, WINDOWS, check, family, finish, hand, run, total, usage } from ".
 // The machines of the CI are virtual and shared: they need more time for the same work.
 const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: process.env.CI ? 2 : 1 };
 const SETTLE = 60;
-const WATCH = 180;
+const WATCH = 210;
+// As long as the slowest of the regular things the program does (app.mjs `guard`).
+const SLICE = 30;
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const ACCOUNT = "max@beispiel.de";
 const DEVICE = { id: "d1", token: TOKEN, account: ACCOUNT, key: "c0".repeat(12), name: "Test" };
@@ -78,16 +80,24 @@ async function budget(program) {
     await sleep(SETTLE * 1000);
     const members = family(app.pid).filter(({ name }) => !/conhost/i.test(name));
     const each = () => [...members, { pid: idle.pid }].map(({ pid }) => usage(pid).seconds);
-    const [before, eachBefore] = [total(members), each()];
+    const eachBefore = each();
+    const slices = [];
     const since = Date.now();
-    await sleep(WATCH * 1000);
+    for (let passed = 0, last = total(members).seconds; passed < WATCH; passed += SLICE) {
+      await sleep(SLICE * 1000);
+      const { seconds } = total(members);
+      slices.push(seconds - last);
+      last = seconds;
+    }
     const [after, eachAfter] = [total(members), each()];
-    const perHour = ((after.seconds - before.seconds) / WATCH) * 3600;
+    const used = slices.reduce((sum, one) => sum + one, 0);
+    // A shared machine is several times slower for minutes, for a Node that does nothing as well. The middle slice is the app's.
+    const perHour = ([...slices].sort((a, b) => a - b)[Math.floor(slices.length / 2)] / SLICE) * 3600;
     const written = files(home).filter((file) => fs.statSync(file).mtimeMs > since);
     check("two processes", members.length === 2, members.map(({ name }) => name.split(/[\\/]/).at(-1)).join(", "));
     check("memory", after.memory <= LIMIT.memory, `${after.memory.toFixed(1)} of ${LIMIT.memory} MB`);
     // The clock of the system ticks in steps of 10 to 16 ms: two of them say nothing.
-    check("processor", after.seconds - before.seconds <= 0.035 || perHour <= LIMIT.cpuPerHour, `${perHour.toFixed(2)} of ${LIMIT.cpuPerHour} s an hour, from ${WATCH} s`);
+    check("processor", used <= 0.035 || perHour <= LIMIT.cpuPerHour, `${perHour.toFixed(2)} of ${LIMIT.cpuPerHour} s an hour; slices of ${SLICE} s: ${slices.map((one) => `${Math.round(one * 1000)}`).join(" ")} ms`);
     const [shell, node, bare] = eachAfter.map((seconds, at) => `${(((seconds - eachBefore[at]) / WATCH) * 3600).toFixed(2)} s`);
     console.log(`     the shell ${shell}, the program ${node}, a Node that only looks at the clock ${bare}`);
     check("nothing written", !written.length, written.join(", "));
@@ -217,11 +227,12 @@ async function asks(program, pictures, look) {
     { kind: "device", about: "d1", press: up(85), expect: '"do":"approve"' },
     { kind: "hold", about: "short", press: up(121), expect: '"action":"continue"' },
     { kind: "hold", about: "long", name: "hold-long", press: up(121), expect: "" },
+    { kind: "commands", press: up(85), state: { question: "commands", commands: ["claude", "chatgpt"] }, expect: '"do":"commands"' },
     { kind: "access", press: up(85), state: { most: "" }, expect: '"level":"all"' },
     // Without choosing anything: the user's own folder, which the program refuses.
     { kind: "folder", state: { question: "folder" }, press: ({ x, y, width, height }) => (WINDOWS ? [x + width - 150, y + height - 28] : [x + width - 55, y + height - 30]), expect: `"path":${JSON.stringify(os.homedir())}` },
   ];
-  for (const one of look ? all.filter(({ name, kind }) => !name && kind !== "access") : all) await ask(program, pictures, one, look);
+  for (const one of look ? all.filter(({ kind, about }) => ["device", "folder"].includes(kind) || about === "short") : all) await ask(program, pictures, one, look);
 }
 
 /** Claude Code as recorded (tests/connect/fake_claude.mjs), where the settings say it is. */

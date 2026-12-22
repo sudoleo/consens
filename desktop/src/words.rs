@@ -28,6 +28,7 @@ words! {
     failed_title: "Das hat nicht geklappt", "That didn’t work";
     failed_network: "consens ist gerade nicht erreichbar.", "consens can’t be reached right now.";
     failed_code: "Der Link aus dem Browser gilt nicht mehr.", "The link from the browser is no longer valid.";
+    failed_typed: "Dieser Code gilt nicht mehr. Hol dir auf consens.io einen neuen.", "This code is no longer valid. Get a new one on consens.io.";
     failed_many: "Mit deinem Konto sind schon fünf Computer verbunden. Trenne zuerst einen in den Einstellungen auf consens.io.", "Five computers are already connected to your account. Disconnect one in the settings on consens.io first.";
     failed_often: "Warte einen Moment und versuche es dann noch einmal.", "Wait a moment, then try again.";
     failed_space: "Auf diesem {} ist kein Platz mehr. Mach etwas frei und versuche es noch einmal.", "This {} is out of space. Free some up, then try again.";
@@ -59,6 +60,9 @@ words! {
     device_text: "Es darf dann auf diesem {} arbeiten. Erlaube es nur, wenn dort dieselbe Zahl steht.", "It may then work on this {}. Allow it only if it shows the same number.";
     allow: "Erlauben", "Allow";
     deny: "Nicht erlauben", "Don’t allow";
+
+    commands_text: "Nur im eigenen Ordner eines Chats und abgeschirmt vom Rest des Computers.", "Only in a chat’s own folder and shielded from the rest of the computer.";
+    commands_warn: "ChatGPT-Befehle können dabei die Umgebungsvariablen deiner anderen Programme lesen. Liegen dort Schlüssel, kann eine Antwort sie sehen.", "ChatGPT’s commands can still read the environment variables of your other programs. If keys are kept there, an answer can see them.";
 
     command_text: "Er läuft mit deinen Rechten auf diesem {}.", "It runs with your rights on this {}.";
     once: "Einmal erlauben", "Allow once";
@@ -124,6 +128,19 @@ impl Words {
 
     pub fn may_open(&self, provider: &str) -> String {
         if self.german { format!("Darf {provider} diese\nAdresse öffnen?") } else { format!("May {provider} open\nthis address?") }
+    }
+
+    pub fn may_always_run(&self, who: &[&str]) -> String {
+        let names = who.join(if self.german { " und " } else { " and " });
+        match (self.german, who.len() > 1) {
+            (true, false) => format!("Darf {names} ungefragt\nBefehle ausführen?"),
+            (true, true) => format!("Dürfen {names}\nungefragt Befehle ausführen?"),
+            (false, _) => format!("May {names} run\ncommands without asking?"),
+        }
+    }
+
+    pub fn replaces(&self, account: &str) -> String {
+        if self.german { format!("Die Verbindung mit {account} endet dann.") } else { format!("The connection with {account} then ends.") }
     }
 
     pub fn outside(&self, path: &str) -> String {

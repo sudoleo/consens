@@ -79,7 +79,7 @@ fn choose_folder(state: &State, lines: impl Iterator<Item = std::io::Result<Stri
 
 /// `quiet`: the window comes to the front and the keyboard stays where it is.
 pub fn run(kind: &str, quiet: bool, picture: Option<system::Picture>) {
-    let kind = [view::LEAVE, view::ACCESS, view::DEVICE, view::HOLD, view::FOLDER].into_iter().find(|known| *known == kind).unwrap_or(view::PAIR);
+    let kind = [view::LEAVE, view::ACCESS, view::DEVICE, view::HOLD, view::FOLDER, view::COMMANDS].into_iter().find(|known| *known == kind).unwrap_or(view::PAIR);
     let mut lines = BufReader::new(std::io::stdin()).lines();
     let Some(state) = lines.next().and_then(Result::ok).and_then(|line| serde_json::from_str::<State>(&line).ok()) else { return };
     if kind == view::FOLDER {

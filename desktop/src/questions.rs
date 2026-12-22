@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use crate::state::State;
-use crate::view::{ACCESS, DEVICE, FOLDER, HOLD, LEAVE, PAIR};
+use crate::view::{ACCESS, COMMANDS, DEVICE, FOLDER, HOLD, LEAVE, PAIR};
 
 /// Who wanted to see it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -11,7 +11,7 @@ pub enum Why {
     /// A page asks, or this computer was connected before there was a choice.
     Asked,
     First,
-    /// The person, in the menu.
+    /// The person, in the menu or by connecting from here.
     Chosen,
 }
 
@@ -32,7 +32,7 @@ impl Shown {
 
     /// Opened by nobody at this computer, so it must not take the keyboard from what they are typing.
     pub fn quiet(&self) -> bool {
-        self.kind != PAIR && self.why != Why::Chosen
+        self.why != Why::Chosen
     }
 
     pub fn same(&self, other: &Self) -> bool {
@@ -72,6 +72,7 @@ impl Shown {
                     }
             }
             FOLDER => person.question == FOLDER,
+            COMMANDS => problem || person.question == COMMANDS,
             DEVICE => problem || !person.waiting.is_empty(),
             HOLD => person.holds.iter().any(|asked| asked.hold.id == self.about),
             _ => false,
@@ -82,7 +83,7 @@ impl Shown {
     pub fn closed(&self, state: &State) -> Option<String> {
         match (self.kind, self.why) {
             (PAIR, _) => state.asks().then(|| "decline".into()),
-            (FOLDER, _) | (ACCESS, Why::Asked) => Some(person(json!({ "do": "decline" }))),
+            (FOLDER | COMMANDS, _) | (ACCESS, Why::Asked) => Some(person(json!({ "do": "decline" }))),
             // As it was before anybody asked, and nobody asks again.
             (ACCESS, Why::First) => Some(person(json!({ "do": "grant", "level": "own" }))),
             (DEVICE, _) => Some(person(json!({ "do": "decline", "id": self.about }))),
@@ -105,12 +106,14 @@ pub fn anew(before: &State, now: &State) -> bool {
 /// What has to be asked now, the most urgent first.
 pub fn due(state: &State, first: bool) -> Option<Shown> {
     if state.asks() {
-        return Some(Shown::new(PAIR, "", Why::Asked, state));
+        let why = if state.begun_here() { Why::Chosen } else { Why::Asked };
+        return Some(Shown::new(PAIR, "", why, state));
     }
     let person = state.person.as_ref()?;
     match person.question.as_str() {
         FOLDER => return Some(Shown::new(FOLDER, "", Why::Asked, state)),
         ACCESS => return Some(Shown::new(ACCESS, "", Why::Asked, state)),
+        COMMANDS if !person.commands.is_empty() => return Some(Shown::new(COMMANDS, "", Why::Asked, state)),
         _ => {}
     }
     if let Some(device) = person.waiting.first() {
@@ -139,6 +142,28 @@ mod tests {
         assert_eq!(kind(r#"{"person":{"most":"all","holds":[{"hold":{"id":"h1"}}]}}"#, true), None);
         assert_eq!(kind(r#"{"person":null}"#, true), None);
         assert_eq!(kind(r#"{"pairing":{"step":"confirm"},"person":null}"#, true), Some((PAIR, Why::Asked)));
+    }
+
+    #[test]
+    fn a_connection_from_a_terminal_does_not_take_the_keyboard() {
+        let pairing = |account: &str, browser: &str| {
+            let json = format!(r#"{{"account":"{account}","person":{{"most":"all"}},"pairing":{{"step":"confirm","account":"new@b.de","browser":"{browser}"}}}}"#);
+            due(&serde_json::from_str(&json).unwrap(), true).map(|shown| (shown.kind, shown.quiet()))
+        };
+        assert_eq!(pairing("", "Mac, Safari"), Some((PAIR, false)));
+        assert_eq!(pairing("", ""), Some((PAIR, true)));
+        assert_eq!(pairing("a@b.de", ""), Some((PAIR, true)));
+    }
+
+    #[test]
+    fn commands_are_asked_about_until_the_question_is_gone() {
+        let asked = state(r#"{"person":{"most":"own","question":"commands","commands":["chatgpt"]}}"#);
+        let shown = due(&asked, false).unwrap();
+        assert_eq!((shown.kind, shown.quiet(), shown.closed(&asked).unwrap().as_str()), (COMMANDS, true, r#"person {"do":"decline"}"#));
+        assert!(shown.stays(&asked) && !shown.stays(&state(r#"{"person":{"most":"own"}}"#)));
+        let failed = state(r#"{"person":{"most":"own"},"decided":{"do":"commands","error":"disk_full","count":1}}"#);
+        assert!(shown.stays(&failed));
+        assert_eq!(due(&state(r#"{"person":{"most":"own","question":"commands"}}"#), false), None);
     }
 
     #[test]
@@ -186,6 +211,6 @@ mod tests {
         let state = state(r#"{"person":null}"#);
         let quiet = |kind, why| Shown::new(kind, "", why, &state).quiet();
         assert!(quiet(DEVICE, Why::Asked) && quiet(FOLDER, Why::Asked) && quiet(ACCESS, Why::First) && quiet(ACCESS, Why::Asked));
-        assert!(!quiet(ACCESS, Why::Chosen) && !quiet(HOLD, Why::Chosen) && !quiet(LEAVE, Why::Chosen) && !quiet(PAIR, Why::Asked));
+        assert!(!quiet(ACCESS, Why::Chosen) && !quiet(HOLD, Why::Chosen) && !quiet(LEAVE, Why::Chosen) && !quiet(PAIR, Why::Chosen));
     }
 }
