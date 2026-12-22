@@ -45,7 +45,7 @@ _SECRET_PATTERNS = (
     re.compile(
         r"(?i)((?:api[_-]?key|id[_-]?token|password|secret|token)\s*[:=]\s*)[^\s,;]+"
     ),
-    re.compile(r"\b(?:sk[-_][A-Za-z0-9_-]{12,}|cns_live_[A-Za-z0-9_-]{12,})\b"),
+    re.compile(r"\b(?:sk[-_][A-Za-z0-9_-]{12,}|cns_(?:live|dev)_[A-Za-z0-9_-]{12,})\b"),
     re.compile(r"\bAIza[A-Za-z0-9_-]{20,}\b"),
     re.compile(r"\b\d{6,}:[A-Za-z0-9_-]{20,}\b"),
 )

@@ -142,6 +142,10 @@ class CustomSecurityMiddleware:
             or path.startswith("/api/my/")
             # Memory read by the user's other AI tools (routers/mcp.py).
             or path == "/mcp"
+            # The user's own computers and what passes to them (routers/connect.py).
+            or path.startswith("/connect/")
+            or path == "/agent/connect"
+            or path.startswith("/agent/connect/")
         )
 
         async def send_wrapper(message):
