@@ -210,8 +210,7 @@ class FirestoreConnectDevices:
         uid = _validate_uid(uid)
         devices, _ = _slots(self._slots_ref(uid).get())
         rows = []
-        for token_hash in devices.values():
-            snap = self._ref(token_hash).get()
+        for snap in self._db.get_all([self._ref(token_hash) for token_hash in devices.values()]) if devices else ():
             data = (snap.to_dict() or {}) if snap.exists else {}
             if data.get("uid") == uid:
                 rows.append(data)

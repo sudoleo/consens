@@ -184,6 +184,23 @@ def test_the_account_status_names_only_open_plans(monkeypatch):
     assert ask() == {}
 
 
+def test_reading_an_account_ahead_never_forgets_a_deletion_that_just_began(monkeypatch):
+    from app.core import security
+    db = FakeChatDatabase()
+    monkeypatch.setattr(security, "db_firestore", db)
+    security.invalidate_auth_tombstone_cache("ahead", blocked=True)
+    security.refresh_account_status("ahead")
+    assert security._is_account_tombstoned("ahead") is True
+    security.invalidate_auth_tombstone_cache("ahead")
+    security.refresh_account_status("ahead")
+    db.read_log.clear()
+    assert security._is_account_tombstoned("ahead") is False and not db.read_log
+    db.collection(security.ACCOUNT_DELETION_JOBS_COLLECTION).document("ahead").set({"status": "pending"})
+    security.refresh_account_status("ahead")
+    assert security._is_account_tombstoned("ahead") is True
+    security.invalidate_auth_tombstone_cache("ahead")
+
+
 # --- what a computer says -------------------------------------------------------
 
 

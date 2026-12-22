@@ -12490,8 +12490,20 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - Leitung (`connect_hub.py`): eine `Line` je Rechner, die neueste gilt, darin
   höchstens 16 `Exchange`. Alles einer Leitung läuft auf ihrem Event-Loop; Threads
   rufen nur `drop`, `drop_account`, `tell`. Rückstau über `pull` in beide
-  Richtungen, 256 KiB Fenster. Prozessspeicher: setzt den einen Worker voraus wie
+  Richtungen, 256 KiB Fenster; die ersten 64 KiB eines Anfragekörpers gehen ohne
+  `pull` hinaus. `drop` merkt sich, was es trennt: Wer währenddessen noch in der
+  Prüfung steckt, bekommt keine Leitung (`Hub.register(line, since)`). Prozessspeicher: setzt den einen Worker voraus wie
   `agent_background`. SIGTERM schickt `bye shutdown`, bevor uvicorn schließt.
+- Je Leitung laufen Empfang, `_ping`, `_watch` (Schalter) und `_keep` (Datenbank)
+  getrennt, damit eine langsame Firestore weder Antworten noch Pings noch das
+  Abschalten aufhält. `_keep` arbeitet auf vier eigenen Threads, liest den
+  Löschstatus benutzter Konten vor Ablauf des 30-s-Caches nach
+  (`security.refresh_account_status`) und schreibt höchstens einmal je Minute und
+  Rechner. Eine Anfrage bei benutzter Leitung kostet so keinen Firestore-Read vor
+  `req`, und eine offene Live-Antwort hält keinen Thread.
+- `/connect/profile` prüft und liest nebeneinander. Eine offene Leitung, deren
+  Prüfung jünger als 60 s ist, steht für Gerät und Konto ein; Trennen und
+  Kontolöschung beenden sie sofort, der Schalter wird immer gefragt.
 - Durchreichen (`connect_paths.py`, `connect_relay.py`): Positivliste gegen die
   rohen Bytes des Pfads, JSON wird gesammelt, Dateien und Live-Frames laufen durch.
   Der SSE-Weg ist die asynchrone Fassung von `iter_sse_with_keepalive` (Polster,
@@ -14234,6 +14246,8 @@ alte Gemini-ADC-JSON ist entfernt.
   in der normalen `.env` deaktiviert.
 - Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT` (§4 „Eigene
   Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
+  `CONNECT_APP_MAC_URL`, `CONNECT_APP_WINDOWS_URL`: Downloadadressen des Programms
+  (nur https) für `apps` in `GET /agent/connect`; leer = Zeile fürs Terminal.
 - Agent VM: `SPRITES_TOKEN` (Fly.io Sprites, nur im Backend, nie in einer
   VM); ohne ihn melden die VM-Werkzeuge „not available“ (`agent_vm.backend`).
   `AGENT_VM_ACCESS`: leer = VM (Arbeitsplatz mit Browser, Live-Ansicht,
