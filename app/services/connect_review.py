@@ -182,11 +182,36 @@ class ConnectReviews:
         self._background, self._capacity, self._clock = background, capacity, clock
         self._lock = threading.Lock()
         self._reviews: dict[tuple[str, str], Review] = {}
+        self._timers: dict[tuple[str, str], threading.Timer] = {}
+
+    def _drop(self, key):
+        """With the lock held."""
+        self._reviews.pop(key, None)
+        if timer := self._timers.pop(key, None):
+            timer.cancel()
 
     def _sweep(self):
         now = self._clock()
         for key in [key for key, review in self._reviews.items() if review.forget_at is not None and review.forget_at <= now]:
-            del self._reviews[key]
+            self._drop(key)
+
+    def _keep(self, review):
+        """KEEP_SECONDS also hold when nobody ever asks again."""
+        key = (review.uid, review.id)
+        with self._lock:
+            # Meanwhile stored by the browser, or gone with its account.
+            if self._reviews.get(key) is not review:
+                return
+            timer = threading.Timer(KEEP_SECONDS, self._expire, (key, review))
+            # The process never waits for it: the memory it clears ends with it.
+            timer.daemon, timer.name = True, "connect-review-keep"
+            timer.start()
+            self._timers[key] = timer
+
+    def _expire(self, key, review):
+        with self._lock:
+            if self._reviews.get(key) is review:
+                self._drop(key)
 
     def get(self, uid, review_id) -> dict | None:
         with self._lock:
@@ -203,14 +228,14 @@ class ConnectReviews:
         with self._lock:
             review = self._reviews.get((uid, review_id))
             if review and review.forget_at is not None:
-                del self._reviews[(uid, review_id)]
+                self._drop((uid, review_id))
 
     def drop_account(self, uid) -> None:
         """The account is being deleted."""
         self._background.stop_chat(uid, PLACE)
         with self._lock:
             for key in [key for key in self._reviews if key[0] == uid]:
-                del self._reviews[key]
+                self._drop(key)
 
     def start(self, uid, review_id, given: ReviewedAnswer, models, *, api_key, repository, usage_key, reserve,
               device_timezone=None, own=None) -> dict:
@@ -368,6 +393,7 @@ class ConnectReviews:
                              else "partial" if done else "failed")
             review.completed_at = _now()
             review.forget_at = self._clock() + KEEP_SECONDS
+        self._keep(review)
 
 
 connect_reviews = ConnectReviews()

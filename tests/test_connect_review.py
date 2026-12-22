@@ -114,6 +114,14 @@ def ended(server, review_id="r1"):
     return review
 
 
+def timer_of(server, review_id):
+    deadline = time.monotonic() + 5
+    while (timer := server.reviews._timers.get((UID, review_id))) is None:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    return timer
+
+
 def ledger(server):
     return next((data for path, data in server.db.documents.items() if path[-1].startswith("agent_tokens_")), {})
 
@@ -196,6 +204,39 @@ def test_a_result_is_its_owners_and_goes_after_an_hour_or_once_it_is_stored(serv
     post(server, "r3")
     server.reviews.drop_account(UID)
     assert call(server, "GET", "r3").status_code == 404
+
+
+def test_an_unfetched_result_goes_after_its_hour_without_anybody_asking(server, monkeypatch):
+    # The clock stands still, so only the result's own timer can clear it.
+    monkeypatch.setattr(connect_review, "KEEP_SECONDS", 0.05)
+    post(server)
+    deadline = time.monotonic() + 5
+    while server.reviews._reviews:
+        assert time.monotonic() < deadline, "the result stayed in memory"
+        time.sleep(0.01)
+    assert server.reviews._timers == {}
+
+
+def test_the_timer_goes_with_its_result_and_never_holds_the_process(server):
+    server.models.says = {"google": "wait"}
+    post(server)
+    assert server.reviews._timers == {}, "the hour begins with the end"
+    server.models.gate.set()
+    ended(server)
+    post(server, "r2")
+    ended(server, "r2")
+    timers = [timer_of(server, review_id) for review_id in ("r1", "r2")]
+    assert all(timer.daemon and timer.interval == connect_review.KEEP_SECONDS for timer in timers)
+    # A timer that comes too late takes nothing but its own result along.
+    old = server.reviews._reviews[(UID, "r1")]
+    call(server, "DELETE")
+    newer = server.reviews._reviews[(UID, "r1")] = object()
+    server.reviews._expire((UID, "r1"), old)
+    assert server.reviews._reviews.pop((UID, "r1")) is newer
+    server.reviews.drop_account(UID)
+    for timer in timers:
+        timer.join(5)
+        assert not timer.is_alive()
 
 
 def test_stop_ends_it_also_before_it_began(server):
