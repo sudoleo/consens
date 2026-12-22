@@ -25,7 +25,7 @@
   const PICK_KEY = "consensio.planPick.v1";
   const FRESH_MS = 15000;
 
-  const state = { uid: "", known: false, allowed: [], status: "idle", devices: [], loadedAt: 0 };
+  const state = { uid: "", known: false, allowed: [], status: "idle", devices: [], apps: {}, loadedAt: 0 };
   // Counts accounts: an answer for the one before never lands on the next.
   let generation = 0;
   let loading = null;
@@ -102,6 +102,7 @@
     const running = request("GET", "/agent/connect").then(data => {
       if (asked !== generation) return false;
       state.devices = (Array.isArray(data?.devices) ? data.devices : []).map(readDevice).filter(Boolean);
+      state.apps = data?.apps && typeof data.apps === "object" ? data.apps : {};
       state.status = "ready";
       state.loadedAt = Date.now();
       return true;
@@ -116,6 +117,17 @@
     loading = running;
     return running;
   }
+
+  // Where the consens program for this system can be downloaded; "" while
+  // there is none. The one switch between the download and the line for the
+  // terminal: every surface asks here.
+  function app(platform) {
+    const address = text(state.apps[platform], 500);
+    return /^https:\/\/[^\s/]/.test(address) || /^\/[^/\\]/.test(address) ? address : "";
+  }
+
+  // What a computer reports as its system, as one of the three we know.
+  const systemOf = platform => (/^(mac|darwin)/i.test(platform) ? "mac" : /^win/i.test(platform) ? "windows" : "linux");
 
   // While the chosen plan cannot run (computer asleep, a sign-in under way)
   // the page looks again by itself, so the way is free the moment it is.
@@ -146,7 +158,7 @@
     generation++;
     version++;
     loading = null;
-    Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], loadedAt: 0 });
+    Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, loadedAt: 0 });
     for (const listener of Array.from(listeners)) listener({ account: true });
     schedule();
     if (allowed.length) load();
@@ -462,9 +474,18 @@
       busy: [t("{computer} is busy right now", vars), again],
       disabled: ["Your own plans aren’t available right now", [other]],
       not_found: ["This computer is no longer connected", [other]],
+      disk_full: [diskFull(device), again],
       too_large: [t("This message is too large for {provider}", vars), [other]],
     }[code];
     return simple ? { title: simple[0], tone: "partial", body: "", actions: simple[1] } : null;
+  }
+
+  // The computer has no room left. What was written stays readable, and the
+  // program saves it as soon as there is room again.
+  function diskFull(id) {
+    const device = state.devices.find(item => item.id === id);
+    return { mac: "There is no storage space left on your Mac.", windows: "There is no storage space left on your PC." }[device && systemOf(device.platform)]
+      || "There is no storage space left on your computer.";
   }
 
   // What a message can go on with once a plan is used up. The other plan
@@ -491,7 +512,8 @@
     const pick = entry(value);
     if (!pick || pick.available) return null;
     if (pick.reason === "loading") return { message: "Loading your plans…", loading: true };
-    const message = pick.unavailable_reason;
+    // The line at the field already says that the computer is away.
+    const message = pick.reason === "offline" ? "It may be asleep or switched off." : pick.unavailable_reason;
     if (SETUP.has(pick.reason) && pick.reason !== "not_eligible") return { message, action: `connect:${pick.plan}`, label: "Show how" };
     if (pick.reason === "update") return { message, action: "connect-update", label: "Show how" };
     if (pick.reason === "unknown") return { message, action: "plans-reload", label: "Try again" };
@@ -672,7 +694,7 @@
     if (raw.error || data.code) {
       // Words come from the code; the computer's own sentence is not shown.
       const failure = readFailure(raw, device, "");
-      data.error = failureWords(failure);
+      data.error = failureWords(failure, device);
       data.device_name = failure.device_name;
     }
     return data;
@@ -690,10 +712,10 @@
     }).filter(Boolean);
   }
 
-  function failureWords(failure) {
+  function failureWords(failure, device) {
     if (failure.code === "chat_not_found") return "This chat is no longer on your computer.";
-    const view = card({ ...failure, plan: failure.plan || "chatgpt" }, { retry: false });
-    return failure.plan && view ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
+    const view = card({ ...failure, plan: failure.plan || "chatgpt" }, { retry: false, device });
+    return view && (failure.plan || failure.code === "disk_full") ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
   }
 
   function readResponse(response, device) {
@@ -755,7 +777,7 @@
   window.addEventListener("online", comeBack);
 
   App.connect = {
-    PROVIDERS, FILE_LIMIT, setAccess, side, leftOf, author: id => authors.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    PROVIDERS, FILE_LIMIT, app, systemOf, setAccess, side, leftOf, author: id => authors.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isTemporary: id => temporaryChats.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
     load, request,

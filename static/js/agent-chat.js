@@ -849,7 +849,7 @@
       const control = document.createElement(link ? "a" : "button");
       if (link) Object.assign(control, { href: action.href, target: "_blank", rel: "noopener" });
       else { control.type = "button"; control.dataset.action = action[0]; }
-      control.className = `run-blocked-btn${index ? "" : " is-primary"}`;
+      control.className = `connect-btn is-small${index ? " is-light" : ""}`;
       control.textContent = link ? action.label : action[1];
       actions.append(control);
     });

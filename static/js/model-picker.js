@@ -1085,7 +1085,7 @@
   }
 
   function sideAction(select, state, label, run, key = 'action') {
-    const button = el('button', 'model-picker-side-action', label);
+    const button = el('button', 'connect-btn is-light is-small model-picker-side-action', label);
     button.type = 'button';
     button.dataset.focusKey = `side-${key}`;
     button.addEventListener('click', event => {

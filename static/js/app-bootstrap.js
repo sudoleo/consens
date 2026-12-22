@@ -77,6 +77,27 @@
     signInCode = "";
     return code;
   };
+  // ---- The program on the user's computer calls ----------------------------
+  // /app?connect=desktop&port&state (docs/connect.md). The values leave the
+  // address before anything can keep them and wait here, unread, for
+  // connect-desktop.js, which checks them.
+  let desktopCall = null;
+  try {
+    const url = new URL(window.location.href);
+    if (url.pathname === "/app" && url.searchParams.has("connect")) {
+      desktopCall = {};
+      for (const name of ["connect", "port", "state"]) {
+        desktopCall[name] = url.searchParams.getAll(name);
+        url.searchParams.delete(name);
+      }
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
+  } catch (_) { /* without a History API the page still works */ }
+  window.App.takeDesktopCall = function () {
+    const call = desktopCall;
+    desktopCall = null;
+    return call;
+  };
   // The same /app tab reused for a link changes only its fragment; a fresh
   // page takes the code the one way above.
   window.addEventListener("hashchange", () => {
