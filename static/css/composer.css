@@ -141,6 +141,9 @@
    mode's marks there instead (#composerModelPicker). Built like the chip
    beside it. */
 .composer-models > .composer-mode-models { flex: 0 0 auto; font-size: var(--font-size-xs); white-space: nowrap; }
+/* The user's own plan is named by the model's chip beside it. Only where a
+   phone's start screen shows no chip does it stand under the greeting. */
+.composer-models > .composer-mode-models.own-plan { display: none; }
 .composer-reviewers {
   position: relative;
   display: inline-flex; align-items: center; flex: 0 0 auto;

@@ -12,9 +12,10 @@
 //                     as do dictation, a Watch's start (watch-composer.js, agent-watch.js)
 //                     and Remember/Correct memory (memory-edit.js):
 //                     true = send; false = closed without a yes (the draft stays)
-//   ensure({ certain: true })   before a message to the user's own plan
-//                     (agent-chat.js): it goes to their computer, past the
-//                     server's gate, so only a yes that is known sends it
+//   ensure({ certain: true, plan })   before a message to the user's own
+//                     plan (agent-chat.js): it goes to their computer, past
+//                     the server's gate, so only a yes that is known sends it.
+//                     `plan` alone picks the dialog's words (query-send.js)
 //   refused(fields)   a refusal with code ai_consent_required (agent-chat.js
 //                     failRun, query-send.js finishFailed, the three above):
 //                     the next Send asks
@@ -75,20 +76,24 @@
     }
   }
 
-  async function ask() {
+  // `plan`: the name of the user's own plan that answers. The yes is the same
+  // one, so the dialog says that it holds for consens' models too; how much
+  // of a review to show is no question for an answer without one.
+  async function ask(plan) {
     const uid = account.uid;
     // The providers are every family the app may use; a question goes to
     // only some, and the dialog says so. Not "only the ones you chose": the
     // chat's title and other helpers run on models of their own
     // (privacy.html #providers).
-    const choice = await App.firstRun.ask({ providers: providers(), onAgree: signal => record(uid, signal) });
+    const choice = await App.firstRun.ask({ providers: providers(), onAgree: signal => record(uid, signal),
+      ...(plan ? { steps: ["consent"], lead: App.t("Your question goes to {provider} through your computer. If you pick a model from consens later, your yes holds there too.", { provider: plan }) } : {}) });
     if (!choice || currentUid() !== uid || account.uid !== uid) return false;
     account.given = true;
-    App.firstRun.apply(choice);
+    if (!plan) App.firstRun.apply(choice);
     return currentUid() === uid && account.uid === uid;
   }
 
-  function ensure({ certain = false } = {}) {
+  function ensure({ certain = false, plan = "" } = {}) {
     if (certain) {
       const uid = currentUid();
       if (!uid) return Promise.resolve(false);
@@ -98,7 +103,7 @@
     }
     if (!needed() || !App.firstRun) return Promise.resolve(true);
     // A second Send while the question is open waits for the same answer.
-    asking = asking || ask().finally(() => { asking = null; });
+    asking = asking || ask(plan).finally(() => { asking = null; });
     return asking;
   }
 

@@ -354,6 +354,9 @@ body.is-hero .hero-greeting {
     }
   }
   body.is-hero:not(.direct-comparison-active) .hero-greeting > span { display: block; }
+  /* No second opinion comes by itself on the user's own plan. */
+  body.is-hero.asks-own-plan:not(.direct-comparison-active) .hero-greeting-main > span { display: none; }
+  body.asks-own-plan .hero-invite { display: block; font-weight: inherit; }
   body:not(.is-hero) .hero-greeting { transition: none; }
 }
 

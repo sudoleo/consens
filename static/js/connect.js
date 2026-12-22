@@ -26,7 +26,7 @@
   const PICK_KEY = "consensio.planPick.v1";
   const FRESH_MS = 15000;
 
-  const state = { uid: "", known: false, allowed: [], status: "idle", devices: [], apps: {}, help: false, loadedAt: 0 };
+  const state = { uid: "", known: false, allowed: [], status: "idle", devices: [], apps: {}, mail: false, help: false, loadedAt: 0 };
   // Counts accounts: an answer for the one before never lands on the next.
   let generation = 0;
   let loading = null;
@@ -104,6 +104,7 @@
       if (asked !== generation) return false;
       state.devices = (Array.isArray(data?.devices) ? data.devices : []).map(readDevice).filter(Boolean);
       state.apps = data?.apps && typeof data.apps === "object" ? data.apps : {};
+      state.mail = data?.mail === true;
       state.help = data?.help === true;
       state.status = "ready";
       state.loadedAt = Date.now();
@@ -165,7 +166,7 @@
     generation++;
     version++;
     loading = null;
-    Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, loadedAt: 0 });
+    Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 });
     for (const listener of Array.from(listeners)) listener({ account: true });
     schedule();
     if (allowed.length) load();
@@ -208,6 +209,13 @@
   function known(device, plan) {
     const provider = device.providers[plan];
     return Boolean(provider && (provider.models.length || provider.state === "ready" || provider.state === "limited"));
+  }
+
+  // Whether a plan is connected at all: the menu shows the plans beside
+  // consens only then. While the list has not come, what this browser used.
+  function inUse() {
+    if (state.devices.some(device => state.allowed.some(plan => known(device, plan)))) return true;
+    return state.status !== "ready" && Object.keys(remembered().device).length > 0;
   }
 
   // The computer a plan runs on. One that was named stays named, also once it
@@ -829,7 +837,9 @@
     PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isTemporary: id => temporaryChats.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
-    load, request,
+    load, request, inUse,
+    // Whether the server can send the way to the computer by email.
+    mail: () => state.mail,
     // Chats on a computer: `chat(id)` tells one from its id.
     chat, chatId, fetch: planFetch, stream, startChat, chatPage, chatComputer,
     deviceName, version: () => version,

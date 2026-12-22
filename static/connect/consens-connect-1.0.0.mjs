@@ -2234,6 +2234,7 @@ var Runs = class {
   }
   /** null, or the code of the reason why no answer can start now. `key`: a review's place in `running` (review.mjs). */
   refusal(chat, request, key = chat) {
+    if (this.shut) return "device_offline";
     if (this.stopped.has(`${chat} ${request}`)) return "cancelled";
     return this.running.has(key) || this.running.size >= AT_ONCE ? "busy" : null;
   }
@@ -2389,6 +2390,10 @@ var Runs = class {
         opening.then(() => this.discard(entry), () => this.clear(entry));
         return { k: "failed", code: run2.stopping };
       }
+    }
+    if (run2.over) {
+      this.discard(entry);
+      return { k: "failed", code: "interrupted" };
     }
     run2.session = entry.session;
     run2.entry = entry;
@@ -2808,9 +2813,10 @@ var Reviews = class {
       left = resolve;
     }).then(() => runs.leaving.delete(gone));
     runs.leaving.add(gone);
-    const folder = path9.join(runs.tmp(), randomBytes5(2).toString("hex"));
+    let folder = "";
     let opening = null;
     try {
+      folder = path9.join(runs.tmp(), randomBytes5(2).toString("hex"));
       opening = runs.drivers[run2.provider].open({
         chat: run2.chat,
         workspace: privateDir(path9.join(folder, "empty")),
@@ -2839,7 +2845,7 @@ var Reviews = class {
         return session?.gone;
       }).catch(() => {
       }).then(() => {
-        sweep(folder);
+        if (folder) sweep(folder);
         left();
       });
     }

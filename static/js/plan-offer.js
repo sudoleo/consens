@@ -1,0 +1,166 @@
+// App.planOffer: how somebody finds out that their own ChatGPT plan works
+// here (docs/connect.md, "Der Einstieg"). Three places say it, each opened or
+// caused by the user: the card of a used-up allowance (agent-chat.js), the
+// last row of the model menu (model-picker.js) and /app#connect.
+//
+// It also keeps the wish made on a phone, where nothing can be installed: the
+// account remembers it, so the set-up opens once by itself on the computer.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const { connect, userSettings } = App;
+  if (!connect || !userSettings) return;
+  const { PROVIDERS } = connect;
+  const OFFER_DAYS = 3;
+  const WISH_DAYS = 14;
+  const DAY_MS = 86400000;
+  const HASH = "#connect";
+  const t = (text, vars) => App.t(text, vars);
+
+  function today() {
+    const now = new Date();
+    return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, "0")).join("-");
+  }
+
+  // One plan is offered, never two beside each other.
+  const offered = () => (connect.allowed().includes("chatgpt") ? "chatgpt" : connect.allowed()[0] || "");
+
+  // --- The menu's row: there until a plan is in use ----------------------------
+
+  function row() {
+    const plans = connect.allowed();
+    if (!plans.length || connect.inUse()) return null;
+    return { label: plans.length > 1 ? connect.connectLabel() : PROVIDERS[plans[0]].join, families: plans.map(plan => PROVIDERS[plan].family),
+      run: opener => App.connectSetup?.open({ opener }) };
+  }
+
+  // --- The card of a used-up allowance -------------------------------------------
+
+  const SPENT = new Set(["agent_tokens_exhausted", "agent_token_reservation"]);
+
+  // The offer to somebody without a connected plan stands on three days at
+  // most: whoever pays for none has read it by then.
+  function due() {
+    const seen = userSettings.get("plan_offer");
+    return !seen || seen.last === today() || seen.days < OFFER_DAYS;
+  }
+  function count() {
+    const seen = userSettings.get("plan_offer");
+    if (seen?.last === today()) return;
+    userSettings.set("plan_offer", { days: Math.min(OFFER_DAYS, (seen?.days || 0) + 1), last: today() });
+  }
+
+  function offer() {
+    if (connect.status() !== "ready") return null;
+    const plans = [offered(), ...connect.allowed()].filter((plan, index, all) => plan && all.indexOf(plan) === index);
+    const of = plan => ({ family: PROVIDERS[plan].family });
+    const ready = connect.firstReady(plans);
+    if (ready) {
+      const vars = { provider: PROVIDERS[ready.plan].name };
+      return { ...of(ready.plan), words: t("Your {provider} plan can answer now in a new chat.", vars),
+        action: [`ask-plan:${ready.id}`, t("Ask with your {provider} plan", vars)] };
+    }
+    for (const plan of plans) {
+      const away = connect.side(plan).parts.find(part => part.kind === "offline");
+      if (away) {
+        return { ...of(plan), words: t("Your {provider} plan can answer as soon as {computer} is on.",
+          { provider: PROVIDERS[plan].name, computer: away.device.name }) };
+      }
+    }
+    if (!plans.length || connect.inUse() || !due()) return null;
+    return { ...of(plans[0]), counts: true, words: t("Already paying for {provider}? You can keep asking here with it.", { provider: PROVIDERS[plans[0]].name }),
+      action: [`connect:${plans[0]}`, t(PROVIDERS[plans[0]].join)] };
+  }
+
+  // `clock`: when the allowance is full again; `kept`: the message is back in
+  // the field. Null for an account without plans, which keeps the plain line.
+  function card(code, { clock, kept = false } = {}) {
+    if (!SPENT.has(code) || !connect.allowed().length) return null;
+    const empty = code === "agent_tokens_exhausted";
+    return { tone: "partial", title: empty ? "Today’s allowance is used up" : "Today’s allowance isn’t enough for this",
+      body: empty ? t("It is full again at {time}.", { time: clock }) : t("Try a smaller model, or ask again from {time}.", { time: clock }),
+      now: kept ? "Your message is back in the field." : "",
+      actions: empty ? [] : [["choose-model", "Try a smaller model"]], offer: offer() };
+  }
+
+  function draw({ family, words, action, counts }) {
+    const box = document.createElement("div");
+    box.className = "plan-card-offer";
+    const mark = document.createElement("span");
+    mark.className = "connect-mark";
+    mark.setAttribute("aria-hidden", "true");
+    const logo = App.createModelMark?.(family);
+    if (logo) mark.append(logo);
+    const said = document.createElement("p");
+    said.textContent = words;
+    box.append(mark, said);
+    if (action) {
+      const press = document.createElement("button");
+      Object.assign(press, { type: "button", className: "connect-btn is-small is-light", textContent: action[1] });
+      press.dataset.action = action[0];
+      // Interest starts the days anew.
+      if (counts) press.addEventListener("click", () => userSettings.set("plan_offer", null));
+      box.append(press);
+    }
+    // Not while the thread is being drawn: a setting draws it again.
+    if (counts) setTimeout(count, 0);
+    return box;
+  }
+
+  // --- The wish ------------------------------------------------------------------
+
+  function wish() {
+    const kept = userSettings.get("plan_wish");
+    if (!kept) return null;
+    const age = (Date.parse(today()) - Date.parse(kept.day)) / DAY_MS;
+    // A day ahead: made in another time zone.
+    return age >= -1 && age <= WISH_DAYS ? kept : null;
+  }
+  const want = () => userSettings.set("plan_wish", { day: today(), opened: false });
+  const settle = () => { if (userSettings.get("plan_wish")) userSettings.set("plan_wish", null); };
+  function opened() {
+    const kept = wish();
+    if (kept && !kept.opened) userSettings.set("plan_wish", { ...kept, opened: true });
+  }
+
+  // On the computer, once: only when nothing else is open and the account's
+  // own values are known, so a second computer does not ask again.
+  function openOnce() {
+    const kept = wish();
+    if (!kept || kept.opened || !App.connectSetup || App.connectSetup.handheld() || !userSettings.status().loaded) return;
+    if (!connect.allowed().length || connect.status() !== "ready" || connect.inUse()) return;
+    if (document.visibilityState === "hidden" || document.querySelector("dialog[open]") || window.location.hash === HASH) return;
+    opened();
+    App.connectSetup.open();
+  }
+
+  // --- /app#connect -----------------------------------------------------------------
+  // Signed in, connect-setup.js opens the set-up. A guest logs in first; the
+  // address stays, so it goes on after the reload that follows. A new account
+  // confirms its email in between and comes back without it: for that the wish.
+
+  let asked = false;
+  function atTheDoor() {
+    if (window.location.hash !== HASH || !App.authState?.known) return;
+    const user = window.auth?.currentUser;
+    if (!user) {
+      if (asked || App.authState.uid || !App.openAuthModal) return;
+      asked = true;
+      want();
+      App.openAuthModal("login", null, "connect", { lead: "Log in to connect your computer." });
+      return;
+    }
+    if (App.reloadingAfterSignIn || App.planAccess?.uid !== user.uid || connect.allowed().length) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    settle();
+    App.toast?.({ message: "Your own plans aren’t available for this account yet." });
+  }
+
+  const later = run => () => setTimeout(run, 0);
+  window.addEventListener("consensio:auth-state", later(atTheDoor));
+  connect.subscribe(later(() => { atTheDoor(); openOnce(); }));
+  userSettings.onChange(["plan_wish"], later(openOnce));
+  setTimeout(atTheDoor, 0);
+
+  App.planOffer = Object.freeze({ row, card, draw, wish, want, settle, opened, spent: code => SPENT.has(code) });
+})();

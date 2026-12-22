@@ -1016,7 +1016,8 @@ def test_quota_stream_and_failure_update_existing_percentage(browser, phase4_ser
         expect(page.locator('#questionInput')).to_have_value('Compare the options')
         expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', re.compile(r'^75% of today'))
         expect(page.locator('#agentRecover')).to_be_hidden()
-        expect(page.locator('.run-status-failed')).to_have_count(1)
+        # Nothing broke: a used-up allowance is no failed run (plan-offer.js `spent`).
+        expect(page.locator('.run-status-failed')).to_have_count(0)
         expect(page.locator('.thread-ask-label')).to_have_count(0)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
         _snapshot(page, f'agent-budget-failure-{width}')

@@ -117,7 +117,7 @@ geschlossenem Schalter, höchstens 20-mal je Minute und Adresse. 503 heißt: nic
 getrennt, später noch einmal.
 
 Weitere Routen (angemeldet): `GET /agent/connect` → `{enabled, providers,
-devices: [Device], apps: {mac?, mac_intel?, windows?}, help?: true}`; `DELETE /agent/connect/devices/{id}`;
+devices: [Device], apps: {mac?, mac_intel?, windows?}, mail, help?: true}`; `DELETE /agent/connect/devices/{id}`;
 `PATCH /agent/connect/devices/{id} {name}`;
 `POST /agent/connect/devices/{id}/providers/chatgpt/login` und `/logout`
 (für `claude` 404). `GET /agent/connect` schickt verbundenen Rechnern `refresh`,
@@ -127,6 +127,12 @@ höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldu
 `apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`,
 `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt eine
 Adresse, wird die App dort nicht angeboten.
+
+`POST /agent/connect/setup-mail` schickt den Weg vom Handy zum Computer: eine Mail
+mit `<Basis>/app#connect`. Sie geht nur an die Adresse des angemeldeten Kontos, die
+Anfrage nennt keine, und der Link enthält kein Geheimnis. Grenze: 3 in zehn Minuten,
+10 am Tag. 409 ohne Adresse, 502 wenn der Versand scheitert, 503 ohne Mailversand;
+`mail` in `GET /agent/connect` sagt der Seite vorher, ob es ihn gibt.
 
 `GET /connect/profile` (Geräte-Token) → `{language, memory}`: dieselben Fakten wie
 der lesende MCP-Zugang, `memory` ist leer, wenn das Gedächtnis aus ist. Die
@@ -484,7 +490,8 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 
 - **Eine Prüfung zählt wie jeder andere Lauf:** Wie viele zugleich laufen dürfen,
   entscheidet allein `runs.mjs` (`refusal`, `launch`); eine eigene Grenze oder
-  Warteschlange hat sie nicht. Sie hält den Rechner wach, und Trennen, Pause und ein
+  Warteschlange hat sie nicht. Schließt das Programm, beginnt nichts mehr, auch keine
+  Anfrage, die gerade noch wartete (`device_offline`). Sie hält den Rechner wach, und Trennen, Pause und ein
   geschlossener Anbieter beenden sie.
 - **Was der Prüfer bekommt:** ein JSON-Objekt mit Frage, Antwort, früherem Gespräch
   (bis 60.000 Zeichen, das Älteste fällt zuerst weg), den Seiten der Antwort und den
@@ -514,7 +521,9 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 Vor dem ersten Mal muss die Zustimmung zu den KI-Anbietern vorliegen (`ai-consent`).
 Nur beim ersten Mal steht unter dem Knopf „Der Chat bis zu dieser Antwort geht dafür
 an consens. Die Prüfung nutzt dein Tageskontingent.“ („The chat up to this answer goes
-to consens for this. The check uses your daily allowance.“). Der Satz bleibt während
+to consens for this. The check uses your daily allowance.“). Er steht immer da, bevor
+etwas hinausgeht: unter der neuesten Antwort von selbst, an einer älteren mit dem ersten
+Klick, der noch nichts sendet; erst der zweite startet. Der Satz bleibt während
 dieser Prüfung stehen und kommt nach der ersten fertigen nie wieder; gemerkt wird das am
 Konto (`plan_check_explained`). Ist das
 Kontingent leer, steht statt des Knopfs „Ab {time} kannst du diese Antwort von anderen
@@ -526,15 +535,18 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
    web_pages, files}`, gekürzt wie für das eigene Abo. Scheitert das, geht nichts an
    consens. So findet jedes Gerät eine Prüfung wieder, die schon gebucht ist. Läuft
    schon eine andere oder ist eine fertig, kommt nur deren `review` ohne `request`.
-   Lehnt consens danach ab (Kontingent, Zustimmung, kein Platz), nimmt
+   Lehnt consens danach ausdrücklich ab (Kontingent, Zustimmung, kein Platz), nimmt
    `PATCH {request_id, code: "not_started"}` die Vormerkung zurück (`review: null`).
+   Eine unklare Antwort (502 eines Proxys, ein unlesbares 202, 500 ohne Grund) ist keine
+   Ablehnung: Die Prüfung kann laufen, also fragt die Seite unter derselben Kennung nach.
 2. **Starten:** `POST /agent/connect/reviews {review_id, written_by, request,
    comparison_models?, reviewer_instructions?, timezone?}` → 202 `{review}`.
    `review_id` ist die `request_id`, `written_by` der Verfasser (`claude | chatgpt`).
    Der Körper hat höchstens 1 MiB, die Antwort höchstens 100.000 Zeichen.
 3. **Abholen:** `GET /agent/connect/reviews/{review_id}` → `{review}`: der Stand, mit
    den Marken der Prüfer, die schon fertig sind. `POST …/{review_id}/stop` bricht ab.
-4. **Ablegen:** dasselbe `PATCH` mit `{request_id, review}`. Danach räumt
+4. **Ablegen:** dasselbe `PATCH` mit `{request_id, review}`, auch wenn schon Schritt 2
+   das fertige Ergebnis brachte. Danach räumt
    `DELETE /agent/connect/reviews/{review_id}` den Server sofort auf.
 
 - **Besetzung:** nie die Familie der Antwort: Eine Antwort von ChatGPT prüft kein Modell
@@ -550,15 +562,18 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
   seinem Namen, und die anderen zählen. `failed` ist die Prüfung nur, wenn keiner fertig
   wird. Niemand wird ein zweites Mal gefragt.
 - **Buchung:** auf das Tageskonto wie jeder andere Lauf, unter `review_id`: vorab
-  zugelassen, je Prüfer mit den gemessenen Kosten gebucht. Reicht das Kontingent nicht,
-  kommt vor jedem Modellaufruf 403 `token_budget_exhausted` wie sonst auch.
+  zugelassen, je Prüfer mit den gemessenen Kosten gebucht. Bei einer kurzen Störung der
+  Datenbank wird die Buchung wie bei Agent-Läufen bis zu viermal versucht (je Prüfer eine
+  feste Kennung, also nie doppelt); danach steht der Betrag nur im Log. Reicht das
+  Kontingent nicht, kommt vor jedem Modellaufruf 403 `token_budget_exhausted` wie sonst auch.
 - **Kein doppeltes Bezahlen:** Dieselbe `review_id` startet nie zweimal. Die Prüfung
   läuft weiter, wenn die Leitung zum Browser reißt. Der Server hält das Ergebnis nach
   dem Ende bis zu eine Stunde im Arbeitsspeicher, nur für dieses Konto; bis dahin holt
   es jedes Gerät ab. Ist es dort weg (Neustart, Zeit vorbei), antwortet er 404
-  `interrupted`. Dann legt die Oberfläche mit `PATCH {request_id, code: "interrupted"}`
-  den Fehler ab, und erst ein neuer Klick mit neuer Kennung kostet wieder etwas. Ein
-  anderes Gerät wartet damit eine Minute nach `created_at`, denn zwischen Vormerken und
+  `interrupted`. Dann liest die Oberfläche den Stand beim Chat (`…/conversation`, nie mit
+  einem `PATCH` ohne Ende, das eine zurückgenommene Prüfung neu vormerken würde). Steht
+  sie dort noch als laufend, legt `PATCH {request_id, code: "interrupted"}` den Fehler
+  ab, und erst ein neuer Klick mit neuer Kennung kostet wieder etwas. Ein anderes Gerät wartet damit eine Minute nach `created_at`, denn zwischen Vormerken und
   Starten kennt der Server die Kennung noch nicht. Kommt das Ergebnis doch noch, ersetzt
   es diesen Fehler.
 - **Auftrag:** derselbe Text wie für das eigene Abo (`app/services/connect_review.py`,
@@ -727,13 +742,15 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 
 ## Oberfläche
 
-- Modellauswahl für Konten mit offenem Anbieter: ein Fenster, zwei Spalten. Links
+- Modellauswahl, sobald ein Abo verbunden ist: ein Fenster, zwei Spalten. Links
   Claude, ChatGPT und consens als Zeichen, rechts sofort die Modelle, dazu Denkstufe
   und das knappste Limit („39 % übrig“, öffnet die Übersicht „Limits“). Der Kopf nennt Abo und Rechner („Läuft auf MacBook Pro“). Ein
   Klick öffnet, der zweite wählt. Hinter dem consens-Zeichen steht die bisherige
-  Auswahl samt Prüfern. Konten ohne offenen Anbieter sehen die Auswahl wie bisher.
-  Ist der Rechner aus, bleiben die Modelle sichtbar, grau, mit dem Grund. Nicht
-  verbunden: „Claude verbinden“ bzw. „ChatGPT verbinden“ an derselben Stelle.
+  Auswahl samt Prüfern. Vor dem ersten Abo bleibt die Auswahl einspaltig und endet
+  mit einer Zeile, die zur Einrichtung führt (siehe [„Der Einstieg“](#der-einstieg)).
+  Ist der Rechner aus, bleiben die Modelle sichtbar, grau, mit dem Grund. Ist nur eines
+  von zwei Abos verbunden, steht beim anderen „Claude verbinden“ bzw. „ChatGPT
+  verbinden“ an derselben Stelle.
 - `model_id` = `plan:<provider>:<model>`. **Ein Chat bleibt, wo er begonnen hat:**
   Abo-Chats auf dem Rechner, alle anderen bei consens. Wer in einem Chat zur
   anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher.
@@ -751,6 +768,10 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 - Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
   Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen
   grau und das leere Feld nennt den Grund („MacBook Pro ist nicht erreichbar.“).
+- Auf der leeren Startseite am Handy zeigt das Feld kein Modell. Dort nennt die Zeile
+  unter der Begrüßung („2 KIs prüfen mit“) stattdessen „ChatGPT-Abo“, und ein Tipp
+  öffnet die Modelle. In der iPhone-App kommt dieselbe Auswahl über
+  `nativeModelMenu`, samt der Zeile zur Einrichtung; die App selbst kennt nichts davon.
 - **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
   am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude, jeweils mit dem
   Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI). Dasselbe Konto auf zwei
@@ -771,6 +792,44 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
   Antwort auf Klick, siehe [Gegenprüfung](#gegenprüfung). Knopf, Verlauf und Gründe
   stehen in `static/js/plan-review.js` und `static/css/plan-review.css`, das Ergebnis
   zeichnet `agent-review.js` wie jede Prüfung.
+
+## Der Einstieg
+
+Wie jemand erfährt, dass sein eigenes ChatGPT-Abo hier geht. Nur Stellen, die der
+Nutzer selbst öffnet oder auslöst, und nur für Konten, für die `connect_access` einen
+Anbieter öffnet. Von selbst öffnet sich ein Fenster nur einmal, nach dem Wunsch vom Handy. Alles steht in `static/js/plan-offer.js`
+(`App.planOffer`), die Fenster in `connect-setup.js`.
+
+- **Leeres Tageskontingent.** `agent_tokens_exhausted` zeigt eine ruhige Karte
+  („Dein Tageskontingent ist aufgebraucht“, wann es wieder voll ist, die Nachricht
+  steht wieder im Feld) statt eines Fehlers; auch der Lauf und die Seitenleiste sagen
+  nicht „Fehlgeschlagen“, denn es ist nichts kaputt. `agent_token_reservation` (der
+  Rest reicht für dieses Modell nicht) bekommt dieselbe Karte mit „Kleineres Modell
+  wählen“. Darunter steht genau eine Zeile zum Abo:
+  - bereit: „Mit ChatGPT-Abo fragen“ öffnet einen neuen Chat mit der Nachricht im
+    Feld, gesendet wird nichts von selbst;
+  - verbunden, Computer aus: wann es wieder geht, ohne Knopf;
+  - nicht verbunden: „Du bezahlst schon ChatGPT?“ mit „ChatGPT-Abo verbinden“. Diese
+    Fassung steht an höchstens drei Kalendertagen (`plan_offer`). Wer den Knopf
+    drückt, beginnt neu zu zählen.
+  Im Verlauf bleibt nur „Das Tageskontingent war aufgebraucht.“
+- **Modellauswahl.** Letzte Zeile nach einem Strich, bis ein Abo verbunden ist.
+- **`/app#connect`.** Der Weg aus Mail, Hilfe und Startseite. Angemeldet geht die
+  Einrichtung auf. Gäste melden sich zuerst an, die Adresse bleibt dabei stehen. Ein
+  Konto ohne offenen Anbieter bekommt einen Satz und die normale App.
+
+**Vom Handy zum Computer.** Am Handy lässt sich nichts installieren. „Link per Mail
+schicken“ (`setup-mail`, nur an die eigene Adresse) oder ohne Mailversand Teilen und
+Kopieren. Dabei merkt sich das Konto den Wunsch (`plan_wish`) 14 Tage: Die Einrichtung
+öffnet sich am Computer einmal von selbst, wenn sonst kein Fenster offen ist, und das
+Handy wartet weiter, auch nach dem Neuladen. Kommt der Computer, geht es am Handy weiter
+und der Wunsch ist erledigt.
+
+**Fertig.** Mit ChatGPT als einzigem Abo folgt auf die Anmeldung direkt das Willkommen,
+um das OpenAI bittet (wessen Abo zählt, wo der Verbrauch steht), einmal je Konto
+(`plan_welcomed`). Fehlt danach noch die Zustimmung zur Weitergabe an KI-Anbieter, zeigt
+der Dialog bei der ersten Abo-Nachricht nur diesen Schritt, mit einem eigenen Satz über
+den Weg über den Computer.
 
 ## Betrieb
 

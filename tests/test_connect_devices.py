@@ -240,3 +240,58 @@ def test_what_a_computer_says_is_cut_to_its_form():
     assert claude["usage_at"] == "2026-12-22T10:00:00.123000+00:00"
     assert connect_state.providers_of([1]) == {}
     assert connect_state.outdated("0.9.9") and connect_state.outdated(None) and not connect_state.outdated("1.0.0")
+
+
+@pytest.fixture
+def setup_mail(monkeypatch):
+    """The route with an account of its own; nothing leaves this process."""
+    from types import SimpleNamespace
+    from app.api.routers import connect as router
+    from app.core.rate_limit import ApiUidRateLimiter
+    for name in ("CONNECT_ACCESS", "CONNECT_CHATGPT"):
+        monkeypatch.setenv(name, "all")
+    monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: False)
+    monkeypatch.setattr(router, "verify_user_token", lambda token: UID)
+    monkeypatch.setattr(router.auth, "get_user", lambda uid: SimpleNamespace(email=f"{uid}@example.com"))
+    monkeypatch.setattr(router.account_language, "of", lambda uid, db: "de")
+    monkeypatch.setattr(router, "api_uid_limiter", ApiUidRateLimiter())
+    monkeypatch.setattr(router.mailer, "is_configured", lambda: True)
+    sent = []
+    monkeypatch.setattr(router.mailer, "deliver_now", lambda message: sent.append(message) or True)
+    limiter.reset()
+    app = FastAPI()
+    app.state.limiter = limiter
+    app.include_router(router.router)
+    client = TestClient(app)
+    ask = lambda **kwargs: client.post("/agent/connect/setup-mail", headers={"Authorization": "Bearer x"}, **kwargs)  # noqa: E731
+    return SimpleNamespace(ask=ask, sent=sent, router=router, client=client)
+
+
+def test_the_setup_link_goes_to_the_accounts_own_address_alone(setup_mail):
+    answer = setup_mail.ask(json={"email": "stranger@example.com", "to": "stranger@example.com"})
+    assert answer.status_code == 200 and "example.com" not in answer.text
+    [mail] = setup_mail.sent
+    assert mail["To"] == f"{UID}@example.com" and mail["Subject"] == "Dein Link für den Computer"
+    plain = mail.get_body(("plain",)).get_content()
+    # The address alone: no code, no token, nothing that signs anybody in.
+    assert [word for word in plain.split() if word.startswith("http")] == [f"{setup_mail.router.SITE_URL}/app#connect"]
+    assert "ChatGPT-Abo" in plain and "Claude" not in str(mail)
+
+
+def test_the_setup_link_is_sent_a_few_times_and_no_more(setup_mail):
+    assert [setup_mail.ask().status_code for _ in range(4)] == [200, 200, 200, 429]
+    assert len(setup_mail.sent) == 3
+
+
+def test_the_setup_link_needs_the_account_and_an_open_plan(setup_mail, monkeypatch):
+    assert setup_mail.client.post("/agent/connect/setup-mail").status_code == 401
+    monkeypatch.setenv("CONNECT_ACCESS", "off")
+    assert setup_mail.ask().status_code == 403
+    assert not setup_mail.sent
+
+
+def test_a_setup_link_that_was_not_sent_is_no_success(setup_mail, monkeypatch):
+    monkeypatch.setattr(setup_mail.router.mailer, "deliver_now", lambda message: False)
+    assert setup_mail.ask().status_code == 502
+    monkeypatch.setattr(setup_mail.router.mailer, "is_configured", lambda: False)
+    assert setup_mail.ask().status_code == 503

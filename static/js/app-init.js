@@ -1273,6 +1273,11 @@
             // jederzeit gewechselt werden (der naechste Lauf nutzt die neue Auswahl).
             const consensusSelect = document.getElementById("consensusModelDropdown");
             if (!consensusSelect) return;
+            // It names the user's own plan then: the way to another model.
+            if (trigger.classList.contains("own-plan")) {
+              window.App.openModelPicker(document.getElementById("agentModelDropdown"), { anchor: trigger });
+              return;
+            }
 
             // The composer's own controls are the menu's anchor: it comes out
             // of the control that was clicked, not out of the chip.

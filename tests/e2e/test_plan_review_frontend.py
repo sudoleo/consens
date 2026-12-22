@@ -223,6 +223,30 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4_server, view):  # noqa: F811
+    computer = Checks(device(), access=("chatgpt",), turns=2)
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        open_chat(page)
+        older = page.locator(".thread-history-turn").first
+        press_old = older.get_by_role("button", name=OTHERS, exact=True)
+        expect(older.locator(".plan-check-hint")).to_have_count(0)
+        press_old.click()
+        expect(older.locator(".plan-check-hint")).to_have_text(HINT)
+        expect(press_old).to_be_visible()
+        page.wait_for_timeout(500)
+        assert not computer.asked and not [path for method, path in computer.calls if method == "PATCH"]
+        shot(page, f"10-aeltere-antwort-{suffix(view)}")
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            press_old.click()
+        expect(older.locator(".plan-check-run")).to_have_text("Antwort wird geprüft…")
+        expect(older.locator(".plan-check-hint")).to_have_text(HINT)
+        assert len(computer.asked) == 1
+    finally:
+        context.close()
+
+
 @VIEWS
 def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device())

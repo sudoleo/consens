@@ -127,6 +127,20 @@ describe("the local copy", () => {
     expect(record(local)).toBeNull();
   });
 
+  it("keeps the way to an own plan in whole days only", () => {
+    const { settings } = open();
+    expect(settings.set("plan_offer", { days: 2, last: "2026-12-22" })).toBe(true);
+    expect(settings.get("plan_offer")).toEqual({ days: 2, last: "2026-12-22" });
+    expect(settings.set("plan_wish", { day: "2026-12-22" })).toBe(true);
+    expect(settings.get("plan_wish")).toEqual({ day: "2026-12-22", opened: false });
+    for (const [name, value] of [["plan_offer", { days: 4, last: "2026-12-22" }], ["plan_offer", { days: 1 }],
+      ["plan_offer", { days: 1, last: "2026-02-30" }], ["plan_wish", { day: "20261222" }], ["plan_wish", "2026-12-22"]]) {
+      expect(settings.accepts(name, value), JSON.stringify(value)).toBe(false);
+    }
+    settings.set("plan_wish", null);
+    expect(settings.get("plan_wish")).toBeUndefined();
+  });
+
   it("resets a setting to its default with null", () => {
     const { settings, local } = open({ storage: {
       "consensio.showConsensusMarkers.v1": "false", "consensio.consensusHighlightMode.v1": "all",

@@ -17,7 +17,6 @@
   const scene = App.connectScene;
   if (!connect || !scene) return;
   const { PROVIDERS } = connect;
-  const WELCOME_KEY = "consensio.planWelcome.v1";
   const CLAUDE_SETUP = "https://code.claude.com/docs/en/setup";
   const CLAUDE_SIGN_IN = "https://code.claude.com/docs/en/authentication";
   // A line's life counts from its arrival: against `expires_at`, a computer
@@ -31,6 +30,8 @@
   const DOWNLOAD_MS = 15 * 60 * 1000;
   // Who has loaded the program here, and when: begun().
   const START_KEY = "consensio.connectStart.v1";
+  // After that a phone still waits for the computer, only less often.
+  const WISH_POLL_MS = 60000;
   const t = (text, vars) => App.t(text, vars);
 
   const PLATFORMS = [["mac", "Mac"], ["windows", "Windows"], ["linux", "Linux"]];
@@ -38,38 +39,38 @@
   // words around them in every language.
   const WORDS = {
     mac: {
-      lead: "A small app on your Mac connects it. You can write from anywhere.",
-      download: "Download for Mac", other: "Download for Windows", here: "Connect this Mac", ask: "Connect this Mac to consens?", asked: "Only do this if you have just opened consens on your Mac.",
+      lead: "Write from your phone too, and have other AIs check answers.",
+      download: "Download the app for Mac", other: "Download for Windows", here: "Connect this Mac", ask: "Connect this Mac to consens?", asked: "Only do this if you have just opened consens on your Mac.",
       what: "What happens on my Mac?", whatTitle: "What happens on your Mac",
       get: "Open consens in your downloads", open: "Confirm your account there. Then it goes on here by itself.", again: "Download again",
       update: "Update consens on your Mac", newer: "Download the new version and open it. Your chats and sign-ins stay.",
       waiting: "Waiting for your Mac", connected: "Your Mac is connected", joining: "Your Mac is being connected",
       confirm: "Confirm your account in consens on your Mac.",
-      awake: "Your Mac has to be on and awake for this.",
+      awake: "Your Mac has to be on and online for answers.",
       keys: "Your sign-ins stay on your Mac", running: "The menu bar shows what is running.",
       signing: "Sign-in open on your Mac", line: "Connect your Mac in the terminal",
       where: "Open Terminal: press Command and Space, type “Terminal”, press Return. Paste this line there, press Return and confirm your account.",
     },
     windows: {
-      lead: "A small app on your PC connects it. You can write from anywhere.",
+      lead: "Write from your phone too, and have other AIs check answers.",
       download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC", ask: "Connect this PC to consens?", asked: "Only do this if you have just opened consens on your PC.",
       what: "What happens on my PC?", whatTitle: "What happens on your PC",
       get: "Install consens from the Microsoft Store", open: "Open it there and confirm your account. Then it goes on here by itself.", again: "Open the Store again",
       update: "Update consens on your PC", newer: "The new version is in the Microsoft Store. Your chats and sign-ins stay.",
       waiting: "Waiting for your PC", connected: "Your PC is connected", joining: "Your PC is being connected",
       confirm: "Confirm your account in consens on your PC.",
-      awake: "Your PC has to be on and awake for this.",
+      awake: "Your PC has to be on and online for answers.",
       keys: "Your sign-ins stay on your PC", running: "The taskbar shows what is running.",
       signing: "Sign-in open on your PC", line: "Connect your PC with PowerShell",
       where: "Open PowerShell: press the Windows key, type “PowerShell”, press Enter. Paste this line there, press Enter and confirm your account.",
     },
     linux: {
-      lead: "A small app on your computer connects it. You can write from anywhere.",
+      lead: "Write from your phone too, and have other AIs check answers.",
       download: "", other: "", here: "Connect this computer", ask: "Connect this computer to consens?", asked: "Only do this if you have just opened consens on your computer.",
       what: "What happens on my computer?", whatTitle: "What happens on your computer",
       get: "", open: "", again: "", update: "Update consens on your computer", newer: "", waiting: "Waiting for your computer", connected: "Your computer is connected", joining: "Your computer is being connected",
       confirm: "Confirm your account in consens on your computer.",
-      awake: "Your computer has to be on and awake for this.",
+      awake: "Your computer has to be on and online for answers.",
       keys: "Your sign-ins stay on your computer", running: "",
       signing: "Sign-in open on the computer", line: "Connect your computer in the terminal",
       where: "Open a terminal, paste this line, press Enter and confirm your account.",
@@ -143,7 +144,7 @@
   // when another one was asked for. `arrived`: when the computer came.
   // `decide`: takes the answer to "Connect this Mac to consens?".
   const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, error: "", update: "", welcome: false,
-    started: false, arrived: 0, loadedAt: 0, handing: null, decide: null };
+    started: false, arrived: 0, loadedAt: 0, handing: null, decide: null, mail: "", wishedAt: 0 };
   // `build`: the program that was downloaded last, a key of connect.app().
   const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
   let ui = null;
@@ -234,6 +235,7 @@
   function draw() {
     if (!ui) return;
     adoptComputer();
+    if (ui.dialog.open) greet();
     const name = viewNow();
     const view = VIEWS[name];
     const key = `${name} ${JSON.stringify(view.key?.() ?? "")}`;
@@ -340,21 +342,62 @@
     other.addEventListener("click", () => downloading(build));
     return other;
   }
+  function begin() {
+    try { localStorage.setItem(START_KEY, JSON.stringify({ uid: window.auth?.currentUser?.uid || "", at: Date.now() })); } catch (_) { /* no storage: the page asks */ }
+  }
   function downloading(build) {
     flow.build = build;
     flow.loadedAt = Date.now();
-    try { localStorage.setItem(START_KEY, JSON.stringify({ uid: window.auth?.currentUser?.uid || "", at: flow.loadedAt })); } catch (_) { /* no storage: the page asks */ }
+    begin();
     App.trackAppEvent?.("app_connect_download");
     // The click itself starts the download first.
     setTimeout(() => go("wait"), 0);
   }
 
-  function sendLink(address) {
+  // `pressed` runs with the tap, before the sheet or the clipboard.
+  function sendLink(address, pressed = () => {}) {
     const canShare = App.native?.can?.("share") || typeof navigator.share === "function";
-    const main = canShare ? big("Send the link to my computer", () => App.share({ title: "consens.io", url: address }))
-      : big("Copy the link", () => App.userMemory.copy(address, main.lastChild));
+    const main = canShare ? big("Send the link to my computer", () => { pressed(); App.share({ title: "consens.io", url: address }); })
+      : big("Copy the link", () => { pressed(); App.userMemory.copy(address, main.lastChild); });
     return main;
   }
+
+  // The address in one piece: a line would break at its hyphen.
+  function onItsWay(address) {
+    const said = lead("");
+    said.setAttribute("data-i18n-skip", "");
+    const [before, after = ""] = t("The link is on its way to {address}. It goes on here by itself then.", { address: "\n" }).split("\n");
+    said.append(before, data("span", "connect-address", address), after);
+    return said;
+  }
+
+  // The link by email, to the account's own address: nobody types one.
+  async function mailLink() {
+    if (flow.mail === "sending") return;
+    const before = flow.mail;
+    Object.assign(flow, { mail: "sending", error: "" });
+    if (!before) draw();
+    try {
+      await connect.request("POST", "/agent/connect/setup-mail", {});
+      flow.mail = "sent";
+      wished();
+      if (before) ui.live.textContent = t("The email is on its way.");
+    } catch (error) {
+      flow.mail = before;
+      if (error?.name === "AbortError") return;
+      flow.error = refusal(error);
+    }
+    draw();
+    poll();
+  }
+
+  // The phone waits from here on, also after a reload, and the computer opens
+  // the set-up by itself (plan-offer.js).
+  function wished() {
+    flow.wishedAt = Date.now();
+    App.planOffer?.want();
+  }
+  const waitsHere = () => handheld() && Boolean(App.planOffer?.wish());
 
   function plansOnScreen() {
     const ready = connect.allowed().filter(usable);
@@ -398,6 +441,7 @@
         const words = say();
         const again = toProgram(node("a", "connect-link", words.again), connect.app(flow.build) || connect.app(flow.platform));
         again.dataset.focus = "again";
+        again.addEventListener("click", begin);
         return [scene.stage({ platform: flow.platform, cursor: true }), body(headline(words.get),
           lead(flow.update ? "It takes the place of the old version. Then it goes on here by itself." : words.open),
           end(waiting(words.waiting), foot(again, otherMac())))];
@@ -415,10 +459,19 @@
         end(sendLink(`${site()}/app?connect=desktop-update`)))],
     },
     phone: {
-      key: () => [connect.allowed()],
+      key: () => [connect.allowed(), connect.mail(), flow.mail, flow.error],
       draw() {
-        return [scene.stage({ platform: "", plans: connect.allowed() }), body(headline(invitation()),
-          lead("Set it up once on your computer, then you can write from here too."), end(sendLink(`${site()}/app#connect`), foot(node("span", "", "Or open consens.io there"))))];
+        const stage = scene.stage({ platform: "", plans: connect.allowed() });
+        const said = flow.error ? node("span", "is-error", flow.error) : null;
+        if (flow.mail === "sent") {
+          return [stage, body(headline("Open the email on your computer"),
+            onItsWay(window.auth?.currentUser?.email || ""),
+            end(waiting("Waiting for your computer"), foot(said, quiet("Send it again", mailLink, "again"))))];
+        }
+        const main = connect.mail() ? big("Email me the link", mailLink) : sendLink(`${site()}/app#connect`, wished);
+        main.disabled = flow.mail === "sending";
+        return [stage, body(headline(invitation()), lead("Set it up once on your computer. Then write from here and have other AIs check answers."),
+          end(main, foot(said || node("span", "", "Or open consens.io there"))))];
       },
     },
     joining: {
@@ -451,7 +504,9 @@
     // and where its usage is managed.
     welcome: {
       draw: () => [scene.stage({ platform: system(), plans: ["chatgpt"], check: true }), body(headline("You’re using your ChatGPT plan"),
-        lead("Messages to ChatGPT count towards your own plan and leave your consens allowance alone."),
+        lead(App.tokenBudget?.view?.()?.state === "out"
+          ? t("Messages to ChatGPT count towards your plan. From {time} other AIs can check answers too.", { time: App.tokenBudget.resetInfo().clock })
+          : "Messages to ChatGPT count towards your plan. Below each answer you can have other AIs check it."),
         end(big("Got it", () => App.modalDialog.close(ui.dialog)), foot(link("connect-link", "Manage usage", PROVIDERS.chatgpt.usage))))],
     },
   };
@@ -509,13 +564,15 @@
     const said = note ? foot(node("span", "is-error", note)) : foot(node("span", "", words.awake));
     return [scene.stage({ platform: system(), plans: plansOnScreen(), check: true }),
       body(headline(ready.length > 1 && ready.length === plans.length ? "Everything is ready" : words.connected),
-        rows.childElementCount ? rows : lead("Sign in with your ChatGPT account, then you can start."), ready.length ? signIn : null,
+        rows.childElementCount ? rows : lead("You sign in directly with OpenAI. consens never sees your password."), ready.length ? signIn : null,
         end(ready.length ? big("Get started", start) : signIn, said))];
   }
 
   function start() {
     flow.started = true;
-    if (usable("chatgpt") && !welcomed()) { markWelcomed(); flow.welcome = true; draw(); return; }
+    // On a phone only for the sign-in that was asked for there: the computer
+    // greets for its own.
+    if (usable("chatgpt") && !welcomed() && (!handheld() || flow.asked.chatgpt)) { markWelcomed(); flow.welcome = true; draw(); return; }
     App.modalDialog.close(ui.dialog);
   }
 
@@ -636,9 +693,10 @@
     timer = 0;
     if (!ui || flow.handing || (settled() && !flow.update)) return;
     const open = ui.dialog.open;
-    const started = codeOut() || Object.values(flow.asked).some(Boolean) || (!flow.device && Date.now() - flow.loadedAt < DOWNLOAD_MS);
-    if (!open && !started) return;
-    timer = setTimeout(look, wait ?? (open ? POLL_MS : REST_POLL_MS));
+    const recent = at => !flow.device && Date.now() - at < DOWNLOAD_MS;
+    const started = codeOut() || Object.values(flow.asked).some(Boolean) || recent(flow.loadedAt) || recent(flow.wishedAt);
+    if (!open && !started && !(waitsHere() && !flow.device)) return;
+    timer = setTimeout(look, wait ?? (open ? POLL_MS : started ? REST_POLL_MS : WISH_POLL_MS));
   }
 
   async function look() {
@@ -667,7 +725,8 @@
   }
 
   function came() {
-    Object.assign(flow, { arrived: Date.now(), loadedAt: 0, known: null });
+    Object.assign(flow, { arrived: Date.now(), loadedAt: 0, wishedAt: 0, mail: "", known: null });
+    if (handheld()) App.planOffer?.settle();
     App.trackAppEvent?.("app_connect_computer");
     App.haptic?.("success");
     if (ui.dialog.open) return;
@@ -694,6 +753,8 @@
 
   function appear(opener = null) {
     ui.dialog.toggleAttribute("data-by-pointer", byPointer);
+    adoptComputer();
+    greet();
     draw();
     return App.modalDialog.open(ui.dialog, { opener, focus: focusTarget });
   }
@@ -705,6 +766,7 @@
     if (!connect.allowed().length || !App.modalDialog) return false;
     build();
     decided(false);
+    if (!handheld()) App.planOffer?.opened();
     Object.assign(flow, { plan, device: device || "", known: another ? connect.devices().map(item => item.id) : null, welcome: false, started: false,
       update: "", error: "", handing: null, arrived: fresh ? Date.now() : 0 });
     if (flow.view === "what") flow.view = "invite";
@@ -767,11 +829,20 @@
   // At the end of the set-up; a sign-in that finished while the window was
   // closed gets it here.
 
+  // The account remembers it. Until its values are here, nobody knows.
   function welcomed() {
-    try { return localStorage.getItem(WELCOME_KEY) === window.auth?.currentUser?.uid; } catch (_) { return true; }
+    return App.userSettings.get("plan_welcomed") === true || !App.userSettings.status().loaded;
   }
   function markWelcomed() {
-    try { localStorage.setItem(WELCOME_KEY, window.auth?.currentUser?.uid || ""); } catch (_) { /* no storage */ }
+    App.userSettings.set("plan_welcomed", true);
+  }
+  // Where ChatGPT is the only plan, nothing is left to do after its sign-in:
+  // the greeting comes at once, without "Get started" in between.
+  function greet() {
+    if (flow.welcome || flow.update || flow.handing || handheld() || !computer()?.online || welcomed()
+      || connect.allowed().join() !== "chatgpt" || !usable("chatgpt")) return;
+    markWelcomed();
+    Object.assign(flow, { welcome: true, started: true });
   }
   function welcome() {
     if (!ui || ui.dialog.open || !flow.asked.chatgpt || welcomed() || !usable("chatgpt") || document.querySelector("dialog[open]")) return;
@@ -1026,9 +1097,22 @@
     }
     renderSettings();
     if (ui?.dialog.open) draw();
-    else welcome();
+    else { welcome(); waitHere(); }
     openFromAddress();
   });
+
+  // A phone that was reloaded while the computer is being set up: it goes on
+  // looking, or hears at once that the computer has come.
+  function waitHere() {
+    if (!waitsHere() || connect.status() !== "ready") return;
+    build();
+    if (!flow.device) {
+      adoptComputer();
+      if (flow.device) came();
+      else if (connect.inUse()) App.planOffer.settle();
+    }
+    if (!timer) poll();
+  }
 
   // The link a phone hands over opens the set-up on the computer.
   function openFromAddress() {
@@ -1053,5 +1137,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, update, handOver, begun });
+  App.connectSetup = Object.freeze({ open, update, handOver, begun, handheld });
 })();

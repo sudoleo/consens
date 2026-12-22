@@ -260,6 +260,7 @@ dialog.modal.connect-dialog .connect-fact p { margin: 0; color: var(--ink-3); fo
 .connect-dialog[data-by-pointer] :focus-visible { outline: none; }
 
 .connect-platforms { margin: 20px 0 0; }
+.connect-address { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + .connect-lead { margin-top: 16px; }
 .connect-command { margin-top: 16px; text-align: left; }
 .connect-command code { min-height: 58px; box-sizing: border-box; transition: opacity var(--dur-state) var(--ease-standard); }
@@ -318,11 +319,30 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 .plan-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 /* On the card's own tone a light button needs no edge. */
 .plan-card-actions .connect-btn.is-light { box-shadow: none; }
+/* The own plan, under the line: one way on beside the one that waits. */
+.plan-card-offer { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.plan-card-offer .connect-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; }
+.plan-card-offer .connect-mark :is(img, .model-mark) { width: 20px; height: 20px; }
+.plan-card-offer p { flex: 1; margin: 0; color: var(--ink); font-size: var(--font-size-sm); line-height: 1.45; text-wrap: pretty; }
+.plan-card-offer .connect-btn.is-light { box-shadow: none; }
+/* In the dark the button and the card are nearly one tone. */
+.dark-mode .plan-card-offer .connect-btn.is-light { box-shadow: inset 0 0 0 1px var(--line); }
 .plan-card-help { align-self: center; margin-left: 8px; font-size: 13px; line-height: 18px; }
 @media (max-width: 640px) {
   .plan-card { margin-inline: -4px; padding: 16px; }
   .plan-card-body { font-size: 0.9375rem; }
+  .plan-card-offer { flex-wrap: wrap; align-items: flex-start; }
+  .plan-card-offer p { flex-basis: calc(100% - 40px); font-size: 0.9375rem; }
+  .plan-card-offer .connect-btn { width: 100%; height: 44px; }
 }
+
+/* ---- The menu's last row while no plan is connected ---- */
+.model-picker-connect-rule { height: 1px; margin: 4px 0; background: var(--line); }
+[data-sheet] .model-picker-connect-rule { height: 8px; margin: 0; background: none; }
+.chat-input-container .agent-model-controls .model-picker-option.model-picker-connect-row { display: flex; align-items: center; gap: 10px; }
+.model-picker-connect-row .model-picker-option-label { flex: 1; }
+.agent-model-controls .model-picker-connect-row .model-picker-family-mark { flex: none; width: 18px; height: 18px; margin: 0; opacity: 1; }
+.model-picker-connect-row .model-picker-family-mark :is(img, .model-mark) { opacity: 1; }
 
 /* ---- The model's chip in the field ---- */
 .model-picker-status-dot {

@@ -25,6 +25,7 @@ from app.services.agent_background import agent_background
 from app.services.agent_budget_config import micro_eur
 from app.services.agent_comparison import answer_hash, comparison_selection
 from app.services.agent_costs import RunCosts
+from app.services.agent_delegation import RUN_END_ATTEMPTS, TERMINAL_RETRY_SECONDS, _transient_store_error
 from app.services.agent_policy import AgentPolicy
 from app.services.agent_provider_limits import provider_cooldowns
 from app.services.agent_runtime import agent_capacity
@@ -366,11 +367,18 @@ class ConnectReviews:
     def _book(review, provider, repository, usage_key, reserved, usage):
         measured = agent_quota.measured_charge(usage)
         estimated = 0 if measured is not None else agent_quota.unknown_estimate(reserved, usage)
-        try:
-            repository.book_operation(review.uid, usage_key, f"review:{provider}", measured=measured or 0, estimated=estimated)
-        except Exception as exc:
-            logging.error("Connect review booking failed measured_ueur=%d estimated_ueur=%d category=%s",
-                          measured or 0, estimated, safe_exception(exc))
+        for attempt in range(RUN_END_ATTEMPTS):
+            try:
+                # Booked once however often it is asked, also after an answer that got lost.
+                repository.book_operation(review.uid, usage_key, f"review:{provider}", measured=measured or 0, estimated=estimated)
+                return
+            except Exception as exc:
+                if attempt + 1 == RUN_END_ATTEMPTS or not _transient_store_error(exc):
+                    logging.error("Connect review booking failed measured_ueur=%d estimated_ueur=%d category=%s",
+                                  measured or 0, estimated, safe_exception(exc))
+                    return
+                logging.warning("Connect review booking retry attempt=%d category=%s", attempt + 1, safe_exception(exc))
+                time.sleep(TERMINAL_RETRY_SECONDS * 2 ** attempt)
 
     @staticmethod
     def _failure(review, error) -> dict:

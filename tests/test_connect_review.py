@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from google.api_core.exceptions import ServiceUnavailable
 import pytest
 
 import main
@@ -353,6 +354,42 @@ def test_the_default_two_are_admitted_and_paid_and_one_alone_still_counts(server
     [run] = [data for data in server.db.documents.values() if "planned_operations" in data]
     assert run["planned_operations"] == 2 and set(run["booked_operations"]) == {"review:anthropic", "review:gemini"}
     assert ledger(server)["pipeline_holds"] == {}
+
+
+@pytest.mark.parametrize("landed", [False, True])
+def test_a_short_outage_does_not_lose_the_cost(server, monkeypatch, landed):
+    """Also when only the answer to the write was lost: it is booked once."""
+    book, tries = chat.run_usage_repository.book_operation, []
+
+    def shaky(uid, key, operation, **amounts):
+        tries.append(operation)
+        if tries.count(operation) < 3:
+            if landed:
+                book(uid, key, operation, **amounts)
+            raise ServiceUnavailable("x")
+        return book(uid, key, operation, **amounts)
+
+    monkeypatch.setattr(chat.run_usage_repository, "book_operation", shaky)
+    monkeypatch.setattr(connect_review, "TERMINAL_RETRY_SECONDS", 0, raising=False)
+    post(server)
+    assert ended(server)["status"] == "succeeded"
+    assert ledger(server)["used"] == 2 * connect_review.micro_eur(5_000_000) and ledger(server)["pipeline_holds"] == {}
+
+
+@pytest.mark.parametrize(("error", "tries"), [(ServiceUnavailable("x"), 4), (ValueError("x"), 1)])
+def test_a_cost_that_cannot_be_booked_is_named_in_the_log_and_keeps_the_result(server, monkeypatch, caplog, error, tries):
+    asked = []
+
+    def broken(uid, key, operation, **amounts):
+        asked.append(operation)
+        raise error
+
+    monkeypatch.setattr(chat.run_usage_repository, "book_operation", broken)
+    monkeypatch.setattr(connect_review, "TERMINAL_RETRY_SECONDS", 0, raising=False)
+    post(server)
+    assert ended(server)["status"] == "succeeded"
+    assert len(asked) == 2 * tries
+    assert sum("booking failed measured_ueur=" in line for line in caplog.messages) == 2
 
 
 def test_nothing_of_the_content_is_stored_or_logged(server, caplog):
