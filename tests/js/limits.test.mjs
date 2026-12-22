@@ -88,6 +88,13 @@ describe('the sources', () => {
     expect(sources[0].rows[1].full).toBe('Full again Friday, 12:00');
   });
 
+  it('retains a measurement when a second computer only reports a heartbeat', async () => {
+    const { limits } = await boot([
+      computer('a', 'MacBook', { chatgpt: plan() }),
+      computer('b', 'Studio', { chatgpt: plan({ usage: [], usage_at: '' }) })]);
+    expect(limits.plans().sources.map(source => source.rows[0].left)).toEqual(['62%']);
+  });
+
   it('shows one account of two computers once, with the newer state', async () => {
     const { limits } = await boot([
       computer('a', 'MacBook', { chatgpt: plan({ usage: windows(0.1, 0.1), usage_at: iso(NOW - 5 * 60e3) }) }),
@@ -139,12 +146,14 @@ describe('the sources', () => {
 describe('the window', () => {
   const budget = { limit: 1000, used: 220, remaining: 780, revision: 1, day: '2026-12-22' };
 
-  it('lists consens first, then the plans, and "No details yet" where a provider says nothing', async () => {
+  it('links to ChatGPT usage when no percentage was reported', async () => {
     const { w, d } = await boot([computer('a', 'MacBook', { chatgpt: plan({ usage: [] }), claude: plan() })]);
     w.App.tokenBudget.apply(budget);
     expect([...d.querySelectorAll('.limits-head > b')].map(item => item.textContent)).toEqual(['consens', 'ChatGPT', 'Claude']);
-    expect(d.querySelector('[data-source="chatgpt:a"] .limits-notes').textContent).toBe('No details yet');
-    expect(d.querySelector('[data-source="chatgpt:a"] .limits-manage').getAttribute('aria-label')).toBe('ChatGPT: Manage usage');
+    expect(d.querySelector('[data-source="chatgpt:a"] .limits-notes').textContent).toBe('Check your remaining allowance in ChatGPT settings.');
+    expect(d.querySelector('[data-source="chatgpt:a"] .limits-manage').href).toBe('https://chatgpt.com/settings/usage');
+    expect(d.querySelector('[data-source="chatgpt:a"] .limit-bar')).toBeNull();
+    expect(d.querySelector('[data-source="chatgpt:a"] .limits-manage').getAttribute('aria-label')).toBe('ChatGPT: View usage');
   });
 
   it('shows an account without an open provider its consens limit alone', async () => {

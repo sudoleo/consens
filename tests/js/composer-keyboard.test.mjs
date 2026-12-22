@@ -239,8 +239,6 @@ describe("composer keyboard in the iPhone app", () => {
     end = 465;
     field.getBoundingClientRect = () => ({ top: 487 });
     expect(resizeTarget(-22)).toBe(1078);
-    window.App.chatScroll = { floorTop: () => 1092 };
-    expect(resizeTarget(-22)).toBe(1092);
     document.documentElement.classList.remove("native-chat");
     expect(resizeTarget(-22)).toBeNull();
     window.close();
@@ -258,21 +256,20 @@ describe("composer keyboard in the iPhone app", () => {
     expect(animations).toHaveLength(1);
   });
 
-  it("leaves the question Send put at the top where it is when the keyboard goes", () => {
+  it("returns a short follow-up to the real end when the keyboard goes", () => {
     const { window, tell, body } = phone({ app: true });
     let y = 500;
     Object.defineProperty(window, "scrollY", { get: () => y });
     Object.defineProperty(window.document.documentElement, "scrollHeight", { value: 3000 });
     window.scrollTo = (_, next) => { y = next; };
     window.document.querySelector(".container").getBoundingClientRect = () => ({ bottom: 1200 });
-    window.App.chatScroll = { floorTop: () => 2100 };
     tell({ ...comes.detail, duration: 0 });
     expect(y).toBeGreaterThan(500);
     // Send: the thread jumps to its new question, below what rode up.
     window.App.composerKeyboard.anchor();
     y = 2100;
     tell({ ...goes.detail, duration: 0 });
-    expect(y).toBe(2100);
+    expect(y).toBe(3000 - LAYOUT.height - comes.detail.height);
     expect(body.classList.contains("keyboard-room")).toBe(false);
     window.close();
   });
@@ -300,7 +297,7 @@ describe("composer keyboard in the iPhone app", () => {
     // them is shorter, and the browser would clamp the offset.
     const floors = [];
     window.App.chatScroll = {
-      floorTop: () => 0, changed: () => note("read"),
+      changed: () => note("read"),
       fitFloor: () => { note("read"); floors.push(window.App.composerKeyboard.room()); note("write"); },
     };
     for (const style of [body.style, section().style]) {

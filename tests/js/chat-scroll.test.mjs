@@ -1,14 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
-// The page scrolls like ChatGPT/Claude: Send brings the newest question to
-// the top once, nothing follows streamed output, "Latest message" and opening
-// a conversation jump to the end once. Geometry is faked: `askAt` is the
-// question's document position, `height` the document height.
+// Geometry is faked: askAt is the question's document position, height the
+// natural document height before a live line folds.
 function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, executing = false } = {}) {
   let y = 0, height = 3200, now = 0, serial = 0, resize, ask = askAt;
-  // The run itself; `executing` also keeps the floor in the geometry below,
-  // which outlasts the run as in the layout.
   let working = executing;
   const frames = new Map(), timers = new Map();
   let visible = { runId: "one", config: { executionMode: mode, agentMode: true } };
@@ -20,9 +16,8 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
       window.App = { runRegistry: { visible: () => visible, isAuthCurrent: () => true, getSelectedConversationIdentity: () => basis,
         isExecuting: runId => working && runId === visible?.runId } };
       Object.defineProperty(window, "scrollY", { get: () => y });
-      // With a working run, the column's floor (its min-height) holds the
-      // page as the layout would: the page is at least that tall.
-      const floor = () => executing ? parseFloat(/([\d.]+)px\)$/.exec(window.document.querySelector(".container")?.style.minHeight || "")?.[1]) || 0 : 0;
+      // The actual scroll extent includes the CSS minimum height.
+      const floor = () => parseFloat(/([\d.]+)px\)$/.exec(window.document.querySelector(".container")?.style.minHeight || "")?.[1]) || 0;
       Object.defineProperty(window.document.documentElement, "scrollHeight", { get: () => Math.max(height, floor()) });
       window.innerHeight = 800;
       window.performance.now = () => now;
@@ -43,13 +38,13 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
   const column = document.querySelector(".container");
   // The column is as tall as its floor, at least (min-height).
   const floor = () => parseFloat(/([\d.]+)px\)$/.exec(column.style.minHeight || "")?.[1]) || 0;
-  column.getBoundingClientRect = () => ({ top: -y, bottom: (executing ? Math.max(height, floor()) : height) - y });
+  column.getBoundingClientRect = () => ({ top: -y, bottom: Math.max(height, floor()) - y });
   column.getClientRects = () => [{}];
   result.window.App.chatScroll.project(visible);
   // The reserve closes the content; the composer has no height here.
   // With a floor above the content, the reserve fills the room between them.
   document.querySelector(".chat-scroll-reserve").getBoundingClientRect = () => ({ top: height - y,
-    bottom: (executing ? Math.max(height, floor()) : height) - y });
+    bottom: Math.max(height, floor()) - y });
   return { ...result, frames,
     tick(count = 40) {
       for (let i = 0; i < count; i++) {
@@ -199,66 +194,87 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  // The column holds the page's end (its minimum height) and the reserve
-  // takes what the turn leaves of it in the same layout: a turn that gets
-  // shorter cannot shorten the page for a frame and clamp the scroll offset.
   const floorOf = app => app.document.querySelector('.container').style.minHeight;
-  it('ends the page one viewport below the question while the turn is short', () => {
-    const app = boot({ askAt: 100 });
-    expect(app.document.querySelector('.chat-scroll-reserve')).not.toBeNull();
+
+  it.each(["agent", "consensus"])("does not reserve a screen under a saved %s follow-up", mode => {
+    const app = boot({ mode, askAt: 3000.3 });
+    app.saved();
+    app.window.App.chatScroll.opened();
+    app.tick();
+    expect(app.window.scrollY).toBe(2400);
+    expect(app.document.documentElement.scrollHeight).toBe(3200);
+    app.document.body.classList.add("is-hero");
     app.grow(0);
-    // 100 question offset - 0 landing + 800 viewport - 0 above and below the column.
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 900px)');
-    app.document.body.classList.add('is-hero');
-    app.grow(0);
-    expect(floorOf(app)).toBe('');
+    expect(floorOf(app)).toBe("");
     app.dom.window.close();
   });
 
-  // The app's keyboard adds its room under the page (composer-keyboard.js):
-  // the floor counts it as it will be, so it grows before the room goes.
-  it('ends the page one viewport below the question with the keyboard room in it', () => {
+  it("counts keyboard room once on a short page", () => {
     const app = boot({ askAt: 100 });
     let room = 328;
     app.window.App.composerKeyboard = { room: () => room };
-    app.grow(0);
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px - 328px), 572px)');
-    expect(app.window.App.chatScroll.floorTop()).toBe(100);
+    app.grow(-2800);
+    expect(floorOf(app)).toBe("max(calc(100dvh - 10px - 328px), 0px)");
     room = 0;
     app.grow(0);
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 900px)');
+    expect(floorOf(app)).toBe("max(calc(100dvh - 10px), 0px)");
     app.dom.window.close();
   });
 
-  // The live lines are 20.8px tall: an end at the turn's own fraction moved
-  // with every line, and at the end of the page every line that crossed a
-  // pixel pulled the chat 1px down and back. The end does not depend on the
-  // turn at all: one viewport below the whole-pixel offset of the question.
-  it('ends the page at the same place whatever the turn does', () => {
-    const app = boot({ askAt: 100.3 });
-    const reserve = app.document.querySelector('.chat-scroll-reserve');
-    const floors = new Set();
-    for (const top of [400.6, 421.397, 442.194, 457.563, 478.36]) {
-      reserve.getBoundingClientRect = () => ({ top: top - app.window.scrollY });
-      app.grow(0);
-      floors.add(floorOf(app));
+  it("follows a short reply even if the run finishes during Send, stopping at the question", () => {
+    const app = boot({ askAt: 3000, executing: true });
+    app.window.App.chatScroll.sent();
+    app.tick(5); app.stop(); app.tick(30);
+    expect(app.window.scrollY).toBe(2400);
+    app.grow(250); app.tick(28);
+    expect(app.window.scrollY).toBe(2650);
+    app.grow(1800); app.tick();
+    expect(app.window.scrollY).toBe(3000);
+    app.grow(400); app.tick();
+    expect(app.window.scrollY).toBe(3000);
+    app.dom.window.close();
+  });
+
+  it("gives typing and scrolling priority during Send and while a short reply grows", () => {
+    for (const action of ["key", "native", "scroll"]) {
+      const app = boot({ askAt: 3000, executing: true });
+      app.window.App.chatScroll.sent();
+      app.tick(action === "scroll" ? 40 : 5);
+      if (action === "key") app.window.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: "a" }));
+      else if (action === "native") app.window.App.chatScroll.writing();
+      else app.wheel();
+      const y = app.window.scrollY;
+      app.grow(400); app.tick();
+      expect(app.window.scrollY).toBe(y);
+      app.dom.window.close();
     }
-    expect([...floors]).toEqual(['max(calc(100dvh - 10px), 900px)']);
+  });
+
+  it("keeps following after the browser clamps a collapsed tool to the new end", () => {
+    const app = boot({ askAt: 3000, executing: true });
+    app.window.App.chatScroll.sent(); app.tick();
+    app.grow(300); app.tick();
+    app.grow(-300);
+    const end = app.document.documentElement.scrollHeight - 800;
+    expect(end).toBeLessThanOrEqual(2464);
+    app.scroll(end);
+    app.grow(400); app.tick();
+    expect(app.window.scrollY).toBe(2800);
     app.dom.window.close();
   });
 
   // The reviewers finish while the reader types the next question: a row
   // that gets shorter at the end of a long turn pulled the chat down.
-  it('never lets the column of a working run get shorter, until the next run', () => {
+  it('absorbs a folded review line until the next run', () => {
     const app = boot({ askAt: 100, executing: true });
     app.grow(0);
     expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 3200px)');
     app.scroll(2400);
-    app.grow(-300);
+    app.grow(-30);
     expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 3200px)');
     app.show({ runId: 'two', config: { executionMode: 'agent', agentMode: true } });
     app.grow(0);
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 2900px)');
+    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 3170px)');
     app.dom.window.close();
   });
 
@@ -307,60 +323,18 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  // Every taller moment of a long run (an answer taken back for a tool
-  // call, a command's open output, the steps before they fold) held its
-  // height to the end of the run: under the turn a screen of white to
-  // scroll into. The floor holds the reader's window only.
-  it('lets the floor of a working run go below the reader\'s window', () => {
-    const app = boot({ askAt: 100, executing: true });
-    app.grow(0);
-    app.scroll(2400);
-    app.grow(-1500);
-    // What the reader sees stays: the page still ends at the window's bottom.
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 3200px)');
-    // Further up, the next change of the run lets go of what lies below.
-    app.scroll(1000);
-    app.grow(0);
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 1800px)');
-    expect(app.window.scrollY).toBe(1000);
-    app.scroll(0);
-    app.grow(0);
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 1700px)');
-    // Growth still raises it.
-    app.grow(400);
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 2100px)');
-    app.dom.window.close();
-  });
-
-  // After the run the turn changes no more: what the floor held below a
-  // reader at the end stayed, and scrolling up and back found a screen of
-  // white under the turn again. Scrolling itself lets it go.
-  it('lets go of the room below the window when the reader scrolls up after the run', () => {
-    const app = boot({ askAt: 100, executing: true });
-    app.grow(0);
-    app.scroll(2400);
-    app.stop();
-    app.grow(-1500);
-    // The reader at the end sees nothing move.
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 3200px)');
-    expect(app.window.scrollY).toBe(2400);
-    app.scroll(1000); app.tick(1);
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 1800px)');
-    app.scroll(0); app.tick(1);
-    // Nothing held any more: the question's own floor, the turn beyond it.
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 900px)');
-    app.dom.window.close();
-  });
-
-  it('lets that room go once in a frame, however many scroll events ask', () => {
+  it("bounds room after a large collapse and releases it once per frame on scroll", () => {
     const app = boot({ askAt: 100, executing: true });
     app.grow(0); app.scroll(2400); app.stop(); app.grow(-1500);
-    const measure = vi.spyOn(app.document.querySelector('.container'), 'getBoundingClientRect');
-    for (let y = 2300; y >= 1000; y -= 100) app.scroll(y);
+    expect(floorOf(app)).toBe("max(calc(100dvh - 10px), 1764px)");
+    const measure = vi.spyOn(app.document.querySelector(".container"), "getBoundingClientRect");
+    for (let y = 964; y >= 920; y -= 4) app.scroll(y);
     expect(measure).not.toHaveBeenCalled();
     app.tick(1);
     expect(measure).toHaveBeenCalledTimes(1);
-    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 1800px)');
+    expect(floorOf(app)).toBe("max(calc(100dvh - 10px), 1720px)");
+    app.scroll(200); app.tick(1);
+    expect(floorOf(app)).toBe("max(calc(100dvh - 10px), 0px)");
     app.dom.window.close();
   });
 
@@ -526,8 +500,7 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  // Following is asked for: "Latest message" during a run, never Send, an
-  // opened chat or the streamed text itself.
+  // Only an explicit request follows past the question.
   const followed = () => {
     const app = boot({ executing: true });
     const end = () => app.document.documentElement.scrollHeight - 800;
