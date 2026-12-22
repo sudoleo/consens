@@ -810,6 +810,16 @@ erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
   Zugang während der Testphase. `/about` und `/ai-model-comparison` nutzen
   dasselbe Register über `partials/model_families.html`. Zu den Modellfamilien
   zeigen beide Seiten die Anbieter und die Namen aus der App.
+- `#own-plan` (`partials/landing_own_plan.html`, `landing-plan.css`) zeigt nach
+  `#models` das eigene ChatGPT-Abo. Der Abschnitt steht nur im HTML, wenn
+  `connect_access.open_to_everyone("chatgpt")` gilt (`CONNECT_ACCESS` und
+  `CONNECT_CHATGPT` beide `all`, nur Umgebungsvariablen, kein Datenbankzugriff).
+  Andere KIs prüfen dort nur auf Klick, das sagt der Text so. Claude kommt nur im
+  Bild als prüfendes Modell von consens vor, nie als Abo. Das Bild ist Markup: links
+  der Laptop aus der Einrichtung mit der Antwort und dem Knopf zum Prüfen, rechts am
+  Handy das Ergebnis. `landing-plan.js` spielt es einmal ab, wenn es
+  ins Bild kommt; ohne Skript oder mit reduzierter Bewegung steht es fertig da.
+  „ChatGPT-Abo verbinden“ führt auf `/app#connect`.
 - `tests/js/landing-chat.test.mjs` verwendet das Player-Markup der Vorlage.
   `tests/e2e/test_public_composer_mockups.py` prüft unter anderem die Sprünge,
   die Sprachen, die Farbvarianten, die Streckenauswahl und den Einstieg in die App.

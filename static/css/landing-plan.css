@@ -1,0 +1,298 @@
+/* The visitor's own ChatGPT plan (partials/landing_own_plan.html). One picture
+   unit (--u) carries every size, so the scene scales as one drawing. */
+.pl {
+  overflow: hidden;
+  margin-top: clamp(96px, 11vw, 160px);
+  padding-top: clamp(76px, 8.4vw, 124px);
+  background: var(--side);
+}
+.pl + .lc-end { margin-top: clamp(96px, 11vw, 160px); }
+.pl-words { padding-inline: var(--page-gutter); text-align: center; }
+/* Two even lines at the desk, one thought in each. */
+.pl .lc-lede { max-width: 66ch; }
+/* Only the way to a question is filled: this button leads aside. */
+.pl .pl-connect {
+  padding-inline: 24px;
+  background: var(--selected);
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pl .pl-connect:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+}
+.pl-note {
+  max-width: 74ch;
+  margin: 18px auto 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+/* A line never breaks inside one thought where both would fit. */
+.pl-note span { display: inline-block; text-wrap: balance; }
+.pl-stage {
+  container-type: inline-size;
+  width: min(980px, 100%);
+  margin: clamp(36px, 4.6vw, 64px) auto 0;
+}
+.pl-scene {
+  --u: calc(100cqw / 980);
+  position: relative;
+  height: calc(474 * var(--u));
+  letter-spacing: -.011em;
+}
+.pl-scene :is(p, ul) { margin: 0; }
+.pl-scene svg { display: block; }
+
+.pl-laptop {
+  position: absolute;
+  top: calc(62 * var(--u));
+  left: calc(46 * var(--u));
+  width: calc(716 * var(--u));
+}
+.pl-laptop > svg { width: 100%; overflow: visible; }
+.pl-metal-top { stop-color: #e9eaec; }
+.pl-metal-foot { stop-color: #b4b6ba; }
+.pl-metal-edge { fill: #b4b6ba; }
+.pl-metal-light { fill: #fff; }
+.pl-shade-in { stop-color: #000; stop-opacity: .3; }
+.pl-shade-out { stop-color: #000; stop-opacity: 0; }
+.dark-mode .pl-metal-top { stop-color: #6b6c70; }
+.dark-mode .pl-metal-foot { stop-color: #3c3d40; }
+.dark-mode .pl-metal-edge { fill: #56575b; }
+.dark-mode .pl-metal-light { fill: #8a8b8f; }
+.dark-mode .pl-shade-in { stop-opacity: .6; }
+
+.pl-screen {
+  position: absolute;
+  top: 4.2%;
+  left: 16.27%;
+  width: 67.46%;
+  height: 82.6%;
+  overflow: hidden;
+  border-radius: calc(11 * var(--u));
+  background: linear-gradient(#f4f4f4, #d9d9da);
+  color: #0a0a0a;
+}
+.dark-mode .pl-screen { background: linear-gradient(#2b2b2c, #141414); color: #f5f5f5; }
+.pl-notch {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(74 * var(--u));
+  height: calc(15 * var(--u));
+  transform: translateX(-50%);
+  border-radius: 0 0 calc(6 * var(--u)) calc(6 * var(--u));
+  background: #0c0c0d;
+}
+.pl-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: calc(11 * var(--u));
+  height: calc(23 * var(--u));
+  padding-right: calc(13 * var(--u));
+  font-size: calc(10.5 * var(--u));
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.pl-bar > svg { width: calc(15 * var(--u)); }
+.pl-bar > svg + svg { width: calc(20 * var(--u)); }
+.pl-bar-mark {
+  display: grid;
+  place-items: center;
+  width: calc(27 * var(--u));
+  height: calc(18 * var(--u));
+  border-radius: calc(5 * var(--u));
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.pl-bar-mark svg { width: calc(15 * var(--u)); }
+.pl-window {
+  position: absolute;
+  inset: calc(27 * var(--u)) calc(9 * var(--u)) calc(-12 * var(--u));
+  box-sizing: border-box;
+  padding: calc(14 * var(--u)) calc(38 * var(--u)) 0;
+  border-radius: calc(10 * var(--u)) calc(10 * var(--u)) 0 0;
+  background: var(--ground);
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .16), 0 calc(10 * var(--u)) calc(26 * var(--u)) rgba(0, 0, 0, .16);
+  font-size: calc(14 * var(--u));
+  line-height: 1.5;
+}
+.dark-mode .pl-window { box-shadow: 0 0 0 .5px rgba(255, 255, 255, .18); }
+.pl-window .pl-answer { text-wrap: balance; }
+.pl-foot {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  margin-top: calc(14 * var(--u));
+  color: var(--ink-2);
+}
+.pl-foot > svg { flex: none; width: calc(16 * var(--u)); }
+.pl-check {
+  position: relative;
+  padding: calc(6 * var(--u)) calc(13 * var(--u));
+  border-radius: 99px;
+  background: var(--selected);
+  color: var(--ink);
+  font-size: calc(13 * var(--u));
+  font-weight: 550;
+  white-space: nowrap;
+}
+.pl-pointer { position: absolute; top: 58%; right: calc(16 * var(--u)); width: calc(15 * var(--u)); }
+.pl-field {
+  position: absolute;
+  right: calc(38 * var(--u));
+  bottom: calc(27 * var(--u));
+  left: calc(38 * var(--u));
+  display: flex;
+  align-items: center;
+  height: calc(42 * var(--u));
+  padding: 0 calc(6 * var(--u)) 0 calc(14 * var(--u));
+  border-radius: 99px;
+  background: var(--ground);
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--ink) 14%, transparent), 0 calc(5 * var(--u)) calc(16 * var(--u)) rgba(0, 0, 0, .08);
+}
+.dark-mode .pl-field { background: var(--raise); }
+.pl-field > svg { width: calc(16 * var(--u)); color: var(--ink-2); }
+.pl-model { display: flex; align-items: center; gap: calc(6 * var(--u)); margin-left: auto; font-size: calc(13 * var(--u)); font-weight: 600; }
+.pl-model img { width: calc(16 * var(--u)); height: auto; }
+.dark-mode .pl-model img { filter: invert(1); }
+.pl-send { display: grid; place-items: center; width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin-left: calc(12 * var(--u)); border-radius: 50%; background: var(--selected); color: var(--ink-3); }
+.pl-send svg { width: 54%; }
+
+.pl-phone {
+  position: absolute;
+  top: calc(4 * var(--u));
+  left: calc(654 * var(--u));
+  box-sizing: border-box;
+  width: calc(252 * var(--u));
+  height: calc(530 * var(--u));
+  padding: calc(8 * var(--u));
+  border-radius: calc(43 * var(--u));
+  background: #0c0c0d;
+  box-shadow: 0 0 0 calc(1.6 * var(--u)) #b4b6ba, 0 calc(24 * var(--u)) calc(56 * var(--u)) calc(-18 * var(--u)) rgba(0, 0, 0, .38);
+}
+.dark-mode .pl-phone { box-shadow: 0 0 0 calc(1.6 * var(--u)) #56575b, 0 calc(24 * var(--u)) calc(56 * var(--u)) calc(-14 * var(--u)) #000; }
+.pl-glass {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 calc(16 * var(--u));
+  overflow: hidden;
+  border-radius: calc(35 * var(--u));
+  background: var(--ground);
+  color: var(--ink);
+  font-size: calc(14 * var(--u));
+  line-height: 1.5;
+}
+.pl-status {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: calc(38 * var(--u));
+  padding: calc(3 * var(--u)) calc(6 * var(--u)) 0;
+  font-size: calc(11.5 * var(--u));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pl-status i { width: calc(62 * var(--u)); height: calc(18 * var(--u)); border-radius: 99px; background: #0c0c0d; }
+.dark-mode .pl-status i { background: #000; box-shadow: 0 0 0 .5px #ffffff1f; }
+.pl-status svg { justify-self: end; width: calc(20 * var(--u)); }
+.pl-head {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  height: calc(40 * var(--u));
+}
+.pl-head svg { flex: none; width: calc(19 * var(--u)); }
+.pl-head strong { flex: 1; min-width: 0; overflow: hidden; font-size: calc(13 * var(--u)); font-weight: 600; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+.pl-question {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: calc(16 * var(--u)) 0 0 auto !important;
+  padding: calc(9 * var(--u)) calc(15 * var(--u));
+  border-radius: calc(20 * var(--u));
+  background: var(--raise);
+  line-height: 1.42;
+  text-wrap: pretty;
+}
+.pl-since {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  padding: calc(20 * var(--u)) 0 calc(10 * var(--u));
+  color: var(--ink-3);
+  font-size: calc(12 * var(--u));
+}
+.pl-since .chevron { --chevron-size: calc(9 * var(--u)); }
+.pl-answer strong { font-weight: 640; white-space: nowrap; }
+.pl-mark {
+  --mark: #f6dcdd;
+  padding: .1em 0;
+  border-radius: 3px;
+  background: var(--mark);
+  box-shadow: -.09em 0 0 var(--mark), .09em 0 0 var(--mark);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.dark-mode .pl-mark { --mark: #7d332e87; color: #ffaba2; }
+/* Taller than what shows: the phone runs out of the picture below the note. */
+.pl-sheet {
+  position: absolute;
+  inset: calc(262 * var(--u)) 0 0;
+  padding: calc(13 * var(--u)) calc(16 * var(--u)) 0;
+  border-radius: calc(22 * var(--u)) calc(22 * var(--u)) 0 0;
+  background: var(--raise);
+}
+.pl-sheet::before {
+  content: "";
+  position: absolute;
+  top: calc(6 * var(--u));
+  left: 50%;
+  width: calc(30 * var(--u));
+  height: calc(3.5 * var(--u));
+  transform: translateX(-50%);
+  border-radius: 99px;
+  background: var(--ink-3);
+  opacity: .5;
+}
+.pl-back { display: flex; align-items: center; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)) 0 calc(9 * var(--u)); font-size: calc(13 * var(--u)); }
+.pl-back svg { width: calc(14 * var(--u)); margin-left: calc(-3 * var(--u)); }
+.pl-quiet { display: flex; align-items: center; gap: calc(6 * var(--u)); color: var(--ink-3); font-size: calc(12.5 * var(--u)); }
+.pl-quiet img { width: calc(15 * var(--u)); height: auto; }
+.pl-quiet b { color: var(--ink); font-weight: 600; }
+.pl-versus { padding: calc(4 * var(--u)) 0; color: var(--dispute); font-size: calc(12.5 * var(--u)); font-weight: 600; }
+.pl-versus + .pl-quiet { padding-bottom: calc(3 * var(--u)); }
+
+/* On a phone the picture is redrawn, not shrunk: the words stay readable, the
+   laptop fills the width and the phone follows below it. */
+@media (max-width: 640px) {
+  .pl-scene { --u: calc(100cqw / 390); height: calc(728 * var(--u)); }
+  .pl-laptop { top: 0; left: calc(-90 * var(--u)); width: calc(570 * var(--u)); }
+  .pl-window { inset-inline: calc(6 * var(--u)); padding: calc(10 * var(--u)) calc(16 * var(--u)) 0; }
+  .pl-window .pl-since { display: none; }
+  .pl-window .pl-answer { margin-top: calc(14 * var(--u)); }
+  .pl-field { right: calc(16 * var(--u)); bottom: calc(22 * var(--u)); left: calc(16 * var(--u)); }
+  .pl-phone { top: calc(258 * var(--u)); left: calc(69 * var(--u)); }
+}
+/* It happens once, when the picture comes into view (landing-plan.js): the
+   answer, the click, the note. */
+@media (prefers-reduced-motion: no-preference) {
+  .pl-scene.is-played :is(.pl-since, .pl-answer, .pl-foot, .pl-pointer, .pl-sheet) {
+    transition: opacity var(--dur-light) var(--ease-out) calc(var(--step, 0) * var(--dur-light)), transform var(--dur-light) var(--ease-out) calc(var(--step, 0) * var(--dur-light));
+  }
+  .pl-scene.is-played .pl-phone .pl-mark { transition: background-color var(--dur-light) var(--ease-out) calc(var(--step) * var(--dur-light)), box-shadow var(--dur-light) var(--ease-out) calc(var(--step) * var(--dur-light)), color var(--dur-light) var(--ease-out) calc(var(--step) * var(--dur-light)); }
+  .pl-scene.is-waiting :is(.pl-since, .pl-answer, .pl-foot) { opacity: 0; transform: translateY(calc(8 * var(--u))); }
+  .pl-scene.is-waiting .pl-pointer { opacity: 0; transform: translate(calc(60 * var(--u)), calc(44 * var(--u))); }
+  .pl-scene.is-waiting .pl-sheet { transform: translateY(100%); }
+  .pl-scene.is-waiting .pl-answer .pl-mark { --mark: transparent; color: inherit; }
+  .pl-since { --step: .5; }
+  .pl-answer { --step: 1; }
+  .pl-foot { --step: 1.6; }
+  .pl-pointer { --step: 2.6; }
+  .pl-answer .pl-mark { --step: 4.4; }
+  .pl-sheet { --step: 5.2; }
+}
+@media (forced-colors: active) {
+  .pl-connect, .pl-check { border: 1px solid; }
+  .pl-phone, .pl-window, .pl-sheet { border: 1px solid; }
+}

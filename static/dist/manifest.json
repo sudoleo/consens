@@ -1,5 +1,5 @@
 {
-  "sources": "31bacae4a18a",
+  "sources": "9b0e4842bef2",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -41,6 +41,7 @@
     "static/css/first-run.css",
     "static/css/foundation.css",
     "static/css/landing-chat.css",
+    "static/css/landing-plan.css",
     "static/css/landing-scenes.css",
     "static/css/landing.css",
     "static/css/layout.css",
@@ -647,7 +648,7 @@
   ],
   "styles": {
     "app": "/static/dist/app.2dc6b8ae750e.css",
-    "home": "/static/dist/home.d5181af61759.css",
+    "home": "/static/dist/home.0e9b33a29032.css",
     "landing": "/static/dist/landing.d4f6c0d074a8.css",
     "public": "/static/dist/public.3fce4dc7957f.css"
   },
@@ -708,10 +709,11 @@
     },
     "home": {
       "entry": "static/css/landing-chat.css",
-      "hash": "52ddeba7f574",
+      "hash": "903f79c69712",
       "inputs": [
         "static/css/foundation.css",
         "static/css/landing-chat.css",
+        "static/css/landing-plan.css",
         "static/css/landing-scenes.css",
         "static/css/product-base.css",
         "static/css/public-nav.css",
@@ -766,8 +768,8 @@
     "firebase.4bcc24886c90.js",
     "head.905bcc47fe4e.js",
     "head.54638bc6065a.js",
+    "home.d5181af61759.css",
     "home.be498aa9fa55.css",
-    "home.4d06ca211c84.css",
     "landing.b6f879720ff3.css",
     "landing.afb469e72fcc.css",
     "public.7865cabe56d5.css",

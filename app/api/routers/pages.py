@@ -198,6 +198,7 @@ def landing(request: Request):
     response = templates.TemplateResponse(request=request, name="landing.html", context={
         "live_watch_path": landing_live_watch(),
         "providers": cfg.PROVIDERS,
+        "own_plan": connect_access.open_to_everyone("chatgpt"),
     })
     # The same URL answers signed-in entries with a redirect.
     response.headers["Vary"] = "Cookie, Sec-Fetch-Site"
