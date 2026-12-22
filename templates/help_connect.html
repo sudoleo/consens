@@ -1,6 +1,8 @@
-{#- How to use the own ChatGPT plan (docs/connect.md). Every headline under
-    "help" is what the person sees in the app or the program, and its id is
-    the error code there: /help/connect#device_offline. -#}
+{#- How to use the own ChatGPT plan (docs/connect.md). Every line under "help"
+    is what the person sees in the app, and the id is the error code there:
+    /help/connect#device_offline. The id stands inside the closed part because
+    a browser opens a <details> by itself only for an address within it. The
+    likeliest cases come first. -#}
 {%- set language = request.state.language if request.state.language is defined else "en" -%}
 {#- Both looks, the theme picks one (connect-guide.css): the reader's own choice
     of theme is a class, which no <source media> knows. A hidden lazy picture
@@ -78,17 +80,17 @@
             <div class="on-mac">{{ shot("load-mac", "Window in consens with the button “Download for Mac”") }}</div>
             <div class="on-windows">{{ shot("load-windows", "Window in consens with the button “Download for Windows”") }}</div>
           </div>
-          <h3>Download the program</h3>
-          <p><a href="/app#connect">Open this window in consens</a> and download the small program.</p>
+          <h3>Download the app</h3>
+          <p><a href="/app#connect">Open this window in consens</a> and download the small app.</p>
         </li>
         <li id="confirm">
           <div class="guide-stage">
-            <div class="on-mac">{{ shot("confirm-mac", "Window of the program: “Connect this Mac to consens?” with your account and the button “Connect”") }}</div>
-            <div class="on-windows">{{ shot("confirm-windows", "Window of the program: “Connect this PC to consens?” with your account and the button “Connect”") }}</div>
+            <div class="on-mac">{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}</div>
+            <div class="on-windows">{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}</div>
           </div>
           <h3>Open it and confirm</h3>
-          <p class="on-mac">Open the file in your downloads. If your Mac asks whether you want to open it, click “Open”.</p>
-          <p class="on-windows">Open the file in your downloads. consens installs itself, then this window appears.</p>
+          <p class="on-mac">Open consens in your downloads. If your Mac asks whether you really want to, click “Open”.</p>
+          <p class="on-windows">Open consens in your downloads. It installs itself, then this window appears.</p>
         </li>
         <li id="signin">
           <div class="guide-stage">
@@ -103,13 +105,13 @@
 
     <section class="guide-section guide-check" id="check" aria-labelledby="check-title">
       <div>
-        <h2 id="check-title">Have other AIs check an answer</h2>
-        <p>Under every answer from your plan there is a button for this. Other AIs then read your question and the answer, and tell you what they consider wrong or doubtful.</p>
-        <p>The check uses models from consens and counts towards your daily allowance.</p>
+        <h2 id="check-title">Have your answers checked by other AIs</h2>
+        <p>Click “Have other AIs check this” under an answer, and other AIs look for mistakes in it.</p>
+        <p class="guide-small">This counts towards your daily allowance in consens. The chat up to that answer goes to consens and to the AIs that check it.</p>
       </div>
-      {%- if picture("check-" ~ language ~ "-light") %}
-      <div class="guide-stage">{{ shot("check", "An answer with the button “Have other AIs check this” below it") }}</div>
-      {%- endif %}
+      {%- for form in ("wide", "phone") if picture("check-" ~ form ~ "-" ~ language ~ "-light") %}
+      <div class="guide-stage is-{{ form }}">{{ shot("check-" ~ form, "An answer with the button “Have other AIs check this” below it") }}</div>
+      {%- endfor %}
     </section>
 
     <section class="guide-section" id="use" aria-labelledby="use-title">
@@ -121,7 +123,7 @@
           <p>The models from your plan are in the model menu. If you switch to a model from consens, a new chat begins.</p>
         </li>
         <li id="usage">
-          <div class="guide-stage">{{ shot("usage", "The model menu shows how much of the five-hour limit and the weekly limit is left") }}</div>
+          <div class="guide-stage">{{ shot("usage", "The Limits window shows how much of the five-hour limit and the weekly limit is left") }}</div>
           <h3>See what’s left</h3>
           <p>The limits of your ChatGPT plan apply. These messages use nothing of your daily allowance in consens.</p>
         </li>
@@ -133,145 +135,135 @@
       </ul>
     </section>
 
-    <section class="guide-section" id="help" aria-labelledby="help-title">
+    <section class="guide-section guide-lines" id="help" aria-labelledby="help-title">
       <h2 id="help-title">When something doesn’t work</h2>
-
-      <h3 class="guide-part">While connecting</h3>
-      <dl class="guide-cases">
-        <div id="waiting">
-          <dt>Waiting for your computer</dt>
-          <dd>Open the downloaded file. If no window appears, click the consens icon in the menu bar or taskbar, then “Connect Mac” or “Connect PC”.</dd>
-        </div>
-        <div id="failed">
-          <dt>That didn’t work</dt>
-          <dd>Click “Try again”. If the link from the browser is no longer valid, start again <a href="/app#connect">in consens</a>.</dd>
-        </div>
-        <div id="account">
-          <dt>The window shows the wrong account</dt>
-          <dd>Click “Cancel”. Sign in to the right consens account in your browser, then start again.</dd>
-        </div>
-        <div id="too_many">
-          <dt>Five computers are already connected</dt>
-          <dd>Disconnect one under Settings › Connections.</dd>
-        </div>
-        <div id="signed_out">
-          <dt>ChatGPT is signed out</dt>
-          <dd>Go to Settings › Connections and click “Continue with ChatGPT”. The sign-in opens on the connected computer.</dd>
-        </div>
-        <div id="not_eligible">
-          <dt>This ChatGPT plan can’t be used here</dt>
-          <dd>OpenAI doesn’t allow this account in other programs. For an account from work or school, ask the administrator. You can also sign in with another ChatGPT account.</dd>
-        </div>
-        <div id="line">
-          <dt>This line is no longer valid.</dt>
-          <dd>This is about connecting in the terminal. Click “Get a new line” and use it within ten minutes.</dd>
-        </div>
-      </dl>
-
-      <h3 class="guide-part">While writing</h3>
-      <dl class="guide-cases">
-        <div id="device_offline">
-          <dt>Your computer isn’t reachable</dt>
-          <dd>Wake it up and check its internet connection. The consens icon has to be in the menu bar or taskbar; if it’s missing, open the consens program. If it says “Paused” there, click “Resume”. A closed laptop is usually asleep.</dd>
-        </div>
-        <div id="chats">
-          <dt>Older chats don’t open</dt>
-          <dd>They are on your computer. They open again as soon as it’s on and online.</dd>
-        </div>
-        <div id="limit_reached">
-          <dt>Usage limit reached</dt>
-          <dd>Your ChatGPT plan is used up for now. The message says when it’s full again. Until then you can ask a consens model.</dd>
-        </div>
-        <div id="interrupted">
-          <dt id="cancelled">The answer was interrupted</dt>
-          <dd>The text so far stays. Click “Continue with ChatGPT” below it.</dd>
-        </div>
-        <div id="busy">
-          <dt>Your computer is busy right now</dt>
-          <dd>Two answers can run at the same time. Wait until one is finished.</dd>
-        </div>
-        <div id="provider_busy">
-          <dt id="provider_error">ChatGPT is busy or couldn’t finish the answer</dt>
-          <dd>Wait a moment and send your message again. If it happens again, pick another model.</dd>
-        </div>
-        <div id="model_unavailable">
-          <dt>This model isn’t available in your plan</dt>
-          <dd>Pick another one in the model menu.</dd>
-        </div>
-        <div id="too_large">
-          <dt>This message is too large for ChatGPT</dt>
-          <dd>Shorten the text or leave out files. Each file can have up to 5 MB.</dd>
-        </div>
-        <div id="update_required">
-          <dt>The consens program is out of date</dt>
-          <dd>It normally updates itself. If it doesn’t, <a href="/app#connect">download it again</a>. Your chats and sign-ins stay.</dd>
-        </div>
-        <div id="disk_full">
-          <dt>There is no storage space left on your computer.</dt>
-          <dd>Free up some space there. Then send your message again.</dd>
-        </div>
-        <div id="sandbox_unavailable">
-          <dt>No protected folder on this computer</dt>
-          <dd>The program only runs tasks inside its own folder. Your computer doesn’t allow this protection, so nothing was run. Ask a consens model instead.</dd>
-        </div>
-        <div id="not_found">
-          <dt>This computer is no longer connected</dt>
-          <dd>Connect it again with the same consens account. The chats on it are then back.</dd>
-        </div>
-        <div id="disabled">
-          <dt>Your own plans aren’t available right now</dt>
-          <dd>This is up to us. Ask a consens model and try again later.</dd>
-        </div>
-      </dl>
+      <div>
+        <details>
+          <summary>Your computer isn’t reachable</summary>
+          <p id="device_offline">Wake it up and check its internet connection. The consens icon has to be in the menu bar or taskbar; if it’s missing, open the consens app. If it says “Paused” there, click “Resume”. A closed laptop is usually asleep.</p>
+        </details>
+        <details>
+          <summary>Waiting for your computer</summary>
+          <p id="waiting">Open consens in your downloads. If no window appears, click the consens icon in the menu bar or taskbar, then “Connect Mac” or “Connect PC”.</p>
+        </details>
+        <details>
+          <summary>ChatGPT is signed out</summary>
+          <p id="signed_out">Go to Settings › Connections and click “Sign in” next to ChatGPT. The sign-in opens on the connected computer.</p>
+        </details>
+        <details>
+          <summary>Usage limit reached</summary>
+          <p id="limit_reached">Your ChatGPT plan is used up for now. The message says when it’s full again. Until then you can ask a consens model.</p>
+        </details>
+        <details>
+          <summary>The answer was interrupted</summary>
+          <p id="interrupted"><span id="cancelled"></span>The text so far stays. Click “Continue” below it.</p>
+        </details>
+        <details>
+          <summary>Older chats don’t open</summary>
+          <p id="chats">They are on your computer. They open again as soon as it’s on and online.</p>
+        </details>
+        <details>
+          <summary>ChatGPT is busy or couldn’t finish the answer</summary>
+          <p id="provider_busy"><span id="provider_error"></span>Wait a moment, then click “Try again”. If that doesn’t help, pick another model.</p>
+        </details>
+        <details>
+          <summary>This ChatGPT plan can’t be used here</summary>
+          <p id="not_eligible">OpenAI doesn’t allow this account in other programs. For an account from work or school, ask the administrator. You can also sign in with another ChatGPT account.</p>
+        </details>
+        <details>
+          <summary>That didn’t work</summary>
+          <p id="failed"><span id="too_many"></span>The reason is below it. If the link is no longer valid, start again <a href="/app#connect">in consens</a>. If five computers are already connected, disconnect one first under Settings › Connections.</p>
+        </details>
+        <details>
+          <summary>The window shows the wrong account</summary>
+          <p id="account">Click “Cancel”. Sign in to the right consens account in your browser, then start again.</p>
+        </details>
+        <details>
+          <summary>Your computer is busy right now</summary>
+          <p id="busy">Two answers can run at the same time. Wait until one is finished.</p>
+        </details>
+        <details>
+          <summary>This model isn’t available in your plan</summary>
+          <p id="model_unavailable">Pick another one in the model menu.</p>
+        </details>
+        <details>
+          <summary>This message is too large for ChatGPT</summary>
+          <p id="too_large">Shorten the text or leave out files. Each file can have up to 5 MB.</p>
+        </details>
+        <details>
+          <summary>The consens program is out of date</summary>
+          <p id="update_required">Click the consens icon in the menu bar or taskbar, then “Get the new version”. Your chats and sign-ins stay.</p>
+        </details>
+        <details>
+          <summary>This computer is no longer connected</summary>
+          <p id="not_found">Connect it again with the same consens account. The chats on it are then back.</p>
+        </details>
+        <details>
+          <summary>There is no storage space left on your computer.</summary>
+          <p id="disk_full">Free up some space there, then click “Try again”.</p>
+        </details>
+        <details>
+          <summary>No protected folder on this computer</summary>
+          <p id="sandbox_unavailable">The app only runs tasks inside its own folder. Your computer doesn’t allow this protection, so nothing was run. Ask a consens model instead.</p>
+        </details>
+        <details>
+          <summary>Your own plans aren’t available right now</summary>
+          <p id="disabled">This is up to us. Ask a consens model and try again later.</p>
+        </details>
+        <details>
+          <summary>This line is no longer valid.</summary>
+          <p id="line">This is about connecting in the terminal. Click “Get a new line” and use it within ten minutes.</p>
+        </details>
+      </div>
     </section>
 
-    <section class="guide-section" id="questions" aria-labelledby="questions-title">
+    <section class="guide-section guide-lines" id="questions" aria-labelledby="questions-title">
       <h2 id="questions-title">Questions</h2>
-      <dl class="guide-cases">
-        <div id="cost">
-          <dt>What does it cost?</dt>
-          <dd>Nothing at consens. Your messages count towards the limits of your ChatGPT plan.</dd>
-        </div>
-        <div id="password">
-          <dt>Does consens see my password?</dt>
-          <dd>No. You sign in directly with OpenAI, and the sign-in stays on your computer.</dd>
-        </div>
-        <div id="where">
-          <dt>Where are my chats?</dt>
-          <dd>On your computer. They aren’t stored at consens.</dd>
-        </div>
-        <div id="sees">
-          <dt>What does consens see?</dt>
-          <dd>Your messages and the answers pass through our server on their way to your computer. They aren’t stored there. We store the name of your computer, when it was last reachable and how much of your plan is used. <a href="/privacy#own-plan">More about this</a></dd>
-        </div>
-        <div id="reviewers">
-          <dt>Do other AIs check along?</dt>
-          <dd>Only when you click the button below an answer. Your question and the answer then go to consens and to the AIs that check them.</dd>
-        </div>
-        <div id="files">
-          <dt>Can the program read my files?</dt>
-          <dd>It works in its own folder “consens” and with the files you attach.</dd>
-        </div>
-        <div id="load">
-          <dt>Does it slow my Mac down?</dt>
-          <dd>Hardly. We measured about 40 MB of memory while it waits.</dd>
-        </div>
-        <div id="disconnect">
-          <dt>How do I disconnect a computer?</dt>
-          <dd>Go to Settings › Connections, open the menu next to the computer and choose “Disconnect”. Your chats stay on the computer.</dd>
-        </div>
-        <div id="remove">
-          <dt>How do I remove the program completely?</dt>
-          <dd>
+      <div>
+        <details>
+          <summary>What does it cost?</summary>
+          <p id="cost">Nothing at consens. Your messages count towards the limits of your ChatGPT plan.</p>
+        </details>
+        <details>
+          <summary>Does consens see my password?</summary>
+          <p id="password">No. You sign in directly with OpenAI, and the sign-in stays on your computer.</p>
+        </details>
+        <details>
+          <summary>Where are my chats?</summary>
+          <p id="where">On your computer. They aren’t stored at consens.</p>
+        </details>
+        <details>
+          <summary>What does consens see?</summary>
+          <p id="sees">Your messages and the answers pass through our server on their way to your computer. They aren’t stored there. We store the name of your computer, when it was last reachable and how much of your plan is used. <a href="/privacy#own-plan">More about this</a></p>
+        </details>
+        <details>
+          <summary>Do other AIs check along?</summary>
+          <p id="reviewers">Only when you click the button below an answer. The chat up to that answer then goes to consens and to the AIs that check it.</p>
+        </details>
+        <details>
+          <summary>Can the app read my files?</summary>
+          <p id="files">It works in its own folder “consens” and with the files you attach.</p>
+        </details>
+        <details>
+          <summary>Does it slow my Mac down?</summary>
+          <p id="load">Hardly. We measured about 40 MB of memory while it waits.</p>
+        </details>
+        <details>
+          <summary>How do I disconnect a computer?</summary>
+          <p id="disconnect">Go to Settings › Connections, open the menu next to the computer and choose “Disconnect”. Your chats stay on the computer.</p>
+        </details>
+        <details>
+          <summary>How do I remove the app completely?</summary>
+          <div id="remove">
             <ol>
-              <li>Sign out of ChatGPT under Settings › Connections, then disconnect the computer.</li>
-              <li>Click the consens icon in the menu bar or taskbar, then “Quit”.</li>
-              <li>On a Mac, move consens from Applications to the Trash. On Windows, uninstall it under Settings › Apps.</li>
-              <li>Your chats are still in the folder “.consens” and your files in “consens”, both in your user folder. Delete them only if you no longer need them. There is no other copy.</li>
-            </ol>
-          </dd>
-        </div>
-      </dl>
+            <li>Sign out of ChatGPT under Settings › Connections, then disconnect the computer.</li>
+            <li>Click the consens icon in the menu bar or taskbar, then “Quit”.</li>
+            <li>On a Mac, move consens from Applications to the Trash. On Windows, uninstall it under Settings › Apps.</li>
+            <li>Your chats are still in the folder “.consens” and your files in “consens”, both in your user folder. Delete them only if you no longer need them. There is no other copy.</li>
+          </ol>
+          </div>
+        </details>
+      </div>
     </section>
   </main>
 

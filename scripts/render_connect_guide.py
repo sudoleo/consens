@@ -11,7 +11,8 @@ page how much room each one takes. A changed interface needs this run and
 nothing else.
 
 `--app` and `--desktop` point at another checkout, `--only` limits the run to
-names that start so, `--png DIR` keeps the untouched pictures as well.
+names that start so, `--png DIR` keeps the untouched pictures as well. An app
+whose static/dist is behind its sources needs FRONTEND_DEV=1.
 
 The Windows window is drawn: the program's page is the real one, the title bar
 around it and, away from Windows, the typeface are not.
@@ -174,15 +175,22 @@ class Shots:
             page.wait_for_function("() => document.querySelectorAll('.connect-view').length === 1")
             self.take(page, name, "#connectDialog .connect-sheet")
 
-    def menu(self, name, language, theme, usage):
+    def limits(self, name, language, theme):
+        """The window behind the ring in the sidebar."""
+        with self.app(self.computer(), language, theme) as page:
+            self.t.open_limits(page)
+            # Glass needs the app behind it.
+            page.add_style_tag(content=f"{self.t.LIMITS} {{ background: light-dark(#fff, #1c1c1c) !important; backdrop-filter: none !important; }}")
+            page.wait_for_timeout(500)
+            self.take(page, name, self.t.LIMITS)
+
+    def menu(self, name, language, theme):
         with self.app(self.computer(), language, theme, (1280, 1200)) as page:
             # As wide as in a narrow browser window, so the picture stays readable.
             page.add_style_tag(content=".chat-input-container { max-width: 440px !important; margin-inline: auto !important; }"
                                        "#composerStarters, canvas { visibility: hidden !important; }")
             self.t.pick(page, MODEL.format("gpt-5.6-sol", self.t.MAC))
             self.t.open_models(page)
-            if usage:
-                page.locator(self.t.MENU).locator('[data-picker-level="usage"]').click()
             page.mouse.move(2, 2)
             page.wait_for_timeout(700)
             field = page.locator(".chat-input-container").bounding_box()
@@ -202,9 +210,9 @@ class Shots:
         with self.answered(language, theme, (390, 590), IPHONE) as page:
             save(rounded(page.screenshot(), 30), name, self.keep)
 
-    def check(self, name, language, theme):
+    def check(self, name, language, theme, size, agent=""):
         """The answer with the button for the other AIs under it."""
-        with self.answered(language, theme, (560, 620)) as page:
+        with self.answered(language, theme, size, agent) as page:
             button = page.get_by_role("button", name=CHECK[language])
             if not button.count():
                 print(f"{name}  left out: this app has no button “{CHECK[language]}” yet")
@@ -278,10 +286,11 @@ def main() -> None:
                     each(f"load-{system}", shots.setup, system, language, theme, connected=False)
                     each(f"confirm-{system}", shots.window, system, language, theme)
                     each(f"signin-{system}", shots.setup, system, language, theme, connected=True)
-                each("models", shots.menu, language, theme, usage=False)
-                each("usage", shots.menu, language, theme, usage=True)
+                each("models", shots.menu, language, theme)
+                each("usage", shots.limits, language, theme)
                 each("phone", shots.phone, language, theme)
-                each("check", shots.check, language, theme)
+                each("check-wide", shots.check, language, theme, (720, 600))
+                each("check-phone", shots.check, language, theme, (390, 590), IPHONE)
         browser.close()
 
 

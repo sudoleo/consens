@@ -417,7 +417,8 @@ vorher offen steht (Stufe `admin`), der sieht die Seite mit dem Sitzungs-Cookie 
 `noindex` und ohne Cache. Sprungadressen sind die Fehlercodes selbst
 (`/help/connect#device_offline`), dazu `#not_found`, `#disabled`, `#connect`, `#phone`,
 `#help`, `#remove`; ein neuer Code in `connect_hub.ERROR_CODES` braucht dort einen Fall
-(`tests/test_connect_guide.py`). Die Überschriften der Fälle sind die Worte der App.
+(`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
+JavaScript. Die Zeilen sind die Worte der App, die wahrscheinlichsten Fälle zuerst.
 Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
 in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`.

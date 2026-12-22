@@ -85,6 +85,12 @@ def test_every_error_of_the_line_has_its_place(client, switches):
     page = client.get("/help/connect").text
     ids = re.findall(r'\sid="([^"]+)"', page)
     assert len(ids) == len(set(ids))
+    closed = re.findall(r"<details>\s*<summary>(.+?)</summary>(.+?)</details>", page, re.S)
+    assert len(closed) == page.split('<main id="main"')[1].count("<details")
+    inside = {found for _line, text in closed for found in re.findall(r'\sid="([^"]+)"', text)}
+    # Inside the closed part: only then a browser without the script opens it.
+    assert connect_hub.ERROR_CODES | {"not_found", "disabled", "remove"} <= inside
+    assert [line for line, _text in closed[:3]] == ["Your computer isn’t reachable", "Waiting for your computer", "ChatGPT is signed out"]
     wanted = connect_hub.ERROR_CODES | {"not_found", "disabled", "remove", "connect", "help", "phone"}
     assert wanted <= set(ids), wanted - set(ids)
     assert set(re.findall(r'href="#([^"]+)"', page)) <= set(ids)
