@@ -119,22 +119,26 @@
         </li>
         <li id="confirm">
           <div class="guide-stage">
-            <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-mac", "Terminal with the pasted line, your account and the question whether to connect it") }}{% endif %}</div>
-            <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the pasted line, your account and the question whether to connect it") }}{% endif %}</div>
+            <div class="on-mac">{% if apps.mac %}{{ shot("confirm-mac", "Window of the app: “Connect this Mac to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-mac", "Terminal with the pasted line, the questions about your account and this browser, and the number") }}{% endif %}</div>
+            <div class="on-windows">{% if apps.windows %}{{ shot("confirm-windows", "Window of the app: “Connect this PC to consens?” with your account and the button “Connect”") }}{% else %}{{ shot("terminal-windows", "PowerShell with the pasted line, the questions about your account and this browser, and the number") }}{% endif %}</div>
           </div>
           {%- if apps.mac %}
           <h3 class="on-mac">Open it and confirm</h3>
           <p class="on-mac">Open consens in your downloads. If your Mac asks whether you really want to, click “Open”.</p>
+          <p class="on-mac">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
           {%- else %}
           <h3 class="on-mac">Paste it and confirm</h3>
-          <p class="on-mac">Press Command and Space, type “Terminal” and press Return. Paste the line there and press Return. If the account shown is yours, type “y” and press Return.</p>
+          <p class="on-mac">Press Command and Space, type “Terminal” and press Return. Paste the line there and press Return.</p>
+          <p class="on-mac">It then asks three things: whether the account is yours, whether to allow this browser, and <a href="#files">what the AI can work with</a>. Allow the browser only if the number matches the one in consens.</p>
           {%- endif %}
           {%- if apps.windows %}
           <h3 class="on-windows">Open it and confirm</h3>
           <p class="on-windows">Install consens in the Store and open it. Then this window appears.</p>
+          <p class="on-windows">There you also choose <a href="#files">which files the AI can work with</a>. If you see a number there, it has to match the one in consens.</p>
           {%- else %}
           <h3 class="on-windows">Paste it and confirm</h3>
-          <p class="on-windows">Press the Windows key, type “PowerShell” and press Enter. Paste the line there and press Enter. If the account shown is yours, type “y” and press Enter.</p>
+          <p class="on-windows">Press the Windows key, type “PowerShell” and press Enter. Paste the line there and press Enter.</p>
+          <p class="on-windows">It then asks three things: whether the account is yours, whether to allow this browser, and <a href="#files">what the AI can work with</a>. Allow the browser only if the number matches the one in consens.</p>
           {%- endif %}
         </li>
         <li id="signin">
@@ -286,8 +290,8 @@
               <p id="folder_gone">It was moved, renamed or deleted on your computer. Click “Choose a folder” and pick another one. A new chat begins with it.</p>
             </details>
             <details>
-              <summary>No protected folder on this computer</summary>
-              <p id="sandbox_unavailable">The app only runs tasks inside its own folder. Your computer doesn’t allow this protection, so nothing was run. Ask a consens model instead.</p>
+              <summary>The answer couldn’t start</summary>
+              <p id="sandbox_unavailable">consens couldn’t make sure that the AI stays within this chat’s access, so nothing was run. Ask a consens model instead.</p>
             </details>
             <details>
               <summary>Your own plans aren’t available right now</summary>
@@ -327,15 +331,41 @@
         </details>
         <details>
           <summary>What does consens see?</summary>
-          <p id="sees">Your messages and the answers pass through our server on their way to your computer. They aren’t stored there. We store the name of your computer, when it was last reachable and how much of your plan is used. <a href="/privacy#own-plan">More about this</a></p>
+          <p id="sees">Your messages, the answers, the names of your folders and the file changes you look at pass through our server. They aren’t stored there. We store the name of your computer, when it was last reachable and how much of your plan is used. <a href="/privacy#own-plan">More about this</a></p>
         </details>
         <details>
           <summary>Do other AIs check along?</summary>
           <p id="reviewers">Only when you click the button below an answer. The chat up to that answer then goes to consens and to the AIs that check it.{% if plans == "both" %} <span>If a second plan of yours is signed in on the same computer, that one checks instead. The chat then goes straight from the computer to its provider.</span>{% endif %}</p>
         </details>
         <details>
-          <summary>Can the app read my files?</summary>
-          <p id="files">It works in its own folder “consens” and with the files you attach.</p>
+          <summary>Which files can the AI work with?</summary>
+          <div class="guide-answer" id="files">
+            <p>You decide that on your computer when you connect it. There are three levels.</p>
+            <ul>
+              <li><strong>New folder:</strong> <span>Every chat gets a folder of its own inside “consens”. The AI works there with the files you attach.</span></li>
+              <li><strong>Your folders:</strong> <span>The AI works in a folder you choose and asks you before it does anything elsewhere.</span></li>
+              <li><strong>Whole computer:</strong> <span>The AI may do everything on this computer that you may do, and it doesn’t ask first.</span></li>
+            </ul>
+            <p>With the first two levels, on some computers the AI also asks before it runs a command.</p>
+            {%- if apps %}
+            <p>You pick the level of a chat in the model menu under “Access”. To change what is allowed on your computer, click the consens icon there, then “Access”.</p>
+            {%- else %}
+            <p>You pick the level of a chat in the model menu under “Access”. To change what is allowed on your computer, you need one line there.</p>
+            <ul>
+              <li>Mac: open Terminal and paste this: <code>~/.consens/bin/consens-connect access</code></li>
+              <li>Windows: open PowerShell and paste this: <code>&amp; "$HOME\.consens\bin\consens-connect.cmd" access</code></li>
+            </ul>
+            {%- endif %}
+            <p>Your phone or another browser can work in your folders once you have allowed it on the computer.</p>
+          </div>
+        </details>
+        <details>
+          <summary>How do I undo changes to my files?</summary>
+          <div class="guide-answer" id="undo">
+            <p>Below an answer you see the files it changed. Click “Undo” there. On your phone, tap the arrow.</p>
+            <p>If you may have changed a file yourself, consens asks you about it first. Files that were changed again later and very large files stay as they are.</p>
+            <p>You can undo the last ten answers of a chat for up to seven days. This covers the folder the chat works in. If two chats worked in the same folder at the same time, their changes can’t be undone here.</p>
+          </div>
         </details>
         {%- if apps.mac %}
         <details>

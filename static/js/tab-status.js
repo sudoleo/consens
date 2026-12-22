@@ -34,7 +34,7 @@
     try {
       const runs = window.App?.runRegistry?.list?.() || [];
       const waiting = runs.filter(run => (run?.status === "starting" || run?.status === "running") && run?.metadata?.hold);
-      return waiting.find(run => run.metadata.hold.ask) || waiting[0] || null;
+      return waiting.find(run => run.metadata.hold.ask || run.metadata.hold.access) || waiting[0] || null;
     } catch (_) {
       return null;
     }
@@ -62,7 +62,7 @@
   function state(run) {
     const status = run?.status || null;
     if ((status === "starting" || status === "running") && run?.metadata?.hold) {
-      return run.metadata.hold.ask ? "asking" : "paused";
+      return run.metadata.hold.ask || run.metadata.hold.access ? "asking" : "paused";
     }
     if (status === "starting" || status === "running") {
       return run?.metadata?.agentReview?.status === "running" ? "reviewing" : "working";

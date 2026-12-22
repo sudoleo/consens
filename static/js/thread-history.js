@@ -343,6 +343,7 @@
         window.App.answerCopy?.button?.(answerBody, { eligible: turnData.status !== "pending"
           && Boolean(String(turnData.consensus || "").trim()) });
         window.App.planReview?.attach(answerBody, turnData, { eligible: finished });
+        window.App.connectAccess?.changes(answerBody, turnData);
         // A Watch belongs to the chat (agent_watches.py):
         // its pill stands under the newest answer only, not under each one.
         window.App.watch?.answerButton?.(answerBody, { question: turnData.question, history: true, eligible: false });

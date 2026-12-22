@@ -37,6 +37,8 @@
 /* The user's own Claude or ChatGPT plan (connect*.js). */
 @import url('./css/connect.css');
 @import url('./css/plan-review.css');
+@import url('./css/connect-access.css');
+@import url('./css/changed-files.css');
 @import url('./css/chat-scroll.css');
 /* Native selects: chevron and open list, after every component's box. */
 @import url('./css/select.css');

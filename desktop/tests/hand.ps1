@@ -1,5 +1,6 @@
 # Eyes and hands of the rehearsal on Windows (rehearse.mjs):
 #   windows <pid>        every visible window of that process: handle x y width height, without title bar and frame
+#   front 0              the process of the window that gets what is typed
 #   click <x> <y>
 #   picture <handle> <file>
 #   screen <file>
@@ -16,6 +17,7 @@ public static class Hand {
   [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr more);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref Point point);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
@@ -23,6 +25,7 @@ public static class Hand {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr more);
+  public static uint Front() { uint process; GetWindowThreadProcessId(GetForegroundWindow(), out process); return process; }
   public static List<string> Windows(uint wanted) {
     var found = new List<string>();
     EnumWindows((window, more) => {
@@ -48,6 +51,7 @@ function Save-Picture([IntPtr]$window, [string]$file) {
 }
 switch ($what) {
     'windows' { [Hand]::Windows([uint32]$one) }
+    'front' { [Hand]::Front() }
     'click' {
         [void][Hand]::SetCursorPos([int]$one, [int]$two)
         Start-Sleep -Milliseconds 150

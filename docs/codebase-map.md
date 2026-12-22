@@ -12568,8 +12568,65 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true, plan})`
   (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
   zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
+- Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“) zeigen sich nur an
+  einem Computer mit `Device.access`; fehlt es, geht kein `project` mit und nichts davon
+  ist zu sehen. `connect-access.js` (`App.connectAccess`) hält je Computer den Stand von
+  `GET /access` (nachgesehen wird, wenn jemand hinsieht, und alle 2 s nur, solange am
+  Computer eine Frage offen ist), die Stufe der nächsten Nachricht (`forMessage`,
+  `level`: der Chat behält seine, ein neuer beginnt mit der zuletzt gewählten,
+  `consensio.planAccess.v1`), die Zeile „Zugriff“ im Modellmenü (`value`, `draw`,
+  `nativeRow` für die iPhone-App), den Knopf `#composerAccess`, was vor dem Senden fehlt
+  (`blocker`, aus `connect.sendBlocker`), die Karten der Absagen (`problem`) und die
+  Rückfragen (`card`, `question`, gezeichnet in `#agentHold` von `agent-chat.js`
+  `holdCard`). Weniger Zugriff gilt sofort (`PATCH`), mehr mit der nächsten Nachricht,
+  ein anderer Ordner beginnt einen neuen Chat. Was nur ein neuer Chat haben kann
+  (`folder_needed`, `chat_unsigned`), bietet ihn an und nimmt den Text mit
+  (`agent-chat.js` `anotherChat`).
+- `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
+  nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
+  die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
+  der Uhr des Computers (`proof_expired`) oder weil doch eine Unterschrift nötig ist.
+  Was eine bekommt, sagt `connect.js` `route()` (`signs`): alles, sobald der Browser am
+  Computer freigegeben ist, sonst was auf echten Dateien arbeitet. Ein Chat, der dort
+  einmal war, trägt `project.keyed` und nimmt auf keiner Stufe mehr Unsigniertes: Ein
+  unbekannter Browser liest ihn, schreibt nach der Freigabe oder nimmt seinen Text in
+  einen neuen Chat mit (`connectAccess.without`, `holdsBack`). Abmelden löscht den Schlüssel
+  und die Freigabe auf erreichbaren Computern (`connectAccess.leave`, in `firebase.js`
+  vor `signOut`, höchstens 3 s).
+- `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
+  (`open(device)` → erlaubt oder nicht) und die Zeilen Ordner und Erlaubte Geräte in
+  Settings › Connections. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
+  mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
+  haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
+  Neben der Zeile steht die Zahl aus Code und Schlüssel (`connectKey.number`), die auch
+  das Terminal zeigt. Ist `most` nach dem Verbinden leer, sagen Fenster und Menü, dass am
+  Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
+  dafür weiter nach.
+- `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
+  Zeilen, der Unterschied je Datei erst beim Aufklappen, Rückgängig und Wiederherstellen.
+  Vor dem Zurücknehmen fragt es nach Dateien mit `sure: false` und gibt die gewählten
+  weiter (`onUndo(also)`); ging es nicht (`undo_failed`), versucht derselbe Knopf es mit
+  derselben Auswahl noch einmal.
+  Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm die Wege. Die Liste
+  gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
+  Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
+  (`there`), steht statt der Liste eine Zeile mit der Zahl und Rückgängig; ohne Weg zurück
+  entfällt auch sie. Bleibt beim Zurücknehmen eine Datei liegen, kommt die Liste.
+- `connectAccess.card` und `question` schlagen keinen Chat nach: alles kommt über `hold`,
+  `decide` und die gereichten Bauteile, es dürfen also mehrere zugleich stehen (Chat und
+  Helfer). `connectKey.sent` ist der eine Weg, eine Anfrage zu unterschreiben.
+- Eine Entscheidung gilt nur der Rückfrage, die auf der Karte stand (`id` und `revision`,
+  `askedBy`/`waitingFor` in `agent-chat.js`). Wartet inzwischen eine andere, geht nichts
+  hinaus und deren Karte erscheint. In ihrer ersten halben Sekunde nimmt eine Karte (oder
+  ein dazugekommener Grund) keine Antwort an, auch keine aus dem Eingabefeld (`settle`):
+  Niemand kann sie da gelesen haben. Wer `connectAccess.card` anderswo einsetzt, prüft beides
+  selbst.
+- Fremder Text (Befehl, Pfad, Gerätename, Dateiinhalt) kommt nur über `textContent` ins
+  Dokument und nie in die Übersetzung; Unsichtbares im Befehl zeigt `visible` als Nummer,
+  wie das Programm (`connect/proof.mjs`).
 - Die Auswahl steht in `model-picker.js` (Spalte der Anbieter), Limits in `limits.js`
-  und `sidebar-quota.js`, Stile in `static/css/connect.css`. Leere Meldungen
+  und `sidebar-quota.js`, Stile in `static/css/connect.css`, `connect-access.css` und
+  `changed-files.css`. Leere Meldungen
   verdrängen keinen Messwert eines anderen Rechners desselben Kontos.
   Ohne Messwerte führt „Nutzung ansehen“ zu den ChatGPT-Einstellungen.
   Ist der gewählte Rechner offline, fragt `connect.js` nach zwei Sekunden
@@ -12588,8 +12645,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ausstehende Dateiliste des geöffneten Chats erneut angefragt.
   Tests in `tests/e2e/test_connect_files.py`.
 - Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
-  `agent-chat-plan.test.mjs`, `limits.test.mjs`, `tests/e2e/test_connect_frontend.py`
-  (Endpunkte nachgestellt).
+  `agent-chat-plan.test.mjs`, `limits.test.mjs`, `connect-access.test.mjs`,
+  `changed-files.test.mjs`, `tests/e2e/test_connect_frontend.py` und
+  `test_connect_access.py` (Endpunkte nachgestellt, Unterschriften nachgerechnet),
+  `test_connect_access_real.py` (Seite, Server und Programm echt, nur die
+  Anbieterprogramme und der Mensch am Computer nachgestellt).
 
 **Einstieg im Browser** (`static/js/plan-offer.js`, `App.planOffer`; geladen direkt
 nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
@@ -12658,7 +12718,8 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
 
 - `src/stay.rs` ist der Prozess, der bleibt: Symbol, Menü, das Programm dahinter
   (`program.rs`) und ein Fenster, wenn es etwas zu fragen gibt (`window.rs`, eigener
-  Prozess, Seite in `ui/`). `view.rs` macht aus dem Zustand (`state.rs`), was Menü und
+  Prozess, Seite in `ui/`). Wann sich eines öffnet, wie lange es bleibt und was Schließen
+  heißt, steht in `questions.rs`. `view.rs` macht aus dem Zustand (`state.rs`), was Menü und
   Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
   `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
   Programme samt Update und Rückweg in `mac_move.rs`.

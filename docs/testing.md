@@ -186,12 +186,20 @@ die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldu
 (`desktop/tests/programs.mjs`), ob Claude Code die
 Regeln für den Ordner des Chats und für „Deine Ordner“ auf diesem System einhält (`desktop/tests/rules.mjs`), was beide Programme nach einem Wechsel der Stufe
 wirklich anfragen (`desktop/tests/levels.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
-gegen einen nachgestellten Server, unter Windows auch mit dem installierten Paket
+gegen einen nachgestellten Server, auch noch einmal aus dem Terminal samt `commands on`,
+unter Windows auch mit dem installierten Paket
 (`desktop/tests/rehearse.mjs`). Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
 und `package` übernehmen Bildschirm und Maus und gehören deshalb nicht auf einen
-Rechner, an dem jemand sitzt. `rehearse.mjs move` spielt am Mac ersten Start, Update und
-ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Ein Fenster zeichnet `consens --picture pair light
-<Datei>` unsichtbar (gebaut mit `--features picture`).
+Rechner, an dem jemand sitzt, ebenso `rehearse.mjs ask`: Es öffnet jedes Fenster einzeln,
+prüft, dass die Tastatur bleibt, wo sie war, und antwortet mit einem Klick (der
+Benutzerordner aus dem Ordnerdialog ist dabei der, den das Programm ablehnt). Mit `look` am
+Ende klickt es nicht und zeigt nur drei Fenster für ein paar Sekunden. `rehearse.mjs move` spielt am Mac ersten Start, Update und
+ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Hat GitHub keinen Mac mit Apple-Chip frei („not acquired by
+Runner“), prüft `gh workflow run desktop.yml -f mac=macos-26-intel` nur den Mac-Teil mit
+der Fassung für Intel. Als Beleg taugt dort der Umzug; der Rechner ist so langsam, dass
+Rechenzeit und Ordnerdialog dort nichts aussagen. Ein Fenster zeichnet `consens --picture pair light
+<Datei>` unsichtbar (gebaut mit `--features picture`). Die Seite darin prüft
+`tests/js/connect-desktop-window.test.mjs`.
 
 Browser-Tests und der Rules-Test brauchen die
 [Warteschlange](#warteschlange-für-browser--und-rules-läufe) und werden deshalb
@@ -779,6 +787,14 @@ venv\Scripts\python.exe -m pytest tests\e2e\test_phase4_frontend.py -q
 Remove-Item Env:RUN_E2E
 ```
 
+### Eigene Abos: echte Projekte ohne Konto
+
+`tests/e2e/test_connect_access_real.py` geht den Weg von der Wahl eines Ordners bis zum
+Rückgängig durch die gebaute Seite, den Server mit Emulator und das Programm.
+Nachgestellt sind nur die Programme der Anbieter (`tests/connect/fake_driver.mjs`) und
+der Mensch am Computer (`tests/connect/person.mjs`). Er braucht kein Konto und läuft in
+der CI mit.
+
 ### Eigene Abos: der ganze Weg mit echtem Claude Code
 
 `tests/e2e/test_connect_real.py` geht den Weg eines eigenen Abos einmal ganz: die
@@ -792,7 +808,8 @@ CONNECT_REAL=dry pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_r
 CONNECT_REAL=claude CONNECT_REAL_OUT=<Ordner> pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_real.py
 ```
 
-`dry` nimmt einen Ersatz ohne Verbrauch, zuerst damit prüfen. `claude` stellt mit
+`dry` nimmt einen Ersatz ohne Verbrauch, zuerst damit prüfen. `CONNECT_REAL_PROGRAM=<Datei>`
+nimmt ein anderes gebautes Programm als das in `static/connect`, etwa eines vor dem Signieren. `claude` stellt mit
 Haiku höchstens `CONNECT_REAL_MOST` Fragen (Vorgabe 12, ein Lauf braucht 7) und
 bricht vor der ersten ab, wenn schon mehr als 80 % eines Limits verbraucht sind.
 In `CONNECT_REAL_OUT` liegen danach `result.json` mit den Messwerten, Protokolle

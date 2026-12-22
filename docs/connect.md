@@ -214,8 +214,9 @@ Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
    (`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
    `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
    eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-   Kontoadresse und koppelt erst nach „Verbinden“. Das Fenster zu schließen heißt
-   nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
+   Kontoadresse und die drei Stufen („Ganzer Computer“ ist gewählt) und koppelt erst nach
+   „Verbinden“. Den Browser, der dabei gleich freigegeben wird, nennt es mit. Das Fenster zu
+   schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
    eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
    Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
    `connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
@@ -237,8 +238,8 @@ Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selb
 weiter. Am Handy gibt es dort nur den Link zum Verschicken.
 
 **Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
-sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen,
-Pause, Trennen. Konnte das Trennen consens nicht erreichen (`listed`), sagt das Menü, dass
+sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Rückfragen einer
+KI („Befehl ansehen …“), Ordner öffnen, Pause, „Zugriff …“, Trennen. Konnte das Trennen consens nicht erreichen (`listed`), sagt das Menü, dass
 der Computer dort noch in der Liste steht. „Stopp“ gilt genau einem Lauf: Im selben Chat
 können eine Antwort und eine Gegenprüfung zugleich laufen. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
 Arbeit endet. Ein zweiter Start öffnet das Menü der App, die schon läuft.
@@ -279,7 +280,7 @@ Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 | | Grenze | Gemessen am 2026-12-22, Mac mit Apple-Chip |
 |---|---|---|
 | Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
-| Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus 3 Minuten |
+| Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Maschinen braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches |
 | Schreiben in Ruhe | nichts | nichts |
 | Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
 | Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
@@ -294,7 +295,20 @@ nur zum Probieren.
 - Mac: DMG und Zip, je eines für Apple-Chip und Intel (beide in einem wären über dem
   Budget). Der Browser verrät den Chip nicht verlässlich, die Seite muss also fragen.
   Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
-  das braucht ein bezahltes Apple-Entwicklerkonto. Aus Downloads oder dem DMG gestartet
+  das braucht ein bezahltes Apple-Entwicklerkonto (Team `LGQH8TJ4BQ`). Eine Fassung zum
+  Verteilen entsteht mit
+
+  ```
+  export CONSENS_SIGN_IDENTITY="Developer ID Application" CONSENS_NOTARY_PROFILE=consens
+  node scripts/build_desktop.mjs --arch arm64 --pack && node scripts/build_desktop.mjs --arch x64 --pack
+  ```
+
+  Das Skript unterschreibt Hülle und Node mit Hardened Runtime und Zeitstempel, reicht Zip
+  und DMG bei Apple ein, heftet die Bestätigung an und packt beides wieder aus, um zu
+  prüfen, was die Leute bekommen: jedes Programm darin samt Rechten, Unterschrift,
+  Gatekeeper und Bestätigung. Nur wenn am Ende „to be handed out“ steht, darf es hinaus.
+  Mehr Rechte als `allow-jit` bekommt nur Node für Intel (`allow-unsigned-executable-memory`);
+  ohne das startet es nicht. Aus Downloads oder dem DMG gestartet
   kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
   Fassung die alte (`desktop/src/system/mac_move.rs`). Das Ziel heißt immer
   `consens.app`, gleich wie der Download heißt; ersetzt wird nur eine App mit unserer
@@ -1032,6 +1046,34 @@ leerem `browser`: Dabei wird kein Browser freigegeben. War der Computer schon ve
 Scheitert es (`failed`), räumt `decline` den Versuch weg und lässt sie, wie sie ist. Wie es
 ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`).
 
+**Die Fenster der App** (`desktop/src/questions.rs`, `view.rs`), immer nur eines:
+
+| Fenster | öffnet sich | Schließen heißt |
+|---|---|---|
+| Verbinden mit Stufe | nach dem Browser | nicht verbinden |
+| Zugriff | bei `question: "access"`, bei leerem `most` einmal je Verbindung, im Menü | nein; bei leerem `most` `grant own`, also wie bisher; aus dem Menü nichts |
+| Befehle ohne Rückfrage | bei `question: "commands"`, für die Anbieter in `commands` | nein |
+| Ordner (Dialog des Systems) | bei `question: "folder"`; nach einem Fehler noch einmal, mit dem Grund darüber | nein |
+| Gerät mit Name und Zahl | bei `waiting` | nein |
+| Befehl oder Adresse | nur aus dem Menü | nichts, die Frage bleibt offen |
+
+- Steht schon eine Stufe, ist sie gewählt, nicht die weiteste: Eine Seite kann das Fenster
+  öffnen, aber keine höhere Stufe vorschlagen.
+- Was sich ohne Klick am Computer öffnet, nimmt die Tastatur nicht weg. Es liegt über den
+  anderen Fenstern, und ein Klick genügt zur Antwort. Ausnahme ist das Verbinden aus der
+  App: Damit hat der Nutzer dort gerade selbst begonnen. Kommt es aus dem Terminal, bleibt
+  die Tastatur dort, und bei schon verbundenem Computer sagt das Fenster, welche Verbindung endet.
+- Der Ordnerdialog beginnt im Benutzerordner. Den nimmt das Programm nie
+  (`connect/places.mjs`), ein voreiliges „Erlauben“ gibt also nichts frei: Der Dialog kommt
+  mit dem Grund wieder.
+- Bei Gerät, Befehl, Adresse, „ungefragt“ und beim Verbinden aus dem Terminal antwortet
+  die Eingabetaste nie. In jedem Fenster zählt ein Ja erst 0,6 s nach dem Öffnen oder
+  Wechseln des Inhalts.
+- Ein Befehl, der nicht ganz zu sehen ist, lässt sich erst erlauben, wenn sein Ende auf dem
+  Bildschirm war. Fehlt unter Windows der Browserteil des Systems, fragt ein einfaches
+  Fenster des Systems, bei Befehlen über 1000 Zeichen gar nicht; dann bleibt die Seite.
+- Eine Frage der KI mit Auswahl beantwortet man auf der Seite; das Menü führt dorthin.
+
 ### Geänderte Dateien
 
 `turn.changes`, auf jeder Stufe, für den Ordner, in dem der Chat arbeitet. Fehlt, wenn
@@ -1406,7 +1448,7 @@ auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die F
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
 JavaScript. Die ersten zwei Schritte gibt es je System in zwei Fassungen, je nachdem ob
 `app_downloads()` dafür eine Adresse nennt: App laden und öffnen, oder Zeile kopieren, im
-Terminal oder in PowerShell einfügen und dort das Konto bestätigen. Symbol, Menü und
+Terminal oder in PowerShell einfügen und dort die Fragen nach Konto, Browser und Stufe beantworten. Symbol, Menü und
 Deinstallation der App kommen in der Hilfe nur vor, wenn es sie für ein System gibt; der Weg
 für im Terminal Verbundene steht immer da. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
 seltenen unter „Weitere Meldungen“.
