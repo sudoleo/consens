@@ -12571,7 +12571,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
 - `connect-setup.js` (`App.connectSetup`): Einrichten, neue Fassung, Settings ›
   Connections; `connect-scene.js` zeichnet dazu. `connect-desktop.js` nimmt
-  `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
+  `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt; ohne
+  `connectSetup.begun()` (gerade hier geladen) fragt `handOver(…, {ask: true})`, bevor es
+  einen Code gibt.
 - `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true})`
   (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
   zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
@@ -12617,7 +12619,8 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   (`program.rs`) und ein Fenster, wenn es etwas zu fragen gibt (`window.rs`, eigener
   Prozess, Seite in `ui/`). `view.rs` macht aus dem Zustand (`state.rs`), was Menü und
   Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
-  `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`.
+  `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
+  Programme samt Update und Rückweg in `mac_move.rs`.
 - Gegenstück im Programm: `connect/desktop.mjs` (Zustand und Befehle) und
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.
@@ -13772,7 +13775,7 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   `name`, `platform`, `arch`, `version`, `created_at`, `last_seen_at`,
   `providers` (Stand der Abos, nie ein Chat). Trennen und Kontolöschung löschen
   das Dokument. `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`,
-  `created_at`, `expires_at`; weg nach Gebrauch oder mit einer der nächsten
+  `created_at`, `expires_at`, bei Codes für die App `challenge`; weg nach Gebrauch oder mit einer der nächsten
   Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
   `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
   Server liest und schreibt (Test in `tests/rules/`).

@@ -82,18 +82,21 @@ Test für alle, Claude bleibt vorerst bei ihm:
 1. `POST /agent/connect/pairings` (angemeldet) →
    `{pairing_id, code, expires_at, commands: {mac, linux, windows}}`. Code: 10
    Zeichen ohne verwechselbare Buchstaben (`XXXXX-XXXXX`), 10 Minuten, einmal.
-   Gespeichert wird nur der SHA-256.
+   Gespeichert wird nur der SHA-256. Mit `{challenge}` (64 hex, SHA-256 eines
+   Geheimnisses) gilt der Code nur zusammen mit diesem Geheimnis: `inspect` und
+   `pair` verlangen es dann als `verifier`, sonst `invalid_code`. So bindet ihn die
+   App an sich; die Zeile fürs Terminal tippt ein Mensch, sie bleibt ohne.
 2. Das Installationsskript lädt Node und das Programm nach `~/.consens`, prüft
    SHA-256 und startet `consens-connect pair <code>`. Ohne Code fragt das
    Programm im Terminal danach. Befehle:
    - macOS, Linux: `curl -fsSL <Basis>/static/connect/install.sh | sh -s -- <code>`
    - Windows (PowerShell): `& ([scriptblock]::Create((irm <Basis>/static/connect/install.ps1))) <code>`
-3. `POST /connect/pair/inspect {code}` → `{account}` mit der **vollen** Adresse
+3. `POST /connect/pair/inspect {code, verifier?}` → `{account}` mit der **vollen** Adresse
    des Kontos. Das Programm zeigt sie ganz und fragt „Diesen Computer mit …
    verbinden?“. Ohne Bestätigung passiert nichts: sonst könnte jemand ein Opfer
    mit einem fremden Code dazu bringen, seinen Computer dem Angreifer zu öffnen,
    und eine gekürzte Adresse ließe sich nachahmen.
-4. `POST /connect/pair {code, name, platform, arch, version}` →
+4. `POST /connect/pair {code, verifier?, name, platform, arch, version}` →
    `{device_id, token, account_key}`. Der Rechner legt die Chats unter `account_key`
    ab (fest je Konto, aus ihm folgt kein Konto), nicht unter der Adresse: Die kann
    sich ändern. Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als
@@ -154,17 +157,27 @@ Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
 
 1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf zum Laden der App.
 2. consens wartet und geht von selbst weiter.
-3. Der Nutzer öffnet die App. Sie würfelt `state`, lauscht auf
+3. Der Nutzer öffnet die App. Sie würfelt ein Geheimnis (`verifier`), dessen SHA-256
+   (hex) `state` ist, lauscht auf
    `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
    im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
-   (`POST /agent/connect/pairings`) und leitet das Fenster auf
+   (`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
    `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
    eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
    Kontoadresse und koppelt erst nach „Verbinden“. Das Fenster zu schließen heißt
    nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
    eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
    Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
-   `connect=mac` nimmt sie weiter an.
+   `connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
+   Apps; deren Code ist nicht gebunden.
+
+   So eine Adresse kann jeder verlinken. Ohne Klick holt die Seite deshalb nur dann
+   einen Code, wenn dieses Konto in diesem Browser in den letzten 15 Minuten die App
+   geladen hat (`consensio.connectStart.v1`, gilt einmal). Sonst fragt sie „Diesen Mac
+   mit consens verbinden?“, und erst der Knopf holt ihn. „Abbrechen“ vergisst den Aufruf.
+   Der Code steht nur in der Weiterleitung auf den eigenen Computer: Die App antwortet
+   dort immer mit einer Umleitung auf eine Adresse ohne ihn und mit
+   `Referrer-Policy: no-referrer`, und die Seite ersetzt ihren Eintrag im Verlauf.
 4. consens: „Dein Computer ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
 
 Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
@@ -176,7 +189,8 @@ weiter. Am Handy gibt es dort nur den Link zum Verschicken.
 **Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
 sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen,
 Pause, Trennen. Konnte das Trennen consens nicht erreichen (`listed`), sagt das Menü, dass
-der Computer dort noch in der Liste steht. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
+der Computer dort noch in der Liste steht. „Stopp“ gilt genau einem Lauf: Im selben Chat
+können eine Antwort und eine Gegenprüfung zugleich laufen. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
 Arbeit endet. Ein zweiter Start öffnet das Menü der App, die schon läuft.
 
 Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
@@ -187,7 +201,8 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
   desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
   liest es ein Wort je Zeile: `connect`, `confirm`, `decline`, `pause`, `resume`,
-  `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `stop_run <chat>`,
+  `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
+  `stop_run <chat> <request>` (ohne `request` von älteren Hüllen: der erste Lauf des Chats),
   `power mains|battery`. Endet die Eingabe, endet das Programm. Stürzt es ab, startet
   die Hülle es neu, mit wachsendem Abstand bis 60 s.
 
@@ -196,10 +211,13 @@ was sie gerade zeigt; Klicks eines Skripts zählen nicht. Token und Code verlass
 Computer nicht über sie.
 
 Findet die App eine Installation aus dem Terminal, entfernt sie deren Dienst und
-arbeitet mit denselben Chats und derselben Verbindung weiter.
+arbeitet mit denselben Chats und derselben Verbindung weiter. Weil dieser Dienst mit dem
+Computer begann, merkt sich das Programm die Übernahme (`adopt` in `settings.json`, noch
+bevor es ihn entfernt) und meldet sie, bis die Hülle ihren eigenen Autostart eingetragen
+hat und `adopted` antwortet.
 
 **Autostart** trägt die App erst nach dem Verbinden ein und beim Trennen wieder aus
-(macOS `SMAppService`, Windows `StartupTask` des Pakets); im Menü lässt er sich
+oder nach der Übernahme einer solchen Installation (macOS `SMAppService`, Windows `StartupTask` des Pakets); im Menü lässt er sich
 abschalten. Nach dem Hochfahren wartet sie 30 s, ihre Prozesse haben niedrigere
 Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
 
@@ -227,7 +245,12 @@ nur zum Probieren.
   Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
   das braucht ein bezahltes Apple-Entwicklerkonto. Aus Downloads oder dem DMG gestartet
   kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
-  Fassung die alte.
+  Fassung die alte (`desktop/src/system/mac_move.rs`). Das Ziel heißt immer
+  `consens.app`, gleich wie der Download heißt; ersetzt wird nur eine App mit unserer
+  Bundle-ID, sonst nimmt sie den Programme-Ordner des Benutzers. Die alte Fassung bleibt
+  als `.consens-old.app` daneben, bis das Programm der neuen geantwortet hat. Geschieht
+  das 60 s lang nicht, kommt sie zurück; ein abgebrochener Umzug wird beim nächsten
+  nachgeholt.
 - Windows: MSIX für den Microsoft Store, der es signiert und aktualisiert. Name und
   Herausgeber kommen aus dem Partner Center. Ein eigenes Installationsprogramm gibt es
   nicht: Unsigniert würde Windows davor warnen. Der Ordner aus
@@ -623,6 +646,7 @@ aufgehört hat, und umgekehrt.
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
 `bin/consens-connect`, `accounts/<Konto>/chats/`, `chatgpt/` (Anmeldung bei OpenAI),
 `programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `device.json`,
+`left.json` (nur nach einem Trennen, das nicht löschen konnte),
 `settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
 33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
@@ -651,6 +675,11 @@ Alles andere in `~/.consens` bleibt. Entfernen und Trennen auf dem Computer
 nehmen ihn mit `DELETE /connect/device` (Geräte-Token) auch auf consens.io von der Liste.
 Das versucht das Programm einmal und höchstens 3 s lang; lokal ist er in jedem Fall
 getrennt. Klappt es nicht, sagt es in einem Satz, dass er noch in den Einstellungen steht.
+Lässt sich das Token nicht löschen, weil ein anderes Programm `device.json` festhält, steht
+in `left.json` der SHA-256 des Tokens, das nicht mehr gilt: Damit verbindet das Programm nie
+wieder, und der nächste Start holt Löschen und Abmelden nach. Geht auch das nicht und ist
+consens nicht erreichbar (`unfinished`), zeigt das Menü „Trennen nicht abgeschlossen“ und
+versucht es beim Öffnen und auf Klick erneut.
 
 **Claude Code installiert der Nutzer selbst**, ab 2.1.345; ältere übergehen
 Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand

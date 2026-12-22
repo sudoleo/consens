@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use crate::system;
 
 /// connect/desktop.mjs: another app is at work here already.
-const ALREADY: i32 = 3;
+pub const ALREADY: i32 = 3;
 const LONGEST: Duration = Duration::from_secs(60);
 /// Whoever ran this long did not break at the start.
 const STEADY: Duration = Duration::from_secs(60);

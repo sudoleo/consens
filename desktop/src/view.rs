@@ -93,6 +93,7 @@ fn standing(state: &State, words: &Words, now: f64) -> Item {
             let detail = limited.until.map_or(String::new(), |until| words.until(system::local(until), until - now < DAY));
             Item { detail, ..line(words.limit(name(&limited.provider)), "attention", "web") }
         }
+        "disconnected" if state.unfinished => Item { detail: words.again(), ..line(words.unfinished(), "attention", "disconnect") },
         // Only the person can take it off there, in the settings on consens.
         "disconnected" if state.listed => Item { detail: words.listed(), ..line(words.left(), "quiet", "web") },
         "disconnected" => line(if state.revoked { words.revoked() } else { words.disconnected() }, "quiet", "connect"),
@@ -111,7 +112,7 @@ pub fn menu(state: &State, now: f64) -> Menu {
             provider: run.provider.clone(),
             title: if run.title.is_empty() { words.chat() } else { run.title.clone() },
             text: words.works(name(&run.provider), ((now - run.since).max(0.0) / 60_000.0) as u64),
-            stop: Action { text: words.stop(&run.title), command: format!("stop_run {}", run.chat) },
+            stop: Action { text: words.stop(&run.title), command: format!("stop_run {} {}", run.chat, run.request).trim_end().into() },
         })
         .collect();
 
@@ -266,6 +267,23 @@ mod tests {
         let line = &menu.groups[1][0];
         assert_eq!((line.text.as_str(), line.detail.as_str(), line.command.as_str()), ("Getrennt", "Steht noch auf consens.io", "web"));
         assert_eq!(menu.groups[1][1].command, "connect");
+    }
+
+    #[test]
+    fn a_disconnection_that_will_not_last_says_so_and_tries_again() {
+        let left = state(r#"{"language":"de","connection":"disconnected","listed":true,"unfinished":true}"#);
+        let line = &menu(&left, 0.0).groups[1][0];
+        assert_eq!((line.text.as_str(), line.detail.as_str()), ("Trennen nicht abgeschlossen", "Erneut versuchen"));
+        assert_eq!((line.dot, line.command.as_str()), ("attention", "disconnect"));
+    }
+
+    #[test]
+    fn two_runs_of_one_chat_are_stopped_one_by_one() {
+        let both = state(r#"{"connection":"ready","running":[{"chat":"c1","request":"r-1","provider":"claude"},{"chat":"c1","request":"review:1","provider":"chatgpt"}]}"#);
+        let commands: Vec<_> = menu(&both, 0.0).works.into_iter().map(|work| work.stop.command).collect();
+        assert_eq!(commands, ["stop_run c1 r-1", "stop_run c1 review:1"]);
+        // A program from before names no request.
+        assert_eq!(menu(&state(r#"{"running":[{"chat":"c1"}]}"#), 0.0).works[0].stop.command, "stop_run c1");
     }
 
     #[test]
