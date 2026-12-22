@@ -1127,7 +1127,7 @@
       else if (row.dataset.settingsOpenPage) {
         // The allowance says when it returns ("in 3 h"): fresh as it opens,
         // as the drawer's card is.
-        if (row.dataset.settingsOpenPage === "settingsQuota") App.sidebarQuota?.sync?.();
+        if (row.dataset.settingsOpenPage === "settingsQuota") App.sidebarQuota?.showPage?.();
         openPage(row);
       }
       else if (row === nodes.accountRow) App.settingsTabs?.activate("accountSettingsSection", { via: "nav" });

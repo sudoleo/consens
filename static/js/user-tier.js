@@ -41,14 +41,12 @@
     // wird bei jedem Tier-Wechsel ohnehin neu aufgebaut).
     window.App?.followup?.render?.();
 
-    const badge = document.getElementById("proBadge");
     const upgradeLink = document.getElementById("upgradeLink");
 
     window.App.dismissFeatureAccessNotice?.();
 
     // === CASE 1: NICHT EINGELOGGT ===
     if (!isLoggedIn) {
-      if (badge) badge.style.display = "none";
       if (upgradeLink) upgradeLink.style.display = "none";
 
       if (typeof updatePremiumModelsState === "function") updatePremiumModelsState(false);
@@ -56,13 +54,6 @@
     }
 
     // === CASE 2: EINGELOGGT (Pro, Plus oder Free) ===
-    // Das Badge traegt den Namen der Stufe; nur Free hat keines und sieht
-    // dafuer den Early-Access-Link.
-    if (badge) {
-      badge.style.display = tier === TIER_FREE ? "none" : "inline-block";
-      if (tier !== TIER_FREE) badge.textContent = isPro ? "Pro" : "Plus";
-      badge.classList.toggle("is-plus", tier === TIER_PLUS);
-    }
     // Inline im Text der Tarifzeile: Die endet bei schmaler Sidebar mit "…".
     if (upgradeLink) upgradeLink.style.display = tier === TIER_FREE ? "inline" : "none";
 
@@ -129,8 +120,8 @@
   }
 
   // === Die Kontostufe am Konto-Kuerzel ======================================
-  // Pro und Plus brauchen eine Kennzeichnung, die IMMER da ist -- das
-  // #proBadge im Kontingent-Panel sieht nur, wer den Ring anklickt. Statt
+  // Pro und Plus brauchen eine Kennzeichnung, die IMMER da ist -- im
+  // Fenster Limits sieht sie nur, wer den Ring anklickt. Statt
   // einer weiteren Zeile in der ohnehin engen Fusszeile traegt sie das
   // Element, das den Account schon vertritt: der Kreis mit dem Kuerzel
   // wechselt die Farbe. Ausgeschrieben wird die Stufe erst im Konto-Popup,

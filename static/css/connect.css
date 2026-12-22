@@ -342,7 +342,6 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 .connect-usage-rows { display: grid; gap: 10px; margin: 0; }
 .connect-usage-row { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; font-size: var(--font-size-sm); }
 .connect-usage-row dt, .connect-usage-row dd { margin: 0; color: var(--ink); font-weight: var(--font-weight-regular); }
-.connect-usage-row .connect-usage-reset { grid-column: 1 / -1; color: var(--ink-3); font-size: var(--font-size-xs); }
 
 /* ---- The model menu in two columns ----
    The rail stands still, only the panel scrolls. Its height is fixed, so the
@@ -391,7 +390,6 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 .model-picker-value-words { flex: 1; display: grid; gap: 1px; min-width: 0; }
 .model-picker-value-note { color: var(--ink-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); line-height: 1.35; }
 .model-picker-usage-link { text-decoration: none; }
-.model-picker-list > .connect-usage-rows { padding: 6px 10px 12px; }
 
 .model-picker-menu.has-rail.is-open:not([data-sheet]) {
   grid-template: minmax(0, 1fr) / 56px minmax(0, 1fr);
@@ -427,9 +425,6 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 [data-popover][data-sheet].has-rail .model-picker-panel .model-picker-group-option { --sheet-text-edge: 46px; }
 [data-popover][data-sheet].has-rail .model-picker-panel .model-picker-section-label { padding-left: 10px !important; }
 [data-popover][data-sheet].has-rail .model-picker-list > .model-picker-section-label + .model-picker-option { background-image: none; }
-[data-sheet].has-rail .connect-usage-rows { gap: 14px; padding: 8px 20px 16px 10px; }
-[data-sheet].has-rail .connect-usage-row { font-size: 17px; }
-[data-sheet].has-rail .connect-usage-reset { font-size: 15px; }
 [data-sheet].has-rail .model-picker-plan-head { gap: 4px; padding: 8px 20px 12px 10px; }
 [data-sheet].has-rail .model-picker-plan-title { font-size: 17px; }
 [data-sheet].has-rail :is(.model-picker-status, .model-picker-plan-note) { font-size: 15px; }

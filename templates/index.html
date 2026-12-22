@@ -296,34 +296,6 @@
     </div>
     <!-- In the phone drawer the account lives in Settings. -->
     <div class="sidebar-settings">
-      <!-- Kontingent-Panel: öffnet nach oben über dem Account-Footer.
-           Eine Zahl für alle Modi: das Tokenkonto des Tages (Agent, Compare,
-           Reasoning-Läufe), gefüllt von sidebar-quota.js aus
-           App.tokenBudget. Watches haben ihr eigenes Kontingent und bleiben
-           eine kleine eigene Zeile. -->
-      <div id="sidebarQuota" class="sidebar-quota" role="region" aria-labelledby="quotaHeading">
-        <!-- Der Plan steht dort, wo die Zahlen stehen, die er erklärt: im Kopf
-             des Kontingent-Panels. Das PRO-Badge behält id + Klasse, damit
-             user-tier.js es unverändert ein-/ausblendet. -->
-        <div class="sidebar-quota-head">
-          <span id="quotaHeading">Today’s allowance</span>
-          <span class="sidebar-quota-plan">
-            <span id="quotaPlanLabel">Free</span>
-            <span id="proBadge" class="pro-badge u-display-none">Pro</span>
-          </span>
-        </div>
-        <div class="quota-primary" id="quotaPrimary" hidden>
-          <p class="quota-figure"><span id="quotaPercent" class="quota-figure-value"></span><span class="quota-figure-unit">left today</span></p>
-          <div class="quota-track" id="quotaTrack" role="meter" aria-label="Allowance left today"
-            aria-valuemin="0" aria-valuemax="100"><i></i></div>
-          <p class="quota-reset" id="quotaReset"></p>
-        </div>
-        <p class="quota-detail" id="quotaDetail" hidden></p>
-        <div class="quota-row" id="quotaRowWatch" hidden>
-          <span class="quota-row-label">Watches</span><span class="quota-row-value" id="quotaWatchValue"></span>
-        </div>
-        <p class="sidebar-quota-foot" id="quotaFoot" hidden></p>
-      </div>
       <div class="sidebar-footer-row">
         <!-- Ab 641 px; am Handy steht das Konto in den Einstellungen.
              Eine Zeile wie das Konto oben in den macOS-Einstellungen: Monogramm, Name ueber Tarif, und die ganze Zeile
@@ -345,11 +317,11 @@
         <!-- Kontingent: ein 20-px-Glyph ohne Zahl. Ein Kuchen (Rest des
              Tages) in einem feinen Ring; ein offener Bogen saehe wie ein
              Ladekreisel aus. Der genaue Wert
-             steht im Tooltip/aria-label und im Panel; Klick oeffnet
-             #sidebarQuota. pathLength=100: der Offset ist direkt der
+             steht im Tooltip/aria-label und im Fenster Limits (#sidebarQuota),
+             das ein Klick oeffnet. pathLength=100: der Offset ist direkt der
              verbrauchte Anteil in Prozent. -->
         <button type="button" id="quotaTrigger" class="quota-trigger" aria-expanded="false"
-          aria-controls="sidebarQuota" title="Today’s allowance" aria-label="Today’s allowance" hidden>
+          aria-haspopup="dialog" aria-controls="sidebarQuota" title="Limits" aria-label="Limits" hidden>
           <svg class="quota-ring" viewBox="0 0 20 20" aria-hidden="true">
             <circle class="quota-ring-track" cx="10" cy="10" r="8.6" fill="none" stroke-width="1.2"></circle>
             <circle id="quotaRingArc" class="quota-ring-arc" cx="10" cy="10" r="3.5" fill="none" stroke="var(--ink-2)"
@@ -394,6 +366,13 @@
       </div>
     </div>
   </nav>
+  <!-- Limits: what is left at consens and of the user's own plans, opened by
+       the ring in the account footer or from the model menu
+       (sidebar-quota.js). Beside the sidebar, which would cut it off. -->
+  <section id="sidebarQuota" class="sidebar-quota" role="dialog" aria-labelledby="quotaHeading" tabindex="-1">
+    <h2 id="quotaHeading">Limits</h2>
+    <div id="quotaSources" class="limits"></div>
+  </section>
   <main id="appMain" class="container">
     <!-- Ueberschrift fuer Screenreader: der Titel des offenen Chats
          (app-core.js setAppTitle), sonst der Name der App. -->
@@ -1551,7 +1530,7 @@
             <div class="settings-group plans-only">
               <div class="settings-section connect-settings-section" id="ownPlansSettings" data-settings-page data-label="Claude and ChatGPT" data-settings-keywords="claude chatgpt openai anthropic abo abonnement plan subscription computer rechner mac windows linux verbinden connect codex nutzung usage limit">
                 <strong>Claude and ChatGPT</strong>
-                <small>Use the plan you already have, through a small program on your computer.</small>
+                <small>Use the plan you already have, through a small app on your computer.</small>
               </div>
             </div>
             {#- What the Agent reaches through the workspace; without one the
@@ -1780,18 +1759,9 @@
                   <span class="settings-row-value settings-account-plan" data-i18n-skip></span>
                 </button>
               </div>
-              <section id="settingsQuota" class="settings-section settings-quota-page" data-settings-page data-label="Daily allowance"
-                data-settings-keywords="tageskontingent tägliches limit verbrauch budget allowance daily quota usage tokens guthaben">
-                <div class="quota-primary" hidden>
-                  <p class="quota-figure"><span class="quota-figure-value"></span><span class="quota-figure-unit">left today</span></p>
-                  <div class="quota-track" role="meter" aria-label="Allowance left today" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-                  <p class="quota-reset"></p>
-                </div>
-                <p class="quota-detail" hidden></p>
-                <div class="quota-row" hidden>
-                  <span class="quota-row-label">Watches</span><span class="quota-row-value"></span>
-                </div>
-                <p class="sidebar-quota-foot" hidden></p>
+              <section id="settingsQuota" class="settings-section settings-quota-page" data-settings-page data-label="Limits"
+                data-settings-keywords="tageskontingent tägliches limit limits verbrauch budget allowance daily quota usage tokens guthaben abo wochenlimit fünf stunden claude chatgpt">
+                <div id="settingsQuotaSources" class="limits"></div>
               </section>
             </div>
             <div class="settings-group">

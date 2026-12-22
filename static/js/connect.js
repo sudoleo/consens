@@ -16,10 +16,10 @@
   // model registry (marks); names of products are not translated.
   const PROVIDERS = Object.freeze({
     claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", usage: "https://claude.ai/settings/usage",
-      title: "Claude, through your plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude" }),
+      title: "Claude, through your plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", join: "Connect a Claude plan" }),
     chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", usage: "https://chatgpt.com/settings/usage",
       // The words OpenAI asks for wherever its models answer on a plan.
-      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT" }),
+      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", join: "Connect a ChatGPT plan" }),
   });
   const ORDER = Object.keys(PROVIDERS);
   const STATES = new Set(["absent", "installing", "signed_out", "signing_in", "ready", "limited", "error"]);
@@ -53,7 +53,7 @@
       .filter(item => ["five_hour", "seven_day"].includes(item?.window) && Number.isFinite(item.used))
       .map(item => ({ window: item.window, left: Math.min(1, Math.max(0, 1 - item.used)), resetsAt: text(item.resets_at) }));
     return { state: STATES.has(raw?.state) ? raw.state : "absent", detail: text(raw?.detail, 60),
-      account: text(raw?.account), plan: text(raw?.plan, 40), models, usage };
+      account: text(raw?.account), usageAt: text(raw?.usage_at), plan: text(raw?.plan, 40), models, usage };
   }
 
   function readDevice(raw) {
@@ -337,25 +337,41 @@
 
   // --- What is left ---------------------------------------------------------
 
+  // Asks a computer for a fresh state of its limits, at most once a minute;
+  // the answer comes as its ordinary state. A program that does not know the
+  // question says 404: then the last state stands. Resolves to whether one
+  // of them will answer.
+  const ASK_MS = 60000;
+  const askedAt = new Map();
+  async function askUsage() {
+    const now = Date.now();
+    const due = state.devices.filter(device => device.online && now - (askedAt.get(device.id) || 0) >= ASK_MS
+      && state.allowed.some(plan => known(device, plan)));
+    const answers = await Promise.all(due.map(device => {
+      askedAt.set(device.id, now);
+      return request("POST", `/connect/d/${encodeURIComponent(device.id)}/usage`).then(() => true, error => error?.unreadable === true);
+    }));
+    return answers.includes(true);
+  }
+
   // What is left of the chosen plan, for the iPhone's menu.
-  function usageOf() {
+  function usageLines() {
     const pick = entry(App.agentChat?.pick?.());
-    const provider = PROVIDERS[pick?.plan];
-    const windows = usage(pick?.device, pick?.plan);
-    return { pick, provider, usage: provider?.usage || "", windows, lines: windows.map(item =>
-      [t("{window}: {share} left", { window: t(item.name), share: item.left }), item.full].filter(Boolean).join(" · ")) };
+    return usage(pick?.device, pick?.plan).filter(item => !item.over).map(item =>
+      [t("{window}: {share} left", { window: t(item.name), share: item.left }), item.full].filter(Boolean).join(" · "));
   }
 
   function percent(share) {
     // Rounded down: "0 %" is said only when nothing is left, "1 %" before.
-    return t("{share}%", { share: App.format.number(share > 0 ? Math.max(1, Math.floor(share * 100)) : 0) });
+    return t("{share}%", { share: App.format.number(share > 0 ? Math.max(1, Math.floor(share * 100 + 1e-6)) : 0) });
   }
 
   const WINDOWS = { five_hour: "Five-hour limit", seven_day: "Weekly limit" };
 
   function usage(device, plan) {
-    return (device?.providers[plan]?.usage || []).map(item => ({ name: WINDOWS[item.window], left: percent(item.left), share: item.left,
-      full: fullAgain(Date.parse(item.resetsAt)) }));
+    return (device?.providers[plan]?.usage || []).map(item => ({ window: item.window, name: WINDOWS[item.window], left: percent(item.left), share: item.left, resetsAt: item.resetsAt,
+      // Refilled since: the number is of the window before.
+      over: Date.parse(item.resetsAt) <= Date.now(), full: fullAgain(Date.parse(item.resetsAt)) }));
   }
 
   // When a window is full again: today the time alone, else the day with it.
@@ -385,7 +401,7 @@
 
   // What is left at a glance: the window that ends first.
   function leftOf(device, plan) {
-    const tightest = usage(device, plan).sort((a, b) => a.share - b.share)[0];
+    const tightest = usage(device, plan).filter(item => !item.over).sort((a, b) => a.share - b.share)[0];
     return tightest ? { words: t("{share} left", { share: tightest.left }), full: tightest.full } : null;
   }
 
@@ -421,7 +437,7 @@
     if (!pick) return null;
     const provider = PROVIDERS[pick.plan];
     const away = !pick.available && pick.reason !== "loading";
-    return { plan: pick.plan, family: provider.family, away, computer: pick.device?.name || "",
+    return { plan: pick.plan, family: provider.family, away, device: pick.device?.id || "", computer: pick.device?.name || "",
       words: away ? pick.unavailable_reason : t(provider.where, { computer: pick.device?.name || t("your computer") }) };
   }
 
@@ -814,7 +830,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", owns, entry, remember, groups, rows, help, blocked, usage, usageOf, composer, card, sendBlocker, connectLabel,
+    planOf: id => parse(id)?.plan || "", owns, entry, remember, groups, rows, help, blocked, usage, usageLines, askUsage, composer, card, sendBlocker, connectLabel,
     // The first model of a plan that can answer now, its own default first.
     firstReady(plans = state.allowed, wanted = "") {
       for (const plan of plans) {
