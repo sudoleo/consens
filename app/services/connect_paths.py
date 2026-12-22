@@ -32,10 +32,12 @@ FILE_NAME = re.compile(r"[A-Za-z0-9._~!*'()%-]{0,900}")
 
 _ID = r"[0-9a-f]{32}"
 _PARTS = {"chat": _ID, "file": _ID, "turn": _ID, "note": r"[0-9a-f]{12,32}",
+          # A browser's key, a folder on the computer and a file's place in a list of changes.
+          "key": _ID, "folder": r"[0-9a-f]{12}", "index": r"[0-9]{1,3}",
           # The browser's own request identity (AgentRequest.client_request_id).
           "request": r"[A-Za-z0-9](?:[A-Za-z0-9_:-]|\.(?!\.)){0,127}"}
 _CURSOR, _NUMBER = re.compile(r"[A-Za-z0-9_=.:-]{0,512}"), re.compile(r"[0-9]{1,16}")
-_REQUEST = re.compile(_PARTS["request"])
+_REQUEST, _KEY = re.compile(_PARTS["request"]), re.compile(_ID)
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,18 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream", both_plans=True),
     Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
     Route("POST", "usage", body="json"),
+    # Working on real projects. None of these grants anything: that happens at
+    # the computer, and it checks each signature itself (connect/access.mjs).
+    Route("GET", "access", {"key": _KEY}),
+    Route("POST", "access/ask", body="json"),
+    Route("POST", "access/devices", body="json"),
+    Route("DELETE", "access/devices/{key}"),
+    Route("DELETE", "access/folders/{folder}"),
+    Route("PATCH", "chats/{chat}/access", body="json"),
+    Route("POST", "agent/chats/{chat}/requests/{request}/hold", body="json"),
+    Route("GET", "chats/{chat}/turns/{turn}/changes/{index}"),
+    Route("POST", "chats/{chat}/turns/{turn}/undo", body="json"),
+    Route("POST", "chats/{chat}/turns/{turn}/redo", body="json"),
     Route("GET", "files/{chat}"),
     Route("PUT", "files/{chat}/{file}", body="file"),
     Route("GET", "files/{chat}/{file}", answer="file"),

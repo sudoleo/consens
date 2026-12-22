@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { Awake } from "../../connect/awake.mjs";
-import { childEnv, claudeSettings, codexConfig, commandsByDefault } from "../../connect/policy.mjs";
+import { childEnv, claudeSettings, codexConfig, containedByDefault } from "../../connect/policy.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { CodexProgram } from "../../connect/programs.mjs";
 import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
@@ -198,9 +198,9 @@ test("the ChatGPT configuration keeps the token out and the computer closed", (t
   assert.match(text, /approval_policy = "never"/);
   assert.match(text, /\[projects\."\/w \\"x\\""\]/);
   assert.ok(!/env_key|danger/.test(text));
-  assert.equal(commandsByDefault("chatgpt", "darwin"), false);
-  assert.equal(commandsByDefault("claude", "darwin"), true);
-  assert.equal(commandsByDefault("claude", "win32"), false);
+  assert.equal(containedByDefault("chatgpt", "darwin"), false);
+  assert.equal(containedByDefault("claude", "darwin"), true);
+  assert.equal(containedByDefault("claude", "win32"), false);
   const dir = tempDir(t);
   fs.writeFileSync(path.join(dir, "a.txt"), "words");
   fs.writeFileSync(path.join(dir, "b.bin"), Buffer.from([0, 1]));
@@ -369,7 +369,7 @@ test("only Claude Code's record of our own folder is ever deleted", (t) => {
   const ours = make("-u-consens-Chat-0a1b2c3d");
   const users = make("-u-project");
   const driver = new RealClaude({ paths: {} });
-  for (const folder of ["/u/consens/Chat-0a1b2c3d", "/u/project", "/u/../../x", ""]) driver.forget(folder, home);
+  for (const folder of ["/u/consens/Chat-0a1b2c3d", "/u/project", "/u/../../x", ""]) driver.forget(folder, [], home);
   assert.ok(!fs.existsSync(ours) && fs.existsSync(users));
 });
 

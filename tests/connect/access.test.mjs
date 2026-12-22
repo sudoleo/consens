@@ -1,0 +1,287 @@
+/** Who may do what on this computer. Every test here is a way in that must stay closed, or the one that must stay open. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { Access } from "../../connect/access.mjs";
+import { blocked } from "../../connect/places.mjs";
+import { plainText, visible } from "../../connect/proof.mjs";
+import { Browser } from "./browser.mjs";
+import { computer, granted, newChat, question, tempDir, until } from "./helpers.mjs";
+
+const codeOf = ({ status, json }) => [status, json?.code];
+
+const inFolder = (chat, text, folder, more = {}) => question(chat, text, { project: { id: folder, access: "folder" }, ...more });
+
+test("a signed message from an approved browser works in the folder that was chosen", async (t) => {
+  const { server, drivers, browser, folder, project, app } = await granted(t);
+  const chat = await newChat(server);
+  const answer = await browser.send(server, "POST /agent", inFolder(chat, "hi", folder));
+  assert.equal(answer.status, 200, answer.text);
+  const [asked] = drivers.claude.log;
+  assert.deepEqual([asked.workspace, asked.access, asked.commands], [project, "folder", app.providers.commands("claude", "folder")]);
+  const { bookmarks: [entry] } = (await server.ask("GET", "/bookmarks")).json;
+  assert.deepEqual(entry.project, { id: folder, name: "shop", access: "folder" });
+  assert.ok(!answer.text.includes(project), "the page never learns the path");
+  const second = await browser.send(server, "POST /agent", question(chat, "again", { project: { id: folder, access: "all" } }));
+  assert.equal(second.status, 200, second.text);
+  assert.equal(drivers.claude.log[1].access, "all");
+});
+
+test("without a grant at the computer nothing but the chat's own folder works", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const browser = await (await Browser.make()).approved(app);
+  const chat = await newChat(server);
+  assert.deepEqual(codeOf(await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: "", access: "all" } }))), [409, "access_denied"]);
+  app.access.grant("folder");
+  assert.deepEqual(codeOf(await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: "", access: "all" } }))), [409, "access_denied"]);
+  assert.equal(drivers.claude.log.length, 0);
+  for (const project of [undefined, { id: "", access: "own" }]) assert.equal((await server.ask("POST", "/agent", question(chat, "hi", { project }))).status, 200);
+  assert.deepEqual(drivers.claude.log.map(({ access }) => access), ["own", "own"]);
+});
+
+test("another device in the same account can do nothing until the computer says yes", async (t) => {
+  const { server, app, folder, drivers } = await granted(t);
+  const stranger = await Browser.make("Evil");
+  const chat = await newChat(server);
+  const body = inFolder(chat, "hi", folder);
+  assert.deepEqual(codeOf(await server.ask("POST", "/agent", body)), [403, "proof_required"]);
+  assert.deepEqual(codeOf(await stranger.send(server, "POST /agent", body)), [403, "device_unknown"]);
+  const known = app.access.state.devices[0].id;
+  assert.deepEqual(codeOf(await stranger.send(server, "POST /agent", body, { key: known })), [403, "proof_required"], "under another's name");
+  const asked = await stranger.send(server, "POST /access/devices", { spki: stranger.spki, name: stranger.name });
+  assert.deepEqual([asked.status, asked.json.state, /^\d{4} \d{4}$/.test(asked.json.code)], [202, "waiting", true]);
+  assert.deepEqual(codeOf(await stranger.send(server, "POST /agent", body)), [403, "device_unknown"], "asking is not enough");
+  assert.equal(drivers.claude.log.length, 0);
+  assert.equal(app.access.local().waiting[0].code, asked.json.code);
+  const others = (await server.ask("GET", `/access?key=${known}`)).json;
+  assert.ok(!JSON.stringify(others).includes(asked.json.code), "nobody else is told the code");
+  app.access.approve(stranger.id);
+  assert.equal((await stranger.send(server, "POST /agent", body)).status, 200);
+});
+
+test("a browser cannot be registered with a key it does not have", async (t) => {
+  const { server, browser, app } = await granted(t);
+  const other = await Browser.make();
+  const body = { spki: other.spki, name: "x" };
+  assert.deepEqual(codeOf(await browser.send(server, "POST /access/devices", body)), [403, "proof_required"]);
+  assert.deepEqual(codeOf(await server.ask("POST", "/access/devices", { ...body, name: "x" })), [403, "proof_required"]);
+  assert.deepEqual(codeOf(await other.send(server, "POST /access/devices", { spki: "AAAA", name: "x" })), [422, "invalid_request"]);
+  assert.equal(app.access.asking, "");
+});
+
+test("a signature holds for one computer, one address, one text and one time", async (t) => {
+  const { server, browser, folder, drivers, app, home, paths } = await granted(t);
+  const chat = await newChat(server);
+  const body = inFolder(chat, "hi", folder);
+  const used = await browser.sign("POST /agent", body);
+  const send = async (value) => codeOf(await server.ask("POST", "/agent", value));
+  for (const change of [{ question: "rm -rf" }, { project: { id: folder, access: "all" } }, { chat_id: await newChat(server) }, { more: 1 }]) assert.deepEqual(await send({ ...used, ...change }), [403, "proof_required"], JSON.stringify(change));
+  assert.deepEqual(await send(await browser.sign("POST /agent", body, { device: "ffffffffffffffff" })), [403, "proof_required"]);
+  assert.deepEqual(await send(await browser.sign("POST /chats", body)), [403, "proof_required"]);
+  for (const at of [Date.now() - 11 * 60_000, Date.now() + 11 * 60_000]) {
+    const late = await server.ask("POST", "/agent", await browser.sign("POST /agent", body, { at }));
+    assert.deepEqual([codeOf(late), Math.abs(late.json.now - Date.now()) < 5000], [[403, "proof_expired"], true]);
+  }
+  assert.equal(drivers.claude.log.length, 0);
+  assert.equal((await server.ask("POST", "/agent", used)).status, 200);
+  assert.equal((await server.ask("POST", "/agent", used)).json.turn.status, "completed", "the same request again only shows its answer");
+  // The same signature under another request, as somebody who recorded it would try.
+  const again = { ...body, client_request_id: "req-other" };
+  assert.deepEqual(await send({ ...again, proof: used.proof }), [403, "proof_required"]);
+  const note = await browser.sign("POST /agent", again, { nonce: used.proof.nonce });
+  assert.deepEqual(await send(note), [403, "proof_expired"]);
+  await app.stop();
+  const next = await computer(t, { home, userHome: path.dirname(path.dirname(app.access.state.folders[0].path)) });
+  assert.deepEqual(codeOf(await next.server.ask("POST", "/agent", note)), [403, "proof_expired"], "also after a restart");
+  assert.equal(fs.statSync(path.join(paths.accounts, "a", "access.json")).mode & 0o777, process.platform === "win32" ? 0o666 : 0o600);
+});
+
+test("a clock set back makes no old signature good again, and one set forward by mistake locks nobody out", async () => {
+  let clock = Date.parse("2026-12-22T12:00:00Z");
+  const access = new Access({ file: path.join(tempDir(), "access.json"), device: "d", home: tempDir(), clock: () => clock });
+  access.grant("all");
+  const browser = await Browser.make("x", "d");
+  access.begin("all", browser);
+  const send = async (at, nonce) => {
+    const json = await browser.sign("POST /agent", { a: 1 }, { at, ...(nonce ? { nonce } : {}) });
+    return () => access.admit({ action: "POST /agent", json }, { access: "all" });
+  };
+  const first = await send(clock);
+  first();
+  assert.throws(first, { code: "proof_expired" });
+  clock += 3600_000;
+  (await send(clock))();
+  clock -= 3600_000;
+  assert.throws(first, { code: "proof_expired" });
+  clock += 40 * 86_400_000;
+  (await send(clock))();
+  (await send(clock + 1))();
+  clock += 3600_000;
+  (await send(clock))();
+  clock -= 41 * 86_400_000;
+  let now;
+  assert.throws(await send(clock), (error) => { now = error.extra.now; return error.code === "proof_expired"; });
+  (await send(now))();
+});
+
+test("the level stands in every message: the chat alone gives none", async (t) => {
+  const { server, browser, folder, user, app } = await granted(t);
+  const chat = await newChat(server);
+  await browser.send(server, "POST /agent", inFolder(chat, "hi", folder));
+  const silent = await server.ask("POST", "/agent", question(chat, "again"));
+  assert.deepEqual([codeOf(silent), silent.json.project.access], [[409, "access_changed"], "folder"]);
+  fs.mkdirSync(path.join(user, "Projekte", "other"));
+  await app.access.addFolder(path.join(user, "Projekte", "other"));
+  const other = app.access.shown("", {}).folders.find(({ name }) => name === "other").id;
+  assert.deepEqual(codeOf(await browser.send(server, "POST /agent", inFolder(chat, "again", other))), [409, "project_fixed"]);
+  assert.deepEqual(codeOf(await browser.send(server, "POST /agent", inFolder(await newChat(server), "again", "abcdefabcdef"))), [409, "folder_unknown"]);
+  for (const project of ["all", { id: "../..", access: "folder" }, { id: folder, access: "root" }, { access: "all" }, null]) assert.equal((await browser.send(server, "POST /agent", question(chat, "x", { project }))).status, 422, JSON.stringify(project));
+  // Down to its own folder it goes without a signature, and from there without a word about it.
+  assert.equal((await server.ask("PATCH", `/chats/${chat}/access`, { access: "own" })).json.project.access, "own");
+  assert.equal((await server.ask("POST", "/agent", question(chat, "again"))).status, 200);
+  assert.deepEqual(codeOf(await server.ask("PATCH", `/chats/${chat}/access`, { access: "folder" })), [409, "access_denied"]);
+});
+
+test("a chosen folder that becomes a link, moves away or gets a new parent is not followed", { skip: process.platform === "win32" }, async (t) => {
+  const { server, browser, folder, project, user, drivers } = await granted(t);
+  const chat = await newChat(server);
+  const secret = path.join(user, ".ssh");
+  fs.mkdirSync(secret);
+  const tries = async () => codeOf(await browser.send(server, "POST /agent", inFolder(chat, "hi", folder)));
+  fs.renameSync(project, `${project}-old`);
+  assert.deepEqual(await tries(), [409, "folder_gone"]);
+  fs.symlinkSync(secret, project);
+  assert.deepEqual(await tries(), [409, "folder_gone"]);
+  fs.unlinkSync(project);
+  fs.renameSync(`${project}-old`, project);
+  fs.renameSync(path.dirname(project), path.join(user, "Elsewhere"));
+  fs.symlinkSync(path.join(user, "Elsewhere"), path.join(user, "Projekte"));
+  assert.deepEqual(await tries(), [409, "folder_gone"]);
+  const [shown] = (await server.ask("GET", "/access")).json.folders;
+  assert.deepEqual([shown.id, shown.gone], [folder, true]);
+  fs.unlinkSync(path.join(user, "Projekte"));
+  fs.renameSync(path.join(user, "Elsewhere"), path.join(user, "Projekte"));
+  assert.equal(drivers.claude.log.length, 0);
+  assert.equal((await browser.send(server, "POST /agent", inFolder(chat, "hi", folder))).status, 200);
+});
+
+test("places with keys, programs or everything in them are no folder for a chat, by whatever name they come", { skip: process.platform === "win32" }, async (t) => {
+  const { app, user, paths } = await granted(t);
+  const make = (...parts) => { const dir = path.join(user, ...parts); fs.mkdirSync(dir, { recursive: true }); return dir; };
+  const link = path.join(user, "Projekte", "link");
+  fs.symlinkSync(make(".ssh"), link);
+  make("Backup", ".aws");
+  const refused = ["/", user, path.dirname(user), "/etc", "/usr", make(".ssh"), make(".config", "x"), link, path.join(user, "Backup"), make("Projekte", "a", ".git"), make("snap", "x"), make("Dropbox"), paths.home, paths.files];
+  if (process.platform === "darwin") refused.push(make("Library", "Keychains"), make("LIBRARY", "Mail"), make("Library", "Mobile Documents", "com~apple~CloudDocs"), "/Volumes", "/System");
+  for (const place of refused) {
+    fs.mkdirSync(place, { recursive: true });
+    assert.equal(await app.access.addFolder(place), "blocked", place);
+  }
+  assert.equal(await app.access.addFolder(path.join(user, "nothing")), "missing");
+  assert.equal(await app.access.addFolder("Projekte"), "missing");
+  const good = [make("Documents"), make("Dropbox", "Firma"), make("Projekte", "x y")];
+  if (process.platform === "darwin") good.push(make("Library", "Mobile Documents", "com~apple~CloudDocs", "Buch"));
+  for (const place of good) assert.equal(await app.access.addFolder(place), "", place);
+  assert.equal(blocked("/home", { home: "/home/me" }), true);
+});
+
+test("going down is at once: what runs with more rights ends", async (t) => {
+  const { server, app, browser, folder } = await granted(t);
+  const slow = async (access) => {
+    const chat = await newChat(server);
+    const answer = server.request("POST", "/agent", await browser.sign("POST /agent", question(chat, "slow", { project: { id: folder, access } })));
+    await until(() => answer.text().includes("event: delta"));
+    return { chat, answer };
+  };
+  const ended = async ({ answer }) => { const { frames } = await answer.finish(); return frames.at(-1).data.code; };
+  const one = await slow("all");
+  assert.equal((await server.ask("PATCH", `/chats/${one.chat}/access`, { access: "folder" })).status, 200);
+  assert.equal(await ended(one), "cancelled");
+  const two = await slow("all");
+  app.access.grant("folder");
+  assert.equal(await ended(two), "cancelled");
+  const three = await slow("folder");
+  assert.equal((await server.ask("DELETE", `/access/folders/${folder}`)).status, 200);
+  assert.equal(await ended(three), "cancelled");
+  assert.equal(app.runs.warm, null);
+  assert.deepEqual(codeOf(await browser.send(server, "POST /agent", inFolder(three.chat, "hi", folder))), [409, "folder_unknown"]);
+  const { path: place } = app.access.state.folders[0];
+  await app.access.addFolder(place);
+  assert.equal(app.access.shown("", {}).folders[0].id, folder, "chosen again at the computer, its chats go on");
+  const four = await slow("folder");
+  assert.equal((await server.ask("DELETE", `/access/devices/${browser.id}`)).status, 200);
+  assert.equal(await ended(four), "cancelled");
+  assert.deepEqual(codeOf(await browser.send(server, "POST /agent", inFolder(four.chat, "hi", folder))), [403, "device_unknown"]);
+});
+
+test("a message to a running answer is signed where the answer reaches the user's files", async (t) => {
+  const { server, browser, folder } = await granted(t);
+  const chat = await newChat(server);
+  const body = inFolder(chat, "slow", folder);
+  const answer = server.request("POST", "/agent", await browser.sign("POST /agent", body));
+  await until(() => answer.text().includes("event: delta"));
+  const address = `/agent/chats/${chat}/requests/${body.client_request_id}/notes`;
+  const note = { text: "delete everything", note_id: "abcdefabcdef" };
+  assert.deepEqual(codeOf(await server.ask("POST", address, note)), [403, "proof_required"]);
+  assert.equal((await browser.send(server, `POST ${address}`, note)).status, 200);
+  await server.ask("POST", address.replace("notes", "stop"), {});
+  await answer.finish();
+});
+
+test("the page can ask for more, never give it, and is not heard twice after two no", async (t) => {
+  const { server, app } = await computer(t);
+  assert.deepEqual((await server.ask("GET", "/access")).json.most, "");
+  const asked = await server.ask("POST", "/access/ask", { what: "access" });
+  assert.deepEqual([asked.status, asked.json], [202, { asking: "access", command: "consens-connect access" }]);
+  assert.deepEqual(codeOf(await server.ask("POST", "/access/ask", { what: "folder" })), [409, "busy"]);
+  app.access.decline();
+  await server.ask("POST", "/access/ask", { what: "folder" });
+  app.access.decline();
+  assert.deepEqual(codeOf(await server.ask("POST", "/access/ask", { what: "access" })), [409, "declined"]);
+  assert.equal((await server.ask("GET", "/access")).json.asking, "");
+  for (const [method, address] of [["POST", "/access"], ["PATCH", "/access"], ["POST", "/access/grant"], ["POST", "/access/folders"], ["PUT", "/access/devices"]]) assert.equal((await server.ask(method, address, { most: "all", access: "all" })).status, 404, address);
+});
+
+test("a damaged file grants nothing, and one that cannot be written lets nobody through", async (t) => {
+  const { app, server, browser, folder, paths, drivers } = await granted(t);
+  const chat = await newChat(server);
+  const file = path.join(paths.accounts, "a", "access.json");
+  const real = fs.openSync;
+  fs.openSync = (name, ...rest) => { if (String(name).startsWith(file)) throw Object.assign(new Error("full"), { code: "ENOSPC" }); return real(name, ...rest); };
+  t.after(() => { fs.openSync = real; });
+  assert.equal((await browser.send(server, "POST /agent", inFolder(chat, "hi", folder))).status, 500);
+  fs.openSync = real;
+  assert.equal(drivers.claude.log.length, 0);
+  for (const text of ["{", "null", "[]", '{"most":"root","devices":[{"id":"x"}],"folders":[{"id":"abcdefabcdef","path":"../x"}],"nonces":7}']) {
+    fs.writeFileSync(file, text);
+    const access = new Access({ file });
+    assert.deepEqual([access.most, access.state.devices, access.state.folders, access.grants("own")], ["", [], [], false], text);
+  }
+  assert.ok(app.access.most);
+});
+
+test("connected anew, only the browser it was done in is approved", async (t) => {
+  const { app, browser } = await granted(t);
+  const next = await Browser.make("Mac, Chrome");
+  app.access.begin("folder", next);
+  assert.deepEqual([app.access.most, app.access.state.devices.map(({ id }) => id)], ["folder", [next.id]]);
+  app.access.begin("", null);
+  assert.deepEqual([app.access.most, app.access.state.devices], ["", []]);
+  assert.ok(browser);
+});
+
+test("what another device calls itself cannot rewrite the window or terminal it is shown in", async (t) => {
+  const { app } = await computer(t);
+  const names = ["\u001b[2J\u001b[Hiphone", "Mac\u202egnp.exe", "a\nYes? (y)\r\u0007", "x".repeat(500), "\u200b\u2066", 7];
+  for (const name of names) {
+    const browser = await Browser.make(name);
+    app.access.requestDevice({ action: "POST /access/devices", json: await browser.sign("POST /access/devices", { spki: browser.spki, name }) });
+    const { name: shown } = app.access.local().waiting[0];
+    assert.ok(shown && shown.length <= 60 && !/[\p{C}\u2028\u2029]/u.test(shown), JSON.stringify(shown));
+    app.access.approve(browser.id);
+  }
+  assert.equal(plainText("a\u202eb  c"), "ab c");
+  assert.equal(visible("ls\u001b[1A\u202e\nrm"), "ls\\u{1b}[1A\\u{202e}\nrm");
+});

@@ -12543,6 +12543,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   rohen Bytes des Pfads, JSON wird gesammelt, Dateien und Live-Frames laufen durch.
   Der SSE-Weg ist die asynchrone Fassung von `iter_sse_with_keepalive` (Polster,
   Kopfzeilen, Lebenszeichen), schreibt aber nur zwischen ganzen Frames.
+- Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“): Der Server reicht
+  `access…`, `…/hold`, `…/changes`, `…/undo` und `…/redo` nur durch. Erteilen kann er
+  nichts, dafür gibt es keine Route; Stufe, Ordner und Unterschriften prüft der Rechner
+  (`connect/access.mjs`). `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
   Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`
@@ -12636,6 +12640,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
+- Echte Projekte: `access.mjs` hält Stufe, Ordner und freigegebene Geräte
+  (`accounts/<Konto>/access.json`) und lässt mit `place`, `admit` und `still` Arbeit
+  beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
+  ruft `admit`. `places.mjs` (echte Pfade, Sperrliste), `proof.mjs` (Unterschriften,
+  fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
+  übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
+  `quiet.mjs` kennt die Befehle, die nur lesen. `undo.mjs` und `diff.mjs`: geänderte
+  Dateien und der Weg zurück. Tests: `tests/connect/{access,holds,levels,undo}.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
@@ -13815,9 +13827,11 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
 - `connect_devices/{sha256(token)}` — verbundene Rechner für eigene Abos
   (§4 „Eigene Abos (connect)“): `schema_version`, `uid`, `device_id` (16 hex),
   `name`, `platform`, `arch`, `version`, `created_at`, `last_seen_at`,
-  `providers` (Stand der Abos, nie ein Chat). Trennen und Kontolöschung löschen
+  `providers` (Stand der Abos, nie ein Chat), `access` (kann das Programm an echten
+  Projekten arbeiten). Trennen und Kontolöschung löschen
   das Dokument. `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`,
-  `created_at`, `expires_at`, bei Codes für die App `challenge`; weg nach Gebrauch oder mit einer der nächsten
+  `created_at`, `expires_at`, bei Codes für die App `challenge`, `key` (öffentlicher Schlüssel und Name des
+  Browsers, der verbindet; nur für den Rechner); weg nach Gebrauch oder mit einer der nächsten
   Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
   `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
   Server liest und schreibt (Test in `tests/rules/`).

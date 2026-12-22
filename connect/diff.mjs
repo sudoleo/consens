@@ -1,0 +1,87 @@
+/** What changed between two texts, line by line, for the list under an answer. */
+
+/** Beyond so many changed lines a shortest way through tells nobody anything, and finding it takes long. */
+const STEPS = 1000;
+const AROUND = 3;
+
+const split = (text) => {
+  const lines = text.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
+  return lines;
+};
+
+/** Myers' shortest edit: `[" " | "-" | "+", line]` for every line, in order. */
+export function lineDiff(before, after) {
+  const [a, b] = [split(before), split(after)];
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
+  let [endA, endB] = [a.length, b.length];
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA -= 1; endB -= 1; }
+  const same = (lines) => lines.map((line) => [" ", line]);
+  return [...same(a.slice(0, start)), ...middle(a.slice(start, endA), b.slice(start, endB)), ...same(a.slice(endA))];
+}
+
+function middle(a, b) {
+  const replaced = () => [...a.map((line) => ["-", line]), ...b.map((line) => ["+", line])];
+  if (!a.length || !b.length) return replaced();
+  const most = Math.min(STEPS, a.length + b.length);
+  const at = most + 1;
+  const reach = new Int32Array(2 * most + 3);
+  const trail = [];
+  for (let steps = 0; steps <= most; steps += 1) {
+    trail.push(reach.slice(at - steps - 1, at + steps + 2));
+    for (let k = -steps; k <= steps; k += 2) {
+      const down = k === -steps || (k !== steps && reach[at + k - 1] < reach[at + k + 1]);
+      let x = down ? reach[at + k + 1] : reach[at + k - 1] + 1;
+      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x += 1;
+      reach[at + k] = x;
+      if (x >= a.length && x - k >= b.length) return back(a, b, trail);
+    }
+  }
+  return replaced();
+}
+
+function back(a, b, trail) {
+  const lines = [];
+  let [x, y] = [a.length, b.length];
+  for (let steps = trail.length - 1; steps >= 0; steps -= 1) {
+    const reach = (k) => trail[steps][k + steps + 1];
+    const k = x - y;
+    const down = k === -steps || (k !== steps && reach(k - 1) < reach(k + 1));
+    const fromX = steps ? (down ? reach(k + 1) : reach(k - 1)) : 0;
+    const fromY = steps ? fromX - (down ? k + 1 : k - 1) : 0;
+    while (x > fromX && y > fromY && x > 0 && y > 0 && a[x - 1] === b[y - 1]) { x -= 1; y -= 1; lines.push([" ", a[x]]); }
+    if (!steps) break;
+    if (down) { y -= 1; lines.push(["+", b[y]]); } else { x -= 1; lines.push(["-", a[x]]); }
+  }
+  return lines.reverse();
+}
+
+export const count = (lines) => ({ added: lines.filter(([sign]) => sign === "+").length, removed: lines.filter(([sign]) => sign === "-").length });
+
+/**
+ * The changed places with a few lines around them. "@" stands for what is left
+ * out and carries the numbers of the next line, old and new. `cut`: there was
+ * more than `limit` characters.
+ */
+export function places(lines, limit = 200_000) {
+  const near = new Uint8Array(lines.length);
+  lines.forEach(([sign], index) => {
+    if (sign !== " ") near.fill(1, Math.max(0, index - AROUND), index + AROUND + 1);
+  });
+  const shown = [];
+  let [old, now, room, gap, from] = [1, 1, limit, false, ""];
+  for (const [index, [sign, text]] of lines.entries()) {
+    if (near[index]) {
+      room -= text.length + 1;
+      if (room < 0) return { lines: shown, from, cut: true };
+      if (!shown.length) from = `${old} ${now}`;
+      else if (gap) shown.push(["@", `${old} ${now}`]);
+      shown.push([sign, text]);
+      gap = false;
+    } else gap = true;
+    if (sign !== "+") old += 1;
+    if (sign !== "-") now += 1;
+  }
+  return { lines: shown, from, cut: false };
+}

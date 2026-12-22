@@ -9,6 +9,9 @@
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up
  *   signedout / crash / lost                those failures
+ *   edit    changes notes.txt, writes new/neu.txt and removes alt.txt in its folder
+ *   allow   asks for a command, host for an address, choose asks the person;
+ *           the answer then says what came back
  *
  * Reading over the answer to such a question (connect/review.mjs), it marks two
  * places, or: quota (used up), logout (signed out), clean (no objection),
@@ -38,7 +41,7 @@ export class FakeSession {
     this.id = options.session || `fake-${sessions}`;
   }
 
-  async ask(text, emit, { attachments = [] } = {}) {
+  async ask(text, emit, { attachments = [], hold } = {}) {
     this.log.push({ ...this.options, text, attachments, id: this.id });
     this.stopping = false;
     const question = text.split("</earlier_in_this_chat>").at(-1);
@@ -82,6 +85,18 @@ export class FakeSession {
       tool({ name: "write", state: "succeeded", path: "ergebnis.csv" });
     }
     if (wants("huge")) fs.writeFileSync(path.join(this.options.workspace, "film.bin"), Buffer.alloc(5 * 1024 * 1024 + 1));
+    if (wants("edit")) {
+      const at = (name) => path.join(this.options.workspace, name);
+      fs.appendFileSync(at("notes.txt"), "from the answer\n");
+      fs.mkdirSync(at("new"), { recursive: true });
+      fs.writeFileSync(at("new/neu.txt"), "new\n");
+      fs.rmSync(at("alt.txt"), { force: true });
+    }
+    const asked = [
+      ["allow", { command: "git push", why: "to publish", folder: "" }], ["host", { host: "example.org" }],
+      ["choose", { question: "Which colour?", options: [{ label: "Blue", description: "" }, { label: "Red", description: "" }], multiple: wants("several") }],
+    ].filter(([word]) => wants(word));
+    for (const [word, request] of asked) say(`${word}=${JSON.stringify(await hold(request))} `);
     say("Hello");
     if (wants("crash")) {
       this.alive = false;

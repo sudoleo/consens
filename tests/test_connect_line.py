@@ -242,6 +242,34 @@ def test_the_code_for_the_program_works_only_for_the_program(server):
         assert server.client.post("/agent/connect/pairings", headers=headers(), json={"challenge": wrong}).status_code == 422
 
 
+def test_the_browser_that_connects_a_computer_is_named_to_it_and_to_nobody_else(server):
+    key = {"spki": "A" * 122 + "==", "name": "iPhone\u202e, Safari\n" + "x" * 100}
+    made = server.client.post("/agent/connect/pairings", headers=headers(), json={"key": key}).json()
+    said = server.client.post("/connect/pair/inspect", json={"code": made["code"]}).json()
+    assert set(said) == {"account", "key"} and said["key"]["spki"] == key["spki"]
+    assert said["key"]["name"].isprintable() and len(said["key"]["name"]) <= 60
+    paired = server.client.post("/connect/pair", json={"code": made["code"], "platform": "mac", "version": "1.0.0"})
+    assert set(paired.json()) == {"device_id", "token", "account_key"}
+    # With the code its key is gone from the database as well.
+    assert key["spki"] not in repr(server.db.__dict__)
+    for wrong in ({"spki": "x"}, {"spki": "A" * 124}, {"spki": key["spki"], "more": 1}, {"spki": key["spki"], "name": "x" * 201}, "x"):
+        assert server.client.post("/agent/connect/pairings", headers=headers(), json={"key": wrong}).status_code == 422
+
+
+def test_the_list_says_whether_a_program_can_work_on_projects(server):
+    listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
+    computer = server.connected(hello={"access": 1})
+    assert listed()["access"] == 1
+    computer.close()
+    until(lambda: not listed()["online"])
+    assert listed()["access"] == 1, "also while it is off"
+    for said in (None, "1", True, -1, 1.5, 1000):
+        older = Computer(server, computer.token, hello={} if said is None else {"access": said})
+        older.next("welcome")
+        assert listed()["access"] == 0
+        older.close()
+
+
 def test_guessing_codes_stops_after_ten_tries_over_both_routes(server):
     body = {"code": "ZZZZZ-ZZZZZ", "platform": "mac", "version": "1.0.0"}
     tries = [server.client.post("/connect/pair" + ("/inspect" if index % 2 else ""), json=body).status_code
@@ -768,7 +796,13 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", f"agent/chats/{CHAT}/requests/r-1/notes/{NOTE}/now", None), ("GET", f"files/{CHAT}", None),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/review", {"model_id": "plan:claude:opus", "client_request_id": "r1"}),
     ("PATCH", f"agent/chats/{CHAT}/turns/{FILE}/review", {"request_id": "r1"}),
-    ("POST", "usage", {}),
+    ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
+    ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
+    ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
+    ("PATCH", f"chats/{CHAT}/access", {"access": "own"}),
+    ("POST", f"agent/chats/{CHAT}/requests/r%3A1/hold", {"id": "0123456789ab", "action": "continue", "proof": {"nonce": "x"}}),
+    ("GET", f"chats/{CHAT}/turns/{FILE}/changes/199", None), ("POST", f"chats/{CHAT}/turns/{FILE}/undo", {"proof": {}}),
+    ("POST", f"chats/{CHAT}/turns/{FILE}/redo", {}),
 ])
 def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, method, path, body):
     computer = server.connected()
@@ -792,6 +826,9 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     ("GET", f"bookmarks/{CHAT.upper()}/conversation"), ("GET", f"bookmarks/{CHAT}/conversation%00"),
     ("GET", "bookmarks?limit=1&limit=2"), ("GET", "bookmarks?limit=-1"), ("GET", f"agent/chats/{CHAT}/live?request_id=../x"),
     ("GET", f"agent/chats/{CHAT}/turns/{FILE}/review"), ("POST", f"agent/chats/{CHAT}/turns/r1/review"),
+    ("PUT", "access"), ("POST", "access"), ("GET", "access?key=x"), ("POST", "access/grant"), ("POST", "access/folders"),
+    ("GET", "access/folders/0123456789ab"), ("POST", f"access/devices/{CHAT}"), ("DELETE", "access/folders/..%2f"),
+    ("POST", f"chats/{CHAT}/access"), ("GET", f"chats/{CHAT}/turns/{FILE}/changes/1000"), ("POST", f"chats/{CHAT}/turns/{FILE}/changes/1"),
 ])
 def test_everything_else_is_404_and_never_reaches_the_computer(server, method, path):
     computer = server.connected()
