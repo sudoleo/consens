@@ -32,6 +32,8 @@ words! {
     failed_code: "Der Link aus dem Browser gilt nicht mehr.", "The link from the browser is no longer valid.";
     failed_many: "Mit deinem Konto sind schon fünf Computer verbunden. Trenne zuerst einen in den Einstellungen auf consens.io.", "Five computers are already connected to your account. Disconnect one in the settings on consens.io first.";
     failed_often: "Warte einen Moment und versuche es dann noch einmal.", "Wait a moment, then try again.";
+    failed_space: "Auf diesem {} ist kein Platz mehr. Mach etwas frei und versuche es noch einmal.", "This {} is out of space. Free some up, then try again.";
+    failed_folder: "Der Ordner „.consens“ in deinem Benutzerordner lässt sich nicht beschreiben.", "The “.consens” folder in your home folder can’t be written to.";
     again: "Erneut versuchen", "Try again";
 
     leave_title: "Diesen {} trennen?", "Disconnect this {}?";
@@ -59,6 +61,8 @@ words! {
     disabled: "Noch nicht freigeschaltet", "Not available yet";
     update: "Update nötig", "Update needed";
     disconnected: "Nicht verbunden", "Not connected";
+    left: "Getrennt", "Disconnected";
+    listed: "Steht noch auf consens.io", "Still listed on consens.io";
     revoked: "Auf consens.io getrennt", "Disconnected on consens.io";
 }
 

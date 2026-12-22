@@ -164,7 +164,8 @@ Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
 
 **Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
 sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen,
-Pause, Trennen. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
+Pause, Trennen. Konnte das Trennen consens nicht erreichen (`listed`), sagt das Menü, dass
+der Computer dort noch in der Liste steht. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
 Arbeit endet. Ein zweiter Start öffnet das Menü der App, die schon läuft.
 
 Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
@@ -197,15 +198,15 @@ Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 
 | | Grenze | Gemessen am 2026-12-22, Mac mit Apple-Chip |
 |---|---|---|
-| Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node) |
-| Rechenzeit in Ruhe | 1 s je Stunde | 0,2 bis 0,6 s, hochgerechnet aus 3 Minuten |
+| Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
+| Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus 3 Minuten |
 | Schreiben in Ruhe | nichts | nichts |
 | Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
 | Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
 
 Dazu kommt, solange eine Antwort läuft, das Programm des Anbieters: Claude Code
 höchstens 50 MB, Codex 33 MB (kurze Antworten ohne Befehle und Werkzeuge; Codex gegen
-einen nachgestellten Server). Windows ist noch nicht gemessen.
+einen nachgestellten Server).
 
 **Verteilung.** `node scripts/build_desktop.mjs --pack` baut für das System, auf dem es
 läuft. Ohne die Umgebungsvariablen, die dort unter SIGNING stehen, taugen die Pakete

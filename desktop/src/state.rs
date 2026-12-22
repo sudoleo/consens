@@ -8,6 +8,8 @@ pub struct State {
     pub connection: String,
     pub account: String,
     pub revoked: bool,
+    /// Disconnected here, but still in the list at consens.
+    pub listed: bool,
     pub fresh: bool,
     pub running: Vec<Running>,
     pub limited: Option<Limited>,
