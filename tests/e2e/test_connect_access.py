@@ -34,7 +34,9 @@ DIFF = {"path": FILES[0]["path"], "kind": "changed", "from": "12 12", "cut": Fal
     ["+", "    <input name=\"mail\" type=\"email\" required>"], [" ", "  </form>"], ["@", "40 42"], [" ", "  <footer>"],
     ["-", "    <a href=\"mailto:alt@example.org\">Mail</a>"], ["+", "    <a href=\"/impressum\">Impressum</a>"], [" ", "  </footer>"]]}
 COMMAND = {"id": "b00000000001", "timeout_seconds": 43200, "kind": "access", "proof": True,
-           "access": {"kind": "command", "command": "npm install --save-dev vite", "why": "Damit läuft die Vorschau der Seite.", "folder": "website"}}
+           "access": {"kind": "command", "command": "npm install --save-dev vite", "why": "Damit läuft die Vorschau der Seite.", "folder": ""}}
+OUTSIDE = {**COMMAND, "id": "b00000000005", "access": {**COMMAND["access"], "command": "brew install imagemagick", "why": "", "outside": True}}
+INSIDE = {**COMMAND, "id": "b00000000006", "access": {**COMMAND["access"], "command": "rm -rf *", "why": "", "folder": "src/pages"}}
 NETWORK = {"id": "b00000000002", "timeout_seconds": 43200, "kind": "access", "proof": True, "access": {"kind": "network", "host": "registry.npmjs.org"}}
 PLAIN = {"id": "b00000000003", "timeout_seconds": 43200, "kind": "ask", "ask": "choice", "proof": True, "multiple": False,
          "request": "Soll das Formular auch eine Kopie an den Absender schicken?", "choices": ["Ja", "Nein", "Nur auf Wunsch"], "options": []}
@@ -509,8 +511,8 @@ def test_a_message_the_computer_does_not_take(browser, phase4_server):
         expect(panel).to_contain_text("Den Ordner gibt es nicht mehr")
         expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
         shot(page, "6-ordner-weg")
-        panel.get_by_role("button", name="Zugriff wählen").click()
-        expect(page.locator(f'{MENU} [data-focus-key="access:own"]')).to_be_visible()
+        panel.get_by_role("button", name="Ordner wählen").click()
+        expect(page.locator(f'{MENU} [data-focus-key="access:{BUDGET}"]')).to_be_visible()
     finally:
         context.close()
 
@@ -741,6 +743,110 @@ def test_what_only_a_new_chat_can_have_takes_the_words_along(browser, phase4_ser
         page.wait_for_function("() => window.__asked.length > 0")
         [body] = asked(page)
         assert body["chat_id"] != row["id"] and body["project"] == {"id": "", "access": "all"} and body["question"] == "Räum die Downloads auf."
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_command_says_where_it_runs(browser, phase4_server, view):
+    context, page, _ = start(browser, phase4_server, view)
+    try:
+        in_folder(page)
+        begin(page)
+        card = page.locator("#agentHold .agent-hold-card")
+        for hold, name in ((INSIDE, ""), (OUTSIDE, "2f-befehl-ausserhalb")):
+            step = {"version": 1, "kind": "hold", "id": f"hold/hold-{hold['id']}", "halt": "access", "access": hold["access"]}
+            frame(page, "activity", **step, state="waiting")
+            frame(page, "hold", hold={**hold, "at": _iso()})
+            expect(card).to_contain_text(hold["access"]["command"])
+            if hold is INSIDE:
+                expect(card.locator(".agent-hold-where")).to_have_text("Im Ordner src/pages")
+            else:
+                expect(card.get_by_role("heading")).to_have_text("Darf Claude diesen Befehl außerhalb des Ordners ausführen?")
+                expect(card.locator(".agent-hold-where")).to_have_count(0)
+                expect(page.locator(".agent-hold-step:visible").last).to_contain_text("außerhalb des Ordners")
+                picture(page, name, view)
+            card.locator(".agent-hold-deny").click()
+            expect(card).to_have_count(0)
+            frame(page, "activity", **step, state="deny")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_the_folder_goes_while_the_answer_begins(browser, phase4_server, view):
+    row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={"id": WEBSITE, "name": "website", "access": "folder", "keyed": True})
+    station = Station(chats=[row], turns={row["id"]: [turn(1, "Bau die Kontaktseite um.", "", "claude", failure={"code": "folder_gone", "error": "x"})]})
+    context, page, _ = start(browser, phase4_server, view, station)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row['id']}")
+        panel = page.locator(".plan-card:visible")
+        expect(panel).to_contain_text("Den Ordner gibt es nicht mehr")
+        expect(panel).to_contain_text("Er wurde auf MacBook Pro verschoben, umbenannt oder gelöscht.")
+        picture(page, "6c-ordner-weg-waehrenddessen", view)
+        station.folders[0]["gone"] = True
+        panel.get_by_role("button", name="Ordner wählen").click()
+        menu = page.locator(MENU)
+        expect(menu.locator(f'[data-focus-key="access:{BUDGET}"]')).to_be_visible()
+        settled(menu)
+        menu.locator(f'[data-focus-key="access:{BUDGET}"]').click()
+        expect(page.locator("#composerAccess")).to_contain_text("Haushaltsbuch")
+        assert not page.evaluate("() => App.agentChat.openChat()")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_the_line_has_a_number_the_terminal_shows_too(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Computer(), view, handheld=False)
+    try:
+        page.evaluate("() => { App.connectSetup.open({ terminal: true }); }")
+        number = page.locator(".connect-number")
+        expect(number).to_contain_text("Am Computer steht dieselbe Zahl.")
+        digits = re.search(r"\d{4} \d{4}", number.inner_text()).group()
+        key = page.evaluate("() => App.connectKey.of(App.connect.user()).then(key => key.id)")
+        whole = hashlib.sha256(json.dumps(["consens-pair-1", "K7RQM-4WXTH", key], separators=(",", ":")).encode()).digest()
+        assert digits.replace(" ", "") == f"{int.from_bytes(whole[:6], 'big') % 100_000_000:08d}"
+        page.wait_for_timeout(400)
+        assert page.evaluate("() => { const view = document.querySelector('.connect-view'); return view.scrollHeight <= view.clientHeight; }")
+        picture(page, "11-zahl-beim-verbinden", view)
+    finally:
+        context.close()
+
+
+def test_a_browser_without_webcrypto_shows_no_number(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(), DESKTOP, before="Object.defineProperty(Crypto.prototype, 'subtle', { value: undefined });")
+    try:
+        page.evaluate("() => { App.connectSetup.open({ terminal: true }); }")
+        expect(page.locator("#connectDialog code")).to_contain_text("K7RQM")
+        expect(page.locator(".connect-number")).to_be_hidden()
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_nothing_is_decided_there_yet(browser, phase4_server, view):
+    """Connected in the terminal while the app runs: its window has the question."""
+    context, page, station = start(browser, phase4_server, view, Station(chats=CHATS, most=""))
+    try:
+        page.evaluate("id => { App.connectSetup.open({ device: id, fresh: true }); }", MAC)
+        dialog = page.locator("#connectDialog")
+        expect(dialog.locator(".connect-foot")).to_have_text("Leg auf MacBook Pro fest, womit die KI arbeiten darf.")
+        page.wait_for_timeout(400)
+        picture(page, "10-noch-offen-verbunden", view)
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        station.asking = "access"
+        page.evaluate("id => App.connectAccess.refresh(id, { force: true })", MAC)
+        menu = access_menu(page)
+        expect(menu.locator(".model-picker-access-note")).to_have_text("Auf MacBook Pro wartet eine Frage auf dich.")
+        picture(page, "10b-noch-offen-menue", view)
+        # What is picked meanwhile waits for the same answer, without a second question.
+        menu.locator('[data-focus-key="access:all"]').click()
+        expect(menu.locator('[data-focus-key="access:all"]')).to_contain_text("Bestätige es auf MacBook Pro.")
+        assert not [path for _, path in station.calls if path == "/access/ask"]
+        station.most, station.asking = "all", ""
+        expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer", timeout=6000)
     finally:
         context.close()
 

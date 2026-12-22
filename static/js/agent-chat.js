@@ -1565,6 +1565,7 @@
       App.connectAccess?.open();
     }
     else if (action === 'access') App.connectAccess?.open();
+    else if (action === 'access-folders') App.connectAccess?.open('folders');
     else if (action === 'access-reload') App.connectAccess?.reload();
     else if (action === 'approve') App.connectAccess?.approve();
     else if (action === 'connect-update') App.connectSetup?.update?.(chatSide() || selection().device_id);

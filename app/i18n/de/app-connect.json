@@ -336,7 +336,6 @@
   "The folder is no longer in your list": "Der Ordner steht nicht mehr in deiner Liste",
   "Choose it again on {computer}.": "Wähle ihn auf {computer} noch einmal aus.",
   "The folder is no longer there": "Den Ordner gibt es nicht mehr",
-  "It was moved, renamed or deleted on {computer}.": "Er wurde auf {computer} verschoben, umbenannt oder gelöscht.",
   "This device isn’t allowed yet": "Dieses Gerät ist noch nicht erlaubt",
   "Allow it on {computer} once. Then send your message again.": "Erlaube es einmal auf {computer}. Danach schickst du die Nachricht noch einmal.",
   "The clocks don’t match": "Die Uhren gehen verschieden",
@@ -402,5 +401,14 @@
   "This chat began without one of your folders. Choose the folder in a new chat.": "Dieser Chat hat ohne einen deiner Ordner begonnen. Wähl den Ordner in einem neuen Chat.",
   "More access needs a new chat": "Für mehr Zugriff braucht es einen neuen Chat",
   "Some messages here came from a browser that wasn’t allowed on {computer}. This chat keeps its own folder.": "Einige Nachrichten hier kamen aus einem Browser, der auf {computer} nicht freigegeben war. Dieser Chat bleibt in seinem eigenen Ordner.",
-  "Start a new chat": "Neuen Chat starten"
+  "Start a new chat": "Neuen Chat starten",
+  "The same number appears on your computer. Allow this browser there only if they match.": "Am Computer steht dieselbe Zahl. Gib diesen Browser dort nur frei, wenn sie übereinstimmt.",
+  "A question is waiting for you on {computer}.": "Auf {computer} wartet eine Frage auf dich.",
+  "Choose on {computer} what the AI may work with.": "Leg auf {computer} fest, womit die KI arbeiten darf.",
+  "May {provider} run this command outside the folder?": "Darf {provider} diesen Befehl außerhalb des Ordners ausführen?",
+  "In the folder {folder}": "Im Ordner {folder}",
+  "Choose a folder": "Ordner wählen",
+  "It was moved, renamed or deleted on {computer}. Another folder starts a new chat.": "Er wurde auf {computer} verschoben, umbenannt oder gelöscht. Ein anderer Ordner beginnt einen neuen Chat.",
+  "The AI asks to run a command outside the folder": "Die KI möchte einen Befehl außerhalb des Ordners ausführen",
+  "The AI asked to run a command outside the folder": "Die KI wollte einen Befehl außerhalb des Ordners ausführen"
 }

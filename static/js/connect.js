@@ -765,7 +765,7 @@
     const access = record(raw.access) ? raw.access : {};
     if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300) } };
     if (access.kind === "command" && typeof access.command === "string") {
-      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600) } };
+      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 300), outside: access.outside === true } };
     }
     return null;
   }

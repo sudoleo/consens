@@ -497,7 +497,7 @@
           end(waiting(say().waiting), connect.guide() && foot(link("connect-link", "More about this", connect.guide("device_offline")))))],
     },
     connected: {
-      key: () => [flow.device, flow.asked, flow.error, connect.allowed().map(plan => { const { state, detail, plan: tariff } = planState(plan); return [plan, state, detail, tariff]; })],
+      key: () => [flow.device, undecided(), flow.asked, flow.error, connect.allowed().map(plan => { const { state, detail, plan: tariff } = planState(plan); return [plan, state, detail, tariff]; })],
       draw: drawConnected,
     },
     // OpenAI asks for one message after the first sign-in: whose plan this is
@@ -540,6 +540,7 @@
   }
 
   function drawConnected() {
+    App.connectAccess?.refresh(flow.device).then(() => { if (undecided() && !timer) poll(); });
     const words = say();
     const plans = connect.allowed();
     const ready = plans.filter(usable);
@@ -561,7 +562,7 @@
         if (state === "error" && !note) note = "That didn’t work. Try again.";
       }
     }
-    const said = note ? foot(node("span", "is-error", note)) : foot(node("span", "", words.awake));
+    const said = note ? foot(node("span", "is-error", note)) : foot(undecided() ? data("span", "", App.connectAccess.undecided(flow.device)) : node("span", "", words.awake));
     return [scene.stage({ platform: system(), plans: plansOnScreen(), check: true }),
       body(headline(ready.length > 1 && ready.length === plans.length ? "Everything is ready" : words.connected),
         rows.childElementCount ? rows : lead("You sign in directly with OpenAI. consens never sees your password."), ready.length ? signIn : null,
@@ -631,15 +632,17 @@
     snippet.append(code);
     const copy = big("Copy the line", () => { taken(); App.userMemory.copy(code.textContent, copy.lastChild); }, { focus: "copy" });
     code.addEventListener("copy", taken);
+    const number = node("p", "connect-number");
+    number.append(data("strong"), node("span", "", "The same number appears on your computer. Allow this browser there only if they match."));
     const again = big("Get a new line", () => { pair(); draw(); focusTarget()?.focus({ preventScroll: true }); }, { focus: "copy" });
     const state = stateLine("waiting", "");
     state.lastChild.setAttribute("data-i18n-skip", "");
-    line = { tabs, radios, title, where, snippet, code, copy, again, state };
-    return [body(title, tabs, where, snippet, end(copy, again, state))];
+    line = { tabs, radios, title, where, snippet, code, number, copy, again, state };
+    return [body(title, tabs, where, snippet, number, end(copy, again, state))];
   }
 
   function refreshLine() {
-    const { tabs, radios, title, where, snippet, code, copy, again, state } = line;
+    const { tabs, radios, title, where, snippet, code, number, copy, again, state } = line;
     const index = PLATFORMS.findIndex(([id]) => id === flow.platform);
     tabs.style.setProperty("--segment", String(index));
     radios.forEach((radio, at) => { radio.setAttribute("aria-checked", String(at === index)); radio.tabIndex = at === index ? 0 : -1; });
@@ -650,6 +653,11 @@
     // The place of the line is kept while the first one is on its way.
     code.textContent = command || " ";
     snippet.classList.toggle("is-over", over);
+    // Its place too is kept until the code is here.
+    number.hidden = !window.crypto?.subtle || Boolean(command && !flow.pairing.number);
+    number.classList.toggle("is-waiting", !command);
+    number.classList.toggle("is-over", over);
+    number.firstChild.textContent = flow.pairing?.number || " ";
     copy.hidden = over || Boolean(flow.error);
     copy.disabled = !command;
     again.hidden = !over && !flow.error;
@@ -670,7 +678,10 @@
     const make = more => connect.request("POST", "/agent/connect/pairings", { ...body, ...more });
     const key = await App.connectKey?.of(connect.user());
     if (!key) return make();
-    try { return await make({ key: { spki: key.spki, name: App.connectKey.name() } }); } catch (error) {
+    try {
+      const made = await make({ key: { spki: key.spki, name: App.connectKey.name() } });
+      return { ...made, number: await App.connectKey.number(made?.code, key.id) };
+    } catch (error) {
       if (error?.status !== 422) throw error;
       return make();
     }
@@ -710,13 +721,15 @@
   // --- Looking after what is awaited ---------------------------------------------------
 
   const settled = () => Boolean(computer()?.online) && connect.allowed().every(usable);
+  // Connected, but how far the AI may go is still open in the window there.
+  const undecided = () => { const own = App.connectAccess?.of(flow.device); return own?.status === "ready" && !own.most; };
   const codeOut = () => viewNow() === "line" && Boolean(flow.pairing) && !expired();
 
   // While the window is open; closed, only for what the user has started.
   function poll(wait = null) {
     clearTimeout(timer);
     timer = 0;
-    if (!ui || flow.handing || (settled() && !flow.update)) return;
+    if (!ui || flow.handing || (settled() && !flow.update && !(ui.dialog.open && undecided()))) return;
     const open = ui.dialog.open;
     const recent = at => !flow.device && Date.now() - at < DOWNLOAD_MS;
     const started = codeOut() || Object.values(flow.asked).some(Boolean) || recent(flow.loadedAt) || recent(flow.wishedAt);
@@ -739,7 +752,10 @@
           Object.assign(flow, { pairing: null, known: null, update: "", view: "invite", from: "", device: found.device_id || "" });
         }
       } catch (error) { if (error?.name === "AbortError") return; }
-    } else await connect.load({ force: true });
+    } else {
+      await connect.load({ force: true });
+      if (undecided()) await App.connectAccess.refresh(flow.device, { force: true });
+    }
     // The new version is there: the window goes on with this computer.
     const updated = flow.update && connect.devices().find(device => device.id === flow.update && device.online && !device.updateRequired);
     if (updated) Object.assign(flow, { update: "", view: "invite", device: updated.id });

@@ -193,6 +193,12 @@ describe('the signature', () => {
     expect(calls[1].body.proof.nonce).not.toBe(calls[0].body.proof.nonce);
   });
 
+  it('works out the number the terminal shows (docs/connect.md)', async () => {
+    const { App } = await boot();
+    expect(await App.connectKey.number('K7QXM-3PRTA', '00112233445566778899aabbccddeeff')).toBe('9470 9092');
+    expect(await App.connectKey.number('', 'x')).toBe('');
+  });
+
   it('comes from a key nobody can read, one per account, gone after logging out', async () => {
     const { App } = await boot();
     const [one, again, other] = await Promise.all(['u1', 'u1', 'u2'].map(uid => App.connectKey.of(uid)));
@@ -270,6 +276,31 @@ describe('what only a new chat can have', () => {
     await App.connectAccess.choose('own');
     App.toast.mock.calls[0][0].action.onAction();
     expect(App.agentChat.act).toHaveBeenCalledWith(action);
+  });
+});
+
+describe('questions', () => {
+  it('stand beside each other, each with its own names and answers', async () => {
+    const { App, w } = await boot();
+    const d = w.document;
+    const el = tag => d.createElement(tag);
+    const drawn = [0, 1].map(() => {
+      const decide = vi.fn();
+      const kit = { decide, provider: 'Claude', status: () => el('p'), actions: (...all) => { const box = el('div'); box.append(...all.filter(Boolean)); return box; },
+        shell() { const card = el('section'), body = el('div'), alert = el('div'), title = el('h2'); alert.append(title); body.append(alert); card.append(body); return { card, body, alert, title }; },
+        button(words, className, run) { const node = el('button'); node.className = className; node.textContent = words; node.addEventListener('click', run); return node; } };
+      const node = App.connectAccess.question({ request: 'Which?', multiple: true, choices: ['A', 'B'], options: [] }, kit);
+      d.body.append(node);
+      return { node, decide, card: App.connectAccess.card({ access: { kind: 'command', command: 'ls', folder: '', outside: true } }, kit) };
+    });
+    const names = drawn.map(({ node }) => node.querySelector('[role=group]').getAttribute('aria-labelledby'));
+    expect(new Set(names).size).toBe(2);
+    names.forEach((id, index) => expect(drawn[index].node.contains(d.getElementById(id))).toBe(true));
+    drawn[0].node.querySelector('.agent-ask-row').click();
+    expect(drawn[1].node.querySelector('[aria-checked=true]')).toBe(null);
+    drawn[0].node.querySelector('.agent-hold-continue').click();
+    expect([drawn[0].decide.mock.calls, drawn[1].decide.mock.calls]).toEqual([[['choose', { choices: [0] }]], []]);
+    expect(drawn[0].card.querySelector('h2').textContent).toBe('May Claude run this command outside the folder?');
   });
 });
 

@@ -1974,7 +1974,7 @@
     }
     if (state.secondarySelect) state.view = level === "secondary" ? 'secondary' : 'models';
     if (state.companion) {
-      state.view = ["secondary", "models", "access"].includes(level) ? level : "overview";
+      state.view = ["secondary", "models", "access", "folders"].includes(level) ? level : "overview";
     }
 
     if (hasRail(select)) state.side = planOf(select) || 'consens';

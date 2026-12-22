@@ -112,5 +112,16 @@
     return [system, browser].filter(Boolean).join(", ") || "Browser";
   }
 
-  App.connectKey = Object.freeze({ of, forget, sent, name });
+  // The eight digits beside a line for the terminal, which works out the same
+  // ones (docs/connect.md "Die Zahl beim Verbinden"): whose browser it is
+  // asked to allow there. "" where this browser cannot.
+  async function number(code, key) {
+    const subtle = window.crypto?.subtle;
+    if (!subtle || !code || !key) return "";
+    const hash = new Uint8Array(await subtle.digest("SHA-256", bytes(JSON.stringify(["consens-pair-1", code, key]))));
+    const digits = String(hash.slice(0, 6).reduce((all, byte) => all * 256 + byte, 0) % 100000000).padStart(8, "0");
+    return `${digits.slice(0, 4)} ${digits.slice(4)}`;
+  }
+
+  App.connectKey = Object.freeze({ of, forget, sent, name, number });
 })();

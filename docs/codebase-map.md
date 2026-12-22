@@ -12584,6 +12584,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Settings › Connections. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
   mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
   haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
+  Neben der Zeile steht die Zahl aus Code und Schlüssel (`connectKey.number`), die auch
+  das Terminal zeigt. Ist `most` nach dem Verbinden leer, sagen Fenster und Menü, dass am
+  Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
+  dafür weiter nach.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
   Zeilen, der Unterschied je Datei erst beim Aufklappen, Rückgängig und Wiederherstellen.
   Vor dem Zurücknehmen fragt es nach Dateien mit `sure: false` und gibt die gewählten
@@ -12593,6 +12597,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort, entfällt
   die Liste (`handedOver`).
+- `connectAccess.card` und `question` schlagen keinen Chat nach: alles kommt über `hold`,
+  `decide` und die gereichten Bauteile, es dürfen also mehrere zugleich stehen (Chat und
+  Helfer). `connectKey.sent` ist der eine Weg, eine Anfrage zu unterschreiben.
 - Fremder Text (Befehl, Pfad, Gerätename, Dateiinhalt) kommt nur über `textContent` ins
   Dokument und nie in die Übersetzung; Unsichtbares im Befehl zeigt `visible` als Nummer,
   wie das Programm (`connect/proof.mjs`).
