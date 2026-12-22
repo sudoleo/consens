@@ -47,6 +47,16 @@ export function tell(paths, command, { timeout = 60_000 } = {}) {
   });
 }
 
+/** Whether a program holds the place, also one that does not answer. What a crash left behind takes no connection. */
+export function taken(paths) {
+  return new Promise((resolve) => {
+    const socket = net.connect(address(paths));
+    const over = (there) => { socket.destroy(); resolve(there); };
+    socket.on("connect", () => over(true));
+    socket.on("error", () => over(false));
+  });
+}
+
 /**
  * Resolves to the open door, or null when another program already answers. A
  * full disk has no room for the socket either. The chats matter more than the
@@ -117,7 +127,7 @@ async function open(paths, commands) {
     }
     try {
       // Whoever held the claim before may have begun to serve in the meantime.
-      if (await tell(paths, "status", { timeout: 3000 })) return null;
+      if (await taken(paths)) return null;
       fs.rmSync(place, { force: true });
       return await serve();
     } catch (error) {

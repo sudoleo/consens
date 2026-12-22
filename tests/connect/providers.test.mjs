@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { Awake } from "../../connect/awake.mjs";
-import { childEnv, claudeSettings, codexConfig, commandsByDefault } from "../../connect/policy.mjs";
+import { childEnv, claudeSettings, codexConfig, commandsByDefault, rulePath } from "../../connect/policy.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { CodexProgram } from "../../connect/programs.mjs";
 import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
@@ -390,4 +390,10 @@ test("a new ChatGPT chat inherits the model list, and a lost sign-in stops it be
     session.close();
   }
   assert.deepEqual(fake.said().filter((line) => "cached" in line).map((line) => line.cached), [false, true]);
+});
+
+test("the rules name a place as Claude Code does on each system", () => {
+  assert.equal(rulePath("/Users/x/a b", "darwin"), "//Users/x/a b");
+  assert.equal(rulePath("C:\\Users\\x\\shop", "win32"), "//c/Users/x/shop");
+  assert.equal(rulePath("\\Users\\x", "win32"), "//Users/x");
 });

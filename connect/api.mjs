@@ -164,6 +164,9 @@ export class Api {
     if (this.providers.refusal(provider, model) === "signed_out") {
       await this.providers.seen(provider);
       if (!this.store.get(id)) return missing();
+      // The same request sent again while this one waited may be through by now.
+      const meanwhile = this.store.findTurn(id, turnId(id, request));
+      if (meanwhile) return this.repeat(chat, meanwhile, question, false);
     }
     const refusal = this.runs.refusal(id, request) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
