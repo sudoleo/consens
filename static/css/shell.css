@@ -4683,6 +4683,67 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   font: inherit; font-size: var(--font-size-ui); line-height: 1.35; outline: none; box-shadow: 0 1px 0 var(--ink-3);
 }
 
+/* Several chats at once (chat-select.js). The circle stands where the row's
+   "…" was and the name keeps its place; the bar takes the foot's. */
+.sidebar .is-selecting .bookmark-menu-button { visibility: hidden; }
+.sidebar .is-selecting .bookmark:not(.is-pickable) { opacity: .45; cursor: default; }
+.sidebar .is-selecting .bookmark.is-pickable::after {
+  content: ""; position: absolute; top: 50%; right: 10px; box-sizing: border-box; width: 16px; height: 16px;
+  border: 1.5px solid var(--ink-3); border-radius: 50%; transform: translateY(-50%); pointer-events: none;
+}
+.sidebar .is-selecting .bookmark.is-pickable > p {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
+  mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
+}
+.sidebar .is-selecting .bookmark.is-active:not(.is-picked) { background: transparent; }
+.sidebar .is-selecting .bookmark.is-picked { background: var(--selected); color: var(--ink); }
+.sidebar .is-selecting .bookmark.is-picked::after {
+  border-color: var(--ink); background: var(--ink);
+}
+.sidebar .is-selecting .bookmark.is-picked::before {
+  content: ""; position: absolute; z-index: 1; top: 50%; right: 15px; box-sizing: border-box; width: 5px; height: 9px;
+  border: solid var(--sidebar-bg); border-width: 0 1.75px 1.75px 0; transform: translateY(-60%) rotate(43deg);
+  pointer-events: none;
+}
+.sidebar .is-selecting .bookmark.has-hit.is-pickable::after,
+.sidebar .is-selecting .bookmark.has-hit.is-picked::before { top: 17px; }
+.chat-select-bar {
+  position: absolute; z-index: 5; right: 0; bottom: 0; left: 0; box-sizing: border-box;
+  display: flex; align-items: center; gap: 2px; height: 80px; padding: 6px 12px 8px;
+  background: var(--sidebar-bg);
+}
+.chat-select-count {
+  flex: 1; min-width: 0; padding-left: 4px; overflow: hidden; color: var(--ink); font-size: var(--font-size-ui);
+  font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap;
+}
+.chat-select-action {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin: 0; padding: 0; border: 0;
+  border-radius: var(--radius-sm); background: transparent; color: var(--ink-2); cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
+}
+.chat-select-action svg {
+  width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.chat-select-action:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.chat-select-action[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .chat-select-action:hover { background: var(--hover); color: var(--ink); }
+}
+.chat-select-bar { transition: opacity var(--dur-state) var(--ease-out); }
+.chat-select-bar.is-leaving { opacity: 0; pointer-events: none; }
+@starting-style { .chat-select-bar { opacity: 0; } }
+@media (max-width: 1099px) {
+  .sidebar .is-selecting .bookmark.is-pickable::after { right: 14px; width: 20px; height: 20px; }
+  .sidebar .is-selecting .bookmark.is-picked::before { right: 21px; width: 6px; height: 11px; }
+  .chat-select-bar { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+  .chat-select-action { width: 44px; height: 44px; }
+  .chat-select-action svg { width: 21px; height: 21px; }
+  /* The app's own tab bar stands under the list. */
+  html.native-tabs-ready .chat-select-bar { bottom: var(--native-foot); padding-bottom: 8px; }
+  html.native-tabs-ready .sidebar:has(> .chat-select-bar) > .sidebar-content { padding-bottom: 84px; }
+}
+
 /* A project's instructions (project-instructions.js): App.confirm's surface
    with one field of a fixed height, so a text that arrives moves nothing. */
 body .project-instructions-dialog > .confirm-modal-content { display: flex; flex-direction: column; }

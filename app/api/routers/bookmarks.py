@@ -13,7 +13,7 @@ from typing import Literal
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.field_path import FieldPath
-from fastapi import APIRouter, Request, Body, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Request, Body, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
 from app.core import config as cfg
@@ -868,6 +868,102 @@ def settle_bookmark(request: Request, bookmark_id: str, payload: BookmarkArchive
     return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
 
 
+# ---- Several chats at once (static/js/chat-select.js) -------------------------
+
+MAX_BULK_CHATS = 100
+
+
+class BookmarkBulkRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    action: Literal["archive", "unarchive", "move", "delete"]
+    ids: list[StrictStr] = Field(min_length=1, max_length=MAX_BULK_CHATS)
+    # move: into this project, None: back among the others.
+    project_id: StrictStr | None = None
+
+
+@router.post("/bookmarks/bulk")
+@limiter.limit("30/minute")
+def change_bookmarks(request: Request, payload: BookmarkBulkRequest, background: BackgroundTasks):
+    """One action on several chats, by the rules of the single routes
+    (settle_bookmark, move_bookmark_to_project, delete_bookmark). Says for
+    each id what became of it: ``done``, ``missing`` (deleted meanwhile) or
+    ``failed`` (as it was); one that fails holds up none of the others."""
+    uid = _bookmark_uid(request)
+    ids = list(dict.fromkeys(payload.ids))
+    known = [bookmark_id for bookmark_id in ids if BOOKMARK_ID_RE.fullmatch(bookmark_id)]
+    if payload.action == "delete":
+        done, failed = _delete_chats(uid, known, background)
+    else:
+        done, failed = _mark_chats(uid, known, payload)
+    if failed and not done and len(failed) == len(known):
+        raise HTTPException(status_code=500, detail="The chats could not be changed.")
+    return {"status": "success", "done": done, "failed": failed,
+            "missing": [bookmark_id for bookmark_id in ids if bookmark_id not in done and bookmark_id not in failed]}
+
+
+def _mark_chats(uid, ids, payload):
+    project_id = payload.project_id if payload.action == "move" else None
+    if project_id is not None:
+        _project_id_or_404(project_id)
+    if payload.action == "move":
+        patch = {chat_projects.FIELD: project_id}
+    else:
+        archived = payload.action == "archive"
+        patch = {persistence_guard.ARCHIVED_FIELD: archived,
+                 persistence_guard.ARCHIVED_AT_FIELD: persistence_guard.utcnow() if archived else None}
+
+    def project_exists(transaction):
+        if project_id is not None and project_id not in chat_projects.ids_in(db_firestore, uid, transaction):
+            raise chat_projects.ProjectNotFound("Project not found")
+
+    entries = db_firestore.collection("users").document(uid).collection("bookmarks")
+    done, failed = [], []
+    for start in range(0, len(ids), persistence_guard.BOOKMARKS_PER_TRANSACTION):
+        batch = ids[start:start + persistence_guard.BOOKMARKS_PER_TRANSACTION]
+        try:
+            found = persistence_guard.mark_bookmarks(
+                uid=uid, db=db_firestore, doc_refs=[entries.document(bookmark_id) for bookmark_id in batch],
+                patch=patch, transaction_guard=project_exists)
+        except chat_projects.ProjectNotFound as exc:
+            raise _project_not_found() from exc
+        except persistence_guard.AccountDeletionInProgress:
+            raise HTTPException(status_code=403, detail="This account is being deleted.") from None
+        except Exception as exc:
+            logging.error("Bookmark bulk %s failed category=%s", payload.action, safe_exception(exc))
+            failed.extend(batch)
+            continue
+        done.extend(bookmark_id for bookmark_id in batch if bookmark_id in found)
+    return done, failed
+
+
+def _delete_chats(uid, ids, background):
+    store = _chat_store()
+    done, failed, chats = [], [], []
+    for bookmark_id in ids:
+        try:
+            chat_id = _delete_chat_entry(uid, bookmark_id, store)
+        except HTTPException as exc:
+            # The account is being deleted: that takes the rest along.
+            if exc.status_code == 403:
+                raise
+            failed.append(bookmark_id)
+            continue
+        # Deleted elsewhere already is deleted.
+        done.append(bookmark_id)
+        if chat_id:
+            chats.append(chat_id)
+
+    def purge():
+        for chat_id in chats:
+            store.run_chat_deletion(uid, chat_id)
+    if chats:
+        # The cascades follow the answer: each can take seconds, and its
+        # durable job is queued (the retention loop finishes what stays).
+        background.add_task(purge)
+    return done, failed
+
+
 # ---- Projects (app/services/chat_projects.py) -------------------------------
 
 class ProjectNameRequest(BaseModel):
@@ -1551,11 +1647,23 @@ def delete_bookmark(data: BookmarkDeleteRequest):
     except Exception as e:
         raise HTTPException(status_code=401, detail="Authentication failed")
     
+    store = _chat_store()
+    chat_id = _delete_chat_entry(uid, bookmark_id, store, started_chat_id=data.get("chatId"))
+    if chat_id:
+        # Run the cascade now; a failure stays queued and observable on the job
+        # document, so the confirmed deletion is still completed later.
+        store.run_chat_deletion(uid, chat_id)
+
+    return {"status": "success", "message": "Bookmark deleted."}
+
+
+def _delete_chat_entry(uid, bookmark_id, store, *, started_chat_id=None):
+    """Deletes one bookmark and queues its chat's deletion; returns the id of
+    the chat whose cascade is still to run (run_chat_deletion), or None."""
     ref = (
         db_firestore.collection("users").document(uid)
         .collection("bookmarks").document(bookmark_id)
     )
-    store = _chat_store()
     # The bookmark is the only visible handle on its chat. Commit the chat's
     # durable deletion job (tombstone + counter + job in one transaction)
     # BEFORE removing that handle: if the process dies anywhere after this
@@ -1566,11 +1674,11 @@ def delete_bookmark(data: BookmarkDeleteRequest):
     except Exception:
         raise HTTPException(status_code=500, detail="Error deleting bookmark")
     chat_id = str(bound.get("chat_id") or "")
-    if not snapshot.exists and data.get("chatId"):
+    if not snapshot.exists and started_chat_id:
         # A stopped Agent message saves its chat's entry once the stop has
         # settled (routers/agent.py _save_interrupted). Deleted before that,
         # the chat goes now, and that late save finds no active chat.
-        chat_id = str(data["chatId"])
+        chat_id = str(started_chat_id)
     queued = False
     if CHAT_ID_RE.fullmatch(chat_id):
         try:
@@ -1611,9 +1719,4 @@ def delete_bookmark(data: BookmarkDeleteRequest):
                 safe_exception(exc),
             )
 
-    if queued:
-        # Run the cascade now; a failure stays queued and observable on the job
-        # document, so the confirmed deletion is still completed later.
-        store.run_chat_deletion(uid, chat_id)
-
-    return {"status": "success", "message": "Bookmark deleted."}
+    return chat_id if queued else None

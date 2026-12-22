@@ -21,9 +21,12 @@
 //   lost(id, error)      for project-instructions.js; lost: the server no
 //                        longer has the project, so it goes here too
 //   rowFor(project), emptyRowFor(project), heading(), syncToggle(node, state)
-//   showPicker({menu, button, row, meta, keyboard, close})
+//   showPicker({menu, button, row, ids, keyboard, close, onMove})
 //                        the chat menu's "Move to project" (firebase.js)
-//   move(bookmarkId, projectId, {keyboard})   in (an id) or out (null), with Undo
+//   pickFor(button, ids, {keyboard, onMove}), closePicker()
+//                        the same list in a menu of its own (chat-select.js)
+//   move(bookmarkIds, projectId, {keyboard})   one chat or several, in (an id)
+//                        or out (null), with Undo
 //   armed(), arm(id), disarm()   the project a new chat starts in
 //   settle()             sends every deletion still offering its Undo;
 //                        resolves once each was sent (performLogout)
@@ -375,36 +378,61 @@
 
   // ---- Moving a chat ---------------------------------------------------------
 
-  async function move(bookmarkId, projectId, { keyboard = false, undo = true } = {}) {
-    const entry = metaOf(bookmarkId);
-    if (!entry || !window.auth?.currentUser) return false;
-    const before = known(entry.project_id) ? entry.project_id : null;
-    if (before === projectId) return true;
-    const apply = value => keepScroll(() => {
-      entry.project_id = value;
+  function placeOf(entry) {
+    return known(entry.project_id) ? entry.project_id : null;
+  }
+
+  // Resolves with the ids the server did not move.
+  async function sendMove(ids, projectId) {
+    if (ids.length > 1) return (await App.chatSelect.send("move", ids, projectId)).failed;
+    await call("PATCH", `/bookmarks/${encodeURIComponent(ids[0])}/project`, { project_id: projectId });
+    return new Set();
+  }
+
+  async function move(bookmarkIds, projectId, { keyboard = false, undo = true } = {}) {
+    const entries = [].concat(bookmarkIds).map(metaOf).filter(entry => entry && placeOf(entry) !== projectId);
+    if (!entries.length || !window.auth?.currentUser) return false;
+    const before = new Map(entries.map(entry => [entry.id, placeOf(entry)]));
+    const apply = (list, place) => keepScroll(() => {
+      list.forEach(entry => { entry.project_id = place(entry); });
       sync();
     });
-    apply(projectId);
-    const row = document.querySelector(`#bookmarksContainer .bookmark:not(.run-entry)[data-id="${cssValue(bookmarkId)}"]`);
-    if (row && !row.classList.contains("is-folded")) softly([row]);
+    apply(entries, () => projectId);
+    softly(entries.map(entry => document.querySelector(
+      `#bookmarksContainer .bookmark:not(.run-entry, .is-folded)[data-id="${cssValue(entry.id)}"]`)).filter(Boolean));
+    let failed;
     try {
-      const data = await call("PATCH", `/bookmarks/${encodeURIComponent(bookmarkId)}/project`, { project_id: projectId });
-      if (data.bookmark && "project_id" in data.bookmark) entry.project_id = data.bookmark.project_id ?? null;
+      failed = await sendMove(entries.map(entry => entry.id), projectId);
     } catch (error) {
       if (error.stale) return false;
-      apply(before);
-      if (!projectId || !lost(projectId, error)) popup("This chat couldn’t be moved. Try again.");
-      return false;
+      failed = new Set(before.keys());
+      if (projectId && lost(projectId, error)) {
+        apply(entries, entry => before.get(entry.id));
+        return false;
+      }
     }
-    if (!undo || !App.undoNotice?.show) return true;
-    const text = projectId ? App.t("Moved to {name}", { name: nameOf(projectId) })
-      : App.t("Removed from {name}", { name: nameOf(before) });
+    const moved = entries.filter(entry => !failed.has(entry.id));
+    if (failed.size) {
+      apply(entries.filter(entry => failed.has(entry.id)), entry => before.get(entry.id));
+      popup(entries.length === 1 ? "This chat couldn’t be moved. Try again."
+        : moved.length ? "Some chats couldn’t be moved. Try again." : "These chats couldn’t be moved. Try again.");
+    }
+    if (!moved.length || failed.size || !undo || !App.undoNotice?.show) return moved.length > 0;
+    const sources = [...new Set(before.values())];
+    const text = moved.length > 1
+      ? (projectId ? App.t("{n} chats moved to {name}", { n: moved.length, name: nameOf(projectId) })
+        : App.t("{n} chats removed from their project", { n: moved.length }))
+      : projectId ? App.t("Moved to {name}", { name: nameOf(projectId) })
+        : App.t("Removed from {name}", { name: nameOf(sources[0]) });
+    const bookmarkId = moved[0].id;
     const notice = App.undoNotice.show({
       text,
       actionLabel: "Undo",
       duration: UNDO_MS,
       onAction() {
-        move(bookmarkId, before, { undo: false });
+        // Each chat back to where it was.
+        sources.forEach(source => move(moved.map(entry => entry.id).filter(id => before.get(id) === source),
+          source, { undo: false }));
         if (keyboard) {
           document.querySelector(`#bookmarksContainer .bookmark[data-id="${cssValue(bookmarkId)}"] .bookmark-menu-button`)
             ?.focus({ preventScroll: true });
@@ -464,9 +492,17 @@
     menu.classList.toggle("opens-up", !below);
   }
 
-  function showPicker({ menu, button, row, meta, keyboard = false, close }) {
-    if (!menu || !meta?.id) return;
-    const current = known(meta.project_id) ? meta.project_id : null;
+  function showPicker({ menu, button, row, ids, keyboard = false, close, onMove = null }) {
+    const metas = (ids || []).map(metaOf).filter(Boolean);
+    if (!menu || !metas.length) return;
+    const places = new Set(metas.map(placeOf));
+    // The project all of them stand in already.
+    const current = places.size === 1 ? [...places][0] : null;
+    const chosen = metas.map(meta => meta.id);
+    const moveTo = (projectId, options) => {
+      onMove?.();
+      return move(chosen, projectId, options);
+    };
     const choices = ordered().filter(project => !project.draft);
     menu.classList.add("is-project-picker");
     menu.setAttribute("aria-label", "Move to project");
@@ -479,7 +515,7 @@
         item.addEventListener("click", event => {
           event.stopPropagation();
           close({ focus: true });
-          if (project.id !== current) move(meta.id, project.id, { keyboard: keyboard || event.detail === 0 });
+          if (project.id !== current) moveTo(project.id, { keyboard: keyboard || event.detail === 0 });
         });
         list.append(item);
       }
@@ -494,6 +530,16 @@
       nameInMenu();
     });
     parts.push(fresh);
+    // One chat has this in its own menu.
+    if (metas.length > 1 && [...places].some(Boolean)) {
+      const out = menuItem(ICONS.remove, "Remove from project");
+      out.addEventListener("click", event => {
+        event.stopPropagation();
+        close({ focus: true });
+        moveTo(null, { keyboard: keyboard || event.detail === 0 });
+      });
+      parts.push(out);
+    }
     menu.replaceChildren(...parts);
 
     // "New project" becomes a field in its place: Enter makes the project
@@ -533,7 +579,7 @@
         close({ focus: true });
         const chatRow = row?.isConnected ? row : null;
         chatRow?.classList.add("is-loading");
-        create(name).then(project => move(meta.id, project.id, { keyboard })).catch(createFailed)
+        create(name).then(project => moveTo(project.id, { keyboard })).catch(createFailed)
           .finally(() => chatRow?.classList.remove("is-loading"));
       });
     }
@@ -559,6 +605,22 @@
     button.setAttribute("aria-expanded", "false");
     node.classList.remove("has-menu");
     if (focus && button.isConnected) button.focus({ preventScroll: true });
+  }
+
+  // The picker without a chat's menu around it.
+  function pickFor(button, ids, { keyboard = false, onMove = null } = {}) {
+    if (openMenu?.button === button) { closeMenu(); return; }
+    closeMenu();
+    const menu = document.createElement("div");
+    menu.className = "bookmark-menu";
+    menu.setAttribute("role", "menu");
+    App.popover?.register(menu, { close: () => closeMenu() });
+    App.popover?.opened(menu, { trigger: button });
+    App.popover?.menuKeys?.(menu, { close: options => closeMenu(options), opener: button });
+    document.body.append(menu);
+    button.setAttribute("aria-expanded", "true");
+    openMenu = { menu, button, node: button };
+    showPicker({ menu, button, ids, keyboard, close: options => closeMenu(options), onMove });
   }
 
   function showMenu(button, { keyboard = false } = {}) {
@@ -871,6 +933,6 @@
 
   App.chatProjects = Object.freeze({
     adopt, ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
-    showPicker, move, armed: () => armedId, arm, disarm, settle: settleDeletes, reset, icons: ICONS,
+    showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });
 })();
