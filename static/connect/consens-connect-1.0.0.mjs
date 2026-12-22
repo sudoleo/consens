@@ -199,9 +199,10 @@ async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
     try {
       door = await open(paths, commands);
       return Boolean(door);
-    } catch {
+    } catch (error) {
+      if (!noSpace(error)) throw error;
       timer = setTimeout(async () => {
-        if (!await attempt()) commands.stop?.();
+        if (!await attempt().catch(() => false)) commands.stop?.();
       }, again);
       return true;
     }
@@ -213,6 +214,7 @@ async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
 }
 async function open(paths, commands) {
   const place = address(paths);
+  fs2.mkdirSync(paths.home, { recursive: true, mode: 448 });
   const serve = () => new Promise((resolve, reject) => {
     const server = net.createServer((socket) => {
       let text = "";
