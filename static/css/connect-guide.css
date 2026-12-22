@@ -73,6 +73,8 @@ ol.guide-steps h3::before { content: counter(step) "\2002"; color: var(--muted);
 .guide-check h2 { max-width: 16ch; font-size: clamp(32px, 4.6vw, 52px); line-height: 1.08; }
 .guide-check p { max-width: 44ch; margin: 18px 0 0; color: var(--ink); font-size: var(--font-size-lg); line-height: 1.5; text-wrap: pretty; }
 .guide-check .guide-small { max-width: 52ch; margin-top: 12px; color: var(--muted); font-size: var(--font-size-sm); }
+.guide-check figure { min-width: 0; margin: 0; }
+.guide-check figcaption { margin-top: 12px; color: var(--muted); font-size: var(--font-size-sm); }
 .guide-check .guide-stage { aspect-ratio: 7 / 6; padding: 7%; }
 .guide-check .is-phone { display: none; }
 @media (min-width: 960px) {

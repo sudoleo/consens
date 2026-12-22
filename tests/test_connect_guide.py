@@ -107,6 +107,16 @@ def test_a_second_plan_is_told_only_where_there_is_one(client, switches):
         assert (words in client.get("/help/connect").text) is told
 
 
+def test_the_invented_mistake_is_called_an_example(client, switches):
+    """It stands under the name of a real model."""
+    switches("all", "all")
+    for path, words in (("/help/connect", "Staged example"), ("/de/help/connect", "Nachgestelltes Beispiel")):
+        page = client.get(path).text
+        assert f"<figcaption>{words}</figcaption>" in page
+        alts = re.findall(r'<img [^>]*/check-[^>]+ alt="([^"]+)"', page)
+        assert len(alts) == 4 and all(alt.startswith(words + ": ") for alt in alts)
+
+
 def test_every_picture_exists_with_its_size(client, switches):
     switches("all", "all")
     sizes = json.loads((ROOT / "static/help/connect/sizes.json").read_text("utf-8"))

@@ -110,9 +110,12 @@
         <p>Click “Have other AIs check this” under an answer, and other AIs look for mistakes in it.</p>
         <p class="guide-small">This counts towards your daily allowance in consens. The chat up to that answer goes to consens and to the AIs that check it.</p>
       </div>
+      <figure>
       {%- for form in ("wide", "phone") if picture("check-" ~ form ~ "-" ~ language ~ "-light") %}
-      <div class="guide-stage is-{{ form }}">{{ shot("check-" ~ form, "An answer with a sentence marked as wrong and the note of another AI about it") }}</div>
+        <div class="guide-stage is-{{ form }}">{{ shot("check-" ~ form, "Staged example: an answer with a sentence marked as wrong and the note of another AI about it") }}</div>
       {%- endfor %}
+        <figcaption>Staged example</figcaption>
+      </figure>
     </section>
 
     <section class="guide-section" id="use" aria-labelledby="use-title">
