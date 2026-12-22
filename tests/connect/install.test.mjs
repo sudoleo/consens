@@ -160,9 +160,10 @@ test("from the code to the running program and away again, in the program as it 
     child.stdin.end(input.map((line) => `${line}\n`).join(""));
     child.on("close", () => resolve(text));
   });
-  const paired = await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j"]);
+  const paired = await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "2"]);
   assert.match(paired, /someone@example\.com/);
   assert.equal(readDevice(paths)?.id, "d1", paired);
+  assert.match(paired, /auf diesem Computer: Deine Ordner\./);
 
   const running = tied(t, process.execPath, [CLI, "run"], { env });
   await until(async () => (await tell(paths, "status"))?.online, 15_000);
@@ -171,6 +172,13 @@ test("from the code to the running program and away again, in the program as it 
   assert.match(status.stdout, /Verbunden mit someone@example\.com/);
   const second = spawnSync(process.execPath, [CLI, "run"], { env, encoding: "utf8" });
   assert.deepEqual([second.stdout.trim(), second.status], ["Das Programm läuft schon.", 3]);
+
+  // The other commands reach the program that runs, and only it writes the file.
+  const project = path.join(path.dirname(paths.home), "Projekte", "mit Leerzeichen");
+  fs.mkdirSync(project, { recursive: true });
+  assert.match(spawnSync(process.execPath, [CLI, "folder", project], { env, encoding: "utf8" }).stdout, /Freigegeben: .*mit Leerzeichen/);
+  assert.match(spawnSync(process.execPath, [CLI, "folder", path.dirname(paths.home)], { env, encoding: "utf8" }).stdout, /kann consens nicht nehmen/);
+  assert.match(spawnSync(process.execPath, [CLI, "asks"], { env, encoding: "utf8" }).stdout, /wartet nichts/);
 
   // A crash brings the program back through the service; here the supervisor reports it.
   const { pid } = await tell(paths, "status");

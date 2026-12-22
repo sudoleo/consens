@@ -14,11 +14,12 @@ function forgetChats(paths, claude) {
   for (const account of folders(paths.accounts)) {
     for (const chat of folders(path.join(paths.accounts, account, "chats"))) {
       let folder = "";
+      let sessions;
       try {
-        folder = readJson(path.join(paths.accounts, account, "chats", chat, "chat.json"))?.folder;
+        ({ folder, sessions } = readJson(path.join(paths.accounts, account, "chats", chat, "chat.json")) || {});
       } catch { /* one that cannot be read must not keep the others */ }
       if (!folder) continue;
-      claude.forget(folder);
+      claude.forget(folder, Object.values(sessions || {}));
       removeEmptyWorkspace(folder);
     }
   }

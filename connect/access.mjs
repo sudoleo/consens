@@ -29,7 +29,7 @@ const SHOWN_FOLDERS = 50;
 const KEPT_FOLDERS = 200;
 const DEVICES = 20;
 const FOLDER_ID = /^[0-9a-f]{12}$/;
-const EMPTY = { version: 1, most: "", folders: [], devices: [], nonces: {}, floor: 0, declined: [] };
+const EMPTY = { version: 1, most: "", folders: [], devices: [], nonces: {}, floor: 0, declined: [], chosen: null };
 
 const WORDS = {
   proof_required: "This computer needs a confirmation from an approved device.",
@@ -84,6 +84,7 @@ export class Access {
         devices: list(found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
         nonces: found?.nonces && typeof found.nonces === "object" ? found.nonces : {},
         floor: Number.isSafeInteger(found?.floor) ? found.floor : 0,
+        chosen: FOLDER_ID.test(found?.chosen?.id) && Number.isSafeInteger(found.chosen.at) ? { id: found.chosen.id, at: found.chosen.at } : null,
         declined: Array.isArray(found?.declined) ? found.declined.filter(Number.isSafeInteger) : [],
       };
     }
@@ -108,12 +109,13 @@ export class Access {
   // Over the line -----------------------------------------------------------
 
   shown(key, commands) {
-    const { most, folders, devices } = this.state;
+    const { most, folders, devices, chosen } = this.state;
     const listed = folders.filter((folder) => !folder.removed).sort((a, b) => b.used_at - a.used_at).slice(0, SHOWN_FOLDERS);
     const known = devices.find(({ id }) => id === key);
     const waiting = this.asked().find(({ id }) => id === key);
     return {
-      most, asking: this.asking, now: this.now(), folders: listed.map((folder) => this.publicFolder(folder, listed)), commands,
+      most, asking: this.asking, now: this.now(), folders: listed.map((folder) => this.publicFolder(folder, listed)),
+      chosen: chosen && folders.some(({ id, removed }) => id === chosen.id && !removed) ? chosen : null, commands,
       key: { id: key, state: known ? "allowed" : waiting ? "waiting" : "unknown", code: waiting?.code || "" },
       devices: [
         ...devices.map(({ id, name, added_at, used_at }) => ({ id, name, state: "allowed", added_at: iso(added_at), used_at: iso(used_at) })),
@@ -226,6 +228,9 @@ export class Access {
     return { id, access, name: folder ? plainText(path.basename(folder.path), 200) : before.name || "", path: folder && access !== "own" ? folder.path : "" };
   }
 
+  /** Where a folder of the list lies, "" for one that is not on it. */
+  path(id) { return this.state.folders.find((folder) => folder.id === id && !folder.removed)?.path || ""; }
+
   grants(level) {
     return Boolean(this.most) && !above(level, this.most);
   }
@@ -299,7 +304,7 @@ export class Access {
     const known = folders.find((folder) => samePath(folder.path, real));
     const entry = { id: known?.id || randomBytes(6).toString("hex"), path: real, added_at: now, used_at: now };
     if (this.question?.what === "folder") this.question = null;
-    this.save({ folders: [entry, ...folders.filter((folder) => folder !== known)].slice(0, KEPT_FOLDERS), declined: [] });
+    this.save({ folders: [entry, ...folders.filter((folder) => folder !== known)].slice(0, KEPT_FOLDERS), chosen: { id: entry.id, at: now }, declined: [] });
     return "";
   }
 

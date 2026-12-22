@@ -1,0 +1,191 @@
+/** The commands `access`, `folder`, `asks` and `devices`: everything the window of the desktop app asks, for whoever has only a terminal. */
+import os from "node:os";
+import path from "node:path";
+
+import { accessOf } from "./app.mjs";
+import { tell } from "./control.mjs";
+import { NAMES } from "./doctor.mjs";
+import { readDevice } from "./pair.mjs";
+import { decideHere } from "./person.mjs";
+import { say } from "./text.mjs";
+
+const LEVELS = { 1: "all", 2: "folder", 3: "own" };
+const YES = /^\s*(j|ja|y|yes)\s*$/i;
+const NO = /^\s*(n|nein|no)\s*$/i;
+const ALWAYS = /^\s*(i|immer|a|always)\s*$/i;
+
+/** What somebody types or drags into the terminal, as a path. */
+export function typedPath(given, { cwd = process.cwd(), home = os.homedir(), platform = process.platform } = {}) {
+  let typed = String(given || "").trim();
+  const quoted = /^(["'])(.*)\1$/.exec(typed);
+  if (quoted) [, , typed] = quoted;
+  else if (platform !== "win32") typed = typed.replace(/\\(.)/g, "$1");
+  if (!typed) return "";
+  return path.resolve(cwd, typed.replace(/^~(?=$|[/\\])/, () => home));
+}
+
+export class Terminal {
+  /** `say(key, values)` prints, `ask(question)` resolves to null where nobody can answer. */
+  constructor({ paths, lang, print, ask, command, home, cwd }) {
+    Object.assign(this, { paths, lang, print, ask, command, home, cwd });
+  }
+
+  say(key, values = {}) { this.print(this.text(key, values)); }
+
+  text(key, values = {}) { return say(key, this.lang, { command: this.command, ...values }); }
+
+  /** The running program decides. Without one its file is written here, which nobody else then does. */
+  async tell(request) {
+    const device = readDevice(this.paths);
+    if (!device) {
+      this.say("unpaired");
+      return null;
+    }
+    const live = await tell(this.paths, `person ${JSON.stringify(request)}`, { timeout: 20_000 });
+    if (live?.folders) return live;
+    if (live) {
+      this.say("access.old");
+      return null;
+    }
+    const access = accessOf(this.paths, device, { home: this.home });
+    const error = await decideHere({ access }, request);
+    return { ...access.local(), holds: [], error };
+  }
+
+  /** Says why something did not work. Returns whether it did. */
+  well({ error }) {
+    if (error) this.say(`person.${error}`);
+    return !error;
+  }
+
+  async access([level]) {
+    let wanted = level;
+    if (wanted === undefined) {
+      const now = await this.tell({ do: "show" });
+      if (!now) return 1;
+      this.say("access.now", { level: this.text(`level.${now.most || "none"}`) });
+      const answer = await this.ask(this.text("access.question"));
+      if (answer === null) return 1;
+      if (!answer.trim()) {
+        this.say("cancelled");
+        return now.question !== "access" || await this.tell({ do: "decline" }) ? 0 : 1;
+      }
+      wanted = LEVELS[answer.trim()];
+    }
+    if (!Object.values(LEVELS).includes(wanted)) {
+      this.say("access.usage");
+      return 2;
+    }
+    const done = await this.tell({ do: "grant", level: wanted });
+    if (!done || !this.well(done)) return 1;
+    this.say("access.now", { level: this.text(`level.${wanted}`) });
+    if (wanted === "folder" && !done.folders.length) this.say("folder.hint");
+    return 0;
+  }
+
+  async folder([first, ...more]) {
+    if (first === "remove") return this.remove("folders", "remove", more[0]);
+    const now = await this.tell({ do: "show" });
+    if (!now) return 1;
+    let given = [first, ...more].filter(Boolean).join(" ");
+    if (!given) {
+      this.list("folder", now.folders.map((folder) => folder.path));
+      given = await this.ask(this.text("folder.question"));
+      if (given === null) return 1;
+    }
+    const wanted = typedPath(given, { cwd: this.cwd });
+    if (!wanted) {
+      this.say("cancelled");
+      return now.question !== "folder" || await this.tell({ do: "decline" }) ? 0 : 1;
+    }
+    const done = await this.tell({ do: "folder", path: wanted });
+    if (!done || !this.well(done)) return 1;
+    this.say("folder.added", { folder: done.folders[0].path });
+    if (!["folder", "all"].includes(done.most)) this.say("folder.level");
+    return 0;
+  }
+
+  async devices([first, number]) {
+    if (first === "remove") return this.remove("devices", "forget", number);
+    const now = await this.tell({ do: "show" });
+    if (!now) return 1;
+    this.list("devices", now.devices.map(({ name }) => name));
+    if (now.waiting.length) this.say("devices.waiting");
+    return 0;
+  }
+
+  list(key, rows) {
+    if (!rows.length) this.say(`${key}.none`);
+    rows.forEach((row, index) => this.print(`  ${index + 1}  ${row}`));
+    if (rows.length) this.say(`${key}.remove`);
+  }
+
+  async remove(list, what, number) {
+    const now = await this.tell({ do: "show" });
+    if (!now) return 1;
+    const entry = now[list][Number(number) - 1];
+    if (!entry) {
+      this.say(`${list === "folders" ? "folder" : list}.remove`);
+      return 2;
+    }
+    const done = await this.tell({ do: what, id: entry.id });
+    if (!done || !this.well(done)) return 1;
+    this.say("person.removed", { name: entry.path || entry.name });
+    return 0;
+  }
+
+  /** Every open question, one after the other, until none is left that was not put here already. */
+  async asks() {
+    const put = new Set();
+    for (;;) {
+      const now = await this.tell({ do: "show" });
+      if (!now) return 1;
+      const question = now.question && !put.has(now.question) ? now.question : "";
+      const device = now.waiting.find(({ id }) => !put.has(id));
+      const open = now.holds.find(({ hold }) => !put.has(hold.id));
+      if (!question && !device && !open) {
+        this.say(put.size ? "asks.done" : "asks.none");
+        return 0;
+      }
+      put.add(question || device?.id || open.hold.id);
+      if (question) {
+        if (await this[question]([])) return 1;
+        continue;
+      }
+      const answer = device ? await this.ask(this.text("asks.device", device)) : await this.put(open);
+      if (answer === null) return 1;
+      if (!answer.trim()) continue;
+      const done = await this.tell(device ? { do: YES.test(answer) ? "approve" : "decline", id: device.id }
+        : { do: "decide", chat: open.chat, request: open.request, id: open.hold.id, ...decision(open.hold, answer) });
+      if (!done) return 1;
+      if (this.well(done)) this.say("asks.passed");
+      // An answer that was none, such as a number that is not there: once more.
+      else if (done.error === "invalid") put.delete(open?.hold.id);
+    }
+  }
+
+  put({ provider, title, hold: { kind, access, request, options, multiple } }) {
+    const values = { name: NAMES[provider], chat: title ? ` („${title}“)` : "" };
+    if (kind === "ask") {
+      this.say("asks.question", { ...values, request });
+      options.forEach(({ label, description }, index) => this.print(`  ${index + 1}  ${label}${description ? `: ${description}` : ""}`));
+      return this.ask(this.text(multiple ? "asks.numbers" : "asks.number"));
+    }
+    if (access.kind === "network") return this.ask(this.text("asks.network", { ...values, host: access.host }));
+    this.say("asks.command", { ...values, text: access.command.split("\n").map((line) => `    ${line}`).join("\n") });
+    if (access.folder) this.say("asks.folder", { folder: access.folder });
+    if (access.why) this.say("asks.why", { why: access.why });
+    return this.ask(this.text("asks.allow"));
+  }
+}
+
+/** The words typed after a question as the answer the program knows. Anything else is a no with these words as the reason. */
+function decision({ kind, access, multiple }, answer) {
+  if (kind === "ask" && /^[\d\s,]+$/.test(answer)) {
+    const numbers = answer.split(/[\s,]+/).filter(Boolean).map((number) => Number(number) - 1);
+    return multiple ? { action: "choose", choices: numbers } : { action: "choose", choice: numbers.length === 1 ? numbers[0] : -1 };
+  }
+  if (kind !== "ask" && YES.test(answer)) return { action: "continue" };
+  if (access?.kind === "command" && ALWAYS.test(answer)) return { action: "always" };
+  return NO.test(answer) ? { action: "deny" } : { action: "steer", text: answer.trim() };
+}

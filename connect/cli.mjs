@@ -5,17 +5,19 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { accessOf } from "./app.mjs";
 import { tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
 import { NAMES, describe, examine } from "./doctor.mjs";
 import { logger } from "./log.mjs";
 import { BASE, PAIR_ERRORS, askTerminal, pair, readDevice, wasRevoked } from "./pair.mjs";
 import { locate, readJson, writeJson } from "./paths.mjs";
-import { containedByDefault } from "./policy.mjs";
+import { commandMode, containedByDefault } from "./policy.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { ChatGPTAccount } from "./providers/siwc.mjs";
 import { Service } from "./service.mjs";
+import { Terminal } from "./terminal.mjs";
 import { language, say } from "./text.mjs";
 import { uninstall, countChats } from "./uninstall.mjs";
 import { Updater, supervise } from "./update.mjs";
@@ -80,6 +82,10 @@ class Cli {
       this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
       return 1;
     }
+    // Before anything connects: what an earlier connection was allowed is over.
+    const access = accessOf(this.paths, readDevice(this.paths));
+    access.begin("", device.browser);
+    await this.first(access);
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
     if (claude) writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: claude.command });
@@ -99,6 +105,28 @@ class Cli {
     this.say(live?.online ? "pair.done" : "pair.waiting");
     return 0;
   }
+
+  /** What this computer lets the chats do. Just Enter takes the first, any other word the least. Not over the running program: that one still has the connection before this. */
+  async first(access) {
+    const answer = await this.ask(say("access.first", this.lang));
+    if (answer === null) return;
+    const level = { "": "all", 1: "all", 2: "folder", 3: "own" }[answer.trim()] || "own";
+    access.grant(level);
+    this.say("access.now", { level: say(`level.${level}`, this.lang) });
+    if (level === "folder") this.say("folder.hint");
+  }
+
+  get terminal() {
+    return new Terminal({ paths: this.paths, lang: this.lang, print: this.print, ask: this.ask, command: this.name });
+  }
+
+  access(rest) { return this.terminal.access(rest); }
+
+  folder(rest) { return this.terminal.folder(rest); }
+
+  asks() { return this.terminal.asks(); }
+
+  devices(rest) { return this.terminal.devices(rest); }
 
   async run() {
     if (!readDevice(this.paths)) {
@@ -212,14 +240,14 @@ class Cli {
     if (value) {
       for (const id of ids) {
         const risky = value === "on" && sandbox && !containedByDefault(id);
-        if (risky && !yes(await this.ask(say("commands.warn", this.lang)))) continue;
-        setCommands(this.paths, id, value === "on");
+        // Without that yes they are on all the same, and each one asks.
+        const alone = !risky || yes(await this.ask(say("commands.warn", this.lang)));
+        setCommands(this.paths, id, value === "off" ? false : alone || undefined);
       }
     }
     const own = readJson(this.paths.settings, {})?.commands || {};
     for (const id of ["claude", "chatgpt"]) {
-      const on = own[id] ?? containedByDefault(id);
-      this.say(on && !sandbox ? "commands.none" : on ? "commands.on" : "commands.off", { name: NAMES[id] });
+      this.say({ contained: "commands.on", asks: "commands.asks" }[commandMode({ provider: id, sandbox, allowed: own[id] })] || "commands.off", { name: NAMES[id] });
     }
     if (value) this.say("commands.next");
     return 0;
@@ -272,7 +300,7 @@ class Cli {
   }
 }
 
-const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "commands", "doctor", "uninstall", "token", "version", "help"];
+const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "access", "folder", "asks", "devices", "commands", "doctor", "uninstall", "token", "version", "help"];
 
 export async function main(argv, more = {}) {
   const { command, rest, flags } = options(argv);
