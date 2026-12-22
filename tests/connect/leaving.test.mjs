@@ -1,13 +1,15 @@
 /** What is taken away, by whom, and what a full disk must not keep from ending. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import test from "node:test";
+import { once } from "node:events";
 
 import { listen, tell } from "../../connect/control.mjs";
 import { Desktop } from "../../connect/desktop.mjs";
-import { forgetToken, pair, readDevice, wasRevoked } from "../../connect/pair.mjs";
+import { forgetToken, pair, readDevice, release, wasRevoked } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ChatGPTAccount, PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
@@ -341,4 +343,30 @@ test("forgetting the token keeps whose computer it was", (t) => {
   fullDisk(t);
   forgetToken(paths);
   assert.deepEqual(readJson(paths.device), { account: DEVICE.account, base: "https://x", name: "Test", revoked: true });
+});
+
+test("a program that ends while a question is still being prepared starts nothing any more", async (t) => {
+  const { app, server, drivers: fake, paths } = await computer(t);
+  app.runs.known = { at: 0, value: {} };
+  app.runs.profile = () => sleep(300);
+  let opened = 0;
+  fake.claude.open = async () => { opened += 1; throw new Error("late"); };
+  server.request("POST", "/agent", question(await newChat(server), "hi"));
+  await until(() => !app.runs.idle);
+  await app.stop();
+  await sleep(500);
+  assert.equal(opened, 0);
+  assert.throws(() => fs.lstatSync(paths.tmp), { code: "ENOENT" });
+});
+
+test("a consens that does not answer holds nobody up for longer than three seconds", async (t) => {
+  const server = http.createServer(() => {}).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const from = Date.now();
+  assert.equal(await release({ base: `http://127.0.0.1:${server.address().port}`, token: TOKEN }), false);
+  assert.ok(Date.now() - from < 3500);
+  for (const [status, gone] of [[204, true], [401, true], [404, false], [500, false]]) {
+    assert.equal(await release({ base: "https://x", token: TOKEN }, async () => new Response(null, { status })), gone, status);
+  }
 });

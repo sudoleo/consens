@@ -197,20 +197,29 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   const seed = () => {
     writeJson(path.join(paths.accounts, "a", "chats", "c1", "chat.json"), { folder });
     writeJson(path.join(paths.accounts, "a", "chats", "c2", "chat.json"), { folder: empty });
-    writeJson(paths.device, { token: TOKEN });
+    writeJson(paths.device, { token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: "https://consens.example" });
   };
   const forgotten = [];
+  let there = true;
+  const told = [];
+  const request = async (url, { method, headers }) => {
+    told.push([method, url, headers.authorization]);
+    if (!there) throw new TypeError("fetch failed");
+    return new Response(null, { status: 204 });
+  };
   const parts = {
-    paths, service: { ours: () => true, remove: async () => {} }, claude: { forget: (dir) => forgotten.push(dir) },
+    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (dir) => forgotten.push(dir) },
     account: { record: () => ({ refresh_token: "r" }), signOut: async () => true },
   };
   seed();
   assert.equal(countChats(paths), 2);
-  assert.deepEqual(await uninstall({ ...parts, chats: false }), { signedIn: true, revoked: true });
+  assert.deepEqual(await uninstall({ ...parts, chats: false }), { signedIn: true, revoked: true, listed: false });
+  assert.deepEqual(told, [["DELETE", "https://consens.example/connect/device", `Bearer ${TOKEN}`]]);
   assert.deepEqual(fs.readdirSync(paths.home), ["accounts"]);
   assert.deepEqual(forgotten, []);
   seed();
-  await uninstall({ ...parts, chats: true });
+  there = false;
+  assert.equal((await uninstall({ ...parts, chats: true })).listed, true);
   assert.ok(!fs.existsSync(paths.home) && !fs.existsSync(empty));
   assert.ok(fs.existsSync(path.join(folder, "mine.txt")));
   assert.deepEqual(forgotten.sort(), [empty, folder].sort());

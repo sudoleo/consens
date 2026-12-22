@@ -44,6 +44,7 @@ export class Desktop {
     this.shown = 0;
     this.revoked = false;
     this.spent = "";
+    this.listed = false;
     this.said = "";
     this.ended = new Promise((resolve) => { this.finish = resolve; });
     this.order = Promise.resolve();
@@ -178,6 +179,8 @@ export class Desktop {
     const connection = this.connection();
     return {
       version: VERSION, language: language(), connection, account: this.device?.account || "", revoked: !this.device && this.revoked,
+      // Disconnected here, but consens could not be told: the person has to take it off the list there.
+      listed: !this.device && this.listed,
       // Never connected before: the app may begin by itself.
       fresh: !this.device && !fs.existsSync(this.paths.device),
       running: [...(app?.runs.running.values() || [])].map(({ chat, provider, startedAt }) => {
@@ -240,6 +243,7 @@ export class Desktop {
     const now = (change) => { Object.assign(attempt, change); this.tell(); };
     this.attempt = attempt;
     this.revoked = false;
+    this.listed = false;
     try {
       attempt.url = await arrival.start();
       this.tell();
@@ -310,7 +314,8 @@ export class Desktop {
       await this.close();
       this.forget();
       this.begin();
-      await release(device);
+      this.listed = !await release(device);
+      this.tell();
     });
   }
 

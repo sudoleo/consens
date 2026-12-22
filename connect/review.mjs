@@ -160,9 +160,11 @@ export class Reviews {
         model: run.model, effort: run.effort, commands: false, session: "", instructions: reviewInstructions(), review: true,
       });
       run.session = await Promise.race([opening, run.halted]) || null;
-      if (!run.session || run.stopping) return { k: "failed", code: run.stopping };
+      if (!run.session || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       const given = run.halted.then(() => new Promise((resolve) => { setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref(); }));
-      return await Promise.race([run.session.ask(reviewRequest(run.turn, this.before(run.turn)), () => {}), given]);
+      return await Promise.race([run.session.ask(reviewRequest(run.turn, this.before(run.turn)), (event) => {
+        if (event.k === "limits") runs.onLimits(run.provider, event.windows);
+      }), given]);
     } finally {
       clearTimeout(timer);
       release();
@@ -207,7 +209,7 @@ export class Reviews {
     running.delete(this.key(run.chat));
     live.finish(run.chat, run.request);
     runs.onChange();
-    runs.onOutcome(run.provider, result);
+    runs.onOutcome(run.provider, result, run.startedAt);
     runs.log("review_ended", { chat: run.chat, provider: run.provider, code: failed?.code || "ok", ms: Date.now() - run.startedAt });
   }
 }

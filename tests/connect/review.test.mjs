@@ -123,6 +123,7 @@ test("no objection, a used-up plan, a sign-in that ended and a reply that is non
   assert.deepEqual([full.data.code, full.data.resets_at], ["limit_reached", "2030-03-17T17:46:40.000Z"]);
   assert.equal(full.data.review.audit.reviewers[0].failure.resets_at, "2030-03-17T17:46:40.000Z");
   assert.equal(app.providers.states.chatgpt.state, "limited", "the button can say when it is free again");
+  assert.equal(app.providers.states.chatgpt.usage[0].used, 1);
   assert.equal(drivers.chatgpt.log.length, 3, "nothing is tried a second time by itself");
   await server.ask("POST", address, click());
   assert.equal(drivers.chatgpt.log.length, 4);

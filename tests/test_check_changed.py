@@ -445,6 +445,14 @@ def test_the_program_on_the_users_computer_has_its_own_tests(tmp_path):
     assert cc.select(root, ["app/services/connect_hub.py"]).connect == ""
 
 
+def test_the_app_around_it_has_checks_of_its_own(tmp_path):
+    root = tree(tmp_path, {"tests/connect/link.test.mjs": ""})
+    plan = cc.select(root, ["desktop/src/view.rs"])
+    assert plan.as_json()["desktop"] is True and not plan.connect
+    assert "[changed] desktop: cargo test in desktop/" in cc.report(plan, "origin/main")
+    assert cc.select(root, ["connect/link.mjs"]).desktop == ""
+
+
 def test_the_bridge_is_checked_on_both_sides(tmp_path):
     root = tree(tmp_path, {
         "tests/js/native-bridge.test.mjs": 'loadScripts(["static/js/native-bridge.js"])\n',
@@ -482,7 +490,7 @@ def test_main_writes_the_plan_dev_ps1_runs_and_fails_without_the_base(repo, tmp_
         "backend": {"whole": False, "files": ["tests/test_kept.py"]},
         "frontend": {"whole": False, "files": []},
         "build_check": False,
-        "ios": False, "connect": False,
+        "ios": False, "connect": False, "desktop": False,
         "not_started": [],
     }
     assert "[changed] backend: 1 of 1 test files" in capsys.readouterr().out

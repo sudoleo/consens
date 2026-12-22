@@ -7,7 +7,7 @@ import test from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 
-import { listen, tell } from "../../connect/control.mjs";
+import { address, listen, tell } from "../../connect/control.mjs";
 import { Desktop } from "../../connect/desktop.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
@@ -164,7 +164,17 @@ test("disconnecting forgets the key here and tells consens, a computer removed t
   await until(() => one.server.asked.includes("/connect/device"));
   assert.equal(readDevice(one.paths), null);
   assert.ok(!fs.readFileSync(one.paths.device, "utf8").includes(TOKEN));
-  assert.deepEqual([one.last().revoked, one.last().fresh], [false, false]);
+  await sleep(50);
+  assert.deepEqual([one.last().revoked, one.last().fresh, one.last().listed], [false, false, false]);
+
+  // Not reachable: disconnected here at once, and the person hears that the computer is still on the list there.
+  const away = await app(t, { paired: true, pages: { ...account, "/connect/device": () => [503, {}] } });
+  await away.is("ready");
+  away.program.receive("disconnect");
+  await away.is("disconnected");
+  assert.equal(readDevice(away.paths), null);
+  await until(() => away.last().listed);
+  assert.equal(away.server.asked.filter((page) => page === "/connect/device").length, 1);
 
   const two = await app(t, { paired: true });
   await two.is("ready");
@@ -229,6 +239,17 @@ test("only a service of this very installation is removed", async (t) => {
     await at("a").install();
     assert.deepEqual([at("a").ours(), at("a b").ours(), at("").ours()], [true, false, false]);
   }
+});
+
+test("a first start makes its own folder, where a short path puts the lock inside it", { skip: process.platform === "win32" }, async (t) => {
+  // The temporary folder of macOS is too long for a socket, which then lies elsewhere.
+  const home = fs.mkdtempSync("/tmp/cns-");
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const one = await app(t, { home });
+  assert.equal(one.started, true);
+  await one.is("disconnected");
+  assert.ok(address(one.paths).startsWith(one.paths.home) && fs.existsSync(address(one.paths)));
+  assert.equal(fs.statSync(one.paths.home).mode & 0o777, 0o700);
 });
 
 test("the real program speaks over its pipes and ends with them", async (t) => {

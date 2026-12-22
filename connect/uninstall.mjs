@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 
 import { tell } from "./control.mjs";
 import { POWERSHELL } from "./process.mjs";
+import { readDevice, release } from "./pair.mjs";
 import { dropTmp, ownNames, readJson, sweep } from "./paths.mjs";
 import { removeEmptyWorkspace } from "./workspace.mjs";
 
@@ -33,12 +34,17 @@ const folders = (dir) => {
 
 export const countChats = (paths) => folders(paths.accounts).reduce((sum, account) => sum + folders(path.join(paths.accounts, account, "chats")).length, 0);
 
-export async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn }) {
+export async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn, request }) {
   if (service.ours()) await service.remove();
   await tell(paths, "stop", { timeout: 5000 });
   for (let i = 0; i < 50 && await tell(paths, "status", { timeout: 1000 }); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
   const signedIn = Boolean(account.record()?.refresh_token);
   const revoked = signedIn ? await account.signOut().catch(() => false) : true;
+  let listed = true;
+  try {
+    const device = readDevice(paths);
+    listed = Boolean(device) && !await release(device, request);
+  } catch { /* unreadable: consens may still know this computer */ }
   if (chats) forgetChats(paths, claude);
   dropTmp(paths);
   const left = [];
@@ -66,5 +72,5 @@ export async function uninstall({ paths, service, account, claude, chats, platfo
     const home = chats ? `; if (-not (Get-ChildItem -Force -LiteralPath '${paths.home.replaceAll("'", "''")}')) { Remove-Item -LiteralPath '${paths.home.replaceAll("'", "''")}' }` : "";
     start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}${home}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   }
-  return { signedIn, revoked };
+  return { signedIn, revoked, listed };
 }

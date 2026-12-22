@@ -30,7 +30,8 @@ function locate(env = process.env) {
     app: path.join(home, "app"),
     tmp: path.join(home, "tmp"),
     log: path.join(home, "connect.log"),
-    status: path.join(home, "status.json")
+    status: path.join(home, "status.json"),
+    usage: path.join(home, "usage.json")
   };
 }
 var temporaryName = (file) => `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
@@ -198,9 +199,10 @@ async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
     try {
       door = await open(paths, commands);
       return Boolean(door);
-    } catch {
+    } catch (error) {
+      if (!noSpace(error)) throw error;
       timer = setTimeout(async () => {
-        if (!await attempt()) commands.stop?.();
+        if (!await attempt().catch(() => false)) commands.stop?.();
       }, again);
       return true;
     }
@@ -212,6 +214,7 @@ async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
 }
 async function open(paths, commands) {
   const place = address(paths);
+  fs2.mkdirSync(paths.home, { recursive: true, mode: 448 });
   const serve = () => new Promise((resolve, reject) => {
     const server = net.createServer((socket) => {
       let text2 = "";
@@ -779,7 +782,7 @@ var CODEX_OFF = [
   "external_agent_memory_import",
   "workspace_dependencies"
 ];
-function codexConfig({ workspace, tmp, tokenCommand, commands, review = false, baseUrl = "https://api.openai.com/v1" }) {
+function codexConfig({ workspace, tmp, tokenCommand, commands, review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform }) {
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 default_permissions = "consens"
@@ -838,8 +841,7 @@ extends = ":workspace"
 ":minimal" = "read"
 ":tmpdir" = "deny"
 ":slash_tmp" = "deny"
-"/var/tmp" = "deny"
-${toml(tmp)} = "${review ? "deny" : "write"}"
+${platform === "win32" ? "" : '"/var/tmp" = "deny"\n'}${toml(tmp)} = "${review ? "deny" : "write"}"
 
 [permissions.consens.filesystem.":workspace_roots"]
 "." = "${review ? "read" : "write"}"
@@ -1995,7 +1997,10 @@ var MESSAGES = {
   "uninstall.kept": ["Die Chats bleiben in {folder}.", "The chats stay in {folder}."],
   "uninstall.done": ["consens connect ist entfernt.", "consens connect has been removed."],
   "uninstall.files": ["Deine Dateien in {folder} sind noch da.", "Your files in {folder} are still there."],
-  "uninstall.site": ["Entferne den Computer noch in den Einstellungen auf consens.io aus der Liste.", "Also remove the computer from the list in the settings on consens.io."],
+  "uninstall.listed": [
+    "consens.io war nicht zu erreichen, deshalb steht dieser Computer dort noch in den Einstellungen. Entferne ihn dort.",
+    "consens.io could not be reached, so this computer is still listed there in the settings. Remove it there."
+  ],
   "cancelled": ["Nichts geändert.", "Nothing changed."],
   "help": [
     `consens connect verbindet deine Abos bei Claude und ChatGPT mit consens.io.
@@ -2198,10 +2203,11 @@ var Runs = class {
    */
   constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {
   }, onOutcome = () => {
+  }, onLimits = () => {
   }, onChange = () => {
   }, log = () => {
   }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE }) {
-    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor, mayWarm, silence });
+    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence });
     this.running = /* @__PURE__ */ new Map();
     this.warm = null;
     this.leaving = /* @__PURE__ */ new Set();
@@ -2357,9 +2363,9 @@ var Runs = class {
     } else {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...run2.timezone ? { timezone: run2.timezone } : {} };
-      if (run2.stopping) return { k: "failed", code: run2.stopping };
+      if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       const tmp = privateDir(path8.join(this.tmp(), randomBytes4(2).toString("hex")));
-      entry = { key, chat: chatId, tmp, session: null };
+      entry = { key, chat: chatId, provider, tmp, session: null };
       const opening = this.drivers[provider].open({
         chat: chatId,
         workspace: folder,
@@ -2393,7 +2399,8 @@ var Runs = class {
 [Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     const asking = entry.session.ask(withHistory(missed, question), (event) => {
       run2.heard = Date.now();
-      if (run2.over) return;
+      if (event.k === "limits") this.onLimits(provider, event.windows);
+      if (run2.over || event.k === "limits") return;
       if (event.k === "note") this.delivered(run2, event.id);
       run2.writer.handle(event);
     }, { attachments: attached });
@@ -2406,6 +2413,11 @@ var Runs = class {
       this.remember(chatId, provider, { id: result.session, seen: read ? turn.position : known2?.seen || 0 });
     }
     return result;
+  }
+  /** A provider program that is running anyway, or null. */
+  session(provider) {
+    const open2 = [...[...this.running.values()].filter((run2) => run2.provider === provider), ...this.warm?.provider === provider ? [this.warm] : []];
+    return open2.find(({ session }) => session?.alive)?.session || null;
   }
   /** The profile as last seen; a question waits only while there has never been one. */
   async readProfile() {
@@ -2489,7 +2501,7 @@ ${keptFiles(kept, path8.basename(folder), this.known.value.language)}`);
     this.onChange();
     this.live.finish(run2.chat, run2.request);
     this.keepWarm(run2);
-    this.onOutcome(run2.provider, result);
+    this.onOutcome(run2.provider, result, run2.startedAt);
     this.log("run_ended", { chat: run2.chat, provider: run2.provider, code: result.code || "ok", ms: Date.now() - run2.startedAt });
   }
   conclude(run2, result) {
@@ -2801,11 +2813,12 @@ var Reviews = class {
         review: true
       });
       run2.session = await Promise.race([opening, run2.halted]) || null;
-      if (!run2.session || run2.stopping) return { k: "failed", code: run2.stopping };
+      if (!run2.session || run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       const given = run2.halted.then(() => new Promise((resolve) => {
         setTimeout(() => resolve({ k: "failed", code: run2.stopping }), STOP_LIMIT).unref();
       }));
-      return await Promise.race([run2.session.ask(reviewRequest(run2.turn, this.before(run2.turn)), () => {
+      return await Promise.race([run2.session.ask(reviewRequest(run2.turn, this.before(run2.turn)), (event) => {
+        if (event.k === "limits") runs.onLimits(run2.provider, event.windows);
       }), given]);
     } finally {
       clearTimeout(timer);
@@ -2856,7 +2869,7 @@ var Reviews = class {
     running.delete(this.key(run2.chat));
     live.finish(run2.chat, run2.request);
     runs.onChange();
-    runs.onOutcome(run2.provider, result);
+    runs.onOutcome(run2.provider, result, run2.startedAt);
     runs.log("review_ended", { chat: run2.chat, provider: run2.provider, code: failed?.code || "ok", ms: Date.now() - run2.startedAt });
   }
 };
@@ -2893,6 +2906,7 @@ var Api = class {
       ["POST", "/chats", this.create],
       ["DELETE", `/chats/${chat}`, this.remove],
       ["POST", "/agent", this.ask],
+      ["POST", "/usage", this.usage],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
@@ -2978,6 +2992,11 @@ var Api = class {
     this.store.delete(id);
     if (folder) this.forgetSessions(folder);
     return !removeEmptyWorkspace(folder);
+  }
+  /** Somebody opened the overview. What the plans say arrives as an ordinary state of the providers. */
+  usage() {
+    this.providers.askUsage();
+    return success({});
   }
   async ask({ json: body }) {
     const id = ID.test(body.chat_id) ? body.chat_id : "";
@@ -4247,12 +4266,11 @@ function describe(item, workspace) {
   return null;
 }
 var ChatGPTTurn = class {
-  constructor({ workspace, emit, finish, thread, model }) {
-    Object.assign(this, { workspace, emit, finish, thread, model });
+  constructor({ workspace, emit, finish, thread, model, limits = {} }) {
+    Object.assign(this, { workspace, emit, finish, thread, model, limits });
     this.answer = new Answer(emit);
     this.id = "";
     this.usage = null;
-    this.windows = [];
     this.open = "";
     this.error = null;
     this.notes = /* @__PURE__ */ new Map();
@@ -4267,8 +4285,10 @@ var ChatGPTTurn = class {
     } else if (method === "item/reasoning/summaryTextDelta") {
       this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
     } else if (method === "thread/tokenUsage/updated") this.usage = params.tokenUsage?.last || this.usage;
-    else if (method === "account/rateLimits/updated") this.windows = planWindows(params.rateLimits);
-    else if (method === "error" && !params.willRetry) this.error = params.error;
+    else if (method === "account/rateLimits/updated") {
+      mergeLimits(this.limits, params.rateLimits);
+      this.emit({ k: "limits", windows: planWindows(this.limits) });
+    } else if (method === "error" && !params.willRetry) this.error = params.error;
     else if (method === "turn/completed") this.completed(params.turn || {});
   }
   item(item, completed) {
@@ -4297,24 +4317,29 @@ var ChatGPTTurn = class {
     this.emit({
       k: "usage",
       input_tokens: this.usage?.inputTokens || 0,
-      output_tokens: this.usage?.outputTokens || 0,
-      windows: this.windows
+      output_tokens: this.usage?.outputTokens || 0
     });
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
   }
   fail(code) {
     this.answer.settle("failed");
-    const full = code === "limit_reached" && this.windows.filter((entry) => entry.used >= 1 && entry.resets_at);
+    const full = code === "limit_reached" && planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
     this.finish({
       k: "failed",
       code,
       session: this.thread,
-      ...full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {},
-      ...this.windows.length ? { windows: this.windows } : {}
+      ...full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}
     });
   }
 };
+function mergeLimits(known2, update) {
+  if (update?.limitId && update.limitId !== "codex") return;
+  for (const slot of ["primary", "secondary"]) {
+    const change = Object.entries(update?.[slot] || {}).filter(([, value]) => value !== null);
+    if (change.length) known2[slot] = { ...known2[slot], ...Object.fromEntries(change) };
+  }
+}
 function planWindows(limits) {
   const windows = [];
   for (const entry of [limits?.primary, limits?.secondary]) {
@@ -4332,6 +4357,7 @@ var ChatGPTSession = class {
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = /* @__PURE__ */ new Map();
+    this.limits = {};
     this.next = 0;
     privateDir(tmp);
     privateDir(codexHome);
@@ -4416,7 +4442,7 @@ var ChatGPTSession = class {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, thread: this.thread, model: this.model });
+      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, thread: this.thread, model: this.model, limits: this.limits });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {
@@ -4487,6 +4513,7 @@ import { randomUUID as randomUUID2 } from "node:crypto";
 var MINIMUM_CLAUDE = "2.1.345";
 var INTERRUPT_GRACE2 = 5e3;
 var ACCOUNT_LIMIT = 3e4;
+var USAGE_LIMIT = 1e4;
 var paidByPlan = (account) => Boolean(account?.subscriptionType) && !account.apiKeySource && (account.apiProvider || "firstParty") === "firstParty";
 var billedToKey = (event) => event.type === "system" && event.subtype === "init" && event.apiKeySource && event.apiKeySource !== "none";
 function newEnough(version, minimum = MINIMUM_CLAUDE) {
@@ -4566,6 +4593,14 @@ var windowsFrom = (info) => Object.entries(info?.unifiedWindows || {}).filter(([
   used: Math.min(1, Math.max(0, value.utilization)),
   resets_at: Number(value.resetsAt) || null
 }));
+var GET_USAGE = { subtype: "get_usage", skip_behaviors: true };
+function windowsOf(answer) {
+  const windows = ["five_hour", "seven_day"].flatMap((window) => {
+    const { utilization, resets_at: resetsAt } = answer?.rate_limits?.[window] || {};
+    return Number.isFinite(utilization) ? [{ window, used: Math.min(1, Math.max(0, utilization / 100)), resets_at: Date.parse(resetsAt) / 1e3 || null }] : [];
+  });
+  return windows.length ? windows : null;
+}
 var ASSISTANT_ERRORS = {
   authentication_failed: "signed_out",
   oauth_org_not_allowed: "not_eligible",
@@ -4586,7 +4621,6 @@ var ClaudeTurn = class {
     this.session = "";
     this.error = "";
     this.resetsAt = null;
-    this.windows = [];
     this.thinking = 0;
   }
   /** Claude Code repeats every message once it has read it; `note` is what the user sent in between. */
@@ -4648,7 +4682,7 @@ var ClaudeTurn = class {
     }
   }
   limits(info) {
-    this.windows = windowsFrom(info);
+    this.emit({ k: "limits", windows: windowsFrom(info) });
     if (info.status === "rejected") {
       this.error = "limit_reached";
       this.resetsAt = Number(info.resetsAt) || null;
@@ -4665,14 +4699,14 @@ var ClaudeTurn = class {
     }
     const usage = event.usage || {};
     const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
-    this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0, windows: this.windows });
+    this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0 });
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text || clip2(event.result, TEXT_LIMIT), model: this.model, session: this.session });
   }
   fail(code) {
     this.answer.settle("failed");
     const limit = code === "limit_reached" && this.resetsAt ? { resets_at: this.resetsAt } : {};
-    this.finish({ k: "failed", code, session: this.session, ...limit, ...this.windows.length ? { windows: this.windows } : {} });
+    this.finish({ k: "failed", code, session: this.session, ...limit });
   }
 };
 function startFailure(stderr) {
@@ -4711,6 +4745,7 @@ var ClaudeSession = class {
         onExit();
       }
     });
+    this.replies = /* @__PURE__ */ new Map();
     this.checked = new Promise((resolve) => {
       this.settle = resolve;
     });
@@ -4724,7 +4759,8 @@ var ClaudeSession = class {
       clearTimeout(this.limit);
       if (paidByPlan(event.response.response?.account)) this.settle();
       else this.refuse();
-    } else if (billedToKey(event)) this.refuse();
+    } else if (event.type === "control_response" && this.replies.has(event.response?.request_id)) this.replies.get(event.response.request_id)(event.response.response);
+    else if (billedToKey(event)) this.refuse();
     else if (this.turn) this.turn.message(event);
     else if (["assistant", "stream_event"].includes(event.type) || event.type === "system" && event.subtype === "init") this.lines.kill("SIGKILL");
   }
@@ -4768,6 +4804,19 @@ var ClaudeSession = class {
     await this.checked;
     return Boolean(this.turn && !this.turn.stopping && this.write(text2, { id, text: text2 }));
   }
+  /** The plan's windows, also while an answer is running, or null when Claude Code does not say. */
+  usage(limit = USAGE_LIMIT) {
+    const id = randomUUID2();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => this.replies.get(id)(null), limit);
+      this.replies.set(id, (answer) => {
+        clearTimeout(timer);
+        this.replies.delete(id);
+        resolve(windowsOf(answer));
+      });
+      if (!this.lines.send({ type: "control_request", request_id: id, request: GET_USAGE })) this.replies.get(id)(null);
+    });
+  }
   stop() {
     const { turn } = this;
     if (!turn || turn.stopping) return;
@@ -4781,15 +4830,15 @@ var ClaudeSession = class {
     this.lines.kill();
   }
 };
-function readClaudeModels({ command: command2, env = childEnv(), cwd = os6.tmpdir(), timeout = 2e4 }) {
-  return new Promise((resolve) => {
-    const finish = (models) => {
-      clearTimeout(timer);
-      lines.kill();
-      resolve(models);
-    };
-    const timer = setTimeout(() => finish([]), timeout);
-    const lines = new JsonLines(command2, [
+async function inquire({ command: command2, env = childEnv(), cwd = os6.tmpdir(), timeout }, ...more) {
+  const requests = [{ subtype: "initialize" }, ...more];
+  const answers = [];
+  let timer;
+  let lines;
+  await new Promise((resolve) => {
+    timer = setTimeout(resolve, timeout);
+    const next = () => lines.send({ type: "control_request", request_id: String(answers.length), request: requests[answers.length] });
+    lines = new JsonLines(command2, [
       "-p",
       "--input-format",
       "stream-json",
@@ -4807,19 +4856,35 @@ function readClaudeModels({ command: command2, env = childEnv(), cwd = os6.tmpdi
       env,
       cwd,
       onMessage: (event) => {
-        const { account, models } = event.type === "control_response" ? event.response?.response || {} : {};
-        if (event.type === "control_response") finish(paidByPlan(account) ? claudeModels(models) : null);
+        if (event.type !== "control_response") return;
+        answers.push(event.response?.response || {});
+        if (answers.length === requests.length || !paidByPlan(answers[0].account)) resolve();
+        else next();
       },
-      onExit: () => finish([])
+      onExit: resolve
     });
-    lines.send({ type: "control_request", request_id: "models", request: { subtype: "initialize" } });
+    next();
   });
+  clearTimeout(timer);
+  lines.kill();
+  return answers;
+}
+async function readClaudeModels({ timeout = 2e4, ...options2 }) {
+  const [first] = await inquire({ ...options2, timeout });
+  if (!first) return [];
+  return paidByPlan(first.account) ? claudeModels(first.models) : null;
+}
+async function readClaudeUsage({ timeout = USAGE_LIMIT, ...options2 }) {
+  const [, usage] = await inquire({ ...options2, timeout }, GET_USAGE);
+  return windowsOf(usage);
 }
 
 // connect/providers/index.mjs
 var PROVIDERS = ["claude", "chatgpt"];
-var EMPTY = { state: "absent", detail: "", account: "", plan: "", models: [], usage: [] };
+var EMPTY = { state: "absent", detail: "", account: "", plan: "", models: [], usage: [], usage_at: "" };
 var LOOK_AGAIN = 1e4;
+var USAGE_AGAIN = 6e4;
+var WINDOWS2 = ["five_hour", "seven_day"];
 var FULL_LOOK = 10 * 6e4;
 var LONGEST_TIMER = 2 ** 31 - 1;
 async function sandboxReady() {
@@ -4855,6 +4920,11 @@ var RealClaude = class {
   }
   marks() {
     return claudeMarks();
+  }
+  /** A Claude Code that is running anyway answers for free; another one is started only for this and ends at once. */
+  async usage(session) {
+    if (session) return session.usage();
+    return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
   async open({ workspace, tmp, model, effort, commands, session, instructions: instructions2, review }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
@@ -4932,16 +5002,25 @@ var RealChatGPT = class {
   }
 };
 var Providers = class {
-  constructor({ drivers, paths, onChange = () => {
+  /** `session(id)` is a provider program that is running anyway, or null. */
+  constructor({ drivers, paths, session = () => null, onChange = () => {
   }, log = () => {
   } }) {
-    Object.assign(this, { drivers, paths, onChange, log });
+    Object.assign(this, { drivers, paths, session, onChange, log });
     this.allowed = [];
-    this.states = Object.fromEntries(PROVIDERS.map((id) => [id, { ...EMPTY }]));
+    this.known = this.remembered();
+    this.states = Object.fromEntries(PROVIDERS.map((id) => {
+      const { usage = [], usage_at = "" } = this.known[id] || {};
+      return [id, { ...EMPTY, usage, usage_at }];
+    }));
+    this.begun = /* @__PURE__ */ new Set();
+    this.asked = {};
+    this.asking = {};
     this.marks = {};
     this.looking = {};
     this.looked = {};
     this.freeAt = {};
+    this.usedUpAt = {};
     this.timers = {};
     this.sandbox = false;
   }
@@ -4994,13 +5073,89 @@ var Providers = class {
     }
     this.looked[id] = Date.now();
     if (["installing", "signing_in"].includes(this.states[id].state)) return;
+    this.sameAccount(id, found);
     const limited = found.state === "ready" && before.state === "limited" && (this.freeAt[id] || 0) > Date.now();
     this.set(id, {
       ...found,
       usage: this.states[id].usage,
+      usage_at: this.states[id].usage_at,
       models: found.models?.length ? found.models : found.state === "ready" ? before.models : [],
       ...limited ? { state: "limited", detail: "limit_reached" } : {}
     });
+    this.first(id);
+  }
+  /** Each plan's windows as last heard, so that a restart does not empty the overview. */
+  remembered() {
+    try {
+      return readJson(this.paths.usage, {}, { damaged: {} }) || {};
+    } catch {
+      return {};
+    }
+  }
+  remember(id, entry) {
+    this.known[id] = entry;
+    try {
+      writeJson(this.paths.usage, this.known);
+    } catch (error) {
+      this.log("save_failed", { error: error.code || error.name });
+    }
+  }
+  /** What one account has used says nothing about another one. */
+  sameAccount(id, { state, account }) {
+    const gone = ["signed_out", "absent"].includes(state);
+    const other = Boolean(this.known[id]) && (gone || Boolean(account) && account !== this.known[id].account);
+    if (gone || other) {
+      this.begun.delete(id);
+      this.asked[id] = 0;
+    }
+    if (!other) return;
+    this.remember(id, void 0);
+    this.set(id, { usage: [], usage_at: "" });
+  }
+  /** What a provider said about its plan. Unless it is `complete`, a window it leaves out is as it was. */
+  report(id, windows, { complete = false } = {}) {
+    if (!windows.length) return;
+    const { usage: before, account } = this.states[id];
+    const usage = WINDOWS2.flatMap((window) => {
+      const old = before.find((entry) => entry.window === window);
+      const now2 = windows.find((entry) => entry.window === window);
+      if (!now2) return old && !complete ? [old] : [];
+      const until = iso(now2.resets_at) || (!complete && Date.parse(old?.resets_at) > Date.now() ? old.resets_at : null);
+      return [{ window, used: now2.used, resets_at: until }];
+    });
+    const change = { usage, usage_at: (/* @__PURE__ */ new Date()).toISOString() };
+    this.set(id, change);
+    this.remember(id, { account, ...change });
+  }
+  /** Once after the start and after a sign-in, so that the overview is not empty. From then on only when somebody asks. */
+  first(id) {
+    if (this.begun.has(id) || !this.maySay(id)) return;
+    this.begun.add(id);
+    this.askUsage(id);
+  }
+  maySay(id) {
+    return this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state) && Boolean(this.drivers[id].usage);
+  }
+  /** Never fails and at most once a minute, whoever asks: without an answer the last known state stays. */
+  async askUsage(only) {
+    await Promise.all((only ? [only] : PROVIDERS).map((id) => {
+      if (this.asking[id] || !this.maySay(id)) return this.asking[id];
+      const age = Date.now() - Math.max(this.asked[id] || 0, Date.parse(this.states[id].usage_at) || 0);
+      if (age >= 0 && age < USAGE_AGAIN) return null;
+      this.asked[id] = Date.now();
+      const { account } = this.states[id];
+      this.asking[id] = (async () => {
+        try {
+          const windows = await this.drivers[id].usage(this.session(id));
+          if (windows && this.maySay(id) && this.states[id].account === account) this.report(id, windows, { complete: true });
+          else if (!windows) this.log("usage_unknown", { provider: id });
+        } catch (error) {
+          this.log("usage_unknown", { provider: id, error: error.code || error.name });
+        }
+        this.asking[id] = null;
+      })();
+      return this.asking[id];
+    }));
   }
   set(id, change) {
     const next = { ...this.states[id], ...change };
@@ -5008,21 +5163,21 @@ var Providers = class {
     this.states[id] = next;
     this.onChange();
   }
-  /** What an answer told about the plan on its way. */
-  outcome(id, result) {
-    const usage = (result.windows || []).map((entry) => ({ ...entry, resets_at: iso(entry.resets_at) }));
-    const change = usage.length ? { usage } : {};
+  /**
+   * What an answer told about the plan. Two may run at once: one that began
+   * before the plan was used up says nothing about whether it is free again.
+   */
+  outcome(id, result, since = Date.now()) {
     if (result.k === "done") {
+      if (this.states[id].state === "limited" && since <= this.usedUpAt[id]) return;
       this.freeAt[id] = 0;
-      this.set(id, { ...change, state: "ready", detail: "" });
+      this.set(id, { state: "ready", detail: "" });
     } else if (result.code === "limit_reached") {
+      this.usedUpAt[id] = Date.now();
       this.freeAt[id] = result.resets_at ? result.resets_at * 1e3 : Date.now() + 30 * 6e4;
-      this.set(id, { ...change, state: "limited", detail: "limit_reached" });
+      this.set(id, { state: "limited", detail: "limit_reached" });
       this.freeLater(id);
-    } else {
-      this.set(id, change);
-      if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);
-    }
+    } else if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);
   }
   /** null, or why this plan cannot be used. A used-up one may be tried: only the provider knows when it is free. */
   unready(id) {
@@ -5061,6 +5216,7 @@ var Providers = class {
   }
   async logout() {
     const revoked = await this.drivers.chatgpt.logout();
+    this.sameAccount("chatgpt", { state: "signed_out" });
     this.set("chatgpt", { ...EMPTY, state: "signed_out" });
     return revoked !== false;
   }
@@ -5093,7 +5249,7 @@ var App = class {
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
-    this.providers = new Providers({ drivers, paths, log, onChange: () => this.changed() });
+    this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store,
       live: this.live,
@@ -5107,7 +5263,8 @@ var App = class {
       awake: () => awake.hold(),
       profile: () => this.profile(),
       commands: (id) => this.providers.commands(id),
-      onOutcome: (id, result) => this.providers.outcome(id, result),
+      onOutcome: (id, result, since) => this.providers.outcome(id, result, since),
+      onLimits: (id, windows) => this.providers.report(id, windows),
       onChange: () => this.onChange()
     });
     this.api = new Api({
@@ -5157,6 +5314,7 @@ var App = class {
   welcome({ providers, version, minimum_version: minimum }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
+    allowed.forEach((id) => this.providers.first(id));
     for (const run2 of this.runs.running.values()) if (!allowed.includes(run2.provider)) this.runs.stop(run2.chat, run2.request, "not_eligible");
     this.downSince = 0;
     this.farewell = "";
@@ -5414,8 +5572,17 @@ async function post(base, address2, body, request) {
 var PAIR_ERRORS = ["invalid_code", "too_many_computers", "rate_limited", "disk_full", "not_writable"];
 var unwritten = (error) => Object.assign(new Error("unwritten"), { code: noSpace(error) ? "disk_full" : "not_writable" });
 async function release({ base, token }, request = globalThis.fetch) {
-  await request(`${base}/connect/device`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(1e4) }).catch(() => {
-  });
+  try {
+    const { ok, status } = await request(`${base}/connect/device`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(3e3)
+    });
+    return ok || status === 401;
+  } catch {
+    return false;
+  }
 }
 var ACCOUNT_KEY = /^[0-9a-f]{24}$/;
 var plainAddress = (value) => typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "";
@@ -5824,6 +5991,7 @@ var Desktop = class {
     this.shown = 0;
     this.revoked = false;
     this.spent = "";
+    this.listed = false;
     this.said = "";
     this.ended = new Promise((resolve) => {
       this.finish = resolve;
@@ -5984,6 +6152,8 @@ var Desktop = class {
       connection,
       account: this.device?.account || "",
       revoked: !this.device && this.revoked,
+      // Disconnected here, but consens could not be told: the person has to take it off the list there.
+      listed: !this.device && this.listed,
       // Never connected before: the app may begin by itself.
       fresh: !this.device && !fs16.existsSync(this.paths.device),
       running: [...app?.runs.running.values() || []].map(({ chat, provider, startedAt }) => {
@@ -6046,6 +6216,7 @@ var Desktop = class {
     };
     this.attempt = attempt;
     this.revoked = false;
+    this.listed = false;
     try {
       attempt.url = await arrival.start();
       this.tell();
@@ -6121,7 +6292,8 @@ var Desktop = class {
       await this.close();
       this.forget();
       this.begin();
-      await release(device);
+      this.listed = !await release(device);
+      this.tell();
     });
   }
   folder() {
@@ -6375,7 +6547,7 @@ var folders = (dir) => {
   }
 };
 var countChats = (paths) => folders(paths.accounts).reduce((sum, account) => sum + folders(path19.join(paths.accounts, account, "chats")).length, 0);
-async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn4 }) {
+async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn4, request }) {
   if (service.ours()) await service.remove();
   await tell(paths, "stop", { timeout: 5e3 });
   for (let i = 0; i < 50 && await tell(paths, "status", { timeout: 1e3 }); i += 1) await new Promise((resolve) => {
@@ -6383,6 +6555,12 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
   });
   const signedIn = Boolean(account.record()?.refresh_token);
   const revoked = signedIn ? await account.signOut().catch(() => false) : true;
+  let listed = true;
+  try {
+    const device = readDevice(paths);
+    listed = Boolean(device) && !await release(device, request);
+  } catch {
+  }
   if (chats) forgetChats(paths, claude);
   dropTmp(paths);
   const left = [];
@@ -6411,7 +6589,7 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
     const home = chats ? `; if (-not (Get-ChildItem -Force -LiteralPath '${paths.home.replaceAll("'", "''")}')) { Remove-Item -LiteralPath '${paths.home.replaceAll("'", "''")}' }` : "";
     start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list2}${home}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   }
-  return { signedIn, revoked };
+  return { signedIn, revoked, listed };
 }
 
 // connect/cli.mjs
@@ -6617,7 +6795,7 @@ var Cli = class {
     }
     const count2 = countChats(this.paths);
     const chats = !count2 || yes(await this.ask(say("uninstall.chats", this.lang, { count: count2 })));
-    const { signedIn, revoked } = await uninstall({
+    const { signedIn, revoked, listed } = await uninstall({
       paths: this.paths,
       service: this.service,
       account: new ChatGPTAccount(this.paths.chatgpt),
@@ -6629,7 +6807,7 @@ var Cli = class {
     this.say("logout.claude");
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
     if (fs19.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
-    this.say("uninstall.site");
+    if (listed) this.say("uninstall.listed");
     return 0;
   }
   /** For Codex, which asks here whenever it needs a fresh token. */

@@ -25,7 +25,7 @@ FILE_TYPES = frozenset({
 })
 # No 401: the page would take it for its own login and sign the user out. No
 # redirect: the computer names no address the browser then opens.
-STATUSES = frozenset({200, 201, 204, 400, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502, 503})
+STATUSES = frozenset({200, 201, 202, 204, 400, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502, 503})
 
 # A name as encodeURIComponent writes it, for the computer to read as text.
 FILE_NAME = re.compile(r"[A-Za-z0-9._~!*'()%-]{0,900}")
@@ -74,6 +74,7 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/requests/{request}/notes/{note}/now", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream", both_plans=True),
     Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
+    Route("POST", "usage", body="json"),
     Route("GET", "files/{chat}"),
     Route("PUT", "files/{chat}/{file}", body="file"),
     Route("GET", "files/{chat}/{file}", answer="file"),

@@ -60,17 +60,20 @@ export async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
     try {
       door = await open(paths, commands);
       return Boolean(door);
-    } catch {
-      timer = setTimeout(async () => { if (!await attempt()) commands.stop?.(); }, again);
+    } catch (error) {
+      if (!noSpace(error)) throw error;
+      timer = setTimeout(async () => { if (!await attempt().catch(() => false)) commands.stop?.(); }, again);
       return true;
     }
   };
   return await attempt() ? { close: () => { clearTimeout(timer); door?.close(); } } : null;
 }
 
-/** Throws only when there is no room. */
+/** Resolves to the server, or null when another program has the place. Throws when there is no room or no way into the folder. */
 async function open(paths, commands) {
   const place = address(paths);
+  // On a first start nobody else may have made it yet, and the socket lies in it.
+  fs.mkdirSync(paths.home, { recursive: true, mode: 0o700 });
   const serve = () => new Promise((resolve, reject) => {
     const server = net.createServer((socket) => {
       let text = "";

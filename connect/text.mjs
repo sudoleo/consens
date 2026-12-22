@@ -156,7 +156,10 @@ const MESSAGES = {
   "uninstall.kept": ["Die Chats bleiben in {folder}.", "The chats stay in {folder}."],
   "uninstall.done": ["consens connect ist entfernt.", "consens connect has been removed."],
   "uninstall.files": ["Deine Dateien in {folder} sind noch da.", "Your files in {folder} are still there."],
-  "uninstall.site": ["Entferne den Computer noch in den Einstellungen auf consens.io aus der Liste.", "Also remove the computer from the list in the settings on consens.io."],
+  "uninstall.listed": [
+    "consens.io war nicht zu erreichen, deshalb steht dieser Computer dort noch in den Einstellungen. Entferne ihn dort.",
+    "consens.io could not be reached, so this computer is still listed there in the settings. Remove it there.",
+  ],
   "cancelled": ["Nichts geändert.", "Nothing changed."],
   "help": [
     `consens connect verbindet deine Abos bei Claude und ChatGPT mit consens.io.

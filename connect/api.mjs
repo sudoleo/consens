@@ -43,6 +43,7 @@ export class Api {
       ["POST", "/chats", this.create],
       ["DELETE", `/chats/${chat}`, this.remove],
       ["POST", "/agent", this.ask],
+      ["POST", "/usage", this.usage],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
@@ -131,6 +132,12 @@ export class Api {
     this.store.delete(id);
     if (folder) this.forgetSessions(folder);
     return !removeEmptyWorkspace(folder);
+  }
+
+  /** Somebody opened the overview. What the plans say arrives as an ordinary state of the providers. */
+  usage() {
+    this.providers.askUsage();
+    return success({});
   }
 
   async ask({ json: body }) {

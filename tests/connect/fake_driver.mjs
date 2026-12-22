@@ -44,8 +44,12 @@ export class FakeSession {
     const question = text.split("</earlier_in_this_chat>").at(-1);
     const wants = (word) => question.includes(word);
     const failed = (code, more = {}) => ({ k: "failed", code, session: this.id, ...more });
+    const limits = (used) => emit({ k: "limits", windows: [{ window: "five_hour", used, resets_at: 1_900_000_000 }] });
     if (this.options.review) {
-      if (wants("quota")) return failed("limit_reached", { resets_at: 1_900_000_000, windows: [{ window: "five_hour", used: 1, resets_at: 1_900_000_000 }] });
+      if (wants("quota")) {
+        limits(1);
+        return failed("limit_reached", { resets_at: 1_900_000_000 });
+      }
       if (wants("logout")) return failed("signed_out");
       while (wants("pause") && !this.stopping && this.alive) await sleep(5);
       if (this.stopping) return failed("cancelled");
@@ -54,7 +58,10 @@ export class FakeSession {
     }
     if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };
     if (wants("signedout")) return failed("signed_out");
-    if (wants("limit")) return failed("limit_reached", { resets_at: 1_900_000_000, windows: [{ window: "five_hour", used: 1, resets_at: 1_900_000_000 }] });
+    if (wants("limit")) {
+      limits(1);
+      return failed("limit_reached", { resets_at: 1_900_000_000 });
+    }
     let answer = "";
     const say = (part) => { answer += part; emit({ k: "text", text: part }); };
     const tool = (change) => emit({ k: "tool", id: `call-${change.name}`, ...change });
@@ -92,8 +99,9 @@ export class FakeSession {
     while (wants("hush") && !this.stopping && this.alive) await sleep(5);
     if (this.stopping) return failed("cancelled");
     say(" from the fake plan.");
+    limits(0.25);
     emit({ k: "usage", input_tokens: 10, output_tokens: 5 });
-    return { k: "done", text: answer, model: this.options.model, session: this.id, windows: [{ window: "five_hour", used: 0.25, resets_at: 1_900_000_000 }] };
+    return { k: "done", text: answer, model: this.options.model, session: this.id };
   }
 
   async note(id, text) {
@@ -118,6 +126,14 @@ export class FakeDriver {
   }
 
   marks() { return String(this.signedIn); }
+
+  /** As the real ones: Claude Code says it when asked, Codex does not. */
+  get usage() {
+    return this.id === "claude" ? async (session) => {
+      this.usageAsked = [...this.usageAsked || [], Boolean(session)];
+      return this.says ? this.says() : [{ window: "five_hour", used: 0.1, resets_at: 1_900_000_000 }, { window: "seven_day", used: 0.4, resets_at: 1_900_500_000 }];
+    } : undefined;
+  }
 
   async open(options) { return new FakeSession({ ...options, pace: this.pace }, this.log); }
 

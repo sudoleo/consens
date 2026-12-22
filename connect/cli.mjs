@@ -238,7 +238,7 @@ class Cli {
     }
     const count = countChats(this.paths);
     const chats = !count || yes(await this.ask(say("uninstall.chats", this.lang, { count })));
-    const { signedIn, revoked } = await uninstall({
+    const { signedIn, revoked, listed } = await uninstall({
       paths: this.paths, service: this.service, account: new ChatGPTAccount(this.paths.chatgpt), claude: new RealClaude({ paths: this.paths }), chats,
     });
     this.say("uninstall.done");
@@ -246,7 +246,7 @@ class Cli {
     this.say("logout.claude");
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
     if (fs.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
-    this.say("uninstall.site");
+    if (listed) this.say("uninstall.listed");
     return 0;
   }
 

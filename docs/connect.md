@@ -106,15 +106,24 @@ Ungültiger, abgelaufener und verbrauchter Code geben dieselbe Antwort (404,
 `pair` zusammen. Der sechste Rechner bekommt 409 `too_many_computers`. Für jeden
 neuen Rechner geht eine Mail an das Konto.
 
+`DELETE /connect/device` (Geräte-Token) → 204: Der Computer trennt sich selbst.
+Eintrag und Token sind sofort weg, eine offene Leitung endet mit `bye revoked`. Auch
+eine Wiederholung ist erlaubt: Ein schon entferntes Token bekommt 401 `revoked`, genau
+wie ein unbekanntes oder ungültiges, und mehr erfährt niemand. Der Weg geht auch bei
+geschlossenem Schalter, höchstens 20-mal je Minute und Adresse. 503 heißt: nicht
+getrennt, später noch einmal.
+
 Weitere Routen (angemeldet): `GET /agent/connect` → `{enabled, providers,
-devices: [Device], apps: {mac?, windows?}}`; `DELETE /agent/connect/devices/{id}`;
+devices: [Device], apps: {mac?, mac_intel?, windows?}, help?: true}`; `DELETE /agent/connect/devices/{id}`;
 `PATCH /agent/connect/devices/{id} {name}`;
 `POST /agent/connect/devices/{id}/providers/chatgpt/login` und `/logout`
 (für `claude` 404). `GET /agent/connect` schickt verbundenen Rechnern `refresh`,
 höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldung.
-`apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`
-und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt ein System, zeigt die Seite dort
-die Zeile fürs Terminal.
+`help` steht nur da, solange die Anleitung `/help/connect` für alle offen ist
+(`CONNECT_ACCESS` und `CONNECT_CHATGPT` = `all`).
+`apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`,
+`CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt eine
+Adresse, wird die App dort nicht angeboten.
 
 `GET /connect/profile` (Geräte-Token) → `{language, memory}`: dieselben Fakten wie
 der lesende MCP-Zugang, `memory` ist leer, wenn das Gedächtnis aus ist. Die
@@ -124,7 +133,7 @@ Der Rechner holt sie zu Beginn einer Nachricht und wartet höchstens 1 s darauf.
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required,
 providers: {claude: Provider, chatgpt: Provider}}`
 
-`Provider` = `{state, detail, account, plan, models, usage}`
+`Provider` = `{state, detail, account, plan, models, usage, usage_at}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
 - `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters
@@ -133,33 +142,90 @@ providers: {claude: Provider, chatgpt: Provider}}`
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
+- `usage_at`: ISO-Zeit, zu der das Programm diesen Stand gehört hat, oder leer. Beides
+  übersteht einen Neustart des Programms und geht mit dem Abmelden oder einem anderen
+  Konto. Liegt `resets_at` in der Vergangenheit, hat das Fenster neu begonnen, und
+  `used` gilt nicht mehr
 
-## Einrichten ohne Terminal (Mac)
+## Einrichten ohne Terminal (Mac und Windows)
 
-Der Weg für alle, die kein Terminal kennen. Entwurf: vier Bilder, je ein Satz und
-ein Knopf. Die Zeile fürs Terminal bleibt für Windows, Linux und Fachleute hinter
-einem Link.
+Der Weg für alle, die kein Terminal kennen: je Fenster ein Satz und ein Knopf. Die
+Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
 
-1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf „Für den Mac laden“.
+1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf zum Laden der App.
 2. consens wartet und geht von selbst weiter.
-3. Der Nutzer öffnet die Mac-App. Sie würfelt `state`, lauscht auf
-   `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=mac&port=<port>&state=<state>`
+3. Der Nutzer öffnet die App. Sie würfelt `state`, lauscht auf
+   `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
    im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
    (`POST /agent/connect/pairings`) und leitet das Fenster auf
    `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
    eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-   Kontoadresse und koppelt erst nach „Verbinden“. Danach leitet sie den Browser
-   auf `<Basis>/app?connect=done`. `port` ist eine Zahl von 1024 bis 65535, `state`
-   32 bis 64 Zeichen aus `A-Za-z0-9_-`; die Seite baut die Adresse selbst und leitet
-   nirgendwo anders hin.
-4. consens: „Dein Mac ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
+   Kontoadresse und koppelt erst nach „Verbinden“. Das Fenster zu schließen heißt
+   nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
+   eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
+   Seite baut die Adresse selbst und leitet nirgendwo anders hin.
+4. consens: „Dein Computer ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
 
-**Die Mac-App** (`mac/`) wohnt in der Menüleiste und ist die sichtbare Kontrolle:
-Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen, Pause, Mac trennen.
-Sie bringt Node und das Programm mit und enthält keine zweite Logik: Alles geht
-über den Steueranschluss des Programms (`connect/control.mjs`). Pause heißt: keine
-neuen Nachrichten, die Leitung ist zu, laufende Arbeit endet. Verteilt wird sie nur
-signiert und von Apple beglaubigt, weil macOS sonst vor ihr warnt.
+**Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
+sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen,
+Pause, Trennen. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
+Arbeit endet. Ein zweiter Start öffnet das Menü der App, die schon läuft.
+
+Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
+- Die Hülle in Rust zeichnet Symbol und Menü mit den Mitteln des Systems. Ein Fenster
+  gibt es nur für eine Frage, als eigener kurzer Prozess mit dem Browserteil des
+  Systems; danach ist dessen Speicher wieder frei.
+- Das Programm aus `connect/` läuft in mitgeliefertem Node als `consens-connect
+  desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
+  eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
+  liest es ein Wort je Zeile: `connect`, `confirm`, `decline`, `pause`, `resume`,
+  `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `stop_run <chat>`,
+  `power mains|battery`. Endet die Eingabe, endet das Programm. Stürzt es ab, startet
+  die Hülle es neu, mit wachsendem Abstand bis 60 s.
+
+Die Seite im Fenster kommt aus der App, kann nichts laden und darf nur um das bitten,
+was sie gerade zeigt; Klicks eines Skripts zählen nicht. Token und Code verlassen den
+Computer nicht über sie.
+
+Findet die App eine Installation aus dem Terminal, entfernt sie deren Dienst und
+arbeitet mit denselben Chats und derselben Verbindung weiter.
+
+**Autostart** trägt die App erst nach dem Verbinden ein und beim Trennen wieder aus
+(macOS `SMAppService`, Windows `StartupTask` des Pakets); im Menü lässt er sich
+abschalten. Nach dem Hochfahren wartet sie 30 s, ihre Prozesse haben niedrigere
+Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
+
+**Budget.** Die App muss auf einem schwachen Rechner unbemerkt bleiben. Wird eine
+Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
+`desktop/tests/rehearse.mjs budget`):
+
+| | Grenze | Gemessen am 2026-12-22, Mac mit Apple-Chip |
+|---|---|---|
+| Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node) |
+| Rechenzeit in Ruhe | 1 s je Stunde | 0,2 bis 0,6 s, hochgerechnet aus 3 Minuten |
+| Schreiben in Ruhe | nichts | nichts |
+| Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
+| Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
+
+Dazu kommt, solange eine Antwort läuft, das Programm des Anbieters: Claude Code
+höchstens 50 MB, Codex 33 MB (kurze Antworten ohne Befehle und Werkzeuge; Codex gegen
+einen nachgestellten Server). Windows ist noch nicht gemessen.
+
+**Verteilung.** `node scripts/build_desktop.mjs --pack` baut für das System, auf dem es
+läuft. Ohne die Umgebungsvariablen, die dort unter SIGNING stehen, taugen die Pakete
+nur zum Probieren.
+- Mac: DMG und Zip, je eines für Apple-Chip und Intel (beide in einem wären über dem
+  Budget). Der Browser verrät den Chip nicht verlässlich, die Seite muss also fragen.
+  Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
+  das braucht ein bezahltes Apple-Entwicklerkonto. Aus Downloads oder dem DMG gestartet
+  kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
+  Fassung die alte.
+- Windows: MSIX für den Microsoft Store, der es signiert und aktualisiert. Name und
+  Herausgeber kommen aus dem Partner Center. Ein eigenes Installationsprogramm gibt es
+  nicht: Unsigniert würde Windows davor warnen. Der Ordner aus
+  `desktop/target/app` läuft zum Probieren auch ohne Installation, dann ohne Autostart.
+- Eine eigene Aktualisierung hat die App nicht. Meldet der Server eine neuere Fassung,
+  steht „Neue Version laden“ im Menü und öffnet `<Basis>/app?connect=desktop-update`.
 
 ## Die Leitung: `GET /connect/ws`
 
@@ -221,7 +287,7 @@ Logs: Rechner, Pfadmuster ohne IDs, Status, Dauer. Rechner nicht verbunden: 503
 `device_offline`, sofort. Ein fremder Rechner ist 404 `not_found` wie ein
 unbekannter.
 
-- **Status**: 200, 201, 204, 400, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502,
+- **Status**: 200, 201, 202, 204, 400, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502,
   503. Jeder andere wird 502 `provider_error`; 401 würde den Nutzer bei consens
   abmelden.
 - **Typ**: `application/json`, für `POST /agent` und die Gegenprüfung auch `text/event-stream`. Dateien:
@@ -262,6 +328,10 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   ist, sonst bleibt er liegen und die Antwort sagt es: `folder_kept`)
 - `POST /agent` → SSE mit `accepted, started, delta, activity, reset, final,
   error`; `recover_only` liefert den gespeicherten Turn
+- `POST /usage {}` → 200 `{status: "success"}` sofort: Jemand sieht sich den Verbrauch
+  an. Der neue Stand kommt als gewöhnliches `providers` über die Leitung, meist nach
+  weniger als einer Sekunde, spätestens nach 10. Kommt keiner, bleiben `usage` und
+  `usage_at`, wie sie waren; ein Fehler ist das nie. Ältere Programme antworten 404
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
 - `POST /agent/chats/{chat}/turns/{turn}/review`: [Gegenprüfung](#gegenprüfung)
@@ -504,7 +574,10 @@ Umgebung: Auf dem Mac kann jedes Programm desselben Nutzers die Umgebung der
 anderen lesen.
 
 **Tempo.** Der Prozess für den letzten Chat bleibt nach einer Antwort 10 Minuten
-wach. Gemessen am 2026-12-22 auf dem Mac des Betreibers, von der Frage bis zum
+wach, aber nur auf einem Computer mit mindestens 12 GB Speicher, davon 3 GB frei, und
+am Strom (`connect/resources.mjs`, geprüft alle 2 Minuten); sonst endet er mit der
+Antwort. Alles läuft mit niedrigerer Priorität, was auf einem freien Rechner nichts
+kostet: Claude kalt 1,0 s bis zum ersten Wort. Vor dieser Regel gemessen am 2026-12-22 auf dem Mac des Betreibers, von der Frage bis zum
 ersten Wort:
 - Claude (Sonnet, niedrige Denkstufe): kalt 1,1 s, wach 0,9 s, kalt mit
   fortgesetzter Sitzung 1,0 s. Davon braucht der Start gut 0,1 s, der Rest ist das
@@ -527,11 +600,21 @@ aufgehört hat, und umgekehrt.
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
 `bin/consens-connect`, `accounts/<Konto>/chats/`, `chatgpt/` (Anmeldung bei OpenAI),
 `programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `device.json`,
-`settings.json`, `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
+`settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
 33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
 nächste Start genau den Ordner weg, auf den der Verweis zeigt.
+
+**Verbrauch.** Jede Antwort bringt den Stand ihres Abos mit; Fenster, die der Anbieter
+dabei weglässt, bleiben. Bei Claude fragt das Programm außerdem einmal nach dem Start,
+nach einer Anmeldung und auf `POST /usage`, höchstens einmal in der Minute, nie von
+selbst im Takt: Claude Code holt den Stand dann selbst (`get_usage` des Agent-SDK, dort
+als vorläufig bezeichnet), ohne ein Modell zu fragen. Läuft schon eines, antwortet
+dieses, sonst eines, das danach endet. Für ChatGPT gibt es keinen solchen Weg: Codex
+verweigert `account/rateLimits/read` bei der Anmeldung für fremde Programme, und OpenAI
+verweist auf die Seite „Usage“ in den ChatGPT-Einstellungen. Der Stand ist dort der der
+letzten Antwort.
 
 **Volle Platte.** Das Programm startet auch dann und zeigt die Chats; eine neue Frage
 endet mit `disk_full`. Vor einem Schritt, der sich nicht zurücknehmen lässt (Token bei
@@ -541,7 +624,10 @@ neue gilt, sobald OpenAI geantwortet hat, auch wenn er noch nicht an seinem Plat
 
 **Entfernen.** `consens-connect uninstall` nimmt nur, was das Programm selbst angelegt
 hat, nach genauem Namen, und den Dienst nur, wenn er zu dieser Installation gehört.
-Alles andere in `~/.consens` bleibt.
+Alles andere in `~/.consens` bleibt. Entfernen und Trennen auf dem Computer
+nehmen ihn mit `DELETE /connect/device` (Geräte-Token) auch auf consens.io von der Liste.
+Das versucht das Programm einmal und höchstens 3 s lang; lokal ist er in jedem Fall
+getrennt. Klappt es nicht, sagt es in einem Satz, dass er noch in den Einstellungen steht.
 
 **Claude Code installiert der Nutzer selbst**, ab 2.1.345; ältere übergehen
 Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand
@@ -630,7 +716,7 @@ Neustart verbinden die Rechner nach `bye shutdown` mit dem neuen.
 **Fakten für Datenschutzerklärung und Hilfeseite.**
 - Gespeichert wird je Rechner: Name, Betriebssystem, Bauart, Version des Programms,
   Zeitpunkt des Verbindens, letzte Verbindung und der Stand der Abos (Zustand, gekürzte
-  Adresse, Name des Abos, Modelle, verbrauchter Anteil je Zeitfenster). Dazu der
+  Adresse, Name des Abos, Modelle, verbrauchter Anteil je Zeitfenster mit Zeitpunkt). Dazu der
   SHA-256 des Zugangstokens, nie das Token. Ein Verbindungscode gilt 10 Minuten.
 - Durchgereicht und nicht gespeichert: Chats samt Titeln, Nachrichten, Antworten und
   Dateien. Sie liegen auf dem Computer und gehen von dort an den Anbieter des Abos.

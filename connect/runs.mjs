@@ -35,8 +35,8 @@ export class Runs {
    * `drivers[provider].open(options)` starts a provider program for one chat
    * and returns `{ alive, ask, note, stop, close }`.
    */
-  constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {}, onOutcome = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE }) {
-    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor, mayWarm, silence });
+  constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE }) {
+    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence });
     this.running = new Map();
     this.warm = null;
     this.leaving = new Set();
@@ -174,9 +174,9 @@ export class Runs {
     } else {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...(run.timezone ? { timezone: run.timezone } : {}) };
-      if (run.stopping) return { k: "failed", code: run.stopping };
+      if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
-      entry = { key, chat: chatId, tmp, session: null };
+      entry = { key, chat: chatId, provider, tmp, session: null };
       const opening = this.drivers[provider].open({
         chat: chatId, workspace: folder, tmp, model, effort, commands, session: known?.id || "",
         instructions: instructions({ profile, commands }), home: this.store.path(chatId),
@@ -200,7 +200,8 @@ export class Runs {
     const question = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     const asking = entry.session.ask(withHistory(missed, question), (event) => {
       run.heard = Date.now();
-      if (run.over) return;
+      if (event.k === "limits") this.onLimits(provider, event.windows);
+      if (run.over || event.k === "limits") return;
       if (event.k === "note") this.delivered(run, event.id);
       run.writer.handle(event);
     }, { attachments: attached });
@@ -214,6 +215,12 @@ export class Runs {
       this.remember(chatId, provider, { id: result.session, seen: read ? turn.position : known?.seen || 0 });
     }
     return result;
+  }
+
+  /** A provider program that is running anyway, or null. */
+  session(provider) {
+    const open = [...[...this.running.values()].filter((run) => run.provider === provider), ...(this.warm?.provider === provider ? [this.warm] : [])];
+    return open.find(({ session }) => session?.alive)?.session || null;
   }
 
   /** The profile as last seen; a question waits only while there has never been one. */
@@ -290,7 +297,7 @@ export class Runs {
     this.onChange();
     this.live.finish(run.chat, run.request);
     this.keepWarm(run);
-    this.onOutcome(run.provider, result);
+    this.onOutcome(run.provider, result, run.startedAt);
     this.log("run_ended", { chat: run.chat, provider: run.provider, code: result.code || "ok", ms: Date.now() - run.startedAt });
   }
 

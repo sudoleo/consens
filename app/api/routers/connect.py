@@ -23,6 +23,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, WebSocke
 from firebase_admin import auth
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.requests import ClientDisconnect
+from starlette.responses import Response
 
 from app.core import config as cfg
 from app.core.observability import safe_exception
@@ -86,11 +87,10 @@ PROGRAM_VERSION = _program_version()
 
 
 def _app_downloads() -> dict[str, str]:
-    """Where the program is offered as an app, per system. Without an address
-    the page shows the line for the terminal, so a wrong one is none: people
-    install what they find there."""
+    """Where the program is offered as an app, per system. A wrong address
+    counts as none: people install what they find there."""
     found = {}
-    for system in ("mac", "windows"):
+    for system in ("mac", "mac_intel", "windows"):
         url = os.environ.get(f"CONNECT_APP_{system.upper()}_URL", "").strip()
         try:
             parts = urlsplit(url)
@@ -210,7 +210,9 @@ def list_computers(request: Request):
             line.refreshed = time.monotonic()
             hub.tell(uid, row["id"], {"t": "refresh"})
     return {"enabled": bool(providers), "providers": list(providers), "devices": rows,
-            "apps": _app_downloads()}
+            "apps": _app_downloads(),
+            # The guide /help/connect opens with the same switches.
+            **({"help": True} if connect_access.open_to_everyone("chatgpt") else {})}
 
 
 @router.post("/agent/connect/pairings", status_code=201)
@@ -376,6 +378,29 @@ def _mail_new_computer(uid: str, name: str) -> None:
         logging.warning("Connect mail not sent category=%s", safe_exception(exc))
 
 
+@router.delete("/connect/device", status_code=204)
+@limiter.limit("20/minute")
+def leave(request: Request):
+    """The computer removes itself. A repetition gets 401 like every other
+    token that is none, which the program reads as done. Also while the plans
+    are closed: taking access away is always possible."""
+    try:
+        token_hash = hash_token(_bearer(request.headers.get("authorization")))
+    except InvalidToken:
+        raise _refused("revoked") from None
+    # First: a removal that ended before its line did is made good by the next.
+    line = hub.of_token(token_hash)
+    try:
+        device = devices.leave(token_hash) or (line.device if line else None)
+    except Exception as exc:
+        raise _unavailable("leave", exc) from None
+    if device is None:
+        raise _refused("revoked")
+    hub.drop(device.uid, device.device_id, "revoked")
+    logging.info("Connect computer left device=%s", device.device_id)
+    return Response(status_code=204)
+
+
 @router.get("/connect/profile")
 @limiter.limit("60/minute")
 async def computer_profile(request: Request):
@@ -498,7 +523,7 @@ async def computer_line(websocket: WebSocket):
         hub.unregister(line)
         line.lost()
         logging.info("Connect line closed device=%s", device.device_id)
-        await asyncio.shield(_save(device, line.unsaved))
+        await asyncio.shield(_save(device, {**line.unsaved, "providers": line.providers}))
 
 
 async def _welcome(line: Line, providers) -> None:
@@ -522,8 +547,9 @@ async def _listen(line: Line) -> None:
         kind = message["t"]
         if kind == "providers":
             said = connect_state.providers_of(message.get("providers"))
-            if said != line.providers:
-                line.providers = line.unsaved["providers"] = said
+            if not connect_state.same_news(line.providers, said):
+                line.unsaved["providers"] = said
+            line.providers = said
         elif kind in {"res", "chunk", "end", "pull"} and not line.receive(message):
             await line.end("protocol")
             return
@@ -582,7 +608,7 @@ async def _keep(line: Line) -> None:
             await _in_background(_read_ahead, line.device.uid)
         if (recheck or line.unsaved) and line.device.device_id not in _saved:
             # The list of models stays shown while the computer is off.
-            fields, line.unsaved = line.unsaved, {}
+            fields, line.unsaved = {**line.unsaved, "providers": line.providers}, {}
             await _save(line.device, fields)
         await asyncio.sleep(ACCESS_SECONDS)
 
