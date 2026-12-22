@@ -533,6 +533,20 @@ def test_a_silent_line_is_dead_and_a_deleted_account_ends_its_lines(server, monk
     assert second.bye() == "protocol"
 
 
+def test_a_computer_that_takes_nothing_more_gives_its_place_back(server, monkeypatch):
+    computer = server.connected()
+    line = server.hub.get(UID, computer.id)
+
+    async def blocked(text):
+        await connect_hub.asyncio.Event().wait()
+
+    monkeypatch.setattr(connect_hub, "SEND_SECONDS", 0.05)
+    monkeypatch.setattr(line.websocket, "send_text", blocked)
+    # The computer itself still holds its end open and says nothing.
+    assert server.hub.tell(UID, computer.id, {"t": "ping", "n": 0})
+    until(lambda: server.hub.count() == 0)
+
+
 def test_a_restart_says_so_before_the_line_closes(server):
     computer = server.connected()
     server.hub.begin_shutdown()
@@ -1132,6 +1146,11 @@ def test_a_computer_that_ignores_the_limits_loses_the_request_not_the_server(ser
     line = server.hub.get(UID, computer.id)
     until(lambda: line.exchanges[request["id"]].ended)
     asked.cancel()
+    # An end with no code in it breaks off its request, not the line.
+    asked = server.ask(computer, "GET", "bookmarks")
+    request, _ = computer.request()
+    computer.send(t="end", id=request["id"], error={"code": "busy"})
+    assert asked.result(5).status_code == 502
     # Endless JSON is no answer either.
     asked = server.ask(computer, "GET", "bookmarks")
     request, _ = computer.request()

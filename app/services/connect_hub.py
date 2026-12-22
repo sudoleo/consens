@@ -196,7 +196,7 @@ class Line:
         self.closed = asyncio.Event()
         self._number = 0
         self._sending = asyncio.Lock()
-        self._ending: asyncio.Task | None = None
+        self.ending: asyncio.Task | None = None
 
     async def send(self, message: dict):
         """Whole messages in order. A computer that takes none for a while is gone."""
@@ -230,9 +230,9 @@ class Line:
 
     def end(self, reason: str):
         """Close with a reason (docs/connect.md ``bye``), from the line's own loop."""
-        if self._ending is None:
-            self._ending = asyncio.ensure_future(self._end(reason))
-        return self._ending
+        if self.ending is None:
+            self.ending = asyncio.ensure_future(self._end(reason))
+        return self.ending
 
     async def _end(self, reason: str):
         try:
@@ -241,7 +241,7 @@ class Line:
             pass
         self.lost()
         try:
-            await self.websocket.close(code=1000)
+            await asyncio.wait_for(self.websocket.close(code=1000), SEND_SECONDS)
         except Exception as exc:
             logging.debug("Connect line close category=%s", safe_exception(exc))
 
@@ -265,7 +265,8 @@ class Line:
             exchange.arrived(data)
         elif kind == "end":
             error = message.get("error")
-            exchange.finished(None if error in (None, "") else error if error in ERROR_CODES else "provider_error")
+            known = isinstance(error, str) and error in ERROR_CODES
+            exchange.finished(None if error in (None, "") else error if known else "provider_error")
         elif kind == "pull":
             size = message.get("bytes")
             if type(size) is not int or not 0 < size <= 64 * 1024 * 1024:

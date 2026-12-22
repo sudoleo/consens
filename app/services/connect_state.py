@@ -95,8 +95,9 @@ def _usage(value) -> list[dict]:
     rows = {}
     for row in _rows(value)[:10]:
         used = row.get("used")
-        if row.get("window") in WINDOWS and type(used) in (int, float) and math.isfinite(used):
-            rows[row["window"]] = {"window": row["window"], "used": min(1.0, max(0.0, float(used))),
+        # A whole number of the line may be too large for any float.
+        if row.get("window") in WINDOWS and (type(used) is int or type(used) is float and math.isfinite(used)):
+            rows[row["window"]] = {"window": row["window"], "used": float(min(1, max(0, used))),
                                    "resets_at": _moment(row.get("resets_at"))}
     return [rows[name] for name in WINDOWS if name in rows]
 

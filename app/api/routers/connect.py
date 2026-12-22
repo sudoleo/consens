@@ -40,7 +40,7 @@ from app.services.connect_devices import (
     DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
 from app.services.connect_hub import (
-    DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, Line, LineError, Pace, hub, most_lines, parse,
+    DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, SEND_SECONDS, Line, LineError, Pace, hub, most_lines, parse,
 )
 from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, refusal, refusal_headers, until_gone
 from app.services.memory_mcp import memory_view
@@ -588,7 +588,7 @@ async def computer_line(websocket: WebSocket):
     try:
         await _welcome(line, providers)
         beside = [asyncio.ensure_future(task) for task in (_ping(line), _watch(line, providers), _keep(line))]
-        await _listen(line)
+        await _until_over(line, beside)
     except LineError:
         pass
     finally:
@@ -603,6 +603,19 @@ async def computer_line(websocket: WebSocket):
 async def _welcome(line: Line, providers) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
                      "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers)})
+
+
+async def _until_over(line: Line, beside: list) -> None:
+    """A computer that takes nothing more may still look connected for
+    minutes: a line that is lost gives its place back without its word."""
+    listening, lost = asyncio.ensure_future(_listen(line)), asyncio.ensure_future(line.closed.wait())
+    beside += [listening, lost]
+    await asyncio.wait({listening, lost}, return_when=asyncio.FIRST_COMPLETED)
+    if not listening.done() and line.ending is not None:
+        # The goodbye is said, its close still to come.
+        await asyncio.wait({line.ending}, timeout=SEND_SECONDS)
+    if listening.done():
+        listening.result()
 
 
 async def _listen(line: Line) -> None:
