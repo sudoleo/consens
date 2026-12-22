@@ -1110,11 +1110,14 @@ mehreren Fassungen), gilt dasselbe über `Undo` in `connect/undo.mjs`:
 
 ```
 job = await undo.begin({chat, turn, folder, only})  // folder: echter Pfad; only: relative Pfade, die gleich geschrieben werden
-… schreiben …
+… schreiben, jede Datei mit undo.wrote(job, …) …
+undo.narrow(job, namen)                              // was davon wirklich geschrieben wurde
 changes = undo.finish(job)                           // für turn.changes, oder null, wenn alles beim Alten blieb
 ```
 
-- Was in `only` steht, gilt als belegt (`sure`), denn das Programm schreibt es selbst.
+- Belegt (`sure`) ist nur, was `undo.wrote` genau so ergibt: Der Nutzer kann dieselbe Datei
+  zwischen `begin` und dem Schreiben selbst angelegt haben. Was `narrow` nicht nennt, steht
+  nicht in der Liste.
 - `finish` folgt in jedem Fall, auch wenn das Schreiben scheitert (`finally`): Bis dahin
   gilt der Ordner als belegt. Wer zugleich darin arbeitet, bekommt wie sonst `shared`.
 - `begin` wirft `path` bei einem Pfad, der aus dem Ordner führt. Links und
