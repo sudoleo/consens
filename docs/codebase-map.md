@@ -12641,7 +12641,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ist; `Line.checks` ist die Fähigkeit des Programms. Wer bei consens liest, sagt der Server
   (`reviewers` in `GET /agent/connect`), damit Zeichen und Anzahl am Feld stimmen
   (`planChecker.consensFamilies`). Was die Prüfer der eigenen Abos von der Arbeit sehen
-  („Tiefe“, `plan_checker_depth`), schreibt `connect/worklog.mjs` mit; `connect/secrets.mjs`
+  („Tiefe“, `plan_checker_depth`), schreibt `connect/worklog.mjs` mit (geänderte Zeilen aus den Dateiwerkzeugen, `connect/wrote.mjs`); `connect/secrets.mjs`
   nimmt Schlüssel vorher heraus. Bei „Gründlich“ liest ein Prüfer in Runden mit
   (`connect/watch.mjs`, `connect/rounds.mjs`), `connect/along.mjs` bindet ihn an die Antwort,
   und `connect/pause.mjs` hält sie an (`run.pause`/`run.resume`), bis der Nutzer entschieden
