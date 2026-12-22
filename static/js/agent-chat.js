@@ -841,7 +841,7 @@
     if (!card) { host.replaceChildren(); return; }
     const title = document.createElement("h3");
     title.className = "plan-card-title";
-    title.textContent = card.title;
+    App.connect.title(title, card.title);
     const actions = document.createElement("div");
     actions.className = "plan-card-actions";
     card.actions.forEach((action, index) => {

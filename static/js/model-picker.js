@@ -1146,7 +1146,7 @@
     const part = currentPart(select, side);
     if (part) {
       const left = window.App.connect.leftOf(part.device, side.plan);
-      foot.append(left ? valueRow('Left of your plan', left, 'usage', () => enterOwnLevel(select, state, 'usage')) : usageLink(side.usage));
+      foot.append(left ? valueRow(left.words, '', 'usage', () => enterOwnLevel(select, state, 'usage'), left.full) : usageLink(side.usage));
     }
     if (foot.childElementCount) state.menu.append(foot);
     syncCustomModelPicker(select);
@@ -1157,14 +1157,17 @@
     return side.parts.find(part => part.models.some(model => model.id === select.value)) || side.parts[0] || null;
   }
 
-  function valueRow(name, value, level, onEnter) {
+  function valueRow(name, value, level, onEnter, note = '') {
     const row = el('button', 'model-picker-option model-picker-row-open model-picker-value-option');
     row.type = 'button';
     row.dataset.pickerLevel = level;
     row.dataset.focusKey = `level:${level}`;
     const chevron = el('span', 'model-picker-option-chevron');
     chevron.setAttribute('aria-hidden', 'true');
-    row.append(el('span', 'model-picker-option-label', name), given(el('span', 'model-picker-group-count', value)), chevron);
+    const words = el('span', 'model-picker-value-words');
+    words.append(el('span', 'model-picker-option-label', name));
+    if (note) words.append(given(el('small', 'model-picker-value-note', note)));
+    row.append(words, given(el('span', 'model-picker-group-count', value)), chevron);
     row.addEventListener('click', event => {
       event.preventDefault(); event.stopPropagation();
       onEnter();
@@ -1606,6 +1609,7 @@
     const railed = hasRail(primary);
     state.menu.classList.toggle('has-rail', railed);
     if (!railed) { drawOwnLevel(select, state); return; }
+    state.menu.style.setProperty('--rail-rows', window.App.connect.menuRows());
     const owner = getModelPickerState(primary);
     if (primary !== select || !owner.side) owner.side = 'consens';
     if (owner.side === 'consens' || state.view === 'secondary') drawOwnLevel(select, state);
@@ -1847,7 +1851,11 @@
     // Neither of its ends stands still, the end of the models at Send does.
     const models = triggerElement.closest('.composer-models');
     const still = models ? models.getBoundingClientRect().right : trigger.right;
-    const wanted = state.menuFromRight == null ? trigger.left : still + state.menuFromRight;
+    // With the plans beside it the menu is wider than the chip's side of the
+    // field: it ends where the field ends.
+    const field = state.menu.classList.contains('has-rail') && triggerElement.closest('.chat-input-container');
+    const wanted = field ? field.getBoundingClientRect().right - width
+      : state.menuFromRight == null ? trigger.left : still + state.menuFromRight;
     const left = Math.max(leftEdge, Math.min(wanted, rightEdge - width));
     if (state.menuFromRight == null) state.menuFromRight = left - still;
     Object.assign(state.menu.style, {

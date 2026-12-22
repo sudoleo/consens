@@ -24,6 +24,11 @@
     folder: line(24, 1.6, '<path d="M3.5 7.2a2 2 0 0 1 2-2h3.7a2 2 0 0 1 1.5.7l1 1.2h6.8a2 2 0 0 1 2 2v7.7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
     lock: line(24, 1.6, '<rect x="5" y="10.5" width="14" height="9.5" rx="2.4"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5M12 14.2v2"/>'),
     light: line(24, 1.6, '<path d="M5 15.5a7.5 7.5 0 1 1 14 0M12 14l3.2-4.2"/><circle cx="12" cy="14.5" r="1.2"/>'),
+    plus: line(20, 1.7, '<path d="M10 4v12M4 10h12"/>'),
+    more: '<svg viewBox="0 0 20 20" fill="currentColor"><circle cx="4.5" cy="10" r="1.45"/><circle cx="10" cy="10" r="1.45"/><circle cx="15.5" cy="10" r="1.45"/></svg>',
+    chevron: line(12, 1.6, '<path d="M4.4 2.2L8.2 6l-3.8 3.8"/>'),
+    pencil: line(24, 1.6, '<path d="M4.5 19.5l.9-3.9L16 5a2 2 0 0 1 2.9 0l.1.1a2 2 0 0 1 0 2.9L8.4 18.6z"/>'),
+    unlink: line(24, 1.6, '<path d="M9.5 14.5L7.7 16.3a3.4 3.4 0 0 1-4.8-4.8L6 8.4M14.5 9.5l1.8-1.8a3.4 3.4 0 0 1 4.8 4.8L18 15.6M4 4l16 16"/>'),
     pause: line(24, 1.6, '<circle cx="12" cy="12" r="8.5"/><path d="M10 9.2v5.6M14 9.2v5.6"/>'),
   };
   // The path of static/brand/mark.svg.

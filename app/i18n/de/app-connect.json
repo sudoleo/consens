@@ -34,8 +34,6 @@
   "{share}%": "{share} %",
   "{share} left": "{share} übrig",
   "{window}: {share} left": "{window}: {share} übrig",
-  "{window}: {share} left, free again {time}": "{window}: {share} übrig, wieder frei {time}",
-  "Free again {time}": "Wieder frei {time}",
   "{provider} hasn’t said yet how much is left.": "{provider} hat noch nicht mitgeteilt, wie viel übrig ist.",
   "Runs on {computer}.": "Läuft auf {computer}.",
   "What is left of your plan": "Was von deinem Abo übrig ist",
@@ -127,8 +125,6 @@
   "ChatGPT plan on {computer}": "ChatGPT-Abo auf {computer}",
   "Runs on {computer}": "Läuft auf {computer}",
   "{computer} isn’t reachable": "{computer} ist nicht erreichbar",
-  "{share} · free at {time}": "{share} · frei um {time}",
-  "{share} · free {time}": "{share} · frei {time}",
   "Left of your plan": "Noch übrig",
   "{model} answers through your {provider} plan": "{model} antwortet über dein {provider}-Abo",
   "It runs on your computer and uses the plan you already pay for.": "Läuft auf deinem Computer und nutzt das Abo, das du schon bezahlst.",
@@ -217,5 +213,8 @@
   "It may be asleep or switched off.": "Vielleicht schläft der Computer oder ist ausgeschaltet.",
   "There is no storage space left on your Mac.": "Auf deinem Mac ist kein Speicherplatz mehr frei.",
   "There is no storage space left on your PC.": "Auf deinem PC ist kein Speicherplatz mehr frei.",
-  "There is no storage space left on your computer.": "Auf deinem Computer ist kein Speicherplatz mehr frei."
+  "There is no storage space left on your computer.": "Auf deinem Computer ist kein Speicherplatz mehr frei.",
+  "Full again at {time}": "Wieder voll um {time}",
+  "Full again {time}": "Wieder voll {time}",
+  "Options for {computer}": "Optionen für {computer}"
 }

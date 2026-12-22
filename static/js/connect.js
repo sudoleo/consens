@@ -341,9 +341,8 @@
     const pick = entry(App.agentChat?.pick?.());
     const provider = PROVIDERS[pick?.plan];
     const windows = usage(pick?.device, pick?.plan);
-    return { pick, provider, usage: provider?.usage || "", windows, lines: windows.map(item => (item.reset
-      ? t("{window}: {share} left, free again {time}", { window: t(item.name), share: item.left, time: item.reset })
-      : t("{window}: {share} left", { window: t(item.name), share: item.left }))) };
+    return { pick, provider, usage: provider?.usage || "", windows, lines: windows.map(item =>
+      [t("{window}: {share} left", { window: t(item.name), share: item.left }), item.full].filter(Boolean).join(" · ")) };
   }
 
   function percent(share) {
@@ -355,7 +354,14 @@
 
   function usage(device, plan) {
     return (device?.providers[plan]?.usage || []).map(item => ({ name: WINDOWS[item.window], left: percent(item.left), share: item.left,
-      ...(Date.parse(item.resetsAt) > Date.now() ? { reset: App.format.upcoming(item.resetsAt), resetsAt: item.resetsAt } : { reset: "", resetsAt: "" }) }));
+      full: fullAgain(Date.parse(item.resetsAt)) }));
+  }
+
+  // When a window is full again: today the time alone, else the day with it.
+  function fullAgain(at) {
+    if (!(at > Date.now())) return "";
+    return new Date(at).toDateString() === new Date().toDateString()
+      ? t("Full again at {time}", { time: App.format.time(at) }) : t("Full again {time}", { time: App.format.upcoming(at) });
   }
 
   // One side of the model picker (model-picker.js): a plan's models under
@@ -376,14 +382,32 @@
   // Green: it answers now. Amber: the user can do something. Grey: it is away.
   const toneOf = kind => (!kind ? "on" : ["offline", "gone"].includes(kind) ? "away" : "off");
 
-  // What is left in one line: the window that ends first.
+  // What is left at a glance: the window that ends first.
   function leftOf(device, plan) {
     const tightest = usage(device, plan).sort((a, b) => a.share - b.share)[0];
-    if (!tightest) return "";
-    if (!tightest.resetsAt) return tightest.left;
-    const today = new Date(tightest.resetsAt).toDateString() === new Date().toDateString();
-    return today ? t("{share} · free at {time}", { share: tightest.left, time: App.format.time(tightest.resetsAt) })
-      : t("{share} · free {time}", { share: tightest.left, time: tightest.reset });
+    return tightest ? { words: t("{share} left", { share: tightest.left }), full: tightest.full } : null;
+  }
+
+  // How many rows of models the longest side of the menu shows: the menu
+  // takes its height from it and stands still from one side to the next.
+  function menuRows() {
+    const rows = state.allowed.map(plan => {
+      const parts = groups().filter(part => part.plan === plan);
+      return parts.reduce((sum, part) => sum + part.models.length, 0) + Math.max(0, parts.length - 1) * 2;
+    });
+    return Math.min(6, Math.max(2, ...rows));
+  }
+
+  // A title: the plan's name never breaks at its hyphen or its space.
+  function title(element, words) {
+    element.replaceChildren(...t(words).split(/((?:Claude|ChatGPT)[- ](?:Abo|plans?)(?![\w-]))/).filter(Boolean).map((part, index, all) => {
+      if (all.length === 1 || !/^(?:Claude|ChatGPT)[- ](?:Abo|plan)/.test(part)) return document.createTextNode(part);
+      const whole = document.createElement("span");
+      whole.className = "connect-keep";
+      whole.textContent = part;
+      return whole;
+    }));
+    return element;
   }
 
   // The words in the reviewers' place at the composer: which plan works, and
@@ -777,7 +801,7 @@
   window.addEventListener("online", comeBack);
 
   App.connect = {
-    PROVIDERS, FILE_LIMIT, app, systemOf, setAccess, side, leftOf, author: id => authors.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    PROVIDERS, FILE_LIMIT, app, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isTemporary: id => temporaryChats.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
     load, request,

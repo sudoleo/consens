@@ -305,9 +305,14 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         side(page, "Claude, über dein Abo").click()
         expect(menu.locator(".model-picker-status")).to_have_text("Läuft auf MacBook Pro")
         expect(menu.get_by_role("option")).to_have_text(["Opus 5.6", "Sonnet 5.2"])
-        expect(menu).to_contain_text("Noch übrig")
+        left = menu.locator('[data-picker-level="usage"]')
+        expect(left).to_contain_text("39 % übrig")
+        expect(left).to_contain_text(re.compile("Wieder voll "))
         page.wait_for_timeout(400)
         now = menu.bounding_box()
+        if view[0] > 700:
+            field = page.locator(".chat-input-container").bounding_box()
+            assert abs(now["x"] + now["width"] - field["x"] - field["width"]) < 1.5, "it ends where the field ends"
         assert abs(now["height"] - box["height"]) < (2 if view[0] > 700 else 60) and abs(now["y"] - box["y"]) < (2 if view[0] > 700 else 60)
         menu.get_by_role("option", name="Opus 5.6").click()
         expect(menu).to_have_count(0)
@@ -922,15 +927,84 @@ def test_settings_show_the_computers_and_their_plans(browser, phase4_server, vie
             row.click()
         expect(group.locator(".connect-device")).to_have_count(2)
         group.scroll_into_view_if_needed()
+        near, far = group.locator(".connect-device").all()
+        expect(near.locator(".connect-plan-value")).to_have_text(["39 % übrig", "39 % übrig"])
+        # What a computer said before it went away is not shown as if it held.
+        assert "%" not in far.inner_text() and far.locator("button.connect-plan").count() == 0
         shot(page, f"einstellungen-abos-{suffix(view)}")
-        group.locator(f'[data-focus="rename-{MAC}"]').click()
+        if view[0] < 700:
+            for target in group.locator(".connect-plan, .connect-add, .connect-link").all():
+                assert target.bounding_box()["height"] >= 44
+        row = near.get_by_role("button", name=re.compile("ChatGPT"))
+        row.click()
+        expect(row).to_have_attribute("aria-expanded", "true")
+        details = near.locator(".connect-plan-details")
+        expect(details).to_contain_text(re.compile("Fünf-Stunden-Limit.*Wochenlimit.*Konto", re.S))
+        expect(details.get_by_role("link", name="Nutzung verwalten")).to_have_attribute("href", re.compile("^https://chatgpt.com/"))
+        expect(details.get_by_role("button", name=re.compile("Abmelden"))).to_be_visible()
+        page.wait_for_timeout(300)
+        shot(page, f"einstellungen-einzelheiten-{suffix(view)}")
+        row.click()
+        expect(details).to_have_count(0)
+        group.locator(f'[data-focus="more-{MAC}"]').click()
+        options = page.get_by_role("menu")
+        expect(options.get_by_role("menuitem")).to_have_text(["Umbenennen", "Trennen"])
+        expect(options).to_contain_text("Version 1.0.0")
+        page.wait_for_timeout(500)
+        shot(page, f"einstellungen-menue-{suffix(view)}")
+        options.get_by_role("menuitem", name="Umbenennen").click()
         field = group.locator(".connect-rename")
         field.fill("Schreibtisch")
         field.press("Enter")
         expect(group.locator(".connect-device-name").first).to_have_text("Schreibtisch")
-        group.locator(f'[data-focus="remove-{MAC}"]').click()
+        expect(page.get_by_role("menu")).to_have_count(0)
+        group.locator(f'[data-focus="more-{MAC}"]').click()
+        page.get_by_role("menuitem", name="Trennen").click()
         confirm = page.locator("dialog[open]").last
         expect(confirm).to_contain_text("Schreibtisch trennen?")
         shot(page, f"einstellungen-trennen-{suffix(view)}")
+    finally:
+        context.close()
+
+
+def test_settings_name_the_one_way_on(browser, phase4_server):
+    """Signed out: ChatGPT has a button, Claude a word and its own guide. The
+    keyboard reaches the menu and gets its focus back."""
+    computer = Computer(device(claude=provider("claude", "signed_out", "signed_out"), chatgpt=provider("chatgpt", "signed_out", "signed_out")))
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        group = page.locator("#ownPlansSettings")
+        rows = group.locator(".connect-plan")
+        expect(rows).to_have_count(2)
+        expect(rows.first.get_by_role("link")).to_have_attribute("href", re.compile("^https://code.claude.com/"))
+        assert rows.first.get_by_role("button").count() == 0
+        page.wait_for_timeout(300)
+        shot(page, "einstellungen-abgemeldet-desktop-hell")
+        more = group.locator(f'[data-focus="more-{MAC}"]')
+        more.focus()
+        page.keyboard.press("Enter")
+        page.keyboard.press("ArrowDown")
+        expect(page.get_by_role("menuitem", name="Umbenennen")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("menu")).to_have_count(0)
+        expect(more).to_be_focused()
+        rows.last.get_by_role("button", name=re.compile("Anmelden")).click()
+        expect(page.locator("#connectDialog")).to_be_visible()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", [320, 390, 768, 1280])
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_a_title_never_breaks_inside_the_plans_name(browser, phase4_server, width, language):
+    context, page = open_app(browser, phase4_server, Computer(apps=APPS), (width, 800, "light"), language=language)
+    try:
+        open_setup(page)
+        for words in page.evaluate("""() => [...document.querySelectorAll('#connectDialog .connect-keep')].map(part => part.getClientRects().length)"""):
+            assert words == 1
+        assert page.locator("#connectDialog .connect-keep").count() >= 1
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         context.close()

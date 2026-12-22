@@ -260,7 +260,7 @@
   // --- The parts of a picture
 
   const headline = text => {
-    const title = node("h2", "connect-title", text);
+    const title = connect.title(node("h2", "connect-title"), text);
     title.id = "connectTitle";
     return title;
   };
@@ -417,14 +417,23 @@
 
   function planRowIn(plan, hint, right) {
     const row = node("li", "connect-plan");
-    const words = node("div", "connect-plan-words");
-    words.append(data("strong", "", PROVIDERS[plan].name), node("small", "", hint));
-    row.append(scene.logo(plan), words, right);
+    row.append(...planCells(plan, hint, right));
     return row;
   }
+  function planCells(plan, hint, right) {
+    const words = node("span", "connect-plan-words");
+    words.append(data("strong", "", PROVIDERS[plan].name), node("small", "", hint));
+    return [scene.logo(plan), words, right];
+  }
 
-  function claudeRow() {
-    const { state, detail } = planState("claude");
+  // Claude signs in on its own: a quiet word and the way to its guide.
+  function claudeRowIn(provider) {
+    const [hint, href] = claudeRow(provider);
+    const guide = href ? link("connect-link connect-plan-link", "Show how", href) : node("span");
+    if (href) guide.setAttribute("aria-label", [PROVIDERS.claude.name, t("Show how")].join(": "));
+    return planRowIn("claude", hint, guide);
+  }
+  function claudeRow({ state, detail }) {
     if (detail === "not_eligible") return ["Not with this account", null];
     if (state === "absent") return ["Claude Code is missing", CLAUDE_SETUP];
     if (detail === "update_required") return ["Claude Code is out of date", CLAUDE_SETUP];
@@ -445,12 +454,8 @@
         done.append(scene.icon("ready"), node("span", "", state === "limited" ? "Used up" : "Ready to use"));
         done.classList.toggle("is-limited", state === "limited");
         rows.append(planRowIn(plan, tariff ? t("{plan} plan", { plan: planName(tariff) }) : "Signed in", done));
-      } else if (plan === "claude") {
-        const [hint, href] = claudeRow();
-        const guide = href ? link("connect-link connect-plan-link", "Show how", href) : node("span");
-        if (href) guide.setAttribute("aria-label", [PROVIDERS.claude.name, t("Show how")].join(": "));
-        rows.append(planRowIn(plan, hint, guide));
-      } else if (state === "installing") rows.append(planRowIn(plan, "Being set up", spinner()));
+      } else if (plan === "claude") rows.append(claudeRowIn(planState(plan)));
+      else if (state === "installing") rows.append(planRowIn(plan, "Being set up", spinner()));
       else if (state === "signing_in" || flow.asked[plan]) rows.append(planRowIn(plan, words.signing, quiet("Open again", () => login(plan, flow.device), "login")));
       else if (detail === "not_eligible") rows.append(planRowIn(plan, "Not with this account", quiet("Other account", () => login(plan, flow.device), "login")));
       else {
@@ -719,7 +724,7 @@
     for (const item of windows) {
       const row = node("div", "connect-usage-row");
       row.append(node("dt", "", item.name), node("dd", "", t("{share} left", { share: item.left })));
-      if (item.reset) row.append(node("dd", "connect-usage-reset", t("Free again {time}", { time: item.reset })));
+      if (item.full) row.append(node("dd", "connect-usage-reset", item.full));
       rows.append(row);
     }
     return rows;
@@ -728,7 +733,7 @@
   function usageParts() {
     const { pick, provider } = connect.usageOf();
     if (!pick) return null;
-    const parts = [node("h2", "connect-usage-title", provider.plan), usageRows(pick.device, pick.plan)
+    const parts = [connect.title(node("h2", "connect-usage-title"), provider.plan), usageRows(pick.device, pick.plan)
       || node("p", "connect-text is-quiet", t("{provider} hasn’t said yet how much is left.", { provider: provider.name }))];
     if (pick.device) {
       parts.push(stateLine(pick.device.online ? "on" : "away", pick.device.online
@@ -765,14 +770,15 @@
   }, { passive: true, capture: true });
 
   // --- Settings › Connections ----------------------------------------------------------
+  // One quiet group per computer, built from the rows of the set-up. A row says
+  // the one thing that matters; what is behind it opens under it.
 
-  const settings = { busy: "", renaming: "", error: "" };
+  const settings = { busy: "", renaming: "", error: "", open: "" };
 
   function renderSettings() {
     const host = document.getElementById("ownPlansSettings");
     if (!host || !connect.allowed().length) return;
     const devices = connect.devices();
-    const status = connect.status();
     host.dataset.connected = String(devices.length > 0);
     // Not while a name is being typed.
     if (settings.renaming && host.querySelector(".connect-rename")) return;
@@ -781,16 +787,17 @@
     if (!slot) { slot = node("div", "connect-settings"); host.append(slot); }
     const list = node("ul", "connect-devices");
     list.append(...devices.map(deviceRow));
-    const connectButton = button("connect-btn is-light is-small", devices.length ? "Connect another computer" : connect.connectLabel(),
-      event => open({ opener: event.currentTarget, another: devices.length > 0 }));
-    connectButton.dataset.focus = "connect";
-    const note = settings.error || (status === "failed" ? "Your computers could not be loaded." : "");
+    const note = settings.error || (connect.status() === "failed" ? "Your computers could not be loaded." : "");
+    const begin = event => open({ opener: event.currentTarget, another: devices.length > 0 });
+    const more = devices.length ? button("connect-add", undefined, begin) : button("connect-btn is-small", connect.connectLabel(), begin);
+    if (devices.length) more.append(scene.icon("plus"), node("span", "", "Connect another computer"));
+    more.dataset.focus = "connect";
     // Without a program to download the main way is that line already.
     const terminal = !handheld() && connect.app(platformHere()) ? button("connect-link", "Rather in the terminal",
       event => open({ opener: event.currentTarget, another: devices.length > 0, terminal: true })) : null;
     if (terminal) terminal.dataset.focus = "terminal";
     const ways = node("div", "connect-ways");
-    ways.append(...[connectButton, terminal].filter(Boolean));
+    ways.append(...[more, terminal].filter(Boolean));
     slot.replaceChildren(...[devices.length ? list : null, note ? stateLine("off", note) : null, ways].filter(Boolean));
     if (focused) slot.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     App.settingsPhone?.refresh?.();
@@ -798,61 +805,146 @@
 
   function deviceRow(device) {
     const item = node("li", "connect-device");
+    item.classList.toggle("is-away", !device.online);
     const head = node("div", "connect-device-head");
     const words = node("div", "connect-device-words");
     if (settings.renaming === device.id) words.append(renameField(device));
     else words.append(data("h5", "connect-device-name", device.name));
     const seen = Date.parse(device.lastSeen);
-    words.append(stateLine(device.updateRequired ? "off" : device.online ? "on" : "away", device.updateRequired ? "Out of date" : device.online ? "Reachable"
-      : Number.isFinite(seen) ? t("Last reachable {when}", { when: App.format.relative(seen) }) : "Not reachable"));
-    const actions = node("div", "connect-device-actions");
-    if (device.updateRequired) actions.append(action(device, "update", "Update", () => update(device.id)));
-    actions.append(action(device, "rename", "Rename", () => { settings.renaming = device.id; renderSettings(); }),
-      action(device, "remove", "Disconnect", () => disconnect(device)));
-    head.append(words, actions);
-    const plans = node("ul", "connect-device-plans");
-    plans.append(...connect.allowed().map(plan => planRow(device, plan)));
+    const line = stateLine(device.updateRequired ? "off" : device.online ? "on" : "away", device.updateRequired ? "Out of date" : device.online ? "Reachable"
+      : Number.isFinite(seen) ? t("Last reachable {when}", { when: App.format.relative(seen) }) : "Not reachable");
+    if (device.updateRequired) line.append(action(device, "update", "Update", () => update(device.id)));
+    words.append(line);
+    const more = button("connect-more", undefined, event => showMenu(event.currentTarget, device));
+    more.append(scene.icon("more"));
+    more.dataset.focus = `more-${device.id}`;
+    more.disabled = settings.busy === device.id;
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    more.setAttribute("aria-label", t("Options for {computer}", { computer: device.name }));
+    head.append(words, more);
+    const plans = node("ul", "connect-plans");
+    plans.append(...connect.allowed().map(plan => planItem(device, plan)));
     item.append(head, plans);
-    if (device.version) item.append(data("p", "connect-device-version", t("Version {version}", { version: device.version })));
     return item;
   }
 
-  function action(device, name, label, run) {
-    const press = button("connect-btn is-light is-small", label, run);
+  function action(device, name, label, run, look = "connect-link") {
+    const press = button(look, label, run);
     press.dataset.focus = `${name}-${device.id}`;
     press.disabled = settings.busy === device.id;
     press.setAttribute("aria-label", `${t(label)}: ${device.name}`);
     return press;
   }
 
-  function planRow(device, plan) {
+  // Ready: the row opens its details. Otherwise it names what is missing and
+  // the one way on. While the computer is away nobody knows what is left.
+  function planItem(device, plan) {
     const provider = device.providers[plan];
-    const why = connect.blocked(device, plan);
-    const row = node("li", "connect-device-plan");
-    const words = node("div", "connect-device-words");
-    const tariff = provider.plan ? ` ${planName(provider.plan)}` : "";
-    words.append(data("span", "connect-plan-name", PROVIDERS[plan].name + tariff));
-    const facts = ["missing", "outdated"].includes(why?.kind) ? [t(why.kind === "missing" ? "Claude Code isn’t installed" : "Claude Code is out of date")]
-      : [provider.account, ...(["ready", "limited"].includes(provider.state)
-        ? connect.usage(device, plan).map(item => t("{window}: {share} left", { window: t(item.name), share: item.left }))
-        : [t(provider.detail === "not_eligible" ? "Can’t be used with this account"
-          : { installing: "Being installed", signing_in: "Waiting for your sign-in", error: "Doesn’t work right now" }[provider.state] || "Signed out")])];
-    if (why?.kind === "limited") facts.push(why.words);
-    const line = data("span", "connect-device-facts");
-    line.append(...facts.filter(Boolean).map(fact => node("span", "", fact)));
-    words.append(line);
-    row.append(mark(plan), words);
-    if (!device.online) return row;
-    const signedIn = ["ready", "limited"].includes(provider.state);
-    if (plan === "chatgpt" && signedIn) row.append(action(device, "logout", "Sign out", () => signOut(device)));
-    else if (!signedIn) {
-      const press = action(device, `login-${plan}`, plan === "claude" ? "Show how" : "Continue with ChatGPT",
-        event => open({ opener: event.currentTarget, plan, device: device.id }));
-      if (plan === "chatgpt") press.prepend(mark(plan));
-      row.append(press);
-    }
-    return row;
+    const { state, detail } = provider;
+    const signedIn = ["ready", "limited"].includes(state);
+    const tariff = provider.plan ? t("{plan} plan", { plan: planName(provider.plan) }) : "Signed in";
+    if (!device.online || device.updateRequired) return planRowIn(plan, signedIn ? tariff : "Not signed in yet", node("span"));
+    if (signedIn) return openRow(device, plan, tariff);
+    if (plan === "claude") return claudeRowIn(provider);
+    const way = label => action(device, "login-chatgpt", label, event => open({ opener: event.currentTarget, plan, device: device.id }),
+      "connect-btn is-light is-small");
+    if (state === "installing") return planRowIn(plan, "Being set up", spinner());
+    if (state === "signing_in") return planRowIn(plan, "Waiting for your sign-in", way("Open again"));
+    if (detail === "not_eligible") return planRowIn(plan, "Not with this account", way("Other account"));
+    return planRowIn(plan, "Not signed in yet", way("Sign in"));
   }
+
+  function openRow(device, plan, tariff) {
+    const key = `${device.id}-${plan}`;
+    const shown = settings.open === key;
+    const provider = device.providers[plan];
+    const left = connect.leftOf(device, plan);
+    const item = node("li", "connect-plan-item");
+    const row = button("connect-plan", undefined, () => {
+      settings.open = settings.open === key ? "" : key;
+      renderSettings();
+    });
+    row.dataset.focus = `plan-${key}`;
+    row.setAttribute("aria-expanded", String(shown));
+    const value = node("span", "connect-plan-value");
+    value.append(node("span", "", left?.words || (provider.state === "limited" ? "Used up" : "")), scene.icon("chevron"));
+    row.append(...planCells(plan, tariff, value));
+    item.append(row);
+    if (!shown) return item;
+    const details = node("div", "connect-plan-details");
+    details.id = `connect-details-${key}`;
+    row.setAttribute("aria-controls", details.id);
+    const facts = usageRows(device, plan) || node("dl", "connect-usage-rows");
+    if (provider.account) {
+      const line = node("div", "connect-usage-row");
+      line.append(node("dt", "", "Account"), data("dd", "", provider.account));
+      facts.append(line);
+    }
+    const ways = node("div", "connect-plan-ways");
+    ways.append(link("connect-link", "Manage usage", PROVIDERS[plan].usage));
+    if (plan === "chatgpt") ways.append(action(device, "logout", "Sign out", () => signOut(device)));
+    details.append(...[facts.childElementCount ? facts : null, ways].filter(Boolean));
+    item.append(details);
+    return item;
+  }
+
+  // --- The computer's menu: the chat menu's material and keyboard (layout.css .bookmark-menu)
+
+  let menuOpen = null;
+
+  function closeMenu({ focus = false } = {}) {
+    if (!menuOpen) return;
+    const { menu, device } = menuOpen;
+    menuOpen = null;
+    const trigger = document.querySelector(`[data-focus="more-${CSS.escape(device)}"]`);
+    trigger?.setAttribute("aria-expanded", "false");
+    if (App.popover) App.popover.leave(menu, () => { App.popover.unregister(menu); menu.remove(); });
+    else menu.remove();
+    if (focus) trigger?.focus({ preventScroll: true });
+  }
+
+  function showMenu(trigger, device) {
+    const again = menuOpen?.device === device.id;
+    closeMenu();
+    if (again) return;
+    const menu = node("div", "bookmark-menu connect-menu");
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", trigger.getAttribute("aria-label"));
+    menu.tabIndex = -1;
+    const item = (icon, label, run) => {
+      const press = button("bookmark-menu-item", undefined, () => { closeMenu(); run(); });
+      press.setAttribute("role", "menuitem");
+      press.tabIndex = -1;
+      press.append(...scene.icon(icon).childNodes, node("span", "", label));
+      return press;
+    };
+    const remove = item("unlink", "Disconnect", () => disconnect(device));
+    remove.classList.add("is-destructive");
+    menu.append(item("pencil", "Rename", () => { settings.renaming = device.id; renderSettings(); }), remove);
+    if (device.version) menu.append(data("p", "connect-menu-version", t("Version {version}", { version: device.version })));
+    menuOpen = { menu, device: device.id };
+    App.popover?.register(menu, { close: closeMenu });
+    App.popover?.opened(menu, { trigger });
+    App.popover?.menuKeys?.(menu, { items: () => [...menu.querySelectorAll(".bookmark-menu-item")], close: closeMenu,
+      opener: () => document.querySelector(`[data-focus="more-${CSS.escape(device.id)}"]`) });
+    // On <body> it would sit under the dialog's top layer.
+    (trigger.closest("dialog") || document.body).append(menu);
+    trigger.setAttribute("aria-expanded", "true");
+    if (!menu.hasAttribute("data-sheet")) {
+      const from = trigger.getBoundingClientRect();
+      const below = from.bottom + 4 + menu.offsetHeight <= window.innerHeight - 8;
+      Object.assign(menu.style, { left: `${Math.max(8, from.right - menu.offsetWidth)}px`,
+        top: `${below ? from.bottom + 4 : Math.max(8, from.top - 4 - menu.offsetHeight)}px` });
+    }
+    menu.focus({ preventScroll: true });
+  }
+  document.addEventListener("pointerdown", event => {
+    if (menuOpen && !menuOpen.menu.contains(event.target) && !event.target.closest?.(".connect-more")) closeMenu();
+  }, { passive: true, capture: true });
+  document.addEventListener("scroll", event => {
+    if (menuOpen && !menuOpen.menu.contains(event.target) && !menuOpen.menu.hasAttribute("data-sheet")) closeMenu();
+  }, { passive: true, capture: true });
 
   function renameField(device) {
     const field = node("input", "connect-rename");
@@ -869,7 +961,7 @@
       if (save && name && name !== device.name) {
         await change(device, "PATCH", "", { name }, "The name couldn’t be saved. Try again.");
       } else renderSettings();
-      document.querySelector(`[data-focus="rename-${device.id}"]`)?.focus({ preventScroll: true });
+      document.querySelector(`[data-focus="more-${device.id}"]`)?.focus({ preventScroll: true });
     };
     field.addEventListener("keydown", event => {
       if (event.key === "Enter") { event.preventDefault(); finish(true); }
@@ -916,7 +1008,8 @@
     if (event?.account) {
       clearTimeout(timer);
       Object.assign(flow, FRESH, { asked: {}, pairing: null });
-      Object.assign(settings, { busy: "", renaming: "", error: "" });
+      Object.assign(settings, { busy: "", renaming: "", error: "", open: "" });
+      closeMenu();
       hideUsage();
       if (ui?.dialog.open) App.modalDialog.close(ui.dialog);
     }
