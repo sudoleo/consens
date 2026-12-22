@@ -660,7 +660,8 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 - Seiten liest Claude über einen Durchgang im Programm (`connect/guard.mjs`). Er löst
   den Namen selbst auf und verbindet nur zu öffentlichen Adressen, nie ins eigene
   Netz. Hat der Nutzer einen eigenen Proxy eingestellt, fällt das Lesen von Seiten
-  weg, die Suche bleibt. ChatGPT sucht bei OpenAI, nicht vom Rechner aus.
+  weg, die Suche bleibt. ChatGPT sucht bei OpenAI, nicht vom Rechner aus, und öffnet dort
+  auch Seiten, außer auf [„Deine Ordner“](#an-echten-projekten-arbeiten).
 - Mit der Sitzung enden auch die Programme, die ihre Befehle gestartet haben, nach
   Stopp sofort. Auf dem Mac entgeht dem ein Programm, das sich absichtlich von
   Sitzung, Ordner und Ausgabe löst; es bleibt in der Sandbox gefangen.
@@ -760,6 +761,10 @@ das Programm einzeln an (`mayWrite` in `connect/asking.mjs`).
 **Seiten auf `folder`:** Claude fragt vor der ersten Seite jeder Adresse, denn eine Adresse kann
 forttragen, was die KI gelesen hat. Ein Ja gilt für diese Adresse in diesem Chat. Was ein Befehl
 erreichen darf, ist davon getrennt. Die Suche fragt nicht, bei keinem der beiden Anbieter.
+ChatGPT fragt nie nach einer Seite: Auf dieser Stufe sucht und liest es nur in der Kopie des
+Webs, die OpenAI selbst hält, und kennt deshalb nicht immer das Neueste. `web_search =
+"cached"` reicht dafür nicht. Laufen Befehle mit den Rechten des Nutzers, macht Codex daraus
+„live“ (gemessen, 0.179.0). Deshalb steht am Anbieter dazu `external_web_access = false`.
 
 **Das Gedächtnis von consens** bekommt nur ein Chat, der auf `own` steht und nie mehr durfte.
 Nach dem Hochstufen fehlt es in den Anweisungen, nach dem Herunterstufen bleibt es weg.

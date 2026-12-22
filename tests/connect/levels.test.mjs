@@ -75,6 +75,12 @@ test("Codex: where commands ask, it has to say so itself", () => {
   assert.match(asks, /approvals_reviewer = "user"/);
   assert.ok(!asks.includes("approval_policy"), "Codex takes the policy only with the thread");
   assert.match(asks, /GIT_CONFIG_GLOBAL = "\/c\/gitconfig"/);
+  // In a folder of the user's the search opens no address. Codex takes "cached" alone for "live" where commands ask.
+  for (const [access, commands, cached] of [["own", "asks", false], ["own", "", false], ["folder", "asks", true], ["folder", "", true], ["all", "free", false]]) {
+    const config = codex(access, commands);
+    assert.ok(config.includes(`web_search = "${cached ? "cached" : "live"}"\n`), `${access} ${commands}`);
+    assert.equal(config.includes("[model_providers.openai_chatgpt_plan.capabilities]\nexternal_web_access = false\n"), cached, `${access} ${commands}`);
+  }
   for (const text of [contained, asks, codex("all", "free")]) {
     for (const line of ["project_doc_max_bytes = 0", "allow_login_shell = false", "hooks = false", "apps = false", 'exclude = ["*TOKEN*", "*SECRET*", "*KEY*"']) assert.ok(text.includes(line), line);
   }

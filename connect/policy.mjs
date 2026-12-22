@@ -265,17 +265,20 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  * The token comes from a command instead of `env_key`: on macOS any program of
  * the same user, also a sandboxed one, can read another program's environment.
  *
- * `review`: for reading over an answer. Nothing can be written, no picture
- * opened, and the search reads OpenAI's own copy of the web: with "live" the
- * model may open any address, and an address can carry the chat away.
+ * `review`: for reading over an answer. Nothing can be written and no picture
+ * opened. There and in a folder of the user's the search reads OpenAI's own copy
+ * of the web: with "live" the model may open any address, and an address can
+ * carry away what it has read. Codex makes "live" of "cached" where commands run
+ * with the user's rights (measured), so the provider says it as well.
  */
 export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
+  const cached = review || access === "folder";
 ${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}
 ${commands === "asks" ? 'approvals_reviewer = "user"' : 'approval_policy = "never"'}
-web_search = "${review ? "cached" : "live"}"
+web_search = "${cached ? "cached" : "live"}"
 project_doc_max_bytes = 0
 project_doc_fallback_filenames = []
 project_root_markers = []
@@ -296,7 +299,7 @@ command = ${toml(tokenCommand[0])}
 args = ${toml(tokenCommand.slice(1))}
 timeout_ms = 30000
 refresh_interval_ms = 300000
-
+${cached ? "\n[model_providers.openai_chatgpt_plan.capabilities]\nexternal_web_access = false\n" : ""}
 [features]
 network_proxy = ${!open(commands)}
 shell_tool = ${Boolean(commands)}
