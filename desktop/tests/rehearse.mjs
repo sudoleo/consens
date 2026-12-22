@@ -14,7 +14,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import { tell } from "../../connect/control.mjs";
-import { locate, readJson } from "../../connect/paths.mjs";
+import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
 import { HERE, WINDOWS, check, family, finish, hand, run, total } from "./measure.mjs";
 
@@ -33,7 +33,7 @@ if (asked.get("port")) location.replace("http://127.0.0.1:" + Number(asked.get("
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
 
-async function stage({ port = 0 } = {}) {
+async function stage({ port = 0, ownHome = true } = {}) {
   const server = new FakeServer({ pages: {
     "/app": () => [200, PAGE],
     "/connect/pair/inspect": () => [200, { account: ACCOUNT }],
@@ -50,7 +50,7 @@ async function stage({ port = 0 } = {}) {
   const home = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-"))), "Jörg Müller");
   fs.mkdirSync(home, { recursive: true });
   const more = { CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens"), CONSENS_BASE: server.base };
-  return { server, home, more, paths: locate(more), env: { ...process.env, ...more, HOME: home, ...(WINDOWS ? {} : { PATH: "/usr/bin:/bin" }) } };
+  return { server, home, more, paths: locate(more), env: { ...process.env, ...more, ...(ownHome ? { HOME: home } : {}), ...(WINDOWS ? {} : { PATH: "/usr/bin:/bin" }) } };
 }
 
 async function budget(program) {
@@ -101,16 +101,21 @@ async function look(root, wanted = "--window", limit = 30_000) {
 /** What somebody who was not there needs to know when no window came. */
 function report({ server, paths, root, pictures }) {
   console.log(`asked: ${server.asked.join(" ") || "nothing"}`);
-  console.log(family(root()).map(({ pid, name }) => `${pid} ${name} [${hand("windows", pid)}]`).join("\n") || "the app is not running");
+  const app = root();
+  console.log((app && family(app).map(({ pid, name }) => `${pid} ${name} [${hand("windows", pid)}]`).join("\n")) || "the app is not running");
   if (fs.existsSync(paths.log)) console.log(fs.readFileSync(paths.log, "utf8").slice(-4000));
-  if (!WINDOWS) run("/usr/sbin/screencapture", ["-x", path.join(pictures, "screen.png")]);
+  hand("screen", path.join(pictures, "screen.png"));
 }
 
 async function pair({ server, paths, root, pictures, again }) {
   fs.mkdirSync(pictures, { recursive: true });
   // A browser that starts for the first time on a fresh machine takes its time.
   const window = await look(root, "--window", 90_000).catch((error) => {
-    report({ server, paths, root, pictures });
+    try {
+      report({ server, paths, root, pictures });
+    } catch (more) {
+      console.log(`no report: ${more.message}`);
+    }
     throw error;
   });
   check("the browser brought the question", server.asked.includes("/app"));
@@ -145,18 +150,20 @@ async function pair({ server, paths, root, pictures, again }) {
   }
 }
 
-/** Claude Code as recorded, in the place its installer uses (tests/connect/fake_claude.mjs). */
-function fakeClaude(home) {
-  const bin = path.join(home, ".local", "bin");
+/** Claude Code as recorded (tests/connect/fake_claude.mjs), where the settings say it is. */
+function fakeClaude({ home, paths }) {
+  const bin = path.join(home, "bin");
   fs.mkdirSync(bin, { recursive: true });
   fs.copyFileSync(path.join(HERE, "..", "..", "tests", "connect", "fake_claude.mjs"), path.join(bin, "claude.mjs"));
   fs.writeFileSync(path.join(bin, "fake.json"), "{}");
   fs.writeFileSync(path.join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${path.join(bin, "claude.mjs")}" "$@"\n`, { mode: 0o755 });
+  writeJson(paths.settings, { claude: path.join(bin, "claude") });
 }
 
 async function pairProgram(program, pictures) {
-  const { server, home, paths, env } = await stage();
-  if (!WINDOWS) fakeClaude(home);
+  // `open` hands its environment on: a browser started with an empty folder as its home is not the one people have.
+  const { server, home, paths, env } = await stage({ ownHome: false });
+  if (!WINDOWS) fakeClaude({ home, paths });
   // Builds the helper now: later it would stand still while the browser waits for its page.
   hand("windows", process.pid);
   const app = spawn(program, [], { env, stdio: "ignore" });

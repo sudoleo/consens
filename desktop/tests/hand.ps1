@@ -2,6 +2,7 @@
 #   windows <pid>        every visible window of that process: handle x y width height, without title bar and frame
 #   click <x> <y>
 #   picture <handle> <file>
+#   screen <file>
 #   usage <pid>          private working set in bytes, processor time in seconds
 param([string]$what, [string]$one, [string]$two)
 $ErrorActionPreference = 'Stop'
@@ -18,6 +19,7 @@ public static class Hand {
   [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref Point point);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] public static extern IntPtr GetDesktopWindow();
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr more);
@@ -37,6 +39,13 @@ public static class Hand {
 }
 '@
 [void][Hand]::SetProcessDPIAware()
+function Save-Picture([IntPtr]$window, [string]$file) {
+    $rect = New-Object Hand+Rect
+    [void][Hand]::GetWindowRect($window, [ref]$rect)
+    $image = New-Object System.Drawing.Bitmap ($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top)
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($rect.Left, $rect.Top, 0, 0, $image.Size)
+    $image.Save($file)
+}
 switch ($what) {
     'windows' { [Hand]::Windows([uint32]$one) }
     'click' {
@@ -46,13 +55,8 @@ switch ($what) {
         Start-Sleep -Milliseconds 80
         [Hand]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     }
-    'picture' {
-        $rect = New-Object Hand+Rect
-        [void][Hand]::GetWindowRect([IntPtr][long]$one, [ref]$rect)
-        $image = New-Object System.Drawing.Bitmap ($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top)
-        [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($rect.Left, $rect.Top, 0, 0, $image.Size)
-        $image.Save($two)
-    }
+    'picture' { Save-Picture ([IntPtr][long]$one) $two }
+    'screen' { Save-Picture ([Hand]::GetDesktopWindow()) $one }
     'usage' {
         $memory = (Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess = $one").WorkingSetPrivate
         $time = (Get-Process -Id $one).TotalProcessorTime.TotalSeconds.ToString([Globalization.CultureInfo]::InvariantCulture)

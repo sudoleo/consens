@@ -21,9 +21,8 @@ use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, 
 use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
 use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, IDOK, MB_ICONQUESTION, MB_OKCANCEL, MB_SETFOREGROUND, MessageBoxW, SPI_GETWORKAREA, SetWindowLongPtrW, SystemParametersInfoW, WS_EX_DLGMODALFRAME,
-};
+use windows_sys::Win32::UI::Controls::{SetWindowThemeAttribute, WTA_NONCLIENT, WTA_OPTIONS, WTNCA_NODRAWCAPTION, WTNCA_NODRAWICON};
+use windows_sys::Win32::UI::WindowsAndMessaging::{IDOK, MB_ICONQUESTION, MB_OKCANCEL, MB_SETFOREGROUND, MessageBoxW, SPI_GETWORKAREA, SystemParametersInfoW};
 
 use super::Local;
 use crate::view::{self, Item, Question, Work};
@@ -94,10 +93,11 @@ pub fn repaint(tray: &TrayIcon, rgba: Vec<u8>, width: u32, height: u32) {
 }
 
 pub fn window(builder: WindowBuilder) -> WindowBuilder {
-    builder.with_maximizable(false)
+    let (rgba, width, height) = super::pixels(include_bytes!("../../icons/store-44.png"));
+    builder.with_minimizable(false).with_maximizable(false).with_window_icon(tao::window::Icon::from_rgba(rgba, width, height).ok())
 }
 
-/// The title bar takes the colour of the page and keeps only its buttons. Windows 10 does not know this and shows its usual one.
+/// The title bar takes the colour of the page and keeps only the cross; the icon is for the taskbar. Windows 10 knows no colour here and shows its usual one.
 pub fn finish_window(window: &Window) {
     let hwnd = window.hwnd() as *mut c_void;
     let (red, green, blue, _) = background();
@@ -105,7 +105,10 @@ pub fn finish_window(window: &Window) {
     for what in [DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR] {
         unsafe { DwmSetWindowAttribute(hwnd, what as u32, (&raw const colour).cast(), 4) };
     }
-    unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_DLGMODALFRAME as isize) };
+    // Not by a style: tao writes all of them again when the window is shown.
+    let bare = WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON;
+    let options = WTA_OPTIONS { dwFlags: bare, dwMask: bare };
+    unsafe { SetWindowThemeAttribute(hwnd, WTA_NONCLIENT, (&raw const options).cast(), size_of::<WTA_OPTIONS>() as u32) };
 }
 
 /// In the corner beside the clock, where the symbol is.

@@ -93,6 +93,8 @@ fn standing(state: &State, words: &Words, now: f64) -> Item {
             let detail = limited.until.map_or(String::new(), |until| words.until(system::local(until), until - now < DAY));
             Item { detail, ..line(words.limit(name(&limited.provider)), "attention", "web") }
         }
+        // Only the person can take it off there, in the settings on consens.
+        "disconnected" if state.listed => Item { detail: words.listed(), ..line(words.left(), "quiet", "web") },
         "disconnected" => line(if state.revoked { words.revoked() } else { words.disconnected() }, "quiet", "connect"),
         _ => line(words.starting(), "quiet", ""),
     }
@@ -149,6 +151,8 @@ pub fn pair(state: &State) -> Question {
             "invalid_code" => words.failed_code(),
             "too_many_computers" => words.failed_many(),
             "rate_limited" => words.failed_often(),
+            "disk_full" => words.failed_space(),
+            "not_writable" => words.failed_folder(),
             _ => words.failed_network(),
         };
         return Question { title: words.failed_title(), text, button: Action { text: words.again(), command: "connect".into() }, cancel, ..Question::default() };
@@ -256,12 +260,23 @@ mod tests {
     }
 
     #[test]
+    fn a_computer_still_listed_at_consens_says_so_and_can_connect_again() {
+        let left = state(r#"{"language":"de","connection":"disconnected","listed":true}"#);
+        let menu = menu(&left, 0.0);
+        let line = &menu.groups[1][0];
+        assert_eq!((line.text.as_str(), line.detail.as_str(), line.command.as_str()), ("Getrennt", "Steht noch auf consens.io", "web"));
+        assert_eq!(menu.groups[1][1].command, "connect");
+    }
+
+    #[test]
     fn a_failed_attempt_says_what_to_do() {
-        for error in ["network", "invalid_code", "too_many_computers", "rate_limited", "something"] {
+        let mut texts = std::collections::HashSet::new();
+        for error in ["network", "invalid_code", "too_many_computers", "rate_limited", "disk_full", "not_writable"] {
             let failed = State { pairing: Some(crate::state::Pairing { step: "failed".into(), error: error.into(), ..Default::default() }), ..State::default() };
             let question = pair(&failed);
             assert!(!question.text.is_empty() && question.account.is_empty());
             assert_eq!(question.button.command, "connect");
+            assert!(texts.insert(question.text), "{error} says the same as another one");
         }
     }
 }

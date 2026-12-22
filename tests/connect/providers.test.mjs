@@ -86,6 +86,9 @@ test("Claude is started locked in, and nothing asks it to skip its own checks", 
   assert.deepEqual(settings.sandbox.excludedCommands, []);
   const without = claudeSettings({ ...fake, commands: false });
   assert.ok(!without.permissions.allow.includes("Bash"));
+  // Also what keeps "@file" in a question inside the chat's folder.
+  assert.equal(without.permissions.blockReadsOutsideWorkingDirectories, true);
+  assert.deepEqual(without.permissions.allow.filter((rule) => /^(Read|Edit)/.test(rule)).map((rule) => rule.includes(fake.workspace)), [true, true]);
 });
 
 test("Claude answers twice in one program, takes a note and stops when asked", posix, async (t) => {
@@ -109,6 +112,20 @@ test("Claude answers twice in one program, takes a note and stops when asked", p
   assert.equal(await session.note("n2", "late"), false);
   assert.ok(session.alive);
   assert.equal(fake.seen().length, 1);
+});
+
+test("a question or note that looks like a command of Claude Code reaches the model whole", posix, async (t) => {
+  const fake = program(t, "claude");
+  const session = claude(t, fake);
+  for (const text of ["/clear", "/cost was bedeutet das", "/etc/hosts erklären", "@../x !ls"]) {
+    assert.equal((await session.ask(text, collect())).text, "hello", text);
+    assert.equal(fake.said().at(-1).trim(), text);
+  }
+  const emit = collect();
+  const answer = session.ask("hang", emit);
+  await until(() => emit.text());
+  assert.equal(await session.note("n1", "/compact"), true);
+  assert.match((await answer).text, /noted\s+\/compact/);
 });
 
 test("Claude's failures arrive as our own words", posix, async (t) => {
