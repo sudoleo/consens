@@ -88,7 +88,7 @@ def test_all_model_families_are_visible_without_a_preset_or_a_sales_offer(home):
     assert section.count("<li>") == len(cfg.PROVIDERS)
     for provider in cfg.PROVIDERS.values():
         assert provider.icon_url in section and provider.title in section
-    assert "Some models require Pro" in section and "no subscription to buy yet" in section
+    assert "Some models require Pro" in section and "no consens subscription to buy yet" in section
     assert re.findall(r'href="([^"]+)"', section) == ["/ai-model-comparison"]
 
 
@@ -103,7 +103,7 @@ def test_guides_share_the_home_page_model_registry(home, path):
         assert card.count("<p") == 1 and 'class="provider"' in card
     assert "/i18n/" not in page
     if path == "/de/ai-model-comparison":
-        assert "Ein Abo gibt es noch nicht." in page
+        assert "Ein Abo von consens gibt es noch nicht." in page
         assert 'href="/de/#harness"' in page
 
 
@@ -130,7 +130,7 @@ def test_german_home_is_complete_without_the_client_dictionary(home):
     assert "/i18n/" not in page
     for text in ("Frage stellen", "Demo ansehen", "Hinweise", "Korrektur", "Video abspielen",
                  "Video pausieren", "Prüf den Preis", "Beispielseite öffnen", "Modellübersicht",
-                 "Ein Abo gibt es noch nicht.", "Beispielchat starten", "Eine laufende Watch ansehen"):
+                 "Ein Abo von consens gibt es noch nicht.", "Beispielchat starten", "Eine laufende Watch ansehen"):
         assert text in page
     assert 'href="/de/#watch"' in page and 'href="/de/ai-model-comparison"' in page
     assert 'data-dark="/static/landing/films/de/demo-dark.mp4' in page

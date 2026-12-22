@@ -146,7 +146,7 @@ def test_access_information_explains_availability_and_sells_nothing():
     assert "Early access" in modal
     assert "currently free to use" in modal
     assert "Paid plans are coming" in modal
-    assert "no subscription to buy yet" in modal
+    assert "no consens subscription to buy yet" in modal
     assert "selected accounts" in modal
     assert "contact@consens.io" in modal
     for sales_copy in ("Request Pro access", "Join Pro beta", "smokeTestUpgradeBtn", "pricing-grid", "€"):
