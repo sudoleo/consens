@@ -2170,9 +2170,11 @@
       : state.menuFromRight == null ? trigger.left : still + state.menuFromRight;
     const left = Math.max(leftEdge, Math.min(wanted, rightEdge - width));
     if (state.menuFromRight == null) state.menuFromRight = left - still;
+    const room = Math.max(0, upward ? above : below);
+    state.menu.style.setProperty('--picker-room', `${room}px`);
     Object.assign(state.menu.style, {
       boxSizing: 'border-box',
-      width: `${width}px`, maxHeight: `${Math.max(0, Math.min(420, upward ? above : below))}px`,
+      width: `${width}px`, maxHeight: `${Math.min(420, room)}px`,
       left: `${left - bounds.left - parent.clientLeft}px`,
       right: 'auto',
       top: upward ? 'auto' : `${trigger.bottom - bounds.top - parent.clientTop + 8}px`,
