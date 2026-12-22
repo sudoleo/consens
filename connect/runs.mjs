@@ -291,7 +291,7 @@ export class Runs {
     this.onChange();
     this.live.finish(run.chat, run.request);
     this.keepWarm(run);
-    this.onOutcome(run.provider, result);
+    this.onOutcome(run.provider, result, run.startedAt);
     this.log("run_ended", { chat: run.chat, provider: run.provider, code: result.code || "ok", ms: Date.now() - run.startedAt });
   }
 

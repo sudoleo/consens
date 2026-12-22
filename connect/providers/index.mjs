@@ -180,6 +180,7 @@ export class Providers {
     this.looking = {};
     this.looked = {};
     this.freeAt = {};
+    this.usedUpAt = {};
     this.timers = {};
     this.sandbox = false;
   }
@@ -332,12 +333,17 @@ export class Providers {
     this.onChange();
   }
 
-  /** What an answer told about the plan on its way. */
-  outcome(id, result) {
+  /**
+   * What an answer told about the plan. Two may run at once: one that began
+   * before the plan was used up says nothing about whether it is free again.
+   */
+  outcome(id, result, since = Date.now()) {
     if (result.k === "done") {
+      if (this.states[id].state === "limited" && since <= this.usedUpAt[id]) return;
       this.freeAt[id] = 0;
       this.set(id, { state: "ready", detail: "" });
     } else if (result.code === "limit_reached") {
+      this.usedUpAt[id] = Date.now();
       this.freeAt[id] = result.resets_at ? result.resets_at * 1000 : Date.now() + 30 * 60_000;
       this.set(id, { state: "limited", detail: "limit_reached" });
       this.freeLater(id);

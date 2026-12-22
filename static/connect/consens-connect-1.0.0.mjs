@@ -3657,6 +3657,7 @@ var Providers = class {
     this.looking = {};
     this.looked = {};
     this.freeAt = {};
+    this.usedUpAt = {};
     this.timers = {};
     this.sandbox = false;
   }
@@ -3799,12 +3800,17 @@ var Providers = class {
     this.states[id] = next;
     this.onChange();
   }
-  /** What an answer told about the plan on its way. */
-  outcome(id, result) {
+  /**
+   * What an answer told about the plan. Two may run at once: one that began
+   * before the plan was used up says nothing about whether it is free again.
+   */
+  outcome(id, result, since = Date.now()) {
     if (result.k === "done") {
+      if (this.states[id].state === "limited" && since <= this.usedUpAt[id]) return;
       this.freeAt[id] = 0;
       this.set(id, { state: "ready", detail: "" });
     } else if (result.code === "limit_reached") {
+      this.usedUpAt[id] = Date.now();
       this.freeAt[id] = result.resets_at ? result.resets_at * 1e3 : Date.now() + 30 * 6e4;
       this.set(id, { state: "limited", detail: "limit_reached" });
       this.freeLater(id);
@@ -4254,7 +4260,7 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
     this.onChange();
     this.live.finish(run2.chat, run2.request);
     this.keepWarm(run2);
-    this.onOutcome(run2.provider, result);
+    this.onOutcome(run2.provider, result, run2.startedAt);
     this.log("run_ended", { chat: run2.chat, provider: run2.provider, code: result.code || "ok", ms: Date.now() - run2.startedAt });
   }
   conclude(run2, result) {
@@ -4440,7 +4446,7 @@ var App = class {
       awake: () => awake.hold(),
       profile: () => this.profile(),
       commands: (id) => this.providers.commands(id),
-      onOutcome: (id, result) => this.providers.outcome(id, result),
+      onOutcome: (id, result, since) => this.providers.outcome(id, result, since),
       onLimits: (id, windows) => this.providers.report(id, windows),
       onChange: () => this.onChange()
     });

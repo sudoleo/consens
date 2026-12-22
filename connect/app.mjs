@@ -29,7 +29,7 @@ export class App {
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
       profile: () => this.profile(), commands: (id) => this.providers.commands(id),
-      onOutcome: (id, result) => this.providers.outcome(id, result), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
+      onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
     });
     this.api = new Api({
       store: this.store, live: this.live, runs: this.runs, providers: this.providers, log,

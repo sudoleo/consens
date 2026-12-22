@@ -15,7 +15,7 @@ import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "
 import { ClaudeSession, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
-import { sleep, tempDir, until } from "./helpers.mjs";
+import { computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const SECRETS = {
@@ -281,6 +281,21 @@ test("a look finds a sign-in made in the terminal, asks nothing in vain, and a u
   assert.equal(providers.states.claude.state, "limited");
   await until(() => providers.states.claude.state === "ready");
   assert.equal(looks, before + 1);
+});
+
+test("an answer that began before the plan was used up does not say it is free again", async (t) => {
+  const { app, server } = await computer(t, { pace: 20 });
+  const state = () => app.providers.states.claude.state;
+  const slow = server.request("POST", "/agent", question(await newChat(server), "slow"));
+  await until(() => slow.text().includes("Hello"));
+  await server.ask("POST", "/agent", question(await newChat(server), "limit"));
+  assert.equal(state(), "limited");
+  assert.equal((await slow.finish()).frames.at(-1).type, "final");
+  assert.equal(state(), "limited");
+  await app.providers.refresh();
+  assert.equal(state(), "limited");
+  await server.ask("POST", "/agent", question(await newChat(server), "hi"));
+  assert.equal(state(), "ready");
 });
 
 test("only Claude Code's record of our own folder is ever deleted", (t) => {
