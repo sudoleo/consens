@@ -148,7 +148,7 @@ test("a full disk ends the answer, not the program, and nothing is lost", async 
   assert.equal((await server.ask("POST", "/agent", question(chat, "again"))).frames.at(-1).type, "final");
 });
 
-test("the program starts on a full disk and shows the chats it has", async (t) => {
+test("the chats are there on a full disk as well", async (t) => {
   const one = await computer(t);
   const chat = await newChat(one.server);
   await one.server.ask("POST", "/agent", question(chat, "hi"));

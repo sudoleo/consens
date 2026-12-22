@@ -813,8 +813,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
     ("PATCH", f"chats/{CHAT}/access", {"access": "own"}),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/hold", {"id": "0123456789ab", "action": "continue", "proof": {"nonce": "x"}}),
-    ("GET", f"chats/{CHAT}/turns/{FILE}/changes/199", None), ("POST", f"chats/{CHAT}/turns/{FILE}/undo", {"proof": {}}),
-    ("POST", f"chats/{CHAT}/turns/{FILE}/redo", {}),
+    ("GET", f"chats/{CHAT}/turns/{FILE}/changes/199", None),
 ])
 def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, method, path, body):
     computer = server.connected()
@@ -936,7 +935,7 @@ def test_a_full_disk_is_said_by_its_name(server):
 
 def test_what_the_computer_says_about_a_folder_arrives_by_its_name(server):
     computer = server.connected()
-    for code in ("folder_gone", "folder_needed", "chat_unsigned", "undo_failed", "hold_over"):
+    for code in ("folder_gone", "folder_needed", "chat_unsigned", "hold_over"):
         asked = server.ask(computer, "POST", "chats", json={})
         computer.answer(computer.request()[0], {"code": code, "error": "x"}, status=409)
         assert (asked.result(5).status_code, asked.result().json()["code"]) == (409, code)

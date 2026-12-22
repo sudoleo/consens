@@ -11,7 +11,7 @@ import { RealClaude } from "../../connect/providers/index.mjs";
 import { tempDir } from "./helpers.mjs";
 
 const workspace = "/Users/x/Projekte/shop";
-const claude = (access, commands) => ({ settings: claudeSettings({ workspace, tmp: "/t", home: "/Users/x", access, commands }), args: claudeArgs({ settingsFile: "s", model: "opus", commands, access }) });
+const claude = (access, commands, reads) => ({ settings: claudeSettings({ workspace, tmp: "/t", home: "/Users/x", access, commands, reads }), args: claudeArgs({ settingsFile: "s", model: "opus", commands, access }) });
 const codex = (access, commands) => codexConfig({ workspace, tmp: "/t", tokenCommand: ["x"], access, commands, platform: "darwin", gitConfig: "/c/gitconfig", sshAgent: "/agent" });
 
 test("commands run without a question only in a sandbox or with the whole computer", () => {
@@ -40,6 +40,8 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
     assert.equal(settings.sandbox.failIfUnavailable, commands === "contained");
     assert.equal(settings.sandbox.allowUnsandboxedCommands, access === "folder");
     assert.equal(settings.sandbox.network.strictAllowlist, access === "own");
+    // Where the person's files are, a command reaches nothing without a yes for that address.
+    assert.equal(settings.sandbox.network.allowedDomains.length, access === "own" ? 3 : 0);
     assert.ok(settings.permissions.deny.includes("Read(//Users/x/.ssh/**)"));
     assert.equal(args[args.indexOf("--tools") + 1].split(",").includes("Bash"), commands !== "");
   }
@@ -59,6 +61,22 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
     assert.ok(args.includes("--strict-mcp-config") && args.includes("--disable-slash-commands"));
     assert.equal(args[args.indexOf("--setting-sources") + 1], "");
   }
+});
+
+test("a folder an answer may read besides its own is for reading only, also with commands", () => {
+  const desk = "/Users/x/consens/Chat-1a2b3c4d";
+  for (const access of ["own", "folder"]) {
+    const { permissions, sandbox } = claude(access, "contained", [desk]).settings;
+    assert.ok(permissions.allow.includes(`Read(/${desk}/**)`) && permissions.deny.includes(`Edit(/${desk}/**)`), access);
+    assert.ok(sandbox.filesystem.allowRead.includes(desk) && sandbox.filesystem.denyWrite.includes(desk) && !sandbox.filesystem.allowWrite.includes(desk), access);
+  }
+  const config = codexConfig({ workspace, tmp: "/t", tokenCommand: ["x"], access: "own", commands: "contained", platform: "darwin", reads: [desk] });
+  assert.ok(config.includes(`\n"/t" = "write"\n"${desk}" = "read"\n`));
+  assert.equal(codex("own", "contained").includes(desk), false);
+  const say = (reads) => instructions({ access: "folder", commands: "contained", reads });
+  assert.ok(say([desk]).includes(`for reading only: ${desk}.`) && say([desk]).includes("Anything else outside the working folder is off limits."));
+  assert.ok(say([]).includes("Anything outside the working folder is off limits."));
+  assert.ok(!say([]).includes("take the changes back") && say([]).includes("reach no address"));
 });
 
 test("Codex: where commands ask, it has to say so itself", () => {

@@ -17,7 +17,7 @@ export function locate(env = process.env) {
     programs: path.join(home, "programs"),
     app: path.join(home, "app"),
     tmp: path.join(home, "tmp"),
-    undo: path.join(home, "undo"),
+    changes: path.join(home, "changes"),
     log: path.join(home, "connect.log"),
     status: path.join(home, "status.json"),
     usage: path.join(home, "usage.json"),
@@ -120,7 +120,7 @@ export function writePrivate(file, content, ready = () => true) {
   }
 }
 
-export const encode = (value) => `${JSON.stringify(value, null, 1)}\n`;
+const encode = (value) => `${JSON.stringify(value, null, 1)}\n`;
 
 /** In place, because a full disk still takes that: nothing new is made. JSON does not mind spaces at its end. */
 function overwrite(file, value) {
@@ -136,7 +136,9 @@ function overwrite(file, value) {
   }
 }
 
+/** A lock without a number in it is one that was being written. Its program is still at it only for a moment. */
 const LOCK_STALE = 3000;
+const CLOCKS = 60_000;
 const LOCK_WAIT = 4000;
 
 /** Whether the program that holds a lock is gone. One with our own number is, for here nothing else runs meanwhile. */
@@ -151,12 +153,18 @@ function dead(pid) {
   }
 }
 
+function abandoned(owner, since) {
+  const pid = Number(owner.split(" ")[0]);
+  if (!pid) return Math.abs(Date.now() - since) > LOCK_STALE;
+  return dead(pid) || since < Date.now() - os.uptime() * 1000 - CLOCKS;
+}
+
 /**
  * `work` changes `file` while no other program does. It must not wait for
- * anything. A lock whose program is gone counts for nothing, nor does one far
- * older than any change takes; whoever slept that long finds out through
- * `held`, which `work` gets and asks last. On a full disk there is no room for
- * a lock, and hardly for a change.
+ * anything. Only a lock whose program is gone counts for nothing, also one from
+ * before the computer started: numbers are given out again then. `held`, which
+ * `work` gets and asks last, says whether it still has the lock. Without one,
+ * also on a full disk, nothing is changed and the caller gets the error.
  */
 export function locked(file, work) {
   const lock = `${file}.lock`;
@@ -176,14 +184,14 @@ export function locked(file, work) {
     } catch (error) {
       if (noSpace(error)) {
         if (owner() === "") sweep(lock);
-        return work(() => true);
+        throw error;
       }
       // Windows says so of one that is just going.
       if (error.code !== "EEXIST" && !(process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(error.code))) throw error;
     }
     const other = owner();
     const since = fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
-    if (other !== null && since !== undefined && (dead(Number(other.split(" ")[0])) || Math.abs(Date.now() - since) > LOCK_STALE)) {
+    if (other !== null && since !== undefined && abandoned(other, since)) {
       const away = temporaryName(lock);
       try {
         fs.renameSync(lock, away);

@@ -8,7 +8,8 @@ import { createRequire } from "node:module";
 import { once } from "node:events";
 
 import { App } from "../../connect/app.mjs";
-import { dropTmp, locate } from "../../connect/paths.mjs";
+import { dropTmp, locate, writeJson } from "../../connect/paths.mjs";
+import { readDevice } from "../../connect/pair.mjs";
 import { realFolder } from "../../connect/places.mjs";
 import { Browser } from "./browser.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
@@ -186,12 +187,20 @@ export function frames(text) {
   }).filter(Boolean);
 }
 
+/** Writes down a connection as `pair` does. Returns it as the program reads it. */
+export function connected(paths, more = {}) {
+  writeJson(paths.device, { id: "0011223344556677", token: "cns_dev_test", account: "a@example.com", key: "a".repeat(24), base: "https://example.com", name: "Test", ...more });
+  return readDevice(paths);
+}
+
 export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, userHome, ...options } = {}) {
   const line = server || await FakeServer.open(t);
   const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
   const drivers = { claude: new FakeDriver("claude", { pace }), chatgpt: new FakeDriver("chatgpt", { pace }) };
+  const before = readDevice(paths);
+  const device = before?.base === line.base ? before : connected(paths, { base: line.base });
   const app = new App({
-    paths, device: { id: "0011223344556677", base: line.base, token: "cns_dev_test", name: "Test", dir: path.join(home, "accounts", "a") }, drivers,
+    paths, device, drivers,
     home: userHome, awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, ...times } }, ...options,
   });
   app.runs.mayWarm = async () => true;

@@ -12498,7 +12498,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Der SSE-Weg ist die asynchrone Fassung von `iter_sse_with_keepalive` (Polster,
   Kopfzeilen, Lebenszeichen), schreibt aber nur zwischen ganzen Frames.
 - Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“): Der Server reicht
-  `access…`, `…/hold`, `…/changes`, `…/undo` und `…/redo` nur durch. Erteilen kann er
+  `access…`, `…/hold` und `…/changes` nur durch. Erteilen kann er
   nichts, dafür gibt es keine Route; Stufe, Ordner und Unterschriften prüft der Rechner
   (`connect/access.mjs`). Läuft die
   App, kommen ein Ja und jedes Erteilen nur aus ihrem Fenster, der Socket nimmt nur
@@ -12689,13 +12689,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Namen), `identity.mjs` (ob ein Ordner noch derselbe ist), `proof.mjs` (Unterschriften,
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
-  `quiet.mjs` kennt die Befehle, die nur lesen. `undo.mjs` und `diff.mjs`: geänderte
-  Dateien und der Weg zurück, `swap.mjs` tauscht darin Fassungen, ohne eine zu verlieren (die Sicherung unter `undo/records` weiß, wie es steht, der
-  Turn trägt nur eine Abschrift). `wrote.mjs`: welche Änderungen belegt von der KI
-  sind. `person.mjs` ist, was der Mensch am Rechner entscheidet,
+  `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte
+  Dateien, nur zum Ansehen. Im Projekt schreibt das Programm nie selbst; Anhänge liegen im
+  eigenen Ordner des Chats, den die Antwort nur liest (`readable` in `runs.mjs`). `person.mjs` ist, was der Mensch am Rechner entscheidet,
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
-  `tests/connect/{access,holds,levels,lossless,newer,terminal,undo,wrote}.test.mjs`.
+  `tests/connect/{access,changes,holds,levels,terminal}.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,

@@ -35,8 +35,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, providers, access, undo, terminal = false, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, providers, access, undo, terminal, forgetSessions, log });
+  constructor({ store, live, runs, reviews, providers, access, changes, terminal = false, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, providers, access, changes, terminal, forgetSessions, log });
     const chat = "([0-9a-f]{32})";
     const part = "([^/]{1,200})";
     this.routes = [
@@ -65,7 +65,6 @@ export class Api {
       ["PATCH", `/chats/${chat}/access`, this.lower],
       ["POST", `/agent/chats/${chat}/requests/${part}/hold`, this.decide],
       ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
-      ["POST", `/chats/${chat}/turns/([0-9a-f]{32})/(undo|redo)`, this.takeBack],
     ].map(([method, path, handler]) => ({ method, path: new RegExp(`^${path}$`), pattern: path, handler }));
   }
 
@@ -108,7 +107,7 @@ export class Api {
     const { turns, ...more } = this.store.conversation(id, page(query, 50, 100));
     const running = turns.findLast((turn) => turn.status === "pending");
     return success({
-      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.shown(turn))), ...more,
+      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more,
       running: running ? {
         id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position,
         attachments: publicTurn(running).attachments || [],
@@ -116,11 +115,6 @@ export class Api {
         hold: this.runs.running.get(id)?.holds?.hold || null,
       } : null,
     });
-  }
-
-  /** A saved turn with what may have changed about it since. */
-  shown(turn) {
-    return this.undo.shown(this.reviews.shown(turn));
   }
 
   rename({ json: body }, id) {
@@ -153,7 +147,6 @@ export class Api {
     // While the chat is still there: cut off in between, it is deleted once more and nothing is left behind.
     this.forgetSessions(folder, sessionsOf(chat));
     this.store.delete(id);
-    this.undo.forget(id);
     return !removeEmptyWorkspace(folder);
   }
 
@@ -210,7 +203,7 @@ export class Api {
   /** A question that is here already never starts a second time. */
   repeat(chat, turn, question, recover) {
     if (turn.question !== question) return refuse(409, "request_conflict", "Request identity conflicts with another turn", { recoverable: false });
-    if (turn.status === "completed" || (recover && turn.status === "failed")) return json(200, finalFrame(chat, this.shown(turn)));
+    if (turn.status === "completed" || (recover && turn.status === "failed")) return json(200, finalFrame(chat, this.reviews.shown(turn)));
     if (turn.status === "failed") {
       return refuse(409, "answer_unavailable", "This run ended without a saved answer. Send a new message to try again.", {
         recoverable: false, recovery_state: "unavailable",
@@ -354,65 +347,8 @@ export class Api {
   }
 
   changedLines(_request, id, turn, index) {
-    const found = this.undo.diff(id, turn, Number(index));
-    return found ? json(200, found) : refuse(404, "undo_unavailable", "These changes are not available any more.");
-  }
-
-  /** The folder a turn worked in, as it is known now. */
-  folderOf(id, { agent_settings: { project } }) {
-    return project?.id && project.access !== "own" ? this.access.path(project.id) : this.store.get(id).folder;
-  }
-
-  allowed({ agent_settings: { project } }) {
-    const theirs = project?.id && project.access !== "own";
-    return this.access.still({ access: theirs ? "folder" : "own", id: theirs ? project.id : "" });
-  }
-
-  /** Whether what was begun in this folder before a crash may be brought to its end. */
-  mayTouch(folder, id, turnId) {
-    const turn = this.store.get(id) && this.store.shown(() => this.store.findTurn(id, turnId));
-    return Boolean(turn) && this.allowed(turn) && folder === this.folderOf(id, turn);
-  }
-
-  /** Puts an answer's changes back, or brings them back again. */
-  takeBack(asked, id, turnId, way) {
-    const found = this.store.findTurn(id, turnId);
-    const turn = found && this.undo.shown(found);
-    const { also = [] } = asked.json;
-    const gone = () => refuse(409, "undo_unavailable", "These changes can no longer be taken back.");
-    if (!turn?.changes || turn.status === "pending") return gone();
-    // A folder taken away since is out of reach for this as well.
-    if (!this.allowed(turn)) throw new Refusal(409, "access_denied");
-    const { access } = turn.agent_settings.project || publicProject(null);
-    const again = way === "redo";
-    const record = this.undo.record(id, turnId);
-    const place = record?.folder;
-    if (!place || !turn.changes.undo) return gone();
-    if (!Array.isArray(also) || !this.undo.names(record, also)) return refuse(422, "invalid_request");
-    const wanted = again ? "ready" : "undone";
-    if (!this.undo.here(record)) return gone();
-    if (!record.intent && turn.changes.undo === wanted) return json(200, { changes: turn.changes });
-    // Signed is for the folder the turn names, so nothing is written in any other.
-    if (place !== this.folderOf(id, turn)) return gone();
-    if (this.runs.worksIn(place) || this.undo.besides(place).length) return refuse(409, "busy");
-    this.access.admit(asked, { access });
-    let changes;
-    try {
-      changes = this.undo.apply(id, turnId, again, also);
-    } catch (error) {
-      if (error.code !== "undo_failed") throw error;
-      this.keepChanges(id, found, error.changes);
-      return refuse(409, "undo_failed", "Not everything could be taken back. Nothing is lost.", { changes: error.changes });
-    }
-    if (!changes) return gone();
-    this.keepChanges(id, found, changes);
-    return json(200, { changes });
-  }
-
-  /** The files have changed by now, so this must not fail. How they stand is in the record of `undo` as well. */
-  keepChanges(id, turn, changes) {
-    const error = this.store.keep(this.store.get(id), { ...turn, changes });
-    if (error) this.log("save_failed", { chat: id, error: error.code || error.name });
+    const found = this.changes.lines(id, turn, Number(index));
+    return found ? json(200, found) : refuse(404, "changes_gone", "These changes are not available any more.");
   }
 
   files(_request, id) {

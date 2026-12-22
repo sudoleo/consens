@@ -12,7 +12,6 @@ import { realFolder } from "../places.mjs";
 import { accessEnv, childEnv, claudeArgs, claudeReviewArgs, claudeReviewSettings, claudeSettings, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { maskAccount } from "../text.mjs";
-import { claudeWrote } from "../wrote.mjs";
 
 /** Older ones silently ignore settings that keep file tools and commands inside the chat folder. */
 export const MINIMUM_CLAUDE = "2.1.345";
@@ -155,8 +154,6 @@ export class ClaudeTurn {
   }
 
   message(event) {
-    const written = event.type === "user" ? claudeWrote(event.tool_use_result) : [];
-    if (written.length) this.emit({ k: "wrote", steps: written });
     if (event.parent_tool_use_id) return;
     if (event.type === "system" && event.subtype === "init") {
       this.session = event.session_id || this.session;
@@ -260,7 +257,7 @@ export function startFailure(stderr) {
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands });
     /** Its questions that are still open, with what takes each one back. */
@@ -268,12 +265,12 @@ export class ClaudeSession {
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : claudeSettings({ workspace: realFolder(workspace) || workspace, tmp, commands, access })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : claudeSettings({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads })));
     const gitFile = path.join(tmp, GIT_CONFIG);
     if (access !== "all") writePrivate(gitFile, gitConfig(access));
     if (promptFile) writePrivate(promptFile, instructions);
     const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort })
-      : claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access, pages: Boolean(proxy) || access === "all" });
+      : claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access, reads, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {

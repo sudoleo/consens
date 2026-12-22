@@ -163,6 +163,42 @@ test("a code from a terminal goes through the window, and the connection there i
   assert.equal(JSON.stringify(one.opened), "[]");
 });
 
+test("a connection whose choice cannot be written down is no connection, and nobody is told it was done", async (t) => {
+  let tokens = 0;
+  const one = await app(t, { pages: { ...account, "/connect/pair": () => { tokens += 1; return [201, { device_id: "d1", token: `cns_dev_${String(tokens).repeat(43)}`, account_key: KEY }]; } } });
+  const state = async () => (await tell(one.paths, "status")).pairing.state;
+  const file = path.join(one.paths.accounts, KEY, "access.json");
+  const { openSync } = fs;
+  t.after(() => { fs.openSync = openSync; });
+  fs.openSync = (name, ...rest) => { if (String(name).startsWith(`${file}.`)) throw Object.assign(new Error("full"), { code: "ENOSPC" }); return openSync(name, ...rest); };
+  await tell(one.paths, `connect ${JSON.stringify({ code: CODE })}`);
+  await one.at("confirm");
+  one.program.receive("confirm all");
+  await one.at("failed");
+  assert.deepEqual([await state(), one.last().pairing.error, one.last().connection, readDevice(one.paths)], ["disk_full", "disk_full", "disconnected", null]);
+  assert.ok(one.server.asked.includes("/connect/device"), "taken back at consens as well");
+  fs.openSync = openSync;
+  one.program.receive("decline");
+  await tell(one.paths, `connect ${JSON.stringify({ code: CODE })}`);
+  await one.at("confirm");
+  one.program.receive("confirm all");
+  await until(async () => await state() === "done");
+  await until(() => one.program.access?.most === "all");
+});
+
+test("a computer connected somewhere else while this one is still connecting keeps that connection", async (t) => {
+  const one = await app(t);
+  const other = { ...DEVICE, id: "d9", token: `cns_dev_${"d".repeat(43)}`, base: one.server.base };
+  // Right after the new connection was written down, and before what was chosen for it.
+  const { close } = one.program;
+  one.program.close = (...args) => { one.program.close = close; writeJson(one.paths.device, other); return close.apply(one.program, args); };
+  await tell(one.paths, `connect ${JSON.stringify({ code: CODE })}`);
+  await one.at("confirm");
+  one.program.receive("confirm all");
+  await one.at("failed");
+  assert.deepEqual([readDevice(one.paths).id, one.program.device.id, one.program.access.most], ["d9", "d9", ""]);
+});
+
 test("the app leaves word that it is there", async (t) => {
   const entry = path.join(tempDir(), "consens-connect.mjs");
   fs.writeFileSync(entry, "");

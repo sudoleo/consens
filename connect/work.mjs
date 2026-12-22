@@ -43,7 +43,7 @@ export const realDrivers = ({ paths, log, entry }) => ({
   chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] }),
 });
 
-export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE }) {
+export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, again }) {
   widenPath();
   const log = logger(paths);
   const device = readDevice(paths);
@@ -59,7 +59,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     refresh: async () => { await app.providers.refresh(); return {}; },
     person: async (request) => (appSetUp(paths) && !onlyLess(request, app.access.most) ? { ...await app.person({ do: "show" }), error: "window" } : app.person(request)),
     stop: () => { setTimeout(() => finish(0), 50); return {}; },
-  });
+  }, { again });
   if (!door) return ALREADY;
 
   const updater = new Updater({ paths, base: device.base, log, ...(updateKey ? { key: updateKey } : {}) });
