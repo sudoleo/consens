@@ -12596,7 +12596,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Live-Antwort hält keinen Thread.
 - `/connect/profile` prüft und liest nebeneinander. Eine offene Leitung, deren
   Prüfung jünger als 60 s ist, steht für Gerät und Konto ein; Trennen und
-  Kontolöschung beenden sie sofort, der Schalter wird immer gefragt.
+  Kontolöschung entfernen die Leitung unter dem Hub-Lock sofort aus der
+  Suche nach Gerät und Token, auch wenn der WebSocket noch auf das Senden
+  von `bye` wartet. Der Schalter wird immer gefragt.
 - Durchreichen (`connect_paths.py`, `connect_relay.py`): Positivliste gegen die
   rohen Bytes des Pfads, JSON wird gesammelt, Dateien und Live-Frames laufen durch.
   Der SSE-Weg ist die asynchrone Fassung von `iter_sse_with_keepalive` (Polster,
