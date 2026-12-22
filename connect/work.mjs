@@ -99,7 +99,12 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     onBye: (reason) => {
       if (reason === "update_required") update();
       if (reason === "revoked") {
-        forgetToken(paths);
+        try {
+          forgetToken(paths);
+        } catch (error) {
+          // The next start asks consens again and hears the same.
+          log("save_failed", { error: error.code || error.name });
+        }
         finish(0);
       }
     },

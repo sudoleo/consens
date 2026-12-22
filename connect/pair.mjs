@@ -6,7 +6,7 @@ import tty from "node:tty";
 import { spawnSync } from "node:child_process";
 
 import { PLATFORM } from "./app.mjs";
-import { accountDir, readJson, writeJson } from "./paths.mjs";
+import { accountDir, forgetIn, noSpace, readJson, reserve } from "./paths.mjs";
 import { say } from "./text.mjs";
 import { VERSION } from "./version.mjs";
 
@@ -75,6 +75,16 @@ async function post(base, address, body, request) {
   throw Object.assign(new Error("refused"), { code: answer.code || answer.detail?.code || (response.status === 429 ? "rate_limited" : "network") });
 }
 
+/** What went wrong, in words the person can do something about. */
+export const PAIR_ERRORS = ["invalid_code", "too_many_computers", "rate_limited", "disk_full", "not_writable"];
+
+const unwritten = (error) => Object.assign(new Error("unwritten"), { code: noSpace(error) ? "disk_full" : "not_writable" });
+
+/** consens forgets the computer. It works without that too: the token is gone here. */
+export async function release({ base, token }, request = globalThis.fetch) {
+  await request(`${base}/connect/device`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(10_000) }).catch(() => {});
+}
+
 const ACCOUNT_KEY = /^[0-9a-f]{24}$/;
 
 /** The account's own characters only: nothing that could rewrite the line it stands in. */
@@ -103,21 +113,37 @@ export async function pair({ paths, code, base = BASE, ask = askTerminal, confir
     const answer = await ask(say("pair.confirm", lang, { account }));
     if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
   }
-  const { device_id: id, token, account_key: key } = await post(server, "/connect/pair", {
-    code: wanted, name: computerName(), platform: PLATFORM, arch: process.arch, version: VERSION,
-  }, request);
-  if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
-  // It names a folder here, so nothing but the agreed form gets through.
-  if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
-  const device = { id, token, account, key, base: server, name: computerName() };
-  writeJson(paths.device, device);
-  return device;
+  let room;
+  try {
+    room = reserve(paths.device);
+  } catch (error) {
+    throw unwritten(error);
+  }
+  try {
+    const { device_id: id, token, account_key: key } = await post(server, "/connect/pair", {
+      code: wanted, name: computerName(), platform: PLATFORM, arch: process.arch, version: VERSION,
+    }, request);
+    if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
+    // It names a folder here, so nothing but the agreed form gets through.
+    if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
+    const device = { id, token, account, key, base: server, name: computerName() };
+    try {
+      room.write(device);
+      room.settle();
+    } catch (error) {
+      await release(device, request);
+      throw unwritten(error);
+    }
+    return device;
+  } finally {
+    room.drop();
+  }
 }
 
 /** The server refuses it from now on. Whose computer this was stays known, for `status`. */
 export function forgetToken(paths) {
   const { account, base, name } = readJson(paths.device, null, { damaged: null }) || {};
-  writeJson(paths.device, { account, base, name, revoked: true });
+  forgetIn(paths.device, { account, base, name, revoked: true });
 }
 
 export const wasRevoked = (paths) => readJson(paths.device, null, { damaged: null })?.revoked === true;

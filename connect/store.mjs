@@ -78,6 +78,11 @@ export class ChatStore {
     return this.chats.get(id) || null;
   }
 
+  /** Deleted, which is not the same as unreadable. */
+  gone(id) {
+    return !this.chats.has(id) && !this.unread.has(id);
+  }
+
   create({ title = "", temporary = false }) {
     const id = randomBytes(16).toString("hex");
     const now = new Date().toISOString();

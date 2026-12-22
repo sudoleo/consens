@@ -10,27 +10,15 @@ import { spawn, spawnSync } from "node:child_process";
 import { Arrival } from "../../connect/arrival.mjs";
 import { listen, tell } from "../../connect/control.mjs";
 import { Guard, isPublic, ownProxy } from "../../connect/guard.mjs";
-import { locate, ownNames } from "../../connect/paths.mjs";
+import { locate } from "../../connect/paths.mjs";
 import { endStrays, strays } from "../../connect/process.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession, readClaudeModels } from "../../connect/providers/claude.mjs";
 import { ChatGPTAccount } from "../../connect/providers/siwc.mjs";
 import { supervise } from "../../connect/update.mjs";
-import { FakeServer, computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+import { FakeServer, computer, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
-const TRUE = fs.writeFileSync;
-
-/** A disk with no room left. Only what this program writes goes through an open handle. */
-function fullDisk(t) {
-  t.after(() => { fs.writeFileSync = TRUE; });
-  fs.writeFileSync = (file, ...rest) => {
-    if (typeof file === "number") throw Object.assign(new Error("no space"), { code: "ENOSPC" });
-    return TRUE(file, ...rest);
-  };
-  return () => { fs.writeFileSync = TRUE; };
-}
-
 function claude(t, behaviour, more = {}) {
   const dir = tempDir(t);
   const command = path.join(dir, "claude");
@@ -240,12 +228,6 @@ test("a program that is asked to end during its trial ends", async () => {
   const updater = { state: { version: "2.0.0", trial: true }, file: () => process.execPath, back: () => assert.fail("undone") };
   assert.equal(await supervise({ updater, start: (version) => { started.push(version); return { ended: Promise.resolve(0), stop: () => {} }; } }), 0);
   assert.deepEqual(started, ["2.0.0"]);
-});
-
-test("removing the program leaves what others keep beside it", async (t) => {
-  const paths = locate({ CONSENS_HOME: tempDir(t) });
-  for (const name of ["browser", "tmp", "accounts", "app", "node", "bin", "device.json", "connect.log.1", "device.json.12.ab", "install.Xy12", "connect.sock"]) fs.writeFileSync(path.join(paths.home, name), "");
-  assert.deepEqual(fs.readdirSync(paths.home).filter((name) => !ownNames(paths).includes(name)), ["browser"]);
 });
 
 test("a page's address decides, not its name", async (t) => {

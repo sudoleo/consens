@@ -162,7 +162,7 @@ test("a crash ends the answer as interrupted and never repeats it", async (t) =>
   await until(() => answer.text().includes("event: delta"));
   // A crash runs no code of ours: the line just ends and nothing more is written.
   app.runs.keep(app.runs.running.get(chat));
-  app.runs.store = { ...app.store, get: () => null, saveTurn() {}, save() {} };
+  app.runs.store = { ...app.store, get: () => null, gone: () => false, saveTurn() {}, save() {} };
   app.runs.drive = async () => {};
   app.link.stop();
   const next = await computer(t, { server, home });

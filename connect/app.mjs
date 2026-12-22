@@ -20,13 +20,14 @@ export class App {
    */
   constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
-    // What a crash left behind; no answer of a former process can still use it.
-    const tmp = freshTmp(paths);
+    // What a crash left behind; no answer of a former process can still use it. A new one is made for the first question.
+    dropTmp(paths);
+    let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
     this.providers = new Providers({ drivers, paths, log, onChange: () => this.changed() });
     this.runs = new Runs({
-      store: this.store, live: this.live, drivers, files: paths.files, tmp, log, awake: () => awake.hold(),
+      store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
       profile: () => this.profile(), commands: (id) => this.providers.commands(id),
       onOutcome: (id, result) => this.providers.outcome(id, result), onChange: () => this.onChange(),
     });

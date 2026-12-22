@@ -370,7 +370,19 @@ aufgehört hat, und umgekehrt.
 `programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `device.json`,
 `settings.json`, `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
-33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet.
+33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
+entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
+nächste Start genau den Ordner weg, auf den der Verweis zeigt.
+
+**Volle Platte.** Das Programm startet auch dann und zeigt die Chats; eine neue Frage
+endet mit `disk_full`. Vor einem Schritt, der sich nicht zurücknehmen lässt (Token bei
+OpenAI erneuern, Computer koppeln), belegt es den Platz für das Ergebnis und lässt den
+Schritt sonst sein. Ein Token, der einmal gilt, wird nie ein zweites Mal gesendet: Der
+neue gilt, sobald OpenAI geantwortet hat, auch wenn er noch nicht an seinem Platz liegt.
+
+**Entfernen.** `consens-connect uninstall` nimmt nur, was das Programm selbst angelegt
+hat, nach genauem Namen, und den Dienst nur, wenn er zu dieser Installation gehört.
+Alles andere in `~/.consens` bleibt.
 
 **Claude Code installiert der Nutzer selbst**, ab 2.1.345; ältere übergehen
 Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand

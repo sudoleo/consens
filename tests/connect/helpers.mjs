@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { once } from "node:events";
 
 import { App } from "../../connect/app.mjs";
-import { locate } from "../../connect/paths.mjs";
+import { dropTmp, locate } from "../../connect/paths.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 
 const { WebSocketServer } = createRequire(import.meta.url)("ws");
@@ -25,13 +25,40 @@ export async function until(check, limit = 5000) {
 }
 
 const folders = [];
-process.once("exit", () => folders.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
+/** Folders go at the very end: programs still ending write into them. The one in /tmp is known only by the link in its home. */
+process.once("exit", () => {
+  for (const dir of folders) {
+    for (const home of [dir, ...fs.readdirSync(dir).map((name) => path.join(dir, name))]) dropTmp({ tmp: path.join(home, "tmp") });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
-/** Folders go at the very end: programs still ending write into them. */
 export function tempDir() {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-connect-")));
   folders.push(dir);
   return dir;
+}
+
+/**
+ * A disk with no room left, as APFS behaves on a real one: nothing new can be
+ * made, but what is there can be read, removed and written over. Returns what
+ * gives the room back.
+ */
+export function fullDisk(t) {
+  const real = {};
+  const no = () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
+  const free = () => Object.assign(fs, real);
+  t.after(free);
+  const full = {
+    writeFileSync: no, appendFileSync: no, symlinkSync: no, mkdtempSync: no, renameSync: no, copyFileSync: no, truncateSync: no,
+    openSync: (file, flags = "r", ...rest) => (/^[wa]/.test(flags) || (typeof flags === "number" && flags & fs.constants.O_CREAT) ? no() : real.openSync(file, flags, ...rest)),
+    mkdirSync: (dir, ...rest) => (fs.existsSync(dir) ? real.mkdirSync(dir, ...rest) : no()),
+  };
+  for (const [name, refuse] of Object.entries(full)) {
+    real[name] = fs[name];
+    fs[name] = refuse;
+  }
+  return free;
 }
 
 /** Starts a program that goes with this test, however the test ends. */

@@ -9,7 +9,7 @@ import { tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
 import { NAMES, describe, examine } from "./doctor.mjs";
 import { logger } from "./log.mjs";
-import { BASE, askTerminal, pair, readDevice, wasRevoked } from "./pair.mjs";
+import { BASE, PAIR_ERRORS, askTerminal, pair, readDevice, wasRevoked } from "./pair.mjs";
 import { locate, readJson, writeJson } from "./paths.mjs";
 import { commandsByDefault } from "./policy.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
@@ -71,8 +71,7 @@ class Cli {
         },
       });
     } catch (error) {
-      const known = ["invalid_code", "too_many_computers", "rate_limited"].includes(error.code);
-      this.say(`error.${known ? error.code : "network"}`);
+      this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`, { home: this.paths.home });
       const before = readDevice(this.paths);
       if (before) this.say("pair.still", { account: before.account });
       return 1;

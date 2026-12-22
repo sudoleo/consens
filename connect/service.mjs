@@ -13,6 +13,8 @@ const xml = (value) => String(value).replace(/[<>&"']/g, (char) => `&#${char.cha
 /** systemd reads %, $ and backslashes inside quotes as its own signs. */
 const quoted = (value) => `"${String(value).replace(/[\\"]/g, "\\$&").replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
 
+const worded = (part) => (/[\s"]/.test(part) ? `"${part}"` : part);
+
 export function launchAgent({ command, home }) {
   const args = command.map((part) => `    <string>${xml(part)}</string>`).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -53,7 +55,7 @@ WantedBy=default.target
 
 export function windowsTask({ command, home, user }) {
   const [program, ...args] = command;
-  const line = ["--headless", program, ...args, "--home", home].map((part) => (/[\s"]/.test(part) ? `"${part}"` : part)).join(" ");
+  const line = ["--headless", program, ...args, "--home", home].map(worded).join(" ");
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
@@ -78,7 +80,8 @@ export class Service {
   get file() {
     if (this.platform === "darwin") return path.join(this.home, "Library", "LaunchAgents", `${LABEL}.plist`);
     if (this.platform === "linux") return path.join(this.home, ".config", "systemd", "user", UNIT);
-    return path.join(this.paths.home, "service.xml");
+    // Beside no installation: the task of the last one that installed itself is the only one there is.
+    return path.join(this.home, "AppData", "Local", "consens-connect.xml");
   }
 
   async call(...command) {
@@ -130,6 +133,7 @@ export class Service {
   ours() {
     if (!this.installed()) return false;
     const { home } = this.paths;
-    return this.platform === "win32" || fs.readFileSync(this.file, "utf8").includes(this.platform === "darwin" ? `<string>${xml(home)}</string>` : quoted(`CONSENS_HOME=${home}`));
+    const mark = { darwin: `<string>${xml(home)}</string>`, win32: `${xml(` --home ${worded(home)}`)}</Arguments>` }[this.platform] || quoted(`CONSENS_HOME=${home}`);
+    return fs.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark);
   }
 }

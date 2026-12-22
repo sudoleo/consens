@@ -169,7 +169,7 @@ export class Runs {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...(run.timezone ? { timezone: run.timezone } : {}) };
       if (run.stopping) return { k: "failed", code: run.stopping };
-      const tmp = privateDir(path.join(this.tmp, randomBytes(2).toString("hex")));
+      const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
       entry = { key, chat: chatId, tmp, session: null };
       const opening = this.drivers[provider].open({
         chat: chatId, workspace: folder, tmp, model, effort, commands, session: known?.id || "",
@@ -177,11 +177,11 @@ export class Runs {
       }).then((session) => { entry.session = session; });
       // Opening may mean downloading Codex or waiting for a sign-in. Stop does not wait for that.
       await Promise.race([opening, run.halted]).catch((error) => {
-        sweep(tmp);
+        this.clear(entry);
         throw error;
       });
       if (!entry.session) {
-        opening.then(() => this.discard(entry), () => sweep(tmp));
+        opening.then(() => this.discard(entry), () => this.clear(entry));
         return { k: "failed", code: run.stopping };
       }
     }
@@ -357,8 +357,14 @@ export class Runs {
 
   discard(entry) {
     entry.session.close();
-    const gone = Promise.resolve(entry.session.gone).then(() => { sweep(entry.tmp); this.leaving.delete(gone); });
+    const gone = Promise.resolve(entry.session.gone).then(() => { this.clear(entry); this.leaving.delete(gone); });
     this.leaving.add(gone);
+  }
+
+  /** What a provider program wrote after its chat was deleted goes as well. */
+  clear(entry) {
+    sweep(entry.tmp);
+    if (this.store.gone(entry.chat)) sweep(this.store.path(entry.chat));
   }
 
   /** `reason` is why it ends: the user's Stop, or a rule of this program. */

@@ -18,7 +18,7 @@ import { App } from "./app.mjs";
 import { Arrival } from "./arrival.mjs";
 import { listen, tell } from "./control.mjs";
 import { logger, survive } from "./log.mjs";
-import { checkBase, forgetToken, pair, readDevice } from "./pair.mjs";
+import { PAIR_ERRORS, checkBase, forgetToken, pair, readDevice, release } from "./pair.mjs";
 import { readJson, writeJson } from "./paths.mjs";
 import { run } from "./process.mjs";
 import { findClaude } from "./providers/claude.mjs";
@@ -43,6 +43,7 @@ export class Desktop {
     this.newest = "";
     this.shown = 0;
     this.revoked = false;
+    this.spent = "";
     this.said = "";
     this.ended = new Promise((resolve) => { this.finish = resolve; });
     this.order = Promise.resolve();
@@ -90,7 +91,8 @@ export class Desktop {
 
   /** The line and the plans, if this computer is connected and not paused. */
   begin() {
-    this.device = readDevice(this.paths);
+    const device = readDevice(this.paths);
+    this.device = device?.token === this.spent ? null : device;
     this.outdated = false;
     if (this.device && !this.paused && !this.app) {
       this.app = new App({
@@ -127,10 +129,20 @@ export class Desktop {
     if (reason === "update_required") this.outdated = true;
     if (reason === "revoked") {
       this.revoked = true;
-      forgetToken(this.paths);
+      this.forget();
       this.then(async () => { await this.close("device_offline"); this.begin(); });
     }
     this.tell();
+  }
+
+  /** Over for this program too when the disk does not take it: it must not connect with this token again. */
+  forget() {
+    this.spent = this.device?.token;
+    try {
+      forgetToken(this.paths);
+    } catch (error) {
+      this.log("save_failed", { error: error.code || error.name });
+    }
   }
 
   /** The user's own shell knows places that an app started by the system does not. */
@@ -253,7 +265,7 @@ export class Desktop {
       arrival.settle({ over: true });
       if (this.attempt !== attempt) return;
       if (error.code === "over") this.attempt = null;
-      else now({ step: "failed", error: ["invalid_code", "too_many_computers", "rate_limited"].includes(error.code) ? error.code : "network" });
+      else now({ step: "failed", error: PAIR_ERRORS.includes(error.code) ? error.code : "network" });
       this.log("pairing_failed", { code: error.code || error.name });
     }
     this.tell();
@@ -294,11 +306,11 @@ export class Desktop {
   disconnect() {
     return this.then(async () => {
       if (!this.device) return;
-      const { base, token } = this.device;
+      const { device } = this;
       await this.close();
-      forgetToken(this.paths);
+      this.forget();
       this.begin();
-      await fetch(`${base}/connect/device`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(10_000) }).catch(() => {});
+      await release(device);
     });
   }
 

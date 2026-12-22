@@ -201,7 +201,7 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   };
   const forgotten = [];
   const parts = {
-    paths, service: { remove: async () => {} }, claude: { forget: (dir) => forgotten.push(dir) },
+    paths, service: { ours: () => true, remove: async () => {} }, claude: { forget: (dir) => forgotten.push(dir) },
     account: { record: () => ({ refresh_token: "r" }), signOut: async () => true },
   };
   seed();

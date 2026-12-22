@@ -21,10 +21,13 @@ export function locate(env = process.env) {
   };
 }
 
-/** What this program and its installers put into `home`. Other tools of consens may keep something there as well. */
-export const ownNames = (paths) => fs.readdirSync(paths.home).filter((name) => ["node", "bin"].includes(name)
-  || /^(install|connect\.sock|connect\.log)(\.|$)/.test(name)
-  || Object.values(paths).some((file) => file !== paths.home && path.dirname(file) === paths.home && (name === path.basename(file) || name.startsWith(`${path.basename(file)}.`))));
+const temporaryName = (file) => `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
+
+/** What this program and its installers put into `home`. Whole names only: other tools and the user keep something there as well. */
+export function ownNames({ home, files: _, ...paths }) {
+  const own = new Set([...Object.values(paths).map((file) => path.basename(file)), "node", "connect.log.1", "connect.sock", "connect.sock.claim"]);
+  return fs.readdirSync(home).filter((name) => own.has(name) || own.has(/^(.+)\.\d+\.[0-9a-f]{8}$/.exec(name)?.[1]));
+}
 
 /** One consens account's chats. Another account paired later gets another folder and never sees them. */
 export const accountDir = (paths, key) => path.join(paths.accounts, key);
@@ -45,9 +48,15 @@ export function privateDir(dir) {
 export function freshTmp(paths) {
   dropTmp(paths);
   if (process.platform === "win32") return privateDir(paths.tmp);
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "c-"));
   privateDir(paths.home);
-  fs.symlinkSync(dir, paths.tmp);
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "c-"));
+  try {
+    fs.symlinkSync(dir, paths.tmp);
+  } catch (error) {
+    // Without the link nobody would ever find it again.
+    sweep(dir);
+    throw error;
+  }
   return dir;
 }
 
@@ -85,7 +94,7 @@ export function dropTmp(paths) {
 
 export function writePrivate(file, content) {
   privateDir(path.dirname(file));
-  const temporary = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
+  const temporary = temporaryName(file);
   let handle = fs.openSync(temporary, "wx", 0o600);
   try {
     fs.writeFileSync(handle, content);
@@ -101,10 +110,61 @@ export function writePrivate(file, content) {
   }
 }
 
+const encode = (value) => `${JSON.stringify(value, null, 1)}\n`;
+
+/** In place, because a full disk still takes that: nothing new is made. JSON does not mind spaces at its end. */
+function overwrite(file, value) {
+  const handle = fs.openSync(file, "r+");
+  try {
+    const bytes = Buffer.from(encode(value));
+    const { size } = fs.fstatSync(handle);
+    const text = Buffer.concat([bytes, Buffer.alloc(Math.max(0, size - bytes.length), " ")]);
+    for (let at = 0; at < text.length;) at += fs.writeSync(handle, text, at, text.length - at, at);
+    fs.fsyncSync(handle);
+  } finally {
+    fs.closeSync(handle);
+  }
+}
+
+const ROOM = 64 * 1024;
+
+/**
+ * Room for a new `file`, taken before a step that cannot be taken back: a token
+ * that works once, a computer made at consens. Freeing a file just before
+ * writing another one does not do; APFS gives its room back only later.
+ * `write` keeps the value in `temporary`, `settle` puts it in its place.
+ */
+export function reserve(file, temporary = temporaryName(file)) {
+  privateDir(path.dirname(file));
+  const drop = () => fs.rmSync(temporary, { force: true });
+  try {
+    const handle = fs.openSync(temporary, "w", 0o600);
+    try {
+      fs.writeFileSync(handle, " ".repeat(ROOM));
+      fs.fsyncSync(handle);
+    } finally {
+      fs.closeSync(handle);
+    }
+  } catch (error) {
+    drop();
+    throw error;
+  }
+  return { write: (value) => overwrite(temporary, value), settle: () => replace(temporary, file), drop };
+}
+
+/** For taking something out of a file, which must work on a full disk as well. */
+export function forgetIn(file, value) {
+  try {
+    writeJson(file, value);
+  } catch {
+    overwrite(file, value);
+  }
+}
+
 export const noSpace = (error) => ["ENOSPC", "EDQUOT"].includes(error?.code);
 
 export function writeJson(file, value) {
-  writePrivate(file, `${JSON.stringify(value, null, 1)}\n`);
+  writePrivate(file, encode(value));
 }
 
 /**

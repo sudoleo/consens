@@ -7,16 +7,165 @@ import { spawn as spawn5 } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 // connect/control.mjs
-import fs from "node:fs";
+import fs2 from "node:fs";
 import net from "node:net";
-import path from "node:path";
+import path2 from "node:path";
 import { createHash } from "node:crypto";
+
+// connect/paths.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+function locate(env = process.env) {
+  const home = path.resolve(env.CONSENS_HOME || path.join(os.homedir(), ".consens"));
+  return {
+    home,
+    files: path.resolve(env.CONSENS_FILES || path.join(os.homedir(), "consens")),
+    device: path.join(home, "device.json"),
+    settings: path.join(home, "settings.json"),
+    accounts: path.join(home, "accounts"),
+    chatgpt: path.join(home, "chatgpt"),
+    programs: path.join(home, "programs"),
+    app: path.join(home, "app"),
+    tmp: path.join(home, "tmp"),
+    log: path.join(home, "connect.log"),
+    status: path.join(home, "status.json")
+  };
+}
+var temporaryName = (file) => `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
+function ownNames({ home, files: _, ...paths }) {
+  const own = /* @__PURE__ */ new Set([...Object.values(paths).map((file) => path.basename(file)), "node", "connect.log.1", "connect.sock", "connect.sock.claim"]);
+  return fs.readdirSync(home).filter((name) => own.has(name) || own.has(/^(.+)\.\d+\.[0-9a-f]{8}$/.exec(name)?.[1]));
+}
+var accountDir = (paths, key) => path.join(paths.accounts, key);
+function privateDir(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 448 });
+  if (process.platform !== "win32") fs.chmodSync(dir, 448);
+  return dir;
+}
+function freshTmp(paths) {
+  dropTmp(paths);
+  if (process.platform === "win32") return privateDir(paths.tmp);
+  privateDir(paths.home);
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "c-"));
+  try {
+    fs.symlinkSync(dir, paths.tmp);
+  } catch (error) {
+    sweep(dir);
+    throw error;
+  }
+  return dir;
+}
+function replace(from, to) {
+  for (let left = process.platform === "win32" ? 12 : 0; ; left -= 1) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (error) {
+      if (!left || !["EPERM", "EACCES", "EBUSY"].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+function sweep(target) {
+  try {
+    fs.rmSync(target, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+  }
+}
+function dropTmp(paths) {
+  let target = "";
+  try {
+    target = fs.readlinkSync(paths.tmp);
+  } catch {
+  }
+  if (/^(\/private)?\/tmp\/c-\w{6}$/.test(target)) sweep(target);
+  sweep(paths.tmp);
+}
+function writePrivate(file, content) {
+  privateDir(path.dirname(file));
+  const temporary = temporaryName(file);
+  let handle = fs.openSync(temporary, "wx", 384);
+  try {
+    fs.writeFileSync(handle, content);
+    fs.fsyncSync(handle);
+    fs.closeSync(handle);
+    handle = null;
+    replace(temporary, file);
+  } catch (error) {
+    if (handle !== null) fs.closeSync(handle);
+    fs.rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+var encode = (value) => `${JSON.stringify(value, null, 1)}
+`;
+function overwrite(file, value) {
+  const handle = fs.openSync(file, "r+");
+  try {
+    const bytes = Buffer.from(encode(value));
+    const { size } = fs.fstatSync(handle);
+    const text = Buffer.concat([bytes, Buffer.alloc(Math.max(0, size - bytes.length), " ")]);
+    for (let at = 0; at < text.length; ) at += fs.writeSync(handle, text, at, text.length - at, at);
+    fs.fsyncSync(handle);
+  } finally {
+    fs.closeSync(handle);
+  }
+}
+var ROOM = 64 * 1024;
+function reserve(file, temporary = temporaryName(file)) {
+  privateDir(path.dirname(file));
+  const drop = () => fs.rmSync(temporary, { force: true });
+  try {
+    const handle = fs.openSync(temporary, "w", 384);
+    try {
+      fs.writeFileSync(handle, " ".repeat(ROOM));
+      fs.fsyncSync(handle);
+    } finally {
+      fs.closeSync(handle);
+    }
+  } catch (error) {
+    drop();
+    throw error;
+  }
+  return { write: (value) => overwrite(temporary, value), settle: () => replace(temporary, file), drop };
+}
+function forgetIn(file, value) {
+  try {
+    writeJson(file, value);
+  } catch {
+    overwrite(file, value);
+  }
+}
+var noSpace = (error) => ["ENOSPC", "EDQUOT"].includes(error?.code);
+function writeJson(file, value) {
+  writePrivate(file, encode(value));
+}
+function readJson(file, fallback = null, { damaged } = {}) {
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return fallback;
+    throw error;
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    if (damaged !== void 0) return damaged;
+    throw Object.assign(new Error("damaged"), { code: "damaged" });
+  }
+}
+
+// connect/control.mjs
 var readAddress = (text, base) => URL.canParse(text, base) ? new URL(text, base) : null;
 var CLAIM_STALE = 15e3;
+var ASK_AGAIN = 1e4;
 function address(paths) {
   const key = createHash("sha256").update(paths.home).digest("hex").slice(0, 16);
   if (process.platform === "win32") return `\\\\.\\pipe\\consens-connect-${key}`;
-  const file = path.join(paths.home, "connect.sock");
+  const file = path2.join(paths.home, "connect.sock");
   return Buffer.byteLength(file) < 100 ? file : `/tmp/consens-${key}.sock`;
 }
 function tell(paths, command2, { timeout = 6e4 } = {}) {
@@ -42,7 +191,26 @@ function tell(paths, command2, { timeout = 6e4 } = {}) {
     socket.on("end", finish);
   });
 }
-async function listen(paths, commands) {
+async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
+  let door;
+  let timer;
+  const attempt = async () => {
+    try {
+      door = await open(paths, commands);
+      return Boolean(door);
+    } catch {
+      timer = setTimeout(async () => {
+        if (!await attempt()) commands.stop?.();
+      }, again);
+      return true;
+    }
+  };
+  return await attempt() ? { close: () => {
+    clearTimeout(timer);
+    door?.close();
+  } } : null;
+}
+async function open(paths, commands) {
   const place = address(paths);
   const serve = () => new Promise((resolve, reject) => {
     const server = net.createServer((socket) => {
@@ -64,7 +232,7 @@ async function listen(paths, commands) {
     });
     server.once("error", reject);
     server.listen(place, () => {
-      if (process.platform !== "win32") fs.chmodSync(place, 384);
+      if (process.platform !== "win32") fs2.chmodSync(place, 384);
       resolve(server);
     });
   });
@@ -73,13 +241,15 @@ async function listen(paths, commands) {
     try {
       return await serve();
     } catch (error) {
+      if (noSpace(error)) throw error;
       if (error.code !== "EADDRINUSE" || process.platform === "win32" || await tell(paths, "status", { timeout: 3e3 })) return null;
     }
     try {
-      fs.writeFileSync(claim, "", { flag: "wx", mode: 384 });
+      fs2.writeFileSync(claim, "", { flag: "wx", mode: 384 });
     } catch (error) {
+      if (noSpace(error)) throw error;
       if (error.code !== "EEXIST") return null;
-      if (Date.now() - (fs.statSync(claim, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > CLAIM_STALE) fs.rmSync(claim, { force: true });
+      if (Date.now() - (fs2.statSync(claim, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > CLAIM_STALE) fs2.rmSync(claim, { force: true });
       await new Promise((resolve) => {
         setTimeout(resolve, 50);
       });
@@ -87,12 +257,13 @@ async function listen(paths, commands) {
     }
     try {
       if (await tell(paths, "status", { timeout: 3e3 })) return null;
-      fs.rmSync(place, { force: true });
+      fs2.rmSync(place, { force: true });
       return await serve();
-    } catch {
+    } catch (error) {
+      if (noSpace(error)) throw error;
       return null;
     } finally {
-      fs.rmSync(claim, { force: true });
+      fs2.rmSync(claim, { force: true });
     }
   }
 }
@@ -372,105 +543,6 @@ function errorFrame(chat, turn) {
     recovery_state: "saved",
     saved_answer: { chat_id, turn_id, turn: saved, response, bookmark_meta, temporary }
   };
-}
-
-// connect/paths.mjs
-import fs2 from "node:fs";
-import os from "node:os";
-import path2 from "node:path";
-import { randomBytes } from "node:crypto";
-function locate(env = process.env) {
-  const home = path2.resolve(env.CONSENS_HOME || path2.join(os.homedir(), ".consens"));
-  return {
-    home,
-    files: path2.resolve(env.CONSENS_FILES || path2.join(os.homedir(), "consens")),
-    device: path2.join(home, "device.json"),
-    settings: path2.join(home, "settings.json"),
-    accounts: path2.join(home, "accounts"),
-    chatgpt: path2.join(home, "chatgpt"),
-    programs: path2.join(home, "programs"),
-    app: path2.join(home, "app"),
-    tmp: path2.join(home, "tmp"),
-    log: path2.join(home, "connect.log"),
-    status: path2.join(home, "status.json")
-  };
-}
-var ownNames = (paths) => fs2.readdirSync(paths.home).filter((name) => ["node", "bin"].includes(name) || /^(install|connect\.sock|connect\.log)(\.|$)/.test(name) || Object.values(paths).some((file) => file !== paths.home && path2.dirname(file) === paths.home && (name === path2.basename(file) || name.startsWith(`${path2.basename(file)}.`))));
-var accountDir = (paths, key) => path2.join(paths.accounts, key);
-function privateDir(dir) {
-  fs2.mkdirSync(dir, { recursive: true, mode: 448 });
-  if (process.platform !== "win32") fs2.chmodSync(dir, 448);
-  return dir;
-}
-function freshTmp(paths) {
-  dropTmp(paths);
-  if (process.platform === "win32") return privateDir(paths.tmp);
-  const dir = fs2.mkdtempSync(path2.join(fs2.realpathSync("/tmp"), "c-"));
-  privateDir(paths.home);
-  fs2.symlinkSync(dir, paths.tmp);
-  return dir;
-}
-function replace(from, to) {
-  for (let left = process.platform === "win32" ? 12 : 0; ; left -= 1) {
-    try {
-      fs2.renameSync(from, to);
-      return;
-    } catch (error) {
-      if (!left || !["EPERM", "EACCES", "EBUSY"].includes(error.code)) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-    }
-  }
-}
-function sweep(target) {
-  try {
-    fs2.rmSync(target, { recursive: true, force: true, maxRetries: 3 });
-  } catch {
-  }
-}
-function dropTmp(paths) {
-  let target = "";
-  try {
-    target = fs2.readlinkSync(paths.tmp);
-  } catch {
-  }
-  if (/^(\/private)?\/tmp\/c-\w{6}$/.test(target)) sweep(target);
-  sweep(paths.tmp);
-}
-function writePrivate(file, content) {
-  privateDir(path2.dirname(file));
-  const temporary = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
-  let handle = fs2.openSync(temporary, "wx", 384);
-  try {
-    fs2.writeFileSync(handle, content);
-    fs2.fsyncSync(handle);
-    fs2.closeSync(handle);
-    handle = null;
-    replace(temporary, file);
-  } catch (error) {
-    if (handle !== null) fs2.closeSync(handle);
-    fs2.rmSync(temporary, { force: true });
-    throw error;
-  }
-}
-var noSpace = (error) => ["ENOSPC", "EDQUOT"].includes(error?.code);
-function writeJson(file, value) {
-  writePrivate(file, `${JSON.stringify(value, null, 1)}
-`);
-}
-function readJson(file, fallback = null, { damaged } = {}) {
-  let text;
-  try {
-    text = fs2.readFileSync(file, "utf8");
-  } catch (error) {
-    if (error.code === "ENOENT") return fallback;
-    throw error;
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    if (damaged !== void 0) return damaged;
-    throw Object.assign(new Error("damaged"), { code: "damaged" });
-  }
 }
 
 // connect/policy.mjs
@@ -764,7 +836,7 @@ function fitting(chats, bytes) {
   });
   return end < 0 ? chats : chats.slice(0, end);
 }
-var encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+var encode2 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 function decode(cursor) {
   try {
     const value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
@@ -804,6 +876,10 @@ var ChatStore = class {
   get(id) {
     if (this.unread.has(id)) this.read(id);
     return this.chats.get(id) || null;
+  }
+  /** Deleted, which is not the same as unreadable. */
+  gone(id) {
+    return !this.chats.has(id) && !this.unread.has(id);
   }
   create({ title = "", temporary = false }) {
     const id = randomBytes2(16).toString("hex");
@@ -914,7 +990,7 @@ var ChatStore = class {
     return {
       page: page3,
       has_more: more,
-      next_cursor: more ? encode([page3.at(-1).updated_at, page3.at(-1).id]) : null,
+      next_cursor: more ? encode2([page3.at(-1).updated_at, page3.at(-1).id]) : null,
       // Those that do not fit any more still stand in the list itself.
       pinned: cursor ? [] : fitting(listed.filter((chat) => chat.pinned_at).sort((a, b) => a.pinned_at < b.pinned_at ? 1 : -1), LIST_BYTES)
     };
@@ -934,7 +1010,7 @@ var ChatStore = class {
       if (turn) turns.push(turn);
     }
     const more = position < last;
-    return { turns, has_more: more, next_cursor: more ? encode([position]) : null };
+    return { turns, has_more: more, next_cursor: more ? encode2([position]) : null };
   }
   saveFile(id, file, bytes) {
     writePrivate(this.path(id, "files", file.id), bytes);
@@ -1410,10 +1486,10 @@ async function strays({ tmp, workspace = "", since = 0 }, execute = run) {
       if (command2.includes(mark)) found.add(Number(pid2));
       else if (parent === "1" && !/ [A-Za-z_]\w*=/.test(command2) && Date.now() - seconds(elapsed) * 1e3 >= since - 1e3) orphans.add(Number(pid2));
     }
-    const { stdout: open } = await execute("/usr/sbin/lsof", ["-nPwa", "-u", String(process.getuid()), "-d", "cwd,0-20", "-Ffn"]);
+    const { stdout: open2 } = await execute("/usr/sbin/lsof", ["-nPwa", "-u", String(process.getuid()), "-d", "cwd,0-20", "-Ffn"]);
     let pid = 0;
     let slot = "";
-    for (const line of open.split("\n")) {
+    for (const line of open2.split("\n")) {
       if (line[0] === "p") pid = Number(line.slice(1));
       else if (line[0] === "f") slot = line.slice(1);
       else if (line.includes(mark)) found.add(pid);
@@ -2096,29 +2172,29 @@ connection: close\r
     } catch {
       return refuse2("502 Bad Gateway");
     }
-    const open = addresses.filter(({ address: address2 }) => this.allowed(address2));
-    if (!open.length) return refuse2("403 Forbidden");
-    return this.pass(open, Number(port), socket, head, refuse2);
+    const open2 = addresses.filter(({ address: address2 }) => this.allowed(address2));
+    if (!open2.length) return refuse2("403 Forbidden");
+    return this.pass(open2, Number(port), socket, head, refuse2);
   }
   pass([{ address: address2 }, ...rest], port, socket, head, refuse2) {
     const line = this.dial({ host: address2, port });
-    let open = false;
+    let open2 = false;
     line.setTimeout(DIAL, () => {
-      if (!open) line.destroy(new Error("late"));
+      if (!open2) line.destroy(new Error("late"));
     });
     line.once("connect", () => {
-      open = true;
+      open2 = true;
       socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head.length) line.write(head);
       line.pipe(socket).pipe(line);
     });
     line.on("error", () => {
-      if (open) socket.destroy();
+      if (open2) socket.destroy();
       else if (rest.length && !socket.destroyed) this.pass(rest, port, socket, head, refuse2);
       else refuse2("502 Bad Gateway");
     });
     line.on("close", () => {
-      if (open) socket.end();
+      if (open2) socket.end();
     });
     socket.once("close", () => line.destroy());
   }
@@ -2191,6 +2267,14 @@ var MESSAGES = {
   ],
   "error.rate_limited": ["Das waren zu viele Versuche. Warte eine Minute und versuche es noch einmal.", "Too many attempts. Wait a minute and try again."],
   "error.network": ["consens.io ist gerade nicht zu erreichen. Prüfe die Internetverbindung und versuche es noch einmal.", "consens.io cannot be reached right now. Check the internet connection and try again."],
+  "error.disk_full": [
+    "Auf diesem Computer ist kein Platz mehr. Mach etwas Platz frei und versuche es noch einmal.",
+    "There is no space left on this computer. Free up some space and try again."
+  ],
+  "error.not_writable": [
+    "Der Ordner {home} lässt sich nicht beschreiben. Prüfe, ob er dir gehört, und versuche es noch einmal.",
+    "The folder {home} cannot be written to. Check that it belongs to you, then try again."
+  ],
   "unpaired": ["Dieser Computer ist mit keinem consens-Konto verbunden.", "This computer is not connected to a consens account."],
   "stopped": ["Das Programm läuft gerade nicht. Starten: {command} run", "The program is not running. Start it: {command} run"],
   "already": ["Das Programm läuft schon.", "The program is already running."],
@@ -2405,13 +2489,14 @@ var same = (a, b) => {
   const [left, right] = [a, b].map((value) => createHash3("sha256").update(String(value ?? "")).digest());
   return timingSafeEqual(left, right);
 };
-async function locked(file, work2) {
+async function locked(file, work2, { regardless = false } = {}) {
   const deadline = Date.now() + 45e3;
   for (; ; ) {
     try {
       fs7.closeSync(fs7.openSync(file, "wx", 384));
       break;
     } catch (error) {
+      if (regardless && noSpace(error)) return work2();
       if (error.code !== "EEXIST") throw error;
       let age = 0;
       try {
@@ -2433,20 +2518,36 @@ async function locked(file, work2) {
 }
 var ChatGPTAccount = class {
   constructor(dir, { endpoints = OPENAI, fetch: request = globalThis.fetch } = {}) {
-    this.dir = privateDir(dir);
+    this.dir = dir;
     this.endpoints = endpoints;
     this.request = request;
     this.attempt = null;
     this.lockFile = path7.join(dir, "refresh.lock");
+    this.renewed = path7.join(dir, "renewed.json");
+    this.unsaved = null;
   }
   get file() {
     const active = readJson(path7.join(this.dir, "active.json"), null, { damaged: null });
     return /^[a-f0-9]{16}$/.test(active?.account || "") ? path7.join(this.dir, `${active.account}.json`) : null;
   }
+  /** Each token works once, so the newest place counts: memory, then what a full disk kept from moving, then the file. */
   record() {
-    return this.file ? readJson(this.file, null, { damaged: null }) : null;
+    if (this.unsaved) return this.unsaved;
+    const record = this.file ? readJson(this.file, null, { damaged: null }) : null;
+    const renewed = record && readJson(this.renewed, null, { damaged: null });
+    return renewed?.client_id === record?.client_id ? renewed : record;
+  }
+  /** Brings the newest tokens into their file. What a crash left half done is no JSON and goes. */
+  settle() {
+    if (this.unsaved) {
+      writeJson(this.file, this.unsaved);
+      fs7.rmSync(this.renewed, { force: true });
+      this.unsaved = null;
+    } else if (this.file && readJson(this.renewed, null, { damaged: null })?.client_id) replace(this.renewed, this.file);
+    else fs7.rmSync(this.renewed, { force: true });
   }
   save(record) {
+    this.settle();
     const account = createHash3("sha256").update(record.client_id).digest("hex").slice(0, 16);
     writeJson(path7.join(this.dir, `${account}.json`), record);
     writeJson(path7.join(this.dir, "active.json"), { account });
@@ -2469,7 +2570,7 @@ var ChatGPTAccount = class {
    * Opens OpenAI's own page in the browser and waits for its answer on
    * 127.0.0.1. `open` gets the address; nothing else ever sees it.
    */
-  async signIn(open) {
+  async signIn(open2) {
     if (this.attempt) throw new SignInError("busy");
     const known2 = this.record();
     const attempt = { state: random(), nonce: random(), verifier: random(), known: known2 };
@@ -2489,7 +2590,7 @@ var ChatGPTAccount = class {
         server.listen(0, "127.0.0.1", resolve);
       });
       attempt.redirect = `http://127.0.0.1:${server.address().port}${CALLBACK}`;
-      await open(this.authorizeUrl(attempt));
+      await open2(this.authorizeUrl(attempt));
       const query = await callback;
       if (query.get("error")) throw new SignInError(query.get("error") === "access_denied" ? "cancelled" : "provider_error");
       const record = await this.exchange(attempt, query);
@@ -2642,34 +2743,52 @@ var ChatGPTAccount = class {
       return left > margin || left > 30 && early ? record.access_token : null;
     };
     const current = usable();
-    if (current) return current;
-    return locked(this.lockFile, async () => {
-      const renewed = usable();
-      if (renewed) return renewed;
+    if (current && !this.unsaved) return current;
+    try {
+      return await locked(this.lockFile, async () => {
+        this.settle();
+        return usable() || await this.renew();
+      });
+    } catch (error) {
       const record = this.record();
-      try {
-        const tokens = await this.post(this.endpoints.token, {
-          grant_type: "refresh_token",
-          client_id: record.client_id,
-          refresh_token: record.refresh_token,
-          resource: this.endpoints.resource
-        });
-        const next = this.withTokens(record, tokens);
-        this.save(next);
-        return next.access_token;
-      } catch (error) {
-        if (error.code === "signed_out") this.forgetTokens();
-        else if (record.expires_at - now() > 30) return record.access_token;
-        throw error;
-      }
-    });
+      if (record?.refresh_token && record.expires_at - now() > 30) return record.access_token;
+      throw noSpace(error) ? new SignInError("disk_full") : error;
+    }
+  }
+  /** The room for the new tokens comes first: once OpenAI has answered, the old one is spent. */
+  async renew() {
+    const record = this.record();
+    const room = reserve(this.file, this.renewed);
+    let next;
+    try {
+      next = this.withTokens(record, await this.post(this.endpoints.token, {
+        grant_type: "refresh_token",
+        client_id: record.client_id,
+        refresh_token: record.refresh_token,
+        resource: this.endpoints.resource
+      }));
+    } catch (error) {
+      room.drop();
+      if (error.code === "signed_out") this.forgetTokens();
+      throw error;
+    }
+    this.unsaved = next;
+    try {
+      room.write(next);
+      this.unsaved = null;
+      room.settle();
+    } catch {
+    }
+    return next.access_token;
   }
   /** The registration stays: signing in again reuses the issued client and this host's id. */
   forgetTokens() {
     const record = this.record();
     if (!record) return;
     const { client_id, email, issuer, subject, ext_agent_host_id } = record;
-    this.save({ client_id, email, issuer, subject, ext_agent_host_id });
+    this.unsaved = null;
+    forgetIn(this.file, { client_id, email, issuer, subject, ext_agent_host_id });
+    fs7.rmSync(this.renewed, { force: true });
   }
   /** Resolves to false when OpenAI could not be reached and only this computer forgot the tokens. */
   async signOut({ attempts = 3, pause = 1e3 } = {}) {
@@ -2698,7 +2817,7 @@ var ChatGPTAccount = class {
       }
       this.forgetTokens();
       return revoked;
-    });
+    }, { regardless: true });
   }
 };
 
@@ -3801,7 +3920,7 @@ var Runs = class {
     return live;
   }
   async drive(run2) {
-    const release = this.awake();
+    const release2 = this.awake();
     const every = Math.min(SAVE_EVERY, this.silence);
     let last = 0;
     let quiet = 0;
@@ -3831,7 +3950,7 @@ var Runs = class {
       this.end(run2, result);
     } finally {
       clearInterval(saving);
-      release();
+      release2();
     }
   }
   folder(chatId) {
@@ -3859,7 +3978,7 @@ var Runs = class {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...run2.timezone ? { timezone: run2.timezone } : {} };
       if (run2.stopping) return { k: "failed", code: run2.stopping };
-      const tmp = privateDir(path12.join(this.tmp, randomBytes7(2).toString("hex")));
+      const tmp = privateDir(path12.join(this.tmp(), randomBytes7(2).toString("hex")));
       entry = { key, chat: chatId, tmp, session: null };
       const opening = this.drivers[provider].open({
         chat: chatId,
@@ -3875,11 +3994,11 @@ var Runs = class {
         entry.session = session;
       });
       await Promise.race([opening, run2.halted]).catch((error) => {
-        sweep(tmp);
+        this.clear(entry);
         throw error;
       });
       if (!entry.session) {
-        opening.then(() => this.discard(entry), () => sweep(tmp));
+        opening.then(() => this.discard(entry), () => this.clear(entry));
         return { k: "failed", code: run2.stopping };
       }
     }
@@ -4060,10 +4179,15 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
   discard(entry) {
     entry.session.close();
     const gone = Promise.resolve(entry.session.gone).then(() => {
-      sweep(entry.tmp);
+      this.clear(entry);
       this.leaving.delete(gone);
     });
     this.leaving.add(gone);
+  }
+  /** What a provider program wrote after its chat was deleted goes as well. */
+  clear(entry) {
+    sweep(entry.tmp);
+    if (this.store.gone(entry.chat)) sweep(this.store.path(entry.chat));
   }
   /** `reason` is why it ends: the user's Stop, or a rule of this program. */
   stop(chatId, request, reason = "cancelled") {
@@ -4153,7 +4277,8 @@ var App = class {
   }, onChange = () => {
   }, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
-    const tmp = freshTmp(paths);
+    dropTmp(paths);
+    let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
     this.providers = new Providers({ drivers, paths, log, onChange: () => this.changed() });
@@ -4162,7 +4287,10 @@ var App = class {
       live: this.live,
       drivers,
       files: paths.files,
-      tmp,
+      tmp: () => {
+        tmp ||= freshTmp(paths);
+        return tmp;
+      },
       log,
       awake: () => awake.hold(),
       profile: () => this.profile(),
@@ -4470,6 +4598,12 @@ async function post(base, address2, body, request) {
   if (response.ok) return answer;
   throw Object.assign(new Error("refused"), { code: answer.code || answer.detail?.code || (response.status === 429 ? "rate_limited" : "network") });
 }
+var PAIR_ERRORS = ["invalid_code", "too_many_computers", "rate_limited", "disk_full", "not_writable"];
+var unwritten = (error) => Object.assign(new Error("unwritten"), { code: noSpace(error) ? "disk_full" : "not_writable" });
+async function release({ base, token }, request = globalThis.fetch) {
+  await request(`${base}/connect/device`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(1e4) }).catch(() => {
+  });
+}
 var ACCOUNT_KEY = /^[0-9a-f]{24}$/;
 var plainAddress = (value) => typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "";
 async function pair({ paths, code, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }) {
@@ -4491,22 +4625,38 @@ async function pair({ paths, code, base = BASE, ask = askTerminal, confirm, prin
     const answer = await ask(say("pair.confirm", lang, { account }));
     if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
   }
-  const { device_id: id, token, account_key: key } = await post(server, "/connect/pair", {
-    code: wanted,
-    name: computerName(),
-    platform: PLATFORM,
-    arch: process.arch,
-    version: VERSION
-  }, request);
-  if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
-  if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
-  const device = { id, token, account, key, base: server, name: computerName() };
-  writeJson(paths.device, device);
-  return device;
+  let room;
+  try {
+    room = reserve(paths.device);
+  } catch (error) {
+    throw unwritten(error);
+  }
+  try {
+    const { device_id: id, token, account_key: key } = await post(server, "/connect/pair", {
+      code: wanted,
+      name: computerName(),
+      platform: PLATFORM,
+      arch: process.arch,
+      version: VERSION
+    }, request);
+    if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
+    if (!ACCOUNT_KEY.test(key)) throw Object.assign(new Error("account_key"), { code: "network" });
+    const device = { id, token, account, key, base: server, name: computerName() };
+    try {
+      room.write(device);
+      room.settle();
+    } catch (error) {
+      await release(device, request);
+      throw unwritten(error);
+    }
+    return device;
+  } finally {
+    room.drop();
+  }
 }
 function forgetToken(paths) {
   const { account, base, name } = readJson(paths.device, null, { damaged: null }) || {};
-  writeJson(paths.device, { account, base, name, revoked: true });
+  forgetIn(paths.device, { account, base, name, revoked: true });
 }
 var wasRevoked = (paths) => readJson(paths.device, null, { damaged: null })?.revoked === true;
 function readDevice(paths) {
@@ -4736,7 +4886,7 @@ var CodexProgram = class {
 
 // connect/work.mjs
 var LOOK_FOR_IDLE = 3e4;
-var ASK_AGAIN = 24 * 60 * 6e4;
+var ASK_AGAIN2 = 24 * 60 * 6e4;
 var ALREADY = 3;
 function openPage(url, start = spawn3) {
   const [program, args] = process.platform === "darwin" ? ["/usr/bin/open", [url]] : process.platform === "win32" ? [system("rundll32"), ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
@@ -4795,7 +4945,7 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
     clearTimeout(timer);
     if (asking || !updater.key) return;
     if (!ready && app.runs.idle) {
-      const wait = asked + ASK_AGAIN - Date.now();
+      const wait = asked + ASK_AGAIN2 - Date.now();
       if (asked && wait > 0) {
         timer = setTimeout(update, wait);
         return;
@@ -4805,7 +4955,7 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
       asking = false;
       asked = Date.now();
       if (!ready) {
-        timer = setTimeout(update, ASK_AGAIN);
+        timer = setTimeout(update, ASK_AGAIN2);
         return;
       }
     }
@@ -4824,7 +4974,11 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
     onBye: (reason) => {
       if (reason === "update_required") update();
       if (reason === "revoked") {
-        forgetToken(paths);
+        try {
+          forgetToken(paths);
+        } catch (error) {
+          log("save_failed", { error: error.code || error.name });
+        }
         finish(0);
       }
     }
@@ -4847,8 +5001,8 @@ var COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnect"
 var PATIENCE = 1e4;
 var CHAT = /^[0-9a-f]{32}$/;
 var Desktop = class {
-  constructor({ paths, entry, base, service, drivers, send, open = openPage, log = logger(paths), patience = PATIENCE, app = {} }) {
-    Object.assign(this, { paths, base: checkBase(base), service, send, open, log, patience, options: app });
+  constructor({ paths, entry, base, service, drivers, send, open: open2 = openPage, log = logger(paths), patience = PATIENCE, app = {} }) {
+    Object.assign(this, { paths, base: checkBase(base), service, send, open: open2, log, patience, options: app });
     this.drivers = drivers || realDrivers({ paths, log, entry });
     this.app = null;
     this.attempt = null;
@@ -4856,6 +5010,7 @@ var Desktop = class {
     this.newest = "";
     this.shown = 0;
     this.revoked = false;
+    this.spent = "";
     this.said = "";
     this.ended = new Promise((resolve) => {
       this.finish = resolve;
@@ -4918,7 +5073,8 @@ var Desktop = class {
   }
   /** The line and the plans, if this computer is connected and not paused. */
   begin() {
-    this.device = readDevice(this.paths);
+    const device = readDevice(this.paths);
+    this.device = device?.token === this.spent ? null : device;
     this.outdated = false;
     if (this.device && !this.paused && !this.app) {
       this.app = new App({
@@ -4963,13 +5119,22 @@ var Desktop = class {
     if (reason === "update_required") this.outdated = true;
     if (reason === "revoked") {
       this.revoked = true;
-      forgetToken(this.paths);
+      this.forget();
       this.then(async () => {
         await this.close("device_offline");
         this.begin();
       });
     }
     this.tell();
+  }
+  /** Over for this program too when the disk does not take it: it must not connect with this token again. */
+  forget() {
+    this.spent = this.device?.token;
+    try {
+      forgetToken(this.paths);
+    } catch (error) {
+      this.log("save_failed", { error: error.code || error.name });
+    }
   }
   /** The user's own shell knows places that an app started by the system does not. */
   async lookForClaude() {
@@ -5100,7 +5265,7 @@ var Desktop = class {
       arrival.settle({ over: true });
       if (this.attempt !== attempt) return;
       if (error.code === "over") this.attempt = null;
-      else now2({ step: "failed", error: ["invalid_code", "too_many_computers", "rate_limited"].includes(error.code) ? error.code : "network" });
+      else now2({ step: "failed", error: PAIR_ERRORS.includes(error.code) ? error.code : "network" });
       this.log("pairing_failed", { code: error.code || error.name });
     }
     this.tell();
@@ -5139,12 +5304,11 @@ var Desktop = class {
   disconnect() {
     return this.then(async () => {
       if (!this.device) return;
-      const { base, token } = this.device;
+      const { device } = this;
       await this.close();
-      forgetToken(this.paths);
+      this.forget();
       this.begin();
-      await fetch(`${base}/connect/device`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(1e4) }).catch(() => {
-      });
+      await release(device);
     });
   }
   folder() {
@@ -5258,6 +5422,7 @@ var UNIT = "consens-connect.service";
 var TASK = "consens-connect";
 var xml = (value) => String(value).replace(/[<>&"']/g, (char) => `&#${char.charCodeAt(0)};`);
 var quoted = (value) => `"${String(value).replace(/[\\"]/g, "\\$&").replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
+var worded = (part) => /[\s"]/.test(part) ? `"${part}"` : part;
 function launchAgent({ command: command2, home }) {
   const args = command2.map((part) => `    <string>${xml(part)}</string>`).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -5296,7 +5461,7 @@ WantedBy=default.target
 }
 function windowsTask({ command: command2, home, user }) {
   const [program, ...args] = command2;
-  const line = ["--headless", program, ...args, "--home", home].map((part) => /[\s"]/.test(part) ? `"${part}"` : part).join(" ");
+  const line = ["--headless", program, ...args, "--home", home].map(worded).join(" ");
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
@@ -5319,7 +5484,7 @@ var Service = class {
   get file() {
     if (this.platform === "darwin") return path17.join(this.home, "Library", "LaunchAgents", `${LABEL}.plist`);
     if (this.platform === "linux") return path17.join(this.home, ".config", "systemd", "user", UNIT);
-    return path17.join(this.paths.home, "service.xml");
+    return path17.join(this.home, "AppData", "Local", "consens-connect.xml");
   }
   async call(...command2) {
     const [program, ...args] = command2;
@@ -5366,7 +5531,8 @@ var Service = class {
   ours() {
     if (!this.installed()) return false;
     const { home } = this.paths;
-    return this.platform === "win32" || fs17.readFileSync(this.file, "utf8").includes(this.platform === "darwin" ? `<string>${xml(home)}</string>` : quoted(`CONSENS_HOME=${home}`));
+    const mark = { darwin: `<string>${xml(home)}</string>`, win32: `${xml(` --home ${worded(home)}`)}</Arguments>` }[this.platform] || quoted(`CONSENS_HOME=${home}`);
+    return fs17.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark);
   }
 };
 
@@ -5397,7 +5563,7 @@ var folders = (dir) => {
 };
 var countChats = (paths) => folders(paths.accounts).reduce((sum, account) => sum + folders(path18.join(paths.accounts, account, "chats")).length, 0);
 async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn4 }) {
-  await service.remove();
+  if (service.ours()) await service.remove();
   await tell(paths, "stop", { timeout: 5e3 });
   for (let i = 0; i < 50 && await tell(paths, "status", { timeout: 1e3 }); i += 1) await new Promise((resolve) => {
     setTimeout(resolve, 100);
@@ -5414,6 +5580,12 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
     } catch {
       left.push(path18.join(paths.home, name));
     }
+  }
+  const bin = path18.join(paths.home, "bin");
+  for (const name of ["consens-connect", "consens-connect.cmd"]) sweep(path18.join(bin, name));
+  try {
+    fs18.rmdirSync(bin);
+  } catch {
   }
   if (!left.length && chats) {
     try {
@@ -5479,8 +5651,7 @@ var Cli = class {
         }
       });
     } catch (error) {
-      const known2 = ["invalid_code", "too_many_computers", "rate_limited"].includes(error.code);
-      this.say(`error.${known2 ? error.code : "network"}`);
+      this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`, { home: this.paths.home });
       const before = readDevice(this.paths);
       if (before) this.say("pair.still", { account: before.account });
       return 1;

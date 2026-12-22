@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 
 import { tell } from "./control.mjs";
 import { POWERSHELL } from "./process.mjs";
-import { dropTmp, ownNames, readJson } from "./paths.mjs";
+import { dropTmp, ownNames, readJson, sweep } from "./paths.mjs";
 import { removeEmptyWorkspace } from "./workspace.mjs";
 
 /** Claude Code's own records of our chats lie outside our folder and have to be forgotten one by one. */
@@ -34,7 +34,7 @@ const folders = (dir) => {
 export const countChats = (paths) => folders(paths.accounts).reduce((sum, account) => sum + folders(path.join(paths.accounts, account, "chats")).length, 0);
 
 export async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn }) {
-  await service.remove();
+  if (service.ours()) await service.remove();
   await tell(paths, "stop", { timeout: 5000 });
   for (let i = 0; i < 50 && await tell(paths, "status", { timeout: 1000 }); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
   const signedIn = Boolean(account.record()?.refresh_token);
@@ -50,6 +50,11 @@ export async function uninstall({ paths, service, account, claude, chats, platfo
       left.push(path.join(paths.home, name));
     }
   }
+  const bin = path.join(paths.home, "bin");
+  for (const name of ["consens-connect", "consens-connect.cmd"]) sweep(path.join(bin, name));
+  try {
+    fs.rmdirSync(bin);
+  } catch { /* not there, or somebody else's program is in it */ }
   if (!left.length && chats) {
     try {
       fs.rmdirSync(paths.home);
