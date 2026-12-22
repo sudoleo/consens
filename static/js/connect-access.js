@@ -72,7 +72,7 @@
 
   function lane(id) {
     if (!lanes.has(id)) {
-      lanes.set(id, { status: "idle", at: 0, most: "", asking: "", folders: [], devices: [], key: { id: "", state: "unknown", code: "" },
+      lanes.set(id, { status: "idle", at: 0, most: "", asking: "", chosen: { id: "", at: "" }, folders: [], devices: [], key: { id: "", state: "unknown", code: "" },
         seen: "", wanted: "", command: "", trouble: "" });
     }
     return lanes.get(id);
@@ -80,6 +80,8 @@
 
   function read(raw) {
     return { ahead: Number.isFinite(raw?.now) ? raw.now - Date.now() : 0, most: one(raw?.most, ["", ...ORDER]), asking: one(raw?.asking, ["", "access", "folder", "device"]),
+      // The folder last chosen at the computer, also when it is the same again.
+      chosen: { id: text(raw?.chosen?.id), at: raw?.chosen?.at ?? "" },
       folders: list(raw?.folders).slice(0, 50).filter(item => text(item.id)).map(item => ({ id: text(item.id), name: text(item.name) || t("Folder"), place: text(item.place), gone: item.gone === true })),
       key: { id: text(raw?.key?.id), state: one(raw?.key?.state, ["unknown", "waiting", "allowed"]), code: text(raw?.key?.code, 20) },
       devices: list(raw?.devices).slice(0, 50).filter(item => text(item.id)).map(item => ({ id: text(item.id), name: text(item.name) || t("Browser"),
@@ -127,8 +129,13 @@
         // A folder is still to be picked: the menu has its list now.
         if (wanted !== "folder") choose(wanted, null, id);
       }
-      const [first] = own.folders;
-      if (before.asking === "folder" && first && !first.gone && JSON.stringify(first) !== JSON.stringify(before.folders[0])) choose("folder", first, id);
+      if (before.asking === "folder") {
+        const [first] = own.folders;
+        // A program without `chosen`: a new first folder is the one.
+        const folder = !own.chosen.id ? JSON.stringify(first) !== JSON.stringify(before.folders[0]) && first
+          : own.chosen.at !== before.chosen.at && own.folders.find(item => item.id === own.chosen.id);
+        if (folder && !folder.gone) choose("folder", folder, id);
+      }
     }
   }
 
@@ -451,9 +458,10 @@
   }
 
   // A command shows every sign it has: one that is invisible or turns the
-  // reading direction stands there as its number.
-  const visible = command => command.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]/gu, sign => (sign === "\n" || sign === "\t" ? sign
-    : `\u27e8U+${sign.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}\u27e9`));
+  // reading direction stands there as its number, as at the computer
+  // (connect/proof.mjs visible).
+  const visible = command => command.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\u115f\u1160\u3164\uffa0]/gu, sign => (sign === "\n" || sign === "\t" ? sign
+    : `\\u{${sign.codePointAt(0).toString(16)}}`));
 
   function card(hold, { shell, status, actions, button, decide, provider }) {
     const { access } = hold;
@@ -507,7 +515,7 @@
       if (hold.multiple) {
         row.setAttribute("role", "checkbox");
         row.setAttribute("aria-checked", "false");
-        row.append(icon("agent-ask-row-check", svg('<path d="m6 12.5 4 4 8-9"></path>')));
+        row.prepend(icon("agent-ask-row-check", svg('<path d="m6.5 12.5 3.7 3.7 7.3-8"></path>')));
       }
       rows.append(row);
     });

@@ -1774,7 +1774,7 @@
   const choiceStates = { ...askStates, choose: 'You chose: {choice}' };
   // A question of the user's own computer (docs/connect.md "Rückfragen"): a no
   // never stops the answer.
-  const planWaits = { waiting: 'Waiting for you', deny: 'You did not allow it', steer: 'You answered in your own words',
+  const planWaits = { waiting: '', deny: 'You did not allow it', steer: 'You answered in your own words',
     timeout: 'No answer in time', over: 'Over when the response ended', ended: 'Over when the response ended' };
   const accessHeads = { command: ['The AI asks to run a command', 'The AI asked to run a command'],
     network: ['The AI asks to open {host}', 'The AI asked to open {host}'] };
@@ -1798,6 +1798,8 @@
     node._reason.textContent = words;
     node._reason.classList.toggle('is-command', access?.kind === 'command');
     node._reason.hidden = state === 'waiting' || !words;
+    // While it waits, the head of the activity and the card say so.
+    node._state.hidden = state === 'waiting';
     node._state.textContent = state === 'choose' ? picked ? App.t(states.choose, { choice: picked }) : 'You answered' : states[state];
   }
   function holdView(className) {

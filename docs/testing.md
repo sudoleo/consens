@@ -777,6 +777,14 @@ venv\Scripts\python.exe -m pytest tests\e2e\test_phase4_frontend.py -q
 Remove-Item Env:RUN_E2E
 ```
 
+### Eigene Abos: echte Projekte ohne Konto
+
+`tests/e2e/test_connect_access_real.py` geht den Weg von der Wahl eines Ordners bis zum
+Rückgängig durch die gebaute Seite, den Server mit Emulator und das Programm.
+Nachgestellt sind nur die Programme der Anbieter (`tests/connect/fake_driver.mjs`) und
+der Mensch am Computer (`tests/connect/person.mjs`). Er braucht kein Konto und läuft in
+der CI mit.
+
 ### Eigene Abos: der ganze Weg mit echtem Claude Code
 
 `tests/e2e/test_connect_real.py` geht den Weg eines eigenen Abos einmal ganz: die

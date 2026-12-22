@@ -66,7 +66,6 @@ button.changed-files-file { cursor: pointer; }
   .changed-files-name > span { max-width: 100%; }
   .changed-files-folder { flex-shrink: 0; }
   .changed-files-file .changed-files-stat { min-width: 0; }
-  button.changed-files-file > .changed-files-kind { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .changed-files-more, .changed-files-undo { transition: none; } }
 @media (forced-colors: active) { .file-diff { border: 1px solid CanvasText; } }

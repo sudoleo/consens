@@ -66,27 +66,27 @@
     return box;
   }
 
-  // Numbers count from `from`; a gap ("@") says where both sides go on.
+  // The numbers are those of the file as it is now, so a removed line has
+  // none; `from` and a gap ("@") say where both sides go on, old and new.
   function diff(data) {
     const box = given(el("div", "file-diff"));
     box.tabIndex = 0;
     box.setAttribute("role", "region");
     const table = el("div", "file-diff-lines");
-    const at = value => String(value ?? "").trim().split(/\s+/).map(Number).filter(Number.isFinite);
-    let [before = 1, after = before] = at(data.from);
+    const at = value => String(value ?? "").trim().split(/\s+/).map(Number).filter(Number.isFinite).at(-1);
+    let now = at(data.from) || 1;
     const lines = Array.isArray(data.lines) ? data.lines : [];
     for (const line of lines.slice(0, MOST_LINES)) {
       const kind = String(line?.[0] ?? " "), text = String(line?.[1] ?? "");
       if (kind === "@") {
-        [before = before, after = before] = at(text);
+        now = at(text) || now;
         if (table.childElementCount) table.append(el("div", "file-diff-gap"));
         continue;
       }
       const row = el("div", `file-diff-line${kind === "+" ? " is-added" : kind === "-" ? " is-removed" : ""}`);
       const sign = el("span", "file-diff-sign", kind === "-" ? "\u2212" : kind === "+" ? "+" : "");
-      row.append(el("span", "file-diff-number", String(kind === "-" ? before : after)), sign, el("code", "file-diff-text", text || " "));
-      if (kind !== "+") before += 1;
-      if (kind !== "-") after += 1;
+      row.append(el("span", "file-diff-number", kind === "-" ? "" : String(now)), sign, el("code", "file-diff-text", text || " "));
+      if (kind !== "-") now += 1;
       table.append(row);
     }
     box.append(table);

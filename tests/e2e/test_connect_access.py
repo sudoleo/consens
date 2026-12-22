@@ -56,6 +56,7 @@ class Station(Computer):
         self.most, self.folders, self.known, self.asking, self.command = most, [dict(item) for item in folders], known, "", ""
         self.key, self.spki, self.name, self.nonces, self.signed, self.unsigned = "", "", "", set(), [], []
         self.others = [{"id": "c" * 32, "name": "Mac, Safari", "state": "allowed", "added_at": _iso(days=-20), "used_at": _iso(hours=-3)}]
+        self.chosen = None
         self.ahead, self.answers, self.refuse, self.decisions, self.patches, self.changes = 0, [], {}, [], [], {}
 
     # What the computer keeps
@@ -64,6 +65,7 @@ class Station(Computer):
         self.key = key or self.key
         own = self.known if key else ""
         return {"most": self.most, "asking": self.asking, "now": self.now(), "folders": self.folders,
+                **({"chosen": self.chosen} if self.chosen else {}),
                 "commands": {plan: {"own": "contained", "folder": "contained", "all": "free"} for plan in ("claude", "chatgpt")},
                 "key": {"id": key or "", "state": own or "unknown", "code": code_of(key) if own == "waiting" else ""},
                 "devices": ([{"id": key, "name": self.name or "Mac, Chrome", "state": own, "added_at": _iso(), "used_at": _iso()}] if own and key else [])
@@ -162,6 +164,11 @@ def start(browser, server, view=DESKTOP, station=None, *, model=OPUS, **more):
     return context, page, station
 
 
+def in_folder(page):
+    """The level on which the AI asks before commands and addresses."""
+    page.evaluate("([id, folder]) => App.connectAccess.choose('folder', folder, id)", [MAC, FOLDERS[0]])
+
+
 def access_menu(page):
     open_models(page)
     menu = page.locator(MENU)
@@ -210,14 +217,17 @@ def test_the_level_in_the_menu(browser, phase4_server, view):
 def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, name):
     context, page, station = start(browser, phase4_server, view)
     try:
+        in_folder(page)
         begin(page)
+        assert asked(page)[0]["project"] == {"id": WEBSITE, "access": "folder"}
         frame(page, "activity", version=1, kind="progress", id="n1/note", text="Ich schaue mir die Seite an.")
         frame(page, "activity", version=1, kind="hold", id=f"hold/hold-{hold['id']}", state="waiting", halt=hold["kind"],
               **{name: hold[name] for name in ("access", "ask", "request", "choices") if name in hold})
         frame(page, "hold", hold={**hold, "at": _iso()})
         card = page.locator("#agentHold .agent-hold-card")
         expect(card).to_be_visible()
-        expect(page.locator(".agent-hold-step:visible")).to_contain_text("Wartet auf dich")
+        expect(page.locator(".agent-hold-step:visible")).to_be_visible()
+        expect(page.locator(".agent-hold-step:visible")).not_to_contain_text("Wartet")
         picture(page, name, view)
         if hold is COMMAND:
             card.locator(".agent-hold-continue").click()
@@ -228,6 +238,7 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         else:
             card.locator(".agent-ask-row").nth(2).click()
             card.locator(".agent-ask-row").nth(0).click()
+            picture(page, "2e-frage-gewaehlt", view)
             card.locator(".agent-hold-continue").click()
         expect(card).to_have_count(0)
         [said] = station.decisions
@@ -272,7 +283,7 @@ def test_the_changed_files_open_and_go_back(browser, phase4_server, view):
         picture(page, "3-dateien", view)
         box.locator("button.changed-files-file").first.click()
         expect(box.locator(".file-diff")).to_be_visible()
-        assert box.locator(".file-diff-number").all_inner_texts() == ["12", "13", "13", "14", "15", "16", "42", "41", "43", "44"]
+        assert box.locator(".file-diff-number").all_inner_texts() == ["12", "", "13", "14", "15", "16", "42", "", "43", "44"]
         picture(page, "3b-datei-offen", view)
         box.locator(".changed-files-undo").click()
         expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
@@ -393,6 +404,17 @@ def test_more_is_given_at_the_computer_alone(browser, phase4_server, view):
             station.folders.insert(0, {"id": "a00000000009", "name": "steuer", "place": "Dokumente"})
             station.asking = ""
             expect(page.locator("#composerAccess")).to_contain_text("steuer", timeout=6000)
+            # The same folder again: only `chosen` tells it from a closed window.
+            for chosen, now in (({"id": WEBSITE, "at": 1}, "website"), (None, "website")):
+                if chosen is None:
+                    in_folder_menu = access_menu(page)
+                    in_folder_menu.locator('[data-focus-key="access:own"]').click()
+                    now = ""
+                page.evaluate("id => App.connectAccess.askThere(id, 'folder')", MAC)
+                page.wait_for_function("id => App.connectAccess.of(id).asking === 'folder'", arg=MAC)
+                station.chosen, station.asking = chosen or station.chosen, ""
+                page.wait_for_function("id => App.connectAccess.of(id).asking === ''", arg=MAC)
+                expect(page.locator("#composerAccess")).to_have_text(now) if now else expect(page.locator("#composerAccess")).to_have_count(0)
     finally:
         context.close()
 
@@ -441,6 +463,7 @@ def test_a_wrong_clock_is_put_right_once(browser, phase4_server):
     station.ahead = 40 * 60 * 1000
     context, page, _ = start(browser, phase4_server, station=station)
     try:
+        in_folder(page)
         begin(page)
         frame(page, "hold", hold={**COMMAND, "at": _iso(minutes=40)})
         card = page.locator("#agentHold .agent-hold-card")
@@ -463,11 +486,12 @@ def test_a_wrong_clock_is_put_right_once(browser, phase4_server):
 def test_a_question_outlives_a_sleeping_computer(browser, phase4_server, view):
     context, page, station = start(browser, phase4_server, view)
     try:
+        in_folder(page)
         begin(page)
         long = "find . -name '*.tmp' -print0 | xargs -0 rm --\u202e\u200b " + "/sehr/langer/pfad" * 30
         frame(page, "hold", hold={**COMMAND, "at": _iso(), "access": {**COMMAND["access"], "command": long, "why": "<img src=x onerror=alert(1)>"}})
         card = page.locator("#agentHold .agent-hold-card")
-        expect(card.locator(".agent-hold-evidence-text")).to_contain_text("--⟨U+202E⟩⟨U+200B⟩ /sehr")
+        expect(card.locator(".agent-hold-evidence-text")).to_contain_text(r"--\u{202e}\u{200b} /sehr")
         expect(card.locator(".agent-ask-request")).to_have_text("<img src=x onerror=alert(1)>")
         expect(card.locator(".agent-hold-continue")).to_be_in_viewport()
         assert fits(page)

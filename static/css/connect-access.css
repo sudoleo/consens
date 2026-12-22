@@ -64,9 +64,12 @@
 .agent-ask-row-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .agent-ask-row-words strong { display: block; font-weight: 500; }
 .agent-ask-row-words > span { display: block; color: var(--ink-3); font-size: 13.5px; line-height: 1.4; }
-.agent-ask-row-check { flex: none; display: grid; opacity: 0; }
-.agent-ask-row-check svg { width: 18px; height: 18px; }
-.agent-ask-row[aria-checked="true"] .agent-ask-row-check { opacity: 1; }
+.agent-ask-row-check {
+  flex: none; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 32%, transparent); color: transparent;
+}
+.agent-ask-row-check svg { width: 16px; height: 16px; stroke-width: 2.4; }
+.agent-ask-row[aria-checked="true"] .agent-ask-row-check { background: var(--button-bg); box-shadow: none; color: var(--button-text); }
 @media (hover: hover) and (pointer: fine) {
   .is-plain .agent-hold-actions > .text-link:hover { background: var(--hover); color: var(--ink); }
   .is-plain .agent-ask-choice:hover:not(:disabled), .agent-ask-row:hover:not(:disabled) { background: var(--hover); }
@@ -113,5 +116,6 @@ dialog.modal.connect-dialog.approve-dialog > .modal-content.connect-sheet { heig
 
 @media (forced-colors: active) {
   .agent-hold .agent-hold-card.is-plain { border: 1px solid CanvasText; }
-  .is-plain .agent-hold-evidence-text, .is-plain .agent-ask-choice { border: 1px solid ButtonText; }
+  .is-plain .agent-hold-evidence-text, .is-plain .agent-ask-choice, .agent-ask-row-check { border: 1px solid ButtonText; }
+  .agent-ask-row[aria-checked="true"] .agent-ask-row-check { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }

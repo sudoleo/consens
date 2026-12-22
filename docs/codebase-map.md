@@ -12607,11 +12607,45 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true, plan})`
   (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
   zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
+- Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“) zeigen sich nur an
+  einem Computer mit `Device.access`; fehlt es, geht kein `project` mit und nichts davon
+  ist zu sehen. `connect-access.js` (`App.connectAccess`) hält je Computer den Stand von
+  `GET /access` (nachgesehen wird, wenn jemand hinsieht, und alle 2 s nur, solange am
+  Computer eine Frage offen ist), die Stufe der nächsten Nachricht (`forMessage`,
+  `level`: der Chat behält seine, ein neuer beginnt mit der zuletzt gewählten,
+  `consensio.planAccess.v1`), die Zeile „Zugriff“ im Modellmenü (`value`, `draw`,
+  `nativeRow` für die iPhone-App), den Knopf `#composerAccess`, was vor dem Senden fehlt
+  (`blocker`, aus `connect.sendBlocker`), die Karten der Absagen (`problem`) und die
+  Rückfragen (`card`, `question`, gezeichnet in `#agentHold` von `agent-chat.js`
+  `holdCard`). Weniger Zugriff gilt sofort (`PATCH`), mehr mit der nächsten Nachricht,
+  ein anderer Ordner beginnt einen neuen Chat.
+- `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
+  nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
+  die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
+  der Uhr des Computers (`proof_expired`) oder weil doch eine Unterschrift nötig ist.
+  Was eine braucht, sagt `connect.js` `route()` (`sign`). Abmelden löscht den Schlüssel
+  und die Freigabe auf erreichbaren Computern (`connectAccess.leave`, in `firebase.js`
+  vor `signOut`, höchstens 3 s).
+- `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
+  (`open(device)` → erlaubt oder nicht) und die Zeilen Ordner und Erlaubte Geräte in
+  Settings › Connections. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
+  mit und lässt ihn bei 422 weg.
+- `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
+  Zeilen, der Unterschied je Datei erst beim Aufklappen, Rückgängig und Wiederherstellen.
+  Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm die Wege. Die Liste
+  gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
+- Fremder Text (Befehl, Pfad, Gerätename, Dateiinhalt) kommt nur über `textContent` ins
+  Dokument und nie in die Übersetzung; Unsichtbares im Befehl zeigt `visible` als Nummer,
+  wie das Programm (`connect/proof.mjs`).
 - Die Auswahl steht in `model-picker.js` (Spalte der Anbieter), Limits in `limits.js`
-  und `sidebar-quota.js`, Stile in `static/css/connect.css`.
+  und `sidebar-quota.js`, Stile in `static/css/connect.css`, `connect-access.css` und
+  `changed-files.css`.
 - Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
-  `agent-chat-plan.test.mjs`, `limits.test.mjs`, `tests/e2e/test_connect_frontend.py`
-  (Endpunkte nachgestellt).
+  `agent-chat-plan.test.mjs`, `limits.test.mjs`, `connect-access.test.mjs`,
+  `changed-files.test.mjs`, `tests/e2e/test_connect_frontend.py` und
+  `test_connect_access.py` (Endpunkte nachgestellt, Unterschriften nachgerechnet),
+  `test_connect_access_real.py` (Seite, Server und Programm echt, nur die
+  Anbieterprogramme und der Mensch am Computer nachgestellt).
 
 **Einstieg im Browser** (`static/js/plan-offer.js`, `App.planOffer`; geladen direkt
 nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in

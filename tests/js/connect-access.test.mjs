@@ -1,0 +1,202 @@
+// App.connectKey and App.connectAccess: which level a message carries, what is
+// signed with which key, and that a computer that knows no levels sees none.
+import { webcrypto } from 'node:crypto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadScripts } from './helpers/appWindow.mjs';
+
+const DEVICE = 'a1b2c3d4e5f60718';
+const CHAT = 'c'.repeat(32);
+const OWN = `pc_${DEVICE}_${CHAT}`;
+const FOLDER = { id: 'a00000000001', name: 'website', place: 'Projekte' };
+const ready = { state: 'ready', models: [{ id: 'm1', label: 'M1', efforts: [], default: true }], usage: [] };
+const state = (more = {}) => ({ most: 'all', asking: '', now: Date.now(), folders: [FOLDER], devices: [], ...more });
+const project = access => ({ id: access === 'folder' ? FOLDER.id : '', access });
+
+const contexts = [];
+afterEach(() => { contexts.splice(0).forEach(ctx => ctx.window.close()); vi.restoreAllMocks(); });
+
+async function boot({ knows = 1, access = {}, key = 'allowed', answer, chat = '' } = {}) {
+  const calls = [];
+  const shown = { ...state(access), key: { id: '', state: key, code: '' } };
+  const pick = { model_id: 'plan:claude:m1', device_id: DEVICE };
+  const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/connect-access.js'], {
+    before(w) {
+      w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
+      Object.defineProperty(w, 'crypto', { value: webcrypto });
+      Object.assign(w, { TextEncoder, Uint8Array });
+      w.App = { withRequestDeadline: run => run(new AbortController().signal), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
+        agentChat: { pick: () => pick, openChat: () => chat, anotherChat: vi.fn() }, readJson: response => response.json(),
+        httpError: (response, data) => Object.assign(new Error('no'), { status: response.status, code: data?.code }) };
+      w.fetch = vi.fn(async (url, options = {}) => {
+        const body = options.body ? JSON.parse(options.body) : undefined;
+        const path = String(url).replace(`/connect/d/${DEVICE}`, '');
+        calls.push({ path, method: options.method || 'GET', body });
+        const given = answer?.(path, body, calls);
+        if (given) return new Response(JSON.stringify(given[1]), { status: given[0] });
+        if (path === '/agent/connect') {
+          return new Response(JSON.stringify({ enabled: true, providers: ['claude'],
+            devices: [{ id: DEVICE, name: 'Mac', platform: 'macos', online: true, access: knows, providers: { claude: ready } }] }));
+        }
+        return new Response(JSON.stringify(path.startsWith('/access?') || path === '/access' ? shown : { status: 'success' }));
+      });
+    },
+  });
+  contexts.push(ctx);
+  const { App } = ctx.window;
+  App.connect.setAccess('u1', { claude: true });
+  await vi.waitFor(() => expect(App.connect.status()).toBe('ready'));
+  await App.connectAccess.refresh(DEVICE);
+  calls.length = 0;
+  return { App, w: ctx.window, calls, shown };
+}
+const message = (more = {}) => ({ method: 'POST', body: JSON.stringify({ chat_id: OWN, question: 'Hi', client_request_id: 'r1', model_id: 'plan:claude:m1', ...more }) });
+
+async function signedWell(App, { path, method, body }) {
+  const { proof, ...rest } = body;
+  const key = await App.connectKey.of('u1');
+  expect(Object.keys(body).at(-1)).toBe('proof');
+  expect(proof.key).toBe(key.id);
+  const said = JSON.stringify(['consens-access-1', DEVICE, `${method} ${path}`, proof.key, proof.at, proof.nonce, JSON.stringify(rest)]);
+  const open = await webcrypto.subtle.importKey('spki', Buffer.from(key.spki, 'base64'), { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
+  return webcrypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, open, Buffer.from(proof.sign, 'base64url'), Buffer.from(said));
+}
+
+describe('what a message carries', () => {
+  it('has no level for a program that knows none', async () => {
+    const { App, calls } = await boot({ knows: 0 });
+    expect(await App.connectAccess.forMessage(DEVICE)).toBe(undefined);
+    expect([App.connectAccess.value(), App.connectAccess.nativeRow(), App.connectAccess.beside(), App.connectAccess.blocker(DEVICE)]).toEqual([null, null, '', null]);
+    await App.connect.fetch('/agent', message());
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).not.toHaveProperty('proof');
+  });
+
+  it.each([
+    ['the whole computer at first', {}, 'all'],
+    ['a folder of its own until something is allowed', { most: '' }, 'own'],
+    ['never more than the computer allows', { most: 'folder' }, 'own'],
+  ])('begins with %s', async (_, access, expected) => {
+    const { App } = await boot({ access });
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ id: '', access: expected });
+  });
+
+  it('keeps the last pick for the next chat, and forgets it with the folder', async () => {
+    const { App, shown } = await boot();
+    await App.connectAccess.choose('folder', FOLDER);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('folder'));
+    shown.folders = [];
+    await App.connectAccess.refresh(DEVICE, { force: true });
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
+  });
+
+  it('raises a chat with the next message and lowers it at once', async () => {
+    const { App, calls } = await boot({ chat: OWN, answer: (path, body) => (path.endsWith('/access') ? [200, { project: { id: '', name: '', access: body.access } }] : null) });
+    App.connect.learn(OWN, { id: '', name: '', access: 'own' });
+    await App.connectAccess.choose('all');
+    expect(calls).toEqual([]);
+    expect(await App.connectAccess.forMessage(DEVICE, OWN)).toEqual(project('all'));
+    await App.connect.fetch('/agent', message({ project: project('all') }));
+    expect(App.connect.project(OWN).access).toBe('all');
+    await App.connectAccess.choose('own');
+    expect(calls.at(-1)).toEqual({ method: 'PATCH', path: `/chats/${CHAT}/access`, body: { access: 'own' } });
+    expect(App.connect.project(OWN).access).toBe('own');
+  });
+
+  it('begins another chat for another folder', async () => {
+    const { App, calls } = await boot({ chat: OWN });
+    App.connect.learn(OWN, { ...project('folder'), id: 'b00000000002', name: 'other' });
+    await App.connectAccess.choose('folder', FOLDER);
+    expect(App.agentChat.anotherChat).toHaveBeenCalledOnce();
+    expect(calls).toEqual([]);
+  });
+
+  it('takes the level the computer names after another window changed it', async () => {
+    const { App } = await boot({ chat: OWN, answer: path => (path === '/agent' ? [409, { code: 'access_changed', project: { id: '', name: '', access: 'own' } }] : null) });
+    App.connect.learn(OWN, project('all'));
+    const response = await App.connect.fetch('/agent', message({ project: project('all') }));
+    await response.json();
+    expect(await App.connectAccess.forMessage(DEVICE, OWN)).toEqual(project('own'));
+  });
+});
+
+describe('the signature', () => {
+  it.each([['folder', true], ['all', true], ['own', false]])('a message on %s is signed: %s', async (access, signed) => {
+    const { App, calls } = await boot();
+    await App.connect.fetch('/agent', message({ project: project(access) }));
+    expect('proof' in calls[0].body).toBe(signed);
+    if (signed) expect(await signedWell(App, calls[0])).toBe(true);
+  });
+
+  it('is not needed to look for an answer', async () => {
+    const { App, calls } = await boot();
+    await App.connect.fetch('/agent', message({ project: project('all'), recover_only: true }));
+    expect(calls[0].body).not.toHaveProperty('proof');
+    expect(calls[0].body).not.toHaveProperty('project');
+  });
+
+  it('goes under a note to work on real folders and under an answer that wants it', async () => {
+    const { App, calls } = await boot();
+    const send = (path, body, sign) => App.connect.fetch(`/agent/chats/${OWN}/requests/r1/${path}`, { method: 'POST', body: JSON.stringify(body), sign });
+    await send('notes', { text: 'x', note_id: 'n1' });
+    App.connect.learn(OWN, project('all'));
+    await send('notes', { text: 'x', note_id: 'n2' });
+    await send('hold', { id: 'h', action: 'continue' }, true);
+    await send('hold', { id: 'h', action: 'deny' }, false);
+    expect(calls.map(call => 'proof' in call.body)).toEqual([false, true, true, false]);
+    expect(await signedWell(App, calls[1]) && await signedWell(App, calls[2])).toBe(true);
+  });
+
+  it('takes the clock of the computer once, and not a second time', async () => {
+    const now = Date.now() + 3600e3;
+    const { App, calls } = await boot({ answer: path => (path === '/agent' ? [403, { code: 'proof_expired', now }] : null) });
+    const response = await App.connect.fetch('/agent', message({ project: project('all') }));
+    expect(response.status).toBe(403);
+    expect(calls).toHaveLength(2);
+    expect(Math.abs(calls[1].body.proof.at - now)).toBeLessThan(5000);
+    expect(calls[1].body.proof.nonce).not.toBe(calls[0].body.proof.nonce);
+  });
+
+  it('comes from a key nobody can read, one per account, gone after logging out', async () => {
+    const { App } = await boot();
+    const [one, again, other] = await Promise.all(['u1', 'u1', 'u2'].map(uid => App.connectKey.of(uid)));
+    expect(again).toBe(one);
+    expect(other.id).not.toBe(one.id);
+    await expect(webcrypto.subtle.exportKey('pkcs8', one.privateKey)).rejects.toThrow();
+    await App.connectKey.forget('u1');
+    expect((await App.connectKey.of('u1')).id).not.toBe(one.id);
+  });
+});
+
+describe('what stands in the way', () => {
+  it('an unknown browser is let in at the computer first', async () => {
+    const { App } = await boot({ key: 'unknown' });
+    expect(App.connectAccess.blocker(DEVICE)).toMatchObject({ action: 'approve' });
+    await App.connectAccess.choose('own');
+    expect(App.connectAccess.blocker(DEVICE)).toBe(null);
+  });
+
+  it('a folder that is gone', async () => {
+    const { App, shown } = await boot();
+    await App.connectAccess.choose('folder', FOLDER);
+    shown.folders = [{ ...FOLDER, gone: true }];
+    await App.connectAccess.refresh(DEVICE, { force: true });
+    expect(App.connectAccess.blocker(DEVICE)).toMatchObject({ action: 'access', message: 'The folder “website” is no longer there.' });
+  });
+});
+
+describe('reading what a computer sends', () => {
+  it('shows signs nobody can see in a command', async () => {
+    const { App } = await boot();
+    expect(App.connectAccess.visible('rm\u202e -rf\t\u200bx\n')).toBe('rm\\u{202e} -rf\t\\u{200b}x\n');
+  });
+
+  it.each([
+    ['iPhone, Safari', 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0) Version/19.0 Mobile/15E148 Safari/604.1'],
+    ['Mac, Chrome', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/143.0 Safari/537.36'],
+    ['Windows, Edge', 'Mozilla/5.0 (Windows NT 10.0) Chrome/143.0 Safari/537.36 Edg/143.0'],
+    ['Linux, Firefox', 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'],
+  ])('names a browser %s', async (name, agent) => {
+    const { App } = await boot();
+    expect(App.connectKey.name(agent, 0)).toBe(name);
+  });
+});

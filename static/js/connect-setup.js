@@ -663,10 +663,16 @@
 
   const expired = () => Boolean(flow.pairing) && flow.pairing.ends <= Date.now();
 
-  // The browser that connects a computer is allowed there from the start.
-  async function pairingKey() {
+  // A new code. The browser that connects a computer is allowed there from the
+  // start; a server that does not know keys yet refuses the field, not the code.
+  async function newPairing(body = {}) {
+    const make = more => connect.request("POST", "/agent/connect/pairings", { ...body, ...more });
     const key = await App.connectKey?.of(connect.user());
-    return key ? { key: { spki: key.spki, name: App.connectKey.name() } } : {};
+    if (!key) return make();
+    try { return await make({ key: { spki: key.spki, name: App.connectKey.name() } }); } catch (error) {
+      if (error?.status !== 422) throw error;
+      return make();
+    }
   }
 
   // A code that is still valid serves again when the window comes back.
@@ -676,7 +682,7 @@
     flow.error = "";
     flow.pairing = null;
     try {
-      const made = await connect.request("POST", "/agent/connect/pairings", await pairingKey());
+      const made = await newPairing();
       if (!made?.pairing_id || !made.commands) throw new Error("That didn’t work. Try again.");
       flow.pairing = { ...made, ends: Date.now() + LINE_LASTS };
     } catch (error) {
@@ -1170,5 +1176,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, update, handOver, begun, handheld, pairingKey });
+  App.connectSetup = Object.freeze({ open, update, handOver, begun, handheld, newPairing });
 })();
