@@ -789,8 +789,8 @@ sein Name. Bei `own` und bei `all` ohne Ordner arbeitet der Chat in seinem eigen
   Verschoben, gelöscht oder inzwischen gesperrt: 409 `folder_gone`. Nie wird still
   etwas anderes genommen.
 - Hochstufen gilt mit der nächsten Nachricht.
-- Zwei Antworten zugleich im selben Ordner (oder einem darin) nähmen die Änderungen der
-  anderen für ihre eigenen: 409 `busy`.
+- Mehrere Chats dürfen zugleich im selben Ordner arbeiten, auch in einem Ordner darin
+  (zum Rückgängig siehe [unten](#geänderte-dateien)).
 
 Auf `folder` und `all` brauchen auch Notizen (`…/notes`) und Rückgängig eine
 Unterschrift. **Regel für jede neue Route, die Arbeit beginnt oder ihr etwas sagt**
@@ -843,13 +843,19 @@ die Antwort dort nichts geändert hat:
 
 ```
 {files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, kept?: "large" | "newer"}],
- more: 0, undo: "ready" | "undone" | "", note?: "large" | "space"}
+ more: 0, undo: "ready" | "undone" | "", note?: "large" | "space" | "shared"}
 ```
 
 `path` ist relativ zum Ordner, mit `/`. Höchstens 200 Einträge, `more` zählt den Rest.
 `added`/`removed` sind Zeilen, `lines` sagt, ob es einen Unterschied zu zeigen gibt.
 `kept`: Diese Datei bleibt beim Zurücknehmen, wie sie ist (zu groß zum Sichern oder
-seither geändert). `undo` ist leer, wenn nichts gesichert wurde, `note` sagt, warum.
+seither geändert). `undo` ist leer, wenn es keinen Weg zurück gibt, `note` sagt, warum.
+
+`shared`: Zur selben Zeit hat noch eine Antwort in diesem Ordner, darüber oder darin
+gearbeitet. Beide Listen zeigen, was sich dort in ihrer Zeit geändert hat, und keine
+lässt sich zurücknehmen: Es nähme die Arbeit der anderen mit. Wem was gehört, melden die
+Anbieterprogramme nur für ihre eigenen Dateiwerkzeuge, nicht für Befehle, also wird es
+nicht geraten. Die nächste Antwort, die dort allein arbeitet, hat wieder einen Weg zurück.
 
 - `GET /chats/{chat}/turns/{turn}/changes/{n}` (Platz in `files`) → `{path, kind, lines:
   [[" " | "+" | "-" | "@", Text]], from, cut}`; `from` ist die Nummer der ersten Zeile,
