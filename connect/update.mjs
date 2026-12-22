@@ -58,7 +58,7 @@ export class Updater {
   }
 
   get state() {
-    return readJson(this.stateFile, {}) || {};
+    return readJson(this.stateFile, {}, { damaged: {} }) || {};
   }
 
   async get(address, limit) {

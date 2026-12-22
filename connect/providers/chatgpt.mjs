@@ -94,6 +94,7 @@ export class ChatGPTTurn {
     this.windows = [];
     this.open = "";
     this.error = null;
+    this.notes = new Map();
   }
 
   notification(method, params) {
@@ -112,6 +113,11 @@ export class ChatGPTTurn {
   }
 
   item(item, completed) {
+    // Codex repeats a message once the model gets to see it.
+    if (item.type === "userMessage" && this.notes.has(item.clientId)) {
+      this.emit({ k: "note", ...this.notes.get(item.clientId) });
+      this.notes.delete(item.clientId);
+    }
     if (item.type === "agentMessage") {
       if (!completed && this.open && this.open !== item.id) this.answer.setAside();
       if (completed && item.text && this.open !== item.id) {
@@ -195,6 +201,7 @@ export class ChatGPTSession {
   }
 
   message(message) {
+    this.heard = Date.now();
     if (message.id !== undefined && message.method) {
       this.lines.send({ id: message.id, error: { code: -32601, message: "not available" } });
     } else if (message.id !== undefined) {
@@ -233,8 +240,10 @@ export class ChatGPTSession {
     if (this.resuming) {
       try {
         await this.request("thread/resume", { threadId: this.thread, ...shared });
-      } catch {
-        throw Object.assign(new Error("session"), { code: "session_lost" });
+      } catch (error) {
+        // Only when Codex says so: after a timeout the record is still there, and a new session would forget it.
+        const lost = /no rollout found|thread not found/i.test(error.detail?.message || "");
+        throw Object.assign(new Error("session"), { code: lost ? "session_lost" : error.detail ? chatgptFailure(error.detail) : "provider_busy" });
       }
       return;
     }
@@ -271,9 +280,9 @@ export class ChatGPTSession {
   async note(id, text) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
+    turn.notes.set(id, { id, text });
     try {
-      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, input: [{ type: "text", text }] });
-      turn.emit({ k: "note", id, text });
+      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, clientUserMessageId: id, input: [{ type: "text", text }] });
       return true;
     } catch {
       return false;

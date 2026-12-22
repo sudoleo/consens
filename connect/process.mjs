@@ -153,6 +153,8 @@ export class JsonLines {
     };
     this.child.on("error", () => finish(-1));
     this.child.on("close", finish);
+    // Something it started may still hold its output open, and then "close" never comes.
+    this.child.on("exit", (code) => { setTimeout(() => finish(code), 1000).unref(); });
   }
 
   send(message) {

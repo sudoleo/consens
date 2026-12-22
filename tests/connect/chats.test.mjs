@@ -76,6 +76,7 @@ test("a cut line at any point loses nothing", async (t) => {
     for (;;) {
       const { json } = await server.ask("GET", `/agent/chats/${chat}/live?request_id=${body.client_request_id}&after=${after}`);
       assert.equal(json.known, true);
+      if (json.reset) text = json.reset.text;
       for (const event of json.events) if (event.type === "delta") text += event.data.text;
       after = json.last_seq;
       if (json.done) break;

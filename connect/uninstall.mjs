@@ -12,7 +12,10 @@ import { removeEmptyWorkspace } from "./workspace.mjs";
 function forgetChats(paths, claude) {
   for (const account of folders(paths.accounts)) {
     for (const chat of folders(path.join(paths.accounts, account, "chats"))) {
-      const folder = readJson(path.join(paths.accounts, account, "chats", chat, "chat.json"))?.folder;
+      let folder = "";
+      try {
+        folder = readJson(path.join(paths.accounts, account, "chats", chat, "chat.json"))?.folder;
+      } catch { /* one that cannot be read must not keep the others */ }
       if (!folder) continue;
       claude.forget(folder);
       removeEmptyWorkspace(folder);

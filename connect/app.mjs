@@ -18,11 +18,11 @@ export class App {
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake(), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
     // What a crash left behind; no answer of a former process can still use it.
     const tmp = freshTmp(paths);
-    this.store = new ChatStore(privateDir(device.dir));
+    this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
     this.providers = new Providers({ drivers, paths, log, onChange: () => this.changed() });
     this.runs = new Runs({
@@ -53,7 +53,7 @@ export class App {
     this.runs.recover();
     this.clean();
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
-    this.guard = setInterval(() => { this.checkLink(); this.store.flush(); }, Math.min(30_000, this.unlinkedLimit));
+    this.guard = setInterval(() => { this.checkLink(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
     this.link.start();
     await this.providers.start();
   }
@@ -67,6 +67,7 @@ export class App {
     this.link.announce();
     this.note();
     this.log("connected", { version });
+    this.runs.refreshProfile();
     this.onWelcome({ version, minimum });
   }
 

@@ -82,12 +82,12 @@ export class ChatGPTAccount {
   }
 
   get file() {
-    const active = readJson(path.join(this.dir, "active.json"));
+    const active = readJson(path.join(this.dir, "active.json"), null, { damaged: null });
     return /^[a-f0-9]{16}$/.test(active?.account || "") ? path.join(this.dir, `${active.account}.json`) : null;
   }
 
   record() {
-    return this.file ? readJson(this.file) : null;
+    return this.file ? readJson(this.file, null, { damaged: null }) : null;
   }
 
   save(record) {
@@ -98,7 +98,7 @@ export class ChatGPTAccount {
 
   hostId() {
     const file = path.join(this.dir, "host.json");
-    const known = readJson(file)?.ext_agent_host_id;
+    const known = readJson(file, null, { damaged: null })?.ext_agent_host_id;
     if (known) return known;
     const id = `urn:uuid:${randomUUID()}`;
     writeJson(file, { ext_agent_host_id: id });

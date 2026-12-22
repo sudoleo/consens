@@ -63,7 +63,6 @@ export class Api {
 
   async handle({ route, query = {}, body = Buffer.alloc(0) }) {
     const [chat, ...rest] = route.params;
-    if (chat && !this.store.get(chat)) return missing();
     const request = { query: new URLSearchParams(query && typeof query === "object" ? query : {}), body };
     if (["POST", "PATCH"].includes(route.method)) {
       try {
@@ -72,6 +71,7 @@ export class Api {
       if (!request.json || typeof request.json !== "object" || Array.isArray(request.json)) return refuse(422, "invalid_request");
     }
     try {
+      if (chat && !this.store.get(chat)) return missing();
       return await route.handler.call(this, request, ...(chat ? [chat, ...rest] : []));
     } catch (error) {
       if (error.code === "invalid_cursor") return refuse(400, "invalid_cursor");

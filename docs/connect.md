@@ -168,7 +168,8 @@ Rechner → Server
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
 - `end {id, error?}`
-- `pull {id, bytes}`: so viel vom Anfragekörper darf noch kommen
+- `pull {id, bytes}`: so viel vom Anfragekörper darf über die ersten 64 KiB hinaus
+  noch kommen
 - `pong {n}`
 
 Server → Rechner
@@ -189,8 +190,14 @@ Genauer:
 - `bytes` in `pull` zählt den Inhalt nach dem Entpacken, ebenso die 64 KiB je
   `chunk`. Mit `b64: true` ist `data` Base64, sonst Text.
 - Der Server gibt nach jedem `req` 256 KiB frei und füllt nach, sobald der Browser
-  gelesen hat. Den Anfragekörper schickt er immer als Base64 und erst nach `pull`;
-  ohne Körper (`length: 0`) kommt gleich `end`.
+  gelesen hat. Den Anfragekörper schickt er immer als Base64. Die ersten 64 KiB
+  gehen ohne `pull` gleich nach `req` hinaus, das spart je Nachricht einen Hin- und
+  Rückweg. Für den Rest schickt der Rechner ein `pull` über `length` minus 65.536.
+  `end` folgt auf das letzte Stück, bei `length: 0` gleich auf `req`. Lehnt der Rechner
+  ab (`res` ohne `pull`), kommt vom Rest nichts mehr. Was zu einer schon beantworteten
+  `id` noch eintrifft, übergeht er.
+- Antworten gehören zu der Leitung, auf der ihre Anfrage kam. Nach dem Neuverbinden
+  schickt der Rechner auf der neuen nichts zu Anfragen der alten.
 - Wer mehr schickt als freigegeben, verliert diese Anfrage. Kaputtes JSON, ein
   falscher `chunk` oder eine nie vergebene `id` beenden die Leitung (`protocol`).
 - Frames einer Live-Antwort enden mit `\n\n`. Der Server reicht nur ganze Frames
@@ -237,7 +244,9 @@ Pfade, Feldnamen, Frames und Turn-Formen sind die der vorhandenen Agent-Routen
 Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 `{bookmark}` sind dieselbe Kennung (32 Hex-Zeichen, vom Rechner gewürfelt).
 
-- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`
+- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`.
+  `query` ist auf 500 Zeichen gekürzt. Eine Seite endet auch vor `limit`, wenn sie zu
+  groß würde (`has_more`), und `pinned` nennt dann nur die zuletzt angehefteten
 - `GET /bookmarks/{chat}/conversation?cursor&limit`: Turns samt `running`
 - `PATCH /bookmarks/{chat}/title`, `PATCH /bookmarks/{chat}/pin`
 - `POST /chats {title, temporary}`, `DELETE /chats/{chat}` (mit Rückfrage der
@@ -258,6 +267,27 @@ derselben `note_id` wirkt einmal, Stop wirkt mehrfach wie einmal. Stirbt das
 Programm mitten in einem Lauf, endet dieser mit `interrupted` und wird nicht
 wiederholt: Was er schon getan hat, ist unbekannt. Temporäre Chats stehen in
 keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
+
+**Eine Notiz verschwindet nie.** `{status: "added"}` heißt: Der Rechner hat sie
+gespeichert und dem Anbieter gegeben. Gelesen ist sie erst mit dem Ereignis
+`note-<id>` (`from_user: true`) in der Antwort. Endet die Antwort vorher, auch durch
+Stopp, Fehler oder Absturz, steht sie im Turn unter `unread_notes: [{id, text}]`: in
+`final.turn`, bei Fehlern in `saved_answer.turn` und im Verlauf. Das Feld fehlt, wenn
+alles gelesen ist. Die Oberfläche legt diese Texte zurück ins Eingabefeld, je `id`
+einmal. Bei 409 `not_running` hat der Rechner die Notiz nicht genommen, dann hat die
+Seite sie noch selbst; das gilt auch für die Wiederholung einer Notiz, die schon in
+`unread_notes` steht.
+
+**Lesefehler.** Kann der Rechner eine Datei gerade nicht lesen, antwortet er 500
+`provider_error` und nie „gibt es nicht“. Die Seite darf dieselbe Anfrage mit
+derselben `client_request_id` wiederholen, ohne dass etwas doppelt läuft.
+
+**Stille.** Kommt vom Anbieterprogramm 30 Minuten lang gar nichts, auch kein
+unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error`).
+
+`/live` hält eine beendete Antwort nur verdichtet: Wer hinter dem Ende ist, bekommt
+`reset` mit dem Text und das letzte Ereignis mit dem ganzen Turn. Ältere beendete
+Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |

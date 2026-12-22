@@ -107,10 +107,25 @@ export function writeJson(file, value) {
   writePrivate(file, `${JSON.stringify(value, null, 1)}\n`);
 }
 
-export function readJson(file, fallback = null) {
+/**
+ * `fallback` stands for "there is none". A disk that does not answer or a file
+ * a virus scanner holds is something else and throws: taken for missing, it
+ * would start a question twice or bring settings back that somebody changed.
+ * `damaged` is for files this program can do without and writes anew.
+ */
+export function readJson(file, fallback = null, { damaged } = {}) {
+  let text;
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    text = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return fallback;
+    throw error;
+  }
+  try {
+    return JSON.parse(text);
   } catch {
-    return fallback;
+    if (damaged !== undefined) return damaged;
+    // The message of a SyntaxError quotes the file.
+    throw Object.assign(new Error("damaged"), { code: "damaged" });
   }
 }

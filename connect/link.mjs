@@ -6,9 +6,10 @@
 import fs from "node:fs";
 
 import { PROTOCOL, VERSION } from "./version.mjs";
-import { JSON_LIMIT } from "./api.mjs";
 
 const CHUNK = 64 * 1024;
+/** So much of a body the server sends with its request; it saves a way there and back on nearly every message. */
+const FREE = CHUNK;
 const FRAME_LIMIT = 1024 * 1024;
 const MAX_OPEN = 16;
 const SILENCE = 45_000;
@@ -45,11 +46,16 @@ const wellFormed = (message) => isText(message.t) && (!Object.hasOwn(FORMS, mess
 
 class Exchange {
   constructor(line, id, route, request) {
-    Object.assign(this, { line, id, route, request });
+    // Numbers start anew on every line, so an answer belongs to the line its question came on.
+    Object.assign(this, { line, id, route, request, socket: line.socket });
     this.credit = 0;
     this.body = [];
     this.received = 0;
     this.closed = false;
+  }
+
+  send(message) {
+    if (this.line.socket === this.socket) this.line.send(message);
   }
 
   allow(bytes) {
@@ -76,7 +82,7 @@ class Exchange {
     this.answered = true;
     this.bodyDone = true;
     try {
-      this.line.send({ t: "res", id: this.id, status: response.status, type: response.type });
+      this.send({ t: "res", id: this.id, status: response.status, type: response.type });
       if (response.stream) for await (const part of response.stream) await this.write(Buffer.from(part), true);
       else if (response.file) await this.writeFile(response.file);
       else await this.write(Buffer.from(response.body), true);
@@ -102,20 +108,20 @@ class Exchange {
       }
       const part = rest.subarray(0, size);
       this.credit -= size;
-      this.line.send({ t: "chunk", id: this.id, ...(text ? { data: part.toString("utf8") } : { data: part.toString("base64"), b64: true }) });
+      this.send({ t: "chunk", id: this.id, ...(text ? { data: part.toString("utf8") } : { data: part.toString("base64"), b64: true }) });
       rest = rest.subarray(size);
     }
   }
 
   end(error) {
-    this.line.send({ t: "end", id: this.id, ...(error ? { error } : {}) });
+    this.send({ t: "end", id: this.id, ...(error ? { error } : {}) });
     this.close();
   }
 
   /** Ends this request only. The answer behind it goes on. */
   close() {
     this.closed = true;
-    this.line.exchanges.delete(this.id);
+    if (this.line.exchanges.get(this.id) === this) this.line.exchanges.delete(this.id);
     this.wake?.();
   }
 }
@@ -280,7 +286,7 @@ export class Link {
       exchange.finish({ status, type: "application/json", body: JSON.stringify({ error: code, code }) });
       return;
     }
-    // Small enough to be allowed at once: the route's own limit is the bound.
-    if (message.length > 0) this.send({ t: "pull", id, bytes: Math.min(message.length, route.bytes || JSON_LIMIT) });
+    // Small enough to be allowed at once: the route's own limit is the bound. The first piece comes unasked.
+    if (message.length > FREE) this.send({ t: "pull", id, bytes: message.length - FREE });
   }
 }

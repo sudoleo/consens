@@ -98,7 +98,7 @@ export async function pair({ paths, code, base = BASE, ask = askTerminal, confir
   if (confirm) {
     if (await confirm(account) !== true) return null;
   } else {
-    const before = readJson(paths.device);
+    const before = readJson(paths.device, null, { damaged: null });
     if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
     const answer = await ask(say("pair.confirm", lang, { account }));
     if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
@@ -116,13 +116,14 @@ export async function pair({ paths, code, base = BASE, ask = askTerminal, confir
 
 /** The server refuses it from now on. Whose computer this was stays known, for `status`. */
 export function forgetToken(paths) {
-  const { account, base, name } = readJson(paths.device) || {};
+  const { account, base, name } = readJson(paths.device, null, { damaged: null }) || {};
   writeJson(paths.device, { account, base, name, revoked: true });
 }
 
-export const wasRevoked = (paths) => readJson(paths.device)?.revoked === true;
+export const wasRevoked = (paths) => readJson(paths.device, null, { damaged: null })?.revoked === true;
 
 export function readDevice(paths) {
-  const device = readJson(paths.device);
+  // Without a readable one only connecting again helps, and that is what the person is told.
+  const device = readJson(paths.device, null, { damaged: null });
   return device?.token && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
 }

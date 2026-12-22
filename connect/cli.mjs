@@ -156,7 +156,7 @@ class Cli {
       this.say("stopped");
       return 1;
     }
-    const off = !live.online && readJson(this.paths.status, {})?.reason === "disabled";
+    const off = !live.online && readJson(this.paths.status, {}, { damaged: {} })?.reason === "disabled";
     this.say(live.online ? "status.online" : off ? "status.disabled" : "status.offline", { account: device.account });
     for (const [id, state] of Object.entries(live.providers)) if (!live.allowed.length || live.allowed.includes(id)) this.say(...describe(id, state));
     return 0;

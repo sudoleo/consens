@@ -96,7 +96,10 @@ export class FakeServer {
       exchange.parts.push(part);
       if (exchange.refill) this.tell({ t: "pull", id: message.id, bytes: part.length });
     }
-    if (message.t === "pull") exchange.pulled += message.bytes;
+    if (message.t === "pull") {
+      exchange.pulled += message.bytes;
+      this.pump(exchange, message.bytes);
+    }
     if (message.t === "end") Object.assign(exchange, { done: true, error: message.error });
   }
 
@@ -116,9 +119,22 @@ export class FakeServer {
     this.open.set(id, exchange);
     this.tell({ t: "req", id, method, path: address, query: Object.fromEntries(new URLSearchParams(search)), type: bytes.length ? type : "", length: bytes.length });
     if (window) this.tell({ t: "pull", id, bytes: window });
-    for (let at = 0; at < bytes.length; at += 65536) this.tell({ t: "chunk", id, data: bytes.subarray(at, at + 65536).toString("base64"), b64: true });
-    this.tell({ t: "end", id });
+    exchange.rest = bytes;
+    this.pump(exchange, 65536);
     return exchange;
+  }
+
+  /** The first 64 KiB of a body go out with the request, the rest only when asked for. */
+  pump(exchange, room) {
+    if (!exchange.rest) return;
+    for (let left = room; left > 0 && exchange.rest.length; left -= 65536) {
+      const part = exchange.rest.subarray(0, Math.min(left, 65536));
+      exchange.rest = exchange.rest.subarray(part.length);
+      this.tell({ t: "chunk", id: exchange.id, data: part.toString("base64"), b64: true });
+    }
+    if (exchange.rest.length) return;
+    exchange.rest = null;
+    this.tell({ t: "end", id: exchange.id });
   }
 
   async ask(method, target, body, options) { return this.request(method, target, body, options).finish(); }

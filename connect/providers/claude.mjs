@@ -227,7 +227,7 @@ export class ClaudeTurn {
 
 /** What went wrong before Claude Code could answer at all, read from its exit. */
 export function startFailure(stderr) {
-  if (/no conversation found|session.*not found/i.test(stderr)) return "session_lost";
+  if (/no conversation found with session id/i.test(stderr)) return "session_lost";
   if (/sandbox/i.test(stderr)) return "sandbox_unavailable";
   if (/log ?in|authenticat|credential/i.test(stderr)) return "signed_out";
   if (/model/i.test(stderr) && /not (found|available|exist)/i.test(stderr)) return "model_unavailable";
@@ -265,6 +265,7 @@ export class ClaudeSession {
   }
 
   receive(event) {
+    this.heard = Date.now();
     if (event.type === "control_response" && event.response?.request_id === "account") {
       clearTimeout(this.limit);
       if (paidByPlan(event.response.response?.account)) this.settle();

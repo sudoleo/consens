@@ -138,8 +138,8 @@ function reasoningLine(text) {
     const title = heading(line);
     if (title && title.length <= LINE_CHARS) return title;
     const sentences = clean(line).match(/[^.!?]+(?:[.!?](?!\s|$)[^.!?]*)*[.!?]+(?=\s|$)/g) || [];
-    const fitting = sentences.map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 12 && sentence.length <= LINE_CHARS);
-    if (fitting.length) return fitting.at(-1);
+    const fitting2 = sentences.map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 12 && sentence.length <= LINE_CHARS);
+    if (fitting2.length) return fitting2.at(-1);
   }
   return "";
 }
@@ -457,11 +457,19 @@ function writeJson(file, value) {
   writePrivate(file, `${JSON.stringify(value, null, 1)}
 `);
 }
-function readJson(file, fallback = null) {
+function readJson(file, fallback = null, { damaged } = {}) {
+  let text;
   try {
-    return JSON.parse(fs2.readFileSync(file, "utf8"));
+    text = fs2.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return fallback;
+    throw error;
+  }
+  try {
+    return JSON.parse(text);
   } catch {
-    return fallback;
+    if (damaged !== void 0) return damaged;
+    throw Object.assign(new Error("damaged"), { code: "damaged" });
   }
 }
 
@@ -743,10 +751,19 @@ import fs3 from "node:fs";
 import path4 from "node:path";
 import { randomBytes as randomBytes2 } from "node:crypto";
 var PAGE_BYTES = 9e5;
+var LIST_BYTES = PAGE_BYTES / 2;
 var TEMPORARY_TTL = 24 * 3600 * 1e3;
 var TITLE_CHARS = 120;
 var ID = /^[0-9a-f]{32}$/;
 var deriveTitle = (text) => String(text || "").replace(/\s+/g, " ").trim().slice(0, TITLE_CHARS).trim();
+function fitting(chats, bytes) {
+  let room = bytes;
+  const end = chats.findIndex((chat, index) => {
+    room -= Buffer.byteLength(JSON.stringify(bookmarkMeta(chat)));
+    return index > 0 && room < 0;
+  });
+  return end < 0 ? chats : chats.slice(0, end);
+}
 var encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 function decode(cursor) {
   try {
@@ -757,19 +774,35 @@ function decode(cursor) {
   throw Object.assign(new Error("cursor"), { code: "invalid_cursor" });
 }
 var ChatStore = class {
-  constructor(dir) {
+  constructor(dir, { log = () => {
+  } } = {}) {
+    this.log = log;
     this.dir = privateDir(path4.join(dir, "chats"));
     this.chats = /* @__PURE__ */ new Map();
     this.late = /* @__PURE__ */ new Map();
-    for (const id of fs3.readdirSync(this.dir)) {
-      const chat = ID.test(id) && readJson(path4.join(this.dir, id, "chat.json"));
-      if (chat?.id === id) this.chats.set(id, chat);
+    this.unread = new Set(fs3.readdirSync(this.dir).filter((id) => ID.test(id)));
+    this.load();
+  }
+  /** A chat that cannot be read now is asked for again; until then it is an error, not a missing chat. */
+  load() {
+    for (const id of [...this.unread]) {
+      try {
+        this.read(id);
+      } catch (error) {
+        this.log("chat_unreadable", { chat: id, error: error.code || error.name });
+      }
     }
+  }
+  read(id) {
+    const chat = readJson(path4.join(this.dir, id, "chat.json"));
+    this.unread.delete(id);
+    if (chat?.id === id) this.chats.set(id, chat);
   }
   path(id, ...rest) {
     return path4.join(this.dir, id, ...rest);
   }
   get(id) {
+    if (this.unread.has(id)) this.read(id);
     return this.chats.get(id) || null;
   }
   create({ title = "", temporary = false }) {
@@ -784,6 +817,7 @@ var ChatStore = class {
       created_at: now2,
       updated_at: now2,
       turn_count: 0,
+      turns: [],
       pinned_at: null,
       model_label: "",
       folder: "",
@@ -836,24 +870,35 @@ var ChatStore = class {
     const file = this.turnFile(id, position);
     return this.late.get(file) || readJson(file);
   }
-  /** Newest first: the one asked for is nearly always the last. */
+  /** The chat knows the ids of its turns, so only the one asked for is read. */
   findTurn(id, turnId2) {
-    for (let position = this.get(id)?.turn_count || 0; position > 0; position -= 1) {
-      const turn = this.turn(id, position);
-      if (turn?.id === turnId2) return turn;
+    const position = (this.get(id)?.turns || []).lastIndexOf(turnId2) + 1;
+    if (!position) return null;
+    const turn = this.turn(id, position);
+    if (!turn) throw Object.assign(new Error("turn"), { code: "damaged" });
+    return turn;
+  }
+  /** For showing: one damaged turn must not hide the others. A disk that does not answer still throws. */
+  shown(read) {
+    try {
+      return read();
+    } catch (error) {
+      if (error.code !== "damaged") throw error;
+      this.log("file_damaged", {});
+      return null;
     }
-    return null;
   }
   turnsAfter(id, position) {
     const turns = [];
     for (let next = position + 1; next <= (this.get(id)?.turn_count || 0); next += 1) {
-      const turn = this.turn(id, next);
+      const turn = this.shown(() => this.turn(id, next));
       if (turn) turns.push(turn);
     }
     return turns;
   }
   /** Chats with a message, newest first. Temporary ones are in no list. */
   list({ cursor = "", limit }) {
+    this.load();
     const order = (a, b) => {
       const [left, right] = a.updated_at === b.updated_at ? [a.id, b.id] : [a.updated_at, b.updated_at];
       return left === right ? 0 : left < right ? 1 : -1;
@@ -864,13 +909,14 @@ var ChatStore = class {
       const [updated, id] = decode(cursor);
       rows = listed.filter((chat) => order({ updated_at: updated, id }, chat) < 0);
     }
-    const page3 = rows.slice(0, limit);
-    const more = rows.length > limit;
+    const page3 = fitting(rows.slice(0, limit), LIST_BYTES);
+    const more = rows.length > page3.length;
     return {
       page: page3,
       has_more: more,
       next_cursor: more ? encode([page3.at(-1).updated_at, page3.at(-1).id]) : null,
-      pinned: cursor ? [] : listed.filter((chat) => chat.pinned_at).sort((a, b) => a.pinned_at < b.pinned_at ? 1 : -1)
+      // Those that do not fit any more still stand in the list itself.
+      pinned: cursor ? [] : fitting(listed.filter((chat) => chat.pinned_at).sort((a, b) => a.pinned_at < b.pinned_at ? 1 : -1), LIST_BYTES)
     };
   }
   conversation(id, { cursor = "", limit }) {
@@ -880,7 +926,8 @@ var ChatStore = class {
     let position = Number.isInteger(after) && after > 0 ? after : 0;
     let room = PAGE_BYTES;
     while (position < last && turns.length < limit) {
-      const turn = this.turn(id, position + 1);
+      const next = position + 1;
+      const turn = this.shown(() => this.turn(id, next));
       room -= turn ? Buffer.byteLength(JSON.stringify(turn)) + Buffer.byteLength(turn.assistant_response) : 0;
       if (turns.length && room < 0) break;
       position += 1;
@@ -903,9 +950,10 @@ var ChatStore = class {
     let names = [];
     try {
       names = fs3.readdirSync(this.path(id, "files"));
-    } catch {
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
     }
-    return names.filter((name) => /^[0-9a-f]{32}\.json$/.test(name)).map((name) => readJson(this.path(id, "files", name))).filter(Boolean).sort((a, b) => a.created_at < b.created_at ? -1 : 1);
+    return names.filter((name) => /^[0-9a-f]{32}\.json$/.test(name)).map((name) => this.shown(() => readJson(this.path(id, "files", name)))).filter(Boolean).sort((a, b) => a.created_at < b.created_at ? -1 : 1);
   }
   /** Temporary chats and those that never got a message, a day after they were last used. */
   expired(now2 = Date.now()) {
@@ -1120,7 +1168,6 @@ var Api = class {
   }
   async handle({ route, query = {}, body = Buffer.alloc(0) }) {
     const [chat, ...rest] = route.params;
-    if (chat && !this.store.get(chat)) return missing();
     const request = { query: new URLSearchParams(query && typeof query === "object" ? query : {}), body };
     if (["POST", "PATCH"].includes(route.method)) {
       try {
@@ -1130,6 +1177,7 @@ var Api = class {
       if (!request.json || typeof request.json !== "object" || Array.isArray(request.json)) return refuse(422, "invalid_request");
     }
     try {
+      if (chat && !this.store.get(chat)) return missing();
       return await route.handler.call(this, request, ...chat ? [chat, ...rest] : []);
     } catch (error) {
       if (error.code === "invalid_cursor") return refuse(400, "invalid_cursor");
@@ -1440,6 +1488,9 @@ var JsonLines = class {
     };
     this.child.on("error", () => finish(-1));
     this.child.on("close", finish);
+    this.child.on("exit", (code) => {
+      setTimeout(() => finish(code), 1e3).unref();
+    });
   }
   send(message) {
     if (!this.alive || !this.child.stdin.writable) return false;
@@ -1482,7 +1533,8 @@ function run(command2, args, { env, cwd, timeout = 15e3, input } = {}) {
 }
 
 // connect/awake.mjs
-var WINDOWS = `$k = Add-Type -PassThru -Name K -Namespace C -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'; [void]$k::SetThreadExecutionState(0x80000001); [void][Console]::In.ReadLine()`;
+var LATER = { win32: 2e4 };
+var WINDOWS = `$k = Add-Type -PassThru -Name K -Namespace C -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'; if ($k::SetThreadExecutionState(2147483649) -eq 0) { exit 1 }; [void][Console]::In.ReadLine()`;
 function command(platform, pid) {
   if (platform === "darwin") return ["/usr/bin/caffeinate", ["-i", "-w", String(pid)]];
   if (platform === "linux") return ["systemd-inhibit", ["--what=idle:sleep", "--who=consens", "--why=Answer in progress", "--mode=block", "cat"]];
@@ -1490,15 +1542,19 @@ function command(platform, pid) {
   return null;
 }
 var Awake = class {
-  constructor({ platform = process.platform, start = spawn2 } = {}) {
-    Object.assign(this, { platform, start });
+  constructor({ platform = process.platform, start = spawn2, later = LATER[platform] || 0, log = () => {
+  } } = {}) {
+    Object.assign(this, { platform, start, later, log });
     this.holders = 0;
     this.child = null;
   }
   /** Returns the function that lets go again. */
   hold() {
     this.holders += 1;
-    if (this.holders === 1) this.begin();
+    if (this.holders === 1) {
+      if (this.later) this.timer = setTimeout(() => this.begin(), this.later);
+      else this.begin();
+    }
     let held = true;
     return () => {
       if (!held) return;
@@ -1511,15 +1567,21 @@ var Awake = class {
     const [program, args] = command(this.platform, process.pid) || [];
     if (!program) return;
     this.child = this.start(program, args, { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
-    this.child.on("error", () => {
+    stepBack(this.child);
+    const { child } = this;
+    child.on("error", () => this.log("awake_failed", {}));
+    child.on("exit", (code) => {
+      if (this.child === child) this.log("awake_failed", { code });
     });
     this.child.stdin?.on("error", () => {
     });
   }
   end() {
-    this.child?.stdin?.end();
-    this.child?.kill();
+    clearTimeout(this.timer);
+    const { child } = this;
     this.child = null;
+    child?.stdin?.end();
+    child?.kill();
   }
 };
 
@@ -1532,6 +1594,7 @@ var PROTOCOL = 2;
 
 // connect/link.mjs
 var CHUNK = 64 * 1024;
+var FREE = CHUNK;
 var FRAME_LIMIT = 1024 * 1024;
 var MAX_OPEN = 16;
 var SILENCE = 45e3;
@@ -1561,11 +1624,14 @@ var FORMS = {
 var wellFormed = (message) => isText(message.t) && (!Object.hasOwn(FORMS, message.t) || FORMS[message.t](message));
 var Exchange = class {
   constructor(line, id, route, request) {
-    Object.assign(this, { line, id, route, request });
+    Object.assign(this, { line, id, route, request, socket: line.socket });
     this.credit = 0;
     this.body = [];
     this.received = 0;
     this.closed = false;
+  }
+  send(message) {
+    if (this.line.socket === this.socket) this.line.send(message);
   }
   allow(bytes) {
     this.credit += bytes;
@@ -1588,7 +1654,7 @@ var Exchange = class {
     this.answered = true;
     this.bodyDone = true;
     try {
-      this.line.send({ t: "res", id: this.id, status: response.status, type: response.type });
+      this.send({ t: "res", id: this.id, status: response.status, type: response.type });
       if (response.stream) for await (const part of response.stream) await this.write(Buffer.from(part), true);
       else if (response.file) await this.writeFile(response.file);
       else await this.write(Buffer.from(response.body), true);
@@ -1613,18 +1679,18 @@ var Exchange = class {
       }
       const part = rest.subarray(0, size);
       this.credit -= size;
-      this.line.send({ t: "chunk", id: this.id, ...text ? { data: part.toString("utf8") } : { data: part.toString("base64"), b64: true } });
+      this.send({ t: "chunk", id: this.id, ...text ? { data: part.toString("utf8") } : { data: part.toString("base64"), b64: true } });
       rest = rest.subarray(size);
     }
   }
   end(error) {
-    this.line.send({ t: "end", id: this.id, ...error ? { error } : {} });
+    this.send({ t: "end", id: this.id, ...error ? { error } : {} });
     this.close();
   }
   /** Ends this request only. The answer behind it goes on. */
   close() {
     this.closed = true;
-    this.line.exchanges.delete(this.id);
+    if (this.line.exchanges.get(this.id) === this) this.line.exchanges.delete(this.id);
     this.wake?.();
   }
 };
@@ -1784,7 +1850,7 @@ var Link = class {
       exchange.finish({ status, type: "application/json", body: JSON.stringify({ error: code, code }) });
       return;
     }
-    if (message.length > 0) this.send({ t: "pull", id, bytes: Math.min(message.length, route.bytes || JSON_LIMIT) });
+    if (message.length > FREE) this.send({ t: "pull", id, bytes: message.length - FREE });
   }
 };
 
@@ -1793,6 +1859,7 @@ var MAX_EVENTS = 1e4;
 var MAX_BYTES = 4 * 1024 * 1024;
 var FRAME_OVERHEAD = 256;
 var ENDED_TTL = 6e5;
+var ENDED_BYTES = 2 * 1024 * 1024;
 var PER_READ = 500;
 var STICKY = /* @__PURE__ */ new Set(["accepted", "started"]);
 var READ_BYTES = 6e5;
@@ -1807,12 +1874,15 @@ var LiveRun = class {
     this.baseText = [];
     this.sticky = /* @__PURE__ */ new Map();
     this.waiting = /* @__PURE__ */ new Set();
+    this.followers = 0;
   }
   record(type, data) {
     const text = JSON.stringify(data);
     this.seq += 1;
     const size = Buffer.byteLength(text) + type.length + FRAME_OVERHEAD;
-    this.frames.push({ seq: this.seq, type, text, size, data });
+    const said = type === "delta" ? data.text : void 0;
+    const clears = type === "activity" && data.kind === "status" && data.clear_response === true;
+    this.frames.push({ seq: this.seq, type, text, size, said, clears });
     this.bytes += size;
     while (this.frames.length > 1 && (this.frames.length > this.maxEvents || this.bytes > this.maxBytes)) this.drop();
     this.wake();
@@ -1821,13 +1891,23 @@ var LiveRun = class {
     const frame = this.frames.shift();
     this.bytes -= frame.size;
     this.baseSeq = frame.seq;
-    if (frame.type === "delta") this.baseText.push(frame.data.text);
-    if (frame.type === "activity" && frame.data.kind === "status" && frame.data.clear_response) this.baseText = [];
+    if (frame.said !== void 0) this.baseText.push(frame.said);
+    if (frame.clears) this.baseText = [];
     if (STICKY.has(frame.type)) this.sticky.set(frame.type, frame);
   }
   finish() {
     this.done = true;
     this.wake();
+    this.shrink();
+  }
+  /** The last frame carries the whole turn, so once nobody is following, the way there need not be kept. */
+  shrink() {
+    if (!this.done || this.followers) return;
+    while (this.frames.length > 1) this.drop();
+    this.baseText = [this.baseText.join("")];
+  }
+  get held() {
+    return this.bytes + this.baseText.reduce((sum, text) => sum + text.length, 0);
   }
   wake() {
     for (const resolve of this.waiting) resolve();
@@ -1864,6 +1944,15 @@ var LiveRun = class {
   }
   /** The whole answer as server-sent events. Leaving the loop early stops nothing. */
   async *follow() {
+    this.followers += 1;
+    try {
+      yield* this.replay();
+    } finally {
+      this.followers -= 1;
+      this.shrink();
+    }
+  }
+  async *replay() {
     let after = 0;
     const pack = ({ seq, type, text }) => `id: ${seq}
 event: ${type}
@@ -1885,8 +1974,10 @@ data: ${text}
   }
 };
 var LiveRuns = class {
-  constructor() {
+  constructor({ endedBytes = ENDED_BYTES } = {}) {
     this.runs = /* @__PURE__ */ new Map();
+    this.ended = /* @__PURE__ */ new Map();
+    this.endedBytes = endedBytes;
   }
   open(chat, request) {
     const run2 = new LiveRun();
@@ -1902,14 +1993,21 @@ var LiveRuns = class {
   }
   finish(chat, request) {
     const key = `${chat} ${request}`;
-    const run2 = this.runs.get(key);
-    run2?.finish();
-    setTimeout(() => {
-      if (this.runs.get(key) === run2) this.runs.delete(key);
-    }, ENDED_TTL).unref();
+    this.runs.get(key)?.finish();
+    this.ended.set(key, setTimeout(() => this.drop(key), ENDED_TTL).unref());
+    let held = 0;
+    for (const other of [...this.ended.keys()].reverse()) {
+      held += this.runs.get(other).held;
+      if (held > this.endedBytes && other !== key) this.drop(other);
+    }
+  }
+  drop(key) {
+    clearTimeout(this.ended.get(key));
+    this.ended.delete(key);
+    this.runs.delete(key);
   }
   forget(chat) {
-    for (const key of this.runs.keys()) if (key.startsWith(`${chat} `)) this.runs.delete(key);
+    for (const key of this.runs.keys()) if (key.startsWith(`${chat} `)) this.drop(key);
   }
 };
 
@@ -2342,11 +2440,11 @@ var ChatGPTAccount = class {
     this.lockFile = path7.join(dir, "refresh.lock");
   }
   get file() {
-    const active = readJson(path7.join(this.dir, "active.json"));
+    const active = readJson(path7.join(this.dir, "active.json"), null, { damaged: null });
     return /^[a-f0-9]{16}$/.test(active?.account || "") ? path7.join(this.dir, `${active.account}.json`) : null;
   }
   record() {
-    return this.file ? readJson(this.file) : null;
+    return this.file ? readJson(this.file, null, { damaged: null }) : null;
   }
   save(record) {
     const account = createHash3("sha256").update(record.client_id).digest("hex").slice(0, 16);
@@ -2355,7 +2453,7 @@ var ChatGPTAccount = class {
   }
   hostId() {
     const file = path7.join(this.dir, "host.json");
-    const known2 = readJson(file)?.ext_agent_host_id;
+    const known2 = readJson(file, null, { damaged: null })?.ext_agent_host_id;
     if (known2) return known2;
     const id = `urn:uuid:${randomUUID()}`;
     writeJson(file, { ext_agent_host_id: id });
@@ -2688,6 +2786,7 @@ var ChatGPTTurn = class {
     this.windows = [];
     this.open = "";
     this.error = null;
+    this.notes = /* @__PURE__ */ new Map();
   }
   notification(method, params) {
     if (params.threadId && this.thread && params.threadId !== this.thread) return;
@@ -2704,6 +2803,10 @@ var ChatGPTTurn = class {
     else if (method === "turn/completed") this.completed(params.turn || {});
   }
   item(item, completed) {
+    if (item.type === "userMessage" && this.notes.has(item.clientId)) {
+      this.emit({ k: "note", ...this.notes.get(item.clientId) });
+      this.notes.delete(item.clientId);
+    }
     if (item.type === "agentMessage") {
       if (!completed && this.open && this.open !== item.id) this.answer.setAside();
       if (completed && item.text && this.open !== item.id) {
@@ -2787,6 +2890,7 @@ var ChatGPTSession = class {
     return this.lines.gone;
   }
   message(message) {
+    this.heard = Date.now();
     if (message.id !== void 0 && message.method) {
       this.lines.send({ id: message.id, error: { code: -32601, message: "not available" } });
     } else if (message.id !== void 0) {
@@ -2825,8 +2929,9 @@ var ChatGPTSession = class {
     if (this.resuming) {
       try {
         await this.request("thread/resume", { threadId: this.thread, ...shared });
-      } catch {
-        throw Object.assign(new Error("session"), { code: "session_lost" });
+      } catch (error) {
+        const lost = /no rollout found|thread not found/i.test(error.detail?.message || "");
+        throw Object.assign(new Error("session"), { code: lost ? "session_lost" : error.detail ? chatgptFailure(error.detail) : "provider_busy" });
       }
       return;
     }
@@ -2863,9 +2968,9 @@ var ChatGPTSession = class {
   async note(id, text) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
+    turn.notes.set(id, { id, text });
     try {
-      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, input: [{ type: "text", text }] });
-      turn.emit({ k: "note", id, text });
+      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, clientUserMessageId: id, input: [{ type: "text", text }] });
       return true;
     } catch {
       return false;
@@ -3102,7 +3207,7 @@ var ClaudeTurn = class {
   }
 };
 function startFailure(stderr) {
-  if (/no conversation found|session.*not found/i.test(stderr)) return "session_lost";
+  if (/no conversation found with session id/i.test(stderr)) return "session_lost";
   if (/sandbox/i.test(stderr)) return "sandbox_unavailable";
   if (/log ?in|authenticat|credential/i.test(stderr)) return "signed_out";
   if (/model/i.test(stderr) && /not (found|available|exist)/i.test(stderr)) return "model_unavailable";
@@ -3144,6 +3249,7 @@ var ClaudeSession = class {
     this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize" } });
   }
   receive(event) {
+    this.heard = Date.now();
     if (event.type === "control_response" && event.response?.request_id === "account") {
       clearTimeout(this.limit);
       if (paidByPlan(event.response.response?.account)) this.settle();
@@ -3588,6 +3694,9 @@ var SAVE_EVERY = 2e3;
 var PROFILE_WAIT = 1e3;
 var PROFILE_FRESH = 10 * 6e4;
 var UNLINKED_LIMIT = 60 * 6e4;
+var SILENCE2 = 30 * 6e4;
+var STOP_LIMIT = 15e3;
+var LISTED_QUESTION = 500;
 var Runs = class {
   /**
    * `drivers[provider].open(options)` starts a provider program for one chat
@@ -3597,8 +3706,8 @@ var Runs = class {
   }, onOutcome = () => {
   }, onChange = () => {
   }, log = () => {
-  }, warmFor = WARM, mayWarm = mayStayWarm }) {
-    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor, mayWarm });
+  }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE2 }) {
+    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor, mayWarm, silence });
     this.running = /* @__PURE__ */ new Map();
     this.warm = null;
     this.leaving = /* @__PURE__ */ new Set();
@@ -3608,11 +3717,16 @@ var Runs = class {
   get idle() {
     return this.running.size === 0;
   }
-  /** What was running when this program died is over: nobody knows what it had already done. */
+  /** What was running when this program died is over: nobody knows what it had already done. Called again and again, for a disk that does not answer yet. */
   recover() {
     for (const chat of this.store.chats.values()) {
-      if (!chat.running) continue;
-      const turn = this.store.turn(chat.id, chat.running);
+      if (!chat.running || this.running.has(chat.id)) continue;
+      let turn;
+      try {
+        turn = this.store.shown(() => this.store.turn(chat.id, chat.running));
+      } catch {
+        continue;
+      }
       if (turn?.status === "pending") this.store.keep(this.close(chat, turn, { code: "interrupted" }), turn);
       else this.store.keep({ ...chat, running: 0 });
     }
@@ -3661,9 +3775,10 @@ var Runs = class {
     chat = {
       ...chat,
       title: chat.title || deriveTitle(question),
-      query: question,
+      query: question.slice(0, LISTED_QUESTION).toWellFormed(),
       updated_at: now2,
       turn_count: position,
+      turns: [...chat.turns, turn.id],
       running: position,
       model_label: label,
       attachment_count: files.length,
@@ -3672,7 +3787,7 @@ var Runs = class {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
-    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now() };
+    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now() };
     run2.halted = new Promise((resolve) => {
       run2.halt = resolve;
     });
@@ -3687,7 +3802,16 @@ var Runs = class {
   }
   async drive(run2) {
     const release = this.awake();
-    const saving = setInterval(() => this.keep(run2), SAVE_EVERY);
+    const every = Math.min(SAVE_EVERY, this.silence);
+    let last = 0;
+    let quiet = 0;
+    const saving = setInterval(() => {
+      this.keep(run2);
+      const heard = Math.max(run2.heard, run2.session?.heard || 0);
+      quiet = heard === last ? quiet + every : 0;
+      last = heard;
+      if (quiet >= this.silence) this.stop(run2.chat, run2.request, "provider_error");
+    }, every);
     try {
       const folder = this.folder(run2.chat);
       const { turn } = run2;
@@ -3698,6 +3822,7 @@ var Runs = class {
       let result = await this.ask(run2, folder);
       if (result.code === "session_lost" && !run2.stopping) {
         this.remember(run2.chat, run2.provider, null);
+        this.discard(run2.entry);
         result = await this.ask(run2, folder);
       }
       if (run2.stopping) result = { ...result, k: "failed", code: run2.stopping };
@@ -3767,26 +3892,44 @@ var Runs = class {
     const question = attached.length ? `${turn.question}
 
 [Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
-    const result = await entry.session.ask(withHistory(missed, question), (event) => {
-      if (!run2.over) run2.writer.handle(event);
+    const asking = entry.session.ask(withHistory(missed, question), (event) => {
+      run2.heard = Date.now();
+      if (run2.over) return;
+      if (event.k === "note") this.delivered(run2, event.id);
+      run2.writer.handle(event);
     }, { attachments: attached });
+    const given = run2.halted.then(() => new Promise((resolve) => {
+      setTimeout(() => resolve({ k: "failed", code: run2.stopping }), STOP_LIMIT).unref();
+    }));
+    const result = await Promise.race([asking, given]);
     if (result.session) {
       const read = result.k === "done" || result.code === "cancelled";
       this.remember(chatId, provider, { id: result.session, seen: read ? turn.position : known2?.seen || 0 });
     }
     return result;
   }
+  /** The profile as last seen; a question waits only while there has never been one. */
   async readProfile() {
-    if (Date.now() - this.known.at < PROFILE_FRESH) return this.known.value;
+    const fresh = this.refreshProfile();
+    if (this.known.at) return this.known.value;
     let timer;
-    const fresh = this.profile().then((value) => {
-      if (value) this.known = { at: Date.now(), value };
-      return this.known.value;
-    }).catch(() => this.known.value);
     const late = new Promise((resolve) => {
-      timer = setTimeout(() => resolve(this.known.value), PROFILE_WAIT);
+      timer = setTimeout(resolve, PROFILE_WAIT);
     });
-    return Promise.race([fresh, late]).finally(() => clearTimeout(timer));
+    await Promise.race([fresh, late]);
+    clearTimeout(timer);
+    return this.known.value;
+  }
+  /** Called with every greeting of the server, so that the first question finds it here. */
+  refreshProfile() {
+    if (Date.now() - this.known.at < PROFILE_FRESH) return Promise.resolve();
+    this.fetching ||= this.profile().then((value) => {
+      if (value) this.known = { at: Date.now(), value };
+    }).catch(() => {
+    }).finally(() => {
+      this.fetching = null;
+    });
+    return this.fetching;
   }
   collect(run2, folder, before) {
     const kept = [];
@@ -3825,6 +3968,9 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
   keep(run2) {
     if (run2.over || run2.live.seq === run2.kept) return;
     run2.kept = run2.live.seq;
+    this.saveNow(run2);
+  }
+  saveNow(run2) {
     try {
       if (this.store.get(run2.chat)) this.store.saveTurn(run2.turn);
     } catch (error) {
@@ -3949,11 +4095,33 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
   stopAll(reason = "cancelled") {
     for (const run2 of this.running.values()) this.stop(run2.chat, run2.request, reason);
   }
+  /**
+   * Resolves to whether this program answers for the note from now on: it is
+   * read, or it stands in the turn as `unread_notes`, also after a crash. On
+   * false the page still has it.
+   */
   async note(chatId, request, { id, text }) {
     const run2 = this.running.get(chatId);
     if (!run2 || run2.request !== request || run2.stopping || !run2.session) return false;
-    if (!run2.notes.has(id)) run2.notes.set(id, run2.session.note(id, text));
-    return run2.notes.get(id);
+    if (!run2.notes.has(id)) {
+      const note = { read: false };
+      run2.notes.set(id, note);
+      note.sent = run2.session.note(id, text).catch(() => false).then((sent) => {
+        if (note.read) return true;
+        if (!sent || run2.over) return false;
+        run2.turn.unread_notes = [...run2.turn.unread_notes || [], { id, text }];
+        this.saveNow(run2);
+        return true;
+      });
+    }
+    return run2.notes.get(id).sent;
+  }
+  delivered(run2, id) {
+    const note = run2.notes.get(id);
+    if (note) note.read = true;
+    const left = (run2.turn.unread_notes || []).filter((other) => other.id !== id);
+    if (left.length) run2.turn.unread_notes = left;
+    else delete run2.turn.unread_notes;
   }
   knowsNote(chatId, request, id) {
     return this.running.get(chatId)?.request === request && this.running.get(chatId).notes.has(id);
@@ -3980,13 +4148,13 @@ var App = class {
    * this computer there, and the folder of this account's chats.
    */
   constructor({ paths, device, drivers, log = () => {
-  }, awake = new Awake(), onWelcome = () => {
+  }, awake = new Awake({ log }), onWelcome = () => {
   }, onBye = () => {
   }, onChange = () => {
   }, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
     const tmp = freshTmp(paths);
-    this.store = new ChatStore(privateDir(device.dir));
+    this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
     this.providers = new Providers({ drivers, paths, log, onChange: () => this.changed() });
     this.runs = new Runs({
@@ -4040,6 +4208,7 @@ var App = class {
     this.guard = setInterval(() => {
       this.checkLink();
       this.store.flush();
+      this.runs.recover();
     }, Math.min(3e4, this.unlinkedLimit));
     this.link.start();
     await this.providers.start();
@@ -4053,6 +4222,7 @@ var App = class {
     this.link.announce();
     this.note();
     this.log("connected", { version });
+    this.runs.refreshProfile();
     this.onWelcome({ version, minimum });
   }
   /** A program that is still open would keep using the sign-in it has. Resolves to whether OpenAI confirmed the end. */
@@ -4316,7 +4486,7 @@ async function pair({ paths, code, base = BASE, ask = askTerminal, confirm, prin
   if (confirm) {
     if (await confirm(account) !== true) return null;
   } else {
-    const before = readJson(paths.device);
+    const before = readJson(paths.device, null, { damaged: null });
     if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
     const answer = await ask(say("pair.confirm", lang, { account }));
     if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
@@ -4335,12 +4505,12 @@ async function pair({ paths, code, base = BASE, ask = askTerminal, confirm, prin
   return device;
 }
 function forgetToken(paths) {
-  const { account, base, name } = readJson(paths.device) || {};
+  const { account, base, name } = readJson(paths.device, null, { damaged: null }) || {};
   writeJson(paths.device, { account, base, name, revoked: true });
 }
-var wasRevoked = (paths) => readJson(paths.device)?.revoked === true;
+var wasRevoked = (paths) => readJson(paths.device, null, { damaged: null })?.revoked === true;
 function readDevice(paths) {
-  const device = readJson(paths.device);
+  const device = readJson(paths.device, null, { damaged: null });
   return device?.token && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
 }
 
@@ -4390,7 +4560,7 @@ var Updater = class {
     return path13.join(this.dir, "versions", `${version}.mjs`);
   }
   get state() {
-    return readJson(this.stateFile, {}) || {};
+    return readJson(this.stateFile, {}, { damaged: {} }) || {};
   }
   async get(address2, limit) {
     const response = await this.request(`${this.base}/static/connect/${address2}`, { redirect: "error", signal: AbortSignal.timeout(6e4) });
@@ -5207,7 +5377,11 @@ import { spawn as spawn4 } from "node:child_process";
 function forgetChats(paths, claude) {
   for (const account of folders(paths.accounts)) {
     for (const chat of folders(path18.join(paths.accounts, account, "chats"))) {
-      const folder = readJson(path18.join(paths.accounts, account, "chats", chat, "chat.json"))?.folder;
+      let folder = "";
+      try {
+        folder = readJson(path18.join(paths.accounts, account, "chats", chat, "chat.json"))?.folder;
+      } catch {
+      }
       if (!folder) continue;
       claude.forget(folder);
       removeEmptyWorkspace(folder);
@@ -5382,7 +5556,7 @@ var Cli = class {
       this.say("stopped");
       return 1;
     }
-    const off = !live.online && readJson(this.paths.status, {})?.reason === "disabled";
+    const off = !live.online && readJson(this.paths.status, {}, { damaged: {} })?.reason === "disabled";
     this.say(live.online ? "status.online" : off ? "status.disabled" : "status.offline", { account: device.account });
     for (const [id, state] of Object.entries(live.providers)) if (!live.allowed.length || live.allowed.includes(id)) this.say(...describe2(id, state));
     return 0;

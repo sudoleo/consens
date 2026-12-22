@@ -23,14 +23,20 @@ const SAVE_EVERY = 2000;
 const PROFILE_WAIT = 1000;
 const PROFILE_FRESH = 10 * 60_000;
 export const UNLINKED_LIMIT = 60 * 60_000;
+/** Without any sign of the provider program. Longer than its longest command (10 minutes) and than any known silent thinking. */
+const SILENCE = 30 * 60_000;
+/** An interrupted provider program is killed long before that. */
+const STOP_LIMIT = 15_000;
+/** The list searches in it and shows its beginning; the turn holds the whole question. */
+const LISTED_QUESTION = 500;
 
 export class Runs {
   /**
    * `drivers[provider].open(options)` starts a provider program for one chat
    * and returns `{ alive, ask, note, stop, close }`.
    */
-  constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {}, onOutcome = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm }) {
-    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor, mayWarm });
+  constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {}, onOutcome = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE }) {
+    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor, mayWarm, silence });
     this.running = new Map();
     this.warm = null;
     this.leaving = new Set();
@@ -42,11 +48,16 @@ export class Runs {
     return this.running.size === 0;
   }
 
-  /** What was running when this program died is over: nobody knows what it had already done. */
+  /** What was running when this program died is over: nobody knows what it had already done. Called again and again, for a disk that does not answer yet. */
   recover() {
     for (const chat of this.store.chats.values()) {
-      if (!chat.running) continue;
-      const turn = this.store.turn(chat.id, chat.running);
+      if (!chat.running || this.running.has(chat.id)) continue;
+      let turn;
+      try {
+        turn = this.store.shown(() => this.store.turn(chat.id, chat.running));
+      } catch {
+        continue;
+      }
       if (turn?.status === "pending") this.store.keep(this.close(chat, turn, { code: "interrupted" }), turn);
       else this.store.keep({ ...chat, running: 0 });
     }
@@ -75,13 +86,13 @@ export class Runs {
     };
     this.store.saveTurn(turn);
     chat = {
-      ...chat, title: chat.title || deriveTitle(question), query: question, updated_at: now, turn_count: position, running: position,
+      ...chat, title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
     };
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: new Map(), startedAt: Date.now() };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now() };
     run.halted = new Promise((resolve) => { run.halt = resolve; });
     this.running.set(chatId, run);
     writer.accepted();
@@ -95,7 +106,17 @@ export class Runs {
 
   async drive(run) {
     const release = this.awake();
-    const saving = setInterval(() => this.keep(run), SAVE_EVERY);
+    const every = Math.min(SAVE_EVERY, this.silence);
+    let last = 0;
+    let quiet = 0;
+    const saving = setInterval(() => {
+      this.keep(run);
+      // Counted in rounds, not read from the clock: a computer that slept has heard nothing either.
+      const heard = Math.max(run.heard, run.session?.heard || 0);
+      quiet = heard === last ? quiet + every : 0;
+      last = heard;
+      if (quiet >= this.silence) this.stop(run.chat, run.request, "provider_error");
+    }, every);
     try {
       const folder = this.folder(run.chat);
       const { turn } = run;
@@ -107,6 +128,7 @@ export class Runs {
       // The provider no longer has its own record of this chat. Nothing ran, so the history here takes its place.
       if (result.code === "session_lost" && !run.stopping) {
         this.remember(run.chat, run.provider, null);
+        this.discard(run.entry);
         result = await this.ask(run, folder);
       }
       if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
@@ -170,9 +192,17 @@ export class Runs {
     const missed = this.store.turnsAfter(chatId, known?.seen || 0).filter((earlier) => earlier.position < turn.position);
     const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
     const question = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
-    const result = await entry.session.ask(withHistory(missed, question), (event) => {
-      if (!run.over) run.writer.handle(event);
+    const asking = entry.session.ask(withHistory(missed, question), (event) => {
+      run.heard = Date.now();
+      if (run.over) return;
+      if (event.k === "note") this.delivered(run, event.id);
+      run.writer.handle(event);
     }, { attachments: attached });
+    // Whatever the provider program does with a Stop, the chat is free again.
+    const given = run.halted.then(() => new Promise((resolve) => {
+      setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
+    }));
+    const result = await Promise.race([asking, given]);
     if (result.session) {
       const read = result.k === "done" || result.code === "cancelled";
       this.remember(chatId, provider, { id: result.session, seen: read ? turn.position : known?.seen || 0 });
@@ -180,15 +210,24 @@ export class Runs {
     return result;
   }
 
+  /** The profile as last seen; a question waits only while there has never been one. */
   async readProfile() {
-    if (Date.now() - this.known.at < PROFILE_FRESH) return this.known.value;
+    const fresh = this.refreshProfile();
+    if (this.known.at) return this.known.value;
     let timer;
-    const fresh = this.profile().then((value) => {
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, PROFILE_WAIT); });
+    await Promise.race([fresh, late]);
+    clearTimeout(timer);
+    return this.known.value;
+  }
+
+  /** Called with every greeting of the server, so that the first question finds it here. */
+  refreshProfile() {
+    if (Date.now() - this.known.at < PROFILE_FRESH) return Promise.resolve();
+    this.fetching ||= this.profile().then((value) => {
       if (value) this.known = { at: Date.now(), value };
-      return this.known.value;
-    }).catch(() => this.known.value);
-    const late = new Promise((resolve) => { timer = setTimeout(() => resolve(this.known.value), PROFILE_WAIT); });
-    return Promise.race([fresh, late]).finally(() => clearTimeout(timer));
+    }).catch(() => {}).finally(() => { this.fetching = null; });
+    return this.fetching;
   }
 
   collect(run, folder, before) {
@@ -220,6 +259,10 @@ export class Runs {
   keep(run) {
     if (run.over || run.live.seq === run.kept) return;
     run.kept = run.live.seq;
+    this.saveNow(run);
+  }
+
+  saveNow(run) {
     try {
       if (this.store.get(run.chat)) this.store.saveTurn(run.turn);
     } catch (error) {
@@ -352,12 +395,35 @@ export class Runs {
     for (const run of this.running.values()) this.stop(run.chat, run.request, reason);
   }
 
+  /**
+   * Resolves to whether this program answers for the note from now on: it is
+   * read, or it stands in the turn as `unread_notes`, also after a crash. On
+   * false the page still has it.
+   */
   async note(chatId, request, { id, text }) {
     const run = this.running.get(chatId);
     if (!run || run.request !== request || run.stopping || !run.session) return false;
     // The same note again: its first delivery decides, however that went.
-    if (!run.notes.has(id)) run.notes.set(id, run.session.note(id, text));
-    return run.notes.get(id);
+    if (!run.notes.has(id)) {
+      const note = { read: false };
+      run.notes.set(id, note);
+      note.sent = run.session.note(id, text).catch(() => false).then((sent) => {
+        if (note.read) return true;
+        if (!sent || run.over) return false;
+        run.turn.unread_notes = [...run.turn.unread_notes || [], { id, text }];
+        this.saveNow(run);
+        return true;
+      });
+    }
+    return run.notes.get(id).sent;
+  }
+
+  delivered(run, id) {
+    const note = run.notes.get(id);
+    if (note) note.read = true;
+    const left = (run.turn.unread_notes || []).filter((other) => other.id !== id);
+    if (left.length) run.turn.unread_notes = left;
+    else delete run.turn.unread_notes;
   }
 
   knowsNote(chatId, request, id) {

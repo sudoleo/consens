@@ -241,7 +241,7 @@ test("the computer stays awake once for all answers and only while there is one"
   };
   for (const platform of ["darwin", "linux", "win32"]) {
     started.length = 0;
-    const awake = new Awake({ platform, start });
+    const awake = new Awake({ platform, start, later: 0 });
     const [one, two] = [awake.hold(), awake.hold()];
     one();
     one();
