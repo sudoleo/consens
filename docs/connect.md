@@ -711,7 +711,7 @@ gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt is
 | `access` | Name | Darf |
 |---|---|---|
 | `own` | Neuer Ordner | im Ordner dieses Chats unter `~/consens`, wie [oben](#was-auf-dem-rechner-erlaubt-ist) |
-| `folder` | Dein Ordner | im gewählten Ordner lesen, ändern, Befehle ausführen; alles andere fragt |
+| `folder` | Deine Ordner | im gewählten Ordner lesen, ändern, Befehle ausführen; alles andere fragt |
 | `all` | Ganzer Computer | alles, was der Nutzer dort darf, ohne Frage |
 
 **Wer entscheidet.** Die Stufe steht nur auf dem Computer
