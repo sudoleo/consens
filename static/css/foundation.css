@@ -455,7 +455,8 @@ html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet, .claim-she
   .app-mobile-header .sidebar-toggle::after,
   .wc-row::after,
   .wc-level-chevron,
-  dialog.wd-detail .wd-setting > .wd-pill::after {
+  dialog.wd-detail .wd-setting > .wd-pill::after,
+  .guide-lines summary::after {
     forced-color-adjust: none;
     background-color: CanvasText !important;
   }
