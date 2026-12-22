@@ -1268,8 +1268,14 @@
 
   // Who gets what and which limit it uses: read once, before agreeing.
   // Without "Pass notes to the agent" nobody refines, and nothing is said of it.
-  function checkerTerms(source, writer) {
+  // `work`: whether it reads the work as well, which is agreed to here too.
+  function checkerTerms(source, writer, work) {
     const t = window.App.t, { name: provider } = source, refines = window.App.userSettings?.get?.('findings_to_agent') !== false;
+    if (work) {
+      return [t('{provider} reads the chat, the commands and changed files and checks the answer.', { provider }),
+        ...(refines ? [t('{provider} then improves it once.', { provider: writer })] : []),
+        source.id === 'same' ? t('This uses the same limit as the answer.') : refines ? t('Each uses its own limit.') : t('This uses your {provider} limit.', { provider })];
+    }
     if (source.id === 'same') {
       return [refines ? t('{provider} reads the chat once more, checks the answer and improves it once.', { provider })
         : t('{provider} reads the chat once more and checks the answer.', { provider }), t('This uses the same limit as the answer.')];
@@ -1301,8 +1307,9 @@
     if (source.state === 'gone') place.append(statusLine('off', source.title));
     const note = words => { const line = given(el('p', 'model-picker-plan-note', words)); place.append(line); return line; };
     if (!agreed) {
-      const terms = checkerTerms(source, checker.writer), costs = terms.pop();
-      note(terms.join(' '));
+      const depths = source.depths?.length > 1 ? [false, true] : [false];
+      const terms = depths.map(work => checkerTerms(source, checker.writer, work)), costs = terms[0].at(-1);
+      place.append(oneOf(terms.map(words => words.slice(0, -1).join(' ')), depths.length > 1 && source.depth !== 'answer' ? 1 : 0));
       note(costs).classList.add('model-picker-checker-costs');
     }
     if (!place.childElementCount) place.remove();
@@ -1370,6 +1377,17 @@
 
   // How far the reviewer looks, in one line: what that means for the chosen one
   // stands below, as this decides what goes to the provider.
+  // One of these sentences, in the room of the longest: the row must not move under the finger.
+  function oneOf(sentences, shown) {
+    const notes = el('div', 'model-picker-checker-notes');
+    sentences.forEach((words, index) => {
+      const note = given(el('p', 'model-picker-plan-note', words));
+      if (index !== shown) note.setAttribute('aria-hidden', 'true');
+      notes.append(note);
+    });
+    return notes;
+  }
+
   function checkerDepth(select, state, source) {
     const box = el('div', 'model-picker-checker-depth');
     const row = el('div', 'model-picker-checker-depths');
@@ -1387,17 +1405,12 @@
         window.App.planChecker.pickDepth(id);
         renderCustomModelPicker(select);
         state.menu.querySelector(`[data-focus-key="checker-depth:${id}"]`)?.focus({ preventScroll: true });
+        // What it means may still lie under the button.
+        state.menu.querySelector('.model-picker-checker-depth')?.scrollIntoView?.({ block: 'nearest' });
       });
       row.append(option);
     }
-    // All of them take the room of the longest: the row must not move under the finger.
-    const notes = el('div', 'model-picker-checker-notes');
-    for (const id of source.depths) {
-      const note = given(el('p', 'model-picker-plan-note', window.App.t(CHECK_DEPTHS[id][1], { provider: source.name })));
-      if (id !== source.depth) note.setAttribute('aria-hidden', 'true');
-      notes.append(note);
-    }
-    box.append(row, notes);
+    box.append(row, oneOf(source.depths.map(id => window.App.t(CHECK_DEPTHS[id][1], { provider: source.name })), source.depths.indexOf(source.depth)));
     return box;
   }
 

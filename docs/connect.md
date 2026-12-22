@@ -663,7 +663,7 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
 Der Nutzer wählt am Modell im Eingabefeld, wer seine Abo-Antworten von selbst prüft.
 Ab Werk prüft niemand. Die Wahl gilt für das Konto (`plan_checker` = `other | same |
 consens | off`, Modelle je Abo in `plan_checker_claude` und `plan_checker_chatgpt`).
-Vor dem Einschalten steht da, wer was bekommt, wessen Limit die Prüfung kostet und
+Vor dem Einschalten steht da, wer was bekommt (ab „Normal“ auch Befehle und geänderte Dateien), wessen Limit die Prüfung kostet und
 dass das Verfeinern das Limit des antwortenden Abos nutzt.
 
 | Quelle | Wer prüft | Wer beginnt |

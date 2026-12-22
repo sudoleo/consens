@@ -183,7 +183,7 @@ def choose(page, view, source, terms, name):
     menu.locator('[data-picker-level="checker"]').click()
     menu.locator(f'[data-picker-level="checker:{source}"]').click()
     expect(menu.locator(".model-picker-checker-costs")).to_be_visible()
-    assert " ".join(menu.locator(".model-picker-checker-words p").all_inner_texts()) == terms
+    assert " ".join(menu.locator(".model-picker-checker-words p:not([aria-hidden])").all_inner_texts()) == terms
     snap(page, name)
     menu.locator('[data-focus-key="checker-start"]').click()
     page.mouse.click(200, 90 if view[0] < 700 else 700)
@@ -195,7 +195,7 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
     tag = suffix(view)
     page = open_page(browser, base, view)
     answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
-    choose(page, view, "other", "Claude liest den Chat und prüft die Antwort. ChatGPT verbessert sie danach einmal. Beides zählt auf dein jeweiliges Limit.",
+    choose(page, view, "other", "Claude liest den Chat, die Befehle und geänderten Dateien und prüft die Antwort. ChatGPT verbessert sie danach einmal. Beides zählt auf dein jeweiliges Limit.",
            f"1-wahl-{tag}")
 
     ask(page, QUESTION)

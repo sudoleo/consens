@@ -180,7 +180,7 @@ def look_around(page, view, language):
     snap(page, f"03-pruefer-quellen-{tag}")
     for number, source in enumerate(("other", "same", "consens"), 4):
         menu_level(page, f"checker:{source}")
-        assert " ".join(menu.locator(".model-picker-checker-words p").all_inner_texts()) == TERMS[language][source]
+        assert " ".join(menu.locator(".model-picker-checker-words p:not([aria-hidden])").all_inner_texts()) == TERMS[language][source]
         snap(page, f"0{number}-pruefer-{source}-{tag}")
         button = menu.locator('[data-focus-key="checker-start"]').bounding_box()
         assert button["x"] + button["width"] <= page.viewport_size["width"] - (18 if view[0] < 700 else 0), "it ends where the rows end"
@@ -223,6 +223,8 @@ def test_the_way_to_a_reviewer(browser, phase4_server, view, language):  # noqa:
         context.close()
 
 
+# Agreed to with the usual depth, it reads more than the chat: said before the button.
+WORK_TOO = {"de": "liest den Chat, die Befehle und geänderten Dateien und prüft", "en": "reads the chat, the commands and changed files and checks"}
 DEPTHS = {
     "de": {"answer": "Claude liest nur den Chat und die Antwort.", "work": "Claude liest am Ende auch die Befehle und geänderten Dateien.",
            "along": "Claude liest schon bei der Arbeit mit und hält sie an, wenn ein Schritt riskant aussieht."},
@@ -242,6 +244,14 @@ def test_how_far_a_reviewer_looks(browser, phase4_server, view, language):  # no
         menu_level(page, "checker", "checker:other")
         row = menu.locator(".model-picker-checker-depths")
         assert row.get_by_role("radio", checked=True).get_attribute("data-focus-key") == "checker-depth:work", "the usual one"
+        terms = menu.locator(".model-picker-checker-words p:not([aria-hidden])").first
+        expect(terms).to_contain_text(WORK_TOO[language])
+        row.locator('[data-focus-key="checker-depth:answer"]').click()
+        expect(terms).not_to_contain_text(WORK_TOO[language])
+        row.locator('[data-focus-key="checker-depth:work"]').click()
+        expect(terms).to_contain_text(WORK_TOO[language])
+        note, button = menu.locator(".model-picker-checker-depth").bounding_box(), menu.locator('[data-focus-key="checker-start"]').bounding_box()
+        assert note["y"] + note["height"] <= button["y"] + 1, "what it means stands above the button"
         assert row.evaluate("row => row.scrollWidth <= row.clientWidth + 1 && [...row.children].every(item => item.scrollWidth <= item.clientWidth + 1)"), "whole words"
         snap(page, f"40-tiefe-vor-der-wahl-{tag}")
         menu.locator('[data-focus-key="checker-start"]').click()
@@ -250,7 +260,7 @@ def test_how_far_a_reviewer_looks(browser, phase4_server, view, language):  # no
         tops = set()
         for number, depth in enumerate(("answer", "work", "along"), 41):
             row.locator(f'[data-focus-key="checker-depth:{depth}"]').click()
-            words = menu.locator(".model-picker-checker-notes > p:not([aria-hidden])")
+            words = menu.locator(".model-picker-checker-depth p:not([aria-hidden])")
             expect(words).to_have_text(DEPTHS[language][depth])
             expect(row.locator(f'[data-focus-key="checker-depth:{depth}"]')).to_be_focused()
             page.wait_for_timeout(300)

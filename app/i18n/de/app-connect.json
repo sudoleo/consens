@@ -405,6 +405,7 @@
   "Your daily allowance": "Dein Tageskontingent",
   "{provider} checks": "{provider} prüft",
   "{model} checks": "{model} prüft",
+  "{provider} reads the chat, the commands and changed files and checks the answer.": "{provider} liest den Chat, die Befehle und geänderten Dateien und prüft die Antwort.",
   "{provider} reads the chat and checks the answer.": "{provider} liest den Chat und prüft die Antwort.",
   "{provider} then improves it once.": "{provider} verbessert sie danach einmal.",
   "Each uses its own limit.": "Beides zählt auf dein jeweiliges Limit.",
