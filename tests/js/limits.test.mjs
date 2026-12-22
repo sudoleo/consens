@@ -18,7 +18,7 @@ let ctx;
 beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); });
 afterEach(() => { ctx?.dom.window.close(); ctx = null; vi.useRealTimers(); });
 
-async function boot(devices = [], { plans = { claude: true, chatgpt: true }, answer = () => 202 } = {}) {
+async function boot(devices = [], { plans = { claude: true, chatgpt: true }, answer = () => 200 } = {}) {
   const calls = [];
   ctx = loadScripts(['static/js/connect.js', 'static/js/limits.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js'], {
     body: `<div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>
@@ -30,7 +30,7 @@ async function boot(devices = [], { plans = { claude: true, chatgpt: true }, ans
       w.fetch = async (url, options = {}) => {
         calls.push([options.method || 'GET', String(url)]);
         const status = String(url).endsWith('/usage') ? answer(String(url)) : 200;
-        return new Response(status === 202 ? null : JSON.stringify({ enabled: true, providers: Object.keys(plans), devices }), { status });
+        return new Response(JSON.stringify({ enabled: true, providers: Object.keys(plans), devices }), { status });
       };
     },
   });
@@ -95,7 +95,7 @@ describe('the sources', () => {
     const { sources } = limits.plans();
     expect(sources).toHaveLength(1);
     expect(sources[0].rows[0].left).toBe('50%');
-    expect(sources[0].about).toBe('Plus');
+    expect(sources[0].about).toBe('Plus · as of 11:59');
   });
 
   it('warns of a pace that empties the week before it fills up again', async () => {
@@ -106,7 +106,7 @@ describe('the sources', () => {
   it('keeps two accounts apart by their computers', async () => {
     const { limits } = await boot([computer('a', 'MacBook', { chatgpt: plan() }),
       computer('b', 'Studio', { chatgpt: plan({ account: 'w…k@f…a.com' }) })], { plans: { chatgpt: true } });
-    expect(limits.plans().sources.map(item => item.about)).toEqual(['Plus · MacBook', 'Plus · Studio']);
+    expect(limits.plans().sources.map(item => item.about)).toEqual(['Plus · MacBook · as of 11:59', 'Plus · Studio · as of 11:59']);
   });
 
   it.each([

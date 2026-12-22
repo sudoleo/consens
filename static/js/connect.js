@@ -352,9 +352,9 @@
   // --- What is left ---------------------------------------------------------
 
   // Asks a computer for a fresh state of its limits, at most once a minute;
-  // the answer comes as its ordinary state. A program that does not know the
-  // question says 404: then the last state stands. Resolves to whether one
-  // of them will answer.
+  // what comes of it is its ordinary state, a moment later. A program that
+  // does not know the question says 404: then the last state stands. Resolves
+  // to whether one of them took it.
   const ASK_MS = 60000;
   const askedAt = new Map();
   async function askUsage() {
@@ -363,7 +363,7 @@
       && state.allowed.some(plan => known(device, plan)));
     const answers = await Promise.all(due.map(device => {
       askedAt.set(device.id, now);
-      return request("POST", `/connect/d/${encodeURIComponent(device.id)}/usage`).then(() => true, error => error?.unreadable === true);
+      return request("POST", `/connect/d/${encodeURIComponent(device.id)}/usage`, {}).then(() => true, () => false);
     }));
     return answers.includes(true);
   }
@@ -684,7 +684,7 @@
   // allowance. Ids become this page's ids.
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
-    "client_request_id", "agent_answer_fixed_at"];
+    "client_request_id", "agent_answer_fixed_at", "unread_notes"];
   const FAILURE = ["code", "error_code", "resets_at", "retry_after"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error"]);
 

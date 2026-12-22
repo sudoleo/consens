@@ -19,7 +19,8 @@
   "use strict";
 
   var STROKE = { ok: "var(--ink-2)", low: "var(--partial)", out: "var(--dispute)", old: "var(--ink-3)" };
-  var ANSWER_MS = [2500, 6000];
+  // The computer's new state is there after a second, at the latest after ten.
+  var ANSWER_MS = [1200, 4000, 10500];
 
   function el(id) {
     return document.getElementById(id);

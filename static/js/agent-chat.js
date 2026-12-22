@@ -627,6 +627,7 @@
       const own = Boolean(planComputer(basis.chatId));
       App.agentWorkspace?.refresh(basis.chatId);
       App.agentGoogle?.refreshActions?.(own ? null : basis.chatId);
+      if (own && basis.currentTurn?.status !== 'pending') returnUnread(basis);
       const failure = basis.currentTurn?.agent_failure;
       setAnswerChecking(document.getElementById("agentAnswerBody"), false, { fade: false });
       App.taskChecks?.scope(document.getElementById("agentAnswerBody"), { chatId: basis.chatId,
@@ -2201,10 +2202,39 @@
       if (registry.show(context.runId)) App.chatScroll?.opened?.();
     } else window.openBookmark?.(context.bookmark.id);
   }
+  // A plan's turn names the messages its computer took and the answer never
+  // read (docs/connect.md, `unread_notes`). Each comes back into the field
+  // once, also when the chat is opened on this device later; kept are the
+  // ids alone.
+  const RETURNED_NOTES_KEY = "consensio.returnedNotes.v1";
+  function returnOnce(ids) {
+    let known = [];
+    try { known = JSON.parse(localStorage.getItem(RETURNED_NOTES_KEY) || "[]"); } catch (_) { /* no storage */ }
+    if (!Array.isArray(known)) known = [];
+    const fresh = ids.filter(id => !known.includes(id));
+    if (fresh.length) try { localStorage.setItem(RETURNED_NOTES_KEY, JSON.stringify([...known, ...fresh].slice(-200))); } catch (_) { /* no storage */ }
+    return fresh;
+  }
+  function takeUnread(turn, waiting = []) {
+    const notes = (Array.isArray(turn?.unread_notes) ? turn.unread_notes : [])
+      .filter(note => typeof note?.id === "string" && typeof note.text === "string" && note.text.trim());
+    const here = waiting.map(item => item.noteId);
+    const fresh = returnOnce([...here, ...notes.map(note => note.id)]);
+    return notes.filter(note => fresh.includes(note.id) && !here.includes(note.id)).map(note => ({ text: note.text, noteId: note.id }));
+  }
+  function returnUnread(basis) {
+    const text = takeUnread(basis.currentTurn).map(note => note.text).join("\n\n");
+    // After the drawing that found them.
+    if (text) setTimeout(() => App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: basis.bookmarkId } }, { text }), 0);
+  }
   // The response is over: what it did not read goes out now, or back into
   // the field when it stopped or failed.
   function flushQueue(context, reason = "") {
     const queue = queueOf(context).splice(0);
+    // A plan's own messages wait for the user: the computer had them already.
+    const own = Boolean(planRun(context)) && reason !== "logout";
+    if (own) queue.unshift(...takeUnread(context.consensus?.completedTurn, queue.filter(item => item.noteId)));
+    const taken = own && queue.some(item => item.noteId);
     persistQueue(context);
     renderQueue();
     // An open pause ends with the response too.
@@ -2225,7 +2255,7 @@
       App.t("Not sent: “{text}”. You had opened another chat before the response ended.", { text: queueStart(queue) }),
       context.metadata.draftRestored ? context.metadata.draftQuestion : "");
     if (!registry.onScreen(context.runId)) { elsewhere(); return; }
-    if (context.status === "succeeded" && !input.value.trim()) {
+    if (context.status === "succeeded" && !input.value.trim() && !taken) {
       setTimeout(() => {
         if (!registry.onScreen(context.runId)) { elsewhere(); return; }
         if (input.value.trim() || registry.isExecuting(registry.visible()?.runId)) return;
@@ -2241,7 +2271,7 @@
       && input.value.trim() === String(context.metadata.draftQuestion || "").trim();
     input.value = !input.value.trim() ? text : ownQuestion ? `${input.value}\n\n${text}` : `${text}\n\n${input.value}`;
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    App.showPopup?.(context.status === "succeeded" ? "Your waiting message is back in the field, before your new text."
+    App.showPopup?.(context.status === "succeeded" && !taken ? "Your waiting message is back in the field, before your new text."
       : "Your waiting message is back in the field: the response ended before it could take it.");
   }
   const queueLabels = { queued: "Sends after this response", sending: "Sending…", waiting: "Read before the next step",

@@ -2314,33 +2314,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ungefähre Anteil eines typischen Laufs („≈ 8 %"). Feuert
   `consensio:token-budget`. Agent (`agent-chat.js::receiveBudget`) speist
   dasselbe Objekt; `App.agentChat.tokenBudget()` liest es nur noch.
-- **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) + Panel
-  `#sidebarQuota`, für alle Modi dieselbe Ansicht von `App.tokenBudget`
-  (seit 2026-10-01). Dieselbe Ansicht steht in Settings › Account
-  (`#settingsQuota`, `pageParts` über Klassen statt IDs). Am Desktop ist sie
-  direkt zu sehen, am Handy auf einer eigenen Seite. Der Ring ist ein ruhiges 20-px-Glyph mit 2-px-Strich und
-  **ohne Zahl im Inneren** (`pathLength=100`, Offset = verbrauchter Anteil);
-  Prozentwert und Reset stehen im `title`/`aria-label` und im Panel. Panel:
-  Kopf „Today's allowance" + Plan, eine Hauptzahl (`#quotaPercent` „62 %
-  left today"), dünner Balken `#quotaTrack` (`role=meter`), Reset-Zeile, eine
-  Detailzeile (`#quotaDetail`: „€0.62 of €1.00 · A Compare run uses
-  about 6 %", die Euro nur für Admins, bzw. in Agent „Agent books each model
-  call"), Watches als
-  eigene kleine Zeile (aus `#watchUsageDisplay`, eigenes Kontingent) und nur
-  bei Bedarf eine Fußnote (Holds laufender Arbeit, Schätzungen, leeres Konto,
-  veralteter Stand). Ampelfarbe nur auf Ring-Bogen und Balkenfüllung
-  (`--partial` ≤ 25 %, `--dispute` leer), nie auf einer Fläche. Bus:
-  `window.App.sidebarQuota.{sync,setOpen}`; `runs()`/`deep()` und die
-  Run-/Deep-Think-Zeilen gibt es nicht mehr. Der Lauf-Hinweis nennt bei
-  eingeschaltetem `#reasoningToggle` den „Reasoning run" (Schätzungs-Key
-  `deep_think`).
-  Seit 2026-07-27 trägt der Panel-Kopf auch den **Plan**: `#quotaPlanLabel`
-  („Free") bzw. `#proBadge` — das Badge sass vorher neben „New
-  comparison" und konkurrierte dort mit der einzigen Aktion der Kopfzeile.
-  Plus und Pro zeigen nur das Badge (`planLabel.hidden`), nie „Pro Pro"; das
-  Badge trägt den Namen der Stufe. Plus erbt die Textfarbe der Zeile
-  (`.pro-badge.is-plus`). Für Pro verwenden Modellauswahl, Kontingent,
-  Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
+- **`limits.js`** (`App.limits`): was von den eigenen Abos übrig ist, als Zahlen und
+  Worte, ohne DOM. `plans()` liefert die Quellen (ChatGPT, Claude; je Konto einmal) und
+  die Zeilen zum Verbinden, `ring()` den Stand des Abos für den Ring, `pace()` rechnet,
+  ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
+- **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) und Fenster „Limits“
+  (`#sidebarQuota`, `role=dialog`, neben der Seitenleiste im Dokument, weil sie es
+  abschneiden würde und am Handy geschlossen `inert` ist). Ein Modell füllt beide Orte:
+  `#quotaSources` und `#settingsQuotaSources` (Settings › Account › Limits). Gezeichnet
+  wird nur bei Änderung (`data-limits`). Erst consens („Heute“ aus `App.tokenBudget`,
+  Watches aus `#watchUsageDisplay`, darunter nur bei Bedarf Kosten eines Laufs, Holds,
+  Schätzungen, veralteter Stand; Beträge nur `.admin-only`), dann `App.limits.plans()`.
+  Der Ring zeigt die Quelle der nächsten Nachricht: das Tageskontingent oder das
+  knappste Fenster des gewählten Abos, in einem Satz im `title`/`aria-label`, nie als
+  Zahl im Ring. Ampelfarbe nur auf Bogen, Balkenfüllung und Zahl (`--partial` ≤ 25 %,
+  `--dispute` leer). Bus: `App.sidebarQuota.{sync,setOpen(open,{trigger}),showPage}`; die
+  Modellauswahl öffnet es mit ihrem Knopf als `trigger`.
+  Plus erbt die Textfarbe der Zeile (`.pro-badge.is-plus`). Für Pro verwenden
+  Modellauswahl, Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
   `.pro-badge` ist überall nur das Wort, ohne Fläche, Rand und
   Schatten, in Größe und Zeilenhöhe des Umfelds (wie Zusatztext am Zeilenende
   in Apples Listen); Plus steht da wie „Free“. Im Modellmenü endet es an der
@@ -2485,7 +2476,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   regulären Einstellungen und die eigene Schließen-Taste.
   Die gemeinsame Kontoseite (`#accountSettingsSection`) zeigt oben
   `#settingsAccountIdentity` (Kürzel, Name, Adresse), dann `#settingsPlanRow`
-  (Stufe als Wert, öffnet `App.showAccessInfo`), „Daily allowance“
+  (Stufe als Wert, öffnet `App.showAccessInfo`), „Limits“
   (`#settingsQuota`, eine Seite der Ebene 2, die `sidebar-quota.js` wie die
   Karte füllt; die Zeile zeigt die Prozent), `#settingsArchiveRow`
   (`App.chatArchive.open`; ein dort geöffneter Chat schließt Settings mit),
@@ -12532,6 +12523,32 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Anfrage.
 - Tests: `tests/test_connect_devices.py`, `tests/test_connect_line.py` (echter
   uvicorn und echter WebSocket gegen das Datenbank-Double).
+
+**Die Oberfläche** (nur Konten mit offenem Anbieter: `/user_status.connect` →
+`App.connect.setAccess` in `firebase.js`, Klasse `viewer-has-plans` am `body`):
+
+- `connect.js` (`App.connect`): Stand der Computer (`GET /agent/connect`), Auswahl und
+  Gründe (`entry`, `blocked`, `sendBlocker`), Karten im Verlauf (`card`), Verbrauch. Kein
+  Takt im Hintergrund: Es lädt beim Zurückkommen in den Tab und alle 20 s, solange das
+  gewählte Abo nicht antworten kann.
+- Abo-Chats heißen `pc_<device>_<chat>`. `App.connect.fetch` und `.stream` machen daraus
+  die Adresse unter `/connect/d/…`, `null` heißt „kein Abo-Chat“. Was nicht in `ROUTES`
+  steht, beantworten sie selbst mit 404: Ein Abo-Chat erreicht nie eine consens-Route.
+  Jeder Aufruf mit einer Chat-ID fragt deshalb zuerst dort. Zurück kommt nur, was in
+  `TURN` und `readData` genannt ist; ein neues Feld im Vertrag muss dort hinein.
+- `connect-chats.js` (`App.connectChats`): die Zeilen in der Seitenleiste und der
+  Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
+- `connect-setup.js` (`App.connectSetup`): Einrichten, neue Fassung, Settings ›
+  Connections; `connect-scene.js` zeichnet dazu. `connect-desktop.js` nimmt
+  `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
+- `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true, plan})`
+  (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
+  zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
+- Die Auswahl steht in `model-picker.js` (Spalte der Anbieter), Limits in `limits.js`
+  und `sidebar-quota.js`, Stile in `static/css/connect.css`.
+- Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
+  `agent-chat-plan.test.mjs`, `limits.test.mjs`, `tests/e2e/test_connect_frontend.py`
+  (Endpunkte nachgestellt).
 
 **Einstieg im Browser** (`static/js/plan-offer.js`, `App.planOffer`; geladen direkt
 nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
