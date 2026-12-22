@@ -378,14 +378,15 @@ export class Runs {
     run.asked = true;
     if (!words) run.writer.started();
     const missed = this.store.turnsAfter(chatId, known?.seen || 0).filter((earlier) => earlier.position < turn.position);
-    const goesOn = words && known?.seen === turn.position;
-    const attached = (goesOn ? [] : turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
+    // Without its session the work would begin again from the start, on files it has changed already.
+    if (words && known?.seen !== turn.position) return { k: "failed", code: "interrupted" };
+    const attached = (words ? [] : turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
     const asked = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     // The files are not as the provider left them, and it would build on what is no longer there.
     const last = turn.position > 1 && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
     const undone = last && this.undo?.taken(last) ? "[The person took back the file changes of the answer before this message.]" : "";
     const question = [undone, followUp(last, (known?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
-    const asking = entry.session.ask(goesOn ? words : withHistory(missed, question), (event) => {
+    const asking = entry.session.ask(words || withHistory(missed, question), (event) => {
       run.heard = Date.now();
       if (event.k === "limits") this.onLimits(provider, event.windows);
       if (event.k === "session") this.began(chatId, provider, event.id, folder);

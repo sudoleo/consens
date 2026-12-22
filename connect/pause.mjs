@@ -71,6 +71,7 @@ export async function afterPauses(run, result, { close, again }) {
     const said = await cut.until;
     if (!said || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
     now = await again(goesOn(said.text));
+    if (now.code === "session_lost") now = { ...now, code: "interrupted" };
   }
   return now;
 }

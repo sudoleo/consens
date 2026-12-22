@@ -2913,6 +2913,7 @@ async function afterPauses(run2, result, { close, again }) {
     const said2 = await cut4.until;
     if (!said2 || run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
     now2 = await again(goesOn3(said2.text));
+    if (now2.code === "session_lost") now2 = { ...now2, code: "interrupted" };
   }
   return now2;
 }
@@ -3802,15 +3803,15 @@ var Runs = class {
     run2.asked = true;
     if (!words3) run2.writer.started();
     const missed = this.store.turnsAfter(chatId, known2?.seen || 0).filter((earlier) => earlier.position < turn.position);
-    const goesOn4 = words3 && known2?.seen === turn.position;
-    const attached = (goesOn4 ? [] : turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
+    if (words3 && known2?.seen !== turn.position) return { k: "failed", code: "interrupted" };
+    const attached = (words3 ? [] : turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
     const asked = attached.length ? `${turn.question}
 
 [Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     const last = turn.position > 1 && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
     const undone = last && this.undo?.taken(last) ? "[The person took back the file changes of the answer before this message.]" : "";
     const question = [undone, followUp(last, (known2?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
-    const asking = entry.session.ask(goesOn4 ? words3 : withHistory(missed, question), (event) => {
+    const asking = entry.session.ask(words3 || withHistory(missed, question), (event) => {
       run2.heard = Date.now();
       if (event.k === "limits") this.onLimits(provider, event.windows);
       if (event.k === "session") this.began(chatId, provider, event.id, folder);

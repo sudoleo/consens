@@ -103,6 +103,15 @@ test("a message goes on with the work, a no and no decision at all end it", asyn
     assert.equal(frames.findLast(({ data }) => data.kind === "hold").data.state, "stop");
     await until(() => app.runs.leaving.size === 0);
   });
+  await t.test("the provider lost the session meanwhile", async (t2) => {
+    const { asked, hold, decide, drivers } = await working(t2, "risky steps");
+    await hold();
+    const { open } = drivers.claude;
+    drivers.claude.open = async (options) => Object.assign(await open.call(drivers.claude, options), { ask: async () => ({ k: "failed", code: "session_lost" }) });
+    await decide("continue");
+    assert.equal((await asked).frames.at(-1).data.code, "interrupted", "the work never begins a second time");
+    assert.equal(drivers.claude.log.length, 1);
+  });
   await t.test("the program ends", async (t2) => {
     const { asked, hold, app } = await working(t2, "risky steps");
     await hold();

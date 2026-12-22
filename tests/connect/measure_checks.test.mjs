@@ -87,7 +87,7 @@ test("it ends by itself: twice the estimate, or a limit that runs low", async (t
 test("the ten tasks for it fit", () => {
   const tasks = JSON.parse(fs.readFileSync(new URL("measure_checks.json", import.meta.url), "utf8"));
   assert.equal(tasks.length, 10);
-  for (const by of ["claude", "chatgpt"]) assert.deepEqual(["short", "long"].map((kind) => tasks.filter((item) => item.by === by && item.kind === kind).length), [2, 3]);
+  for (const [kind, both] of [["short", [3, 2]], ["long", [2, 3]]]) assert.deepEqual(["claude", "chatgpt"].map((by) => tasks.filter((item) => item.by === by && item.kind === kind).length), both);
 });
 
 test("what the providers report is counted once, by request", () => {
