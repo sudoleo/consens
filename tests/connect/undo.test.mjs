@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { lineDiff, places } from "../../connect/diff.mjs";
+import { Swap } from "../../connect/swap.mjs";
 import { Undo } from "../../connect/undo.mjs";
 import { Browser } from "./browser.mjs";
 import { computer, fullDisk, granted, newChat, question, tempDir, until } from "./helpers.mjs";
@@ -109,23 +110,24 @@ test("a folder exchanged between the look and the write is not written into", po
     }
     return real(file, flags, ...rest);
   };
-  assert.throws(() => back(undo), (error) => error.code === "undo_failed" && kinds(error.changes)["sub/a.txt"] === "changed failed" && error.changes.undo === "ready");
+  assert.deepEqual(kinds(back(undo)), { "sub/a.txt": "changed newer" });
   fs.openSync = real;
   assert.deepEqual([fs.readFileSync(path.join(outside, "a.txt"), "utf8"), fs.readdirSync(outside)], ["answer\n", ["a.txt"]]);
 
-  // Exchanged at the very last moment: what is to be put in its place lies in the real folder only.
+  // Exchanged at the very last moment: then the real one gets it, wherever it lies by now.
   const last = place({ "sub/a.txt": "one\n" });
   await last.answer(() => last.write("sub/a.txt", "answer\n"));
   const rename = fs.renameSync;
   t.after(() => { fs.renameSync = rename; });
   fs.renameSync = (from, to) => {
-    if (to === last.at("sub/a.txt")) {
+    if (path.basename(from) === "a.txt" && !fs.lstatSync(last.at("sub")).isSymbolicLink()) {
       rename(last.at("sub"), last.at("sub2"));
       fs.symlinkSync(outside, last.at("sub"));
     }
     return rename(from, to);
   };
-  assert.throws(() => back(last.undo), { code: "undo_failed" });
+  back(last.undo);
+  assert.equal(last.read("sub2/a.txt"), "one\n");
   assert.deepEqual([fs.readFileSync(path.join(outside, "a.txt"), "utf8"), fs.readdirSync(outside)], ["answer\n", ["a.txt"]]);
 });
 
@@ -235,7 +237,7 @@ test("a file that cannot be written is named as such, and the same button tries 
   await answer(() => { write("a.txt", "after\n"); write("b.txt", "after\n"); });
   const real = fs.renameSync;
   t.after(() => { fs.renameSync = real; });
-  fs.renameSync = (from, to) => { if (to === at("b.txt")) throw Object.assign(new Error("held"), { code: "EIO" }); return real(from, to); };
+  fs.renameSync = (from, to) => { if (path.basename(from) === "b.txt") throw Object.assign(new Error("held"), { code: "EIO" }); return real(from, to); };
   assert.throws(() => back(undo), ({ code, changes }) => {
     assert.deepEqual([code, changes.undo, kinds(changes)], ["undo_failed", "ready", { "a.txt": "changed", "b.txt": "changed failed" }]);
     return true;
@@ -432,7 +434,11 @@ test("files this program writes itself, outside of an answer, have the same way 
   assert.deepEqual([read("a.txt"), read("src/b.txt"), read("c.txt"), fs.existsSync(at("new"))], ["one\n", "one\n", "somebody else\n", false]);
   undo.apply(CHAT, TURN, true);
   assert.deepEqual([read("a.txt"), read("new/deep/d.txt")], ["two\n", "new\n"]);
-  assert.ok(blobs(dir) <= kept + 2, "the copies of the other files are still known");
+  assert.ok(blobs(dir) >= kept, "the copies of the other files are still known");
+  const round = blobs(dir);
+  back(undo);
+  undo.apply(CHAT, TURN, true);
+  assert.equal(blobs(dir), round, "going back and forth takes no more room each time");
 
   for (const wrong of ["../x", "/etc/hosts", "a/../../x", "", "."]) await assert.rejects(begin([wrong]), { code: "path" }, wrong);
   assert.equal(undo.besides(folder).length, 0);
@@ -465,22 +471,24 @@ test("lines that belong together", () => {
   assert.deepEqual(lineDiff("a\r\nb\r\n", "a\nb\n").map(([sign]) => sign), [" ", " "], "other line ends are no change of the text");
 });
 
-test("what a crash cut off is brought to its end by the next start or the next click", async () => {
+test("what a crash cut off is brought to its end by the next start or the next click", async (t) => {
   const { undo, dir, folder, write, read, at, answer } = place({ "a.txt": "one\n", "b.txt": "two\n" });
   await answer(() => { write("a.txt", "after\n"); write("b.txt", "after\n"); });
   // The process ends after the first file.
-  const real = undo.settle;
+  const real = Swap.prototype.settle;
+  t.after(() => { Swap.prototype.settle = real; });
   let left = 1;
-  undo.settle = (...args) => { left -= 1; if (left < 0) throw new Error("killed"); return real.apply(undo, args); };
+  Swap.prototype.settle = function settle(move) { left -= 1; if (left < 0) throw new Error("killed"); return real.call(this, move); };
   assert.throws(() => back(undo), /killed/);
+  Swap.prototype.settle = real;
   assert.deepEqual([read("a.txt"), read("b.txt")], ["one\n", "after\n"]);
-  assert.equal(fs.readdirSync(folder).length, 3, "something still lies beside the files");
+  assert.equal(fs.readdirSync(folder).length, 2, "nothing else lies in the project");
   const next = new Undo({ dir });
   next.resume(() => false);
   assert.equal(read("b.txt"), "after\n", "not where it is no longer allowed");
   next.resume(({ folder: where }, chat, turn) => where === folder && chat === CHAT && turn === TURN);
   assert.deepEqual([read("a.txt"), read("b.txt"), fs.readdirSync(folder)], ["one\n", "two\n", ["a.txt", "b.txt"]]);
-  assert.deepEqual([next.record(CHAT, TURN).state, next.record(CHAT, TURN).intent], ["undone", undefined]);
+  assert.deepEqual([next.record(CHAT, TURN).state, next.record(CHAT, TURN).intent], ["undone", null]);
   assert.ok(fs.existsSync(at("a.txt")));
 });
 

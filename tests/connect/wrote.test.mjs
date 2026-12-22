@@ -1,7 +1,9 @@
 /** What proves that a change was the AI's. Every report here is one that Claude Code 2.1.355 or Codex 0.179.0 really sent. */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 
 import { ChatGPTTurn } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeTurn } from "../../connect/providers/claude.mjs";
@@ -64,6 +66,24 @@ test("a report that does not fit what was there proves nothing", () => {
   assert.equal(played({ "c.txt": "a\nb\nmine" }, claudeWrote(OVER))["c.txt"], undefined);
   assert.equal(played({ "b.txt": "eins\r\nzwei “x”\neins\r\n" }, claudeWrote(QUOTES))["b.txt"], "eins\r\ndrei “y”\r\neins\r\n", "Claude Code gives a file one kind of line end");
   assert.equal(played({}, [...claudeWrote(ALL), ...claudeWrote(OVER)])["c.txt"], undefined, "and nothing after it does either");
+});
+
+test("a file of any length, and both ends of a move or none", () => {
+  const long = "x\n".repeat(160_000);
+  const steps = codexWrote({ status: "completed", changes: [{ path: at("long.txt"), kind: { type: "update", move_path: null }, diff: "@@ -160001 +160001 @@\n-end\n+END\n" }, ...CHANGES] });
+  const found = played({ ...FILES, "long.txt": `${long}end\n` }, steps);
+  assert.ok(found["long.txt"] === `${long}END\n` && found["a.txt"] === "zwei\n");
+  const other = played({ ...FILES, "e.txt": "somebody else's\n" }, codexWrote({ status: "completed", changes: CHANGES }));
+  assert.deepEqual([other["e.txt"], other["sub/f.txt"], other["d.txt"]], [undefined, undefined, null]);
+});
+
+test("a file counts under the name the disk has for it", { skip: process.platform === "linux" }, () => {
+  fs.writeFileSync(at("Notes long name.txt"), "x");
+  const wrote = new Wrote(folder);
+  assert.equal(wrote.name(at("notes LONG name.txt"), true), "Notes long name.txt");
+  assert.equal(wrote.name(at("notes LONG name.txt")), "notes LONG name.txt", "one that has gone keeps the name it was given");
+  const short = process.platform === "win32" && spawnSync("cmd", ["/c", "for", "%I", "in", `("${at("Notes long name.txt")}")`, "do", "@echo", "%~snxI"], { encoding: "utf8", windowsVerbatimArguments: false }).stdout.trim();
+  if (short && short.includes("~")) assert.equal(wrote.name(at(short), true), "Notes long name.txt");
 });
 
 test("both programs' reports get through, also those of a helper", () => {
