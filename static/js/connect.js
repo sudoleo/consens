@@ -750,7 +750,8 @@
   // A question that waits for the user (connect-access.js draws it).
   function readHold(raw, device) {
     if (!record(raw) || typeof raw.id !== "string" || !["access", "ask"].includes(raw.kind)) return null;
-    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), proof: raw.proof === true };
+    // `plan`: consens's own agent asks in the same frames, with other cards.
+    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true };
     // The computer's own time, as this device's clock would say it.
     const at = (typeof raw.at === "number" ? raw.at : Date.parse(raw.at)) - (App.connectAccess?.ahead(device) || 0);
     if (Number.isFinite(at)) hold.at = new Date(at).toISOString();
@@ -789,7 +790,8 @@
   }
 
   function readActivity(item, device) {
-    const { settings, ...rest } = item;
+    const { settings, ...given } = item;
+    const rest = item.kind === "hold" ? { ...given, plan: true } : given;
     return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device } } : rest;
   }
 

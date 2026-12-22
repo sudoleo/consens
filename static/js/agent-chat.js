@@ -2388,7 +2388,7 @@
   }
   function holdClock(hold) {
     // Only a deadline the user's computer named.
-    if ((hold.access || hold.kind === "ask") && !(hold.timeout_seconds > 0)) return "";
+    if (hold.plan && !(hold.timeout_seconds > 0)) return "";
     // The server's time, unless this clock runs behind it.
     const at = Date.parse(hold.at);
     const since = Number.isFinite(at) ? Math.min(at, hold.receivedAt) : hold.receivedAt;
@@ -2862,12 +2862,12 @@
     return card;
   }
   function holdCard(context, hold) {
-    // From the user's own computer (connect-access.js).
-    const parts = { shell: cardShell, status: cardStatus, actions: cardActions, button: holdButton,
-      provider: App.connect?.PROVIDERS[App.connect.planOf(context.config.agentSettings?.model_id)]?.name || "Agent",
-      decide: (action, { choice = null, choices = null } = {}) => decideHold(context, action, "", choice, choices) };
-    if (hold.access) return App.connectAccess.card(hold, parts);
-    if (hold.kind === "ask") return App.connectAccess.question(hold, parts);
+    if (hold.plan) {
+      return App.connectAccess[hold.access ? "card" : "question"](hold, {
+        shell: cardShell, status: cardStatus, actions: cardActions, button: holdButton,
+        provider: App.connect.PROVIDERS[App.connect.planOf(context.config.agentSettings?.model_id)]?.name || "Agent",
+        decide: (action, { choice = null, choices = null } = {}) => decideHold(context, action, "", choice, choices) });
+    }
     if (hold.ask) return askCard(context, hold);
     if (hold.domain) return domainCard(context, hold);
     const kind = hold.kind === "unchecked" ? "is-unchecked" : hold.gate ? "is-gate" : "is-halt";

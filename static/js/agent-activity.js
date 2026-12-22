@@ -1816,7 +1816,7 @@
     return node;
   }
   function updateHold(node, item) {
-    if (item.access || item.halt === 'ask') { updatePlanHold(node, item); return; }
+    if (item.plan) { updatePlanHold(node, item); return; }
     if (item.ask) {
       const states = item.ask === 'confirm' ? confirmStates : item.ask === 'secret' ? secretStates
         : item.ask === 'choice' ? choiceStates : askStates;
@@ -2159,7 +2159,7 @@
     // A request for a domain and a step not every reviewer could check have no
     // reviewer's reason of their own, yet stay in the history: every opened
     // pause names its kind (halt).
-    const holds = events.filter(item => item.kind === 'hold' && (item.reason || item.domain || item.halt || item.access || item.request));
+    const holds = events.filter(item => item.kind === 'hold' && (item.reason || item.domain || item.halt || item.plan));
     // Asked once per event and render: Sets, not includes over every event.
     const isProgress = new Set(progress), isReasoning = new Set(reasoning), isTool = new Set(tools), isHold = new Set(holds);
     const textOnly = textOnlyReview(review);

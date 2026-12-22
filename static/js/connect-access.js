@@ -424,7 +424,8 @@
     return here ? nameOf(level(here.device, here.chat)) : null;
   }
 
-  // The same in the iPhone app's own menu (native-chat.js).
+  // The same in the iPhone app's own menu (native-chat.js). That menu closes
+  // with the pick, so what the computer waits for is said beside it.
   function nativeRow() {
     const here = place();
     if (!here) return null;
@@ -436,7 +437,11 @@
       disabled: folder.gone, checked: now.access === "folder" && now.id === folder.id, run: () => choose("folder", folder) }));
     return { title: t("Access"), symbol: "folder", detail: nameOf(now), children: LEVELS.map(item => {
       const open = rank(item.id) <= Math.max(0, rank(own.most));
-      if (!open) return { title: t(item.name), identity: ["access", item.id], detail: t("Confirm it on {computer}.", { computer: computer(id) }), run: () => askThere(id, "access", item.id) };
+      if (!open) return { title: t(item.name), identity: ["access", item.id], detail: t("Confirm it on {computer}.", { computer: computer(id) }), async run() {
+        await askThere(id, "access", item.id);
+        const words = waiting(id, "access");
+        if (words) App.toast?.({ message: words });
+      } };
       if (item.id !== "folder") return { title: t(item.name), identity: ["access", item.id], checked: now.access === item.id, run: () => choose(item.id) };
       return { title: t(item.name), detail: now.access === "folder" ? now.name : "", children: [
         ...(has && folders.length ? [{ title: t("Another folder starts a new chat."), disabled: true }] : []), ...folders,

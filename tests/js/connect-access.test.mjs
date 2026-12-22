@@ -222,6 +222,17 @@ describe('what stands in the way', () => {
 });
 
 describe('reading what a computer sends', () => {
+  it('stands in the iPhone menu too, and says what the computer waits for', async () => {
+    const { App } = await boot({ access: { most: 'folder' }, answer: path => (path === '/access/ask' ? [202, { asking: 'access' }] : null) });
+    App.toast = vi.fn();
+    const { title, detail, children } = App.connectAccess.nativeRow();
+    expect([title, detail, children.map(row => row.title)]).toEqual(['Access', 'New folder', ['New folder', 'Your folder', 'Whole computer']]);
+    children[1].children[0].run();
+    expect(App.connectAccess.nativeRow().detail).toBe('website');
+    await children[2].run();
+    expect(App.toast).toHaveBeenCalledWith({ message: 'Confirm it on Mac.' });
+  });
+
   it('shows signs nobody can see in a command', async () => {
     const { App } = await boot();
     expect(App.connectAccess.visible('rm\u202e -rf\t\u200bx\n')).toBe('rm\\u{202e} -rf\t\\u{200b}x\n');
