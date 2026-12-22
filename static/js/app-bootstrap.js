@@ -205,10 +205,42 @@
       // The level beside the model's name, only for a model that has one.
       const effort = document.getElementById("agentReasoningEffort");
       if (effort?.dataset.available === "true") look.agentEffort = text(effort.selectedOptions?.[0]);
+      // The user's own plan at the composer (connect.js): whose, and where.
+      const plan = window.App.connect?.composer?.();
+      if (plan) look.plan = { plan: plan.plan, family: plan.family, words: plan.words, short: "", parts: plan.parts };
     }
     try { window.localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch (_) { /* private mode */ }
   }
+  // The own plan's line: a dot and the sentence in parts, so that a narrow
+  // field cuts the computer's name before anything else (connect.css
+  // .plan-line). Names are the user's, never looked up as texts of the page.
+  function drawPlanLine(node, plan) {
+    const key = JSON.stringify([plan.tone, plan.parts]);
+    if (node.dataset.ownPlan === key) return;
+    node.dataset.ownPlan = key;
+    const dot = document.createElement("span");
+    dot.className = "plan-line-dot";
+    dot.dataset.tone = plan.tone;
+    const line = document.createElement("span");
+    line.className = "plan-line";
+    line.setAttribute("data-i18n-skip", "");
+    plan.parts.forEach((part, index) => {
+      if (!part) return;
+      const piece = document.createElement("span");
+      piece.className = index === 1 ? "plan-line-cut" : "plan-line-stay";
+      piece.textContent = part;
+      line.append(piece);
+    });
+    node.replaceChildren(dot, line);
+  }
+  window.App.drawPlanLine = drawPlanLine;
+  function rememberedPlan() {
+    const plan = rememberedLook()?.plan;
+    return plan && Array.isArray(plan.parts) && plan.parts.length === 3 && plan.parts.every(part => typeof part === "string")
+      && typeof plan.words === "string" ? { ...plan, tone: "wait" } : null;
+  }
   window.App.firstFrame = Object.freeze({
+    plan: rememberedPlan,
     look: rememberedLook,
     remember: rememberLook,
     // The chat model's name while the model list loads (agent-chat.js).
@@ -418,7 +450,7 @@
   // The chip a custom picker (model-picker.js) will draw, drawn now: the same
   // button in the same place, which initCustomModelPicker adopts. The native
   // select behind it is hidden the way the enhanced picker hides it.
-  function seedPickerChip(wrapper, label, ariaLabel, level) {
+  function seedPickerChip(wrapper, label, ariaLabel, level, plan) {
     const select = wrapper?.querySelector("select");
     if (!select || !label || select._customModelPicker || wrapper.querySelector(":scope > .model-picker-display")) return;
     wrapper.classList.add("custom-model-picker", "is-enhanced");
@@ -444,6 +476,15 @@
       quiet.className = "model-picker-display-level";
       quiet.textContent = level;
       chip.append(" ", quiet);
+    }
+    const family = plan && (window.MODEL_FAMILIES || []).find(item => item.provider === plan.family);
+    if (family) {
+      const mark = document.createElement("span");
+      mark.className = "model-picker-display-mark";
+      mark.setAttribute("aria-hidden", "true");
+      mark.append(familyMark(family));
+      chip.prepend(mark);
+      chip.dataset.ownPlan = plan.plan;
     }
     wrapper.append(chip);
   }
@@ -492,6 +533,16 @@
 
   // The provider marks of the start bar (agent-mode.js renderComposerMode
   // draws the same nodes and keeps them while the families stay).
+  function familyMark(family) {
+    if (!family.icon) return document.createTextNode(String(family.title || "").slice(0, 1));
+    const image = document.createElement("img");
+    image.src = family.icon;
+    image.alt = "";
+    ["chatgpt-logo", "grok-logo", "mono-logo"].forEach(name => {
+      if (String(family.iconClass || "").split(/\s+/).includes(name)) image.classList.add(name);
+    });
+    return image;
+  }
   function seedModelIcons(icons) {
     if (icons.childElementCount) return;
     const families = checkedFamilies();
@@ -502,15 +553,7 @@
       mark.title = family.title;
       mark.setAttribute("role", "img");
       mark.setAttribute("aria-label", family.title);
-      if (family.icon) {
-        const image = document.createElement("img");
-        image.src = family.icon;
-        image.alt = "";
-        ["chatgpt-logo", "grok-logo", "mono-logo"].forEach(name => {
-          if (String(family.iconClass || "").split(/\s+/).includes(name)) image.classList.add(name);
-        });
-        mark.append(image);
-      } else mark.textContent = String(family.title || "").slice(0, 1);
+      mark.append(familyMark(family));
       return mark;
     }));
     icons.dataset.providers = families.map(family => family.provider).join(",");
@@ -677,7 +720,7 @@
       // The chat model's name and its reasoning level; its tooltip and full
       // name follow with the model list (model-picker.js).
       seedPickerChip(agentControls.querySelector(".agent-model-picker"), window.App.firstFrame.agentModel(),
-        null, window.App.firstFrame.agentEffort());
+        null, window.App.firstFrame.agentEffort(), rememberedPlan());
     }
     const consensusChip = once("consensusChip", document.querySelector(".consensus-model .select-wrapper select") && document.querySelector(".consensus-model"));
     if (consensusChip) {
@@ -702,7 +745,13 @@
       // The reviewers' words stand before their marks in the markup (CSS
       // puts them after), so they are parsed by now.
       const label = document.getElementById("composerModelLabel");
-      if (label && agentLook) {
+      const plan = agentLook && rememberedPlan();
+      if (label && plan) {
+        drawPlanLine(label, plan);
+        label.parentElement.classList.add("own-plan");
+        label.hidden = false;
+        label.parentElement.setAttribute("aria-label", plan.words);
+      } else if (label && agentLook) {
         const count = checkedFamilies().length;
         const setting = window.App.words.reviewerSetting();
         const words = window.App.words.reviewing(count, setting);

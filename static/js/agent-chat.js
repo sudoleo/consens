@@ -69,6 +69,36 @@
   function preferredSelection() {
     return preferredSource().value;
   }
+  // --- The user's own plans (connect.js, docs/connect.md) ---
+  // Such a chat lives on the user's computer, every other one at consens; a
+  // chat stays where it began. "" at consens, the computer's id, null where
+  // no chat is open yet.
+  const planComputer = chatId => App.connect?.chat?.(chatId)?.device || "";
+  const isPlanId = id => String(id || "").startsWith("plan:");
+  const planRun = context => context?.config?.planDevice || planComputer(context?.metadata?.chatId);
+  function chatSide() {
+    const context = registry.visible();
+    if (context) {
+      // A first message that never went out has no chat yet.
+      const begun = context.metadata.chatId || context.basis?.chatId || registry.isExecuting(context.runId);
+      return begun ? planRun(context) || planComputer(context.basis?.chatId) : null;
+    }
+    const basis = registry.getSelectedConversationIdentity();
+    return basis ? planComputer(basis.chatId) : null;
+  }
+  // The plan model a setting names, as the picker knows it; null for a
+  // consens model, and in a chat that belongs to the other side.
+  function planPick(value) {
+    if (!App.connect) return null;
+    const side = chatSide();
+    if (side === "") return null;
+    const named = App.connect.entry(side ? { ...value, device_id: side } : value);
+    return named || (side ? App.connect.firstReady(undefined, side) || App.connect.firstKnown(side) : null);
+  }
+  // What the picker's own value (or a setting's model id) stands for.
+  function modelOf(id) {
+    return (isPlanId(id) ? App.connect?.entry?.(id) : catalog?.models.find(item => item.id === canonicalId(id))) || null;
+  }
   // A migrated ID (grok-4.3-no-reasoning) names its successor, as on the server.
   function canonicalId(id) {
     return (id && catalog?.aliases?.[id]) || id;
@@ -105,10 +135,19 @@
     return autoEffort(model) ? efforts.filter(value => value !== "default") : efforts;
   }
   function effortFor(model, value) {
+    // A plan's levels are the plan's own: consens tiers lock none of them.
+    if (model?.plan) return visibleEfforts(model).includes(value) ? value : "default";
     return visibleEfforts(model).includes(value) && !effortLocked(value) ? value : autoEffort(model) || "default";
   }
   function selection() {
     const preferred = preferredSelection() || {};
+    // Never swapped for another model here, also when it cannot answer now:
+    // the pick stands with its reason (sendBlocker).
+    const plan = planPick(preferred);
+    if (plan) {
+      return { model_id: plan.model_id, device_id: plan.device_id || preferred.device_id || "",
+        reasoning_effort: plan.reasoning_available ? effortFor(plan, preferred.reasoning_effort) : preferred.reasoning_effort || "default" };
+    }
     const available = catalog?.models.filter(selectable);
     const wanted = canonicalId(preferred.model_id);
     const model = available?.find(item => item.id === wanted)
@@ -119,7 +158,9 @@
   // App.userSettings.set); it never wins over the account's own pick.
   function rememberSelection(value, options) {
     selections.set(selectionKey(), value);
-    App.userSettings.set("agent_model", value, options);
+    App.userSettings.set("agent_model", { model_id: value.model_id, reasoning_effort: value.reasoning_effort }, options);
+    // Which computer it runs on is this browser's knowledge, not the account's.
+    App.connect?.remember?.(value);
   }
   // The preferred model or level cannot run: selection() falls back for every
   // render and send. Only a lasting cause is written back: a migrated ID or a
@@ -131,6 +172,10 @@
   const repairNotices = new Set();
   function repairSelection(previous, source, current) {
     if (!previous.model_id) return;
+    // A plan's pick is nothing to repair, and one that rests while a consens
+    // chat is open stays the pick for new chats.
+    if (isPlanId(previous.model_id) && App.connect?.owns?.(previous.model_id)) return;
+    if (isPlanId(current.model_id)) return;
     const wanted = canonicalId(previous.model_id);
     const listed = catalog.models.find(item => item.id === wanted);
     if ((wanted !== previous.model_id && wanted === current.model_id) || !listed) {
@@ -139,7 +184,7 @@
       const offered = catalog.models.find(item => item.id === current.model_id)?.reasoning_efforts || ["default"];
       const repaired = { model_id: current.model_id,
         reasoning_effort: offered.includes(previous.reasoning_effort) ? previous.reasoning_effort : current.reasoning_effort };
-      if (source === "account") rememberSelection(repaired, { derived: true });
+      if (source === "account" && !isPlanId(previous.model_id)) rememberSelection(repaired, { derived: true });
       else if (source !== "run") selections.set(selectionKey(), repaired);
     }
     if (wanted === current.model_id || (listed && locked(listed))) return;
@@ -256,8 +301,14 @@
     // "Loading models…" in between was one of five faces of the composer in
     // its first second.
     const waiting = App.firstFrame?.agentModel?.() || "Loading models…";
-    const options = ready ? catalog.models : [{ id: "", label: catalogStatus === "failed" ? "Models unavailable" : waiting }];
-    const signature = JSON.stringify([options, options.map(locked)]);
+    // The user's own plans first, among them the one picked even when its
+    // computer or model is gone: it stays selected, with its reason.
+    const planned = isPlanId(current.model_id) ? App.connect?.entry?.(current) : null;
+    const plans = ready ? (App.connect?.groups?.() || []).flatMap(group => group.models) : [];
+    if (ready && planned && !plans.some(model => model.id === planned.id)) plans.unshift(planned);
+    const options = ready ? [...plans, ...catalog.models]
+      : [{ id: "", label: catalogStatus === "failed" ? "Models unavailable" : waiting }];
+    const signature = JSON.stringify([options.map(({ device, ...model }) => model), options.map(locked)]);
     if (select.dataset.options !== signature) {
       const groups = new Map();
       const grouped = options.some(model => model.provider);
@@ -277,6 +328,7 @@
             const group = document.createElement('optgroup');
             group.label = model.provider_label || 'Other models';
             group.dataset.modelGroup = key;
+            if (model.plan) group.dataset.modelPlan = model.plan;
             groups.set(key, group);
           }
           groups.get(key).append(option);
@@ -284,21 +336,25 @@
         return option;
       });
       const order = (App.modelPrefs || []).map(pref => pref.provider);
-      const rank = key => order.includes(key) ? order.indexOf(key) : order.length;
+      const rank = key => isPlanId(key) ? -1 : order.includes(key) ? order.indexOf(key) : order.length;
       select.replaceChildren(...(grouped ? [...groups.values()].sort((a, b) =>
         rank(a.dataset.modelGroup) - rank(b.dataset.modelGroup) || a.label.localeCompare(b.label)) : nodes));
       select.dataset.options = signature;
     }
-    select.value = ready ? current.model_id || catalog.default_model_id : "";
+    select.value = ready ? planned?.id || current.model_id || catalog.default_model_id : "";
+    // Which side starts a new chat when something of it is picked in this one
+    // (model-picker.js says so beside the group).
+    const side = chatSide();
+    select.dataset.elsewhere = side === null ? "" : side ? "consens" : "plans";
     // Open also while a response runs: the pick is for the next message (the
     // running one keeps its settings), as the comparison models always were.
-    select.disabled = !ready || !catalog.models.some(selectable);
+    select.disabled = !ready || !(plans.length || catalog.models.some(selectable));
     select.dataset.running = String(running);
     // Whether the chip's words come from the model list (app-bootstrap.js
     // remembers only those for the next first frame; agent-mode.js does not
     // dim Reasoning while they load).
     select.dataset.catalog = ready ? "ready" : catalogStatus;
-    const model = catalog?.models.find(item => item.id === select.value);
+    const model = planned || catalog?.models.find(item => item.id === select.value);
     const efforts = visibleEfforts(model);
     const waitingEffort = ready ? "" : App.firstFrame?.agentEffort?.() || "";
     const level = autoLevel(model);
@@ -314,14 +370,14 @@
         option.dataset.modelLabel = waitingEffort || copyLabel;
         if (value === "default" && level && !waitingEffort) option.dataset.modelDetail = effortCopy[level][0];
         option.dataset.description = description;
-        option.disabled = effortLocked(value);
+        option.disabled = !model?.plan && effortLocked(value);
         if (option.disabled) option.dataset.modelBadge = "Pro";
         return option;
       }));
       effort.dataset.options = effortSignature;
     }
     effort.value = model ? effortFor(model, current.reasoning_effort) : "default";
-    effort.disabled = !ready || efforts.length < 2;
+    effort.disabled = !ready || efforts.length < 2 || (model?.plan && !model.available);
     effort.dataset.available = String(ready && model?.reasoning_available);
     effort.parentElement.hidden = true;
     document.getElementById("agentModelsRetry")?.toggleAttribute("hidden", catalogStatus !== "failed");
@@ -367,17 +423,37 @@
     return level ? autoCopy[level] : effortCopy[value]?.[0] || value;
   }
   function modelLabel(id) {
-    return catalog?.models.find(item => item.id === canonicalId(id))?.label || null;
+    return modelOf(id)?.label || null;
   }
   function changeSelection() {
     const select = document.getElementById("agentModelDropdown");
     const effort = document.getElementById("agentReasoningEffort");
-    const model = catalog?.models.find(item => item.id === select?.value);
+    const model = modelOf(select?.value);
     if (!selectable(model) || !canUse()) return;
-    const value = { model_id: model.id, reasoning_effort: effortFor(model, effort.value) };
+    const value = { model_id: model.model_id || model.id, reasoning_effort: effortFor(model, effort.value),
+      ...(model.plan ? { device_id: model.device_id } : {}) };
+    const side = chatSide();
+    if (side !== null && side !== (model.device_id || "")) { startElsewhere(value); return; }
     rememberSelection(value);
     if (chatFamily()) forgetNewChatPick();
     render();
+  }
+  // A model of the other side was picked in an open chat. That chat stays
+  // where it is, and a new one begins with the pick; what stands in the field
+  // (or the question a card hands over) goes along.
+  function startElsewhere(value, words = null) {
+    const input = document.getElementById("questionInput");
+    const text = words ?? (input?.value || "");
+    if (words === null && input) input.value = "";
+    document.getElementById("newRunButton")?.click();
+    selections.delete(selectionKey());
+    rememberSelection(value);
+    render();
+    if (!input || !text.trim()) return;
+    if (!input.value.includes(text)) input.value = [text, input.value].filter(part => part.trim()).join("\n\n");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    App.composer?.expand?.();
+    input.focus();
   }
   function activityHost(key) {
     const host = document.getElementById("agentAnswerActivity");
@@ -448,6 +524,7 @@
       Boolean(window.__consensioAuthState?.known),
       expectingAgent(), App.agentAccessCheck?.attempt,
       catalogStatus, catalogOwner, loadGeneration, catalog?.models?.length, picked?.model_id, picked?.reasoning_effort,
+      picked?.device_id, App.connect?.version?.(),
       context?.runId, context?.status, registry.isExecuting(context?.runId),
       context?.metadata.recovering, context?.metadata.recoveryState, context?.metadata.recoverable, context?.metadata.requestSent,
       basis && [basis.key, basis.chatId, basis.turnId, basis.bookmarkId, basis.continuationUnavailable,
@@ -545,15 +622,18 @@
     if (!agent || (!context && !basis)) { App.agentWorkspace?.refresh(null); App.agentGoogle?.refreshActions?.(null); }
     syncBudgetPolling(agent);
     if (agent && !context && basis) {
+      // What only consens keeps of a chat (Google actions, Watches, shares,
+      // pull requests) is neither asked for nor offered in a plan's chat.
+      const own = Boolean(planComputer(basis.chatId));
       App.agentWorkspace?.refresh(basis.chatId);
-      App.agentGoogle?.refreshActions?.(basis.chatId);
+      App.agentGoogle?.refreshActions?.(own ? null : basis.chatId);
       const failure = basis.currentTurn?.agent_failure;
       setAnswerChecking(document.getElementById("agentAnswerBody"), false, { fade: false });
       App.taskChecks?.scope(document.getElementById("agentAnswerBody"), { chatId: basis.chatId,
         turnId: basis.currentTurn?.status === 'completed' ? basis.currentTurn.id || basis.turnId : '',
         checked: basis.currentTurn?.task_checks });
-      renderAnswer(basis.consensus || "", failure?.error ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
-        { model: basis.currentTurn?.agent_settings?.model_id })
+      renderAnswer(basis.consensus || "", failure?.error || (own && failure?.code) ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
+        { model: basis.currentTurn?.agent_settings?.model_id, device: planComputer(basis.chatId) })
         : (basis.currentTurn?.status === 'failed' ? 'This response did not finish successfully.'
           : wrapUpNotice(basis.currentTurn, { resume: !basis.continuationUnavailable })),
         { owner: `${basis.chatId}:${basis.turnId}`, review: basis.currentTurn?.agent_review });
@@ -582,16 +662,16 @@
       // so it has none.
       App.watch?.answerButton?.(document.getElementById('agentAnswerBody'), {
         question: basis.currentTurn?.question || basis.question, chatId: basis.chatId,
-        eligible: basis.currentTurn?.status === 'completed' && !basis.currentTurn?.agent_watch && basis.temporary !== true });
+        eligible: !own && basis.currentTurn?.status === 'completed' && !basis.currentTurn?.agent_watch && basis.temporary !== true });
       // Its Watch's finding counts as seen once its chat is open (agent-watch.js);
       // a scheduled run's message says the Watch sent it (thread-history.js).
-      App.agentWatch?.opened?.(basis.chatId);
+      if (!own) App.agentWatch?.opened?.(basis.chatId);
       App.followup?.markWatchRun?.(document.getElementById('threadAsk'), basis.currentTurn);
       // Not in a temporary chat: a share keeps a copy for 30 days.
       App.answerShare?.button?.(document.getElementById('agentAnswerBody'), {
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId,
         question: basis.currentTurn?.question || basis.question,
-        eligible: basis.temporary !== true && basis.currentTurn?.status === 'completed'
+        eligible: !own && basis.temporary !== true && basis.currentTurn?.status === 'completed'
           && Boolean(String(basis.consensus || '').trim()) });
       App.agentGithub?.render(document.getElementById('agentAnswerBody'), { key: `${basis.chatId}:${basis.turnId}`,
         proposal: basis.currentTurn?.status === 'completed' ? basis.currentTurn.agent_pull_request : null,
@@ -748,7 +828,39 @@
     body._checkStatus = line;
     App.agentActivity?.reveal(line, { lift: false });
   }
+  // A message that stopped at the user's own plan (connect.js card): a card
+  // that stays, with its ways out, in the place of the line for a failure.
+  function renderPlanCard(card) {
+    const host = document.getElementById("agentPlanCard");
+    if (!host) return;
+    const signature = card ? JSON.stringify(card) : "";
+    if ((host.dataset.signature || "") === signature) return;
+    host.dataset.signature = signature;
+    host.hidden = !card;
+    host.dataset.tone = card?.tone || "";
+    if (!card) { host.replaceChildren(); return; }
+    const title = document.createElement("h3");
+    title.className = "plan-card-title";
+    title.textContent = card.title;
+    const actions = document.createElement("div");
+    actions.className = "plan-card-actions";
+    card.actions.forEach((action, index) => {
+      const link = !Array.isArray(action);
+      const control = document.createElement(link ? "a" : "button");
+      if (link) Object.assign(control, { href: action.href, target: "_blank", rel: "noopener" });
+      else { control.type = "button"; control.dataset.action = action[0]; }
+      control.className = `run-blocked-btn${index ? "" : " is-primary"}`;
+      control.textContent = link ? action.label : action[1];
+      actions.append(control);
+    });
+    const body = document.createElement("p");
+    body.className = "plan-card-body";
+    body.textContent = card.body;
+    host.replaceChildren(title, ...(card.body ? [body] : []), ...(card.actions.length ? [actions] : []));
+  }
   function renderError(error) {
+    renderPlanCard(error?.card || null);
+    if (error?.card) error = null;
     const errorEl = document.getElementById("agentAnswerError");
     const actionsEl = document.getElementById('agentAnswerErrorActions');
     const text = error?.text || '';
@@ -779,8 +891,13 @@
   const BOOKMARK_FAILURES = new Set(['bookmark_count_limit', 'bookmark_storage_limit', 'bookmark_too_large', 'bookmark_unavailable']);
   // Budget refusals carry a stable code; show a plain next step in the
   // reader's unit, the allowance, never ledger terms.
-  function failureNotice(failure, review, text, { retry = true, model = null } = {}) {
+  function failureNotice(failure, review, text, { retry = true, model = null, device = "", unsent = false } = {}) {
     const code = failure?.code || failure?.error_code;
+    if (device || isPlanId(model)) {
+      const card = App.connect?.card?.({ ...failure, plan: failure?.plan || App.connect.planOf(model) },
+        { retry, unsent, answered: Boolean(String(text || "").trim()), device });
+      if (card) return { card };
+    }
     if (code === 'agent_token_reservation') {
       return { text: 'Not enough of today’s allowance is left for this step. '
         + `Try a smaller model or fewer comparison models, or wait for the reset at ${resetTime()}.`,
@@ -833,11 +950,31 @@
       actions: [[`send-with:${other.id}`, `Send with ${other.label}`], ['choose-model', 'Choose another model']] };
   }
   function sendWith(id) {
-    const model = catalog?.models.find(item => item.id === id);
+    const model = modelOf(id);
     if (!selectable(model) || !canUse()) return runNoticeAction('choose-model');
-    rememberSelection({ model_id: model.id, reasoning_effort: effortFor(model, selection().reasoning_effort) });
+    rememberSelection({ model_id: model.model_id || model.id, reasoning_effort: effortFor(model, selection().reasoning_effort),
+      ...(model.plan ? { device_id: model.device_id } : {}) });
     render();
     retryFailed();
+  }
+  // The set-up ended (connect-setup.js): its first model is the pick.
+  function choosePlan(model) {
+    if (!canUse()) return;
+    if (App.runMode?.effective?.() !== "agent" && !chatFamily()) App.runMode?.set?.("agent");
+    const value = { model_id: model.model_id, device_id: model.device_id, reasoning_effort: "default" };
+    const side = chatSide();
+    if (side !== null && side !== model.device_id) { startElsewhere(value); return; }
+    rememberSelection(value);
+    render();
+  }
+  // "Ask a consens model" on a plan's card: a new chat at consens with the
+  // question in the field. Sending it is the user's own next step.
+  function askConsens() {
+    if (!catalog || catalogStatus !== 'ready') return;
+    const model = catalog.models.find(item => item.id === catalog.default_model_id && selectable(item)) || catalog.models.find(selectable);
+    const context = registry.visible();
+    const question = context?.question || registry.getSelectedConversationBasis()?.question || "";
+    if (model) startElsewhere({ model_id: model.id, reasoning_effort: effortFor(model, "default") }, question);
   }
   // Under an answer that ended at a limit of its message (agent-review.js
   // wrapUpNote): which limit, and Continue where a follow-up goes on with the
@@ -888,7 +1025,7 @@
     // GET is needed for them. Otherwise both re-project their cached lists.
     const listChat = knownEmpty ? null : context.metadata.chatId;
     App.agentWorkspace?.refresh(listChat);
-    App.agentGoogle?.refreshActions?.(listChat);
+    App.agentGoogle?.refreshActions?.(planRun(context) ? null : listChat);
     App.state?.set?.("lastQuestion", context.question, "run");
     App.state?.set?.("lastShareResultId", null, "share");
     App.state?.set?.("consensusCitationMeta", null, "consensus");
@@ -936,6 +1073,7 @@
       // run on screen: the turn in the history keeps its words, not these
       // buttons (a saved failure there reads as one, thread-history.js).
       panel.querySelector("#agentAnswerErrorActions")?.remove();
+      panel.querySelector("#agentPlanCard .plan-card-actions")?.remove();
       panel.querySelector("#agentRecover")?.remove();
       for (const el of [ask, ...ask.querySelectorAll("[id]"), panel, ...panel.querySelectorAll("[id]")]) {
         if (contract.has(el.id)) el.removeAttribute("id");
@@ -972,6 +1110,8 @@
     const state = context.consensus;
     const running = registry.isExecuting(context.runId);
     const failure = state.error || state.completedTurn?.agent_failure;
+    // A run on the user's own plan: nothing of consens is offered on it.
+    const own = Boolean(planRun(context));
     // A message refused before it started is back in the composer instead.
     const retry = !running && context.metadata.requestSent && !context.metadata.restoreDraft;
     // The streamed text is fixed once the review holds it as a version: from
@@ -985,7 +1125,8 @@
       turnId: savedTurn ? savedTurn.id || savedTurn.turn_id : '', checked: savedTurn?.task_checks });
     renderAnswer(state.text || state.streamText || "", failure ? failureNotice(failure,
       state.completedTurn?.agent_review || context.metadata.agentReview, running ? "" : state.text || state.streamText || "",
-      { retry, model: state.completedTurn?.agent_settings?.model_id || context.config.agentSettings?.model_id })
+      { retry, model: state.completedTurn?.agent_settings?.model_id || context.config.agentSettings?.model_id,
+        device: planRun(context), unsent: Boolean(context.metadata.unsent) })
       : (running ? "" : wrapUpNotice(state.completedTurn)),
       { streaming: running && !state.text && !settled, owner: context.runId,
         review: state.completedTurn?.agent_review || context.metadata.agentReview });
@@ -1026,6 +1167,7 @@
       settings: state.completedTurn?.agent_settings || context.metadata.agentSettings,
       highlights: running ? App.agentDelegation?.liveHighlights?.(context.metadata.chatId, context.metadata.agentTurnId) : [],
       reconnecting: context.metadata.reconnecting === true && context.metadata.offline === true,
+      computer: own ? App.connect.deviceName(planRun(context)) : "",
       reviewEnded: !running && !context.metadata.reviewTail,
       // The review can change the answer after its last word.
       refines: context.metadata.findingsToAgent === true,
@@ -1104,12 +1246,12 @@
     // in a temporary chat, which keeps nothing; no share there either, it
     // keeps a copy for 30 days (the server refuses it too).
     App.watch?.answerButton?.(answerBody, { question: context.question, chatId: context.metadata.chatId,
-      eligible: stands && state.completedTurn?.status === 'completed' && !state.completedTurn?.agent_watch
+      eligible: !own && stands && state.completedTurn?.status === 'completed' && !state.completedTurn?.agent_watch
         && context.config.temporary !== true });
     // Share beside it, for every finished answer (share-dialog.js).
     App.answerShare?.button?.(answerBody, { chatId: context.metadata.chatId, turnId: state.completedTurn?.id,
       question: context.question,
-      eligible: context.config.temporary !== true && stands && state.completedTurn?.status === 'completed'
+      eligible: !own && context.config.temporary !== true && stands && state.completedTurn?.status === 'completed'
         && Boolean(String(state.text || '').trim()) });
     // A settings change the Agent prepared: its card, applied with one click.
     // Keyed like the saved chat's view (chat:turn), so applying or dismissing
@@ -1138,7 +1280,7 @@
     // Before the server named the new turn, a chat whose activity panel is
     // open keeps it open, waiting (agent-delegation.js).
     // Every run writes a work log (admins only, agent-work-log.js).
-    App.agentDelegation?.project(delegated ? { chatId: context.metadata.chatId,
+    App.agentDelegation?.project(own ? null : delegated ? { chatId: context.metadata.chatId,
       turnId: state.completedTurn?.id || context.metadata.agentTurnId,
       usage: state.completedTurn?.agent_usage || context.metadata.agentUsage, running, workLog: true }
       : running ? { chatId: context.metadata.chatId || context.basis?.chatId, running: true } : null);
@@ -1157,8 +1299,9 @@
     // this chat loads them anyway.
     const shown = registry.isVisible(context.runId);
     if (shown) App.agentWorkspace?.refresh(data.chat_id, true);
-    App.agentGoogle?.noteGoogleData?.(data.chat_id, data.google_data === true, data.google_consent === true);
-    if (shown) App.agentGoogle?.refreshActions?.(data.chat_id, true);
+    const own = Boolean(planRun(context));
+    if (!own) App.agentGoogle?.noteGoogleData?.(data.chat_id, data.google_data === true, data.google_consent === true);
+    if (shown && !own) App.agentGoogle?.refreshActions?.(data.chat_id, true);
     // A final/recovery snapshot may omit earlier progress. Keep confirmed live
     // entries, while the saved snapshot remains authoritative for matching IDs.
     const activity = new Map((context.metadata.agentActivity || []).map(item => [item.id, { ...item }]));
@@ -1250,8 +1393,24 @@
     const models = Object.values(value);
     return models.length <= comparisonLimit() && models.every(id => typeof id === 'string' && id.trim());
   }
+  // What a plan's chat cannot take along is said before it is sent, never
+  // left out quietly.
+  function planBlocker(picked) {
+    const blocker = App.connect.sendBlocker(picked);
+    if (blocker) return blocker;
+    const basis = registry.getSelectedConversationIdentity();
+    if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: 'Reopen this saved chat before continuing.' };
+    const leave = { action: 'choose-model', label: 'Choose another model' };
+    if (App.agentGoogle?.selection?.()) return { message: 'Your own plan can’t read your Google data here.', ...leave };
+    const large = (window.pendingAttachments || []).find(file => Number(file?.size) > App.connect.FILE_LIMIT);
+    if (large) return { message: App.t('{name} is too large for your computer. The limit is 5 MB per file.', { name: large.name }) };
+    if (!basis && App.chatProjects?.armed?.()) return { message: 'Chats on your own plan can’t be part of a project.', ...leave };
+    return null;
+  }
   function sendBlocker() {
     if (!canUse()) return { message: 'Log in to use Agent.' };
+    const picked = catalogStatus === 'ready' ? selection() : null;
+    if (isPlanId(picked?.model_id)) return planBlocker(picked);
     if (catalogStatus === 'failed') return { message: 'Chat models could not be loaded. Retry to continue.' };
     if (catalogStatus !== 'ready') return { message: 'Loading chat models… You can already write your message.', loading: true };
     if (!catalog.models.some(model => model.available !== false)) {
@@ -1333,12 +1492,26 @@
     else if (action?.startsWith('send-with:')) sendWith(action.slice('send-with:'.length));
     else if (action === 'continue') continueWork();
     else if (action === 'status-retry') App.retryAccountStatus?.();
+    else if (action === 'ask-consens') askConsens();
+    else if (action === 'plans-reload') App.connect?.load?.({ force: true });
+    else if (action === 'connect-update') App.connectSetup?.update?.(chatSide() || selection().device_id);
+    else if (action?.startsWith('connect:')) {
+      App.connectSetup?.open?.({ plan: action.slice('connect:'.length), device: chatSide() || selection().device_id || "" });
+    }
     window.updateQuestionInputAccess?.();
   }
   // Retry sends the failed message again, as a new turn in the same chat,
   // with its files and the model now selected (so a busy model can be swapped).
   function retryFailed() {
     const context = registry.visible();
+    // What this page knows of the computer may be older than the user's click.
+    if (chatSide() && !App.connect.fresh()) {
+      return App.connect.load({ force: true }).then(() => {
+        const blocker = App.connect.sendBlocker(selection());
+        if (blocker) App.toast?.({ message: blocker.message });
+        else return retryFailed();
+      });
+    }
     if (context?.config.executionMode === 'agent' && ['failed', 'canceled'].includes(context.status)) {
       return send(null, { retry: {
         runId: context.runId, question: context.question, basis: context.basis,
@@ -1877,6 +2050,9 @@
     if (readsMessages(context)) await deliver(context, item);
     return true;
   }
+  // To the user's computer for a chat that lives there (connect.js), as ever
+  // for every other one.
+  const chatFetch = (url, options) => App.connect?.fetch?.(url, options) ?? fetch(url, options);
   function notesUrl(context) {
     return `/agent/chats/${encodeURIComponent(context.metadata.chatId)}/requests/${encodeURIComponent(context.requestIdentity)}/notes`;
   }
@@ -1892,7 +2068,7 @@
     renderQueue();
     try {
       const token = await window.auth.currentUser.getIdToken();
-      const response = await fetch(notesUrl(context), { method: "POST",
+      const response = await chatFetch(notesUrl(context), { method: "POST",
         body: JSON.stringify({ text: item.text, ...(item.now ? { now: true } : {}) }),
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
       const data = await response.json().catch(() => ({}));
@@ -1931,7 +2107,7 @@
     renderQueue();
     try {
       const token = await window.auth.currentUser.getIdToken();
-      const response = await fetch(`${notesUrl(context)}/${encodeURIComponent(item.noteId)}/now`,
+      const response = await chatFetch(`${notesUrl(context)}/${encodeURIComponent(item.noteId)}/now`,
         { method: "POST", headers: { Authorization: `Bearer ${token}` } });
       // Gone meanwhile (the response ended): it goes out after it (flushQueue).
       if (!response.ok && response.status !== 409 && item.state === "now") item.state = "waiting";
@@ -2148,7 +2324,7 @@
     try {
       await App.withRequestDeadline(async signal => {
         const token = await window.auth.currentUser.getIdToken();
-        response = await fetch(url, { method: "POST", body: JSON.stringify(body), signal,
+        response = await chatFetch(url, { method: "POST", body: JSON.stringify(body), signal,
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
         if (!response.ok) data = await response.json().catch(() => ({}));
       }, { timeoutMs: DECISION_TIMEOUT_MS });
@@ -2747,7 +2923,7 @@
       let response;
       try {
         const token = await user.getIdToken();
-        response = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${token}` }, keepalive: true });
+        response = await chatFetch(url, { method: "POST", headers: { Authorization: `Bearer ${token}` }, keepalive: true });
       } catch (_) { retry(); return; }
       if (response.status === 429 || response.status >= 500) { retry(); return; }
       forgetPending(context);
@@ -2951,6 +3127,7 @@
         config: { executionMode: "agent", agentMode: true, autoConsensus: false, deepSearch: false,
           useOwnKeys: false, providers: [],
           agentSettings: { model_id: body.model_id, reasoning_effort: body.reasoning_effort },
+          ...(planComputer(body.chat_id) ? { planDevice: planComputer(body.chat_id) } : {}),
           comparisonModels: body.comparison_models ?? null,
           googleSelection: body.google_selection || null, googleDataConsent: body.google_data_consent === true },
         metadata: { draftQuestion: "", quotedContext: "", fileIds: body.file_ids || [], agentActivity: [],
@@ -2987,8 +3164,15 @@
       if (["succeeded", "failed"].includes(context.status)) forgetPending(context);
       flushQueue(context);
       if (registry.isAuthCurrent(context)) registry.renderVisible();
-      if (!context.metadata.terminalBudget && registry.isAuthCurrent(context)) await refreshBudget(context.auth.uid);
+      await settleAccount(context);
     }
+  }
+  // What the run cost: read again from the allowance of consens, or, for the
+  // user's own plan, from their computer.
+  async function settleAccount(context) {
+    if (!registry.isAuthCurrent(context)) return;
+    if (planRun(context)) await App.connect?.load?.({ force: true });
+    else if (!context.metadata.terminalBudget) await refreshBudget(context.auth.uid);
   }
   // A stream that broke or ended without its last frame: the turn itself
   // keeps running on the server and is followed by polling instead.
@@ -3079,7 +3263,7 @@
       accepted: { receive(event) {
         if (registry.isAuthCurrent(context) && event.chat_id === context.metadata.chatId) {
           context.metadata.agentTurnId = event.turn_id;
-          context.metadata.delegation = true;
+          context.metadata.delegation = !planRun(context);
         }
       } },
       quota: { receive(event) {
@@ -3428,6 +3612,8 @@
       fallback: notSent ? undefined : "The answer couldn’t be completed. Try again." });
     context.consensus.status = "error";
     context.consensus.error = { message: reason, code,
+      ...(planRun(context) ? { plan: App.connect?.planOf?.(context.config.agentSettings?.model_id),
+        device_name: App.connect?.deviceName?.(planRun(context)), resets_at: failure.resets_at } : {}),
       required_tokens: failure.required_tokens, available_tokens: failure.available_tokens,
       ...(failure.unattended ? { unattended: true } : {}) };
     // "ask" went out with the POST; a refusal still ends that run as
@@ -3488,14 +3674,26 @@
       ...selection(), reasoning_effort: document.getElementById("agentReasoningEffort")?.value || "default",
     };
     const comparisonModels = comparisonSelection();
-    if (!hasValidComparisonSelection(comparisonModels)) {
+    // The user's own plan: the chat, its files and the answer stay on their
+    // computer, and nobody at consens reviews them.
+    const own = isPlanId(settings.model_id) ? App.connect?.entry?.(settings) : null;
+    if (!own && !hasValidComparisonSelection(comparisonModels)) {
       App.showPopup?.(comparisonRequirement('before'));
       return;
     }
-    if (!catalog || catalogStatus !== 'ready' || !catalog.models.some(model => model.id === settings.model_id && model.available !== false)) {
-      App.showPopup?.("Choose an available agent model before sending."); return;
+    if (own ? !own.available : !catalog || catalogStatus !== 'ready'
+      || !catalog.models.some(model => model.id === settings.model_id && model.available !== false)) {
+      App.showPopup?.(own?.unavailable_reason || "Choose an available agent model before sending."); return;
     }
+    // The way to the user's computer has no gate at the server: the same yes
+    // as for every other message is asked for here, also on a retry.
+    if (own && !(await App.aiConsent?.ensure?.({ certain: true }))) return;
     const basis = retry ? retry.basis || null : registry.getSelectedConversationBasis();
+    // A chat stays where it began (chatSide): nothing goes over to the other side.
+    const home = basis?.chatId || retry?.chatId;
+    if (home && planComputer(home) !== (own?.device_id || "")) {
+      App.showPopup?.("This chat stays where it began. Start a new chat for this model."); return;
+    }
     if (basis && (!basis.chatId || basis.continuationUnavailable)) {
       App.showPopup?.("Reopen this saved chat before continuing."); return;
     }
@@ -3513,7 +3711,7 @@
     // A new chat started in a project (chat-projects.js): its first message
     // carries the project and the server files the chat there. Read before
     // the run exists: its showing ends the armed project.
-    const projectId = basis || temporary ? null
+    const projectId = basis || temporary || own ? null
       : retry ? retry.projectId || null : App.chatProjects?.armed?.() || null;
     let context, signal;
     let refused = null;
@@ -3532,15 +3730,16 @@
           bookmarkId: retry?.bookmarkId || basis?.bookmarkId || `b_agent_${crypto.randomUUID().replaceAll("-", "")}`,
           bookmarkTitle: basis?.title || question,
           config: { executionMode: "agent", agentMode: true, autoConsensus: false,
-            deepSearch: false, useOwnKeys: false, providers: [], agentSettings: settings, comparisonModels,
-            googleSelection: retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
-            googleDataConsent: retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true,
-            temporary, projectId },
+            deepSearch: false, useOwnKeys: false, providers: [], agentSettings: settings,
+            comparisonModels: own ? {} : comparisonModels,
+            googleSelection: own ? null : retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
+            googleDataConsent: !own && (retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true),
+            temporary, projectId, ...(own ? { planDevice: own.device_id } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
           metadata: { unsent: true, draftQuestion: draft, quotedContext: retry ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
             ...(retry ? { fileIds: retry.fileIds } : {}),
             ...(temporaryToken ? { temporaryToken } : {}),
-            agentActivity: [], agentSettings: { ...settings, label: catalog?.models.find(model => model.id === settings.model_id)?.label } },
+            agentActivity: [], agentSettings: { ...settings, label: own?.label || modelLabel(settings.model_id) } },
           usage: { status: "simulation", key: null },
         });
       } catch (error) { refused = error; return; }
@@ -3590,6 +3789,10 @@
       let chatId = recovery?.metadata.chatId || retry?.chatId || basis?.chatId;
       if (!chatId) {
         const { response, data } = await App.withRequestDeadline(async requestSignal => {
+          if (own) {
+            const response = await App.connect.startChat(own.device_id, { title: question.slice(0, 120), temporary, headers, signal: requestSignal });
+            return { response, data: await response.json() };
+          }
           const response = await fetch("/chats", {
             method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: requestSignal,
             body: JSON.stringify({ title: question.slice(0, 120), execution_mode: "agent",
@@ -3605,6 +3808,8 @@
           throw refusal;
         }
         chatId = data.chat.id;
+        // On the computer the chat is its own list entry, under one id.
+        if (own) App.bookmarkUi?.adoptRunId?.(context, chatId);
         // Left while the server created it: the chat goes again at once.
         if (temporary && !temporaryChat?.adopt?.(temporaryToken, chatId)) return;
       }
@@ -3625,7 +3830,7 @@
         recover_only: Boolean(recovery),
         model_id: settings.model_id,
         reasoning_effort: settings.reasoning_effort || "default",
-        comparison_models: comparisonModels,
+        comparison_models: context.config.comparisonModels,
         file_ids: context.metadata.fileIds || [],
         google_selection: context.config.googleSelection || null,
         google_data_consent: context.config.googleDataConsent === true,
@@ -3633,7 +3838,7 @@
         ...(context.config.projectId ? { project_id: context.config.projectId } : {}),
         // Who checks this message's work: what the composer showed (Settings >
         // Agent); nobody without a chosen reviewer ("No cross-check").
-        reviewers: Object.keys(comparisonModels).length ? App.words.reviewerSetting() : "off",
+        reviewers: Object.keys(context.config.comparisonModels).length ? App.words.reviewerSetting() : "off",
         // Whether the reviewers' findings reach the agent (Settings > Agent): on
         // unless the account switched it off. Sent only when on: the server reads
         // a message without it as off, as a page from before the default did.
@@ -3663,7 +3868,7 @@
       restoreUnsentDraft(context);
       flushQueue(context);
       if (registry.isAuthCurrent(context)) registry.renderVisible();
-      if (!context.metadata.terminalBudget && context.metadata.requestSent && registry.isAuthCurrent(context)) await refreshBudget(context.auth.uid);
+      if (context.metadata.requestSent || own) await settleAccount(context);
     }
   }
   App.agentChat = { canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
@@ -3671,6 +3876,9 @@
     looksAgent,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
     pick: () => selection(), modelLabel, effortLabel, applyPick,
+    // connect-setup.js: the first model of a plan just connected, and whether
+    // the chat on screen is one of consens (a plan's message starts another).
+    choosePlan, atConsens: () => chatSide() === "",
     render: () => renderShell(), renderShell, project, send, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
     followRunning,
@@ -3722,7 +3930,7 @@
   App.userSettings.onChange("agent_model", detail => {
     if (detail.source === "local") return;
     const pick = App.userSettings.get("agent_model");
-    if (pick && catalogStatus === "ready" && !catalog.models.some(item => item.id === canonicalId(pick.model_id))) {
+    if (pick && !isPlanId(pick.model_id) && catalogStatus === "ready" && !catalog.models.some(item => item.id === canonicalId(pick.model_id))) {
       catalogStatus = "idle";
     }
     render();
@@ -3748,7 +3956,7 @@
       if (["failed", "canceled"].includes(context?.status) && context.metadata.requestSent) send(context);
       return;
     }
-    const button = event.target.closest?.("#agentAnswerErrorActions button[data-action]");
+    const button = event.target.closest?.("#agentAnswerErrorActions button[data-action], #agentPlanCard button[data-action]");
     if (button) runNoticeAction(button.dataset.action);
   });
   document.addEventListener("DOMContentLoaded", () => {

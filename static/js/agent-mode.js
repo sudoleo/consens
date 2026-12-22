@@ -428,12 +428,15 @@
     // The account's reviewers setting (Settings > Agent) says whether they
     // check at all: "Reviewers off", their marks stepped back (composer.css).
     const setting = window.App.words.reviewerSetting();
-    const words = reviewing ? window.App.words.reviewing(count, setting) : "";
+    // On the user's own plan nobody reviews: the place says which plan the
+    // next message uses instead, and opens what is left of it (connect-setup.js).
+    const plan = reviewing ? window.App.connect?.composer?.() : null;
+    const words = plan ? plan.words : reviewing ? window.App.words.reviewing(count, setting) : "";
     // Where the words do not fit, their short form ("3 AIs"), the same in the
     // chat and on the start screen: the marks never stand without a word on a
     // phone. An attribute is not translated by i18n.js.
-    const short = reviewing ? window.App.words.reviewingShort(count, setting) : "";
-    const title = setting === "off"
+    const short = plan ? (plan.tone === "away" ? plan.short : "") : reviewing ? window.App.words.reviewingShort(count, setting) : "";
+    const title = plan ? plan.title : setting === "off"
       ? "Reviewers are off: nobody checks the agent’s work. Switch them on here."
       : count < 1
         ? "No reviewer chosen: nobody checks the agent’s work. Choose them here."
@@ -448,38 +451,46 @@
       if (name === "text") node.textContent = value;
       else node.setAttribute(name, value);
     };
+    const say = node => {
+      if (plan) window.App.drawPlanLine(node, plan);
+      else {
+        if (node.dataset.ownPlan) { delete node.dataset.ownPlan; node.textContent = ""; }
+        write(node, "text", words);
+      }
+      if (short) node.dataset.short = shortText; else delete node.dataset.short;
+    };
     const picker = document.getElementById("composerModelPicker");
     const label = document.getElementById("composerModelLabel");
     if (label) {
       label.hidden = !reviewing;
-      if (reviewing) write(label, "text", words);
-      if (reviewing) label.dataset.short = shortText; else delete label.dataset.short;
+      if (reviewing) say(label); else delete label.dataset.short;
     }
     if (picker) {
       // In a chat only the reviewers keep their marks.
       const wasHidden = picker.hidden;
       picker.hidden = !start;
       if (wasHidden && !picker.hidden) revealBar(picker);
-      picker.classList.toggle("reviewers-off", reviewing && setting === "off");
+      picker.classList.toggle("reviewers-off", reviewing && !plan && setting === "off");
+      picker.classList.toggle("own-plan", Boolean(plan));
+      picker.setAttribute("aria-haspopup", plan ? "dialog" : "listbox");
       // The name holds the words on screen (WCAG 2.5.3).
       write(picker, "aria-label", reviewing ? words : "Configure models for your next question");
-      write(picker, "title", !reviewing ? "Configure models" : setting === "always"
+      write(picker, "title", !reviewing ? "Configure models" : !plan && setting === "always"
         ? "Choose the reviewers of the agent’s work" : title);
     }
     const reviewers = document.getElementById("composerReviewers");
     if (!reviewers) return;
     reviewers.hidden = !reviewing || start;
     if (reviewers.hidden) return;
-    reviewers.classList.toggle("reviewers-off", setting === "off");
+    reviewers.classList.toggle("reviewers-off", !plan && setting === "off");
+    reviewers.classList.toggle("own-plan", Boolean(plan));
+    reviewers.setAttribute("aria-haspopup", plan ? "dialog" : "listbox");
     write(reviewers, "aria-label", words);
     // What the icons are, said beside them and in the tooltip: new users did
     // not know why a logo stood there.
     write(reviewers, "title", title);
     const caption = document.getElementById("composerReviewersLabel");
-    if (caption) {
-      write(caption, "text", words);
-      caption.dataset.short = shortText;
-    }
+    if (caption) say(caption);
     // The start bar keeps the source marks in every mode.
     const marks = document.getElementById("composerModelIcons");
     const own = document.getElementById("composerReviewerIcons");

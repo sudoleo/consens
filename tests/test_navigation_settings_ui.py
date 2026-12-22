@@ -486,8 +486,8 @@ def test_the_agent_is_the_first_settings_category_and_memory_the_second():
     assert "the Agent doesn’t use them." in agent_panel
     # Connections: GitHub for the Agent, the own key for Compare.
     connections = settings[settings.index('id="connectionsSettingsSection"'):settings.index('id="displaySettingsSection"')]
-    assert connections.index('id="agentGithubSettings"') < connections.index('id="useOwnKeysSwitch"')
-    assert "the Agent always uses your included allowance" in connections
+    assert connections.index('id="ownPlansSettings"') < connections.index('id="agentGithubSettings"') < connections.index('id="useOwnKeysSwitch"')
+    assert "The Agent never uses this key." in connections
 
     for control_id in (
         "memoryEnabledSwitch",

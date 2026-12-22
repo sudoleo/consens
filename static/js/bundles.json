@@ -330,6 +330,18 @@
           "note": "App.agentGithub: connecting GitHub in Settings and the pull request card under an Agent answer. Uses App.httpError, App.readJson and App.userError (app-text.js); agent-chat.js renders the card."
         },
         {
+          "file": "static/js/connect.js",
+          "note": "App.connect: the user's own Claude and ChatGPT plans (docs/connect.md): what the page knows of the connected computers, the plan models of the picker, the card of a message that stopped there, and the one place that sends a plan chat's requests to its computer. Before agent-chat.js, chat-list.js and every module that asks it at runtime; firebase.js leaves the access in App.planAccess."
+        },
+        {
+          "file": "static/js/connect-setup.js",
+          "note": "App.connectSetup: the set-up dialog, what is left of a plan at the composer, Settings > Connections > Your plans. Needs App.connect at load."
+        },
+        {
+          "file": "static/js/connect-chats.js",
+          "note": "App.connectChats: the chats on the user's computers in the sidebar: their mark and state, and the newest ones kept in this browser. chat-list.js and firebase.js ask it at runtime."
+        },
+        {
           "file": "static/js/agent-sign-ins.js",
           "note": "App.agentSignIns: the sites the workspace's browser is logged in to, in Settings → Connections. Uses App.httpError, App.readJson, App.userError and App.format (app-text.js); workspace-view.js reloads it after logging out everywhere."
         },

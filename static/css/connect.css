@@ -1,0 +1,466 @@
+/* The user's own Claude or ChatGPT plan (connect.js, connect-setup.js,
+   connect-chats.js): the set-up dialog, the card of a message that stopped at
+   the plan, what is left of it, its rows in Settings, in the model menu and
+   in the sidebar. Monochrome; the one colour is the dot of a state. */
+
+/* ---- State: a dot and quiet words ---- */
+.connect-state {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+  text-wrap: pretty;
+}
+.connect-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transform: translateY(-1px);
+}
+.connect-state[data-tone="on"] .connect-dot { background: var(--agree); }
+.connect-state[data-tone="off"] .connect-dot { background: var(--partial); }
+.connect-state[data-tone="waiting"] .connect-dot { animation: connect-breathe var(--dur-beat) var(--ease-standard) infinite; }
+@keyframes connect-breathe {
+  50% { opacity: 0.3; }
+}
+.connect-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+.connect-mark img, .connect-mark svg { width: 18px; height: 18px; }
+
+/* ---- Set-up dialog ---- */
+.modal-content.memory-sheet .connect-head { border-bottom: 0; padding-bottom: 6px; }
+.modal-content.memory-sheet .connect-head p { font-size: var(--font-size-sm); }
+.connect-body { padding-top: 12px; }
+.connect-steps {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.connect-step[hidden], .connect-steps[hidden], .connect-end[hidden] { display: none; }
+.connect-step { position: relative; padding-left: 34px; }
+.connect-step-sign {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--dur-state) var(--ease-standard), color var(--dur-state) var(--ease-standard);
+}
+.connect-step-sign::before { content: "1"; }
+.connect-step[data-step="2"] .connect-step-sign::before { content: "2"; }
+.connect-step[data-step="3"] .connect-step-sign::before { content: "3"; }
+.connect-step[data-state="current"] .connect-step-sign { background: var(--ink); color: var(--ground); }
+.connect-step[data-state="done"] .connect-step-sign::before {
+  content: "";
+  width: 10px;
+  height: 5px;
+  border: solid var(--ink);
+  border-width: 0 0 1.75px 1.75px;
+  transform: translateY(-1.5px) rotate(-45deg);
+}
+.connect-step-words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-height: 22px; }
+.modal-content .connect-step-title {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: 22px;
+  letter-spacing: normal;
+  text-align: left;
+}
+.modal-content .connect-step[data-state="current"] .connect-step-title { color: var(--ink); font-weight: var(--font-weight-semibold); }
+.modal-content .connect-step[data-state="done"] .connect-step-title { color: var(--ink); }
+.connect-step-done { color: var(--ink-3); font-size: var(--font-size-sm); }
+.connect-step-panel { display: grid; gap: 12px; margin-top: 10px; }
+.connect-step-panel[hidden] { display: none; }
+.modal-content.memory-sheet .connect-text {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  text-align: left;
+  text-wrap: pretty;
+}
+.modal-content.memory-sheet .connect-text.is-quiet { color: var(--ink-3); font-size: var(--font-size-xs); }
+.modal-content.memory-sheet .connect-state { margin: 0; color: var(--ink-3); font-size: var(--font-size-xs); }
+.connect-main { justify-self: start; }
+.connect-main[hidden] { display: none; }
+.connect-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.connect-plans { display: grid; gap: 2px; margin-inline: -10px; }
+.connect-plan {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+.connect-plan-name { color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.connect-plan > .connect-plan-name { flex: 1; }
+.connect-plan-input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.connect-plan-check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--selected);
+}
+.connect-plan-check::before {
+  content: "";
+  width: 10px;
+  height: 5px;
+  border: solid var(--ground);
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1.5px) rotate(-45deg);
+  opacity: 0;
+}
+.connect-plan-input:checked + .connect-plan-check { background: var(--ink); }
+.connect-plan-input:checked + .connect-plan-check::before { opacity: 1; }
+.connect-plan:has(:focus-visible) { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .connect-plan:hover { background: var(--hover); }
+}
+
+/* A pointer opened it: the focus stands where the keyboard would go on, and
+   shows itself with the first key. */
+.connect-dialog[data-by-pointer] :focus-visible, .connect-dialog[data-by-pointer] .connect-plan:has(:focus-visible) { outline: none; box-shadow: none; }
+
+.connect-platforms { margin: 0; }
+.modal-content.memory-sheet .connect-command code { min-height: 38px; transition: opacity var(--dur-state) var(--ease-standard); }
+.connect-command.is-over code { opacity: 0.4; }
+.connect-more { justify-self: stretch; color: var(--ink-3); font-size: var(--font-size-xs); text-align: left; }
+.connect-more > summary { width: fit-content; min-height: 24px; color: var(--ink-2); line-height: 24px; list-style: none; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
+.connect-more > summary::-webkit-details-marker { display: none; }
+.connect-facts {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 8px;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+  text-align: left;
+}
+.modal-content.memory-sheet .connect-address {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+.connect-signin { display: grid; gap: 10px; }
+.connect-signin + .connect-signin { margin-top: 10px; }
+.connect-signin-head { display: flex; align-items: center; gap: 10px; }
+.connect-signin-head h4 { margin: 0; }
+.connect-end { display: grid; gap: 12px; }
+.modal-content.memory-sheet .connect-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: var(--font-size-sm); }
+.connect-dialog[data-step="4"] .memory-sheet-head h2 { font-size: 1.25rem; }
+
+/* ---- The card in the thread ---- */
+.plan-card {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 var(--space-5);
+  padding: 16px 18px;
+  border-radius: var(--radius-xl);
+  background: var(--raise);
+}
+.plan-card[hidden] { display: none; }
+.plan-card-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.35;
+}
+.plan-card-title::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--partial);
+  transform: translateY(-1.5px);
+}
+.plan-card[data-tone="dispute"] .plan-card-title::before { background: var(--dispute); }
+.plan-card-body { margin: 0; color: var(--ink-2); font-size: var(--font-size-sm); line-height: 1.5; text-wrap: pretty; }
+.plan-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.plan-card-actions .run-blocked-btn { display: inline-flex; align-items: center; text-decoration: none; }
+.plan-card-actions .run-blocked-btn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .plan-card { margin-inline: -4px; padding: 16px; }
+  .plan-card-actions .run-blocked-btn { min-height: 44px; }
+  .plan-card-body { font-size: 0.9375rem; }
+}
+
+/* ---- The composer's line and what it opens ---- */
+:is(.composer-reviewers, .composer-mode-models).own-plan .composer-model-icons { display: none; }
+.composer-reviewers.own-plan .composer-reviewers-label { margin-left: 0; }
+/* The dot and the sentence. What does not fit gives way from the end: the
+   computer's name is cut, and once no useful piece of it is left, its part
+   wraps out of the one visible line and the plan's name stands alone. */
+.composer-models > .own-plan { flex: 0 1000 auto; min-width: min-content; max-width: 250px; }
+.composer-models > .own-plan > [data-own-plan] { min-width: min-content; }
+[data-own-plan]:is(.composer-reviewers-label, .composer-tool-label):not([hidden]) { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.plan-line-dot, .model-picker-status-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--agree);
+}
+.plan-line-dot[data-tone="off"], [data-tone="off"] > .model-picker-status-dot { background: var(--partial); }
+.plan-line-dot:is([data-tone="away"], [data-tone="wait"]), [data-tone="away"] > .model-picker-status-dot { background: var(--ink-3); opacity: 0.6; }
+.plan-line { display: flex; flex-wrap: wrap; min-width: min-content; height: 1.5em; overflow: hidden; line-height: 1.5; }
+.plan-line-stay { flex: none; white-space: pre; }
+.plan-line-cut { flex: 1 1 11ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+/* "MacBook Pro isn't reachable": the name comes first and is cut in place. */
+.plan-line:has(> .plan-line-cut:first-child) { flex-wrap: nowrap; }
+.plan-line:has(> .plan-line-cut:first-child) > .plan-line-cut { flex: 0 1 auto; }
+.model-picker-display-mark { display: grid; flex: none; place-items: center; width: 16px; height: 16px; }
+.model-picker-display-mark :is(img, .model-mark) { width: 15px; height: 15px; object-fit: contain; }
+.composer-models { position: relative; }
+.connect-usage:not([data-sheet]) {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: var(--z-dropdown, 60);
+  width: 288px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--raise);
+  box-shadow: var(--shadow-popover, 0 8px 30px rgba(20, 22, 26, 0.14));
+}
+.connect-usage { display: grid; gap: 12px; text-align: left; outline: none; }
+.connect-usage[data-sheet] { padding: 20px 20px max(env(safe-area-inset-bottom, 0px), 16px) !important; }
+.connect-usage-title { margin: 0; color: var(--ink); font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); letter-spacing: var(--tracking-tight); }
+.connect-usage-rows { display: grid; gap: 10px; margin: 0; }
+.connect-usage-row { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; font-size: var(--font-size-sm); }
+.connect-usage-row dt, .connect-usage-row dd { margin: 0; color: var(--ink); font-weight: var(--font-weight-regular); font-variant-numeric: tabular-nums; }
+.connect-usage-row .connect-usage-reset { grid-column: 1 / -1; color: var(--ink-3); font-size: var(--font-size-xs); }
+.connect-usage-link { justify-self: start; color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); text-underline-offset: 3px; }
+.connect-usage-link:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+.connect-usage .connect-text { margin: 0; color: var(--ink-3); font-size: var(--font-size-xs); line-height: var(--line-height-ui); }
+
+/* ---- The model menu in two columns ----
+   The rail stands still, only the panel scrolls. Its height is fixed, so the
+   menu does not move when another side shows. */
+.model-picker-rail { display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; padding: 8px; }
+.model-picker-side {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+.model-picker-side[aria-selected="true"] { background: var(--raise); box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 12%, transparent); }
+.dark-mode .model-picker-side[aria-selected="true"] { background: var(--selected); box-shadow: none; }
+.model-picker-side:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .model-picker-side:hover:not([aria-selected="true"]) { background: var(--hover); }
+}
+.agent-model-controls .model-picker-rail .model-picker-side .model-picker-family-mark { width: 24px; height: 24px; margin: 0; filter: none; opacity: 1; }
+.model-picker-side .model-picker-family-mark > img { width: 21px; height: 21px; }
+.model-picker-side:last-child .model-picker-family-mark > img { border-radius: 6px; }
+.dark-mode .model-picker-side:last-child .model-picker-family-mark > img { box-shadow: 0 0 0 1px var(--line); }
+.model-picker-side:last-child { margin-top: 13px; }
+.model-picker-side:last-child::before { content: ""; position: absolute; top: -9px; left: 8px; right: 8px; height: 1px; background: var(--line); }
+.model-picker-panel { box-sizing: border-box; min-width: 0; }
+.chat-input-container .agent-model-controls .has-rail .model-picker-list > .model-picker-section-label { padding: 8px 11px 4px; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); letter-spacing: normal; text-align: left; text-transform: none; }
+.chat-input-container .agent-model-controls .has-rail .model-picker-list > .model-picker-section-label ~ .model-picker-section-label { margin-top: 10px; border-top: 0; }
+.model-picker-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; align-content: start; }
+.model-picker-list:has(> .model-picker-plan-head) { display: flex; flex-direction: column; min-height: 100%; }
+.model-picker-plan-head { display: grid; gap: 3px; justify-items: start; padding: 8px 10px 10px; }
+.model-picker-plan-head p { margin: 0; }
+.model-picker-plan-title { color: var(--ink); font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); letter-spacing: var(--tracking-tight); line-height: 1.35; }
+.model-picker-status { display: flex; align-items: baseline; gap: 7px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; }
+.model-picker-plan-note { color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; text-wrap: pretty; }
+.model-picker-side-action {
+  margin-top: 8px;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--selected);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+.model-picker-side-action:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.model-picker-plan-models { display: grid; gap: 1px; }
+.model-picker-plan-foot { display: grid; gap: 1px; margin-top: auto; padding-top: 6px; }
+.model-picker-plan-foot::before { content: ""; height: 1px; margin: 0 10px 5px; background: var(--line); }
+.model-picker-value-option .model-picker-option-label { flex: none; }
+.model-picker-value-option .model-picker-group-count { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker-usage-link { text-decoration: none; }
+.model-picker-list > .connect-usage-rows { padding: 6px 10px 12px; }
+
+.model-picker-menu.has-rail.is-open:not([data-sheet]) {
+  grid-template: minmax(0, 1fr) / 56px minmax(0, 1fr);
+  gap: 0;
+  height: 344px;
+  padding: 0 !important;
+  overflow: hidden;
+}
+.model-picker-menu.has-rail:not([data-sheet]) > .model-picker-rail { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.model-picker-menu.has-rail:not([data-sheet]) > .model-picker-panel { overflow: hidden auto; padding: 7px; overscroll-behavior: contain; scrollbar-width: thin; }
+.model-picker-menu.has-rail:not([data-sheet]) .model-picker-custom-head {
+  position: sticky;
+  top: -7px;
+  z-index: 2;
+  box-sizing: border-box;
+  min-height: 69px;
+  margin-top: -7px;
+  padding-top: 7px;
+  background: var(--menu-panel, var(--raise));
+}
+.model-picker-menu.has-rail:not([data-sheet]) > .model-picker-panel:has(.model-picker-custom-head) { overflow-anchor: none; scroll-padding-block: 74px 5px; }
+
+[data-popover][data-sheet].model-picker-menu.has-rail { --picker-limit: 520px; grid-template-columns: 72px minmax(0, 1fr); }
+[data-sheet].has-rail > .model-picker-rail { position: sticky; top: 24px; align-self: start; gap: 8px; padding: 6px 8px 6px 14px; }
+[data-sheet].has-rail .model-picker-side { width: 50px; height: 50px; border-radius: 15px; }
+[data-sheet].has-rail .model-picker-side[aria-selected="true"] { background: var(--selected); box-shadow: none; }
+[data-sheet].has-rail .model-picker-side .model-picker-family-mark { width: 28px; height: 28px; }
+[data-sheet].has-rail .model-picker-side .model-picker-family-mark > img { width: 26px; height: 26px; }
+[data-sheet].has-rail > .model-picker-panel { min-height: 372px; display: grid; }
+[data-sheet].has-rail .model-picker-list { gap: 0; }
+[data-popover][data-sheet].has-rail .model-picker-panel .model-picker-option { --sheet-text-edge: 10px; padding-left: 10px !important; }
+[data-popover][data-sheet].has-rail .model-picker-panel .model-picker-group-option { --sheet-text-edge: 46px; }
+[data-popover][data-sheet].has-rail .model-picker-panel .model-picker-section-label { padding-left: 10px !important; }
+[data-popover][data-sheet].has-rail .model-picker-list > .model-picker-section-label + .model-picker-option { background-image: none; }
+[data-sheet].has-rail .connect-usage-rows { gap: 14px; padding: 8px 20px 16px 10px; }
+[data-sheet].has-rail .connect-usage-row { font-size: 17px; }
+[data-sheet].has-rail .connect-usage-reset { font-size: 15px; }
+[data-sheet].has-rail .model-picker-plan-head { gap: 4px; padding: 8px 20px 12px 10px; }
+[data-sheet].has-rail .model-picker-plan-title { font-size: 17px; }
+[data-sheet].has-rail :is(.model-picker-status, .model-picker-plan-note) { font-size: 15px; }
+[data-sheet].has-rail .model-picker-side-action { min-height: 44px; padding: 0 20px; font-size: 16px; }
+[data-sheet].has-rail .model-picker-plan-foot::before { margin: 0 20px 0 10px; }
+[data-popover][data-sheet].has-rail .model-picker-list > :is(.model-picker-head, .model-picker-custom-head, .model-picker-back-option) {
+  position: sticky;
+  top: 24px;
+  z-index: 1;
+  background-color: var(--raise);
+}
+[data-popover][data-sheet].has-rail .model-picker-list > .model-picker-back-option { padding-left: 0 !important; }
+.model-picker-usage-link { justify-content: flex-start; }
+
+/* ---- Settings ---- */
+body:not(.viewer-has-plans) .settings-group.plans-only + .settings-group-title { margin-top: 0; }
+body.viewer-has-plans:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group-title:not(.workspace-only) { margin-top: 28px; }
+.connect-settings { display: grid; gap: 14px; justify-items: start; margin-top: 14px; }
+.connect-devices, .connect-device-plans { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.connect-devices { width: 100%; gap: 24px; }
+.connect-device { display: grid; gap: 12px; }
+.connect-device-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.connect-device-words { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.connect-device-name { margin: 0; color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+.connect-device-actions { flex: none; display: flex; gap: 14px; }
+.settings-section .connect-device-action { flex: none; font-size: var(--font-size-xs); }
+.connect-device-plan { display: flex; align-items: center; gap: 12px; }
+.connect-device-facts { color: var(--ink-3); font-size: var(--font-size-xs); line-height: var(--line-height-ui); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.connect-settings .connect-device-version { margin: 0; color: var(--ink-3); font-size: var(--font-size-xs); }
+.connect-rename {
+  width: 100%;
+  max-width: 260px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--hover);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+.connect-rename:focus { outline: var(--focus-ring); outline-offset: 1px; }
+.settings-layout.is-searching .connect-settings { display: none; }
+
+/* ---- The sidebar ---- */
+.sidebar .bookmark[hidden] { display: none; }
+.sidebar .bookmark[data-own-plan] { padding-right: 34px; }
+.plan-chat-mark {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: opacity var(--dur-press) var(--ease-standard);
+}
+.plan-chat-mark :is(img, svg, .model-mark) { width: 14px; height: 14px; }
+.sidebar .bookmark.is-away > p { color: var(--ink-3); }
+.sidebar .bookmark.is-away > .plan-chat-mark { opacity: 0.45; filter: grayscale(1); }
+.sidebar .bookmark:has(> .bookmark-menu-button:focus-visible) > .plan-chat-mark,
+.sidebar .bookmark:is(.has-menu, .is-renaming) > .plan-chat-mark { opacity: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .sidebar .bookmark:hover > .plan-chat-mark { opacity: 0; }
+}
+@media (hover: none) {
+  .sidebar .bookmark[data-own-plan] { padding-right: 44px; }
+  .plan-chat-mark { right: 14px; }
+}
+
+@media (max-width: 640px) {
+  .connect-main { width: 100%; justify-content: center; min-height: 46px; }
+  .connect-more > summary { min-height: 44px; line-height: 44px; }
+  .connect-actions { display: grid; }
+  .connect-device-head { flex-direction: column; gap: 8px; }
+  .connect-device-actions { gap: 20px; }
+  .settings-section .connect-device-action { position: relative; font-size: 0.9375rem; }
+  .connect-device-action::after { content: ""; position: absolute; inset: -11px -8px; }
+  .connect-rename { font-size: 16px; min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connect-state[data-tone="waiting"] .connect-dot { animation: none; }
+}
+
+/* The dots and checks are drawn with backgrounds, which contrast modes drop. */
+@media (forced-colors: active) {
+  .connect-dot, .plan-card-title::before, .plan-line-dot, .model-picker-status-dot { background: CanvasText; forced-color-adjust: none; }
+  .connect-plan-check, .connect-step-sign { border: 1px solid CanvasText; }
+  .connect-plan-input:checked + .connect-plan-check { background: Highlight; forced-color-adjust: none; }
+  .model-picker-side[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .plan-card, .connect-usage:not([data-sheet]) { border: 1px solid CanvasText; }
+}

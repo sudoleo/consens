@@ -869,6 +869,7 @@
         <div id="agentAnswerActivity" class="agent-answer-activity"></div>
         <div id="agentAnswerBody" class="consensus-answer-body markdown-content"></div>
         <div id="agentAnswerResources"></div>
+        <div id="agentPlanCard" class="plan-card" role="status" hidden></div>
         <p id="agentAnswerError" class="agent-answer-error" role="alert" hidden></p>
         <div id="agentAnswerErrorActions" class="agent-answer-error-actions" hidden></div>
         <button id="agentRecover" type="button" class="thread-ask-more" hidden>Recover saved answer</button>
@@ -1544,6 +1545,15 @@
             <div class="settings-category-heading">
               <h3 id="settingsConnectionsTitle">Connections</h3>
             </div>
+            {#- The user's own Claude or ChatGPT plan through their computer
+                (connect-setup.js); without access the group steps aside. -#}
+            <h4 class="settings-group-title plans-only">Your plans</h4>
+            <div class="settings-group plans-only">
+              <div class="settings-section connect-settings-section" id="ownPlansSettings" data-settings-page data-label="Claude and ChatGPT" data-settings-keywords="claude chatgpt openai anthropic abo abonnement plan subscription computer rechner mac windows linux verbinden connect codex nutzung usage limit">
+                <strong>Claude and ChatGPT</strong>
+                <small>Use the plan you already have. The work runs on your own computer.</small>
+              </div>
+            </div>
             {#- What the Agent reaches through the workspace; without one the
                 group steps aside (.workspace-only, style.css). -#}
             <h4 class="settings-group-title workspace-only">Agent</h4>
@@ -1566,7 +1576,7 @@
                 <label for="useOwnKeysSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Use your own API keys</strong>
-                    <small>Compare then runs on your OpenRouter account; the Agent always uses your included allowance.</small>
+                    <small>Compare then runs on your OpenRouter account. The Agent never uses this key.</small>
                   </span>
                   <input type="checkbox" id="useOwnKeysSwitch">
                 </label>
@@ -2039,8 +2049,8 @@
                 consens.io is free while it’s being tested. Sending needs an account. Every account has a daily
                 allowance that all messages share; the ring at the bottom of the sidebar shows what’s left and when
                 it resets (midnight UTC). More models, Reasoning and longer answers use more of it. With your own
-                OpenRouter API key (Settings › Connections), Compare runs on your key instead; Agent always uses the
-                allowance.
+                OpenRouter API key (Settings › Connections), Compare runs on your key instead. The Agent doesn’t
+                use that key.
               </p>
             </div>
 

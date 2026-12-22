@@ -85,6 +85,8 @@
 
   function save(turnId, keepalive = false) {
     const state = turns.get(turnId);
+    // Ticks of a chat on the user's own computer stay in this page.
+    if (App.connect?.chat?.(state?.chatId)) return;
     const user = window.auth?.currentUser;
     // One request at a time per turn; what changed meanwhile goes next.
     if (!state?.dirty || state.inflight || !user || !state.chatId) return;

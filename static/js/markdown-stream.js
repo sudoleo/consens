@@ -1673,12 +1673,15 @@ async function streamSSERequest(url, payload, signal, deltaRenderers, requestOpt
   const renderers = deltaRenderers || {};
   let failureKind = "request_failed";
   try {
-    const response = await fetch(url, {
+    // A chat of the user's own plan streams from their computer (connect.js).
+    const own = window.App?.connect?.stream?.(url, { ...payload, stream: true }) || null;
+    const answered = await fetch(own ? own.url : url, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...requestOptions.headers },
-      body: JSON.stringify({ ...payload, stream: true }),
+      body: JSON.stringify(own ? own.payload : { ...payload, stream: true }),
       signal
     });
+    const response = own ? own.response(answered) : answered;
     requestOptions.onResponse?.(response);
 
     failureKind = "stream_read_failed";
@@ -1702,7 +1705,9 @@ async function streamSSERequest(url, payload, signal, deltaRenderers, requestOpt
     }
 
     let finalData = null;
-    await readSSEStream(response, (eventName, data, eventId) => {
+    await readSSEStream(response, (eventName, raw, eventId) => {
+      const data = own ? own.frame(eventName, raw) : raw;
+      if (own && !data) return;
       if (eventName === "final" || eventName === "error") {
         finalData = data;
         return true;

@@ -1,0 +1,741 @@
+"""Own plans in the built page (docs/connect.md): set-up, model menu, chats on
+the user's computer, settings.
+
+The computer is played by `Computer`: the server's routes for it and its own
+chats, as the contract describes them. Nothing here reaches consens' models, a
+provider or Firestore.
+"""
+import json
+import os
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+import pytest
+from playwright.sync_api import expect
+from test_phase4_frontend import phase4_server, _json, _real_firebase_page  # noqa: F401 - pytest finds the server here
+
+from app.services.llm.agent_client import agent_model_options
+
+SITE = "https://www.consens.io"
+MAC = "a1b2c3d4e5f60718"
+DESKTOP = (1280, 860, "light")
+DARK = (1280, 860, "dark")
+PHONE = (390, 844, "light")
+PHONE_DARK = (390, 844, "dark")
+
+
+def _iso(**delta):
+    return (datetime.now(timezone.utc) + timedelta(**delta)).isoformat()
+
+
+MODELS = {
+    "claude": [
+        {"id": "opus", "label": "Claude Opus 5.6", "efforts": ["low", "medium", "high"], "default": True},
+        {"id": "sonnet", "label": "Claude Sonnet 5.2", "efforts": ["low", "medium", "high"], "default": False},
+    ],
+    "chatgpt": [
+        {"id": "gpt-5.6-sol", "label": "GPT-5.6 Sol", "efforts": ["low", "medium", "high", "xhigh"], "default": True},
+        {"id": "gpt-5.6-terra", "label": "GPT-5.6 Terra", "efforts": ["low", "medium", "high"], "default": False},
+    ],
+}
+
+
+def provider(plan, state="ready", detail="", used=(0.38, 0.61)):
+    ready = state in ("ready", "limited")
+    return {
+        "state": state, "detail": detail, "models": MODELS[plan] if ready else [],
+        "account": "m…k@g…l.com" if ready else "", "plan": {"claude": "max", "chatgpt": "plus"}[plan] if ready else "",
+        "usage": [{"window": "five_hour", "used": used[0], "resets_at": _iso(hours=2, minutes=10)},
+                  {"window": "seven_day", "used": used[1], "resets_at": _iso(days=3)}] if ready else [],
+    }
+
+
+def device(id=MAC, name="MacBook Pro", online=True, **providers):
+    return {"id": id, "name": name, "platform": "macos", "version": "1.0.0", "online": online,
+            "last_seen_at": _iso(minutes=0 if online else -140), "update_required": False,
+            "providers": {"claude": provider("claude"), "chatgpt": provider("chatgpt"), **providers}}
+
+
+def chat_row(number, title, **more):
+    return {"id": f"{number:032x}", "title": title, "query": title, "title_source": "", "mode": "Agent",
+            "pinned": False, "pinned_at": None, "timestamp": _iso(hours=-number * 5), "archived": False, **more}
+
+
+def turn(number, question, answer, plan="chatgpt", failure=None, **more):
+    model = MODELS[plan][0]
+    return {
+        "id": f"{number:032x}", "question": question, "consensus": answer, "assistant_response": answer, "mode": "Agent",
+        "execution_mode": "agent", "status": "failed" if failure else "completed", "client_request_id": f"req-{number}",
+        "created_at": _iso(minutes=-5), "completed_at": _iso(minutes=-4), "position": number, "agent_activity": [],
+        "agent_settings": {"model_id": f"plan:{plan}:{model['id']}", "label": model["label"], "reasoning_effort": "medium",
+                           "file_ids": [], "selection": {"model_id": f"plan:{plan}:{model['id']}", "reasoning_effort": "medium"}},
+        **({"agent_failure": failure} if failure else {}), **more,
+    }
+
+
+# The live answer stays open until the test ends it, so the stream is played
+# inside the page: Playwright can only fulfil a request as a whole.
+STREAM = r"""
+(() => {
+  const original = window.fetch;
+  window.fetch = (url, options = {}) => {
+    if (!/^\/connect\/d\/[^/]+\/agent$/.test(String(url)) || options.method !== 'POST') return original(url, options);
+    (window.__asked ||= []).push({ url, body: JSON.parse(options.body), headers: { ...options.headers } });
+    if (window.__refuse) {
+      const { status, ...body } = window.__refuse;
+      return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+    }
+    let seq = 0;
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({ start(controller) {
+      window.__frame = (type, data) => controller.enqueue(encoder.encode(`id: ${++seq}\nevent: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`));
+      window.__end = () => { try { controller.close(); } catch (_) { /* already over */ } };
+      options.signal?.addEventListener('abort', () => { try { controller.error(new DOMException('Stopped', 'AbortError')); } catch (_) { /* over */ } });
+    } });
+    return Promise.resolve(new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+  };
+})();
+"""
+
+
+class Computer:
+    """The server's routes for the user's computers, and one computer's chats."""
+
+    def __init__(self, *devices, chats=(), turns=None, access=("claude", "chatgpt"), saved=(), consent=True):
+        self.saved, self.consent = list(saved), consent
+        self.devices, self.chats, self.turns, self.access = list(devices), list(chats), dict(turns or {}), access
+        self.pairing, self.calls, self.uploads = "waiting", [], []
+
+    def routes(self):
+        return {
+            "**/user_status": lambda route: _json(route, {
+                "tier": "free", "is_pro": False, "agent_access": True, "ai_consent": self.consent, "connect": {plan: True for plan in self.access}}),
+            "**/bookmarks?limit*": lambda route: _json(route, {"status": "success", "bookmarks": self.saved, "pinned": [],
+                                                               "has_more": False, "next_cursor": None}),
+            "**/agent/connect": lambda route: _json(route, self.state()),
+            "**/agent/connect/**": self.manage,
+            "**/connect/d/**": self.reach,
+        }
+
+    def state(self):
+        return {"enabled": bool(self.access), "providers": list(self.access), "devices": self.devices}
+
+    def manage(self, route):
+        method, path = route.request.method, urlsplit(route.request.url).path
+        self.calls.append((method, path))
+        if path.endswith("/pairings"):
+            code = "K7RQM-4WXTH"
+            unix = f"curl -fsSL {SITE}/static/connect/install.sh | sh -s -- {code}"
+            return _json(route, {"pairing_id": "p1", "code": code, "expires_at": _iso(minutes=10), "commands": {
+                "mac": unix, "linux": unix,
+                "windows": f"& ([scriptblock]::Create((irm {SITE}/static/connect/install.ps1))) {code}"}}, 201)
+        if "/pairings/" in path:
+            return _json(route, {"status": self.pairing, "device_id": self.devices[-1]["id"] if self.pairing == "connected" else None})
+        found = next((item for item in self.devices if item["id"] == path.split("/")[4]), None)
+        if path.endswith("/login"):
+            found["providers"]["chatgpt"] = provider("chatgpt", "signing_in")
+            return _json(route, {"status": "sent"})
+        if path.endswith("/logout"):
+            found["providers"]["chatgpt"] = provider("chatgpt", "signed_out", "signed_out")
+            return _json(route, {"status": "sent"})
+        if method == "DELETE":
+            self.devices.remove(found)
+        if method == "PATCH":
+            found["name"] = json.loads(route.request.post_data)["name"]
+        return _json(route, {"status": "ok"})
+
+    def reach(self, route):
+        request = route.request
+        parts = urlsplit(request.url)
+        _, _, _, owner, *rest = parts.path.split("/")
+        self.calls.append((request.method, parts.path))
+        computer = next((item for item in self.devices if item["id"] == owner), None)
+        if not computer:
+            return _json(route, {"error": "x", "code": "not_found"}, 404)
+        if not computer["online"]:
+            return _json(route, {"error": "x", "code": "device_offline"}, 503)
+        path = "/".join(rest)
+        if path == "bookmarks":
+            limit = int(parse_qs(parts.query).get("limit", ["35"])[0])
+            return _json(route, {"status": "success", "bookmarks": [c for c in self.chats if not c["pinned"]][:limit],
+                                 "pinned": [c for c in self.chats if c["pinned"]], "has_more": False, "next_cursor": None})
+        if path == "chats":
+            row = chat_row(0xc0 + len(self.chats), json.loads(request.post_data)["title"] or "New", timestamp=_iso())
+            self.chats.insert(0, row)
+            return _json(route, {"status": "success", "chat": {"id": row["id"]}}, 201)
+        row = next((c for c in self.chats if c["id"] == rest[1]), None) if len(rest) > 1 and rest[0] in ("bookmarks", "chats") else None
+        if path.endswith("/conversation"):
+            return _json(route, {"status": "success", "chat_id": rest[1], "turns": self.turns.get(rest[1], []), "has_more": False,
+                                 "next_cursor": None, "running": None})
+        if path.endswith("/title") or path.endswith("/pin"):
+            row.update(json.loads(request.post_data))
+            return _json(route, {"status": "success", "bookmark": row})
+        if request.method == "DELETE":
+            self.chats.remove(row)
+            return _json(route, {"status": "success", "folder_kept": True})
+        if rest[0] == "files" and request.method == "PUT":
+            name = unquote(request.headers.get("x-file-name", ""))
+            self.uploads.append({"url": request.url, "name": name, "bytes": request.post_data_buffer})
+            return _json(route, {"file": {"id": rest[2], "name": name, "mime": "text/plain", "size": len(request.post_data_buffer)}})
+        if rest[0] == "files":
+            return _json(route, {"files": []})
+        if path.endswith("/live"):
+            return _json(route, {"known": False, "done": False, "events": [], "last_seq": 0, "more": False})
+        return _json(route, {"status": "success"})
+
+
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari/604.1"
+
+
+class Screen:
+    """The browser with the context options of one view, for the shared page helper."""
+
+    def __init__(self, browser, server, view, language, handheld):
+        width, height, theme = view
+        phone = width < 700
+        self.browser, self.server, self.language = browser, server, language
+        self.options = {"viewport": {"width": width, "height": height}, "device_scale_factor": 2, "color_scheme": theme,
+                        "has_touch": phone, "is_mobile": phone, **({"user_agent": IPHONE} if handheld else {})}
+
+    def new_context(self, **_options):
+        context = self.browser.new_context(**self.options)
+        context.add_cookies([{"name": "consens_lang", "value": self.language, "url": self.server}])
+        return context
+
+
+def open_app(browser, server, computer, view=DESKTOP, *, language="de", handheld=False, before="", path="/app",
+             ready="() => App.connect?.fresh() === true"):
+    def routes(page):
+        page.route("**/agent/models", lambda route: _json(route, agent_model_options()))
+        page.route("**/agent/budget", lambda route: _json(route, {"token_budget": {"limit": 660000, "used": 0, "remaining": 660000}}))
+        page.route("**/agent/watches*", lambda route: _json(route, {"watches": [], "intervals": ["daily"], "active_count": 0, "active_limit": 2}))
+        page.route("**/agent/google/connections", lambda route: _json(route, {"configured": False, "connections": []}))
+        for pattern, handler in computer.routes().items():
+            page.route(pattern, handler)
+
+    theme = f"localStorage.setItem('theme', {json.dumps(view[2])});"
+    context, page = _real_firebase_page(Screen(browser, server, view, language, handheld), server, path=path,
+                                        init_script=theme + STREAM + before, before_goto=routes)
+    page.wait_for_function(ready)
+    return context, page
+
+
+def shot(page, name):
+    folder = os.environ.get("AGENT_SCREENSHOTS")
+    if not folder:
+        return
+    Path(folder).mkdir(parents=True, exist_ok=True)
+    page.wait_for_timeout(450)
+    page.screenshot(path=str(Path(folder) / f"{name}.png"))
+
+
+def suffix(view):
+    return f"{'handy' if view[0] < 700 else 'desktop'}-{'dunkel' if view[2] == 'dark' else 'hell'}"
+
+
+def choose(page, model_id):
+    page.evaluate("id => App.agentChat.choosePlan(id)", model_id)
+
+
+CHATS = [chat_row(1, "Mietvertrag prüfen", provider="claude", timestamp=_iso(minutes=-20)),
+         chat_row(2, "Ausgaben für November auswerten", provider="chatgpt", timestamp=_iso(days=-3)),
+         chat_row(3, "Bewerbung kürzen", provider="claude", timestamp=_iso(days=-4))]
+SAVED = [chat_row(11, "Wärmepumpe im Altbau", timestamp=_iso(minutes=-10)), chat_row(12, "Nachtzug oder Flug", timestamp=_iso(days=-3, hours=-2))]
+
+
+VIEWS = pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
+OPUS = f"plan:claude:opus#{MAC}"
+SOL = f"plan:chatgpt:gpt-5.6-sol#{MAC}"
+
+
+def pick(page, model_id):
+    """What a click on a model of the menu does, without the way through it."""
+    page.evaluate("id => App.agentChat.choosePlan(App.connect.entry(id))", model_id)
+
+
+def ask(page, question):
+    field = page.locator("#questionInput")
+    field.click()
+    field.fill(question)
+    page.locator("#sendButton").click()
+    page.wait_for_function("() => Boolean(window.__frame)")
+
+
+def frame(page, event, /, **data):
+    page.evaluate("([event, data]) => window.__frame(event, data)", [event, data])
+
+
+def leaks(page):
+    """Every address the page asked, and whatever it sent with it."""
+    seen = []
+    page.on("request", lambda request: seen.append((request.method, urlsplit(request.url).path, request.post_data or "")))
+    return seen
+
+
+MENU = ".model-picker-menu.is-open"
+
+
+def open_models(page):
+    if page.viewport_size["width"] < 700:
+        page.locator("#questionInput").click()
+    page.locator(".agent-model-picker .model-picker-display").click()
+
+
+def side(page, name):
+    return page.locator(MENU).get_by_role("tab", name=name)
+
+
+@VIEWS
+def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS), view)
+    menu = page.locator(MENU)
+    try:
+        open_models(page)
+        expect(menu.get_by_role("tab")).to_have_count(3)
+        expect(side(page, "Modelle von consens")).to_have_attribute("aria-selected", "true")
+        expect(menu).to_contain_text("Prüfer")
+        shot(page, f"menue-consens-{suffix(view)}")
+        box = menu.bounding_box()
+        side(page, "Claude, über dein Abo").click()
+        expect(menu.locator(".model-picker-status")).to_have_text("Läuft auf MacBook Pro")
+        expect(menu.get_by_role("option")).to_have_text(["Opus 5.6", "Sonnet 5.2"])
+        expect(menu).to_contain_text("Noch übrig")
+        page.wait_for_timeout(400)
+        now = menu.bounding_box()
+        assert abs(now["height"] - box["height"]) < (2 if view[0] > 700 else 60) and abs(now["y"] - box["y"]) < (2 if view[0] > 700 else 60)
+        menu.get_by_role("option", name="Opus 5.6").click()
+        expect(menu).to_have_count(0)
+        line = page.locator(".own-plan:visible").first
+        expect(line).to_have_accessible_name("Claude-Abo auf MacBook Pro")
+        chip = page.locator(".agent-model-picker .model-picker-display")
+        expect(chip).to_have_attribute("title", "Opus 5.6 antwortet über dein Claude-Abo")
+        assert "prüf" not in chip.get_attribute("aria-label")
+        shot(page, f"eingabefeld-{suffix(view)}")
+        open_models(page)
+        expect(side(page, "Claude, über dein Abo")).to_have_attribute("aria-selected", "true")
+        expect(menu).to_contain_text("Nachdenken")
+        shot(page, f"menue-claude-{suffix(view)}")
+        menu.locator('[data-picker-level="usage"]').click()
+        expect(menu).to_contain_text("Fünf-Stunden-Limit")
+        expect(menu.get_by_role("link", name="Nutzung verwalten")).to_have_attribute("href", re.compile("^https://claude.ai/"))
+        shot(page, f"menue-uebrig-{suffix(view)}")
+        side(page, "ChatGPT, über dein Abo").click()
+        expect(menu.get_by_role("option").first).to_have_text("GPT-5.6 Sol")
+        shot(page, f"menue-chatgpt-{suffix(view)}")
+        page.keyboard.press("Escape")
+        page.locator(".own-plan:visible").first.click()
+        expect(page.locator(".connect-usage")).to_contain_text("Fünf-Stunden-Limit")
+        shot(page, f"verbrauch-{suffix(view)}")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        context.close()
+
+
+def test_model_menu_by_keyboard(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(device()))
+    focused = "() => document.activeElement.dataset.focusKey || document.activeElement.textContent.trim()"
+    try:
+        pick(page, OPUS)
+        chip = page.locator(".agent-model-picker .model-picker-display")
+        chip.focus()
+        page.keyboard.press("Enter")
+        expect(page.locator(MENU)).to_have_attribute("role", "dialog")
+        page.wait_for_function(f"() => ({focused})() === 'Opus 5.6'")
+        for key, wanted in (("ArrowDown", "Sonnet 5.2"), ("ArrowLeft", "side:claude"), ("ArrowDown", "side:chatgpt"),
+                            ("ArrowRight", "GPT-5.6 Sol"), ("ArrowLeft", "side:chatgpt"), ("ArrowDown", "side:consens"),
+                            ("ArrowUp", "side:chatgpt"), ("ArrowUp", "side:claude"), ("Tab", "Opus 5.6"), ("End", "level:usage"),
+                            ("ArrowRight", "back:overview"), ("ArrowLeft", "level:usage")):
+            page.keyboard.press(key)
+            assert page.evaluate(focused) == wanted, key
+        page.keyboard.press("Escape")
+        expect(page.locator(MENU)).to_have_count(0)
+        expect(chip).to_be_focused()
+    finally:
+        context.close()
+
+
+def test_without_a_plan_the_menu_is_the_known_one(browser, phase4_server):
+    context, page = _plain(browser, phase4_server)
+    menu = page.locator(MENU)
+    try:
+        open_models(page)
+        expect(menu).to_have_attribute("role", "menu")
+        assert menu.evaluate("el => [...el.classList].sort().join()") == "is-open,model-picker-menu"
+        assert menu.evaluate("el => [...el.children].map(row => row.className.split(' ').pop())") == [
+            "model-picker-section-label", "model-picker-level-option", "model-picker-level-option",
+            "model-picker-section-label", "model-picker-level-option"]
+        expect(page.locator(".model-picker-side, .model-picker-display-mark, .plan-line, .own-plan, .plan-chat-mark")).to_have_count(0)
+        assert "Abo" not in menu.inner_text()
+        shot(page, "menue-ohne-abo-desktop-hell")
+    finally:
+        context.close()
+
+
+def _plain(browser, server):
+    """An account no provider is open for."""
+    computer = Computer(access=(), saved=SAVED)
+    context, page = open_app(browser, server, computer, ready="() => document.querySelector('#agentModelDropdown')?.dataset.catalog === 'ready'")
+    assert not computer.calls
+    return context, page
+
+
+def test_model_menu_says_why_a_plan_cannot_answer(browser, phase4_server):
+    away = device(claude=provider("claude", "limited", used=(1, 0.7)), chatgpt=provider("chatgpt", "signed_out", "signed_out"))
+    context, page = open_app(browser, phase4_server, Computer(away))
+    menu = page.locator(MENU)
+    try:
+        open_models(page)
+        side(page, "Claude, über dein Abo").click()
+        expect(menu.locator(".model-picker-status")).to_contain_text("Aufgebraucht bis")
+        expect(menu.get_by_role("option").first).to_be_disabled()
+        shot(page, "menue-limit-desktop-hell")
+        side(page, "ChatGPT, über dein Abo").click()
+        expect(menu).to_contain_text("ChatGPT ist auf MacBook Pro abgemeldet.")
+        shot(page, "menue-abgemeldet-desktop-hell")
+        menu.get_by_role("button", name="ChatGPT verbinden").click()
+        expect(page.locator("#connectDialog")).to_be_visible()
+        expect(page.locator("#connectDialog")).to_have_attribute("data-step", "3")
+    finally:
+        context.close()
+
+
+def test_the_pick_stays_while_the_computer_is_away(browser, phase4_server):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        pick(page, SOL)
+        chip = page.locator(".agent-model-picker .model-picker-display")
+        expect(chip).to_contain_text("GPT-5.6 Sol")
+        computer.devices[0]["online"] = False
+        page.evaluate("() => App.connect.load({ force: true })")
+        page.locator("#questionInput").fill("Noch da?")
+        expect(chip).to_contain_text("GPT-5.6 Sol")
+        expect(page.locator(".own-plan:visible")).to_have_accessible_name("MacBook Pro ist nicht erreichbar")
+        expect(page.locator('.own-plan:visible .plan-line-dot')).to_have_attribute("data-tone", "away")
+        shot(page, "eingabefeld-computer-aus-desktop-hell")
+        open_models(page)
+        expect(page.locator(MENU).get_by_role("option")).to_have_count(2)
+        expect(page.locator(MENU).get_by_role("option").first).to_be_disabled()
+        shot(page, "menue-computer-aus-desktop-hell")
+    finally:
+        context.close()
+
+
+def test_a_narrow_field_cuts_the_computers_name_first(browser, phase4_server):
+    name = "MacBook Pro von Friederike im Arbeitszimmer"
+    context, page = open_app(browser, phase4_server, Computer(device(name=name), chats=CHATS, turns={
+        CHATS[0]["id"]: [turn(7, "Fass zusammen", "Fertig.", plan="claude")]}))
+    try:
+        page.wait_for_function("() => (window.bookmarksData || []).length === 3")
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{CHATS[0]['id']}")
+        line = page.locator("#composerReviewersLabel .plan-line")
+        seen = {}
+        for width in (1280, 700, 390, 320):
+            page.set_viewport_size({"width": width, "height": 800})
+            page.locator("#questionInput").click()
+            page.wait_for_timeout(500)
+            shot(page, f"eingabefeld-eng-{width}")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            seen[width] = line.evaluate("""el => { const box = el.getBoundingClientRect();
+              const [stay, cut] = el.children; const at = node => node.getBoundingClientRect();
+              return { plan: at(stay).right <= box.right + 1 && at(stay).bottom <= box.bottom + 2,
+                name: at(cut).top < box.bottom - 4, cut: cut.scrollWidth > cut.clientWidth + 1 }; }""")
+        assert all(item["plan"] for item in seen.values()), seen
+        assert seen[1280]["name"] and not seen[320]["name"], seen
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view):
+    """The steps follow what the computer reports; nobody presses "next"."""
+    computer = Computer()
+    context, page = open_app(browser, phase4_server, computer, view)
+    dialog = page.locator("#connectDialog")
+    try:
+        page.evaluate("() => App.connectSetup.open()")
+        expect(dialog).to_be_visible()
+        expect(dialog.locator(".connect-main")).to_be_disabled()
+        shot(page, f"einrichtung-1-{suffix(view)}")
+        dialog.locator(".connect-plan", has_text="Claude").click()
+        dialog.locator(".connect-plan", has_text="ChatGPT").click()
+        dialog.get_by_role("button", name="Weiter").click()
+        expect(dialog.locator("code")).to_contain_text("K7RQM-4WXTH")
+        expect(dialog).to_contain_text("muss der Computer an und wach sein")
+        expect(dialog.locator(".connect-state")).to_contain_text("Die Zeile gilt noch")
+        shot(page, f"einrichtung-2-{suffix(view)}")
+        dialog.locator("summary").click()
+        shot(page, f"einrichtung-2-details-{suffix(view)}")
+
+        computer.devices.append(device(claude=provider("claude", "signed_out", "signed_out"), chatgpt=provider("chatgpt", "absent")))
+        computer.pairing = "connected"
+        expect(dialog).to_have_attribute("data-step", "3", timeout=9000)
+        expect(dialog.locator("code:visible")).to_have_text("claude auth login")
+        expect(dialog.get_by_role("button", name="Mit ChatGPT fortfahren")).to_be_visible()
+        # Claude is signed in by the user alone: no button of ours claims to.
+        expect(dialog.get_by_role("button", name=re.compile("Claude"))).to_have_count(0)
+        shot(page, f"einrichtung-3-{suffix(view)}")
+        dialog.get_by_role("button", name="Mit ChatGPT fortfahren").click()
+        expect(dialog).to_contain_text("auf der Seite von OpenAI")
+        shot(page, f"einrichtung-3-anmeldung-{suffix(view)}")
+        assert ("POST", f"/agent/connect/devices/{MAC}/providers/chatgpt/login") in computer.calls
+
+        computer.devices[0]["providers"] = {"claude": provider("claude"), "chatgpt": provider("chatgpt")}
+        expect(dialog).to_have_attribute("data-step", "4", timeout=9000)
+        shot(page, f"einrichtung-fertig-{suffix(view)}")
+        dialog.get_by_role("button", name="Verstanden").click()
+        expect(dialog).to_be_hidden()
+        expect(page.locator("#questionInput")).to_be_focused()
+        assert page.evaluate("App.agentChat.pick().model_id") == "plan:claude:opus"
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_the_menu_leads_straight_to_the_computer(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Computer(), view)
+    dialog = page.locator("#connectDialog")
+    try:
+        open_models(page)
+        side(page, "Claude, über dein Abo").click()
+        button = page.locator(MENU).get_by_role("button", name="Claude verbinden")
+        shot(page, f"menue-verbinden-{suffix(view)}")
+        button.click()
+        # The plan is chosen by the way in, so the steps begin at the computer.
+        expect(dialog).to_have_attribute("data-step", "2")
+        # Opened with the pointer: the focus is inside and draws no ring.
+        assert dialog.evaluate("el => el.contains(document.activeElement) && getComputedStyle(document.activeElement).outlineStyle === 'none'")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [PHONE, PHONE_DARK], ids=suffix)
+def test_a_phone_leads_to_the_computer_and_goes_on_by_itself(browser, phase4_server, view):
+    computer = Computer()
+    context, page = open_app(browser, phase4_server, computer, view, handheld=True)
+    dialog = page.locator("#connectDialog")
+    try:
+        page.evaluate("() => App.connectSetup.open()")
+        dialog.locator(".connect-plan", has_text="ChatGPT").click()
+        dialog.get_by_role("button", name="Weiter").click()
+        expect(dialog.locator(".connect-address")).to_contain_text("/app#connect")
+        expect(dialog.locator("code")).to_have_count(0)
+        shot(page, f"einrichtung-am-telefon-{suffix(view)}")
+        computer.devices.append(device())
+        expect(dialog).to_have_attribute("data-step", "4", timeout=9000)
+        assert not [path for method, path in computer.calls if path.endswith("/pairings")]
+    finally:
+        context.close()
+
+
+def test_claude_code_is_missing_or_too_old(browser, phase4_server):
+    computer = Computer(device(claude=provider("claude", "absent")))
+    context, page = open_app(browser, phase4_server, computer)
+    dialog = page.locator("#connectDialog")
+    try:
+        page.evaluate("() => App.connectSetup.open({ plan: 'claude' })")
+        expect(dialog.locator("code:visible")).to_have_text("curl -fsSL https://claude.ai/install.sh | bash")
+        shot(page, "einrichtung-3-claude-fehlt-desktop-hell")
+        computer.devices[0]["providers"]["claude"] = provider("claude", "error", "update_required")
+        expect(dialog.locator("code:visible")).to_have_text("claude update", timeout=9000)
+        computer.devices[0]["providers"]["claude"] = provider("claude", "signed_out", "signed_out")
+        expect(dialog.locator("code:visible")).to_have_text("claude auth login", timeout=9000)
+    finally:
+        context.close()
+
+
+def test_a_line_that_ran_out_is_replaced_with_one_press(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer())
+    dialog = page.locator("#connectDialog")
+    try:
+        page.clock.install()
+        page.evaluate("() => App.connectSetup.open({ plan: 'claude' })")
+        expect(dialog.locator("code")).to_contain_text("K7RQM")
+        page.clock.fast_forward("11:00")
+        expect(dialog.locator(".connect-state")).to_contain_text("Diese Zeile gilt nicht mehr.")
+        shot(page, "einrichtung-2-abgelaufen-desktop-hell")
+        dialog.get_by_role("button", name="Neue Zeile holen").click()
+        expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_visible()
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_an_answer_runs_on_the_computer_and_nowhere_else(browser, phase4_server, view):
+    computer = Computer(device(), chats=CHATS)
+    context, page = open_app(browser, phase4_server, computer, view)
+    question = "Welche Kündigungsfrist gilt in diesem Mietvertrag?"
+    try:
+        pick(page, SOL)
+        seen = leaks(page)
+        ask(page, question)
+        asked = page.evaluate("window.__asked[0]")
+        assert asked["url"] == f"/connect/d/{MAC}/agent"
+        assert asked["body"]["model_id"] == "plan:chatgpt:gpt-5.6-sol" and asked["body"]["question"] == question
+        assert set(asked["body"]) <= {"question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only",
+                                      "stream", "timezone", "chat_id", "bookmark_id"}
+        chat = asked["body"]["chat_id"]
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        frame(page, "activity", version=1, step_id="completion:0", kind="tool", id="t1", name="search", status="running", query="Kündigungsfrist Mietvertrag")
+        page.wait_for_timeout(300)
+        shot(page, f"antwort-laeuft-{suffix(view)}")
+        frame(page, "delta", text="Für dich gelten **drei Monate**, weil du seit weniger als fünf Jahren dort wohnst.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("drei Monate")
+        shot(page, f"antwort-text-{suffix(view)}")
+        answer = "Für dich gelten **drei Monate**, weil du seit weniger als fünf Jahren dort wohnst. So steht es in § 4."
+        done = turn(0xd, question, answer, id="d" * 32, client_request_id=asked["body"]["client_request_id"])
+        computer.turns[chat] = [done]
+        frame(page, "final", response=answer, turn=done, chat_id=chat, turn_id="d" * 32,
+              bookmark_meta=next(row for row in computer.chats if row["id"] == chat))
+        page.evaluate("() => window.__end()")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("So steht es in § 4.")
+        page.wait_for_timeout(1500)
+        shot(page, f"antwort-fertig-{suffix(view)}")
+        # Nothing of the chat reaches a consens route: neither as a request
+        # about it nor as words inside another one.
+        for method, path, body in seen:
+            own = path.startswith(("/connect/d/", "/agent/connect"))
+            assert own or not re.search(r"pc_|" + chat, path), (method, path)
+            assert own or not any(word in body for word in ("Kündigungsfrist", "Mietvertrag", chat)), (method, path, body[:200])
+            assert not re.match(r"^/(chats|agent|bookmarks|drafts)$", path) or method == "GET", (method, path)
+    finally:
+        context.close()
+
+
+def test_the_first_message_asks_for_the_same_consent_as_every_other(browser, phase4_server):
+    """The way to the computer has no gate at the server: the page asks, with
+    the one dialog there is, and nothing leaves before the yes."""
+    computer = Computer(device(), consent=False)
+    context, page = open_app(browser, phase4_server, computer)
+    agreed = []
+    page.route("**/api/my/ai-consent", lambda route: (agreed.append(route.request.method), _json(route, {"ai_consent": True})))
+    dialog = page.locator("#firstRunDialog")
+    try:
+        pick(page, SOL)
+        sent = lambda: page.evaluate("window.__asked") or ("POST", f"/connect/d/{MAC}/chats") in computer.calls  # noqa: E731
+        page.locator("#questionInput").fill("Was steht heute an?")
+        page.locator("#sendButton").click()
+        expect(dialog).to_be_visible()
+        dialog.locator(".close-button").click()
+        expect(dialog).to_be_hidden()
+        expect(page.locator("#questionInput")).to_have_value("Was steht heute an?")
+        assert not sent() and not agreed
+        # A way past the Send button (a retry, a card's action) asks as well.
+        page.wait_for_timeout(500)
+        page.evaluate("() => { App.agentChat.send(); }")
+        expect(dialog).to_be_visible()
+        assert page.locator("dialog[open]").count() == 1 and not sent()
+        dialog.locator(".first-run-next").click()
+        dialog.locator(".confirm-accept").click()
+        page.wait_for_function("() => Boolean(window.__frame)")
+        assert agreed == ["POST"]
+    finally:
+        context.close()
+
+
+CARDS = {
+    "limit_reached": ("Nutzungslimit erreicht", ["Nutzung verwalten", "Mit Claude weitermachen", "Mit einem consens-Modell fragen"]),
+    "device_offline": ("Dein Computer ist nicht erreichbar", ["Noch einmal versuchen", "Anderes Modell wählen"]),
+    "signed_out": ("ChatGPT ist abgemeldet", ["So geht’s", "Noch einmal versuchen", "Anderes Modell wählen"]),
+    "not_eligible": ("Dieses ChatGPT-Abo lässt sich hier nicht nutzen", ["Anderes Modell wählen"]),
+    "sandbox_unavailable": ("Kein geschützter Ordner auf diesem Computer", ["Anderes Modell wählen"]),
+    "update_required": ("Das consens-Programm ist veraltet", None),
+    "interrupted": ("Die Antwort wurde unterbrochen", ["Weitermachen", "Anderes Modell wählen"]),
+}
+
+
+@pytest.mark.parametrize("code", CARDS)
+def test_a_message_that_stopped_says_why(browser, phase4_server, code):
+    title, actions = CARDS[code]
+    failure = {"code": code, "error": "from the computer", **({"resets_at": _iso(hours=2)} if code == "limit_reached" else {})}
+    row = CHATS[0]["id"]
+    views = [DESKTOP, DARK, PHONE, PHONE_DARK] if code == "limit_reached" else [DESKTOP]
+    for view in views:
+        computer = Computer(device(), chats=CHATS, turns={
+            row: [turn(7, "Fass die Nebenkosten zusammen", "Die Nebenkosten liegen bei" if code == "interrupted" else "", failure=failure)]})
+        context, page = open_app(browser, phase4_server, computer, view)
+        try:
+            page.wait_for_function("() => (window.bookmarksData || []).length === 3")
+            page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+            card = page.locator("#agentPlanCard")
+            expect(card.locator(".plan-card-title")).to_have_text(title)
+            if actions:
+                expect(card.locator(".run-blocked-btn")).to_have_text(actions)
+            assert "from the computer" not in card.inner_text()
+            shot(page, f"karte-{code}-{suffix(view)}")
+            page.wait_for_timeout(1500)
+            assert not page.evaluate("window.__asked"), "nothing is sent again by itself"
+        finally:
+            context.close()
+
+
+@VIEWS
+def test_sidebar_has_the_plan_chats_among_the_others(browser, phase4_server, view):
+    computer = Computer(device(), chats=CHATS, saved=SAVED)
+    context, page = open_app(browser, phase4_server, computer, view)
+    rows = page.locator(".sidebar .bookmark:visible > p")
+    titles = ["Wärmepumpe im Altbau", "Mietvertrag prüfen", "Ausgaben für November auswerten", "Nachtzug oder Flug", "Bewerbung kürzen"]
+    try:
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        expect(rows).to_have_text(titles)
+        expect(page.locator(".plan-chat-mark")).to_have_count(3)
+        expect(page.locator(".bookmark.is-away")).to_have_count(0)
+        shot(page, f"seitenleiste-an-{suffix(view)}")
+        if view[0] > 700:
+            row = page.locator(".sidebar .bookmark", has_text="Mietvertrag")
+            row.hover()
+            expect(row.locator(".plan-chat-mark")).to_have_css("opacity", "0")
+            expect(row.locator(".bookmark-menu-button")).to_have_css("opacity", "1")
+            shot(page, f"seitenleiste-zeiger-{suffix(view)}")
+        page.wait_for_function("() => localStorage.getItem('consensio.planChats.v1')")
+        kept = page.evaluate("() => JSON.parse(localStorage.getItem('consensio.planChats.v1'))")
+        assert {key for chat in kept["chats"] for key in chat} == {"id", "title", "time", "plan"}
+
+        computer.devices[0]["online"] = False
+        page.reload()
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        expect(rows).to_have_text(titles)
+        expect(page.locator(".bookmark.is-away")).to_have_count(3)
+        shot(page, f"seitenleiste-aus-{suffix(view)}")
+        page.locator(".sidebar .bookmark", has_text="Mietvertrag").click()
+        expect(page.locator("body")).to_contain_text("Dieser Chat liegt auf MacBook Pro.")
+        shot(page, f"seitenleiste-aus-klick-{suffix(view)}")
+        assert not [path for _method, path in computer.calls if path.endswith("/conversation")]
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_settings_show_the_computers_and_their_plans(browser, phase4_server, view):
+    computer = Computer(device(), device("b" * 16, "Studio-PC", online=False, chatgpt=provider("chatgpt", "signed_out", "signed_out")))
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        group = page.locator("#ownPlansSettings")
+        page.wait_for_timeout(500)
+        shot(page, f"einstellungen-{suffix(view)}")
+        if view[0] < 700:
+            row = page.locator('[data-settings-open-page="ownPlansSettings"]')
+            expect(row).to_contain_text("Verbunden")
+            row.click()
+        expect(group.locator(".connect-device")).to_have_count(2)
+        group.scroll_into_view_if_needed()
+        shot(page, f"einstellungen-abos-{suffix(view)}")
+        group.locator(f'[data-focus="rename-{MAC}"]').click()
+        field = group.locator(".connect-rename")
+        field.fill("Schreibtisch")
+        field.press("Enter")
+        expect(group.locator(".connect-device-name").first).to_have_text("Schreibtisch")
+        group.locator(f'[data-focus="remove-{MAC}"]').click()
+        confirm = page.locator("dialog[open]").last
+        expect(confirm).to_contain_text("Schreibtisch trennen?")
+        shot(page, f"einstellungen-trennen-{suffix(view)}")
+    finally:
+        context.close()
