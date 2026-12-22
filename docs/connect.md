@@ -698,7 +698,7 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
 | `depth` | Wort | Was er bekommt |
 |---|---|---|
 | fehlt, `answer` | Schnell | Chat und Antwort |
-| `work` | Normal | dazu einmal am Ende das Protokoll der Arbeit: Befehle mit Ausgabe, gelesene und geänderte Dateien |
+| `work` | Normal | dazu einmal am Ende das Protokoll der Arbeit: Befehle mit Ausgabe, Namen gelesener Dateien, geänderte Zeilen |
 | `along` | Gründlich | das Protokoll schon während der Arbeit, in Runden einer eigenen Sitzung, und dort am Ende die Antwort |
 
 - Das Protokoll (`worklog.mjs`) schreibt das Programm mit, nicht die KI. Es steht nur im

@@ -794,7 +794,7 @@ Nachgestellt sind nur die Programme der Anbieter (`tests/connect/fake_driver.mjs
 der Mensch am Computer (`tests/connect/person.mjs`). Er braucht kein Konto und läuft in
 der CI mit.
 
-### Eigene Abos: der ganze Weg mit echtem Claude Code
+### Eigene Abos: Prüfer
 
 `tests/e2e/test_connect_checks_real.py` geht den Weg eines gewählten Prüfers bis zur
 verbesserten Antwort, auch das Lesen der Arbeit und den Halt. Die Worte der beiden Abos
@@ -812,6 +812,8 @@ Es braucht ein bei Claude Code und in consens-connect angemeldetes Konto, arbeit
 eigenen vorübergehenden Ordner und schreibt nur Zahlen (`numbers.json`). Es endet von selbst,
 wenn eine Aufgabe mehr als das Doppelte ihrer Schätzung braucht oder ein bekanntes Limit
 unter 30 % Rest fällt. Mit nachgestellten Abos prüft es `measure_checks.test.mjs`.
+
+### Eigene Abos: der ganze Weg mit echtem Claude Code
 
 `tests/e2e/test_connect_real.py` geht den Weg eines eigenen Abos einmal ganz: die
 gebaute Seite auf Desktop und Handy, der Server mit Emulator, das ausgelieferte
