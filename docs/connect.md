@@ -679,15 +679,28 @@ aufgehört hat, und umgekehrt.
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
 nächste Start genau den Ordner weg, auf den der Verweis zeigt.
 
-**Verbrauch.** Jede Antwort bringt den Stand ihres Abos mit; Fenster, die der Anbieter
-dabei weglässt, bleiben. Bei Claude fragt das Programm außerdem einmal nach dem Start,
+**Modell und Dateien.** Die Anweisungen jeder Sitzung nennen das ausgewählte
+Modell mit Anzeigenamen und Kennung des Anbieters. Ändert sich einer der beiden
+Werte, bekommt auch ein fortgesetzter Chat die passende Angabe. Dateien aus
+dem Chatordner erscheinen nach der Antwort am zugehörigen Turn. Die Oberfläche
+erkennt auch bei älteren Chats SVGs am MIME-Typ und zeichnet sie als Bilder.
+HTML-Dateien bis 2 MiB öffnet sie im isolierten Rahmen für HTML aus Antworten.
+Die Seite erhält den Inhalt im Browser per Nachricht. Die Leitung liefert SVG
+und HTML nur als Download. Einzelne Dateien kann die Oberfläche auf dem
+Computer nicht löschen.
+
+**Verbrauch.** Eine Antwort kann den Stand ihres Abos mitbringen. Fenster, die
+der Anbieter dabei weglässt, bleiben. Bei Claude fragt das Programm außerdem einmal nach dem Start,
 nach einer Anmeldung und auf `POST /usage`, höchstens einmal in der Minute, nie von
 selbst im Takt: Claude Code holt den Stand dann selbst (`get_usage` des Agent-SDK, dort
 als vorläufig bezeichnet), ohne ein Modell zu fragen. Läuft schon eines, antwortet
 dieses, sonst eines, das danach endet. Für ChatGPT gibt es keinen solchen Weg: Codex
 verweigert `account/rateLimits/read` bei der Anmeldung für fremde Programme, und OpenAI
-verweist auf die Seite „Usage“ in den ChatGPT-Einstellungen. Der Stand ist dort der der
-letzten Antwort.
+verweist auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
+Auch nach dem Ende einer Antwort zählt eine Meldung des noch aktiven Programms.
+Leere Meldungen und Werte für einzelne Modelle aktualisieren den Zeitstempel
+des Abos nicht. Fehlen die Messwerte, verlinkt die Oberfläche die Verbrauchsseite.
+Aus der Anzahl der verwendeten Tokens lässt sich das Restkontingent nicht ableiten.
 
 **Volle Platte.** Das Programm startet auch dann und zeigt die Chats; eine neue Frage
 endet mit `disk_full`. Vor einem Schritt, der sich nicht zurücknehmen lässt (Token bei
@@ -786,7 +799,7 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 - **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
   am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude, jeweils mit dem
   Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI). Dasselbe Konto auf zwei
-  Rechnern steht einmal da, mit dem frischeren Stand. Ist er älter als 15 Minuten oder
+  Rechnern steht einmal da, mit dem jüngsten gemeldeten Messwert. Ist er älter als 15 Minuten oder
   der Rechner aus, wird er grau und nennt seine Uhrzeit; bei ChatGPT steht sie immer
   da, weil nur eine Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“

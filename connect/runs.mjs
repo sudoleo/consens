@@ -169,7 +169,7 @@ export class Runs {
   async ask(run, folder) {
     const { chat: chatId, provider, model, effort, turn } = run;
     const commands = this.commands(provider);
-    const key = JSON.stringify([chatId, provider, model, effort, commands]);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands]);
     const known = this.store.get(chatId).sessions[provider];
     let entry = this.warm?.key === key && this.warm.session.alive ? this.warm : null;
     if (entry) {
@@ -183,7 +183,13 @@ export class Runs {
       entry = { key, chat: chatId, provider, tmp, session: null };
       const opening = this.drivers[provider].open({
         chat: chatId, workspace: folder, tmp, model, effort, commands, session: known?.id || "",
-        instructions: instructions({ profile, commands }), home: this.store.path(chatId),
+        instructions: instructions({ profile, commands, model, label: turn.agent_settings.label }), home: this.store.path(chatId),
+        // A final usage notice can share the stdout chunk with turn/completed,
+        // before the promise continuation moves the session into warm.
+        onIdleLimits: (windows) => {
+          const active = this.running.get(chatId);
+          if (this.warm === entry || (active?.entry === entry && !active.stopping)) this.onLimits(provider, windows);
+        },
       }).then((session) => { entry.session = session; });
       // Opening may mean downloading Codex or waiting for a sign-in. Stop does not wait for that.
       await Promise.race([opening, run.halted]).catch((error) => {
