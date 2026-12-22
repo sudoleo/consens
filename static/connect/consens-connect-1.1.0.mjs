@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
 // connect/cli.mjs
-import fs30 from "node:fs";
-import path30 from "node:path";
+import fs27 from "node:fs";
+import path28 from "node:path";
 import { spawn as spawn5 } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { isMainThread as isMainThread2 } from "node:worker_threads";
 
 // connect/app.mjs
-import path22 from "node:path";
+import path20 from "node:path";
 
 // connect/access.mjs
 import fs4 from "node:fs";
@@ -33,7 +34,7 @@ function locate(env = process.env) {
     programs: path.join(home, "programs"),
     app: path.join(home, "app"),
     tmp: path.join(home, "tmp"),
-    undo: path.join(home, "undo"),
+    changes: path.join(home, "changes"),
     log: path.join(home, "connect.log"),
     status: path.join(home, "status.json"),
     usage: path.join(home, "usage.json")
@@ -90,7 +91,7 @@ function dropTmp(paths) {
   sweep(paths.tmp);
 }
 function changeSettings(paths, change) {
-  locked(paths.settings, (held2) => writeJson(paths.settings, change(readJson(paths.settings, {}) || {}), held2));
+  locked(paths.settings, (held) => writeJson(paths.settings, change(readJson(paths.settings, {}) || {}), held));
 }
 function writePrivate(file, content, ready = () => true) {
   privateDir(path.dirname(file));
@@ -124,6 +125,7 @@ function overwrite(file, value) {
   }
 }
 var LOCK_STALE = 3e3;
+var CLOCKS = 6e4;
 var LOCK_WAIT = 4e3;
 function dead(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -134,6 +136,11 @@ function dead(pid) {
   } catch (error) {
     return error.code === "ESRCH";
   }
+}
+function abandoned(owner, since) {
+  const pid = Number(owner.split(" ")[0]);
+  if (!pid) return Math.abs(Date.now() - since) > LOCK_STALE;
+  return dead(pid) || since < Date.now() - os.uptime() * 1e3 - CLOCKS;
 }
 function locked(file, work2) {
   const lock = `${file}.lock`;
@@ -153,13 +160,13 @@ function locked(file, work2) {
     } catch (error) {
       if (noSpace(error)) {
         if (owner() === "") sweep(lock);
-        return work2(() => true);
+        throw error;
       }
       if (error.code !== "EEXIST" && !(process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(error.code))) throw error;
     }
     const other = owner();
     const since = fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
-    if (other !== null && since !== void 0 && (dead(Number(other.split(" ")[0])) || Math.abs(Date.now() - since) > LOCK_STALE)) {
+    if (other !== null && since !== void 0 && abandoned(other, since)) {
       const away = temporaryName(lock);
       try {
         fs.renameSync(lock, away);
@@ -435,14 +442,29 @@ var CLOUD_ROOTS = /* @__PURE__ */ new Set(["my drive", "meine ablage", "shared d
 var REMOTE = /^(smbfs|nfs|afpfs|webdav|ftp|cifs|smb3|nfs4|fuse\.sshfs|9p\.remote)$/;
 var caseless = process.platform !== "linux";
 var fold = (value) => caseless ? value.normalize("NFC").toLowerCase() : value;
-var plainName = (name) => name.normalize("NFKC").toUpperCase().toLowerCase().normalize("NFKC");
+var plainName = (name) => name.replace(new RegExp("\\p{Cf}", "gu"), "").normalize("NFKC").toLowerCase().toUpperCase().toLowerCase().normalize("NFKC");
+function onDisk(file) {
+  try {
+    const { dev, ino } = fs3.statSync(file, { bigint: true });
+    return `${dev} ${ino}`;
+  } catch {
+    return "";
+  }
+}
+function wayUp(folder, file) {
+  const wanted = onDisk(folder);
+  const way = [];
+  for (let at = path3.dirname(file); wanted; at = path3.dirname(at)) {
+    way.push(at);
+    if (onDisk(at) === wanted) return way;
+    if (path3.dirname(at) === at) return null;
+  }
+  return null;
+}
+var lies = (folder, real2) => onDisk(folder) !== "" && onDisk(folder) === onDisk(real2) || Boolean(wayUp(folder, real2));
 function within(outer, inner) {
   const way = path3.relative(fold(outer), fold(inner));
   return way === "" || way !== ".." && !way.startsWith(`..${path3.sep}`) && !path3.isAbsolute(way);
-}
-function overlap(a, b) {
-  const [one, two] = [a, b].map((folder) => realFolder(folder) || folder);
-  return within(one, two) || within(two, one);
 }
 var samePath = (a, b) => fold(a) === fold(b);
 function realFolder(folder) {
@@ -523,8 +545,8 @@ function drawCode() {
   return `${digits.slice(0, 4)} ${digits.slice(4)}`;
 }
 function pairingNumber(code, key) {
-  const hash = createHash("sha256").update(JSON.stringify(["consens-pair-1", code, key])).digest();
-  const digits = String(hash.readUIntBE(0, 6) % 1e8).padStart(8, "0");
+  const hash2 = createHash("sha256").update(JSON.stringify(["consens-pair-1", code, key])).digest();
+  const digits = String(hash2.readUIntBE(0, 6) % 1e8).padStart(8, "0");
   return `${digits.slice(0, 4)} ${digits.slice(4)}`;
 }
 function signedText({ device, action, body, proof }) {
@@ -658,13 +680,13 @@ var Access = class {
    * back. A program still working for an earlier connection writes nothing.
    */
   save(change, { anew = false } = {}) {
-    locked(this.file, (held2) => {
+    locked(this.file, (held) => {
       const before = this.stamp;
       this.load();
       if (before !== this.stamp) this.changed();
       if (!anew && !this.mine) no(409, "access_denied");
       const next = { ...this.known, ...change(this.known), connection: this.device || this.known.connection };
-      writeJson(this.file, next, held2);
+      writeJson(this.file, next, held);
       this.known = next;
       this.stamp = stampOf(this.file);
     });
@@ -680,14 +702,14 @@ var Access = class {
   // Over the line -----------------------------------------------------------
   shown(key, commands) {
     const { most, folders: folders2, devices, chosen } = this.state;
-    const listed2 = folders2.filter((folder) => !folder.removed).sort((a, b) => b.used_at - a.used_at).slice(0, SHOWN_FOLDERS);
+    const listed = folders2.filter((folder) => !folder.removed).sort((a, b) => b.used_at - a.used_at).slice(0, SHOWN_FOLDERS);
     const known2 = devices.find(({ id }) => id === key);
     const waiting = this.asked().find(({ id }) => id === key);
     return {
       most,
       asking: this.asking,
       now: this.now(),
-      folders: listed2.map((folder) => this.publicFolder(folder, listed2)),
+      folders: listed.map((folder) => this.publicFolder(folder, listed)),
       chosen: chosen && folders2.some(({ id, removed }) => id === chosen.id && !removed) ? chosen : null,
       commands,
       key: { id: key, state: known2 ? "allowed" : waiting ? "waiting" : "unknown", code: waiting?.code || "" },
@@ -697,12 +719,12 @@ var Access = class {
       ]
     };
   }
-  publicFolder(folder, listed2) {
+  publicFolder(folder, listed) {
     const home = realFolder(this.home) || this.home;
-    const name = (place2) => samePath(place2, home) ? "" : path4.basename(place2) || place2;
+    const name = (place2) => place2 === home ? "" : path4.basename(place2) || place2;
     const parent = path4.dirname(folder.path);
     const place = name(parent);
-    const twin = listed2.some((other) => other !== folder && path4.basename(other.path) === path4.basename(folder.path) && name(path4.dirname(other.path)) === place);
+    const twin = listed.some((other) => other !== folder && path4.basename(other.path) === path4.basename(folder.path) && name(path4.dirname(other.path)) === place);
     const further = twin && place ? name(path4.dirname(parent)) : "";
     return {
       id: folder.id,
@@ -909,7 +931,7 @@ var Access = class {
     const now2 = this.clock();
     if (this.question?.what === "folder") this.question = null;
     this.save(({ folders: folders2 }) => {
-      const known2 = folders2.find((folder) => samePath(folder.path, real2));
+      const known2 = folders2.find((folder) => folder.path === real2);
       const entry = { id: known2?.id || randomBytes2(6).toString("hex"), path: real2, added_at: now2, used_at: now2 };
       return { folders: [entry, ...folders2.filter((folder) => folder !== known2)].slice(0, KEPT_FOLDERS), chosen: { id: entry.id, at: now2 }, declined: [] };
     });
@@ -1371,7 +1393,7 @@ var PRIVATE = {
   autoMemoryEnabled: false,
   disableAllHooks: true
 };
-function claudeSettings({ workspace, tmp, home = os5.homedir(), commands: given, access = "own" }) {
+function claudeSettings({ workspace, tmp, home = os5.homedir(), commands: given, access = "own", reads: reads2 = [] }) {
   if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...PRIVATE };
   const rule = rulePath(workspace);
   const asks = given === "asks";
@@ -1386,13 +1408,14 @@ function claudeSettings({ workspace, tmp, home = os5.homedir(), commands: given,
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
-      allow: [`Read(${rule}/**)`, ...project ? [] : [`Edit(${rule}/**)`], ...commands ? ["Bash"] : [], "WebSearch", ...project ? [] : ["WebFetch"]],
+      allow: [`Read(${rule}/**)`, ...reads2.map((dir) => `Read(${rulePath(dir)}/**)`), ...project ? [] : [`Edit(${rule}/**)`], ...commands ? ["Bash"] : [], "WebSearch", ...project ? [] : ["WebFetch"]],
       ...asks ? { ask: ["Bash"] } : {},
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
         ...KEY_PLACES.map((name) => `Read(${rulePath(path5.join(home, name))}/**)`),
         ...project ? locked3.flatMap((name) => [`Edit(${rule}/**/${name})`, `Edit(${rule}/**/${name}/**)`]) : [],
-        ...project ? [`Edit(${rule}/**/HEAD)`] : []
+        ...project ? [`Edit(${rule}/**/HEAD)`] : [],
+        ...reads2.map((dir) => `Edit(${rulePath(dir)}/**)`)
       ]
     },
     sandbox: {
@@ -1403,13 +1426,14 @@ function claudeSettings({ workspace, tmp, home = os5.homedir(), commands: given,
       excludedCommands: [],
       filesystem: {
         denyRead: [home, "/tmp", "/private/tmp", "/private/var/folders", "/var/tmp", "/private/var/tmp"],
-        allowRead: [workspace, tmp],
+        allowRead: [workspace, tmp, ...reads2],
         allowWrite: [tmp],
         // A command that may leave the sandbox later reads the last one as well.
-        denyWrite: [...locked3.map((name) => path5.join(workspace, name)), path5.join(tmp, GIT_CONFIG)]
+        denyWrite: [...locked3.map((name) => path5.join(workspace, name)), path5.join(tmp, GIT_CONFIG), ...reads2]
       },
       network: {
-        allowedDomains: COMMAND_HOSTS.map((host) => `${host}:443`),
+        // An address can carry away what a command has read. Where that are the person's files, each one is asked about once.
+        allowedDomains: project ? [] : COMMAND_HOSTS.map((host) => `${host}:443`),
         strictAllowlist: !project,
         allowLocalBinding: false,
         allowAllUnixSockets: false
@@ -1419,7 +1443,7 @@ function claudeSettings({ workspace, tmp, home = os5.homedir(), commands: given,
     ...PRIVATE
   };
 }
-function claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access = "own", pages = true }) {
+function claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access = "own", reads: reads2 = [], pages = true }) {
   const tools = ["Read", "Write", "Edit", ...commands ? ["Bash"] : [], "WebSearch", ...pages ? ["WebFetch"] : [], "AskUserQuestion"];
   const all = access === "all";
   return [
@@ -1445,7 +1469,12 @@ function claudeArgs({ settingsFile, promptFile, model, effort, session, commands
     tools.join(","),
     "--settings",
     settingsFile,
+    // The rules alone do not open a folder. This would for writing as well, which the rules forbid.
+    ...reads2.flatMap((dir) => ["--add-dir", dir]),
     ...promptFile ? ["--append-system-prompt-file", promptFile] : [],
+    // Else a resumed session goes on with the text it began with, its level, model and the person's memory included.
+    "--system-prompt-snapshot",
+    "off",
     "--model",
     model,
     ...effort ? ["--effort", effort] : [],
@@ -1524,13 +1553,14 @@ var CODEX_OFF = [
 var open = (commands) => commands === "asks" || commands === "free";
 var codexThread = (commands) => ({ approvalPolicy: commands === "asks" ? "untrusted" : "never", ...open(commands) ? { sandbox: "danger-full-access" } : {} });
 var codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => approvalPolicy === codexThread(commands).approvalPolicy && sandbox?.type === "dangerFullAccess" === open(commands);
-function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig: gitConfig2 = "", sshAgent = "" }) {
+function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads: reads2 = [], review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig: gitConfig2 = "", sshAgent = "" }) {
   const locked3 = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
+  const cached = review || access === "folder";
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 ${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}
 ${commands === "asks" ? 'approvals_reviewer = "user"' : 'approval_policy = "never"'}
-web_search = "${review ? "cached" : "live"}"
+web_search = "${cached ? "cached" : "live"}"
 project_doc_max_bytes = 0
 project_doc_fallback_filenames = []
 project_root_markers = []
@@ -1551,7 +1581,7 @@ command = ${toml(tokenCommand[0])}
 args = ${toml(tokenCommand.slice(1))}
 timeout_ms = 30000
 refresh_interval_ms = 300000
-
+${cached ? "\n[model_providers.openai_chatgpt_plan.capabilities]\nexternal_web_access = false\n" : ""}
 [features]
 network_proxy = ${!open(commands)}
 shell_tool = ${Boolean(commands)}
@@ -1575,7 +1605,7 @@ enabled = false
 
 [projects.${toml(workspace)}]
 trust_level = "untrusted"
-${open(commands) ? "" : profile({ tmp, review, platform, locked: locked3 })}
+${open(commands) ? "" : profile({ tmp, reads: reads2, review, platform, locked: locked3 })}
 [shell_environment_policy]
 inherit = "core"
 ignore_default_excludes = false
@@ -1588,7 +1618,7 @@ ${access === "all" ? "" : `GIT_CONFIG_GLOBAL = ${toml(gitConfig2 || (process.pla
 `}${access !== "own" && sshAgent ? `SSH_AUTH_SOCK = ${toml(sshAgent)}
 ` : ""}`;
 }
-var profile = ({ tmp, review, platform, locked: locked3 }) => `
+var profile = ({ tmp, reads: reads2, review, platform, locked: locked3 }) => `
 [permissions.consens]
 extends = ":workspace"
 
@@ -1598,7 +1628,8 @@ extends = ":workspace"
 ":tmpdir" = "deny"
 ":slash_tmp" = "deny"
 ${platform === "win32" ? "" : '"/var/tmp" = "deny"\n'}${toml(tmp)} = "${review ? "deny" : "write"}"
-
+${reads2.map((dir) => `${toml(dir)} = "read"
+`).join("")}
 [permissions.consens.filesystem.":workspace_roots"]
 "." = "${review ? "read" : "write"}"
 ${locked3.map((name) => `${toml(name)} = "read"`).join("\n")}
@@ -1965,7 +1996,7 @@ function tableCells(row) {
 var isRule = (row, cells) => cells.every((cell) => /^:?-+:?$/.test(row.slice(...cell).trim()));
 function sentencesOf(answer) {
   const spans = [];
-  const lines2 = answer.split("\n");
+  const lines = answer.split("\n");
   let fenced = false;
   let formula = false;
   let columns = 0;
@@ -1974,7 +2005,7 @@ function sentencesOf(answer) {
     const begin = from + text3.length - text3.trimStart().length;
     spans.push([begin, begin + text3.trim().length]);
   };
-  lines2.forEach((row, index) => {
+  lines.forEach((row, index) => {
     const start = next;
     next += row.length + 1;
     const text3 = row.trim();
@@ -1992,7 +2023,7 @@ function sentencesOf(answer) {
     }
     if (!fenced && text3) {
       const cells = tableCells(row);
-      const below = lines2[index + 1] ?? "";
+      const below = lines[index + 1] ?? "";
       const rule = tableCells(below);
       if (cells.length && cells.length === rule.length && isRule(below, rule)) {
         columns = cells.length;
@@ -2101,7 +2132,6 @@ function foreignReview(given) {
 }
 
 // connect/runs.mjs
-import fs11 from "node:fs";
 import path10 from "node:path";
 import { randomBytes as randomBytes6 } from "node:crypto";
 
@@ -2120,10 +2150,10 @@ async function pluggedIn({ platform = process.platform, execute = run, supplies 
   if (told !== null) return told;
   if (platform === "darwin") return /'AC Power'/.test((await execute("/usr/bin/pmset", ["-g", "batt"], { timeout: 3e3 })).stdout);
   if (platform !== "linux") return false;
-  const read3 = (name, file) => fs6.readFileSync(path6.join(supplies, name, file), "utf8").trim();
+  const read = (name, file) => fs6.readFileSync(path6.join(supplies, name, file), "utf8").trim();
   try {
     const all = fs6.readdirSync(supplies);
-    return !all.some((name) => read3(name, "type") === "Battery") || all.some((name) => read3(name, "type") === "Mains" && read3(name, "online") === "1");
+    return !all.some((name) => read(name, "type") === "Battery") || all.some((name) => read(name, "type") === "Mains" && read(name, "online") === "1");
   } catch {
     return false;
   }
@@ -2308,15 +2338,34 @@ function createWorkspace(root, title) {
   fs8.mkdirSync(folder, { mode: 448 });
   return folder;
 }
-function openWorkspace(root, folder) {
+function openWorkspace(root, folder, at = "") {
   try {
-    return path7.dirname(folder) === fs8.realpathSync(root) && fs8.lstatSync(folder).isDirectory() && fs8.realpathSync(folder) === folder;
+    return path7.dirname(folder) === fs8.realpathSync(root) && fs8.lstatSync(folder).isDirectory() && fs8.realpathSync(folder) === folder && (!at || sameFolder(at, identityOf(folder)));
   } catch {
     return false;
   }
 }
-function removeEmptyWorkspace(folder) {
-  if (!folder) return true;
+var MADE_WITHIN = 6e4;
+var COARSE = 2e3;
+function provenWorkspace(root, folder, asked) {
+  if (!/-[0-9a-f]{8}$/.test(folder) || !openWorkspace(root, folder)) return "";
+  const at = identityOf(folder);
+  const [, born, unsure] = at.split(" ");
+  const made = Number(born) / 1e6;
+  if (unsure || !(made > 0)) return "";
+  for (const time of asked) if (made >= time - COARSE && made <= time + MADE_WITHIN) return at;
+  return "";
+}
+var missing = (folder) => {
+  try {
+    return !fs8.lstatSync(folder, { throwIfNoEntry: false });
+  } catch {
+    return false;
+  }
+};
+function removeEmptyWorkspace(root, folder, at) {
+  if (!folder || missing(folder)) return true;
+  if (!at || !openWorkspace(root, folder, at)) return false;
   for (const dir of [path7.join(folder, ".claude", ".cc-writes"), path7.join(folder, ".claude")]) {
     try {
       if (fs8.realpathSync(path7.dirname(dir)) === path7.dirname(dir)) fs8.rmdirSync(dir);
@@ -2450,19 +2499,19 @@ var MEMORY_CHARS = 12e3;
 var RULES_BYTES = 32 * 1024;
 var WHERE = {
   own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths or repeat the file contents. Files over 5 MB stay on the person's computer.",
-  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs. Files the person attached are in it. The person sees below your answer which files changed and can take the changes back. Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
-  all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder."
+  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed; the app cannot take changes back. Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
+  all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder; the app cannot take changes back."
 };
 var RUNS = {
   "": "You cannot run commands here. Use the file editor for text formats such as SVG, CSV or HTML. Only report a file as created after writing it successfully.",
   contained: "Commands run in a sandbox: they can write only to the working folder and reach only the Python and npm package registries.",
+  project: "Commands run in a sandbox: they can write only to the working folder and reach no address. What needs more, such as git commit or installing packages, is put before the person, who has to allow it and may be away.",
   asks: "Every command is put before the person, who has to allow it and may be away. So use as few as possible, one clear command at a time, and never chain unrelated things together.",
   free: ""
 };
-var BEYOND = " What needs more, such as git commit or another address, is put before the person, who has to allow it and may be away.";
 function runs(access, commands) {
   const mode = commands === true ? "contained" : commands || "";
-  return RUNS[mode] + (access === "folder" && mode === "contained" ? BEYOND : "");
+  return RUNS[access === "folder" && mode === "contained" ? "project" : mode];
 }
 function projectRules(folder) {
   const seen = /* @__PURE__ */ new Set();
@@ -2471,7 +2520,7 @@ function projectRules(folder) {
     let handle;
     try {
       const real2 = fs9.realpathSync(path8.join(folder, name));
-      if (seen.has(real2) || !within(realFolder(folder), real2)) return [];
+      if (seen.has(real2) || !lies(realFolder(folder), real2)) return [];
       seen.add(real2);
       handle = openNoLinks(folder, path8.relative(folder, real2), fs9.constants.O_RDONLY);
       if (!fs9.fstatSync(handle).isFile()) return [];
@@ -2486,7 +2535,7 @@ function projectRules(folder) {
     }
   });
 }
-function instructions({ profile: profile2 = {}, commands, access = "own", rules = [], model, label, date = /* @__PURE__ */ new Date() }) {
+function instructions({ profile: profile2 = {}, commands, access = "own", reads: reads2 = [], rules = [], model, label, date = /* @__PURE__ */ new Date() }) {
   const { language: language2, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone, memory } = profile2;
   let day = "";
   try {
@@ -2502,7 +2551,8 @@ function instructions({ profile: profile2 = {}, commands, access = "own", rules 
     `Today is ${day}.${timezone ? ` The person's time zone is ${String(timezone).slice(0, 64)}.` : ""}`,
     WHERE[access],
     runs(access, commands),
-    access === "all" ? "" : "Anything outside the working folder is off limits. If something is blocked, say so briefly instead of trying to get around it.",
+    reads2.length ? `What the person attached lies outside the working folder, for reading only: ${reads2.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
+    access === "all" ? "" : `Anything${reads2.length ? " else" : ""} outside the working folder is off limits. If something is blocked, say so briefly instead of trying to get around it.`,
     "Cite the web pages you used as Markdown links.",
     ...rules.map(({ name, text: text3 }) => `
 The rules of this project, from its ${name}. What the person asks for comes first:
@@ -2560,6 +2610,12 @@ function sessionsOf({ sessions, past = [], folder = "" }) {
   }
   return [...all.values()];
 }
+function* askedAt(dir) {
+  for (const name of fs10.readdirSync(path9.join(dir, "turns")).sort()) {
+    const turn = /^\d{6}\.json$/.test(name) ? readJson(path9.join(dir, "turns", name), null, { damaged: null }) : null;
+    if (turn && turn.status !== "pending" && Date.parse(turn.created_at)) yield Date.parse(turn.created_at);
+  }
+}
 function fitting(chats, bytes) {
   let room = bytes;
   const end = chats.findIndex((chat, index) => {
@@ -2578,9 +2634,9 @@ function decode(cursor) {
   throw Object.assign(new Error("cursor"), { code: "invalid_cursor" });
 }
 var ChatStore = class {
-  constructor(dir, { log = () => {
+  constructor(dir, { log: log2 = () => {
   } } = {}) {
-    this.log = log;
+    this.log = log2;
     this.dir = privateDir(path9.join(dir, "chats"));
     this.chats = /* @__PURE__ */ new Map();
     this.late = /* @__PURE__ */ new Map();
@@ -2687,9 +2743,9 @@ var ChatStore = class {
     return turn;
   }
   /** For showing: one damaged turn must not hide the others. A disk that does not answer still throws. */
-  shown(read3) {
+  shown(read) {
     try {
-      return read3();
+      return read();
     } catch (error) {
       if (error.code !== "damaged") throw error;
       this.log("file_damaged", {});
@@ -2711,11 +2767,11 @@ var ChatStore = class {
       const [left, right] = a.updated_at === b.updated_at ? [a.id, b.id] : [a.updated_at, b.updated_at];
       return left === right ? 0 : left < right ? 1 : -1;
     };
-    const listed2 = [...this.chats.values()].filter((chat) => chat.turn_count && !chat.temporary).sort(order);
-    let rows = listed2;
+    const listed = [...this.chats.values()].filter((chat) => chat.turn_count && !chat.temporary).sort(order);
+    let rows = listed;
     if (cursor) {
       const [updated, id] = decode(cursor);
-      rows = listed2.filter((chat) => order({ updated_at: updated, id }, chat) < 0);
+      rows = listed.filter((chat) => order({ updated_at: updated, id }, chat) < 0);
     }
     const page3 = fitting(rows.slice(0, limit), LIST_BYTES);
     const more = rows.length > page3.length;
@@ -2724,7 +2780,7 @@ var ChatStore = class {
       has_more: more,
       next_cursor: more ? encode2([page3.at(-1).updated_at, page3.at(-1).id]) : null,
       // Those that do not fit any more still stand in the list itself.
-      pinned: cursor ? [] : fitting(listed2.filter((chat) => chat.pinned_at).sort((a, b) => a.pinned_at < b.pinned_at ? 1 : -1), LIST_BYTES)
+      pinned: cursor ? [] : fitting(listed.filter((chat) => chat.pinned_at).sort((a, b) => a.pinned_at < b.pinned_at ? 1 : -1), LIST_BYTES)
     };
   }
   conversation(id, { cursor = "", limit }) {
@@ -3059,13 +3115,13 @@ var Runs = class {
    * `drivers[provider].open(options)` starts a provider program for one chat
    * and returns `{ alive, ask, note, stop, close }`.
    */
-  constructor({ store, live, drivers, files, tmp, access, undo, profile: profile2 = async () => ({}), commands = () => "", awake = () => () => {
+  constructor({ store, live, drivers, files, tmp, access, changes, profile: profile2 = async () => ({}), commands = () => "", awake = () => () => {
   }, onOutcome = () => {
   }, onLimits = () => {
   }, onChange = () => {
-  }, log = () => {
+  }, log: log2 = () => {
   }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE }) {
-    Object.assign(this, { store, live, drivers, files, tmp, access, undo, profile: profile2, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence });
+    Object.assign(this, { store, live, drivers, files, tmp, access, changes, profile: profile2, commands, awake, onOutcome, onLimits, onChange, log: log2, warmFor, mayWarm, silence });
     this.running = /* @__PURE__ */ new Map();
     this.warm = null;
     this.leaving = /* @__PURE__ */ new Set();
@@ -3096,17 +3152,14 @@ var Runs = class {
     const working = [...this.running.values()].filter((run2) => !run2.holds?.open).length;
     return this.running.has(key) || working >= AT_ONCE || this.running.size >= OPEN ? "busy" : null;
   }
-  /** Whether an answer works in this folder, above it or in it. */
-  worksIn(folder) {
-    return [...this.running.values()].some((run2) => run2.folder && overlap(run2.folder, folder));
-  }
   /** Every run begins here, an answer or a review: `run.work` does it and ends it. */
   launch(key, run2) {
     this.running.set(key, run2);
     this.onChange();
     run2.finished = run2.work();
   }
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, place = { id: "", name: "", access: "own", path: "" }, device = "", signed = false }) {
+  /** `reads`: what else the answer may read, never write (`readable`). Only this program names it, so api.mjs must not pass on anything of the kind. */
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, place = { id: "", name: "", access: "own", path: "" }, device = "", signed = false, reads: reads2 = [] }) {
     const now2 = (/* @__PURE__ */ new Date()).toISOString();
     let chat = this.store.get(chatId);
     const { path: folder, ...project } = place;
@@ -3164,22 +3217,23 @@ var Runs = class {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
-    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, folder, at: folder ? identityOf(folder) : "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now() };
+    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, folder, reads: reads2, at: folder ? identityOf(folder) : "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now() };
     run2.holds = new Holds({
       signed: keyed(chat),
       show: (hold, event) => this.showHold(run2, hold, event),
       onChange: () => this.held(run2),
-      remembered: () => this.store.get(chatId)?.allowed || {},
+      remembered: () => this.allowed(chatId),
       remember: (more) => {
         const now3 = this.store.get(chatId);
-        if (now3) this.store.keep({ ...now3, allowed: { ...now3.allowed, ...more } });
+        if (now3) this.store.keep({ ...now3, allowed: { ...this.allowed(chatId), ...more, connection: this.access.device } });
       }
     });
     run2.halted = new Promise((resolve) => {
       run2.halt = resolve;
     });
-    run2.work = () => this.drive(run2).catch((error) => {
+    run2.work = () => this.drive(run2).catch(async (error) => {
       this.log("run_failed", { chat: chatId, error: error?.code || error?.name });
+      await this.compared(run2);
       this.end(run2, { k: "failed", code: run2.stopping || (noSpace(error) ? "disk_full" : error?.code) });
     });
     writer.accepted();
@@ -3206,48 +3260,46 @@ var Runs = class {
       const { turn, place } = run2;
       const folder = place.path || this.folder(run2.chat);
       run2.folder = folder;
-      run2.at ||= identityOf(folder);
-      const ended = () => Boolean(run2.stopping || run2.over);
+      run2.at ||= this.store.get(run2.chat).folder_at;
       this.intact(run2);
-      const copy = async () => {
-        const job = await this.undo?.begin({ chat: run2.chat, turn: turn.id, folder, at: run2.at, over: ended });
-        if (run2.over) this.undo?.finish(job);
-        else run2.changing = job;
-      };
-      const stopped = () => this.end(run2, { k: "failed", code: run2.stopping || "interrupted" });
-      if (place.path) await copy();
-      if (ended()) return stopped();
-      this.intact(run2);
-      for (const file of turn.attachments || []) {
-        const source = this.store.path(run2.chat, "files", file.id);
-        file.placed = placeAttachment(folder, file, source);
-        if (run2.changing) this.undo.wrote(run2.changing, [{ path: file.placed, was: null, text: fs11.readFileSync(source) }]);
-      }
-      if (!place.path) await copy();
-      if (ended()) return stopped();
+      const attached = turn.attachments || [];
+      const desk = attached.length && place.path ? this.folder(run2.chat) : folder;
+      for (const file of attached) file.placed = placeAttachment(desk, file, this.store.path(run2.chat, "files", file.id));
+      run2.changing = this.changes?.begin({ chat: run2.chat, turn: turn.id, folder });
       const before = place.path ? null : snapshot(folder);
       let result = await this.ask(run2, folder);
+      if (run2.over) return void 0;
       if (result.code === "session_lost" && !run2.stopping) {
         this.remember(run2.chat, run2.provider, null);
         this.discard(run2.entry);
+        run2.entry = null;
         result = await this.ask(run2, folder);
       }
       if (run2.over) return void 0;
-      run2.said = result;
-      if (run2.stopping) result = { ...result, k: "failed", code: run2.stopping };
-      if (result.k === "done" && result.text && !run2.turn.assistant_response) run2.writer.text(result.text);
-      if (before) this.collect(run2, folder, before);
-      return this.end(run2, result);
+      this.heard(run2, result);
+      if (result.k === "done" && result.text && !run2.stopping && !run2.turn.assistant_response) run2.writer.text(result.text);
+      if (before && this.stands(run2)) this.collect(run2, folder, before);
+      await this.compared(run2);
+      return this.end(run2, run2.stopping ? { ...result, k: "failed", code: run2.stopping } : result);
     } finally {
       clearInterval(saving);
       run2.release();
     }
   }
-  /** The copy, a place in the queue, a sign-in and a person who is asked all take time. Afterwards the folder can be another one, and the right to it or the device gone. */
-  intact({ place, device, folder, at }) {
+  /** What the answer changed in its folder, for the turn. */
+  async compared(run2) {
+    const changes = run2.changing && !run2.over && await this.changes.finish(run2.changing);
+    if (changes) run2.turn.changes = changes;
+  }
+  /** The copy, a place in the queue, a sign-in and a person who is asked all take time. Afterwards the folder or one it may read can be another one, and the right to it or the device gone. */
+  intact(run2) {
+    const { place, device, reading = [] } = run2;
     if (!this.access.still({ ...place, device })) throw Object.assign(new Error("access"), { code: "cancelled" });
-    const there = place.path ? this.access.intact(place) : openWorkspace(this.files, folder);
-    if (!there || !sameFolder(at, identityOf(folder))) throw Object.assign(new Error("folder"), { code: "folder_gone" });
+    if (!this.stands(run2) || !reading.every((dir) => this.made(dir))) throw Object.assign(new Error("folder"), { code: "folder_gone" });
+  }
+  /** The folder a run works in is still the one it began in. */
+  stands({ place, folder, at }) {
+    return Boolean(place.path ? this.access.intact(place) : openWorkspace(this.files, folder)) && sameFolder(at, identityOf(folder));
   }
   /** The same as a question. */
   may(run2) {
@@ -3287,10 +3339,64 @@ var Runs = class {
     if (!wrong) run2.decided = said2;
     return wrong;
   }
-  /** What may no longer be done ends now: the provider program runs with the rights it was started with. */
+  /** Why this answer or waiting program has to end, "" while it may go on. Before its first step an answer has no folder yet. */
+  lost(run2) {
+    if (!run2.folder) return this.access.still({ ...run2.place, device: run2.device }) ? "" : "cancelled";
+    try {
+      this.intact(run2);
+      return "";
+    } catch (error) {
+      return error.code;
+    }
+  }
+  /** What may no longer be done ends now, and what works in a folder that is no longer there: the provider program runs with the rights it was started with. */
   enforce() {
-    for (const run2 of [...this.running.values()]) if (run2.place && !this.access.still({ ...run2.place, device: run2.device })) this.stop(run2.chat, run2.request);
-    if (this.warm && !this.access.still(this.warm.place)) this.closeWarm();
+    for (const run2 of [...this.running.values()]) {
+      const lost = run2.place && this.lost(run2);
+      if (lost) this.stop(run2.chat, run2.request, lost);
+    }
+    if (this.warm && this.lost(this.warm)) this.closeWarm();
+  }
+  /** What this chat was allowed for good. It holds for the connection it was said under and for no other. */
+  allowed(chatId) {
+    const { allowed } = this.store.get(chatId) || {};
+    return this.access.device && allowed?.connection === this.access.device ? allowed : {};
+  }
+  /**
+   * What an answer may read besides the folder it works in: in a folder of the
+   * person's the chat's own one with its attachments, and what `start` was
+   * told. Looked at anew for every answer and while it runs (`intact`), and
+   * only a folder this program made for one of its chats counts, never the one
+   * they all lie in.
+   */
+  readable({ chat, place, reads: reads2 }) {
+    if (!reads2.every((dir) => this.made(dir))) throw Object.assign(new Error("reads"), { code: "folder_gone" });
+    const { folder } = this.store.get(chat);
+    return [.../* @__PURE__ */ new Set([...place.path && this.made(folder) ? [folder] : [], ...reads2])];
+  }
+  /** Whether this is still the very folder this program made for one of its chats. */
+  made(folder) {
+    const chat = folder ? [...this.store.chats.values()].find((other) => other.folder === folder) : null;
+    return Boolean(chat) && (chat.folder_at ? openWorkspace(this.files, folder, chat.folder_at) : this.prove(chat));
+  }
+  /** Writes down which folder is the one of a chat from before that was done, if it can be shown. */
+  prove(chat) {
+    let at = "";
+    try {
+      at = provenWorkspace(this.files, chat.folder, askedAt(this.store.path(chat.id)));
+    } catch {
+    }
+    if (at) this.store.keep({ ...chat, folder_at: at });
+    return Boolean(at);
+  }
+  /** The same for all of them, once after the start, and in between everything else goes on. */
+  async proveAll() {
+    for (const { id } of [...this.store.chats.values()].filter((chat) => chat.folder && !chat.folder_at)) {
+      const chat = this.store.chats.get(id);
+      if (this.shut) return;
+      if (chat && !chat.folder_at) this.prove(chat);
+      await new Promise(setImmediate);
+    }
   }
   /** A chat goes down to `access`, at once. */
   lower(chatId, access) {
@@ -3307,11 +3413,11 @@ var Runs = class {
   }
   folder(chatId) {
     const chat = this.store.get(chatId);
-    if (chat.folder && openWorkspace(this.files, chat.folder)) return chat.folder;
+    if (this.made(chat.folder)) return chat.folder;
     const folder = createWorkspace(this.files, chat.title);
     this.closeWarm();
     const now2 = this.store.get(chatId);
-    this.store.save({ ...now2, folder, sessions: {}, past: sessionsOf(now2) });
+    this.store.save({ ...now2, folder, folder_at: identityOf(folder), sessions: Object.fromEntries(Object.entries(now2.sessions).filter(([, session]) => session?.origin)), past: sessionsOf(now2) });
     return folder;
   }
   /** Where a provider's record of a chat belongs to. Codex keeps the rules and tools a thread began with, Claude Code only the folder. */
@@ -3328,14 +3434,26 @@ var Runs = class {
     const past = chat ? sessionsOf(chat) : [];
     if (chat && !past.some((known2) => known2.id === id && known2.origin === origin)) this.store.keep({ ...chat, past: [...past, { provider, id, origin }] });
   }
+  /**
+   * Codex keeps in a thread what it was told when that began. One that got the
+   * person's saved memory does not go on where a chat may not have it. Nor does
+   * one of which nobody wrote down whether it did. Claude Code is told anew
+   * with every start.
+   */
+  recalls(provider, session) {
+    return provider === "chatgpt" && session.memory !== false;
+  }
   async ask(run2, folder) {
     const { chat: chatId, provider, model, effort, turn, place } = run2;
     const commands = this.commands(provider, place.access);
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, place.access, folder]);
+    const reads2 = this.readable(run2);
+    run2.reading = reads2;
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, place.access, folder, reads2]);
     const origin = this.origin(provider, folder, commands);
     const { sessions, folder: own } = this.store.get(chatId);
     const before = sessions[provider];
-    const known2 = before && (before.origin ?? this.origin(provider, own, commands === "asks" ? "none" : commands)) === origin ? before : null;
+    const may = place.access === "own" && !keyed(this.store.get(chatId));
+    const known2 = before && (before.origin ?? this.origin(provider, own, commands === "asks" ? "none" : commands)) === origin && (may || !this.recalls(provider, before)) ? before : null;
     let entry = this.warm?.key === key && this.warm.session.alive && sameFolder(this.warm.at, run2.at) ? this.warm : null;
     if (entry) {
       clearTimeout(entry.timer);
@@ -3343,21 +3461,22 @@ var Runs = class {
     } else {
       this.closeWarm();
       const { memory, ...rest } = await this.readProfile();
-      const profile2 = { ...rest, ...keyed(this.store.get(chatId)) || place.access !== "own" ? {} : { memory }, ...run2.timezone ? { timezone: run2.timezone } : {} };
+      const profile2 = { ...rest, ...may ? { memory } : {}, ...run2.timezone ? { timezone: run2.timezone } : {} };
       if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       this.intact(run2);
       const tmp = privateDir(path10.join(this.tmp(), randomBytes6(2).toString("hex")));
-      entry = { key, chat: chatId, provider, tmp, place, at: run2.at, session: null };
+      entry = { key, chat: chatId, provider, tmp, place, folder, at: run2.at, reading: reads2, memory: Boolean(profile2.memory) || Boolean(known2 && this.recalls(provider, known2)), session: null };
       const opening = this.drivers[provider].open({
         chat: chatId,
         workspace: folder,
+        reads: reads2,
         tmp,
         model,
         effort,
         commands,
         access: place.access,
         session: known2?.id || "",
-        instructions: instructions({ profile: profile2, commands, access: place.access, rules: place.path ? projectRules(folder) : [], model, label: turn.agent_settings.label }),
+        instructions: instructions({ profile: profile2, commands, access: place.access, reads: reads2, rules: place.path ? projectRules(folder) : [], model, label: turn.agent_settings.label }),
         home: this.store.path(chatId),
         // A final usage notice can share the stdout chunk with turn/completed,
         // before the promise continuation moves the session into warm.
@@ -3373,57 +3492,53 @@ var Runs = class {
         throw error;
       });
       if (!entry.session) {
-        opening.then(() => this.discard(entry), () => this.clear(entry));
+        const late = opening.then(() => this.discard(entry), () => this.clear(entry)).then(() => this.leaving.delete(late));
+        this.leaving.add(late);
         return { k: "failed", code: run2.stopping };
       }
     }
+    await Promise.race([run2.changing?.ready, run2.halted]);
     if (run2.over) {
       this.discard(entry);
       return { k: "failed", code: "interrupted" };
     }
-    try {
-      this.intact(run2);
-    } catch (error) {
-      this.discard(entry);
-      throw error;
-    }
     run2.session = entry.session;
     run2.entry = entry;
     if (run2.stopping) return { k: "failed", code: run2.stopping };
-    if (run2.spent) return run2.spent;
-    run2.asked = true;
+    const hindered = this.hindered(run2);
+    if (hindered) return hindered;
     run2.writer.started();
     const missed = this.store.turnsAfter(chatId, known2?.seen || 0).filter((earlier) => earlier.position < turn.position);
     const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
-    const asked = attached.length ? `${turn.question}
+    const where = place.path ? this.store.get(chatId).folder : "the working folder";
+    const question = attached.length ? `${turn.question}
 
-[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
-    const last = turn.position > 1 && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
-    const question = last && this.undo?.taken(last) ? `[The person took back the file changes of the answer before this message.]
-
-${asked}` : asked;
+[Attached files in ${where}: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     const asking = entry.session.ask(withHistory(missed, question), (event) => {
       run2.heard = Date.now();
-      if (event.k === "limits") this.onLimits(provider, event.windows);
+      if (this.ofPlan(run2, event) || this.shut) return;
       if (event.k === "session") this.began(chatId, provider, event.id, folder);
-      if (run2.over || event.k === "limits" || event.k === "session") return;
-      if (event.k === "wrote") {
-        if (run2.changing) this.undo.wrote(run2.changing, event.steps);
-        return;
-      }
+      if (run2.over || event.k === "session") return;
       if (event.k === "note") this.delivered(run2, event.id);
       run2.writer.handle(event);
-    }, { attachments: attached, hold: (request, withdrawn) => run2.holds.ask(request, withdrawn), there: () => this.may(run2) });
+    }, { attachments: attached, hold: (request, withdrawn) => run2.holds.ask(request, withdrawn), begin: () => this.hindered(run2), there: () => this.may(run2) });
     const given = run2.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run2.stopping }), STOP_LIMIT).unref();
     }));
     const result = await Promise.race([asking, given]);
-    if (result.session) {
+    if (result.session && !run2.over) {
       this.began(chatId, provider, result.session, folder);
-      const read3 = result.k === "done" || result.code === "cancelled";
-      this.remember(chatId, provider, { id: result.session, origin, seen: read3 ? turn.position : known2?.seen || 0 });
+      const read = result.k === "done" || result.code === "cancelled";
+      this.remember(chatId, provider, { id: result.session, origin, memory: entry.memory, seen: read ? turn.position : known2?.seen || 0 });
     }
     return result;
+  }
+  /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. */
+  hindered(run2) {
+    if (run2.over) return { k: "failed", code: "interrupted" };
+    if (run2.spent) return run2.spent;
+    const code = this.lost(run2);
+    return code ? { k: "failed", code } : null;
   }
   /** A provider program that is running anyway, or null. */
   session(provider) {
@@ -3503,8 +3618,7 @@ ${keptFiles(kept, path10.basename(folder), this.known.value.language)}`);
     if (run2.over) return;
     run2.over = true;
     run2.holds.close();
-    const changes = run2.changing && this.undo.finish(run2.changing);
-    if (changes) run2.turn.changes = changes;
+    if (run2.changing) this.changes.drop(run2.changing);
     try {
       this.conclude(run2, result);
     } catch (error) {
@@ -3514,16 +3628,41 @@ ${keptFiles(kept, path10.basename(folder), this.known.value.language)}`);
     this.running.delete(run2.chat);
     this.onChange();
     this.live.finish(run2.chat, run2.request);
-    const said2 = run2.said || result;
     this.keepWarm(run2);
-    this.onOutcome(run2.provider, said2, run2.startedAt);
-    if (said2.code === "limit_reached") this.giveUp(run2.provider, said2);
+    this.heard(run2, result);
     this.log("run_ended", { chat: run2.chat, provider: run2.provider, code: result.code || "ok", ms: Date.now() - run2.startedAt });
+  }
+  /**
+   * What a provider program says of its plan while it answers. Returns whether
+   * that is all the event was about. A refusal counts at once, for its end can
+   * take a while and the others would ask in vain until then.
+   */
+  ofPlan(run2, event) {
+    if (event.k === "limits") this.onLimits(run2.provider, event.windows);
+    else if (event.k === "spent") {
+      const said2 = { k: "failed", code: "limit_reached", resets_at: event.resets_at };
+      run2.refused = true;
+      this.onOutcome(run2.provider, said2, run2.startedAt);
+      this.giveUp(run2.provider, said2);
+    } else return false;
+    return true;
+  }
+  /**
+   * What the provider said last counts for its plan, whatever ends the answer
+   * itself, and at once: until the end of the answer others could still ask in
+   * vain. What it is told itself in place of asking (`spent`) is nothing new:
+   * the plan may be free again by the time a slow program is open.
+   */
+  heard(run2, said2) {
+    if (run2.said || said2 === run2.spent) return;
+    run2.said = said2;
+    this.onOutcome(run2.provider, said2, run2.refused ? Infinity : run2.startedAt);
+    if (said2.code === "limit_reached") this.giveUp(run2.provider, said2);
   }
   /** The plan is used up: whoever has not asked the provider yet hears so now instead of asking in vain. */
   giveUp(provider, { code, resets_at }) {
     const result = { k: "failed", code, resets_at };
-    for (const run2 of this.running.values()) if (run2.provider === provider && !run2.asked) run2.spent = result;
+    for (const run2 of this.running.values()) if (run2.provider === provider) run2.spent = result;
   }
   conclude(run2, result) {
     const { turn } = run2;
@@ -3533,28 +3672,28 @@ ${keptFiles(kept, path10.basename(folder), this.known.value.language)}`);
       run2.live.record("error", { error: FAILURES.cancelled, code: "cancelled", recoverable: false });
       return;
     }
-    let failure3 = result.k === "done" ? null : result;
-    let saved = this.close(chat, turn, failure3);
+    let failure2 = result.k === "done" ? null : result;
+    let saved = this.close(chat, turn, failure2);
     const error = this.store.keep(saved, turn);
     if (error) {
       this.log("save_failed", { chat: run2.chat, error: error.code || error.name });
-      failure3 ||= { code: noSpace(error) ? "disk_full" : "provider_error" };
-      saved = this.close(chat, turn, failure3);
+      failure2 ||= { code: noSpace(error) ? "disk_full" : "provider_error" };
+      saved = this.close(chat, turn, failure2);
       this.store.keep(saved, turn);
     }
-    run2.live.record(failure3 ? "error" : "final", (failure3 ? errorFrame : finalFrame)(saved, turn));
+    run2.live.record(failure2 ? "error" : "final", (failure2 ? errorFrame : finalFrame)(saved, turn));
   }
   /** Marks the turn as over and returns the chat as it is afterwards. */
-  close(chat, turn, failure3) {
+  close(chat, turn, failure2) {
     const now2 = (/* @__PURE__ */ new Date()).toISOString();
     turn.updated_at = now2;
     for (const item of turn.agent_activity) {
-      if (item.kind === "tool" && item.status === "running") item.status = failure3 ? "cancelled" : "succeeded";
+      if (item.kind === "tool" && item.status === "running") item.status = failure2 ? "cancelled" : "succeeded";
       if (item.kind === "hold" && item.state === "waiting") item.state = "over";
     }
-    if (failure3) {
-      const code = FAILURES[failure3.code] ? failure3.code : "provider_error";
-      const resetsAt = iso2(failure3.resets_at);
+    if (failure2) {
+      const code = FAILURES[failure2.code] ? failure2.code : "provider_error";
+      const resetsAt = iso2(failure2.resets_at);
       Object.assign(turn, {
         status: "failed",
         failed_at: now2,
@@ -3568,7 +3707,7 @@ ${keptFiles(kept, path10.basename(folder), this.known.value.language)}`);
   keepWarm(run2) {
     const { entry } = run2;
     if (!entry) return;
-    if (run2.stopping || !entry.session.alive || !this.store.get(run2.chat) || this.shut) {
+    if (run2.stopping || !entry.session.alive || this.lost(entry) || !this.store.get(run2.chat) || this.shut) {
       this.discard(entry);
       return;
     }
@@ -3671,8 +3810,9 @@ ${keptFiles(kept, path10.basename(folder), this.known.value.language)}`);
     return this.running.get(chatId)?.request === request && this.running.get(chatId).notes.has(id);
   }
   /** This program is closing: what still runs is recorded as cut off, with the text it has. Resolves when no provider program is left. */
-  shutdown() {
+  async shutdown() {
     this.shut = true;
+    const opening = [...this.running.values()].filter((run2) => !run2.entry && !run2.leave).map((run2) => run2.finished);
     for (const run2 of [...this.running.values()]) {
       if (run2.leave) run2.leave();
       else {
@@ -3681,7 +3821,8 @@ ${keptFiles(kept, path10.basename(folder), this.known.value.language)}`);
       }
     }
     this.closeWarm();
-    return Promise.all(this.leaving);
+    await Promise.all(opening);
+    while (this.leaving.size) await Promise.all(this.leaving);
   }
 };
 
@@ -3840,12 +3981,16 @@ var Reviews = class {
       });
       run2.session = await Promise.race([opening, run2.halted]) || null;
       if (!run2.session || run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
+      if (run2.spent) return run2.spent;
       const given = run2.halted.then(() => new Promise((resolve) => {
         setTimeout(() => resolve({ k: "failed", code: run2.stopping }), STOP_LIMIT).unref();
       }));
-      return await Promise.race([run2.session.ask(reviewRequest(run2.turn, this.before(run2.turn)), (event) => {
-        if (event.k === "limits") runs2.onLimits(run2.provider, event.windows);
-      }), given]);
+      const result = await Promise.race([
+        run2.session.ask(reviewRequest(run2.turn, this.before(run2.turn)), (event) => runs2.ofPlan(run2, event), { begin: () => run2.spent || null }),
+        given
+      ]);
+      runs2.heard(run2, result);
+      return result;
     } finally {
       clearTimeout(timer);
       release2();
@@ -3895,7 +4040,7 @@ var Reviews = class {
     running.delete(this.key(run2.chat));
     live.finish(run2.chat, run2.request);
     runs2.onChange();
-    runs2.onOutcome(run2.provider, result, run2.startedAt);
+    runs2.heard(run2, result);
     runs2.log("review_ended", { chat: run2.chat, provider: run2.provider, code: failed?.code || "ok", ms: Date.now() - run2.startedAt });
   }
 };
@@ -3914,17 +4059,17 @@ var json = (status, value) => ({ status, type: "application/json", body: JSON.st
 var success = (value) => json(200, { status: "success", ...value });
 var refuse = (status, code, error, extra = {}) => json(status, { error: error || FAILURES[code] || code, code, ...extra });
 var reviewed = (turn, extra = {}) => json(200, { chat_id: turn.chat_id, turn_id: turn.id, review: turn.agent_review ? publicReview(turn) : null, ...extra });
-var missing = () => refuse(404, "chat_not_found", "Chat not found");
+var missing2 = () => refuse(404, "chat_not_found", "Chat not found");
 var page = (query, standard, most) => {
   const limit = Number(query.get("limit") || standard);
   return { cursor: query.get("cursor") || "", limit: Number.isInteger(limit) ? Math.min(most, Math.max(1, limit)) : standard };
 };
 var Api = class {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs: runs2, reviews, providers, access, undo, terminal = false, forgetSessions = () => {
-  }, log = () => {
+  constructor({ store, live, runs: runs2, reviews, providers, access, changes, terminal = false, forgetSessions = () => {
+  }, log: log2 = () => {
   } }) {
-    Object.assign(this, { store, live, runs: runs2, reviews, providers, access, undo, terminal, forgetSessions, log });
+    Object.assign(this, { store, live, runs: runs2, reviews, providers, access, changes, terminal, forgetSessions, log: log2 });
     const chat = "([0-9a-f]{32})";
     const part = "([^/]{1,200})";
     this.routes = [
@@ -3952,16 +4097,15 @@ var Api = class {
       ["DELETE", "/access/folders/(?<folder>[0-9a-f]{12})", this.removeFolder],
       ["PATCH", `/chats/${chat}/access`, this.lower],
       ["POST", `/agent/chats/${chat}/requests/${part}/hold`, this.decide],
-      ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
-      ["POST", `/chats/${chat}/turns/([0-9a-f]{32})/(undo|redo)`, this.takeBack]
-    ].map(([method, path31, handler]) => ({ method, path: new RegExp(`^${path31}$`), pattern: path31, handler }));
+      ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines]
+    ].map(([method, path29, handler]) => ({ method, path: new RegExp(`^${path29}$`), pattern: path29, handler }));
   }
   /** The route for a request, or null. `bytes` is how much of a body it takes. */
   match(method, address2) {
-    const path31 = `/${String(address2).replace(/^\//, "")}`;
+    const path29 = `/${String(address2).replace(/^\//, "")}`;
     for (const route of this.routes) {
-      const found = route.method === method && route.path.exec(path31);
-      if (found) return { ...route, action: `${method} ${path31}`, named: found.groups, params: found.slice(1), bytes: method === "PUT" ? MAX_FILE : method === "GET" ? 0 : JSON_LIMIT };
+      const found = route.method === method && route.path.exec(path29);
+      if (found) return { ...route, action: `${method} ${path29}`, named: found.groups, params: found.slice(1), bytes: method === "PUT" ? MAX_FILE : method === "GET" ? 0 : JSON_LIMIT };
     }
     return null;
   }
@@ -3976,7 +4120,7 @@ var Api = class {
       if (!request.json || typeof request.json !== "object" || Array.isArray(request.json)) return refuse(422, "invalid_request");
     }
     try {
-      if (chat && !this.store.get(chat)) return missing();
+      if (chat && !this.store.get(chat)) return missing2();
       return await route.handler.call(this, request, ...chat ? [chat, ...rest] : []);
     } catch (error) {
       if (error instanceof Refusal) return refuse(error.status, error.code, error.words, { recoverable: false, ...error.extra });
@@ -3994,7 +4138,7 @@ var Api = class {
     const running = turns.findLast((turn) => turn.status === "pending");
     return success({
       chat_id: id,
-      turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.shown(turn))),
+      turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))),
       ...more,
       running: running ? {
         id: running.id,
@@ -4006,10 +4150,6 @@ var Api = class {
         hold: this.runs.running.get(id)?.holds?.hold || null
       } : null
     });
-  }
-  /** A saved turn with what may have changed about it since. */
-  shown(turn) {
-    return this.undo.shown(this.reviews.shown(turn));
   }
   rename({ json: body }, id) {
     const title = deriveTitle(typeof body.title === "string" ? body.title : "");
@@ -4034,10 +4174,10 @@ var Api = class {
     await this.runs.release(id);
     const chat = this.store.get(id) || {};
     const { folder } = chat;
+    const at = this.runs.made(folder) ? this.store.get(id).folder_at : "";
     this.forgetSessions(folder, sessionsOf(chat));
     this.store.delete(id);
-    this.undo.forget(id);
-    return !removeEmptyWorkspace(folder);
+    return !removeEmptyWorkspace(this.runs.files, folder, at);
   }
   /** Somebody opened the overview. What the plans say arrives as an ordinary state of the providers. */
   usage() {
@@ -4048,7 +4188,7 @@ var Api = class {
     const { json: body } = asked;
     const id = ID.test(body.chat_id) ? body.chat_id : "";
     const chat = this.store.get(id);
-    if (!chat) return missing();
+    if (!chat) return missing2();
     const request = body.client_request_id;
     const question = typeof body.question === "string" ? body.question.trim() : "";
     if (!REQUEST.test(request || "") || !question || question.length > QUESTION_CHARS) return refuse(422, "invalid_request");
@@ -4065,7 +4205,7 @@ var Api = class {
     if (ids.length > FILES || new Set(ids).size !== ids.length || files.includes(null)) return refuse(422, "invalid_request", "Invalid file IDs");
     if (this.providers.refusal(provider, model) === "signed_out") {
       await this.providers.seen(provider);
-      if (!this.store.get(id)) return missing();
+      if (!this.store.get(id)) return missing2();
       const meanwhile = this.store.findTurn(id, turnId(id, request));
       if (meanwhile) return this.repeat(this.store.get(id), meanwhile, question, false);
     }
@@ -4093,7 +4233,7 @@ var Api = class {
   /** A question that is here already never starts a second time. */
   repeat(chat, turn, question, recover) {
     if (turn.question !== question) return refuse(409, "request_conflict", "Request identity conflicts with another turn", { recoverable: false });
-    if (turn.status === "completed" || recover && turn.status === "failed") return json(200, finalFrame(chat, this.shown(turn)));
+    if (turn.status === "completed" || recover && turn.status === "failed") return json(200, finalFrame(chat, this.reviews.shown(turn)));
     if (turn.status === "failed") {
       return refuse(409, "answer_unavailable", "This run ended without a saved answer. Send a new message to try again.", {
         recoverable: false,
@@ -4170,8 +4310,8 @@ var Api = class {
     if (place && !this.access.enter(asked, { access: place.access, always: keyed(this.store.get(id)) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text: text3 })) return json(200, { status: "added", id: note });
     const turn = this.store.findTurn(id, turnId(id, request));
-    const read3 = turn?.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${note}`));
-    return read3 ? json(200, { status: "added", id: note }) : gone();
+    const read = turn?.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${note}`));
+    return read ? json(200, { status: "added", id: note }) : gone();
   }
   /** Both programs take a note at their next step; there is no way to make them faster without losing work. */
   hurry(_request, id, request, note) {
@@ -4220,58 +4360,8 @@ var Api = class {
     return wrong ? refuse(422, "invalid_request") : json(200, { status: "decided" });
   }
   changedLines(_request, id, turn, index) {
-    const found = this.undo.diff(id, turn, Number(index));
-    return found ? json(200, found) : refuse(404, "undo_unavailable", "These changes are not available any more.");
-  }
-  /** The folder a turn worked in, as it is known now. */
-  folderOf(id, { agent_settings: { project } }) {
-    return project?.id && project.access !== "own" ? this.access.path(project.id) : this.store.get(id).folder;
-  }
-  allowed({ agent_settings: { project } }) {
-    const theirs = project?.id && project.access !== "own";
-    return this.access.still({ access: theirs ? "folder" : "own", id: theirs ? project.id : "" });
-  }
-  /** Whether what was begun in this folder before a crash may be brought to its end. */
-  mayTouch(folder, id, turnId2) {
-    const turn = this.store.get(id) && this.store.shown(() => this.store.findTurn(id, turnId2));
-    return Boolean(turn) && this.allowed(turn) && folder === this.folderOf(id, turn);
-  }
-  /** Puts an answer's changes back, or brings them back again. */
-  takeBack(asked, id, turnId2, way) {
-    const found = this.store.findTurn(id, turnId2);
-    const turn = found && this.undo.shown(found);
-    const { also = [] } = asked.json;
-    const gone = () => refuse(409, "undo_unavailable", "These changes can no longer be taken back.");
-    if (!turn?.changes || turn.status === "pending") return gone();
-    if (!this.allowed(turn)) throw new Refusal(409, "access_denied");
-    const { access } = turn.agent_settings.project || publicProject(null);
-    const again = way === "redo";
-    const record = this.undo.record(id, turnId2);
-    const place = record?.folder;
-    if (!place || !turn.changes.undo) return gone();
-    if (!Array.isArray(also) || !this.undo.names(record, also)) return refuse(422, "invalid_request");
-    const wanted = again ? "ready" : "undone";
-    if (!this.undo.here(record)) return gone();
-    if (!record.intent && turn.changes.undo === wanted) return json(200, { changes: turn.changes });
-    if (place !== this.folderOf(id, turn)) return gone();
-    if (this.runs.worksIn(place) || this.undo.besides(place).length) return refuse(409, "busy");
-    this.access.admit(asked, { access });
-    let changes;
-    try {
-      changes = this.undo.apply(id, turnId2, again, also);
-    } catch (error) {
-      if (error.code !== "undo_failed") throw error;
-      this.keepChanges(id, found, error.changes);
-      return refuse(409, "undo_failed", "Not everything could be taken back. Nothing is lost.", { changes: error.changes });
-    }
-    if (!changes) return gone();
-    this.keepChanges(id, found, changes);
-    return json(200, { changes });
-  }
-  /** The files have changed by now, so this must not fail. How they stand is in the record of `undo` as well. */
-  keepChanges(id, turn, changes) {
-    const error = this.store.keep(this.store.get(id), { ...turn, changes });
-    if (error) this.log("save_failed", { chat: id, error: error.code || error.name });
+    const found = this.changes.lines(id, turn, Number(index));
+    return found ? json(200, found) : refuse(404, "changes_gone", "These changes are not available any more.");
   }
   files(_request, id) {
     return json(200, { files: this.store.files(id) });
@@ -4318,9 +4408,9 @@ function command(platform, pid) {
   return null;
 }
 var Awake = class {
-  constructor({ platform = process.platform, start = spawn2, later = LATER[platform] || 0, log = () => {
+  constructor({ platform = process.platform, start = spawn2, later = LATER[platform] || 0, log: log2 = () => {
   } } = {}) {
-    Object.assign(this, { platform, start, later, log });
+    Object.assign(this, { platform, start, later, log: log2 });
     this.holders = 0;
     this.child = null;
   }
@@ -4331,10 +4421,10 @@ var Awake = class {
       if (this.later) this.timer = setTimeout(() => this.begin(), this.later);
       else this.begin();
     }
-    let held2 = true;
+    let held = true;
     return () => {
-      if (!held2) return;
-      held2 = false;
+      if (!held) return;
+      held = false;
       this.holders -= 1;
       if (!this.holders) this.end();
     };
@@ -4360,6 +4450,406 @@ var Awake = class {
     child?.kill();
   }
 };
+
+// connect/changes.mjs
+import fs11 from "node:fs";
+import path12 from "node:path";
+import { createHash as createHash4 } from "node:crypto";
+import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
+
+// connect/diff.mjs
+var STEPS = 1e3;
+var AROUND = 3;
+var split = (text3) => {
+  const lines = text3.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
+  return lines;
+};
+function lineDiff(before, after) {
+  const [a, b] = [split(before), split(after)];
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
+  let [endA, endB] = [a.length, b.length];
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA -= 1;
+    endB -= 1;
+  }
+  const same3 = (lines) => lines.map((line2) => [" ", line2]);
+  return [...same3(a.slice(0, start)), ...middle(a.slice(start, endA), b.slice(start, endB)), ...same3(a.slice(endA))];
+}
+function middle(a, b) {
+  const replaced = () => [...a.map((line2) => ["-", line2]), ...b.map((line2) => ["+", line2])];
+  if (!a.length || !b.length) return replaced();
+  const most = Math.min(STEPS, a.length + b.length);
+  const at = most + 1;
+  const reach = new Int32Array(2 * most + 3);
+  const trail = [];
+  for (let steps = 0; steps <= most; steps += 1) {
+    trail.push(reach.slice(at - steps - 1, at + steps + 2));
+    for (let k = -steps; k <= steps; k += 2) {
+      const down = k === -steps || k !== steps && reach[at + k - 1] < reach[at + k + 1];
+      let x = down ? reach[at + k + 1] : reach[at + k - 1] + 1;
+      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x += 1;
+      reach[at + k] = x;
+      if (x >= a.length && x - k >= b.length) return back(a, b, trail);
+    }
+  }
+  return replaced();
+}
+function back(a, b, trail) {
+  const lines = [];
+  let [x, y] = [a.length, b.length];
+  for (let steps = trail.length - 1; steps >= 0; steps -= 1) {
+    const reach = (k2) => trail[steps][k2 + steps + 1];
+    const k = x - y;
+    const down = k === -steps || k !== steps && reach(k - 1) < reach(k + 1);
+    const fromX = steps ? down ? reach(k + 1) : reach(k - 1) : 0;
+    const fromY = steps ? fromX - (down ? k + 1 : k - 1) : 0;
+    while (x > fromX && y > fromY && x > 0 && y > 0 && a[x - 1] === b[y - 1]) {
+      x -= 1;
+      y -= 1;
+      lines.push([" ", a[x]]);
+    }
+    if (!steps) break;
+    if (down) {
+      y -= 1;
+      lines.push(["+", b[y]]);
+    } else {
+      x -= 1;
+      lines.push(["-", a[x]]);
+    }
+  }
+  return lines.reverse();
+}
+var count2 = (lines) => ({ added: lines.filter(([sign]) => sign === "+").length, removed: lines.filter(([sign]) => sign === "-").length });
+function places(lines, limit = 2e5) {
+  const near = new Uint8Array(lines.length);
+  lines.forEach(([sign], index) => {
+    if (sign !== " ") near.fill(1, Math.max(0, index - AROUND), index + AROUND + 1);
+  });
+  const shown = [];
+  let [old, now2, room, gap, from] = [1, 1, limit, false, ""];
+  for (const [index, [sign, text3]] of lines.entries()) {
+    if (near[index]) {
+      room -= text3.length + 1;
+      if (room < 0) return { lines: shown, from, cut: true };
+      if (!shown.length) from = `${old} ${now2}`;
+      else if (gap) shown.push(["@", `${old} ${now2}`]);
+      shown.push([sign, text3]);
+      gap = false;
+    } else gap = true;
+    if (sign !== "+") old += 1;
+    if (sign !== "-") now2 += 1;
+  }
+  return { lines: shown, from, cut: false };
+}
+
+// connect/changes.mjs
+var MB = 1024 * 1024;
+var LIMITS = { file: MB, copies: 100 * MB, places: 3, files: 2e4, depth: 40, before: 1500, after: 500, shown: MB };
+var DAY = 864e5;
+var LISTED = 200;
+var SHOWN_LINES = 2e5;
+var HEAD_START = 200;
+var MARGIN = 100;
+var LATE = 3e4;
+var SKIP2 = /* @__PURE__ */ new Set([
+  ".git",
+  "node_modules",
+  "venv",
+  ".venv",
+  "__pycache__",
+  "site-packages",
+  "target",
+  ".next",
+  ".nuxt",
+  ".cache",
+  ".gradle",
+  ".tox",
+  ".mypy_cache",
+  ".pytest_cache",
+  "deriveddata",
+  ".cc-writes",
+  ".ds_store"
+]);
+var BUILT = /* @__PURE__ */ new Set(["build", "dist", "out"]);
+var BUILDS = ["package.json", "pyproject.toml", "setup.py", "Cargo.toml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "composer.json"];
+var entryOf = ({ size, mtimeMs, ctimeMs, ino, nlink, mode, birthtimeMs }) => ({
+  size,
+  mtimeMs,
+  ino,
+  stamp: `${size} ${mtimeMs} ${ctimeMs} ${ino}`,
+  one: nlink === 1,
+  mode: mode & 511,
+  born: birthtimeMs
+});
+var nobody = () => ({ files: /* @__PURE__ */ new Map(), dirs: /* @__PURE__ */ new Set(), unseen: /* @__PURE__ */ new Set(), whole: true });
+function list2(folder, { limits = LIMITS, before = null, over = () => false } = {}) {
+  const found = nobody();
+  const { files, dirs, unseen } = found;
+  const visit = (dir, depth) => {
+    const here = path12.relative(folder, dir);
+    let entries;
+    try {
+      entries = fs11.readdirSync(dir, { withFileTypes: true });
+      if (fs11.realpathSync(dir) !== dir) throw new Error("link");
+    } catch {
+      unseen.add(here);
+      return;
+    }
+    const names = new Set(entries.map((entry) => entry.name));
+    const builds = BUILDS.some((name) => names.has(name));
+    for (const entry of entries) {
+      if (files.size >= limits.files || over()) {
+        found.whole = false;
+        return;
+      }
+      if (SKIP2.has(plainName(entry.name))) continue;
+      const full = path12.join(dir, entry.name);
+      const name = path12.relative(folder, full);
+      if (entry.isDirectory()) {
+        if (before?.unseen.has(name) || builds && BUILT.has(entry.name) && !before?.dirs.has(name)) unseen.add(name);
+        else if (depth >= limits.depth) found.whole = false;
+        else {
+          dirs.add(name);
+          visit(full, depth + 1);
+        }
+      }
+      if (!entry.isFile()) continue;
+      try {
+        files.set(name, entryOf(fs11.lstatSync(full)));
+      } catch (error) {
+        if (error.code !== "ENOENT") unseen.add(name);
+      }
+    }
+  };
+  visit(folder, 0);
+  return found;
+}
+function under(names, name) {
+  if (names.has("")) return true;
+  for (let at = name; at !== "."; at = path12.dirname(at)) if (names.has(at)) return true;
+  return false;
+}
+function readText(folder, name, limit) {
+  let handle;
+  try {
+    handle = openNoLinks(folder, name, fs11.constants.O_RDONLY);
+    const stat = fs11.fstatSync(handle);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) return null;
+    const bytes = fs11.readFileSync(handle);
+    return bytes.length > limit || bytes.includes(0) ? null : { bytes, stamp: entryOf(stat).stamp };
+  } catch {
+    return null;
+  } finally {
+    if (handle !== void 0) fs11.closeSync(handle);
+  }
+}
+var hash = (text3) => createHash4("sha256").update(text3).digest("hex").slice(0, 32);
+var copyOf = (job, name, { stamp }) => path12.join(job.place, hash(`${name}\0${stamp}`));
+var NAME = /^[0-9a-f]{32}$/;
+var ownDir = (dir) => Boolean(fs11.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory());
+var plain2 = (stat) => stat.isFile() && stat.nlink === 1;
+var rightsOf = (mode) => mode.toString(8).padStart(3, "0");
+function copy(job, { limits = LIMITS, over = () => false, ready = () => {
+} } = {}) {
+  let room = limits.copies;
+  const wanted = [...job.before.files].filter(([, { size, one }]) => one && size <= limits.file).sort(([, a], [, b]) => b.mtimeMs - a.mtimeMs).filter(([, { size }]) => {
+    room -= size;
+    return room >= 0;
+  });
+  for (const dir of [path12.dirname(job.place), job.place]) {
+    fs11.mkdirSync(dir, { recursive: true, mode: 448 });
+    if (!ownDir(dir)) return;
+  }
+  fs11.utimesSync(job.place, /* @__PURE__ */ new Date(), /* @__PURE__ */ new Date());
+  const begun = Date.now();
+  for (const [name, file] of wanted) {
+    if (over()) return;
+    if (Date.now() - begun > HEAD_START) ready();
+    const target = copyOf(job, name, file);
+    const there = fs11.lstatSync(target, { throwIfNoEntry: false });
+    if (there && (!plain2(there) || there.size === file.size)) continue;
+    const found = readText(job.folder, name, limits.file);
+    if (found?.stamp !== file.stamp) continue;
+    if (there) fs11.rmSync(target);
+    fs11.writeFileSync(target, found.bytes, { mode: 384, flag: "wx" });
+  }
+}
+function copied(job, name, file) {
+  const copy2 = copyOf(job, name, file);
+  try {
+    if (!ownDir(path12.dirname(job.place)) || !ownDir(job.place) || !plain2(fs11.lstatSync(copy2))) return null;
+    const bytes = fs11.readFileSync(copy2);
+    return bytes.length === file.size ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+function compare(job, { limits = LIMITS, over = () => false } = {}) {
+  const { before, folder } = job;
+  if (!sameFolder(job.at, identityOf(folder))) return null;
+  const after = list2(folder, { limits, before, over });
+  job.after = after;
+  const names = [.../* @__PURE__ */ new Set([...before.files.keys(), ...after.files.keys()])].sort().filter((name) => ![before, after].some(({ unseen }) => under(unseen, name)));
+  const found = [];
+  const shown = [];
+  let room = limits.shown;
+  for (const name of names) {
+    const [old, now2] = [before.files.get(name), after.files.get(name)];
+    if (old?.stamp === now2?.stamp) continue;
+    if (!now2 && !after.whole) continue;
+    if (!old && !before.whole && now2.born < job.begun) continue;
+    const looks = found.length < LISTED && !over();
+    const was = looks && old ? copied(job, name, old) : null;
+    const is = looks && now2 ? readText(folder, name, limits.file)?.bytes || null : null;
+    const same3 = was && is ? was.equals(is) : old && now2 && old.size === now2.size && old.mtimeMs === now2.mtimeMs && old.ino === now2.ino;
+    const rights = old && now2 && old.mode !== now2.mode ? { rights: [rightsOf(old.mode), rightsOf(now2.mode)] } : {};
+    if (same3 && !rights.rights) continue;
+    const diff = !same3 && (!old || was) && (!now2 || is) ? lineDiff(String(was || ""), String(is || "")) : [];
+    const { added, removed } = count2(diff);
+    const file = { path: name.split(path12.sep).join("/"), kind: !old ? "added" : !now2 ? "deleted" : "changed", added, removed };
+    const part = places(diff, Math.min(room, SHOWN_LINES));
+    for (const [, text3] of part.lines) room -= text3.length + 1;
+    const lines = part.lines.length > 0;
+    shown.push(lines ? { path: file.path, kind: file.kind, ...part } : null);
+    found.push({ ...file, lines, ...rights });
+  }
+  if (!found.length || !sameFolder(job.at, identityOf(folder))) return null;
+  const written = write(job, shown.slice(0, LISTED));
+  return { files: found.slice(0, LISTED).map((file) => written ? file : { ...file, lines: false }), more: Math.max(0, found.length - LISTED) };
+}
+function write({ shown, log: log2 }, files) {
+  if (!files.some(Boolean)) return true;
+  const written = `${shown}.new`;
+  try {
+    if (!fs11.existsSync(path12.dirname(shown))) fs11.mkdirSync(path12.dirname(shown), { mode: 448 });
+    fs11.writeFileSync(written, JSON.stringify({ files }), { mode: 384 });
+    fs11.renameSync(written, shown);
+    return true;
+  } catch (error) {
+    fs11.rmSync(written, { force: true });
+    log2(error);
+    return false;
+  }
+}
+function tidy(place, keep = null) {
+  if (!ownDir(path12.dirname(place)) || !ownDir(place)) return;
+  for (const name of fs11.readdirSync(place)) if (NAME.test(name) && !keep?.has(name) && fs11.lstatSync(path12.join(place, name)).isFile()) fs11.rmSync(path12.join(place, name), { force: true });
+  if (!keep && !fs11.readdirSync(place).length) fs11.rmdirSync(place);
+}
+function clean2(dir, used, limits = LIMITS) {
+  if (!ownDir(dir)) return;
+  fs11.readdirSync(dir).filter((name) => NAME.test(name)).map((name) => path12.join(dir, name)).map((place) => ({ place, stat: fs11.lstatSync(place, { throwIfNoEntry: false }) })).filter(({ stat }) => stat?.isDirectory()).sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs).forEach(({ place, stat }, index) => {
+    if (!used.includes(place) && (index >= limits.places || Date.now() - stat.mtimeMs > DAY)) tidy(place);
+  });
+}
+var log = (error) => parentPort.postMessage({ failed: error.code || error.name });
+var attempt = (work2) => {
+  try {
+    return work2();
+  } catch (error) {
+    log(error);
+    return null;
+  }
+};
+function look({ flag, limits, ...job }) {
+  const over = () => Atomics.load(flag, 0) === 1;
+  const until = Date.now() + limits.before - MARGIN;
+  job.before = nobody();
+  let ready = () => {
+    ready = () => {
+    };
+    parentPort.postMessage({ ready: true });
+  };
+  parentPort.once("message", ({ shown, used }) => {
+    const end = Date.now() + limits.after - MARGIN;
+    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, log }), { limits, over: () => Date.now() > end })) });
+    if (!used.includes(job.place)) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path12.basename(copyOf(job, name, file)))))));
+    attempt(() => clean2(path12.dirname(job.place), used, limits));
+    parentPort.close();
+  });
+  attempt(() => {
+    job.before = list2(job.folder, { limits, over: () => over() || Date.now() > until });
+    copy(job, { limits, over, ready: () => ready() });
+  });
+  ready();
+}
+if (!isMainThread && workerData?.changes === "look") look(workerData);
+if (!isMainThread && workerData?.changes === "clean") attempt(() => clean2(workerData.dir, workerData.used, workerData.limits));
+var thread = (data) => new Worker(new URL(import.meta.url), { workerData: data });
+var Changes = class {
+  /** `kept(chat)` is the folder for what is shown of a chat's answers. The one above it is there as long as the chat. */
+  constructor({ dir, kept, limits = {}, log: log2 = () => {
+  }, start = thread }) {
+    Object.assign(this, { dir, kept, limits: { ...LIMITS, ...limits }, log: log2, start });
+    this.jobs = /* @__PURE__ */ new Set();
+  }
+  /** Before an answer. `ready` resolves when it may begin to write. `finish` or `drop` has to follow. Never throws: without it only the list is missing. */
+  begin({ chat, turn, folder }) {
+    const job = { chat, turn, place: path12.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null };
+    this.jobs.add(job);
+    job.worker = this.run({ changes: "look", folder, at: identityOf(folder), place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits });
+    job.ready = reply(job.worker, "ready", this.limits.before);
+    return job;
+  }
+  run(data) {
+    const failed = (error) => this.log("changes_failed", { error: error.code || error.name });
+    try {
+      const worker = this.start(data);
+      worker.on("error", failed);
+      worker.on("message", ({ failed: code }) => {
+        if (code) failed({ code });
+      });
+      worker.unref();
+      return worker;
+    } catch (error) {
+      failed(error);
+      return null;
+    }
+  }
+  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. */
+  async finish(job) {
+    if (!this.jobs.delete(job) || !job.worker) return null;
+    const { chat, turn, worker, flag } = job;
+    Atomics.store(flag, 0, 1);
+    setTimeout(() => worker.terminate(), LATE).unref();
+    const changes = reply(worker, "changes", this.limits.after);
+    worker.postMessage({ shown: path12.join(this.kept(chat), `${turn}.json`), used: this.used() });
+    return changes;
+  }
+  /** For an answer that ended without its list. */
+  drop(job) {
+    if (this.jobs.delete(job)) job.worker?.terminate();
+  }
+  /** The changed lines of one file of the list, or null. */
+  lines(chat, turn, index) {
+    return readJson(path12.join(this.kept(chat), `${turn}.json`), null, { damaged: null })?.files?.[index] || null;
+  }
+  used() {
+    return [...this.jobs].map((job) => job.place);
+  }
+  /** The same without an answer, for a day may pass without one. Never throws. */
+  clean() {
+    this.run({ changes: "clean", dir: this.dir, used: this.used(), limits: this.limits });
+  }
+};
+function reply(worker, key, time) {
+  if (!worker) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const done = (value = null) => {
+      clearTimeout(timer);
+      worker.off("message", said2).off("exit", gone);
+      resolve(value);
+    };
+    const timer = setTimeout(() => setImmediate(done), time);
+    const said2 = (message) => {
+      if (key in message) done(message[key]);
+    };
+    const gone = () => done();
+    worker.on("message", said2).on("exit", gone);
+  });
+}
 
 // connect/link.mjs
 import fs12 from "node:fs";
@@ -4475,9 +4965,9 @@ var Link = class {
    * `on` gets `welcome`, `bye`, `login`, `logout`, `refresh`, `up` and `down`.
    * `Socket` is the WebSocket class, so that tests can count and cut lines.
    */
-  constructor({ url, token, name, platform, api, providers, on = {}, log = () => {
+  constructor({ url, token, name, platform, api, providers, on = {}, log: log2 = () => {
   }, Socket = globalThis.WebSocket, times = {} }) {
-    Object.assign(this, { url, token, name, platform, api, providers, on, log, Socket });
+    Object.assign(this, { url, token, name, platform, api, providers, on, log: log2, Socket });
     this.times = { silence: SILENCE2, firstWait: FIRST_WAIT, longestWait: LONGEST_WAIT, tick: TICK, handshake: HANDSHAKE, rest: REST, ...times };
     this.exchanges = /* @__PURE__ */ new Map();
     this.socket = null;
@@ -4616,9 +5106,9 @@ var Link = class {
     } else if (t === "refresh") this.on.refresh?.();
   }
   request(message) {
-    const { id, method, path: path31 } = message;
+    const { id, method, path: path29 } = message;
     if (this.exchanges.has(id)) return;
-    const route = this.api.match(method, path31);
+    const route = this.api.match(method, path29);
     const refusal2 = !route ? [404, "not_available"] : this.exchanges.size >= MAX_OPEN ? [429, "busy"] : message.length > route.bytes ? [413, "too_large"] : null;
     const exchange = new Exchange(this, id, route || { bytes: 0 }, message);
     this.exchanges.set(id, exchange);
@@ -4772,10 +5262,10 @@ var LiveRuns = class {
     const key = `${chat} ${request}`;
     this.runs.get(key)?.finish();
     this.ended.set(key, setTimeout(() => this.drop(key), ENDED_TTL).unref());
-    let held2 = 0;
+    let held = 0;
     for (const other of [...this.ended.keys()].reverse()) {
-      held2 += this.runs.get(other).held;
-      if (held2 > this.endedBytes && other !== key) this.drop(other);
+      held += this.runs.get(other).held;
+      if (held > this.endedBytes && other !== key) this.drop(other);
     }
   }
   drop(key) {
@@ -4789,7 +5279,7 @@ var LiveRuns = class {
 };
 
 // connect/providers/index.mjs
-import fs20 from "node:fs";
+import fs19 from "node:fs";
 import os9 from "node:os";
 import path19 from "node:path";
 
@@ -4902,16 +5392,16 @@ connection: close\r
 };
 
 // connect/providers/chatgpt.mjs
-import fs18 from "node:fs";
+import fs17 from "node:fs";
 import path17 from "node:path";
 
 // connect/asking.mjs
 import fs14 from "node:fs";
-import path13 from "node:path";
+import path14 from "node:path";
 
 // connect/quiet.mjs
 import fs13 from "node:fs";
-import path12 from "node:path";
+import path13 from "node:path";
 var SHELLS = /^(\/usr)?\/bin\/(ba|z|da)?sh$/;
 function words2(line2) {
   const commands = [[]];
@@ -4949,25 +5439,27 @@ var TOOLS2 = {
   head: { flags: /^-\d{1,9}$/, valued: { "-n": NUMBER, "-c": NUMBER } },
   tail: { flags: /^-\d{1,9}$/, valued: { "-n": /^\+?\d{1,9}$/, "-c": NUMBER } },
   sed: { flags: /^-n$/, first: /^\d{1,9}(,(\d{1,9}|\$))?p$/, must: "-n" },
-  grep: { flags: /^-[nivlcwFEoqshHr]+$/, valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER }, first: /^/ },
+  grep: { flags: /^-[nivlcwFEoqshH]+$/, valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER }, first: /^/ },
   rg: {
     flags: /^(-[nivlcwFoSsHNu]+|--(hidden|no-heading|line-number|ignore-case|files-with-matches|fixed-strings|smart-case|count|no-ignore|with-filename|heading|word-regexp))$/,
     valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER, "-g": /^/, "--glob": /^/, "-t": /^\w+$/, "--type": /^\w+$/ },
     first: /^/,
-    alone: true,
     list: "--files"
   }
 };
-function reads(command2, folder, cwd) {
+function reads(command2, folders2, cwd) {
   const [name, ...rest] = command2;
   const tool = Object.hasOwn(TOOLS2, name) ? TOOLS2[name] : null;
   if (!tool) return false;
   const files = [];
+  let lists = false;
   let { first } = tool;
   for (let i = 0; i < rest.length; i += 1) {
     const word2 = rest[i];
-    if (tool.list === word2 && !files.length) first = null;
-    else if (word2.startsWith("-")) {
+    if (tool.list === word2 && !files.length) {
+      first = null;
+      lists = true;
+    } else if (word2.startsWith("-")) {
       const value = tool.valued && Object.hasOwn(tool.valued, word2) ? tool.valued[word2] : null;
       if (value) {
         i += 1;
@@ -4979,20 +5471,23 @@ function reads(command2, folder, cwd) {
     } else files.push(word2);
   }
   if (first || files.length > (tool.most ?? Infinity) || tool.must && !rest.includes(tool.must)) return false;
-  if (!files.length && !command2.piped && !tool.alone && tool.most !== 0) return false;
-  return files.every((file) => inside(folder, path12.resolve(cwd, file)));
+  if (!files.length && !command2.piped && !tool.alone && !lists && tool.most !== 0) return false;
+  const whole = tool.alone || lists;
+  return files.every((file) => inside(folders2, path13.resolve(cwd, file), whole));
 }
-function inside(folder, file) {
+function inside(folders2, file, whole = true) {
   try {
-    return within(realFolder(folder) || folder, fs13.realpathSync.native(file));
+    const real2 = fs13.realpathSync.native(file);
+    const stat = fs13.statSync(real2);
+    return (whole || stat.isFile()) && !(stat.isFile() && stat.nlink > 1) && folders2.some((folder) => lies(folder, real2));
   } catch {
     return false;
   }
 }
-function readsOnly(command2, { folder, cwd }) {
-  if (process.platform === "win32" || typeof cwd !== "string" || !inside(folder, cwd)) return false;
+function readsOnly(command2, { folder, also = [], cwd }) {
+  if (process.platform === "win32" || typeof cwd !== "string" || !inside([folder], cwd)) return false;
   const commands = words2(script(command2));
-  return Boolean(commands) && commands.every((one) => reads(one, folder, cwd));
+  return Boolean(commands) && commands.every((one) => reads(one, [folder, ...also], cwd));
 }
 
 // connect/asking.mjs
@@ -5055,34 +5550,36 @@ function lockedName(part, platform = process.platform) {
   return LOCKED.has(plainName(part)) || platform === "win32" && /~\d|:|[. ]$/.test(part);
 }
 var lstat = (file) => fs14.lstatSync(file, { throwIfNoEntry: false });
-var repository = (folder) => ["HEAD", "objects"].every((name) => lstat(path13.join(folder, name)));
+var repository = (folder) => ["HEAD", "objects"].every((name) => lstat(path14.join(folder, name)));
 function harmless(folder, file) {
-  if (path13.relative(folder, file).split(path13.sep).some((part) => lockedName(part))) return false;
-  if (plainName(path13.basename(file)) === "head") return false;
-  for (let above2 = path13.dirname(file); within(folder, above2); above2 = path13.dirname(above2)) if (repository(above2)) return false;
-  return true;
+  if (path14.relative(folder, file).split(path14.sep).some((part) => lockedName(part))) return false;
+  if (plainName(path14.basename(file)) === "head") return false;
+  const way = wayUp(folder, file);
+  return Boolean(way) && !way.some(repository);
 }
 function real(file) {
   const rest = [];
   let there = file;
-  for (; !lstat(there); there = path13.dirname(there)) rest.unshift(path13.basename(there));
-  return path13.join(fs14.realpathSync.native(there), ...rest);
+  for (; !lstat(there); there = path14.dirname(there)) rest.unshift(path14.basename(there));
+  return path14.join(fs14.realpathSync.native(there), ...rest);
 }
 function mayWrite(given, file) {
-  if (typeof file !== "string" || !path13.isAbsolute(file) || path13.normalize(file) !== file) return false;
-  const whole = realFolder(given);
-  const folder = [given, whole].find((name) => name && within(name, file));
-  if (!folder || !harmless(folder, file)) return false;
+  if (typeof file !== "string" || !path14.isAbsolute(file) || path14.normalize(file) !== file) return false;
+  const folder = realFolder(given);
+  if (!folder) return false;
   try {
-    if (lstat(file)?.isSymbolicLink()) return false;
-    const place = real(file);
-    return within(whole, place) && harmless(whole, place);
+    const there = lstat(file);
+    if (there && !(there.isFile() && there.nlink === 1)) return false;
+    return harmless(path14.relative(given, file).startsWith("..") ? folder : given, file) && harmless(folder, real(file));
   } catch {
     return false;
   }
 }
-var placeOf = (folder, cwd) => within(folder, cwd) ? { folder: path13.relative(folder, cwd) } : { folder: cwd, outside: true };
-async function codexRequest(method, params, { folder, commands, patches, there, hold, withdrawn, tell: tell2 }) {
+function placeOf(folder, cwd) {
+  const inside2 = path14.relative(folder, cwd);
+  return lies(folder, cwd) && !path14.isAbsolute(inside2) && inside2.split(path14.sep)[0] !== ".." ? { folder: inside2 } : { folder: cwd, outside: true };
+}
+async function codexRequest(method, params, { folder, reads: reads2 = [], commands, patches, there, hold, withdrawn, tell: tell2 }) {
   if (method === "item/tool/call") {
     if (params.tool !== ASK_USER.name) return null;
     const { question, options: options2, multiple } = params.arguments || {};
@@ -5099,7 +5596,7 @@ async function codexRequest(method, params, { folder, commands, patches, there, 
   if (commands === "free") return answer(true);
   const { command: command2, cwd, reason, networkApprovalContext: network, additionalPermissions: more } = params;
   if (commands !== "asks" || typeof command2 !== "string" || !command2 || typeof cwd !== "string" || network || more) return answer(false);
-  if (readsOnly(command2, { folder, cwd })) return answer(true);
+  if (readsOnly(command2, { folder, also: reads2, cwd })) return answer(true);
   const said2 = await hold({ command: script(command2) || command2, why: reason || "", ...placeOf(folder, cwd) }, withdrawn);
   if (said2.action !== "continue" && said2.text) tell2(refusal(said2));
   return answer(said2.action === "continue");
@@ -5172,161 +5669,30 @@ var Answer = class {
   }
 };
 
-// connect/wrote.mjs
-import fs15 from "node:fs";
-import path14 from "node:path";
-var HELD = 64 * 1024 * 1024;
-var MAX_STEPS = 5e3;
-var lines = (text3) => text3.match(/[^\n]*\n|[^\n]+$/g) || [];
-var NO_END = "\\ No newline at end of file";
-function sides(marked) {
-  const [old, now2] = [[], []];
-  let last = [];
-  for (const line2 of marked) {
-    if (line2 === NO_END) {
-      for (const side of last) side.push(side.pop().slice(0, -1));
-      continue;
-    }
-    last = { " ": [old, now2], "-": [old], "+": [now2] }[line2[0]];
-    if (!last) return null;
-    for (const side of last) side.push(`${line2.slice(1)}
-`);
-  }
-  return { old, now: now2 };
-}
-function patched(text3, hunks) {
-  const from = lines(text3);
-  const out = [];
-  let at = 0;
-  for (const { start, marked } of hunks) {
-    const found = sides(marked);
-    if (!found) return null;
-    const begin = Math.max(0, found.old.length ? start - 1 : start);
-    if (begin < at || found.old.some((line2, index) => from[begin + index] !== line2)) return null;
-    for (; at < begin; at += 1) out.push(from[at]);
-    for (const line2 of found.now) out.push(line2);
-    at = begin + found.old.length;
-  }
-  return [...out, ...from.slice(at)].join("");
-}
-function claudeWrote(result) {
-  const { filePath, structuredPatch, originalFile, content, type } = result && typeof result === "object" ? result : {};
-  if (typeof filePath !== "string" || !Array.isArray(structuredPatch)) return [];
-  const was = typeof originalFile === "string" || originalFile === null ? { was: originalFile } : {};
-  if (type === "create" || type === "update") return typeof content === "string" ? [{ path: filePath, plain: true, ...was, text: content }] : [];
-  return [{ path: filePath, plain: true, ...was, hunks: structuredPatch.map(({ oldStart, lines: marked }) => ({ start: oldStart, marked })) }];
-}
-function codexWrote({ changes, status }) {
-  if (status !== "completed" || !Array.isArray(changes)) return [];
-  return changes.map(({ path: file, kind, diff = "" }) => {
-    if (kind?.type === "add") return { path: file, was: null, text: diff };
-    if (kind?.type === "delete") return { path: file, was: diff, text: null };
-    const to = kind?.move_path;
-    const end = to ? `
-
-Moved to: ${to}` : "";
-    const marked = lines(end && diff.endsWith(end) ? diff.slice(0, -end.length) : diff).map((line2) => line2.replace(/\n$/, ""));
-    const hunks = [];
-    for (const line2 of marked) {
-      const [, start] = /^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@/.exec(line2) || [];
-      if (start) hunks.push({ start: Number(start), marked: [] });
-      else if (line2 || hunks.length) hunks.at(-1)?.marked.push(line2);
-    }
-    return { path: to || file, ...to ? { from: file } : {}, hunks };
-  });
-}
-var asText = (bytes) => {
-  const text3 = bytes.toString("utf8");
-  return Buffer.from(text3).equals(bytes) ? text3 : void 0;
-};
-var plain2 = (text3) => text3.replaceAll("\r\n", "\n");
-var Wrote = class {
-  constructor(folder) {
-    this.folder = realFolder(folder) || folder;
-    this.steps = [];
-    this.held = 0;
-  }
-  /** The name in the folder, also where the program wrote it with a link in front (/tmp on a Mac) or with a short name (Windows). `there`: the file itself still is, so the disk knows how it is really called. */
-  name(file, there = false) {
-    if (typeof file !== "string" || !file) return "";
-    const full = path14.resolve(this.folder, file);
-    try {
-      if (there && fs15.lstatSync(full).isFile()) return path14.relative(this.folder, fs15.realpathSync.native(full));
-    } catch {
-    }
-    let above2 = path14.dirname(full);
-    while (!realFolder(above2) && path14.dirname(above2) !== above2) above2 = path14.dirname(above2);
-    return path14.relative(this.folder, path14.join(realFolder(above2) || above2, path14.relative(above2, full)));
-  }
-  add(steps) {
-    for (const step of steps) {
-      this.held += (step.text?.length || 0) + (step.was?.length || 0) + (step.hunks || []).reduce((sum, { marked }) => sum + marked.reduce((all, line2) => all + line2.length, 0), 0);
-      if (this.held > HELD || this.steps.length >= MAX_STEPS) this.full = true;
-      if (this.full) {
-        this.steps = [];
-        return;
-      }
-      this.steps.push({ ...step, path: this.name(step.path, step.text !== null), ...step.from ? { from: this.name(step.from) } : {} });
-    }
-  }
-  /**
-   * How each file would have to look if only these steps had touched it: bytes,
-   * null for none, undefined where they do not fit. `before(name)` gives the
-   * bytes from before the answer, null for none, undefined when not known.
-   */
-  play(before) {
-    const states = /* @__PURE__ */ new Map();
-    const state = (name) => states.has(name) ? states.get(name) : before(name);
-    for (const step of this.steps) {
-      let next;
-      try {
-        if (!step.from || state(step.path) === null) next = this.next(step, state(step.from || step.path));
-      } catch {
-      }
-      states.set(step.path, next);
-      if (step.from) states.set(step.from, next === void 0 ? void 0 : null);
-    }
-    return states;
-  }
-  next({ was, text: text3, hunks, plain: ends }, source) {
-    if (source === void 0) return void 0;
-    if (Buffer.isBuffer(text3)) return source === null ? text3 : void 0;
-    const old = source && asText(source);
-    if (old === void 0) return void 0;
-    const seen = old !== null && ends ? plain2(old) : old;
-    if (was !== void 0 && was !== seen) return void 0;
-    if (!hunks) return text3 === null ? null : Buffer.from(text3);
-    if (old === null) return void 0;
-    const next = patched(seen, hunks);
-    if (next === null) return void 0;
-    return Buffer.from(seen === old ? next : next.replaceAll("\n", "\r\n"));
-  }
-};
-
 // connect/providers/siwc.mjs
-import fs17 from "node:fs";
+import fs16 from "node:fs";
 import http2 from "node:http";
 import path16 from "node:path";
-import { createHash as createHash5, createPublicKey as createPublicKey2, randomBytes as randomBytes10, randomUUID, timingSafeEqual, verify as verify2 } from "node:crypto";
+import { createHash as createHash6, createPublicKey as createPublicKey2, randomBytes as randomBytes10, randomUUID, timingSafeEqual, verify as verify2 } from "node:crypto";
 
 // connect/control.mjs
-import fs16 from "node:fs";
+import fs15 from "node:fs";
 import net2 from "node:net";
 import path15 from "node:path";
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash5 } from "node:crypto";
 var readAddress = (text3, base) => URL.canParse(text3, base) ? new URL(text3, base) : null;
 var CLAIM_STALE = 15e3;
 var ASK_AGAIN = 1e4;
 var LINE = 2e4;
 function address(paths) {
-  const key = createHash4("sha256").update(paths.home).digest("hex").slice(0, 16);
+  const key = createHash5("sha256").update(paths.home).digest("hex").slice(0, 16);
   if (process.platform === "win32") return `\\\\.\\pipe\\consens-connect-${key}`;
   const file = path15.join(paths.home, "connect.sock");
   return Buffer.byteLength(file) < 100 ? file : `/tmp/consens-${key}.sock`;
 }
 function appSetUp(paths) {
   const { app } = readJson(paths.settings, {}, { damaged: {} }) || {};
-  return typeof app === "string" && app !== "" && fs16.existsSync(app);
+  return typeof app === "string" && app !== "" && fs15.existsSync(app);
 }
 function tell(paths, command2, { timeout = 6e4 } = {}) {
   return new Promise((resolve) => {
@@ -5366,28 +5732,20 @@ function taken(paths) {
   });
 }
 async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
-  let door;
-  let timer;
-  const attempt = async () => {
+  for (; ; ) {
     try {
-      door = await open2(paths, commands);
-      return Boolean(door);
+      return await open2(paths, commands);
     } catch (error) {
       if (!noSpace(error)) throw error;
-      timer = setTimeout(async () => {
-        if (!await attempt().catch(() => false)) commands.stop?.();
-      }, again);
-      return true;
+      await new Promise((resolve) => {
+        setTimeout(resolve, again);
+      });
     }
-  };
-  return await attempt() ? { close: () => {
-    clearTimeout(timer);
-    door?.close();
-  } } : null;
+  }
 }
 async function open2(paths, commands) {
   const place = address(paths);
-  fs16.mkdirSync(paths.home, { recursive: true, mode: 448 });
+  fs15.mkdirSync(paths.home, { recursive: true, mode: 448 });
   const serve = () => new Promise((resolve, reject) => {
     const server = net2.createServer((socket) => {
       let text3 = "";
@@ -5408,7 +5766,7 @@ async function open2(paths, commands) {
     });
     server.once("error", reject);
     server.listen(place, () => {
-      if (process.platform !== "win32") fs16.chmodSync(place, 384);
+      if (process.platform !== "win32") fs15.chmodSync(place, 384);
       resolve(server);
     });
   });
@@ -5421,11 +5779,11 @@ async function open2(paths, commands) {
       if (error.code !== "EADDRINUSE" || process.platform === "win32" || await taken(paths)) return null;
     }
     try {
-      fs16.writeFileSync(claim, "", { flag: "wx", mode: 384 });
+      fs15.writeFileSync(claim, "", { flag: "wx", mode: 384 });
     } catch (error) {
       if (noSpace(error)) throw error;
       if (error.code !== "EEXIST") return null;
-      if (Date.now() - (fs16.statSync(claim, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > CLAIM_STALE) fs16.rmSync(claim, { force: true });
+      if (Date.now() - (fs15.statSync(claim, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > CLAIM_STALE) fs15.rmSync(claim, { force: true });
       await new Promise((resolve) => {
         setTimeout(resolve, 50);
       });
@@ -5433,13 +5791,13 @@ async function open2(paths, commands) {
     }
     try {
       if (await taken(paths)) return null;
-      fs16.rmSync(place, { force: true });
+      fs15.rmSync(place, { force: true });
       return await serve();
     } catch (error) {
       if (noSpace(error)) throw error;
       return null;
     } finally {
-      fs16.rmSync(claim, { force: true });
+      fs15.rmSync(claim, { force: true });
     }
   }
 }
@@ -5477,24 +5835,24 @@ var SignInError = class extends Error {
 var now = () => Math.floor(Date.now() / 1e3);
 var random = () => randomBytes10(32).toString("base64url");
 var same = (a, b) => {
-  const [left, right] = [a, b].map((value) => createHash5("sha256").update(String(value ?? "")).digest());
+  const [left, right] = [a, b].map((value) => createHash6("sha256").update(String(value ?? "")).digest());
   return timingSafeEqual(left, right);
 };
 async function locked2(file, work2, { regardless = false } = {}) {
   const deadline = Date.now() + 45e3;
   for (; ; ) {
     try {
-      fs17.closeSync(fs17.openSync(file, "wx", 384));
+      fs16.closeSync(fs16.openSync(file, "wx", 384));
       break;
     } catch (error) {
       if (regardless && noSpace(error)) return work2();
       if (error.code !== "EEXIST") throw error;
       let age = 0;
       try {
-        age = Date.now() - fs17.statSync(file).mtimeMs;
+        age = Date.now() - fs16.statSync(file).mtimeMs;
       } catch {
       }
-      if (age > LOCK_STALE2) fs17.rmSync(file, { force: true });
+      if (age > LOCK_STALE2) fs16.rmSync(file, { force: true });
       else if (Date.now() > deadline) throw new SignInError("provider_busy");
       else await new Promise((resolve) => {
         setTimeout(resolve, 100);
@@ -5504,7 +5862,7 @@ async function locked2(file, work2, { regardless = false } = {}) {
   try {
     return await work2();
   } finally {
-    fs17.rmSync(file, { force: true });
+    fs16.rmSync(file, { force: true });
   }
 }
 var ChatGPTAccount = class {
@@ -5532,14 +5890,14 @@ var ChatGPTAccount = class {
   settle() {
     if (this.unsaved) {
       writeJson(this.file, this.unsaved);
-      fs17.rmSync(this.renewed, { force: true });
+      fs16.rmSync(this.renewed, { force: true });
       this.unsaved = null;
     } else if (this.file && readJson(this.renewed, null, { damaged: null })?.client_id) replace(this.renewed, this.file);
-    else fs17.rmSync(this.renewed, { force: true });
+    else fs16.rmSync(this.renewed, { force: true });
   }
   save(record) {
     this.settle();
-    const account = createHash5("sha256").update(record.client_id).digest("hex").slice(0, 16);
+    const account = createHash6("sha256").update(record.client_id).digest("hex").slice(0, 16);
     writeJson(path16.join(this.dir, `${account}.json`), record);
     writeJson(path16.join(this.dir, "active.json"), { account });
   }
@@ -5564,15 +5922,15 @@ var ChatGPTAccount = class {
   async signIn(open3) {
     if (this.attempt) throw new SignInError("busy");
     const known2 = this.record();
-    const attempt = { state: random(), nonce: random(), verifier: random(), known: known2 };
-    this.attempt = attempt;
+    const attempt2 = { state: random(), nonce: random(), verifier: random(), known: known2 };
+    this.attempt = attempt2;
     let server;
     let timer;
     try {
       const callback = new Promise((resolve, reject) => {
-        server = http2.createServer((request, response) => this.answer(request, response, attempt, resolve));
+        server = http2.createServer((request, response) => this.answer(request, response, attempt2, resolve));
         timer = setTimeout(() => reject(new SignInError("cancelled")), ATTEMPT_TIMEOUT);
-        attempt.cancel = () => reject(new SignInError("cancelled"));
+        attempt2.cancel = () => reject(new SignInError("cancelled"));
       });
       callback.catch(() => {
       });
@@ -5580,11 +5938,11 @@ var ChatGPTAccount = class {
         server.once("error", reject);
         server.listen(0, "127.0.0.1", resolve);
       });
-      attempt.redirect = `http://127.0.0.1:${server.address().port}${CALLBACK}`;
-      await open3(this.authorizeUrl(attempt));
+      attempt2.redirect = `http://127.0.0.1:${server.address().port}${CALLBACK}`;
+      await open3(this.authorizeUrl(attempt2));
       const query = await callback;
       if (query.get("error")) throw new SignInError(query.get("error") === "access_denied" ? "cancelled" : "provider_error");
-      const record = await this.exchange(attempt, query);
+      const record = await this.exchange(attempt2, query);
       this.save(record);
       return this.status();
     } finally {
@@ -5597,8 +5955,8 @@ var ChatGPTAccount = class {
   cancel() {
     this.attempt?.cancel?.();
   }
-  authorizeUrl(attempt) {
-    const { known: known2 } = attempt;
+  authorizeUrl(attempt2) {
+    const { known: known2 } = attempt2;
     const query = new URLSearchParams({
       client_id: known2?.client_id || FIRST_CLIENT,
       ...known2?.client_id ? {} : { agent_name_hint: AGENT_NAME },
@@ -5606,20 +5964,20 @@ var ChatGPTAccount = class {
       ...known2?.id_token ? { id_token_hint: known2.id_token } : {},
       ...known2?.email ? { login_hint: known2.email } : {},
       response_type: "code",
-      redirect_uri: attempt.redirect,
+      redirect_uri: attempt2.redirect,
       scope: SCOPES,
       resource: this.endpoints.resource,
-      state: attempt.state,
-      nonce: attempt.nonce,
+      state: attempt2.state,
+      nonce: attempt2.nonce,
       code_challenge_method: "S256",
-      code_challenge: createHash5("sha256").update(attempt.verifier).digest("base64url")
+      code_challenge: createHash6("sha256").update(attempt2.verifier).digest("base64url")
     });
     return `${this.endpoints.authorize}?${query}`;
   }
   /** A wrong or repeated callback gets an error page and leaves the waiting attempt alone. */
-  answer(request, response, attempt, resolve) {
-    const url = readAddress(request.url, attempt.redirect);
-    const expected = request.method === "GET" && url?.pathname === CALLBACK && request.headers.host === new URL(attempt.redirect).host && same(url.searchParams.get("state"), attempt.state);
+  answer(request, response, attempt2, resolve) {
+    const url = readAddress(request.url, attempt2.redirect);
+    const expected = request.method === "GET" && url?.pathname === CALLBACK && request.headers.host === new URL(attempt2.redirect).host && same(url.searchParams.get("state"), attempt2.state);
     response.writeHead(expected ? 200 : 400, {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
@@ -5630,8 +5988,8 @@ var ChatGPTAccount = class {
     response.end(expected ? "<!doctype html><title>consens</title><p>Du kannst dieses Fenster schließen und zu consens zurückgehen.</p><p>You can close this window and go back to consens.</p>" : "<!doctype html><title>consens</title><p>Diese Anmeldung ist nicht mehr gültig. This sign-in is no longer valid.</p>");
     if (expected) resolve(url.searchParams);
   }
-  async exchange(attempt, query) {
-    const { known: known2 } = attempt;
+  async exchange(attempt2, query) {
+    const { known: known2 } = attempt2;
     const issued = query.get("client_id");
     if (known2?.client_id && issued && issued !== known2.client_id) throw new SignInError("provider_error");
     const clientId = known2?.client_id || issued;
@@ -5640,11 +5998,11 @@ var ChatGPTAccount = class {
       grant_type: "authorization_code",
       client_id: clientId,
       code: query.get("code"),
-      code_verifier: attempt.verifier,
-      redirect_uri: attempt.redirect,
+      code_verifier: attempt2.verifier,
+      redirect_uri: attempt2.redirect,
       resource: this.endpoints.resource
     });
-    const claims = await this.verifyIdToken(tokens.id_token, { clientId, nonce: attempt.nonce });
+    const claims = await this.verifyIdToken(tokens.id_token, { clientId, nonce: attempt2.nonce });
     if (known2?.subject && known2.subject !== claims.sub) throw new SignInError("provider_error");
     return this.withTokens({
       email: typeof claims.email === "string" ? claims.email : "",
@@ -5779,7 +6137,7 @@ var ChatGPTAccount = class {
     const { client_id, email, issuer, subject, ext_agent_host_id } = record;
     this.unsaved = null;
     forgetIn(this.file, { client_id, email, issuer, subject, ext_agent_host_id });
-    fs17.rmSync(this.renewed, { force: true });
+    fs16.rmSync(this.renewed, { force: true });
   }
   /** Resolves to false when OpenAI could not be reached and only this computer forgot the tokens. */
   async signOut({ attempts = 3, pause = 1e3 } = {}) {
@@ -5888,8 +6246,8 @@ function describe(item, workspace) {
   return null;
 }
 var ChatGPTTurn = class {
-  constructor({ workspace, emit, finish, thread, model, limits = {} }) {
-    Object.assign(this, { workspace, emit, finish, thread, model, limits });
+  constructor({ workspace, emit, finish, thread: thread2, model, limits = {} }) {
+    Object.assign(this, { workspace, emit, finish, thread: thread2, model, limits });
     this.answer = new Answer(emit);
     this.id = "";
     this.usage = null;
@@ -5909,8 +6267,10 @@ var ChatGPTTurn = class {
     } else if (method === "thread/tokenUsage/updated") this.usage = params.tokenUsage?.last || this.usage;
     else if (method === "account/rateLimits/updated") {
       if (mergeLimits(this.limits, params.rateLimits)) this.emit({ k: "limits", windows: planWindows(this.limits) });
-    } else if (method === "error" && !params.willRetry) this.error = params.error;
-    else if (method === "turn/completed") this.completed(params.turn || {});
+    } else if (method === "error" && !params.willRetry) {
+      this.error = params.error;
+      if (chatgptFailure(params.error) === "limit_reached") this.emit({ k: "spent", ...this.free() });
+    } else if (method === "turn/completed") this.completed(params.turn || {});
   }
   item(item, completed) {
     if (item.type === "userMessage" && this.notes.has(item.clientId)) {
@@ -5927,14 +6287,14 @@ var ChatGPTTurn = class {
       return;
     }
     if (item.type === "contextCompaction") this.emit({ k: "compact", state: completed ? "compacted" : "compacting" });
-    if (item.type === "fileChange" && completed) this.emit({ k: "wrote", steps: codexWrote(item) });
     const tool = describe(item, this.workspace);
     if (!tool) return;
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
   }
   completed(turn) {
     if (turn.status !== "completed") {
-      this.fail(turn.status === "interrupted" ? "cancelled" : chatgptFailure(turn.error || this.error));
+      const code = chatgptFailure(turn.error || this.error);
+      this.fail(turn.status === "interrupted" && code !== "limit_reached" ? "cancelled" : code);
       return;
     }
     this.emit({
@@ -5945,15 +6305,14 @@ var ChatGPTTurn = class {
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
   }
+  /** When a used-up plan is free again, as far as Codex said. */
+  free() {
+    const full = planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
+    return full.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {};
+  }
   fail(code) {
     this.answer.settle("failed");
-    const full = code === "limit_reached" && planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
-    this.finish({
-      k: "failed",
-      code,
-      session: this.thread,
-      ...full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}
-    });
+    this.finish({ k: "failed", code, session: this.thread, ...code === "limit_reached" ? this.free() : {} });
   }
 };
 function mergeLimits(known2, update) {
@@ -5977,10 +6336,10 @@ function planWindows(limits) {
   return windows;
 }
 var ChatGPTSession = class {
-  constructor({ command: command2, codexHome, workspace, tmp, model, effort, instructions: instructions2, session, commands, access = "own", review = false, tokenCommand, baseUrl, env = process.env, onExit = () => {
+  constructor({ command: command2, codexHome, workspace, reads: reads2 = [], tmp, model, effort, instructions: instructions2, session, commands, access = "own", review = false, tokenCommand, baseUrl, env = process.env, onExit = () => {
   }, onIdleLimits = () => {
   }, overrides = {} }) {
-    Object.assign(this, { workspace, model, effort, instructions: instructions2, commands, review, onIdleLimits, thread: session || "" });
+    Object.assign(this, { workspace, reads: reads2, model, effort, instructions: instructions2, commands, review, onIdleLimits, thread: session || "" });
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = /* @__PURE__ */ new Map();
@@ -5996,6 +6355,7 @@ var ChatGPTSession = class {
       tokenCommand,
       commands,
       access,
+      reads: reads2,
       review,
       baseUrl,
       gitConfig: access === "all" ? "" : path17.join(tmp, GIT_CONFIG),
@@ -6048,6 +6408,7 @@ var ChatGPTSession = class {
     });
     const result = turn?.hold ? await codexRequest(method, params || {}, {
       folder: this.workspace,
+      reads: this.reads,
       commands: this.commands,
       patches: this.patches,
       there: turn.there,
@@ -6107,7 +6468,8 @@ var ChatGPTSession = class {
     this.lines.kill("SIGKILL");
     throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   }
-  ask(question, emit, { attachments = [], hold, there = () => true } = {}) {
+  /** `begin` and `there` as in ClaudeSession.ask. */
+  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text3 = question + inlined;
     return new Promise((resolve) => {
@@ -6123,6 +6485,8 @@ var ChatGPTSession = class {
       this.ready.then(async () => {
         if (turn.stopping) return turn.fail("cancelled");
         turn.thread = this.thread;
+        const end = this.turn === turn && begin();
+        if (end) return finish(end);
         const { turn: started2 } = await this.request("turn/start", {
           threadId: this.thread,
           model: this.model,
@@ -6167,9 +6531,9 @@ function attachmentsFor(files, { commands, limit = 1e5 } = {}) {
   const images = [];
   let text3 = "";
   for (const { name, source } of files) {
-    if (IMAGES.test(name)) images.push(`data:${typeOf(name)};base64,${fs18.readFileSync(source, "base64")}`);
+    if (IMAGES.test(name)) images.push(`data:${typeOf(name)};base64,${fs17.readFileSync(source, "base64")}`);
     else if (!commands) {
-      const content = fs18.readFileSync(source);
+      const content = fs17.readFileSync(source);
       if (content.length + text3.length <= limit && !content.includes(0)) text3 += `
 
 <file name=${JSON.stringify(name)}>
@@ -6181,7 +6545,7 @@ ${content}
 }
 
 // connect/providers/claude.mjs
-import fs19 from "node:fs";
+import fs18 from "node:fs";
 import os8 from "node:os";
 import path18 from "node:path";
 import { randomUUID as randomUUID2 } from "node:crypto";
@@ -6213,7 +6577,7 @@ async function findClaude({ env = process.env, home = os8.homedir(), hint = "" }
   if (process.platform === "win32") files.push(...files.map((file) => path18.join(path18.dirname(file), "node_modules", "@anthropic-ai", "claude-code", "bin", name)));
   let old = null;
   for (const file of new Set(files)) {
-    if (!path18.isAbsolute(file) || !fs19.existsSync(file)) continue;
+    if (!path18.isAbsolute(file) || !fs18.existsSync(file)) continue;
     const { code, stdout } = await run(file, ["--version"], { env: childEnv(env) });
     if (code !== 0) continue;
     const found = { command: file, version: stdout.trim().split(" ")[0] };
@@ -6303,8 +6667,6 @@ var ClaudeTurn = class {
     this.waiting.set(uuid, note);
   }
   message(event) {
-    const written = event.type === "user" ? claudeWrote(event.tool_use_result) : [];
-    if (written.length) this.emit({ k: "wrote", steps: written });
     if (event.parent_tool_use_id) return;
     if (event.type === "system" && event.subtype === "init") {
       this.session = event.session_id || this.session;
@@ -6366,6 +6728,7 @@ var ClaudeTurn = class {
     if (info.status === "rejected") {
       this.error = "limit_reached";
       this.resetsAt = Number(info.resetsAt) || null;
+      if (!info.isUsingOverage) this.emit({ k: "spent", resets_at: this.resetsAt });
     }
   }
   result(event) {
@@ -6397,7 +6760,7 @@ function startFailure(stderr) {
   return "provider_error";
 }
 var ClaudeSession = class {
-  constructor({ command: command2, workspace, tmp, model, effort, instructions: instructions2, session, commands, access = "own", review = false, proxy = "", env = process.env, onExit = () => {
+  constructor({ command: command2, workspace, reads: reads2 = [], tmp, model, effort, instructions: instructions2, session, commands, access = "own", review = false, proxy = "", env = process.env, onExit = () => {
   }, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands });
@@ -6405,11 +6768,11 @@ var ClaudeSession = class {
     privateDir(tmp);
     const settingsFile = path18.join(tmp, "claude-settings.json");
     const promptFile = instructions2 ? path18.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : claudeSettings({ workspace: realFolder(workspace) || workspace, tmp, commands, access })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : claudeSettings({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads: reads2 })));
     const gitFile = path18.join(tmp, GIT_CONFIG);
     if (access !== "all") writePrivate(gitFile, gitConfig(access));
     if (promptFile) writePrivate(promptFile, instructions2);
-    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort }) : claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access, pages: Boolean(proxy) || access === "all" });
+    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort }) : claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access, reads: reads2, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command2, args, {
       cwd: workspace,
       env: childEnv(env, {
@@ -6472,8 +6835,12 @@ var ClaudeSession = class {
   get gone() {
     return this.lines.gone;
   }
-  /** Resolves with the closing event, `done` or `failed`. Everything before goes to `emit`. */
-  ask(text3, emit, { hold, there = () => true } = {}) {
+  /**
+   * Resolves with the closing event, `done` or `failed`. Everything before goes
+   * to `emit`. `begin` is asked at the last moment before the provider is; an
+   * event it returns is the end instead. `there` as in asking.mjs.
+   */
+  ask(text3, emit, { hold, begin = () => null, there = () => true } = {}) {
     return new Promise((resolve) => {
       const finish = (event) => {
         if (this.turn !== turn) return;
@@ -6485,8 +6852,10 @@ var ClaudeSession = class {
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(() => {
-        if (turn.stopping) turn.fail("cancelled");
-        else if (!this.write(text3)) turn.fail("provider_error");
+        if (turn.stopping) return turn.fail("cancelled");
+        const end = this.turn === turn && begin();
+        if (end) return finish(end);
+        return this.write(text3) || turn.fail("provider_error");
       });
       if (this.refused) turn.fail("signed_out");
       else if (!this.alive) turn.fail("provider_error");
@@ -6533,11 +6902,11 @@ async function inquire({ command: command2, env = childEnv(), cwd = os8.tmpdir()
   const requests = [{ subtype: "initialize" }, ...more];
   const answers = [];
   let timer;
-  let lines2;
+  let lines;
   await new Promise((resolve) => {
     timer = setTimeout(resolve, timeout);
-    const next = () => lines2.send({ type: "control_request", request_id: String(answers.length), request: requests[answers.length] });
-    lines2 = new JsonLines(command2, [
+    const next = () => lines.send({ type: "control_request", request_id: String(answers.length), request: requests[answers.length] });
+    lines = new JsonLines(command2, [
       "-p",
       "--input-format",
       "stream-json",
@@ -6565,7 +6934,7 @@ async function inquire({ command: command2, env = childEnv(), cwd = os8.tmpdir()
     next();
   });
   clearTimeout(timer);
-  lines2.kill();
+  lines.kill();
   return answers;
 }
 async function readClaudeModels({ timeout = 2e4, ...options2 }) {
@@ -6587,7 +6956,7 @@ var WINDOWS2 = ["five_hour", "seven_day"];
 var FULL_LOOK = 10 * 6e4;
 var LONGEST_TIMER = 2 ** 31 - 1;
 async function sandboxReady() {
-  if (process.platform === "darwin") return fs20.existsSync("/usr/bin/sandbox-exec");
+  if (process.platform === "darwin") return fs19.existsSync("/usr/bin/sandbox-exec");
   if (process.platform !== "linux") return false;
   const { code } = await run("bwrap", ["--ro-bind", "/", "/", "--unshare-all", "true"], { timeout: 5e3 });
   const { code: socat } = await run("socat", ["-V"], { timeout: 5e3 });
@@ -6596,16 +6965,16 @@ async function sandboxReady() {
 function claudeMarks(home = os9.homedir()) {
   return [path19.join(home, ".claude.json"), path19.join(home, ".claude", ".credentials.json")].map((file) => {
     try {
-      return fs20.statSync(file).mtimeMs;
+      return fs19.statSync(file).mtimeMs;
     } catch {
       return 0;
     }
   }).join(" ");
 }
 var RealClaude = class {
-  constructor({ paths, log = () => {
+  constructor({ paths, log: log2 = () => {
   } }) {
-    Object.assign(this, { paths, log, program: null, guard: new Guard() });
+    Object.assign(this, { paths, log: log2, program: null, guard: new Guard() });
   }
   async look() {
     const hint = readJson(this.paths.settings, {})?.claude;
@@ -6625,49 +6994,48 @@ var RealClaude = class {
     if (session) return session.usage();
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
-  async open({ workspace, tmp, model, effort, commands, access, session, instructions: instructions2, review }) {
+  async open({ workspace, reads: reads2, tmp, model, effort, commands, access, session, instructions: instructions2, review }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, access, session, instructions: instructions2, review, proxy });
+    return new ClaudeSession({ command: this.program.command, workspace, reads: reads2, tmp, model, effort, commands, access, session, instructions: instructions2, review, proxy });
   }
   /**
    * Claude Code keeps its own record of every session, in a folder named after
-   * the working folder. Ours ends in the random part this program chose, so
-   * nothing the user did elsewhere can be in it.
+   * the working folder. The user may have worked in any of them with Claude Code
+   * themselves, also in a chat's own, so only the sessions this program wrote
+   * down go, one by one, and the folder of a chat's own once nothing is left.
    */
   forget(workspace, sessions = [], home = os9.homedir()) {
     for (const session of sessions) this.forgetOne(session, home);
-    if (!workspace) return;
-    const name = recordsOf(workspace);
-    if (name.length > 200 || !/-[0-9a-f]{8}$/.test(name)) return;
-    const folder = path19.join(home, ".claude", "projects", name);
+    if (!/-[0-9a-f]{8}$/.test(workspace)) return;
     try {
-      if (fs20.lstatSync(folder).isDirectory()) fs20.rmSync(folder, { recursive: true, force: true });
+      fs19.rmdirSync(path19.join(home, ".claude", "projects", recordsOf(workspace)));
     } catch {
     }
   }
-  /** In a folder of the user's own their sessions lie beside ours, so there only the one file with our session's id goes. */
   forgetOne(session, home) {
-    const { id = "", origin = "" } = session || {};
-    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) || !path19.isAbsolute(origin)) return;
+    const { provider = "claude", id = "", origin = "" } = session || {};
+    if (provider !== "claude" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) || !path19.isAbsolute(origin)) return;
     const file = path19.join(home, ".claude", "projects", recordsOf(origin), id);
-    try {
-      if (fs20.lstatSync(`${file}.jsonl`).isFile()) for (const own of [`${file}.jsonl`, file]) fs20.rmSync(own, { recursive: true, force: true });
-    } catch {
+    for (const own of [`${file}.jsonl`, file]) {
+      try {
+        fs19.rmSync(own, { recursive: true, force: true });
+      } catch {
+      }
     }
   }
 };
 var recordsOf = (folder) => folder.replace(/[^a-zA-Z0-9]/g, "-");
 function passOn(from, to) {
-  const [ours, theirs] = [from, to].map((file) => fs20.statSync(file, { throwIfNoEntry: false })?.mtimeMs || 0);
+  const [ours, theirs] = [from, to].map((file) => fs19.statSync(file, { throwIfNoEntry: false })?.mtimeMs || 0);
   if (ours <= theirs) return;
-  writePrivate(to, fs20.readFileSync(from));
-  fs20.utimesSync(to, new Date(ours), new Date(ours));
+  writePrivate(to, fs19.readFileSync(from));
+  fs19.utimesSync(to, new Date(ours), new Date(ours));
 }
 var RealChatGPT = class {
-  constructor({ paths, program, tokenCommand, openPage: openPage2, log = () => {
+  constructor({ paths, program, tokenCommand, openPage: openPage2, log: log2 = () => {
   } }) {
-    Object.assign(this, { paths, program, tokenCommand, openPage: openPage2, log });
+    Object.assign(this, { paths, program, tokenCommand, openPage: openPage2, log: log2 });
     this.account = new ChatGPTAccount(paths.chatgpt);
   }
   async look() {
@@ -6685,7 +7053,7 @@ var RealChatGPT = class {
   }
   marks() {
     try {
-      return String(fs20.statSync(path19.join(this.paths.chatgpt, "active.json")).mtimeMs);
+      return String(fs19.statSync(path19.join(this.paths.chatgpt, "active.json")).mtimeMs);
     } catch {
       return "";
     }
@@ -6699,13 +7067,13 @@ var RealChatGPT = class {
   logout() {
     return this.account.signOut();
   }
-  async open({ workspace, tmp, model, effort, commands, access, session, instructions: instructions2, home, review, onIdleLimits }) {
+  async open({ workspace, reads: reads2, tmp, model, effort, commands, access, session, instructions: instructions2, home, review, onIdleLimits }) {
     const command2 = await this.program.ensure();
     await this.account.accessToken();
     const codexHome = path19.join(home, "codex");
     const shared = path19.join(this.paths.chatgpt, "models_cache.json");
     passOn(shared, path19.join(codexHome, "models_cache.json"));
-    const opened = new ChatGPTSession({ command: command2, codexHome, workspace, tmp, model, effort, commands, access, session, instructions: instructions2, review, onIdleLimits, tokenCommand: this.tokenCommand });
+    const opened = new ChatGPTSession({ command: command2, codexHome, workspace, reads: reads2, tmp, model, effort, commands, access, session, instructions: instructions2, review, onIdleLimits, tokenCommand: this.tokenCommand });
     opened.ready.then(() => passOn(path19.join(codexHome, "models_cache.json"), shared), () => {
     });
     return opened;
@@ -6716,9 +7084,9 @@ var RealChatGPT = class {
 var Providers = class {
   /** `session(id)` is a provider program that is running anyway, or null. */
   constructor({ drivers, paths, session = () => null, onChange = () => {
-  }, log = () => {
+  }, log: log2 = () => {
   } }) {
-    Object.assign(this, { drivers, paths, session, onChange, log });
+    Object.assign(this, { drivers, paths, session, onChange, log: log2 });
     this.allowed = [];
     this.known = this.remembered();
     this.states = Object.fromEntries(PROVIDERS.map((id) => {
@@ -6946,7 +7314,7 @@ var text2 = (value) => typeof value === "string" ? value : "";
 var DO = {
   show: () => "",
   grant: ({ access }, { level }) => access.grant(level) ? "" : "invalid",
-  folder: ({ access }, { path: path31 }) => access.addFolder(text2(path31)),
+  folder: ({ access }, { path: path29 }) => access.addFolder(text2(path29)),
   remove: ({ access }, { id }) => access.removeFolder(text2(id)) || "",
   approve: ({ access }, { id }) => access.approve(text2(id)) ? "" : "over",
   /** From a terminal, for the window. */
@@ -6956,10 +7324,11 @@ var DO = {
     access.askCommands(wanted);
     return "";
   },
-  /** The yes to that question. */
-  commands: ({ access, paths }) => {
+  /** The yes to that question. `ids` are the providers the window named, and it holds for those and no others. */
+  commands: ({ access, paths }, { ids }) => {
+    if (!Array.isArray(ids) || !ids.length) return "invalid";
     const { commands } = access;
-    if (!commands.length) return "over";
+    if (commands.length !== ids.length || !commands.every((id) => ids.includes(id))) return "over";
     for (const id of commands) setCommands(paths, id, true);
     access.commandsGiven();
     return "";
@@ -6990,1543 +7359,12 @@ function shownHold({ access, request, choices, options: options2, ...hold }, fol
   };
 }
 
-// connect/undo.mjs
-import fs22 from "node:fs";
-import path21 from "node:path";
-import { createHash as createHash6, randomBytes as randomBytes11 } from "node:crypto";
-
-// connect/diff.mjs
-var STEPS = 1e3;
-var AROUND = 3;
-var split = (text3) => {
-  const lines2 = text3.split(/\r?\n/);
-  if (lines2.at(-1) === "") lines2.pop();
-  return lines2;
-};
-function lineDiff(before, after) {
-  const [a, b] = [split(before), split(after)];
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
-  let [endA, endB] = [a.length, b.length];
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    endA -= 1;
-    endB -= 1;
-  }
-  const same3 = (lines2) => lines2.map((line2) => [" ", line2]);
-  return [...same3(a.slice(0, start)), ...middle(a.slice(start, endA), b.slice(start, endB)), ...same3(a.slice(endA))];
-}
-function middle(a, b) {
-  const replaced = () => [...a.map((line2) => ["-", line2]), ...b.map((line2) => ["+", line2])];
-  if (!a.length || !b.length) return replaced();
-  const most = Math.min(STEPS, a.length + b.length);
-  const at = most + 1;
-  const reach = new Int32Array(2 * most + 3);
-  const trail = [];
-  for (let steps = 0; steps <= most; steps += 1) {
-    trail.push(reach.slice(at - steps - 1, at + steps + 2));
-    for (let k = -steps; k <= steps; k += 2) {
-      const down = k === -steps || k !== steps && reach[at + k - 1] < reach[at + k + 1];
-      let x = down ? reach[at + k + 1] : reach[at + k - 1] + 1;
-      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x += 1;
-      reach[at + k] = x;
-      if (x >= a.length && x - k >= b.length) return back(a, b, trail);
-    }
-  }
-  return replaced();
-}
-function back(a, b, trail) {
-  const lines2 = [];
-  let [x, y] = [a.length, b.length];
-  for (let steps = trail.length - 1; steps >= 0; steps -= 1) {
-    const reach = (k2) => trail[steps][k2 + steps + 1];
-    const k = x - y;
-    const down = k === -steps || k !== steps && reach(k - 1) < reach(k + 1);
-    const fromX = steps ? down ? reach(k + 1) : reach(k - 1) : 0;
-    const fromY = steps ? fromX - (down ? k + 1 : k - 1) : 0;
-    while (x > fromX && y > fromY && x > 0 && y > 0 && a[x - 1] === b[y - 1]) {
-      x -= 1;
-      y -= 1;
-      lines2.push([" ", a[x]]);
-    }
-    if (!steps) break;
-    if (down) {
-      y -= 1;
-      lines2.push(["+", b[y]]);
-    } else {
-      x -= 1;
-      lines2.push(["-", a[x]]);
-    }
-  }
-  return lines2.reverse();
-}
-var count2 = (lines2) => ({ added: lines2.filter(([sign]) => sign === "+").length, removed: lines2.filter(([sign]) => sign === "-").length });
-function places(lines2, limit = 2e5) {
-  const near = new Uint8Array(lines2.length);
-  lines2.forEach(([sign], index) => {
-    if (sign !== " ") near.fill(1, Math.max(0, index - AROUND), index + AROUND + 1);
-  });
-  const shown = [];
-  let [old, now2, room, gap, from] = [1, 1, limit, false, ""];
-  for (const [index, [sign, text3]] of lines2.entries()) {
-    if (near[index]) {
-      room -= text3.length + 1;
-      if (room < 0) return { lines: shown, from, cut: true };
-      if (!shown.length) from = `${old} ${now2}`;
-      else if (gap) shown.push(["@", `${old} ${now2}`]);
-      shown.push([sign, text3]);
-      gap = false;
-    } else gap = true;
-    if (sign !== "+") old += 1;
-    if (sign !== "-") now2 += 1;
-  }
-  return { lines: shown, from, cut: false };
-}
-
-// connect/swap.mjs
-import fs21 from "node:fs";
-import path20 from "node:path";
-var ASIDE = "acdef0123456789";
-var TAG = /^[0-9a-f]{12}$/;
-var LEFTOVER = /^\.consens-[0-9a-f]{24}\.tmp$/;
-var stampOf2 = ({ size, mtimeMs, ctimeMs, ino }) => `${size} ${mtimeMs} ${ctimeMs} ${ino}`;
-var missing2 = (error) => ["ENOENT", "ENOTDIR"].includes(error.code);
-function lstat2(file) {
-  try {
-    return fs21.lstatSync(file);
-  } catch (error) {
-    if (missing2(error)) return void 0;
-    throw error;
-  }
-}
-function held(folder, name, work2) {
-  const dir = path20.dirname(name);
-  const full = path20.join(folder, dir);
-  const straight = () => {
-    if (fs21.realpathSync(full) !== full) throw Object.assign(new Error("link"), { code: "link" });
-  };
-  if (process.platform === "win32") {
-    straight();
-    return work2(full);
-  }
-  const handle = openNoLinks(folder, dir, fs21.constants.O_RDONLY | fs21.constants.O_DIRECTORY);
-  try {
-    const { dev, ino } = fs21.fstatSync(handle, { bigint: true });
-    const way = process.platform === "linux" ? `/proc/self/fd/${handle}` : `/.vol/${dev}/${ino}`;
-    if (fs21.statSync(way, { throwIfNoEntry: false, bigint: true })?.ino === ino) return work2(way);
-    straight();
-    return work2(full);
-  } finally {
-    fs21.closeSync(handle);
-  }
-}
-function read(file, limit) {
-  let handle;
-  try {
-    const { O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs21.constants;
-    handle = fs21.openSync(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
-    const stat = fs21.fstatSync(handle);
-    if (!stat.isFile() || stat.size > limit) return null;
-    return { bytes: fs21.readFileSync(handle), mode: stat.mode & 511, one: stat.nlink === 1, stamp: stampOf2(stat) };
-  } catch {
-    return null;
-  } finally {
-    if (handle !== void 0) fs21.closeSync(handle);
-  }
-}
-function putNew(from, to, spare) {
-  try {
-    fs21.linkSync(from, to);
-    return true;
-  } catch (error) {
-    if (error.code === "EEXIST") return false;
-  }
-  try {
-    fs21.copyFileSync(from, to, fs21.constants.COPYFILE_EXCL);
-    fs21.chmodSync(to, fs21.statSync(from).mode & 511);
-    return true;
-  } catch (error) {
-    if (error.code === "EEXIST") return false;
-    if (lstat2(to)) replace(to, spare());
-    throw error;
-  }
-}
-function bringHome(file, place, limit) {
-  const name = path20.basename(file).slice(9, -4);
-  const from = read(file, limit);
-  if (!from) return;
-  for (const kind of ASIDE) {
-    const to = path20.join(place, name.slice(0, 12) + kind + name.slice(13));
-    try {
-      fs21.copyFileSync(file, to, fs21.constants.COPYFILE_EXCL);
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-    }
-    if (!read(to, limit)?.bytes.equals(from.bytes)) continue;
-    fs21.unlinkSync(file);
-    return;
-  }
-}
-var isNear = (folder, place) => fs21.statSync(folder).dev === fs21.statSync(place).dev;
-function tidy({ folder, place, limit, known: known2, open: open3 }) {
-  for (const name of fs21.readdirSync(folder)) {
-    if (!LEFTOVER.test(name)) continue;
-    const tag = name.slice(9, 21);
-    if (open3.has(tag)) continue;
-    if (name[21] === "b") fs21.unlinkSync(path20.join(folder, name));
-    else if (known2.has(tag)) bringHome(path20.join(folder, name), place, limit);
-  }
-}
-var Swap = class {
-  constructor({ folder, place, tag, limit, resuming = false, missed, near = isNear(folder, place) }) {
-    Object.assign(this, { folder, place, tag, limit, resuming, missed, near, moved: [] });
-    this.left = /* @__PURE__ */ new Map();
-    if (!resuming) return;
-    for (const dir of [place, folder]) {
-      for (const name of fs21.readdirSync(dir).sort((a, b) => this.order(a) - this.order(b))) {
-        const [, kind, number] = new RegExp(`^${dir === folder ? "\\.consens-" : ""}${tag}([0-9a-f])([0-9a-f]{11})${dir === folder ? "\\.tmp" : ""}$`).exec(name) || [];
-        if (!kind || kind === "b") continue;
-        const index = parseInt(number, 16);
-        const file = path20.join(dir, name);
-        this.left.set(index, [...this.left.get(index) || [], file]);
-        if (dir === folder) this.moved.push({ file, index });
-      }
-    }
-  }
-  order(name) {
-    return ASIDE.indexOf(name.replace(".consens-", "")[12]);
-  }
-  file(kind, index) {
-    const name = `${this.tag}${kind}${index.toString(16).padStart(11, "0")}`;
-    return this.near ? path20.join(this.place, name) : path20.join(this.folder, `.consens-${name}.tmp`);
-  }
-  aside(index) {
-    for (const kind of ASIDE) if (!lstat2(this.file(kind, index))) return this.file(kind, index);
-    throw Object.assign(new Error("full"), { code: "EEXIST" });
-  }
-  /** What lies under exactly this name now. A disk that takes "a" for "A" would show the other one. */
-  look(name, at = path20.join(this.folder, name)) {
-    const full = path20.join(this.folder, name);
-    if (at === full) {
-      const dir = path20.dirname(full);
-      try {
-        if (fs21.realpathSync(dir) !== dir) return { stat: fs21.lstatSync(dir), now: null };
-      } catch (error) {
-        if (missing2(error)) return { stat: null, now: null };
-        throw error;
-      }
-    }
-    const stat = lstat2(at);
-    if (!stat) return { stat: null, now: null };
-    if (!stat.isSymbolicLink()) {
-      try {
-        if (path20.basename(fs21.realpathSync.native(full)) !== path20.basename(name)) return { stat: null, now: null };
-      } catch (error) {
-        if (!missing2(error)) throw error;
-      }
-    }
-    return { stat, now: read(at, this.limit) };
-  }
-  /** Whether that is what `move` starts from. Only a file that would go for good has to have its rights as well; one that is replaced hands them on. */
-  expects({ expected, gone, mode }, { stat, now: now2 }) {
-    return expected ? Boolean(now2?.one && now2.bytes.equals(expected) && (!gone || mode === void 0 || now2.mode === mode)) : !stat;
-  }
-  /** Before the first file changes: whatever is to come lies on the disk. Throws when there is no room for it. */
-  stage(move) {
-    if (move.done || move.kept || !move.wanted) return;
-    const file = this.file("b", move.index);
-    try {
-      const at = this.look(move.name);
-      if (this.resuming && lstat2(file)) {
-        move.staged = true;
-        if (at.now?.bytes.equals(move.wanted)) return;
-        fs21.unlinkSync(file);
-        move.staged = false;
-      }
-      if (at.now?.bytes.equals(move.wanted) || !this.expects(move, at) && !this.left.has(move.index)) return;
-      const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW = 0 } = fs21.constants;
-      const handle = fs21.openSync(file, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 384);
-      try {
-        for (let done = 0; done < move.wanted.length; ) done += fs21.writeSync(handle, move.wanted, done, move.wanted.length - done, done);
-        fs21.fchmodSync(handle, (at.now && at.now.mode !== move.mode ? at.now.mode : move.modeTo) ?? 420);
-        fs21.fsyncSync(handle);
-      } finally {
-        fs21.closeSync(handle);
-      }
-      move.seen = at.now?.mode;
-      move.staged = true;
-    } catch (error) {
-      if (noSpace(error)) throw error;
-      this.missed(move, error);
-    }
-  }
-  /**
-   * First everything comes that is missing, then goes what is new, and only if
-   * all of it came: of a file that was renamed there is always one. What is in
-   * the way of something goes before it, "a" for "A" or a file for a folder,
-   * and comes back if that does not come. `folders()` takes away empty ones.
-   */
-  run(moves, folders2) {
-    const comes = moves.filter((move) => move.wanted);
-    const goes = moves.filter((move) => move.gone);
-    const names = new Map(comes.flatMap((move) => {
-      const parts = plainName(move.name).split(path20.sep);
-      return parts.map((_, end) => [parts.slice(0, end + 1).join(path20.sep), true]);
-    }));
-    const whole = new Map(comes.map((move) => [plainName(move.name), move]));
-    const inWay = (move) => {
-      const name = plainName(move.name);
-      if (names.has(name)) return true;
-      for (let dir = path20.dirname(name); dir !== "."; dir = path20.dirname(dir)) if (whole.has(dir)) return true;
-      return false;
-    };
-    const first = goes.filter(inWay);
-    for (const move of moves) if (move.rights) this.settle(move);
-    for (const move of first) this.settle(move);
-    if (first.length) folders2();
-    for (const move of comes) this.settle(move);
-    const failed = comes.filter(({ kept }) => kept === "failed").map(({ name }) => plainName(name));
-    if (failed.length) {
-      for (const move of first) if (move.back && failed.some((name) => [name, plainName(move.name)].some((one, at, both) => one === both[1 - at] || one.startsWith(both[1 - at] + path20.sep)))) this.takeBack(move);
-      for (const move of goes) if (!first.includes(move) && !move.done && !move.kept) move.kept = "failed";
-    } else for (const move of goes) if (!first.includes(move)) this.settle(move);
-    for (const move of moves) this.late(move);
-    this.bringHome();
-  }
-  settle(move) {
-    if (move.done || move.kept) return;
-    try {
-      if (move.rights) {
-        this.turnRights(move);
-        return;
-      }
-      if (!this.left.has(move.index)) {
-        const at = this.look(move.name);
-        if (move.gone ? !at.stat : at.now?.bytes.equals(move.wanted) && !move.staged) return;
-        if (!at.now?.bytes.equals(move.wanted || Buffer.alloc(0)) && (!this.expects(move, at) || move.wanted && !move.staged)) {
-          move.kept = "newer";
-          return;
-        }
-      }
-      if (move.wanted) this.makeParents(move);
-      held(this.folder, move.name, (dir) => this.exchange(move, path20.join(dir, path20.basename(move.name))));
-    } catch (error) {
-      if (move.gone && !this.left.has(move.index) && missing2(error)) return;
-      this.missed(move, error);
-    }
-  }
-  exchange(move, to) {
-    const at = this.look(move.name, to);
-    let taken2 = this.left.get(move.index)?.at(-1) || "";
-    const there = Boolean(move.wanted && at.now?.bytes.equals(move.wanted));
-    if (there) {
-      move.back = Boolean(taken2 || move.staged);
-      move.aside = taken2;
-      return;
-    }
-    if (this.resuming && !this.near && move.staged && at.now && at.now.bytes.length < move.wanted.length && move.wanted.subarray(0, at.now.bytes.length).equals(at.now.bytes)) {
-      this.take(to, move.index);
-      at.stat = null;
-    }
-    if (taken2 && at.stat) {
-      move.kept = this.fits(taken2, move) ? "newer" : "failed";
-      return;
-    }
-    if (!taken2) {
-      if (move.gone && !at.stat) return;
-      if (!this.expects(move, at) || move.wanted && !move.staged) {
-        move.kept = "newer";
-        return;
-      }
-      if (at.stat) taken2 = this.take(to, move.index);
-    }
-    if (taken2 && !this.fits(taken2, move)) {
-      move.kept = this.giveBack(taken2, to, move.index) ? "newer" : "failed";
-      return;
-    }
-    move.aside = taken2;
-    if (move.wanted) {
-      let came;
-      try {
-        came = putNew(this.file("b", move.index), to, () => this.aside(move.index));
-      } catch (error) {
-        if (taken2) this.giveBack(taken2, to, move.index);
-        throw error;
-      }
-      if (!came) {
-        move.kept = "newer";
-        return;
-      }
-    }
-    move.back = true;
-  }
-  take(from, index) {
-    const file = this.aside(index);
-    replace(from, file);
-    this.moved.push({ file, index });
-    return file;
-  }
-  /** Whether what was moved aside is what was expected there, with the rights it was seen with. */
-  fits(file, move) {
-    const now2 = read(file, this.limit);
-    const mode = move.gone ? move.mode : move.seen;
-    move.stamp = now2?.stamp;
-    return Boolean(now2?.one && move.expected && now2.bytes.equals(move.expected) && (mode === void 0 || now2.mode === mode));
-  }
-  /** Puts something back under its name, whatever it is. False when the name is taken by now: then it stays aside. */
-  giveBack(file, to, index) {
-    const stat = lstat2(file);
-    if (stat.isSymbolicLink()) {
-      try {
-        fs21.symlinkSync(fs21.readlinkSync(file), to);
-      } catch (error) {
-        if (error.code === "EEXIST") return false;
-        throw error;
-      }
-    } else if (stat.isDirectory()) {
-      if (lstat2(to)) return false;
-      fs21.renameSync(file, to);
-    } else if (!putNew(file, to, () => this.aside(index))) return false;
-    this.moved = this.moved.filter((other) => other.file !== file);
-    if (!stat.isDirectory()) fs21.unlinkSync(file);
-    return true;
-  }
-  /** What went comes again, because the one it made room for did not come. */
-  takeBack(move) {
-    move.back = false;
-    move.kept = "failed";
-    try {
-      this.makeParents(move);
-      held(this.folder, move.name, (dir) => this.giveBack(move.aside, path20.join(dir, path20.basename(move.name)), move.index));
-      move.aside = "";
-    } catch (error) {
-      this.missed(move, error);
-    }
-  }
-  /** An editor that had the file open wrote into the one that was moved aside. Then that is the newest and gets its place again. */
-  late(move) {
-    if (!move.back || !move.aside) return;
-    try {
-      const stat = lstat2(move.aside);
-      if (move.stamp ? stat && stampOf2(stat) === move.stamp : this.fits(move.aside, move)) return;
-      move.back = false;
-      move.kept = "failed";
-      held(this.folder, move.name, (dir) => {
-        const to = path20.join(dir, path20.basename(move.name));
-        if (move.wanted && lstat2(to)) {
-          const second = this.take(to, move.index);
-          if (!read(second, this.limit)?.bytes.equals(move.wanted)) {
-            this.giveBack(second, to, move.index);
-            return;
-          }
-        }
-        if (this.giveBack(move.aside, to, move.index)) move.kept = "newer";
-      });
-    } catch (error) {
-      this.missed(move, error);
-    }
-  }
-  /** Whether a file lies aside and nothing in its place, because it could not be put back. The next attempt has to go on from there. */
-  stranded(moves) {
-    return moves.some(({ kept, index, name }) => kept === "failed" && this.moved.some((other) => other.index === index) && !lstat2(path20.join(this.folder, name)));
-  }
-  /** From the folder into the backup on another disk. */
-  bringHome() {
-    if (this.near) return;
-    for (const { file } of this.moved) {
-      try {
-        bringHome(file, this.place, this.limit);
-      } catch (error) {
-        this.missed({}, error);
-      }
-    }
-  }
-  /** Once it is written down how it went, nobody needs these any more. What has its place has it under its own name. */
-  sweep(moves) {
-    for (const { index, wanted } of moves) {
-      if (!wanted) continue;
-      try {
-        fs21.unlinkSync(this.file("b", index));
-      } catch {
-      }
-    }
-  }
-  makeParents(move) {
-    let dir = this.folder;
-    move.made ||= [];
-    for (const part of move.name.split(path20.sep).slice(0, -1)) {
-      dir = path20.join(dir, part);
-      if (!lstat2(dir)) {
-        fs21.mkdirSync(dir);
-        move.made.push(path20.relative(this.folder, dir));
-      }
-      if (fs21.realpathSync(dir) !== dir) throw Object.assign(new Error("link"), { code: "link" });
-    }
-  }
-  /** Only the rights had changed. Without the right to read it there is no handle, and the name in a folder that is held has to do. */
-  turnRights(move) {
-    const [from, to] = move.rights;
-    held(this.folder, move.name, (dir) => {
-      const file = path20.join(dir, path20.basename(move.name));
-      const { stat } = this.look(move.name, file);
-      const mode = stat && stat.mode & 511;
-      if (!stat?.isFile() || stat.nlink !== 1 || ![from, to].includes(mode)) {
-        move.kept = "newer";
-        return;
-      }
-      if (mode !== to) {
-        let handle;
-        try {
-          handle = fs21.openSync(file, fs21.constants.O_RDONLY | (fs21.constants.O_NOFOLLOW || 0));
-          if (stampOf2(fs21.fstatSync(handle)) === stampOf2(stat)) fs21.fchmodSync(handle, to);
-          else move.kept = "newer";
-        } catch (error) {
-          if (error.code !== "EACCES") throw error;
-          fs21.chmodSync(file, to);
-        } finally {
-          if (handle !== void 0) fs21.closeSync(handle);
-        }
-      }
-      if (!move.kept) move.back = mode !== to || this.resuming;
-    });
-  }
-  /** Whether a file is already as `move` wants it, for a reader that must not touch anything. */
-  reached(move) {
-    if (move.done) return true;
-    if (move.kept) return false;
-    const { stat, now: now2 } = this.look(move.name);
-    if (move.rights) return Boolean(stat) && (stat.mode & 511) === move.rights[1];
-    return move.gone ? !stat : Boolean(now2?.bytes.equals(move.wanted));
-  }
-};
-
-// connect/undo.mjs
-var MB = 1024 * 1024;
-var LIMITS = { file: 20 * MB, all: 500 * MB, files: 5e4, depth: 40, records: 10, days: 7 };
-var BASE_DAYS = 1;
-var DAY = 864e5;
-var LISTED = 200;
-var TEXT2 = MB;
-var CLONE = MB;
-var SKIP2 = /* @__PURE__ */ new Set([
-  ".git",
-  "node_modules",
-  "venv",
-  ".venv",
-  "__pycache__",
-  "site-packages",
-  "target",
-  ".next",
-  ".nuxt",
-  ".cache",
-  ".gradle",
-  ".tox",
-  ".mypy_cache",
-  ".pytest_cache",
-  "deriveddata",
-  ".cc-writes",
-  ".ds_store"
-]);
-var BUILT = /* @__PURE__ */ new Set(["build", "dist", "out"]);
-var BUILDS = ["package.json", "pyproject.toml", "setup.py", "Cargo.toml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "composer.json"];
-var stampOf3 = ({ size, mtimeMs, ctimeMs, ino }) => `${size} ${mtimeMs} ${ctimeMs} ${ino}`;
-var RECORD = /^[0-9a-f]{32}-[0-9a-f]{32}\.json$/;
-var PART = /^([0-9a-f]{32}-[0-9a-f]{32})\.(json|todo|done)$/;
-var missing3 = (error) => ["ENOENT", "ENOTDIR"].includes(error.code);
-var entryOf = (stat) => ({ size: stat.size, stamp: stampOf3(stat), one: stat.nlink === 1, mode: stat.mode & 511, ino: stat.ino, mtimeMs: stat.mtimeMs, born: stat.birthtimeMs });
-function list2(folder, limits = LIMITS, before = null) {
-  const files = /* @__PURE__ */ new Map();
-  const dirs = /* @__PURE__ */ new Set();
-  const unseen = /* @__PURE__ */ new Set();
-  const unknown = /* @__PURE__ */ new Set();
-  let whole = true;
-  const visit = (dir, depth) => {
-    const here = path21.relative(folder, dir);
-    let entries;
-    try {
-      entries = fs22.readdirSync(dir, { withFileTypes: true });
-      if (fs22.realpathSync(dir) !== dir) throw new Error("link");
-    } catch {
-      unseen.add(here);
-      return;
-    }
-    const names = new Set(entries.map((entry) => entry.name));
-    const builds = BUILDS.some((name) => names.has(name));
-    for (const entry of entries) {
-      if (SKIP2.has(plainName(entry.name)) || LEFTOVER.test(entry.name)) continue;
-      const full = path21.join(dir, entry.name);
-      const name = path21.relative(folder, full);
-      if (entry.isDirectory()) {
-        const left = before?.unseen.has(name) || builds && BUILT.has(entry.name) && !before?.dirs.has(name);
-        if (left) unseen.add(name);
-        else if (depth >= limits.depth) whole = false;
-        else {
-          dirs.add(name);
-          visit(full, depth + 1);
-        }
-      }
-      if (!entry.isFile()) continue;
-      if (files.size >= limits.files) {
-        whole = false;
-        return;
-      }
-      try {
-        files.set(name, entryOf(fs22.lstatSync(full)));
-      } catch (error) {
-        if (!missing3(error)) unknown.add(name);
-      }
-    }
-  };
-  visit(folder, 0);
-  return { files, dirs, unseen, unknown, whole };
-}
-function listed(folder, names) {
-  const found = { files: /* @__PURE__ */ new Map(), dirs: /* @__PURE__ */ new Set(), unseen: /* @__PURE__ */ new Set(), unknown: /* @__PURE__ */ new Set(), whole: true };
-  for (const name of names) {
-    let dir = path21.dirname(name);
-    try {
-      const real2 = path21.join(folder, dir);
-      if (fs22.realpathSync(real2) !== real2) {
-        found.unknown.add(name);
-        continue;
-      }
-      for (; dir !== "."; dir = path21.dirname(dir)) found.dirs.add(dir);
-      const stat = fs22.lstatSync(path21.join(folder, name));
-      if (stat.isFile()) found.files.set(name, entryOf(stat));
-    } catch (error) {
-      if (!missing3(error)) found.unknown.add(name);
-    }
-  }
-  return found;
-}
-function under(dirs, name) {
-  if (dirs.has("")) return true;
-  for (let dir = path21.dirname(name); dir !== "."; dir = path21.dirname(dir)) if (dirs.has(dir)) return true;
-  return false;
-}
-function plainNames(names) {
-  return [...new Set(names.map((name) => {
-    const plain3 = path21.normalize(name);
-    if (path21.isAbsolute(name) || plain3 === "." || plain3.split(path21.sep)[0] === "..") throw Object.assign(new Error("path"), { code: "path" });
-    return plain3;
-  }))].sort();
-}
-function read2(folder, name, limit) {
-  let handle;
-  try {
-    handle = openNoLinks(folder, name, fs22.constants.O_RDONLY);
-    const stat = fs22.fstatSync(handle);
-    if (!stat.isFile() || stat.size > limit) return null;
-    return { bytes: fs22.readFileSync(handle), stamp: stampOf3(stat), mode: stat.mode & 511, one: stat.nlink === 1 };
-  } catch {
-    return null;
-  } finally {
-    if (handle !== void 0) fs22.closeSync(handle);
-  }
-}
-var isText2 = (bytes) => bytes.length <= TEXT2 && !bytes.includes(0);
-var shownPath3 = (name) => name.split(path21.sep).join("/");
-var nobody = { files: /* @__PURE__ */ new Map(), dirs: /* @__PURE__ */ new Set(), unseen: /* @__PURE__ */ new Set(), unknown: /* @__PURE__ */ new Set(), whole: true };
-var rightsOf = (mode) => mode.toString(8).padStart(3, "0");
-var failure2 = (changes = null) => Object.assign(new Error("undo"), { code: "undo_failed", changes });
-var Undo = class {
-  constructor({ dir, limits = {}, clock = Date.now, log = () => {
-  } }) {
-    Object.assign(this, { dir, limits: { ...LIMITS, ...limits }, clock, log });
-    this.jobs = /* @__PURE__ */ new Set();
-  }
-  recordFile(chat, turn, part = "json") {
-    return path21.join(this.dir, "records", `${chat}-${turn}.${part}`);
-  }
-  placeOf(folder) {
-    return path21.join(this.dir, "places", createHash6("sha256").update(folder).digest("hex").slice(0, 24));
-  }
-  /**
-   * Before an answer. Never throws: without a copy the answer still comes, and
-   * its list says why nothing can be taken back.
-   *
-   * With `only` it is for these files of the folder, which this program is
-   * about to write itself outside of an answer. `finish` has to follow in any
-   * case, also when the writing fails halfway. `at` is which folder it is
-   * (identity.mjs), for whoever knew before this was called.
-   */
-  async begin({ chat, turn, folder, at = identityOf(folder), only, over = () => false }) {
-    const job = { chat, turn, folder, at, only: only && plainNames(only), place: this.placeOf(folder), before: nobody, base: {}, note: "", shared: false, begun: Date.now(), wrote: new Wrote(folder) };
-    for (const other of this.besides(folder)) other.shared = job.shared = true;
-    this.jobs.add(job);
-    try {
-      job.before = this.look(job);
-      const sizes = [...job.before.files.values()].map(({ size }) => size > this.limits.file ? 0 : size);
-      if (!job.before.whole || sizes.reduce((sum, size) => sum + size, 0) > this.limits.all) job.note = "large";
-      else await this.copy(job, over);
-    } catch (error) {
-      this.log("undo_failed", { error: error.code || error.name });
-      job.note = "space";
-      job.base = {};
-    }
-    return job;
-  }
-  look({ folder, only }, before = null) {
-    return only ? listed(folder, only) : list2(folder, this.limits, before);
-  }
-  /** Of what `begin` was told it would write, this program wrote only these. The rest is none of its work, whoever changed it meanwhile. */
-  narrow(job, names) {
-    const own = new Set(plainNames([...names]));
-    job.only = job.only.filter((name) => own.has(name));
-    job.before = { ...job.before, files: new Map([...job.before.files].filter(([name]) => own.has(name))) };
-  }
-  /** What the provider program reports to have written (wrote.mjs), in its order. With `only` it is what this program wrote itself. */
-  wrote(job, steps) {
-    job?.wrote.add(steps);
-  }
-  /** Who works in this folder, above it or in it. */
-  besides(folder) {
-    return [...this.jobs].filter((job) => overlap(job.folder, folder));
-  }
-  async copy(job, over) {
-    privateDir(job.place);
-    const last = readJson(path21.join(job.place, "last.json"), {}, { damaged: {} })?.files || {};
-    if (job.only) job.base = Object.fromEntries(Object.entries(last).filter(([name]) => !job.only.includes(name)));
-    let copied = 0;
-    for (const [name, { size, stamp }] of job.before.files) {
-      if (over()) return;
-      if (size > this.limits.file) continue;
-      const [before, id] = Object.hasOwn(last, name) && last[name] || [];
-      if (before === stamp && fs22.existsSync(path21.join(job.place, id))) {
-        job.base[name] = last[name];
-        continue;
-      }
-      const kept = size >= CLONE ? await this.clone(job, name, stamp) : this.keep(job, name);
-      if (kept) job.base[name] = kept;
-      copied += 1;
-      if (copied % 50 === 0) await new Promise(setImmediate);
-    }
-    this.saveBase(job);
-  }
-  saveBase({ place, base }) {
-    writeJson(path21.join(place, "last.json"), { at: this.clock(), files: base });
-  }
-  /** `[stamp, id, mode]` of a copy, or null for a file that cannot be read. A full disk throws. */
-  keep({ folder, place }, name, found = read2(folder, name, this.limits.file)) {
-    if (!found) return null;
-    const id = randomBytes11(12).toString("hex");
-    try {
-      fs22.writeFileSync(path21.join(place, id), found.bytes, { flag: "wx", mode: 384 });
-    } catch (error) {
-      fs22.rmSync(path21.join(place, id), { force: true });
-      throw error;
-    }
-    return [found.stamp, id, found.mode];
-  }
-  /** On a Mac only its own `cp` makes a copy that takes no space. It goes by the path, so afterwards that must still be the file that was listed. */
-  async clone(job, name, stamp) {
-    if (process.platform !== "darwin") return this.keep(job, name);
-    const id = randomBytes11(12).toString("hex");
-    const to = path21.join(job.place, id);
-    const { code } = await run("/bin/cp", ["-c", path21.join(job.folder, name), to], { timeout: 6e4 });
-    let handle;
-    try {
-      handle = openNoLinks(job.folder, name, fs22.constants.O_RDONLY);
-      const stat = fs22.fstatSync(handle);
-      if (code === 0 && stampOf3(stat) === stamp && fs22.statSync(to).size === stat.size) {
-        fs22.chmodSync(to, 384);
-        return [stamp, id, stat.mode & 511];
-      }
-    } catch {
-    } finally {
-      if (handle !== void 0) fs22.closeSync(handle);
-    }
-    fs22.rmSync(to, { force: true });
-    return this.keep(job, name);
-  }
-  blob(place, id) {
-    return id ? fs22.readFileSync(path21.join(place, id)) : null;
-  }
-  /** The same, or null when the copy itself cannot be read. */
-  copied(place, id) {
-    try {
-      return this.blob(place, id);
-    } catch {
-      return null;
-    }
-  }
-  /** After an answer: what it changed, for the turn, or null. Never throws. */
-  finish(job) {
-    try {
-      return this.compare(job);
-    } catch (error) {
-      this.log("undo_failed", { error: error.code || error.name });
-      return null;
-    } finally {
-      this.jobs.delete(job);
-      try {
-        this.thin(job);
-      } catch (error) {
-        this.log("clean_failed", { error: error.code || error.name });
-      }
-    }
-  }
-  compare(job) {
-    const { before, folder } = job;
-    if (!sameFolder(job.at, identityOf(folder))) {
-      this.drop(`${job.chat}-${job.turn}.json`);
-      return null;
-    }
-    const after = this.look(job, before);
-    const names = [.../* @__PURE__ */ new Set([...before.files.keys(), ...after.files.keys()])].sort().filter((name) => ![before, after].some(({ unseen, unknown }) => under(unseen, name) || unknown.has(name)));
-    const states = this.proven(job);
-    const base = { ...job.base };
-    const found = [];
-    let room = this.limits.all;
-    let full = false;
-    for (const name of names) {
-      const [old, now2] = [before.files.get(name), after.files.get(name)];
-      if (old?.stamp === now2?.stamp) continue;
-      if (!now2 && !after.whole) continue;
-      if (!old && !before.whole && now2.born < job.begun) continue;
-      const entry = { path: name, kind: !old ? "added" : !now2 ? "deleted" : "changed", before: job.base[name]?.[1] || "", mode: job.base[name]?.[2], after: "" };
-      const content = now2 && now2.size <= this.limits.file ? read2(folder, name, this.limits.file) : null;
-      const was = entry.before ? this.copied(job.place, entry.before) : null;
-      const linked = old?.one === false || now2?.one === false;
-      const closed = was && now2 && !content && now2.size === old.size && now2.mtimeMs === old.mtimeMs && now2.ino === old.ino;
-      if (closed || content && was?.equals(content.bytes)) {
-        base[name] = [now2.stamp, entry.before, now2.mode];
-        if (now2.mode !== entry.mode) found.push({ ...entry, after: entry.before, modeAfter: now2.mode, kept: linked ? "linked" : "", sure: false, lines: false, added: 0, removed: 0 });
-        continue;
-      }
-      delete base[name];
-      const saved = !job.note && !full && after.whole && (!old || was) && (!now2 || content && content.bytes.length <= room);
-      if (saved && now2) {
-        try {
-          base[name] = this.keep(job, name, content);
-          entry.after = base[name][1];
-          entry.modeAfter = content.mode;
-          room -= content.bytes.length;
-        } catch (error) {
-          if (!noSpace(error)) throw error;
-          full = true;
-        }
-      }
-      entry.kept = !saved || now2 && !entry.after ? "large" : linked ? "linked" : "";
-      const state = states.get(name);
-      entry.sure = now2 ? Boolean(content && state?.equals(content.bytes)) && (!old || old.mode === now2.mode) : state === null;
-      const texts = [was, content?.bytes].filter(Boolean);
-      const { added, removed } = !entry.kept && texts.every(isText2) ? count2(lineDiff(String(was || ""), String(content?.bytes || ""))) : { added: 0, removed: 0 };
-      found.push({ ...entry, lines: added + removed > 0, added, removed });
-    }
-    if (!job.note && after.whole) {
-      job.base = base;
-      try {
-        this.saveBase(job);
-      } catch {
-      }
-    }
-    this.drop(`${job.chat}-${job.turn}.json`);
-    if (!found.length) return null;
-    const note = job.shared ? "shared" : job.note || (!after.whole ? "large" : full ? "space" : "");
-    const back2 = !note && found.some((entry) => !entry.kept);
-    if (back2) {
-      writeJson(this.recordFile(job.chat, job.turn), {
-        at: this.clock(),
-        folder,
-        which: job.at,
-        place: path21.basename(job.place),
-        files: found,
-        made: [...after.dirs].filter((dir) => !before.dirs.has(dir))
-      });
-    }
-    return this.publicChanges(found, { undo: back2 ? "ready" : "", note });
-  }
-  /** How the files would look if only the provider program had written them (wrote.mjs). */
-  proven({ before, base, place, wrote }) {
-    return wrote.play((name) => {
-      if (!before.files.has(name)) return null;
-      try {
-        return base[name] ? this.blob(place, base[name][1]) : void 0;
-      } catch {
-        return void 0;
-      }
-    });
-  }
-  publicChanges(files, { undo, note = "" }) {
-    return {
-      files: files.slice(0, LISTED).map(({ path: name, kind, added, removed, lines: lines2, kept, sure, mode, modeAfter }) => ({
-        path: shownPath3(name),
-        kind,
-        added,
-        removed,
-        lines: undo ? lines2 : false,
-        ...kind === "changed" && mode !== void 0 && modeAfter !== void 0 && mode !== modeAfter ? { rights: [rightsOf(mode), rightsOf(modeAfter)] } : {},
-        ...sure ? {} : { sure: false },
-        ...undo && kept ? { kept } : {}
-      })),
-      more: Math.max(0, files.length - LISTED),
-      undo,
-      ...note ? { note } : {}
-    };
-  }
-  /** What is known of an answer's changes, or null. Of one that cannot be read right now `load` throws. */
-  record(chat, turn) {
-    try {
-      return this.load(chat, turn);
-    } catch {
-      return null;
-    }
-  }
-  load(chat, turn) {
-    const [found, todo, done] = ["json", "todo", "done"].map((part) => readJson(this.recordFile(chat, turn, part)));
-    if (!found) return null;
-    if (!Array.isArray(found.files) || !/^[0-9a-f]{24}$/.test(found.place) || typeof found.folder !== "string") throw Object.assign(new Error("damaged"), { code: "damaged" });
-    const open3 = todo && TAG.test(todo.tag) && done?.tag !== todo.tag ? todo : null;
-    return {
-      ...found,
-      place: path21.join(this.dir, "places", found.place),
-      state: done?.state || "ready",
-      intent: open3,
-      files: found.files.map((file, index) => done?.files[index] ? { ...file, kept: done.files[index][0], back: done.files[index][1] } : file),
-      tags: [.../* @__PURE__ */ new Set([...done?.tags || [], ...open3 ? [open3.tag] : []])],
-      restored: done?.made || []
-    };
-  }
-  /** The folder is still the one the answer worked in. */
-  here({ folder, which }) {
-    try {
-      return sameFolder(which, identityOf(folder)) && fs22.realpathSync(folder) === folder;
-    } catch {
-      return false;
-    }
-  }
-  /** "ready" or "undone". Where the end of an attempt was never written down, the files say it. */
-  stand(record) {
-    const { intent, state } = record;
-    if (!intent || !this.here(record)) return state;
-    try {
-      const swap = new Swap({ ...record, tag: intent.tag, limit: this.limits.file });
-      return record.files.every((file, index) => swap.reached(this.plan(record, file, index, intent))) ? intent.to : state;
-    } catch {
-      return state;
-    }
-  }
-  /** The changes as they stand now. The record knows, also when the turn could not be saved; an old one may be gone. */
-  shown(turn) {
-    if (!turn.changes?.undo) return turn;
-    const record = this.record(turn.chat_id, turn.id);
-    const changes = record ? this.publicChanges(record.files, { undo: this.stand(record) }) : { ...turn.changes, undo: "", files: turn.changes.files.map((file) => ({ ...file, lines: false })) };
-    return { ...turn, changes };
-  }
-  /** Whether files of this answer are not as it left them, because somebody took them back. */
-  taken(turn) {
-    const record = turn.changes?.undo ? this.record(turn.chat_id, turn.id) : null;
-    return Boolean(record) && (this.stand(record) === "undone" || record.files.some(({ back: back2 }) => back2));
-  }
-  /** One file's changed lines, or null. */
-  diff(chat, turn, index) {
-    const record = this.record(chat, turn);
-    const file = record?.files[index];
-    if (!file?.lines || index >= LISTED) return null;
-    try {
-      const [before, after] = [file.before, file.after].map((id) => String(this.blob(record.place, id) || ""));
-      return { path: shownPath3(file.path), kind: file.kind, ...places(lineDiff(before, after)) };
-    } catch {
-      return null;
-    }
-  }
-  /** Whether all of these are files of this answer that the person has seen. */
-  names(record, given) {
-    const known2 = new Set(record.files.slice(0, LISTED).map((file) => shownPath3(file.path)));
-    return given.every((name) => known2.has(name));
-  }
-  /**
-   * Takes an answer's changes back, or brings them back with `again`. `also`
-   * names the files that are not proven to be the AI's and go back as well. In
-   * one go and without a pause, so that no answer begins in between. Returns
-   * the changes as they are then, or null when the copy is gone or another
-   * folder lies there. Throws `undo_failed` with the changes when it did not
-   * work, or not everywhere, or nobody could write down how it went.
-   *
-   * What was begun and cut off comes to its end first.
-   */
-  apply(chat, turn, again = false, also = []) {
-    const record = this.record(chat, turn);
-    if (!record || !this.here(record)) return null;
-    const to = again ? "ready" : "undone";
-    if (!record.intent) return this.carry(chat, turn, record, { to, also, tag: randomBytes11(6).toString("hex") });
-    const changes = this.carry(chat, turn, record, record.intent, true);
-    return changes.undo === to ? changes : this.apply(chat, turn, again, also);
-  }
-  carry(chat, turn, record, intent, resuming = false) {
-    const { folder, place, state } = record;
-    const again = intent.to === "ready";
-    const [todo, done] = [this.recordFile(chat, turn, "todo"), this.recordFile(chat, turn, "done")];
-    const moves = record.files.map((file, index) => this.plan(record, file, index, intent));
-    const missed = (move, error) => {
-      this.log("undo_failed", { error: error.code || error.name });
-      move.kept = "failed";
-      move.back = false;
-    };
-    let room;
-    let swap;
-    if (!resuming) this.tidy(folder, place);
-    try {
-      if (!resuming) writeJson(todo, { ...intent, at: this.clock() });
-      room = reserve(done, void 0, this.longest(record, intent));
-      swap = new Swap({ folder, place, tag: intent.tag, limit: this.limits.file, near: this.near?.(folder), resuming, missed });
-      for (const move of moves) swap.stage(move);
-      if (moves.some(({ kept }) => kept === "failed")) throw Object.assign(new Error("undo"), { code: "undo_failed" });
-    } catch (error) {
-      if (error.code !== "undo_failed") this.log("undo_failed", { error: error.code || error.name });
-      room?.drop();
-      if (!resuming) {
-        swap?.sweep(moves);
-        sweep(todo);
-      }
-      const files2 = record.files.map((file, index) => moves[index].kept === "failed" ? { ...file, kept: "failed" } : file);
-      throw failure2(this.publicChanges(files2, { undo: this.stand(this.record(chat, turn) || record) }));
-    }
-    const folders2 = () => this.dropDirs(folder, again ? record.restored : record.made || [], moves);
-    swap.run(moves, folders2);
-    folders2();
-    this.dropMade(folder, moves);
-    const now2 = moves.some(({ kept }) => kept === "failed") ? state : intent.to;
-    const files = record.files.map((file, index) => {
-      const { kept, back: back2 = false } = moves[index];
-      return { ...file, kept, back: again ? Boolean(file.back) && kept === "failed" : back2 };
-    });
-    if (swap.stranded(moves)) {
-      room.drop();
-      throw failure2(this.publicChanges(files, { undo: state }));
-    }
-    const restored = [...again ? [] : record.restored, ...moves.flatMap(({ made = [] }) => made)];
-    try {
-      room.write({ tag: intent.tag, state: now2, tags: [...this.prune(record, intent.tag), intent.tag], made: [...new Set(restored)], files: files.map(({ kept, back: back2 }) => [kept, back2]) });
-      room.settle();
-    } catch (error) {
-      this.log("undo_failed", { error: error.code || error.name });
-      room.drop();
-      throw failure2(this.publicChanges(files, { undo: this.stand({ ...record, intent }) }));
-    }
-    sweep(todo);
-    swap.sweep(moves);
-    const changes = this.publicChanges(files, { undo: now2 });
-    if (now2 !== intent.to) throw failure2(changes);
-    return changes;
-  }
-  /** With the backup on another disk something may still lie in the project that could not be taken out of it. Never throws. */
-  tidy(folder, place) {
-    try {
-      if (this.near ? this.near(folder) : isNear(folder, place)) return;
-      const records = this.records().map((name) => this.record(...name.slice(0, -5).split("-"))).filter((record) => record?.folder === folder);
-      const open3 = new Set(records.flatMap(({ intent }) => intent ? [intent.tag] : []));
-      tidy({ folder, place, limit: this.limits.file, known: new Set(records.flatMap(({ tags }) => tags)), open: open3 });
-    } catch (error) {
-      this.log("clean_failed", { error: error.code || error.name });
-    }
-  }
-  /** How long the note about the end can get, so that there is room for it before anything changes. */
-  longest({ files, tags }, { tag }) {
-    const dirs = new Set(files.flatMap(({ path: name }) => name.split(path21.sep).slice(0, -1).map((_, end, parts) => parts.slice(0, end + 1).join(path21.sep))));
-    return Buffer.byteLength(encode({ tag, state: "undone", tags: [...tags, tag], made: [...dirs], files: files.map(() => ["linked", false]) })) + 1024;
-  }
-  /** What has to happen with one file (swap.mjs), `done` when nothing. */
-  plan({ place }, file, index, { to, also }) {
-    const again = to === "ready";
-    const { path: name, kept, sure, back: back2 } = file;
-    if (kept === "large" || kept === "linked") return { index, kept, done: true };
-    if (again && !back2) return { index, kept: "", done: true };
-    if (!again && back2) return { index, kept: "", back: true, done: true };
-    if (!again && !sure && !(also || []).includes(shownPath3(name))) return { index, kept: "unsure", done: true };
-    const move = { index, name, kept: "" };
-    try {
-      const [from, wanted, mode, modeTo] = again ? [file.before, file.after, file.mode, file.modeAfter] : [file.after, file.before, file.modeAfter, file.mode];
-      if (from && from === wanted) return { ...move, rights: [mode, modeTo] };
-      const expected = this.blob(place, from);
-      return wanted ? { ...move, wanted: this.blob(place, wanted), expected, mode, modeTo } : { ...move, gone: true, expected, mode };
-    } catch (error) {
-      this.log("undo_failed", { error: error.code || error.name });
-      return { ...move, kept: "failed" };
-    }
-  }
-  /** Which earlier attempts still have something aside that the copies do not have. What they have as well goes, or every click would take the same room again. */
-  prune({ place, files, tags }, now2) {
-    return tags.filter((tag) => tag !== now2 && this.asides(place, tag).filter(({ id, index }) => {
-      const file = files[index];
-      try {
-        const bytes = fs22.readFileSync(path21.join(place, id));
-        if (![file.before, file.after].some((copy) => copy && this.copied(place, copy)?.equals(bytes))) return true;
-        fs22.unlinkSync(path21.join(place, id));
-        return false;
-      } catch {
-        return true;
-      }
-    }).length);
-  }
-  asides(place, tag) {
-    return fs22.readdirSync(place).filter((id) => id.startsWith(tag) && id.length === 24 && id[12] !== "b").map((id) => ({ id, index: parseInt(id.slice(13), 16) }));
-  }
-  /** After a crash: brings to its end what was begun, where `may(record, chat, turn)` still allows it. */
-  resume(may) {
-    for (const name of this.records()) {
-      const [chat, turn] = name.slice(0, -5).split("-");
-      try {
-        const { intent, ...record } = this.load(chat, turn) || {};
-        if (intent && may(record, chat, turn)) this.apply(chat, turn, intent.to === "ready", intent.also);
-      } catch (error) {
-        this.log("undo_failed", { error: error.code || error.name });
-      }
-    }
-  }
-  /** Of these folders go the ones a file went from and nothing is left in. */
-  dropDirs(folder, names, moves) {
-    const left = new Set(moves.filter(({ gone, kept }) => gone && !kept).flatMap(({ name }) => {
-      const dirs = [];
-      for (let dir = path21.dirname(name); dir !== "."; dir = path21.dirname(dir)) dirs.push(dir);
-      return dirs;
-    }));
-    this.dropEmpty(folder, names.filter((dir) => left.has(dir)));
-  }
-  /** What was made for a file that did not come after all. */
-  dropMade(folder, moves) {
-    for (const move of moves) {
-      if (!move.kept || !move.made) continue;
-      this.dropEmpty(folder, move.made);
-      move.made = move.made.filter((dir) => fs22.existsSync(path21.join(folder, dir)));
-    }
-  }
-  dropEmpty(folder, names) {
-    for (const name of [...names].sort((a, b) => b.length - a.length)) {
-      try {
-        const full = path21.join(folder, name);
-        if (fs22.realpathSync(full) === full) fs22.rmdirSync(full);
-      } catch {
-      }
-    }
-  }
-  records() {
-    try {
-      return fs22.readdirSync(path21.join(this.dir, "records")).filter((name) => RECORD.test(name));
-    } catch {
-      return [];
-    }
-  }
-  drop(name) {
-    for (const part of ["json", "todo", "done"]) sweep(path21.join(this.dir, "records", `${name.slice(0, -5)}.${part}`));
-  }
-  forget(chat) {
-    for (const name of this.records()) if (name.startsWith(`${chat}-`)) this.drop(name);
-    this.clean();
-  }
-  /** When something in `records` was last written, 0 where nobody can say. */
-  age(name) {
-    try {
-      return fs22.statSync(path21.join(this.dir, "records", name)).mtimeMs;
-    } catch {
-      return 0;
-    }
-  }
-  /** Only the last answers of a chat can be taken back. */
-  thin({ chat }) {
-    const own = this.records().filter((name) => name.startsWith(`${chat}-`)).sort((a, b) => this.age(b) - this.age(a));
-    for (const name of own.slice(this.limits.records)) this.drop(name);
-  }
-  /** Whatever is too old, and every copy no record knows any more. */
-  clean() {
-    const now2 = this.clock();
-    const old = (at) => now2 - at > this.limits.days * DAY;
-    const used = /* @__PURE__ */ new Map();
-    let blind = false;
-    for (const name of this.records()) {
-      let record;
-      try {
-        record = this.load(...name.slice(0, -5).split("-"));
-      } catch {
-        if (old(this.age(name))) this.drop(name);
-        else blind = true;
-        continue;
-      }
-      if (!record || old(record.at)) {
-        this.drop(name);
-        continue;
-      }
-      const ids = used.get(record.place) || /* @__PURE__ */ new Set();
-      for (const { before, after } of record.files) ids.add(before).add(after);
-      for (const tag of record.tags) ids.add(tag);
-      if (record.intent) ids.add(`${record.intent.tag}b`);
-      else if (this.here(record)) this.tidy(record.folder, record.place);
-      used.set(record.place, ids);
-    }
-    this.cleanParts(now2);
-    if (!blind) this.cleanPlaces(now2, used);
-  }
-  /** What a crash left of a record: a part without the rest, or one that was never finished. */
-  cleanParts(now2) {
-    const whole = new Set(this.records().map((name) => name.slice(0, -5)));
-    const dir = path21.join(this.dir, "records");
-    let names = [];
-    try {
-      names = fs22.readdirSync(dir);
-    } catch {
-    }
-    for (const name of names) {
-      const known2 = PART.exec(name);
-      if (known2 ? !whole.has(known2[1]) : now2 - this.age(name) > DAY) sweep(path21.join(dir, name));
-    }
-  }
-  cleanPlaces(now2, used) {
-    let all = [];
-    try {
-      all = fs22.readdirSync(path21.join(this.dir, "places")).map((name) => path21.join(this.dir, "places", name));
-    } catch {
-    }
-    for (const place of all) {
-      if ([...this.jobs].some((job) => job.place === place)) continue;
-      try {
-        const last = readJson(path21.join(place, "last.json"), null, { damaged: null });
-        const fresh = last && now2 - last.at < BASE_DAYS * DAY;
-        const ids = used.get(place) || /* @__PURE__ */ new Set();
-        if (!fresh && !ids.size) {
-          sweep(place);
-          continue;
-        }
-        if (fresh) for (const [, id] of Object.values(last.files)) ids.add(id);
-        else sweep(path21.join(place, "last.json"));
-        const kept = (id) => ids.has(id) || ids.has(id.slice(0, 12)) && (id[12] !== "b" || ids.has(id.slice(0, 13)));
-        for (const id of fs22.readdirSync(place)) if (/^[0-9a-f]{24}$/.test(id) && !kept(id)) sweep(path21.join(place, id));
-      } catch (error) {
-        this.log("clean_failed", { error: error.code || error.name });
-      }
-    }
-  }
-};
-
-// connect/app.mjs
-var CLEAN_EVERY = 10 * 6e4;
-var LAST_WAIT = 4e3;
-var PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
-function accessOf(paths, device, more = {}) {
-  const now2 = () => readJson(paths.device, null, { damaged: null });
-  const replaced = () => {
-    const other = now2();
-    return Boolean(other) && (other.revoked === true || other.token !== device.token);
-  };
-  const access = new Access({ file: path22.join(device.dir, "access.json"), device: device.id, own: [paths.home, paths.files], replaced, ...more });
-  try {
-    if (!access.connected && device.token && now2()?.token === device.token) access.begin("", null);
-  } catch {
-  }
-  return access;
-}
-var App = class {
-  /**
-   * `device` = {base, token, name, dir}: where consens is, what identifies
-   * this computer there, and the folder of this account's chats.
-   */
-  constructor({ paths, device, drivers, log = () => {
-  }, awake = new Awake({ log }), onWelcome = () => {
-  }, onBye = () => {
-  }, onChange = () => {
-  }, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, home }) {
-    Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
-    dropTmp(paths);
-    let tmp;
-    this.store = new ChatStore(privateDir(device.dir), { log });
-    this.live = new LiveRuns();
-    this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.runs.enforce() });
-    this.undo = new Undo({ dir: paths.undo, log });
-    this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
-    this.runs = new Runs({
-      store: this.store,
-      live: this.live,
-      drivers,
-      files: paths.files,
-      tmp: () => {
-        tmp ||= freshTmp(paths);
-        return tmp;
-      },
-      log,
-      awake: () => awake.hold(),
-      access: this.access,
-      undo: this.undo,
-      profile: () => this.profile(),
-      commands: (id, access) => this.providers.commands(id, access),
-      onOutcome: (id, result, since) => this.providers.outcome(id, result, since),
-      onLimits: (id, windows) => this.providers.report(id, windows),
-      onChange: () => this.onChange()
-    });
-    this.api = new Api({
-      store: this.store,
-      live: this.live,
-      runs: this.runs,
-      reviews: new Reviews(this.runs),
-      providers: this.providers,
-      access: this.access,
-      undo: this.undo,
-      terminal,
-      log,
-      forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions))
-    });
-    this.link = new Link({
-      url: `${device.base.replace(/^http/, "ws")}/connect/ws`,
-      token: device.token,
-      name: device.name,
-      platform: PLATFORM,
-      api: this.api,
-      providers: () => this.providers.shown(),
-      log,
-      ...link,
-      on: {
-        welcome: (message) => this.welcome(message),
-        down: () => {
-          this.downSince = Date.now();
-          this.note(this.farewell);
-        },
-        bye: (reason) => this.bye(reason),
-        login: () => this.providers.login(),
-        logout: () => this.logout(),
-        refresh: () => this.providers.seen()
-      }
-    });
-    this.downSince = Date.now();
-  }
-  async start() {
-    this.runs.recover();
-    this.undo.resume((record, chat, turn) => this.api.mayTouch(record.folder, chat, turn));
-    this.clean();
-    this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
-    this.guard = setInterval(() => {
-      this.checkLink();
-      this.runs.enforce();
-      this.store.flush();
-      this.runs.recover();
-    }, Math.min(3e4, this.unlinkedLimit));
-    this.link.start();
-    await this.providers.start();
-  }
-  welcome({ providers, version, minimum_version: minimum }) {
-    const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
-    this.providers.allowed = allowed;
-    allowed.forEach((id) => this.providers.first(id));
-    for (const run2 of this.runs.running.values()) if (!allowed.includes(run2.provider)) this.runs.stop(run2.chat, run2.request, "not_eligible");
-    this.downSince = 0;
-    this.farewell = "";
-    this.link.announce();
-    this.note();
-    this.log("connected", { version });
-    this.runs.refreshProfile();
-    this.onWelcome({ version, minimum });
-  }
-  /** A program that is still open would keep using the sign-in it has. Resolves to whether OpenAI confirmed the end. */
-  async logout() {
-    for (const run2 of this.runs.running.values()) if (run2.provider === "chatgpt") this.runs.stop(run2.chat, run2.request);
-    this.runs.closeWarm();
-    try {
-      return await this.providers.logout();
-    } catch (error) {
-      this.log("logout_failed", { code: error.code || error.name });
-      return false;
-    }
-  }
-  bye(reason) {
-    this.log("goodbye", { reason });
-    if (reason === "revoked" || reason === "disabled") this.runs.stopAll("device_offline");
-    this.farewell = reason;
-    this.note(reason);
-    this.onBye(reason);
-  }
-  changed() {
-    this.link?.announce();
-    this.note();
-  }
-  /** For `consens-connect status`, which is another process. A full disk must not end the program over it. */
-  note(reason = "") {
-    const providers = Object.fromEntries(Object.entries(this.providers?.states || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
-    try {
-      writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: (/* @__PURE__ */ new Date()).toISOString(), providers });
-    } catch (error) {
-      this.log("save_failed", { error: error.code || error.name });
-    }
-    this.onChange();
-  }
-  /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. */
-  checkLink() {
-    if (!this.downSince) return;
-    for (const run2 of [...this.runs.running.values()]) {
-      if (!run2.holds?.open && Date.now() - Math.max(this.downSince, run2.decidedAt || 0) >= this.unlinkedLimit) this.runs.stop(run2.chat, run2.request, "device_offline");
-    }
-  }
-  /** What a person at this computer can decide, for its window and its terminal. */
-  local() {
-    const holds = [...this.runs.running.values()].filter((run2) => run2.holds?.open).map(({ chat, request, provider, holds: { hold, folder } }) => {
-      const { title, temporary } = this.store.get(chat) || {};
-      return { chat, request, provider, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold, folder) };
-    });
-    return { ...this.access.local(), holds };
-  }
-  /** `request` as in person.mjs. Resolves to how things stand after it, with `error` when it did not work. */
-  async person(request) {
-    const error = await decideHere(this, request);
-    return { ...this.local(), error };
-  }
-  clean() {
-    this.undo.clean();
-    for (const chat of this.store.expired()) if (!this.runs.of(chat.id).length) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
-  }
-  async profile() {
-    const response = await fetch(`${this.device.base}/connect/profile`, {
-      headers: { authorization: `Bearer ${this.device.token}` },
-      redirect: "error",
-      signal: AbortSignal.timeout(5e3)
-    });
-    return response.ok ? response.json() : null;
-  }
-  /** Resolves when the provider programs are gone, or a moment later if one will not go. */
-  stop() {
-    clearInterval(this.cleaner);
-    clearInterval(this.guard);
-    this.providers.stop();
-    const gone = this.runs.shutdown();
-    this.link.stop();
-    this.note("stopped");
-    let timer;
-    const late = new Promise((resolve) => {
-      timer = setTimeout(resolve, LAST_WAIT);
-    });
-    return Promise.race([gone, late]).then(() => {
-      clearTimeout(timer);
-      dropTmp(this.paths);
-    });
-  }
-};
-
-// connect/desktop.mjs
-import fs27 from "node:fs";
-import path26 from "node:path";
-import readline2 from "node:readline";
-
-// connect/arrival.mjs
-import http3 from "node:http";
-import { createHash as createHash7, randomBytes as randomBytes12, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
-var LIFETIME = 10 * 6e4;
-var POLL = 25e3;
-var GOODBYE = 3e3;
-var same2 = (given, wanted) => {
-  const [a, b] = [Buffer.from(String(given || "")), Buffer.from(wanted)];
-  return a.length === b.length && timingSafeEqual2(a, b);
-};
-var WORDS2 = {
-  de: { wait: "Bestätige auf deinem Computer", over: "Du kannst dieses Fenster schließen", old: "Dieser Link gilt nicht mehr" },
-  en: { wait: "Confirm on your computer", over: "You can close this window", old: "This link is no longer valid" }
-};
-var page2 = (text3, nonce, waiting) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>consens</title>
-<style nonce="${nonce}">:root{color-scheme:light dark}body{margin:0;height:100vh;display:grid;place-items:center;font:600 20px/1.3 system-ui;letter-spacing:-.01em;color:light-dark(#1d1d1f,#f5f5f7);background:light-dark(#fff,#050505)}</style>
-<p id="text" role="status">${text3.now}</p>${waiting ? `<script nonce="${nonce}">
-const over = () => { document.getElementById("text").textContent = ${JSON.stringify(text3.over)}; };
-const wait = () => fetch("/settled").then((answer) => answer.json()).then((end) => { if (end.to) location.replace(end.to); else if (end.over) over(); else wait(); }).catch(over);
-wait();
-</script>` : ""}`;
-var Arrival = class {
-  constructor({ base, lifetime = LIFETIME }) {
-    Object.assign(this, { base, lifetime, verifier: randomBytes12(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
-    this.state = createHash7("sha256").update(this.verifier).digest("hex");
-    this.code = new Promise((resolve, reject) => {
-      Object.assign(this, { take: resolve, refuse: reject });
-    });
-    this.code.catch(() => {
-    });
-  }
-  /** Resolves to the page to open in the browser. */
-  async start() {
-    this.server = http3.createServer((request, response) => this.answer(request, response));
-    await new Promise((resolve, reject) => {
-      this.server.once("error", reject);
-      this.server.listen(0, "127.0.0.1", resolve);
-    });
-    this.timer = setTimeout(() => this.settle({ over: true }), this.lifetime);
-    this.host = `127.0.0.1:${this.server.address().port}`;
-    return `${this.base}/app?connect=desktop&port=${this.server.address().port}&state=${this.state}`;
-  }
-  answer(request, response) {
-    const url = readAddress(request.url, "http://127.0.0.1");
-    const ours = url && request.method === "GET" && request.headers.host === this.host;
-    if (ours && url.pathname === "/pair") {
-      const wanted = !this.taken && !this.end && same2(url.searchParams.get("state"), this.state);
-      if (wanted) {
-        this.taken = true;
-        this.take(url.searchParams.get("code") || "");
-      }
-      response.writeHead(303, { location: wanted ? "/wait" : "/over", "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
-      return;
-    }
-    if (ours && this.taken && url.pathname === "/settled") {
-      this.poll(response);
-      return;
-    }
-    const words3 = /^de/i.test(request.headers["accept-language"] || "") ? WORDS2.de : WORDS2.en;
-    const waiting = Boolean(ours && this.taken && url.pathname === "/wait");
-    const nonce = randomBytes12(16).toString("base64");
-    response.writeHead(waiting ? 200 : 400, {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-      "referrer-policy": "no-referrer",
-      "x-content-type-options": "nosniff",
-      "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'`
-    });
-    response.end(page2({ now: waiting ? words3.wait : words3.old, over: words3.over }, nonce, waiting));
-  }
-  poll(response) {
-    const reply = () => {
-      clearTimeout(timer);
-      this.waiting.delete(reply);
-      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(this.end || {}));
-      if (this.end) this.close();
-    };
-    const timer = setTimeout(reply, this.end ? 0 : POLL);
-    this.waiting.add(reply);
-    response.on("close", () => {
-      clearTimeout(timer);
-      this.waiting.delete(reply);
-    });
-    if (this.end) reply();
-  }
-  /** `{to}` sends the browser on, `{over: true}` leaves it where it is. Afterwards nothing listens any more. */
-  settle(end) {
-    if (this.end) return;
-    this.end = end;
-    clearTimeout(this.timer);
-    this.refuse(Object.assign(new Error("over"), { code: "over" }));
-    for (const reply of [...this.waiting]) reply();
-    this.last = setTimeout(() => this.close(), this.taken ? GOODBYE : 0);
-  }
-  close() {
-    clearTimeout(this.last);
-    this.server.close();
-    this.server.closeIdleConnections();
-    setTimeout(() => this.server.closeAllConnections(), 1e3).unref();
-  }
-};
-
-// connect/log.mjs
-import fs23 from "node:fs";
-var LIMIT = 1024 * 1024;
-function logger(paths) {
-  privateDir(paths.home);
-  return (event, data = {}) => {
-    try {
-      if ((fs23.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT) fs23.renameSync(paths.log, `${paths.log}.1`);
-      fs23.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
-`, { mode: 384 });
-    } catch {
-    }
-  };
-}
-function survive(log) {
-  for (const event of ["unhandledRejection", "uncaughtException"]) process.on(event, (error) => log("error", { error: error?.code || error?.name }));
-}
-
 // connect/pair.mjs
-import fs24 from "node:fs";
+import fs20 from "node:fs";
 import os10 from "node:os";
 import readline from "node:readline/promises";
 import tty from "node:tty";
-import { createHash as createHash8 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import { spawnSync as spawnSync3 } from "node:child_process";
 var BASE = "https://www.consens.io";
 function checkBase(value) {
@@ -8551,20 +7389,20 @@ async function askTerminal(question) {
   let opened = false;
   if (!input.isTTY) {
     try {
-      input = new tty.ReadStream(fs24.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
+      input = new tty.ReadStream(fs20.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
       opened = true;
     } catch {
       return null;
     }
   }
-  const lines2 = readline.createInterface({ input, output: process.stdout });
+  const lines = readline.createInterface({ input, output: process.stdout });
   try {
     return await new Promise((resolve) => {
-      lines2.once("close", () => resolve(null));
-      lines2.question(question).then(resolve, () => resolve(null));
+      lines.once("close", () => resolve(null));
+      lines.question(question).then(resolve, () => resolve(null));
     });
   } finally {
-    lines2.close();
+    lines.close();
     if (opened) input.destroy();
   }
 }
@@ -8649,7 +7487,7 @@ async function pair({ paths, code, verifier, base = BASE, ask = askTerminal, con
       throw unwritten(error);
     }
     sweep(paths.left);
-    return { ...device, browser };
+    return { ...device, dir: accountDir(paths, key), browser };
   } finally {
     room.drop();
   }
@@ -8664,7 +7502,7 @@ async function askCode({ code, ask, print: print2, lang }) {
   }
   return wanted;
 }
-var print = (token) => createHash8("sha256").update(token).digest("hex");
+var print = (token) => createHash7("sha256").update(token).digest("hex");
 function forgetToken(paths, over) {
   return locked(paths.device, () => {
     const { account, base, name, token } = readJson(paths.device, null, { damaged: null }) || {};
@@ -8690,14 +7528,365 @@ function readDevice(paths) {
   const [device, left] = readBoth(paths);
   return device && !left && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
 }
+var HELD_FOR = 200;
+function connectedAs(paths, { token } = {}) {
+  for (const end = Date.now() + HELD_FOR; token; ) {
+    try {
+      return readDevice(paths)?.token === token;
+    } catch {
+      if (Date.now() > end) return false;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+  return false;
+}
 function leaving(paths) {
   const [device, left] = readBoth(paths);
   return left ? device : null;
 }
 
+// connect/app.mjs
+var CLEAN_EVERY = 10 * 6e4;
+var SWEEP_EVERY = 60 * 6e4;
+var LAST_WAIT = 4e3;
+var PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
+var openAccess = (paths, device, more = {}) => new Access({
+  file: path20.join(device.dir, "access.json"),
+  device: device.id,
+  own: [paths.home, paths.files],
+  replaced: () => !connectedAs(paths, device),
+  ...more
+});
+function accessOf(paths, device, more = {}) {
+  const access = openAccess(paths, device, more);
+  try {
+    if (!access.connected) whileConnected(paths, device, () => {
+      if (!access.connected) access.begin("", null);
+    });
+  } catch {
+  }
+  return access;
+}
+function whileConnected(paths, device, work2) {
+  return locked(paths.device, () => {
+    if (!connectedAs(paths, device)) return false;
+    work2();
+    return true;
+  });
+}
+var beginAccess = (paths, device, level, browser) => whileConnected(paths, device, () => openAccess(paths, device).begin(level, browser));
+var App = class {
+  /**
+   * `device` = {base, token, name, dir}: where consens is, what identifies
+   * this computer there, and the folder of this account's chats.
+   */
+  constructor({ paths, device, drivers, log: log2 = () => {
+  }, awake = new Awake({ log: log2 }), onWelcome = () => {
+  }, onBye = () => {
+  }, onChange = () => {
+  }, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, home }) {
+    Object.assign(this, { paths, device, log: log2, onWelcome, onBye, onChange, unlinkedLimit });
+    dropTmp(paths);
+    let tmp;
+    this.store = new ChatStore(privateDir(device.dir), { log: log2 });
+    this.live = new LiveRuns();
+    this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.runs.enforce() });
+    this.changes = new Changes({ dir: paths.changes, kept: (chat) => this.store.path(chat, "changes"), log: log2 });
+    this.providers = new Providers({ drivers, paths, log: log2, session: (id) => this.runs.session(id), onChange: () => this.changed() });
+    this.runs = new Runs({
+      store: this.store,
+      live: this.live,
+      drivers,
+      files: paths.files,
+      tmp: () => {
+        tmp ||= freshTmp(paths);
+        return tmp;
+      },
+      log: log2,
+      awake: () => awake.hold(),
+      access: this.access,
+      changes: this.changes,
+      profile: () => this.profile(),
+      commands: (id, access) => this.providers.commands(id, access),
+      onOutcome: (id, result, since) => this.providers.outcome(id, result, since),
+      onLimits: (id, windows) => this.providers.report(id, windows),
+      onChange: () => this.onChange()
+    });
+    this.api = new Api({
+      store: this.store,
+      live: this.live,
+      runs: this.runs,
+      reviews: new Reviews(this.runs),
+      providers: this.providers,
+      access: this.access,
+      changes: this.changes,
+      terminal,
+      log: log2,
+      forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions))
+    });
+    this.link = new Link({
+      url: `${device.base.replace(/^http/, "ws")}/connect/ws`,
+      token: device.token,
+      name: device.name,
+      platform: PLATFORM,
+      api: this.api,
+      providers: () => this.providers.shown(),
+      log: log2,
+      ...link,
+      on: {
+        welcome: (message) => this.welcome(message),
+        down: () => {
+          this.downSince = Date.now();
+          this.note(this.farewell);
+        },
+        bye: (reason) => this.bye(reason),
+        login: () => this.providers.login(),
+        logout: () => this.logout(),
+        refresh: () => this.providers.seen()
+      }
+    });
+    this.downSince = Date.now();
+  }
+  async start() {
+    this.runs.recover();
+    this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
+    this.clean();
+    this.changes.clean();
+    this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
+    this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
+    this.guard = setInterval(() => {
+      this.checkLink();
+      this.runs.enforce();
+      this.store.flush();
+      this.runs.recover();
+    }, Math.min(3e4, this.unlinkedLimit));
+    this.link.start();
+    await this.providers.start();
+  }
+  welcome({ providers, version, minimum_version: minimum }) {
+    const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
+    this.providers.allowed = allowed;
+    allowed.forEach((id) => this.providers.first(id));
+    for (const run2 of this.runs.running.values()) if (!allowed.includes(run2.provider)) this.runs.stop(run2.chat, run2.request, "not_eligible");
+    this.downSince = 0;
+    this.farewell = "";
+    this.link.announce();
+    this.note();
+    this.log("connected", { version });
+    this.runs.refreshProfile();
+    this.onWelcome({ version, minimum });
+  }
+  /** A program that is still open would keep using the sign-in it has. Resolves to whether OpenAI confirmed the end. */
+  async logout() {
+    for (const run2 of this.runs.running.values()) if (run2.provider === "chatgpt") this.runs.stop(run2.chat, run2.request);
+    this.runs.closeWarm();
+    try {
+      return await this.providers.logout();
+    } catch (error) {
+      this.log("logout_failed", { code: error.code || error.name });
+      return false;
+    }
+  }
+  bye(reason) {
+    this.log("goodbye", { reason });
+    if (reason === "revoked" || reason === "disabled") this.runs.stopAll("device_offline");
+    this.farewell = reason;
+    this.note(reason);
+    this.onBye(reason);
+  }
+  changed() {
+    this.link?.announce();
+    this.note();
+  }
+  /** For `consens-connect status`, which is another process. A full disk must not end the program over it. */
+  note(reason = "") {
+    const providers = Object.fromEntries(Object.entries(this.providers?.states || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
+    try {
+      writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: (/* @__PURE__ */ new Date()).toISOString(), providers });
+    } catch (error) {
+      this.log("save_failed", { error: error.code || error.name });
+    }
+    this.onChange();
+  }
+  /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. */
+  checkLink() {
+    if (!this.downSince) return;
+    for (const run2 of [...this.runs.running.values()]) {
+      if (!run2.holds?.open && Date.now() - Math.max(this.downSince, run2.decidedAt || 0) >= this.unlinkedLimit) this.runs.stop(run2.chat, run2.request, "device_offline");
+    }
+  }
+  /** What a person at this computer can decide, for its window and its terminal. */
+  local() {
+    const holds = [...this.runs.running.values()].filter((run2) => run2.holds?.open).map(({ chat, request, provider, holds: { hold, folder } }) => {
+      const { title, temporary } = this.store.get(chat) || {};
+      return { chat, request, provider, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold, folder) };
+    });
+    return { ...this.access.local(), holds };
+  }
+  /** `request` as in person.mjs. Resolves to how things stand after it, with `error` when it did not work. */
+  async person(request) {
+    const error = await decideHere(this, request);
+    return { ...this.local(), error };
+  }
+  clean() {
+    for (const chat of this.store.expired()) if (!this.runs.of(chat.id).length) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
+  }
+  async profile() {
+    const response = await fetch(`${this.device.base}/connect/profile`, {
+      headers: { authorization: `Bearer ${this.device.token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(5e3)
+    });
+    return response.ok ? response.json() : null;
+  }
+  /** Resolves when the provider programs are gone, or a moment later if one will not go. */
+  stop() {
+    clearInterval(this.cleaner);
+    clearInterval(this.sweeper);
+    clearInterval(this.guard);
+    this.providers.stop();
+    const gone = this.runs.shutdown();
+    this.link.stop();
+    this.note("stopped");
+    let timer;
+    const late = new Promise((resolve) => {
+      timer = setTimeout(resolve, LAST_WAIT);
+    });
+    return Promise.race([gone, late]).then(() => {
+      clearTimeout(timer);
+      dropTmp(this.paths);
+    });
+  }
+};
+
+// connect/desktop.mjs
+import fs24 from "node:fs";
+import path24 from "node:path";
+import readline2 from "node:readline";
+
+// connect/arrival.mjs
+import http3 from "node:http";
+import { createHash as createHash8, randomBytes as randomBytes11, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+var LIFETIME = 10 * 6e4;
+var POLL = 25e3;
+var GOODBYE = 3e3;
+var same2 = (given, wanted) => {
+  const [a, b] = [Buffer.from(String(given || "")), Buffer.from(wanted)];
+  return a.length === b.length && timingSafeEqual2(a, b);
+};
+var WORDS2 = {
+  de: { wait: "Bestätige auf deinem Computer", over: "Du kannst dieses Fenster schließen", old: "Dieser Link gilt nicht mehr" },
+  en: { wait: "Confirm on your computer", over: "You can close this window", old: "This link is no longer valid" }
+};
+var page2 = (text3, nonce, waiting) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>consens</title>
+<style nonce="${nonce}">:root{color-scheme:light dark}body{margin:0;height:100vh;display:grid;place-items:center;font:600 20px/1.3 system-ui;letter-spacing:-.01em;color:light-dark(#1d1d1f,#f5f5f7);background:light-dark(#fff,#050505)}</style>
+<p id="text" role="status">${text3.now}</p>${waiting ? `<script nonce="${nonce}">
+const over = () => { document.getElementById("text").textContent = ${JSON.stringify(text3.over)}; };
+const wait = () => fetch("/settled").then((answer) => answer.json()).then((end) => { if (end.to) location.replace(end.to); else if (end.over) over(); else wait(); }).catch(over);
+wait();
+</script>` : ""}`;
+var Arrival = class {
+  constructor({ base, lifetime = LIFETIME }) {
+    Object.assign(this, { base, lifetime, verifier: randomBytes11(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
+    this.state = createHash8("sha256").update(this.verifier).digest("hex");
+    this.code = new Promise((resolve, reject) => {
+      Object.assign(this, { take: resolve, refuse: reject });
+    });
+    this.code.catch(() => {
+    });
+  }
+  /** Resolves to the page to open in the browser. */
+  async start() {
+    this.server = http3.createServer((request, response) => this.answer(request, response));
+    await new Promise((resolve, reject) => {
+      this.server.once("error", reject);
+      this.server.listen(0, "127.0.0.1", resolve);
+    });
+    this.timer = setTimeout(() => this.settle({ over: true }), this.lifetime);
+    this.host = `127.0.0.1:${this.server.address().port}`;
+    return `${this.base}/app?connect=desktop&port=${this.server.address().port}&state=${this.state}`;
+  }
+  answer(request, response) {
+    const url = readAddress(request.url, "http://127.0.0.1");
+    const ours = url && request.method === "GET" && request.headers.host === this.host;
+    if (ours && url.pathname === "/pair") {
+      const wanted = !this.taken && !this.end && same2(url.searchParams.get("state"), this.state);
+      if (wanted) {
+        this.taken = true;
+        this.take(url.searchParams.get("code") || "");
+      }
+      response.writeHead(303, { location: wanted ? "/wait" : "/over", "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
+      return;
+    }
+    if (ours && this.taken && url.pathname === "/settled") {
+      this.poll(response);
+      return;
+    }
+    const words3 = /^de/i.test(request.headers["accept-language"] || "") ? WORDS2.de : WORDS2.en;
+    const waiting = Boolean(ours && this.taken && url.pathname === "/wait");
+    const nonce = randomBytes11(16).toString("base64");
+    response.writeHead(waiting ? 200 : 400, {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'`
+    });
+    response.end(page2({ now: waiting ? words3.wait : words3.old, over: words3.over }, nonce, waiting));
+  }
+  poll(response) {
+    const reply2 = () => {
+      clearTimeout(timer);
+      this.waiting.delete(reply2);
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(this.end || {}));
+      if (this.end) this.close();
+    };
+    const timer = setTimeout(reply2, this.end ? 0 : POLL);
+    this.waiting.add(reply2);
+    response.on("close", () => {
+      clearTimeout(timer);
+      this.waiting.delete(reply2);
+    });
+    if (this.end) reply2();
+  }
+  /** `{to}` sends the browser on, `{over: true}` leaves it where it is. Afterwards nothing listens any more. */
+  settle(end) {
+    if (this.end) return;
+    this.end = end;
+    clearTimeout(this.timer);
+    this.refuse(Object.assign(new Error("over"), { code: "over" }));
+    for (const reply2 of [...this.waiting]) reply2();
+    this.last = setTimeout(() => this.close(), this.taken ? GOODBYE : 0);
+  }
+  close() {
+    clearTimeout(this.last);
+    this.server.close();
+    this.server.closeIdleConnections();
+    setTimeout(() => this.server.closeAllConnections(), 1e3).unref();
+  }
+};
+
+// connect/log.mjs
+import fs21 from "node:fs";
+var LIMIT = 1024 * 1024;
+function logger(paths) {
+  privateDir(paths.home);
+  return (event, data = {}) => {
+    try {
+      if ((fs21.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT) fs21.renameSync(paths.log, `${paths.log}.1`);
+      fs21.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
+`, { mode: 384 });
+    } catch {
+    }
+  };
+}
+function survive(log2) {
+  for (const event of ["unhandledRejection", "uncaughtException"]) process.on(event, (error) => log2("error", { error: error?.code || error?.name }));
+}
+
 // connect/update.mjs
-import fs25 from "node:fs";
-import path23 from "node:path";
+import fs22 from "node:fs";
+import path21 from "node:path";
 import { createHash as createHash9, createPublicKey as createPublicKey3, verify as verify3 } from "node:crypto";
 
 // connect/release-key.mjs
@@ -8731,14 +7920,14 @@ function trusted(manifest, key = RELEASE_KEY) {
 }
 var bundleName = (version) => `consens-connect-${version}.mjs`;
 var Updater = class {
-  constructor({ paths, base, key = RELEASE_KEY, version = VERSION, request = globalThis.fetch, log = () => {
+  constructor({ paths, base, key = RELEASE_KEY, version = VERSION, request = globalThis.fetch, log: log2 = () => {
   } }) {
-    Object.assign(this, { base, key, version, request, log });
+    Object.assign(this, { base, key, version, request, log: log2 });
     this.dir = paths.app;
-    this.stateFile = path23.join(this.dir, "current.json");
+    this.stateFile = path21.join(this.dir, "current.json");
   }
   file(version) {
-    return path23.join(this.dir, "versions", `${version}.mjs`);
+    return path21.join(this.dir, "versions", `${version}.mjs`);
   }
   get state() {
     return readJson(this.stateFile, {}, { damaged: {} }) || {};
@@ -8763,7 +7952,7 @@ var Updater = class {
       if (!newer(version, this.version) || refused === version && Date.now() - refusedAt < REFUSED_FOR) return false;
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
       if (bytes.length !== size || createHash9("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
-      privateDir(path23.dirname(this.file(version)));
+      privateDir(path21.dirname(this.file(version)));
       writePrivate(this.file(version), bytes);
       writeJson(this.stateFile, { version, previous: this.version, trial: true });
       this.log("update_ready", { version });
@@ -8778,9 +7967,9 @@ var Updater = class {
     const { state } = this;
     if (!state.trial || state.version !== this.version) return;
     writeJson(this.stateFile, { version: state.version, previous: state.previous });
-    writePrivate(path23.join(this.dir, "consens-connect.mjs"), fs25.readFileSync(this.file(state.version)));
-    for (const name of fs25.readdirSync(path23.join(this.dir, "versions"))) {
-      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs25.rmSync(path23.join(this.dir, "versions", name), { force: true });
+    writePrivate(path21.join(this.dir, "consens-connect.mjs"), fs22.readFileSync(this.file(state.version)));
+    for (const name of fs22.readdirSync(path21.join(this.dir, "versions"))) {
+      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs22.rmSync(path21.join(this.dir, "versions", name), { force: true });
     }
   }
   back() {
@@ -8794,7 +7983,7 @@ var Updater = class {
 async function supervise({ updater, start, trialTime = 3 * 6e4 }) {
   for (; ; ) {
     const { version, trial } = updater.state;
-    const own = version && fs25.existsSync(updater.file(version)) ? version : null;
+    const own = version && fs22.existsSync(updater.file(version)) ? version : null;
     const child = start(own);
     let timer;
     const late = trial && own ? new Promise((resolve) => {
@@ -8823,12 +8012,12 @@ async function supervise({ updater, start, trialTime = 3 * 6e4 }) {
 
 // connect/work.mjs
 import os11 from "node:os";
-import path25 from "node:path";
+import path23 from "node:path";
 import { spawn as spawn3 } from "node:child_process";
 
 // connect/programs.mjs
-import fs26 from "node:fs";
-import path24 from "node:path";
+import fs23 from "node:fs";
+import path22 from "node:path";
 import { createHash as createHash10 } from "node:crypto";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -8850,12 +8039,12 @@ var CodexProgram = class {
     this.working = null;
   }
   get folder() {
-    return path24.join(this.dir, `codex-${this.pins.version}`);
+    return path22.join(this.dir, `codex-${this.pins.version}`);
   }
   get command() {
     const [triple] = this.pins.packages[this.platform] || [];
-    const file = triple && path24.join(this.folder, "package", "vendor", triple, "bin", process.platform === "win32" ? "codex.exe" : "codex");
-    return file && fs26.existsSync(file) ? file : null;
+    const file = triple && path22.join(this.folder, "package", "vendor", triple, "bin", process.platform === "win32" ? "codex.exe" : "codex");
+    return file && fs23.existsSync(file) ? file : null;
   }
   /** The program's path. The first call downloads it, about 150 MB. */
   ensure() {
@@ -8869,18 +8058,18 @@ var CodexProgram = class {
     const [, checksum] = this.pins.packages[this.platform] || [];
     if (!checksum) throw Object.assign(new Error("platform"), { code: "provider_error" });
     privateDir(this.dir);
-    const work2 = fs26.mkdtempSync(path24.join(this.dir, "new-"));
+    const work2 = fs23.mkdtempSync(path22.join(this.dir, "new-"));
     try {
-      const archive = path24.join(work2, "codex.tgz");
+      const archive = path22.join(work2, "codex.tgz");
       await this.download(archive, checksum);
-      const folder = privateDir(path24.join(work2, "content"));
+      const folder = privateDir(path22.join(work2, "content"));
       const { code } = await run(system("tar"), ["-xzf", archive, "-C", folder], { timeout: 18e4 });
       if (code !== 0) throw Object.assign(new Error("unpack"), { code: "provider_error" });
-      fs26.rmSync(this.folder, { recursive: true, force: true });
+      fs23.rmSync(this.folder, { recursive: true, force: true });
       replace(folder, this.folder);
       if (!this.command) throw Object.assign(new Error("content"), { code: "provider_error" });
-      for (const name of fs26.readdirSync(this.dir)) {
-        if (name.startsWith("codex-") && path24.join(this.dir, name) !== this.folder) sweep(path24.join(this.dir, name));
+      for (const name of fs23.readdirSync(this.dir)) {
+        if (name.startsWith("codex-") && path22.join(this.dir, name) !== this.folder) sweep(path22.join(this.dir, name));
       }
       return this.command;
     } finally {
@@ -8889,7 +8078,7 @@ var CodexProgram = class {
   }
   async download(target, checksum) {
     const url = `${this.registry}/@openai/codex/-/codex-${this.pins.version}-${this.platform}.tgz`;
-    let failure3;
+    let failure2;
     for (const pause of this.pauses) {
       if (pause) await new Promise((resolve) => {
         setTimeout(resolve, pause);
@@ -8897,21 +8086,21 @@ var CodexProgram = class {
       try {
         const response = await this.request(url, { signal: AbortSignal.timeout(15 * 6e4) });
         if (!response.ok || !response.body) throw new Error(`status ${response.status}`);
-        const hash = createHash10("sha512");
+        const hash2 = createHash10("sha512");
         const measure = new Transform({
           transform(chunk, _encoding, done) {
-            hash.update(chunk);
+            hash2.update(chunk);
             done(null, chunk);
           }
         });
-        await pipeline(response.body, measure, fs26.createWriteStream(target, { mode: 384 }));
-        if (hash.digest("base64") === checksum) return;
-        failure3 = new Error("checksum");
+        await pipeline(response.body, measure, fs23.createWriteStream(target, { mode: 384 }));
+        if (hash2.digest("base64") === checksum) return;
+        failure2 = new Error("checksum");
       } catch (error) {
-        failure3 = error;
+        failure2 = error;
       }
     }
-    throw Object.assign(new Error("download", { cause: failure3 }), { code: failure3.message === "checksum" ? "provider_error" : "provider_busy" });
+    throw Object.assign(new Error("download", { cause: failure2 }), { code: failure2.message === "checksum" ? "provider_error" : "provider_busy" });
   }
 };
 
@@ -8932,17 +8121,17 @@ function openPage(url, start = spawn3) {
 }
 function widenPath() {
   if (process.platform === "win32") return;
-  const more = ["/opt/homebrew/bin", "/usr/local/bin", path25.join(os11.homedir(), ".local", "bin")];
+  const more = ["/opt/homebrew/bin", "/usr/local/bin", path23.join(os11.homedir(), ".local", "bin")];
   const known2 = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
   process.env.PATH = [...known2, ...more.filter((dir) => !known2.includes(dir))].join(":");
 }
-var realDrivers = ({ paths, log, entry }) => ({
-  claude: new RealClaude({ paths, log }),
-  chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] })
+var realDrivers = ({ paths, log: log2, entry }) => ({
+  claude: new RealClaude({ paths, log: log2 }),
+  chatgpt: new RealChatGPT({ paths, log: log2, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] })
 });
-async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE }) {
+async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, again }) {
   widenPath();
-  const log = logger(paths);
+  const log2 = logger(paths);
   const device = readDevice(paths);
   if (!device) return 0;
   let app;
@@ -8966,9 +8155,9 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
       setTimeout(() => finish(0), 50);
       return {};
     }
-  });
+  }, { again });
   if (!door) return ALREADY;
-  const updater = new Updater({ paths, base: device.base, log, ...updateKey ? { key: updateKey } : {} });
+  const updater = new Updater({ paths, base: device.base, log: log2, ...updateKey ? { key: updateKey } : {} });
   let asking = false;
   let asked = 0;
   let ready = false;
@@ -8997,8 +8186,8 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
   app = new App({
     paths,
     device,
-    log,
-    drivers: drivers || realDrivers({ paths, log, entry }),
+    log: log2,
+    drivers: drivers || realDrivers({ paths, log: log2, entry }),
     onWelcome: ({ version }) => {
       updater.settle();
       if (newer(version, VERSION)) update();
@@ -9009,7 +8198,7 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
         try {
           forgetToken(paths, device.token);
         } catch (error) {
-          log("save_failed", { error: error.code || error.name });
+          log2("save_failed", { error: error.code || error.name });
         }
         finish(0);
       }
@@ -9017,14 +8206,14 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
   });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => finish(0));
   if (process.connected) process.once("disconnect", () => finish(0));
-  survive(log);
-  log("started", { version: VERSION });
+  survive(log2);
+  log2("started", { version: VERSION });
   await app.start();
   const code = await ended;
   clearTimeout(timer);
   await app.stop();
   door.close();
-  log("ended", { code });
+  log2("ended", { code });
   return code;
 }
 
@@ -9033,9 +8222,9 @@ var COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnect"
 var PATIENCE = 1e4;
 var CHAT = /^[0-9a-f]{32}$/;
 var Desktop = class {
-  constructor({ paths, entry, base, service, drivers, send, open: open3 = openPage, log = logger(paths), patience = PATIENCE, app = {} }) {
-    Object.assign(this, { paths, entry, base: checkBase(base), service, send, open: open3, log, patience, options: app });
-    this.drivers = drivers || realDrivers({ paths, log, entry });
+  constructor({ paths, entry, base, service, drivers, send, open: open3 = openPage, log: log2 = logger(paths), patience = PATIENCE, app = {} }) {
+    Object.assign(this, { paths, entry, base: checkBase(base), service, send, open: open3, log: log2, patience, options: app });
+    this.drivers = drivers || realDrivers({ paths, log: log2, entry });
     this.app = null;
     this.attempt = null;
     this.outdated = false;
@@ -9192,7 +8381,7 @@ var Desktop = class {
     if (process.platform === "win32" || await findClaude({ hint: readJson(this.paths.settings, {})?.claude })) return;
     const { stdout } = await run(process.env.SHELL || "/bin/zsh", ["-ilc", "command -v claude"], { timeout: 5e3 });
     const found = stdout.trim().split("\n").at(-1);
-    if (!path26.isAbsolute(found || "") || !fs27.existsSync(found)) return;
+    if (!path24.isAbsolute(found || "") || !fs24.existsSync(found)) return;
     changeSettings(this.paths, (settings) => ({ ...settings, claude: found }));
     this.app?.providers.refresh("claude");
   }
@@ -9214,7 +8403,7 @@ var Desktop = class {
     return states.includes("limited") ? "limited" : "signed_out";
   }
   state() {
-    const { app, attempt } = this;
+    const { app, attempt: attempt2 } = this;
     const connection = this.connection();
     return {
       version: VERSION,
@@ -9229,7 +8418,7 @@ var Desktop = class {
       // The service of a terminal installation began with the computer. The app does so from now on and answers "adopted".
       adopt: Boolean(this.device) && this.is("adopt"),
       // Never connected before: the app may begin by itself.
-      fresh: !this.device && !fs27.existsSync(this.paths.device),
+      fresh: !this.device && !fs24.existsSync(this.paths.device),
       running: [...app?.runs.running.values() || []].map(({ chat, request, provider, startedAt, holds }) => {
         const { title, temporary } = app.store.get(chat) || {};
         return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "", waiting: Boolean(holds?.open) };
@@ -9238,7 +8427,7 @@ var Desktop = class {
       person: app ? app.local() : null,
       decided: this.decided,
       limited: connection !== "limited" ? null : this.limit(),
-      pairing: attempt && { step: attempt.step, account: attempt.account, browser: attempt.browser, error: attempt.error },
+      pairing: attempt2 && { step: attempt2.step, account: attempt2.account, browser: attempt2.browser, error: attempt2.error },
       newest: this.newest,
       shown: this.shown
     };
@@ -9264,8 +8453,14 @@ var Desktop = class {
   }
   /** One after the other: a pause must not meet a connection that is just being made. */
   then(work2) {
-    this.order = this.order.then(work2).catch((error) => this.log("desktop_failed", { error: error.code || error.name }));
-    return this.order;
+    return this.next(work2).catch((error) => this.log("desktop_failed", { error: error.code || error.name }));
+  }
+  /** The same for whoever has to know when it went wrong. */
+  next(work2) {
+    const done = this.order.then(work2);
+    this.order = done.catch(() => {
+    });
+    return done;
   }
   receive(line2) {
     const [command2, value, request] = String(line2).trim().split(" ");
@@ -9332,17 +8527,17 @@ var Desktop = class {
   }
   /** `source` resolves to the code. */
   async pairing(more, source) {
-    const attempt = { arrival: null, step: "", account: "", browser: "", level: "", error: "", decide: () => {
+    const attempt2 = { arrival: null, step: "", account: "", browser: "", level: "", error: "", decide: () => {
     }, ...more };
     const now2 = (change) => {
-      Object.assign(attempt, change);
+      Object.assign(attempt2, change);
       this.tell();
     };
-    const { arrival, typed } = attempt;
+    const { arrival, typed } = attempt2;
     const over = (state) => {
       if (typed) typed.state = state;
     };
-    this.attempt = attempt;
+    this.attempt = attempt2;
     this.revoked = false;
     this.listed = false;
     this.tell();
@@ -9354,24 +8549,31 @@ var Desktop = class {
         verifier,
         base: this.base,
         ask: async () => null,
-        confirm: (account, browser) => this.attempt === attempt ? new Promise((resolve) => {
+        confirm: (account, browser) => this.attempt === attempt2 ? new Promise((resolve) => {
           now2({ step: "confirm", account, browser: typed ? "" : browser, decide: resolve });
         }) : false
       });
       if (!device) over("declined");
-      if (this.attempt !== attempt) return;
+      if (this.attempt !== attempt2) return;
       if (!device) {
         this.attempt = null;
         arrival?.settle({ over: true });
       } else {
         this.log("paired", {});
-        await this.then(async () => {
+        await this.next(async () => {
           await this.close();
-          accessOf(this.paths, readDevice(this.paths)).begin(attempt.level, typed ? null : device.browser);
-          this.set("paused", false);
+          try {
+            if (!beginAccess(this.paths, device, attempt2.level, typed ? null : device.browser)) throw Object.assign(new Error("replaced"), { code: "network" });
+            this.set("paused", false);
+          } catch (error) {
+            await this.leave(device);
+            this.begin();
+            throw error.code === "network" ? error : unwritten(error);
+          }
           this.unfinished = null;
-          this.attempt = null;
           this.begin();
+          this.attempt = null;
+          this.tell();
         });
         over("done");
         arrival?.settle({ to: `${this.base}/app?connect=done` });
@@ -9379,7 +8581,7 @@ var Desktop = class {
     } catch (error) {
       over(PAIR_ERRORS.includes(error.code) ? error.code : "network");
       arrival?.settle({ over: true });
-      if (this.attempt !== attempt) return;
+      if (this.attempt !== attempt2) return;
       if (error.code === "over") this.attempt = null;
       else now2({ step: "failed", error: PAIR_ERRORS.includes(error.code) ? error.code : "network" });
       this.log("pairing_failed", { code: error.code || error.name });
@@ -9396,11 +8598,11 @@ var Desktop = class {
   }
   /** Also closes the window after an error, and takes back an attempt that still waits for the browser. */
   decline() {
-    const { attempt } = this;
-    if (!attempt || attempt.step === "connecting") return;
+    const { attempt: attempt2 } = this;
+    if (!attempt2 || attempt2.step === "connecting") return;
     this.attempt = null;
-    attempt.decide(false);
-    attempt.arrival?.settle({ over: true });
+    attempt2.decide(false);
+    attempt2.arrival?.settle({ over: true });
     this.tell();
   }
   /** Stays until the person ends it, also over a restart. */
@@ -9437,7 +8639,7 @@ var Desktop = class {
     this.tell();
   }
   folder() {
-    fs27.mkdirSync(this.paths.files, { recursive: true, mode: 448 });
+    fs24.mkdirSync(this.paths.files, { recursive: true, mode: 448 });
     return this.open(this.paths.files);
   }
   web() {
@@ -9470,11 +8672,13 @@ async function desktop({ input = process.stdin, output = process.stdout, ...opti
 `) });
   output.on("error", () => {
   });
-  if (!await program.start()) return ALREADY;
-  const lines2 = readline2.createInterface({ input });
-  lines2.on("line", (line2) => (async () => program.receive(line2))().catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
-  lines2.on("close", () => program.finish(0));
+  const begun = program.start();
+  const lines = readline2.createInterface({ input });
+  lines.on("line", (line2) => begun.then((mine) => mine ? program.receive(line2) : void 0).catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
+  lines.on("close", () => program.finish(0));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => program.finish(0));
+  const over = await Promise.race([begun.then((mine) => mine ? null : ALREADY), program.ended]);
+  if (over !== null) return over;
   survive(program.log);
   const code = await program.ended;
   await program.stop();
@@ -9539,9 +8743,9 @@ function describe2(id, { state, detail, account }) {
 }
 
 // connect/service.mjs
-import fs28 from "node:fs";
+import fs25 from "node:fs";
 import os13 from "node:os";
-import path27 from "node:path";
+import path25 from "node:path";
 var LABEL = "io.consens.connect";
 var UNIT = "consens-connect.service";
 var TASK = "consens-connect";
@@ -9607,9 +8811,9 @@ var Service = class {
     Object.assign(this, { paths, command: command2, home, platform, execute, uid });
   }
   get file() {
-    if (this.platform === "darwin") return path27.join(this.home, "Library", "LaunchAgents", `${LABEL}.plist`);
-    if (this.platform === "linux") return path27.join(this.home, ".config", "systemd", "user", UNIT);
-    return path27.join(this.home, "AppData", "Local", "consens-connect.xml");
+    if (this.platform === "darwin") return path25.join(this.home, "Library", "LaunchAgents", `${LABEL}.plist`);
+    if (this.platform === "linux") return path25.join(this.home, ".config", "systemd", "user", UNIT);
+    return path25.join(this.home, "AppData", "Local", "consens-connect.xml");
   }
   async call(...command2) {
     const [program, ...args] = command2;
@@ -9618,9 +8822,9 @@ var Service = class {
   /** Safe to repeat: whatever ran before is replaced. Resolves to whether the system took it. */
   async install() {
     const options2 = { command: this.command, home: this.paths.home };
-    fs28.mkdirSync(path27.dirname(this.file), { recursive: true });
+    fs25.mkdirSync(path25.dirname(this.file), { recursive: true });
     if (this.platform === "darwin") {
-      fs28.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
+      fs25.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
       await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
       for (let i = 0; i < 10; i += 1) {
         if (await this.call("/bin/launchctl", "bootstrap", `gui/${this.uid}`, this.file)) return true;
@@ -9631,11 +8835,11 @@ var Service = class {
       return false;
     }
     if (this.platform === "linux") {
-      fs28.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
+      fs25.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
       return await this.call("systemctl", "--user", "daemon-reload") && await this.call("systemctl", "--user", "enable", UNIT) && this.call("systemctl", "--user", "restart", UNIT);
     }
     const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os13.userInfo().username}` : os13.userInfo().username;
-    fs28.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
+    fs25.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
     await this.call(system("schtasks"), "/End", "/TN", TASK);
     return await this.call(system("schtasks"), "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call(system("schtasks"), "/Run", "/TN", TASK);
   }
@@ -9646,24 +8850,24 @@ var Service = class {
       await this.call(system("schtasks"), "/End", "/TN", TASK);
       await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F");
     }
-    fs28.rmSync(this.file, { force: true });
+    fs25.rmSync(this.file, { force: true });
     if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
   }
   installed() {
-    return fs28.existsSync(this.file);
+    return fs25.existsSync(this.file);
   }
   /** The system keeps one service per person, so it may belong to an installation in another folder. */
   ours() {
     if (!this.installed()) return false;
     const { home } = this.paths;
     const mark2 = { darwin: `<string>${xml(home)}</string>`, win32: `${xml(` --home ${worded(home)}`)}</Arguments>` }[this.platform] || quoted(`CONSENS_HOME=${home}`);
-    return fs28.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark2);
+    return fs25.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark2);
   }
 };
 
 // connect/terminal.mjs
 import os14 from "node:os";
-import path28 from "node:path";
+import path26 from "node:path";
 var LEVELS2 = { 1: "all", 2: "folder", 3: "own" };
 var YES = /^\s*(j|ja|y|yes)\s*$/i;
 var NO = /^\s*(n|nein|no)\s*$/i;
@@ -9674,7 +8878,7 @@ function typedPath(given, { cwd = process.cwd(), home = os14.homedir(), platform
   if (quoted2) [, , typed] = quoted2;
   else if (platform !== "win32") typed = typed.replace(/\\(.)/g, "$1");
   if (!typed) return "";
-  return path28.resolve(cwd, typed.replace(/^~(?=$|[/\\])/, () => home));
+  return path26.resolve(cwd, typed.replace(/^~(?=$|[/\\])/, () => home));
 }
 var Terminal = class {
   /** `say(key, values)` prints, `ask(question)` resolves to null where nobody can answer. */
@@ -9841,34 +9045,36 @@ function decision({ kind, access, multiple }, answer) {
 }
 
 // connect/uninstall.mjs
-import fs29 from "node:fs";
-import path29 from "node:path";
+import fs26 from "node:fs";
+import path27 from "node:path";
 import { spawn as spawn4 } from "node:child_process";
 function forgetChats(paths, claude) {
   for (const account of folders(paths.accounts)) {
-    for (const chat of folders(path29.join(paths.accounts, account, "chats"))) {
+    for (const chat of folders(path27.join(paths.accounts, account, "chats"))) {
+      const dir = path27.join(paths.accounts, account, "chats", chat);
       let folder = "";
+      let at = "";
       let sessions = [];
       try {
-        const kept = readJson(path29.join(paths.accounts, account, "chats", chat, "chat.json")) || {};
-        ({ folder = "" } = kept);
+        const kept = readJson(path27.join(dir, "chat.json")) || {};
+        ({ folder = "", folder_at: at = "" } = kept);
         sessions = sessionsOf(kept);
+        if (folder) at ||= provenWorkspace(paths.files, folder, askedAt(dir));
       } catch {
       }
       claude.forget(folder, sessions);
-      if (!folder) continue;
-      removeEmptyWorkspace(folder);
+      removeEmptyWorkspace(paths.files, folder, at);
     }
   }
 }
 var folders = (dir) => {
   try {
-    return fs29.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    return fs26.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   } catch {
     return [];
   }
 };
-var countChats = (paths) => folders(paths.accounts).reduce((sum, account) => sum + folders(path29.join(paths.accounts, account, "chats")).length, 0);
+var countChats = (paths) => folders(paths.accounts).reduce((sum, account) => sum + folders(path27.join(paths.accounts, account, "chats")).length, 0);
 async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn4, request }) {
   if (service.ours()) await service.remove();
   await tell(paths, "stop", { timeout: 5e3 });
@@ -9877,32 +9083,32 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
   });
   const signedIn = Boolean(account.record()?.refresh_token);
   const revoked = signedIn ? await account.signOut().catch(() => false) : true;
-  let listed2 = true;
+  let listed = true;
   try {
     const device = readDevice(paths) || leaving(paths);
-    listed2 = Boolean(device) && !await release(device, request);
+    listed = Boolean(device) && !await release(device, request);
   } catch {
   }
   if (chats) forgetChats(paths, claude);
   dropTmp(paths);
   const left = [];
-  for (const name of fs29.existsSync(paths.home) ? ownNames(paths) : []) {
-    if (!chats && name === path29.basename(paths.accounts)) continue;
+  for (const name of fs26.existsSync(paths.home) ? ownNames(paths) : []) {
+    if (!chats && name === path27.basename(paths.accounts)) continue;
     try {
-      fs29.rmSync(path29.join(paths.home, name), { recursive: true, force: true });
+      fs26.rmSync(path27.join(paths.home, name), { recursive: true, force: true });
     } catch {
-      left.push(path29.join(paths.home, name));
+      left.push(path27.join(paths.home, name));
     }
   }
-  const bin = path29.join(paths.home, "bin");
-  for (const name of ["consens-connect", "consens-connect.cmd"]) sweep(path29.join(bin, name));
+  const bin = path27.join(paths.home, "bin");
+  for (const name of ["consens-connect", "consens-connect.cmd"]) sweep(path27.join(bin, name));
   try {
-    fs29.rmdirSync(bin);
+    fs26.rmdirSync(bin);
   } catch {
   }
   if (!left.length && chats) {
     try {
-      fs29.rmdirSync(paths.home);
+      fs26.rmdirSync(paths.home);
     } catch {
     }
   }
@@ -9911,7 +9117,7 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
     const home = chats ? `; if (-not (Get-ChildItem -Force -LiteralPath '${paths.home.replaceAll("'", "''")}')) { Remove-Item -LiteralPath '${paths.home.replaceAll("'", "''")}' }` : "";
     start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list3}${home}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   }
-  return { signedIn, revoked, listed: listed2 };
+  return { signedIn, revoked, listed };
 }
 
 // connect/cli.mjs
@@ -9938,10 +9144,10 @@ var Cli = class {
   constructor({ flags, print: print2 = console.log, ask = askTerminal, env = process.env }) {
     this.paths = locate(flags.home ? { ...env, CONSENS_HOME: flags.home } : env);
     Object.assign(this, { flags, print: print2, ask, env, lang: language(env) });
-    const installed = path30.join(this.paths.app, "consens-connect.mjs");
-    this.entry = fs30.existsSync(installed) ? installed : fs30.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
-    const short = path30.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");
-    this.name = fs30.existsSync(short) ? short : `node ${this.entry}`;
+    const installed = path28.join(this.paths.app, "consens-connect.mjs");
+    this.entry = fs27.existsSync(installed) ? installed : fs27.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
+    const short = path28.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");
+    this.name = fs27.existsSync(short) ? short : `node ${this.entry}`;
     this.service = new Service({ paths: this.paths, command: [process.execPath, this.entry, "run"] });
   }
   say(key, values = {}) {
@@ -9969,7 +9175,21 @@ var Cli = class {
     }
     const level = await this.first();
     await this.quiet();
-    accessOf(this.paths, readDevice(this.paths)).begin(level, device.browser);
+    let failed = "";
+    try {
+      if (!beginAccess(this.paths, device, level, device.browser)) failed = "network";
+    } catch (error) {
+      failed = unwritten(error).code;
+    }
+    if (failed) {
+      try {
+        forgetToken(this.paths, device.token);
+      } catch {
+      }
+      await release(device);
+      this.say(`error.${failed}`, { home: this.paths.home });
+      return 1;
+    }
     this.say("access.now", { level: this.level(level) });
     if (level === "folder") this.say("folder.hint");
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
@@ -10082,10 +9302,10 @@ var Cli = class {
   }
   /** Only the desktop app calls this (desktop.mjs). */
   desktop() {
-    return desktop({ paths: this.paths, entry: fs30.realpathSync(process.argv[1]), base: this.flags.base || this.env.CONSENS_BASE || BASE, service: this.service });
+    return desktop({ paths: this.paths, entry: fs27.realpathSync(process.argv[1]), base: this.flags.base || this.env.CONSENS_BASE || BASE, service: this.service });
   }
   work() {
-    return work({ paths: this.paths, entry: fs30.realpathSync(process.argv[1]) });
+    return work({ paths: this.paths, entry: fs27.realpathSync(process.argv[1]) });
   }
   async status() {
     const device = readDevice(this.paths);
@@ -10169,9 +9389,9 @@ var Cli = class {
     return 0;
   }
   async doctor() {
-    const lines2 = await examine({ paths: this.paths, service: this.service, base: this.flags.base || this.env.CONSENS_BASE || BASE });
-    for (const [good, key, values] of lines2) this.print(`${good === null ? " " : good ? "✓" : "!"} ${say(key, this.lang, { command: this.name, ...values })}`);
-    return lines2.some(([good]) => good === false) ? 1 : 0;
+    const lines = await examine({ paths: this.paths, service: this.service, base: this.flags.base || this.env.CONSENS_BASE || BASE });
+    for (const [good, key, values] of lines) this.print(`${good === null ? " " : good ? "✓" : "!"} ${say(key, this.lang, { command: this.name, ...values })}`);
+    return lines.some(([good]) => good === false) ? 1 : 0;
   }
   async uninstall() {
     if (!yes(await this.ask(say("uninstall.confirm", this.lang)))) {
@@ -10180,7 +9400,7 @@ var Cli = class {
     }
     const count3 = countChats(this.paths);
     const chats = !count3 || yes(await this.ask(say("uninstall.chats", this.lang, { count: count3 })));
-    const { signedIn, revoked, listed: listed2 } = await uninstall({
+    const { signedIn, revoked, listed } = await uninstall({
       paths: this.paths,
       service: this.service,
       account: new ChatGPTAccount(this.paths.chatgpt),
@@ -10191,8 +9411,8 @@ var Cli = class {
     if (signedIn) this.say(revoked ? "logout.done" : "logout.local");
     this.say("logout.claude");
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
-    if (fs30.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
-    if (listed2) this.say("uninstall.listed");
+    if (fs27.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
+    if (listed) this.say("uninstall.listed");
     return 0;
   }
   /** For Codex, which asks here whenever it needs a fresh token. */
@@ -10225,7 +9445,7 @@ async function main(argv, more = {}) {
   }
   return cli[command2](rest);
 }
-var started = process.argv[1] && fs30.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+var started = isMainThread2 && process.argv[1] && fs27.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (started) {
   const code = await main(process.argv.slice(2));
   process.stdout.write("", () => process.exit(code));
