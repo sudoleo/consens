@@ -48,6 +48,10 @@ const MESSAGES = {
     "Dieses consens-Konto kann dann über diesen Computer deine Abos nutzen:\n\n  {account}\n\nIst das dein eigenes Konto? Verbinden? (j/n) ",
     "This consens account will then be able to use your plans through this computer:\n\n  {account}\n\nIs that your own account? Connect? (y/n) ",
   ],
+  "pair.browser": [
+    "Der Browser, in dem du den Code geholt hast ({name}), darf diesen Computer danach benutzen.",
+    "The browser you got the code in ({name}) may then use this computer.",
+  ],
   "pair.declined": ["Nicht verbunden. Es wurde nichts freigegeben.", "Not connected. Nothing was shared."],
   "pair.no_terminal": [
     "Zum Verbinden braucht es ein Terminal, in dem du antworten kannst. Starte dort: {command} pair",
@@ -119,18 +123,89 @@ const MESSAGES = {
     "Signed out of ChatGPT on this computer. OpenAI could not be reached: also end the access of consens in ChatGPT's settings.",
   ],
   "logout.claude": ["Deine Anmeldung in Claude Code bleibt, wie sie ist.", "Your sign-in in Claude Code stays as it is."],
-  "commands.on": ["{name} darf Befehle ausführen, nur im Ordner des Chats.", "{name} may run commands, only in the chat's folder."],
+  "commands.on": ["{name} führt Befehle im Ordner des Chats ohne Rückfrage aus, abgeschirmt vom Rest.", "{name} runs commands in the chat's folder without asking, isolated from the rest."],
+  "commands.asks": ["{name} fragt im Ordner des Chats vor jedem Befehl, der mehr als liest.", "{name} asks in the chat's folder before each command that does more than read."],
   "commands.off": ["{name} führt keine Befehle aus.", "{name} does not run commands."],
-  "commands.none": [
-    "{name} führt keine Befehle aus: Auf diesem Computer fehlt die Abschirmung dafür.",
-    "{name} does not run commands: this computer lacks the isolation for them.",
-  ],
   "commands.warn": [
-    "ChatGPT-Befehle können auf dem Mac die Umgebungsvariablen deiner anderen Programme lesen. Liegen dort Schlüssel, kann eine Antwort sie sehen. Trotzdem einschalten? (j/n) ",
-    "On a Mac, ChatGPT's commands can read the environment variables of your other programs. If keys are kept there, an answer can see them. Turn on anyway? (y/n) ",
+    "ChatGPT-Befehle können auf dem Mac die Umgebungsvariablen deiner anderen Programme lesen. Liegen dort Schlüssel, kann eine Antwort sie sehen. Trotzdem ohne Rückfrage ausführen? (j/n) ",
+    "On a Mac, ChatGPT's commands can read the environment variables of your other programs. If keys are kept there, an answer can see them. Run them without asking anyway? (y/n) ",
   ],
   "commands.next": ["Das gilt ab der nächsten Frage.", "This applies from the next question on."],
   "commands.usage": ["So geht es: {command} commands on|off [claude|chatgpt]", "Usage: {command} commands on|off [claude|chatgpt]"],
+  "level.all": ["Ganzer Computer", "Whole computer"],
+  "level.folder": ["Deine Ordner", "Your folders"],
+  "level.own": ["Neuer Ordner", "New folder"],
+  "level.none": ["Neuer Ordner (noch nichts ausgewählt)", "New folder (nothing chosen yet)"],
+  "access.first": [
+    `Was dürfen deine Chats auf diesem Computer höchstens?
+
+  1  Ganzer Computer: arbeiten überall, ohne zu fragen, mit allen Rechten, die du hier hast.
+  2  Deine Ordner: arbeiten in Ordnern, die du wählst, und fragen vor allem anderen.
+  3  Neuer Ordner: arbeiten nur im Ordner des Chats.
+
+Im einzelnen Chat kannst du immer weniger wählen, hier später ändern: consens-connect access
+1, 2 oder 3 (Enter = 1): `,
+    `What may your chats do on this computer at most?
+
+  1  Whole computer: work everywhere, without asking, with all the rights you have here.
+  2  Your folders: work in folders you choose and ask before anything else.
+  3  New folder: work only in the chat's folder.
+
+In a single chat you can always choose less, and change this later: consens-connect access
+1, 2 or 3 (Enter = 1): `,
+  ],
+  "access.question": [
+    `
+  1  Ganzer Computer: arbeiten überall, ohne zu fragen, mit allen Rechten, die du hier hast.
+  2  Deine Ordner: arbeiten in Ordnern, die du wählst, und fragen vor allem anderen.
+  3  Neuer Ordner: arbeiten nur im Ordner des Chats.
+
+1, 2 oder 3 (Enter = nichts ändern): `,
+    `
+  1  Whole computer: work everywhere, without asking, with all the rights you have here.
+  2  Your folders: work in folders you choose and ask before anything else.
+  3  New folder: work only in the chat's folder.
+
+1, 2 or 3 (Enter = change nothing): `,
+  ],
+  "access.now": ["So weit dürfen deine Chats auf diesem Computer: {level}.", "How far your chats may go on this computer: {level}."],
+  "access.usage": ["So geht es: {command} access all|folder|own", "Usage: {command} access all|folder|own"],
+  "access.old": ["Das laufende Programm ist älter und kennt das noch nicht. Starte es neu und versuche es noch einmal.", "The running program is older and does not know this yet. Restart it and try again."],
+  "folder.none": ["Noch kein Ordner freigegeben.", "No folder shared yet."],
+  "folder.remove": ["Wegnehmen: {command} folder remove <Nummer>", "Take one away: {command} folder remove <number>"],
+  "folder.question": ["Ordner, in dem deine Chats arbeiten dürfen (Enter = keiner): ", "Folder your chats may work in (Enter = none): "],
+  "folder.added": ["Freigegeben: {folder}", "Shared: {folder}"],
+  "folder.hint": ["Einen Ordner freigeben: {command} folder <Pfad>", "Share a folder: {command} folder <path>"],
+  "folder.level": ["Damit Chats dort arbeiten können, fehlt noch die Erlaubnis dafür: {command} access", "For chats to work there, the permission is still missing: {command} access"],
+  "devices.none": ["Noch kein Gerät freigegeben.", "No device approved yet."],
+  "devices.remove": ["Wegnehmen: {command} devices remove <Nummer>", "Take one away: {command} devices remove <number>"],
+  "devices.waiting": ["Ein Gerät wartet auf dein Ja: {command} asks", "A device is waiting for your yes: {command} asks"],
+  "person.missing": ["Diesen Ordner gibt es nicht.", "This folder does not exist."],
+  "person.blocked": ["Diesen Ordner kann consens nicht nehmen. Wähl einen Ordner darin.", "consens cannot use this folder. Choose a folder inside it."],
+  "person.remote": ["Ordner auf Netzlaufwerken gehen nicht. Wähl einen auf diesem Computer.", "Folders on network drives do not work. Choose one on this computer."],
+  "person.over": ["Das hat sich inzwischen erledigt.", "This has been settled in the meantime."],
+  "person.invalid": ["Diese Antwort passt nicht zur Frage.", "This answer does not fit the question."],
+  "person.disk_full": ["Auf diesem Computer ist kein Platz mehr. Mach etwas Platz frei und versuche es noch einmal.", "There is no space left on this computer. Free up some space and try again."],
+  "person.failed": ["Das hat nicht geklappt. Versuche es noch einmal.", "That did not work. Please try again."],
+  "person.removed": ["Weggenommen: {name}", "Taken away: {name}"],
+  "asks.none": ["Gerade wartet nichts auf dich.", "Nothing is waiting for you right now."],
+  "asks.done": ["Mehr wartet nicht.", "Nothing else is waiting."],
+  "asks.passed": ["Weitergegeben.", "Passed on."],
+  "asks.device": [
+    "Dieses Gerät möchte deine Chats auf diesem Computer steuern: {name}\nEs zeigt diesen Code: {code}\n\nIst es deines und stimmt der Code? Freigeben? (j/n) ",
+    "This device wants to control your chats on this computer: {name}\nIt shows this code: {code}\n\nIs it yours, and is the code the same? Approve? (y/n) ",
+  ],
+  "asks.command": ["\n{name} möchte{chat} diesen Befehl ausführen, mit deinen Rechten:\n\n{text}\n", "\n{name} wants to run this command{chat}, with your rights:\n\n{text}\n"],
+  "asks.folder": ["Ordner: {folder}", "Folder: {folder}"],
+  "asks.why": ["Begründung der KI: {why}", "The AI's reason: {why}"],
+  "asks.allow": [
+    "Ausführen? (j = ja, i = in diesem Chat immer, n = nein, oder schreib, was stattdessen) ",
+    "Run it? (y = yes, a = always in this chat, n = no, or write what to do instead) ",
+  ],
+  "asks.network": ["\n{name} möchte{chat} diese Adresse erreichen: {host}\nErlauben? (j/n) ", "\n{name} wants to reach this address{chat}: {host}\nAllow? (y/n) "],
+  "asks.question": ["\n{name} fragt{chat}:\n\n{request}\n", "\n{name} asks{chat}:\n\n{request}\n"],
+  "asks.number": ["Nummer oder eigene Antwort: ", "Number or your own answer: "],
+  "asks.numbers": ["Nummern mit Komma oder eigene Antwort: ", "Numbers with commas, or your own answer: "],
   "doctor.version": ["consens connect {version}, Node {node}, {system}", "consens connect {version}, Node {node}, {system}"],
   "doctor.running": ["Das Programm läuft und startet mit dem Computer.", "The program is running and starts with the computer."],
   "doctor.manual": ["Das Programm läuft, startet aber nicht von selbst mit dem Computer.", "The program is running but does not start with the computer."],
@@ -138,8 +213,8 @@ const MESSAGES = {
   "doctor.no_reach": ["consens.io ist von diesem Computer aus nicht erreichbar.", "consens.io cannot be reached from this computer."],
   "doctor.sandbox": ["Befehle laufen abgeschirmt im Ordner des Chats.", "Commands run isolated in the chat's folder."],
   "doctor.no_sandbox": [
-    "Die Abschirmung für Befehle fehlt, deshalb laufen keine. Suche, Dateien und Antworten gehen trotzdem.",
-    "The isolation for commands is missing, so none are run. Search, files and answers still work.",
+    "Die Abschirmung für Befehle fehlt, deshalb fragt jeder einzelne vorher.",
+    "The isolation for commands is missing, so each one asks first.",
   ],
   "doctor.sandbox_linux": ["Dafür fehlen die Pakete bubblewrap und socat, oder das System verbietet bubblewrap.", "The packages bubblewrap and socat are missing, or the system forbids bubblewrap."],
   "doctor.sleep": [
@@ -168,6 +243,10 @@ const MESSAGES = {
   status           Verbindung und Abos ansehen
   login            bei ChatGPT anmelden
   logout           bei ChatGPT abmelden
+  access           festlegen, was deine Chats hier dürfen
+  folder [Pfad]    einen Ordner für deine Chats freigeben
+  asks             offene Rückfragen und Geräte beantworten
+  devices          freigegebene Geräte ansehen und wegnehmen
   commands on|off  Befehle auf diesem Computer erlauben oder abschalten
   doctor           prüfen, ob alles in Ordnung ist
   uninstall        alles wieder entfernen`,
@@ -177,6 +256,10 @@ const MESSAGES = {
   status           show the connection and the plans
   login            sign in to ChatGPT
   logout           sign out of ChatGPT
+  access           set what your chats may do here
+  folder [path]    share a folder with your chats
+  asks             answer open questions and devices
+  devices          see approved devices and take them away
   commands on|off  allow or turn off commands on this computer
   doctor           check whether everything is in order
   uninstall        remove everything again`,

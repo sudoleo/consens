@@ -12647,7 +12647,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `undo.mjs` und `diff.mjs`: geänderte
-  Dateien und der Weg zurück. Tests: `tests/connect/{access,holds,levels,undo}.test.mjs`.
+  Dateien und der Weg zurück. `person.mjs` ist, was der Mensch am Rechner entscheidet,
+  für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
+  nie eine Route aus `api.mjs` führen. Tests:
+  `tests/connect/{access,holds,levels,terminal,undo}.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,

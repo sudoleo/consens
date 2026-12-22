@@ -6,7 +6,9 @@ import { Api } from "./api.mjs";
 import { Awake } from "./awake.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
+import { decideHere, shownHold } from "./person.mjs";
 import { dropTmp, freshTmp, privateDir, writeJson } from "./paths.mjs";
+import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
@@ -18,7 +20,8 @@ const CLEAN_EVERY = 10 * 60_000;
 const LAST_WAIT = 4000;
 export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 
-export const accessFile = (dir) => path.join(dir, "access.json");
+/** What the chats of `device`'s account may do here. */
+export const accessOf = (paths, device, more = {}) => new Access({ file: path.join(device.dir, "access.json"), device: device.id, own: [paths.home, paths.files], ...more });
 
 export class App {
   /**
@@ -32,7 +35,7 @@ export class App {
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
-    this.access = new Access({ file: accessFile(device.dir), device: device.id, home, own: [paths.home, paths.files], onChange: () => this.onChange(), onLess: () => this.runs.enforce() });
+    this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.runs.enforce() });
     this.undo = new Undo({ dir: paths.undo, log });
     this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
     this.runs = new Runs({
@@ -131,9 +134,15 @@ export class App {
   local() {
     const holds = [...this.runs.running.values()].filter((run) => run.holds?.open).map(({ chat, request, provider, holds: { hold } }) => {
       const { title, temporary } = this.store.get(chat) || {};
-      return { chat, request, provider, title: temporary ? "" : title || "", hold };
+      return { chat, request, provider, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold) };
     });
     return { ...this.access.local(), holds };
+  }
+
+  /** `request` as in person.mjs. Resolves to how things stand after it, with `error` when it did not work. */
+  async person(request) {
+    const error = await decideHere(this, request);
+    return { ...this.local(), error };
   }
 
   clean() {

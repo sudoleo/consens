@@ -80,6 +80,31 @@ export function list(folder, limits = LIMITS) {
   return { files, dirs, whole };
 }
 
+/** The same for these files alone, without looking at the rest of the folder. */
+function listed(folder, names) {
+  const found = { files: new Map(), dirs: new Set(), whole: true };
+  for (const name of names) {
+    let dir = path.dirname(name);
+    try {
+      const real = path.join(folder, dir);
+      if (fs.realpathSync(real) !== real) continue;
+      for (; dir !== "."; dir = path.dirname(dir)) found.dirs.add(dir);
+      const stat = fs.lstatSync(path.join(folder, name));
+      if (stat.isFile()) found.files.set(name, { size: stat.size, stamp: stampOf(stat), one: stat.nlink === 1 });
+    } catch { /* not there, or not yet */ }
+  }
+  return found;
+}
+
+/** Relative paths as they are used here. One that leads out is a mistake of the caller, not something to leave out quietly. */
+function plainNames(names) {
+  return [...new Set(names.map((name) => {
+    const plain = path.normalize(name);
+    if (path.isAbsolute(name) || plain === "." || plain.split(path.sep)[0] === "..") throw Object.assign(new Error("path"), { code: "path" });
+    return plain;
+  }))].sort();
+}
+
 /** The content through one handle that was checked, or null. */
 function read(folder, name, limit) {
   let handle;
@@ -112,14 +137,18 @@ export class Undo {
   /**
    * Before an answer. Never throws: without a copy the answer still comes, and
    * its list says why nothing can be taken back.
+   *
+   * With `only` it is for these files of the folder, which this program is
+   * about to write itself outside of an answer. `finish` has to follow in any
+   * case, also when the writing fails halfway.
    */
-  async begin({ chat, turn, folder, over = () => false }) {
-    const job = { chat, turn, folder, place: this.placeOf(folder), before: nobody, base: {}, note: "", shared: false };
+  async begin({ chat, turn, folder, only, over = () => false }) {
+    const job = { chat, turn, folder, only: only && plainNames(only), place: this.placeOf(folder), before: nobody, base: {}, note: "", shared: false };
     // Whose change is whose cannot be told where two worked at once, so neither can take back the other's work.
-    for (const other of this.jobs) if (within(other.folder, folder) || within(folder, other.folder)) other.shared = job.shared = true;
+    for (const other of this.besides(folder)) other.shared = job.shared = true;
     this.jobs.add(job);
     try {
-      job.before = list(folder, this.limits);
+      job.before = this.look(job);
       const sizes = [...job.before.files.values()].map(({ size }) => (size > this.limits.file ? 0 : size));
       if (!job.before.whole || sizes.reduce((sum, size) => sum + size, 0) > this.limits.all) job.note = "large";
       else await this.copy(job, over);
@@ -131,9 +160,16 @@ export class Undo {
     return job;
   }
 
+  look({ folder, only }) { return only ? listed(folder, only) : list(folder, this.limits); }
+
+  /** Who works in this folder, above it or in it. */
+  besides(folder) { return [...this.jobs].filter((job) => within(job.folder, folder) || within(folder, job.folder)); }
+
   async copy(job, over) {
     privateDir(job.place);
     const last = readJson(path.join(job.place, "last.json"), {}, { damaged: {} })?.files || {};
+    // What is known of the other files stays known.
+    if (job.only) job.base = Object.fromEntries(Object.entries(last).filter(([name]) => !job.only.includes(name)));
     let copied = 0;
     for (const [name, { size, stamp }] of job.before.files) {
       if (over()) return;
@@ -205,7 +241,7 @@ export class Undo {
 
   compare(job) {
     const { before, folder } = job;
-    const after = list(folder, this.limits);
+    const after = this.look(job);
     const names = [...new Set([...before.files.keys(), ...after.files.keys()])].sort();
     const base = { ...job.base };
     const found = [];
@@ -254,7 +290,7 @@ export class Undo {
       writeJson(this.recordFile(job.chat, job.turn), {
         at: this.clock(), folder, place: path.basename(job.place), files: found, made: [...after.dirs].filter((dir) => !before.dirs.has(dir)),
       });
-    }
+    } else sweep(this.recordFile(job.chat, job.turn));
     return this.publicChanges(found, { undo: back ? "ready" : "", note });
   }
 

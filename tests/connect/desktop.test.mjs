@@ -93,6 +93,41 @@ test("the first start: browser, the whole address, a yes, and only then a connec
   await assert.rejects(until(async () => { await local(address, "/wait"); return false; }, 5000), /ECONNREFUSED/);
 });
 
+test("connecting grants what the person chose there, to the browser they came from, and nothing of before", async (t) => {
+  const { Browser } = await import("./browser.mjs");
+  const browser = await Browser.make("Safari\u202e, Mac");
+  const key = { spki: browser.spki, name: browser.name };
+  const said = { [CODE]: { account: DEVICE.account, key } };
+  let tokens = 0;
+  const pages = { ...account, "/connect/pair/inspect": () => [200, said[CODE]], "/connect/pair": () => { tokens += 1; return [201, { device_id: "d1", token: `cns_dev_${String(tokens).repeat(43)}`, account_key: KEY }]; } };
+  const access = (one) => readJson(path.join(one.paths.accounts, KEY, "access.json"));
+  const connect = async (one, word) => {
+    const before = one.opened.length;
+    one.program.receive("connect");
+    await until(() => one.opened.length > before && one.last().pairing?.step === "browser");
+    await bring(one.opened.at(-1));
+    await one.at("confirm");
+    const { pairing } = one.last();
+    one.program.receive(word);
+    await one.is("ready");
+    return pairing;
+  };
+  const one = await app(t, { pages });
+  assert.equal((await connect(one, "confirm all")).browser, "Safari, Mac");
+  assert.deepEqual([access(one).most, access(one).devices.map(({ id }) => id)], ["all", [browser.id]]);
+  assert.ok(!fs.readFileSync(one.paths.device, "utf8").includes(key.spki));
+  await one.program.receive("disconnect");
+  await one.is("disconnected");
+  // An older app names no level, an older page no browser.
+  delete said[CODE].key;
+  assert.equal((await connect(one, "confirm")).browser, "");
+  assert.deepEqual([access(one).most, access(one).devices, one.last().person.most], ["", [], ""]);
+  await one.program.receive("disconnect");
+  await one.is("disconnected");
+  await connect(one, "confirm everything");
+  assert.equal(access(one).most, "");
+});
+
 test("the way back takes only its own state, once, and no page that calls itself something else", async (t) => {
   const one = await app(t);
   one.program.receive("connect");

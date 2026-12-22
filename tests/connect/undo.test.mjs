@@ -254,6 +254,12 @@ test("over the line: the list, the lines and the way back, signed in a folder of
   assert.equal((await browser.send(server, `POST ${base}/redo`)).json.changes.undo, "ready");
   assert.equal(fs.existsSync(path.join(real, "new/neu.txt")), true);
 
+  // A turn that names another folder than its changes are from has no way back into that one.
+  const before = app.store.findTurn(chat, turn.id);
+  app.store.saveTurn({ ...before, agent_settings: { ...before.agent_settings, project: { id: "", name: "", access: "own" } } });
+  assert.equal((await server.ask("POST", `${base}/undo`, {})).json.code, "undo_unavailable");
+  app.store.saveTurn(before);
+
   // With the folder taken away nothing in it can be touched any more.
   app.access.removeFolder(folder);
   assert.equal((await browser.send(server, `POST ${base}/undo`)).status, 409);
@@ -272,6 +278,50 @@ test("in the chat's own folder nobody signs, and with the chat the copies go", a
   await server.ask("DELETE", `/chats/${chat}`);
   assert.equal(app.undo.records().length, 0);
   assert.ok(home === undefined || fs.existsSync(home));
+});
+
+test("files this program writes itself, outside of an answer, have the same way back", async () => {
+  const { folder, dir, undo, write, read, at, answer } = place({ "a.txt": "one\n", "src/b.txt": "one\n", "c.txt": "one\n" });
+  await answer(() => write("c.txt", "two\n"), NEXT);
+  const kept = blobs(dir);
+  const begin = (only, turn = TURN) => undo.begin({ chat: CHAT, turn, folder, only });
+  const job = await begin(["a.txt", "src/b.txt", "new/deep/d.txt", "a.txt"]);
+  write("a.txt", "two\n");
+  fs.rmSync(at("src/b.txt"));
+  write("new/deep/d.txt", "new\n");
+  write("c.txt", "somebody else\n");
+  const changes = undo.finish(job);
+  assert.deepEqual([changes.undo, kinds(changes)], ["ready", { "a.txt": "changed", "new/deep/d.txt": "added", "src/b.txt": "deleted" }], "only what was named");
+  undo.apply(CHAT, TURN);
+  assert.deepEqual([read("a.txt"), read("src/b.txt"), read("c.txt"), fs.existsSync(at("new"))], ["one\n", "one\n", "somebody else\n", false]);
+  undo.apply(CHAT, TURN, true);
+  assert.deepEqual([read("a.txt"), read("new/deep/d.txt")], ["two\n", "new\n"]);
+  assert.ok(blobs(dir) <= kept + 2, "the copies of the other files are still known");
+
+  for (const wrong of ["../x", "/etc/hosts", "a/../../x", "", "."]) await assert.rejects(begin([wrong]), { code: "path" }, wrong);
+  assert.equal(undo.besides(folder).length, 0);
+
+  // Beside an answer both are shared, and the older way back of this turn is gone with it.
+  const beside = await undo.begin({ chat: "d".repeat(32), turn: NEXT, folder });
+  const second = await begin(["a.txt"]);
+  write("a.txt", "three\n");
+  assert.deepEqual([undo.finish(second).note, undo.finish(beside).note], ["shared", "shared"]);
+  assert.equal(undo.apply(CHAT, TURN), null);
+});
+
+test("a folder that became a link is neither read nor written for such a file", posix, async () => {
+  const outside = tempDir();
+  fs.writeFileSync(path.join(outside, "b.txt"), "secret\n");
+  const { folder, undo, write, at } = place({ "src/b.txt": "one\n" });
+  fs.symlinkSync(outside, at("link"));
+  const job = await undo.begin({ chat: CHAT, turn: TURN, folder, only: ["src/b.txt", "link/b.txt"] });
+  assert.deepEqual([...job.before.files.keys()], ["src/b.txt"]);
+  write("src/b.txt", "secret\n");
+  undo.finish(job);
+  fs.rmSync(at("src"), { recursive: true });
+  fs.symlinkSync(outside, at("src"));
+  assert.deepEqual(undo.apply(CHAT, TURN).files.map(({ kept }) => kept), ["newer"]);
+  assert.equal(fs.readFileSync(path.join(outside, "b.txt"), "utf8"), "secret\n");
 });
 
 test("lines that belong together", () => {

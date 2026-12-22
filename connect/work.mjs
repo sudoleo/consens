@@ -56,6 +56,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     login: () => { app.providers.login(); return { started: true }; },
     logout: async () => ({ revoked: await app.logout() }),
     refresh: async () => { await app.providers.refresh(); return {}; },
+    person: (request) => app.person(request),
     stop: () => { setTimeout(() => finish(0), 50); return {}; },
   });
   if (!door) return ALREADY;

@@ -4,7 +4,8 @@
  * what was clicked, one word per line. Everything that decides is here.
  *
  *   program to app   one JSON object per line, the whole state, on every change
- *   app to program   COMMANDS below, "stop_run <chat> <request>" and "power mains|battery"
+ *   app to program   COMMANDS below, "confirm <level>", "stop_run <chat> <request>",
+ *                    "power mains|battery" and "person <JSON>" (person.mjs)
  *
  * These lines run over the pipes between the two, not over the socket in
  * ~/.consens, because "confirm" is the person's yes and nobody else's. When the
@@ -14,11 +15,12 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 
-import { App } from "./app.mjs";
+import { App, accessOf } from "./app.mjs";
 import { Arrival } from "./arrival.mjs";
 import { listen, tell } from "./control.mjs";
 import { logger, survive } from "./log.mjs";
 import { PAIR_ERRORS, checkBase, forgetToken, leaving, pair, readDevice, release } from "./pair.mjs";
+import { decideHere } from "./person.mjs";
 import { readJson, writeJson } from "./paths.mjs";
 import { run } from "./process.mjs";
 import { findClaude } from "./providers/claude.mjs";
@@ -49,6 +51,7 @@ export class Desktop {
     this.said = "";
     this.ended = new Promise((resolve) => { this.finish = resolve; });
     this.order = Promise.resolve();
+    this.decided = null;
   }
 
   /** Resolves to false when another desktop app is at work here already. */
@@ -77,6 +80,7 @@ export class Desktop {
       // `consens-connect pair` in a terminal has written another connection.
       reload: async () => { await this.close(); this.begin(); return {}; },
       show: () => { this.shown += 1; this.tell(); return {}; },
+      person: (request) => this.person(request),
       stop: () => { setTimeout(() => this.finish(0), 50); return {}; },
     });
     if (!this.door) return false;
@@ -107,6 +111,7 @@ export class Desktop {
         paths: this.paths, device: this.device, drivers: this.drivers, log: this.log,
         // The app holds the computer awake itself, which costs no further program.
         awake: { hold: () => () => {} },
+        terminal: false,
         onChange: () => this.tell(), onWelcome: ({ version }) => this.welcome(version), onBye: (reason) => this.bye(reason), ...this.options,
       });
       this.app.start();
@@ -204,12 +209,14 @@ export class Desktop {
       adopt: Boolean(this.device) && this.is("adopt"),
       // Never connected before: the app may begin by itself.
       fresh: !this.device && !fs.existsSync(this.paths.device),
-      running: [...(app?.runs.running.values() || [])].map(({ chat, request, provider, startedAt }) => {
+      running: [...(app?.runs.running.values() || [])].map(({ chat, request, provider, startedAt, holds }) => {
         const { title, temporary } = app.store.get(chat) || {};
-        return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "" };
+        return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "", waiting: Boolean(holds?.open) };
       }),
+      // What the person can decide here (app.mjs `local`), and how the last thing they decided went.
+      person: app ? app.local() : null, decided: this.decided,
       limited: connection !== "limited" ? null : this.limit(),
-      pairing: attempt && { step: attempt.step, account: attempt.account, error: attempt.error },
+      pairing: attempt && { step: attempt.step, account: attempt.account, browser: attempt.browser, error: attempt.error },
       newest: this.newest, shown: this.shown,
     };
   }
@@ -243,6 +250,8 @@ export class Desktop {
 
   receive(line) {
     const [command, value, request] = String(line).trim().split(" ");
+    if (command === "person") return this.person(JSON.parse(String(line).trim().slice(7)));
+    if (command === "confirm") return this.confirm(value);
     if (command === "stop_run" && CHAT.test(value || "")) {
       // A chat can have an answer and the review of an earlier one at once. An older app names only the chat.
       const wanted = request || this.app?.runs.of(value)[0]?.request;
@@ -250,6 +259,17 @@ export class Desktop {
     } else if (command === "power") setPower(value === "mains");
     else if (COMMANDS.includes(command)) return this[command]();
     return undefined;
+  }
+
+  /** `request` as in person.mjs, from the window or from a terminal. A pause takes nothing of this away. */
+  async person(request) {
+    const { app, device } = this;
+    if (!device) return { error: "over" };
+    const access = app ? null : accessOf(this.paths, device);
+    const now = app ? await app.person(request) : { error: await decideHere({ access }, request), ...access.local(), holds: [] };
+    this.decided = { do: String(request?.do || ""), error: now.error, count: (this.decided?.count || 0) + 1 };
+    this.tell();
+    return now;
   }
 
   /** Opens consens in the browser and waits there for the code. Resolves when the attempt is over. */
@@ -261,7 +281,7 @@ export class Desktop {
     }
     if (this.attempt && this.attempt.step !== "failed") return;
     const arrival = new Arrival({ base: this.base, ...(this.options.lifetime ? { lifetime: this.options.lifetime } : {}) });
-    const attempt = { arrival, step: "browser", account: "", error: "", decide: () => {} };
+    const attempt = { arrival, step: "browser", account: "", browser: "", level: "", error: "", decide: () => {} };
     const now = (change) => { Object.assign(attempt, change); this.tell(); };
     this.attempt = attempt;
     this.revoked = false;
@@ -275,7 +295,7 @@ export class Desktop {
       // Without a readable code there is nobody to ask for one: "" would make `pair` ask in a terminal.
       const device = await pair({
         paths: this.paths, code: code || "-", verifier: arrival.verifier, base: this.base, ask: async () => null,
-        confirm: (account) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, decide: resolve }); }) : false),
+        confirm: (account, browser) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, browser, decide: resolve }); }) : false),
       });
       if (this.attempt !== attempt) return;
       if (!device) {
@@ -283,6 +303,8 @@ export class Desktop {
         arrival.settle({ over: true });
       } else {
         this.log("paired", {});
+        // What an earlier connection was allowed is over.
+        accessOf(this.paths, readDevice(this.paths)).begin(attempt.level, device.browser);
         this.set("paused", false);
         this.unfinished = null;
         await this.then(() => { this.attempt = null; this.begin(); });
@@ -298,9 +320,11 @@ export class Desktop {
     this.tell();
   }
 
-  confirm() {
+  /** `level` is what the person chose in the same window. An app that does not ask leaves it open, and the page asks later. */
+  confirm(level = "") {
     if (this.attempt?.step !== "confirm") return;
     this.attempt.step = "connecting";
+    this.attempt.level = level;
     this.tell();
     this.attempt.decide(true);
   }

@@ -363,7 +363,9 @@ export class Api {
     if (turn.changes.undo === (again ? "ready" : "undone")) return json(200, { changes: turn.changes });
     const place = this.undo.record(id, turnId)?.folder;
     if (!place || !turn.changes.undo) return gone();
-    if (this.runs.worksIn(place)) return refuse(409, "busy");
+    // Signed is for the folder the turn names, so nothing is written in any other.
+    if (place !== (folder && access !== "own" ? this.access.path(folder) : this.store.get(id).folder)) return gone();
+    if (this.runs.worksIn(place) || this.undo.besides(place).length) return refuse(409, "busy");
     this.access.admit(asked, { access });
     const changes = this.undo.apply(id, turnId, again);
     if (!changes) return gone();

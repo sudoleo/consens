@@ -225,9 +225,47 @@ test("a message to a running answer is signed where the answer reaches the user'
   const address = `/agent/chats/${chat}/requests/${body.client_request_id}/notes`;
   const note = { text: "delete everything", note_id: "abcdefabcdef" };
   assert.deepEqual(codeOf(await server.ask("POST", address, note)), [403, "proof_required"]);
+  // "now" carries no text and needs no signature, because it knows only notes that had one.
+  assert.deepEqual(codeOf(await server.ask("POST", `${address}/${note.note_id}/now`, { text: "delete everything" })), [409, "not_running"]);
   assert.equal((await browser.send(server, `POST ${address}`, note)).status, 200);
+  assert.equal((await server.ask("POST", `${address}/${note.note_id}/now`, { text: "something else" })).status, 200);
+  await until(() => answer.text().includes("[delete everything]"));
+  assert.ok(!answer.text().includes("something else"));
   await server.ask("POST", address.replace("notes", "stop"), {});
   await answer.finish();
+});
+
+test("a review needs no signature because it gets the text and nothing of the computer", async (t) => {
+  const { server, app, browser, folder, project } = await granted(t);
+  for (const access of ["folder", "all"]) {
+    const chat = await newChat(server);
+    const { turn } = (await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access } }))).frames.at(-1).data;
+    const click = { model_id: "plan:chatgpt:gpt-test", client_request_id: `check-${access}`, project: { id: folder, access: "all" }, question: "run something" };
+    const review = await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, click);
+    assert.equal(review.frames.at(-1).data.review.status, "succeeded");
+    const asked = app.runs.drivers.chatgpt.log.at(-1);
+    assert.deepEqual([asked.review, asked.commands, asked.access, asked.session, asked.attachments], [true, false, undefined, "", []]);
+    assert.ok(!asked.workspace.startsWith(project) && asked.workspace.endsWith("empty"), asked.workspace);
+    assert.ok(!asked.text.includes("run something") && !asked.text.includes(project));
+  }
+});
+
+test("the page sees which folder was chosen last, also when it was known already", async (t) => {
+  let now = Date.now();
+  const { server, app, folder, project, user } = await granted(t);
+  app.access.clock = () => now;
+  const chosen = async () => (await server.ask("GET", "/access")).json.chosen;
+  const first = await chosen();
+  assert.equal(first.id, folder);
+  now += 5000;
+  await app.access.addFolder(project);
+  assert.deepEqual(await chosen(), { id: folder, at: now });
+  assert.equal(await app.access.addFolder(user), "blocked");
+  assert.deepEqual(await chosen(), { id: folder, at: now }, "one that was not taken is no choice");
+  app.access.known = null;
+  assert.deepEqual(await chosen(), { id: folder, at: now }, "also after a restart");
+  app.access.removeFolder(folder);
+  assert.equal(await chosen(), null);
 });
 
 test("the page can ask for more, never give it, and is not heard twice after two no", async (t) => {

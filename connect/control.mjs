@@ -14,6 +14,7 @@ export const readAddress = (text, base) => (URL.canParse(text, base) ? new URL(t
 
 const CLAIM_STALE = 15_000;
 const ASK_AGAIN = 10_000;
+const LINE = 20_000;
 
 export function address(paths) {
   const key = createHash("sha256").update(paths.home).digest("hex").slice(0, 16);
@@ -82,11 +83,12 @@ async function open(paths, commands) {
       socket.on("data", async (chunk) => {
         text += chunk;
         const end = text.indexOf("\n");
-        if (text.length > 100) socket.destroy();
+        if (text.length > LINE) socket.destroy();
         if (end < 0) return;
-        const command = text.slice(0, end);
+        // A word, and for some after it what goes with it as JSON.
+        const [, command, more] = /^(\S*) ?(.*)$/s.exec(text.slice(0, end));
         text = "";
-        const answer = Object.hasOwn(commands, command) ? await (async () => commands[command]())().catch(() => ({ error: true })) : { error: true };
+        const answer = Object.hasOwn(commands, command) ? await (async () => commands[command](more && JSON.parse(more)))().catch(() => ({ error: true })) : { error: true };
         socket.end(`${JSON.stringify(answer ?? {})}\n`);
       });
     });
