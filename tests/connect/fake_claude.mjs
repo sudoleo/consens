@@ -25,6 +25,7 @@ else {
     process.exit(1);
   }
   let hanging = false;
+  let counting = null;
   for await (const line of readline.createInterface({ input: process.stdin })) {
     const message = JSON.parse(line);
     if (message.type === "control_request" && message.request.subtype === "initialize") {
@@ -35,7 +36,9 @@ else {
       fs.appendFileSync(path.join(here, "usage.jsonl"), `${JSON.stringify(message.request)}\n`);
       if (fake.usage) say({ type: "control_response", response: { request_id: message.request_id, ...fake.usage } });
     } else if (message.type === "control_request" && !fake.deaf) {
-      if (hanging) done({ subtype: "error_during_execution", is_error: true });
+      if (hanging || counting) done({ subtype: "error_during_execution", is_error: true });
+      clearInterval(counting);
+      counting = null;
     } else if (message.type === "user") {
       fs.writeFileSync(path.join(here, "asked"), "");
       const asked = message.message.content;
@@ -58,6 +61,17 @@ else {
         hanging = true;
         if (asked.includes("limit")) usedUp();
         text("begun");
+      } else if (asked.includes("Zähle")) {
+        let number = 0;
+        text("");
+        counting = setInterval(() => {
+          number += 1;
+          say({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: `${number} ` } }, parent_tool_use_id: null });
+          if (number < 120) return;
+          clearInterval(counting);
+          counting = null;
+          done();
+        }, 50);
       } else if (asked.includes("limit")) {
         usedUp();
         done({ is_error: true });

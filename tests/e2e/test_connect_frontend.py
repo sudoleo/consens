@@ -1192,6 +1192,27 @@ def test_an_answer_runs_on_the_computer_and_nowhere_else(browser, phase4_server,
         context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_server, view):
+    """The word takes the place of the plan's mark and never lies on either."""
+    chat = chat_row(1, "Kündigungsfristen in meinem Mietvertrag von 2019", provider="claude", timestamp=_iso(minutes=-20))
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=[chat], turns={chat["id"]: [turn(7, "Frage", "Antwort", "claude")]}), view)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat['id']}")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Antwort")
+        ask(page, "Und in der Probezeit?")
+        asked = page.evaluate("window.__asked[0]")["body"]
+        frame(page, "accepted", chat_id=asked["chat_id"], turn_id="d" * 32)
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        row = page.locator(".sidebar .bookmark.run-entry")
+        expect(row.locator(".run-entry-status")).to_have_text("Arbeitet")
+        expect(row.locator(".plan-chat-mark")).to_have_css("opacity", "0")
+        assert row.evaluate("el => el.querySelector('.run-entry-status').getBoundingClientRect().left - el.querySelector('p').getBoundingClientRect().right") >= 0
+    finally:
+        context.close()
+
+
 def test_what_the_answer_did_not_read_comes_back_once(browser, phase4_server):
     """The computer names such messages in the turn: into the field, never
     sent again by itself, and not a second time after a reload."""

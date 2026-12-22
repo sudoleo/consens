@@ -3549,18 +3549,20 @@
         // may keep the run open.
         throw Object.assign(new Error("Connection lost before the response was completed."), { streamFailureKind: "stream_incomplete" });
       }
-      if (!outcome.error) return outcome.value;
-      const error = outcome.error;
-      if (signal.aborted || error?.name === "AbortError" || !registry.isAuthCurrent(context) || !context.metadata.requestSent
-          || !(live.reconnecting || RESUMABLE.has(error?.streamFailureKind))) throw error;
+      const { value, error } = outcome;
+      // The user's computer lost its line to the server and works on (docs/connect.md).
+      const cut = !error && value?.data?.code === "device_offline" && value.data.recovery_state === "running";
+      if (!error && !cut) return value;
+      if (error && (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context) || !context.metadata.requestSent
+          || !(live.reconnecting || RESUMABLE.has(error.streamFailureKind)))) throw error;
       // The stream broke, the turn did not: follow it to its end.
       resumeFollowing();
       const resumed = await Promise.race([live.finished, handover]);
       if (resumed?.handover) { tail = true; followReview(context, { live }); return resumed; }
       const followed = resumed;
       if (signal.aborted) throw new DOMException("Request cancelled", "AbortError");
-      if (!followed) throw error;
-      return followed;
+      if (!followed && error) throw error;
+      return followed || value;
     } finally {
       if (!tail) live?.stop();
       signal.removeEventListener("abort", abortStream);
