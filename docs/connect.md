@@ -565,6 +565,20 @@ Die Leitungen leben im Speicher des einen Serverprozesses
 (`app/services/connect_hub.py`). Ein zweiter Prozess kennt sie nicht; bei einem
 Neustart verbinden die Rechner nach `bye shutdown` mit dem neuen.
 
+**Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie, der Footer-Link,
+der Sitemap-Eintrag und der Absatz `#own-plan` in `/privacy` erscheinen erst, wenn
+`connect_access.open_to_everyone("chatgpt")` gilt, sonst 404. Wem der Anbieter schon
+vorher offen steht (Stufe `admin`), der sieht die Seite mit dem Sitzungs-Cookie der App,
+`noindex` und ohne Cache. Sprungadressen sind die Fehlercodes selbst
+(`/help/connect#device_offline`), dazu `#not_found`, `#disabled`, `#connect`, `#phone`,
+`#help`, `#remove`; ein neuer Code in `connect_hub.ERROR_CODES` braucht dort einen Fall
+(`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
+JavaScript. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
+seltenen unter „Weitere Meldungen“.
+Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
+`scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
+in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`.
+
 **Fakten für Datenschutzerklärung und Hilfeseite.**
 - Gespeichert wird je Rechner: Name, Betriebssystem, Bauart, Version des Programms,
   Zeitpunkt des Verbindens, letzte Verbindung und der Stand der Abos (Zustand, gekürzte

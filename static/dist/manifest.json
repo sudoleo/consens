@@ -1,5 +1,5 @@
 {
-  "sources": "263ebe9af763",
+  "sources": "31bacae4a18a",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -33,6 +33,7 @@
     "static/css/components-watch.css",
     "static/css/composer-attachments.css",
     "static/css/composer.css",
+    "static/css/connect-guide.css",
     "static/css/consensus-engine.css",
     "static/css/demo-action.css",
     "static/css/diagram.css",

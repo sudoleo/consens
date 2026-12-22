@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_TEMPLATES = (
     "landing.html",
     "about.html",
+    "help_connect.html",
     "ai-model-comparison.html",
     "consensus-engine.html",
     "benchmark.html",

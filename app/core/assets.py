@@ -306,6 +306,12 @@ def font_preload_urls() -> list[str]:
     return _memoize("font-preloads", [TYPOGRAPHY_FILE], read)
 
 
+def _own_plan_open(provider: str = "chatgpt") -> bool:
+    from app.services import connect_access
+
+    return connect_access.open_to_everyone(provider)
+
+
 def register_asset_globals(templates) -> None:
     """Expose the /app asset helpers to its Jinja2Templates instance."""
 
@@ -317,6 +323,8 @@ def register_asset_globals(templates) -> None:
 
     register_math_globals(templates)
     register_answer_globals(templates)
+    # The footer stands on every page and links the guide only while it is public.
+    templates.env.globals["own_plan_open"] = _own_plan_open
 
 
 # Local dependencies a stylesheet or ES module pulls in by URL. Their bytes
