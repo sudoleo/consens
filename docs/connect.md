@@ -375,7 +375,9 @@ not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
 too_large | disk_full`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
-Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Texte
+Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
+das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.said`); eine zweite, deren
+Anbieterprogramm noch öffnet, endet ohne Frage mit demselben Code (`run.spent`). Texte
 schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
 
 Die Oberfläche glaubt dem Rechner so wenig wie jeder Modellantwort: Text geht
