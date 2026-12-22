@@ -28,6 +28,7 @@ env:
   # The one the crates in Cargo.lock were checked with.
   RUSTUP_TOOLCHAIN: "1.100.1"
 
+# Later steps run after a failed one as well: a run on two systems should tell all it can.
 jobs:
   mac:
     runs-on: macos-latest
@@ -56,16 +57,20 @@ jobs:
           cargo test --locked
       - run: npm run test:connect
       - name: The real programs of the providers, without an account
+        if: ${{ !cancelled() }}
         run: |
           npm install --global @anthropic-ai/claude-code
           node desktop/tests/programs.mjs --claude
       - name: Build, for both processors, within the budget for size
+        if: ${{ !cancelled() }}
         run: |
           node scripts/build_desktop.mjs --arch arm64 --pack
           node scripts/build_desktop.mjs --arch x64 --pack
       - name: Budget for memory, processor and disk
+        if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs budget desktop/target/app/arm64/consens.app/Contents/MacOS/consens
       - name: Connect as a person would
+        if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs pair desktop/target/app/arm64/consens.app/Contents/MacOS/consens desktop/target/pictures
       - uses: actions/upload-artifact@v7
         if: always()
@@ -109,11 +114,13 @@ jobs:
           cargo test --locked
       - run: npm run test:connect
       - name: The real programs of the providers, without an account
+        if: ${{ !cancelled() }}
         run: |
           npm install --global '@anthropic-ai/claude-code'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node desktop/tests/programs.mjs --claude
       - name: A certificate for this run only
+        if: ${{ !cancelled() }}
         run: |
           $password = [guid]::NewGuid().ToString('N')
           $file = Join-Path $env:RUNNER_TEMP 'consens-test.pfx'
@@ -124,19 +131,24 @@ jobs:
           "CONSENS_MSIX_CERT=$file" >> $env:GITHUB_ENV
           "CONSENS_MSIX_CERT_PASSWORD=$password" >> $env:GITHUB_ENV
       - name: Build, within the budget for size
+        if: ${{ !cancelled() }}
         run: node scripts/build_desktop.mjs --arch x64 --pack
       - name: Budget for memory, processor and disk
+        if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs budget desktop/target/app/x64/consens/consens.exe
       - name: A browser that opens a page and nothing else
+        if: ${{ !cancelled() }}
         run: |
           $edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
           New-Item -Path $edge -Force | Out-Null
           New-ItemProperty -Path $edge -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
           New-ItemProperty -Path $edge -Name BrowserSignin -Value 0 -PropertyType DWord -Force | Out-Null
       - name: Connect as a person would
+        if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs pair desktop/target/app/x64/consens/consens.exe desktop/target/pictures
       # As the Store delivers it: installed, started by Windows, with an identity.
       - name: The package, installed, connects as well
+        if: ${{ !cancelled() }}
         run: |
           Add-AppxPackage -Path (Get-ChildItem desktop/target/pack/*.msix).FullName
           $package = Get-AppxPackage consens.test
