@@ -6,7 +6,9 @@
   "scripts": {
     "build": "node scripts/build_frontend.mjs",
     "build:check": "node scripts/build_frontend.mjs --check",
+    "build:connect": "node scripts/build_connect.mjs",
     "test": "vitest run",
+    "test:connect": "node --test --test-force-exit \"tests/connect/*.test.mjs\"",
     "test:watch": "vitest",
     "test:rules": "node --test tests/rules/firestore.rules.test.mjs"
   },

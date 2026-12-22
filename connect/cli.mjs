@@ -80,7 +80,7 @@ class Cli {
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
     if (claude) writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: claude.command });
-    if (this.flags.service === false) return 0;
+    if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
     if (!await this.service.install()) {
       this.say("pair.no_service");
       return 0;
