@@ -950,6 +950,7 @@
   "Your message could not go into the response. Check your connection.": "Deine Nachricht konnte nicht in die Antwort. Prüf deine Verbindung.",
   "Your message arrived after the answer was written, so this answer does not take it into account.": "Deine Nachricht kam erst nach der fertigen Antwort an und ist darin nicht berücksichtigt.",
   "This response is no longer running. Send your message as a new one.": "Diese Antwort läuft nicht mehr. Schick deine Nachricht als neue.",
+  "This message ID is already in use.": "Diese Nachrichten-ID ist bereits vergeben.",
   "This response already has the most messages it takes while it runs.": "Diese Antwort hat schon so viele Nachrichten bekommen, wie sie während des Laufs annimmt.",
   "Looking at a picture…": "Sieht sich ein Bild an…",
   "Looked at a picture": "Bild angesehen",

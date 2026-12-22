@@ -384,6 +384,28 @@ def test_only_chatgpt_can_be_signed_in_to_from_the_page(server):
     assert offline.status_code == 503 and offline.json()["code"] == "device_offline"
 
 
+@pytest.mark.parametrize("account", [False, True])
+def test_revocation_does_not_wait_for_the_websocket_goodbye(server, monkeypatch, account):
+    computer = server.connected()
+    asked = {"Authorization": f"Bearer {computer.token}"}
+    # A slow socket can keep the goodbye waiting behind a write.
+    pending = []
+    end = server.hub._end
+    monkeypatch.setattr(server.hub, "_end", lambda line, reason: pending.append((line, reason)))
+    if account:
+        server.inactive.add(UID)
+        server.hub.drop_account(UID)
+    else:
+        assert server.client.delete(f"/agent/connect/devices/{computer.id}", headers=headers()).status_code == 200
+    try:
+        assert server.client.get("/connect/profile", headers=asked).status_code == 401
+        assert server.hub.get(UID, computer.id) is None
+    finally:
+        for line, reason in pending:
+            end(line, reason)
+    assert computer.bye() == "revoked"
+
+
 def test_the_profile_gives_the_memory_only_while_it_is_on(server):
     computer = server.connected()
     asked = {"Authorization": f"Bearer {computer.token}"}

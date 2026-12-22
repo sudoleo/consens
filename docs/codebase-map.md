@@ -1205,8 +1205,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`metadata.unsent`, etwa beim Hochladen) zählt als Entwurf ihres Chats und
   geht mit `rememberPending` in den Lauf-Eintrag über. Chats, die noch kein
   Server kennt, legen ihre Worte unter „neu“ ab. Nicht gespeichert wird,
-  was im Feld steht, solange der Agent nach einem Schlüssel fragt (auch nicht,
-  wenn es beim Chatwechsel zum Entwurf wird, `secret`), und eine
+  was während einer Schlüsselabfrage ins Feld kommt, auch wenn die Karte vor
+  dem Speichern schließt oder der Chat wechselt (`withheld`, `secret`), und eine
   unveränderte Vorbefüllung (`prefilled`: `#q=`, Frage eines Gasts). Die hat im
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
@@ -7764,13 +7764,16 @@ vor höchstens 10 min endete (`RESUME_FRESH_MS`, gezählt ab `completed_at`/
 langer VM-Lauf, der kurz vor dem Reload endete, verworfen wurde), bekommt wieder einen
 Run-Context und wird ohne neuen Aufruf verfolgt; einen längst beendeten oder
 dem Server unbekannten Turn verwirft es (`dropPending`). `queue` sind die
-wartenden Nachrichten (`#agentQueue`, `{text, state, noteId?}`, nach jeder
+wartenden Nachrichten (`#agentQueue`, `{text, state, id?, noteId?}`, nach jeder
 Änderung geschrieben, `persistQueue`; seit 2026-10-29, A-B4): Ein Reload
 stellt sie wieder auf (`restoreQueue`), was der Lauf nicht gelesen hat, geht
-danach wie ohne Reload als nächste Nachricht; eine Nachricht, deren POST beim
-Reload unterwegs war oder deren Antwort verloren ging (`unsure`; der Server
-kann sie trotzdem haben), erkennt `delivered` an ihren Worten. Öffnet man einen
-Chat, dessen neuester Turn anderswo läuft (anderer Tab, anderes Gerät; seit
+danach wie ohne Reload als nächste Nachricht. Bei neuem Text im Feld bleibt
+sie vor diesem Entwurf. Die Wiederaufnahme prüft die Anmeldung vor jeder
+Anfrage und vor der Rückgabe wartender Nachrichten. `delivered` erkennt
+gelesene Nachrichten an ihrer ID, nur bei alten Einträgen ohne ID am Text.
+Auch das verzögerte Nachladen eines laufenden Turns und das Zurückgeben
+ungelesener Nachrichten aus einem Connect-Chat bleiben an die Anmeldung
+gebunden. Öffnet man einen Chat, dessen neuester Turn anderswo läuft (anderer Tab, anderes Gerät; seit
 2026-10-29, A-B2), reicht `firebase.js` dessen `running` an
 `App.agentChat.followRunning`: still gefragt (`resumeState`), folgt der Tab
 nur einem laufenden Turn und nur, solange dieser Chat noch offen ist, mit
@@ -9281,7 +9284,12 @@ ersten Aktivitäts-Frame, `metadata.runActive` + `deliverQueued`, auch wenn
 die Anfrage schon unterwegs ist: bis dahin hat der Server keinen laufenden
 Turn und lehnt mit 409 ab; nach dem Fixieren der Antwort,
 `readsMessages`, geht sie nach dem Lauf als nächste Nachricht raus).
-`AgentSessionStore.add_user_note` legt sie an `user_notes` am Root-Beleg,
+Der Browser vergibt vor dem POST eine `note_id` (12 Hex-Zeichen), damit auch
+eine vor der HTTP-Bestätigung eintreffende Aktivität die Nachricht eindeutig
+zuordnet. Ohne ID vergibt der Server sie. `AgentSessionStore.add_user_note`
+speichert dieselbe ID mit gleichem Text nur einmal in `user_notes` am Root-Beleg,
+bei anderem Text antwortet die Route mit 409.
+
 `DelegationLoop._receive_notes` nimmt sie (sofort über `receive`, sonst über
 den Wächter), `_take_notes` hängt sie vor dem nächsten Modellaufruf an: Die
 Aufrufe des laufenden Batches enden zuerst. **Sofort senden** („Send now“ in
@@ -12644,7 +12652,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Live-Antwort hält keinen Thread.
 - `/connect/profile` prüft und liest nebeneinander. Eine offene Leitung, deren
   Prüfung jünger als 60 s ist, steht für Gerät und Konto ein; Trennen und
-  Kontolöschung beenden sie sofort, der Schalter wird immer gefragt.
+  Kontolöschung entfernen die Leitung unter dem Hub-Lock sofort aus der
+  Suche nach Gerät und Token, auch wenn der WebSocket noch auf das Senden
+  von `bye` wartet. Der Schalter wird immer gefragt.
 - Durchreichen (`connect_paths.py`, `connect_relay.py`): Positivliste gegen die
   rohen Bytes des Pfads, JSON wird gesammelt, Dateien und Live-Frames laufen durch.
   Der SSE-Weg ist die asynchrone Fassung von `iter_sse_with_keepalive` (Polster,

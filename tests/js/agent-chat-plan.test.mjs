@@ -149,6 +149,21 @@ describe('a message on the own plan', () => {
     expect(streams).toHaveLength(1);
   });
 
+  it('keeps unread notes out of the next account when the login changes during rendering', async () => {
+    const { w } = await boot();
+    const id = `pc_${DEVICE}_${CHAT}`;
+    const currentTurn = { id: 't1', status: 'failed', execution_mode: 'agent', question: 'Q',
+      unread_notes: [{ id: 'n1', text: 'Private note' }] };
+    const original = w.App.composerDrafts;
+    w.App.composerDrafts = { ...original, giveBack: vi.fn(original.giveBack) };
+    w.App.runRegistry.showSavedView({ bookmarkId: id }, { chatId: id, bookmarkId: id, executionMode: 'agent', currentTurn, historyTurns: [] });
+    w.auth.currentUser = { uid: 'other', getIdToken: async () => 'other-token' };
+    w.App.runRegistry.clearAll('logout');
+    await new Promise(resolve => w.setTimeout(resolve, 0));
+    expect(w.App.composerDrafts.giveBack).not.toHaveBeenCalled();
+    expect(w.localStorage.getItem('consensio.returnedNotes.v1')).toBeNull();
+  });
+
   // After a crash of the program, and on a second device: the saved turn
   // alone names them, and something may be typed in the field already.
   it.each([['is empty', '', 'And the rent?'], ['holds a new text', 'New text', 'And the rent?\n\nNew text']])(

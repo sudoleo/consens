@@ -2207,7 +2207,7 @@ describe("single-model agent chat", () => {
     expect(queue.querySelector(".agent-queue-text").textContent).toBe("Also compare the prices");
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step");
     const [, options] = window.fetch.mock.calls.find(([url]) => String(url).endsWith("/notes"));
-    expect(JSON.parse(options.body)).toEqual({ text: "Also compare the prices" });
+    expect(JSON.parse(options.body)).toEqual({ text: "Also compare the prices", note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
     // The run ended before its next step: the message is the next one.
     resolve({ ok: true, data: { response: "Answer", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
       turn: { id: "b".repeat(32), question: "Question", consensus: "Answer", mode: "Agent", execution_mode: "agent" } } });
@@ -2277,7 +2277,7 @@ describe("single-model agent chat", () => {
     await window.App.agentChat.steer({ now: true });
     const sent = window.fetch.mock.calls.filter(([url]) => String(url).endsWith("/notes"));
     expect(sent).toHaveLength(3);
-    expect(JSON.parse(sent[2][1].body)).toEqual({ text: "Stop, use the 2026 figures", now: true });
+    expect(JSON.parse(sent[2][1].body)).toEqual({ text: "Stop, use the 2026 figures", now: true, note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sending now…");
     window.App.runRegistry.cancel(run.runId, "user");
     dom.window.close();
@@ -2338,12 +2338,16 @@ describe("single-model agent chat", () => {
     input.value = "On Tuesday, please";
     const steering = window.App.agentChat.steer();
     await vi.waitFor(() => expect(lose).toBeTypeOf("function"));
-    const read = () => handlers.activity.receive({ version: 1, step_id: "completion:3", id: "completion:3/note-n1",
+    const id = JSON.parse(window.fetch.mock.calls.find(([url]) => String(url).endsWith("/notes"))[1].body).note_id;
+    const read = () => handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${id}`,
       kind: "progress", text: "On Tuesday, please", from_user: true });
     if (order === "before") read();
     lose();
     await steering;
     if (order === "after") {
+      // The other tab sent the same words into this turn.
+      handlers.activity.receive({ version: 1, step_id: "completion:2", id: "completion:2/note-000000000000",
+        kind: "progress", text: "On Tuesday, please", from_user: true });
       expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sends after this response");
       read();
     }
@@ -2470,6 +2474,30 @@ describe("single-model agent chat", () => {
     // Typed now, a message is a message of its own, never one for the run.
     input.value = "Next";
     expect(window.App.agentChat.steering()).toBeNull();
+    dom.window.close();
+  });
+
+  it("returns a waiting message if a new draft arrives before the scheduled send", async () => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    let handlers;
+    window.streamSSERequest = vi.fn((_u, _p, _s, received) => { handlers = received; return new Promise(() => {}); });
+    window.sendQuestion = vi.fn();
+    const input = document.getElementById("questionInput");
+    input.value = "Question";
+    const pending = window.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    handlers.delta.append("Answer.");
+    handlers.review.receive({ review: handedReview("running") });
+    input.value = "Also compare the prices";
+    await window.App.agentChat.steer();
+    handOver(handlers);
+    await pending;
+    input.value = "My next question";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    expect(window.sendQuestion).not.toHaveBeenCalled();
+    expect(input.value).toBe("Also compare the prices\n\nMy next question");
     dom.window.close();
   });
 
@@ -2638,7 +2666,7 @@ describe("single-model agent chat", () => {
     await window.App.agentChat.steer();
     const [url, options] = window.fetch.mock.calls.find(([u]) => String(u).endsWith("/notes"));
     expect(url).toContain(`/requests/${encodeURIComponent(run.requestIdentity)}/notes`);
-    expect(JSON.parse(options.body)).toEqual({ text: "Use the newer data" });
+    expect(JSON.parse(options.body)).toEqual({ text: "Use the newer data", note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step");
     // A sent message cannot be taken back, a queued one can.
     expect(queue.querySelector(".agent-queue-remove")).toBeNull();
@@ -2706,6 +2734,38 @@ describe("single-model agent chat", () => {
     const fromBasis = window.App.answerShare.button.mock.calls.map(([, options]) => options).filter(o => "chatId" in o);
     expect(fromBasis.length).toBeGreaterThan(1);
     expect(fromBasis.filter(options => options.eligible === true)).toEqual([]);
+    dom.window.close();
+  });
+
+  it("does not resend a note when even the hand-over beats the note receipt", async () => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    let handlers, answer;
+    window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
+    window.sendQuestion = vi.fn();
+    const input = document.getElementById("questionInput");
+    input.value = "Question";
+    const pending = window.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    window.App.runRegistry.visible().metadata.chatId = "a".repeat(32);
+    runWorks(handlers);
+    const catalogFetch = window.fetch;
+    window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
+      ? { ok: true, json: () => new Promise(resolve => { answer = resolve; }) } : catalogFetch(url, options));
+    input.value = "Use the newer data";
+    const steering = window.App.agentChat.steer();
+    await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+    const id = JSON.parse(window.fetch.mock.calls.find(([url]) => String(url).endsWith("/notes"))[1].body).note_id;
+    handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${id}`, kind: "progress",
+      text: "Use the newer data", from_user: true });
+    handlers.delta.append("Answer.");
+    handOver(handlers);
+    await pending;
+    answer({ status: "added", id });
+    await steering;
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    expect(window.sendQuestion).not.toHaveBeenCalled();
+    expect(input.value).toBe("");
     dom.window.close();
   });
 
@@ -5399,7 +5459,7 @@ describe("agent turns that outlive their connection", () => {
     expect(host.hidden).toBe(false);
     expect(host.querySelector(".agent-queue-text").textContent).toBe("Danach bitte kürzer");
     expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0].queue)
-      .toEqual([{ text: "Danach bitte kürzer", state: "queued" }]);
+      .toEqual([{ text: "Danach bitte kürzer", state: "queued", id: expect.stringMatching(/^[0-9a-f]{12}$/) }]);
     // A message typed now joins it, in the record too.
     const input = d.getElementById("questionInput");
     input.value = "Und mit Quellen";
@@ -5439,6 +5499,43 @@ describe("agent turns that outlive their connection", () => {
       expect(liveCalls(w)).toHaveLength(0);
       dom.window.close();
     }
+  });
+
+  it("does not recover a deferred turn from another tab under a different login", async () => {
+    const { window: w, dom } = bootFollow();
+    w.App.agentAccess = null;
+    const turn = { question: "Private question", client_request_id: "req-deferred" };
+    await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_chat", turn });
+    w.auth.currentUser = { uid: "other", getIdToken: async () => "other-token" };
+    w.App.agentAccess = { uid: "other", allowed: true };
+    w.App.runRegistry.clearAll("logout");
+    w.App.agentChat.renderShell(true);
+    await new Promise(resolve => w.setTimeout(resolve, 0));
+    expect(w.streamSSERequest).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
+  it("leaves pending questions and notes with their owner across an account switch during recovery", async () => {
+    const records = ["one", "two"].map(id => ({
+      at: Date.now(), queue: [{ text: "Private note", state: "queued" }],
+      body: { chat_id: CHAT, question: "Private question", client_request_id: id, bookmark_id: id },
+    }));
+    const { window: w, dom } = bootFollow({
+      before: window => window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify(records)),
+    });
+    let finish;
+    w.streamSSERequest.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    await selectAgent(w);
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    w.auth.currentUser = { uid: "other", getIdToken: async () => "other-token" };
+    w.App.agentAccess = { uid: "other", allowed: true };
+    w.App.runRegistry.clearAll("logout");
+    finish({ ok: false, status: 404 });
+    await new Promise(resolve => w.setTimeout(resolve, 0));
+    expect(w.document.getElementById("questionInput").value).toBe("");
+    expect(w.streamSSERequest).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))).toEqual(records);
+    dom.window.close();
   });
 
   // A phone that discarded the tab while a message waited for the response,
