@@ -97,7 +97,7 @@ export class Runs {
     const position = chat.turn_count + 1;
     const settings = {
       model_id: modelId, model, label, reasoning_effort: effortId, file_ids: files.map((file) => file.id),
-      selection: { model_id: modelId, reasoning_effort: effortId }, project, ...(chat.temporary ? { temporary: true } : {}),
+      selection: { model_id: modelId, reasoning_effort: effortId }, project: publicProject({ ...chat, project }), ...(chat.temporary ? { temporary: true } : {}),
     };
     const turn = {
       schema_version: 1, id: turnId(chatId, request), chat_id: chatId, provider, position, status: "pending", question,
@@ -217,7 +217,7 @@ export class Runs {
   /** A chat goes down to `access`, at once. */
   lower(chatId, access) {
     const chat = this.store.get(chatId);
-    this.store.save({ ...chat, project: { ...publicProject(chat), access }, ...(keyed(chat) ? { keyed: true } : {}), allowed: undefined });
+    this.store.save({ ...chat, project: { id: "", name: "", ...chat.project, access }, ...(keyed(chat) ? { keyed: true } : {}), allowed: undefined });
     const run = this.running.get(chatId);
     if (run && above(run.place.access, access)) this.stop(chatId, run.request);
     if (this.warm?.chat === chatId && above(this.warm.place.access, access)) this.closeWarm();

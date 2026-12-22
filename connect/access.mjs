@@ -55,18 +55,18 @@ export class Refusal extends Error {
 const no = (status, code, extra) => { throw new Refusal(status, code, extra); };
 
 const OWN = { id: "", name: "", access: "own" };
-/** A chat's project as the page gets it: never with its path. */
-export const publicProject = (chat) => {
-  const { id, name, access } = chat?.project || OWN;
-  return { id, name, access };
-};
-
 /**
  * Whether every message to this chat needs a signature, on whatever level. Once
  * an answer in it reached the user's files, the next one there reads all that
  * was said before, and nobody without a key may have added to that.
  */
-export const keyed = (chat) => chat?.keyed === true || publicProject(chat).access !== "own";
+export const keyed = (chat) => chat?.keyed === true || (chat?.project || OWN).access !== "own";
+
+/** A chat's project as the page gets it: never with its path, and with whether the next message has to be signed. */
+export const publicProject = (chat) => {
+  const { id, name, access } = chat?.project || OWN;
+  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}) };
+};
 
 export class Access {
   /**
