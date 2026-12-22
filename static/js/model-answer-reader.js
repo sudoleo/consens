@@ -490,8 +490,18 @@
     document.body.classList.toggle("answer-reader-modal", modal);
     root.classList.toggle("is-direct", direct);
     if (composer && composerAnchor.parentNode) {
-      if (direct && host.nextElementSibling !== composer) host.after(composer);
-      else if (!direct && composerAnchor.nextSibling !== composer) composerAnchor.after(composer);
+      const before = direct ? host : composerAnchor;
+      if ((direct ? host.nextElementSibling : composerAnchor.nextSibling) !== composer) {
+        // Moving a node takes the focus from the field inside it, and its
+        // scroll position with it.
+        const active = composer.contains(document.activeElement) ? document.activeElement : null;
+        const top = active?.scrollTop;
+        before.after(composer);
+        if (active) {
+          active.focus({ preventScroll: true });
+          active.scrollTop = top;
+        }
+      }
     }
     // Leave the last layout intact while the closed reader travels.
     if (!open && !direct) {

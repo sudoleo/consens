@@ -10,13 +10,13 @@ const MARKDOWN_SCRIPTS = [
   "static/vendor/dompurify/3.4.17/dist/purify.min.js",
   "static/js/markdown-stream.js"
 ];
-function boot({ desktop = true, german = false, markdown = false } = {}) {
+function boot({ desktop = true, german = false, markdown = false, composer = "" } = {}) {
   let visible = null;
   const ctx = loadScripts([...(german ? GERMAN_SCRIPTS : []), ...(markdown ? MARKDOWN_SCRIPTS : []),
     "static/js/model-answer-reader.js"], {
     body: `<button id="agentModeAnswersToggle"><span class="consensus-tab-label">Compare answers</span></button>
       <button type="button" id="compareWidthToggle" aria-pressed="false"></button>
-      <div id="threadHistory"></div><div class="response-section"><div class="response-box" id="openaiResponse"><div class="collapsible-content"></div></div></div>`,
+      ${composer}<div id="threadHistory"></div><div class="response-section"><div class="response-box" id="openaiResponse"><div class="collapsible-content"></div></div></div>`,
     before(window) {
       if (german) useGerman(window);
       window.matchMedia = query => ({ matches: query.includes("1400") ? desktop : desktop, addEventListener() {} });
@@ -309,6 +309,25 @@ describe("model answer reader", () => {
     expect(ctx.document.querySelector('.answer-reader-header').hidden).toBe(false);
     ctx.reader.reset();
     expect(ctx.reader.directSummary()).toBeNull();
+  });
+  it("keeps the caret in the question while the composer moves under the answers and back", () => {
+    const ctx = boot({ composer: '<section class="input-section"><textarea id="questionInput">A question from a link</textarea></section>' });
+    const { document } = ctx;
+    const field = document.getElementById("questionInput");
+    field.focus();
+    field.setSelectionRange(5, 5);
+    const state = run(); state.config.agentMode = false;
+    ctx.project(state);
+    expect(document.querySelector(".response-section").nextElementSibling).toBe(field.parentNode);
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionStart).toBe(5);
+    ctx.reader.reset();
+    expect(document.querySelector(".response-section").nextElementSibling).not.toBe(field.parentNode);
+    expect(document.activeElement).toBe(field);
+    // Nobody was typing: the move leaves the focus alone.
+    field.blur();
+    ctx.project(state);
+    expect(document.activeElement).toBe(document.body);
   });
   it("keeps saved model versions independent of current model choices", () => {
     const ctx = boot();
