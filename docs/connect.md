@@ -293,7 +293,20 @@ nur zum Probieren.
 - Mac: DMG und Zip, je eines für Apple-Chip und Intel (beide in einem wären über dem
   Budget). Der Browser verrät den Chip nicht verlässlich, die Seite muss also fragen.
   Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
-  das braucht ein bezahltes Apple-Entwicklerkonto. Aus Downloads oder dem DMG gestartet
+  das braucht ein bezahltes Apple-Entwicklerkonto (Team `LGQH8TJ4BQ`). Eine Fassung zum
+  Verteilen entsteht mit
+
+  ```
+  export CONSENS_SIGN_IDENTITY="Developer ID Application" CONSENS_NOTARY_PROFILE=consens
+  node scripts/build_desktop.mjs --arch arm64 --pack && node scripts/build_desktop.mjs --arch x64 --pack
+  ```
+
+  Das Skript unterschreibt Hülle und Node mit Hardened Runtime und Zeitstempel, reicht Zip
+  und DMG bei Apple ein, heftet die Bestätigung an und packt beides wieder aus, um zu
+  prüfen, was die Leute bekommen: jedes Programm darin samt Rechten, Unterschrift,
+  Gatekeeper und Bestätigung. Nur wenn am Ende „to be handed out“ steht, darf es hinaus.
+  Mehr Rechte als `allow-jit` bekommt nur Node für Intel (`allow-unsigned-executable-memory`);
+  ohne das startet es nicht. Aus Downloads oder dem DMG gestartet
   kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
   Fassung die alte (`desktop/src/system/mac_move.rs`). Das Ziel heißt immer
   `consens.app`, gleich wie der Download heißt; ersetzt wird nur eine App mit unserer

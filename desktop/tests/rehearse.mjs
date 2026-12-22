@@ -22,7 +22,7 @@ import { tell } from "../../connect/control.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
-import { HERE, WINDOWS, check, family, finish, hand, run, total } from "./measure.mjs";
+import { HERE, WINDOWS, check, family, finish, hand, run, total, usage } from "./measure.mjs";
 
 // The machines of the CI are virtual and shared: they need more time for the same work.
 const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: process.env.CI ? 2 : 1 };
@@ -72,20 +72,27 @@ async function budget(program) {
   const app = spawn(program, [], { env, stdio: "ignore" });
   try {
     await until(() => server.hellos.length, 30_000);
+    // What this machine takes for doing nothing, beside what the app takes.
+    const idle = spawn(path.join(path.dirname(program), WINDOWS ? "node.exe" : "consens-connect"), ["-e", "setInterval(() => {}, 5000)"], { stdio: "ignore" });
+    if (!WINDOWS) os.setPriority(idle.pid, 10);
     await sleep(SETTLE * 1000);
     const members = family(app.pid).filter(({ name }) => !/conhost/i.test(name));
-    const before = total(members);
+    const each = () => [...members, { pid: idle.pid }].map(({ pid }) => usage(pid).seconds);
+    const [before, eachBefore] = [total(members), each()];
     const since = Date.now();
     await sleep(WATCH * 1000);
-    const after = total(members);
+    const [after, eachAfter] = [total(members), each()];
     const perHour = ((after.seconds - before.seconds) / WATCH) * 3600;
     const written = files(home).filter((file) => fs.statSync(file).mtimeMs > since);
     check("two processes", members.length === 2, members.map(({ name }) => name.split(/[\\/]/).at(-1)).join(", "));
     check("memory", after.memory <= LIMIT.memory, `${after.memory.toFixed(1)} of ${LIMIT.memory} MB`);
     // The clock of the system ticks in steps of 10 to 16 ms: two of them say nothing.
     check("processor", after.seconds - before.seconds <= 0.035 || perHour <= LIMIT.cpuPerHour, `${perHour.toFixed(2)} of ${LIMIT.cpuPerHour} s an hour, from ${WATCH} s`);
+    const [shell, node, bare] = eachAfter.map((seconds, at) => `${(((seconds - eachBefore[at]) / WATCH) * 3600).toFixed(2)} s`);
+    console.log(`     the shell ${shell}, the program ${node}, a Node that only looks at the clock ${bare}`);
     check("nothing written", !written.length, written.join(", "));
     app.kill();
+    idle.kill();
     await sleep(3000);
     const left = members.filter(({ pid }) => { try { process.kill(pid, 0); return true; } catch { return false; } });
     check("nothing left after the end", !left.length, left.map(({ name }) => name).join(", "));

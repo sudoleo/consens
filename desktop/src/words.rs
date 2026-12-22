@@ -44,7 +44,7 @@ words! {
     save: "Übernehmen", "Save";
     level_all: "Ganzer Computer", "Whole computer";
     level_all_text: "Darf überall lesen, ändern und Befehle ausführen, ohne zu fragen.", "May read and change anything and run commands, without asking.";
-    level_folder: "Nur in meinen Ordnern", "Only in my folders";
+    level_folder: "Deine Ordner", "Your folders";
     level_folder_text: "Du wählst die Ordner. Für alles andere fragt es.", "You choose the folders. It asks for anything else.";
     level_own: "Neuer Ordner", "New folder";
     level_own_text: "Jeder Chat bekommt einen eigenen Ordner.", "Every chat gets a folder of its own.";
