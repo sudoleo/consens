@@ -170,6 +170,21 @@ describe("the iPhone chat editor", () => {
     expect(click).toHaveBeenCalledOnce();
   });
 
+  it("stays while a card waits for a decision, and gives way to a card with a field of its own", async () => {
+    const p = await phone();
+    const hold = p.document.createElement("div");
+    hold.id = "agentHold";
+    hold.innerHTML = "<button>Allow</button>";
+    p.document.body.append(hold);
+    p.chat.sync();
+    await p.frame();
+    expect(p.last().surface).not.toBe("web");
+    hold.append(p.document.createElement("textarea"));
+    p.chat.sync();
+    await p.frame();
+    expect(p.last().surface).toBe("web");
+  });
+
   it("says ahead of the first letter what the button becomes, and corrects it when that changes", async () => {
     const p = await phone();
     let ready = true, running = false;
@@ -232,6 +247,31 @@ describe("the iPhone chat editor", () => {
     expect(chosen.mock.calls).toEqual([["A"]]);
     p.cover(true);
     expect(ahead()).toBeNull();
+  });
+
+  it("finds words with iOS' own search in a chat, not on the start screen", async () => {
+    const p = await phone();
+    let start = true;
+    p.window.App.composer.isStartScreen = () => start;
+    p.window.App.native.find = vi.fn(async () => {});
+    p.window.App.nativeModelMenu = () => ({});
+    const options = async () => {
+      p.chat.sync();
+      await p.frame();
+      const { key, json } = await p.chat.menu({ kind: "options", channel: p.last().channel, revision: p.last().revision });
+      return { key, rows: JSON.parse(json) };
+    };
+    expect((await options()).rows.map(row => row.title)).not.toContain("Find in chat");
+    start = false;
+    const { key, rows } = await options();
+    const row = rows.find(({ title }) => title === "Find in chat");
+    expect(p.command("choice", { key, index: row.run })).toBe(true);
+    expect(p.window.App.native.find).toHaveBeenCalledOnce();
+    // Words outside the screen are no hits, until the page is touched again.
+    const { classList } = p.document.documentElement;
+    expect(classList.contains("is-finding")).toBe(true);
+    p.document.body.dispatchEvent(new p.window.Event("pointerdown", { bubbles: true }));
+    expect(classList.contains("is-finding")).toBe(false);
   });
 
   it("keeps another account, a selected conversation and a restored draft isolated", async () => {

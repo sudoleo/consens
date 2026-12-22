@@ -68,6 +68,8 @@
       // True if the person shared it, false if they closed the sheet.
       share: content => post("share", content, "").then(reply => reply.completed === true),
       ready: () => post("ready", {}, "").then(() => undefined),
+      // iOS' own search over the page, above the keyboard.
+      find: () => post("find", {}, "").then(() => undefined),
       pickedFile,
       // Files from the app's own picker: source "camera", "photos" or
       // "files", at most `count`. WebKit tells the app neither an input's

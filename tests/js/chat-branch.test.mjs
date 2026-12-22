@@ -84,4 +84,46 @@ describe("Continue in a new chat (chat-branch.js)", () => {
     answer._sidePill.click();
     expect(window.App.sideChat.open).toHaveBeenCalled();
   });
+
+  // The answers after an earlier question rest on it: it goes on in a copy.
+  it("puts an earlier question back into the field of a chat that ends before it", async () => {
+    const { window, document } = boot();
+    document.body.insertAdjacentHTML("beforeend", `<button id="newRunButton"></button><textarea id="questionInput"></textarea>
+      <article class="thread-history-turn" data-turn-id="t1"><div class="thread-history-question"><div class="thread-ask-bubble"><p data-question="First?"></p></div></div></article>
+      <p class="day"></p>
+      <article class="thread-history-turn" data-turn-id="t2"><div class="thread-history-question"><div class="thread-ask-bubble"><p data-question="Second?"></p></div></div></article>`);
+    const bubbles = [...document.querySelectorAll(".thread-ask-bubble")];
+    const fresh = vi.fn();
+    document.getElementById("newRunButton").addEventListener("click", fresh);
+    bubbles.forEach(bubble => { window.App.chatBranch.pencil(bubble); window.App.chatBranch.pencil(bubble); });
+    expect(document.querySelectorAll(".thread-ask-edit")).toHaveLength(2);
+    bubbles[1].querySelector("button").click();
+    await settle();
+    expect(JSON.parse(window.fetch.mock.calls[0][1].body).turn_id).toBe("t1");
+    expect(window.openBookmark).toHaveBeenCalledWith("b2");
+    expect(document.getElementById("questionInput").value).toBe("Second?");
+    // Nothing stands before the first one: a new chat is enough.
+    bubbles[0].querySelector("button").click();
+    await settle();
+    expect(window.fetch).toHaveBeenCalledTimes(1);
+    expect(fresh).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("questionInput").value).toBe("First?");
+  });
+
+  it("leaves the field alone when the copy fails", async () => {
+    const { window, document } = boot({ status: 409 });
+    document.body.insertAdjacentHTML("beforeend", `<textarea id="questionInput">draft</textarea>
+      <article class="thread-history-turn" data-turn-id="t1"></article>
+      <article class="thread-history-turn" data-turn-id="t2"><div class="thread-ask-bubble"><p data-question="Second?"></p></div></article>`);
+    await window.App.chatBranch.edit(document.querySelector(".thread-ask-bubble"));
+    expect(document.getElementById("questionInput").value).toBe("draft");
+    expect(window.App.toast).toHaveBeenCalledWith(expect.objectContaining({ tone: "error" }));
+  });
+});
+
+it("does not treat a simultaneous keep as the copy of another answer", async () => {
+  const { window } = boot();
+  const start = window.App.chatBranch.start;
+  await Promise.all([start({ chatId: "main1", turnId: "t1" }), start({ chatId: "side1", kept: true })]);
+  expect(window.fetch.mock.calls.map(([url]) => url)).toEqual(["/agent/chats/main1/branch", "/agent/chats/side1/branch"]);
 });

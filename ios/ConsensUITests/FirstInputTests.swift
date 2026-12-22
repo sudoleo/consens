@@ -368,7 +368,7 @@ import XCTest
                               if (!document.documentElement.classList.contains('native-selection-menu')) return null;
                               if (!getSelection().toString().trim()) return null;
                               opened = key;
-                              return { ask:'Ask', add:'Remember', correct:'Correct memory' };
+                              return [{action:'ask', title:'Ask', symbol:'arrowshape.turn.up.left'}, {action:'add', title:'Remember'}];
                             },
                             choose(key, action) {
                               if (key === opened && action === 'ask') document.getElementById('dismiss').textContent = 'Quoted';

@@ -202,13 +202,14 @@
     // Keep its origin across the synchronous click without a layout read.
     return invoked?.cell === cell ? invoked.more : cell;
   }
-  const menuOrder = ["copy", "share", "differences", "sources", "answers", "watch", "branch", "side"];
+  const menuOrder = ["copy", "listen", "share", "differences", "sources", "answers", "watch", "branch", "side"];
   function action(cell) {
     if (cell.classList.contains("agent-copy-pill")) return "copy";
     if (cell.classList.contains("agent-share-pill")) return "share";
     if (cell.classList.contains("agent-watch-pill")) return "watch";
     if (cell.classList.contains("agent-branch-pill")) return "branch";
     if (cell.classList.contains("agent-side-pill")) return "side";
+    if (cell.classList.contains("agent-listen-pill")) return "listen";
     return cell.dataset.section;
   }
   function waitingCells(more) {

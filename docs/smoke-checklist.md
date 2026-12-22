@@ -85,7 +85,7 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Yesterday / Previous 7 days / …; einen alten Chat über ··· → Pin anheften
       → er steht sofort unter „Pinned“ und nach Reload weiterhin oben (die
       erste Seite holt ihn per `pinned == true`); Unpin → zurück an sein Datum.
-      Ctrl+K öffnet die Suche, ein Wort aus der Frage (nicht dem Titel) findet
+      In der Suche der Seitenleiste findet ein Wort aus der Frage (nicht dem Titel)
       den Chat. Ein Bild im Chat öffnen und schließen → es blendet mittig aus,
       ohne in die linke obere Ecke zu springen.
 - [ ] Suche im Text der Chats (echtes Firestore): ein Wort suchen, das nur in
@@ -996,7 +996,7 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Leertaste den Picker; Gäste sehen denselben Login-Hinweis. Nach einem
       Modellwechsel bleiben die neu gerenderten Icons anklickbar.
       Bei offener Desktop-Sidebar bleibt das Eingabefeld in der Viewport-Mitte.
-- [ ] Sidebar-Kopf (2026-11-20): Lupe oder Ctrl+K legt das Suchfeld über die
+- [ ] Sidebar-Kopf (2026-11-20): Die Lupe legt das Suchfeld über die
       Zeile, das Menüsymbol bleibt daneben bedienbar; Escape schließt und der
       Fokus steht auf der Lupe; ein leeres Feld schließt beim Wegtabben. Als
       Gast fehlt die Lupe, New chat reicht bis vor das Menüsymbol und ändert
@@ -1704,6 +1704,15 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Das Ende einer langen Antwort öffnen und eine mehrzeilige Rückfrage
       schreiben. Das Ende bleibt über dem Feld sichtbar. Wer nach oben
       scrollt, behält die Lesestelle.
+- [ ] iPhone-App von außen: „Frag consens“ in Kurzbefehle mit einer Frage
+      starten (App beendet, App offen in den Einstellungen): Die Frage steht
+      in einem neuen Chat im Feld, gesendet ist nichts. App-Symbol lang
+      drücken: Neuer Chat, Verlauf und Watches führen dorthin. In „Dateien“
+      zwei PDFs über „Teilen › consens“ öffnen: beide hängen am Feld.
+- [ ] iPhone-App, Profil › Anzeige › Erscheinungsbild auf „Automatisch“ und iOS im
+      Kontrollzentrum umschalten: Seite, Statusleiste und Tastatur folgen.
+      „Nebenbei fragen“ öffnen und schreiben: Das Feld steht über
+      der Tastatur. Einen Chat im Verlauf umbenennen: Die Zeile bleibt sichtbar.
 - [ ] In einer geprüften Antwort „…“ antippen, kopieren und die
       Anmerkungen öffnen. „Quellen“ führt direkt zur vollständigen Liste,
       auch bei mehreren Seiten derselben Domain und ohne geladene Icons.
@@ -1712,6 +1721,8 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Anbieter stimmen mit der Auswahl überein. Nach dem Ausschalten
       steht „Prüfer aus“ dort. Modell, Denkstufe und Plus öffnen
       Systemmenüs. Plus › Beispielfragen füllt nur den Entwurf.
+- [ ] In einem langen iPhone-Chat Plus › Im Chat suchen: Die Pfeile springen
+      nur zu Stellen, die man sieht. Schließen, tippen und scrollen wie zuvor.
 - [ ] Auf dem iPhone als Gast „Anmelden“ einmal antippen und zwischen
       Anmeldung und Registrierung wechseln. Die Demo starten und mit
       „Zur Antwort“ vorspulen. Markierungen, Tabelle und Diagramm bleiben

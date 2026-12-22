@@ -1,0 +1,195 @@
+/**
+ * Commands by name: the palette (command-palette.js), the shortcuts
+ * (commands.js), the "/" menu and arrow up (composer-slash.js), and the
+ * saved prompts behind them (saved-prompts.js).
+ */
+import { afterEach, expect, it, vi } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const contexts = [];
+afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
+
+const FILES = ["static/js/chat-search.js", "static/js/commands.js", "static/js/saved-prompts.js", "static/js/command-palette.js", "static/js/composer-slash.js"];
+const BODY = `<button id="newRunButton"></button><button id="sideChatButton" hidden></button><button class="sidebar-toggle"></button>
+  <div id="threadHistory"><p data-question="First?"></p><p data-question="Second?"></p></div><p id="threadAskText" data-question="Third?"></p>
+  <div class="chat-input-container"><textarea id="questionInput"></textarea><button id="attachPromptsOption" hidden></button></div>`;
+const PROMPT = { id: "sp_1", name: "Review a contract", text: "Read this contract and list the risks." };
+const CHATS = [{ id: "b1", title: "Trip to Rome" }, { id: "b2", title: "New bicycle", query: "Which one?" }, { id: "b3", title: "Résumé" }];
+
+function boot({ platform = "MacIntel", signedIn = true, answer } = {}) {
+  const calls = [];
+  const ctx = loadScripts(FILES, { body: BODY, before(window) {
+    Object.defineProperty(window.navigator, "platform", { configurable: true, get: () => platform });
+    window.auth = { currentUser: signedIn ? { uid: "a", getIdToken: async () => "token" } : null };
+    window.localStorage.setItem("consens.savedPrompts.v1", JSON.stringify({ uid: "a", prompts: [PROMPT] }));
+    window.App = { modalDialog: {
+      bind(dialog, config) { dialog._config = config; },
+      open(dialog, { focus } = {}) { dialog.setAttribute("open", ""); focus?.focus(); },
+      close(dialog) { dialog.removeAttribute("open"); dialog._config?.onClose?.(); } }, toast: vi.fn() };
+    window.CSS = { escape: value => value };
+    window.bookmarksData = CHATS;
+    window.openBookmark = vi.fn();
+    window.Element.prototype.scrollIntoView = () => {};
+    window.fetch = async (path, options = {}) => {
+      calls.push([options.method, path, options.body && JSON.parse(options.body)]);
+      const data = answer?.(path, options) || {};
+      return { ok: !data.status, status: data.status || 200, text: async () => JSON.stringify(data), json: async () => data };
+    };
+  } });
+  contexts.push(ctx);
+  const { window, document } = ctx;
+  const field = document.getElementById("questionInput");
+  field.focus();
+  const press = (key, init = {}, target = document.activeElement) => {
+    const event = new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const type = (text, input = document.activeElement) => {
+    input.value = text;
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  };
+  const clicked = id => { const run = vi.fn(); document.querySelector(id).addEventListener("click", run); return run; };
+  return { ...ctx, calls, field, press, type, clicked, App: window.App };
+}
+const names = ctx => [...ctx.document.querySelectorAll(".palette-name")].map(node => node.textContent);
+const slash = ctx => [...ctx.document.querySelectorAll("#slashMenu:not([hidden]) .slash-name")].map(node => node.textContent);
+const palette = ctx => ctx.document.getElementById("commandPalette");
+
+it.each([["MacIntel", { metaKey: true }, { ctrlKey: true }], ["Win32", { ctrlKey: true }, { metaKey: true }]])(
+  "opens the palette with the platform's own key only (%s)", (platform, own, other) => {
+    // On a Mac, Ctrl+K deletes to the end of the line in any field.
+    const ctx = boot({ platform });
+    expect(ctx.press("k", other)).toBe(false);
+    expect(palette(ctx)).toBeNull();
+    expect(ctx.press("k", own)).toBe(true);
+    expect(palette(ctx).open).toBe(true);
+    ctx.press("k", own);
+    expect(palette(ctx).open).toBe(false);
+  });
+
+it("finds chats and commands by the starts of their words, without accents", () => {
+  const ctx = boot();
+  ctx.press("k", { metaKey: true });
+  expect(names(ctx).slice(0, 4)).toEqual(["Trip to Rome", "New bicycle", "Résumé", "New chat"]);
+  ctx.type("resume");
+  expect(names(ctx)).toEqual(["Résumé"]);
+  ctx.type("rome trip");
+  expect(names(ctx)).toEqual(["Trip to Rome"]);
+  ctx.type("new");
+  expect(names(ctx).slice(0, 1)).toEqual(["New chat"]);
+  expect(names(ctx)).toContain("New bicycle");
+  ctx.type("zzz");
+  expect(names(ctx)).toEqual([]);
+});
+
+it("keeps the marked row when the words of the chats arrive under it", async () => {
+  const hit = { bookmark_id: "b3", turn_id: "t", place: "answer", before: "a ", match: "bicycle", after: " ride" };
+  const ctx = boot({ answer: path => path === "/bookmarks/search" ? { results: [hit] } : {} });
+  ctx.App.chatScroll = { returnTo: vi.fn() };
+  ctx.press("k", { metaKey: true });
+  ctx.type("bicycle");
+  expect(names(ctx)).toEqual(["New bicycle"]);
+  await vi.waitFor(() => expect(names(ctx)).toEqual(["New bicycle", "Résumé"]));
+  expect(ctx.document.querySelector('.palette-row[aria-selected="true"] .palette-name').textContent).toBe("New bicycle");
+  ctx.press("ArrowDown");
+  ctx.press("Enter");
+  expect(palette(ctx).open).toBe(false);
+  expect(ctx.window.openBookmark).toHaveBeenCalledWith("b3");
+  expect(ctx.App.chatScroll.returnTo).toHaveBeenCalled();
+});
+
+it("runs a shortcut through its button, and only while the button is there", () => {
+  const ctx = boot();
+  const started = ctx.clicked("#newRunButton");
+  expect(ctx.document.getElementById("newRunButton").getAttribute("aria-keyshortcuts")).toBe("Meta+Shift+O");
+  expect(ctx.press("o", { metaKey: true })).toBe(false);
+  expect(ctx.press("O", { metaKey: true, shiftKey: true })).toBe(true);
+  expect(started).toHaveBeenCalledTimes(1);
+  ctx.document.getElementById("newRunButton").disabled = true;
+  expect(ctx.press("O", { metaKey: true, shiftKey: true })).toBe(false);
+  // Shift makes the slash on a German keyboard.
+  expect(ctx.press("/", { metaKey: true, shiftKey: true })).toBe(true);
+  expect(ctx.document.getElementById("shortcutsDialog").open).toBe(true);
+  // What a command would change lies behind the dialog.
+  ctx.document.getElementById("newRunButton").disabled = false;
+  expect(ctx.press("O", { metaKey: true, shiftKey: true })).toBe(false);
+});
+
+it("offers prompts and commands after a slash and leaves every other message alone", () => {
+  const ctx = boot();
+  const started = ctx.clicked("#newRunButton");
+  ctx.type("/");
+  expect(slash(ctx).slice(0, 2)).toEqual(["Review a contract", "/new"]);
+  expect(slash(ctx)).not.toContain("/side");
+  ctx.type("/contr");
+  expect(slash(ctx)).toEqual(["Review a contract"]);
+  expect(ctx.press("Enter")).toBe(true);
+  expect(ctx.field.value).toBe(PROMPT.text);
+  ctx.type("/new");
+  expect(ctx.press("Enter")).toBe(true);
+  expect(ctx.field.value).toBe("");
+  expect(started).toHaveBeenCalledTimes(1);
+  for (const text of ["/etc/hosts is empty", "/etc", "a /new", "/new\nline"]) {
+    ctx.type(text);
+    expect(slash(ctx), text).toEqual([]);
+    expect(ctx.press("Enter"), text).toBe(false);
+  }
+  ctx.type("");
+  ctx.type("/new");
+  expect(ctx.press("Escape")).toBe(true);
+  expect(ctx.press("Enter")).toBe(false);
+  ctx.type("/ne");
+  expect(slash(ctx)).toEqual([]);
+});
+
+it("brings earlier questions back with the arrow and never over typed words", () => {
+  const ctx = boot();
+  expect(ctx.press("ArrowDown")).toBe(false);
+  ctx.press("ArrowUp");
+  expect(ctx.field.value).toBe("Third?");
+  ctx.press("ArrowUp");
+  ctx.press("ArrowUp");
+  expect(ctx.field.value).toBe("First?");
+  expect(ctx.press("ArrowUp")).toBe(true);
+  expect(ctx.field.value).toBe("First?");
+  ctx.press("ArrowDown");
+  expect(ctx.field.value).toBe("Second?");
+  ctx.type("Second? Really");
+  expect(ctx.press("ArrowUp")).toBe(false);
+  expect(ctx.field.value).toBe("Second? Really");
+  ctx.type("Third?");
+});
+
+it("saves a prompt, keeps it for the next visit and forgets it at logout", async () => {
+  const made = { id: "sp_2", name: "Mail", text: "Write a mail." };
+  const ctx = boot({ answer: (path, { method }) => method === "POST" ? { prompt: made } : { prompts: [PROMPT] } });
+  ctx.type("Write a mail.");
+  expect(ctx.App.commands.run("save-prompt")).toBe(true);
+  const dialog = ctx.document.getElementById("savedPromptsDialog");
+  expect(ctx.document.getElementById("savedPromptText").value).toBe("Write a mail.");
+  // Half-written: a click beside the dialog keeps it.
+  expect(dialog._config.keepOpen()).toBe(true);
+  dialog.querySelector('[data-action="save"]').click();
+  expect(ctx.calls.filter(call => call[0] === "POST")).toEqual([]);
+  ctx.document.getElementById("savedPromptName").value = "Mail";
+  dialog.querySelector('[data-action="save"]').click();
+  await vi.waitFor(() => expect(ctx.App.savedPrompts.list()).toEqual([PROMPT, made]));
+  expect(ctx.calls.find(call => call[0] === "POST")).toEqual(["POST", "/prompts", { name: "Mail", text: "Write a mail." }]);
+  expect(JSON.parse(ctx.window.localStorage.getItem("consens.savedPrompts.v1")).prompts).toHaveLength(2);
+  ctx.window.auth.currentUser = null;
+  ctx.window.dispatchEvent(new ctx.window.CustomEvent("consensio:auth-state", { detail: { uid: "" } }));
+  expect(ctx.App.savedPrompts.list()).toEqual([]);
+  expect(ctx.window.localStorage.getItem("consens.savedPrompts.v1")).toBeNull();
+});
+
+it("puts a deleted prompt back when the server refuses", async () => {
+  const ctx = boot({ answer: (path, { method }) => method === "DELETE" ? { status: 500 } : { prompts: [PROMPT] } });
+  ctx.App.savedPrompts.open();
+  const dialog = ctx.document.getElementById("savedPromptsDialog");
+  dialog.querySelector(".prompt-edit").click();
+  dialog.querySelector('[data-action="delete"]').click();
+  expect(ctx.App.savedPrompts.list()).toEqual([]);
+  await vi.waitFor(() => expect(ctx.App.savedPrompts.list()).toEqual([PROMPT]));
+  expect(ctx.App.toast).toHaveBeenCalledWith(expect.objectContaining({ tone: "error" }));
+});

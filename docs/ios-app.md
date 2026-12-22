@@ -4,9 +4,9 @@ Die App verbindet die SwiftUI-Tab-Leiste und den Chat-Kopf mit einem nativen
 UIKit-Textfeld. Eine gemeinsame `WebPage` für `https://www.consens.io/app`
 zeigt den Verlauf, die Nachrichten, die Modellwahl und die Prüfung.
 iOS übernimmt außerdem Google-Anmeldung, Dateien und Fotos, externe Links
-in Safari, Teilen, Haptik, Tastatur und Erscheinungsbild.
-Später kommen Apple-Login, Universal Links, Push
-und „Frag consens“ über Siri und Kurzbefehle dazu.
+in Safari, Teilen, Haptik, Tastatur und Erscheinungsbild. Von außen führen
+Siri, Kurzbefehle, das Menü des App-Symbols und geöffnete Dateien hinein.
+Später kommen Apple-Login, Universal Links und Push dazu.
 
 Warum kein SwiftUI-Nachbau: Außer `/api/v1` hat keine Route einen festen
 Vertrag (SSE-Frames ohne Schema, Modelllisten nur im HTML von `/app`,
@@ -65,9 +65,10 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   `localhost`), `HostPolicy` (wohin eine Navigation geht), `Bridge` (Nachrichten
   lesen und beantworten, Dateinamen säubern), `GoogleSignIn` (Googles
   Anmeldung mit PKCE, ohne Netz testbar), `KeyboardMotion` (was die
-  Tastatur der Seite sagt), `AppearanceMemory` (das letzte Theme), für das
-  Widget `OpsSnapshot`, `OpsFormat`, `OpsAccess`, `OpsStores`,
-  `OpsWidgetState`, `WidgetAccess` und `AppLink`. App und Widget bleiben dünn.
+  Tastatur der Seite sagt), `Entrance` (die Wege von außen in die App),
+  `AppearanceMemory` (das letzte Theme oder „wie iOS“), für das Widget
+  `OpsSnapshot`, `OpsFormat`, `OpsAccess`, `OpsStores`, `OpsWidgetState`,
+  `WidgetAccess` und `AppLink`. App und Widget bleiben dünn.
 - **App**: `Shell` (die `WebPage`, ihre Phase: abgedeckt, bereit,
   offline oder Dienst nicht erreichbar), `ShellView`, `Router` (`NavigationDeciding` nach `HostPolicy`),
   `BridgeHandler` (`WKScriptMessageHandlerWithReply`), `Dialogs`
@@ -76,7 +77,8 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   (`ASWebAuthenticationSession` und Token-Tausch), `OfflineView` (`Cover`
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
   `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `Haptics`,
-  `NetworkWatch` und `AppTabBar`.
+  `NetworkWatch`, `AppTabBar`, `Shortcuts` (App Intents) und `Door`
+  (was von außen kommt, bis die Hülle es nimmt).
 - **Icon, Zeichen und Farben** erzeugt `scripts/render_brand_assets.py` aus
   `static/brand` und `static/css/variables.css` (`AppIcon.png` 1024 px,
   `Mark.imageset/mark.svg`, `LaunchMark.imageset` für den Startbildschirm,
@@ -103,6 +105,8 @@ static/js/native-bridge.js   die Web-Seite der Brücke
 - Ohne Verbindung oder bei einem Fehler der ersten Seite zeigt die App ein
   eigenes Bild mit „Erneut versuchen“ statt einer weißen Seite (unten,
   „Der Start“).
+- Die App bleibt im Hochformat (`Consens.xcconfig`): Quer ließe die Tastatur
+  vom Chat keine Zeile übrig.
 - Ränder: Die WebView ignoriert nur die Tastatur-Safe-Area
   (`.ignoresSafeArea(.keyboard)`). Mit `.ignoresSafeArea()` wären die
   CSS-`env(safe-area-inset-*)` 0 und der Kopf läge unter der Statusleiste.
@@ -227,7 +231,13 @@ sucht sie im Fenster):
   `webViewBackForwardNavigationGestures(.disabled)`; der Wisch vom linken
   Rand gehört der Seite (Drawer). Bilder zoomt `image-zoom.js` selbst.
 - **Statusleiste und Home-Indikator** folgen `appearance` ohne Verzug
-  (`preferredColorScheme`).
+  (`preferredColorScheme`). Steht das Theme auf „Automatisch“
+  (**Profil › Anzeige › Erscheinungsbild**, `App.theme.choice`), meldet die Seite `system`:
+  Die App gibt das Schema frei, und Seite, Leiste und Tastatur wechseln mit
+  iOS. Ohne eigene Wahl gilt „Automatisch“, gespeichert wird nur eine Wahl.
+- **Beendet iOS den Prozess der Seite**, öffnet die App den Chat wieder, der
+  zu sehen war (`chat` in `chat-controls`, `/app?chat=<id>`). Ohne `chat`
+  stünde danach der Start da. Den Entwurf bringt die Seite selbst zurück.
 - **Tippen auf die Statusleiste** scrollt die Scroll-View der WebView nach
   oben (`scrollsToTop` bleibt an). Der Thread scrollt im Dokument, nicht in
   einem eigenen Kasten; ein innerer Scroll-Bereich (ein Blatt) folgt dem
@@ -320,6 +330,34 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   im Feld. Der Dialog und die Prüfung der Zustimmung auf dem Server sind
   dieselben wie im Browser.
 
+## Von außen in die App
+
+`Entrance` (ConsensKit) nennt die vier Wege: neuer Chat, Frage, Dateien und
+ein Tab. **Gesendet wird dabei nie etwas**, die Frage steht im Feld.
+
+- **Siri, Kurzbefehle, Spotlight, Aktionstaste** (`Shortcuts.swift`):
+  „Frag consens“ fragt nach der Frage und öffnet einen neuen Chat mit ihr,
+  „Neuer Chat“ öffnet einen leeren. Die Sätze für Siri stehen in
+  `AppShortcuts.xcstrings`; `INAlternativeAppNames` lässt Siri auch „Konsens“
+  verstehen.
+- **Menü des App-Symbols**: Neuer Chat, Verlauf, Watches
+  (`UIApplicationShortcutItems` in `Info.plist`). SwiftUI kennt es nicht:
+  `AppDelegate` und `SceneDelegate` (`Door.swift`) nehmen den Tipp an.
+- **Dateien öffnen**: `CFBundleDocumentTypes` nennt die Typen, die der Chat
+  liest, als Zweitprogramm („Teilen › consens“, „Öffnen mit“). iOS legt eine
+  Kopie in den Eingang der App; `Door` liest sie und löscht sie dort. Mehrere
+  Dateien kommen einzeln und sammeln sich, bis die Seite steht. Über
+  15 MB kommt nur Name und Größe, die Seite nennt die Datei dann zu groß.
+
+`Door.shared` hält den Weg, bis es eine Hülle gibt. `Shell.enter` zeigt
+sofort, was ohne die Seite geht (die Frage im Startfeld, den Tab der
+gemerkten Leiste). Den Rest bekommt die Seite, sobald sie steht, als
+abbrechbares Ereignis `consens-native:enter` mit `{view, question?, files?}`;
+`native-entry.js` nimmt es mit `preventDefault()` an, wechselt an Ort und
+Stelle und lädt nichts neu. Nimmt sie es nicht an (ein Dialog wartet auf
+Antwort, ein älteres Web), lädt die App die passende Adresse
+(`/app#q=…`, `/app/watches`). Dateien haben keine und verfallen dann.
+
 ## Native Chat-Bedienung
 
 - `ChatSession` hält Entwurf und Auswahl im Speicher. `ChatComposer`
@@ -359,7 +397,10 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - Für ein Zitat einen Absatz oder einen einfachen Listenpunkt nach links
   ziehen. Erst das Loslassen nach dem Auswahl-Impuls übernimmt die Stelle.
   Zurückziehen hebt die Auswahl auf. Die Tastatur bleibt dabei geschlossen.
-  Für einzelne Wörter die iOS-Auswahl und **Dazu fragen** verwenden.
+  Für einzelne Wörter die iOS-Auswahl und **Dazu fragen** verwenden. Welche
+  Einträge das Auswahlmenü hat, sagt die Seite mit Titel und Symbol
+  (`App.selectionMenu.open(key, {list: true})`); ein neuer braucht keine
+  neue App.
 - Die Nummer an der Stelle öffnet ihren Kommentar. Die Karte am Feld
   zeigt die zuletzt gesammelte Stelle. Über **+2** bei drei Stellen
   öffnet sich die Übersicht ohne Tastatur. Erneutes Wischen auf derselben
@@ -393,7 +434,17 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   darstellen. In dieser Ansicht bleiben nur die Kopfaktionen aktiv.
   Eine ältere Seite mit Web-Eingabe kann den frühen Entwurf übernehmen.
   `AnswerSymbols` erzeugt die Masken der Antwortaktionen lokal aus SF
-  Symbols. Die Aktionen bleiben mit der Antwort im Scrollbereich.
+  Symbols. Die Aktionen bleiben mit der Antwort im Scrollbereich. Ein Symbol,
+  das eine ältere App nicht mitbringt, zeigt das Zeichen des Webs: Die Maske
+  gilt nur, wo ihre Variable steht (`@container style(--symbol)`).
+- **+ › Im Chat suchen** (nur in einem Chat, Fähigkeit `find`) zeigt iOS' eigene
+  Suche über der Tastatur, mit Trefferzahl und Pfeilen; eine Tastatur am iPhone
+  öffnet sie mit ⌘F. Solange sie offen ist (`html.is-finding`), zählen Schublade
+  und verborgene Überschrift nicht mit. Ein anderer Chat oder Tab schließt sie.
+- Fragt der Agent mit einer Karte nach, bleibt das native Feld stehen.
+  Nur eine Karte mit eigenem Textfeld übernimmt es (`surface: "web"`).
+- Der kleine Chat neben dem Chat und Hinweise sitzen über Feld und Tastatur:
+  Er rechnet mit `--keyboard-inset`, sie mit `App.nativeChat.aboveField()`.
 - Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
   die Menüs für Modell, Nachdenken, Prüfer und Plus als `UIMenu` auf. Sie
   liegen bereit, bevor jemand tippt: 150 ms nach jeder Änderung an
@@ -433,8 +484,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   eine konkrete Prüffrage stehen, ohne den Text zu verschieben. Bei ausgeschalteten
   Prüfern erklärt die aufgeklappte Aktivität, warum die Prüfung entfiel.
 - „…“ öffnet die verfügbaren Aktionen. Bei ausgeschalteten Prüfern
-  und ohne Quellen oder Vergleiche stehen die Aktionen direkt unter der
-  Antwort. „Quellen“ zeigt bis zu
+  und ohne Quellen oder Vergleiche stehen Kopieren und Teilen direkt unter der
+  Antwort, der Rest bleibt in „…“. „Quellen“ zeigt bis zu
   drei verschiedene Websites und öffnet die Liste aller Quellseiten.
   Ein fehlendes Bild lässt die Größe der Taste unverändert.
 
@@ -590,6 +641,8 @@ App-Version**.
 | `save-file` | `{name, mime, data}` (Base64) | `{completed}`: im Teilen-Sheet gesichert oder geteilt | `App.saveFile(blob, name)`; im Browser ein Download |
 | `open-external` | `{url}` (nur `http(s)`) | `{}` | Safari-Sheet statt `window.open` (Integrations-App, Telegram) |
 | `appearance` | `{scheme}` | `{}` | `App.windowColour` meldet das Theme der Seite |
+| `appearance-system` | keine eigene Anfrage | keine | `appearance` nimmt auch `scheme: "system"` an; ohne sie meldet die Seite das aufgelöste Theme |
+| `find` | `{}` | `{}` | `App.native.find()` öffnet iOS' Suche über der Seite: **+ › Im Chat suchen** (`native-chat.js`) |
 | `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`; `preventDefault()` heißt angenommen. |
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
 | `chat-header` | keine eigene Anfrage | keine | `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
@@ -804,8 +857,9 @@ mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
 ## Texte
 
 Jeder sichtbare Text hat Deutsch: `ios/Consens/Localizable.xcstrings`
-(Ansichten, Alerts) und `ios/Consens/InfoPlist.xcstrings` (was iOS für die
-App zeigt, etwa die Kamera-Frage, und `CFBundleName` „consens“, mit dem iOS
+(Ansichten, Alerts, Kurzbefehle), `ios/Consens/AppShortcuts.xcstrings` (die
+Sätze für Siri) und `ios/Consens/InfoPlist.xcstrings` (was iOS für die
+App zeigt, etwa die Kamera-Frage, das Menü des App-Symbols, und `CFBundleName` „consens“, mit dem iOS
 die App in eigenen Fragen nennt; ohne ihn hieße sie dort wie das Modul
 „Consens“). Das Widget hat eigene in `ios/ConsensWidget/` (Ansichten, Name
 und Beschreibung in der Galerie, der Knopf ↻; `CFBundleDisplayName`). Einzahl
@@ -907,5 +961,5 @@ Offen, in dieser Reihenfolge:
 1. Mit Apple anmelden (Pflicht neben Google-Login), Universal Links
    (`/.well-known/apple-app-site-association`, Fähigkeit `universal-links`),
    Push über APNs, TestFlight.
-2. App Intent „Frag consens“ (öffnet `/app#q=…`, sendet nie) und der
-   App-Store-Eintrag.
+2. Ein Eintrag im Teilen-Sheet, der Text und Links annimmt (eigene
+   Extension), und der App-Store-Eintrag.

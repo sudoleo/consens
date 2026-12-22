@@ -119,6 +119,8 @@ describe("Settings pages under a quick second tap", () => {
   it("takes no frame while closed, reads its values at rest and has them as it opens", async () => {
     const p = await boot();
     const value = p.document.querySelector(".settings-nav-value");
+    expect(value.textContent).toBe("Automatic");
+    p.window.App.theme = { choice: () => p.document.body.classList.contains("dark-mode") ? "dark" : "light" };
     p.document.body.classList.toggle("is-a");
     await settle();
     expect(value.textContent).toBe("Light");

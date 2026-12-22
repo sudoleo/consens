@@ -1,0 +1,141 @@
+/* The command palette (command-palette.js), the "/" menu of the message
+   field (composer-slash.js), the saved prompts' dialog (saved-prompts.js)
+   and the overview of the shortcuts (commands.js). One row in all of them:
+   a name, and what belongs to it quiet beside it. */
+
+/* --- Palette ------------------------------------------------------------- */
+#commandPalette > .palette-content {
+  display: flex;
+  flex-direction: column;
+  width: min(600px, calc(100vw - 32px));
+  max-height: min(480px, calc(100dvh - 96px));
+  margin: clamp(24px, 14dvh, 140px) auto 24px;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+}
+/* It answers a key: here in the frame of the press, no way in to watch. */
+#commandPalette[open], #commandPalette[open] > .palette-content { transition-duration: 0s; }
+.palette-content > .palette-input {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: 52px;
+  margin: 0;
+  padding: 0 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-size-base);
+}
+.palette-content > .palette-input:focus { border-color: var(--line-soft); box-shadow: none; }
+.palette-input::placeholder { color: var(--ink-3); }
+.palette-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.palette-group {
+  padding: 10px 12px 4px;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+.palette-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: var(--radius-xs);
+  color: var(--ink);
+  font-size: var(--font-size-ui);
+  line-height: 1.35;
+  cursor: pointer;
+}
+:is(.palette-row, .slash-row)[aria-selected="true"] { background: var(--hover); }
+.palette-name { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-note { grid-column: 2; grid-row: 1; max-width: 200px; overflow: hidden; color: var(--ink-3); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
+.palette-hit { grid-column: 1 / -1; overflow: hidden; color: var(--ink-3); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
+.palette-hit > mark { background: none; color: var(--ink); font-weight: var(--font-weight-medium); }
+.palette-status { margin: 0; padding: 0 18px 16px; color: var(--ink-3); font-size: var(--font-size-ui); }
+.palette-status:empty { display: none; }
+/* The system's own font: Inter keeps ⌘ in a file no page loads for one key. */
+kbd.palette-note, .shortcuts-body kbd { background: none; border: 0; box-shadow: none; font-family: system-ui, sans-serif; letter-spacing: .02em; }
+@media (hover: none) and (pointer: coarse) { kbd.palette-note { display: none; } }
+
+/* --- "/" ------------------------------------------------------------------ */
+.slash-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  max-height: min(300px, 40dvh);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--well);
+  box-shadow: var(--lift);
+  scrollbar-width: thin;
+}
+.slash-menu[hidden] { display: none; }
+.slash-menu.is-below { top: calc(100% + 8px); bottom: auto; }
+.slash-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  font-size: var(--font-size-ui);
+  line-height: 1.35;
+  cursor: pointer;
+}
+.slash-name { flex: none; max-width: 50%; overflow: hidden; color: var(--ink); font-weight: var(--font-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.slash-note { min-width: 0; overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
+
+/* --- The saved prompts ------------------------------------------------------ */
+#savedPromptsDialog .memory-sheet-head h2 { margin: 0; }
+#savedPromptsDialog .memory-sheet-actions > [data-action="delete"] { margin-right: auto; }
+#savedPromptsDialog [hidden] { display: none; }
+.prompts-list > ul { margin: 0 -10px; padding: 0; list-style: none; }
+.prompts-empty { margin: 0; color: var(--ink-3); font-size: var(--font-size-ui); }
+.prompts-list li { display: flex; align-items: center; border-radius: var(--radius-xs); }
+.prompts-list li > button { margin: 0; border: 0; border-radius: inherit; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.prompts-list li > button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.prompt-use { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; padding: 8px 10px; text-align: left; }
+.prompt-use > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prompt-name { font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
+.prompt-text { color: var(--ink-3); font-size: var(--font-size-xs); }
+.prompt-edit { display: grid; flex: none; width: 40px; height: 40px; place-items: center; }
+.prompt-edit svg { width: 16px; height: 16px; fill: none; stroke: var(--ink-2); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) and (pointer: fine) {
+  .prompts-list li:hover { background: var(--hover); }
+}
+.prompts-form > input { margin-bottom: 16px !important; }
+.prompts-form > .memory-field-error { margin-top: 8px; }
+
+/* --- The shortcuts ------------------------------------------------------------ */
+#shortcutsDialog .shortcuts-content { width: min(calc(100% - 32px), 460px); max-width: 460px; margin: clamp(24px, 14dvh, 140px) auto 24px; }
+.shortcuts-body { padding: 6px 20px 20px; overflow-y: auto; }
+.shortcuts-body h3 { margin: 14px 0 4px; color: var(--ink-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); }
+.shortcuts-body dl { margin: 0; }
+.shortcuts-body dl > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 34px; font-size: var(--font-size-ui); }
+.shortcuts-body dd { flex: none; margin: 0; }
+.shortcuts-body kbd { color: var(--ink-2); font-size: var(--font-size-ui); }
+
+/* --- Reading aloud (read-aloud.js): the sentence being read ------------------- */
+::highlight(read-aloud) { background-color: var(--selected); color: var(--ink); }

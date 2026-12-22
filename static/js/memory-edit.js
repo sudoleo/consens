@@ -83,6 +83,7 @@
   // in the chat's own field stays.
   function askOnTheSide() {
     if (!state.selection || !canAskAbout(state.selection)) return;
+    if (state.binding ? !bindingIsCurrent(state.binding) : user()) return resetForAuthChange();
     hideMenu();
     window.getSelection?.()?.removeAllRanges?.();
     if (state.selection.reader) window.App?.answerReader?.close({ focus: false });
@@ -92,6 +93,7 @@
 
   function askAboutSelection() {
     if (!state.selection || !canAskAbout(state.selection)) return;
+    if (state.binding ? !bindingIsCurrent(state.binding) : user()) return resetForAuthChange();
     // Selected in the side chat: the question stays there.
     if (state.selection.side) return askOnTheSide();
     hideMenu();
@@ -168,6 +170,18 @@
     // The confirmation with its Undo is the app's one notice line
     // (App.toast, notices.js), not a toast of its own.
     document.body.append(menu, backdrop);
+    // Focus often stays in the side chat while its selection bar is open.
+    // The first Escape belongs to the bar, the next to the panel.
+    document.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || menu.hidden || event.defaultPrevented || event.isComposing) return;
+      const dialog = event.target?.closest?.('dialog[open], [role="dialog"]');
+      if (dialog && !dialog.contains(menu) && !dialog.matches(".side-chat")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      clearTimeout(selectionTimer);
+      hideMenu();
+      if (state.selection?.side) document.querySelector(".side-chat-input")?.focus({ preventScroll: true });
+    }, true);
     document.addEventListener("close", event => {
       if (event.target.contains?.(menu)) hideMenu();
     }, true);
@@ -323,26 +337,28 @@
 
   window.App = window.App || {};
   window.App.selectionMenu = {
-    open(key) {
+    // ``list``: the app shows any action by the title and symbol named here.
+    // Without it, an app that knows three of them by their keys.
+    open(key, { list = false } = {}) {
       if (state.busy || !document.getElementById("memoryEditBackdrop")?.hidden) return null;
       const current = selectedRange();
       if (!current) return null;
       const { range, kind, text } = current;
       const actions = selectionActions(text, kind, range.commonAncestorContainer);
       if (!actions) return null;
-      const titles = {};
-      if (actions.askable) titles.ask = window.App.t("Ask about this");
-      if (actions.rememberable) {
-        titles.add = window.App.t("Remember");
-        titles.correct = window.App.t("Correct memory");
-      }
+      const items = [
+        actions.askable && ["ask", "Ask about this", "arrowshape.turn.up.left"],
+        actions.beside && ["side", "Ask on the side", "bubble.right"],
+        actions.rememberable && ["add", "Remember", "bookmark"],
+        actions.rememberable && ["correct", "Correct memory", "pencil"],
+      ].filter(Boolean).map(([action, title, symbol]) => ({ action, title: window.App.t(title), symbol }));
       nativeMenu = {
         key, kind, text, binding: currentBinding(),
         start: range.startContainer, from: range.startOffset,
         end: range.endContainer, to: range.endOffset
       };
       hideMenu();
-      return titles;
+      return list ? items : Object.fromEntries(items.map(item => [item.action, item.title]));
     },
     choose(key, action) {
       if (!nativeMenu || nativeMenu.key !== key) return;
@@ -354,11 +370,12 @@
       if (binding ? !bindingIsCurrent(binding) : user()) return;
       const { range, kind, text } = current;
       const actions = selectionActions(text, kind, range.commonAncestorContainer);
-      if (!actions || !(action === "ask" ? actions.askable
-        : actions.rememberable && (action === "add" || action === "correct"))) return;
+      const allowed = { ask: actions?.askable, side: actions?.beside, add: actions?.rememberable, correct: actions?.rememberable };
+      if (!allowed[action]) return;
       state.selection = actions.selection;
       state.binding = binding;
       if (action === "ask") return askAboutSelection();
+      if (action === "side") return askOnTheSide();
       window.getSelection().removeAllRanges();
       openDialog(action);
     }

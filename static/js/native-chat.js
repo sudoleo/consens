@@ -41,7 +41,7 @@
   function surface() {
     const nav = App.nativeNavigation;
     if (!nav?.phone.matches || !root.classList.contains("native-tabs-ready") || text.length > maxNativeText
-        || box.classList.contains("is-dictating") || byId("agentHold")?.hidden === false
+        || box.classList.contains("is-dictating") || byId("agentHold")?.querySelector("textarea, input")
         || document.body.classList.contains("is-watch-view")) return "web";
     if (!nav.chatInFront()) return "covered";
     // The demo and its invitation each replace the entire editor. Keep
@@ -69,6 +69,15 @@
       : App.t("{first} and {last} cross-check", { first: names[0], last: names[1] });
   }
 
+  // The page still holds the chat's first question where nobody sees it: in
+  // the drawer beside the screen and in a heading for VoiceOver. iOS would
+  // count and jump to those. They are back with the next touch.
+  function find() {
+    root.classList.add("is-finding");
+    document.addEventListener("pointerdown", () => root.classList.remove("is-finding"), { once: true, capture: true });
+    App.native.find().catch(() => root.classList.remove("is-finding"));
+  }
+
   function optionsMenu(model) {
     const items = [];
     const choice = (button, symbol) => ({
@@ -88,6 +97,15 @@
     if (files.length) items.push({ section: true, children: files });
     items.push(...available("agentGoogleMenuOption", "envelope"));
     if (document.body.classList.contains("viewer-has-workspace")) items.push(...available("attachWorkspaceOption", "desktopcomputer"));
+    const prompts = byId("attachPromptsOption");
+    if (prompts && !prompts.hidden) {
+      const { title, run } = choice(prompts);
+      const children = (App.savedPrompts?.list() || []).map(prompt => ({
+        title: prompt.name, identity: prompt.id, run: () => App.savedPrompts.use(prompt),
+      }));
+      if (children.length) children.push({ section: true, children: [{ title: App.t("Edit prompts"), identity: "edit", symbol: "pencil", run }] });
+      items.push(children.length ? { title, symbol: "bookmark", children } : choice(prompts, "bookmark"));
+    }
     if (App.composer.isStartScreen() && plainStart() && !input.value && !input.disabled) {
       const children = [...document.querySelectorAll("#composerStarters .composer-starter[data-question]:not([hidden])")].map(el => ({
         title: el.textContent.trim(), identity: el.dataset.question, run: () => el.click(),
@@ -116,6 +134,9 @@
       if (model.reviewers) tools.push(model.reviewers);
     }
     if (tools.length) items.push({ section: true, children: tools });
+    if (!App.composer.isStartScreen() && App.native.can("find")) {
+      items.push({ title: App.t("Find in chat"), symbol: "magnifyingglass", run: find });
+    }
     return items;
   }
 
@@ -241,7 +262,7 @@
   function trayHeight(latest) {
     // Both the jump button and an expanded draft need to clear WebKit's
     // attachments, quote and queued messages. Plain typing needs no layout.
-    if (!latest && !section.querySelector(":is(.composer-quote, .attachment-bar, .agent-google-chips, .agent-queue):not([hidden])")) return 0;
+    if (!latest && !section.querySelector(":is(.composer-quote, .attachment-bar, .agent-google-chips, .agent-queue, .agent-hold):not([hidden])")) return 0;
     return Math.max(0, Math.min(1200, Math.round(box.getBoundingClientRect().bottom
       - section.getBoundingClientRect().top - (parseFloat(box.style.getPropertyValue("--native-editor-height")) || 50))));
   }
@@ -250,6 +271,13 @@
   function openingModel() {
     const id = App.runRegistry?.opening?.();
     return id && window.bookmarksData?.find(item => item.id === id)?.model_label || "";
+  }
+
+  // What the app opens again after iOS has ended the page's process.
+  function openChat() {
+    const run = App.runRegistry?.visible?.();
+    if (run?.config?.temporary) return "";
+    return String((run ? run.bookmark?.id : App.runRegistry?.getSelectedConversationIdentity?.()?.bookmarkId) || "").slice(0, 100);
   }
 
   function snapshot() {
@@ -281,6 +309,7 @@
         ? title.querySelector(".app-mobile-title-text")?.textContent.trim().slice(0, 300) || "" : "",
       model: wired && model && !model.disabled
         ? (openingModel() || model.querySelector(".model-picker-display-text")?.textContent.trim() || "").slice(0, 200) : "",
+      chat: openChat(),
       editable: !input.disabled && !preview, attach: wired && !preview && !plus.disabled && !plus.hidden,
       dictate: wired && !preview && !!mic && !mic.hidden && !mic.disabled,
       temporary: wired && temporary && !temporary.hidden ? temporary.getAttribute("aria-pressed") === "true" : null,
@@ -418,6 +447,10 @@
     if (!App.nativeNavigation) return;
     App.nativeChat = {
       sync, receive, menu, menusAhead, ready, quoteTarget, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
+      // The app draws the reviewers and the way to the latest message over
+      // the page, just above the field (ChatComposer.swift).
+      aboveField: () => !root.classList.contains("native-chat") ? 0
+        : last?.surface === "start" && last.reviewers ? 42 : last?.surface === "thread" && last.latestInset !== null ? 56 : 0,
       available: () => !failed, submitting: () => submitting,
     };
     // Never observe message text or the entire document for child changes.

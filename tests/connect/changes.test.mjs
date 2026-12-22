@@ -177,7 +177,7 @@ test("copies are made once, go with the file and the day, and only the last fold
 });
 
 test("only our own copies are cleaned away, and nothing that goes wrong there gets out", posix, async (t) => {
-  const { changes, dir, logged, chat } = place({});
+  const { changes, dir } = place({});
   const [old, link] = ["1", "2"].map((letter) => path.join(dir, letter.repeat(32)));
   const [notes, elsewhere] = [path.join(dir, "Notes"), tempDir()];
   for (const made of [old, notes]) fs.mkdirSync(made, { recursive: true });
@@ -217,12 +217,14 @@ test("only our own copies are cleaned away, and nothing that goes wrong there ge
   for (const call of Object.keys(real)) fs[call] = () => assert.fail("asked here");
   changes.clean();
   Object.assign(fs, real);
-  fs.rmSync(dir, { recursive: true });
-  fs.mkdirSync(dir, { mode: 0o000 });
-  changes.clean();
-  await until(() => logged.length);
-  fs.chmodSync(dir, 0o700);
-  assert.deepEqual([[...new Set(logged)], fs.existsSync(chat)], [["EACCES"], true]);
+  // A place of its own: the threads from above may still be at theirs.
+  const shut = place({});
+  fs.mkdirSync(shut.dir, { recursive: true });
+  fs.chmodSync(shut.dir, 0o000);
+  shut.changes.clean();
+  await until(() => shut.logged.length);
+  fs.chmodSync(shut.dir, 0o700);
+  assert.deepEqual([shut.logged, fs.existsSync(shut.chat)], [["EACCES"], true]);
 });
 
 test("20,000 files hold up nothing else here, and a thread that does not answer costs only the list", async () => {

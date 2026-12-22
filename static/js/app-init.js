@@ -120,20 +120,32 @@
         // window.renderModelResponseWithSources). Alle Aufrufer nutzen bereits window.*,
         // daher keine lokalen Aliase noetig.
 
-        let storedTheme = readStored("theme");
-        if (!storedTheme) {
-          storedTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-          writeStored("theme", storedTheme);
-        }
-        applyTheme(storedTheme);
+        const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+        // "" follows the system; only a choice in the settings is stored.
+        const themeChoice = () => ["dark", "light"].find(theme => theme === readStored("theme")) || "";
+        const theme = () => themeChoice() || (systemDark.matches ? "dark" : "light");
+        // One step, not a smear of different speeds.
+        const switchTheme = () => {
+          if (window.App.motion?.switchTheme) window.App.motion.switchTheme(() => applyTheme(theme()));
+          else applyTheme(theme());
+        };
+        applyTheme(theme());
+        systemDark.addEventListener?.("change", () => { if (!themeChoice()) switchTheme(); });
 
+        window.App.theme = {
+          choice: themeChoice,
+          choose(value) {
+            writeStored("theme", value || null);
+            // The app gives the system's look back first; the page then hears it.
+            if (!value) window.App.windowColour?.();
+            switchTheme();
+          },
+        };
         modeToggles.forEach(toggle => {
-          toggle.addEventListener("click", function () {
-            const newTheme = document.body.classList.contains("dark-mode") ? "light" : "dark";
-            writeStored("theme", newTheme);
-            // One step, not a smear of different speeds.
-            if (window.App.motion?.switchTheme) window.App.motion.switchTheme(() => applyTheme(newTheme));
-            else applyTheme(newTheme);
+          toggle.addEventListener("click", () => {
+            // Back to what the system shows is back to following it.
+            const next = document.body.classList.contains("dark-mode") ? "light" : "dark";
+            window.App.theme.choose(next === (systemDark.matches ? "dark" : "light") ? "" : next);
           });
         });
 
@@ -1457,28 +1469,6 @@
 
         bookmarkSearchTrigger?.addEventListener("click", function (event) {
           event.stopPropagation();
-          setBookmarkSearchOpen(true, { focus: true });
-        });
-
-        // Ctrl+K (Cmd+K on a Mac) finds a chat from anywhere, as in other chat
-        // apps: a closed sidebar opens and the search field takes the keys. On a Mac only Cmd: Ctrl+K deletes to
-        // the end of the line in every text field there, and was taken
-        // (in the rename field, leaving it then saved half a name).
-        const onApple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
-        const searchShortcut = onApple ? "Cmd+K" : "Ctrl+K";
-        bookmarkSearchTrigger?.setAttribute("data-tooltip", `Search chats (${searchShortcut})`);
-        bookmarkSearchTrigger?.setAttribute("aria-keyshortcuts", onApple ? "Meta+K" : "Control+K");
-        document.addEventListener("keydown", function (event) {
-          if (String(event.key).toLowerCase() !== "k" || !(onApple ? event.metaKey && !event.ctrlKey
-            : event.ctrlKey && !event.metaKey)) return;
-          if (event.altKey || event.shiftKey || event.isComposing || event.defaultPrevented) return;
-          if (!bookmarkSearchInput || bookmarkSearchInput.disabled || document.querySelector("dialog[open]")) return;
-          event.preventDefault();
-          const sidebar = document.querySelector(".sidebar");
-          const sidebarOpen = usesOverlaySidebar()
-            ? sidebar?.classList.contains("active")
-            : !sidebar?.classList.contains("collapsed");
-          if (sidebar && !sidebarOpen) handleSidebarToggle();
           setBookmarkSearchOpen(true, { focus: true });
         });
 

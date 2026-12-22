@@ -1113,8 +1113,8 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
     flex: 1;
     overflow: hidden;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
   }
 
   .toast .close-button {

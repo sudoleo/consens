@@ -31,7 +31,7 @@ function bar({ state = "complete" } = {}) {
         native: { can: () => true, setNavigation },
         nativeChat: { sync() {}, focus },
         composer: { isStartScreen: () => true },
-        popover: { anyOpen: () => popover },
+        popover: { anyOpen: () => popover, closeAll() { popover = false; } },
         modalDialog: { close: dialog => { if (!keepsSettings) dialog.removeAttribute("open"); } },
         scrollBehavior: () => "auto",
         haptic,
@@ -98,6 +98,22 @@ describe("a tap on the iPhone tab bar", () => {
       await vi.waitFor(() => expect(p.document.getElementById("appSidebar").dataset.goesTo).toBeUndefined());
     }
     expect(p.goes).toEqual(["watches", "profile", "chat"]);
+  });
+
+  it("is reached from Settings and History, but never closes a dialog that waits", async () => {
+    const p = bar();
+    await p.settle();
+    const { reach, current } = p.window.App.nativeNavigation;
+    for (const from of ["profile", "history", "watches"]) {
+      p.tap(from);
+      expect(reach("chat")).toBe(true);
+      expect(current()).toBe("chat");
+    }
+    const dialog = p.document.createElement("dialog");
+    dialog.setAttribute("open", "");
+    p.document.body.append(dialog);
+    expect(reach("watches")).toBe(false);
+    expect(current()).toBe("chat");
   });
 
   it("is taken on the active tab without a second message", async () => {

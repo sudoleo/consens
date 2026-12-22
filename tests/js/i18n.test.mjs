@@ -1,5 +1,9 @@
 // static/js/i18n.js: what scripts write on a German page arrives in German,
 // with the rules of app/core/i18n.py (runs, markers, patterns, skips).
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import { loadScripts } from "./helpers/appWindow.mjs";
@@ -245,5 +249,38 @@ describe("i18n.js on an English page", () => {
     document.querySelector("main").append(button);
     await Promise.resolve();
     expect(button.textContent).toBe("New chat");
+  });
+});
+
+describe("the sentences for a failure, with the app's own German", () => {
+  const SHELL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "i18n", "de");
+  const german = Object.assign({}, ...["app-shell", "app-agent"].map(name => JSON.parse(readFileSync(path.join(SHELL, `${name}.json`), "utf8"))));
+
+  it("has both halves of each: what happened and what to do next", () => {
+    const { window } = germanPage("", german);
+    const { App } = window;
+    const failures = [
+      { name: "TypeError", message: "Failed to fetch" },
+      { name: "TimeoutError", message: "" },
+      { status: 429, retryAfter: 20, message: "" },
+      { status: 429, retryAfter: 600, message: "" },
+      { status: 500, message: "" },
+    ];
+    const say = () => {
+      for (const failure of failures) {
+        for (const context of ["send", "load", "save", undefined]) {
+          const english = App.userError(failure, { context });
+          expect(english).toBeTruthy();
+          for (const sentence of [english, `Message not sent. ${english}`]) {
+            const said = App.t(sentence);
+            expect(said, sentence).not.toBe(sentence);
+            expect(said, sentence).not.toMatch(/Try again|Your message|right now|too long/);
+          }
+        }
+      }
+    };
+    say();
+    Object.defineProperty(window.navigator, "onLine", { value: false, configurable: true });
+    say();
   });
 });

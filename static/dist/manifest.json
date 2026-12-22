@@ -1,5 +1,5 @@
 {
-  "sources": "8e7b34c2e504",
+  "sources": "e0387b79dc0c",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -20,6 +20,7 @@
     "static/css/changed-files.css",
     "static/css/chat-scroll.css",
     "static/css/code-highlight.css",
+    "static/css/commands.css",
     "static/css/components-attachment-viewer.css",
     "static/css/components-consensus-insights.css",
     "static/css/components-consensus-visuals.css",
@@ -117,12 +118,15 @@
     "static/js/chat-scroll.js",
     "static/js/chat-search.js",
     "static/js/code-highlight.js",
+    "static/js/command-palette.js",
+    "static/js/commands.js",
     "static/js/composer-autosize.js",
     "static/js/composer-collapse.js",
     "static/js/composer-drafts.js",
     "static/js/composer-invite.js",
     "static/js/composer-keyboard.js",
     "static/js/composer-quote.js",
+    "static/js/composer-slash.js",
     "static/js/composer-starters.js",
     "static/js/confirm-dialog.js",
     "static/js/connect-access.js",
@@ -162,6 +166,7 @@
     "static/js/motion.js",
     "static/js/native-bridge.js",
     "static/js/native-chat.js",
+    "static/js/native-entry.js",
     "static/js/native-navigation.js",
     "static/js/native-passages.js",
     "static/js/native-quote.js",
@@ -172,12 +177,14 @@
     "static/js/plan-review.js",
     "static/js/popover.js",
     "static/js/query-send.js",
+    "static/js/read-aloud.js",
     "static/js/request-deadline.js",
     "static/js/reviewer-instructions.js",
     "static/js/run-mode.js",
     "static/js/run-notify.js",
     "static/js/run-registry.js",
     "static/js/run-view.js",
+    "static/js/saved-prompts.js",
     "static/js/settings-phone.js",
     "static/js/settings-search.js",
     "static/js/share-dialog.js",
@@ -638,13 +645,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.5f5e72824a96.js",
+      "src": "/static/dist/head.67ee75ff6016.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.f8f571fc89e4.js",
+      "src": "/static/dist/auth.4d13b12d42b3.js",
       "module": false,
       "defer": true
     },
@@ -662,13 +669,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.89654f07fca9.js",
+      "src": "/static/dist/app.a1e8101ac996.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.2da82012c228.css",
+    "app": "/static/dist/app.f1fbadcb9724.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -676,7 +683,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "4192336cc59d",
+      "hash": "daaef1d95c84",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -687,6 +694,7 @@
         "static/css/changed-files.css",
         "static/css/chat-scroll.css",
         "static/css/code-highlight.css",
+        "static/css/commands.css",
         "static/css/components-attachment-viewer.css",
         "static/css/components-consensus-insights.css",
         "static/css/components-consensus-visuals.css",
@@ -782,18 +790,18 @@
     }
   },
   "previous_assets": [
+    "app.f33b7c6b180b.css",
     "app.4bdff0ef8eb4.css",
-    "app.c52de002ee1f.css",
+    "app.51fdc7d415b5.js",
     "app.c128b577c5f5.js",
-    "app.a2ddc0384e95.js",
+    "auth.f8f571fc89e4.js",
     "auth.00ddbeb088bf.js",
-    "auth.bff52ed7bc12.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
     "firebase.518378cb93d5.js",
     "firebase.8e95099e7fc2.js",
+    "head.d108a3aa85c4.js",
     "head.8bdbc5a261a2.js",
-    "head.2344307415dc.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",

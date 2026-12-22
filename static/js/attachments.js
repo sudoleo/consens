@@ -1747,6 +1747,7 @@
 
     window.App.attachments.pasteLongText = pasteLongText;
     window.App.attachments.pasteImages = pasteImages;
+    window.App.attachments.add = (files, source) => addFiles(files, { source });
 
     if (questionInput) {
       questionInput.addEventListener("paste", function (event) {

@@ -235,6 +235,7 @@
   "(prefers-reduced-motion: reduce)": "(prefers-reduced-motion: reduce)",
   "Ask a follow-up": "Stell eine Nachfrage",
   "Message not sent. {reason}": "Nachricht nicht gesendet. {reason}",
+  "Message not sent. Too many requests in a short time. {0}": "Nachricht nicht gesendet. Zu viele Anfragen in kurzer Zeit. {0}",
   "Agent isn’t available on your account yet.": "Der Agent ist für dein Konto noch nicht verfügbar.",
   "Choose an available agent model before sending.": "Wähle vor dem Senden ein verfügbares Agent-Modell.",
   "Not enough of today’s allowance is left for this step. Try a smaller model or fewer comparison models, or wait for the reset at {0}.": "Für diesen Schritt reicht dein heutiges Kontingent nicht mehr. Wähle ein kleineres Modell oder weniger Vergleichsmodelle oder warte bis zum Zurücksetzen um {0}.",

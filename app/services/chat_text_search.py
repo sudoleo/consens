@@ -12,7 +12,7 @@ load_bookmark_conversation): never by a job of its own.
 
 Neither a temporary chat nor one with Google data is in it: the first leaves
 nothing behind, the content of the second stays in its own messages. A chat
-that becomes one loses its text at its next message. The text goes with its
+that becomes one loses its text with the Google marker. The text goes with its
 chat (ChatStore._purge_chat) and with the account.
 """
 from __future__ import annotations
@@ -100,17 +100,31 @@ def index_turns(db, uid, chat_id, bookmark_id, turns) -> bool:
                 "updated_at": firestore.SERVER_TIMESTAMP}, merge=True)
         return True
 
+    global _changes
+    with _lock:
+        seen = _changes
     if not store._transaction(write):
         delete_for_chat(db, uid, chat_id)
         return False
-    global _changes
     with _lock:
         _changes += 1
         held = _cache.get(uid)
-        for part, texts in parts.items() if held else ():
-            known = held["parts"].setdefault(part, {"chat_id": chat_id, "bookmark_id": bookmark_id, "turns": {}})
-            known["turns"] = {**known["turns"], **texts}
+        if not held:
+            return True
+        if seen != _changes - 1:
+            # Commit order need not match lock order. In particular a
+            # deletion may have already purged the just-written words.
+            _cache.pop(uid)
+            return True
+        for part, texts in parts.items():
+            previous = held["parts"].get(part, {}).get("turns", {})
+            held["size"] += sum(len(text) - len(previous.get(key, b"")) for key, text in texts.items())
+            held["parts"][part] = {"chat_id": chat_id, "bookmark_id": bookmark_id, "turns": {**previous, **texts}}
             held["parts"].move_to_end(part, last=False)
+        while len(held["parts"]) > MAX_PARTS:
+            _, dropped = held["parts"].popitem()
+            held["size"] -= sum(map(len, dropped["turns"].values()))
+        _trim_cache()
     return True
 
 
@@ -145,16 +159,27 @@ def later(db, uid, chat_id, bookmark_id, turns, *, whole=None):
     _writes.submit(run)
 
 
+def remove_on_google_mark(db, uid, chat_id, tx, turn_count):
+    # The marker can outlive a failed request that never saves an answer.
+    # Part ids follow the chat's turn count, read in the same transaction.
+    for position in range(0, turn_count, TURNS_PER_PART):
+        tx.delete(_texts(db, uid).document(f"{chat_id}-{position // TURNS_PER_PART}"))
+
+
 def delete_for_chat(db, uid, chat_id) -> None:
     for snapshot in _texts(db, uid).where(filter=FieldFilter("chat_id", "==", chat_id)).stream():
         snapshot.reference.delete()
+    forget_chat(uid, chat_id)
+
+
+def forget_chat(uid, chat_id):
     global _changes
     with _lock:
         _changes += 1
         held = _cache.get(uid)
         if held:
             for part in [name for name, data in held["parts"].items() if data["chat_id"] == chat_id]:
-                del held["parts"][part]
+                held["size"] -= sum(map(len, held["parts"].pop(part)["turns"].values()))
 
 
 def delete_for_account(db, uid) -> None:
@@ -164,6 +189,11 @@ def delete_for_account(db, uid) -> None:
     with _lock:
         _changes += 1
         _cache.pop(uid, None)
+
+
+def _trim_cache():
+    while len(_cache) > CACHE_ACCOUNTS or sum(entry["size"] for entry in _cache.values()) > CACHE_BYTES:
+        _cache.popitem(last=False)
 
 
 def _parts(db, uid):
@@ -186,8 +216,7 @@ def _parts(db, uid):
         if seen == _changes and size <= CACHE_BYTES:
             _cache[uid] = {"until": time.monotonic() + CACHE_SECONDS, "parts": parts, "size": size}
             _cache.move_to_end(uid)
-            while len(_cache) > CACHE_ACCOUNTS or sum(entry["size"] for entry in _cache.values()) > CACHE_BYTES:
-                _cache.popitem(last=False)
+            _trim_cache()
         return list(parts.values())
 
 
@@ -201,8 +230,20 @@ def _excerpt(text, at, length):
             "after": text[at + length:end] + ("…" if end < len(text) else "")}
 
 
+def _original_span(text, at, end):
+    # A folded letter can cover two positions (Straße -> strasse).
+    offset = 0
+    start = None
+    for index, letter in enumerate(text):
+        offset += len(letter.casefold())
+        if start is None and offset > at:
+            start = index
+        if offset >= end:
+            return start, index + 1
+
+
 def _hit(turn_id, position, question, answer, phrase, words):
-    lowered = {"question": question.lower(), "answer": answer.lower()}
+    lowered = {"question": question.casefold(), "answer": answer.casefold()}
     if not all(word in lowered["question"] or word in lowered["answer"] for word in words):
         return None
     # The words as typed, one after another, before the words apart.
@@ -210,19 +251,22 @@ def _hit(turn_id, position, question, answer, phrase, words):
         for word in wanted:
             for place, text in (("answer", answer), ("question", question)):
                 at = lowered[place].find(word)
-                # A few letters change their length in lower case (İ): the
-                # place found is then another one in the text itself.
-                if at >= 0 and len(lowered[place]) == len(text):
-                    return (rank, position), {"turn_id": turn_id, "place": place, **_excerpt(text, at, len(word))}
+                if at < 0:
+                    continue
+                end = at + len(word)
+                if len(lowered[place]) != len(text):
+                    at, end = _original_span(text, at, end)
+                return (rank, position), {"turn_id": turn_id, "place": place, **_excerpt(text, at, end - at)}
     return (0, position), {"turn_id": turn_id, "place": "question", "before": "", "match": "", "after": question[:AFTER_CHARS]}
 
 
 def search(db, uid, query) -> list[dict]:
     """The chats with a message that holds every word of ``query``, the last
     used first: each with its best such message and the words around them."""
-    phrase = re.sub(r"\s+", " ", str(query or "")).strip().lower()[:MAX_QUERY_CHARS]
+    phrase = re.sub(r"\s+", " ", str(query or "")).strip()[:MAX_QUERY_CHARS].rstrip()
     if len(phrase) < MIN_QUERY_CHARS:
         return []
+    phrase = phrase.casefold()
     words = phrase.split(" ")
     best: OrderedDict[str, tuple] = OrderedDict()
     for part in _parts(db, uid):
