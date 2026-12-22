@@ -167,13 +167,9 @@ def test_one_selector_drives_mode_tools_and_settings(browser, phase4_server, wid
         expect(page.locator("#agentModelControls")).to_be_visible()
         assert page.evaluate("App.agentChat.isSelected()") is True
         expect(page.locator("#attachTrigger")).to_be_visible()
-        if width <= 640:
-            # A phone's Agent start opens the chat's field (one line to begin,
-            # composer.css), lower than Compare's start field: (+) keeps its
-            # side, the row sits under the shorter question.
-            assert lead()[0] == compare_lead[0]
-        else:
-            assert lead() == compare_lead
+        # The Agent start's field differs in height (composer.css): one line on a
+        # phone, a little room under the line from 1100px. (+) keeps its side.
+        assert lead()[0] == compare_lead[0]
         # Agent has ONE models chip: the chat model, its reviewers in its
         # tooltip and under the field. The comparison chip steps back into its menu.
         expect(page.locator(".consensus-model-inline")).to_be_hidden()

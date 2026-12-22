@@ -11084,6 +11084,9 @@ dekorative Quellen-Favicons nutzen den bestehenden `/api/topics/favicon?d=`-Prox
 
 `#modelAnswerReader` ist eine einzige Leseflaeche: inline in `.response-section`
 beim Direktvergleich, sonst in einem nativen `dialog` ausserhalb `.container`.
+Mit dem Direktvergleich zieht auch der Composer (`.input-section`) hinter
+`.response-section` um und danach zurück; `modeLayout` gibt dem Feld darin Fokus
+und Scrollstand wieder, die ein Umzug im DOM nimmt.
 Der Direktvergleich zeigt alle Modelle ohne Auswahl-Tabs und ohne aeusseren Rahmen;
 jede Antwort liest sich in der Typografie der Agent-Antwort (17 px/1.7) und endet in
 deren Leiste (`directFooter`: Sources mit Anzahl klappt die Quellenliste auf, Copy;

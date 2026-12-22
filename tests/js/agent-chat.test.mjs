@@ -3580,6 +3580,24 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  it("sends no \"Done in the browser.\" after an answer that failed with a part of it saved", async () => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    let resolve;
+    window.streamSSERequest = vi.fn(() => new Promise(r => { resolve = r; }));
+    document.getElementById("questionInput").value = "Melde dich bei DHL an";
+    const pending = window.App.agentChat.send();
+    await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalled());
+    window.dispatchEvent(new window.CustomEvent("consensio:workspace-handback"));
+    resolve({ ok: true, data: { response: "Bitte", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
+      turn: { id: "b".repeat(32), question: "Melde dich bei DHL an", consensus: "Bitte", mode: "Agent",
+        execution_mode: "agent", status: "failed", agent_failure: { code: "provider_error", error: "It broke." } } } });
+    await pending;
+    await new Promise(r => setTimeout(r, 20));
+    expect(window.streamSSERequest).toHaveBeenCalledTimes(1);
+    dom.window.close();
+  });
+
   // A run locks neither model nor reasoning: a pick while it runs is for the
   // next message.
   it("takes a new reasoning level while a response runs, for the next message", async () => {

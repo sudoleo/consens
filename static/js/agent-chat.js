@@ -1427,6 +1427,9 @@
       fileIds: [], attachmentMeta: [], googleSelection: null, googleDataConsent: App.agentGoogle?.consent?.() === true,
     } });
   }
+  // A run that failed with part of an answer saved counts as "succeeded".
+  // Nothing goes out after it by itself: a limit that is used up would be asked again.
+  const hasAnswered = context => context?.status === "succeeded" && context.consensus.completedTurn?.status !== "failed";
   function settleHandback() {
     if (!handback || registry.isExecuting(handback.runId)) return;
     const { runId, seen } = handback;
@@ -1436,7 +1439,7 @@
     // A message the user typed meanwhile goes out instead (flushQueue): their
     // own words say more. A hand-back sent first would leave the waiting
     // message to find a response running, and it would be lost.
-    if (context?.status !== "succeeded" || registry.visible()?.runId !== runId || queueOf(context).length
+    if (!hasAnswered(context) || registry.visible()?.runId !== runId || queueOf(context).length
         || usedWorkspace(later)) return;
     // After the run's own completion code: its saved turn becomes the chat's
     // basis first. A message that went out meanwhile is the next one.
@@ -2012,9 +2015,7 @@
       App.t("Not sent: “{text}”. You had opened another chat before the response ended.", { text: queueStart(queue) }),
       context.metadata.draftRestored ? context.metadata.draftQuestion : "");
     if (!registry.onScreen(context.runId)) { elsewhere(); return; }
-    // A run that failed with part of an answer saved counts as "succeeded".
-    // Nothing goes out after it by itself: a plan that is used up would be asked again.
-    const answered = context.status === "succeeded" && context.consensus.completedTurn?.status !== "failed";
+    const answered = hasAnswered(context);
     if (answered && !input.value.trim()) {
       setTimeout(() => {
         if (!registry.onScreen(context.runId)) { elsewhere(); return; }
