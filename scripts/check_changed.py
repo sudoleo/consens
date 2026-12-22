@@ -39,6 +39,8 @@ outside reads select it by READ_FROM_IOS.
 
 So has the program for the user's own computer (connect/, docs/connect.md):
 `npm run test:connect` runs whole, in seconds, when one of CONNECT changed.
+The app around it (desktop/, in Rust) has its unit tests, which dev.ps1 runs
+where there is a Rust compiler, and a workflow of its own on both systems.
 
 Browser tests (tests/e2e) and the rules test need the emulator queue of
 dev.ps1, so they are only named here, with the call to start them. A browser
@@ -134,6 +136,7 @@ READ_FROM_IOS = {
 
 # The program on the user's computer: its sources, what is built from them, its tests.
 CONNECT = ("connect/", "static/connect/", "tests/connect/", "scripts/build_connect.mjs", "tests/fixtures/connect_shapes.json")
+DESKTOP = ("desktop/", "scripts/build_desktop.mjs", ".github/workflows/desktop.yml")
 
 SUITES = ("backend", "frontend", "browser", "rules")
 RUN_HERE = ("backend", "frontend")
@@ -177,6 +180,7 @@ class Plan:
     build_check: bool = False
     ios: str = ""  # why the iPhone app's check runs
     connect: str = ""  # why the tests of the program on the user's computer run
+    desktop: str = ""  # why those of the app around it run
 
     def not_started(self) -> list[str]:
         """The calls for the suites that need the emulator queue of dev.ps1."""
@@ -195,7 +199,8 @@ class Plan:
         return {
             "changed": self.changed,
             "backend": runs("backend"), "frontend": runs("frontend"), "build_check": self.build_check,
-            "ios": bool(self.ios), "connect": bool(self.connect), "not_started": self.not_started(),
+            "ios": bool(self.ios), "connect": bool(self.connect),
+            "desktop": bool(self.desktop), "not_started": self.not_started(),
         }
 
 
@@ -494,6 +499,7 @@ def select(root: Path, changes: Iterable[str], diff: str = "") -> Plan:
 
     plan.ios = next((f"{path} changed" for path in changed if path.startswith(IOS) or path in IOS_READS), "")
     plan.connect = next((f"{path} changed" for path in changed if path.startswith(CONNECT)), "")
+    plan.desktop = next((f"{path} changed" for path in changed if path.startswith(DESKTOP)), "")
     for path in changed:
         for folder, readers in READ_FROM_IOS.items():
             for test in readers:
@@ -628,6 +634,8 @@ def report(plan: Plan, base: str, why: bool = False) -> str:
         lines.append(f"[changed] ios: the iPhone app's check ({plan.ios})")
     if plan.connect:
         lines.append(f"[changed] connect: npm run test:connect ({plan.connect})")
+    if plan.desktop:
+        lines.append(f"[changed] desktop: cargo test in desktop/, the rest in the CI's workflow desktop.yml ({plan.desktop})")
     lines += [f"[changed] start those with: {call}" for call in plan.not_started()]
     return "\n".join(lines)
 

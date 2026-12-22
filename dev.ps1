@@ -353,6 +353,8 @@ try {
             elseif ($frontendTests) { Invoke-DevStep 'JavaScript tests' $npm (@('test', '--') + $frontendTests) }
             if ($plan.build_check) { Invoke-DevStep 'Frontend build freshness (fix: npm run build)' $npm @('run', 'build:check') }
             if ($plan.connect) { Invoke-DevStep 'Program for own plans (build: npm run build:connect)' $npm @('run', 'test:connect') }
+            if ($plan.desktop -and (Get-Command 'cargo' -ErrorAction SilentlyContinue)) { Invoke-DevStep 'Computer app (desktop/)' 'cargo' @('test', '--locked', '--manifest-path', 'desktop/Cargo.toml') }
+            elseif ($plan.desktop) { Write-Host '[dev] Not started here: the computer app needs a Rust compiler; the CI checks it on macOS and Windows (workflow desktop.yml).' }
             if ($plan.backend.whole) { Invoke-DevStep 'Backend tests' $python @('-m', 'pytest', 'tests', '-q') }
             elseif ($backendTests) { Invoke-DevStep 'Backend tests' $python (@('-m', 'pytest') + $backendTests + @('-q')) }
             if ($plan.ios -and $IsMacOS) { Invoke-DevStep 'iPhone app (scripts/check_ios.py)' $python @('scripts/check_ios.py') }

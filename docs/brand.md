@@ -31,6 +31,8 @@ Jede Datei entsteht aus der Zeichnung. Nach einer Änderung an `mark.svg`:
 | `static/brand/icon-maskable-512.png` | maskierbare Kachel: Android schneidet ein installiertes App-Symbol in seine eigene Form (Kreis, Squircle); die Marke ist hier 55 % statt zwei Drittel breit und bleibt mit Luft in der sicheren Zone (Kreis mit 40 % Radius) |
 | `static/favicon.png` | helle Marke ohne Grund, für Icon-Reihen (CSS invertiert sie auf hellem Grund) |
 | `static/favicon-dark.png` | dunkle Marke ohne Grund; Alphamaske der Link-Karten |
+| `desktop/icons/mac.png`, `windows.ico`, `store-*.png` | App auf dem Computer: Programmsymbol für macOS, Windows und den Microsoft Store |
+| `desktop/icons/mark-mac.png`, `mark-windows.png` | dieselbe App: Marke ohne Grund für Menüleiste und Infobereich; das System oder die App färbt sie nach der Leiste |
 
 Die drei `<link>`-Zeilen für Icons stehen einmal in
 `templates/partials/head_icons.html`; jede Seite bindet dieses Partial ein.
