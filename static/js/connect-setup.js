@@ -421,7 +421,7 @@
         const words = say(), app = connect.app(flow.platform);
         const facts = node("ul", "connect-facts");
         for (const [icon, title, text] of [
-          ["folder", "A folder of its own", "consens works only there, not in your other files."],
+          ["folder", "You choose where the AI works", "That can be a new folder, one of yours or the whole computer."],
           ["lock", words.keys, "consens.io never gets to see them."],
           ["pause", "Stop at any time", app && words.running ? words.running : "You can disconnect the computer in Settings."],
           // Measured for the program that is downloaded, which stands for it.
@@ -629,7 +629,8 @@
     const snippet = node("div", "memory-snippet connect-command");
     const code = data("code");
     snippet.append(code);
-    const copy = big("Copy the line", () => App.userMemory.copy(code.textContent, copy.lastChild), { focus: "copy" });
+    const copy = big("Copy the line", () => { taken(); App.userMemory.copy(code.textContent, copy.lastChild); }, { focus: "copy" });
+    code.addEventListener("copy", taken);
     const again = big("Get a new line", () => { pair(); draw(); focusTarget()?.focus({ preventScroll: true }); }, { focus: "copy" });
     const state = stateLine("waiting", "");
     state.lastChild.setAttribute("data-i18n-skip", "");
@@ -661,7 +662,7 @@
     if (state.lastChild.textContent !== text) state.lastChild.textContent = text;
   }
 
-  const expired = () => Boolean(flow.pairing) && flow.pairing.ends <= Date.now();
+  const expired = (pairing = flow.pairing) => Boolean(pairing) && pairing.ends <= Date.now();
 
   // A new code. The browser that connects a computer is allowed there from the
   // start; a server that does not know keys yet refuses the field, not the code.
@@ -675,7 +676,7 @@
     }
   }
 
-  // A code that is still valid serves again when the window comes back.
+  // A code that is still valid serves again when the window comes back (callOff).
   async function pair() {
     if (flow.making || (flow.pairing && !expired())) return;
     flow.making = true;
@@ -685,6 +686,7 @@
       const made = await newPairing();
       if (!made?.pairing_id || !made.commands) throw new Error("That didn’t work. Try again.");
       flow.pairing = { ...made, ends: Date.now() + LINE_LASTS };
+      if (ui && !ui.dialog.open) callOff();
     } catch (error) {
       if (error?.name !== "AbortError") flow.error = refusal(error);
     } finally {
@@ -692,6 +694,17 @@
     }
     draw();
     poll(POLL_MS);
+  }
+
+  // Closed without having taken the line along: nobody can use its code, so
+  // the server forgets it. One that was copied may be on its way into a
+  // terminal at that moment and stays.
+  function taken() { if (flow.pairing) flow.pairing.taken = true; }
+  function callOff() {
+    const { pairing } = flow;
+    if (!pairing || pairing.taken) return;
+    flow.pairing = null;
+    if (!expired(pairing)) connect.request("DELETE", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`).catch(() => { /* it ends by itself */ });
   }
 
   // --- Looking after what is awaited ---------------------------------------------------
@@ -754,6 +767,7 @@
 
   function closed() {
     decided(false);
+    callOff();
     const first = flow.started && connect.firstReady(order(), flow.device);
     if (flow.started || flow.update || flow.handing) Object.assign(flow, FRESH, { asked: {} });
     if (first) {

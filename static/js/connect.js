@@ -517,8 +517,8 @@
         actions: [other] };
     }
     if (code === "sandbox_unavailable") {
-      return { title: "No protected folder on this computer", tone: "dispute",
-        body: t("On {computer}, programs can’t be kept inside this chat’s folder. That is why nothing was run.", vars), actions: [other] };
+      return { title: "The answer couldn’t start", tone: "partial",
+        body: t("On {computer}, consens couldn’t make sure that {provider} stays within this chat’s access. That is why nothing was run.", vars), actions: [other] };
     }
     if (code === "update_required") {
       return { title: "The consens app is out of date", tone: "partial",
@@ -742,7 +742,9 @@
     // Its place in the list is the file's address: nothing is left out here.
     const files = raw.files.slice(0, 200).map(file => ({ path: typeof file?.path === "string" ? file.path.slice(0, 1000) : "",
       kind: ["added", "deleted"].includes(file?.kind) ? file.kind : "changed", added: amount(file?.added), removed: amount(file?.removed),
-      lines: file?.lines === true, ...(["large", "newer"].includes(file?.kept) ? { kept: file.kept } : {}) }));
+      lines: file?.lines === true, ...(file?.sure === false ? { sure: false } : {}),
+      ...(Array.isArray(file?.rights) && file.rights.length === 2 ? { rights: file.rights.map(value => text(value, 4)) } : {}),
+      ...(["large", "newer", "unsure", "failed"].includes(file?.kept) ? { kept: file.kept } : {}) }));
     return files.length ? { files, more: amount(raw.more), undo: ["ready", "undone"].includes(raw.undo) ? raw.undo : "",
       ...(["large", "space", "shared"].includes(raw.note) ? { note: raw.note } : {}) } : null;
   }

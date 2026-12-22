@@ -986,6 +986,12 @@
   function anotherChat() {
     startElsewhere({ ...selection() });
   }
+  // The computer took no message here: a new chat with what stands in the
+  // field, else with the message that came back.
+  function moveOn() {
+    const context = registry.visible();
+    startElsewhere({ ...selection() }, document.getElementById("questionInput")?.value.trim() ? null : context?.question || "");
+  }
   // The chat the next message goes to; "" for a new one.
   const openChat = () => registry.visible()?.metadata.chatId || registry.getSelectedConversationIdentity()?.chatId || "";
   // The set-up ended (connect-setup.js): its first model is the pick.
@@ -1544,6 +1550,11 @@
     else if (action === 'ask-consens') askConsens();
     else if (action?.startsWith('ask-plan:')) askPlan(action.slice('ask-plan:'.length));
     else if (action === 'plans-reload') App.connect?.load?.({ force: true });
+    else if (action === 'new-chat') moveOn();
+    else if (action === 'new-chat-folder') {
+      moveOn();
+      App.connectAccess?.open();
+    }
     else if (action === 'access') App.connectAccess?.open();
     else if (action === 'access-reload') App.connectAccess?.reload();
     else if (action === 'approve') App.connectAccess?.approve();
@@ -3993,7 +4004,7 @@
     pick: () => selection(), modelLabel, effortLabel, applyPick,
     // connect-setup.js: the first model of a plan just connected, and whether
     // the chat on screen is one of consens (a plan's message starts another).
-    choosePlan, anotherChat, openChat, atConsens: () => chatSide() === "",
+    choosePlan, anotherChat, act: runNoticeAction, openChat, atConsens: () => chatSide() === "",
     render: () => renderShell(), renderShell, project, send, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
     followRunning,

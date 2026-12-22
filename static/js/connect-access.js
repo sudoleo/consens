@@ -211,7 +211,10 @@
       const data = await connect.ask(id, "PATCH", `/chats/${connect.chat(chat).chat}/access`, { access });
       connect.learn(chat, data?.project);
     } catch (error) {
-      if (error?.name !== "AbortError") App.toast?.({ message: t("The access couldn’t be changed. Try again."), tone: "error" });
+      if (error?.name === "AbortError") return;
+      const [title, , actions] = elsewhere(error?.code, id) || [];
+      App.toast?.(title ? { message: t(title), action: { label: actions[0][1], onAction: () => App.agentChat.act?.(actions[0][0]) } }
+        : { message: t("The access couldn’t be changed. Try again."), tone: "error" });
     }
   }
 
@@ -328,6 +331,14 @@
     return code === "device_offline" ? t("{computer} isn’t reachable. Your answer did not arrive.", where) : t("Your answer did not arrive. Try again.");
   }
 
+  // What only a new chat can have.
+  function elsewhere(code, id) {
+    const where = { computer: computer(id) };
+    return { folder_needed: ["Your folder needs a new chat", t("This chat began without one of your folders. Choose the folder in a new chat."), [["new-chat-folder", "Start a new chat"]]],
+      chat_unsigned: ["More access needs a new chat", t("Some messages here came from a browser that wasn’t allowed on {computer}. This chat keeps its own folder.", where),
+        [["new-chat", "Start a new chat"], ["access", "Choose access"]]] }[code];
+  }
+
   // The card of a message that the computer did not take (connect.js card).
   function problem(code, { device, computer: where, retry }) {
     const again = retry ? [["retry", "Send again"]] : [];
@@ -344,7 +355,7 @@
       device_unknown: ["This device isn’t allowed yet", t("Allow it on {computer} once. Then send your message again.", { computer: where }), [["approve", "Allow"]]],
       proof_expired: ["The clocks don’t match", t("Set the time on this device and on {computer} to automatic, then try again.", { computer: where }), again],
     };
-    const [title, body, actions] = cards[code === "proof_required" ? "device_unknown" : code] || [];
+    const [title, body, actions] = cards[code === "proof_required" ? "device_unknown" : code] || elsewhere(code, device) || [];
     return title ? { title, tone: "partial", body, actions } : null;
   }
 
@@ -565,18 +576,34 @@
 
   // --- What an answer changed (changed-files.js) ------------------------------------------
 
+  // Whether every changed file is one the AI made and handed over: those stand
+  // in the answer as files already (agent-workspace.js), and once is enough.
+  function handedOver(turn) {
+    const { files, more, undo } = turn.changes;
+    const handed = new Set((turn.agent_activity || []).filter(item => item.name === "vm_share_file" && item.status === "succeeded").map(item => item.path));
+    return !more && undo !== "undone" && files.every(file => file.kind === "added" && handed.has(file.path.split("/").at(-1)));
+  }
+
   // `turn`: a saved answer of a chat on the user's computer, else nothing is drawn.
   function changes(body, turn) {
     if (!body || !App.changedFiles) return;
-    const own = turn?.changes && turn.status !== "pending" ? connect.chat(turn.plan_chat) : null;
+    const own = turn?.changes && turn.status !== "pending" && !handedOver(turn) ? connect.chat(turn.plan_chat) : null;
     if (!own) { App.changedFiles.draw(body, null); return; }
     const base = `/chats/${own.chat}/turns/${turn.id || turn.turn_id}`;
-    const turning = way => async () => {
+    const turning = way => async (also = []) => {
       const sign = ["folder", "all"].includes(turn.agent_settings?.project?.access);
       if (sign && !(await ready(own.device))) return null;
-      const data = await connect.ask(own.device, "POST", `${base}/${way}`, {}, { sign });
-      turn.changes = connect.readChanges(data?.changes) || turn.changes;
-      return turn.changes;
+      try {
+        const data = await connect.ask(own.device, "POST", `${base}/${way}`, also.length ? { also } : {}, { sign });
+        turn.changes = connect.readChanges(data?.changes) || turn.changes;
+        return turn.changes;
+      } catch (error) {
+        const left = error?.code === "undo_failed" && connect.readChanges(error.data?.changes);
+        if (!left) throw error;
+        turn.changes = left;
+        return { ...left, again: left.files.some(file => file.kept === "failed") ? ""
+          : t("Nothing was changed. {computer} may be out of storage space. Free some up and try again.", { computer: computer(own.device) }) };
+      }
     };
     App.changedFiles.draw(body, { key: `${turn.plan_chat}:${turn.id || turn.turn_id}`, ...turn.changes,
       lines: index => connect.ask(own.device, "GET", `${base}/changes/${index}`),

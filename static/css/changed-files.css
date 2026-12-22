@@ -38,6 +38,26 @@ button.changed-files-file { cursor: pointer; }
 .changed-files .changed-files-words { margin: 0; padding: 0 0 10px; color: var(--ink-3); text-wrap: pretty; }
 .changed-files :is(button, .file-diff):focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 
+/* Which files go back too: a window that keeps its head and its button while
+   up to 200 rows pass between them. */
+dialog.modal.connect-dialog.changed-files-dialog > .modal-content.connect-sheet { height: auto; min-height: 0; max-height: min(calc(100dvh - 24px), 620px); }
+.changed-files-top { flex: none; padding: 40px 24px 0; }
+.changed-files-picks { flex: 1 1 auto; min-height: 0; padding: 0 24px; overflow-y: auto; overscroll-behavior: contain; }
+.changed-files-pick {
+  display: flex; align-items: center; gap: 14px; box-sizing: border-box; width: 100%; min-height: 48px; padding: 6px 0; border: 0; border-top: 1px solid var(--line-soft);
+  background: transparent; color: var(--ink); font: inherit; font-size: 15px; line-height: 1.4; text-align: left; cursor: pointer;
+}
+.changed-files-pick.is-all { margin-top: 18px; border-top: 0; font-weight: 500; }
+.changed-files-pick:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-xs); }
+.changed-files-check {
+  flex: none; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 32%, transparent);
+}
+.changed-files-check svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.changed-files-pick:not([aria-checked="false"]) > .changed-files-check { background: var(--button-bg); box-shadow: none; color: var(--button-text); }
+.changed-files-foot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 18px 24px 26px; border-top: 1px solid var(--line-soft); color: var(--ink-3); font-size: 14px; line-height: 20px; }
+.changed-files-go[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+
 .file-diff { margin: 0 0 14px; max-height: min(60vh, 520px); overflow: auto; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line-soft); }
 .file-diff-lines { min-width: max-content; padding: 8px 0; font: 12.5px/1.65 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
 .file-diff-line { display: flex; padding-right: 16px; color: var(--ink-3); }
@@ -66,6 +86,12 @@ button.changed-files-file { cursor: pointer; }
   .changed-files-name > span { max-width: 100%; }
   .changed-files-folder { flex-shrink: 0; }
   .changed-files-file .changed-files-stat { min-width: 0; }
+  .changed-files-top, .changed-files-picks, .changed-files-foot { padding-inline: 20px; }
+  .changed-files-foot { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) { .changed-files-more, .changed-files-undo { transition: none; } }
-@media (forced-colors: active) { .file-diff { border: 1px solid CanvasText; } }
+@media (forced-colors: active) {
+  .file-diff { border: 1px solid CanvasText; }
+  .changed-files-check { border: 1px solid ButtonText; }
+  .changed-files-pick:not([aria-checked="false"]) > .changed-files-check { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}

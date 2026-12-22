@@ -26,7 +26,7 @@ async function boot({ knows = 1, access = {}, key = 'allowed', answer, chat = ''
       Object.assign(w, { TextEncoder, Uint8Array });
       w.App = { withRequestDeadline: run => run(new AbortController().signal), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
         agentChat: { pick: () => pick, openChat: () => chat, anotherChat: vi.fn() }, readJson: response => response.json(),
-        httpError: (response, data) => Object.assign(new Error('no'), { status: response.status, code: data?.code }) };
+        httpError: (response, data) => Object.assign(new Error('no'), { status: response.status, code: data?.code, data }) };
       w.fetch = vi.fn(async (url, options = {}) => {
         const body = options.body ? JSON.parse(options.body) : undefined;
         const path = String(url).replace(`/connect/d/${DEVICE}`, '');
@@ -218,6 +218,58 @@ describe('what stands in the way', () => {
     shown.folders = [{ ...FOLDER, gone: true }];
     await App.connectAccess.refresh(DEVICE, { force: true });
     expect(App.connectAccess.blocker(DEVICE)).toMatchObject({ action: 'access', message: 'The folder “website” is no longer there.' });
+  });
+});
+
+describe('what an answer changed', () => {
+  const file = (path, more = {}) => ({ path, kind: 'added', added: 1, removed: 0, lines: true, ...more });
+  async function drawn({ files, activity = [], answer, ...more }) {
+    const ctx = await boot({ answer });
+    let view;
+    ctx.App.changedFiles = { draw: (_, next) => { view = next; } };
+    const turn = { id: 't'.repeat(32), plan_chat: OWN, status: 'completed', agent_activity: activity, agent_settings: { project: { access: 'folder' } },
+      changes: ctx.App.connect.readChanges({ files, more: 0, undo: 'ready', ...more }) };
+    ctx.App.connectAccess.changes({}, turn);
+    return { ...ctx, view, turn };
+  }
+  const handed = path => ({ name: 'vm_share_file', status: 'succeeded', path });
+
+  it('stands there once: files the AI made and handed over are in the answer already', async () => {
+    expect((await drawn({ files: [file('bericht.pdf')], activity: [handed('bericht.pdf')] })).view).toBe(null);
+    expect((await drawn({ files: [file('bericht.pdf'), file('a.js')], activity: [handed('bericht.pdf')] })).view.files).toHaveLength(2);
+    expect((await drawn({ files: [file('bericht.pdf', { kind: 'changed' })], activity: [handed('bericht.pdf')] })).view.files).toHaveLength(1);
+    expect((await drawn({ files: [file('bericht.pdf')], activity: [handed('bericht.pdf')], more: 2 })).view.files).toHaveLength(1);
+  });
+
+  it('names what the user picked, and nothing where there was no question', async () => {
+    const { view, calls, turn } = await drawn({ files: [file('a', { sure: false, rights: ['644', '755'] })],
+      answer: path => (path.endsWith('/undo') ? [200, { changes: { files: [file('a', { kept: 'unsure' })], more: 0, undo: 'undone' } }] : null) });
+    expect(view.files[0]).toMatchObject({ sure: false, rights: ['644', '755'] });
+    expect((await view.onUndo(['a'])).files[0].kept).toBe('unsure');
+    expect(turn.changes.undo).toBe('undone');
+    await view.onUndo([]);
+    expect(calls.map(({ body: { proof, ...rest } }) => [Boolean(proof), rest])).toEqual([[true, { also: ['a'] }], [true, {}]]);
+  });
+
+  it.each([[{ kept: 'failed' }, ''], [{}, 'Nothing was changed. Mac may be out of storage space. Free some up and try again.']])(
+    'says that it did not work and keeps the list (%j)', async (left, again) => {
+      const { view, turn } = await drawn({ files: [file('a')],
+        answer: path => (path.endsWith('/undo') ? [409, { code: 'undo_failed', changes: { files: [file('a', left)], more: 0, undo: 'ready' } }] : null) });
+      expect(await view.onUndo([])).toMatchObject({ undo: 'ready', again });
+      expect(turn.changes.files[0].kept).toBe(left.kept);
+    });
+});
+
+describe('what only a new chat can have', () => {
+  it.each([['folder_needed', 'new-chat-folder'], ['chat_unsigned', 'new-chat']])('%s', async (code, action) => {
+    const { App } = await boot({ chat: OWN, answer: path => (path.endsWith('/access') && path.startsWith('/chats') ? [409, { code }] : null) });
+    expect(App.connectAccess.problem(code, { device: DEVICE, computer: 'Mac', retry: true }).actions[0]).toEqual([action, 'Start a new chat']);
+    App.toast = vi.fn();
+    App.agentChat.act = vi.fn();
+    App.connect.learn(OWN, { id: '', name: '', access: 'all' });
+    await App.connectAccess.choose('own');
+    App.toast.mock.calls[0][0].action.onAction();
+    expect(App.agentChat.act).toHaveBeenCalledWith(action);
   });
 });
 
