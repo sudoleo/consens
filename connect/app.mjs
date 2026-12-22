@@ -42,7 +42,7 @@ export class App {
         bye: (reason) => this.bye(reason),
         login: () => this.providers.login(),
         logout: () => this.logout(),
-        refresh: () => this.providers.refresh(),
+        refresh: () => this.providers.seen(),
       },
     });
     this.downSince = Date.now();

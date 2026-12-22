@@ -34,6 +34,8 @@ export async function findClaude({ env = process.env, home = os.homedir(), hint 
     ...[path.join(home, ".local", "bin"), path.join(home, ".claude", "local"),
       ...(env.PATH || "").split(path.delimiter).filter(Boolean), "/opt/homebrew/bin", "/usr/local/bin"].map((folder) => path.join(folder, name)),
   ];
+  // npm puts a script beside its packages there, which only a shell can start; the program itself lies in the package.
+  if (process.platform === "win32") files.push(...files.map((file) => path.join(path.dirname(file), "node_modules", "@anthropic-ai", "claude-code", "bin", name)));
   let old = null;
   for (const file of new Set(files)) {
     if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;

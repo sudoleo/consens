@@ -128,7 +128,7 @@ export class Api {
     return !removeEmptyWorkspace(folder);
   }
 
-  ask({ json: body }) {
+  async ask({ json: body }) {
     const id = ID.test(body.chat_id) ? body.chat_id : "";
     const chat = this.store.get(id);
     if (!chat) return missing();
@@ -148,6 +148,11 @@ export class Api {
     const ids = Array.isArray(body.file_ids) ? body.file_ids : [];
     const files = ids.map((file) => this.store.file(id, file));
     if (ids.length > FILES || new Set(ids).size !== ids.length || files.includes(null)) return refuse(422, "invalid_request", "Invalid file IDs");
+    // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
+    if (this.providers.refusal(provider, model) === "signed_out") {
+      await this.providers.seen(provider);
+      if (!this.store.get(id)) return missing();
+    }
     const refusal = this.runs.refusal(id, request) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
 

@@ -140,6 +140,7 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
     paths, device: { base: line.base, token: "cns_dev_test", name: "Test", dir: path.join(home, "accounts", "a") }, drivers,
     awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, ...times } }, ...options,
   });
+  app.runs.mayWarm = async () => true;
   app.runs.known = { at: Date.now(), value: {} };
   t.after(() => app.stop());
   if (start) {

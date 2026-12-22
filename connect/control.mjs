@@ -68,6 +68,8 @@ export async function listen(paths, commands) {
     return await serve();
   } catch (error) {
     if (error.code !== "EADDRINUSE" || await tell(paths, "status", { timeout: 3000 })) return null;
+    // A pipe on Windows is gone with its program, so here one is still there.
+    if (process.platform === "win32") return null;
     fs.rmSync(place, { force: true });
     return serve();
   }

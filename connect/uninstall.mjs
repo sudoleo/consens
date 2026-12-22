@@ -4,6 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import { tell } from "./control.mjs";
+import { POWERSHELL } from "./process.mjs";
 import { dropTmp, readJson } from "./paths.mjs";
 import { removeEmptyWorkspace } from "./workspace.mjs";
 
@@ -50,7 +51,7 @@ export async function uninstall({ paths, service, account, claude, chats, platfo
   if (left.length && platform === "win32") {
     // Windows does not delete a program that is running, and the one running is ours.
     const list = left.concat(chats ? [paths.home] : []).map((dir) => `'${dir.replaceAll("'", "''")}'`).join(",");
-    start("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+    start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   }
   return { signedIn, revoked };
 }

@@ -6,7 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
-import { privateDir } from "./paths.mjs";
+import { privateDir, sweep } from "./paths.mjs";
+import { mayStayWarm } from "./resources.mjs";
 import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { instructions, withHistory } from "./instructions.mjs";
 import { deriveTitle } from "./store.mjs";
@@ -16,6 +17,8 @@ import { changedFiles, createWorkspace, openWorkspace, placeAttachment, snapshot
 const AT_ONCE = 2;
 const MAX_RESULTS = 20;
 const WARM = 10 * 60_000;
+/** Somebody may have opened something large or pulled the plug meanwhile. */
+const WARM_CHECK = 2 * 60_000;
 const SAVE_EVERY = 2000;
 const PROFILE_WAIT = 1000;
 const PROFILE_FRESH = 10 * 60_000;
@@ -26,8 +29,8 @@ export class Runs {
    * `drivers[provider].open(options)` starts a provider program for one chat
    * and returns `{ alive, ask, note, stop, close }`.
    */
-  constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {}, onOutcome = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM }) {
-    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor });
+  constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {}, onOutcome = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm }) {
+    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor, mayWarm });
     this.running = new Map();
     this.warm = null;
     this.stopped = new Map();
@@ -251,9 +254,18 @@ export class Runs {
       return;
     }
     this.closeWarm();
-    entry.timer = setTimeout(() => this.closeWarm(), this.warmFor);
-    entry.timer.unref();
     this.warm = entry;
+    this.watchWarm(entry, Date.now() + this.warmFor);
+  }
+
+  async watchWarm(entry, until) {
+    if (!await this.mayWarm().catch(() => false)) {
+      if (this.warm === entry) this.closeWarm();
+      return;
+    }
+    if (this.warm !== entry) return;
+    entry.timer = setTimeout(() => (Date.now() >= until ? this.closeWarm() : this.watchWarm(entry, until)), Math.min(WARM_CHECK, Math.max(1, until - Date.now())));
+    entry.timer.unref();
   }
 
   closeWarm() {
@@ -266,7 +278,7 @@ export class Runs {
 
   discard(entry) {
     entry.session.close();
-    setTimeout(() => fs.rmSync(entry.tmp, { recursive: true, force: true }), 5000).unref();
+    setTimeout(() => sweep(entry.tmp), 5000).unref();
   }
 
   /** `reason` is why it ends: the user's Stop, or a rule of this program. */

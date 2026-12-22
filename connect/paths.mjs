@@ -46,13 +46,36 @@ export function freshTmp(paths) {
   return dir;
 }
 
+/**
+ * Windows refuses to replace or delete what another program has open at that
+ * moment, and a virus scanner opens every new file for a moment.
+ */
+export function replace(from, to) {
+  for (let left = process.platform === "win32" ? 12 : 0; ; left -= 1) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (error) {
+      if (!left || !["EPERM", "EACCES", "EBUSY"].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
+/** For leftovers: what is still in use now goes the next time. */
+export function sweep(target) {
+  try {
+    fs.rmSync(target, { recursive: true, force: true, maxRetries: 3 });
+  } catch { /* in use */ }
+}
+
 export function dropTmp(paths) {
   let target = "";
   try {
     target = fs.readlinkSync(paths.tmp);
   } catch { /* none, or a folder on Windows */ }
-  if (/^(\/private)?\/tmp\/c-\w{6}$/.test(target)) fs.rmSync(target, { recursive: true, force: true });
-  fs.rmSync(paths.tmp, { recursive: true, force: true });
+  if (/^(\/private)?\/tmp\/c-\w{6}$/.test(target)) sweep(target);
+  sweep(paths.tmp);
 }
 
 export function writePrivate(file, content) {
@@ -65,7 +88,7 @@ export function writePrivate(file, content) {
   } finally {
     fs.closeSync(handle);
   }
-  fs.renameSync(temporary, file);
+  replace(temporary, file);
 }
 
 export function writeJson(file, value) {

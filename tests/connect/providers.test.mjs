@@ -252,7 +252,7 @@ test("the computer stays awake once for all answers and only while there is one"
   }
 });
 
-test("a sign-in made in the terminal shows by itself, a used-up plan frees itself", async (t) => {
+test("a look finds a sign-in made in the terminal, asks nothing in vain, and a used-up plan frees itself", async (t) => {
   let mark = "1";
   let found = { state: "signed_out", detail: "signed_out", account: "", plan: "", models: [], usage: [] };
   let looks = 0;
@@ -263,21 +263,23 @@ test("a sign-in made in the terminal shows by itself, a used-up plan frees itsel
   providers.allowed = ["claude"];
   await providers.refresh();
   const before = looks;
-  providers.watch();
+  await providers.seen();
   assert.equal(looks, before);
   mark = "2";
   found = { ...found, state: "ready", detail: "", models: [{ id: "opus", label: "Opus" }] };
   providers.looked.claude -= 11_000;
-  providers.watch();
-  await until(() => providers.states.claude.state === "ready");
+  await providers.seen("claude");
+  assert.equal(providers.states.claude.state, "ready");
+  providers.looked.claude -= 60_000;
+  await providers.seen("claude");
+  assert.equal(looks, before + 1);
   assert.equal(providers.refusal("claude", "opus"), null);
   assert.equal(providers.refusal("claude", "other"), "model_unavailable");
   assert.equal(providers.refusal("chatgpt", "x"), "not_eligible");
   providers.outcome("claude", { k: "failed", code: "limit_reached", resets_at: Date.now() / 1000 + 0.05 });
   assert.equal(providers.states.claude.state, "limited");
-  await sleep(70);
-  providers.watch();
-  assert.equal(providers.states.claude.state, "ready");
+  await until(() => providers.states.claude.state === "ready");
+  assert.equal(looks, before + 1);
 });
 
 test("only Claude Code's record of our own folder is ever deleted", (t) => {

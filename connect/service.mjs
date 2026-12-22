@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { run } from "./process.mjs";
+import { run, system } from "./process.mjs";
 
 const LABEL = "io.consens.connect";
 const UNIT = "consens-connect.service";
@@ -107,16 +107,16 @@ export class Service {
     }
     const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os.userInfo().username}` : os.userInfo().username;
     fs.writeFileSync(this.file, `\ufeff${windowsTask({ ...options, user })}`, "utf16le");
-    await this.call("schtasks", "/End", "/TN", TASK);
-    return await this.call("schtasks", "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call("schtasks", "/Run", "/TN", TASK);
+    await this.call(system("schtasks"), "/End", "/TN", TASK);
+    return await this.call(system("schtasks"), "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call(system("schtasks"), "/Run", "/TN", TASK);
   }
 
   async remove() {
     if (this.platform === "darwin") await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
     else if (this.platform === "linux") await this.call("systemctl", "--user", "disable", "--now", UNIT);
     else {
-      await this.call("schtasks", "/End", "/TN", TASK);
-      await this.call("schtasks", "/Delete", "/TN", TASK, "/F");
+      await this.call(system("schtasks"), "/End", "/TN", TASK);
+      await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F");
     }
     fs.rmSync(this.file, { force: true });
     if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
@@ -124,5 +124,12 @@ export class Service {
 
   installed() {
     return fs.existsSync(this.file);
+  }
+
+  /** The system keeps one service per person, so it may belong to an installation in another folder. */
+  ours() {
+    if (!this.installed()) return false;
+    const { home } = this.paths;
+    return this.platform === "win32" || fs.readFileSync(this.file, "utf8").includes(this.platform === "darwin" ? `<string>${xml(home)}</string>` : quoted(`CONSENS_HOME=${home}`));
   }
 }

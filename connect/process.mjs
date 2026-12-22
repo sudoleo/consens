@@ -1,13 +1,31 @@
+import os from "node:os";
+import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 
 const LINE_LIMIT = 32 * 1024 * 1024;
 
+/**
+ * A program of the system by its full path. Windows looks for a bare name in
+ * the current folder first, and Git brings a tar of its own that takes "C:"
+ * for the name of a computer.
+ */
+export const system = (name, folder = "") => (process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", folder, `${name}.exe`) : name);
+
+export const POWERSHELL = system("powershell", "WindowsPowerShell\\v1.0");
+
+/** Behind whatever the person is doing. Everything the program starts inherits it. */
+export function stepBack(child) {
+  try {
+    if (child.pid) os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch { /* already gone */ }
+}
+
 /** Children of a command keep running when only the provider program is ended, so the whole tree goes. */
 export function killTree(pid, signal = "SIGTERM") {
   if (!pid) return;
   if (process.platform === "win32") {
-    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    spawnSync(system("taskkill"), ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
     return;
   }
   const victims = [pid];
@@ -34,6 +52,7 @@ export class JsonLines {
     this.child = spawn(command, args, {
       cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true,
     });
+    stepBack(this.child);
     let rest = "";
     const decoder = new StringDecoder("utf8");
     this.child.stdout.on("data", (chunk) => {
@@ -87,6 +106,7 @@ export class JsonLines {
 export function run(command, args, { env, cwd, timeout = 15000, input } = {}) {
   return new Promise((resolve) => {
     const child = spawn(command, args, { env, cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    stepBack(child);
     let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => killTree(child.pid, "SIGKILL"), timeout);

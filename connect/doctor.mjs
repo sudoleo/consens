@@ -5,7 +5,7 @@ import { tell } from "./control.mjs";
 import { readDevice, wasRevoked } from "./pair.mjs";
 import { CodexProgram } from "./programs.mjs";
 import { RealChatGPT, RealClaude, sandboxReady } from "./providers/index.mjs";
-import { run } from "./process.mjs";
+import { run, system } from "./process.mjs";
 import { VERSION } from "./version.mjs";
 
 export const NAMES = { claude: "Claude", chatgpt: "ChatGPT" };
@@ -19,7 +19,7 @@ export async function sleepMinutes({ platform = process.platform, execute = run 
     return found ? Number(found[1]) : null;
   }
   if (platform === "win32") {
-    const { stdout } = await execute("powercfg", ["/query", "SCHEME_CURRENT", "SUB_SLEEP", "STANDBYIDLE"], { timeout: 5000 });
+    const { stdout } = await execute(system("powercfg"), ["/query", "SCHEME_CURRENT", "SUB_SLEEP", "STANDBYIDLE"], { timeout: 5000 });
     // The words around the numbers are translated; the last two are always plugged in and battery.
     const values = [...stdout.matchAll(/0x([0-9a-f]{8})/gi)].map((match) => Number.parseInt(match[1], 16));
     return values.length >= 2 ? Math.round(values.at(-2) / 60) : null;

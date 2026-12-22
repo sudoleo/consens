@@ -1,13 +1,15 @@
 /** Keeps the computer from falling asleep on its own while an answer is running, and only then. */
 import { spawn } from "node:child_process";
 
+import { POWERSHELL } from "./process.mjs";
+
 const WINDOWS = "$k = Add-Type -PassThru -Name K -Namespace C -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; "
   + "[void]$k::SetThreadExecutionState(0x80000001); [void][Console]::In.ReadLine()";
 
 function command(platform, pid) {
   if (platform === "darwin") return ["/usr/bin/caffeinate", ["-i", "-w", String(pid)]];
   if (platform === "linux") return ["systemd-inhibit", ["--what=idle:sleep", "--who=consens", "--why=Answer in progress", "--mode=block", "cat"]];
-  if (platform === "win32") return ["powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS]];
+  if (platform === "win32") return [POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", WINDOWS]];
   return null;
 }
 
