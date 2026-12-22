@@ -15,6 +15,11 @@
   // other page may call the check lost.
   const ORPHAN_MS = 60000;
   const EXPLAINED = "plan_check_explained";
+  // The setting says the sentence has been read, not which answer was
+  // on screen when it disappeared. Only that turn needs the gap on reload.
+  const HINT_TURN = "plan-check-hint-turn";
+  let hintTurn = "";
+  try { hintTurn = sessionStorage.getItem(HINT_TURN) || ""; } catch {}
   const HINT = "The chat up to this answer goes to consens for this. The check uses your daily allowance.";
   const OTHER = { claude: "chatgpt", chatgpt: "claude" };
   const ENDS = ["succeeded", "partial", "failed", "cancelled"];
@@ -189,7 +194,7 @@
   }
 
   const explained = () => App.userSettings?.get?.(EXPLAINED) === true;
-  const hintStands = check => [...views.values()].some(view => view.check === check && view.hint.isConnected);
+  const hintStands = check => [...views.values()].some(view => view.check === check && view.hint.isConnected && !view.hint.inert);
 
   function stopButton(check) {
     const press = node("button", "connect-link plan-check-stop", t("Stop"));
@@ -232,9 +237,22 @@
       view.element.replaceChildren(...content);
     }
     // Behind Copy, which answer-copy.js keeps in front; the eye's order is CSS.
-    if (view.element.previousElementSibling !== view.body._copyPill) view.body._copyPill.after(view.element);
-    if (!said) view.hint.remove();
-    else if (row.nextElementSibling !== view.hint) row.after(view.hint);
+    if (view.element.previousElementSibling !== view.body._copyPill) {
+      const previous = view.element.parentElement;
+      view.body._copyPill.after(view.element);
+      // Copy moved first. The last control out also takes the row's margin.
+      if (previous?.matches(".agent-watch-pill-row:empty")) previous.remove();
+    }
+    const latest = view.body.id === "agentAnswerBody";
+    if (latest && !said && view.hint.isConnected && !view.hint.inert && explained()) {
+      hintTurn = view.check.turn;
+      try { sessionStorage.setItem(HINT_TURN, hintTurn); } catch {}
+    }
+    const keep = latest && view.check.turn === hintTurn;
+    if (!said && !keep) { view.hint.remove(); return; }
+    view.hint.inert = !said;
+    view.hint.className = said ? "plan-check-hint" : "plan-check-space";
+    if (row.nextElementSibling !== view.hint) row.after(view.hint);
   }
 
   // After the answer's Copy stands. `eligible`: a finished answer.
