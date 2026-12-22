@@ -1,15 +1,33 @@
-{#- How to use the own ChatGPT plan (docs/connect.md). Every line under "help"
+{#- How to use the own Claude or ChatGPT plan (docs/connect.md). `plans` says
+    whose ("both", "claude", "chatgpt"), and every sentence stands there whole
+    for each of them. No logo of Anthropic, "Claude Code" as plain text, and no
+    sign-in of ours for Claude: that is Anthropic's condition for the name.
+    Every line under "help"
     is what the person sees in the app, and the id is the error code there:
     /help/connect#device_offline. The id stands inside the closed part because
     a browser opens a <details> by itself only for an address within it. The
     likely cases stand open to the eye, the rare ones behind one more line. -#}
+{%- if plans == "both" %}
+  {%- set title = "Use your Claude or ChatGPT plan in consens" %}
+  {%- set tab = "Use your Claude or ChatGPT plan in consens | consens.io" %}
+  {%- set about = "How to connect your Claude or ChatGPT plan to consens on a Mac or a Windows PC, and what to do when something doesn’t work." %}
+{%- elif plans == "claude" %}
+  {%- set title = "Use your Claude plan in consens" %}
+  {%- set tab = "Use your Claude plan in consens | consens.io" %}
+  {%- set about = "How to connect your Claude plan to consens on a Mac or a Windows PC, and what to do when something doesn’t work." %}
+{%- else %}
+  {%- set title = "Use your ChatGPT plan in consens" %}
+  {%- set tab = "Use your ChatGPT plan in consens | consens.io" %}
+  {%- set about = "How to connect your ChatGPT plan to consens on a Mac or a Windows PC, and what to do when something doesn’t work." %}
+{%- endif %}
 {%- set language = request.state.language if request.state.language is defined else "en" -%}
 {#- Both looks, the theme picks one (connect-guide.css): the reader's own choice
     of theme is a class, which no <source media> knows. A hidden lazy picture
-    is never loaded. -#}
+    is never loaded. A picture that names a plan exists for each `plans`. -#}
 {%- macro shot(name, alt) %}
   {%- for theme in ("light", "dark") %}
-    {%- set shown = picture(name ~ "-" ~ language ~ "-" ~ theme) %}
+    {%- set look = "-" ~ language ~ "-" ~ theme %}
+    {%- set shown = picture(name ~ "-" ~ plans ~ look) or picture(name ~ look) %}
     {%- if shown %}
           <img class="guide-shot is-{{ theme }}" src="{{ asset_url(shown.src) }}" width="{{ shown.width }}" height="{{ shown.height }}" alt="{{ alt }}" loading="lazy" decoding="async">
     {%- endif %}
@@ -21,7 +39,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% include "partials/font_preload.html" %}
-  <meta name="description" content="How to connect your ChatGPT plan to consens on a Mac or a Windows PC, and what to do when something doesn’t work.">
+  <meta name="description" content="{{ about }}">
   {%- if public %}
   <meta name="robots" content="index, follow">
   {%- else %}
@@ -30,13 +48,13 @@
   <link rel="canonical" href="https://www.consens.io/help/connect">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="consens.io">
-  <meta property="og:title" content="Use your ChatGPT plan in consens">
-  <meta property="og:description" content="How to connect your ChatGPT plan to consens on a Mac or a Windows PC, and what to do when something doesn’t work.">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:description" content="{{ about }}">
   <meta property="og:url" content="https://www.consens.io/help/connect">
   {% include "partials/og_card.html" %}
-  <meta name="twitter:title" content="Use your ChatGPT plan in consens">
-  <meta name="twitter:description" content="How to connect your ChatGPT plan to consens on a Mac or a Windows PC, and what to do when something doesn’t work.">
-  <title>Use your ChatGPT plan in consens | consens.io</title>
+  <meta name="twitter:title" content="{{ title }}">
+  <meta name="twitter:description" content="{{ about }}">
+  <title>{{ tab }}</title>
   <link rel="stylesheet" href="{{ asset_url('/static/css/public-pages.css') }}">
   <link rel="stylesheet" href="{{ asset_url('/static/css/public-shell.css') }}">
   <link rel="stylesheet" href="{{ asset_url('/static/css/connect-guide.css') }}">
@@ -49,7 +67,7 @@
 
   <main id="main" class="page-shell guide">
     <header class="page-header">
-      <h1>Use your <span>ChatGPT plan</span> in consens</h1>
+      {% if plans == "both" %}<h1>Use your Claude or <span>ChatGPT plan</span> in consens</h1>{% elif plans == "claude" %}<h1>Use your <span>Claude plan</span> in consens</h1>{% else %}<h1>Use your <span>ChatGPT plan</span> in consens</h1>{% endif %}
       <p class="lead">You write here with the models you already pay for, from your phone too. With one click, other AIs check an answer.</p>
       <div class="links guide-start">
         <a href="/app#connect" class="button-primary">Connect your computer</a>
@@ -77,7 +95,7 @@
       <ol class="guide-steps">
         <li id="download">
           <div class="guide-stage">
-            <div class="on-mac">{{ shot("load-mac", "Window in consens with the button “Download for Mac”") }}</div>
+            <div class="on-mac">{{ shot("load-mac", "Window in consens with the button “Download the app for Mac”") }}</div>
             <div class="on-windows">{{ shot("load-windows", "Window in consens with the button “Get it from the Microsoft Store”") }}</div>
           </div>
           <h3>Download the app</h3>
@@ -95,11 +113,20 @@
         </li>
         <li id="signin">
           <div class="guide-stage">
-            <div class="on-mac">{{ shot("signin-mac", "Window in consens: “Your Mac is connected” with the button “Continue with ChatGPT”") }}</div>
-            <div class="on-windows">{{ shot("signin-windows", "Window in consens: “Your PC is connected” with the button “Continue with ChatGPT”") }}</div>
+            <div class="on-mac">{% if plans == "both" %}{{ shot("signin-mac", "Window in consens: “Your Mac is connected”, with Claude below it and the button “Continue with ChatGPT”") }}{% elif plans == "claude" %}{{ shot("signin-mac", "Window in consens: “Your Mac is connected”, with Claude below it, not signed in yet") }}{% else %}{{ shot("signin-mac", "Window in consens: “Your Mac is connected” with the button “Continue with ChatGPT”") }}{% endif %}</div>
+            <div class="on-windows">{% if plans == "both" %}{{ shot("signin-windows", "Window in consens: “Your PC is connected”, with Claude below it and the button “Continue with ChatGPT”") }}{% elif plans == "claude" %}{{ shot("signin-windows", "Window in consens: “Your PC is connected”, with Claude below it, not signed in yet") }}{% else %}{{ shot("signin-windows", "Window in consens: “Your PC is connected” with the button “Continue with ChatGPT”") }}{% endif %}</div>
           </div>
+          {%- if plans == "both" %}
+          <h3>Sign in to your plan</h3>
+          <p>For ChatGPT, click the button. You sign in directly with OpenAI. The first time, your computer downloads about 150 MB more for this.</p>
+          <p>For Claude, install <a href="https://code.claude.com/docs/en/setup" rel="noopener">Claude Code</a> on your computer and sign in there with Anthropic. consens notices this by itself.</p>
+          {%- elif plans == "claude" %}
+          <h3>Sign in to Claude Code</h3>
+          <p>Install <a href="https://code.claude.com/docs/en/setup" rel="noopener">Claude Code</a> on your computer and sign in there with Anthropic. consens notices this by itself.</p>
+          {%- else %}
           <h3>Sign in to ChatGPT</h3>
           <p>You sign in directly with OpenAI. The first time, your computer downloads about 150 MB more for this.</p>
+          {%- endif %}
         </li>
       </ol>
     </section>
@@ -109,6 +136,9 @@
         <h2 id="check-title">Have your answers checked by other AIs</h2>
         <p>Click “Have other AIs check this” under an answer, and other AIs look for mistakes in it.</p>
         <p class="guide-small">This counts towards your daily allowance in consens. The chat up to that answer goes to consens and to the AIs that check it.</p>
+        {%- if plans == "both" %}
+        <p class="guide-small">If Claude and ChatGPT are both ready on your computer, the other one checks instead. This counts towards that plan.</p>
+        {%- endif %}
       </div>
       <figure>
       {%- for form in ("wide", "phone") if picture("check-" ~ form ~ "-" ~ language ~ "-light") %}
@@ -122,17 +152,17 @@
       <h2 id="use-title">Once you’re connected</h2>
       <ul class="guide-steps">
         <li id="models">
-          <div class="guide-stage">{{ shot("models", "The model menu with the models from your ChatGPT plan") }}</div>
+          <div class="guide-stage">{% if plans == "claude" %}{{ shot("models", "The model menu with the models from your Claude plan") }}{% else %}{{ shot("models", "The model menu with the models from your ChatGPT plan") }}{% endif %}</div>
           <h3>Pick a model</h3>
-          <p>The models from your plan are in the model menu. If you switch to a model from consens, a new chat begins.</p>
+          {% if plans == "both" %}<p>The models from your plans are in the model menu. You can switch between Claude and ChatGPT within a chat. With a model from consens, a new chat begins.</p>{% else %}<p>The models from your plan are in the model menu. If you switch to a model from consens, a new chat begins.</p>{% endif %}
         </li>
         <li id="usage">
           <div class="guide-stage">{{ shot("usage", "The Limits window shows how much of the five-hour limit and the weekly limit is left") }}</div>
           <h3>See what’s left</h3>
-          <p>The limits of your ChatGPT plan apply. These messages use nothing of your daily allowance in consens.</p>
+          {% if plans == "both" %}<p>The limits of your own plans apply. These messages use nothing of your daily allowance in consens.</p>{% elif plans == "claude" %}<p>The limits of your Claude plan apply. These messages use nothing of your daily allowance in consens.</p>{% else %}<p>The limits of your ChatGPT plan apply. These messages use nothing of your daily allowance in consens.</p>{% endif %}
         </li>
         <li id="anywhere">
-          <div class="guide-stage">{{ shot("phone", "A chat with a model from the ChatGPT plan on the phone") }}</div>
+          <div class="guide-stage">{% if plans == "claude" %}{{ shot("phone", "A chat with a model from the Claude plan on the phone") }}{% else %}{{ shot("phone", "A chat with a model from the ChatGPT plan on the phone") }}{% endif %}</div>
           <h3>Write from your phone</h3>
           <p>Use the same consens account there. Your computer has to be on, awake and online for this.</p>
         </li>
@@ -151,12 +181,12 @@
           <p id="waiting">Open consens on your computer. If no window appears, click the consens icon in the menu bar or taskbar, then “Connect Mac” or “Connect PC”.</p>
         </details>
         <details>
-          <summary>ChatGPT is signed out</summary>
-          <p id="signed_out">Go to Settings › Connections and click “Sign in” next to ChatGPT. The sign-in opens on the connected computer.</p>
+          {% if plans == "both" %}<summary>Claude or ChatGPT is signed out</summary>{% elif plans == "claude" %}<summary>Claude is signed out</summary>{% else %}<summary>ChatGPT is signed out</summary>{% endif %}
+          <p id="signed_out">{% if plans == "both" %}<span>For ChatGPT, go to Settings › Connections and click “Sign in”. The sign-in opens on the connected computer.</span> <span>For Claude, open Claude Code on that computer and sign in there. A free Claude account or an API key isn’t enough.</span>{% elif plans == "claude" %}Open Claude Code on the connected computer and sign in there. A free Claude account or an API key isn’t enough.{% else %}Go to Settings › Connections and click “Sign in” next to ChatGPT. The sign-in opens on the connected computer.{% endif %}</p>
         </details>
         <details>
           <summary>Usage limit reached</summary>
-          <p id="limit_reached">Your ChatGPT plan is used up for now. The message says when it’s full again. Until then you can ask a consens model.</p>
+          <p id="limit_reached">{% if plans == "both" %}Your plan is used up for now. The message says when it’s full again. Until then you can go on with your other plan, if it is ready on the same computer, or ask a consens model.{% elif plans == "claude" %}Your Claude plan is used up for now. The message says when it’s full again. Until then you can ask a consens model.{% else %}Your ChatGPT plan is used up for now. The message says when it’s full again. Until then you can ask a consens model.{% endif %}</p>
         </details>
         <details>
           <summary>The answer was interrupted</summary>
@@ -167,8 +197,8 @@
           <p id="failed"><span id="too_many"></span>The reason is below it. If the link is no longer valid, start again <a href="/app#connect">in consens</a>. If five computers are already connected, disconnect one first under Settings › Connections.</p>
         </details>
         <details>
-          <summary>This ChatGPT plan can’t be used here</summary>
-          <p id="not_eligible">OpenAI doesn’t allow this account in other apps. For an account from work or school, ask the administrator. You can also sign in with another ChatGPT account.</p>
+          {% if plans == "both" %}<summary>This Claude or ChatGPT plan can’t be used here</summary>{% elif plans == "claude" %}<summary>This Claude plan can’t be used here</summary>{% else %}<summary>This ChatGPT plan can’t be used here</summary>{% endif %}
+          <p id="not_eligible">{% if plans == "both" %}The provider doesn’t allow this account in other apps. For an account from work or school, ask the administrator. You can also sign in with another account.{% elif plans == "claude" %}Anthropic doesn’t allow this account in other apps. For an account from work or school, ask the administrator. You can also sign in with another Claude account.{% else %}OpenAI doesn’t allow this account in other apps. For an account from work or school, ask the administrator. You can also sign in with another ChatGPT account.{% endif %}</p>
         </details>
         <details class="guide-more">
           <summary>Other messages</summary>
@@ -178,7 +208,7 @@
               <p id="chats">They are on your computer. They open again as soon as it’s on and online.</p>
             </details>
             <details>
-              <summary>ChatGPT is busy or couldn’t finish the answer</summary>
+              {% if plans == "both" %}<summary>Claude or ChatGPT is busy or couldn’t finish the answer</summary>{% elif plans == "claude" %}<summary>Claude is busy or couldn’t finish the answer</summary>{% else %}<summary>ChatGPT is busy or couldn’t finish the answer</summary>{% endif %}
               <p id="provider_busy"><span id="provider_error"></span>Wait a moment, then click “Try again”. If that doesn’t help, pick another model.</p>
             </details>
             <details>
@@ -194,9 +224,19 @@
               <p id="model_unavailable">Pick another one in the model menu.</p>
             </details>
             <details>
-              <summary>This message is too large for ChatGPT</summary>
+              {% if plans == "both" %}<summary>This message is too large for Claude or ChatGPT</summary>{% elif plans == "claude" %}<summary>This message is too large for Claude</summary>{% else %}<summary>This message is too large for ChatGPT</summary>{% endif %}
               <p id="too_large">Shorten the text or leave out files. Each file can have up to 5 MB.</p>
             </details>
+            {%- if plans != "chatgpt" %}
+            <details>
+              <summary>Claude Code is missing</summary>
+              <p id="claude_missing">Install <a href="https://code.claude.com/docs/en/setup" rel="noopener">Claude Code</a> on the connected computer and sign in there. consens notices this by itself.</p>
+            </details>
+            <details>
+              <summary>Claude Code is out of date</summary>
+              <p id="claude_outdated">Open a terminal on the connected computer and run <code>claude update</code>.</p>
+            </details>
+            {%- endif %}
             <details>
               <summary>The consens app is out of date</summary>
               <p id="update_required">Click the consens icon in the menu bar or taskbar, then “Get the new version”. Your chats and sign-ins stay.</p>
@@ -231,12 +271,18 @@
       <div>
         <details>
           <summary>What does it cost?</summary>
-          <p id="cost">Nothing at consens. Your messages count towards the limits of your ChatGPT plan.</p>
+          <p id="cost">{% if plans == "both" %}Nothing at consens. Your messages count towards the limits of your Claude or ChatGPT plan.{% elif plans == "claude" %}Nothing at consens. Your messages count towards the limits of your Claude plan.{% else %}Nothing at consens. Your messages count towards the limits of your ChatGPT plan.{% endif %}</p>
         </details>
         <details>
           <summary>Does consens see my password?</summary>
-          <p id="password">No. You sign in directly with OpenAI, and the sign-in stays on your computer.</p>
+          <p id="password">{% if plans == "both" %}No. For ChatGPT you sign in with OpenAI, for Claude with Anthropic in Claude Code. The sign-ins stay on your computer.{% elif plans == "claude" %}No. You sign in with Anthropic in Claude Code, and the sign-in stays on your computer.{% else %}No. You sign in directly with OpenAI, and the sign-in stays on your computer.{% endif %}</p>
         </details>
+        {%- if plans != "chatgpt" %}
+        <details>
+          <summary>How does Claude work here?</summary>
+          <p id="claude">Claude answers through Claude Code, which you install on your computer yourself. The consens app gives it your messages and brings the answers back. consens is independent of Anthropic.</p>
+        </details>
+        {%- endif %}
         <details>
           <summary>Where are my chats?</summary>
           <p id="where">On your computer. They aren’t stored at consens.</p>
@@ -247,7 +293,7 @@
         </details>
         <details>
           <summary>Do other AIs check along?</summary>
-          <p id="reviewers">Only when you click the button below an answer. The chat up to that answer then goes to consens and to the AIs that check it.{% if own_plan_open("claude") %} <span>If a second plan of yours is signed in on the same computer, that one checks instead. The chat then goes straight from the computer to its provider.</span>{% endif %}</p>
+          <p id="reviewers">Only when you click the button below an answer. The chat up to that answer then goes to consens and to the AIs that check it.{% if plans == "both" %} <span>If a second plan of yours is signed in on the same computer, that one checks instead. The chat then goes straight from the computer to its provider.</span>{% endif %}</p>
         </details>
         <details>
           <summary>Can the app read my files?</summary>
@@ -265,10 +311,13 @@
           <summary>How do I remove the app completely?</summary>
           <div id="remove">
             <ol>
-            <li>Sign out of ChatGPT under Settings › Connections, then disconnect the computer.</li>
+            {% if plans == "claude" %}<li>Disconnect the computer under Settings › Connections.</li>{% else %}<li>Sign out of ChatGPT under Settings › Connections, then disconnect the computer.</li>{% endif %}
             <li>Click the consens icon in the menu bar or taskbar, then “Quit”.</li>
             <li>On a Mac, move consens from Applications to the Trash. On Windows, uninstall it under Settings › Apps.</li>
             <li>Your chats are still in the folder “.consens” and your files in “consens”, both in your user folder. Delete them only if you no longer need them. There is no other copy.</li>
+            {%- if plans != "chatgpt" %}
+            <li>Claude Code stays on your computer. You remove it separately if you no longer need it.</li>
+            {%- endif %}
           </ol>
           </div>
         </details>

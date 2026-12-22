@@ -1,5 +1,5 @@
-// App.planOffer: how somebody finds out that their own ChatGPT plan works
-// here (docs/connect.md, "Der Einstieg"). Three places say it, each opened or
+// App.planOffer: how somebody finds out that their own plan works here
+// (docs/connect.md, "Der Einstieg"). Three places say it, each opened or
 // caused by the user: the card of a used-up allowance (agent-chat.js), the
 // last row of the model menu (model-picker.js) and /app#connect.
 //
@@ -21,9 +21,6 @@
     const now = new Date();
     return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, "0")).join("-");
   }
-
-  // One plan is offered, never two beside each other.
-  const offered = () => (connect.allowed().includes("chatgpt") ? "chatgpt" : connect.allowed()[0] || "");
 
   // --- The menu's row: there until a plan is in use ----------------------------
 
@@ -52,7 +49,7 @@
 
   function offer() {
     if (connect.status() !== "ready") return null;
-    const plans = [offered(), ...connect.allowed()].filter((plan, index, all) => plan && all.indexOf(plan) === index);
+    const plans = connect.allowed();
     const of = plan => ({ family: PROVIDERS[plan].family });
     const ready = connect.firstReady(plans);
     if (ready) {
@@ -68,6 +65,10 @@
       }
     }
     if (!plans.length || connect.inUse() || !due()) return null;
+    if (plans.length > 1) {
+      return { family: "", counts: true, words: t("Already paying for Claude or ChatGPT? You can keep asking here with it."),
+        action: ["connect:", t(connect.connectLabel())] };
+    }
     return { ...of(plans[0]), counts: true, words: t("Already paying for {provider}? You can keep asking here with it.", { provider: PROVIDERS[plans[0]].name }),
       action: [`connect:${plans[0]}`, t(PROVIDERS[plans[0]].join)] };
   }
@@ -86,14 +87,17 @@
   function draw({ family, words, action, counts }) {
     const box = document.createElement("div");
     box.className = "plan-card-offer";
-    const mark = document.createElement("span");
-    mark.className = "connect-mark";
-    mark.setAttribute("aria-hidden", "true");
-    const logo = App.createModelMark?.(family);
-    if (logo) mark.append(logo);
     const said = document.createElement("p");
     said.textContent = words;
-    box.append(mark, said);
+    const logo = family && App.createModelMark?.(family);
+    if (logo) {
+      const mark = document.createElement("span");
+      mark.className = "connect-mark";
+      mark.setAttribute("aria-hidden", "true");
+      mark.append(logo);
+      box.append(mark);
+    }
+    box.append(said);
     if (action) {
       const press = document.createElement("button");
       Object.assign(press, { type: "button", className: "connect-btn is-small is-light", textContent: action[1] });

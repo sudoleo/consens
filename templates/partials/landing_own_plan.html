@@ -1,20 +1,33 @@
-{#- The visitor's own ChatGPT plan, after the models of consens. Other AIs
-    check such an answer only on a click, so the picture shows the click and
-    then its result, and no sentence may promise a check of every answer.
-    Claude may appear as a checking model of consens, never as a plan. The
+{#- The visitor's own plan, after the models of consens. `plans` says whose
+    ("both", "claude", "chatgpt"), and every sentence stands there whole for
+    each of them. Other AIs check such an answer only on a click, so the
+    picture shows the click and then its result, and no sentence may promise a
+    check of every answer. Claude is named without Anthropic's logo. The
     laptop is the one of the set-up (static/js/connect-scene.js). -#}
 {% from "partials/brand.html" import brand_mark %}
 <section class="pl" id="own-plan" aria-labelledby="own-plan-title">
   <div class="pl-words">
-    <h2 class="lc-h2" id="own-plan-title">Already paying for ChatGPT?</h2>
+    <h2 class="lc-h2" id="own-plan-title">{% if plans == "both" %}Already paying for Claude or ChatGPT?{% elif plans == "claude" %}Already paying for Claude?{% else %}Already paying for ChatGPT?{% endif %}</h2>
     <p class="lc-lede">Then use your plan in consens too. With one click, other AIs check an answer.</p>
     <div class="lc-actions">
-      <a class="lc-action pl-connect" href="/app#connect" data-umami-event="landing_connect_plan">Connect your ChatGPT plan</a>
+      {% if plans == "both" %}<a class="lc-action pl-connect" href="/app#connect" data-umami-event="landing_connect_plan">Connect your plan</a>{% elif plans == "claude" %}<a class="lc-action pl-connect" href="/app#connect" data-umami-event="landing_connect_plan">Connect your Claude plan</a>{% else %}<a class="lc-action pl-connect" href="/app#connect" data-umami-event="landing_connect_plan">Connect your ChatGPT plan</a>{% endif %}
       <a class="lp-link" href="/help/connect" data-umami-event="landing_connect_help">How it works</a>
     </div>
+    {%- if plans == "both" %}
+    <p class="pl-note"><span>You install a small app on your Mac or PC once.</span> <span>The computer has to be on for Claude or ChatGPT to answer.</span></p>
+    <p class="pl-note">Claude runs through Claude Code on your computer. You sign in with Anthropic there, and consens doesn’t see your sign-in details.</p>
+    {%- elif plans == "claude" %}
+    <p class="pl-note"><span>You install a small app on your Mac or PC once.</span> <span>The computer has to be on for Claude to answer.</span></p>
+    <p class="pl-note">Claude runs through Claude Code on your computer. You sign in with Anthropic there, and consens doesn’t see your sign-in details.</p>
+    {%- else %}
     <p class="pl-note"><span>You install a small app on your Mac or PC once.</span> <span>The computer has to be on for ChatGPT to answer.</span></p>
+    {%- endif %}
   </div>
+  {%- if plans == "claude" %}
+  <div class="pl-stage" role="img" aria-label="Claude has answered a question in consens on a laptop. The pointer is on the button “Have other AIs check this”. A minute later the phone shows the same answer: one date is marked red, and ChatGPT gives the right one.">
+  {%- else %}
   <div class="pl-stage" role="img" aria-label="ChatGPT has answered a question in consens on a laptop. The pointer is on the button “Have other AIs check this”. A minute later the phone shows the same answer: one date is marked red, and Claude gives the right one.">
+  {%- endif %}
     <div class="pl-scene" aria-hidden="true">
       <div class="pl-laptop">
         <svg viewBox="0 0 252 137" focusable="false">
@@ -48,7 +61,7 @@
             </div>
             <div class="pl-field">
               <svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-              <span class="pl-model" data-i18n-skip><img src="{{ providers.openai.icon_url }}" width="16" height="16" alt="" loading="lazy">{{ providers.openai.title }}</span>
+              <span class="pl-model" data-i18n-skip>{% if plans == "claude" %}{{ providers.anthropic.title }}{% else %}<img src="{{ providers.openai.icon_url }}" width="16" height="16" alt="" loading="lazy">{{ providers.openai.title }}{% endif %}</span>
               <span class="pl-send"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 19V5.5M6 11.2l6-5.7 6 5.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             </div>
           </div>
@@ -70,7 +83,7 @@
             <p><span class="pl-mark">24 October</span></p>
             <p class="pl-quiet">In the answer</p>
             <p class="pl-versus" data-i18n-skip>vs</p>
-            <p class="pl-quiet"><img src="{{ providers.anthropic.icon_url }}" width="16" height="16" alt="" loading="lazy"><b data-i18n-skip>{{ providers.anthropic.title }}</b><span>Wrong</span></p>
+            <p class="pl-quiet">{% if plans == "claude" %}<img src="{{ providers.openai.icon_url }}" width="16" height="16" alt="" loading="lazy"><b data-i18n-skip>{{ providers.openai.title }}</b>{% else %}<b data-i18n-skip>{{ providers.anthropic.title }}</b>{% endif %}<span>Wrong</span></p>
             <p>The last Sunday in October 2027 is 31 October.</p>
           </div>
         </div>

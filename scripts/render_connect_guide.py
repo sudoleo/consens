@@ -10,6 +10,10 @@ as AVIF with a transparent surrounding, and sizes.json beside them tells the
 page how much room each one takes. A changed interface needs this run and
 nothing else.
 
+What names a plan is taken three times: `load-mac-…` with ChatGPT alone,
+`load-mac-both-…` and `load-mac-claude-…`; the page takes the one for the plans
+that are open. No picture shows Anthropic's logo, only the name.
+
 `--app` and `--desktop` point at another checkout, `--only` limits the run to
 names that start so, `--png DIR` keeps the untouched pictures as well. An app
 whose static/dist is behind its sources needs FRONTEND_DEV=1.
@@ -31,6 +35,7 @@ import time
 import urllib.request
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from itertools import product
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -64,7 +69,8 @@ MISTAKE = {
 }
 REVIEWER = {"provider": "gemini", "provider_label": "Gemini", "status": "completed",
             "model": {"model": "google/gemini-3.8-flash", "label": "Gemini 3.8 Flash"}}
-MODEL = "plan:chatgpt:{}#{}"
+PLANS = {"chatgpt": ("chatgpt",), "both": ("claude", "chatgpt"), "claude": ("claude",)}
+FIRST = {"chatgpt": "gpt-5.6-sol", "claude": "opus"}
 # Everything but the wanted piece disappears, its own shadow too: the page
 # draws one shadow for all pictures.
 ALONE = """
@@ -75,6 +81,24 @@ body * {{ visibility: hidden !important; }}
 {0} {{ box-shadow: none !important; }}
 ::backdrop {{ background: transparent !important; backdrop-filter: none !important; }}
 """
+
+# Anthropic's logo needs its permission (docs/connect.md "Anbieter"): the
+# name stands alone, and a place that is nothing but logos shows consens or goes.
+UNBRANDED = """() => {
+  const logos = root => [...root.querySelectorAll('img')].filter(image => /claude|anthropic/i.test(image.src));
+  for (const screen of document.querySelectorAll('.connect-screen')) {
+    if (logos(screen).length) screen.closest('.connect-stage').replaceWith(App.connectScene.stage({
+      platform: screen.closest('.connect-stage').querySelector('.connect-notch') ? 'mac' : 'windows' }));
+  }
+  for (const rail of document.querySelectorAll('.model-picker-rail')) if (logos(rail).length) {
+    rail.style.display = 'none';
+    rail.parentElement.style.display = 'block';
+  }
+  // One heading without a logo beside others with one would look broken.
+  const heads = document.querySelectorAll('.limits-head');
+  if ([...heads].some(head => logos(head).length)) heads.forEach(head => { head.firstElementChild.style.display = 'none'; });
+  for (const logo of logos(document)) (logo.closest('.connect-logo, .connect-mark, .model-picker-family-mark, .model-picker-display-mark') || logo).style.display = 'none';
+}"""
 
 
 def save(png: bytes, name: str, keep: Path | None) -> None:
@@ -131,6 +155,7 @@ def serve(app: Path, port: int):
 
 class Shots:
     def __init__(self, browser, url, helpers, desktop, keep, only):
+        self.plans = PLANS["chatgpt"]
         self.browser, self.url, self.t, self.desktop, self.keep, self.only = browser, url, helpers, desktop, keep, only
 
     def wants(self, name):
@@ -140,17 +165,18 @@ class Shots:
         t = self.t
         name = "MacBook Pro" if system == "mac" else "Studio-PC"
         detail = "signed_out" if state == "signed_out" else ""
-        there = t.device(name=name, platform=system, chatgpt=t.provider("chatgpt", state, detail))
-        there["providers"].pop("claude")
+        there = t.device(name=name, platform=system)
+        there["providers"] = {plan: t.provider(plan, state, detail) for plan in self.plans}
+        plan = self.plans[-1]
         question, answer = TALK.get(chat, ("", ""))
         if checked:
             answer = answer.replace("\n\n", f" {MISTAKE[chat][0]}\n\n")
-        rows = [t.chat_row(1, question, id=CHAT, provider="chatgpt")] if chat else []
-        turns = {CHAT: [t.turn(9, question, answer, created_at=t._iso(seconds=-60), completed_at=t._iso(seconds=-48))]} if chat else {}
+        rows = [t.chat_row(1, question, id=CHAT, provider=plan)] if chat else []
+        turns = {CHAT: [t.turn(9, question, answer, plan, created_at=t._iso(seconds=-60), completed_at=t._iso(seconds=-48))]} if chat else {}
         if checked:
             turns[CHAT][0]["agent_review"] = self.review(answer, *MISTAKE[chat])
         apps = dict.fromkeys(("mac", "mac_intel", "windows"), "https://downloads.example/consens")
-        return t.Computer(there, chats=rows, turns=turns, access=("chatgpt",), apps=apps)
+        return t.Computer(there, chats=rows, turns=turns, access=self.plans, apps=apps)
 
     def review(self, answer, quote, note):
         """As consens' reviewers leave it with the chat (docs/connect.md "Gegenprüfung")."""
@@ -183,6 +209,7 @@ class Shots:
             context.close()
 
     def take(self, page, name, selector):
+        page.evaluate(UNBRANDED)
         page.add_style_tag(content=ALONE.format(selector))
         page.mouse.move(2, 2)
         page.wait_for_timeout(500)
@@ -211,10 +238,13 @@ class Shots:
             # As wide as in a narrow browser window, so the picture stays readable.
             page.add_style_tag(content=".chat-input-container { max-width: 440px !important; margin-inline: auto !important; }"
                                        "#composerStarters, canvas { visibility: hidden !important; }")
-            self.t.pick(page, MODEL.format("gpt-5.6-sol", self.t.MAC))
+            plan = self.plans[-1]
+            self.t.pick(page, f"plan:{plan}:{FIRST[plan]}#{self.t.MAC}")
             self.t.open_models(page)
             page.mouse.move(2, 2)
             page.wait_for_timeout(700)
+            page.evaluate(UNBRANDED)
+            page.wait_for_timeout(200)
             field = page.locator(".chat-input-container").bounding_box()
             around = {"x": field["x"] - 22, "y": field["y"] - 96, "width": field["width"] + 44, "height": 560}
             save(rounded(page.screenshot(clip=around), 30), name, self.keep)
@@ -226,6 +256,7 @@ class Shots:
             page.evaluate("id => window.openBookmark(id)", f"pc_{self.t.MAC}_{CHAT}")
             page.locator("#agentAnswerBody").get_by_text("17").first.wait_for()
             page.wait_for_timeout(1200)
+            page.evaluate(UNBRANDED)
             yield page
 
     def phone(self, name, language, theme):
@@ -306,21 +337,27 @@ def main() -> None:
     with serve(app, given.port) as url, sync_playwright() as play:
         browser = play.chromium.launch()
         shots = Shots(browser, url, helpers, given.desktop.resolve(), given.png, given.only)
-        for language in ("en", "de"):
-            for theme in ("light", "dark"):
-                def each(name, make, *args, end=f"{language}-{theme}", **options):
-                    if shots.wants(name):
-                        make(f"{name}-{end}", *args, **options)
+        for language, theme, open_plans in product(("en", "de"), ("light", "dark"), PLANS):
+            shots.plans = PLANS[open_plans]
 
-                for system in ("mac", "windows"):
-                    each(f"load-{system}", shots.setup, system, language, theme, connected=False)
-                    each(f"confirm-{system}", shots.window, system, language, theme)
-                    each(f"signin-{system}", shots.setup, system, language, theme, connected=True)
-                each("models", shots.menu, language, theme)
-                each("usage", shots.limits, language, theme)
-                each("phone", shots.phone, language, theme)
-                each("check-wide", shots.check, language, theme, (1100, 620))
-                each("check-phone", shots.check, language, theme, (390, 660), IPHONE)
+            def each(name, make, *args, also=("both", "claude"), **options):
+                """`also`: the open plans the picture looks different for."""
+                if open_plans != "chatgpt":
+                    if open_plans not in also:
+                        return
+                    name = f"{name}-{open_plans}"
+                if shots.wants(name):
+                    make(f"{name}-{language}-{theme}", *args, **options)
+
+            for system in ("mac", "windows"):
+                each(f"load-{system}", shots.setup, system, language, theme, connected=False)
+                each(f"confirm-{system}", shots.window, system, language, theme, also=())
+                each(f"signin-{system}", shots.setup, system, language, theme, connected=True)
+            each("models", shots.menu, language, theme)
+            each("usage", shots.limits, language, theme)
+            each("phone", shots.phone, language, theme, also=("claude",))
+            each("check-wide", shots.check, language, theme, (1100, 620), also=("claude",))
+            each("check-phone", shots.check, language, theme, (390, 660), IPHONE, also=("claude",))
         browser.close()
 
 

@@ -148,12 +148,32 @@ def test_a_deleted_account_keeps_nothing_and_gets_nothing_new(db, repo):
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
-def test_the_mail_about_a_new_computer_speaks_the_readers_language(language):
-    mail = mailer.build_new_computer_message(recipient="a@example.com", computer="<b>Mac</b>",
+@pytest.mark.parametrize("plans, named", [("both", {"Claude", "ChatGPT"}), ("claude", {"Claude"}), ("chatgpt", {"ChatGPT"})])
+def test_the_mail_about_a_new_computer_speaks_the_readers_language(language, plans, named):
+    mail = mailer.build_new_computer_message(recipient="a@example.com", computer="<b>Mac</b>", plans=plans,
                                              app_url="https://example.com/app", language=language)
     assert ("Computer wurde mit deinem Konto verbunden" in mail["Subject"]) is (language == "de")
     page = mail.get_body(("html",)).get_content()
     assert "&lt;b&gt;Mac&lt;/b&gt;" in page and "https://example.com/app" in page
+    assert {name for name in ("Claude", "ChatGPT") if name in page} == named
+
+
+def test_the_mail_about_a_new_computer_goes_out_even_without_the_role(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.routers import connect as router
+    from app.core.security import TierStatusUnavailable
+
+    def unreadable(uid):
+        raise TierStatusUnavailable()
+
+    sent = []
+    monkeypatch.setattr(router.connect_access, "open_providers", unreadable)
+    monkeypatch.setattr(router.auth, "get_user", lambda uid: SimpleNamespace(email="a@example.com"))
+    monkeypatch.setattr(router.account_language, "of", lambda uid, db: "de")
+    monkeypatch.setattr(router.mailer, "is_configured", lambda: True)
+    monkeypatch.setattr(router.mailer, "deliver_now", sent.append)
+    router._mail_new_computer(UID, "Mac")
+    assert len(sent) == 1
 
 
 def test_the_install_scripts_are_text_and_never_kept():
@@ -234,6 +254,7 @@ def setup_mail(monkeypatch):
     from app.core.rate_limit import ApiUidRateLimiter
     for name in ("CONNECT_ACCESS", "CONNECT_CHATGPT"):
         monkeypatch.setenv(name, "all")
+    monkeypatch.setenv("CONNECT_CLAUDE", "off")
     monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: False)
     monkeypatch.setattr(router, "verify_user_token", lambda token: UID)
     monkeypatch.setattr(router.auth, "get_user", lambda uid: SimpleNamespace(email=f"{uid}@example.com"))
@@ -260,6 +281,12 @@ def test_the_setup_link_goes_to_the_accounts_own_address_alone(setup_mail):
     # The address alone: no code, no token, nothing that signs anybody in.
     assert [word for word in plain.split() if word.startswith("http")] == [f"{setup_mail.router.SITE_URL}/app#connect"]
     assert "ChatGPT-Abo" in plain and "Claude" not in str(mail)
+
+
+def test_the_setup_link_names_both_plans_when_both_are_open(setup_mail, monkeypatch):
+    monkeypatch.setenv("CONNECT_CLAUDE", "all")
+    assert setup_mail.ask().status_code == 200
+    assert "Claude- oder ChatGPT-Abo" in setup_mail.sent[0].get_body(("plain",)).get_content()
 
 
 def test_the_setup_link_is_sent_a_few_times_and_no_more(setup_mail):

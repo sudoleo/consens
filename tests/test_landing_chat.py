@@ -162,9 +162,9 @@ def switches(monkeypatch):
     return turn
 
 
-@pytest.mark.parametrize("main,chatgpt", [("", ""), ("admin", "all"), ("all", "admin"), ("all", "off"), ("off", "all")])
-def test_the_own_plan_is_absent_until_it_is_open_to_everyone(home, switches, main, chatgpt):
-    switches(main, chatgpt)
+@pytest.mark.parametrize("main,provider", [("", ""), ("admin", "all"), ("all", "admin"), ("all", "off"), ("off", "all")])
+def test_the_own_plan_is_absent_until_it_is_open_to_everyone(home, switches, main, provider):
+    switches(main, provider, provider)
     page = home.get("/").text
     assert 'id="own-plan"' not in page and "landing-plan.js" not in page and "#connect" not in page
 
@@ -172,12 +172,17 @@ def test_the_own_plan_is_absent_until_it_is_open_to_everyone(home, switches, mai
 @pytest.mark.parametrize("prefix,on_click,button", [
     ("", "With one click, other AIs check an answer.", "Have other AIs check this"),
     ("/de", "Auf Klick prüfen andere KIs eine Antwort.", "Von anderen KIs prüfen lassen")])
-def test_the_own_plan_promises_a_check_on_a_click_and_only_a_chatgpt_plan(home, switches, prefix, on_click, button):
-    switches("all", "all")
+@pytest.mark.parametrize("chatgpt,claude,plans", [("all", "all", {"Claude", "ChatGPT"}), ("all", "off", {"ChatGPT"}), ("off", "all", {"Claude"})])
+def test_the_own_plan_names_the_open_ones_and_promises_a_check_on_a_click(home, switches, prefix, on_click, button, chatgpt, claude, plans):
+    switches("all", chatgpt, claude)
     page = home.get(prefix + "/").text
     section = page.split('id="own-plan"', 1)[1].split("</section>", 1)[0]
     assert page.index('id="models"') < page.index('id="own-plan"') < page.index('class="lc-end"')
     assert on_click in section and button in section and 'href="/app#connect"' in section
-    # Claude checks as a model of consens, inside the picture alone.
-    words = section.split('class="pl-stage"', 1)[0]
-    assert "Claude" not in words and not re.search(r"Claude[- ](Abo|plan|subscription)", section)
+    words, picture = section.split('class="pl-stage"', 1)
+    assert {name for name in ("Claude", "ChatGPT") if name in words} == plans
+    # Where Claude runs and who sees the sign-in stands beside the offer itself.
+    assert ("Claude Code" in words and "Anthropic" in words) is ("Claude" in plans)
+    # In the picture one answers and the other checks; Anthropic's logo is in neither place.
+    assert "Claude" in picture and "ChatGPT" in picture
+    assert cfg.PROVIDERS["anthropic"].icon_url not in section and cfg.PROVIDERS["openai"].icon_url in section

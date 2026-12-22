@@ -145,7 +145,7 @@ def sitemap_xml():
 
 @router.get("/sitemap-pages.xml")
 def sitemap_pages_xml():
-    pages = SITEMAP_URLS + ((CONNECT_GUIDE_SITEMAP,) if connect_access.open_to_everyone("chatgpt") else ())
+    pages = SITEMAP_URLS + ((CONNECT_GUIDE_SITEMAP,) if connect_access.public_plans() else ())
     urls = "\n".join(
         [
             "  <url>\n"
@@ -198,7 +198,6 @@ def landing(request: Request):
     response = templates.TemplateResponse(request=request, name="landing.html", context={
         "live_watch_path": landing_live_watch(),
         "providers": cfg.PROVIDERS,
-        "own_plan": connect_access.open_to_everyone("chatgpt"),
     })
     # The same URL answers signed-in entries with a redirect.
     response.headers["Vary"] = "Cookie, Sec-Fetch-Site"
@@ -253,31 +252,32 @@ def _guide_picture(name: str) -> dict | None:
     return {"src": f"/{(_GUIDE_PICTURES / name).as_posix()}.avif", "width": size[0], "height": size[1]} if size else None
 
 
-def _may_preview_guide(request: Request) -> bool:
-    """The account the feature is open for before everyone else: the session
-    cookie of the app says who it is."""
+def _preview_plans(request: Request) -> str:
+    """The plans of an account the feature is open for before everyone else:
+    the session cookie of the app says who it is."""
     token = extract_id_token(request, {})
     if not token:
-        return False
+        return ""
     try:
-        return "chatgpt" in connect_access.open_providers(verify_user_token(token))
+        return connect_access.named(connect_access.open_providers(verify_user_token(token)))
     except (AuthenticationUnavailable, TierStatusUnavailable):
         raise
     except Exception:
-        return False
+        return ""
 
 
 @router.get("/help/connect", response_class=HTMLResponse)
 def connect_guide(request: Request):
-    public = connect_access.open_to_everyone("chatgpt")
+    plans = public = connect_access.public_plans()
     if not public:
         try:
-            if not _may_preview_guide(request):
-                raise HTTPException(status_code=404)
+            plans = _preview_plans(request)
         except (AuthenticationUnavailable, TierStatusUnavailable):
             raise auth_unavailable_error() from None
+        if not plans:
+            raise HTTPException(status_code=404)
     response = templates.TemplateResponse(request=request, name="help_connect.html",
-                                          context={"picture": _guide_picture, "public": public})
+                                          context={"picture": _guide_picture, "public": public, "plans": plans})
     if not public:
         response.headers["X-Robots-Tag"] = "noindex, noarchive"
         response.headers["Cache-Control"] = "private, no-store"

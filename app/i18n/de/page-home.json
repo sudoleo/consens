@@ -568,7 +568,6 @@
   "Along the <0>lake</0>": "Am See <0>entlang</0>",
   "Over the <0>pass</0>": "Über den <0>Pass</0>",
   "Already paying for ChatGPT?": "Du bezahlst schon ChatGPT?",
-  "<0>Connect your ChatGPT plan</0> <1>How it works</1>": "<0>ChatGPT-Abo verbinden</0> <1>So funktioniert es</1>",
   "Then use your plan in consens too. With one click, other AIs check an answer.": "Dann nutze dein Abo auch in consens. Auf Klick prüfen andere KIs eine Antwort.",
   "ChatGPT has answered a question in consens on a laptop. The pointer is on the button “Have other AIs check this”. A minute later the phone shows the same answer: one date is marked red, and Claude gives the right one.": "ChatGPT hat in consens auf einem Laptop eine Frage beantwortet. Der Mauszeiger liegt auf dem Knopf „Von anderen KIs prüfen lassen“. Eine Minute später zeigt das Handy dieselbe Antwort: Ein Datum ist rot markiert, und Claude nennt das richtige.",
   "UK clock changes 2027": "Zeitumstellung 2027",
@@ -578,5 +577,15 @@
   "24 October": "24. Oktober",
   "The last Sunday in October 2027 is 31 October.": "Der letzte Sonntag im Oktober 2027 ist der 31. Oktober.",
   "UK clock changes 2027?": "Zeitumstellung 2027?",
-  "<0>You install a small app on your Mac or PC once.</0> <1>The computer has to be on for ChatGPT to answer.</1>": "<0>Dafür installierst du einmal ein kleines Programm auf deinem Mac oder PC.</0> <1>Damit ChatGPT antwortet, muss der Computer an sein.</1>"
+  "<0>You install a small app on your Mac or PC once.</0> <1>The computer has to be on for ChatGPT to answer.</1>": "<0>Dafür installierst du einmal ein kleines Programm auf deinem Mac oder PC.</0> <1>Damit ChatGPT antwortet, muss der Computer an sein.</1>",
+  "Already paying for Claude or ChatGPT?": "Du bezahlst schon Claude oder ChatGPT?",
+  "Already paying for Claude?": "Du bezahlst schon Claude?",
+  "Connect your plan": "Abo verbinden",
+  "Connect your Claude plan": "Claude-Abo verbinden",
+  "Connect your ChatGPT plan": "ChatGPT-Abo verbinden",
+  "How it works": "So funktioniert es",
+  "<0>You install a small app on your Mac or PC once.</0> <1>The computer has to be on for Claude or ChatGPT to answer.</1>": "<0>Dafür installierst du einmal ein kleines Programm auf deinem Mac oder PC.</0> <1>Damit Claude oder ChatGPT antwortet, muss der Computer an sein.</1>",
+  "<0>You install a small app on your Mac or PC once.</0> <1>The computer has to be on for Claude to answer.</1>": "<0>Dafür installierst du einmal ein kleines Programm auf deinem Mac oder PC.</0> <1>Damit Claude antwortet, muss der Computer an sein.</1>",
+  "Claude runs through Claude Code on your computer. You sign in with Anthropic there, and consens doesn’t see your sign-in details.": "Claude läuft über Claude Code auf deinem Computer. Du meldest dich dort bei Anthropic an, und consens sieht deine Zugangsdaten nicht.",
+  "Claude has answered a question in consens on a laptop. The pointer is on the button “Have other AIs check this”. A minute later the phone shows the same answer: one date is marked red, and ChatGPT gives the right one.": "Claude hat in consens auf einem Laptop eine Frage beantwortet. Der Mauszeiger liegt auf dem Knopf „Von anderen KIs prüfen lassen“. Eine Minute später zeigt das Handy dieselbe Antwort: Ein Datum ist rot markiert, und ChatGPT nennt das richtige."
 }

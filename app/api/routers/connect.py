@@ -212,7 +212,7 @@ def list_computers(request: Request):
     return {"enabled": bool(providers), "providers": list(providers), "devices": rows,
             "apps": _app_downloads(), "mail": mailer.is_configured(),
             # The guide /help/connect opens with the same switches.
-            **({"help": True} if connect_access.open_to_everyone("chatgpt") else {})}
+            **({"help": True} if connect_access.public_plans() else {})}
 
 
 @router.post("/agent/connect/setup-mail")
@@ -233,7 +233,7 @@ def mail_setup_link(request: Request):
     if not recipient:
         raise HTTPException(status_code=409, detail="Your account has no email address.")
     message = mailer.build_plan_setup_message(
-        recipient=recipient, plan="ChatGPT" if "chatgpt" in providers else "Claude",
+        recipient=recipient, plans=connect_access.named(providers),
         setup_url=f"{SITE_URL}/app#connect", language=account_language.of(uid, db=db_firestore))
     if not mailer.deliver_now(message):
         raise HTTPException(status_code=502, detail="The email couldn’t be sent right now. Try again in a moment.")
@@ -394,10 +394,16 @@ def _mail_new_computer(uid: str, name: str) -> None:
     if not mailer.is_configured():
         return
     try:
+        plans = connect_access.named(connect_access.open_providers(uid))
+    except TierStatusUnavailable:
+        # The warning matters more than whose name stands in it.
+        plans = "both"
+    try:
         recipient = str(auth.get_user(uid).email or "").strip()
         if recipient:
             mailer.deliver_now(mailer.build_new_computer_message(
                 recipient=recipient, computer=name, app_url=f"{SITE_URL}/app",
+                plans=plans,
                 language=account_language.of(uid, db=db_firestore)))
     except Exception as exc:
         logging.warning("Connect mail not sent category=%s", safe_exception(exc))

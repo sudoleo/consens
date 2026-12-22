@@ -46,5 +46,15 @@ def open_to_everyone(provider: str) -> bool:
     return min(_level(MAIN_SWITCH), _level(PROVIDER_SWITCHES[provider])) == _LEVELS.index("all")
 
 
+def public_plans() -> str:
+    """Whose plans public pages speak of: "both", "claude", "chatgpt" or "".
+    One word, because every page has a whole sentence for each of them."""
+    return named(tuple(provider for provider in PROVIDERS if open_to_everyone(provider)))
+
+
+def named(providers: tuple[str, ...]) -> str:
+    return "both" if len(providers) > 1 else "".join(providers)
+
+
 def enabled(uid: str) -> bool:
     return bool(open_providers(uid))

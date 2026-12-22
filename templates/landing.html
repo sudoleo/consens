@@ -300,7 +300,8 @@
       <p class="lc-access">Some models require Pro. Only selected accounts have access for now. There is no consens subscription to buy yet.</p>
     </section>
 
-    {% if own_plan %}{% include "partials/landing_own_plan.html" %}{% endif %}
+    {% set plans = own_plans() %}
+    {% if plans %}{% include "partials/landing_own_plan.html" %}{% endif %}
 
     <section class="lc-end" aria-labelledby="start-title">
       <h2 class="lc-h2" id="start-title">Try it with your own question.</h2>

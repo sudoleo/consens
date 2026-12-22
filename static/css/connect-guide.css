@@ -60,6 +60,7 @@ ol.guide-steps > li { counter-increment: step; }
 .guide h3 { margin: 20px 0 6px; color: var(--heading); font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); letter-spacing: var(--tracking-tight); line-height: 1.3; }
 ol.guide-steps h3::before { content: counter(step) "\2002"; color: var(--muted); font-weight: var(--font-weight-regular); }
 .guide-steps p { margin: 0; color: var(--muted); text-wrap: pretty; }
+.guide-steps p + p { margin-top: 10px; }
 
 .guide-stage { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; aspect-ratio: 1 / 1.16; padding: 9%; border-radius: var(--radius-xl); background: var(--guide-stage); }
 .guide-stage > div { display: contents; }

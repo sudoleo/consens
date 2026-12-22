@@ -1229,11 +1229,14 @@ def build_existing_account_message(*, recipient: str, login_url: str,
 
 
 @_localized
-def build_new_computer_message(*, recipient: str, computer: str, app_url: str) -> EmailMessage:
+def build_new_computer_message(*, recipient: str, computer: str, app_url: str, plans: str = "both") -> EmailMessage:
     """A computer was connected for the account's own plans. Whoever got into
     the account could have done it: the owner hears of every one."""
-    explained = _t("Claude and ChatGPT can now work for you in consens.io on this computer, "
-                   "each with your own plan. The chats stay on it.")
+    explained = {
+        "claude": _t("Claude can now work for you in consens.io on this computer, with your own plan. The chats stay on it."),
+        "chatgpt": _t("ChatGPT can now work for you in consens.io on this computer, with your own plan. The chats stay on it."),
+    }.get(plans) or _t("Claude and ChatGPT can now work for you in consens.io on this computer, "
+                       "each with your own plan. The chats stay on it.")
     plain = (
         _t("This computer was connected to your account: {computer}", computer=computer) + "\n\n"
         + explained + "\n\n"
@@ -1255,9 +1258,12 @@ def build_new_computer_message(*, recipient: str, computer: str, app_url: str) -
 
 
 @_localized
-def build_plan_setup_message(*, recipient: str, plan: str, setup_url: str) -> EmailMessage:
+def build_plan_setup_message(*, recipient: str, setup_url: str, plans: str = "both") -> EmailMessage:
     """Asked for on a phone: the link that opens the set-up on the computer."""
-    lead = _t("Open this link on the computer where you want to use your {plan} plan.", plan=plan)
+    lead = {
+        "claude": _t("Open this link on the computer where you want to use your Claude plan."),
+        "chatgpt": _t("Open this link on the computer where you want to use your ChatGPT plan."),
+    }.get(plans) or _t("Open this link on the computer where you want to use your Claude or ChatGPT plan.")
     ignore = _t("Didn't ask for it? Just ignore this email, nothing has changed.")
     plain = f"{lead}\n{setup_url}\n\n{ignore}\n"
     body = (

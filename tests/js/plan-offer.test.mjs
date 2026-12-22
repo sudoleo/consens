@@ -72,6 +72,22 @@ describe('the card of a used-up allowance', () => {
     expect(away.action).toBeUndefined();
   });
 
+  it('names both plans where both are open, and the ready one alone', async () => {
+    const plans = { claude: true, chatgpt: true };
+    const { App } = await boot({ plans });
+    const both = await show(App);
+    expect(both).toMatchObject({ words: 'Already paying for Claude or ChatGPT? You can keep asking here with it.', action: ['connect:', 'Connect Claude or ChatGPT'] });
+    const drawn = App.planOffer.draw(both);
+    expect(drawn.querySelector('.connect-mark')).toBeNull();
+    expect(drawn.querySelector('button').dataset.action).toBe('connect:');
+    ctx.dom.window.close();
+    expect((await show((await boot({ plans, devices: [computer({ chatgpt: plan(), claude: { state: 'signed_out', models: [] } })] })).App)).words)
+      .toBe('Your ChatGPT plan can answer now in a new chat.');
+    ctx.dom.window.close();
+    expect(await show((await boot({ plans: { claude: true } })).App)).toMatchObject({
+      words: 'Already paying for Claude? You can keep asking here with it.', action: ['connect:claude', 'Connect a Claude plan'] });
+  });
+
   it('offers to connect on three days, then never again', async () => {
     const { App } = await boot();
     for (const [day, hour] of [[22, 9], [22, 20], [23, 9], [27, 9], [27, 23]]) {
