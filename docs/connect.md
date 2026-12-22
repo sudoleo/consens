@@ -1,7 +1,8 @@
 # Eigene Abos in consens (`connect`)
 
 Wer Claude oder ChatGPT schon bezahlt, schreibt in consens mit diesen Modellen
-über das eigene Abo. Diese Datei ist der Vertrag zwischen den drei Teilen.
+über das eigene Abo. Diese Chats leben auf dem Computer des Nutzers; consens.io
+ist Oberfläche und Leitung. Diese Datei ist der Vertrag zwischen den drei Teilen.
 Weicht der Code ab, gilt der Code, und diese Datei wird im selben Commit
 korrigiert.
 
@@ -11,12 +12,17 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
 
 - **Die Arbeit läuft auf dem Rechner des Nutzers**, in den offiziellen,
   unveränderten Programmen (`claude` von Anthropic, `codex app-server` von
-  OpenAI). consens.io ist Oberfläche und Leitung und ruft mit dem Abo eines
-  Nutzers nie selbst ein Modell auf. Auch nicht über einen Umweg, bei dem der
-  Rechner nur das Token anhängt.
+  OpenAI). consens.io ruft mit dem Abo eines Nutzers nie selbst ein Modell auf.
+  Auch nicht über einen Umweg, bei dem der Rechner nur das Token anhängt.
+- **Der Rechner führt die Chats.** Verlauf, Titel, laufende Antworten und Dateien
+  liegen dort. Der Server reicht Anfragen des angemeldeten Besitzers durch,
+  speichert und protokolliert ihren Inhalt nicht und stößt selbst nie eine
+  Nachricht an.
 - **Zugänge verlassen den Rechner nie.** Weder Token noch Anmeldecode noch
   Anmeldeadresse laufen über consens.io, stehen in Logs oder im Protokoll
-  unten. Die Anmeldung öffnet der Anbieter in seinem eigenen Fenster.
+  unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude
+  bietet consens keine Anmeldung an**: Der Nutzer meldet sich selbst in Claude Code
+  an, consens stößt das weder an noch nimmt es einen Code entgegen.
 - **Nichts wird umgangen:** keine fremde Client-ID, kein nachgebauter Client,
   keine privaten Endpunkte, kein Kontowechsel bei leerem Limit, kein Teilen
   eines Abos zwischen Personen, keine automatische Wiederholung nach „Limit
@@ -37,23 +43,27 @@ Quellen (gelesen am 2026-12-22):
 | Claude | eigenes Claude Code des Nutzers | erlaubt unter Bedingungen, nur Betreiber bis zur Klärung |
 
 Ob consens ein Claude Code des Nutzers fernsteuern darf, sagen Anthropics
-Seiten nicht ausdrücklich. Deshalb hat **jeder Anbieter einen eigenen Schalter**
-und beide stehen auf `admin`, bis der Betreiber sie bewusst öffnet:
+Seiten nicht ausdrücklich. Deshalb hat **jeder Anbieter einen eigenen Schalter**.
+Beide stehen zuerst auf `admin`. ChatGPT öffnet der Betreiber nach bestandenem
+Test für alle, Claude bleibt vorerst bei ihm:
 
 - `CONNECT_ACCESS` = `off` | `admin` | `all` (Standard `admin`), Hauptschalter
 - `CONNECT_CLAUDE` / `CONNECT_CHATGPT` = `off` | `admin` | `all` (Standard `admin`)
 - Es gilt jeweils der engere Wert. Der Server prüft ihn in jeder Route, beim
-  Verbinden des Rechners und beim Start jeder Nachricht.
+  Verbinden des Rechners und beim Durchreichen jeder Nachricht. Der Rechner kennt
+  die erlaubten Anbieter aus `welcome` und startet keinen anderen.
 
 ## Die drei Teile
 
 1. **`connect/`**: das Programm auf dem Rechner. Node ab 22, reines ESM, keine
-   Laufzeit-Abhängigkeiten.
-2. **Server**: `app/services/connect_*.py`, `app/api/routers/connect.py`. Er
-   hält die Leitung und übersetzt Ereignisse in die vorhandenen Live-Frames und
-   den gespeicherten Turn.
+   Laufzeit-Abhängigkeiten. Es ist die eigentliche App: speichert Chats, treibt die
+   Anbieterprogramme und liefert der Oberfläche fertige Live-Frames und Turns.
+2. **Server**: `app/services/connect_*.py`, `app/api/routers/connect.py`. Konto,
+   Rechner, Kopplung, Schalter und die durchreichende Leitung.
+   `app/api/routers/agent.py` bleibt unberührt.
 3. **Oberfläche**: `static/js/connect.js`, `static/css/connect.css`, Gruppe in
-   der Modellauswahl, Einrichtung, Einstellungen, Hilfeseite `/help/connect`.
+   der Modellauswahl und in der Seitenleiste, Einrichtung, Einstellungen,
+   Hilfeseite `/help/connect`.
 
 ## Rechner verbinden
 
@@ -83,7 +93,12 @@ Ungültiger, abgelaufener und verbrauchter Code geben dieselbe Antwort (404,
 Weitere Routen (angemeldet): `GET /agent/connect` → `{enabled, providers,
 devices: [Device]}`; `DELETE /agent/connect/devices/{id}`;
 `PATCH /agent/connect/devices/{id} {name}`;
-`POST /agent/connect/devices/{id}/providers/{provider}/login` und `/logout`.
+`POST /agent/connect/devices/{id}/providers/chatgpt/login` und `/logout`
+(für `claude` 404).
+
+`GET /connect/profile` (Geräte-Token) → `{language, timezone, memory}`: dieselben
+Fakten wie der lesende MCP-Zugang, `memory` nur bei eingeschaltetem Gedächtnis.
+Der Rechner holt sie zu Beginn einer Nachricht und wartet höchstens 1 s darauf.
 
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required,
 providers: {claude: Provider, chatgpt: Provider}}`
@@ -106,77 +121,86 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 1, version, name, platform, providers, runs: [{run_id, last_seq, done}]}`
+- `hello {protocol: 2, version, name, platform, providers}`
 - `providers {providers}` bei jeder Änderung
-- `accepted {run_id}`: Der Auftrag liegt auf der Platte. Kommt vor dem Start des
-  Anbieterprogramms und erneut auf jedes doppelte `run`
-- `event {run_id, seq, event}`; `seq` beginnt je Lauf bei 1, lückenlos
-- `noted {run_id, note_id}`: Die Nachricht ist im laufenden Schritt angekommen
+- `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
+- `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
+- `end {id, error?}`
+- `pull {id, bytes}`: so viel vom Anfragekörper darf noch kommen
 - `pong {n}`
 
 Server → Rechner
-- `welcome {protocol, heartbeat: 20, version, minimum_version}`
-- `run {run_id, chat_id, folder, provider, model, effort, instructions,
-  history, message, files: [{id, name, size, sha256}]}`
-  Der Server wiederholt es bis `accepted`
-- `ack {run_id, seq}`: bis hier gespeichert, der Rechner darf es vergessen
-- `note {run_id, note_id, text}`: Nachricht des Nutzers in den laufenden Schritt,
-  wiederholt bis `noted`, dieselbe `note_id` wirkt nur einmal. Kommt vorher
-  `done` oder `failed`, hat die Nachricht den Lauf nicht mehr erreicht
-- `stop {run_id}`: wirkt mehrfach wie einmal, wiederholt bis zum Endereignis
-- `login {provider}` / `logout {provider}` / `refresh`
+- `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte]}`
+- `req {id, method, path, query, type, length}`, dann `chunk`/`end` für den Körper
+- `pull {id, bytes}`: so viel von der Antwort darf noch kommen. Ohne Freigabe
+  wartet der Rechner, damit ein langsames Handy den Server nicht füllt
+- `cancel {id}`: Der Browser ist weg. Beendet nur diese Anfrage, nie den Lauf
+- `login {provider: "chatgpt"}` / `logout {provider: "chatgpt"}` / `refresh`
 - `ping {n}`; kommt 45 s nichts, gilt die Leitung für beide als tot
 - `bye {reason}`: `replaced | revoked | disabled | update_required | shutdown | protocol`
 
-**Abbrüche.** Der Rechner arbeitet ohne Leitung weiter und legt jedes Ereignis in
-ein Journal auf der Platte, bis `ack` kommt. Er verbindet nach 0,5 s neu, dann
-mit wachsendem Abstand bis 15 s und Zufallsanteil, nach dem Aufwachen sofort.
-Nach `hello` schickt der Server `ack` je bekanntem Lauf, der Rechner sendet den
-Rest. `run` mit bekannter `run_id` startet nichts neu; der Rechner merkt sich
-beendete Läufe mindestens 7 Tage. Stirbt das Programm mitten in einem
-angenommenen Lauf, wird dieser nie ein zweites Mal ausgeführt, sondern endet mit
-`interrupted`: Was er schon getan hat, ist unbekannt. Ohne Leitung hält der
-Rechner einen Lauf nach 60 Minuten selbst an. Der Server wartet auf
-einen getrennten Rechner 10 Minuten und zeigt das an, danach endet die Nachricht
-mit `device_offline`. `revoked` und `disabled` beenden laufende Arbeit und
-verbinden nicht neu.
+**Durchreichen.** `ANY /connect/d/{device_id}/{path}` (angemeldet, nur der
+Besitzer). Beide Seiten haben dieselbe Positivliste aus Methode und Pfad, alles
+andere ist 404. Kopfzeilen des Browsers, vor allem `Authorization`, gehen nie
+weiter; aus der Antwort kommen nur Status und Typ, dazu setzt der Server
+`no-store`, `nosniff` und für Dateien `Content-Disposition: attachment`. JSON
+höchstens 1 MiB, Dateien wie bei Anhängen, 16 offene Anfragen je Rechner. Logs:
+Rechner, Pfadmuster ohne IDs, Status, Dauer. Rechner nicht verbunden: 503
+`device_offline`, sofort.
 
-`event.k`
-- `status {state: "starting"|"working"}`
-- `text {text}`: Zuwachs der Antwort
-- `aside {text}`: Der bisherige Text war eine Zwischenbemerkung vor einem
-  Werkzeug, die Antwort beginnt leer neu
-- `reasoning {id, text}`: Zuwachs einer Zusammenfassung
-- `tool {id, name, state: "running"|"succeeded"|"failed", title, detail, sources: [{url, title}]}`;
-  `name`: `command | read | write | edit | search | fetch | other`
-- `file {id, name, size, mime}`: Ergebnis, vorher hochgeladen
-- `usage {input_tokens, output_tokens, windows}`
-- `done {text, model, session}`: ganzer Text, gilt vor den Zuwächsen
-- `failed {code}`
+**Abbrüche.** Der Rechner arbeitet ohne Leitung weiter. Er verbindet nach 0,5 s
+neu, dann mit wachsendem Abstand bis 15 s und Zufallsanteil, nach dem Aufwachen
+sofort. Reißt die Leitung, enden offene Anfragen mit `device_offline`, und die
+Oberfläche holt die Antwort über `/live?after=` lückenlos nach. Ein Neustart des
+Servers kostet also keine Arbeit. `revoked` und `disabled` beenden laufende Läufe
+und verbinden nicht neu; die Chats bleiben auf dem Rechner.
 
-Fehlercodes: `device_offline | signed_out | limit_reached | not_eligible |
-model_unavailable | provider_busy | provider_error | sandbox_unavailable |
-busy | cancelled | interrupted | update_required | too_large`. `limit_reached` trägt
-`resets_at`, wenn der Anbieter es nennt.
+## Schnittstelle des Programms
 
-Der Server glaubt dem Rechner nichts: Typen, Längen, Anzahl, Reihenfolge und
-Adressen (nur http/https) werden geprüft, Unbekanntes verworfen. Text einer
-Antwort höchstens 400.000 Zeichen.
+Pfade, Feldnamen, Frames und Turn-Formen sind die der vorhandenen Agent-Routen
+(`app/api/routers/agent.py`, `chat_history.py`, `bookmarks.py`), damit dieselbe
+Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
+`{bookmark}` sind dieselbe Kennung (32 Hex-Zeichen, vom Rechner gewürfelt).
 
-Dateien gehen über HTTPS mit demselben Token: `GET /connect/runs/{run_id}/files/{id}`,
-`PUT /connect/runs/{run_id}/files/{id}` (Kopfzeile `X-File-Name`,
-prozentkodiert), nur für den eigenen laufenden Lauf, Größen wie bei Anhängen.
+- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst
+- `GET /bookmarks/{chat}/conversation?cursor&limit`: Turns samt `running`
+- `PATCH /bookmarks/{chat}/title`, `PATCH /bookmarks/{chat}/pin`
+- `POST /chats {title, temporary}`, `DELETE /chats/{chat}` (mit Rückfrage der
+  Oberfläche; löscht Verlauf und Sitzungen, den Arbeitsordner nur, wenn er leer
+  ist, sonst bleibt er liegen und die Antwort sagt es: `folder_kept`)
+- `POST /agent` → SSE mit `accepted, started, delta, activity, reset, final,
+  error`; `recover_only` liefert den gespeicherten Turn
+- `GET /agent/chats/{chat}/live?request_id&after`
+- `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
+- `PUT /files/{chat}/{file}` (Name in `query`), `GET /files/{chat}/{file}`
+
+`accepted` kommt erst, wenn die Nachricht auf der Platte liegt. Dieselbe
+`client_request_id` startet nie ein zweites Mal, eine wiederholte Notiz mit
+derselben `note_id` wirkt einmal, Stop wirkt mehrfach wie einmal. Stirbt das
+Programm mitten in einem Lauf, endet dieser mit `interrupted` und wird nicht
+wiederholt: Was er schon getan hat, ist unbekannt. Temporäre Chats stehen in
+keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
+
+Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
+not_eligible | model_unavailable | provider_busy | provider_error |
+sandbox_unavailable | busy | cancelled | interrupted | update_required |
+too_large`. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Texte
+schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
+
+Die Oberfläche glaubt dem Rechner so wenig wie jeder Modellantwort: Text geht
+durch denselben Markdown-Weg, Adressen nur http/https, Dateien öffnen über
+dieselbe abgesicherte Vorschau.
 
 ## Was auf dem Rechner erlaubt ist
 
 Die Grenzen setzt **das Programm auf dem Rechner**, nie eine Nachricht des
 Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 
-- Arbeitsordner je Chat: `~/consens/<Titel>-<Zufall>`. Der Rechner würfelt die
-  Kennung je Konto und Chat selbst; `folder` ist nur ein Vorschlag für den
-  lesbaren Teil und wird bereinigt. Auch Dateinamen aus Anhängen und Ergebnissen
+- Arbeitsordner je Chat: `~/consens/<Titel>-<Zufall>`, die Zufallskennung würfelt
+  der Rechner. Der Titel wird für den Ordner bereinigt. Auch Dateinamen aus Anhängen und Ergebnissen
   bestimmen nie einen Pfad. Schreiben nur dort.
-- `~/.consens` hat Rechte 0700, Dateien darin 0600.
+- `~/.consens` (Programm, Chats, Zugänge) hat Rechte 0700, Dateien darin 0600.
+  Chats liegen je consens-Konto getrennt; ein anderes Konto sieht sie nie.
 - Lesen im Heimatordner nur dort; insbesondere nie Zugänge, Schlüssel, Browser-
   und Mailprofile, `~/.consens`.
 - Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Fehlt sie auf dem
@@ -198,27 +222,40 @@ wach. Gemessen am 2026-12-22 auf dem Mac des Betreibers: Claude 0,9 s bis zum
 ersten Wort; Codex mit persönlicher Konfiguration 4,7 s.
 
 **Zusammenarbeit.** Beide Anbieter arbeiten im selben Ordner. Jeder hat je Chat
-seine eigene Sitzung; `history` trägt nur, was seit seiner letzten Antwort in
-diesem Chat geschah. So übernimmt ChatGPT, wo Claude aufgehört hat, und
-umgekehrt.
+seine eigene Sitzung; dazu bekommt er aus dem lokalen Verlauf nur, was seit
+seiner letzten Antwort in diesem Chat geschah. So übernimmt ChatGPT, wo Claude
+aufgehört hat, und umgekehrt.
 
 ## Oberfläche
 
 - Modellauswahl: oben die Gruppe „Deine Abos“ mit den Modellen verbundener
   Rechner. Ist der Rechner aus, bleiben sie sichtbar, grau, mit dem Grund. Nicht
   verbunden: eine Zeile „Claude oder ChatGPT verbinden“.
-- `model_id` = `plan:<provider>:<model>`, dazu `device_id`. Watches, Helfer und
-  Chats mit Google-Daten nehmen kein Abo-Modell.
+- `model_id` = `plan:<provider>:<model>`. **Ein Chat bleibt, wo er begonnen hat:**
+  Abo-Chats auf dem Rechner, alle anderen bei consens. Wer in einem Chat zur
+  anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher.
+- Im Browser heißt ein Abo-Chat `pc_<device_id>_<chat>`. Eine einzige Stelle in
+  `connect.js` macht daraus die Adresse über `/connect/d/…`; kein anderer Code
+  baut sie selbst.
+- Seitenleiste: Abo-Chats stehen als eigene Gruppe unter dem Namen des Rechners.
+  Ist er aus, steht dort eine ruhige Zeile „MacBook ist nicht erreichbar“. Der
+  Browser speichert keine Titel, die Gruppe lädt neben der übrigen Liste und hält
+  sie nie auf.
+- Claude nicht angemeldet: „Melde dich in Claude Code an“ mit dem Befehl
+  `claude auth login` zum Kopieren; der Stand springt danach von selbst um.
+- Teilen, Watches, Helfer, Projekte und Google-Daten gibt es für Abo-Chats nicht.
 - Läuft eine Nachricht über ein Abo, steht das am Eingabefeld („Über dein
   ChatGPT-Abo“) mit Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI).
 - Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Mit Claude weitermachen“
-  (falls bereit), „Mit einem consens-Modell weitermachen“. Der Nutzer wählt.
+  (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
+  die Frage steht im Eingabefeld, gesendet wird nichts von selbst).
 - Prüfer sind bei Abo-Nachrichten aus: Sie liefen auf Kosten des Betreibers.
 
 ## Betrieb
 
 Aus: `CONNECT_ACCESS=off`. Logs tragen Rechner-ID, Anbieter, Lauf und Codes, nie
 Inhalte, Namen oder Adressen. Kontolöschung trennt alle Rechner und löscht
-Tokens und Datensätze. Datenschutzerklärung und Hilfeseite nennen, was über die
-Leitung geht (Nachricht, Verlauf, Dateien, Antwort) und was auf dem Rechner
-bleibt.
+Tokens und Datensätze; die Chats auf dem Rechner löscht `consens-connect
+uninstall` nach Rückfrage. Datenschutzerklärung und Hilfeseite nennen, was durch
+die Leitung geht (Nachricht, Verlauf, Dateien, Antwort), dass consens.io davon
+nichts speichert und was auf dem Rechner liegt.
