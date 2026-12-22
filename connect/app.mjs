@@ -1,4 +1,7 @@
 /** The program itself: chats, provider programs and the line to consens, put together. */
+import path from "node:path";
+
+import { Access } from "./access.mjs";
 import { Api } from "./api.mjs";
 import { Awake } from "./awake.mjs";
 import { Link } from "./link.mjs";
@@ -8,33 +11,38 @@ import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { ChatStore } from "./store.mjs";
+import { Undo } from "./undo.mjs";
 import { VERSION } from "./version.mjs";
 
 const CLEAN_EVERY = 10 * 60_000;
 const LAST_WAIT = 4000;
 export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 
+export const accessFile = (dir) => path.join(dir, "access.json");
+
 export class App {
   /**
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, home }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
     // What a crash left behind; no answer of a former process can still use it. A new one is made for the first question.
     dropTmp(paths);
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
+    this.access = new Access({ file: accessFile(device.dir), device: device.id, home, own: [paths.home, paths.files], onChange: () => this.onChange(), onLess: () => this.runs.enforce() });
+    this.undo = new Undo({ dir: paths.undo, log });
     this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
-      profile: () => this.profile(), commands: (id) => this.providers.commands(id),
+      access: this.access, undo: this.undo, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
     });
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews: new Reviews(this.runs), providers: this.providers, log,
-      forgetSessions: (folder) => Object.values(drivers).forEach((driver) => driver.forget?.(folder)),
+      store: this.store, live: this.live, runs: this.runs, reviews: new Reviews(this.runs), providers: this.providers, access: this.access, undo: this.undo, terminal, log,
+      forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
       url: `${device.base.replace(/^http/, "ws")}/connect/ws`, token: device.token, name: device.name, platform: PLATFORM,
@@ -112,10 +120,24 @@ export class App {
 
   /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. */
   checkLink() {
-    if (this.downSince && Date.now() - this.downSince >= this.unlinkedLimit) this.runs.stopAll("device_offline");
+    if (!this.downSince) return;
+    for (const run of [...this.runs.running.values()]) {
+      // One that waits for the person can be answered at the computer as well, and it uses nothing.
+      if (!run.holds?.open && Date.now() - Math.max(this.downSince, run.decidedAt || 0) >= this.unlinkedLimit) this.runs.stop(run.chat, run.request, "device_offline");
+    }
+  }
+
+  /** What a person at this computer can decide, for its window and its terminal. */
+  local() {
+    const holds = [...this.runs.running.values()].filter((run) => run.holds?.open).map(({ chat, request, provider, holds: { hold } }) => {
+      const { title, temporary } = this.store.get(chat) || {};
+      return { chat, request, provider, title: temporary ? "" : title || "", hold };
+    });
+    return { ...this.access.local(), holds };
   }
 
   clean() {
+    this.undo.clean();
     for (const chat of this.store.expired()) if (!this.runs.of(chat.id).length) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
   }
 

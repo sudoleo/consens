@@ -10,7 +10,7 @@ const ENDED_TTL = 600_000;
 /** All ended answers together. A reader that comes later gets the saved turn instead. */
 const ENDED_BYTES = 2 * 1024 * 1024;
 const PER_READ = 500;
-const STICKY = new Set(["accepted", "started"]);
+const STICKY = new Set(["accepted", "started", "hold"]);
 /** One poll answers with at most this much; the server passes on 1 MiB of JSON. */
 const READ_BYTES = 600_000;
 

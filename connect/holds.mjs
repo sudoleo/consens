@@ -1,0 +1,141 @@
+/**
+ * What an answer waits for: a yes to a command or an address, or the person's
+ * word on a question of the AI. One is open at a time, the others wait behind
+ * it. Frames and activities are those of consens' own agent
+ * (DelegationLoop.request_hold), so the page draws the same card.
+ *
+ * Whatever ends a question without a yes is a no.
+ */
+import { randomBytes } from "node:crypto";
+
+const TEXT = 4000;
+const COMMAND = 20_000;
+const REMEMBERED = 200;
+
+/** The provider programs wait as long as we do (measured, docs/connect.md); past this nobody comes back any more. */
+export const HOLD_SECONDS = 43_200;
+
+const cut = (value, limit) => {
+  const text = typeof value === "string" ? value : "";
+  return text.length > limit ? `${text.slice(0, limit - 1).toWellFormed()}…` : text;
+};
+
+export class Holds {
+  /**
+   * `show(hold, event)` puts it before the person, `remembered` is what this
+   * chat was allowed for good and `remember` writes that down. `signed`: an
+   * answer to the AI's own question needs a signature as well.
+   */
+  constructor({ show, remembered = () => ({}), remember = () => {}, signed = false, seconds = HOLD_SECONDS, onChange = () => {} }) {
+    Object.assign(this, { show, remembered, remember, signed, seconds, onChange });
+    this.queue = [];
+    this.open = null;
+    this.refused = new Set();
+    this.over = false;
+  }
+
+  /**
+   * `{command, why, folder}`, `{host}` or `{question, options, multiple}`.
+   * Resolves to `{action, text?, picked?}`, where only "continue" is a yes.
+   * `withdrawn` is a promise for the provider program taking it back.
+   */
+  ask(request, withdrawn) {
+    if (this.over) return Promise.resolve({ action: "over" });
+    const known = this.known(request);
+    if (known) return Promise.resolve({ action: known });
+    return new Promise((resolve) => {
+      const entry = { request, resolve };
+      withdrawn?.then(() => this.drop(entry, "over"));
+      this.queue.push(entry);
+      this.next();
+    });
+  }
+
+  /** What was decided for this chat or this answer already. A command is known only letter by letter. */
+  known({ command, folder = "", host }) {
+    const { commands = [], hosts = [] } = this.remembered();
+    if (command !== undefined) return commands.some((entry) => entry.command === command && entry.folder === folder) ? "continue" : "";
+    if (host !== undefined) return hosts.includes(host) ? "continue" : this.refused.has(host) ? "deny" : "";
+    return "";
+  }
+
+  next() {
+    while (!this.open && this.queue.length) {
+      const entry = this.queue.shift();
+      const known = this.known(entry.request);
+      if (known) {
+        entry.resolve({ action: known });
+        continue;
+      }
+      const { command, why, folder, host, question, options = [], multiple } = entry.request;
+      const asks = question !== undefined;
+      // Cut, it would no longer be what runs, and nobody can judge what they do not see.
+      if (command !== undefined && command.length > COMMAND) {
+        entry.resolve({ action: "deny", text: "This command is too long to be shown to the person. Put it into a script in the working folder." });
+        continue;
+      }
+      entry.hold = {
+        id: randomBytes(6).toString("hex"), at: new Date().toISOString(), timeout_seconds: this.seconds, kind: asks ? "ask" : "access", proof: asks ? this.signed : true,
+        ...(asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
+          : { access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: cut(folder, 500) } : { kind: "network", host: cut(host, 300) } }),
+      };
+      entry.timer = setTimeout(() => this.drop(entry, "timeout"), this.seconds * 1000);
+      entry.timer.unref();
+      this.open = entry;
+      this.show(entry.hold, { state: "waiting", ...said(entry.hold) });
+      this.onChange();
+    }
+  }
+
+  get hold() { return this.open?.hold || null; }
+
+  /**
+   * What a person said. Returns "" or why it does not count: "over", or
+   * "invalid" when it is no answer to this question.
+   */
+  decide(id, { action, choice, choices, text = "" }) {
+    const entry = this.open;
+    if (!entry || entry.hold.id !== id) return "over";
+    const { kind, multiple, choices: offered = [], access } = entry.hold;
+    const words = typeof text === "string" ? text.trim().slice(0, TEXT) : "";
+    let picked;
+    if (action === "choose" && kind === "ask") {
+      picked = multiple && Array.isArray(choices) ? [...new Set(choices)] : [choice];
+      if (!picked.length || !picked.every((index) => Number.isInteger(index) && index >= 0 && index < offered.length)) return "invalid";
+    } else if (action === "steer") {
+      if (!words) return "invalid";
+    } else if (action !== "deny" && !(kind === "access" && (action === "continue" || (action === "always" && access.kind === "command")))) return "invalid";
+    const { command, folder = "", host } = entry.request;
+    if (action === "always") this.remember({ commands: [...this.remembered().commands || [], { command, folder }].slice(-REMEMBERED) });
+    if (action === "continue" && host !== undefined) this.remember({ hosts: [...this.remembered().hosts || [], host].slice(-REMEMBERED) });
+    // The programs try an address again and again. One no is enough for this answer.
+    if (["deny", "steer"].includes(action) && host !== undefined) this.refused.add(host);
+    this.drop(entry, action, { ...(words ? { text: words } : {}), ...(picked ? { picked } : {}) });
+    return "";
+  }
+
+  drop(entry, action, more = {}) {
+    clearTimeout(entry.timer);
+    this.queue = this.queue.filter((other) => other !== entry);
+    entry.resolve({ action: action === "always" ? "continue" : action, ...more });
+    if (this.open !== entry) return;
+    this.open = null;
+    const { hold } = entry;
+    this.show(null, { id: hold.id, state: action, ...(more.picked ? { choice: more.picked.map((index) => hold.choices[index]).join(", ") } : {}) });
+    this.onChange();
+    this.next();
+  }
+
+  /** The answer ends. Whoever still waits gets a no. */
+  close(state = "over") {
+    this.over = true;
+    const waiting = this.queue;
+    this.queue = [];
+    for (const entry of waiting) entry.resolve({ action: state });
+    if (this.open) this.drop(this.open, state);
+  }
+}
+
+/** What stays in the turn of a question. */
+const said = ({ kind, access, ask, request, choices }) => (kind === "ask" ? { halt: kind, ask, request, choices }
+  : { halt: kind, access: access.kind === "command" ? { kind: "command", command: cut(access.command, 2000), folder: access.folder } : access });

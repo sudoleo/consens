@@ -11,7 +11,7 @@ import { NAMES, describe, examine } from "./doctor.mjs";
 import { logger } from "./log.mjs";
 import { BASE, PAIR_ERRORS, askTerminal, pair, readDevice, wasRevoked } from "./pair.mjs";
 import { locate, readJson, writeJson } from "./paths.mjs";
-import { commandsByDefault } from "./policy.mjs";
+import { containedByDefault } from "./policy.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { ChatGPTAccount } from "./providers/siwc.mjs";
@@ -211,14 +211,14 @@ class Cli {
     const sandbox = await sandboxReady();
     if (value) {
       for (const id of ids) {
-        const risky = value === "on" && sandbox && !commandsByDefault(id);
+        const risky = value === "on" && sandbox && !containedByDefault(id);
         if (risky && !yes(await this.ask(say("commands.warn", this.lang)))) continue;
         setCommands(this.paths, id, value === "on");
       }
     }
     const own = readJson(this.paths.settings, {})?.commands || {};
     for (const id of ["claude", "chatgpt"]) {
-      const on = own[id] ?? commandsByDefault(id);
+      const on = own[id] ?? containedByDefault(id);
       this.say(on && !sandbox ? "commands.none" : on ? "commands.on" : "commands.off", { name: NAMES[id] });
     }
     if (value) this.say("commands.next");

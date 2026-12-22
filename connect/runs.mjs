@@ -9,12 +9,17 @@ import { randomBytes } from "node:crypto";
 import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { mayStayWarm } from "./resources.mjs";
 import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
-import { instructions, withHistory } from "./instructions.mjs";
+import { above, publicProject } from "./access.mjs";
+import { Holds } from "./holds.mjs";
+import { instructions, projectRules, withHistory } from "./instructions.mjs";
+import { within } from "./places.mjs";
 import { deriveTitle } from "./store.mjs";
 import { keptFiles } from "./text.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
 const AT_ONCE = 2;
+/** One that waits for the person takes no place, but its program stays in memory. */
+const OPEN = 6;
 const MAX_RESULTS = 20;
 const WARM = 10 * 60_000;
 /** Somebody may have opened something large or pulled the plug meanwhile. */
@@ -35,8 +40,8 @@ export class Runs {
    * `drivers[provider].open(options)` starts a provider program for one chat
    * and returns `{ alive, ask, note, stop, close }`.
    */
-  constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE }) {
-    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence });
+  constructor({ store, live, drivers, files, tmp, access, undo, profile = async () => ({}), commands = () => "", awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE }) {
+    Object.assign(this, { store, live, drivers, files, tmp, access, undo, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence });
     this.running = new Map();
     this.warm = null;
     this.leaving = new Set();
@@ -68,7 +73,13 @@ export class Runs {
     // Whoever still waited for something while this program began to close.
     if (this.shut) return "device_offline";
     if (this.stopped.has(`${chat} ${request}`)) return "cancelled";
-    return this.running.has(key) || this.running.size >= AT_ONCE ? "busy" : null;
+    const working = [...this.running.values()].filter((run) => !run.holds?.open).length;
+    return this.running.has(key) || working >= AT_ONCE || this.running.size >= OPEN ? "busy" : null;
+  }
+
+  /** Whether an answer works in this folder, above it or in it. Two at once would take each other's changes for their own. */
+  worksIn(folder) {
+    return [...this.running.values()].some((run) => run.folder && (within(run.folder, folder) || within(folder, run.folder)));
   }
 
   /** Every run begins here, an answer or a review: `run.work` does it and ends it. */
@@ -78,13 +89,15 @@ export class Runs {
     run.finished = run.work();
   }
 
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, place = { id: "", name: "", access: "own", path: "" }, device = "" }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
+    const { path: folder, ...project } = place;
+    if (above(publicProject(chat).access, place.access)) chat = { ...chat, allowed: undefined };
     const position = chat.turn_count + 1;
     const settings = {
       model_id: modelId, model, label, reasoning_effort: effortId, file_ids: files.map((file) => file.id),
-      selection: { model_id: modelId, reasoning_effort: effortId }, ...(chat.temporary ? { temporary: true } : {}),
+      selection: { model_id: modelId, reasoning_effort: effortId }, project, ...(chat.temporary ? { temporary: true } : {}),
     };
     const turn = {
       schema_version: 1, id: turnId(chatId, request), chat_id: chatId, provider, position, status: "pending", question,
@@ -95,13 +108,18 @@ export class Runs {
     };
     this.store.saveTurn(turn);
     chat = {
-      ...chat, title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
+      ...chat, project, title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
     };
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now() };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, folder, session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now() };
+    run.holds = new Holds({
+      signed: place.access !== "own", show: (hold, event) => this.showHold(run, hold, event), onChange: () => this.held(run),
+      remembered: () => this.store.get(chatId)?.allowed || {},
+      remember: (more) => { const now = this.store.get(chatId); if (now) this.store.keep({ ...now, allowed: { ...now.allowed, ...more } }); },
+    });
     run.halted = new Promise((resolve) => { run.halt = resolve; });
     run.work = () => this.drive(run).catch((error) => {
       this.log("run_failed", { chat: chatId, error: error?.code || error?.name });
@@ -113,12 +131,16 @@ export class Runs {
   }
 
   async drive(run) {
-    const release = this.awake();
+    run.release = this.awake();
     const every = Math.min(SAVE_EVERY, this.silence);
     let last = 0;
     let quiet = 0;
     const saving = setInterval(() => {
       this.keep(run);
+      if (run.holds.open) {
+        quiet = 0;
+        return;
+      }
       // Counted in rounds, not read from the clock: a computer that slept has heard nothing either.
       const heard = Math.max(run.heard, run.session?.heard || 0);
       quiet = heard === last ? quiet + every : 0;
@@ -126,12 +148,17 @@ export class Runs {
       if (quiet >= this.silence) this.stop(run.chat, run.request, "provider_error");
     }, every);
     try {
-      const folder = this.folder(run.chat);
-      const { turn } = run;
+      const { turn, place } = run;
+      const folder = place.path || this.folder(run.chat);
+      run.folder = folder;
+      const copy = async () => { run.changing = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, over: () => Boolean(run.stopping || run.over) }); };
+      // In a folder of the person's own, an attachment is a change like any other and goes with the rest.
+      if (place.path) await copy();
       for (const file of turn.attachments || []) {
         file.placed = placeAttachment(folder, file, this.store.path(run.chat, "files", file.id));
       }
-      const before = snapshot(folder);
+      if (!place.path) await copy();
+      const before = place.path ? null : snapshot(folder);
       let result = await this.ask(run, folder);
       // The provider no longer has its own record of this chat. Nothing ran, so the history here takes its place.
       if (result.code === "session_lost" && !run.stopping) {
@@ -143,12 +170,57 @@ export class Runs {
       run.said = result;
       if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
       if (result.k === "done" && result.text && !run.turn.assistant_response) run.writer.text(result.text);
-      this.collect(run, folder, before);
+      if (before) this.collect(run, folder, before);
       this.end(run, result);
     } finally {
       clearInterval(saving);
-      release();
+      run.release();
     }
+  }
+
+  showHold(run, hold, { id, state, ...more }) {
+    run.live.record("hold", hold ? { type: "hold", hold } : { type: "hold", hold: null, id, decision: state });
+    run.writer.hold(id || hold.id, { state, ...more });
+  }
+
+  /** While a person is asked, the computer may sleep, and nothing counts as silence. */
+  held(run) {
+    run.heard = Date.now();
+    if (run.over) return;
+    run.release?.();
+    if (run.holds.open) run.release = () => {};
+    else {
+      run.decidedAt = Date.now();
+      run.release = this.awake();
+    }
+    this.keep(run);
+    this.onChange();
+  }
+
+  /** A person's answer to an open question: "" when it counts, else why not (holds.mjs), or "gone". */
+  decide(chatId, request, id, answer) {
+    const run = this.running.get(chatId);
+    if (!run?.holds || run.request !== request || run.stopping) return "gone";
+    // The same click again, because its first answer got lost on the way.
+    if (run.decided?.id === id && run.decided.action === answer.action) return "";
+    const wrong = run.holds.decide(id, answer);
+    if (!wrong) run.decided = { id, action: answer.action };
+    return wrong;
+  }
+
+  /** What may no longer be done ends now: the provider program runs with the rights it was started with. */
+  enforce() {
+    for (const run of [...this.running.values()]) if (run.place && !this.access.still({ ...run.place, device: run.device })) this.stop(run.chat, run.request);
+    if (this.warm && !this.access.still(this.warm.place)) this.closeWarm();
+  }
+
+  /** A chat goes down to `access`, at once. */
+  lower(chatId, access) {
+    const chat = this.store.get(chatId);
+    this.store.save({ ...chat, project: { ...publicProject(chat), access }, allowed: undefined });
+    const run = this.running.get(chatId);
+    if (run && above(run.place.access, access)) this.stop(chatId, run.request);
+    if (this.warm?.chat === chatId && above(this.warm.place.access, access)) this.closeWarm();
   }
 
   folder(chatId) {
@@ -161,16 +233,25 @@ export class Runs {
     return folder;
   }
 
+  /** Where a provider's record of a chat belongs to. Codex keeps the rules and tools a thread began with, Claude Code only the folder. */
+  origin(provider, folder, commands) {
+    return provider === "chatgpt" ? `${folder} ${commands}` : folder;
+  }
+
   remember(chatId, provider, session) {
     const chat = this.store.get(chatId);
     if (chat) this.store.keep({ ...chat, sessions: { ...chat.sessions, [provider]: session } });
   }
 
   async ask(run, folder) {
-    const { chat: chatId, provider, model, effort, turn } = run;
-    const commands = this.commands(provider);
-    const key = JSON.stringify([chatId, provider, model, effort, commands]);
-    const known = this.store.get(chatId).sessions[provider];
+    const { chat: chatId, provider, model, effort, turn, place } = run;
+    const commands = this.commands(provider, place.access);
+    const key = JSON.stringify([chatId, provider, model, effort, commands, place.access, folder]);
+    const origin = this.origin(provider, folder, commands);
+    const { sessions, folder: own } = this.store.get(chatId);
+    const before = sessions[provider];
+    // One without a place was made when every chat had only its own folder.
+    const known = before && (before.origin ?? this.origin(provider, own, commands === "asks" ? "none" : commands)) === origin ? before : null;
     let entry = this.warm?.key === key && this.warm.session.alive ? this.warm : null;
     if (entry) {
       clearTimeout(entry.timer);
@@ -180,10 +261,10 @@ export class Runs {
       const profile = { ...await this.readProfile(), ...(run.timezone ? { timezone: run.timezone } : {}) };
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
-      entry = { key, chat: chatId, provider, tmp, session: null };
+      entry = { key, chat: chatId, provider, tmp, place, session: null };
       const opening = this.drivers[provider].open({
-        chat: chatId, workspace: folder, tmp, model, effort, commands, session: known?.id || "",
-        instructions: instructions({ profile, commands }), home: this.store.path(chatId),
+        chat: chatId, workspace: folder, tmp, model, effort, commands, access: place.access, session: known?.id || "",
+        instructions: instructions({ profile, commands, access: place.access, rules: place.path ? projectRules(folder) : [] }), home: this.store.path(chatId),
       }).then((session) => { entry.session = session; });
       // Opening may mean downloading Codex or waiting for a sign-in. Stop does not wait for that.
       await Promise.race([opening, run.halted]).catch((error) => {
@@ -209,14 +290,17 @@ export class Runs {
     run.writer.started();
     const missed = this.store.turnsAfter(chatId, known?.seen || 0).filter((earlier) => earlier.position < turn.position);
     const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
-    const question = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
+    const asked = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
+    // The files are not as the provider left them, and it would build on what is no longer there.
+    const undone = turn.position > 1 && this.store.shown(() => this.store.turn(chatId, turn.position - 1))?.changes?.undo === "undone";
+    const question = undone ? `[The person took back the file changes of the answer before this message.]\n\n${asked}` : asked;
     const asking = entry.session.ask(withHistory(missed, question), (event) => {
       run.heard = Date.now();
       if (event.k === "limits") this.onLimits(provider, event.windows);
       if (run.over || event.k === "limits") return;
       if (event.k === "note") this.delivered(run, event.id);
       run.writer.handle(event);
-    }, { attachments: attached });
+    }, { attachments: attached, hold: (request, withdrawn) => run.holds.ask(request, withdrawn) });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -224,7 +308,7 @@ export class Runs {
     const result = await Promise.race([asking, given]);
     if (result.session) {
       const read = result.k === "done" || result.code === "cancelled";
-      this.remember(chatId, provider, { id: result.session, seen: read ? turn.position : known?.seen || 0 });
+      this.remember(chatId, provider, { id: result.session, origin, seen: read ? turn.position : known?.seen || 0 });
     }
     return result;
   }
@@ -298,6 +382,9 @@ export class Runs {
   end(run, result) {
     if (run.over) return;
     run.over = true;
+    run.holds.close();
+    const changes = run.changing && this.undo.finish(run.changing);
+    if (changes) run.turn.changes = changes;
     // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
     try {
       this.conclude(run, result);
@@ -407,6 +494,7 @@ export class Runs {
     if (!run.stopping) {
       run.stopping = reason;
       run.halt();
+      run.holds?.close();
       run.session?.stop();
     }
     return true;

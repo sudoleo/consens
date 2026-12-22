@@ -4,10 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
+import { claudePermission } from "../asking.mjs";
 import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
-import { childEnv, claudeArgs, claudeReviewArgs, claudeReviewSettings, claudeSettings, validEffort, validModel } from "../policy.mjs";
+import { accessEnv, childEnv, claudeArgs, claudeReviewArgs, claudeReviewSettings, claudeSettings, gitIdentity, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { maskAccount } from "../text.mjs";
 
@@ -156,7 +157,9 @@ export class ClaudeTurn {
     if (event.type === "system" && event.subtype === "init") {
       this.session = event.session_id || this.session;
       this.model = event.model || this.model;
-    } else if (event.type === "stream_event") this.stream(event.event || {});
+    } else if (event.type === "system" && event.subtype === "status" && event.status === "compacting") this.emit({ k: "compact", state: "compacting" });
+    else if (event.type === "system" && event.subtype === "compact_boundary") this.emit({ k: "compact", state: "compacted" });
+    else if (event.type === "stream_event") this.stream(event.event || {});
     else if (event.type === "assistant") this.assistant(event);
     else if (event.type === "user") this.user(event);
     else if (event.type === "rate_limit_event") this.limits(event.rate_limit_info || {});
@@ -252,22 +255,26 @@ export function startFailure(stderr) {
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, review = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
-    this.workspace = workspace;
+    Object.assign(this, { workspace, access, commands });
+    /** Its questions that are still open, with what takes each one back. */
+    this.asked = new Map();
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : claudeSettings({ workspace, tmp, commands })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : claudeSettings({ workspace, tmp, commands, access })));
+    const gitFile = path.join(tmp, "gitconfig");
+    if (access === "folder") writePrivate(gitFile, gitIdentity());
     if (promptFile) writePrivate(promptFile, instructions);
     const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort })
-      : claudeArgs({ settingsFile, promptFile, model, effort, session, commands, pages: Boolean(proxy) });
+      : claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
-        CLAUDE_CODE_TMPDIR: tmp, GIT_CONFIG_GLOBAL: os.devNull, DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(proxy ? proxyEnv(proxy) : {}), ...overrides,
+        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(proxy ? proxyEnv(proxy) : {}), ...overrides,
       }),
-      tmp: commands ? tmp : "",
+      tmp: commands ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),
       onExit: (_code, stderr) => {
         this.turn?.fail(this.turn.error || (this.turn.stopping ? "cancelled" : startFailure(stderr)));
@@ -290,10 +297,22 @@ export class ClaudeSession {
       if (paidByPlan(event.response.response?.account)) this.settle();
       else this.refuse();
     } else if (event.type === "control_response" && this.replies.has(event.response?.request_id)) this.replies.get(event.response.request_id)(event.response.response);
+    else if (event.type === "control_request") this.permit(event);
+    else if (event.type === "control_cancel_request") this.asked.get(event.request_id)?.();
     else if (billedToKey(event)) this.refuse();
     else if (this.turn) this.turn.message(event);
     // Claude Code went to work on its own, for example because a command of the last answer ended. Nobody asked for that.
     else if (["assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init")) this.lines.kill("SIGKILL");
+  }
+
+  /** Claude Code asks and waits, without a limit of its own. */
+  async permit({ request_id: id, request = {} }) {
+    const { turn } = this;
+    const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
+    const response = turn?.hold && request.subtype === "can_use_tool"
+      ? await claudePermission(request, { access: this.access, commands: this.commands, hold: turn.hold, withdrawn }).catch(() => null) : null;
+    this.asked.delete(id);
+    this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: response || { behavior: "deny", message: "Not available here." } } });
   }
 
   refuse() {
@@ -312,7 +331,7 @@ export class ClaudeSession {
   }
 
   /** Resolves with the closing event, `done` or `failed`. Everything before goes to `emit`. */
-  ask(text, emit) {
+  ask(text, emit, { hold } = {}) {
     return new Promise((resolve) => {
       const finish = (event) => {
         if (this.turn !== turn) return;
@@ -320,6 +339,7 @@ export class ClaudeSession {
         resolve(event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish });
+      turn.hold = hold;
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(() => {
