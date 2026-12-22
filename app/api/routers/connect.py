@@ -10,10 +10,15 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from anyio.to_thread import run_sync
+from cachetools import TTLCache
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, WebSocket
 from firebase_admin import auth
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,14 +31,14 @@ from app.core.rate_limit import (
 )
 from app.core.security import (
     AuthenticationUnavailable, TierStatusUnavailable, auth_unavailable_error, db_firestore, get_user_tier,
-    verify_user_token,
+    refresh_account_status, verify_user_token,
 )
 from app.core.site import SITE_URL
 from app.services import account_language, connect_access, connect_paths, connect_state, mailer, persistence_guard
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAccountCleanup
 from app.services.connect_devices import (
-    DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken,
+    DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
 from app.services.connect_hub import (
     DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, Line, LineError, Pace, hub, parse,
@@ -53,6 +58,17 @@ HELLO_SECONDS = 10
 ACCESS_SECONDS = 5
 RECHECK_SECONDS = SEEN_WRITE_INTERVAL.total_seconds()
 REFRESH_SECONDS = 10
+# How long an open line's last check also speaks for the computer's own requests.
+CHECKED_SECONDS = 60
+# While somebody uses a line, its account's status is read ahead of the 30 s
+# it is cached (security.AUTH_TOMBSTONE_CACHE_TTL_SECONDS).
+IN_USE_SECONDS, AHEAD_SECONDS = 600, 20
+# Computers written to Firestore within the last minute. Whatever a program
+# says and however often it reconnects, it causes no more writes than this.
+_saved = TTLCache(maxsize=4096, ttl=60)
+# What nobody waits for. Its own few threads, so that a slow database fills
+# neither those of the requests nor asyncio's pool, which on one CPU has five.
+_background = ThreadPoolExecutor(max_workers=4, thread_name_prefix="connect-background")
 _PLAN_MODEL = re.compile(r"plan:(claude|chatgpt):[^\s]{1,140}")
 
 
@@ -67,6 +83,22 @@ def _program_version() -> str:
 
 
 PROGRAM_VERSION = _program_version()
+
+
+def _app_downloads() -> dict[str, str]:
+    """Where the program is offered as an app, per system. Without an address
+    the page shows the line for the terminal, so a wrong one is none: people
+    install what they find there."""
+    found = {}
+    for system in ("mac", "windows"):
+        url = os.environ.get(f"CONNECT_APP_{system.upper()}_URL", "").strip()
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            continue
+        if parts.scheme == "https" and parts.hostname and "@" not in parts.netloc and not re.search(r"\s", url):
+            found[system] = url
+    return found
 
 
 class PairingRequest(BaseModel):
@@ -169,13 +201,16 @@ def list_computers(request: Request):
     for row in rows:
         line = hub.get(uid, row["id"]) if providers else None
         said = line.providers if line is not None else row["providers"]
-        row.update(online=line is not None, update_required=connect_state.outdated(row["version"]),
+        # An open line passed the check with the version it has now.
+        row.update(online=line is not None,
+                   update_required=line is None and connect_state.outdated(row["version"]),
                    providers={name: said[name] for name in providers if name in said})
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
             # Whoever looks sees a sign-in made in a terminal a moment ago.
             line.refreshed = time.monotonic()
             hub.tell(uid, row["id"], {"t": "refresh"})
-    return {"enabled": bool(providers), "providers": list(providers), "devices": rows}
+    return {"enabled": bool(providers), "providers": list(providers), "devices": rows,
+            "apps": _app_downloads()}
 
 
 @router.post("/agent/connect/pairings", status_code=201)
@@ -343,36 +378,51 @@ def _mail_new_computer(uid: str, name: str) -> None:
 
 @router.get("/connect/profile")
 @limiter.limit("60/minute")
-def computer_profile(request: Request):
-    """The facts a message starts with: as much as the read-only memory server gives."""
+async def computer_profile(request: Request):
+    """The facts a message starts with: as much as the read-only memory server
+    gives. Read side by side, and shown only once every check has passed."""
     try:
-        device = devices.authenticate(_bearer(request.headers.get("authorization")))
-        account_status.ensure_active(device.uid)
+        token_hash = hash_token(_bearer(request.headers.get("authorization")))
+        line = hub.of_token(token_hash)
+        if line is None:
+            device = await run_sync(devices.current, token_hash)
+            check = run_sync(account_status.ensure_active, device.uid)
+        else:
+            # Removing the computer ends its line, so an open one speaks for it.
+            device = line.device
+            fresh = time.monotonic() - line.checked < CHECKED_SECONDS
+            check = asyncio.sleep(0) if fresh else run_sync(_check, device)
+        _, memory, language = await asyncio.gather(
+            check, run_sync(_memory, device.uid), run_sync(lambda: account_language.of(device.uid, db=db_firestore)))
     except (InvalidToken, ApiAccountInactive):
         raise _refused("revoked") from None
+    except HTTPException:
+        raise
     except Exception as exc:
         raise _unavailable("profile", exc) from None
-    if not _open_providers(device.uid):
+    return {"language": language, "memory": memory}
+
+
+def _memory(uid: str) -> str:
+    if not _open_providers(uid):
         raise _refused("disabled")
-    _throttle(device.uid, "connect_profile", 60)
+    _throttle(uid, "connect_profile", 60)
     try:
-        tier = get_user_tier(device.uid)
+        tier = get_user_tier(uid)
     except TierStatusUnavailable:
         tier = None
-    view = memory_view(memory_repository.snapshot(device.uid, max_notes_chars=cfg.get_memory_char_limit(tier)))
-    return {"language": account_language.of(device.uid, db=db_firestore),
-            "memory": view.memory}
+    return memory_view(memory_repository.snapshot(uid, max_notes_chars=cfg.get_memory_char_limit(tier))).memory
 
 
 # --- The line ----------------------------------------------------------------
 
 
-def _admit(token: str):
+async def _admit(token: str):
     """``(device, open providers, None)`` or ``(None, (), reason)`` for ``bye``."""
     try:
-        device = devices.authenticate(token)
-        account_status.ensure_active(device.uid)
-        providers = connect_access.open_providers(device.uid)
+        device = await run_sync(devices.authenticate, token)
+        _, providers = await asyncio.gather(run_sync(account_status.ensure_active, device.uid),
+                                            run_sync(connect_access.open_providers, device.uid))
     except (InvalidToken, ApiAccountInactive):
         return None, (), "revoked"
     except Exception as exc:
@@ -406,8 +456,8 @@ async def computer_line(websocket: WebSocket):
     if hub.closing:
         await _refuse_line(websocket, "shutdown")
         return
-    device, providers, refused = await asyncio.to_thread(
-        _admit, _bearer(websocket.headers.get("authorization")))
+    since = time.monotonic()
+    device, providers, refused = await _admit(_bearer(websocket.headers.get("authorization")))
     if refused:
         await _refuse_line(websocket, refused)
         return
@@ -425,31 +475,30 @@ async def computer_line(websocket: WebSocket):
     if platform:
         said["platform"] = platform
     if protocol != PROTOCOL or connect_state.outdated(version):
-        await asyncio.to_thread(_note_seen, device, said)
+        await _save(device, said)
         await _refuse_line(websocket, "update_required" if protocol <= PROTOCOL else "protocol")
         return
     line = Line(websocket, device)
-    line.providers = said["providers"]
-    hub.register(line)
+    line.providers, line.unsaved, line.checked = said["providers"], said, since
+    refused = hub.register(line, since)
+    if refused:
+        await _refuse_line(websocket, refused)
+        return
     logging.info("Connect line open device=%s version=%s", device.device_id, version)
-    beating = asyncio.ensure_future(_beat(line, providers))
+    beside = []
     try:
         await _welcome(line, providers)
-        # Read again once registered: a computer removed between the token
-        # check and here would otherwise keep a line nobody ends.
-        if not await asyncio.to_thread(_still_connected, device):
-            await line.end("revoked")
-            return
-        await asyncio.to_thread(_note_seen, device, said)
+        beside = [asyncio.ensure_future(task) for task in (_ping(line), _watch(line, providers), _keep(line))]
         await _listen(line)
     except LineError:
         pass
     finally:
-        beating.cancel()
+        for task in beside:
+            task.cancel()
         hub.unregister(line)
         line.lost()
         logging.info("Connect line closed device=%s", device.device_id)
-        await asyncio.shield(asyncio.to_thread(_note_seen, device, {"providers": line.providers}))
+        await asyncio.shield(_save(device, line.unsaved))
 
 
 async def _welcome(line: Line, providers) -> None:
@@ -472,17 +521,18 @@ async def _listen(line: Line) -> None:
             return
         kind = message["t"]
         if kind == "providers":
-            line.providers = connect_state.providers_of(message.get("providers"))
+            said = connect_state.providers_of(message.get("providers"))
+            if said != line.providers:
+                line.providers = line.unsaved["providers"] = said
         elif kind in {"res", "chunk", "end", "pull"} and not line.receive(message):
             await line.end("protocol")
             return
         await pace.wait()
 
 
-async def _beat(line: Line, providers) -> None:
-    """Pings, and the regular questions whether this line may stay."""
-    number, next_ping, checked = 0, 0.0, time.monotonic()
-    noted = line.providers
+async def _ping(line: Line) -> None:
+    """Apart from ``_watch``: a slow database must not look like a dead line."""
+    number, next_ping = 0, 0.0
     try:
         while not line.closed.is_set():
             now = time.monotonic()
@@ -492,26 +542,53 @@ async def _beat(line: Line, providers) -> None:
             if now >= next_ping:
                 number, next_ping = number + 1, now + HEARTBEAT_SECONDS
                 await line.send({"t": "ping", "n": number})
-            open_now = await asyncio.to_thread(_providers_now, line.device.uid, providers)
+            await asyncio.sleep(ACCESS_SECONDS)
+    except LineError:
+        pass
+
+
+async def _watch(line: Line, providers) -> None:
+    """Whether the account may still use its plans, and which."""
+    try:
+        while not line.closed.is_set():
+            open_now = await run_sync(_providers_now, line.device.uid, providers)
             if not open_now:
                 await line.end("disabled")
                 return
             if open_now != providers:
                 providers = open_now
                 await _welcome(line, providers)
-            recheck = now - checked >= RECHECK_SECONDS
-            if recheck:
-                checked = now
-                if not await asyncio.to_thread(_still_connected, line.device):
-                    await line.end("revoked")
-                    return
-            if recheck or line.providers is not noted:
-                # The list of models stays shown while the computer is off.
-                noted = line.providers
-                await asyncio.to_thread(_note_seen, line.device, {"providers": noted})
             await asyncio.sleep(ACCESS_SECONDS)
     except LineError:
         pass
+
+
+async def _keep(line: Line) -> None:
+    """The database's part of a line. Apart from ``_watch``, which must close
+    a provider also while a read or a write here hangs."""
+    asked, ahead = line.checked, 0.0
+    while not line.closed.is_set():
+        now = time.monotonic()
+        recheck = now - asked >= RECHECK_SECONDS
+        if recheck:
+            asked, connected = now, await _in_background(_still_connected, line.device)
+            if connected is False:
+                await line.end("revoked")
+                return
+            if connected:
+                line.checked = now
+        if line.used is not None and now - line.used < IN_USE_SECONDS and now - ahead >= AHEAD_SECONDS:
+            ahead = now
+            await _in_background(_read_ahead, line.device.uid)
+        if (recheck or line.unsaved) and line.device.device_id not in _saved:
+            # The list of models stays shown while the computer is off.
+            fields, line.unsaved = line.unsaved, {}
+            await _save(line.device, fields)
+        await asyncio.sleep(ACCESS_SECONDS)
+
+
+def _in_background(function, *args):
+    return asyncio.get_running_loop().run_in_executor(_background, function, *args)
 
 
 def _providers_now(uid: str, before):
@@ -521,15 +598,37 @@ def _providers_now(uid: str, before):
         return before
 
 
-def _still_connected(device) -> bool:
+def _check(device) -> None:
+    devices.current(device.token_hash)
+    account_status.ensure_active(device.uid)
+
+
+def _still_connected(device) -> bool | None:
+    """None when it cannot be read: the line stays, but vouches for nothing."""
     try:
-        account_status.ensure_active(device.uid)
-        return devices.current(device.token_hash).uid == device.uid
+        _check(device)
+        return True
     except (InvalidToken, ApiAccountInactive):
         return False
     except Exception as exc:
         logging.warning("Connect recheck unavailable category=%s", safe_exception(exc))
-        return True
+        return None
+
+
+def _read_ahead(uid: str) -> None:
+    try:
+        refresh_account_status(uid)
+    except AuthenticationUnavailable:
+        # The next request reads it itself and says so if it cannot.
+        pass
+
+
+async def _save(device, fields: dict) -> None:
+    """Note what the computer said and that it was here, or nothing when that
+    was done within the last minute."""
+    if device.device_id not in _saved:
+        _saved[device.device_id] = True
+        await _in_background(_note_seen, device, fields)
 
 
 def _note_seen(device, fields: dict) -> None:
@@ -581,7 +680,7 @@ async def pass_through(request: Request, device_id: str, path: str):
     from it only a status and a type out of short lists.
     """
     started = time.monotonic()
-    line, providers = await asyncio.to_thread(_relay_line, request, device_id)
+    line, providers = await run_sync(_relay_line, request, device_id)
     found = connect_paths.match(request.method, _raw_tail(request, device_id))
     if found is None:
         return refusal("unknown_path")
@@ -649,7 +748,8 @@ async def _answer(exchange, route, target, query, body, log):
     kind = connect_paths.answer_type(route, said)
     if status not in connect_paths.STATUSES or (kind is None and status != 204):
         raise LineError("provider_error")
-    if status == 204 or kind == connect_paths.JSON_TYPE:
+    # A file may be JSON, too; what is no 200 is an answer of the app.
+    if status == 204 or (kind == connect_paths.JSON_TYPE and not (route.answer == "file" and status == 200)):
         response = await collected(exchange, status)
         await exchange.close()
         log(status)

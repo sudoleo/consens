@@ -103,11 +103,14 @@ Ungültiger, abgelaufener und verbrauchter Code geben dieselbe Antwort (404,
 neuen Rechner geht eine Mail an das Konto.
 
 Weitere Routen (angemeldet): `GET /agent/connect` → `{enabled, providers,
-devices: [Device]}`; `DELETE /agent/connect/devices/{id}`;
+devices: [Device], apps: {mac?, windows?}}`; `DELETE /agent/connect/devices/{id}`;
 `PATCH /agent/connect/devices/{id} {name}`;
 `POST /agent/connect/devices/{id}/providers/chatgpt/login` und `/logout`
 (für `claude` 404). `GET /agent/connect` schickt verbundenen Rechnern `refresh`,
 höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldung.
+`apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`
+und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt ein System, zeigt die Seite dort
+die Zeile fürs Terminal.
 
 `GET /connect/profile` (Geräte-Token) → `{language, memory}`: dieselben Fakten wie
 der lesende MCP-Zugang, `memory` ist leer, wenn das Gedächtnis aus ist. Die

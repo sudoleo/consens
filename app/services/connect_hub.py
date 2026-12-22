@@ -31,6 +31,8 @@ CHUNK_BYTES = 64 * 1024
 # How far the computer may run ahead of a browser that reads slowly.
 WINDOW_BYTES = 256 * 1024
 MAX_OPEN = 16
+# Longer than any computer takes from its token check to its line.
+DROP_MEMORY_SECONDS = 600
 SEND_SECONDS = 20
 HEAD_SECONDS = 30
 # A computer that floods the line is read slower, not cut off.
@@ -40,6 +42,7 @@ MESSAGE_BURST = 2000
 ERROR_CODES = frozenset({
     "device_offline", "signed_out", "limit_reached", "not_eligible", "model_unavailable", "provider_busy",
     "provider_error", "sandbox_unavailable", "busy", "cancelled", "interrupted", "update_required", "too_large",
+    "disk_full",
 })
 
 
@@ -59,7 +62,9 @@ class Exchange:
         self.head: asyncio.Future = asyncio.get_running_loop().create_future()
         self._incoming: asyncio.Queue = asyncio.Queue()
         self._granted = self._received = self._consumed = 0
-        self._allowance = 0
+        # The first part goes out unasked: waiting for a ``pull`` would cost every
+        # message a round trip to the computer.
+        self._allowance = CHUNK_BYTES
         self._allowed = asyncio.Event()
         self._sender: asyncio.Task | None = None
         # ``ended``: nothing more comes. ``over``: the computer knows that, too.
@@ -172,7 +177,10 @@ class Line:
         self.loop = asyncio.get_running_loop()
         self.exchanges: dict[int, Exchange] = {}
         self.providers: dict = {}
-        self.heard = time.monotonic()
+        # What the computer said and Firestore does not know yet.
+        self.unsaved: dict = {}
+        self.heard = self.checked = time.monotonic()
+        self.used: float | None = None
         self.refreshed = 0.0
         self.closed = asyncio.Event()
         self._number = 0
@@ -198,6 +206,7 @@ class Line:
             raise LineError("device_offline")
         if len(self.exchanges) >= MAX_OPEN:
             raise LineError("busy")
+        self.used = time.monotonic()
         self._number += 1
         exchange = self.exchanges[self._number] = Exchange(self, self._number)
         return exchange
@@ -296,15 +305,23 @@ class Hub:
     def __init__(self):
         self._lock = threading.Lock()
         self._lines: dict[tuple[str, str], Line] = {}
+        self._dropped: dict[tuple[str, str], tuple[float, str]] = {}
         self.closing = False
 
-    def register(self, line: Line) -> None:
-        """The newest line of a computer counts; the one before it is told."""
+    def register(self, line: Line, since: float) -> str | None:
+        """The newest line of a computer counts; the one before it is told.
+        Or why this one may not open: its computer was dropped after ``since``,
+        when its checks began and there was no line yet to end."""
         key = (line.device.uid, line.device.device_id)
         with self._lock:
+            for dropped in (key, (key[0], "")):
+                at, reason = self._dropped.get(dropped, (0.0, ""))
+                if reason and at >= since:
+                    return reason
             previous, self._lines[key] = self._lines.get(key), line
         if previous is not None:
             self._end(previous, "replaced")
+        return None
 
     def unregister(self, line: Line) -> None:
         key = (line.device.uid, line.device.device_id)
@@ -317,14 +334,28 @@ class Hub:
             line = self._lines.get((uid, device_id))
         return line if line is not None and not line.closed.is_set() else None
 
+    def of_token(self, token_hash: str) -> Line | None:
+        with self._lock:
+            return next((line for line in self._lines.values()
+                         if line.device.token_hash == token_hash and not line.closed.is_set()), None)
+
+    def _remember(self, key: tuple[str, str], reason: str) -> None:
+        now = time.monotonic()
+        if len(self._dropped) >= 1000:
+            self._dropped = {old: item for old, item in self._dropped.items() if now - item[0] < DROP_MEMORY_SECONDS}
+        self._dropped[key] = (now, reason)
+
     def drop(self, uid: str, device_id: str, reason: str = "revoked") -> None:
-        """End a computer's line, from any thread."""
+        """End a computer's line, from any thread, also one about to open."""
+        with self._lock:
+            self._remember((uid, device_id), reason)
         line = self.get(uid, device_id)
         if line is not None:
             self._end(line, reason)
 
     def drop_account(self, uid: str, reason: str = "revoked") -> None:
         with self._lock:
+            self._remember((uid, ""), reason)
             lines = [line for (owner, _), line in self._lines.items() if owner == uid]
         for line in lines:
             self._end(line, reason)

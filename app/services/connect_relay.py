@@ -37,6 +37,7 @@ REFUSALS = {
     "unknown_path": {"status": 404, "error": "This is not available on your computer."},
     "model_unavailable": {"status": 422, "error": "Choose a model of one of your plans."},
     "provider_error": {"status": 502, "error": "Your computer could not answer this request."},
+    "disk_full": {"status": 507, "error": "There is no space left on your computer."},
     "invalid_code": {"status": 404, "error": "This code is not valid any more. Create a new one in consens.io."},
     "invalid_name": {"status": 422, "error": "Give the computer a name of up to 60 characters."},
     "too_many_computers": {"status": 409, "error": "You can connect up to 5 computers. Remove one first."},
@@ -131,7 +132,7 @@ class RelayResponse(Response):
         await write(SSE_PADDING.encode())
         # Only whole frames pass on: a keepalive or our own error in the
         # middle of one would make the browser read two broken ones.
-        rest = b""
+        rest = bytearray()
         while True:
             try:
                 part = await self.exchange.read(SSE_KEEPALIVE_INTERVAL_SECONDS)
@@ -141,10 +142,15 @@ class RelayResponse(Response):
             except LineError as exc:
                 return await write(self._error(exc.code), more=False)
             if part is None:
-                return await write(rest, more=False)
-            whole, separator, rest = (rest + part).rpartition(FRAME_END)
-            if separator:
-                await write(whole + separator)
+                return await write(bytes(rest), more=False)
+            # Only the new part is searched: a final frame has many of them.
+            searched = max(0, len(rest) - len(FRAME_END) + 1)
+            rest += part
+            end = rest.rfind(FRAME_END, searched)
+            if end >= 0:
+                end += len(FRAME_END)
+                await write(bytes(rest[:end]))
+                del rest[:end]
             if len(rest) > FRAME_BYTES:
                 return await write(self._error("too_large"), more=False)
 
