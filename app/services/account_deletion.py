@@ -13,6 +13,7 @@ from app.core.observability import safe_exception
 from app.core.security import invalidate_auth_tombstone_cache
 from app.services import (
     account_tier,
+    connect_devices,
     follow_challenges,
     memory_connections,
     notification_outbox,
@@ -26,6 +27,7 @@ from app.services import (
 )
 from app.services.api_account_cleanup import FirestoreApiAccountCleanup
 from app.services.chat_store import ChatStore
+from app.services.connect_hub import hub
 
 
 ACCOUNT_DELETION_JOBS_COLLECTION = "account_deletion_jobs"
@@ -101,6 +103,8 @@ class FirestoreAccountDeletion:
             ("api_access", lambda: self._delete_api_access(uid)),
             # Tokens through which other AI tools read memory (routers/mcp.py).
             ("memory_connections", lambda: self._delete_memory_connections(uid)),
+            # The user's computers (routers/connect.py): tokens, codes, open lines.
+            ("connect_devices", lambda: self._delete_connect_devices(uid)),
             # Tokens with which an admin's iPhone widget reads the ops snapshot.
             ("ops_tokens", lambda: self._delete_ops_tokens(uid)),
             # The account's workspace VM (agent_workspace.py): every chat's
@@ -248,6 +252,10 @@ class FirestoreAccountDeletion:
 
     def _delete_memory_connections(self, uid: str) -> None:
         memory_connections.delete_for_account(self._db, uid)
+
+    def _delete_connect_devices(self, uid: str) -> None:
+        connect_devices.delete_for_account(self._db, uid)
+        hub.drop_account(uid, "revoked")
 
     def _delete_ops_tokens(self, uid: str) -> None:
         ops_tokens.delete_for_account(self._db, uid)

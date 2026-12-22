@@ -87,6 +87,7 @@ def test_failed_area_remains_pending_and_only_that_area_is_retried(monkeypatch):
         "agent_watches": 0,
         "sign_in_links": 0,
         "memory_connections": 0,
+        "connect_devices": 0,
         "ops_tokens": 0,
     }
 
@@ -104,6 +105,11 @@ def test_failed_area_remains_pending_and_only_that_area_is_retried(monkeypatch):
         service,
         "_delete_memory_connections",
         lambda uid: calls.__setitem__("memory_connections", calls["memory_connections"] + 1),
+    )
+    monkeypatch.setattr(
+        service,
+        "_delete_connect_devices",
+        lambda uid: calls.__setitem__("connect_devices", calls["connect_devices"] + 1),
     )
     monkeypatch.setattr(
         service,
@@ -200,6 +206,8 @@ def test_failed_area_remains_pending_and_only_that_area_is_retried(monkeypatch):
     assert second_errors == []
     assert calls["shares"] == 2
     assert calls["api"] == 1
+    # The user's computers for their own plans (connect_devices.py).
+    assert calls["connect_devices"] == 1
     # Tokens through which other AI tools read memory (memory_connections.py).
     assert calls["memory_connections"] == 1
     # Tokens of an admin's iPhone widget (ops_tokens.py).

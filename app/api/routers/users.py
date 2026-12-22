@@ -24,7 +24,7 @@ from app.core.security import (
     require_ai_consent,
 )
 from app.core import security
-from app.services import agent_quota, agent_vm, dictation
+from app.services import agent_quota, agent_vm, connect_access, dictation
 from app.services.usage_repository import (
     FirestoreUsageRepository,
     UsageRunNotFound,
@@ -115,6 +115,9 @@ def get_user_status(request: Request, background_tasks: BackgroundTasks):
             "resolve": entitlements.resolve,
             # One daily token account for every mode (Agent and pipeline).
             "token_budget": _token_budget(uid, tier),
+            # The account's own Claude and ChatGPT plans (docs/connect.md),
+            # each while its switch is open for this account.
+            "connect": {name: True for name in connect_access.open_providers(uid, is_admin=is_user_admin(uid))},
             # Only the operator's own browsers switch analytics off with it
             # (analytics-opt-out.js); same cached flags as the tier above.
             "is_admin": is_user_admin(uid),

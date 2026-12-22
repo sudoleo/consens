@@ -71,6 +71,7 @@ from app.api.routers import (
     chat_history,
     client_errors,
     firebase_auth_proxy,
+    connect,
     mcp,
     memory_connections,
     memory_import,
@@ -186,6 +187,9 @@ def _drain_agent_runs_on_sigterm():
     def on_sigterm(signum, frame):
         try:
             loop.call_soon_threadsafe(agent_background.begin_shutdown)
+            # Before uvicorn closes the lines without a word: the computers
+            # then connect to the next process at once.
+            loop.call_soon_threadsafe(connect.hub.begin_shutdown)
         except RuntimeError:
             pass  # Loop already closed: nothing left to drain.
         finally:
@@ -520,6 +524,7 @@ for internal_router in (
     agent_workspace.router,
     auth.router,
     users.router,
+    connect.router,
     memory_connections.router,
     memory_import.router,
     mcp.router,

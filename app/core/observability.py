@@ -51,6 +51,17 @@ def correlation_scope(value: str | None = None, *, prefix: str = "job"):
         _CORRELATION_ID.reset(token)
 
 
+def _access_value(value):
+    """One part of uvicorn's access record as it may be logged."""
+    if _oauth_target(value):
+        return value.split("?", 1)[0] + "?[redacted]"
+    if isinstance(value, str) and "/connect/d/" in value.lower():
+        # Names the user's chats and files on their own computer.
+        # routers/connect.py logs these requests without them.
+        return "/connect/d/[redacted]"
+    return value
+
+
 class CorrelationFilter(logging.Filter):
     def filter(self, record):
         record.correlation_id = correlation_id()
@@ -62,8 +73,7 @@ class OAuthAccessFilter(logging.Filter):
         # Uvicorn's access tuple contains the complete request target. Keep
         # authorization codes/state out of access logs, even at debug level.
         if isinstance(record.args, tuple):
-            record.args = tuple(value.split("?", 1)[0] + "?[redacted]" if _oauth_target(value) else value
-                                for value in record.args)
+            record.args = tuple(_access_value(value) for value in record.args)
         return True
 
 

@@ -39,7 +39,7 @@ Quellen (gelesen am 2026-12-22):
 
 | | Eigener Computer | Cloud-Rechner von consens |
 |---|---|---|
-| ChatGPT | Open-Source-Weg, ohne Freigabe | braucht OpenAIs Freigabe, deshalb nur Betreiber |
+| ChatGPT | Open-Source-Weg | braucht OpenAIs Freigabe, deshalb nur Betreiber |
 | Claude | eigenes Claude Code des Nutzers | erlaubt unter Bedingungen, nur Betreiber bis zur Klärung |
 
 Ob consens ein Claude Code des Nutzers fernsteuern darf, sagen Anthropics
@@ -51,7 +51,15 @@ Test für alle, Claude bleibt vorerst bei ihm:
 - `CONNECT_CLAUDE` / `CONNECT_CHATGPT` = `off` | `admin` | `all` (Standard `admin`)
 - Es gilt jeweils der engere Wert. Der Server prüft ihn in jeder Route, beim
   Verbinden des Rechners und beim Durchreichen jeder Nachricht. Der Rechner kennt
-  die erlaubten Anbieter aus `welcome` und startet keinen anderen.
+  die erlaubten Anbieter aus `welcome` und startet keinen anderen. Ein unbekannter
+  Wert zählt als `off`.
+- `/user_status` trägt `connect: {claude: true, chatgpt: true}`, nur mit den
+  Anbietern, die für dieses Konto offen sind (sonst `{}`).
+- Offene Leitungen fragen alle 5 s nach. Schließt der letzte Anbieter, kommt `bye
+  disabled`; ändert sich nur die Liste, kommt `welcome` mit der neuen noch einmal.
+  Geschlossen antworten die Routen der Oberfläche 403 `disabled`, bis auf zwei:
+  die Liste (`enabled: false`) und das Trennen eines Rechners. Ein Code gilt dann
+  als `invalid_code`.
 
 ## Die drei Teile
 
@@ -88,16 +96,20 @@ Test für alle, Claude bleibt vorerst bei ihm:
    `waiting | connected | expired` samt `device_id`.
 
 Ungültiger, abgelaufener und verbrauchter Code geben dieselbe Antwort (404,
-`invalid_code`). Grenze: 10 Versuche je Minute und Adresse.
+`invalid_code`). Grenze: 10 Versuche je Minute und Adresse, für `inspect` und
+`pair` zusammen. Der sechste Rechner bekommt 409 `too_many_computers`. Für jeden
+neuen Rechner geht eine Mail an das Konto.
 
 Weitere Routen (angemeldet): `GET /agent/connect` → `{enabled, providers,
 devices: [Device]}`; `DELETE /agent/connect/devices/{id}`;
 `PATCH /agent/connect/devices/{id} {name}`;
 `POST /agent/connect/devices/{id}/providers/chatgpt/login` und `/logout`
-(für `claude` 404).
+(für `claude` 404). `GET /agent/connect` schickt verbundenen Rechnern `refresh`,
+höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldung.
 
-`GET /connect/profile` (Geräte-Token) → `{language, timezone, memory}`: dieselben
-Fakten wie der lesende MCP-Zugang, `memory` nur bei eingeschaltetem Gedächtnis.
+`GET /connect/profile` (Geräte-Token) → `{language, memory}`: dieselben Fakten wie
+der lesende MCP-Zugang, `memory` ist leer, wenn das Gedächtnis aus ist. Die
+Zeitzone weiß der Rechner selbst, consens speichert keine.
 Der Rechner holt sie zu Beginn einer Nachricht und wartet höchstens 1 s darauf.
 
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required,
@@ -107,7 +119,8 @@ providers: {claude: Provider, chatgpt: Provider}}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
 - `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters
-- `account`: gekürzt (`m…k@g…l.com`), schon auf dem Rechner gekürzt
+- `account`: gekürzt (`m…k@g…l.com`), schon auf dem Rechner gekürzt; ohne `…`
+  verwirft der Server es
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
@@ -137,23 +150,56 @@ Server → Rechner
 - `cancel {id}`: Der Browser ist weg. Beendet nur diese Anfrage, nie den Lauf
 - `login {provider: "chatgpt"}` / `logout {provider: "chatgpt"}` / `refresh`
 - `ping {n}`; kommt 45 s nichts, gilt die Leitung für beide als tot
-- `bye {reason}`: `replaced | revoked | disabled | update_required | shutdown | protocol`
+- `bye {reason}`: `replaced | revoked | disabled | update_required | shutdown | protocol`.
+  Nach `shutdown` und `protocol` verbindet der Rechner neu; `shutdown` kommt auch,
+  wenn der Server das Token gerade nicht prüfen kann
+
+Genauer:
+- `id` ist eine Zahl, die der Server je Leitung hochzählt. `path` beginnt mit `/`,
+  `query` ist ein Objekt aus Texten.
+- `bytes` in `pull` zählt den Inhalt nach dem Entpacken, ebenso die 64 KiB je
+  `chunk`. Mit `b64: true` ist `data` Base64, sonst Text.
+- Der Server gibt nach jedem `req` 256 KiB frei und füllt nach, sobald der Browser
+  gelesen hat. Den Anfragekörper schickt er immer als Base64 und erst nach `pull`;
+  ohne Körper (`length: 0`) kommt gleich `end`.
+- Wer mehr schickt als freigegeben, verliert diese Anfrage. Kaputtes JSON, ein
+  falscher `chunk` oder eine nie vergebene `id` beenden die Leitung (`protocol`).
+- Frames einer Live-Antwort enden mit `\n\n`. Der Server reicht nur ganze Frames
+  weiter, damit nie ein Lebenszeichen mitten hineinfällt.
 
 **Durchreichen.** `ANY /connect/d/{device_id}/{path}` (angemeldet, nur der
-Besitzer). Beide Seiten haben dieselbe Positivliste aus Methode und Pfad, alles
-andere ist 404. Kopfzeilen des Browsers, vor allem `Authorization`, gehen nie
-weiter; aus der Antwort kommen nur Status und Typ, dazu setzt der Server
-`no-store`, `nosniff` und für Dateien `Content-Disposition: attachment`. JSON
-höchstens 1 MiB, Dateien wie bei Anhängen, 16 offene Anfragen je Rechner. Logs:
-Rechner, Pfadmuster ohne IDs, Status, Dauer. Rechner nicht verbunden: 503
-`device_offline`, sofort.
+Besitzer, nur mit `Authorization`, nie mit dem Cookie). Beide Seiten haben dieselbe
+Positivliste aus Methode und Pfad (`app/services/connect_paths.py`), alles andere
+ist 404. Kopfzeilen des Browsers, vor allem `Authorization`, gehen nie weiter; aus
+der Antwort kommen nur Status und Typ, dazu setzt der Server `no-store`, `nosniff`
+und für Dateien `Content-Disposition: attachment`. JSON hin höchstens 1 MiB, zurück 4 MiB, Dateien
+wie bei Anhängen (5 MB), 16 offene Anfragen je Rechner (die 17. ist 429 `busy`).
+Logs: Rechner, Pfadmuster ohne IDs, Status, Dauer. Rechner nicht verbunden: 503
+`device_offline`, sofort. Ein fremder Rechner ist 404 `not_found` wie ein
+unbekannter.
+
+- **Status**: 200, 201, 204, 400, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502,
+  503. Jeder andere wird 502 `provider_error`; 401 würde den Nutzer bei consens
+  abmelden.
+- **Typ**: `application/json`, für `POST /agent` auch `text/event-stream`. Dateien:
+  PNG, JPEG, WebP, GIF, PDF, Text, CSV, Markdown; alles andere geht als
+  `application/octet-stream` hinaus, auch HTML und SVG.
+- **Dateiname**: Der Browser schickt ihn in der Kopfzeile `X-File-Name`
+  (`encodeURIComponent`), nicht in der Adresse, denn Adressen stehen in den Logs
+  der Proxys. Beim Rechner kommt er als `query.name` an, weiter prozentkodiert.
+- **`POST /agent`**: Der Server liest aus dem Körper nur `model_id`. Kein
+  Abo-Modell: 422 `model_unavailable`; Anbieter geschlossen: 403 `disabled`.
+- **Reißt die Leitung mitten in einer Live-Antwort**, endet sie mit `event: error`
+  und `{error, code: "device_offline", recoverable: true, recovery_state:
+  "running"}`. Eine halbe Datei bricht als Übertragung ab, nie als ganze Datei.
 
 **Abbrüche.** Der Rechner arbeitet ohne Leitung weiter. Er verbindet nach 0,5 s
 neu, dann mit wachsendem Abstand bis 15 s und Zufallsanteil, nach dem Aufwachen
 sofort. Reißt die Leitung, enden offene Anfragen mit `device_offline`, und die
 Oberfläche holt die Antwort über `/live?after=` lückenlos nach. Ein Neustart des
-Servers kostet also keine Arbeit. `revoked` und `disabled` beenden laufende Läufe
-und verbinden nicht neu; die Chats bleiben auf dem Rechner.
+Servers kostet also keine Arbeit. `revoked` und `disabled` beenden laufende Läufe,
+die Chats bleiben auf dem Rechner. Nach `disabled` fragt er alle 10 Minuten wieder
+an, nach `revoked` nie.
 
 ## Schnittstelle des Programms
 
@@ -172,7 +218,10 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   error`; `recover_only` liefert den gespeicherten Turn
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
-- `PUT /files/{chat}/{file}` (Name in `query`), `GET /files/{chat}/{file}`
+- `GET /files/{chat}` → `{files: [...]}`, Dateien wie bei
+  `GET /agent/chats/{chat}/files`: Anhänge und Ergebnisse, älteste zuerst
+- `PUT /files/{chat}/{file}` (Name in `query.name`), `GET /files/{chat}/{file}`.
+  `{file}`: 32 Hex-Zeichen
 
 `accepted` kommt erst, wenn die Nachricht auf der Platte liegt. Dieselbe
 `client_request_id` startet nie ein zweites Mal, eine wiederholte Notiz mit
@@ -266,3 +315,19 @@ Tokens und Datensätze; die Chats auf dem Rechner löscht `consens-connect
 uninstall` nach Rückfrage. Datenschutzerklärung und Hilfeseite nennen, was durch
 die Leitung geht (Nachricht, Verlauf, Dateien, Antwort), dass consens.io davon
 nichts speichert und was auf dem Rechner liegt.
+
+Die Leitungen leben im Speicher des einen Serverprozesses
+(`app/services/connect_hub.py`). Ein zweiter Prozess kennt sie nicht; bei einem
+Neustart verbinden die Rechner nach `bye shutdown` mit dem neuen.
+
+**Fakten für Datenschutzerklärung und Hilfeseite.**
+- Gespeichert wird je Rechner: Name, Betriebssystem, Bauart, Version des Programms,
+  Zeitpunkt des Verbindens, letzte Verbindung und der Stand der Abos (Zustand, gekürzte
+  Adresse, Name des Abos, Modelle, verbrauchter Anteil je Zeitfenster). Dazu der
+  SHA-256 des Zugangstokens, nie das Token. Ein Verbindungscode gilt 10 Minuten.
+- Durchgereicht und nicht gespeichert: Chats samt Titeln, Nachrichten, Antworten und
+  Dateien. Sie liegen auf dem Computer und gehen von dort an den Anbieter des Abos.
+- Der Computer bekommt von consens zu Beginn einer Nachricht die Sprache und, wenn
+  es eingeschaltet ist, das Gedächtnis.
+- In Logs: Kennung des Rechners, Art der Anfrage, Status, Dauer.
+- „Trennen“ löscht den Datensatz und das Token sofort, die Kontolöschung alle.

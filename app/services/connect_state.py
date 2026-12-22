@@ -1,0 +1,107 @@
+"""What a computer says about itself and its plans, checked before anyone sees it.
+
+The computer is the user's, its words are still input: each field that is not
+in its form is dropped, so one odd model or usage row never costs the rest.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from datetime import datetime, timezone
+
+from app.services.connect_access import PROVIDERS
+from app.services.connect_hub import ERROR_CODES
+from app.services.memory_connections import clean_name
+
+# Older programs are told to update instead of being served.
+MINIMUM_VERSION = "1.0.0"
+MAX_MODELS = 30
+MAX_EFFORTS = 10
+STATES = frozenset({"absent", "installing", "signed_out", "signing_in", "ready", "limited", "error"})
+WINDOWS = ("five_hour", "seven_day")
+_PLATFORMS = {"mac": "mac", "macos": "mac", "darwin": "mac", "linux": "linux", "windows": "windows", "win32": "windows"}
+_VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-[0-9A-Za-z.]{1,20})?")
+_WORD = re.compile(r"[a-z0-9_-]{1,24}")
+_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\[\]:/-]{0,99}")
+
+
+def platform_of(value: object) -> str:
+    return _PLATFORMS.get(value.strip().lower(), "") if isinstance(value, str) else ""
+
+
+def version_of(value: object) -> str:
+    return value if isinstance(value, str) and _VERSION.fullmatch(value) else ""
+
+
+def outdated(version: object) -> bool:
+    match = _VERSION.fullmatch(version) if isinstance(version, str) else None
+    minimum = _VERSION.fullmatch(MINIMUM_VERSION)
+    return match is None or tuple(map(int, match.groups())) < tuple(map(int, minimum.groups()))
+
+
+def _word(value) -> str:
+    return value if isinstance(value, str) and _WORD.fullmatch(value) else ""
+
+
+def _moment(value) -> str:
+    if not isinstance(value, str) or len(value) > 40:
+        return ""
+    try:
+        moment = datetime.fromisoformat(value)
+        return (moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat()
+    except (ValueError, OverflowError):
+        return ""
+
+
+def _account(value) -> str:
+    # The computer shortens the address itself. One that arrives whole is not
+    # shown and not stored.
+    name = clean_name(value)[:80]
+    return name if "…" in name or "*" in name else ""
+
+
+def _rows(value) -> list[dict]:
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def _models(value) -> list[dict]:
+    models, seen = [], set()
+    for row in _rows(value)[:MAX_MODELS * 2]:
+        name = row.get("id")
+        if not isinstance(name, str) or not _MODEL.fullmatch(name) or name in seen or len(models) == MAX_MODELS:
+            continue
+        seen.add(name)
+        efforts = row.get("efforts") if isinstance(row.get("efforts"), list) else []
+        models.append({"id": name, "label": clean_name(row.get("label"))[:80] or name,
+                       "efforts": list(dict.fromkeys(filter(None, map(_word, efforts[:MAX_EFFORTS])))),
+                       "default": row.get("default") is True})
+    return models
+
+
+def _usage(value) -> list[dict]:
+    rows = {}
+    for row in _rows(value)[:10]:
+        used = row.get("used")
+        if row.get("window") in WINDOWS and type(used) in (int, float) and math.isfinite(used):
+            rows[row["window"]] = {"window": row["window"], "used": min(1.0, max(0.0, float(used))),
+                                   "resets_at": _moment(row.get("resets_at"))}
+    return [rows[name] for name in WINDOWS if name in rows]
+
+
+def providers_of(value: object) -> dict:
+    """The ``providers`` of a computer (docs/connect.md ``Provider``)."""
+    value = value if isinstance(value, dict) else {}
+    result = {}
+    for name in PROVIDERS:
+        raw = value.get(name)
+        if not isinstance(raw, dict):
+            continue
+        state, detail = raw.get("state"), raw.get("detail")
+        result[name] = {
+            "state": state if isinstance(state, str) and state in STATES else "error",
+            "detail": detail if isinstance(detail, str) and detail in ERROR_CODES else "",
+            "account": _account(raw.get("account")), "plan": _word(raw.get("plan")),
+            "models": _models(raw.get("models")), "usage": _usage(raw.get("usage")),
+        }
+    return result
