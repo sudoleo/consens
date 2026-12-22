@@ -196,9 +196,9 @@ export class Reviews {
       if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
       this.runs.onOutcome(run.provider, result, run.startedAt);
       const { review, pass } = this.mender.prepare(run.turn, this.ended(run.turn.agent_review, result, run.turn, run.log, run.watch?.marks), run.watch?.findings);
-      run.log = null;
       run.turn.agent_review = review;
       if (!pass) {
+        run.log = null;
         this.end(run);
         return;
       }
@@ -237,7 +237,8 @@ export class Reviews {
   async mended(run, pass) {
     const release = this.runs.awake();
     try {
-      const { text, review } = await this.mender.mend(run, run.turn, run.turn.agent_review, pass);
+      const { text, review } = await this.mender.mend(run, run.turn, run.turn.agent_review, pass, () => reviewRequest(run.turn, this.before(run.turn), run.log));
+      run.log = null;
       if (run.over) return;
       Object.assign(run.turn, { assistant_response: text, agent_review: review });
       this.end(run);

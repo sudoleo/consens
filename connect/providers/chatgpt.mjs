@@ -191,7 +191,7 @@ export function planWindows(limits) {
 /** One running app-server for one chat. */
 export class ChatGPTSession {
   constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
-    Object.assign(this, { workspace, model, effort, instructions, commands, review, onIdleLimits, thread: session || "" });
+    Object.assign(this, { workspace, model, effort, instructions, commands, review, mend, onIdleLimits, thread: session || "" });
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = new Map();
@@ -314,7 +314,7 @@ export class ChatGPTSession {
       return;
     }
     // A review replaces what makes Codex a coding agent, and leaves no record.
-    const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER] });
+    const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER] });
     this.agreed(started);
     this.thread = started.thread.id;
   }

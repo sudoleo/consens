@@ -164,7 +164,7 @@ export class FakeSession {
     if (this.stopping) return failed("cancelled");
     say(" from the fake plan.");
     limits(0.25);
-    emit({ k: "usage", input_tokens: 10, output_tokens: 5 });
+    emit({ k: "usage", input_tokens: wants("vast") ? 40_000 : 10, output_tokens: 5 });
     return { k: "done", text: answer, model: this.options.model, session: this.id };
   }
 

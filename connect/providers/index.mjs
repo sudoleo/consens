@@ -176,7 +176,7 @@ export class RealChatGPT {
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
     await this.account.accessToken();
     const codexHome = path.join(mend ? copy : home, "codex");
-    if (mend) copyThread(path.join(home, "codex"), codexHome, session);
+    if (mend && session) copyThread(path.join(home, "codex"), codexHome, session);
     const shared = path.join(this.paths.chatgpt, "models_cache.json");
     passOn(shared, path.join(codexHome, "models_cache.json"));
     const opened = new ChatGPTSession({

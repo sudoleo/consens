@@ -702,8 +702,8 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
 | `along` | Gründlich | das Protokoll schon während der Arbeit, in Runden einer eigenen Sitzung, und dort am Ende die Antwort |
 
 - Das Protokoll (`worklog.mjs`) schreibt das Programm mit, nicht die KI. Es steht nur im
-  Arbeitsspeicher, solange Antwort und Prüfung laufen, und geht nur an den gewählten
-  Anbieter, nie an consens. Schlüssel, Passwörter und Inhalte von Dateien, die dafür da
+  Arbeitsspeicher, solange Antwort, Prüfung und Verbesserung laufen, und geht nur an den gewählten
+  Anbieter und bei einer neuen Sitzung zum Verbessern an den, der die Arbeit getan hat, nie an consens. Schlüssel, Passwörter und Inhalte von Dateien, die dafür da
   sind, kommen gar nicht erst hinein (`secrets.mjs`).
 - Am Ende sind es höchstens 60.000 Zeichen: Anfang und Ende je Schritt, die letzten
   Schritte und Änderungen zuerst. Was fehlt, steht als Lücke darin.
@@ -826,8 +826,10 @@ Prüfung, wenn ein Prüfer gewählt ist (dort stand, wer zahlt); die Oberfläche
     Server: Werkzeuge, Auftrag und Verlauf der Anfrage sind gleich).
   - Codex: eine Kopie der Aufzeichnung in einem eigenen `CODEX_HOME`, leerer Ordner, ohne
     Befehle, Netz, Suche und Schreibrecht. Die Suche läuft bei OpenAI und lässt sich nur
-    ganz abschalten; dadurch ist die Liste der Werkzeuge kürzer und das Gespräch wird
-    einmal neu gelesen.
+    ganz abschalten; dadurch ist die Liste der Werkzeuge kürzer, und das Gespräch wurde in
+    zwei von drei Messungen einmal neu gelesen. Hatte die letzte Anfrage der Antwort 40.000
+    Tokens oder mehr, beginnt deshalb eine neue Sitzung mit Chat, Antwort und dem Protokoll
+    der Prüfung, wo es eines gibt (`mend.mjs ANEW_FROM`): Mehr liest sie nie.
 - **Anmerkungen sind Daten eines anderen Modells**, keine Worte des Nutzers. Der Auftrag
   sagt das, lässt Widerspruch zu und ist der Text von dort.
 - **Eine neue Nachricht gewinnt immer.** Sie wartet nie. Läuft der Durchgang, endet er;

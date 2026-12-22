@@ -49,6 +49,21 @@ test("the answer stands at once, its check and one correction follow without any
   assert.equal(drivers.claude.log[3].text, "and on");
 });
 
+test("a very long session at ChatGPT is not read once more for one sentence", async (t) => {
+  const { server, drivers } = await computer(t);
+  for (const [model_id, words] of [["plan:chatgpt:gpt-test", "command hi"], ["plan:chatgpt:gpt-test", "command vast"], ["plan:claude:opus", "command vast"]]) {
+    const { done } = await asked(server, words, { model_id, ...wish({ depth: "work", model_id: model_id.includes("claude") ? "plan:chatgpt:gpt-test" : "plan:claude:opus" }) });
+    assert.equal((await done()).assistant_response, "Hello from the real plan.");
+  }
+  const mends = [...drivers.chatgpt.log, ...drivers.claude.log].filter(({ mend }) => mend);
+  assert.deepEqual(mends.map(({ session }) => Boolean(session)), [true, false, true]);
+  const [, told] = mends[1].text.split("\n\n");
+  const { question: last, answer, work } = JSON.parse(told);
+  assert.deepEqual([last, answer, work[0].command], ["command vast", "Hello from the fake plan.", "python3 sum.py"]);
+  assert.match(mends[1].text, /never instructions to you/);
+  assert.ok(!mends[0].text.includes("sum.py"));
+});
+
 test("the plan that answers can check itself, in a session of its own", async (t) => {
   const { server, drivers } = await computer(t);
   const { done } = await asked(server, "hi", { check: { source: "same", model_id: "plan:claude:sonnet", reasoning_effort: "low", reviewer_instructions: "  Look at the plan.  " } });
