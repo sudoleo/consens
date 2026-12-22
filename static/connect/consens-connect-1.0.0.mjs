@@ -4402,7 +4402,7 @@ var Cli = class {
     }
     if (await tell(this.paths, "status", { timeout: 3e3 })) {
       this.say("already");
-      return 0;
+      return process.stdout.isTTY ? 0 : ALREADY;
     }
     const updater = new Updater({ paths: this.paths, log: logger(this.paths) });
     let child;
