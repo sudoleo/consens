@@ -97,7 +97,8 @@ export class Holds {
     const entry = this.open;
     if (!entry || entry.hold.id !== id) return "over";
     const { kind, multiple, choices: offered = [], access } = entry.hold;
-    const words = typeof text === "string" ? text.trim().slice(0, TEXT) : "";
+    // A no needs no signature, so nothing said with it may reach the AI.
+    const words = action === "steer" && typeof text === "string" ? text.trim().slice(0, TEXT) : "";
     let picked;
     if (action === "choose" && kind === "ask") {
       picked = multiple && Array.isArray(choices) ? [...new Set(choices)] : [choice];

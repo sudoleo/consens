@@ -855,7 +855,7 @@ anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`
 |---|---|---|
 | `continue` | Befehl, Adresse | dieser eine Befehl; die Adresse für diesen Chat |
 | `always` | Befehl | genau dieser Befehl fragt in diesem Chat nicht mehr |
-| `deny` | alle | nein, die KI macht ohne weiter |
+| `deny` | alle | nein, die KI macht ohne weiter; `text` dabei verfällt, denn ein Nein braucht keine Unterschrift |
 | `choose` | Frage | `choice` (Nummer) oder `choices` bei `multiple` |
 | `steer` | alle | Antwort in eigenen Worten (`text`); bei Befehl und Adresse ein Nein mit Begründung |
 
@@ -979,6 +979,7 @@ job = await undo.begin({chat, turn, folder, only})  // folder: echter Pfad; only
 changes = undo.finish(job)                           // für turn.changes, oder null, wenn alles beim Alten blieb
 ```
 
+- Was in `only` steht, gilt als belegt (`sure`), denn das Programm schreibt es selbst.
 - `finish` folgt in jedem Fall, auch wenn das Schreiben scheitert (`finally`): Bis dahin
   gilt der Ordner als belegt. Wer zugleich darin arbeitet, bekommt wie sonst `shared`.
 - `begin` wirft `path` bei einem Pfad, der aus dem Ordner führt. Links und

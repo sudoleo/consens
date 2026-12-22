@@ -9,6 +9,7 @@ import { childEnv, codexAgreed, codexConfig, codexThread, gitIdentity, validEffo
 import { JsonLines } from "../process.mjs";
 import { VERSION } from "../version.mjs";
 import { typeOf } from "../workspace.mjs";
+import { codexWrote } from "../wrote.mjs";
 import { AGENT_NAME } from "./siwc.mjs";
 
 const REQUEST_TIMEOUT = 30_000;
@@ -131,6 +132,7 @@ export class ChatGPTTurn {
       return;
     }
     if (item.type === "contextCompaction") this.emit({ k: "compact", state: completed ? "compacted" : "compacting" });
+    if (item.type === "fileChange" && completed) this.emit({ k: "wrote", steps: codexWrote(item) });
     const tool = describe(item, this.workspace);
     if (!tool) return;
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);

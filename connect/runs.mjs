@@ -151,13 +151,23 @@ export class Runs {
       const { turn, place } = run;
       const folder = place.path || this.folder(run.chat);
       run.folder = folder;
-      const copy = async () => { run.changing = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, over: () => Boolean(run.stopping || run.over) }); if (run.over) this.undo?.finish(run.changing); };
+      const ended = () => Boolean(run.stopping || run.over);
+      const copy = async () => {
+        const job = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, over: ended });
+        if (run.over) this.undo?.finish(job);
+        else run.changing = job;
+      };
+      const stopped = () => this.end(run, { k: "failed", code: run.stopping || "interrupted" });
       // In a folder of the person's own, an attachment is a change like any other and goes with the rest.
       if (place.path) await copy();
+      if (ended()) return stopped();
       for (const file of turn.attachments || []) {
-        file.placed = placeAttachment(folder, file, this.store.path(run.chat, "files", file.id));
+        const source = this.store.path(run.chat, "files", file.id);
+        file.placed = placeAttachment(folder, file, source);
+        if (run.changing) this.undo.wrote(run.changing, [{ path: file.placed, was: null, text: fs.readFileSync(source) }]);
       }
       if (!place.path) await copy();
+      if (ended()) return stopped();
       const before = place.path ? null : snapshot(folder);
       let result = await this.ask(run, folder);
       // The provider no longer has its own record of this chat. Nothing ran, so the history here takes its place.
@@ -166,12 +176,13 @@ export class Runs {
         this.discard(run.entry);
         result = await this.ask(run, folder);
       }
+      if (run.over) return undefined;
       // What the provider said last counts for its plan, whatever ends the answer itself.
       run.said = result;
       if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
       if (result.k === "done" && result.text && !run.turn.assistant_response) run.writer.text(result.text);
       if (before) this.collect(run, folder, before);
-      this.end(run, result);
+      return this.end(run, result);
     } finally {
       clearInterval(saving);
       run.release();
@@ -292,12 +303,18 @@ export class Runs {
     const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
     const asked = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     // The files are not as the provider left them, and it would build on what is no longer there.
-    const undone = turn.position > 1 && this.store.shown(() => this.store.turn(chatId, turn.position - 1))?.changes?.undo === "undone";
+    const last = turn.position > 1 && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
+    const changes = last?.changes && this.undo ? this.undo.shown(last).changes : null;
+    const undone = changes?.undo === "undone" || changes?.files.some(({ kept }) => kept === "failed");
     const question = undone ? `[The person took back the file changes of the answer before this message.]\n\n${asked}` : asked;
     const asking = entry.session.ask(withHistory(missed, question), (event) => {
       run.heard = Date.now();
       if (event.k === "limits") this.onLimits(provider, event.windows);
       if (run.over || event.k === "limits") return;
+      if (event.k === "wrote") {
+        if (run.changing) this.undo.wrote(run.changing, event.steps);
+        return;
+      }
       if (event.k === "note") this.delivered(run, event.id);
       run.writer.handle(event);
     }, { attachments: attached, hold: (request, withdrawn) => run.holds.ask(request, withdrawn) });
