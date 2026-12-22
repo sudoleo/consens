@@ -12610,6 +12610,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connectAccess.card` und `question` schlagen keinen Chat nach: alles kommt über `hold`,
   `decide` und die gereichten Bauteile, es dürfen also mehrere zugleich stehen (Chat und
   Helfer). `connectKey.sent` ist der eine Weg, eine Anfrage zu unterschreiben.
+- Eine Entscheidung gilt nur der Rückfrage, die auf der Karte stand (`id` und `revision`,
+  `askedBy`/`waitingFor` in `agent-chat.js`). Wartet inzwischen eine andere, geht nichts
+  hinaus und deren Karte erscheint. Wer `connectAccess.card` anderswo einsetzt, prüft das
+  in seinem `decide` selbst.
 - Fremder Text (Befehl, Pfad, Gerätename, Dateiinhalt) kommt nur über `textContent` ins
   Dokument und nie in die Übersetzung; Unsichtbares im Befehl zeigt `visible` als Nummer,
   wie das Programm (`connect/proof.mjs`).

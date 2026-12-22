@@ -2966,6 +2966,96 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  // A yes counts for the question that stood on the card and no other.
+  describe("a click on a question that no longer waits", () => {
+    const at = new Date().toISOString();
+    const consens = { id: "aaaaaaaaaaaa", ask: "confirm", request: "Send the mail?", at, timeout_seconds: 1800 };
+    const program = { id: "bbbbbbbbbbbb", plan: true, proof: true, access: { kind: "command", text: "git push" }, at };
+    const next = { id: "cccccccccccc", ask: "confirm", request: "Delete the folder?", at, timeout_seconds: 1800 };
+    async function asked(first, ready = async () => true) {
+      const { window, document, dom } = boot();
+      await selectAgent(window);
+      const host = document.createElement("div"); host.id = "agentHold"; host.hidden = true;
+      document.body.append(host);
+      let handlers;
+      window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
+      document.getElementById("questionInput").value = "Question";
+      window.App.agentChat.send();
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      const run = window.App.runRegistry.visible();
+      run.metadata.chatId = "a".repeat(32); run.metadata.requestSent = true;
+      window.App.connect = { ...window.App.connect, PROVIDERS: {}, planOf: () => "" };
+      window.App.connectAccess = { ...window.App.connectAccess, ready, card(hold, { shell, actions, button, decide }) {
+        const { card, body, title } = shell("", "");
+        title.textContent = hold.access.text;
+        body.append(actions(button("Allow once", "agent-hold-continue", () => decide("continue"))));
+        return card;
+      } };
+      const catalogFetch = window.fetch, sent = [];
+      window.fetch = vi.fn(async (url, options) => {
+        if (!/\/(hold|secret)$/.test(String(url))) return catalogFetch(url, options);
+        sent.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ status: "decided" }) };
+      });
+      handlers.hold.receive({ hold: first });
+      const settled = () => new Promise(resolve => setTimeout(resolve, 20));
+      return { dom, host, run, sent, settled, receive: hold => handlers.hold.receive({ hold }), yes: () => host.querySelector(".agent-hold-continue") };
+    }
+
+    it.each([["consens", consens], ["the program", program]])("allows nothing else and shows what waits (%s)", async (_, first) => {
+      const { dom, host, run, sent, settled, yes } = await asked(first);
+      const old = yes();
+      // The run waits for another one while the old card still stands.
+      run.metadata.hold = { ...next, receivedAt: Date.now() };
+      old.click();
+      expect(host.textContent).toContain("Delete the folder?");
+      expect(yes().disabled).toBe(false);
+      old.click();
+      await settled();
+      expect(sent).toEqual([]);
+      yes().click();
+      await vi.waitFor(() => expect(sent).toEqual([{ id: next.id, action: "continue", text: "", revision: 0 }]));
+      dom.window.close();
+    });
+
+    it("nor one that came while the browser was being allowed", async () => {
+      let allow;
+      const { dom, host, sent, settled, receive, yes } = await asked(program, () => new Promise(resolve => { allow = resolve; }));
+      yes().click();
+      receive({ ...program, id: next.id, access: { kind: "command", text: "rm -rf build" } });
+      allow(true);
+      await settled();
+      expect(sent).toEqual([]);
+      expect(host.textContent).toContain("rm -rf build");
+      dom.window.close();
+    });
+
+    it("nor a halt that joined it unseen", async () => {
+      const first = { id: "aaaaaaaaaaaa", kind: "injection", reason: "First.", reviewer: "A", step: "", at, timeout_seconds: 1800 };
+      const { dom, host, run, sent, settled, yes } = await asked(first);
+      run.metadata.hold = { ...run.metadata.hold, revision: 1, reasons: [{ reviewer: "A", kind: "injection", reason: "First." }, { reviewer: "B", kind: "harm", reason: "Second." }] };
+      yes().click();
+      await settled();
+      expect(sent).toEqual([]);
+      expect(host.textContent).toContain("Second.");
+      yes().click();
+      await vi.waitFor(() => expect(sent.map(item => item.revision)).toEqual([1]));
+      dom.window.close();
+    });
+
+    it("nor takes a key for another one", async () => {
+      const secret = { id: "aaaaaaaaaaaa", ask: "secret", secret: "FIRST_KEY", request: "A key", at, timeout_seconds: 1800 };
+      const { dom, host, run, sent, settled, yes } = await asked(secret);
+      host.querySelector("textarea").value = "value";
+      run.metadata.hold = { ...secret, id: next.id, secret: "SECOND_KEY", receivedAt: Date.now() };
+      yes().click();
+      await settled();
+      expect(sent).toEqual([]);
+      expect([host.querySelector("textarea").placeholder, host.querySelector("textarea").value]).toEqual(["SECOND_KEY", ""]);
+      dom.window.close();
+    });
+  });
+
   // A domain for the workspace: the user
   // decides every one, after the reviewers; "Allow for this chat" goes on,
   // "Don't allow" tells the agent no.
