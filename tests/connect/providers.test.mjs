@@ -11,7 +11,7 @@ import { Awake } from "../../connect/awake.mjs";
 import { childEnv, claudeSettings, codexConfig, containedByDefault, rulePath } from "../../connect/policy.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { CodexProgram } from "../../connect/programs.mjs";
-import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
+import { ChatGPTSession, ChatGPTTurn, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession, ClaudeTurn, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
@@ -364,6 +364,16 @@ test("Claude Code says that the plan is used up, and a Stop does not hide it", p
     if (deaf) session.close();
     assert.deepEqual(await answer, { k: "failed", code: "limit_reached", session: "s-1", resets_at: 1900000000 });
   }
+});
+
+test("Codex says that the plan is used up, and a Stop does not hide it", () => {
+  const said = [];
+  for (const codexErrorInfo of ["usageLimitExceeded", "serverOverloaded"]) {
+    const turn = new ChatGPTTurn({ workspace: "", emit() {}, finish: ({ code }) => said.push(code), thread: "t", model: "gpt-test" });
+    turn.notification("error", { threadId: "t", willRetry: false, error: { codexErrorInfo } });
+    turn.notification("turn/completed", { threadId: "t", turn: { status: "interrupted" } });
+  }
+  assert.deepEqual(said, ["limit_reached", "cancelled"]);
 });
 
 test("with a chat go only the sessions of it that were written down, also in its own folder", (t) => {

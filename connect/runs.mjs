@@ -162,16 +162,16 @@ export class Runs {
       if (result.code === "session_lost" && !run.stopping) {
         this.remember(run.chat, run.provider, null);
         this.discard(run.entry);
+        run.entry = null;
         result = await this.ask(run, folder);
       }
       if (run.over) return undefined;
-      // What the provider said last counts for its plan, whatever ends the answer itself.
-      run.said = result;
-      if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
-      if (result.k === "done" && result.text && !run.turn.assistant_response) run.writer.text(result.text);
-      if (before) this.collect(run, folder, before);
+      this.heard(run, result);
+      if (result.k === "done" && result.text && !run.stopping && !run.turn.assistant_response) run.writer.text(result.text);
+      // What lies in another folder by now is not the answer's.
+      if (before && this.stands(run)) this.collect(run, folder, before);
       await this.compared(run);
-      return this.end(run, result);
+      return this.end(run, run.stopping ? { ...result, k: "failed", code: run.stopping } : result);
     } finally {
       clearInterval(saving);
       run.release();
@@ -185,10 +185,15 @@ export class Runs {
   }
 
   /** The copy, a place in the queue, a sign-in and a person who is asked all take time. Afterwards the folder or one it may read can be another one, and the right to it or the device gone. */
-  intact({ place, device, folder, at, reading = [] }) {
+  intact(run) {
+    const { place, device, reading = [] } = run;
     if (!this.access.still({ ...place, device })) throw Object.assign(new Error("access"), { code: "cancelled" });
-    const there = place.path ? this.access.intact(place) : openWorkspace(this.files, folder);
-    if (!there || !sameFolder(at, identityOf(folder)) || !reading.every((dir) => this.made(dir))) throw Object.assign(new Error("folder"), { code: "folder_gone" });
+    if (!this.stands(run) || !reading.every((dir) => this.made(dir))) throw Object.assign(new Error("folder"), { code: "folder_gone" });
+  }
+
+  /** The folder a run works in is still the one it began in. */
+  stands({ place, folder, at }) {
+    return Boolean(place.path ? this.access.intact(place) : openWorkspace(this.files, folder)) && sameFolder(at, identityOf(folder));
   }
 
   /** The same as a question. */
@@ -390,7 +395,9 @@ export class Runs {
         throw error;
       });
       if (!entry.session) {
-        opening.then(() => this.discard(entry), () => this.clear(entry));
+        // Whoever closes this program waits for the provider's.
+        const late = opening.then(() => this.discard(entry), () => this.clear(entry)).then(() => this.leaving.delete(late));
+        this.leaving.add(late);
         return { k: "failed", code: run.stopping };
       }
     }
@@ -401,18 +408,11 @@ export class Runs {
       this.discard(entry);
       return { k: "failed", code: "interrupted" };
     }
-    try {
-      this.intact(run);
-    } catch (error) {
-      this.discard(entry);
-      throw error;
-    }
     run.session = entry.session;
     run.entry = entry;
     if (run.stopping) return { k: "failed", code: run.stopping };
-    // The plan was used up while its program was still opening: asking now would be in vain.
-    if (run.spent) return run.spent;
-    run.asked = true;
+    const hindered = this.hindered(run);
+    if (hindered) return hindered;
     run.writer.started();
     const missed = this.store.turnsAfter(chatId, known?.seen || 0).filter((earlier) => earlier.position < turn.position);
     const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
@@ -425,7 +425,7 @@ export class Runs {
       if (run.over || event.k === "limits" || event.k === "session") return;
       if (event.k === "note") this.delivered(run, event.id);
       run.writer.handle(event);
-    }, { attachments: attached, hold: (request, withdrawn) => run.holds.ask(request, withdrawn), there: () => this.may(run) });
+    }, { attachments: attached, hold: (request, withdrawn) => run.holds.ask(request, withdrawn), begin: () => this.hindered(run), there: () => this.may(run) });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -437,6 +437,14 @@ export class Runs {
       this.remember(chatId, provider, { id: result.session, origin, memory: entry.memory, seen: read ? turn.position : known?.seen || 0 });
     }
     return result;
+  }
+
+  /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. */
+  hindered(run) {
+    // The plan was used up meanwhile, so asking would be in vain.
+    if (run.spent) return run.spent;
+    const code = this.lost(run);
+    return code ? { k: "failed", code } : null;
   }
 
   /** A provider program that is running anyway, or null. */
@@ -520,17 +528,23 @@ export class Runs {
     this.running.delete(run.chat);
     this.onChange();
     this.live.finish(run.chat, run.request);
-    const said = run.said || result;
     this.keepWarm(run);
+    this.heard(run, result);
+    this.log("run_ended", { chat: run.chat, provider: run.provider, code: result.code || "ok", ms: Date.now() - run.startedAt });
+  }
+
+  /** What the provider said last counts for its plan, whatever ends the answer itself, and at once: until the end of the answer others could still ask in vain. */
+  heard(run, said) {
+    if (run.said) return;
+    run.said = said;
     this.onOutcome(run.provider, said, run.startedAt);
     if (said.code === "limit_reached") this.giveUp(run.provider, said);
-    this.log("run_ended", { chat: run.chat, provider: run.provider, code: result.code || "ok", ms: Date.now() - run.startedAt });
   }
 
   /** The plan is used up: whoever has not asked the provider yet hears so now instead of asking in vain. */
   giveUp(provider, { code, resets_at }) {
     const result = { k: "failed", code, resets_at };
-    for (const run of this.running.values()) if (run.provider === provider && !run.asked) run.spent = result;
+    for (const run of this.running.values()) if (run.provider === provider) run.spent = result;
   }
 
   conclude(run, result) {
@@ -577,7 +591,7 @@ export class Runs {
   keepWarm(run) {
     const { entry } = run;
     if (!entry) return;
-    if (run.stopping || !entry.session.alive || !this.store.get(run.chat) || this.shut) {
+    if (run.stopping || !entry.session.alive || this.lost(entry) || !this.store.get(run.chat) || this.shut) {
       this.discard(entry);
       return;
     }
@@ -691,8 +705,10 @@ export class Runs {
   }
 
   /** This program is closing: what still runs is recorded as cut off, with the text it has. Resolves when no provider program is left. */
-  shutdown() {
+  async shutdown() {
     this.shut = true;
+    // One that is still opening its program belongs to nobody yet: `ask` lets go of it.
+    const opening = [...this.running.values()].filter((run) => !run.entry && !run.leave).map((run) => run.finished);
     for (const run of [...this.running.values()]) {
       if (run.leave) run.leave();
       else {
@@ -701,6 +717,7 @@ export class Runs {
       }
     }
     this.closeWarm();
-    return Promise.all(this.leaving);
+    await Promise.all(opening);
+    while (this.leaving.size) await Promise.all(this.leaving);
   }
 }
