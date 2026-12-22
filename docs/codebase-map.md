@@ -12212,6 +12212,13 @@ Tests: `tests/test_chat_branches.py`, `tests/js/side-chat.test.mjs`,
 `tests/js/chat-branch.test.mjs`, `tests/e2e/test_side_chat_frontend.py` (samt
 Weg über den echten Server und den Emulator).
 
+**Eine frühere Frage bearbeiten.** Der Stift an einer Frage im Verlauf (am Handy
+langer Druck, „Edit in a new chat“) kopiert den Chat bis direkt vor diese Frage
+und legt sie dort ins Feld (`App.chatBranch.pencil`/`edit`); vor der ersten Frage
+genügt ein neuer Chat. Die neueste Frage geht weiter ohne Kopie ins Feld
+(`agent-chat.js editLastMessage`). Fragen mit Dateien, aus einer Watch, in
+temporären Chats und in Chats des eigenen Abos haben keinen Stift.
+
 ### Suche im Text der Chats
 Firestore kann keinen Text durchsuchen, und je Suche alle Turns eines Kontos zu
 lesen wäre teuer. Deshalb liegt der reine Text jeder Nachricht (Frage, Antwort)

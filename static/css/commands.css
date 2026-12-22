@@ -33,7 +33,7 @@
   font: inherit;
   font-size: var(--font-size-base);
 }
-.palette-content > .palette-input:focus { border-color: var(--line-soft); outline: none; box-shadow: none; }
+.palette-content > .palette-input:focus { border-color: var(--line-soft); box-shadow: none; }
 .palette-input::placeholder { color: var(--ink-3); }
 .palette-list {
   flex: 1 1 auto;

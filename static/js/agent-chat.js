@@ -1130,8 +1130,12 @@
       }
       ask.classList.add("thread-history-question");
       ask.querySelector(".thread-ask-text")?.classList.add("thread-history-question-text");
-      // Only the newest message has the pencil (syncAskEdit).
+      // The newest message goes back into the field (syncAskEdit), one the
+      // chat went on from needs a new chat (chat-branch.js).
       ask.querySelector(".thread-ask-edit")?.remove();
+      if (panel.querySelector(".agent-branch-pill") && !ask.classList.contains("is-watch-run")) {
+        App.chatBranch.pencil(ask.querySelector(".thread-ask-bubble"));
+      }
       panel.classList.add("thread-history-answer");
       panel.removeAttribute("aria-label");
       delete panel.dataset.turnKey;
@@ -1879,7 +1883,9 @@
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', App.t ? App.t('Message options') : 'Message options');
     menu.append(askMenuItem('copy', 'Copy'));
+    const earlier = bubble.closest('.thread-history-question') && bubble.querySelector('.thread-ask-edit');
     if (askCanEdit(bubble)) menu.append(askMenuItem('edit', 'Edit'));
+    else if (earlier) menu.append(askMenuItem('edit', 'Edit in a new chat'));
     App.popover?.register(menu, { close: () => closeAskMenu() });
     App.popover?.opened(menu, { trigger: bubble });
     App.popover?.menuKeys?.(menu, { close: () => closeAskMenu(), opener: bubble });
@@ -1899,7 +1905,11 @@
       if (!item) return;
       event.stopPropagation();
       closeAskMenu();
-      if (item.dataset.action === 'edit') { editLastMessage(); return; }
+      if (item.dataset.action === 'edit') {
+        if (earlier) App.chatBranch.edit(bubble);
+        else editLastMessage();
+        return;
+      }
       navigator.clipboard?.writeText(question)
         .then(() => App.haptic?.('success'))
         .catch(() => App.showPopup?.('Copy to clipboard failed.'));
