@@ -91,6 +91,27 @@ it('leaves an answer of consens and an unfinished one alone', async () => {
   expect(button()).toBeNull();
 });
 
+it('keeps the first notice’s space only under the latest answer that lost it', async () => {
+  const { w, d, turn, body, settings, draw, hint } = await boot({ plans: { chatgpt: true } });
+  body.id = 'agentAnswerBody';
+  expect(hint()).toContain('The chat up to this answer');
+  settings.set('plan_check_explained', true);
+  draw();
+  const space = d.querySelector('.plan-check-space');
+  expect(space.inert).toBe(true);
+  expect(hint()).toBe('');
+  expect(w.sessionStorage.getItem('plan-check-hint-turn')).toBe(turn.id);
+
+  w.App.planReview.attach(body, { ...turn, id: 'b'.repeat(32) }, { eligible: true });
+  expect(d.querySelector('.plan-check-space')).toBeNull();
+  draw();
+  expect(d.querySelector('.plan-check-space').inert).toBe(true);
+  body.removeAttribute('id');
+  body.classList.add('thread-history-answer-body');
+  draw();
+  expect(d.querySelector('.plan-check-space')).toBeNull();
+});
+
 it('writes a check by consens down first, keeps the result with the chat and then clears it there', async () => {
   let ended = false;
   const { w, d, turn, calls, state, button, hint, running, settings } = await boot({ providers: { claude: plan({ state: 'absent', models: [] }), chatgpt: plan() } });

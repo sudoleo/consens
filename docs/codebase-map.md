@@ -12526,8 +12526,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
   Zeile der Antwort. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt), und
-  ein Nachsehen beim Rechner liest nur (`saved`). Tests: `tests/js/plan-review.test.mjs`,
-  `tests/e2e/test_plan_review_frontend.py`.
+  ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
+  Gegenprüfung nutzt den Abstand der neuesten Antwort zum Eingabefeld. Wenn
+  der Hinweis verschwindet, behält die Antwort seinen Platz unsichtbar und
+  inaktiv (`.plan-check-space`), damit das Seitenende stehen bleibt. Für das
+  Neuladen im selben Tab merkt sich `sessionStorage["plan-check-hint-turn"]`
+  nur die betroffene Turn-ID. Im Verlauf entfällt dieser Platz. Tests:
+  `tests/js/plan-review.test.mjs`, `tests/e2e/test_plan_review_frontend.py`.
 - Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
   `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
   Anfrage.

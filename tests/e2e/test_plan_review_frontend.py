@@ -158,6 +158,12 @@ def places(page):
     }""")
 
 
+def assert_still(before, now):
+    assert now["answer"] == pytest.approx(before["answer"], abs=1)
+    assert now["copy"] == pytest.approx(before["copy"], abs=1)
+    assert now["mine"] == pytest.approx(before["mine"], abs=1)
+
+
 @VIEWS
 def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device(), access=("chatgpt",), turns=2)
@@ -188,6 +194,16 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         page.wait_for_function("() => App.connect?.fresh() === true")
         open_chat(page)
         expect(line).to_have_text("Antwort wird geprüft…")
+        resumed = places(page)
+        page.evaluate("""() => {
+          window.answerTops = [];
+          function sample() {
+            const text = document.querySelector('#agentAnswerBody p');
+            answerTops.push(text?.getBoundingClientRect().top ?? -1);
+            window.nextSample = requestAnimationFrame(sample);
+          }
+          sample();
+        }""")
         computer.end()
         notes = page.locator('#agentAnswer .agent-evidence-link[data-section="differences"]')
         expect(notes).to_have_accessible_name(re.compile("Anmerkung"))
@@ -197,8 +213,10 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         expect(mark).to_have_text(WRONG)
         page.wait_for_timeout(1200)
         after = places(page)
-        for now in (during, after):
-            assert all(abs(a - b) <= 1 for a, b in zip([*before["answer"], before["copy"], before["mine"]], [*now["answer"], now["copy"], now["mine"]])), (before, now)
+        tops = page.evaluate("() => { cancelAnimationFrame(nextSample); return answerTops; }")
+        assert max(tops) - min(tops) <= 1
+        for now in (during, resumed, after):
+            assert_still(before, now)
         shot(page, f"3-ergebnis-{suffix(view)}")
         mark.click()
         expect(page.get_by_text(NOTE)).to_be_visible()
@@ -216,6 +234,7 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         page.wait_for_function("() => App.connect?.fresh() === true")
         open_chat(page)
         expect(mark).to_have_text(WRONG)
+        assert_still(before, places(page))
         # The older answer still offers it; the sentence is known by now.
         expect(page.get_by_role("button", name=OTHERS)).to_have_count(1)
         expect(hint).to_have_count(0)
@@ -229,6 +248,7 @@ def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4
     context, page = open_app(browser, phase4_server, computer, view)
     try:
         open_chat(page)
+        before = places(page)
         older = page.locator(".thread-history-turn").first
         press_old = older.get_by_role("button", name=OTHERS, exact=True)
         expect(older.locator(".plan-check-hint")).to_have_count(0)
@@ -243,6 +263,13 @@ def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4
         expect(older.locator(".plan-check-run")).to_have_text("Antwort wird geprüft…")
         expect(older.locator(".plan-check-hint")).to_have_text(HINT)
         assert len(computer.asked) == 1
+        # The same notice also disappears from the latest answer when the
+        # first check finishes elsewhere in the chat.
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        computer.end()
+        expect(older.locator(".plan-check-run")).to_have_count(0)
+        expect(page.locator(".plan-check-hint")).to_have_count(0)
+        assert_still(before, places(page))
     finally:
         context.close()
 
