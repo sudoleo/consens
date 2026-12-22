@@ -200,22 +200,36 @@
     const filled = Boolean(text && input && !input.disabled && !input.value.trim());
     if (filled) {
       if (!document.body.classList.contains("is-hero")) document.getElementById("newRunButton")?.click();
-      input.value = text;
-      source = "link";
-      // Autosize, the demo chip, collapse and Send follow the field's input.
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      if (!App.nativeChat?.focus()) input.focus({ preventScroll: true });
-      input.setSelectionRange(input.value.length, input.value.length);
-      App.questionLink.showStart(input);
+      put(input, text);
     }
     track("app_question_link", { filled, guest: Boolean(App.isGuestComposer?.()) });
+  }
+
+  function put(input, text) {
+    input.value = text;
+    source = "link";
+    // Autosize, the demo chip, collapse and Send follow the field's input.
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    if (!App.nativeChat?.focus()) input.focus({ preventScroll: true });
+    input.setSelectionRange(input.value.length, input.value.length);
+    App.questionLink.showStart(input);
+  }
+
+  // A question the person just gave the iPhone app (native-entry.js). Unlike
+  // a link's it is their own, so it joins a draft instead of giving way to it.
+  function ask(question) {
+    const input = field();
+    const text = String(question || "").trim();
+    if (!text || !input || input.disabled) return;
+    const draft = input.value.trim();
+    put(input, draft ? `${draft}\n\n${text}` : text);
   }
 
   // The waiting question stays in the field but no longer goes out by itself
   // (firebase.js: a login link from another browser's request).
   function forgetPending() { writePending(null); }
 
-  App.composerInvite = { sendAsGuest, afterAccessUpdate, takeAskContext, forgetPending };
+  App.composerInvite = { ask, sendAsGuest, afterAccessUpdate, takeAskContext, forgetPending };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();
 })();

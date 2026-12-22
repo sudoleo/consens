@@ -170,6 +170,21 @@ describe("the iPhone chat editor", () => {
     expect(click).toHaveBeenCalledOnce();
   });
 
+  it("stays while a card waits for a decision, and gives way to a card with a field of its own", async () => {
+    const p = await phone();
+    const hold = p.document.createElement("div");
+    hold.id = "agentHold";
+    hold.innerHTML = "<button>Allow</button>";
+    p.document.body.append(hold);
+    p.chat.sync();
+    await p.frame();
+    expect(p.last().surface).not.toBe("web");
+    hold.append(p.document.createElement("textarea"));
+    p.chat.sync();
+    await p.frame();
+    expect(p.last().surface).toBe("web");
+  });
+
   it("says ahead of the first letter what the button becomes, and corrects it when that changes", async () => {
     const p = await phone();
     let ready = true, running = false;

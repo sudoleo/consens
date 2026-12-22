@@ -200,9 +200,17 @@
   .side-chat-list { font-size: 1rem; }
   /* 16px, or iOS zooms the page into the field. */
   .side-chat .side-chat-input:is(*, :focus) { font-size: 1rem; }
+  /* The home indicator's room is under the keyboard. */
+  body.keyboard-open .side-chat-form { padding-bottom: 8px; }
+  /* The ground stays behind the keyboard while the field rides on it. */
+  .native-app .side-chat { padding-bottom: var(--keyboard-inset, 0px); }
 }
 @media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
   .side-chat { transition-duration: var(--dur-sheet); }
+  .native-app .side-chat {
+    transition: opacity var(--dur-sheet) var(--ease-out), translate var(--dur-sheet) var(--ease-out),
+      padding-bottom var(--dur-keyboard) var(--ease-keyboard);
+  }
   .side-chat.is-leaving { opacity: 1; transition-duration: var(--dur-sheet-out); transition-timing-function: var(--ease-leave); }
   @starting-style { .side-chat:not([hidden]) { opacity: 1; } }
 }

@@ -3,7 +3,7 @@
  * answer, including the Agent answer that is currently on screen, not only to
  * answers that already moved into the chat history.
  */
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const contexts = [];
@@ -122,6 +122,15 @@ it("only acts once on the current range and account, and sends titles to UIKit",
   window.App.authState.generation++;
   menu.choose("user", "ask");
   expect(asked).toEqual([]);
+  // A newer app draws whatever the page lists; the older one knows its keys.
+  window.App.sideChat = { available: () => true, open: vi.fn() };
+  expect(menu.open("list", { list: true }).map(item => [item.action, item.title, Boolean(item.symbol)])).toEqual([
+    ["ask", "Ask about this", true], ["side", "Ask on the side", true],
+    ["add", "Remember", true], ["correct", "Correct memory", true],
+  ]);
+  menu.choose("list", "side");
+  expect(window.App.sideChat.open).toHaveBeenCalledOnce();
+  select(ctx, second);
   menu.open("active");
   menu.choose("active", "ask");
   select(ctx, second);

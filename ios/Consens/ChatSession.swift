@@ -130,6 +130,22 @@ final class ChatSession {
         field?.becomeFirstResponder()
     }
 
+    /// A question given while the app launches stands in the field at once,
+    /// like words typed over the launch screen. False once a page is there:
+    /// it knows the chats and their drafts.
+    func ask(_ question: String) -> Bool {
+        guard !hasDocument, controls == nil else { return false }
+        let words = draft.isEmpty ? question : "\n\n" + question
+        if let field {
+            field.selectedRange = NSRange(location: field.text.utf16.count, length: 0)
+            field.insertText(words)
+        } else {
+            interacted = true
+            draft += words
+        }
+        return true
+    }
+
     func endEditing() {
         pendingFocus = false
         field?.resignFirstResponder()

@@ -40,6 +40,7 @@
   const UNDER = 0.3;
 
   const THEMES = [
+    { value: "", label: "Automatic" },
     { value: "light", label: "Light" },
     { value: "dark", label: "Dark" },
   ];
@@ -141,6 +142,12 @@
   }
 
   function buildRows() {
+    // Inside the app there is no browser whose language it could be.
+    const automatic = App.native && document.querySelector('#languageSelect > option[value="auto"]');
+    if (automatic) {
+      automatic.textContent = t("iPhone language");
+      automatic.dataset.description = t("Follows the language of your iPhone.");
+    }
     nodes.body.querySelectorAll(".settings-choice-row select").forEach(select => {
       const section = select.closest(".settings-section");
       if (!section || section.querySelector(":scope > .settings-row")) return;
@@ -211,8 +218,8 @@
     return option?.dataset.short || textOf(option);
   }
 
-  function dark() {
-    return document.body.classList.contains("dark-mode");
+  function themeName() {
+    return t(THEMES.find(theme => theme.value === (App.theme?.choice() || "")).label);
   }
 
   function preview(field) {
@@ -250,7 +257,7 @@
     clearTimeout(state.resting);
     nodes.body.querySelectorAll(".settings-row[data-settings-choice]").forEach(row => {
       const id = row.dataset.settingsChoice;
-      if (id === "theme") setRow(row, { value: t(dark() ? "Dark" : "Light") });
+      if (id === "theme") setRow(row, { value: themeName() });
       else {
         const select = document.getElementById(id);
         if (select) setRow(row, { value: selectValue(select) });
@@ -266,7 +273,7 @@
     });
     const values = {
       memorySettingsSection: memoryValue,
-      displaySettingsSection: () => t(dark() ? "Dark" : "Light"),
+      displaySettingsSection: themeName,
     };
     nodes.nav.querySelectorAll("[data-settings-tab]").forEach(tab => {
       const node = tab.querySelector(".settings-nav-value");
@@ -723,10 +730,8 @@
         title: nameOf(row),
         lead: "",
         options: THEMES.map(theme => ({ value: theme.value, label: t(theme.label), description: "" })),
-        current: dark() ? "dark" : "light",
-        pick: value => {
-          if ((value === "dark") !== dark()) document.getElementById("mobileModeToggle")?.click();
-        },
+        current: App.theme?.choice() ?? "",
+        pick: value => App.theme?.choose(value),
       };
     }
     const select = document.getElementById(id);

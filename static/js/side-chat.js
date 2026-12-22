@@ -667,9 +667,11 @@
     fitKeyboard();
   }
   // The keyboard of a phone covers the page instead of shrinking it: the
-  // sheet takes what is left, so its field stands above the keys.
+  // sheet takes what is left, so its field stands above the keys. In the
+  // iPhone app the visible part never shrinks; there --keyboard-inset
+  // (composer-keyboard.js) lifts the field, in side-chat.css.
   function fitKeyboard() {
-    if (!ui) return;
+    if (!ui || App.native?.can("keyboard")) return;
     const screen = view && document.body.classList.contains("side-chat-covers") ? window.visualViewport : null;
     if (!screen) { ui.panel.style.removeProperty("height"); ui.panel.style.removeProperty("top"); return; }
     ui.panel.style.height = `${screen.height}px`;

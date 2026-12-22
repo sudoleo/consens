@@ -40,14 +40,15 @@ final class SelectionMenu {
         let result = try? await shell.page.callJavaScript(
             """
             if (location.origin === new URL(origin).origin && location.pathname === "/app")
-                return window.App?.selectionMenu?.open?.(key)
+                return window.App?.selectionMenu?.open?.(key, {list: true})
             """,
             arguments: ["origin": shell.config.origin.absoluteString, "key": key])
-        guard let titles = result as? [String: String], shell.phase == .ready else { return [] }
-        let commands = [("ask", "arrowshape.turn.up.left"), ("add", "bookmark"), ("correct", "pencil")]
-        return commands.compactMap { action, symbol -> UIAction? in
-            guard let title = titles[action], !title.isEmpty, title.utf8.count <= 100 else { return nil }
-            return UIAction(title: title, image: UIImage(systemName: symbol)) { [weak self] _ in
+        guard let rows = result as? [[String: String]], rows.count <= 8, shell.phase == .ready else { return [] }
+        return rows.compactMap { row -> UIAction? in
+            guard let action = row["action"], let title = row["title"], !title.isEmpty, title.utf8.count <= 100 else {
+                return nil
+            }
+            return UIAction(title: title, image: row["symbol"].flatMap { UIImage(systemName: $0) }) { [weak self] _ in
                 Task { @MainActor in
                     await self?.choose(action, key: key)
                 }
