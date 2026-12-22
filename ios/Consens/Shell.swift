@@ -526,6 +526,7 @@ final class Shell {
             return .done()
         case .navigation(let state):
             navigation = state
+            if state.tab != .chat { endFind() }
             if answeredTap == tap || state.tab == landing { landing = nil }
             pageSpoke()
             return .done()
@@ -535,6 +536,7 @@ final class Shell {
             if chat.controls == nil, let edge = keyboardEdge, edge.height > 0 {
                 tell(KeyboardMotion(height: edge.height, duration: 0, curve: edge.curve))
             }
+            if chat.controls?.chat != state.chat || state.surface != .thread { endFind() }
             chat.accept(state)
             pageSpoke()
             return .done(completed: true)
@@ -559,6 +561,12 @@ final class Shell {
             if changed { WidgetCenter.shared.reloadAllTimelines() }
             return reply
         }
+    }
+
+    /// Its marks lie over the page and would stay on the next one.
+    private func endFind() {
+        guard let find = webView?.findInteraction, find.isFindNavigatorVisible else { return }
+        find.dismissFindNavigator()
     }
 
     func browse(_ url: URL) {

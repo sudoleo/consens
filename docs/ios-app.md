@@ -440,7 +440,7 @@ Antwort, ein älteres Web), lädt die App die passende Adresse
 - **+ › Im Chat suchen** (nur in einem Chat, Fähigkeit `find`) zeigt iOS' eigene
   Suche über der Tastatur, mit Trefferzahl und Pfeilen; eine Tastatur am iPhone
   öffnet sie mit ⌘F. Solange sie offen ist (`html.is-finding`), zählen Schublade
-  und verborgene Überschrift nicht mit.
+  und verborgene Überschrift nicht mit. Ein anderer Chat oder Tab schließt sie.
 - Fragt der Agent mit einer Karte nach, bleibt das native Feld stehen.
   Nur eine Karte mit eigenem Textfeld übernimmt es (`surface: "web"`).
 - Der kleine Chat neben dem Chat und Hinweise sitzen über Feld und Tastatur:
