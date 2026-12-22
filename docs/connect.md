@@ -125,6 +125,33 @@ providers: {claude: Provider, chatgpt: Provider}}`
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
 
+## Einrichten ohne Terminal (Mac)
+
+Der Weg für alle, die kein Terminal kennen. Entwurf: vier Bilder, je ein Satz und
+ein Knopf. Die Zeile fürs Terminal bleibt für Windows, Linux und Fachleute hinter
+einem Link.
+
+1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf „Für den Mac laden“.
+2. consens wartet und geht von selbst weiter.
+3. Der Nutzer öffnet die Mac-App. Sie würfelt `state`, lauscht auf
+   `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=mac&port=<port>&state=<state>`
+   im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
+   (`POST /agent/connect/pairings`) und leitet das Fenster auf
+   `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
+   eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
+   Kontoadresse und koppelt erst nach „Verbinden“. Danach leitet sie den Browser
+   auf `<Basis>/app?connect=done`. `port` ist eine Zahl von 1024 bis 65535, `state`
+   32 bis 64 Zeichen aus `A-Za-z0-9_-`; die Seite baut die Adresse selbst und leitet
+   nirgendwo anders hin.
+4. consens: „Dein Mac ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
+
+**Die Mac-App** (`mac/`) wohnt in der Menüleiste und ist die sichtbare Kontrolle:
+Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen, Pause, Mac trennen.
+Sie bringt Node und das Programm mit und enthält keine zweite Logik: Alles geht
+über den Steueranschluss des Programms (`connect/control.mjs`). Pause heißt: keine
+neuen Nachrichten, die Leitung ist zu, laufende Arbeit endet. Verteilt wird sie nur
+signiert und von Apple beglaubigt, weil macOS sonst vor ihr warnt.
+
 ## Die Leitung: `GET /connect/ws`
 
 WebSocket, den immer der Rechner öffnet. `Authorization: Bearer <token>`,
