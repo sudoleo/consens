@@ -219,15 +219,19 @@ test("a review goes on without a line, ends with a closed plan and with its chat
   assert.ok(app.runs.idle && app.store.gone(third.chat));
 });
 
-test("two at once, reviews included", async (t) => {
-  const { server, app } = await computer(t);
-  const chats = [await answered(server, "pause"), await answered(server, "pause"), await answered(server, "pause")];
-  const running = chats.slice(0, 2).map(({ address }) => server.request("POST", address, click()));
+test("a review takes a place like an answer, and gives it to whoever is next in line", async (t) => {
+  const { server, app } = await computer(t, { slots: 2 });
+  const chats = [await answered(server, "pause"), await answered(server, "pause"), await answered(server)];
+  const reviews = chats.slice(0, 2).map(({ address }) => server.request("POST", address, click()));
   await until(() => app.runs.running.size === 2);
-  assert.equal((await server.ask("POST", chats[2].address, click())).json.code, "busy");
-  assert.equal((await server.ask("POST", "/agent", question(chats[2].chat, "hi"))).json.code, "busy");
+  const next = server.request("POST", "/agent", question(chats[2].chat, "hi"));
+  await until(() => app.runs.running.get(chats[2].chat)?.queued);
+  const [first] = app.runs.running.values();
+  app.runs.stop(first.chat, first.request);
+  assert.equal(last(await next.finish()).type, "final");
+  assert.equal(app.runs.running.size, 1, "the other review goes on");
   app.runs.stopAll();
-  await Promise.all(running.map((request) => request.finish()));
+  await Promise.all(reviews.map((request) => request.finish()));
   assert.ok(app.runs.idle);
 });
 

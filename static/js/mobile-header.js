@@ -14,6 +14,7 @@
   const footer = document.getElementById('runProvenance');
   const output = document.getElementById('consensusOutput');
   const watch = document.getElementById('watchDashboard');
+  const tasks = document.getElementById('tasksPage');
   const drawerFoot = document.querySelector('.sidebar-footer-row');
   const historyHeader = document.getElementById('nativeHistoryHeader');
   const newChat = document.getElementById('newRunButton');
@@ -41,7 +42,7 @@
     // the source of readiness while the buttons are temporarily outside it.
     actions.hidden = mobile && (document.body.classList.contains('is-hero')
       || !footer || footer.hidden || !output || output.hidden
-      || output.classList.contains('is-hidden') || (watch && !watch.hidden)
+      || output.classList.contains('is-hidden') || (watch && !watch.hidden) || (tasks && !tasks.hidden)
       || !document.getElementById('consensusAnswerBody')?.textContent.trim());
     const movedActions = place(actions, mobile ? header : homes.get(actions).parentElement);
     // In the island the toggle draws three dots and its menu also shares;
@@ -163,6 +164,6 @@
   if (sidebar) observer.observe(sidebar, {attributes:true, attributeFilter:['class']});
   if (footer) observer.observe(footer, {attributes:true, attributeFilter:['hidden']});
   if (output) observer.observe(output, {attributes:true, attributeFilter:['hidden','class']});
-  if (watch) observer.observe(watch, {attributes:true, attributeFilter:['hidden']});
+  for (const page of [watch, tasks]) if (page) observer.observe(page, {attributes:true, attributeFilter:['hidden']});
   sync();
 })();

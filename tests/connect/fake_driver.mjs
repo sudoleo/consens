@@ -6,7 +6,12 @@
  *   think   thoughts before the answer      search  a web search with sources
  *   command a command with output           file    writes ergebnis.csv
  *   huge    writes film.bin, too large to download
+ *   carry   brings what a chosen answer changed into the project, as far as its question names it
+ *   save {"path": "text"}  writes these files and removes those with null
+ *   bring own words  puts "both" into a.txt, the way an agent edits
+ *   use [["tool", {…}]…]  uses the helper tools one after the other and reads notes in between
  *   deaf    ends without having read a note, hush says nothing more until stopped
+ *   delegate [{…}]  hands these tasks to helpers and says what came back
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up (with hush: ends once stopped)
  *   signedout / crash / lost                those failures
  *   edit    changes notes.txt, writes new/neu.txt and removes alt.txt in its folder
@@ -33,6 +38,18 @@ export const FAKE_MARKS = [
 ];
 
 let sessions = 0;
+let calls = 0;
+
+/** Calls the program's own tool the way both CLIs do. Resolves to the whole answer of the server. */
+export async function callTool({ url, token }, method, params, { id = (calls += 1), headers = {}, signal } = {}) {
+  const response = await fetch(url, {
+    method: "POST", signal, body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
+  });
+  const text = await response.text();
+  const events = response.headers.get("content-type") === "text/event-stream" ? text.split("\n\n").filter((part) => part.includes("data: ")).map((part) => JSON.parse(part.split("data: ")[1])) : [];
+  return { status: response.status, text, events, message: events.length ? events.at(-1) : text ? JSON.parse(text) : null };
+}
 
 export class FakeSession {
   constructor(options, log) {
@@ -45,10 +62,18 @@ export class FakeSession {
     await this.options.before?.();
     const end = begin();
     if (end) return end;
+    // As Codex does: the record of a conversation lies in the folder it was begun with, and nowhere else.
+    if (this.options.records) {
+      const record = path.join(this.options.home, "codex", "sessions", this.id);
+      if (this.options.session && !fs.existsSync(record)) return { k: "failed", code: "session_lost" };
+      fs.mkdirSync(path.dirname(record), { recursive: true });
+      fs.writeFileSync(record, "");
+    }
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
-    const question = text.split("</earlier_in_this_chat>").at(-1);
-    const wants = (word) => question.includes(word);
+    const [question, missing = ""] = text.split(/<\/(?:earlier_in_this_chat|answer_cut_off)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
+    const hands = /^(?:delegate|use|save) /.test(question);
+    const wants = (word) => !hands && question.includes(word);
     const failed = (code, more = {}) => ({ k: "failed", code, session: this.id, ...more });
     const limits = (used) => emit({ k: "limits", windows: [{ window: "five_hour", used, resets_at: 1_900_000_000 }] });
     const usedUp = async (waits) => {
@@ -87,6 +112,48 @@ export class FakeSession {
       fs.writeFileSync(path.join(this.options.workspace, "ergebnis.csv"), "a,b\n1,2\n");
       tool({ name: "write", state: "succeeded", path: "ergebnis.csv" });
     }
+    const read = () => {
+      while (this.notes.length) {
+        const note = this.notes.shift();
+        emit({ k: "note", ...note });
+        say(` [${note.text}]`);
+      }
+    };
+    if (question.startsWith("save ")) {
+      for (const [name, content] of Object.entries(JSON.parse(question.slice(5)))) {
+        const file = path.join(this.options.workspace, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        if (content === null) fs.rmSync(file);
+        else fs.writeFileSync(file, content);
+      }
+    }
+    if (wants("carry")) {
+      const from = /not write in it: (.+)/.exec(missing)?.[1];
+      for (const [, name, kind] of missing.matchAll(/^- (.+) \((new|changed|deleted)[^)]*\)$/gm)) {
+        const file = path.join(this.options.workspace, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        if (kind === "deleted") fs.rmSync(file);
+        else fs.copyFileSync(path.join(from, name), file);
+      }
+    }
+    if (wants("bring own words")) {
+      fs.writeFileSync(path.join(this.options.workspace, "a.txt"), "both\n");
+      tool({ name: "edit", state: "succeeded", path: "a.txt" });
+    }
+    if (hands && !question.startsWith("save ")) {
+      this.leaving = new AbortController();
+      const list = JSON.parse(question.slice(question.indexOf(" ")).split("\n\n[Named with @")[0]);
+      try {
+        for (const [name, input] of question.startsWith("use ") ? list : [["delegate", { tasks: list }]]) {
+          const { message } = await callTool(this.options.tools, "tools/call", { name, arguments: input }, { signal: this.leaving.signal });
+          say(`${message.result.isError ? "REFUSED " : ""}${message.result.content.map((part) => part.text).join("\n--\n")}\n`);
+          read();
+        }
+      } catch (error) {
+        if (!this.leaving.signal.aborted) throw error;
+        return failed(this.stopping ? "cancelled" : "provider_error");
+      }
+    }
     if (wants("huge")) fs.writeFileSync(path.join(this.options.workspace, "film.bin"), Buffer.alloc(5 * 1024 * 1024 + 1));
     if (wants("edit")) {
       const at = (name) => path.join(this.options.workspace, name);
@@ -108,13 +175,10 @@ export class FakeSession {
     for (let i = 0; wants("slow") && i < 60 && !this.stopping && this.alive; i += 1) {
       await sleep(this.options.pace ?? 200);
       say(` ${i}`);
-      while (this.notes.length && !wants("deaf")) {
-        const note = this.notes.shift();
-        emit({ k: "note", ...note });
-        say(` [${note.text}]`);
-      }
+      if (!wants("deaf")) read();
     }
-    while (wants("hush") && !this.stopping && this.alive) await sleep(5);
+    while (wants("hush") && !this.stopping && this.alive && !this.hurried) await sleep(5);
+    if (this.hurried) read();
     if (this.stopping) return failed("cancelled");
     say(" from the fake plan.");
     limits(0.25);
@@ -128,9 +192,20 @@ export class FakeSession {
     return true;
   }
 
-  stop() { this.stopping = true; }
+  hurry(id) {
+    this.hurried ||= this.notes.some((note) => note.id === id);
+    return true;
+  }
 
-  close() { this.alive = false; }
+  stop() {
+    this.stopping = true;
+    this.leaving?.abort();
+  }
+
+  close() {
+    this.alive = false;
+    this.leaving?.abort();
+  }
 }
 
 export class FakeDriver {
@@ -153,7 +228,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, pace: this.pace, before: this.before }, this.log); }
+  async open(options) { return new FakeSession({ ...options, records: this.id === "chatgpt" && !options.review, pace: this.pace, before: this.before }, this.log); }
 
   async login(progress) {
     progress("signing_in");

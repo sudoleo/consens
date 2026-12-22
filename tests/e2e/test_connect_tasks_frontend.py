@@ -1,0 +1,273 @@
+"""Many tasks at once in the built page (docs/connect.md): the groups of the
+sidebar and the page Tasks, fed by the computer's stream."""
+import json
+import re
+
+import pytest
+from playwright.sync_api import expect
+from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
+    CHATS, DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, ask, chat_row, device, open_app, phase4_server, pick, shot, suffix, turn)
+
+# The computer's stream stays open, so it is played inside the page.
+TASKS = r"""
+(() => {
+  const before = window.fetch;
+  window.__streams = 0;
+  window.fetch = (url, options = {}) => {
+    if (!/^\/connect\/d\/[^/]+\/tasks$/.test(String(url))) return before(url, options);
+    window.__streams += 1;
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({ start(controller) {
+      window.__tasks = data => controller.enqueue(encoder.encode(`event: tasks\ndata: ${JSON.stringify({ tasks: [], gone: [], ...data })}\n\n`));
+      window.__tasksEnd = () => controller.close();
+      window.__tasks({ all: true, now: new Date().toISOString(), tasks: window.__firstTasks || [] });
+      options.signal?.addEventListener('abort', () => { try { controller.error(new DOMException('Stopped', 'AbortError')); } catch (_) { /* over */ } });
+    } });
+    return Promise.resolve(new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+  };
+})();
+"""
+
+
+def task(number, title, state="running", provider="claude", **more):
+    return {"id": f"{number:032x}", "title": title, "updated_at": _iso(), "state": state, "provider": provider, "label": "Claude Opus 5.6",
+            **({"request": f"req-{number}", "since": _iso(minutes=-6), "step": None} if state in ("running", "queued") else {"ended_at": _iso(minutes=-2)}), **more}
+
+
+# Made when a test begins: with the module they would be minutes old by the time it runs.
+def saved_rows():
+    return [chat_row(1, "Mietvertrag prüfen", provider="claude", timestamp=_iso(minutes=-20)),
+            chat_row(2, "App für meine Ausgaben", provider="claude", timestamp=_iso(days=-3)),
+            chat_row(3, "Vier Tage Lissabon", provider="chatgpt", timestamp=_iso(minutes=-30)),
+            chat_row(4, "Steuerunterlagen sortieren", provider="chatgpt", timestamp=_iso(minutes=-40)),
+            chat_row(5, "Bewerbung kürzen", provider="claude", timestamp=_iso(minutes=-2), gist="Eine Seite statt zwei, drei Stellen zum Nachlesen."),
+            chat_row(6, "Balkonkraftwerk", provider="claude", timestamp=_iso(days=-5))]
+
+
+def at_work():
+    return [task(1, "Mietvertrag prüfen", "failed", code="limit_reached", resets_at=_iso(hours=1)),
+            task(2, "App für meine Ausgaben", step={"kind": "tool", "name": "vm_write_file", "status": "running", "path": "src/auswertung.js"}),
+            task(3, "Vier Tage Lissabon", provider="chatgpt", since=_iso(minutes=-2),
+                 step={"kind": "tool", "name": "web_search", "status": "running", "queries": ["Unterkünfte Alfama"]}),
+            task(4, "Steuerunterlagen sortieren", "queued", "chatgpt", since=_iso(minutes=-1)),
+            task(5, "Bewerbung kürzen", "done", gist="Eine Seite statt zwei, drei Stellen zum Nachlesen.")]
+
+
+def tasks_app(browser, server, view=DESKTOP, tasks=None, computer=None, **more):
+    first = f"window.__firstTasks = {json.dumps(at_work() if tasks is None else tasks)};"
+    return open_app(browser, server, computer or Computer(device(), chats=saved_rows(), saved=SAVED), view, before=first + TASKS, **more)
+
+
+def groups(page):
+    """The headings of the list with the titles below them, as they stand."""
+    return page.evaluate("""() => {
+      const found = {};
+      let name = '';
+      for (const node of document.querySelectorAll('#bookmarksContainer > *')) {
+        if (node.hidden) continue;
+        if (node.matches('.chat-list-heading')) found[name = node.textContent] = [];
+        else if (node.matches('.bookmark')) found[name].push(node.querySelector('p').textContent);
+      }
+      return found;
+    }""")
+
+
+def sidebar(page):
+    if page.viewport_size["width"] < 700:
+        page.locator("#toggleSidebarButton").click()
+        page.wait_for_timeout(400)
+
+
+def row(page, title):
+    return page.locator("#bookmarksContainer .bookmark", has_text=title)
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
+def test_what_runs_and_what_waits_stands_above_the_dates(browser, phase4_server, view):
+    context, page = tasks_app(browser, phase4_server, view)
+    try:
+        sidebar(page)
+        expect(row(page, "Vier Tage Lissabon").locator(".task-time")).to_have_text("2 Min.")
+        found = groups(page)
+        assert list(found)[:3] == ["Wartet auf dich", "Läuft", "Heute"]
+        assert found["Wartet auf dich"] == ["Mietvertrag prüfen"]
+        assert found["Läuft"] == ["Vier Tage Lissabon", "App für meine Ausgaben", "Steuerunterlagen sortieren"]
+        assert "Bewerbung kürzen" in found["Heute"]
+        expect(row(page, "Steuerunterlagen").locator(".task-time")).to_have_text("wartet")
+        expect(row(page, "Mietvertrag prüfen").get_by_role("img", name="Wartet auf dich")).to_be_visible()
+        expect(row(page, "Bewerbung kürzen").get_by_role("img", name="Fertig, noch nicht geöffnet")).to_be_visible()
+        expect(page.locator("#sidebarTasksCount")).to_have_text("3")
+        for title in ("Vier Tage Lissabon", "Steuerunterlagen sortieren"):
+            time, mark = (row(page, title).locator(part).bounding_box() for part in (".task-time", ".plan-chat-mark"))
+            assert time["x"] + time["width"] <= mark["x"], "the time keeps clear of the provider's mark"
+        shot(page, f"aufgaben-leiste-{suffix(view)}")
+        page.locator("#sidebarTasks").click()
+        page.wait_for_url("**/app/tasks")
+        listed = page.locator("#tasksPage")
+        expect(listed.get_by_role("heading")).to_have_text(["Aufgaben", "Wartet auf dich", "Läuft", "Als Nächstes", "Fertig"])
+        expect(listed.locator('[data-state="running"] .tasks-words').last).to_have_text(re.compile("auswertung.js"))
+        expect(listed.locator('[data-state="failed"] .tasks-words')).to_contain_text("aufgebraucht")
+        expect(listed.locator("#tasksPageLeft")).to_have_text(re.compile(r"Claude 39.% übrig · ChatGPT 39.% übrig"))
+        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+        shot(page, f"aufgaben-{suffix(view)}")
+        listed.get_by_role("button", name=re.compile("Bewerbung kürzen")).first.click()
+        page.wait_for_url("**/app")
+        expect(listed).to_be_hidden()
+    finally:
+        context.close()
+
+
+def test_a_task_moves_on_as_the_computer_says_so_and_opening_it_is_told(browser, phase4_server):
+    limit = {"code": "limit_reached", "error": "x", "resets_at": _iso(hours=1)}
+    computer = Computer(device(), chats=saved_rows(), turns={
+        f"{1:032x}": [turn(0xa1, "Prüfe den Mietvertrag", "", "claude", failure=limit)],
+        f"{2:032x}": [turn(0xa2, "Bau mir eine App", "Die App ist fertig.", "claude")]})
+    context, page = tasks_app(browser, phase4_server, computer=computer)
+    try:
+        expect(row(page, "Vier Tage Lissabon").locator(".task-time")).to_be_visible()
+        page.evaluate("t => window.__tasks({ tasks: [t] })", task(2, "App für meine Ausgaben", "done", gist="Die App ist fertig.", turn=f"{0xa2:032x}"))
+        expect(row(page, "App für meine Ausgaben").locator(".task-dot")).to_be_visible()
+        assert groups(page)["Heute"][0] == "App für meine Ausgaben", "what just ended is the newest of its day"
+        # One that another device began has no row here yet.
+        page.evaluate("t => window.__tasks({ tasks: [t] })", task(9, "Am Handy begonnen"))
+        expect(row(page, "Am Handy begonnen").locator(".task-time")).to_be_visible()
+        row(page, "App für meine Ausgaben").click()
+        expect(row(page, "App für meine Ausgaben").locator(".task-dot")).to_have_count(0)
+        assert ("POST", f"/connect/d/{MAC}/chats/{2:032x}/seen") in computer.calls
+        # What failed waits until its card was looked at, and only that one.
+        page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", "failed", code="limit_reached", turn=f"{0xb1:032x}"))
+        row(page, "Mietvertrag prüfen").click()
+        expect(page.get_by_text(re.compile("Claude-Abo ist aufgebraucht")).first).to_be_visible()
+        assert "Wartet auf dich" in groups(page), "an answer this page does not show yet"
+        page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", "failed", code="limit_reached", turn=f"{0xa1:032x}"))
+        expect(row(page, "Mietvertrag prüfen").locator(".task-dot")).to_have_count(0)
+        assert "Wartet auf dich" not in groups(page)
+        # A line that breaks is taken up again and begins with everything.
+        page.evaluate("() => { window.__firstTasks = []; window.__tasksEnd(); }")
+        page.wait_for_function("() => window.__streams === 2")
+        expect(page.locator("#bookmarksContainer .task-time")).to_have_count(0)
+        assert "Läuft" not in groups(page)
+    finally:
+        context.close()
+
+
+def test_a_question_sent_here_stands_under_running_with_the_click(browser, phase4_server):
+    context, page = tasks_app(browser, phase4_server, tasks=[])
+    try:
+        pick(page, OPUS)
+        for number in range(3):
+            page.evaluate("() => { delete window.__frame; }")
+            ask(page, f"Aufgabe Nummer {number}")
+            expect(row(page, f"Aufgabe Nummer {number}").locator(".task-time")).to_be_visible()
+            page.locator("#newRunButton").click()
+        assert sorted(groups(page)["Läuft"]) == [f"Aufgabe Nummer {number}" for number in range(3)], "more than two run at once"
+        page.locator("#sidebarTasks").click()
+        rows = page.locator('#tasksPage [data-state="running"]')
+        expect(rows).to_have_count(3)
+        rows.first.hover()
+        rows.first.locator(".tasks-stop").click()
+        expect(rows).to_have_count(2)
+        page.go_back()
+        expect(page.locator("#tasksPage")).to_be_hidden()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
+def test_cut_off_tasks_go_on_from_the_page(browser, phase4_server, view):
+    """After a power cut: one button for each, one for all of them, and none where the plan is still used up."""
+    cut = {"code": "interrupted", "resumable": True}
+    tasks = [task(1, "Mietvertrag prüfen", "failed", **cut), task(2, "App für meine Ausgaben", "failed", **cut),
+             task(3, "Vier Tage Lissabon", "failed", "chatgpt", code="limit_reached", resumable=True, resets_at=_iso(hours=1)), task(4, "Steuerunterlagen sortieren", "failed", "chatgpt", **cut)]
+    computer = Computer(device(), chats=saved_rows(), saved=SAVED)
+    context, page = tasks_app(browser, phase4_server, view, tasks, computer, path="/app/tasks")
+    try:
+        waiting = page.locator('#tasksPage [data-state="failed"]')
+        expect(waiting).to_have_count(4)
+        expect(waiting.locator(".tasks-go:visible")).to_have_count(3)
+        shot(page, f"aufgaben-weiter-{suffix(view)}")
+        page.get_by_role("button", name="Mit „Mietvertrag prüfen“ weitermachen").click()
+        expect(page.locator('#tasksPage [data-state="queued"]')).to_have_count(1)
+        page.locator(".tasks-go-all").click()
+        expect(page.locator('#tasksPage [data-state="queued"]')).to_have_count(3)
+        expect(page.locator(".tasks-go-all")).to_be_hidden()
+        page.wait_for_function("() => document.querySelectorAll('#tasksPage .tasks-go:not([hidden]):not(.tasks-go-all)').length === 0")
+        asked = [path for method, path in computer.calls if path.endswith("/resume")]
+        assert sorted(asked) == [f"/connect/d/{MAC}/agent/chats/{number:032x}/resume" for number in (1, 2, 4)]
+    finally:
+        context.close()
+
+
+def test_the_page_opens_by_its_address(browser, phase4_server):
+    context, page = tasks_app(browser, phase4_server, path="/app/tasks")
+    try:
+        expect(page.locator("#tasksPage .tasks-row")).to_have_count(5)
+        expect(page.locator("#questionInput")).to_be_hidden()
+        page.locator("#newRunButton").click()
+        expect(page.locator("#questionInput")).to_be_visible()
+        assert page.evaluate("() => location.pathname") == "/app"
+    finally:
+        context.close()
+
+
+def test_an_account_without_a_computer_sees_none_of_it(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(chats=CHATS, saved=SAVED))
+    try:
+        expect(page.locator("#sidebarTasks")).to_be_hidden()
+        found = groups(page)
+        assert found and not {"Wartet auf dich", "Läuft"} & set(found)
+    finally:
+        context.close()
+
+
+# Ten tasks at work that never stop saying so, and what a click costs meanwhile.
+SPEED = r"""
+async () => {
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  // Up to the frame that shows it: its layout is done when the next one begins.
+  const until = async done => { const from = performance.now(); do await frame(); while (!done()); return performance.now() - from; };
+  const p95 = times => times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1];
+  const id = number => number.toString(16).padStart(32, '0');
+  let said = 0;
+  const talk = setInterval(() => {
+    said += 1;
+    window.__tasks({ steps: [{ id: id(said % 10 + 1), step: { kind: 'progress', text: `Schritt ${said}` } }] });
+  }, 40);
+  const page = document.getElementById('tasksPage');
+  const words = number => page.querySelector(`[data-task-id$="${id(number)}"] .tasks-words`)?.textContent;
+  const state = number => page.querySelector(`[data-task-id$="${id(number)}"]`)?.dataset.state;
+  const times = { open: [], back: [], change: [], chat: [] };
+  for (let round = 0; round < 12; round += 1) {
+    let shown = until(() => !page.hidden && page.querySelectorAll('.tasks-row').length >= 10);
+    document.getElementById('sidebarTasks').click();
+    times.open.push(await shown);
+    const failed = { ...window.__firstTasks[9], state: 'failed', code: 'limit_reached' };
+    shown = until(() => state(10) === 'failed');
+    window.__tasks({ tasks: [failed] });
+    times.change.push(await shown);
+    window.__tasks({ tasks: [window.__firstTasks[9]] });
+    await until(() => state(10) === 'running');
+    const chat = round % 2 ? 1 : 2;
+    const title = window.__firstTasks[chat - 1].title;
+    shown = until(() => page.hidden && document.querySelector('#bookmarksContainer .bookmark.is-active')?.textContent.includes(title));
+    [...document.querySelectorAll('#bookmarksContainer .bookmark')].find(row => row.textContent.includes(title)).click();
+    times.chat.push(await shown);
+    await new Promise(resolve => setTimeout(resolve, 120));
+  }
+  clearInterval(talk);
+  return Object.fromEntries(Object.entries(times).filter(([, all]) => all.length).map(([name, all]) => [name, Math.round(p95(all))]));
+}
+"""
+
+
+def test_ten_tasks_at_work_leave_the_page_quick(browser, phase4_server):
+    tasks = [task(number, f"Große Aufgabe {number:02d}") for number in range(1, 11)]
+    chats = [chat_row(number, f"Große Aufgabe {number:02d}" if number < 11 else f"Alter Chat {number}", provider="claude", timestamp=_iso(days=-number // 9)) for number in range(1, 201)]
+    context, page = tasks_app(browser, phase4_server, tasks=tasks, computer=Computer(device(), chats=chats, saved=SAVED))
+    try:
+        expect(page.locator("#bookmarksContainer .task-time")).to_have_count(10)
+        took = page.evaluate(SPEED)
+        print("p95 in ms:", took)
+        assert took["open"] <= 50 and took["change"] <= 250 and took["chat"] <= 100, took
+    finally:
+        context.close()

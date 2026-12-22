@@ -1,0 +1,142 @@
+/**
+ * Files an AI changed in a project on the user's computer
+ * (static/js/project-changes.js, docs/connect.md "Copies of a project").
+ */
+
+import { describe, expect, it, vi } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const FILES = [
+  { path: "src/app.js", kind: "changed", added: 2, removed: 1, lines: true, open: "clash" },
+  { path: "neu.png", kind: "added", added: 0, removed: 0, lines: false },
+  { path: "CLAUDE.md", kind: "deleted", added: 0, removed: 3, lines: true, open: "guarded" },
+];
+const DIFF = { lines: [[" ", "a"], ["-", "b"], ["+", "B"], ["+", "<b>x</b>"], ["@", "12 13"], [" ", "z"]], from: 4, cut: true };
+
+function boot(answer = () => ({ ok: false })) {
+  const { window, document } = loadScripts(["static/js/project-changes.js"], {
+    body: '<div id="host"></div>',
+    before(win) {
+      win.auth = { currentUser: { uid: "one", getIdToken: async () => "token" } };
+      win.App = {
+        t: (text, values = {}) => text.replace("{count}", () => values.count),
+        connect: { fetch: vi.fn(async (url, options) => { const body = await answer(url, options); return { ok: Boolean(body), json: async () => body }; }) },
+      };
+    },
+  });
+  const host = document.getElementById("host");
+  const rows = () => [...host.querySelectorAll(".agent-changes-file")];
+  return { window, document, host, rows, changes: window.App.projectChanges, fetch: window.App.connect.fetch };
+}
+const settled = () => new Promise((resolve) => { setTimeout(resolve); });
+
+describe("App.projectChanges", () => {
+  it("takes nothing from a computer that is not what it should be", () => {
+    const { changes } = boot();
+    expect(changes.read("x")).toEqual([]);
+    expect(changes.read([null, { path: 3, kind: "added" }, { path: "a", kind: "evil" }, { path: "b", kind: "added", added: -1, removed: "9", lines: 1, open: "toString" }]))
+      .toEqual([{ path: "b", kind: "added", added: 0, removed: 0, lines: false, open: "", seen: "" }]);
+    expect(changes.read(Array.from({ length: 300 }, (_, i) => ({ path: `f${i}`, kind: "added" })))).toHaveLength(200);
+  });
+
+  it("says why a file has to wait, also where there are no lines to show", async () => {
+    const { changes, host, rows } = boot();
+    changes.draw(host, { files: changes.read([{ path: "link", kind: "added", open: "unreadable" }, { path: "CLAUDE.md", kind: "changed", open: "guarded" }, { path: "a.png", kind: "changed", open: "clash" }]) });
+    rows().forEach((row) => row.click());
+    await settled();
+    expect([...host.querySelectorAll(".agent-changes-why")].map((node) => node.textContent)).toEqual([
+      "This is a link or a file that can’t be read.",
+      "This file decides what an AI or a program may do here, so only you can change it.",
+      "Your project has other changes at the same place. The AI has to combine them."]);
+  });
+
+  it("lists the files and opens a difference with the numbers of its lines", async () => {
+    const { changes, host, rows } = boot();
+    const look = vi.fn(async () => DIFF);
+    changes.draw(host, { files: changes.read(FILES), look });
+    expect(host.querySelector("h4").textContent).toBe("3 files changed");
+    expect(host.querySelector(".agent-changes-head .agent-changes-stat").textContent).toBe("+2−4");
+    expect(rows().map((row) => row.disabled)).toEqual([false, true, false]);
+    rows()[0].click();
+    await settled();
+    expect(look).toHaveBeenCalledWith(expect.objectContaining({ path: "src/app.js" }));
+    const lines = [...host.querySelectorAll(".agent-diff-line")].map((line) => [...line.children].map((part) => part.textContent));
+    expect(lines).toEqual([["4", "", "a"], ["5", "−", "b"], ["5", "+", "B"], ["6", "+", "<b>x</b>"], ["13", "", "z"]]);
+    expect(host.querySelector(".agent-diff b")).toBeNull();
+    expect(host.textContent).toContain("too long");
+    // Drawn again it stays open and asks nothing twice.
+    changes.draw(host, { files: changes.read(FILES), look });
+    expect(host.querySelectorAll(".agent-diff")).toHaveLength(1);
+    rows()[0].click();
+    expect(rows()[0].getAttribute("aria-expanded")).toBe("false");
+    rows()[0].click();
+    await settled();
+    expect(look).toHaveBeenCalledTimes(1);
+  });
+
+  it("the same files leave the page as it is, and the action always does what it does now", () => {
+    const { changes, host, rows } = boot();
+    const first = vi.fn(), second = vi.fn();
+    changes.draw(host, { files: changes.read(FILES), action: { label: "Bring", run: first } });
+    const [row] = rows();
+    changes.draw(host, { files: changes.read(FILES), action: { label: "Bring", run: second } });
+    expect(rows()[0]).toBe(row);
+    host.querySelector(".agent-changes-action").click();
+    expect([first.mock.calls.length, second.mock.calls.length]).toEqual([0, 1]);
+    changes.draw(host, null);
+    expect(host.childElementCount).toBe(0);
+  });
+
+  it("asks for what the project lacks to be brought over as a whole, and only where an AI may do that", async () => {
+    let files = FILES;
+    const { changes, host, rows, fetch } = boot((url, options) => (options.body ? DIFF : { files }));
+    const bring = vi.fn();
+    await changes.follow(host, { chat: "pc_x", bring });
+    expect(host.querySelector("h4").textContent).toBe("3 files not in your project yet");
+    const action = host.querySelector(".agent-changes-head button");
+    expect(action.textContent).toBe("Bring into the project");
+    action.click();
+    expect(bring).toHaveBeenCalledOnce();
+    rows()[0].click();
+    await settled();
+    expect(fetch.mock.calls.at(-1)).toEqual(["/agent/chats/pc_x/changes/look", expect.objectContaining({ body: JSON.stringify({ path: "src/app.js" }) })]);
+    files = FILES.slice(2);
+    await changes.follow(host, { chat: "pc_x", bring });
+    expect(host.querySelector("h4").textContent).toBe("1 file not in your project yet");
+    expect(host.querySelector(".agent-changes-head button")).toBeNull();
+    files = [];
+    await changes.follow(host, { chat: "pc_x", bring });
+    expect(host.childElementCount).toBe(0);
+  });
+
+  it("says how many files there are, also where the list ends before", async () => {
+    const files = Array.from({ length: 230 }, (_, number) => ({ ...FILES[1], path: `${number}.png` }));
+    const { changes, host, rows } = boot(() => ({ files }));
+    await changes.follow(host, { chat: "pc_x", bring: () => {} });
+    expect(rows()).toHaveLength(200);
+    expect(host.querySelector("h4").textContent).toBe("230 files not in your project yet");
+    await changes.follow(host, { chat: "pc_x" });
+    expect(host.querySelector("h4").textContent).toBe("230 files changed");
+  });
+
+  it("a computer that does not answer changes nothing on the page, and another account sees nothing", async () => {
+    let on = true, go;
+    const { window, changes, host } = boot(() => (on ? { files: FILES } : new Promise((resolve) => { go = resolve; })));
+    await changes.follow(host, { chat: "pc_x" });
+    on = false;
+    const failed = changes.follow(host, { chat: "pc_x" });
+    await settled();
+    go(null);
+    await expect(failed).rejects.toThrow("changes");
+    expect(host.querySelectorAll(".agent-changes-item")).toHaveLength(3);
+    changes.clear(host);
+    const late = changes.follow(host, { chat: "pc_y" });
+    await settled();
+    window.auth = { currentUser: { uid: "two", getIdToken: async () => "other" } };
+    go({ files: FILES });
+    await late;
+    expect(host.childElementCount).toBe(0);
+  });
+
+});

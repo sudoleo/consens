@@ -1,0 +1,537 @@
+/**
+ * The helpers of a chat on the user's computer (static/js/connect-helpers.js,
+ * docs/connect.md "Helpers"): rows kept while their words change, a computer
+ * believed only field by field, and the window that follows one helper.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const MAC = "d".repeat(16);
+const HEX = (number) => number.toString(16).padStart(32, "0");
+const helper = (number, state = "running", more = {}) => ({ id: HEX(number), request: `req-${number}`, title: `Helper ${number}`, provider: "claude",
+  label: "Claude Opus 5.6", state, since: new Date(Date.now() - 192000).toISOString(), ended_at: null, step: null, gist: "", code: null, ...more });
+
+function card(win, hold, { shell, status, actions, button, decide, provider }, answers) {
+  const { card: node, body, title } = shell("agent-ask-card is-plain", "<svg></svg>");
+  title.textContent = hold.access ? `May ${provider} run ${hold.access.command}?` : hold.request;
+  body.append(status(), actions(...answers.map(([label, action, more]) => button(label, "x", () => decide(action, more)))));
+  return node;
+}
+
+function boot({ answers = {} } = {}) {
+  const state = { watch: null, asked: [], finish: null, answers, notes: [], holds: [] };
+  const { window, document } = loadScripts(["static/js/connect-reader.js", "static/js/hold-guard.js", "static/js/connect-hold.js", "static/js/connect-helpers.js"], {
+    before(win) {
+      win.Date = Date;
+      win.auth = { currentUser: { uid: "one", getIdToken: async () => "token" } };
+      win.morphMarkdown = (node, text) => { node.textContent = text; };
+      win.App = {
+        t: (text, values = {}) => text.replace("{text}", () => values.text), createModelMark: (family) => Object.assign(win.document.createElement("i"), { title: family }),
+        connect: {
+          PROVIDERS: { claude: { family: "Claude" }, chatgpt: { family: "OpenAI" } },
+          chatId: (device, id) => (/^[0-9a-f]{32}$/.test(id || "") ? `pc_${device}_${id}` : ""),
+          card: (failure) => ({ title: failure.code, body: "" }), readChanges: (changes) => changes || null,
+          fetch: vi.fn(async (url, options = {}) => {
+            state.asked.push(`${options.method || "GET"} ${url}`);
+            const kind = /\/(stop|notes|now|hold)$/.exec(url)?.[1] || "conversation";
+            if (kind === "hold") state.holds.push({ url, sign: options.sign, ...JSON.parse(options.body) });
+            if (kind === "notes") state.notes.push(JSON.parse(options.body));
+            const answer = await (typeof state.answers[kind] === "function" ? state.answers[kind](options) : state.answers[kind]);
+            return { ok: Boolean(answer) && !answer.code, status: !answer ? 503 : answer.code ? 403 : 200, json: async () => answer };
+          }),
+        },
+        withRequestDeadline: (work) => work(new AbortController().signal),
+        // As connect-access.js builds it, as far as its caller can tell.
+        connectAccess: {
+          ready: vi.fn(async () => true), changes: vi.fn(), unproven: () => "", refused: (device, code) => `refused: ${code}`,
+          card: (hold, given) => card(win, hold, given, [["Don’t allow", "deny"], ["Always", "always"], ["Allow once", "continue"]]),
+          question: (hold, given) => card(win, hold, given, hold.choices.map((label, choice) => [label, "choose", { choice }])),
+        },
+        connectTasks: { line: (task) => (task.state === "done" ? task.gist : task.step?.name || "thinking"), offset: () => 0 },
+        agentActivity: { receive: (events, event) => events.push(event), render: vi.fn(), renderTurn: vi.fn(), dispose: vi.fn() },
+        agentLive: {
+          sequence: () => ({ last: 0, accept: () => true }),
+          watch: (options) => {
+            state.watch = options;
+            return { reconnect() {}, stop() {}, finished: new Promise((resolve) => { state.finish = resolve; }) };
+          },
+        },
+        modalDialog: {
+          bind(dialog, { onClose }) { state.onClose = onClose; },
+          open(dialog) { dialog.setAttribute("open", ""); },
+          close(dialog) { dialog.removeAttribute("open"); state.onClose(); },
+        },
+        showPopup: vi.fn(),
+      };
+    },
+  });
+  return { window, document, state, helpers: window.App.connectHelpers };
+}
+
+describe("App.connectHelpers", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("believes only what a helper can be", () => {
+    const { helpers } = boot();
+    expect(helpers.read(null)).toEqual([]);
+    expect(helpers.read([{ id: "../x", state: "running" }, helper(1, "angry"), null, helper(2)]).map((item) => item.title)).toEqual(["Helper 2"]);
+    expect(helpers.read(Array.from({ length: 99 }, (_, index) => helper(index + 1)))).toHaveLength(16);
+    expect(helpers.read([helper(3, "running", { title: { html: "<b>" } })])[0].title).toBe("");
+  });
+
+  it("keeps its rows and writes only what changed, and the clock counts by itself", async () => {
+    const { helpers, document } = boot();
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1), helper(2, "queued", { provider: "chatgpt" })]), MAC);
+    const [first, second] = rows.children;
+    expect(first.querySelector(".helper-time").textContent).toBe("3:12");
+    expect(second.querySelector(".helper-time").textContent).toBe("");
+    expect(second.querySelector("i").title).toBe("OpenAI");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(first.querySelector(".helper-time").textContent).toBe("3:14");
+    const ended = new Date(Date.now() - 60000).toISOString();
+    helpers.update(rows, helpers.read([helper(1, "done", { gist: "312 rows", since: new Date(Date.now() - 168000).toISOString(), ended_at: ended }), helper(2)]), MAC);
+    expect(rows.children[0]).toBe(first);
+    expect(first.querySelector(".helper-words").textContent).toBe("312 rows");
+    expect(first.querySelector(".helper-sign").getAttribute("aria-label")).toBe("Done");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(first.querySelector(".helper-time").textContent).toBe("1:48");
+  });
+
+  it("says of a helper that asks that it waits for the person", () => {
+    const { helpers, document } = boot();
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1, "running", { waiting: true }), helper(2, "done", { waiting: true })]), MAC);
+    expect([...rows.children].map((row) => row.querySelector(".helper-sign").dataset.state)).toEqual(["asking", "done"]);
+    expect(rows.children[0].querySelector(".helper-words").textContent).toBe("Waiting for you");
+    helpers.update(rows, helpers.read([helper(1)]), MAC);
+    expect(rows.children[0].querySelector(".helper-sign").dataset.state).toBe("running");
+  });
+
+  it("opens a helper at work, follows it to its answer and lets go when closed", async () => {
+    const { helpers, document, state } = boot({ answers: { conversation: { turns: [], running: { question: "Read the statements" } }, stop: { status: "ok" } } });
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1)]), MAC);
+    rows.firstElementChild.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const dialog = document.getElementById("helperDialog");
+    expect(dialog.querySelector(".helper-task > p").textContent).toBe("Read the statements");
+    expect(state.watch).toMatchObject({ chatId: `pc_${MAC}_${HEX(1)}`, requestId: "req-1" });
+    state.watch.deliver("delta", { text: "312 " }, 1);
+    state.watch.deliver("delta", { text: "rows" }, 2);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(dialog.querySelector(".helper-answer").textContent).toBe("312 rows");
+    dialog.querySelector(".helper-send").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.asked.at(-1)).toBe(`POST /agent/chats/pc_${MAC}_${HEX(1)}/requests/req-1/stop`);
+    state.finish({ data: { turn: { consensus: "312 rows, all read.", status: "completed" } } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dialog.querySelector(".helper-answer").textContent).toBe("312 rows, all read.");
+    expect(dialog.querySelector(".helper-foot").hidden).toBe(true);
+    dialog.querySelector(".close-button").click();
+    expect(state.watch.signal.aborted).toBe(true);
+    expect(dialog.querySelector(".helper-answer").textContent).toBe("");
+  });
+
+  it("says so when the computer is away, and takes a queued helper up once it starts", async () => {
+    const { helpers, document, state } = boot();
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1, "queued", { request: "" })]), MAC);
+    rows.firstElementChild.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const dialog = document.getElementById("helperDialog");
+    expect(dialog.querySelector(".helper-note").hidden).toBe(false);
+    state.answers.conversation = { turns: [], running: { question: "Go" } };
+    helpers.update(rows, helpers.read([helper(1)]), MAC);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dialog.querySelector(".helper-note").hidden).toBe(true);
+    expect(state.watch.requestId).toBe("req-1");
+  });
+
+  const working = (more = {}) => {
+    const made = boot({ answers: { conversation: { turns: [], running: { question: "Read the statements" } }, notes: { status: "added", id: "abc123" }, now: { status: "now" }, ...more } });
+    const rows = made.helpers.create();
+    made.document.body.append(rows);
+    const tell = (...helpers) => made.helpers.update(rows, made.helpers.read(helpers), MAC);
+    tell(helper(1));
+    rows.firstElementChild.click();
+    const dialog = made.document.getElementById("helperDialog");
+    const write = (text) => {
+      dialog.querySelector(".helper-write input").value = text;
+      dialog.querySelector(".helper-write").dispatchEvent(new made.window.Event("submit", { cancelable: true }));
+    };
+    const drawn = () => made.window.App.agentActivity.render.mock.lastCall[1].steering;
+    return { ...made, rows, tell, dialog, write, drawn };
+  };
+  const settled = () => vi.advanceTimersByTimeAsync(200);
+
+  it("takes a message to a helper at once and follows it until the helper read it", async () => {
+    const { state, write, drawn, dialog } = working();
+    await settled();
+    write("  Leave out December.  ");
+    expect(dialog.querySelector(".helper-write input").value).toBe("");
+    expect(drawn()).toMatchObject({ items: [{ text: "Leave out December.", row: false }], label: "Sending…", hurry: null });
+    await settled();
+    expect(state.asked.at(-1)).toBe(`POST /agent/chats/pc_${MAC}_${HEX(1)}/requests/req-1/notes`);
+    expect(drawn().label).toBe("Read before the next step");
+    drawn().hurry.run();
+    expect(drawn().label).toBe("Sending now…");
+    await settled();
+    expect(state.asked.at(-1)).toBe(`POST /agent/chats/pc_${MAC}_${HEX(1)}/requests/req-1/notes/${state.notes[0].note_id}/now`);
+    const [{ key }] = drawn().items;
+    state.watch.deliver("activity", { kind: "progress", id: `m2/note-${state.notes[0].note_id}`, text: "Leave out December.", from_user: true }, 1);
+    await settled();
+    expect(drawn()).toMatchObject({ items: [], keys: { [`m2/note-${state.notes[0].note_id}`]: key } });
+  });
+
+  it("has one button: words go out, an empty field stops, and a second tap on Send never does", async () => {
+    const { window, state, dialog } = working();
+    await settled();
+    const field = dialog.querySelector(".helper-write input"), button = dialog.querySelector(".helper-send");
+    const asked = (end) => state.asked.filter((line) => line.endsWith(end)).length;
+    expect(button.getAttribute("aria-label")).toBe("Stop helper");
+    field.value = "Leave out December.";
+    field.dispatchEvent(new window.Event("input"));
+    expect(button.getAttribute("aria-label")).toBe("Send message");
+    button.click();
+    expect(button.getAttribute("aria-label")).toBe("Stop helper");
+    button.click();
+    dialog.querySelector(".helper-write").dispatchEvent(new window.Event("submit", { cancelable: true }));
+    await vi.advanceTimersByTimeAsync(700);
+    expect([asked("/notes"), asked("/stop")]).toEqual([1, 0]);
+    button.click();
+    await settled();
+    expect(asked("/stop")).toBe(1);
+  });
+
+  it("keeps words nobody sent yet with their helper", async () => {
+    const { dialog, rows } = working();
+    await settled();
+    const field = dialog.querySelector(".helper-write input");
+    field.value = "Not done typing";
+    dialog.querySelector(".close-button").click();
+    field.value = "";
+    rows.firstElementChild.click();
+    await settled();
+    expect(field.value).toBe("Not done typing");
+  });
+
+  it("says it waits where the step can't be broken off", async () => {
+    const { write, drawn } = working({ now: { status: "waiting" } });
+    await settled();
+    write("One more thing");
+    await settled();
+    drawn().hurry.run();
+    await settled();
+    expect(drawn().label).toBe("Read before the next step");
+  });
+
+  it("keeps a message the computer did not take, beside new words, and what the helper never read", async () => {
+    const { state, write, dialog, drawn, rows } = working({ notes: undefined });
+    await settled();
+    write("Leave out December.");
+    await settled();
+    expect(dialog.querySelector(".helper-write input").value).toBe("");
+    expect(drawn()).toMatchObject({ items: [{ text: "Leave out December." }], label: "Not sent. Is your computer on?" });
+    state.answers.notes = { status: "added", id: "abc123" };
+    write("And in euros.");
+    await settled();
+    const items = () => drawn().items.map((item) => item.text);
+    expect(items()).toEqual(["Leave out December.", "And in euros."]);
+    // Sent again it is the same message: it may have arrived the first time.
+    drawn().hurry.run();
+    await settled();
+    expect(state.notes[2]).toEqual(state.notes[0]);
+    expect(drawn().label).toBe("Read before the next step");
+    // The window closes and opens: both still wait there.
+    const reopen = async () => {
+      dialog.querySelector(".close-button").click();
+      rows.firstElementChild.click();
+      await settled();
+    };
+    await reopen();
+    expect(items()).toEqual(["Leave out December.", "And in euros."]);
+    // The plan is used up: what went wrong and what was not read are two things.
+    const turn = { client_request_id: "req-1", consensus: "", status: "failed", agent_failure: { code: "limit_reached" }, agent_activity: [] };
+    state.finish({ data: { turn } });
+    await settled();
+    const unread = () => dialog.querySelector(".helper-unread").textContent;
+    expect(dialog.querySelector(".helper-note").textContent).toContain("limit_reached");
+    expect(unread()).toBe("The helper was done before it could read this: “Leave out December.\nAnd in euros.”");
+    state.answers.conversation = { turns: [turn], running: null };
+    await reopen();
+    expect(unread()).toContain("And in euros.");
+  });
+
+  it("knows a message by its id when the helper read it and ended before the computer's answer came", async () => {
+    let answer;
+    const { window, state, write, dialog, drawn } = working({ notes: () => new Promise((resolve) => { answer = resolve; }) });
+    await settled();
+    write("Leave out December.");
+    await settled();
+    const [{ key }] = drawn().items;
+    state.finish({ data: { turn: { consensus: "Done.", status: "completed", agent_activity: [{ kind: "progress", id: `m2/note-${state.notes[0].note_id}`, text: "Leave out December.", from_user: true }] } } });
+    await settled();
+    answer({ status: "added", id: "abc123" });
+    await settled();
+    expect(dialog.querySelector(".helper-unread").hidden).toBe(true);
+    expect(window.App.agentActivity.renderTurn.mock.calls.at(-1)[2]).toMatchObject({ steering: { keys: { [`m2/note-${state.notes[0].note_id}`]: key } } });
+  });
+
+  it("reads a helper once at a time, and an answer that was found stays", async () => {
+    const waiting = [];
+    const { state, tell, dialog } = working({ conversation: () => new Promise((resolve) => waiting.push(resolve)) });
+    await settled();
+    expect(waiting).toHaveLength(1);
+    tell(helper(1, "queued"));
+    tell(helper(1, "running"));
+    await settled();
+    expect(waiting).toHaveLength(1);
+    waiting.shift()({ turns: [{ client_request_id: "req-1", question: "Go", consensus: "312 rows" }], running: null });
+    await settled();
+    expect(dialog.querySelector(".helper-answer").textContent).toBe("312 rows");
+    expect(waiting).toHaveLength(0);
+    expect(state.watch).toBeNull();
+  });
+
+  it("empties and closes with the account, and sends nothing with the next one's sign-in", async () => {
+    const { window, state, dialog, write } = working();
+    await settled();
+    state.watch.deliver("delta", { text: "Rent 1.240" }, 1);
+    await settled();
+    write("Private words");
+    window.auth.currentUser = { uid: "two", getIdToken: async () => "other" };
+    window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: "two" } }));
+    expect(dialog.hasAttribute("open")).toBe(false);
+    expect(dialog.querySelector(".helper-body").textContent).not.toContain("Rent");
+    expect(dialog.querySelector("h2").textContent).toBe("");
+    expect(state.watch.signal.aborted).toBe(true);
+    const asked = state.asked.length;
+    await expect(state.watch.headers()).rejects.toThrow();
+    await settled();
+    expect(state.asked).toHaveLength(asked);
+  });
+
+  it("lists what one of several changed in its copy, once it is over", async () => {
+    const turn = { id: "t1", client_request_id: "req-1", consensus: "Done.", status: "completed" };
+    const { helpers, document, window, state } = boot({ answers: { conversation: { turns: [], running: { question: "Go" } } } });
+    const follow = vi.fn(async () => {});
+    window.App.projectChanges = { follow, clear: vi.fn() };
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1, "running", { copy: true }), helper(2)]), MAC);
+    rows.firstElementChild.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(follow).not.toHaveBeenCalled();
+    state.finish({ data: { turn } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(follow.mock.calls.map(([, { chat }]) => chat)).toEqual([`pc_${MAC}_${HEX(1)}`]);
+    helpers.open(helpers.read([helper(2, "done")])[0], MAC);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(follow).toHaveBeenCalledOnce();
+  });
+
+  it("shows a model of consens with its own mark, and lets it be stopped but not written to", async () => {
+    const { helpers, document, state } = boot({ answers: { conversation: { turns: [], running: { question: "Check the sources" } }, stop: { status: "ok" } } });
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1, "running", { provider: "consens", family: "gemini", label: "Gemini 3 Pro" }), helper(2)]), MAC);
+    expect(rows.children[0].querySelector("i").title).toBe("gemini");
+    rows.children[0].click();
+    await vi.advanceTimersByTimeAsync(0);
+    const dialog = document.getElementById("helperDialog");
+    expect(dialog.querySelector(".helper-label").textContent).toBe("Gemini 3 Pro · consens");
+    expect(dialog.querySelector(".helper-write input").hidden).toBe(true);
+    dialog.querySelector(".helper-send").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.asked.at(-1)).toMatch(/\/requests\/req-1\/stop$/);
+    dialog.querySelector(".close-button").click();
+    rows.children[1].click();
+    expect(dialog.querySelector(".helper-write input").hidden).toBe(false);
+  });
+
+  const HOLD = { id: "a".repeat(12), plan: true, proof: true, access: { kind: "command", command: "git push" } };
+  async function asking({ unread = false, ...options }) {
+    const made = boot(options);
+    const rows = made.helpers.create();
+    made.document.body.append(rows);
+    made.helpers.update(rows, made.helpers.read([helper(1, "running", { waiting: true })]), MAC);
+    rows.firstElementChild.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const foot = made.document.querySelector(".helper-foot");
+    const press = async (label) => { [...foot.querySelectorAll(".agent-hold button")].find((one) => one.textContent === label).click(); await vi.advanceTimersByTimeAsync(0); };
+    if (!unread) await read();
+    return { ...made, foot, press, host: foot.querySelector(".agent-hold") };
+  }
+  // Longer than a card takes no answer (hold-guard.js).
+  const read = () => vi.advanceTimersByTimeAsync(600);
+  const running = (hold) => ({ turns: [], running: { question: "Read", hold } });
+
+  it("puts a helper's question over the field and sends the answer to the helper's own chat", async () => {
+    const { host, state, press, window, document } = await asking({ answers: { conversation: running(HOLD), hold: { status: "decided" } } });
+    expect(host.hidden).toBe(false);
+    const section = host.querySelector("section");
+    expect(document.getElementById(section.getAttribute("aria-labelledby")).textContent).toBe("May Claude Opus 5.6 run git push?");
+    expect(document.getElementById("agentHoldTitle")).toBeNull();
+    await press("Always");
+    expect(window.App.connectAccess.ready).toHaveBeenCalledWith(MAC);
+    expect(state.holds).toEqual([{ url: `/agent/chats/pc_${MAC}_${HEX(1)}/requests/req-1/hold`, sign: true, id: HOLD.id, revision: 0, action: "always" }]);
+    expect(host.hidden).toBe(true);
+    // The stream brings it once more, from before the answer, and then the next one.
+    state.watch.deliver("hold", { hold: { ...HOLD } }, 5);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(host.hidden).toBe(true);
+    state.watch.deliver("hold", { hold: { id: "b".repeat(12), plan: true, proof: false, ask: "choice", request: "Which year?", choices: ["2025", "2026"] } }, 6);
+    await read();
+    expect(host.querySelector("h2").textContent).toBe("Which year?");
+    await press("2026");
+    expect(state.holds[1]).toMatchObject({ sign: false, action: "choose", choice: 1 });
+    expect(host.hidden).toBe(true);
+  });
+
+  it("a click never answers another question than the one it was made under", async () => {
+    const OTHER = { ...HOLD, id: "c".repeat(12), access: { kind: "command", command: "rm -rf build" } };
+    const { host, state, window, document } = await asking({ answers: { conversation: running(HOLD), hold: { status: "decided" } } });
+    const old = [...host.querySelectorAll("button")].find((one) => one.textContent === "Allow once");
+    state.watch.deliver("hold", { hold: OTHER }, 5);
+    expect(host.querySelector("h2").textContent, "drawn with the event, not some time after it").toBe("May Claude Opus 5.6 run rm -rf build?");
+    old.click();
+    await read();
+    const reader = { ...state, hold: OTHER, helper: { request: "r" }, redraw: vi.fn() };
+    expect(await window.App.connectHold.decide(reader, "continue", {}, window.App.holdGuard.seen(HOLD))).toBe(false);
+    expect([state.holds, reader.redraw.mock.calls.length, document.querySelector("#helperDialog").hasAttribute("open")]).toEqual([[], 0, true]);
+  });
+
+  it("nobody can have read a card that has just come up, so it takes no click, no Enter and no words", async () => {
+    const { host, foot, state, press } = await asking({ unread: true, answers: { conversation: running(HOLD), hold: { status: "decided" } } });
+    const yes = [...host.querySelectorAll("button")].find((one) => one.textContent === "Allow once");
+    expect([yes.disabled, yes.getAttribute("aria-disabled")]).toEqual([false, "true"]);
+    await press("Allow once");
+    const enter = new yes.ownerDocument.defaultView.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    expect(yes.dispatchEvent(enter)).toBe(false);
+    const field = foot.querySelector("input");
+    field.value = "Yes";
+    foot.querySelector("form").requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([state.holds, state.notes, field.value]).toEqual([[], [], "Yes"]);
+    await read();
+    expect(yes.hasAttribute("aria-disabled")).toBe(false);
+    await press("Allow once");
+    expect(state.holds.map(({ action }) => action)).toEqual(["continue"]);
+  });
+
+  it("a yes given while the browser was being approved never goes to what came meanwhile", async () => {
+    for (const next of [{ ...HOLD, id: "c".repeat(12) }, { ...HOLD, revision: 1 }]) {
+      let allow;
+      const { host, state, press, window, document } = await asking({ answers: { conversation: running(HOLD), hold: { status: "decided" } } });
+      window.App.connectAccess.ready.mockImplementation(() => new Promise((resolve) => { allow = resolve; }));
+      await press("Allow once");
+      state.watch.deliver("hold", { hold: next }, 5);
+      allow(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect([state.holds, host.hidden]).toEqual([[], false]);
+      await read();
+      expect(host.querySelector("button").disabled).toBe(false);
+      document.body.replaceChildren();
+    }
+  });
+
+  it("an answer in words that did not arrive stands there to be sent again when the field has other words", async () => {
+    let answer = null;
+    const { state, foot, window, document } = await asking({ answers: { conversation: running(HOLD), hold: () => answer } });
+    window.App.connectAccess.refused = () => "Allow this browser first";
+    const field = foot.querySelector("input");
+    field.value = "Use the branch";
+    foot.querySelector("form").requestSubmit();
+    field.value = "And then";
+    await vi.advanceTimersByTimeAsync(0);
+    expect(field.value).toBe("And then");
+    const steering = () => window.App.agentActivity.render.mock.lastCall[1].steering;
+    expect([steering().items.map(({ text }) => text), steering().label]).toEqual([["Use the branch"], "Allow this browser first"]);
+    answer = { status: "decided" };
+    steering().hurry.run();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.holds.at(-1)).toMatchObject({ id: HOLD.id, action: "steer", text: "Use the branch" });
+    expect([steering().items, state.notes]).toEqual([[], []]);
+    // Closed before the answer came.
+    answer = null;
+    state.watch.deliver("hold", { hold: { ...HOLD, id: "d".repeat(12) } }, 9);
+    await read();
+    field.value = "Only the docs";
+    foot.querySelector("form").requestSubmit();
+    document.querySelector("#helperDialog .close-button").click();
+    await vi.advanceTimersByTimeAsync(0);
+    document.querySelector(".helper-row").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(steering().items.map(({ text }) => text)).toEqual(["Only the docs"]);
+  });
+
+  it("an answer in words that did not arrive before the helper ended is not left in a field nobody sees", async () => {
+    let refuse;
+    const { state, foot, document } = await asking({ answers: { conversation: running(HOLD), hold: () => new Promise(resolve => { refuse = resolve; }) } });
+    const field = foot.querySelector("input");
+    field.value = "Use the branch";
+    foot.querySelector("form").requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    state.finish({ data: { turn: { consensus: "Done.", status: "completed", agent_activity: [] } } });
+    await vi.advanceTimersByTimeAsync(0);
+    refuse(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(field.value).toBe("");
+    expect(document.querySelector(".helper-unread").textContent).toContain("Use the branch");
+  });
+
+  it("says why a message was refused, where it is not the computer being away", async () => {
+    const { foot, window } = await asking({ answers: { conversation: running(null), notes: { code: "device_unknown" } } });
+    window.App.connectAccess.unproven = vi.fn((_device, code) => (code ? "Allow this browser first" : ""));
+    foot.querySelector("input").value = "Hello";
+    foot.querySelector("form").requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(window.App.connectAccess.unproven).toHaveBeenCalledWith(MAC, "device_unknown");
+    expect(window.App.agentActivity.render.mock.lastCall[1].steering.label).toBe("Allow this browser first");
+  });
+
+  it("a no needs no approval, and what did not arrive can be answered again", async () => {
+    let answer = { code: "device_offline" };
+    const { host, press, window } = await asking({ answers: { conversation: running(HOLD), hold: () => answer } });
+    await press("Don’t allow");
+    expect(window.App.connectAccess.ready).not.toHaveBeenCalled();
+    expect(host.querySelector(".agent-hold-clock").textContent).toBe("refused: device_offline");
+    expect(host.querySelector("button").disabled).toBe(false);
+    answer = { code: "hold_over" };
+    await press("Don’t allow");
+    expect(host.hidden).toBe(true);
+  });
+
+  it("nothing is sent while this browser is not approved", async () => {
+    const { host, state, press, window } = await asking({ answers: { conversation: running(HOLD) } });
+    window.App.connectAccess.ready.mockResolvedValue(false);
+    await press("Allow once");
+    expect(state.holds).toEqual([]);
+    expect([host.hidden, host.querySelector("button").disabled]).toEqual([false, false]);
+  });
+
+  it("words in the field answer the question, and come back when they did not arrive", async () => {
+    let answer = null;
+    const { host, state, foot, document } = await asking({ answers: { conversation: running(HOLD), hold: () => answer } });
+    const field = foot.querySelector("input");
+    expect(field.placeholder).toBe("Or answer in your own words");
+    const say = async () => { field.value = "Use the branch"; foot.querySelector("form").requestSubmit(); await vi.advanceTimersByTimeAsync(0); };
+    await say();
+    expect(field.value).toBe("Use the branch");
+    answer = { status: "decided" };
+    await say();
+    expect(field.value).toBe("");
+    expect(state.holds.at(-1)).toMatchObject({ action: "steer", text: "Use the branch" });
+    expect(state.notes).toEqual([]);
+    expect([host.hidden, field.placeholder]).toEqual([true, "Write to the helper"]);
+    expect(document.querySelector("#helperDialog").hasAttribute("open")).toBe(true);
+  });
+});

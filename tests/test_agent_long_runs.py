@@ -447,6 +447,17 @@ def test_the_activity_takes_only_the_room_the_turn_leaves():
     assert bounded_activity(events, 0) == []
 
 
+def test_what_the_user_wrote_meanwhile_stays_when_older_steps_go():
+    """The page takes a waiting message as read only from here, else it sends it again."""
+    note = {"id": "completion:0/note-0123456789ab", "kind": "progress", "text": "Shorter", "from_user": True}
+    events = [note] + [{"id": f"completion:{n}:call/tool", "kind": "tool", "name": "vm_exec", "status": "succeeded",
+                        "command": "x" * 1_000} for n in range(400)]
+    bounded = bounded_activity(events, 20_000)
+    assert json_bytes(bounded) <= 20_000 and len(bounded) < 200
+    assert bounded[0] == note and bounded[-1]["id"] == "completion:399:call/tool"
+    assert bounded_activity(events, 0) == [note]
+
+
 def test_a_long_activity_is_saved_with_the_turn(store, fake_vm, monkeypatch):
     monkeypatch.setattr("app.services.agent_runs.ACTIVITY_MAX_BYTES", 14_000)
     for n in range(10):

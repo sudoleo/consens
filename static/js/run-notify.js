@@ -152,7 +152,8 @@
   peers?.addEventListener("message", event => {
     const ask = event.data || {};
     if (ask.type !== "who" || document.hidden) return;
-    if ((App.runRegistry?.list?.() || []).some(run => identity(run) === ask.identity)) {
+    if ((App.runRegistry?.list?.() || []).some(run => identity(run) === ask.identity)
+      || App.connectTasks?.all?.().some(task => task.request === ask.identity)) {
       peers.postMessage({ type: "followed", identity: ask.identity });
     }
   });
@@ -230,6 +231,23 @@
     }
   }
 
+  // The same for what the user's computer works on without a run of this
+  // page: begun on another device, or before a reload (connect-tasks.js).
+  const tasks = new Map();
+  function observeTasks(change) {
+    if (change?.steps) return;
+    const now = new Map((App.connectTasks?.all?.() || []).map(task => [task.id, task]));
+    for (const [id, was] of [...tasks]) {
+      const task = now.get(id);
+      const state = { done: "ready", failed: "failed" }[task?.state];
+      if (state && !was.run && !task.run && ["running", "queued"].includes(was.state) && document.hidden && enabled()) {
+        notify({ runId: id, requestIdentity: task.request, bookmark: { id, title: task.title } }, state);
+      }
+    }
+    tasks.clear();
+    now.forEach((task, id) => tasks.set(id, { state: task.state, run: task.run }));
+  }
+
   // The live line draws only when the run reports something; a model that
   // thinks quietly past 20 s would leave the offer unshown. One redraw then.
   function wake(run) {
@@ -305,6 +323,7 @@
   }
 
   window.addEventListener("consensio:run-registry-change", observe);
+  App.connectTasks?.subscribe?.(observeTasks);
   document.addEventListener("visibilitychange", backInFront);
   window.addEventListener("focus", renderSwitch);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });

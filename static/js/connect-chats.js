@@ -4,7 +4,7 @@
 // list's own (firebase.js addListRows, chat-list.js).
 //
 // They load beside the consens list and never hold it back. This browser
-// keeps the newest of them (id, title, time, plan, pinned) for the account
+// keeps the newest of them (id, title, time, plan, pinned, folder) for the account
 // that is signed in: so nothing moves once the computer answers, and they
 // stay in the list, greyed, while it is away. Signing out and disconnecting
 // delete them; a temporary chat is never among them.
@@ -31,6 +31,13 @@
   function clear() {
     clearTimeout(writing);
     try { localStorage.removeItem(KEY); } catch (_) { /* no storage */ }
+    App.connectFolders?.clear();
+  }
+
+  // Its folder, as the list goes on showing it before the computer answers.
+  function folderOf(id) {
+    const folder = App.connectFolders?.of(id);
+    return folder ? { folder: { id: folder.id, name: folder.name } } : {};
   }
 
   function keep() {
@@ -40,7 +47,7 @@
       const chats = entries().filter(item => !App.connect.isTemporary(item.id))
         .sort((a, b) => (App.chatList?.toTime(b.timestamp) || 0) - (App.chatList?.toTime(a.timestamp) || 0)).slice(0, KEPT)
         .map(item => ({ id: item.id, title: String(item.title || item.query || "").slice(0, 200), time: item.timestamp || null,
-          plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}) }));
+          plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}), ...folderOf(item.id) }));
       try {
         if (chats.length) localStorage.setItem(KEY, JSON.stringify({ uid, chats }));
         else localStorage.removeItem(KEY);
@@ -56,7 +63,7 @@
     const rows = (Array.isArray(saved?.chats) ? saved.chats : []).slice(0, KEPT)
       .filter(item => deviceOf(item?.id) && typeof item.title === "string" && !known.has(item.id));
     if (!rows.length) return;
-    rows.forEach(item => App.connect.setAuthor(item.id, item.plan));
+    rows.forEach(item => { App.connect.setAuthor(item.id, item.plan); App.connectFolders?.keep(item.id, item.folder); });
     App.bookmarkUi?.addListRows?.(rows.map(item => ({ id: item.id, chat_id: item.id, title: item.title, query: item.title, title_source: "user",
       timestamp: item.time, mode: "Agent", execution_mode: "agent", project_id: null, pinned: Boolean(item.pinned),
       pinned_at: typeof item.pinned === "string" ? item.pinned : null })));
@@ -208,5 +215,6 @@
   window.addEventListener("consensio:auth-state", begin);
   begin();
   App.connect?.subscribe?.(refresh);
-  App.connectChats = Object.freeze({ dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton });
+  App.connectChats = Object.freeze({ dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton,
+    forget(id) { drop(item => item === id); App.chatList?.sync?.(); } });
 })();

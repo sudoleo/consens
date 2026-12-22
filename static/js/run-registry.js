@@ -8,6 +8,9 @@
 
   window.App = window.App || {};
 
+  // Runs that consens answers. One on the user's own plan (config.planDevice)
+  // does not count: their computer lets in as many as it has room for and
+  // keeps the others in line (connect/slots.mjs).
   const MAX_ACTIVE_RUNS = 2;
   const MAX_SAVED_AGENT_RUNS = 12;
   const EXECUTING = new Set(["starting", "running"]);
@@ -117,6 +120,14 @@
     return count;
   }
 
+  function isFull() {
+    let count = actions.size;
+    runs.forEach(context => {
+      if (EXECUTING.has(context.status) && !context.config?.planDevice) count += 1;
+    });
+    return count >= MAX_ACTIVE_RUNS;
+  }
+
   function beginOpening(bookmarkId) {
     settleOpening("");
     openingBookmarkId = cleanId(bookmarkId);
@@ -199,7 +210,7 @@
   }
 
   function create(spec = {}) {
-    if (activeCount() >= MAX_ACTIVE_RUNS) {
+    if (!spec.config?.planDevice && isFull()) {
       throw new RunRegistryError(
         "parallel_limit",
         `Two comparisons are already running. Open or cancel one before starting another.`
@@ -464,8 +475,8 @@
     if (!selectedConversationBasis) return null;
     // Only scalars. The input gate and scroll handlers run while reading
     // large answers and must never copy the transcript or its work log.
-    const { bookmarkId, executionMode, chatId, continuationUnavailable, currentTurn } = selectedConversationBasis;
-    return { bookmarkId, executionMode, chatId, continuationUnavailable,
+    const { bookmarkId, executionMode, chatId, turnId, continuationUnavailable, currentTurn } = selectedConversationBasis;
+    return { bookmarkId, executionMode, chatId, turnId, continuationUnavailable,
       googleData: Boolean(currentTurn?.agent_settings?.google_data) };
   }
 
@@ -531,7 +542,7 @@
     if (Array.from(actions.values()).some(action => action.identity === identity)) {
       throw new RunRegistryError("action_busy", "This action is already running.");
     }
-    if (activeCount() >= MAX_ACTIVE_RUNS) {
+    if (isFull()) {
       throw new RunRegistryError(
         "parallel_limit",
         "Two AI runs are already active. Wait for one to finish or cancel it first."

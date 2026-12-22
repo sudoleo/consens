@@ -216,7 +216,7 @@
     if (sidebar) { sidebar.hidden = true; clearRows(); App.agentWorkLog?.reset(sidebar._workLog); }
     if (scrim) scrim.hidden = true;
     removeInline();
-    document.body.classList.remove("agent-sidebar-open", "agent-sidebar-sheet");
+    App.sideLane("activity", false);
   }
   function get(chatId, turnId) {
     resetOwner();
@@ -498,11 +498,20 @@
     // The way out starts with the next frame, not with this line.
     }, leaveMs() + 40);
   }
+  // The lane at the right is one, whoever stands in it: this panel, or that of
+  // a chat on the user's computer (connect-panel.js).
+  const standing = new Map();
+  App.sideLane = (who, open, sheet = false) => {
+    if (open) standing.set(who, sheet);
+    else standing.delete(who);
+    document.body.classList.toggle("agent-sidebar-open", standing.size > 0);
+    document.body.classList.toggle("agent-sidebar-sheet", [...standing.values()].includes(true));
+  };
   function hide(manual = false) {
     if (manual) openChat = "";
     if (manual && current) current.closed = true;
     setPanelVisible(false);
-    document.body.classList.remove("agent-sidebar-open", "agent-sidebar-sheet");
+    App.sideLane("activity", false);
     if (manual) {
       render();
       const trigger = returnFocus?.isConnected ? returnFocus : inline?._toggle;
@@ -933,8 +942,7 @@
     else if (!sidebar.classList.contains("is-leaving")) scrim.hidden = true;
     if (sheet) sidebar.setAttribute('aria-modal', 'true'); else sidebar.removeAttribute('aria-modal');
     sidebar.setAttribute('role', sheet ? 'dialog' : 'complementary');
-    document.body.classList.toggle("agent-sidebar-open", panelVisible);
-    document.body.classList.toggle("agent-sidebar-sheet", sheet);
+    App.sideLane("activity", panelVisible, sheet);
     const usageEl = sidebar.querySelector(".agent-sidebar-usage");
     setText(usageEl, tokens(view.usage, view.running));
     setTitle(usageEl, `Total run. ${tokenDescription(view.usage)}`);

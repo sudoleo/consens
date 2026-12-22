@@ -1,0 +1,193 @@
+/**
+ * The panel beside a chat on the user's computer (static/js/connect-panel.js,
+ * docs/connect.md "Die Leiste am Chat"): only for chats that have something to
+ * show there, asked for once an answer, never opened by itself.
+ */
+
+import { describe, expect, it, vi } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const MAC = "a".repeat(16);
+const HEX = (number) => number.toString(16).padStart(32, "0");
+const CHAT = `pc_${MAC}_${HEX(1)}`;
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+function boot({ project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
+  const state = { project, online: true, asked: [], listener: null, opened: [], place };
+  const env = loadScripts(["static/js/connect-panel.js"], {
+    body: '<button id="connectPanelButton" hidden></button>',
+    before(win) {
+      win.matchMedia = (query) => ({ matches: query.includes("1200") ? wide : query.includes("reduced-motion"), addEventListener() {} });
+      win.auth = { currentUser: { uid: "one" } };
+      win.App = {
+        t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]), sideLane: vi.fn(),
+        connect: { chat: (id) => { const [, device, chat] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return chat ? { device, chat } : null; },
+          chatId: (device, id) => `pc_${device}_${id}`, project: () => state.project, deviceName: () => "Mac", systemOf: () => "mac",
+          devices: () => [{ id: MAC, online: state.online, platform: "darwin" }], subscribe: (listener) => { state.listener = listener; },
+          ask: vi.fn(async (device, method, path, body, options) => { state.asked.push([method, path, options?.sign === true]); if (!state.place) throw new Error("not_found"); return state.place; }) },
+        connectAccess: { of: () => ({ folders: [{ id: "1".repeat(12), name: "website", place: "Projekte" }], key: { state: "allowed" } }) },
+        connectSeveral: { waiting: () => waiting },
+        connectHelpers: { read: (list) => list || [], create: () => win.document.createElement("div"), mark: () => [],
+          update: (host, helpers) => { host.textContent = helpers.map((one) => one.title).join(","); }, open: (helper) => state.opened.push(helper.id) },
+        projectChanges: { draw: vi.fn(), follow: vi.fn(async () => {}) },
+      };
+    },
+  });
+  const { window, document } = env;
+  const follow = (more = {}) => window.App.connectPanel.follow({ chat: CHAT, key: "k", past: () => [], turn: { id: "t1", agent_activity: [] }, running: false, ...more });
+  const button = document.getElementById("connectPanelButton");
+  return { window, document, state, follow, button, panel: () => document.getElementById("connectPanel"),
+    words: () => [...document.querySelectorAll("#connectPanel .connect-panel-words")].map((node) => node.textContent) };
+}
+const helper = (number, state = "running", more = {}) => ({ id: HEX(number), title: `Helper ${number}`, state, plan: "claude", ...more });
+const work = (...helpers) => ({ id: "t1", agent_activity: [{ name: "delegate", helpers }] });
+
+describe("App.connectPanel", () => {
+  it("is offered for a chat in a folder or with helpers, and for no other", async () => {
+    const { follow, button, state, window } = boot({ project: null });
+    follow();
+    expect(button.hidden).toBe(true);
+    expect(state.asked).toEqual([]);
+    follow({ turn: work(helper(2)) });
+    expect(button.hidden).toBe(false);
+    window.App.connectPanel.follow({ chat: "of-consens", past: () => [], turn: work(helper(2)) });
+    expect(button.hidden).toBe(true);
+  });
+
+  it("never comes by itself, not even when something waits", async () => {
+    const { follow, button, panel } = boot();
+    follow({ running: true, turn: work(helper(2, "running", { waiting: true })) });
+    await settle();
+    expect(panel()).toBeNull();
+    expect(button.classList.contains("is-asking")).toBe(true);
+    expect(button.getAttribute("aria-label")).toContain("waiting for you");
+    button.click();
+    expect(panel().hidden).toBe(false);
+  });
+
+  it("asks the computer when the chat opens and after an answer, not for every step", async () => {
+    const { follow, state, button, words } = boot();
+    follow({ running: true });
+    for (const step of [1, 2, 3]) follow({ running: true, turn: work(helper(2, "running", { step })) });
+    await settle();
+    expect(state.asked).toEqual([["GET", `/agent/chats/${HEX(1)}/folder`, false]]);
+    follow({ running: false });
+    await settle();
+    expect(state.asked).toHaveLength(2);
+    button.click();
+    expect(words()).toEqual(["Mac", "Projekte/website", "Open in Finder", "main"]);
+  });
+
+  it("opens the folder with a signature, and only where the computer still has it", async () => {
+    const { follow, state, button, document, window } = boot();
+    follow();
+    await settle();
+    button.click();
+    [...document.querySelectorAll(".connect-panel-row")].find((node) => node.textContent === "Open in Finder").click();
+    await settle();
+    expect(state.asked.at(-1)).toEqual(["POST", `/agent/chats/${HEX(1)}/folder/open`, true]);
+    const gone = boot({ place: { here: false, branch: "" } });
+    gone.follow();
+    await settle();
+    gone.button.click();
+    expect(gone.words()).toEqual(["Mac", "Projekte/website"]);
+    expect(window.App.connectPanel.isOpen()).toBe(true);
+  });
+
+  it("shows of the folder only what was said of this one, and by the newest answer", async () => {
+    const { follow, state, button, words, window } = boot();
+    const answers = [];
+    window.App.connect.ask.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    follow({ running: true });
+    state.listener();
+    state.listener();
+    await settle();
+    expect(answers).toHaveLength(1);
+    follow({ running: false });
+    expect(answers).toHaveLength(2);
+    answers[1]({ here: true, branch: "new" });
+    await settle();
+    answers[0]({ here: true, branch: "old" });
+    await settle();
+    button.click();
+    expect(words()).toContain("new");
+    // The chat has no access any more: neither the branch nor the way there is its own.
+    state.project = { access: "own", id: "", name: "" };
+    follow({ running: true, turn: work(helper(2)) });
+    state.listener();
+    await settle();
+    expect(words()).not.toContain("new");
+    expect(words()).not.toContain("Open in Finder");
+  });
+
+  it("a computer that does not know the question is not asked again and again", async () => {
+    const { follow, state } = boot({ place: null });
+    follow();
+    await settle();
+    for (let i = 0; i < 3; i += 1) { state.listener(); await settle(); }
+    expect(state.asked).toHaveLength(1);
+  });
+
+  it("copies the conversation only when it changed", () => {
+    const { follow } = boot();
+    const past = vi.fn(() => []);
+    follow({ past });
+    follow({ past, running: true });
+    expect(past).toHaveBeenCalledTimes(1);
+    follow({ past, key: "other" });
+    expect(past).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a helper of this chat while it stands open, and lets go of it on the way back", () => {
+    const { follow, button, window, document } = boot();
+    const { connectPanel } = window.App;
+    follow({ turn: work(helper(2)) });
+    const id = (number) => `pc_${MAC}_${HEX(number)}`;
+    const leave = vi.fn();
+    expect(connectPanel.take(id(2), "Helper 2", { leave })).toBeNull();
+    button.click();
+    expect(connectPanel.take(id(3), "Another", { leave })).toBeNull();
+    expect(connectPanel.take(id(2), "Helper 2", { leave })).not.toBeNull();
+    expect(document.querySelector(".connect-panel-level.is-below h2").textContent).toBe("Helper 2");
+    document.querySelector(".connect-panel-back").click();
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("connectPanel").classList.contains("is-deeper")).toBe(false);
+  });
+
+  it("keeps the focus on a file when another answer comes with changes", () => {
+    const { follow, button, document, window } = boot();
+    window.App.projectChanges.draw = (host) => { if (!host.firstChild) host.append(document.createElement("button")); };
+    const answer = (id) => ({ id, agent_activity: [], changes: { files: [{ path: `${id}.js`, kind: "changed", added: 1, removed: 0, lines: true }], more: 0 } });
+    follow({ turn: answer("t1") });
+    button.click();
+    [...document.querySelectorAll(".connect-panel-row")].find((node) => node.textContent.startsWith("Changes")).click();
+    const row = document.querySelector('[data-turn="t1"] button');
+    row.focus();
+    follow({ key: "k2", past: () => [answer("t1")], turn: answer("t2") });
+    expect([...document.querySelectorAll("[data-turn]")].map((node) => node.dataset.turn)).toEqual(["t2", "t1"]);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("stays beside the next chat on a wide page and closes over a narrow one", () => {
+    const other = `pc_${MAC}_${HEX(9)}`;
+    for (const wide of [true, false]) {
+      const { follow, button, window } = boot({ wide });
+      follow();
+      button.click();
+      follow({ chat: other });
+      expect(window.App.connectPanel.isOpen()).toBe(wide);
+    }
+  });
+
+  it("forgets everything with the account", async () => {
+    const { follow, button, window, panel } = boot();
+    follow();
+    button.click();
+    window.auth.currentUser = null;
+    window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: null } }));
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    expect(button.hidden).toBe(true);
+    expect(panel().hidden).toBe(true);
+  });
+});

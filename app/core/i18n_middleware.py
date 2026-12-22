@@ -236,7 +236,7 @@ class I18nMiddleware:
                 # pick_curated already localizes these buttons. Keep the per-request
                 # sample out of the translation cache so the large shell is reusable.
                 sample = None
-                if page_path in ("/app", "/app/watches") and source.count(_STARTER_MARKER) == 2:
+                if page_path in ("/app", "/app/watches", "/app/tasks") and source.count(_STARTER_MARKER) == 2:
                     before, sample, after = source.split(_STARTER_MARKER)
                     source = before + _STARTER_MARKER + after
                 source = i18n.translate_html(source, language, link_prefix=i18n.LOCALE_PREFIX.get(language, ""),

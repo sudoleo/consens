@@ -5,8 +5,7 @@
  *
  * Commands may leave links in there, and may still be running while this
  * program looks. Their sandbox stops at a link that leads out, this program
- * would not, so it opens nothing in the folder except through `openPlain` and
- * `placeAttachment`.
+ * would not, so it opens nothing in the folder except through the functions here.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -20,6 +19,7 @@ export const MAX_FILE = 5 * 1024 * 1024;
 const NOFOLLOW_ANY = 0x20000000;
 const MAX_ENTRIES = 20_000;
 const MAX_DEPTH = 8;
+const COPIED_AT_ONCE = 32;
 const SKIP = new Set(["node_modules", "__pycache__", "venv", "env", "site-packages", "target", "dist-info"]);
 
 /** Letters, digits, spaces and -_. in any script; no separators, no leading dot, nothing Windows reserves. */
@@ -34,6 +34,105 @@ export function createWorkspace(root, title) {
   const folder = path.join(fs.realpathSync(root), `${safeName(title, "Chat", 40)}-${randomBytes(4).toString("hex")}`);
   fs.mkdirSync(folder, { mode: 0o700 });
   return folder;
+}
+
+/** Where the file behind an open handle can be read by a path that nothing can be exchanged for. */
+function pathOf(handle, stat, full) {
+  if (process.platform === "darwin") return `/.vol/${stat.dev}/${stat.ino}`;
+  return process.platform === "linux" ? `/proc/self/fd/${handle}` : full;
+}
+
+/**
+ * Everything the new folder `target` gets from `source`. On a disk that can
+ * share the content of files (APFS, Btrfs) it costs no room. A link that leads
+ * out and a file with a second name stay behind: their content may be from
+ * elsewhere, and a copy could no longer be told from a file of the chat.
+ * `still` throws once one of the two is another folder than at the beginning.
+ */
+export async function copyWorkspace(source, target, still = () => {}) {
+  const visit = async (dir, here) => {
+    const from = path.join(source, dir);
+    const entries = await fs.promises.readdir(from, { withFileTypes: true });
+    here();
+    if (fs.realpathSync(from) !== from) return;
+    for (let at = 0; at < entries.length; at += COPIED_AT_ONCE) {
+      const done = await Promise.allSettled(entries.slice(at, at + COPIED_AT_ONCE).filter((entry) => !entry.isDirectory()).map((entry) => copyEntry(source, target, path.join(dir, entry.name), entry, here)));
+      const failed = done.filter(({ status }) => status === "rejected").map(({ reason }) => reason);
+      // Whatever else went wrong: what somebody else put there must stay.
+      if (failed.length) throw failed.find(({ code }) => code === "EEXIST") || failed[0];
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const name = path.join(dir, entry.name);
+      const to = path.join(target, name);
+      here();
+      fs.mkdirSync(to, { mode: 0o700 });
+      const made = identityOf(to);
+      await visit(name, () => {
+        still();
+        if (realFolder(to) !== to || !sameFolder(made, identityOf(to))) throw Object.assign(new Error("folder"), { code: "EEXIST" });
+      });
+    }
+  };
+  await visit("", still);
+}
+
+const realFolder = (folder) => {
+  try {
+    return fs.realpathSync(folder);
+  } catch {
+    return "";
+  }
+};
+
+async function copyEntry(source, target, name, entry, still) {
+  const to = path.join(target, name);
+  if (entry.isSymbolicLink()) {
+    const link = await fs.promises.readlink(path.join(source, name));
+    const leads = path.relative(source, path.resolve(source, path.dirname(name), link));
+    if (!path.isAbsolute(link) && leads.split(path.sep)[0] !== "..") {
+      still();
+      await fs.promises.symlink(link, to);
+    }
+    return;
+  }
+  if (!entry.isFile()) return;
+  let handle;
+  try {
+    handle = openNoLinks(source, name, fs.constants.O_RDONLY);
+  } catch (error) {
+    if (["EMFILE", "ENFILE", "EIO"].includes(error.code)) throw error;
+    return;
+  }
+  try {
+    const stat = fs.fstatSync(handle);
+    if (!plain(stat)) return;
+    still();
+    await fs.promises.copyFile(pathOf(handle, stat, path.join(source, name)), to, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
+    still();
+    await fs.promises.utimes(to, stat.atime, stat.mtime);
+  } finally {
+    fs.closeSync(handle);
+  }
+}
+
+/**
+ * Removes a folder this program made, with everything in it. `made`: which one
+ * that was (identity.mjs). Another one can come to its place at any moment, so
+ * it first gets a name nobody works with and is looked at once more under that.
+ * Called again it goes on where this program died. Throws where it stays.
+ */
+export async function removeWorkspace(root, folder, made) {
+  const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
+  const ours = (place) => openWorkspace(root, place) && sameFolder(made, identityOf(place));
+  if (ours(folder)) {
+    fs.renameSync(folder, aside);
+    if (!ours(aside)) {
+      if (!fs.existsSync(folder)) fs.renameSync(aside, folder);
+      return;
+    }
+  }
+  if (ours(aside)) await fs.promises.rm(aside, { recursive: true, force: true, maxRetries: 3 });
 }
 
 /** The folder must still be the one made here, not a link to somewhere else and with `at` (identity.mjs) no other one at its place. */
@@ -140,6 +239,74 @@ export function openNoLinks(folder, name, flags, mode) {
 /** A second name is how a file from elsewhere could stand in the folder without being a link. */
 const plain = (stat) => stat.isFile() && stat.nlink === 1;
 
+/** `name` as it stands below the folder it belongs to, or null for one that leads anywhere else. */
+const within = (name) => (typeof name === "string" && name && !path.isAbsolute(name) && path.normalize(name) === name && !name.endsWith(path.sep) && ![".", ".."].includes(name.split(path.sep)[0]) ? name : null);
+
+/** Tells one version of a file from the next. The last part, which nobody can set back, also changes when the file gets another name. */
+export const markOf = ({ size, mtimeMs, ino, mode, ctimeMs }) => `${size} ${mtimeMs} ${ino} ${mode} ${ctimeMs}`;
+
+/**
+ * A plain file as `{ mode, mark, bytes }`, or with `large` in place of the bytes
+ * above `limit`; "folder"; "other" for a link or anything else that is no plain
+ * file this program may read; null where nothing is.
+ */
+export function readPlain(folder, name, limit) {
+  let handle;
+  try {
+    const there = fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false });
+    if (!there) return null;
+    if (there.isDirectory()) return "folder";
+  } catch (error) {
+    if (error.code === "ENOTDIR") return null;
+    if (["EACCES", "EPERM", "ELOOP"].includes(error.code)) return "other";
+    throw error;
+  }
+  try {
+    handle = openNoLinks(folder, name, fs.constants.O_RDONLY);
+    const stat = fs.fstatSync(handle);
+    if (!plain(stat)) return "other";
+    const [mode, mark] = [stat.mode & 0o777, markOf(stat)];
+    if (stat.size > limit) return { mode, mark, large: true };
+    const bytes = readAll(handle, stat.size);
+    // Written to while it was read: these bytes are no version the file will be known by.
+    return { mode, mark: markOf(fs.fstatSync(handle)) === mark ? mark : "", bytes };
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    if (["ELOOP", "ENOTDIR", "EACCES", "EPERM"].includes(error.code) || error.message === "link") return "other";
+    throw error;
+  } finally {
+    if (handle !== undefined) fs.closeSync(handle);
+  }
+}
+
+/** Two names a disk may take for one. */
+export const folded = (name) => name.normalize("NFC").toLowerCase();
+
+/** `name` the way it is really written in the folder: most Macs and Windows find `a` as `A`. */
+export function written(folder, name) {
+  try {
+    const real = path.relative(fs.realpathSync.native(folder), fs.realpathSync.native(path.join(folder, name)));
+    return folded(real) === folded(name) ? real : name;
+  } catch {
+    return name;
+  }
+}
+
+/** Opens a plain file to copy from, or throws. The caller closes it. */
+export function openPlain(folder, name) {
+  const handle = openNoLinks(folder, name, fs.constants.O_RDONLY);
+  if (plain(fs.fstatSync(handle))) return handle;
+  fs.closeSync(handle);
+  throw new Error("link");
+}
+
+function readAll(handle, size) {
+  const bytes = Buffer.alloc(size);
+  let got = 0;
+  for (let more = -1; more && got < size; got += more) more = fs.readSync(handle, bytes, got, size - got, got);
+  return bytes.subarray(0, got);
+}
+
 /** Puts an attachment into the folder and returns the name it got there. */
 export function placeAttachment(folder, file, source) {
   const extension = safeName(path.extname(file.name).slice(1), "", 10);
@@ -201,17 +368,14 @@ export function changedFiles(folder, before) {
  * for one the line does not carry, or null.
  */
 export function takeResult(folder, name) {
-  if (path.isAbsolute(name) || path.normalize(name) !== name || name.split(path.sep)[0] === "..") return null;
+  if (!within(name)) return null;
   let handle;
   try {
     handle = openNoLinks(folder, name, fs.constants.O_RDONLY);
     const stat = fs.fstatSync(handle);
     if (!plain(stat)) return null;
     if (stat.size > MAX_FILE) return "large";
-    const bytes = Buffer.alloc(stat.size);
-    let got = 0;
-    for (let more = -1; more && got < bytes.length; got += more) more = fs.readSync(handle, bytes, got, bytes.length - got, got);
-    return bytes.subarray(0, got);
+    return readAll(handle, stat.size);
   } catch {
     return null;
   } finally {

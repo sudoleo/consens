@@ -934,6 +934,32 @@ test("what cannot show that it is the folder of an earlier chat is neither used 
   for (const place of places) assert.deepEqual(fs.readdirSync(place), []);
 });
 
+test("a question asked since proves nothing of a folder that came to that place before it", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  const { folder } = await older(app, chat, 3600_000);
+  fs.renameSync(folder, `${folder}-old`);
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "theirs.txt"), "x");
+  await settled(folder);
+  await app.runs.proveAll();
+  // It needs no folder of the chat's own, so none is made either.
+  const { json } = await server.ask("POST", "/agent", question(chat, "hi", { models: ["plan:claude:opus", "plan:chatgpt:gpt-test"].map((model_id) => ({ model_id, reasoning_effort: "default" })) })) && await server.ask("GET", `/bookmarks/${chat}/conversation`);
+  await app.runs.proveAll();
+  assert.equal(app.runs.made(folder), false);
+  // The answer that is taken gives its own folder for it, and its question is as young.
+  const turn = json.turns.at(-1);
+  const [{ id: answer }] = turn.agent_activity.find((item) => item.name === "ask_several").helpers;
+  assert.equal((await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/pick`, { answer })).status, 200);
+  assert.equal(app.store.get(answer).folder, folder);
+  await app.runs.proveAll();
+  assert.equal(app.runs.made(folder), false);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  assert.notEqual(drivers.claude.log.at(-1).workspace, folder);
+  assert.deepEqual(fs.readdirSync(folder), ["theirs.txt"]);
+});
+
 test("deleting a chat says so even when its folder cannot be looked at", { skip: process.platform === "win32" }, async (t) => {
   const { server, app } = await computer(t);
   const chat = await newChat(server);

@@ -357,7 +357,7 @@
     // On the user's own plan nobody checks by themselves: the marks beside the
     // greeting are then the plan's own (renderReviewers).
     const plan = beta ? window.App.connect?.composer?.() || null : null;
-    const models = plan ? window.App.modelPrefs.filter(pref => pref.provider === plan.family) : chosen;
+    const models = plan ? window.App.modelPrefs.filter(pref => (plan.families || [plan.family]).includes(pref.provider)) : chosen;
     // Reasoning's entry in the (+) menu, the Agent's way to its level (the
     // chip shows it beside the chat model, model-picker.js). Compare has the
     // switch row there instead.
@@ -437,7 +437,7 @@
     // greeting says there whose plan answers (composer.css .own-plan).
     const alone = Boolean(plan);
     document.body.classList.toggle("asks-own-plan", alone);
-    const words = alone ? [window.App.t(window.App.connect.PROVIDERS[plan.plan].short), window.App.connectAccess?.beside()].filter(Boolean).join(" · ") : reviewing ? window.App.words.reviewing(count, setting) : "";
+    const words = alone ? [plan.count ? window.App.t("{count} models", { count: plan.count }) : window.App.t(window.App.connect.PROVIDERS[plan.plan].short), window.App.connectAccess?.beside()].filter(Boolean).join(" · ") : reviewing ? window.App.words.reviewing(count, setting) : "";
     // Where the words do not fit, their short form ("3 AIs"), the same in the
     // chat and on the start screen: the marks never stand without a word on a
     // phone. An attribute is not translated by i18n.js.

@@ -158,6 +158,25 @@ describe('the signature', () => {
   });
 
   it.each([
+    ['pick', id => [`/agent/chats/${id}/turns/${'c'.repeat(32)}/pick`, { answer: 'e'.repeat(32) }]],
+  ])('goes under a choice that writes into real folders: %s', async (_, action) => {
+    const { App, calls } = await boot({ key: 'unknown' });
+    const send = async () => { const [path, body] = action(OWN); await App.connect.fetch(path, { method: 'POST', body: JSON.stringify(body) }); };
+    await send();
+    expect(App.connect.signs(OWN)).toBe(false);
+    App.connect.learn(OWN, project('folder'));
+    await send();
+    expect(App.connect.signs(OWN)).toBe(true);
+    expect(calls.map(call => 'proof' in call.body)).toEqual([false, true]);
+    expect(await signedWell(App, calls[1])).toBe(true);
+  });
+
+  it('a browser that is allowed signs whatever it says to a chat there, and nothing for a chat at consens', async () => {
+    const { App } = await boot({ key: 'allowed' });
+    expect([App.connect.signs(OWN), App.connect.signs('b1'), App.connect.signs('')]).toEqual([true, false, false]);
+  });
+
+  it.each([
     ['worked on the whole computer before', [project('all'), project('own')], true],
     ['is said to want it', [{ ...project('own'), keyed: true }], true],
     ['never left its own folder', [project('own')], false],

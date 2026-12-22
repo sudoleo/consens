@@ -67,6 +67,7 @@
   "On your computer. They aren’t stored at consens.": "Auf deinem Computer. Bei consens werden sie nicht gespeichert.",
   "What does consens see?": "Was bekommt consens mit?",
   "Do other AIs check along?": "Prüfen andere KIs mit?",
+  "If you name a model from consens in a message with @, its part of the work goes to consens and counts towards your daily allowance.": "Wenn du in einer Nachricht mit @ ein Modell von consens nennst, geht dessen Teil der Arbeit an consens und zählt zu deinem Tageskontingent.",
   "Only when you click the button below an answer. The chat up to that answer then goes to consens and to the AIs that check it.": "Nur wenn du unter einer Antwort auf den Knopf klickst. Der Chat bis zu dieser Antwort geht dann an consens und an die KIs, die sie prüfen.",
   "Does it slow my Mac down?": "Macht es meinen Mac langsamer?",
   "Hardly. We measured about 40 MB of memory while it waits.": "Kaum. Im Leerlauf haben wir rund 40 MB Arbeitsspeicher gemessen.",

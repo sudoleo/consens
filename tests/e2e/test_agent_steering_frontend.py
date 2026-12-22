@@ -30,9 +30,8 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
           window.__notes = [];
           window.fetch = async (url, options) => {
             if (String(url).endsWith('/notes')) {
-              const body = JSON.parse(options.body);
-              window.__notes.push({ url, body });
-              return new Response(JSON.stringify({ status: 'added', id: body.note_id }),
+              window.__notes.push({ url, body: JSON.parse(options.body) });
+              return new Response(JSON.stringify({ status: 'added', id: JSON.parse(options.body).note_id }),
                 { headers: { 'Content-Type': 'application/json' } });
             }
             if (String(url).endsWith('/now')) {
@@ -59,28 +58,33 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
         field.fill("Only the 2026 figures")
         expect(page.locator("#sendButton")).to_have_attribute("title", "Send into the running response")
         field.press("Enter")
-        row = page.locator("#agentQueue .agent-queue-item")
-        expect(row.locator(".agent-queue-state")).to_have_text("Read before the next step")
-        now = row.locator(".agent-queue-now")
+        # It stands in the turn at once, as the user's message, and nowhere else.
+        message = page.locator("#agentAnswerActivity .agent-user-message")
+        expect(message.locator(".agent-user-message-text")).to_have_text("Only the 2026 figures")
+        state = message.locator(".agent-user-message-state")
+        expect(state.locator("span")).to_have_text("Read before the next step")
+        expect(page.locator("#agentQueue")).to_be_hidden()
+        now = state.locator(".agent-queue-now")
         expect(now).to_have_text("Send now")
-        first = page.evaluate("() => window.__notes[0].body")
-        note_id = first.pop("note_id")
+        sent = page.evaluate("() => window.__notes[0].body")
+        note_id = sent.pop("note_id")
         assert re.fullmatch(r"[0-9a-f]{12}", note_id)
-        assert first == {"text": "Only the 2026 figures"}
+        assert sent == {"text": "Only the 2026 figures"}
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         _snapshot(page, f"agent-steer-waiting-{width}-{'dark' if dark else 'light'}")
         now.click()
-        expect(row.locator(".agent-queue-state")).to_have_text("Sending now…")
-        expect(row.locator(".agent-queue-now")).to_have_count(0)
+        expect(state.locator("span")).to_have_text("Sending now…")
+        expect(now).to_be_hidden()
+        page.evaluate("() => { window.__bubble = document.querySelector('.agent-user-message'); }")
         assert page.evaluate("() => window.__notes[1].url").endswith(f"/notes/{note_id}/now")
-        # The run read it: off the queue, into the turn as the user's message.
+        # The run read it: the same bubble goes on, without the line under it.
         page.evaluate(f"""() => window.__emitAgent({{version:1, step_id:'completion:1', id:'completion:1/note-{note_id}',
           kind:'progress', text:'Only the 2026 figures', from_user:true}})""")
         page.evaluate("""() => window.__emitAgent({version:1, step_id:'completion:1', kind:'tool',
           id:'completion:1:call/tool', name:'web_search', status:'running'})""")
-        expect(page.locator("#agentQueue")).to_be_hidden()
-        message = page.locator("#agentAnswerActivity .agent-user-messages .agent-user-message-text")
+        expect(state).to_have_count(0)
         expect(message).to_have_text("Only the 2026 figures")
+        assert page.evaluate("() => document.querySelector('.agent-user-message') === window.__bubble")
         expect(page.locator("#agentAnswerActivity .agent-progress .agent-user-note")).to_have_count(0)
         # The user's side, as their question: on the right.
         bubble = page.locator("#agentAnswerActivity .agent-user-message").bounding_box()
@@ -91,13 +95,13 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
         page.locator("#agentAnswerActivity summary").click()
         expect(page.locator("#agentAnswerActivity .agent-activity-content .agent-user-note-text")).to_have_text(
             "Only the 2026 figures")
-        expect(page.locator("#agentAnswerActivity .agent-user-messages")).to_be_hidden()
+        expect(message).to_be_hidden()
         page.locator("#agentAnswerActivity summary").click()
         if width >= 700:
             # Ctrl+Enter sends now in one go.
             field.fill("In German, please")
             field.press("Control+Enter")
-            expect(row.locator(".agent-queue-state")).to_have_text("Sending now…")
+            expect(page.locator(".agent-user-message-state span")).to_have_text("Sending now…")
             second = page.evaluate("() => window.__notes[2].body")
             assert second.pop("note_id") != note_id
             assert second == {"text": "In German, please", "now": True}

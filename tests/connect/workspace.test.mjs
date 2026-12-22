@@ -7,7 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 
 import { dropTmp, freshTmp, locate } from "../../connect/paths.mjs";
 import { identityOf } from "../../connect/identity.mjs";
-import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, removeEmptyWorkspace, safeName, snapshot, takeResult } from "../../connect/workspace.mjs";
+import { changedFiles, copyWorkspace, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, removeEmptyWorkspace, safeName, snapshot, takeResult } from "../../connect/workspace.mjs";
 import { settled, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
@@ -167,4 +167,73 @@ test("the providers' temporary folder stays short under any user name and is tak
   fs.symlinkSync(mine, paths.tmp);
   dropTmp(paths);
   assert.ok(fs.existsSync(mine));
+});
+
+test("a copy never writes over a file that is there", async (t) => {
+  const root = path.join(tempDir(t), "consens");
+  const [from, to] = [createWorkspace(root, "a"), createWorkspace(root, "b")];
+  fs.writeFileSync(path.join(from, "a.txt"), "copied");
+  fs.writeFileSync(path.join(to, "a.txt"), "mine");
+  await assert.rejects(copyWorkspace(from, to), { code: "EEXIST" });
+  assert.equal(fs.readFileSync(path.join(to, "a.txt"), "utf8"), "mine");
+});
+
+test("a file somebody put there is named as the reason, whatever else failed beside it", posix, async (t) => {
+  const root = path.join(tempDir(t), "consens");
+  const [from, to] = [createWorkspace(root, "a"), createWorkspace(root, "b")];
+  for (const name of ["a.txt", "b.txt"]) fs.writeFileSync(path.join(from, name), "copied");
+  fs.writeFileSync(path.join(to, "b.txt"), "mine");
+  const { copyFile } = fs.promises;
+  t.after(() => { fs.promises.copyFile = copyFile; });
+  fs.promises.copyFile = async (source, target, ...more) => {
+    if (target.endsWith("a.txt")) throw Object.assign(new Error("no space"), { code: "ENOSPC" });
+    return copyFile(source, target, ...more);
+  };
+  await assert.rejects(copyWorkspace(from, to), { code: "EEXIST" });
+});
+
+test("nothing is put into a folder that came to the place of one inside the copy", posix, async (t) => {
+  for (const link of [true, false]) {
+    const dir = fs.realpathSync(tempDir(t));
+    const root = path.join(dir, "consens");
+    const [from, to] = [createWorkspace(root, "a"), createWorkspace(root, "b")];
+    fs.mkdirSync(path.join(from, "deep"));
+    fs.writeFileSync(path.join(from, "deep", "x.txt"), "of the chat");
+    const [foreign, inside] = [path.join(dir, "foreign"), path.join(to, "deep")];
+    fs.mkdirSync(foreign);
+    const { readdir } = fs.promises;
+    t.after(() => { fs.promises.readdir = readdir; });
+    fs.promises.readdir = async (place, ...more) => {
+      const found = await readdir(place, ...more);
+      if (place === path.join(from, "deep")) {
+        fs.renameSync(inside, `${inside}-old`);
+        if (link) fs.symlinkSync(foreign, inside);
+        else fs.mkdirSync(inside);
+      }
+      return found;
+    };
+    await assert.rejects(copyWorkspace(from, to), { code: "EEXIST" });
+    fs.promises.readdir = readdir;
+    assert.deepEqual([fs.readdirSync(foreign), fs.readdirSync(inside)], [[], []]);
+  }
+});
+
+test("a copy has everything of the chat and nothing from elsewhere", posix, async (t) => {
+  const dir = tempDir(t);
+  const root = path.join(dir, "consens");
+  const [from, to] = [createWorkspace(root, "a"), createWorkspace(root, "b")];
+  fs.writeFileSync(path.join(dir, "secret"), "secret");
+  fs.mkdirSync(path.join(from, "deep", ".hidden"), { recursive: true });
+  fs.writeFileSync(path.join(from, "deep", ".hidden", "x.sh"), "echo", { mode: 0o755 });
+  fs.symlinkSync("deep/.hidden/x.sh", path.join(from, "inside"));
+  fs.symlinkSync("../../secret", path.join(from, "outside"));
+  fs.symlinkSync(path.join(dir, "secret"), path.join(from, "absolute"));
+  fs.linkSync(path.join(dir, "secret"), path.join(from, "second-name"));
+  for (let i = 0; i < 100; i += 1) fs.writeFileSync(path.join(from, `f${i}`), String(i));
+  await copyWorkspace(from, to);
+  assert.deepEqual(fs.readdirSync(to).filter((name) => !/^f\d/.test(name)).sort(), ["deep", "inside"]);
+  assert.equal(fs.readdirSync(to).length, 102);
+  assert.equal(fs.readFileSync(path.join(to, "inside"), "utf8"), "echo");
+  assert.equal(fs.statSync(path.join(to, "deep", ".hidden", "x.sh")).mode & 0o777, 0o755);
+  assert.ok(Math.abs(fs.statSync(path.join(to, "f1")).mtimeMs - fs.statSync(path.join(from, "f1")).mtimeMs) < 2);
 });

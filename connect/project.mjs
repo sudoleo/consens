@@ -1,0 +1,648 @@
+/**
+ * Copies of a folder of the person's, and what is different in them: which
+ * files somebody changed there that the project does not have, and whether the
+ * project has changed at the same places. Only copies are written here, never
+ * the project.
+ *
+ * Next to every copy lies what it began with (`base`), except for large files.
+ * Without it nobody could tell who changed what, so it stays as it was for good.
+ * What the project got since is noted beside it (`handled`).
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { promisify } from "node:util";
+
+import { count, difference, join, MAX_TEXT, textOf } from "./difference.mjs";
+import { identityOf, sameFolder } from "./identity.mjs";
+import { ignoring } from "./ignored.mjs";
+import { privateDir, readJson, writeJson } from "./paths.mjs";
+import { createWorkspace, folded, markOf, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
+
+/** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
+const MAX_FILES = 40_000;
+const AT_ONCE = 64;
+const CLONE_LIMIT = 30_000;
+/** Belong to a computer and not to a project: in the copy, because programs need them, but never compared. */
+const HEAVY = new Set([".git", ".hg", ".svn", "node_modules", "bower_components", "__pycache__", "venv", ".venv", "site-packages", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".gradle", ".next", ".nuxt", ".turbo", ".cache", ".parcel-cache", "Pods", "DerivedData"]);
+/** Say what a program or an agent may do from now on, so no agent takes them over. */
+const PROTECTED = /^(?:\.git|git~\d+|\.gitmodules|\.githooks|\.husky|\.envrc|\.vscode|\.cursor|\.claude|\.codex|\.agents|claude(?:\.local)?\.md|agents(?:\.override)?\.md|\.mcp\.json)$/i;
+/** macOS overlooks these letters in a name. */
+const UNSEEN = /[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
+
+export const guarded = (name) => name.split("/").some((part) => PROTECTED.test(part.normalize("NFC").replace(UNSEEN, "").replace(/[. ]+$/, "")));
+/** What git goes by in a folder, however a disk lets it be written. */
+const GIT = new RegExp(`^${["", "\\.", "g", "i", "t", ""].join(`${UNSEEN.source}*`)}$`, "i");
+
+const readPart = promisify(fs.read);
+const posix = (name) => name.split(path.sep).join("/");
+const native = (name) => name.split("/").join(path.sep);
+const problem = (code) => Object.assign(new Error(code), { code });
+const runs = ({ mode }) => (mode & 0o111) !== 0;
+const sameRights = (a, b) => process.platform === "win32" || runs(a) === runs(b);
+/** Whether both are the same file, or both none. A large one that nobody has looked into is only the same as itself. */
+function same(a, b) {
+  if (a?.mode === undefined || b?.mode === undefined) return a === null && b === null;
+  if (a.mark && a.mark === b.mark) return true;
+  return Boolean(a.bytes ? b.bytes?.equals(a.bytes) : a.print && a.print === b.print) && sameRights(a, b);
+}
+
+/** Only these say that nothing is there, or nothing anybody may see. After any other error nobody knows, and no change may be made out of that. */
+const absent = ({ code }) => ["ENOENT", "ENOTDIR"].includes(code);
+const barred = ({ code }) => ["EACCES", "EPERM", "ELOOP"].includes(code);
+
+const statOf = (folder, name) => {
+  try {
+    return fs.lstatSync(path.join(folder, native(name)));
+  } catch (error) {
+    if (absent(error) || barred(error)) return null;
+    throw error;
+  }
+};
+/** Whether something that is no folder stands where `name` would need one. */
+function blocked(folder, name) {
+  for (let dir = path.posix.dirname(name); dir !== "."; dir = path.posix.dirname(dir)) if (statOf(folder, dir)?.isDirectory() === false) return true;
+  return false;
+}
+function linkOf(folder, name) {
+  try {
+    return fs.readlinkSync(path.join(folder, native(name)));
+  } catch (error) {
+    if (absent(error) || barred(error) || error.code === "EINVAL") return null;
+    throw error;
+  }
+}
+
+/** At most `AT_ONCE` of them at the same time; the first failure ends it, once none is at work any more. That something of somebody else's was in the way outweighs the others. */
+async function each(items, work) {
+  let next = 0;
+  const failed = [];
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, async () => {
+    while (next < items.length && !failed.length) await work(items[next++]).catch((error) => { failed.push(error); });
+  }));
+  if (failed.length) throw failed.find(({ code }) => code === "EEXIST") || failed[0];
+}
+
+/** Every file of the project with what tells whether it changed. Links are named, never followed; so is a folder nobody may look into. `repositories` gets the names of those in it. */
+async function look(folder, repositories = []) {
+  const files = new Map();
+  let dirs = [""];
+  while (dirs.length) {
+    const below = [];
+    await each(dirs, async (dir) => {
+      const entries = await fs.promises.readdir(path.join(folder, dir), { withFileTypes: true }).catch((error) => {
+        if (!dir || !(absent(error) || barred(error))) throw error;
+        if (["EACCES", "EPERM"].includes(error.code)) files.set(posix(dir), { plain: false, shut: true, mark: "shut" });
+        return [];
+      });
+      const found = [];
+      for (const entry of entries) {
+        const name = path.join(dir, entry.name);
+        if (GIT.test(entry.name)) repositories.push(name);
+        if (entry.isDirectory()) { if (!heavy(entry.name) && !worktrees(name)) below.push(name); }
+        else if ((entry.isFile() || entry.isSymbolicLink()) && entry.name !== ".DS_Store" && !heavy(entry.name)) found.push(name);
+      }
+      if (files.size + found.length + below.length > MAX_FILES) throw problem("project_large");
+      await Promise.all(found.map(async (name) => {
+        const stat = await fs.promises.lstat(path.join(folder, name)).catch((error) => {
+          if (absent(error)) return null;
+          if (!barred(error)) throw error;
+          return { shut: true };
+        });
+        if (stat?.shut) files.set(posix(name), { plain: false, shut: true, mark: "shut" });
+        else if (stat) files.set(posix(name), { size: stat.size, mode: stat.mode & 0o777, plain: stat.isFile() && stat.nlink === 1, mark: markOf(stat) });
+      }));
+    });
+    dirs = below;
+  }
+  return files;
+}
+
+const heavy = (name) => HEAVY.has(name) || GIT.test(name);
+
+/** Whole copies of the project that others work in. */
+const worktrees = (name) => name === path.join(".claude", "worktrees");
+
+/** Copies of its own for each of the entries, file by file. */
+async function copyEach(source, target, names, wanted = () => true) {
+  let dirs = [];
+  const files = [];
+  const put = async (name, entry) => {
+    if (!wanted(name, entry)) return;
+    if (entry.isDirectory()) {
+      await fs.promises.mkdir(path.join(target, name));
+      dirs.push(name);
+    } else files.push([name, entry]);
+  };
+  const known = new Map((await fs.promises.readdir(source, { withFileTypes: true })).map((entry) => [entry.name, entry]));
+  for (const name of names) if (known.has(name)) await put(name, known.get(name));
+  while (dirs.length) {
+    const now = dirs;
+    dirs = [];
+    await each(now, async (dir) => {
+      for (const entry of await fs.promises.readdir(path.join(source, dir), { withFileTypes: true })) await put(path.join(dir, entry.name), entry);
+    });
+  }
+  await each(files, async ([name, entry]) => {
+    const [from, to] = [path.join(source, name), path.join(target, name)];
+    if (entry.isSymbolicLink()) await fs.promises.symlink(await fs.promises.readlink(from), to);
+    else if (entry.isFile()) {
+      await fs.promises.copyFile(from, to, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
+      const { atime, mtime } = await fs.promises.stat(from);
+      await fs.promises.utimes(to, atime, mtime);
+    }
+  });
+}
+
+/**
+ * Takes every way to a repository outside of the copy out of it: a commit there
+ * would be one in the person's own. It looks at the copy itself, in every
+ * folder, for programs in node_modules follow such a file as well. `mine` throws
+ * once another folder lies in the place of the copy.
+ */
+async function cutOff(folder, mine) {
+  let dirs = [""];
+  while (dirs.length) {
+    const below = [];
+    await each(dirs, async (dir) => {
+      for (const entry of await fs.promises.readdir(path.join(folder, dir), { withFileTypes: true }).catch((error) => {
+        if (absent(error) || barred(error)) return [];
+        throw error;
+      })) {
+        const name = path.join(dir, entry.name);
+        if (GIT.test(entry.name)) {
+          const own = ownRepository(folder, name);
+          mine();
+          if (!own && straight(folder, name)) await fs.promises.rm(path.join(folder, name), { recursive: true, force: true });
+        } else if (entry.isDirectory()) below.push(name);
+      }
+    });
+    dirs = below;
+  }
+}
+
+/** No folder on the way to it is a link that leads somewhere else. */
+function straight(folder, name) {
+  const dir = path.dirname(path.join(folder, name));
+  return fs.realpathSync(dir) === dir;
+}
+
+/** A submodule's `.git` names a folder of the copied repository, that of a worktree one of the person's. */
+function ownRepository(folder, name) {
+  const real = (dir, target) => {
+    const full = fs.realpathSync(path.resolve(dir, target));
+    if (!full.startsWith(folder + path.sep)) throw new Error("outside");
+    return full;
+  };
+  const said = (file) => (fs.statSync(file).size <= 4096 ? fs.readFileSync(file, "utf8") : "");
+  try {
+    let dir = real(folder, name);
+    if (!fs.statSync(dir).isDirectory()) {
+      const [, target = ""] = /^gitdir: (.+?)\s*$/.exec(said(dir)) || [];
+      if (!target || dir !== path.join(folder, name)) return false;
+      dir = real(path.dirname(dir), target);
+    }
+    if (fs.existsSync(path.join(dir, "commondir"))) dir = real(dir, said(path.join(dir, "commondir")).trim());
+    // Of another working folder git would write into that one.
+    for (const config of ["config", "config.worktree"].map((part) => path.join(dir, part)).filter((file) => fs.existsSync(file))) {
+      for (const [, tree] of fs.readFileSync(config, "utf8").matchAll(/^[ \t]*(?:\[[^\]\n]*\][ \t]*)?worktree[ \t]*=[ \t]*"?(.+?)"?[ \t\r]*$/gim)) real(dir, tree);
+    }
+    for (const part of ["HEAD", "refs", "objects", "config"]) if (fs.lstatSync(path.join(dir, part), { throwIfNoEntry: false })?.isSymbolicLink()) real(dir, part);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** macOS clones a whole folder in one step, a hundred thousand files in the time of a few. Node cannot ask for that, but a script every Mac can run does. */
+const CLONE = "ObjC.bindFunction('clonefile', ['int', ['char*', 'char*', 'int']]); function run(given) { return JSON.parse(given[0]).map(([from, to]) => $.clonefile(from, to, 1)).join(); }";
+
+/** The names that could be cloned as a whole. */
+async function cloned(source, target, names) {
+  if (process.platform !== "darwin" || !names.length) return [];
+  const pairs = names.map((name) => [path.join(source, name), path.join(target, name)]);
+  const said = await new Promise((resolve) => {
+    execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", CLONE, JSON.stringify(pairs)], { timeout: CLONE_LIMIT, env: { LANG: "en_US.UTF-8" } }, (error, out) => resolve(error ? "" : out.trim()));
+  });
+  const done = said.split(",");
+  return names.filter((_, index) => done[index] === "0");
+}
+
+/**
+ * Where the repositories in a copy stand, in a word. What was committed, staged
+ * or stashed there can be all that is left of some work, and each of it leaves
+ * an object behind, also after a reset. The index alone says nothing: git
+ * writes it anew when somebody only looks. Nor does its log, but a branch can
+ * have such a name. Whether a hook may run and where a link leads count too.
+ */
+function standing(folder, repositories) {
+  const hash = createHash("sha256");
+  const add = (name, only, refs = false) => {
+    const file = path.join(folder, name);
+    const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (stat?.isDirectory()) {
+      for (const entry of fs.readdirSync(file).sort()) if (refs || !["index", "logs"].includes(entry)) add(path.join(name, entry), only || (!refs && entry === "objects"), refs || entry === "refs");
+    } else if (stat?.isSymbolicLink()) hash.update(`${name} ${fs.readlinkSync(file)}\n`);
+    else if (stat) hash.update(`${name}${runs(stat) ? " runs" : ""}\n`).update(only || !stat.isFile() || stat.size > MAX_TEXT ? String(stat.size) : fs.readFileSync(file));
+  };
+  for (const name of [...repositories].sort()) add(name, false);
+  return hash.digest("hex");
+}
+
+const always = () => true;
+const textIn = (file) => (file === null ? "" : file.bytes ? textOf(file.bytes) : null);
+/** A version in a word: what is in it and whether it may run, not when it was written. */
+const stateOf = (file) => (file && typeof file === "object" ? `${runs(file)} ${file.print || createHash("sha256").update(file.bytes).digest("hex")}` : String(file));
+
+export class Copies {
+  /** `dir`: where the beginnings are kept, private to this program. `files`: where folders for work are (~/consens). */
+  constructor({ dir, files, log = () => {} }) {
+    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, prints: new Map() });
+  }
+
+  path(id, ...rest) {
+    if (!/^[0-9a-f]{16}$/.test(id)) throw problem("copy_unknown");
+    return path.join(this.dir, id, ...rest);
+  }
+
+  /**
+   * A folder with everything the project has right now. Throws `project_large`
+   * for one that is too much to copy, `cancelled` as soon as `over` says that
+   * nobody waits for it any more, and `folder_gone` when another folder has
+   * come to its place or to that of the copy: nothing of that one may reach a
+   * model, or be changed.
+   */
+  async make(project, title, over = () => false) {
+    if (over()) throw problem("cancelled");
+    const source = fs.realpathSync(project);
+    const at = identityOf(source);
+    const on = () => {
+      if (over()) throw problem("cancelled");
+      if (!this.here({ project: source, at })) throw problem("folder_gone");
+    };
+    const root = path.resolve(this.files);
+    if (`${root}${path.sep}`.startsWith(source + path.sep)) throw problem("project_large");
+    const files = await look(source);
+    on();
+    const id = randomBytes(8).toString("hex");
+    privateDir(this.path(id));
+    const folder = createWorkspace(this.files, title);
+    // Written down first: should this program die in between, `tidy` finds what is half there.
+    const copy = { id, project: source, at, folder, made: identityOf(folder), large: {}, marks: {}, handled: {} };
+    this.save(copy);
+    const mine = () => { if (!sameFolder(copy.made, identityOf(folder))) throw problem("folder_gone"); };
+    const both = () => { on(); mine(); return true; };
+    try {
+      const names = [];
+      for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+        if (entry.name === ".claude" && fs.existsSync(path.join(source, ".claude", "worktrees"))) continue;
+        names.push(entry.name);
+      }
+      const whole = new Set(await cloned(source, folder, names));
+      both();
+      const rest = names.filter((name) => !whole.has(name));
+      if (rest.length) await copyEach(source, folder, rest, both);
+      if (fs.existsSync(path.join(source, ".claude")) && !fs.existsSync(path.join(folder, ".claude"))) await copyEach(source, folder, [".claude"], (name) => both() && !worktrees(name));
+      both();
+      const [compared, apart] = await Promise.allSettled([this.begin(copy, files, mine), cutOff(folder, mine)]);
+      for (const { reason } of [compared, apart]) if (reason) throw reason;
+      both();
+      // From here on somebody can work in it, so it only goes when this program is told to (`leaving`).
+      this.save({ ...copy, ready: true, git: standing(folder, compared.value) });
+      return { id, folder, made: copy.made };
+    } catch (error) {
+      // Somebody else put a file there already, so it is not this program's alone: also not for `tidy`, should this program die now.
+      const theirs = error.code === "EEXIST";
+      try {
+        if (theirs) this.save({ ...copy, ready: true });
+      } catch { /* on a full disk what is written down about it can still go */ }
+      await this.sweep(id, theirs ? null : copy);
+      throw error;
+    }
+  }
+
+  /** Notes what the copy began with. Resolves to its repositories. `files`: the project, looked at before it was copied. `mine` as for `cutOff`. */
+  async begin(copy, files, mine) {
+    const { id, folder } = copy;
+    // A second name may be that of a file from elsewhere, which is none of the project's.
+    await each([...files].filter(([, { plain }]) => !plain), async ([name]) => {
+      const file = path.join(folder, native(name));
+      // A folder that became a link before it was copied leads out of the copy.
+      if (!statOf(folder, name)?.isFile() || !straight(folder, native(name))) return;
+      mine();
+      await fs.promises.unlink(file);
+    });
+    const repositories = [];
+    const own = await look(folder, repositories);
+    fs.mkdirSync(this.path(id, "base"));
+    const small = ({ size, plain }) => plain && size <= MAX_TEXT;
+    await copyEach(folder, this.path(id, "base"), fs.readdirSync(folder), (name, entry) => (mine(), entry.isDirectory() ? !heavy(entry.name) && !worktrees(name) : small(own.get(posix(name)) || {})));
+    for (const [name, file] of own) {
+      copy.marks[name] = file.mark;
+      // Looking into them would take longer than all the rest. The project's own is the same as long as nobody has touched it.
+      if (file.plain && !small(file)) copy.large[name] = { mode: file.mode, mark: files.get(name)?.mark || "" };
+    }
+    return repositories;
+  }
+
+  /** The folder this is a copy of still lies where it did. */
+  here({ project, at }) {
+    return sameFolder(at, identityOf(project));
+  }
+
+  /** The folder is still the one made for this copy, whatever its name says. */
+  ours({ folder, made }) {
+    return openWorkspace(this.files, folder) && sameFolder(made, identityOf(folder));
+  }
+
+  save(copy) {
+    writeJson(this.path(copy.id, "copy.json"), copy);
+  }
+
+  get(id) {
+    const copy = readJson(this.path(id, "copy.json"));
+    if (!copy || !this.ours(copy)) throw problem("copy_unknown");
+    return copy;
+  }
+
+  /** What both had in common last: like `version`, or "other" for what was no file to read even then. */
+  base(copy, name) {
+    if (Object.hasOwn(copy.large, name)) return { large: true, ...copy.large[name] };
+    const file = readPlain(this.path(copy.id, "base"), native(name), MAX_TEXT);
+    return file?.bytes ? file : Object.hasOwn(copy.marks, name) ? "other" : null;
+  }
+
+  /** A file as it is now. Of a large one `print` stands for its content, so that it never has to be in memory. */
+  async version(folder, name) {
+    const file = readPlain(folder, native(name), MAX_TEXT);
+    return file?.large ? { ...file, print: await this.print(folder, name, file.mark) } : file;
+  }
+
+  async print(folder, name, mark) {
+    const key = `${folder}/${name}`;
+    if (this.prints.get(key)?.mark === mark) return this.prints.get(key).print;
+    const hash = createHash("sha256");
+    let handle;
+    try {
+      handle = openPlain(folder, native(name));
+      const part = Buffer.allocUnsafe(1024 * 1024);
+      for (let got, at = 0; (got = (await readPart(handle, part, 0, part.length, at)).bytesRead) > 0 && markOf(fs.fstatSync(handle)) === mark; at += got) hash.update(part.subarray(0, got));
+      if (markOf(fs.fstatSync(handle)) !== mark) throw new Error("changed");
+    } catch {
+      // Somebody is at it right now. Equal to nothing, so nobody decides on it.
+      return randomBytes(16).toString("hex");
+    } finally {
+      if (handle !== undefined) fs.closeSync(handle);
+    }
+    const print = hash.digest("hex");
+    this.prints.set(key, { mark, print });
+    return print;
+  }
+
+  /**
+   * What the copy has that the project does not, and what can become of it:
+   * `how` is "take" (nobody else touched it), "join" (both did, at different
+   * places), "clash", or "unreadable" for a link, a file with a second name and
+   * one nobody may read. `both`: what the project has just like this. `past`:
+   * what it got before (`handled`) and has another version of by now, or none:
+   * nothing to bring over again, but the copy may be the only place that has it.
+   * `now`: the files of the copy, as they were looked at.
+   *
+   * `may` says whether the project may be looked at right now. Where not, the
+   * copy is compared with its own beginning (`closed`).
+   */
+  async changed(copy, may = always) {
+    const open = () => may() && this.here(copy);
+    const now = await look(copy.folder);
+    const ignored = ignoring((name) => {
+      const file = this.base(copy, name);
+      return file?.bytes ? textOf(file.bytes) || "" : "";
+    });
+    const gone = new Set(Object.keys(copy.marks).filter((name) => !now.has(name)));
+    const names = [...now].filter(([name, { mark }]) => !Object.hasOwn(copy.marks, name) || copy.marks[name] !== mark).map(([name]) => name);
+    // Where a disk takes `a` and `A` for one name, a file that got the other one is still that file.
+    const before = new Map([...gone].map((name) => [folded(name), name]));
+    const respelled = new Map();
+    for (const name of names) {
+      const was = before.get(folded(name));
+      if (!was || Object.hasOwn(copy.marks, name) || !statOf(copy.folder, was)) continue;
+      respelled.set(name, was);
+      gone.delete(was);
+    }
+    const found = [];
+    const both = [];
+    const past = [];
+    const aside = [];
+    for (const name of [...names, ...gone].sort()) {
+      const was = respelled.get(name) || name;
+      const base = this.base(copy, was);
+      const file = now.get(name)?.shut ? "other" : await this.version(copy.folder, name);
+      const mine = file === "folder" ? null : file;
+      if (was === name && same(base, mine)) continue;
+      const closed = !open();
+      const there = closed ? base : await this.version(copy.project, was);
+      const called = closed ? was : posix(written(copy.project, native(was)));
+      const one = { name, was, kind: mine === null ? "deleted" : base ? "changed" : "added", base, mine, there, spelled: called === name, ...(closed ? { closed } : {}) };
+      // Where a file went and a folder came, both can have that by now.
+      // One that is new on both sides is only the same under the same spelling.
+      const alike = one.spelled || (was === name && Boolean(base));
+      if ((same(mine, there) || (file === "folder" && there === file)) && alike) {
+        both.push(one);
+        continue;
+      }
+      if (copy.handled[name] === stateOf(mine) && (closed || !same(base, there))) {
+        past.push(one);
+        continue;
+      }
+      if (!closed && mine === "other" && linkOf(copy.folder, name) !== null && linkOf(copy.folder, name) === linkOf(copy.project, name)) continue;
+      // A file where the other side has a folder by now, or the person gave it another name: neither goes with the other.
+      const apart = (mine === null ? file === "folder" || blocked(copy.folder, name) : !closed && blocked(copy.project, name)) || (called !== was && called !== name) || (called !== was && mine === null);
+      if (mine === "other" || (mine === null && base === "other")) one.how = "unreadable";
+      else if (apart) one.how = "clash";
+      else if (same(base, there)) one.how = "take";
+      else {
+        const texts = [base, mine, there].map((side) => (side?.bytes ? textOf(side.bytes) : null));
+        const joined = texts.includes(null) ? null : join(...texts);
+        one.how = joined?.text != null ? "join" : "clash";
+        one.joined = joined?.text ?? null;
+        // Somebody brought this change over and left what else the project had.
+        if (one.joined !== null && one.joined === texts[2] && sameRights(mine, there) && alike) {
+          both.push(one);
+          continue;
+        }
+      }
+      // One the project had from the start is changed like any other.
+      if (!base && ignored(name)) aside.push(one);
+      else found.push(one);
+    }
+    if (!this.ours(copy)) throw problem("copy_unknown");
+    // Somebody took the project away, or put another one there, while it was compared.
+    if (found.concat(both, past, aside).some(({ closed }) => !closed) && !open()) return this.changed(copy, () => false);
+    // Under its old name the project had it, and would lose it with that.
+    const moved = aside.filter(({ mine }) => found.some((other) => other.mine === null && other.there?.mode !== undefined && same(other.there, mine)));
+    found.push(...moved);
+    found.sort((a, b) => (a.name < b.name ? -1 : 1));
+    return { found, both, past, left: aside.length - moved.length, now, closed: !open() };
+  }
+
+  /** Both versions as they are now, in one word: so whoever looks again can tell whether it is still the same. */
+  stamp(copy, { name, was, mine, there, closed }) {
+    const hash = createHash("sha256");
+    for (const [folder, at, file] of [[copy.folder, name, mine], [copy.project, was, there]]) {
+      const stat = file && !(closed && folder === copy.project) ? statOf(folder, at) : null;
+      hash.update(file?.mode === undefined ? `${file} ${stat ? markOf(stat) : ""}\n` : `file ${runs(file)} ${file.print || file.bytes.length}\n`);
+      if (file?.bytes) hash.update(file.bytes);
+    }
+    return hash.digest("hex").slice(0, 32);
+  }
+
+  /** For the page and the agent. `left`: new files the project itself says are none of its own. */
+  async changes(id, may = always) {
+    const copy = this.get(id);
+    const { found, left } = await this.changed(copy, may);
+    return { files: found.map((one) => ({ ...this.shown(one), seen: this.stamp(copy, one) })), left };
+  }
+
+  /** The project's file as it is now, and as it would be with this change. */
+  sides({ how, joined, mine, there }) {
+    return [textIn(there), how === "join" ? joined : textIn(mine)];
+  }
+
+  /** `open` says why it waits for the person. One that is guarded can clash as well. */
+  why({ how, name, was }) {
+    if (how === "unreadable") return { open: how };
+    if (guarded(name) || guarded(was)) return { open: "guarded", ...(how === "clash" ? { clash: true } : {}) };
+    return how === "clash" ? { open: how } : {};
+  }
+
+  shown(one) {
+    const [before, after] = this.sides(one);
+    const lines = before !== null && after !== null;
+    return { path: one.name, kind: one.kind, ...(lines ? count(before, after) : { added: 0, removed: 0 }), lines, ...this.why(one) };
+  }
+
+  /** `seen` stands for exactly the two versions these lines are from, as in `changes`. */
+  async difference(id, name, may = always) {
+    const copy = this.get(id);
+    const one = (await this.changed(copy, may)).found.find((other) => other.name === name);
+    if (!one) throw problem("change_unknown");
+    const [before, after] = this.sides(one);
+    if (before === null || after === null) throw problem("change_unknown");
+    return { path: name, kind: one.kind, seen: this.stamp(copy, one), ...difference(before, after) };
+  }
+
+  /**
+   * What an agent has to know to bring the changes over. `text`: the lines,
+   * against the project's file as it is now, or against what both began with
+   * where the two clash, for the first `most` files and in `room` characters
+   * for all together. `were`: how the project's files are now, for `arrived`.
+   * `state` and `now` as there; null where the project may not be looked at.
+   */
+  async missing(id, may = always, { most = Infinity, room = Infinity } = {}) {
+    const copy = this.get(id);
+    const { found, both, past, left, now, closed } = await this.changed(copy, may);
+    if (closed) return null;
+    this.note(copy, both);
+    let free = room;
+    const files = found.map((one, index) => {
+      const { open: why = one.how === "join" ? "join" : "" } = this.why(one);
+      let text = "";
+      if (index < most && free > 0 && why !== "unreadable") {
+        const [before, after] = one.how === "clash" ? [one.base, one.mine].map(textIn) : this.sides(one);
+        const { lines = [], from, cut = true } = before !== null && after !== null ? difference(before, after) : {};
+        text = cut ? "" : [`@@ ${from} @@`, ...lines.map(([sign, words]) => (sign === "@" ? `@@ ${words.split(" ")[0]} @@` : sign + words))].join("\n");
+        if (text.length > free) text = "";
+        free -= text.length;
+      }
+      return { path: one.name, ...(one.was === one.name ? {} : { was: one.was }), kind: one.kind, why, program: Boolean(one.mine?.mode && runs(one.mine) && !(one.there?.mode && runs(one.there))), text };
+    });
+    return { state: this.state({ found, past, left }), folder: copy.folder, files, left, now, were: new Map(found.map(({ name, there }) => [name, stateOf(there)])) };
+  }
+
+  /**
+   * Looks again after the agent had its turn. What the project has just like
+   * this is done, and so is a file that the agent is known to have `worked` on
+   * and that is another one now, for example because both sides had changes
+   * there. A person can have been at any other. `worked` is null for an agent
+   * that did not come to its end.
+   *
+   * `state`: "open" while something is missing, "gone" when the project has all
+   * of it right now, and "kept" when the copy may have a version that is
+   * nowhere else.
+   */
+  async arrived(id, were, worked = null, may = always) {
+    const copy = this.get(id);
+    const { found, both, past, left, now, closed } = await this.changed(copy, may);
+    if (closed) return { state: "open", now };
+    const other = worked ? found.filter(({ how, name, there, spelled }) => spelled && how !== "unreadable" && (there === null || there?.mode !== undefined) && were.has(name) && were.get(name) !== stateOf(there) && worked(name)) : [];
+    this.note(copy, both, other);
+    return { state: this.state({ found: found.filter((one) => !other.includes(one)), past: past.concat(other), left }), now };
+  }
+
+  /** Writes down what the project has by now: `both` just like the copy, `other` in the agent's own way. */
+  note(copy, both, other = []) {
+    if (!both.length && !other.length) return;
+    for (const { name, mine } of both.concat(other)) copy.handled[name] = stateOf(mine);
+    this.save(copy);
+  }
+
+  state({ found, past, left }) {
+    if (found.length) return "open";
+    return left || past.length ? "kept" : "gone";
+  }
+
+  /**
+   * Whether nothing that was done in the copy would be lost with it, looked at
+   * right now. A file that is in the project together with what somebody else
+   * changed in it is not there as it is here.
+   */
+  async needless(id, may = always) {
+    const copy = this.get(id);
+    const { closed, now, ...rest } = await this.changed(copy, may);
+    return !closed && this.state(rest) === "gone" && rest.both.every(({ joined }) => joined === undefined) && await this.untouched(copy, now) && may() && this.here(copy);
+  }
+
+  /** Whether the files of the copy are still those of `now`, and its repositories as they were when it was made. Asked right before it goes. */
+  async untouched(copy, now) {
+    const repositories = [];
+    const again = await look(copy.folder, repositories);
+    return again.size === now.size && [...again].every(([name, { mark }]) => now.get(name)?.mark === mark) && copy.git === standing(copy.folder, repositories);
+  }
+
+  /**
+   * Copies no chat knows of. This program died while it made them, so nobody
+   * has worked in them, or while they went (`going`). The folder of any other
+   * stays: somebody's work may be in it.
+   */
+  async tidy(known) {
+    for (const id of fs.readdirSync(this.dir)) {
+      if (!/^[0-9a-f]{16}$/.test(id) || known.has(id)) continue;
+      const copy = readJson(this.path(id, "copy.json"));
+      await this.sweep(id, copy?.ready && !copy.going ? null : copy);
+    }
+  }
+
+  /** Written down before anything of it goes, so that the next start can go on with it. */
+  leaving(id) {
+    const copy = readJson(this.path(id, "copy.json"));
+    if (copy) this.save({ ...copy, going: true });
+  }
+
+  /** What only existed to compare goes. With `folder` the copy goes as well. */
+  async drop(id, { folder = true } = {}) {
+    if (folder) this.leaving(id);
+    await this.sweep(id, folder ? readJson(this.path(id, "copy.json")) : null);
+  }
+
+  /** The copy first: as long as it is written down, `tidy` finds what could not go. */
+  async sweep(id, copy) {
+    this.prints.clear();
+    try {
+      if (copy) await removeWorkspace(this.files, copy.folder, copy.made);
+      await fs.promises.rm(this.path(id), { recursive: true, force: true, maxRetries: 3 });
+    } catch (error) {
+      this.log("sweep_failed", { error: error.code || error.name });
+    }
+  }
+}

@@ -2713,6 +2713,7 @@ body.agreement-verdict-hidden .thread-history-footer:not(:has(.consensus-tab)) {
    edge the question and the field end on. */
 .consensus-main > .consensus-answer-body,
 .agent-answer > .consensus-answer-body,
+.several-body,
 .thread-history-answer-body {
   max-width: none;
   font-size: var(--font-size-read);
@@ -4595,6 +4596,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   width: 16px; height: 16px; justify-self: center; fill: none; stroke: currentColor;
   stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-3); pointer-events: none;
 }
+.chat-project[hidden] { display: none; }
 .chat-project:not(.is-open) .when-open,
 .chat-project.is-open .when-closed { display: none; }
 .chat-project-toggle {
@@ -4618,6 +4620,17 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .chat-project:not(.is-renaming):active { background: var(--selected); }
 }
 .chat-project.has-menu { background: var(--raise); }
+/* A folder on the user's computer (connect-folders.js): in place of the "…"
+   a new chat in it; its name is the folder's and changed there. */
+.connect-folder-new {
+  position: absolute; top: 50%; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; margin: -14px 0 0; padding: 0;
+  border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink-3); cursor: pointer; opacity: 0;
+  transition: opacity var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard);
+}
+.connect-folder-new svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.connect-folder:focus-within > .connect-folder-new { opacity: 1; }
+.connect-folder-new:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: none) { .connect-folder-new { opacity: 1; } }
 
 .sidebar .bookmark.in-project { padding-left: 40px; }
 /* A closed project's chats; a search shows them by itself (chat-list.js). */
@@ -4632,7 +4645,8 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 @media (hover: hover) and (pointer: fine) {
   .sidebar-group-add:hover { background: var(--hover); color: var(--ink); }
   .chat-project:hover { background: var(--hover); }
-  .chat-project:hover .bookmark-menu-button { opacity: 1; }
+  .chat-project:hover :is(.bookmark-menu-button, .connect-folder-new) { opacity: 1; }
+  .connect-folder-new:hover { background: var(--hover); color: var(--ink); }
   .chat-project-empty:hover { background: var(--hover); color: var(--ink); }
 }
 @media (max-width: 1099px) {
@@ -4646,6 +4660,8 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     padding: 0 44px 0 10px; border-radius: var(--radius-sm); font-size: var(--font-size-sm);
   }
   .chat-project-glyph { width: 18px; height: 18px; }
+  .connect-folder-new { right: 2px; width: 40px; height: 40px; margin-top: -20px; opacity: 1; }
+  .connect-folder-new svg { width: 17px; height: 17px; }
   .sidebar .bookmark.in-project { padding-left: 42px; }
   .chat-project-empty {
     min-height: 40px; margin: 0; padding: 0 10px 0 42px; border-radius: var(--radius-sm); font-size: var(--font-size-sm);
@@ -4967,7 +4983,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 
 @media (hover: none) {
   .sidebar .bookmark[data-id]:not(.is-renaming, .is-pending, .run-entry):not(:has(.bookmark-menu-button:focus-visible)) {
-    padding-right: 12px;
+    padding-right: var(--row-end, 12px);
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;

@@ -47,7 +47,7 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
   app = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js",
     "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js",
     "static/js/agent-activity.js", "static/js/composer-quote.js", "static/js/attachments.js", "static/js/agent-workspace.js",
-    ...scripts, "static/js/agent-chat.js", "static/js/run-view.js", "static/js/query-send.js"], {
+    ...scripts, "static/js/hold-guard.js", "static/js/agent-chat.js", "static/js/run-view.js", "static/js/query-send.js"], {
     body: BODY,
     before(window) {
       window.isUserPlus = true;

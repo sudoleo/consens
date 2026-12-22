@@ -18,6 +18,8 @@ const inquire = (method, params) => new Promise((resolve) => {
   say({ id: requests, method, params: { threadId: "t-1", ...params } });
 });
 let open = "";
+let stubborn = false;
+let held = null;
 const end = (status, error = null) => {
   tell("turn/completed", { turn: { id: open, status, error } });
   open = "";
@@ -65,6 +67,13 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     turns += 1;
     open = `u-${turns}`;
     const asked = params.input[0].text;
+    stubborn = asked.includes("stubborn");
+    if (params.clientUserMessageId) {
+      tell("item/started", { item: { type: "userMessage", id: "i2", clientId: params.clientUserMessageId, content: params.input } });
+      tell("item/agentMessage/delta", { itemId: "m2", delta: "instead" });
+      end("completed");
+      continue;
+    }
     say({ id, result: { turn: { id: open } } });
     tell("turn/started", { turn: { id: open } });
     tell("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: asked.includes("limit") ? 100 : 20, windowDurationMins: 300, resetsAt: 1900000000 } } });
@@ -77,7 +86,12 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
       if (!asked.includes("hang")) end("completed");
     }
   } else if (method === "turn/steer") {
-    say(params.expectedTurnId === open ? { id, result: {} } : { id, error: { message: "no turn" } });
+    say(params.expectedTurnId === open && !params.input[0].text.includes("refuse") ? { id, result: {} } : { id, error: { message: "no turn" } });
+    // As while it waits for a tool: taken, but not shown to the model yet.
+    if (params.input[0].text.includes("used up")) tell("error", { error: { message: "no", codexErrorInfo: "usageLimitExceeded" }, willRetry: false });
+    held = { id: params.clientUserMessageId, text: params.input[0].text };
+    if (params.input[0].text.includes("later")) continue;
+    if (params.input[0].text.includes("refuse")) continue;
     if (params.input[0].text.includes("too late")) {
       end("interrupted");
       continue;
@@ -86,6 +100,18 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     tell("item/agentMessage/delta", { itemId: "m1", delta: " noted" });
     end("completed");
   } else if (method === "turn/interrupt") {
+    if (stubborn) {
+      stubborn = false;
+      say({ id, error: { message: "not now" } });
+      continue;
+    }
+    // The model sees the message at the last moment, or the plan is used up right then.
+    if (held?.text.includes("at last")) tell("item/started", { item: { type: "userMessage", id: "i3", clientId: held.id, content: [] } });
+    if (held?.text.includes("full")) {
+      say({ id, result: {} });
+      end("interrupted", { message: "no", codexErrorInfo: "usageLimitExceeded" });
+      continue;
+    }
     say({ id, result: {} });
     end("interrupted");
   }
