@@ -467,7 +467,8 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 
 - **Eine Prüfung zählt wie jeder andere Lauf:** Wie viele zugleich laufen dürfen,
   entscheidet allein `runs.mjs` (`refusal`, `launch`); eine eigene Grenze oder
-  Warteschlange hat sie nicht. Sie hält den Rechner wach, und Trennen, Pause und ein
+  Warteschlange hat sie nicht. Schließt das Programm, beginnt nichts mehr, auch keine
+  Anfrage, die gerade noch wartete (`device_offline`). Sie hält den Rechner wach, und Trennen, Pause und ein
   geschlossener Anbieter beenden sie.
 - **Was der Prüfer bekommt:** ein JSON-Objekt mit Frage, Antwort, früherem Gespräch
   (bis 60.000 Zeichen, das Älteste fällt zuerst weg), den Seiten der Antwort und den
@@ -497,7 +498,9 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 Vor dem ersten Mal muss die Zustimmung zu den KI-Anbietern vorliegen (`ai-consent`).
 Nur beim ersten Mal steht unter dem Knopf „Der Chat bis zu dieser Antwort geht dafür
 an consens. Die Prüfung nutzt dein Tageskontingent.“ („The chat up to this answer goes
-to consens for this. The check uses your daily allowance.“). Der Satz bleibt während
+to consens for this. The check uses your daily allowance.“). Er steht immer da, bevor
+etwas hinausgeht: unter der neuesten Antwort von selbst, an einer älteren mit dem ersten
+Klick, der noch nichts sendet; erst der zweite startet. Der Satz bleibt während
 dieser Prüfung stehen und kommt nach der ersten fertigen nie wieder; gemerkt wird das am
 Konto (`plan_check_explained`). Ist das
 Kontingent leer, steht statt des Knopfs „Ab {time} kannst du diese Antwort von anderen
@@ -509,15 +512,18 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
    web_pages, files}`, gekürzt wie für das eigene Abo. Scheitert das, geht nichts an
    consens. So findet jedes Gerät eine Prüfung wieder, die schon gebucht ist. Läuft
    schon eine andere oder ist eine fertig, kommt nur deren `review` ohne `request`.
-   Lehnt consens danach ab (Kontingent, Zustimmung, kein Platz), nimmt
+   Lehnt consens danach ausdrücklich ab (Kontingent, Zustimmung, kein Platz), nimmt
    `PATCH {request_id, code: "not_started"}` die Vormerkung zurück (`review: null`).
+   Eine unklare Antwort (502 eines Proxys, ein unlesbares 202, 500 ohne Grund) ist keine
+   Ablehnung: Die Prüfung kann laufen, also fragt die Seite unter derselben Kennung nach.
 2. **Starten:** `POST /agent/connect/reviews {review_id, written_by, request,
    comparison_models?, reviewer_instructions?, timezone?}` → 202 `{review}`.
    `review_id` ist die `request_id`, `written_by` der Verfasser (`claude | chatgpt`).
    Der Körper hat höchstens 1 MiB, die Antwort höchstens 100.000 Zeichen.
 3. **Abholen:** `GET /agent/connect/reviews/{review_id}` → `{review}`: der Stand, mit
    den Marken der Prüfer, die schon fertig sind. `POST …/{review_id}/stop` bricht ab.
-4. **Ablegen:** dasselbe `PATCH` mit `{request_id, review}`. Danach räumt
+4. **Ablegen:** dasselbe `PATCH` mit `{request_id, review}`, auch wenn schon Schritt 2
+   das fertige Ergebnis brachte. Danach räumt
    `DELETE /agent/connect/reviews/{review_id}` den Server sofort auf.
 
 - **Besetzung:** nie die Familie der Antwort: Eine Antwort von ChatGPT prüft kein Modell
@@ -533,15 +539,18 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
   seinem Namen, und die anderen zählen. `failed` ist die Prüfung nur, wenn keiner fertig
   wird. Niemand wird ein zweites Mal gefragt.
 - **Buchung:** auf das Tageskonto wie jeder andere Lauf, unter `review_id`: vorab
-  zugelassen, je Prüfer mit den gemessenen Kosten gebucht. Reicht das Kontingent nicht,
-  kommt vor jedem Modellaufruf 403 `token_budget_exhausted` wie sonst auch.
+  zugelassen, je Prüfer mit den gemessenen Kosten gebucht. Bei einer kurzen Störung der
+  Datenbank wird die Buchung wie bei Agent-Läufen bis zu viermal versucht (je Prüfer eine
+  feste Kennung, also nie doppelt); danach steht der Betrag nur im Log. Reicht das
+  Kontingent nicht, kommt vor jedem Modellaufruf 403 `token_budget_exhausted` wie sonst auch.
 - **Kein doppeltes Bezahlen:** Dieselbe `review_id` startet nie zweimal. Die Prüfung
   läuft weiter, wenn die Leitung zum Browser reißt. Der Server hält das Ergebnis nach
   dem Ende bis zu eine Stunde im Arbeitsspeicher, nur für dieses Konto; bis dahin holt
   es jedes Gerät ab. Ist es dort weg (Neustart, Zeit vorbei), antwortet er 404
-  `interrupted`. Dann legt die Oberfläche mit `PATCH {request_id, code: "interrupted"}`
-  den Fehler ab, und erst ein neuer Klick mit neuer Kennung kostet wieder etwas. Ein
-  anderes Gerät wartet damit eine Minute nach `created_at`, denn zwischen Vormerken und
+  `interrupted`. Dann liest die Oberfläche den Stand beim Chat (`…/conversation`, nie mit
+  einem `PATCH` ohne Ende, das eine zurückgenommene Prüfung neu vormerken würde). Steht
+  sie dort noch als laufend, legt `PATCH {request_id, code: "interrupted"}` den Fehler
+  ab, und erst ein neuer Klick mit neuer Kennung kostet wieder etwas. Ein anderes Gerät wartet damit eine Minute nach `created_at`, denn zwischen Vormerken und
   Starten kennt der Server die Kennung noch nicht. Kommt das Ergebnis doch noch, ersetzt
   es diesen Fehler.
 - **Auftrag:** derselbe Text wie für das eigene Abo (`app/services/connect_review.py`,

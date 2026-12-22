@@ -124,6 +124,7 @@ it('writes a check by consens down first, keeps the result with the chat and the
 it.each([
   ['too many at once', 429, { code: 'busy' }, 'There is too much going on right now. Try again in a moment.', true],
   ['an empty allowance', 403, { error_code: 'token_budget_exhausted' }, 'From 01:00 you can have other AIs check this answer.', false],
+  ['a storage that is busy', 503, { error_code: 'usage_storage_busy' }, 'The check didn’t work.', true],
   ['a missing consent', 403, { error_code: 'ai_consent_required' }, '', true],
 ])('takes the note back when consens refuses: %s', async (_, status, data, words, again) => {
   const { button, words: said, state, calls, running } = await boot({ plans: { chatgpt: true } });
@@ -165,11 +166,12 @@ it('never clicks for the user: a check the program no longer knows is read from 
 });
 
 it.each([
-  ['fetched by another device', 0, review({ status: 'succeeded', audit: found }), 'succeeded', 1],
-  ['lost with a restart', 61e3, review(), undefined, 2],
+  ['fetched by another device', 0, review({ status: 'succeeded', audit: found }), 'succeeded', 0],
+  ['lost with a restart', 61e3, review(), undefined, 1],
 ])('asks the computer about a check consens does not have: %s', async (_, age, kept, status, patches) => {
   const since = new Date(Date.now() - age).toISOString();
   const { calls, turn, words } = await boot({ saved: review({ created_at: since }), answer: (method, path, body) => {
+    if (path.includes('/conversation')) return [200, { turns: [{ id: TURN, agent_review: { ...kept, created_at: since } }] }];
     if (method === 'GET') return [404, { code: 'interrupted' }];
     return [200, { review: body.code ? review({ status: 'failed', audit: { reviewers: [{ provider: 'consens', status: 'failed', failure: { code: 'interrupted' } }] } }) : kept }];
   } });
@@ -179,10 +181,11 @@ it.each([
 });
 
 it('waits a minute before it calls a check lost that another page may just begin', async () => {
-  const { calls, running } = await boot({ saved: review(), answer: method => (method === 'GET' ? [404, { code: 'interrupted' }] : [200, { review: review() }]) });
-  await vi.waitFor(() => expect(sent(calls, 'PATCH', REVIEW)).toHaveLength(1));
+  const { calls, running } = await boot({ saved: review(), answer: (method, path) => (path.includes('/conversation')
+    ? [200, { turns: [{ id: TURN, agent_review: review() }] }] : [404, { code: 'interrupted' }]) });
+  await vi.waitFor(() => expect(calls.some(([, path]) => path.includes('/conversation'))).toBe(true));
   await new Promise(resolve => setTimeout(resolve, 50));
-  expect(calls.some(([, , body]) => body?.code)).toBe(false);
+  expect(calls.every(([method]) => method === 'GET')).toBe(true);
   expect(running()).toBe(true);
 });
 
@@ -255,11 +258,105 @@ it('believes the computer no more than a model: known fields, no other address t
   for (const wrong of [null, [], { mode: 'x' }, review({ status: 'direct' }), review({ request_id: '' })]) expect(w.App.planReview.read(wrong)).toBeNull();
 });
 
-it('says the sentence under the newest answer only, until the click', async () => {
-  const { hint, button, state, running } = await boot({ history: true, plans: { chatgpt: true } });
+it('says the sentence at an older answer with the first click, and sends nothing before the second', async () => {
+  const { w, d, hint, button, state, running, calls } = await boot({ history: true, plans: { chatgpt: true } });
   expect(hint()).toBe('');
+  state.answer = () => new Promise(() => {});
+  const press = button();
+  press.focus();
+  press.click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(hint()).toContain('goes to consens');
+  expect(d.getElementById('answerStatus').textContent).toContain('goes to consens');
+  expect([calls, running(), button() === press, d.activeElement === press]).toEqual([[], false, true, true]);
+  // The second half of a double click has read nothing.
+  press.dispatchEvent(new w.MouseEvent('click', { bubbles: true, detail: 2 }));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(calls).toEqual([]);
+  press.click();
+  await vi.waitFor(() => expect(running()).toBe(true));
+  expect(hint()).toContain('goes to consens');
+});
+
+it('starts at an older answer with one click once the account knows the sentence', async () => {
+  const { hint, button, state, running } = await boot({ history: true, plans: { chatgpt: true }, explained: true });
   state.answer = () => new Promise(() => {});
   button().click();
   await vi.waitFor(() => expect(running()).toBe(true));
-  expect(hint()).toContain('goes to consens');
+  expect(hint()).toBe('');
+});
+
+/** The computer and consens, with `start` as the answer to the click. */
+const both = start => {
+  const kept = { id: '', stored: null };
+  const answer = (method, path, body) => {
+    if (method === 'PATCH' && body.review) { kept.stored = body.review; return [200, { review: { ...body.review, versions: [{ text: ANSWER, hash: 'h' }] } }]; }
+    if (method === 'PATCH' && body.code) return [200, { review: null }];
+    if (method === 'PATCH') { kept.id = body.request_id; return [200, { review: review({ request_id: kept.id }), request: { answer: ANSWER } }]; }
+    if (method === 'DELETE') return [204];
+    const done = review({ request_id: kept.id, status: 'succeeded', audit: found });
+    return method === 'POST' ? start(done) : [200, { review: done }];
+  };
+  return { kept, answer };
+};
+
+it.each([
+  ['a proxy that gave up', () => new Response('<html>Bad gateway</html>', { status: 502 })],
+  ['a proxy that waited too long', () => new Response('', { status: 504 })],
+  ['an error nobody expected', () => [500, { error: 'Internal server error' }]],
+  ['a start that cannot be read', () => new Response('<html>', { status: 202 })],
+  ['a start without a word', () => new Response('', { status: 202 })],
+])('follows the same check after an unclear answer to the start: %s', async (_, start) => {
+  const { kept, answer } = both(start);
+  const { button, calls, turn } = await boot({ plans: { chatgpt: true }, answer });
+  button().click();
+  await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'), { timeout: 5000 });
+  expect(turn.agent_review.request_id).toBe(kept.id);
+  expect(calls.some(([, , body]) => body?.code)).toBe(false);
+  expect(sent(calls, 'POST', '/agent/connect/reviews')).toHaveLength(1);
+});
+
+it('says at once that the disk is full, and lets a new click go past a result that could not be kept', async () => {
+  const full = await boot({ answer: () => [500, { code: 'disk_full', error: 'x' }] });
+  full.w.App.connect.card = () => ({ title: 'No room.' });
+  full.button().click();
+  await vi.waitFor(() => expect(full.words()).toBe('No room.'));
+  expect(full.calls).toHaveLength(1);
+  ctx.dom.window.close();
+
+  const failed = done => ({ ...done, status: 'failed', audit: { reviewers: [{ provider: 'g', status: 'failed', failure: { code: 'provider_error' } }] } });
+  const { answer } = both(done => [202, { review: failed(done) }]);
+  let release, stores = 0;
+  const { button, running, state } = await boot({ plans: { chatgpt: true }, answer: (method, path, body) => {
+    if (!body?.review) return answer(method, path, body);
+    stores += 1;
+    return new Promise(resolve => { release = () => resolve([409, { code: 'answer_unavailable' }]); });
+  } });
+  button().click();
+  await vi.waitFor(() => expect(stores).toBe(1));
+  state.answer = (method, path, body) => (method === 'PATCH' && !body.code ? [200, { review: review({ request_id: body.request_id }), request: {} }]
+    : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}));
+  button().click();
+  await vi.waitFor(() => expect(running()).toBe(true));
+  release();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(running()).toBe(true);
+}, 10000);
+
+it('keeps a result with the chat that was there with the answer to the start', async () => {
+  const { kept, answer } = both(done => [202, { review: done }]);
+  const { button, calls, turn, settings } = await boot({ plans: { chatgpt: true }, answer });
+  button().click();
+  await vi.waitFor(() => expect(sent(calls, 'DELETE', `/agent/connect/reviews/${kept.id}`)).toHaveLength(1), { timeout: 5000 });
+  expect(kept.stored).toMatchObject({ status: 'succeeded', request_id: kept.id });
+  expect([turn.agent_review.status, settings.get('plan_check_explained')]).toEqual(['succeeded', true]);
+  expect(sent(calls, 'GET', `/agent/connect/reviews/${kept.id}`)).toHaveLength(0);
+});
+
+it('never writes a check down again that another device took back', async () => {
+  const { calls, button, words, running } = await boot({ saved: review(), plans: { chatgpt: true }, answer: (method, path) => (path.includes('/conversation')
+    ? [200, { turns: [{ id: TURN }] }] : method === 'GET' ? [404, { code: 'interrupted' }] : [200, { review: review(), request: {} }]) });
+  await vi.waitFor(() => expect(running()).toBe(false));
+  expect(calls.every(([method]) => method === 'GET')).toBe(true);
+  expect([button().textContent, words()]).toEqual(['Have other AIs check this', '']);
 });

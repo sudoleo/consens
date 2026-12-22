@@ -12545,7 +12545,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `POST /agent/connect/reviews`, `GET`/`DELETE …/{id}`, `POST …/{id}/stop`): läuft in
   `agent_background` auf einem Platz von `agent_capacity`, fragt jeden Prüfer einmal
   (`AgentCompletion`, je ein Thread) und bucht wie ein Compare-Lauf über
-  `usage_repository` (`connect-review:<id>`, je Prüfer eine Operation). Ergebnis nur im
+  `usage_repository` (`connect-review:<id>`, je Prüfer eine Operation, bei
+  vorübergehenden Speicherfehlern wiederholt wie `DelegationLoop._finish_run`). Ergebnis nur im
   Prozessspeicher, eine Stunde nach dem Ende. Der Beleg bekommt keinen Fingerabdruck des
   Inhalts. `reviewer_ids` lässt die Modellfamilie der Antwort weg und füllt ohne eigene
   Auswahl auf `DEFAULT_REVIEWERS` (zwei Hersteller, Gemini zuerst, nie Premium) auf; das
@@ -12557,7 +12558,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `thread-history.js` rufen vor dem Zeichnen `sync(turn)` und nach „Kopieren“
   `attach(body, turn, {eligible})`. `sync` setzt `turn.agent_review` nur, wenn es etwas
   zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
-  Zeile der Antwort. Tests: `tests/js/plan-review.test.mjs`,
+  Zeile der Antwort. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
+  zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt), und
+  ein Nachsehen beim Rechner liest nur (`saved`). Tests: `tests/js/plan-review.test.mjs`,
   `tests/e2e/test_plan_review_frontend.py`.
 - Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
   `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
