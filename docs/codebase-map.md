@@ -1536,7 +1536,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Popover geschlossen, ist es dessen Auslöser — ein Dialog aus einem Menü
   gibt den Fokus an den Menüknopf zurück, nicht ins Leere) und setzt den Fokus auf `focus` bzw. `[autofocus]`; Tab bleibt
   im Dialog (letztes → erstes Element, Shift umgekehrt); jedes Schließen
-  (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück. Der
+  (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück. Nach
+  einem Fingertipp geschieht beides mit `focusVisible: false` (außer in
+  Feldern), sonst malt Safari den Tastatur-Rahmen. Der
   Hintergrund schließt nur einen Klick, der auch dort begann (Audit F5),
   `keepOpen()` kann auch den verhindern (Login mit Getipptem, Watch-Dialog).
   Escape im Dialog stoppt die Weitergabe an Escape-Handler dahinter; ohne
@@ -4801,12 +4803,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Solange die Frage unterhalb ihrer oberen Position steht, folgt `attach("head")`
   dem wachsenden Inhalt bis dorthin. Danach bleibt die Leseposition stehen.
   Die erste Frage steht schon oben. Tippen, Markieren und Scrollen nach oben
-  beenden das Mitlaufen. Klemmt der Browser die Position nach dem Einklappen
+  beenden das Mitlaufen. Wird die Seite dabei verdeckt (Bildschirm gesperrt),
+  steht die Frage bei der Rückkehr sofort dort, wohin das Senden sie gebracht
+  hätte (`sentRun`), sonst läge sie unter einer inzwischen gekommenen Rückfrage. Klemmt der Browser die Position nach dem Einklappen
   einer langen Ausgabe auf das kürzere Seitenende, bleibt das Mitlaufen aktiv.
   `updateReserve()` setzt die Mindesthöhe der Spalte auf die Fensterhöhe
   abzüglich Außenabstand und Tastaturplatz. Zusätzlich fängt `peak` beim
   Einklappen von Statuszeilen höchstens 64 px über der Inhaltshöhe ab
-  (`MAX_RESERVE`). Die Flexbox `.chat-scroll-reserve` vor dem Composer nimmt
+  (`MAX_RESERVE`), ebenso wenn unter der fertigen Antwort „Antwort wird geprüft…“
+  geht (`checking()`). Die Flexbox `.chat-scroll-reserve` vor dem Composer nimmt
   diesen Platz im selben Layout auf. Der ResizeObserver beobachtet Spalte
   und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
@@ -4827,7 +4832,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   2026-10-28), und geht sofort; so blinkt er nicht, wenn Reasoning-Zeilen die
   Höhe kurz springen lassen. Steht das Ende nur 81–160 px entfernt, endet das
   Warten (seit 2026-10-31); der nächste Scroll oder Layoutwechsel startet es
-  neu, statt im Leerlauf jeden Frame zu prüfen.
+  neu, statt im Leerlauf jeden Frame zu prüfen. Reicht eine Rückfrage auf einem
+  kleinen Handy fast bis zum Kopf, bleibt der Knopf weg (`crowded()`).
   „Latest message“ (`latest()`) springt einmal zu dem Inhaltsende, das
   beim Drücken bestand (gemessen an der Reserve-Unterkante); Text, der während
   des Sprungs ankommt, verlängert ihn nicht, ein wachsender Composer schon.
@@ -5945,7 +5951,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Textfeld fokussiert ist und `visualViewport` mehr als 120 px kürzer als
   `documentElement.clientHeight` ist (ungezoomt), setzt das Modul
   `body.keyboard-open` und schreibt `--keyboard-lift` (Abstand der sichtbaren
-  Unterkante über der Layout-Unterkante) an `.input-section` und den
+  Unterkante über der eines unten fixierten Kastens, gemessen an einem
+  unsichtbaren `.keyboard-foot`: Bei eingefahrener Adressleiste fixiert Safari
+  tiefer, als `documentElement.clientHeight` und `innerHeight` sagen) an `.input-section` und den
   sichtbaren Bereich als `--keyboard-top` (Safaris Verschiebung) und
   `--keyboard-height` an jede offene Ebene mit Feldern (`dialog[open]`,
   Memory- und Gmail-&-Calendar-Sheet) — nie an `<html>` (Apple-Audit D9).

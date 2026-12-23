@@ -119,7 +119,7 @@
       // The window at its tallest at this width: a phone's toolbars that
       // fold away while scrolling must not find the page end above them.
       tallest = Math.max(tallest, window.innerHeight);
-      const running = working();
+      const running = working() || checking();
       if (peak || running) {
         const content = contentHeight(bounds);
         // Round down to a layout unit so fractional lines do not add a scroll pixel.
@@ -170,13 +170,21 @@
   function distanceToEnd() {
     return !valid() || jump || attached || occupied() ? 0 : maxTop() - window.scrollY;
   }
+  // A question of the agent can fill a small phone up to the header, and
+  // the button above the field would stand on the chat's title.
+  const BUTTON_ROOM = 50; // chat-scroll.css: 40px and its gap
+  function crowded() {
+    const header = document.querySelector(".app-mobile-header");
+    return Boolean(header?.getClientRects().length)
+      && button.parentElement.getBoundingClientRect().top - BUTTON_ROOM < header.getBoundingClientRect().bottom;
+  }
   function syncButton() {
     if (button) {
-      const distance = distanceToEnd();
-      if (distance <= SHOW_FAR) {
+      const distance = distanceToEnd(), away = distance > NEAR_END && crowded();
+      if (distance <= SHOW_FAR || away) {
         if (showTimer) window.clearTimeout(showTimer);
         showTimer = 0;
-        if (!button.hidden && distance <= NEAR_END) {
+        if (!button.hidden && (distance <= NEAR_END || away)) {
           App.motion?.hold?.(button);
           button.hidden = true;
           App.nativeChat?.sync();
@@ -186,7 +194,7 @@
         // needs a fresh measurement, not every frame of a half-second.
         showTimer = window.setTimeout(() => {
           showTimer = 0;
-          if (distanceToEnd() > SHOW_FAR) {
+          if (distanceToEnd() > SHOW_FAR && !crowded()) {
             App.motion?.resume?.(button);
             button.hidden = false;
             App.nativeChat?.sync();
@@ -215,6 +223,11 @@
   let attached = null, attachFrame = 0, attachLast = 0, attachTimer = 0, attachY = 0;
   function working() {
     return Boolean(context?.runId && App.runRegistry?.isExecuting?.(context.runId));
+  }
+  // The line that says so under the answer goes when the reviewers are
+  // through: like a live line that folds, it takes no text down with it.
+  function checking() {
+    return Boolean(document.querySelector('#agentAnswer .agent-review-status[data-state="running"]'));
   }
   function detach() {
     if (!attached) return;
@@ -505,9 +518,22 @@
   }, { passive: true });
   window.visualViewport?.addEventListener("resize", changed, { passive: true });
   document.addEventListener("selectionchange", () => { if (!window.getSelection()?.isCollapsed) pause(); });
+  // Locked on the way up, the question stayed behind the card of an approval
+  // that came meanwhile. Back, it stands at once where Send would have it.
+  let sentRun = null;
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) pause();
-    else if (openWhenShown) opened();
+    if (document.hidden) {
+      if (jump === "head" || attached === "head") sentRun = context?.runId || null;
+      pause();
+      return;
+    }
+    const run = sentRun;
+    sentRun = null;
+    if (openWhenShown) { opened(); return; }
+    if (!run || run !== context?.runId || !valid() || occupied()) return;
+    const target = Math.min(updateReserve() ?? 0, maxTop());
+    if (target > window.scrollY + .5) write(target);
+    attach("head");
   });
   // A registry event comes before the DOM update. Only a change of
   // ownership matters here; run-view and ResizeObserver see the new size.

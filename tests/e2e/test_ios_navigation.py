@@ -1085,13 +1085,18 @@ def test_native_activity_keeps_the_update_above_the_step_and_review_in_one_line(
           getComputedStyle(el).overflow === 'visible' && !el.getAnimations().some(animation =>
             animation.effect.getKeyframes().some(frame => 'height' in frame))""")
         _snapshot(page, "native-progress")
-        for review, words in [(early_review(), "1 von 2 Prüfungen fertig"), (feedback_review("checking"), "Prüft 2 Anmerkungen…")]:
+        # How many reviewers are through is said by the review alone (agent-review.js
+        # `liveProgress`); the head speaks up once the agent has their notes.
+        for review, words, progress in [
+                (early_review(), "Antwort in 14 Sek.", "1 von 2 Prüfungen fertig"),
+                (feedback_review("checking"), "Antwort in 14 Sek. · Prüft 2 Anmerkungen…", "Prüft 2 Anmerkungen…")]:
             host.evaluate("""(host, review) => App.agentActivity.render(host, {
               events:[], running:true, elapsedMs:14300, review, refines:true, answerText:review.versions[0].text
             })""", review)
             expect(update).to_have_count(0)
             title = host.locator(".agent-activity-title")
-            expect(title).to_contain_text(words)
+            expect(title).to_have_text(words)
+            assert page.evaluate("review => App.agentReview.liveProgress(review)", review) == progress
             title.evaluate("el => Promise.allSettled(el.getAnimations().map(animation => animation.finished))")
             assert title.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             _snapshot(page, f"native-review-{review['status']}")
