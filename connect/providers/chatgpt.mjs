@@ -6,9 +6,11 @@ import path from "node:path";
 import { ASK_USER, codexRequest } from "../asking.mjs";
 import { Answer, clip, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
+import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines } from "../process.mjs";
+import { OwnServers } from "../servers.mjs";
 import { shownPath } from "../text.mjs";
 import { VERSION } from "../version.mjs";
 import { typeOf } from "../workspace.mjs";
@@ -62,7 +64,7 @@ export function chatgptFailure(error) {
   return status === 429 || status >= 500 || info ? "provider_busy" : "provider_error";
 }
 
-function describe(item, workspace) {
+function describe(item, workspace, servers) {
   const state = { inProgress: "running", completed: "succeeded", failed: "failed", declined: "failed" }[item.status] || "running";
   if (item.type === "commandExecution") {
     // A command that ran and failed is a finished step with an exit code, not a broken tool.
@@ -81,6 +83,10 @@ function describe(item, workspace) {
     return page ? { name: "fetch", url: page }
       : { name: "search", query: item.query || item.action?.query || "", sources: webSources(results) };
   }
+  if (item.type === "mcpToolCall" && servers.titles.has(item.server)) {
+    const output = item.error?.message ?? (item.result?.content || []).map((part) => part?.text || "").join("\n");
+    return { name: "own", state, server: servers.titles.get(item.server), tool: String(item.tool || ""), input: JSON.stringify(item.arguments ?? {}), ...(state === "running" ? {} : { output }) };
+  }
   if (item.type === "imageView") return { name: "view", state: "succeeded", path: shownPath(workspace, item.path) };
   return null;
 }
@@ -88,9 +94,10 @@ function describe(item, workspace) {
 /** One question answered by Codex. Fed with its notifications, it emits ours. */
 export class ChatGPTTurn {
   /** `goOn` begins again with the notes nobody has read, after the current step was broken off for one. */
-  constructor({ workspace, emit, finish, goOn = () => {}, thread, model, limits = {} }) {
-    Object.assign(this, { workspace, emit, finish, goOn, thread, model, limits });
+  constructor({ workspace, emit, finish, goOn = () => {}, thread, model, limits = {}, servers = new OwnServers() }) {
+    Object.assign(this, { workspace, emit, finish, goOn, thread, model, limits, servers });
     this.answer = new Answer(emit);
+    this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
     this.id = "";
     this.usage = null;
     this.open = "";
@@ -136,13 +143,28 @@ export class ChatGPTTurn {
         this.answer.add(item.text);
       }
       this.open = item.id;
+      // Codex says of a message whether it is the answer or comes before a step. A file it writes next takes a minute, and until then the words would stand there as the answer.
+      if (completed && item.phase === "commentary") {
+        this.spoken = this.answer.text;
+        this.answer.setAside();
+      }
       return;
     }
+    if (item.type === "reasoning" && !completed) this.emit({ k: "thinking" });
     if (item.type === "contextCompaction") this.emit({ k: "compact", state: completed ? "compacted" : "compacting" });
     if (item.type === "fileChange" && completed) this.emit({ k: "wrote", steps: codexWrote(item) });
-    const tool = describe(item, this.workspace);
+    const tool = describe(item, this.workspace, this.servers);
     if (!tool) return;
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
+  }
+
+  /** A piece of a call the model is still writing (drafting.mjs). */
+  drafting({ begin, kind, name, add, piece, end }) {
+    if (begin) {
+      this.answer.setAside();
+      this.drafts.begin(begin, kind, name);
+    } else if (add) this.drafts.add(add, piece);
+    else if (end) this.drafts.end(end);
   }
 
   completed(turn) {
@@ -164,6 +186,8 @@ export class ChatGPTTurn {
       k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0,
     });
     this.answer.settle("succeeded");
+    // Nothing came after it, so it was the answer.
+    if (!this.answer.text && this.spoken) this.answer.add(this.spoken);
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
   }
 
@@ -209,9 +233,10 @@ export function planWindows(limits) {
 
 /** One running app-server for one chat. */
 export class ChatGPTSession {
-  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, review = false, mend = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
+  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], review = false, mend = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
     Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, onIdleLimits, thread: session || "" });
     this.resuming = Boolean(session);
+    this.servers = new OwnServers(review || mend ? [] : servers, access);
     this.turn = null;
     this.calls = new Map();
     /** Its questions that are still open, with what takes each one back, and the files of the changes it announced. */
@@ -227,9 +252,14 @@ export class ChatGPTSession {
     if (access !== "all") writePrivate(path.join(tmp, GIT_CONFIG), gitConfig(access));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
-      env: childEnv(env, { CODEX_HOME: codexHome, ...(tools ? besideProxy(env) : {}), ...overrides }),
-      tmp: commands ? tmp : "", orphans: access === "own",
+      env: childEnv(env, { CODEX_HOME: codexHome, ...(review || mend ? {} : { RUST_LOG: CODEX_LOG }), ...(tools ? besideProxy(env) : {}), ...overrides }),
+      tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (message) => this.message(message),
+      onLog: review || mend ? null : (line) => {
+        const said = codexPiece(line);
+        if (said) this.turn?.drafting(said);
+        return Boolean(said);
+      },
       onExit: () => {
         for (const { reject } of this.calls.values()) reject(new Error("exit"));
         this.calls.clear();
@@ -257,6 +287,7 @@ export class ChatGPTSession {
   message(message) {
     this.heard = Date.now();
     if (message.method === "item/started" && message.params?.item?.type === "fileChange") this.patches.set(message.params.item.id, message.params.item.changes || []);
+    if (message.method === "mcpServer/startupStatus/updated") this.server(message.params || {});
     if (message.id !== undefined && message.method) this.serve(message);
     else if (message.method === "serverRequest/resolved") this.asked.get(message.params?.requestId)?.();
     else if (message.id !== undefined) {
@@ -275,9 +306,23 @@ export class ChatGPTSession {
     else if (message.method === "turn/started" || message.method === "item/started") this.lines.kill("SIGKILL");
   }
 
+  /** One that is slow may be known to have failed only while the answer is written. */
+  server({ name, status }) {
+    if (!["ready", "failed", "cancelled"].includes(status)) return;
+    this.servers.heard(name);
+    if (status === "ready") return;
+    this.servers.failed([name]);
+    if (this.turn) this.servers.tell(this.turn.emit);
+  }
+
   /** Codex asks and waits, without a limit of its own. */
   async serve({ id, method, params }) {
     const { turn } = this;
+    // A server of the person's wants something typed in. There is no form for that here.
+    if (method === "mcpServer/elicitation/request") {
+      this.lines.send({ id, result: { action: "decline", content: null } });
+      return;
+    }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const result = turn?.hold ? await codexRequest(method, params || {}, {
       folder: this.workspace, reads: this.reads, commands: this.commands, patches: this.patches, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
@@ -325,6 +370,8 @@ export class ChatGPTSession {
     this.lines.send({ method: "initialized" });
     const shared = {
       cwd: this.workspace, model: this.model, ...codexThread(this.commands), developerInstructions: this.instructions || null,
+      // With the request and not in config.toml: what they need of keys stands in no file (extras.mjs).
+      ...(this.servers.any ? { config: { mcp_servers: this.servers.configs } } : {}),
     };
     if (this.resuming) {
       try {
@@ -335,12 +382,14 @@ export class ChatGPTSession {
         const lost = /no rollout found|thread not found/i.test(error.detail?.message || "");
         throw Object.assign(new Error("session"), { code: lost ? "session_lost" : error.detail ? chatgptFailure(error.detail) : "provider_busy" });
       }
+      await this.servers.started();
       return;
     }
     // A review replaces what makes Codex a coding agent, and leaves no record.
     const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER] });
     this.agreed(started);
     this.thread = started.thread.id;
+    await this.servers.started();
   }
 
   /** Codex says which rules it goes by. If they are not the ones it was given, nothing is asked at all. */
@@ -360,7 +409,7 @@ export class ChatGPTSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => { this.goOn(turn, begin).catch((error) => turn.fail(error.code || chatgptFailure(error.detail))); }, thread: this.thread, model: this.model, limits: this.limits });
+      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => { this.goOn(turn, begin).catch((error) => turn.fail(error.code || chatgptFailure(error.detail))); }, thread: this.thread, model: this.model, limits: this.limits, servers: this.servers });
       Object.assign(turn, { hold, there, hints });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
@@ -371,6 +420,7 @@ export class ChatGPTSession {
         if (this.turn !== turn) return undefined;
         if (end) return finish(end);
         if (turn.stopping) return turn.fail("cancelled");
+        this.servers.tell(emit);
         return this.start(turn, { input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))] });
       }).catch((error) => turn.fail(error.code || chatgptFailure(error.detail)));
     });

@@ -465,24 +465,21 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 }
 .agent-answer-error-actions button:focus-visible, .agent-progress-review-jump:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 #agentAnswerResources:empty { display: none; }
-/* Outside the Markdown so another chunk cannot restart the dots or put
-   them in a copy. Use the space above the composer without extending the
-   scroll range. The review has its own status in this spot. */
+/* The live line under an answer that stands still (agent-activity.js follow).
+   Outside the Markdown so another chunk cannot restart it or put it in a
+   copy. Use the space above the composer without extending the scroll range.
+   The review has its own status in this spot. */
 .agent-answer .agent-answer-pending { display: none; }
-#agentAnswerActivity:has(> .is-answering) ~ #agentAnswerBody:not(.is-answer-checking):not(:empty) ~ .agent-answer-pending {
-  display: flex; position: absolute; pointer-events: none;
-  margin-top: var(--space-4); gap: var(--space-1); color: var(--ink); width: fit-content;
+#agentAnswerActivity:has(> .is-answering) ~ #agentAnswerBody:not(.is-answer-checking):not(:empty) ~ .agent-answer-pending:not([hidden]) {
+  display: block; position: absolute; pointer-events: none; max-width: 100%;
+  margin-top: var(--space-4); color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh);
 }
-.agent-answer-pending span { width: 5px; height: 5px; flex-basis: 5px; }
+.agent-answer-pending > .agent-current-status { overflow: clip; white-space: nowrap; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  /* No flash for answers that finish with their first words. */
   .agent-answer-pending {
-    transition: opacity var(--dur-state) var(--ease-out) var(--dur-layer);
+    transition: opacity var(--dur-state) var(--ease-out);
     @starting-style { opacity: 0; }
   }
-}
-@media (forced-colors: active) {
-  .agent-answer-pending span { animation: none; opacity: 1; transform: none; background: CanvasText; }
 }
 /* The one "waiting on you" signal: a compact notice above the composer.
    Its colour is the dot; the line itself has no box. */
@@ -1057,7 +1054,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-evidence-link .consensus-tab-label { white-space: nowrap; }
 @media (min-width: 641px) {
   .thread-ask-text, .thread-history-question-text { text-wrap: pretty; }
-  .agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body { line-height: 1.6; }
+  .agent-answer > .consensus-answer-body, .agent-progress-update, .several-body, .thread-history-answer-body { line-height: 1.6; }
   :is(.agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body) > p:not(:last-child) {
     margin-bottom: .85em;
   }
@@ -1303,7 +1300,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 /* The trace speaks in two sizes: thoughts, notes and steps in
    --font-size-ui, commands and output in 12px mono; its entries stand
    --trace-gap apart, their parts --space-2. */
-.agent-activity, .agent-progress { --agent-ink: var(--ink-2); --agent-trace-ink: var(--ink-2); --trace-gap: var(--space-4); --trace-lh: 1.6; }
+:is(.agent-activity, .agent-progress, .agent-answer-pending) { --agent-ink: var(--ink-2); --agent-trace-ink: var(--ink-2); --trace-gap: var(--space-4); --trace-lh: 1.6; }
 /* The host keeps the activity's margins inside (flow-root), so its height is
    the same at rest and while agent-activity.js animates it. Collapsing
    through it, the 18px under "Thought for …" vanished once the motion fixed
@@ -1479,6 +1476,8 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
   position: relative; display: flow-root; margin: calc(-1 * var(--space-2)) 0 var(--space-5);
   color: var(--agent-trace-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh);
 }
+/* A file's lines so far: figures of one width, so the line stands still while they run on. */
+.agent-progress-count { font-weight: 400; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .agent-progress > .agent-progress-ghost { position: absolute; left: 0; right: 0; margin: 0; pointer-events: none; }
 /* When the answer begins, the lines fade out where they stand and add
    nothing to the height meanwhile (agent-activity.js handoff sets a negative
@@ -1489,9 +1488,9 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 /* A short update belongs to the conversation. Bound longer transcripts
    in the detailed preview, with the full text in the timeline. */
 .agent-progress .agent-progress-update {
-  color: var(--ink); font-size: var(--font-size-base); line-height: 1.45;
   margin-bottom: var(--space-3);
 }
+.agent-progress > .agent-progress-update:first-child { margin-top: var(--space-2); }
 .agent-progress .agent-progress-note:not(.agent-progress-update) {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
@@ -1509,7 +1508,8 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-activity-thought > .agent-thought-title + p { margin-top: var(--space-1); }
 .agent-activity-thought:has(> .agent-thought-title) > p:not(.agent-thought-title) { color: var(--ink-3); }
 .agent-progress-step { margin: 0 0 var(--trace-gap); color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); }
-.agent-current-status { font-weight: 500; }
+/* A second line starts under the words, not under the mark. */
+.agent-current-status { --mark: calc(.86em * 1.395 + .55em); font-weight: 500; padding-left: var(--mark); text-indent: calc(-1 * var(--mark)); }
 /* The offer to say when the run is done (run-notify.js): a quiet word at the
    end of the line of what the run does now. Floated before that line, which
    keeps to the room beside it (flow-root): the line wraps sooner, the lines
@@ -1533,10 +1533,10 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
    exactly the tone of the text shine it replaces (ink at 45%). */
 .agent-current-status::before {
   content: ''; display: inline-block; width: calc(.86em * 1.395); height: .86em;
-  margin-right: .55em; vertical-align: -.12em; background: currentColor; forced-color-adjust: none;
+  margin-right: .55em; text-indent: 0; vertical-align: -.12em; background: currentColor; forced-color-adjust: none;
   -webkit-mask: var(--agent-mark) center / contain no-repeat; mask: var(--agent-mark) center / contain no-repeat;
 }
-.agent-progress {
+:is(.agent-progress, .agent-answer-pending) {
   --agent-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 279 200'%3E%3Cpath d='M77.1 115.3C69.2 109.7 45.6 91.5 37.2 84.5C31.4 79.6 30.8 79.1 28.9 77.4C13.1 63.5 4.1 53.4 1.4 46.6C1.1 45.8.6 45 .4 44.7C.1 44.3 0 43.6 0 41.3C0 33.5 11.9 30.1 31.5 32.2C32.7 32.4 34.8 32.6 36.1 32.7C46.9 33.9 68.4 38 84.8 41.9C96.4 44.7 95.6 44 92.9 48.4C81.6 67.1 76.2 92.7 79.4 112.9C79.8 115.2 79.8 115.8 79.5 116.1C79.1 116.7 79 116.6 77.1 115.3Z'/%3E%3Cpath d='M263.2 94.9C242.5 88 225.4 82.5 212.1 78.3C194.5 72.7 188 70.7 180.9 68.5C169.8 65.2 165.6 63.9 162.1 62.9C159.9 62.2 156.9 61.3 155.4 60.9C152.9 60.1 132.6 54.3 126.1 52.5C120 50.8 113.4 49.1 104.9 46.9C101.8 46.1 98.8 45.3 98 45.1C95.6 44.5 95.6 44.2 97.6 41.4C112.7 20.4 136.4 5.7 161.5 1.5C163.4 1.2 165.6.8 166.4.6C168.5 0 188.6-.2 189.7.3C190.1.5 191.1.8 191.9.9C227.3 5.1 259.4 30.7 272.2 64.9C273.5 68.5 274.1 70.3 275.3 74.8C276.1 77.4 276.9 81.9 277.5 85.8C277.8 87.9 278.2 90.7 278.4 92C279 95.4 279.1 99 278.7 99.3C278 99.7 276.8 99.4 263.2 94.9Z'/%3E%3Cpath d='M167.5 199.6C167.2 199.5 165.9 199.2 164.6 199C132.3 194.6 103.9 174.1 89 144.5C85.7 138 82.6 129.1 81 122C80 117.3 79.5 117.1 91.4 125.7C93.7 127.4 96.4 129.4 97.2 130C98.1 130.6 101 132.7 103.5 134.5C106 136.3 112.2 140.8 117.2 144.4C122.3 148 128 152.1 130 153.5C132 155 134.6 156.9 135.9 157.8C138.1 159.4 140.8 161.3 148.5 167C174.3 186.1 183.7 195.1 181.8 199.1C181.4 200.1 169.2 200.5 167.5 199.6Z'/%3E%3C/svg%3E");
 }
 /* The sheen is a band 2.5 times the label's width that slides across it,
@@ -1969,7 +1969,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   }
 }
 @media (forced-colors: active) {
-  .agent-activity, .agent-progress, .dark-mode :is(.agent-activity, .agent-progress) { --agent-ink: CanvasText; --agent-trace-ink: CanvasText; }
+  :is(.agent-activity, .agent-progress, .agent-answer-pending), .dark-mode :is(.agent-activity, .agent-progress, .agent-answer-pending) { --agent-ink: CanvasText; --agent-trace-ink: CanvasText; }
   /* The timeline's dots and rail are backgrounds, which forced colours would
      paint in the page colour: they take the system's ink instead. */
   :is(.agent-activity-content > *, .agent-activity-insight, .agent-activity-timeline > .agent-activity-current)::before,
@@ -2607,7 +2607,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   .agent-progress > .agent-plan { font-size: 0.9375rem; }
 
   /* The answer's text. */
-  .agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body { line-height: 1.55; }
+  .agent-answer > .consensus-answer-body, .agent-progress-update, .several-body, .thread-history-answer-body { line-height: 1.55; }
   .consensus-answer-body p { margin-bottom: .85em; }
   .consensus-answer-body :is(ul, ol) { margin-block: .85em; padding-inline-start: 22px; }
   .consensus-answer-body li { padding-inline-start: 2px; }

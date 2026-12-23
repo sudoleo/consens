@@ -1628,6 +1628,13 @@ Server.
 - [ ] Netz kurz trennen (DevTools Offline), eine Einstellung ändern, Netz wieder
       an → die Änderung erreicht das Konto (zweiter Browser zeigt sie nach Reload).
 
+- [ ] „Eigene Werkzeuge“ (braucht `MCP_TOKEN_KEYS`) mit einem echten Konto bei
+      Notion oder Linear: antippen → Fenster des Dienstes → erlauben → Fenster
+      schließt sich, der Server steht offen in der Liste. Im Safari am Handy
+      ebenso als neuer Tab. Zugriff beim Dienst beenden → „Verbindung testen“ →
+      „Neu anmelden“ steht in der Zeile, und der Agent sagt es im Chat in einem
+      Satz. Entfernen beendet den Zugriff auch beim Dienst.
+
 ## Attachments (Pro)
 - [ ] Datei anhängen → Chip erscheint, Vorschau öffnet, Entfernen funktioniert.
 - [ ] PNG/JPG/WebP mit Strg+V im Fragefeld einfügen → Bild-Chip erscheint;
@@ -1891,6 +1898,11 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Nur am Gerät (auch mit persönlichem Team, ios-app.md
       „Veröffentlichen“): das Widget verbinden, das Telefon neu starten und
       entsperren; die Zahlen kommen, ohne die App zu öffnen.
+
+- [ ] „Eigene Werkzeuge“ › MCP-Server hinzufügen › Linear antippen: iOS fragt,
+      ob consens die Seite des Dienstes verwenden darf, Safaris Sheet zeigt die
+      Anmeldung, danach steht der Server offen in der Liste. Sheet schließen:
+      „Du hast die Anmeldung nicht abgeschlossen.“, die Felder bleiben bedienbar.
 
 ## App im eigenen Browser (seit 2026-11-23)
 - [ ] Mit `AGENT_APP_HOST`: Agent mit Arbeitsplatz, „Bau mir eine kleine

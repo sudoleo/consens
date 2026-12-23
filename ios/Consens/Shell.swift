@@ -572,6 +572,13 @@ final class Shell {
             case .success(let token): return .signedIn(idToken: token)
             case .failure(let failure): return .refused(failure)
             }
+        case .webSignIn(let url):
+            do throws(WebSignIn.Failure) {
+                return .signedIn(callback: try await WebSignIn.callback(from: url, scheme: Bridge.signInScheme))
+            } catch {
+                if case .cancelled = error { return .refused(.cancelled) }
+                return .refused(.failed)
+            }
         case .haptic(let kind):
             haptics?.play(kind)
             return .done()

@@ -4156,7 +4156,7 @@ describe("single-model agent chat", () => {
     window.App.agentChat.project(run);
     const preview = document.querySelector(".agent-progress");
     expect(preview.querySelector(".agent-vm")).toBe(null);
-    expect(preview.querySelector(".agent-current-status").textContent).toBe("Working in the workspace…");
+    expect(preview.querySelector(".agent-current-status").textContent).toBe("Running the tests…");
     // A long command sends nothing new: the switch alone draws the lines again.
     window.App.userSettings.set("detailed_progress", true);
     expect(preview.querySelector(".agent-vm .agent-vm-target").textContent).toBe("npm test");
@@ -4591,6 +4591,8 @@ describe("single-model agent chat", () => {
     w.resetMarkdownStream = vi.fn();
     w.morphMarkdown = vi.fn((el, md) => { el.textContent = md; });
     w.App.agentReview = { render: vi.fn(), renderActivity: vi.fn() };
+    const wrote = vi.fn();
+    w.App.agentActivity = { render: vi.fn(), dispose: vi.fn(), savedDuration: () => null, ...w.App.agentActivity, wrote };
     const frames = [];
     w.requestAnimationFrame = fn => frames.push(fn);
     let handlers, resolve;
@@ -4610,6 +4612,7 @@ describe("single-model agent chat", () => {
     expect(frames).toHaveLength(1);
     frames.shift()(32);
     expect(body.textContent).toBe('First part. More. Last.');
+    expect(wrote).toHaveBeenLastCalledWith(d.getElementById('agentAnswerActivity'), 'First part. More. Last.');
     expect(w.renderMarkdownStream).toHaveBeenLastCalledWith(body, 'First part. More. Last.', { decorate: expect.any(Function) });
     // The fixed text (the review holds it as its version) is rendered in full,
     // into the nodes on screen, while the reviewers still check it.

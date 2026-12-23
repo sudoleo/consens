@@ -13,6 +13,9 @@ import UniformTypeIdentifiers
 public enum Bridge {
     public static let version = 1
     public static let handlerName = "consens"
+    /// Where a `web-sign-in` ends (APP_SCHEME in app/api/routers/agent_mcp.py).
+    /// Only the sheet listens for it; the app registers no URL type.
+    public static let signInScheme = "consens-sign-in"
     /// What one save-file may carry once decoded. It travels as base64
     /// through WebKit's message channel and sits in memory twice.
     public static let maxFileBytes = 64 * 1024 * 1024
@@ -69,6 +72,8 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     /// The app says so with `consens-native:enter` (`Entrance.shared`).
     case sharedItems = "shared-items"
     case signInGoogle = "sign-in.google"
+    /// The sign-in page of a service the person connects, in Safari's sheet.
+    case webSignIn = "web-sign-in"
     /// The admin page connects the owner's widget: it hands the app a token
     /// for the widget's figures (`WidgetAccessRequest`).
     case widgetAccess = "widget-access"
@@ -109,6 +114,7 @@ public enum BridgeCommand: Equatable, Sendable {
     case appearance(Appearance)
     /// Google's sign-in, which Google refuses inside the web view.
     case signInWithGoogle
+    case webSignIn(URL)
     /// A moment the person should feel, as a tap of the Taptic Engine.
     case haptic(HapticKind)
     case navigation(AppNavigation)
@@ -293,7 +299,7 @@ public enum BridgeFailure: String, Error, Codable, Sendable {
     case failed
     /// It did not come from consens itself: another frame or another origin.
     case forbidden
-    /// The person stopped it: closed Google's page or declined there.
+    /// The person stopped it: closed the sign-in page or declined there.
     case cancelled
 }
 
@@ -322,6 +328,11 @@ public enum BridgeRequest {
         case Capability.signInGoogle.rawValue:
             guard (try? decoder.decode(Body<Nothing>.self, from: json)) != nil else { return .failure(.invalid) }
             return .success(.signInWithGoogle)
+        case Capability.webSignIn.rawValue:
+            guard let payload = try? decoder.decode(Body<OpenExternalPayload>.self, from: json).payload,
+                let url = WebAddress.parse(payload.url), url.scheme?.lowercased() == "https"
+            else { return .failure(.invalid) }
+            return .success(.webSignIn(url))
         case Capability.haptics.rawValue:
             guard let payload = try? decoder.decode(Body<HapticPayload>.self, from: json).payload else {
                 return .failure(.invalid)
@@ -531,7 +542,8 @@ enum WebAddress {
 /// The answer to one request. `completed` says whether the person went
 /// through with it (a share sheet can be dismissed); it is absent where
 /// there is nothing to decide. `idToken` is Google's, for the page to sign
-/// in to Firebase with. `files` are a pick's, empty when the person closed
+/// in to Firebase with. `callback` is the address a `web-sign-in` ended at,
+/// for the page to redeem. `files` are a pick's, empty when the person closed
 /// the picker. `connected` and `tokenId` say whether the widget holds a
 /// token for this origin, and which. `id`, `text` and `files` are a drop's.
 /// `permission`, `token` and `environment` are about notifications, where
@@ -540,6 +552,7 @@ public struct BridgeReply: Codable, Equatable, Sendable {
     public let ok: Bool
     public let completed: Bool?
     public let idToken: String?
+    public let callback: URL?
     public let files: [PickedFile]?
     public let connected: Bool?
     public let tokenId: String?
@@ -551,13 +564,15 @@ public struct BridgeReply: Codable, Equatable, Sendable {
     public let error: BridgeFailure?
 
     private init(
-        ok: Bool, completed: Bool? = nil, idToken: String? = nil, files: [PickedFile]? = nil, connected: Bool? = nil,
-        tokenId: String? = nil, id: String? = nil, text: String? = nil, permission: PushPermission? = nil,
-        token: String? = nil, environment: PushEnvironment? = nil, error: BridgeFailure? = nil
+        ok: Bool, completed: Bool? = nil, idToken: String? = nil, callback: URL? = nil, files: [PickedFile]? = nil,
+        connected: Bool? = nil, tokenId: String? = nil, id: String? = nil, text: String? = nil,
+        permission: PushPermission? = nil, token: String? = nil, environment: PushEnvironment? = nil,
+        error: BridgeFailure? = nil
     ) {
         self.ok = ok
         self.completed = completed
         self.idToken = idToken
+        self.callback = callback
         self.files = files
         self.connected = connected
         self.tokenId = tokenId
@@ -575,6 +590,10 @@ public struct BridgeReply: Codable, Equatable, Sendable {
 
     public static func signedIn(idToken: String) -> BridgeReply {
         BridgeReply(ok: true, idToken: idToken)
+    }
+
+    public static func signedIn(callback: URL) -> BridgeReply {
+        BridgeReply(ok: true, callback: callback)
     }
 
     public static func picked(_ files: [PickedFile]) -> BridgeReply {
@@ -611,6 +630,7 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         var result: [String: Any] = ["ok": ok]
         if let completed { result["completed"] = completed }
         if let idToken { result["idToken"] = idToken }
+        if let callback { result["callback"] = callback.absoluteString }
         if let connected { result["connected"] = connected }
         if let tokenId { result["tokenId"] = tokenId }
         if let id { result["id"] = id }

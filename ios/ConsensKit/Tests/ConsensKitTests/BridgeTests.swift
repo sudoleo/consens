@@ -192,6 +192,14 @@ import UniformTypeIdentifiers
         #expect(try BridgeRequest.decode(request).get() == .signInWithGoogle)
     }
 
+    @Test func webSignInDecodesAsTheFixtureExpects() throws {
+        let fixture = try #require(try Fixture.json("web-sign-in") as? [String: Any])
+        let expected = try #require(fixture["expected"] as? [String: String])
+        let request = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        let url = try #require(expected["url"].flatMap(URL.init(string:)))
+        #expect(try BridgeRequest.decode(request).get() == .webSignIn(url))
+    }
+
     @Test func hapticsDecodeAsTheFixtureExpects() throws {
         let fixture = try #require(try Fixture.json("haptics") as? [String: Any])
         let expected = try #require(fixture["expected"] as? [String: String])
@@ -349,6 +357,10 @@ import UniformTypeIdentifiers
         #expect(BridgeReply.shared(nil) == .done())
         replies["pushState"] = .push(.undecided, registered: false)
         replies["pushAddress"] = .registered(token: "0a1b", environment: .development)
+        let returned = try #require(fixture["returned"]?["callback"] as? String)
+        let callback = try #require(URL(string: returned))
+        #expect(callback.scheme == Bridge.signInScheme)
+        replies["returned"] = .signedIn(callback: callback)
         let tokenId = try #require(fixture["connected"]?["tokenId"] as? String)
         replies["connected"] = .widgetAccess(tokenId: tokenId)
         #expect(Set(replies.keys) == Set(fixture.keys))

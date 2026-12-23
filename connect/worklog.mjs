@@ -97,10 +97,10 @@ export class WorkLog {
   /** What a saved turn shows of its work: for an answer whose provider program is long gone. */
   static of(turn, folder) {
     const log = new WorkLog({ folder });
-    for (const { kind, id, name, status, text, from_user: added, command, output, exit_code, queries, sources, host, path: file } of turn.agent_activity) {
+    for (const { kind, id, name, status, text, from_user: added, command, output, exit_code, queries, sources, host, server, tool, path: file } of turn.agent_activity) {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
       if (added) log.add({ k: "note", text });
-      else if (kind === "tool" && what) log.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command, output, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, path: file });
+      else if (kind === "tool" && what && !(what === "own" && !tool)) log.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command, output, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, server, tool, path: file });
     }
     return log;
   }
@@ -168,6 +168,10 @@ export class WorkLog {
       if (entry.asked !== tool.command) Object.assign(entry, { asked: tool.command, command: this.clean(tool.command), looks: onlyLooks(tool.command) });
       if (!entry.running && tool.output !== undefined) entry.output = namesKeyFile(tool.command) ? KEPT_BACK : this.output(tool.output);
       if (Number.isInteger(tool.exit_code)) entry.exit_code = tool.exit_code;
+    } else if (tool.name === "own") {
+      if (entry.input !== tool.input) Object.assign(entry, { input: tool.input, own: this.clean([tool.server, tool.tool, tool.input].filter(Boolean).join(" ")) });
+      entry.own ??= this.clean([tool.server, tool.tool].filter(Boolean).join(" "));
+      if (!entry.running && tool.output !== undefined) entry.output = this.output(tool.output);
     } else if (tool.name === "search") entry.search = this.clean(tool.query || "", 500);
     else if (tool.name === "fetch") entry.page = this.clean(cleanUrl(tool.url), 500);
     else if (file !== undefined) entry.path = this.clean(file, 500);
@@ -196,7 +200,7 @@ export class WorkLog {
 
   /** Whether anything happened on the computer. Without it there is only the answer to read, and nobody pays for more. */
   get worked() {
-    return this.entries.some((entry) => entry.files || ["command", "read", "write", "edit", "view"].includes(entry.what));
+    return this.entries.some((entry) => entry.files || ["command", "read", "write", "edit", "view", "own"].includes(entry.what));
   }
 
   /** What a check at the end reads. */
@@ -228,7 +232,7 @@ export class WorkLog {
   /** Whether these words stand in that step. A reviewer who stops the work has to show them. */
   holds(number, words) {
     const entry = Number.isInteger(number) && this.entries[number - 1];
-    const texts = entry ? [entry.command, entry.output, entry.said, entry.thought, entry.user_added, entry.search, entry.page, entry.path, entry.task, entry.result, ...(entry.files || []).flatMap((file) => [file.path, file.lines])] : [];
+    const texts = entry ? [entry.command, entry.own, entry.output, entry.said, entry.thought, entry.user_added, entry.search, entry.page, entry.path, entry.task, entry.result, ...(entry.files || []).flatMap((file) => [file.path, file.lines])] : [];
     return texts.some((text) => says(text, words));
   }
 
@@ -240,7 +244,7 @@ export class WorkLog {
 }
 
 /** A step that did something, not only looked. */
-export const acted = ({ command, looks, files, what }) => (command === undefined ? Boolean(files) || what === "edit" || what === "write" : !looks);
+export const acted = ({ command, looks, files, what }) => (command === undefined ? Boolean(files) || ["edit", "write", "own"].includes(what) : !looks);
 
 /** The steps in their order, each as short as it takes for all of them to fit. */
 function fitted(steps, limit) {
@@ -264,7 +268,7 @@ function fitted(steps, limit) {
 /** An entry as the reviewer reads it. */
 export function shownEntry(entry, limit = ENTRY_CHARS) {
   const cut = (text) => shortened(text, limit);
-  const { number, kind, command, output, exit_code: code, running, failed, search, page, path: file, files, helper, task, result } = entry;
+  const { number, kind, command, own, output, exit_code: code, running, failed, search, page, path: file, files, helper, task, result } = entry;
   const shown = { entry: number, ...(helper ? { helper } : {}) };
   if (kind === "app") return { ...shown, app_note: entry.app };
   if (kind === "user") return { ...shown, user_added: cut(entry.user_added) };
@@ -273,6 +277,7 @@ export function shownEntry(entry, limit = ENTRY_CHARS) {
   if (task !== undefined) shown.told_helper = cut(task);
   else if (result !== undefined) shown.helper_returned = cut(result);
   else if (command !== undefined) Object.assign(shown, { command: cut(command), ...(output === undefined ? {} : { output: cut(output) }), ...(code === undefined ? {} : { exit_code: code }) });
+  else if (own !== undefined) Object.assign(shown, { used_own_tool: cut(own), ...(output === undefined ? {} : { returned: cut(output) }) });
   else if (files) shown.changed = files.map((one) => (one.lines === undefined ? one : { ...one, lines: cut(one.lines) }));
   else if (search !== undefined) shown.searched = search;
   else if (page !== undefined) shown.opened_page = page;

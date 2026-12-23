@@ -68,6 +68,8 @@
     // The user's turn (agent_ask.py): the card above the field says what for.
     list_mcp_tools: ['Your tools', 'Checking your tools…', 'Checked your tools'],
     call_mcp_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
+    // The same of a chat on the user's own computer (connect/servers.mjs).
+    own_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
   };
   // A call the model has named and still writes (the "tool_call" status'
@@ -178,6 +180,13 @@
   function waitingForHelpers(count) {
     return count > 1 ? App.t('Waiting for {count} helpers…', { count }) : 'Waiting for a helper…';
   }
+  // "Used docs · search"; without a tool the server itself did not start.
+  function ownToolSummary(item) {
+    if (!item.server) return null;
+    if (!item.tool) return item.status === 'failed' ? App.t('{tool} didn’t start', { tool: item.server }) : null;
+    const tool = `${item.server} · ${item.tool}`;
+    return { running: App.t('Using {tool}…', { tool }), succeeded: App.t('Used {tool}', { tool }), failed: App.t('Couldn’t use {tool}', { tool }) }[item.status] || null;
+  }
   const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
   function stepLabel(item, textOnly = false, review = null) {
     if (item.name === 'ask_several') {
@@ -207,6 +216,7 @@
       if (item.status === 'succeeded') return App.t('Used {tool}', {tool: action});
       if (item.status === 'failed') return App.t('Couldn’t use {tool}', {tool: action});
     }
+    if (item.name === 'own_tool' && ownToolSummary(item)) return ownToolSummary(item);
     if (item.name === 'read_source' && readSummary(item)) return readSummary(item);
     if (item.name === 'show_image' && pictureSummary(item)) return pictureSummary(item);
     if (item.name === 'find_pictures' && lookSummary(item)) return lookSummary(item);
@@ -504,6 +514,7 @@
     if (host._agentActivity?.reported) reportStep(host._agentActivity, null);
     clearTimeout(host._agentActivity?.clockTimer);
     clearTimeout(host._agentActivity?.workTimer);
+    clearTimeout(host._agentActivity?.stillTimer);
     if (host._agentActivity) { host._agentActivity.clockTimer = null; dropLine(host._agentActivity); dropPaced(host._agentActivity); }
     for (const animation of [...activeMotion]) {
       if (host.contains(animation.effect?.target)) cancelMotion(animation);
@@ -778,18 +789,42 @@
     }
     return excerpts.join("\n");
   }
+  // A file grows line by line while the model writes it: the count behind the
+  // step's words runs on in place, without a fade and unread by a screen
+  // reader, which would announce the whole line every second.
+  const COUNT_MARK = '\u00a0\u00b7 ';
+  const stepOf = text => text.split(COUNT_MARK, 1)[0].replace(/…$/, '');
+  const sameStep = (before, after) => (before.includes(COUNT_MARK) || after.includes(COUNT_MARK)) && stepOf(before) === stepOf(after);
+  function write(p, text) {
+    const at = text.indexOf(COUNT_MARK);
+    if (at < 0) { p.textContent = text; return; }
+    let count = p.querySelector('.agent-progress-count');
+    if (!count || p.firstChild.textContent !== text.slice(0, at)) {
+      count = document.createElement('span');
+      count.className = 'agent-progress-count';
+      count.setAttribute('aria-hidden', 'true');
+      p.replaceChildren(text.slice(0, at), count);
+    }
+    count.textContent = text.slice(at);
+  }
   // A line that changes in place fades out and back in with its new words
   // (at once with reduced motion, motion()): one quiet change, not a jump.
   // A line of more or fewer lines than before settles the live lines (the
   // height glides, the lines below slide) instead of moving them in one frame.
   function crossfade(p, text, view = null) {
-    if ((p._fadeText ?? p.textContent) === text) return;
+    const said = p._fadeText ?? p.textContent;
+    if (said === text) return;
     const previous = p.textContent;
     p._fadeText = text;
+    // Still fading to these words: they come in with the newest count.
+    if (previous && sameStep(said, text)) {
+      if (sameStep(previous, text)) write(p, text);
+      return;
+    }
     cancelMotion(p._fadeMotion);
-    if (!previous) { p.textContent = text; return; }
+    if (!previous) { write(p, text); return; }
     p._fadeMotion = motion(p, [{ opacity: 1 }, { opacity: 0 }], () => {
-      const swap = () => { p.textContent = p._fadeText; };
+      const swap = () => { write(p, p._fadeText); };
       if (view && p.parentNode === view.preview) settle(view, swap); else swap();
       p._fadeMotion = motion(p, [{ opacity: 0 }, { opacity: 1 }], () => {}, 220);
     }, 140);
@@ -843,9 +878,36 @@
   const calmBrowser = { read: 'Reading the page…', text: 'Reading the page…', find: 'Reading the page…',
     screenshot: 'Looking at the page…', download: 'Downloading a file…', upload: 'Uploading a file…' };
   const CALM_PACKAGES_CHARS = 40;
-  function calmStep(item) {
+  // What a command is for, read off the program it starts and nothing else:
+  // one that is not in here keeps the general words instead of a guess.
+  const COMMANDS = [
+    [/^(?:(?:npx|bunx|pnpm|yarn|uv run|poetry run|python3? -m) )*(?:vitest|jest|pytest|mocha|playwright test|unittest)\b|^(?:npm|pnpm|yarn|bun|cargo|go|swift|dotnet|mvn|gradle|\.\/gradlew|make|node) (?:run |--)?test\b/, 'Running the tests…'],
+    [/^(?:(?:npm|pnpm|yarn|bun) (?:ci|i|install|add)|(?:python3? -m )?pip3? install|uv (?:sync|add|pip install)|poetry (?:install|add)|brew install|(?:sudo )?apt(?:-get)? install|cargo add|gem install|bundle install|pod install|yarn$)(?:\s|$)/, 'Installing packages…'],
+    [/^(?:(?:npm|pnpm|yarn|bun) (?:run )?build|(?:npx )?(?:vite|webpack|next|tsc|esbuild|rollup)(?: build)?|cargo build|go build|swift build|xcodebuild|docker build|make)(?:\s|$)/, 'Building the project…'],
+    [/^(?:git|gh)\s/, 'Working with Git…'],
+    [/^(?:rg|grep|egrep|find|fd|ag)\s/, 'Searching the files…'],
+    [/^(?:ls|cat|head|tail|tree|pwd|wc|stat|file|less|bat|du|sed -n|nl)(?:\s|$)/, 'Looking at the files…'],
+    [/^(?:mkdir|cp|mv|touch|unzip|tar|zip)\s/, 'Organizing files…'],
+    [/^(?:curl|wget)\s/, 'Loading something from the web…'],
+    [/^(?:python3?|node|deno|bun|ruby|php|perl|bash|sh|zsh|swift|\.\/)\s*\S/, 'Running a script…'],
+  ];
+  // The shell around a command and the way to its folder say nothing of it.
+  function commandWords(command) {
+    let text = String(command || '').trim();
+    const shell = text.match(/^(?:\S*\/)?(?:ba|z|da)?sh\s+-l?c\s+(['"]?)([\s\S]*)$/);
+    if (shell) text = (shell[1] && shell[2].endsWith(shell[1]) ? shell[2].slice(0, -1) : shell[2]).trim();
+    for (;;) {
+      const next = text.replace(/^(?:cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)|set\s+-\S+|export\s+[^;&|\n]+)\s*(?:&&|;|\n)\s*/, '')
+        .replace(/^(?:[A-Z_][A-Z0-9_]*=\S*\s+)+/, '').trimStart();
+      if (next === text) break;
+      text = next;
+    }
+    return COMMANDS.find(([starts]) => starts.test(text))?.[1] || '';
+  }
+  // `own`: the user's own computer, where nobody speaks of a workspace.
+  function calmStep(item, own = false) {
     if (starting(item)) return item.name === 'browser' ? 'Starting the browser…' : 'Starting the workspace…';
-    if (calmTools[item.name]) return calmTools[item.name];
+    if (calmTools[item.name]) return commandWords(item.command) || (own ? 'Working on your computer…' : calmTools[item.name]);
     if (item.name === 'vm_install_packages') {
       const packages = Array.isArray(item.packages) ? item.packages.join(', ') : '';
       return packages && packages.length <= CALM_PACKAGES_CHARS ? App.t('Installing {packages}…', { packages })
@@ -853,7 +915,10 @@
     }
     if (calmFiles[item.name]) {
       const file = String(item.path || '').split(/[\\/]/).filter(Boolean).at(-1) || '';
-      return file && file.length <= 60 ? App.t(calmFiles[item.name], { file }) : tools[item.name][1];
+      const words = file && file.length <= 60 ? App.t(calmFiles[item.name], { file }) : App.t(tools[item.name][1]);
+      if (!(item.lines > 0)) return words;
+      const lines = item.lines === 1 ? App.t('1 line') : App.t('{lines} lines', { lines: item.lines.toLocaleString(document.documentElement.lang || 'en') });
+      return words.replace(/…$/, '') + COUNT_MARK + lines;
     }
     if (item.name === 'browser') {
       const site = item.action === 'open' ? hostOf(item.url) : '';
@@ -869,7 +934,7 @@
     if (item?.kind !== 'tool' || !item.name) return '';
     // Its helpers are done and the agent is at work with what they found.
     if (item.name === 'delegate' && (item.waiting ?? (helpersOf(item).length ? busy(helpersOf(item)) : 1)) === 0) return 'Thinking…';
-    return calmStep({ ...item, status: 'running' });
+    return calmStep({ ...item, status: 'running' }, true);
   }
   // A thought for the calm view: the newest heading of a reasoning summary
   // ("Checking the numbers", the way ChatGPT shows it), else its newest
@@ -997,6 +1062,16 @@
       view.fallback = view.stepUpdate = false;
       return pace(view, 'live-update', reply, 6000);
     }
+    // Words that already stood there as the answer's first sentence stay where
+    // they are being read, now that a step follows them.
+    const read = recent.findLast(item => item.kind === 'progress' && item.id?.endsWith('/note'));
+    const seen = read && recent.some(item => item.id === `${read.step_id}/retract`) ? liveUpdate(recent) : '';
+    view.seen = Boolean(seen);
+    if (seen) {
+      if (view.fallback) clearUpdate(view);
+      view.fallback = view.stepUpdate = false;
+      return pace(view, 'live-update', seen, 6000);
+    }
     if (!current.length && !written) return '';
     const scope = workScope(current, written);
     const note = scope === 'lookup' ? '' : liveUpdate(recent);
@@ -1084,6 +1159,7 @@
     }
     // Each text stands its own time (one line for status and thought): a
     // thought its seconds also when a step follows it.
+    if (line && !line.next && sameStep(line.text, text)) return line.text = text;
     if (!line || now - line.at >= line.hold) {
       clearTimeout(line?.timer);
       lines.set(id, { text, at: now, hold: dwell, timer: null, next: null });
@@ -1105,6 +1181,37 @@
       motion(node, [{ opacity: .65 }, { opacity: 1 }], () => {}, 160);
     }, Math.max(0, line.at + line.hold - now) + 20);
     return line.text;
+  }
+  // Under an answer that has begun and stands still, the same line says what
+  // goes on (templates/index.html .agent-answer-pending; the history's turns
+  // have none). While words arrive they are the sign of work, and an answer
+  // that pauses for a breath must not make it flicker.
+  const STILL_MS = 1200;
+  function follow(view, host, text, answerText) {
+    const row = host.parentElement?.querySelector(':scope > .agent-answer-pending');
+    if (!row) return;
+    const now = performance.now();
+    view.stillWords = text;
+    if (view.stillText !== answerText) { view.stillText = answerText; view.stillSince = now; }
+    clearTimeout(view.stillTimer);
+    const left = view.stillSince + STILL_MS - now;
+    if (!text || left > 0) {
+      if (!row.hidden) row.hidden = true;
+      if (text) view.stillTimer = setTimeout(() => { if (view.running && host._agentActivity === view) say(); }, left);
+      return;
+    }
+    say();
+    function say() {
+      const line = row.firstElementChild;
+      if (row.hidden) { cancelMotion(line._fadeMotion); line._fadeMotion = null; line._fadeText = text; write(line, App.t(text)); row.hidden = false; }
+      else crossfade(line, App.t(text));
+    }
+  }
+  // Streamed words alone redraw nothing here (agent-chat.js paint), but the
+  // line under them has to leave all the same.
+  function wrote(host, answerText) {
+    const view = host?._agentActivity;
+    if (view?.running) follow(view, host, view.stillWords || '', answerText);
   }
   function dropPaced(view) {
     for (const line of view.paced?.values() || []) clearTimeout(line.timer);
@@ -1236,7 +1343,7 @@
       if (item.name === 'web_search') return tools.web_search[2];
       if (item.name === 'read_source' && item.read === 'completed') return tools.read_source[2];
     }
-    if (failedSteps[item.status] && !(item.name === 'read_source' && readSummary(item))) {
+    if (failedSteps[item.status] && !(item.name === 'read_source' && readSummary(item)) && !(item.name === 'own_tool' && ownToolSummary(item))) {
       const count = Number.isInteger(item.count) && item.count > 0 ? ` · ${item.count} ${item.count === 1 ? "search" : "searches"}` : "";
       return `${toolName(item.name)} · ${failedSteps[item.status]}${count}`;
     }
@@ -2439,13 +2546,13 @@
     // the run, when the model has already shown its work. On a slow
     // connection too: the next line is the model's, a word about the
     // transport after "Analyzing" would read as a step back.
-    const opening = running && !events.some(item => ['reasoning', 'progress', 'tool', 'hold'].includes(item.kind));
+    const opening = running && !events.some(item => ['reasoning', 'progress', 'tool', 'hold'].includes(item.kind) || item.thinking);
     // The step the model has named and still writes: the line says it from
     // the call's first words, not once its last one is written: else a
     // search shows a second late, and a file's text reads as thinking until
     // it is whole. It gives way to the step's own entry once the call runs.
     const written = running && !activeTool && latest?.status === 'working' && namesStep(latest.tool)
-      && !afterLatest.some(item => item.kind === 'tool') ? { name: latest.tool, status: 'running' } : null;
+      && !afterLatest.some(item => item.kind === 'tool') ? { name: latest.tool, status: 'running', path: latest.path, lines: latest.lines } : null;
     // Several models at once show their answers instead of rows.
     const helpers = tools.filter(item => item.name === 'delegate').flatMap(helpersOf);
     const device = settings?.device_id || events.findLast(item => item.settings?.device_id)?.settings.device_id || '';
@@ -2454,7 +2561,7 @@
     // `computer`: the user's own plan answers there, and it is the one away.
     const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
       : asking ? 'Waiting for you' : held ? 'Paused' : queued ? 'Starts as soon as there is room…' : waiting ? 'Waiting for available tokens…' : reviewStage || (compacting && 'Summarizing earlier messages…')
-      || (step ? (calm ? calmStep(step) : stepLabel(step)) : writing ? 'Writing answer…'
+      || (step ? (calm || step === written ? calmStep(step, Boolean(device)) : stepLabel(step)) : writing ? 'Writing answer…'
         : opening ? 'Analyzing your message…' : 'Thinking…');
     // A complete, checked answer whose run failed afterwards reads as done:
     // the same rule as failureNote.
@@ -2496,6 +2603,7 @@
     // A provider can leave its first sentence on screen while it writes a
     // file. The progress line has already given way to that sentence.
     view.details.classList.toggle("is-answering", answering && inlinePhase && !saving && !reviewing && !progressLabel);
+    follow(view, host, view.details.classList.contains('is-answering') ? (writing ? 'Still writing…' : heading) : '', answerText);
     view.details.classList.toggle("is-refining", refining);
     if (view.details.dataset.status !== status) view.details.dataset.status = status;
     // Completion collapses a manually opened live history only offscreen
@@ -2529,7 +2637,7 @@
     // A waiting pause stands once in the timeline (its entry, with who paused
     // and why) and once on the card where the user decides; a status line
     // under it would say the same a third time.
-    if (running && !saving && !held && (!activeTool || waiting || reconnecting)) paragraphs.push({id:'current-status', text:heading, kind:'step', current:true});
+    if (running && !saving && !held && (!activeTool || waiting || reconnecting)) paragraphs.push({id:'current-status', text:heading, kind:'step', current:true, fade:Boolean(written)});
     // While the comparison models answer, the main model is silent: one quiet
     // line quotes their reasoning in turn (comparisonLine).
     const comparing = comparingModels || ['compare_models', 'check_text'].includes(activeTool?.name);
@@ -2560,7 +2668,7 @@
         const update = canUpdate ? workUpdate(view, events, tools, activeTool, plan, aside, written) : '';
         if (update) lines.push({ id: 'live-update', kind: 'progress', text: update });
         let thought = '';
-        if (!update && !step && !aside && !reconnecting) {
+        if (!step && !aside && !reconnecting) {
           for (let index = events.length - 1; index >= 0 && !thought; index -= 1) {
             const item = events[index];
             if (item.kind === 'tool' || isMessage(item) || item.kind === 'hold' || item.id?.endsWith('/note')) break;
@@ -2661,7 +2769,8 @@
           }
           view.preview.appendChild(p);
           previewChanged = true;
-          if (view.details.open) { /* not in sight */ }
+          // Read a moment ago as the answer's first words, in this place.
+          if (view.details.open || (view.seen && item.id === 'live-update')) { /* no arrival */ }
           else if (item.kind === 'message') arrive(view, p, item.message);
           else reveal(p, { lift: !nativeChat() });
         }
@@ -2725,7 +2834,7 @@
       if (!appearing) settle(view, update);
       else {
         update();
-        if (previewChanged && !view.details.open && !nativeChat()) {
+        if (previewChanged && !view.details.open && !nativeChat() && !(view.seen && lines.some(item => item.id === 'live-update'))) {
           cancelMotion(view.previewMotion);
           const height = view.preview.getBoundingClientRect().height;
           const overflow = view.flying ? 'visible' : 'clip';
@@ -2920,5 +3029,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, showsMessage, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, wrote, showsMessage, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
 })();

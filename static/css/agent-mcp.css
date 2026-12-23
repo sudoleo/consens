@@ -1,4 +1,4 @@
-#mcpGroup[hidden], #mcpSettings[hidden], #mcpAdd[hidden] { display: none; }
+#mcpGroup[hidden], #mcpSettings[hidden], #mcpAdd[hidden], .mcp-form [hidden] { display: none; }
 #mcpSettings, #mcpDialog { --mcp-gap: 12px; }
 #mcpDialog .mcp-group:not(:empty) { margin: 16px 0 8px; background: var(--well); }
 @media (min-width: 641px) {
@@ -23,6 +23,13 @@
 .mcp-server summary::-webkit-details-marker { display: none; }
 .mcp-server:not([open]) > summary .chevron, .mcp-tool:not([open]) > summary .chevron { --chevron-turn: -90deg; }
 .mcp-group, .mcp-form { padding: 2px 14px; background: var(--raise); border-radius: var(--radius-md); }
+.mcp-services { display: flex; flex-wrap: wrap; gap: 6px; padding-block: 12px 8px; }
+.mcp-service {
+  min-height: 30px; margin: 0; padding: 3px 12px; border: 0; border-radius: var(--radius-pill);
+  background: var(--hover); color: var(--ink); font: inherit; font-size: var(--font-size-xs); cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) { .mcp-service:hover { background: var(--selected); } }
+.mcp-row > .text-link { flex: none; margin-left: auto; }
 .mcp-body { padding-bottom: 6px; }
 .mcp-tool { flex: 1; padding-block: 10px; }
 .mcp-tool summary { justify-content: flex-start; }
@@ -40,6 +47,8 @@
 .mcp-note:not(:empty), #mcpStatus:not(:empty) { padding-block: 6px; }
 .mcp-actions { margin-top: 6px; padding-block: 6px; }
 .mcp-actions .btn { padding: 8px 18px; }
+.mcp-actions > button { flex: none; white-space: nowrap; }
+.mcp-own-key { margin-right: auto; }
 .mcp-arguments {
   margin: 5px 0; max-height: min(22dvh, 180px); overflow: auto; white-space: pre-wrap;
   overflow-wrap: anywhere; font-size: var(--font-size-xs); line-height: 1.45; color: var(--ink);
@@ -49,6 +58,8 @@
   #mcpSettings { --mcp-gap: 8px; }
   #mcpSettings .mcp-form input { font-size: 16px; }
   #mcpSettings .mcp-row, #mcpDialog .mcp-row { min-height: 48px; }
+  .mcp-services { gap: 8px; }
+  .mcp-service { min-height: 40px; padding-inline: 14px; }
   .mcp-group, .mcp-form { background: var(--well); }
   #mcpSettings .mcp-server { padding: 0 12px; border-radius: var(--radius-md); background: var(--well); }
   #mcpSettings .mcp-group { padding-inline: 0; }

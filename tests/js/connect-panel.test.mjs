@@ -44,15 +44,40 @@ const helper = (number, state = "running", more = {}) => ({ id: HEX(number), tit
 const work = (...helpers) => ({ id: "t1", agent_activity: [{ name: "delegate", helpers }] });
 
 describe("App.connectPanel", () => {
-  it("is offered for a chat in a folder or with helpers, and for no other", async () => {
-    const { follow, button, state, window } = boot({ project: null });
-    follow();
+  it("is offered for every chat on the user's computer, and for no other", async () => {
+    const { follow, button, window, words } = boot({ project: { access: "own", id: "", name: "" }, place: { here: true, branch: "" } });
     expect(button.hidden).toBe(true);
-    expect(state.asked).toEqual([]);
-    follow({ turn: work(helper(2)) });
+    follow();
     expect(button.hidden).toBe(false);
+    await settle();
+    button.click();
+    expect(words()).toEqual(["Mac", "A folder of its own for this chat", "Open in Finder"]);
     window.App.connectPanel.follow({ chat: "of-consens", past: () => [], turn: work(helper(2)) });
     expect(button.hidden).toBe(true);
+  });
+
+  it("shows the files made in the chat, asked for only while it is open", async () => {
+    const { follow, button, window, document } = boot();
+    let made = ["game.html"];
+    const besideFiles = vi.fn(async (host) => host.append(...made.map((name) => Object.assign(document.createElement("p"), { textContent: name }))));
+    window.App.agentWorkspace = { besideFiles };
+    follow({ running: true });
+    follow();
+    await settle();
+    expect(besideFiles).not.toHaveBeenCalled();
+    button.click();
+    await settle();
+    const section = document.querySelector(".connect-panel-made");
+    expect([section.hidden, section.textContent]).toEqual([false, "Filesgame.html"]);
+    follow({ running: true, key: "k2" });
+    made = ["game.html", "notes.md"];
+    follow({ key: "k3" });
+    await settle();
+    expect(section.textContent).toBe("Filesgame.htmlnotes.md");
+    made = [];
+    follow({ chat: `pc_${MAC}_${HEX(9)}` });
+    await settle();
+    expect(section.hidden).toBe(true);
   });
 
   it("never comes by itself, not even when something waits", async () => {

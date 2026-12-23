@@ -201,6 +201,28 @@ In a single chat you can always choose less, and change this later: consens-conn
   "folder.added": ["Freigegeben: {folder}", "Shared: {folder}"],
   "folder.hint": ["Einen Ordner freigeben: {command} folder <Pfad>", "Share a folder: {command} folder <path>"],
   "folder.level": ["Damit Chats dort arbeiten können, fehlt noch die Erlaubnis dafür: {command} access", "For chats to work there, the permission is still missing: {command} access"],
+  "tools.none": ["Für Claude Code und Codex sind auf diesem Computer keine Skills oder Werkzeuge eingerichtet.", "No skills or tools are set up for Claude Code and Codex on this computer."],
+  "tools.usage": ["Ein- und ausschalten: {command} tools on|off <Nummer>", "Turn on and off: {command} tools on|off <number>"],
+  "tools.level": ["Skills und Werkzeuge gelten nur für Chats, die am ganzen Computer arbeiten dürfen: {command} access", "Skills and tools are only for chats that may work on the whole computer: {command} access"],
+  "tools.on": ["an ", "on "],
+  "tools.off": ["aus", "off"],
+  "tools.changed": ["aus (seit dem Einschalten geändert)", "off (changed since it was turned on)"],
+  "tools.skill": ["Skill", "Skill"],
+  "tools.server": ["Werkzeuge (MCP)", "Tools (MCP)"],
+  "tools.only": ["nur mit {name}", "only with {name}"],
+  "tools.ask_skill": [
+    "\n{name}  ({origin})\n\n{text}\n\nIst der Skill an, folgen deine Chats am ganzen Computer seiner Anleitung, wo sie passt.",
+    "\n{name}  ({origin})\n\n{text}\n\nOnce it is on, your chats on the whole computer follow its instructions where they fit.",
+  ],
+  "tools.ask_server": [
+    "\n{name}  ({origin})\n\n{text}\n\nSind die Werkzeuge an, starten deine Chats am ganzen Computer das und nutzen sie ohne Rückfrage.",
+    "\n{name}  ({origin})\n\n{text}\n\nOnce the tools are on, your chats on the whole computer start this and use them without asking.",
+  ],
+  "tools.given": ["Mitgegeben wird: {names}", "It is given: {names}"],
+  "tools.yes": ["Einschalten? (j/n) ", "Turn on? (y/n) "],
+  "tools.is_on": ["{name} ist an. Das gilt ab der nächsten Frage.", "{name} is on. This applies from the next question on."],
+  "tools.is_off": ["{name} ist aus.", "{name} is off."],
+  "tools.window": ["Ob {name} eingeschaltet wird, bestätigst du in der consens-App auf diesem Computer.", "Confirm in the consens app on this computer whether to turn on {name}."],
   "devices.none": ["Noch kein Gerät freigegeben.", "No device approved yet."],
   "devices.remove": ["Wegnehmen: {command} devices remove <Nummer>", "Take one away: {command} devices remove <number>"],
   "devices.waiting": ["Ein Gerät wartet auf dein Ja: {command} asks", "A device is waiting for your yes: {command} asks"],
@@ -272,6 +294,7 @@ In a single chat you can always choose less, and change this later: consens-conn
   logout           bei ChatGPT abmelden
   access           festlegen, was deine Chats hier dürfen
   folder [Pfad]    einen Ordner für deine Chats freigeben
+  tools            eigene Skills und Werkzeuge ein- und ausschalten
   asks             offene Rückfragen und Geräte beantworten
   devices          freigegebene Geräte ansehen und wegnehmen
   commands on|off  Befehle auf diesem Computer erlauben oder abschalten
@@ -285,6 +308,7 @@ In a single chat you can always choose less, and change this later: consens-conn
   logout           sign out of ChatGPT
   access           set what your chats may do here
   folder [path]    share a folder with your chats
+  tools            turn your own skills and tools on and off
   asks             answer open questions and devices
   devices          see approved devices and take them away
   commands on|off  allow or turn off commands on this computer

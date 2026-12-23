@@ -119,15 +119,16 @@ dialog.modal.connect-dialog.approve-dialog > .modal-content.connect-sheet { heig
 .approve-note { margin: 18px 0 0; color: var(--ink-3); font-size: 13px; line-height: 18px; }
 @media (max-width: 640px) { .approve-view { padding-bottom: calc(26px + env(safe-area-inset-bottom, 0px)); } }
 
-/* ---- Settings > Connections: folders and devices of a computer ---- */
+/* ---- Settings > Connections: folders, devices and tools of a computer ---- */
 .connect-access-icon { flex: none; display: grid; place-items: center; width: 38px; color: var(--ink-3); }
 .connect-access-icon svg { width: 21px; height: 21px; }
 .connect-settings .connect-access-row { min-height: 52px; }
 .connect-access-list { margin: 0; padding: 0 16px 10px 63px; list-style: none; }
-.connect-access-entry { display: flex; align-items: center; gap: 16px; min-height: 48px; margin: 0; font-size: var(--font-size-ui); }
+.connect-access-entry { display: flex; align-items: center; gap: 16px; box-sizing: border-box; min-height: 48px; margin: 0; padding-block: 4px; font-size: var(--font-size-ui); }
 .connect-access-words { flex: 1; min-width: 0; }
 .connect-access-name { display: block; overflow-wrap: anywhere; }
 .connect-access-words small { display: block; color: var(--ink-3); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.connect-access-note { margin: 0; padding: 2px 0 6px; color: var(--ink-3); font-size: 13px; line-height: 18px; }
 .connect-access-entry > .connect-link { flex: none; color: var(--ink-3); }
 
 .is-plain .agent-hold-where { margin: 8px 0 0; color: var(--ink-3); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }

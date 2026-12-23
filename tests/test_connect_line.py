@@ -930,6 +930,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
+    ("POST", "access/ask", {"what": "tool", "tool": "0123456789ab"}), ("DELETE", "access/tools/0123456789ab", None),
     ("PATCH", f"chats/{CHAT}/access", {"access": "own"}),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/hold", {"id": "0123456789ab", "action": "continue", "proof": {"nonce": "x"}}),
     ("GET", f"chats/{CHAT}/turns/{FILE}/changes/199", None),
@@ -958,6 +959,7 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     ("GET", f"agent/chats/{CHAT}/turns/{FILE}/review"), ("POST", f"agent/chats/{CHAT}/turns/r1/review"),
     ("PUT", "access"), ("POST", "access"), ("GET", "access?key=x"), ("POST", "access/grant"), ("POST", "access/folders"),
     ("GET", "access/folders/0123456789ab"), ("POST", f"access/devices/{CHAT}"), ("DELETE", "access/folders/..%2f"),
+    ("GET", "access/tools"), ("POST", "access/tools/0123456789ab"), ("PUT", "access/tools/0123456789ab"), ("DELETE", "access/tools"), ("DELETE", "access/tools/docs"),
     ("POST", f"chats/{CHAT}/access"), ("GET", f"chats/{CHAT}/turns/{FILE}/changes/1000"), ("POST", f"chats/{CHAT}/turns/{FILE}/changes/1"),
 ])
 def test_everything_else_is_404_and_never_reaches_the_computer(server, method, path):

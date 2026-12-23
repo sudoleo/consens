@@ -7,7 +7,10 @@ import Testing
     @Test func aNotificationNamesItsChat() throws {
         // As app/services/apns.py `payload` sends it.
         let sent: [AnyHashable: Any] = [
-            "aps": ["alert": ["title": "consens.io", "loc-key": "push.done"], "thread-id": "c-1"],
+            "aps": [
+                "alert": ["title": "consens.io", "loc-key": "push.done"], "sound": "default", "thread-id": "c-1",
+                "mutable-content": 1,
+            ],
             "kind": "done", "chat": "c-1",
         ]
         #expect(PushNews(sent)?.chat == "c-1")

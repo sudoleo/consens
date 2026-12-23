@@ -7,11 +7,13 @@ import { randomUUID } from "node:crypto";
 import { claudePermission } from "../asking.mjs";
 import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
+import { Drafts } from "../drafting.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { realFolder } from "../places.mjs";
 import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
+import { OwnServers, START_WAIT } from "../servers.mjs";
 import { accountKey, maskAccount, shownPath } from "../text.mjs";
 import { claudeWrote } from "../wrote.mjs";
 
@@ -140,11 +142,13 @@ const AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].ma
 
 /** One question answered by Claude Code. Fed with its messages, it emits ours and resolves at the end. */
 export class ClaudeTurn {
-  constructor({ workspace, emit, finish }) {
+  constructor({ workspace, emit, finish, servers = new OwnServers() }) {
     this.workspace = workspace;
+    this.servers = servers;
     this.emit = emit;
     this.finish = finish;
     this.answer = new Answer(emit);
+    this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
     this.waiting = new Map();
     this.model = "";
     this.session = "";
@@ -168,6 +172,9 @@ export class ClaudeTurn {
       this.session = event.session_id || this.session;
       if (this.session) this.emit({ k: "session", id: this.session });
       this.model = event.model || this.model;
+      const up = new Set((event.mcp_servers || []).filter(({ status }) => status === "connected").map(({ name }) => name));
+      this.servers.failed([...this.servers.titles.keys()].filter((name) => !up.has(name)));
+      this.servers.tell(this.emit);
     } else if (event.type === "system" && event.subtype === "status" && event.status === "compacting") this.emit({ k: "compact", state: "compacting" });
     else if (event.type === "system" && event.subtype === "compact_boundary") this.emit({ k: "compact", state: "compacted" });
     else if (event.type === "stream_event") this.stream(event.event || {});
@@ -180,21 +187,29 @@ export class ClaudeTurn {
   stream(event) {
     if (event.type === "content_block_start") {
       if (event.content_block?.type === "text") this.answer.paragraph();
-      if (event.content_block?.type === "tool_use") this.answer.setAside();
-      if (event.content_block?.type === "thinking") this.thinking += 1;
+      if (event.content_block?.type === "tool_use") {
+        this.answer.setAside();
+        if (!OWN_TOOL.test(event.content_block.name)) this.drafts.begin(event.index, "json", TOOL_NAMES[event.content_block.name] || "");
+      }
+      if (event.content_block?.type === "thinking") {
+        this.thinking += 1;
+        this.emit({ k: "thinking" });
+      }
     } else if (event.type === "content_block_delta") {
       if (event.delta?.type === "text_delta") this.answer.add(event.delta.text);
       if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
         this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
       }
-    }
+      if (event.delta?.type === "input_json_delta") this.drafts.add(event.index, event.delta.partial_json);
+    } else if (event.type === "content_block_stop") this.drafts.end(event.index);
   }
 
   assistant(event) {
     if (event.error) this.error = ASSISTANT_ERRORS[event.error] || "provider_error";
     for (const block of event.message?.content || []) {
       if (block.type !== "tool_use" || OWN_TOOL.test(block.name)) continue;
-      this.answer.tool(block.id, { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
+      const own = this.servers.split(block.name);
+      this.answer.tool(block.id, own ? { name: "own", ...own, input: JSON.stringify(block.input || {}) } : { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
     }
   }
 
@@ -224,6 +239,7 @@ export class ClaudeTurn {
         change.exit_code = code ? Number(code[1]) : block.is_error ? undefined : 0;
         change.output = code ? output.slice(code[0].length) : output;
       }
+      if (tool.name === "own") change.output = output;
       if (tool.name === "search") {
         const hits = (event.tool_use_result?.results || []).flatMap((result) => result?.content || []);
         change.sources = webSources(hits);
@@ -290,9 +306,10 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands });
+    this.servers = new OwnServers(review || mend ? [] : servers, access);
     /** Its questions that are still open, with what takes each one back. */
     this.asked = new Map();
     privateDir(tmp);
@@ -310,9 +327,9 @@ export class ClaudeSession {
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
-        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(once ? SHORT_CACHE : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
+        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
       }),
-      tmp: commands ? tmp : "", orphans: access === "own",
+      tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),
       onExit: (_code, stderr) => {
         this.turn?.fail(this.turn.error || (this.turn.stopping ? "cancelled" : startFailure(stderr)));
@@ -333,7 +350,7 @@ export class ClaudeSession {
     if (event.type === "system" && event.subtype === "init") this.sendsNow = (event.capabilities || []).includes("interrupt_send_now_v1");
     if (event.type === "control_response" && event.response?.request_id === "account") {
       clearTimeout(this.limit);
-      if (paidByPlan(event.response.response?.account)) this.settle();
+      if (paidByPlan(event.response.response?.account)) this.connect();
       else this.refuse();
     } else if (event.type === "control_response" && this.replies.has(event.response?.request_id)) this.replies.get(event.response.request_id)(event.response.response);
     else if (event.type === "control_request") this.permit(event);
@@ -344,9 +361,26 @@ export class ClaudeSession {
     else if (["assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init")) this.lines.kill("SIGKILL");
   }
 
+  /**
+   * The person's own servers (extras.mjs) go in through the pipe, so what they
+   * need of keys stands in no file and in no argument. Claude Code answers once
+   * each has started or run out of time.
+   */
+  connect() {
+    if (!this.servers.any) return this.settle();
+    this.replies.set("servers", () => { this.replies.delete("servers"); this.servers.settle(); });
+    this.servers.started().then(this.settle);
+    return this.lines.send({ type: "control_request", request_id: "servers", request: { subtype: "mcp_set_servers", servers: this.servers.configs } });
+  }
+
   /** Claude Code asks and waits, without a limit of its own. */
   async permit({ request_id: id, request = {} }) {
     const { turn } = this;
+    // A server of the person's wants something typed in. There is no form for that here.
+    if (request.subtype === "elicitation") {
+      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: { action: "decline" } } });
+      return;
+    }
     if (request.subtype === "hook_callback") {
       // Not to a helper of its own: the notes are about the answer.
       const hint = request.input?.agent_id || turn?.stopping ? null : turn?.hints?.();
@@ -392,7 +426,7 @@ export class ClaudeSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish });
+      const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers });
       Object.assign(turn, { hold, there, hints });
       this.turn = turn;
       emit({ k: "status", state: "starting" });

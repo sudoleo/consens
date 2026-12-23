@@ -2,7 +2,8 @@
 
 HTTP/2 with a token signed by the team's key (ES256). The phone gets the kind
 and the chat's id like a browser does; the words are the app's own
-(``loc-key``), and ``mutable-content`` lets it put in the title it keeps.
+(``loc-key``). ``mutable-content`` would let an extension of the app change
+them; it has none, so nothing of the chat is ever shown.
 
 Off without ``APNS_KEY_ID``, ``APNS_TEAM_ID`` and ``APNS_PRIVATE_KEY`` (the
 text of the .p8 file). ``APNS_TOPIC`` is the app's bundle id.

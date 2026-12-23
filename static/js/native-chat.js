@@ -109,7 +109,7 @@
     }
     // The app draws its own header, without the button of the page's (connect-panel.js).
     const panel = byId("connectPanelButton");
-    if (panel && !panel.hidden) items.push({ title: App.t("Project and helpers"), identity: panel.id, symbol: "sidebar.right", run: () => panel.click() });
+    if (panel && !panel.hidden) items.push({ title: App.t("Chat details"), identity: panel.id, symbol: "sidebar.right", run: () => panel.click() });
     if (App.composer.isStartScreen() && plainStart() && !input.value && !input.disabled) {
       const children = [...document.querySelectorAll("#composerStarters .composer-starter[data-question]:not([hidden])")].map(el => ({
         title: el.textContent.trim(), identity: el.dataset.question, run: () => el.click(),

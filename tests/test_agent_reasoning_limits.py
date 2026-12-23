@@ -185,6 +185,21 @@ def test_the_step_is_named_once_its_arguments_begin_and_only_a_tool_of_the_reque
     assert _call_statuses(events) == [None]
 
 
+def test_a_file_being_written_says_its_name_and_how_far_it_is_but_never_its_text(monkeypatch):
+    clock = iter(range(1000))
+    monkeypatch.setattr("app.services.llm.agent_client.time.monotonic", lambda: next(clock))
+    pieces = ['{"path": "/home/spr', 'ite/game.html", "con', 'tent": "<html>\\n', '<p>C:\\\\new</p>\\n', '"}']
+    write = [{"type": "function", "function": {"name": "vm_write_file", "parameters": {"type": "object"}}}]
+    _, events, error = _stream(monkeypatch, [
+        packet({"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": "vm_write_file", "arguments": ""}}]}),
+        *[packet({"tool_calls": [{"index": 0, "function": {"arguments": piece}}]}) for piece in pieces],
+        packet({}, finish="tool_calls", usage={"prompt_tokens": 50, "completion_tokens": 30})], tools=write)
+    assert error is None
+    said = [{key: event[key] for key in ("tool", "path", "lines") if key in event} for event in events if event.get("id") == "tool_call"]
+    named = {"tool": "vm_write_file", "path": "/home/sprite/game.html"}
+    assert said == [{}, {"tool": "vm_write_file"}, named, {**named, "lines": 1}, {**named, "lines": 2}]
+
+
 def test_a_name_sent_in_pieces_is_named_whole(monkeypatch):
     value, events, error = _stream(monkeypatch, [
         packet({"tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {"name": "compare"}}]}),

@@ -32,7 +32,7 @@ export function stepOf(item) {
   if (item?.kind === "progress" && !item.from_user && !item.from_agent) return { kind: "progress", text: short(item.text) };
   if (item?.kind !== "tool") return null;
   const step = { kind: "tool", name: item.name, status: item.status };
-  for (const key of ["path", "command", "host"]) if (item[key]) step[key] = short(item[key]);
+  for (const key of ["path", "command", "host", "server", "tool"]) if (item[key]) step[key] = short(item[key]);
   if (item.queries?.[0]) step.queries = [short(item.queries[0])];
   return step;
 }

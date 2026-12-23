@@ -409,6 +409,10 @@
           "note": "App.connectApprove: the window in which this browser asks a computer to be allowed there, and the rows for folders and devices in Settings > Connections. Needs App.connect and App.connectAccess at load, App.connectScene and App.modalDialog at runtime."
         },
         {
+          "file": "static/js/connect-tools.js",
+          "note": "App.connectTools: the user's own skills and tools (MCP) of Claude Code and Codex: their row in Settings > Connections and the skills for the \"/\" menu. Needs App.connect and App.connectAccess at load."
+        },
+        {
           "file": "static/js/connect-setup.js",
           "note": "App.connectSetup: the set-up dialog, what is left of a plan at the composer, Settings > Connections > Your plans. Needs App.connect and App.connectScene at load."
         },
@@ -514,6 +518,10 @@
         },
         "static/js/agent-workspace.js",
         "static/js/agent-google.js",
+        {
+          "file": "static/js/agent-mcp-sign-in.js",
+          "note": "App.mcpSignIn: signing in to a server under Your tools, in a window, in this tab or in the app's sheet. Before agent-mcp.js, which starts it."
+        },
         "static/js/agent-mcp.js",
         {
           "file": "static/js/agent-drive.js",

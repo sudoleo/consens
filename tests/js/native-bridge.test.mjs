@@ -122,6 +122,15 @@ describe("native bridge", () => {
     await expect(window.App.native.signInWithGoogle()).rejects.toMatchObject({ code: "cancelled" });
   });
 
+  it("opens a service's sign-in page and hands back where it ended", async () => {
+    const { call, request } = fixture("web-sign-in");
+    const { window, postMessage } = inApp(replies.returned);
+    await expect(window.App.native.webSignIn(call.url)).resolves.toBe(replies.returned.callback);
+    expect(postMessage).toHaveBeenCalledWith(request);
+    await expect(inApp(replies.cancelled).window.App.native.webSignIn(call.url))
+      .rejects.toMatchObject({ code: "cancelled" });
+  });
+
   it("posts a haptic, something to share and the page's word that it stands as the app expects them", async () => {
     const haptic = fixture("haptics");
     const shared = fixture("share");

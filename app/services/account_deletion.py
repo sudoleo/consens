@@ -280,8 +280,10 @@ class FirestoreAccountDeletion:
         # otherwise the refresh tokens would stay valid for a deleted user.
         from app.services.google_connections import GoogleConnections
         GoogleConnections(self._db).revoke_all(uid)
+        from app.services.mcp_connections import Connections
+        Connections(self._db, uid).revoke_all()
         for name in ("bookmarks", "counters", "memory", "settings", "usage_days", "usage_runs", "llm_calls",
-                     "mcp_connections", "google_connections", "google_oauth_states", "google_write_intents",
+                     "mcp_connections", "mcp_oauth_states", "google_connections", "google_oauth_states", "google_write_intents",
                      "github_connections", "github_oauth_states"):
             for snap in user_ref.collection(name).stream():
                 snap.reference.delete()
