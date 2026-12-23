@@ -13143,6 +13143,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   alles über `drop`. Ob das Programm es kann, steht in `Line.helpers` (`hello`). Vertrag:
   [`docs/connect.md`](connect.md#modelle-von-consens-als-helfer). Je Konto höchstens
   `MOST_AT_ONCE` zugleich. Tests: `tests/test_connect_helpers.py`, ohne Modellaufruf.
+- Laufende Projekte ([Vertrag](connect.md#laufende-projekte)): `WS /connect/view` ist die zweite,
+  binäre Leitung eines Rechners, nur solange jemand ein Projekt ansieht (`connect_views.py`:
+  `ViewLines`, `serve`, `issue_open`/`read_session`). `POST /connect/views` macht aus der Freigabe
+  des Rechners eine Adresse auf dem App-Host; `agent_app_proxy.py` holt das Ziel dort aus dem
+  Cookie, entweder eine App im Arbeitsplatz oder eine `View`. Was im Rahmen anders ist, steht in
+  `connect_view_pages.py` (Kopfzeilen, Cookies, eigene Seiten, `static/js/project-point.js`).
+  Nichts davon wird gespeichert. `hub.on_drop` und das Abschalten beenden auch diese Leitungen.
+  Die CSP von `/app` erlaubt dafür als einzige Seite den App-Host in `frame-src`.
 - Gegenprüfung auf der Seite: `App.planReview` (`static/js/plan-review.js`,
   `static/css/plan-review.css`). `connect.js` liest `agent_review` eines Turns mit
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
@@ -14379,6 +14387,8 @@ app/services/
   live_activity.py           Der laufende Lauf auf dem Sperrbildschirm des iPhones, Adressen nur im Speicher
   connect_state.py           Was ein Rechner über sich und seine Abos sagt, auf seine Form gekürzt; MINIMUM_VERSION
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
+  connect_views.py           Laufende Projekte auf dem Rechner des Nutzers: zweite Leitung (ViewLines, Stream), Freigabe als Cookie (View), Grenzen
+  connect_view_pages.py      Was ein solches Projekt im Rahmen der Seite anders hat: Kopfzeilen, Cookies, eigene Seiten, das Skript zum Draufzeigen
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen
   connect_relay.py           Antworten des Rechners an den Browser: JSON, Dateien, Live-Frames; Ablehnungen (REFUSALS)
   connect_review.py          Gegenprüfung durch consens-Modelle: Besetzung ohne Familie der Antwort, Lauf, Buchung, Ergebnis nur im Speicher

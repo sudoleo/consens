@@ -195,6 +195,7 @@ def _drain_agent_runs_on_sigterm():
             # Before uvicorn closes the lines without a word: the computers
             # then connect to the next process at once.
             loop.call_soon_threadsafe(connect.hub.begin_shutdown)
+            loop.call_soon_threadsafe(connect.connect_views.lines.close_all)
         except RuntimeError:
             pass  # Loop already closed: nothing left to drain.
         finally:

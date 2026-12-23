@@ -28,6 +28,7 @@ from app.core.entitlements import (
 )
 from app.core.observability import safe_exception
 from app.core.site import OAUTH_CALLBACK_PATHS
+from app.services import agent_apps
 
 # --- E2E-Test-Hook (MOCK_AUTH=1) ------------------------------------------
 # Die Playwright-Suite laeuft ohne echten Firebase-Login: verify_user_token
@@ -190,7 +191,9 @@ class CustomSecurityMiddleware:
                     "https://firebasestorage.googleapis.com; "
                     "object-src 'none'; "
                     "base-uri 'self'; "
-                    "frame-src 'self' blob: https://accounts.google.com https://*.google.com https://*.gstatic.com https://*.firebaseapp.com https://*.web.app;"
+                    "frame-src 'self' blob: https://accounts.google.com https://*.google.com https://*.gstatic.com https://*.firebaseapp.com https://*.web.app"
+                    # Projects on the user's own computer, in the chat's view (connect_views.py).
+                    + (f" {agent_apps.origin()}" if path == "/app" and agent_apps.origin() else "") + ";"
                 )
                 # The OAuth callback renders its own nonce-based policy.
                 route_csp = headers.get(b"content-security-policy")
