@@ -3139,6 +3139,7 @@ async function loadBookmarkConversationOnce(bookmarkId) {
       throw new Error("This chat didn’t match its saved conversation.");
     }
     chatId = pageChat;
+    if (SERVER_ID.test(chatId)) window.App.agentMcp?.remember(chatId, data.mcp_servers);
     if (data.running && typeof data.running === "object") running = data.running;
     (Array.isArray(data.turns) ? data.turns : []).forEach(turn => {
       const turnId = String(turn?.id || turn?.turn_id || "");

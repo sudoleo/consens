@@ -1,5 +1,5 @@
 {
-  "sources": "42355b1d3b21",
+  "sources": "90f28ec21120",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -646,19 +646,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.d108a3aa85c4.js",
+      "src": "/static/dist/head.8de17294bf79.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.4d13b12d42b3.js",
+      "src": "/static/dist/auth.0fb3fac0cac8.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.28e668834665.js",
+      "src": "/static/dist/firebase.1a59d6906b9c.js",
       "module": true,
       "defer": false
     },
@@ -670,13 +670,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.b950a9ac2778.js",
+      "src": "/static/dist/app.5f31be8043eb.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.e8fdb2ae79df.css",
+    "app": "/static/dist/app.47e2222ef172.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -684,7 +684,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "8c76b13eb6e1",
+      "hash": "f94467c674ea",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -792,18 +792,18 @@
     }
   },
   "previous_assets": [
+    "app.f684d00a8516.css",
     "app.f33b7c6b180b.css",
-    "app.4bdff0ef8eb4.css",
     "app.51fdc7d415b5.js",
     "app.c128b577c5f5.js",
+    "auth.4d13b12d42b3.js",
     "auth.f8f571fc89e4.js",
-    "auth.00ddbeb088bf.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
     "firebase.21693709af06.js",
     "firebase.518378cb93d5.js",
+    "head.d108a3aa85c4.js",
     "head.8bdbc5a261a2.js",
-    "head.2344307415dc.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",

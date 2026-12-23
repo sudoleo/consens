@@ -83,10 +83,8 @@ class RemoteTools:
     def _prepare(self, args):
         try:
             server = self._checked(args)
-            old = json.loads(server["catalog"]).get(args.tool)
-            if (old and old["right"] == "off") or args.tool in server.get("disabled", ()):
-                raise MCPError(DISABLED)
-            if old and old["right"] == "ask":
+            old = _tool(server, args.tool)
+            if old["right"] == "ask":
                 # Even initialization reveals the connection and sends its
                 # key. A declined request must stay entirely local.
                 self.title = old["title"] or args.tool

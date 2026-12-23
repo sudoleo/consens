@@ -10,7 +10,7 @@ function boot() {
   const state = {google:false, id:'', chat:'', refused:false, servers:[], selected:[], writes:[]};
   const server = {id:'a'.repeat(32), name:'<img src=x>', host:'example.org', default:true, tools:[
     {name:'post', title:'Send <b>email</b>', description:'A message', right:'ask', hash:'c'.repeat(64)}]};
-  const app = loadScripts(['static/js/agent-mcp.js'], {body:BODY, before(w) {
+  const app = loadScripts(['static/js/composer-drafts.js', 'static/js/agent-mcp.js'], {body:BODY, before(w) {
     w.auth = {currentUser:{uid:'owner', getIdToken:async () => 'firebase-token'}};
     w.App = {mcpAccount:'owner', agentGoogle:{agentActive:() => true, usesGoogle:() => state.google},
       runRegistry:{getSelectedConversationIdentity:() => ({chatId:state.chat})}, closeIcon:() => '',
@@ -43,14 +43,17 @@ describe('Your tools', () => {
     await done();
     expect(api.draft(false)).toEqual([]);
     expect(api.draft(true)).toBeUndefined();
+    expect(w.App.composerDrafts.waiting()).toBe(true);
     state.chat = 'b'.repeat(32);
     await open();
     expect(find('#mcpDialog input').checked).toBe(false);
     find('#mcpDialog input').click();
     await done();
     expect(state.writes).toEqual([{url:'/agent/mcp/chats/' + state.chat, body:{ids:[server.id]}}]);
+    expect(api.forEdit(state.chat)).toEqual([server.id]);
     state.google = true;
-    api.sync();
+    w.dispatchEvent(new w.Event('consensio:agent-actions-change'));
+    expect(api.forEdit(state.chat)).toEqual([]);
     expect(find('#attachMcpOption').hidden).toBe(true);
     state.google = false;
     w.auth.currentUser = null;
@@ -59,6 +62,8 @@ describe('Your tools', () => {
     w.auth.currentUser = {uid:'owner'};
     api.sync();
     expect(api.draft(false)).toBeUndefined();
+    expect(api.forEdit(state.chat)).toEqual([]);
+    expect(w.App.composerDrafts.waiting()).toBe(false);
   });
 
   it('sends a key only on add, binds changes to the displayed hash and renders names as text', async () => {

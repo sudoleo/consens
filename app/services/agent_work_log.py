@@ -214,7 +214,7 @@ class WorkLog:
     never raises; one writer thread saves the entries (``close`` waits for it
     at the run's end, at most CLOSE_SECONDS)."""
 
-    def __init__(self, store, uid, chat_id, turn_id, *, ready=lambda: True, objects=None, clock=_now,
+    def __init__(self, store, uid, chat_id, turn_id, *, ready=lambda: True, objects=None, clock=_now, mcp_inventory=None,
                  sleep=time.sleep, monotonic=time.monotonic, flush_seconds=FLUSH_SECONDS):
         self.store, self.uid, self.chat_id, self.turn_id = store, uid, chat_id, turn_id
         self._flush_seconds, self._monotonic = flush_seconds, monotonic
@@ -223,6 +223,7 @@ class WorkLog:
         # Entries are saved once the run has started its first model step;
         # a run that never did keeps no log.
         self._ready = ready
+        self._mcp_inventory = mcp_inventory
         self._clock, self._sleep = clock, sleep
         self._objects = objects
         self.expires_at = (clock() + timedelta(days=RETENTION_DAYS)).isoformat()
@@ -296,6 +297,13 @@ class WorkLog:
                         fresh.append((index, message))
             for index, message in fresh:
                 text = message_text(message)
+                # The inventory shares the question's app context for prompt
+                # caching. Reviewers must see its origin apart from the user's.
+                if self._mcp_inventory and actor == "agent" and index in (0, own_from - 1):
+                    block = "\n" + self._mcp_inventory
+                    if block in text:
+                        self.add("context", actor=actor, name="mcp", data="web", step=step, content=self._mcp_inventory)
+                        text = text.replace(block, "", 1)
                 self.add("context", actor=actor, name=message.get("role") or "",
                          data=context_data(actor, index, own_from, message, text), step=step, content=text)
             own = {id(message) for message in conversation}

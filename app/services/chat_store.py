@@ -441,6 +441,12 @@ def normalize_task_checks(value: object) -> list[int]:
     return sorted(checks)
 
 
+def branch_servers(chat):
+    if chat.get("execution_mode") != "agent" or chat.get("google_data") or chat.get("temporary") or chat.get("side_of"):
+        return []
+    return chat.get("mcp_servers") or []
+
+
 def chat_metadata(chat_id: object, data: object, *, compact: bool = False) -> dict:
     source = data if isinstance(data, dict) else {}
     result = {
@@ -1190,8 +1196,12 @@ class ChatStore:
         only turns in that lifecycle state; pagination still reflects the full
         page so the cursor stays stable.
         """
-        page = self._list_turn_snapshots(uid, chat_id, limit=limit, cursor=cursor)
-        turns_ref = self._chat_ref(uid, chat_id).collection("turns")
+        ref = self._chat_ref(uid, chat_id)
+        chat = ref.get()
+        if not _is_live_chat(chat):
+            raise ChatNotFound("Chat not found")
+        page = self._list_turn_snapshots(uid, chat_id, limit=limit, cursor=cursor, checked=True)
+        turns_ref = ref.collection("turns")
         visible = []
         for snapshot in page["snapshots"]:
             data = snapshot.to_dict() or {}
@@ -1205,6 +1215,7 @@ class ChatStore:
         ]
         return {
             "turns": turns,
+            "mcp_servers": branch_servers(chat.to_dict() or {}),
             "next_cursor": page["next_cursor"],
             "has_more": page["has_more"],
         }

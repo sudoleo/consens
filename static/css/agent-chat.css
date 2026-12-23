@@ -1137,10 +1137,10 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
   .agent-review > .agent-review-status::before { content: ''; flex: none; width: 6px; height: 6px; margin: calc(0.7em - 3px) 0 0; }
   .agent-review > .agent-review-reviewers { min-height: 0; margin: 0 0 var(--space-2); }
 }
-/* Narrower than the smallest iPhone a row with Answers would not hold its
-   six cells: Watch joins Answers behind "…". */
+/* Narrower than the smallest iPhone a row would not hold its six cells:
+   Watch joins what already waits behind "…". */
 @media (max-width: 359px) {
-  .agent-review:has(> .agent-more-pill):has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden])) > .consensus-share-pill.agent-watch-pill { display: none; }
+  .agent-review:has(> .agent-more-pill):has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden]), > .agent-branch-pill) > .consensus-share-pill.agent-watch-pill { display: none; }
 }
 .agent-evidence-focus { display: inline-flex; gap: 8px; align-items: center; min-width: 0; max-width: 100%; color: var(--ink-3); }
 .agent-evidence-focus select { min-width: 0; max-width: 260px; background: transparent; color: var(--ink-2); border: 0; font: inherit; padding: 6px 0; }

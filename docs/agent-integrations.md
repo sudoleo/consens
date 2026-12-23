@@ -44,17 +44,23 @@ definition hash and displayed JSON. An older page can always decline.
 The executing session's definition and a fresh read of the rights must
 both match. An uncertain write is never retried by the transport.
 
-The plus menu chooses servers for this chat. On in new chats defaults to off
-and applies only at creation. The chat counter carries the IDs and defaults
-in the existing transaction. Creating a chat needs no MCP index read. An
-explicit empty selection survives a failed creation. Temporary chats support these tools. Google
-data, side questions, helpers and scheduled Watch runs exclude them. The
-agent sees a short inventory in the current message and two fixed schemas.
-The inventory already counts as outside content for settings changes.
-The stored catalog supplies descriptions without contacting a server. Calls
-check the catalog live and refresh it on change, including after a pause.
-The work log records arguments and bounded results as external data for
-reviewers. Only the tool arguments go to the server.
+The plus menu on the web and in the iPhone app chooses servers for this
+chat. On in new chats defaults to off and applies only at creation. The
+chat counter carries IDs and defaults in the existing transaction. Creating
+a chat needs no MCP index read. Sending moves the selection, including an
+explicit empty list, into that run. It returns with a refused message to
+its own draft. Temporary chats support these tools. Continuing from an
+answer or editing an earlier question carries over the original chat's
+selection. Google data, side questions, helpers and scheduled Watch runs
+exclude these tools.
+
+The agent sees a short inventory in the current message and two fixed
+schemas. The inventory counts as outside content for settings changes.
+The stored catalog supplies descriptions and rejects unknown tool names
+locally. Calls check the catalog live and refresh it on change, including
+after a pause. The work log records the inventory separately from the
+user's question. Reviewers see it, arguments and bounded results as external
+data. Only the tool arguments go to the server.
 
 The [Streamable HTTP transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 accepts JSON and SSE, negotiates versions 2025-11-25, 2025-06-18 and

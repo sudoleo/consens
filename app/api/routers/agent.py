@@ -35,7 +35,7 @@ from app.services.agent_tools import configured_model
 from app.services.chat_branches import Beside
 from app.services.agent_runtime import AgentCapacityExceeded, AgentStreamingResponse, agent_capacity
 from app.services.agent_background import AgentRunDuplicate, AgentRunStopped, AgentShuttingDown, agent_background
-from app.services.chat_store import normalize_question, ChatNotFound, TurnStatusConflict, _idempotent_turn_id
+from app.services.chat_store import branch_servers, normalize_question, ChatNotFound, TurnStatusConflict, _idempotent_turn_id
 from app.services.llm.agent_client import (PRO_REASONING_EFFORTS, REASONING_EFFORT_PATTERN, AgentCompletion, agent_model,
                                            agent_model_options, default_agent_model_id, free_default_effort,
                                            resolve_agent_model)
@@ -362,15 +362,18 @@ def _final(uid, payload, store, turn):
     settings = turn.get("agent_settings") or {}
     google_data = bool(settings.get("google_data"))
     google_consent = google_data and settings.get("google_data_consent") is True
+    servers = []
     if not google_data:
         try:
             chat = store._chat_ref(uid, payload.chat_id).get().to_dict() or {}
+            servers = branch_servers(chat)
             google_data = bool(chat.get("google_data"))
             google_consent = google_data and chat.get("google_consent") is True
         except Exception as exc:
             # A hint for the composer only; the server rule still enforces consent.
             logging.warning("Agent chat Google marker unavailable category=%s", safe_exception(exc))
     final = {"chat_id": payload.chat_id, "turn_id": turn["id"], "turn": turn,
+             **({"mcp_servers": servers} if servers else {}),
              "response": turn.get("consensus", ""), "execution_mode": "agent", "bookmark_meta": bookmark_meta,
              "google_data": google_data, "google_consent": google_consent, "temporary": _temporary(turn)}
     try:

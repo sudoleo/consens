@@ -794,12 +794,14 @@ class DelegationLoop(AgentLoop):
             self.registry = ToolRegistry([*self.registry.tools.values(), *ChatSearch(self).tools()],
                                          argument_limit=self.registry.argument_limit)
         self.remote_tools = None
+        inventory = None
         if (mcp_servers and self.comparison is not None and self.policy.account_budget_only
                 and not (side or watch_run or google_selection or google_data)):
             from app.services import agent_mcp
             self.remote_tools = agent_mcp.RemoteTools(self, mcp_servers)
             self.messages[0]["content"] += "\n\n" + agent_mcp.AUDIT_PROMPT
-            self._app_context(agent_mcp.context(mcp_servers))
+            inventory = agent_mcp.context(mcp_servers)
+            self._app_context(inventory)
             self.outside_in_view = True
             self.registry = ToolRegistry([*self.registry.tools.values(), *self.remote_tools.tools()],
                                          argument_limit=self.registry.argument_limit)
@@ -869,7 +871,8 @@ class DelegationLoop(AgentLoop):
         self.work_log = None
         if self.merged:
             from app.services.agent_work_log import WorkLog
-            self.work_log = WorkLog(self.store, self.uid, self.chat_id, self.turn_id, ready=lambda: self.claimed)
+            self.work_log = WorkLog(self.store, self.uid, self.chat_id, self.turn_id, ready=lambda: self.claimed,
+                                    mcp_inventory=inventory)
 
     def book_service(self, operation, cost_nanos, *, searches=0):
         """A paid call of one of the run's tools to Exa (exa.py), booked as

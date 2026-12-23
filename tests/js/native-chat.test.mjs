@@ -249,6 +249,27 @@ describe("the iPhone chat editor", () => {
     expect(ahead()).toBeNull();
   });
 
+  it("opens Your tools through the web button only while it is available", async () => {
+    const p = await phone();
+    p.window.App.nativeModelMenu = () => ({});
+    p.document.body.insertAdjacentHTML("beforeend",
+      '<button id="attachMcpOption"><span class="attach-menu-label">Eigene Werkzeuge</span></button>');
+    const button = p.document.getElementById("attachMcpOption");
+    const open = vi.fn();
+    button.addEventListener("click", open);
+    const { channel, revision } = p.last();
+    const menu = () => p.chat.menusAhead({ channel, revision }).options;
+    const { key, json } = menu();
+    const row = JSON.parse(json).find(item => item.title === "Eigene Werkzeuge");
+    expect(row).toMatchObject({ symbol: "wrench.and.screwdriver" });
+    expect(p.command("choice", { key, index: row.run })).toBe(true);
+    const stale = menu();
+    button.hidden = true;
+    expect(menu().json).not.toContain("Eigene Werkzeuge");
+    expect(p.command("choice", { key: stale.key, index: row.run })).toBe(false);
+    expect(open).toHaveBeenCalledOnce();
+  });
+
   it("finds words with iOS' own search in a chat, not on the start screen", async () => {
     const p = await phone();
     let start = true;

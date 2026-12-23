@@ -1211,8 +1211,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, save, forget, drop, waiting}`:
-  `giveBack(context, {text, quote, files, after})` bringt eine nicht
+  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, save, forget, drop, waiting, mcp, setMcp}`:
+  `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
   steht, sonst in seinen Entwurf, immer vor neuerem Text), `drop(id)` gehört
   zum gelöschten Chat, `waiting()` hält das automatische Neuladen auf, solange
@@ -12582,14 +12582,20 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   `/user_status.mcp_enabled` → `static/firebase.js` → `App.mcpAccount`.
 - `agent-mcp.js` (`App.agentMcp`, nach `agent-google.js`) lädt den Bestand
   erst beim Öffnen. `#mcpSettings` unter Agent ist am Handy eine eigene Seite
-  von `settings-phone.js`. `#attachMcpOption` öffnet die Schalter des Chats.
-  Die Auswahl für den ersten Entwurf hält die Seite getrennt für normale
-  und temporäre Chats. `agent-chat.js` gibt sie an `POST /chats` weiter.
-  Erst nach erfolgreicher Erstellung wird die Auswahl verworfen. Fehlt
+  von `settings-phone.js`. `#attachMcpOption` öffnet die Schalter des Chats,
+  auch über das native Plus-Menü (`native-chat.js`). Bis zum Senden gehört
+  die Auswahl im Speicher zum Entwurf (`composer-drafts.js`), dann zum Lauf
+  (`config.mcpServers`). Scheitert die Erstellung oder lehnt der Agent die
+  Nachricht ab, kommt sie mit dem Entwurf zurück. Fehlt bei `POST /chats`
   `mcp_servers`, übernimmt `ChatStore.create_chat` die Vorgaben aus
   `chat_state/quota.mcp_choices` (ID → Schalter, gemeinsam mit dem Index
   geschrieben). Die Erstellung liest kein zusätzliches Dokument. Eine leere
   Liste schaltet alle aus. Der Chat hält die IDs in `mcp_servers`.
+  `chat_branches.py` übernimmt sie beim Kopieren aus dem gelesenen Chat,
+  außer bei Google-Daten und Seitenchats. Beim Bearbeiten der allerersten
+  Frage gibt es keine Antwort zum Kopieren. Dann übernimmt `chat-branch.js`
+  die IDs aus dem letzten `final` oder der Bookmark-Konversation über
+  `App.agentMcp.forEdit`. Dafür ist kein weiterer Lesezugriff nötig.
 - `app/api/routers/agent_mcp.py` stellt unter `/agent/mcp` die Kontoliste
   (GET, optional `?chat=` für die Auswahl) und das Verbinden (POST) bereit.
   GET/PATCH/DELETE `/{id}` liest die Werkzeuge, setzt eine Vorgabe oder ein
@@ -12615,7 +12621,9 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   laufenden Turn zurück. Bei Zustimmung muss `mcp_hash` aus `hold.mcp.hash`
   mitkommen, auch bei `decide_unsaved`. Der Aufruf prüft die Definition in
   seiner eigenen Sitzung sowie Chat und Rechte erneut. `agent_work_log.py`
-  ordnet beide Werkzeuge den nicht vertrauenswürdigen Webdaten zu.
+  protokolliert das Verzeichnis getrennt von der Frage und ordnet es wie
+  beide Werkzeuge den nicht vertrauenswürdigen Webdaten zu. Unbekannte
+  Werkzeugnamen werden ohne Serverkontakt abgelehnt.
   `agent-activity.js` zeigt Server und Werkzeugtitel.
 
 ### Gedächtnis für andere KI-Tools (MCP, seit 2026-12-10)

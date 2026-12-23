@@ -1375,6 +1375,7 @@
     if (shown) App.agentWorkspace?.refresh(data.chat_id, true);
     const own = Boolean(planRun(context));
     if (!own) App.agentGoogle?.noteGoogleData?.(data.chat_id, data.google_data === true, data.google_consent === true);
+    if (!own) App.agentMcp?.remember(data.chat_id, data.mcp_servers);
     if (shown && !own) App.agentGoogle?.refreshActions?.(data.chat_id, true);
     // A final/recovery snapshot may omit earlier progress. Keep confirmed live
     // entries, while the saved snapshot remains authoritative for matching IDs.
@@ -1789,6 +1790,7 @@
         : { id: context.basis.bookmarkId, title: context.basis.title || context.basis.question }, context.runId);
     } else row.remove();
   }
+  const draftTools = ({ config }) => config.mcpServers && { ids: config.mcpServers, temporary: config.temporary };
   // A message that was not sent goes back to its chat (composer-drafts.js),
   // with its quotation and its files. Beside a newer draft in the field its
   // words stay in the thread, where the pencil still brings them back (then
@@ -1806,7 +1808,8 @@
       return false;
     }
     if (here && context.basis) registry.selectConversationBasis(context.basis);
-    App.composerDrafts?.giveBack(context, { text: context.metadata.draftQuestion, quote: context.metadata.quotedContext, files });
+    App.composerDrafts?.giveBack(context, { text: context.metadata.draftQuestion, quote: context.metadata.quotedContext,
+      files, mcp: draftTools(context) });
   }
   // A saved chat is drawn without such a message once anything else is shown
   // (a new chat's keeps its row, releaseRunRow): its words are its draft then.
@@ -1844,7 +1847,10 @@
     if (!draft.trim()) input.value = question;
     else if (!draft.includes(question)) input.value = `${draft.replace(/\s+$/, '')}\n\n${question}`;
     const run = registry.visible();
-    if (run?.metadata.threadOnly) run.metadata.threadOnly = false;
+    if (run?.metadata.threadOnly) {
+      if (!App.composerDrafts?.mcp && run.config.mcpServers) App.composerDrafts?.setMcp(draftTools(run));
+      run.metadata.threadOnly = false;
+    }
     input.dispatchEvent(new Event('input', { bubbles: true }));
     App.composer?.expand?.();
     if (!App.nativeChat?.focus()) input.focus({ preventScroll: true });
@@ -4047,7 +4053,6 @@
           throw refusal;
         }
         chatId = data.chat.id;
-        if (mcpServers && registry.isAuthCurrent(context)) App.agentMcp?.sent(temporary, mcpServers);
         // On the computer the chat is its own list entry, under one id.
         if (own) App.bookmarkUi?.adoptRunId?.(context, chatId);
         // Left while the server created it: the chat goes again at once.

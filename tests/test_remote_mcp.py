@@ -1,4 +1,6 @@
 """Loopback HTTP peer with real streaming and a pinned test origin. No provider calls."""
+import asyncio
+from concurrent.futures import Future
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import json
@@ -245,13 +247,13 @@ def test_credentials_rights_defaults_deletion_and_chat_fences(store, peer, monke
     assert not mcp_connections.configured()
 
 
-def mcp_loop(store, peer, monkeypatch, **options):
+def mcp_loop(store, peer, monkeypatch, *, call_args=ARGS, **options):
     import test_agent_audit
     from app.services.agent_delegation import DelegationLoop
     service = Connections(store.db, UID)
     server = service.add("Tasks", URL, KEY)
     names = agent_mcp.enabled(service.index(), [server["id"]])
-    script = Audit(tool_steps=1, step_tools={0: agent_mcp.CALL}, step_args={0: ARGS}, live={})
+    script = Audit(tool_steps=1, step_tools={0: agent_mcp.CALL}, step_args={0: call_args}, live={})
     peer.requests.clear()
     monkeypatch.setattr(test_agent_audit, "DelegationLoop", lambda **kw: DelegationLoop(
         **kw, mcp_servers=names, **options))
@@ -260,6 +262,65 @@ def mcp_loop(store, peer, monkeypatch, **options):
     assert not peer.requests
     loop.hold_timeout = 4
     return loop, service, server
+
+
+def test_unknown_tool_does_not_even_send_the_server_its_key(store, monkeypatch, peer):
+    loop, _, _ = mcp_loop(store, peer, monkeypatch, call_args={**ARGS, "tool": "invented"})
+    assert not [frame for frame in loop.run() if frame["type"] == "hold"]
+    assert not peer.requests
+    assert any(mcp_connections.DISABLED in m["content"] for m in loop.messages if m["role"] == "tool")
+
+
+def test_inventory_is_logged_as_external_separately_from_the_users_words(store, monkeypatch, peer):
+    loop, _, _ = mcp_loop(store, peer, monkeypatch)
+    log = loop.work_log
+    log.context("agent", loop.messages, loop.messages, own_from=loop.turn_start)
+    log.close()
+    entries = [(e["data"], text) for e, text in log.entries_after(0)]
+    assert [origin for origin, text in entries if "Tasks" in text] == ["web"]
+    assert [origin for origin, text in entries if "Eiffel Tower" in text] == ["user"]
+    assert "Tasks" in loop.messages[-1]["content"]
+
+
+@pytest.mark.parametrize("kind", ["continue", "edit", "google", "side"])
+def test_branch_inherits_only_this_chats_tools_without_reading_connections(store, peer, kind):
+    from app.services import chat_branches
+    from test_chat_branches import chat
+    service = Connections(store.db, UID)
+    key = service.add("Studio", URL)["id"]
+    service.change(service.add("Other", URL)["id"], default=True)
+    source, turns = chat(store, ("One", "First"), ("Two", "Second"), mcp_servers=[key])
+    if kind == "google":
+        store._chat_ref(UID, source).update({"google_data": True})
+    if kind == "side":
+        source, _ = chat(store, ("Beside", "Aside"), side_of=source, temporary=True, mcp_servers=[key])
+    store.db.read_log.clear()
+    made, _ = chat_branches.branch(store, UID, source, turns[0] if kind == "edit" else None)
+    assert not any("mcp_connections" in path for path in store.db.read_log)
+    assert store.db.chats(UID)[made["id"]].get("mcp_servers", []) == (
+        [key] if kind in {"continue", "edit"} else [])
+
+
+def test_editing_the_first_question_gets_ids_alongside_the_live_and_reopened_chat(api, peer, monkeypatch):
+    from app.api.routers import bookmarks
+    client, store, _ = api
+    monkeypatch.setattr(bookmarks, "verify_user_token", lambda token: UID)
+    monkeypatch.setattr(bookmarks, "db_firestore", store.db)
+    client.app.include_router(bookmarks.router)
+    key = Connections(store.db, UID).add("Tasks", URL, KEY)["id"]
+    chat_id = store.create_chat(UID, execution_mode="agent", mcp_servers=[key])["id"]
+    payload = {"chat_id": chat_id, "question": "Hello", "client_request_id": "first", "bookmark_id": "b_first"}
+    response = client.post("/agent", json=payload, headers=AUTH)
+    final = json.loads(response.text.split("event: final\ndata: ")[1].split("\n")[0])
+    assert final["mcp_servers"] == [key] and KEY not in response.text
+    for google in (False, True):
+        store._chat_ref(UID, chat_id).update({"google_data": google})
+        store.db.read_log.clear()
+        page = client.get("/bookmarks/b_first/conversation", headers=AUTH)
+        assert page.status_code == 200 and KEY not in page.text
+        assert page.json().get("mcp_servers", []) == ([] if google else [key])
+        assert store.db.read_log.count(store._chat_ref(UID, chat_id).path) == 1
+        assert not any("mcp_connections" in path for path in store.db.read_log)
 
 
 @pytest.mark.parametrize("decision", ["continue", "deny", "changed", "off", "removed", "google"])
@@ -541,6 +602,35 @@ def test_inventory_alone_triggers_the_settings_evidence_requirement(store, monke
     with pytest.raises(ValueError, match="needs evidence"):
         prepare(loop, claim_counts="on")
     assert not peer.requests
+
+
+def test_dns_slot_is_released_when_submission_fails():
+    def reject(*args):
+        raise RuntimeError("no worker")
+
+    slots = threading.BoundedSemaphore(1)
+    with pytest.raises(RuntimeError, match="no worker"):
+        asyncio.run(source_documents.pinned_target(URL, lookups=(SimpleNamespace(submit=reject), slots)))
+    assert slots.acquire(blocking=False)
+
+
+def test_a_cancelled_request_keeps_its_dns_slot_only_until_resolution_finishes():
+    future = Future()
+    future.set_running_or_notify_cancel()
+    lookups = SimpleNamespace(submit=lambda *_: future), threading.BoundedSemaphore(1)
+
+    async def cancel():
+        request = asyncio.create_task(source_documents.pinned_target(URL, lookups=lookups))
+        await asyncio.sleep(0)
+        request.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+        with pytest.raises(ValueError, match="dns_busy"):
+            await source_documents.pinned_target(URL, lookups=lookups)
+
+    asyncio.run(cancel())
+    future.set_result([])
+    assert lookups[1].acquire(blocking=False)
 
 
 def test_api_isolates_remote_requests_and_dns_from_the_source_reader(api, monkeypatch, peer):

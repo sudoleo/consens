@@ -6,13 +6,30 @@
   const el = id => document.getElementById(id);
   const option = el('attachMcpOption'), settings = el('mcpSettings');
   if (!option || !settings) return;
-  const drafts = new Map();
   let owner = '', generation = 0, dialog, loaded = false;
   const uid = () => window.auth?.currentUser?.uid || '';
-  const chat = () => App.runRegistry?.getSelectedConversationIdentity?.()?.chatId ||
-    App.runRegistry?.visible?.()?.metadata?.chatId || '';
   const active = () => owner && owner === uid() && App.agentGoogle?.agentActive() &&
     !App.agentGoogle.usesGoogle() && !App.agentChat?.pick?.()?.device_id;
+  // Editing the very first question has no preceding answer to branch
+  // from. Its draft takes the IDs already returned with the chat.
+  const saved = new Map();
+  function remember(id, ids) {
+    if (!owner || owner !== uid() || !id) return;
+    if (ids?.length) saved.set(id, ids);
+    else saved.delete(id);
+  }
+  function chat() {
+    const run = App.runRegistry?.visible?.();
+    // A refused first message starts another chat when sent again, even if
+    // /chats already assigned an ID before /agent refused it.
+    return App.runRegistry?.getSelectedConversationIdentity?.()?.chatId || run?.basis?.chatId ||
+      (!run?.metadata?.draftRestored && run?.metadata?.chatId) || '';
+  }
+  const temporaryDraft = () => Boolean(App.temporaryChat?.armed?.() || App.temporaryChat?.unanswered?.());
+  function draft(temporary) {
+    const choice = App.composerDrafts?.mcp;
+    return choice && choice.temporary === temporary && active() ? choice.ids : undefined;
+  }
   const failed = error => App.userError(error, {fallback: 'Couldn’t load your tools. Try again.'});
 
   function node(tag, cls, text) {
@@ -63,7 +80,8 @@
       generation++;
       owner = next;
       loaded = false;
-      drafts.clear();
+      saved.clear();
+      App.composerDrafts?.setMcp();
       if (dialog?.open) App.modalDialog.close(dialog);
       el('mcpList').replaceChildren();
       el('mcpStatus').textContent = '';
@@ -84,7 +102,8 @@
   async function open() {
     if (!active()) return;
     App.closeAttachMenu?.();
-    const id = chat(), temporary = Boolean(App.temporaryChat?.armed?.());
+    const id = chat(), temporary = temporaryDraft();
+    const run = App.runRegistry?.visible?.();
     const sheet = dialog = node('dialog', 'modal');
     sheet.id = 'mcpDialog';
     sheet.setAttribute('aria-labelledby', 'mcpDialogTitle');
@@ -111,7 +130,8 @@
     try {
       const result = await api(id ? '?chat=' + encodeURIComponent(id) : '');
       if (sheet !== dialog) return;
-      selected = new Set(id ? result.selected : drafts.get(temporary) ??
+      if (id) remember(id, result.selected);
+      selected = new Set(id ? result.selected : draft(temporary) ??
         result.servers.filter(s => s.default).map(s => s.id));
       for (const server of result.servers) {
         const {row, input} = toggle(data(server.name), selected.has(server.id));
@@ -125,13 +145,17 @@
     } catch (error) { status.textContent = failed(error); }
 
     async function save() {
-      if (chat() !== id || !active()) return App.modalDialog.close(sheet);
+      if (chat() !== id || !active() || (!id && (run !== App.runRegistry?.visible?.() || temporary !== temporaryDraft()))) {
+        return App.modalDialog.close(sheet);
+      }
       done.disabled = edit.disabled = true;
       list.inert = true;
       try {
         const ids = [...selected];
-        if (id) await api('/chats/' + id, 'PUT', {ids});
-        else drafts.set(temporary, ids);
+        if (id) {
+          await api('/chats/' + id, 'PUT', {ids});
+          remember(id, ids);
+        } else App.composerDrafts.setMcp({temporary, ids});
         App.modalDialog.close(sheet);
       } catch (error) {
         done.disabled = edit.disabled = list.inert = false;
@@ -311,16 +335,17 @@
   option.addEventListener('click', open);
   el('attachTrigger')?.addEventListener('click', sync, true);
   window.addEventListener('consensio:auth-state', () => { clearForm(); sync(); });
-  for (const event of ['consensio:agent-google-change', 'consensio:attachments-change', 'consensio:run-mode-change']) {
+  for (const event of ['consensio:agent-google-change', 'consensio:agent-actions-change',
+    'consensio:attachments-change', 'consensio:run-mode-change']) {
     window.addEventListener(event, sync);
   }
   if (typeof IntersectionObserver === 'function') {
     new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) load(); }).observe(settings);
   } else settings.addEventListener('focusin', load);
-  App.agentMcp = {sync, load, draft: temporary => active() ? drafts.get(temporary) : undefined,
-    sent(temporary, sent) {
-      // Creating one chat can finish after the next draft made its choice.
-      if (drafts.get(temporary) === sent) drafts.delete(temporary);
-    }};
+  function forEdit(id) {
+    if (!owner || owner !== uid()) return;
+    return active() ? saved.get(id) || [] : [];
+  }
+  App.agentMcp = {sync, load, draft, remember, forEdit};
   sync();
 })();
