@@ -3504,7 +3504,18 @@
             metadata: { requestSent: true, chatId: record.body.chat_id } });
           continue;
         }
-        const state = await resumeState(record);
+        let state = await resumeState(record);
+        if (!current()) return;
+        // The chat this page opens at its address (chat-address.js) follows
+        // its own running turn, with the messages before it (followRunning).
+        if (registry.opening() === record.body.bookmark_id && await registry.whenOpened()) {
+          if (state === "running") continue;
+          // Its answer is part of the chat; one saved while it loaded comes now.
+          if (state === "ended") {
+            state = "long over";
+            window.openBookmark?.(record.body.bookmark_id);
+          }
+        }
         if (!current()) return;
         // Followed meanwhile: the chat was opened while its turn runs (followRunning).
         if (registry.list().some(run => run.requestIdentity === record.body.client_request_id)) continue;
@@ -3614,13 +3625,16 @@
   // the reviewers check every answer and their notes reach the agent. With
   // reviewers only for the workspace it is not known before the answer.
   const refinesAnswer = body => body.findings_to_agent === true && body.reviewers === "always";
+  // Beside a chat that is open or opening, it runs on in the background.
   async function resume(record, uid, { basis = null, hold = null } = {}) {
     if (!canUse() || window.auth.currentUser.uid !== uid) return;
     const body = { ...record.body, recover_only: false };
     const settings = record.settings || { model_id: body.model_id, reasoning_effort: body.reasoning_effort };
+    const elsewhere = registry.opening() || registry.getSelectedConversationIdentity()?.bookmarkId;
+    const background = !basis && Boolean(elsewhere) && elsewhere !== body.bookmark_id;
     let context;
     try {
-      context = registry.create({
+      context = registry.create({ background,
         question: body.question, mode: "Agent", basis, followup: Boolean(basis),
         ...(basis ? { historyTurns: [...(basis.historyTurns || []), ...(basis.currentTurn ? [basis.currentTurn] : [])] } : {}),
         attachments: [], attachmentMeta: record.attachmentMeta || [],
@@ -3650,7 +3664,7 @@
     context.phase = "answers";
     context.consensus.status = "streaming";
     registry.setStatus(context.runId, "running");
-    App.composer?.collapse?.({ force: true });
+    if (!background) App.composer?.collapse?.({ force: true });
     // Counted for this tab's own runs after a reload (docs/analytics.md).
     if (!basis) App.trackAppEvent?.("app_run_resumed");
     try {

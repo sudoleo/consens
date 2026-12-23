@@ -142,6 +142,11 @@
       else window.addEventListener("load", track, { once: true });
     }
     if (!record.bookmarkId || !record.uid) return;
+    // Its address opens the chat (chat-address.js); the place is still missing.
+    if (App.chatAddress?.expected() === record.bookmarkId) {
+      if (record.place && App.expectedSession?.().uid === record.uid) App.chatScroll?.returnTo?.(() => placeTop(record.place));
+      return;
+    }
     let pending = true;
     const finish = () => {
       pending = false;

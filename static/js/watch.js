@@ -583,9 +583,11 @@
     // Innerhalb der App geöffnet: echter History-Schritt zurück. Direkt auf
     // /app/watches geladen: URL ohne neuen History-Eintrag auf /app setzen.
     if (window.history.state && window.history.state.watchPage) {
+      window.App.chatAddress?.returning();
       window.history.back();
     } else {
       window.history.replaceState(null, "", APP_PATH);
+      window.App.chatAddress?.sync();
     }
   }
 

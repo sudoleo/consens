@@ -76,9 +76,14 @@ describe("selecting chats", () => {
     expect(opened).toHaveBeenLastCalledWith("c");
   });
 
-  it("starts with Cmd or Ctrl, and with Shift takes every row in between", async () => {
+  it("goes on with Cmd or Ctrl, and with Shift takes every row in between", async () => {
     const { press, picked, opened, key, app } = await boot();
+    app.chatSelect.start("a");
     press("b", { metaKey: true });
+    press("a", { metaKey: true });
+    expect(picked()).toEqual(["b"]);
+    press("b", { metaKey: true });
+    app.chatSelect.start("b");
     press("d", { shiftKey: true });
     expect(picked()).toEqual(["b", "c", "d"]);
     expect(opened).not.toHaveBeenCalled();
@@ -87,9 +92,20 @@ describe("selecting chats", () => {
     expect(picked()).toEqual([]);
   });
 
+  it("opens a chat in its own tab with Cmd or Ctrl while nothing is picked", async () => {
+    const { app, press, opened, picked } = await boot({ plan: "b" });
+    app.chatAddress = { openTab: vi.fn() };
+    press("a", { metaKey: true });
+    press("b", { ctrlKey: true });
+    expect(app.chatAddress.openTab.mock.calls).toEqual([["a"], ["b"]]);
+    expect(app.chatSelect.active()).toBe(false);
+    expect(picked()).toEqual([]);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
   it("leaves chats on the user's own computer out", async () => {
-    const { press, picked } = await boot({ plan: "b" });
-    press("a", { ctrlKey: true });
+    const { app, press, picked } = await boot({ plan: "b" });
+    app.chatSelect.start("a");
     press("b");
     press("c", { shiftKey: true });
     expect(picked()).toEqual(["a", "c"]);

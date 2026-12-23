@@ -54,6 +54,10 @@
           "note": "Browser-session RunContext owner. Must load before firebase.js so bookmark persistence and logout can address runs explicitly."
         },
         {
+          "file": "static/js/chat-address.js",
+          "note": "App.chatAddress: /app#chat=<id>. After run-registry.js, which it tells about the chat to open before the first paint; before composer-drafts.js, which then starts with that chat's draft."
+        },
+        {
           "file": "static/js/composer-drafts.js",
           "note": "App.composerDrafts: the draft (text, quote, files) of each chat; exchanges the composer's content when the registry shows another chat. After run-registry.js, before every other listener of its changes, which then find the field already exchanged."
         },

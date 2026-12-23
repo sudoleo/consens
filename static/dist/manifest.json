@@ -1,5 +1,5 @@
 {
-  "sources": "9d7be4bceb51",
+  "sources": "c2f07222b4fe",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -118,6 +118,7 @@
     "static/js/auth-session-state.js",
     "static/js/bundles.json",
     "static/js/changed-files.js",
+    "static/js/chat-address.js",
     "static/js/chat-archive.js",
     "static/js/chat-branch.js",
     "static/js/chat-download.js",
@@ -667,19 +668,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.f307224d7844.js",
+      "src": "/static/dist/head.ac2d26f39b9c.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.9c3aa24dae0c.js",
+      "src": "/static/dist/auth.cd4ce7bc9b52.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.9500792a3404.js",
+      "src": "/static/dist/firebase.387f185d9588.js",
       "module": true,
       "defer": false
     },
@@ -691,7 +692,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.35d7b2bc6971.js",
+      "src": "/static/dist/app.bcf958f4212d.js",
       "module": false,
       "defer": true
     }
@@ -820,16 +821,16 @@
   "previous_assets": [
     "app.d69a07e0832d.css",
     "app.f669759abd2d.css",
+    "app.35d7b2bc6971.js",
     "app.67b3639507fd.js",
-    "app.a60dade66e77.js",
+    "auth.9c3aa24dae0c.js",
     "auth.9b5635498741.js",
-    "auth.d84657daf58f.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
+    "firebase.9500792a3404.js",
     "firebase.262b8abef43d.js",
-    "firebase.2e96e55631cf.js",
+    "head.f307224d7844.js",
     "head.8de17294bf79.js",
-    "head.2344307415dc.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",

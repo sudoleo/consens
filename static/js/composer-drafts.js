@@ -32,7 +32,7 @@
   // key -> { text, quote, tray, mcp, temporary, secret }.
   const drafts = new Map();
   let mcp;
-  let owner = { key: NEW };
+  let owner = App.runRegistry?.opening?.() ? { key: App.runRegistry.opening(), opening: true } : { key: NEW };
   // The account whose drafts were read at load, before Firebase confirmed it.
   let account = "";
   // The one of them that stands in the field since the first frame.
@@ -241,10 +241,10 @@
   }
   read();
 
-  // app-bootstrap.js, before the first paint: the new chat's draft.
+  // app-bootstrap.js, before the first paint: the draft of the chat that opens.
   function first() {
-    seeded = drafts.get(NEW)?.text || "";
-    drafts.delete(NEW);
+    seeded = drafts.get(owner.key)?.text || "";
+    drafts.delete(owner.key);
     return seeded;
   }
 

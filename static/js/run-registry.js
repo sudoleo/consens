@@ -129,6 +129,9 @@
   }
 
   function beginOpening(bookmarkId) {
+    // Announced before the first paint already (chat-address.js): who waits
+    // for it goes on waiting.
+    if (openingBookmarkId && openingBookmarkId === cleanId(bookmarkId)) return;
     settleOpening("");
     openingBookmarkId = cleanId(bookmarkId);
     if (openingBookmarkId) emit("opening", null);
@@ -331,10 +334,14 @@
 
     runs.set(runId, context);
     if (conversationLockKey) conversationLocks.set(conversationLockKey, runId);
-    settleOpening(context.bookmark.id);
-    visibleRunId = runId;
-    visibleSavedView = null;
-    selectedConversationBasis = null;
+    // `background`: a run picked up again after a reload, while the reader is
+    // in another chat (agent-chat.js resume).
+    if (!spec.background) {
+      settleOpening(context.bookmark.id);
+      visibleRunId = runId;
+      visibleSavedView = null;
+      selectedConversationBasis = null;
+    }
     emit("created", context);
     renderVisible();
     return context;
@@ -475,8 +482,8 @@
     if (!selectedConversationBasis) return null;
     // Only scalars. The input gate and scroll handlers run while reading
     // large answers and must never copy the transcript or its work log.
-    const { bookmarkId, executionMode, chatId, turnId, continuationUnavailable, currentTurn } = selectedConversationBasis;
-    return { bookmarkId, executionMode, chatId, turnId, continuationUnavailable,
+    const { bookmarkId, executionMode, chatId, turnId, continuationUnavailable, temporary, currentTurn } = selectedConversationBasis;
+    return { bookmarkId, executionMode, chatId, turnId, continuationUnavailable, temporary,
       googleData: Boolean(currentTurn?.agent_settings?.google_data) };
   }
 
@@ -590,6 +597,8 @@
     emit("bookmark-blocked", null);
     return true;
   }
+
+  const isBlocked = bookmarkId => blockedBookmarkIds.has(cleanId(bookmarkId));
 
   function unblockBookmarkMutation(bookmarkId) {
     const removed = blockedBookmarkIds.delete(cleanId(bookmarkId));
@@ -719,6 +728,7 @@
     cancelActionsForBookmark,
     blockBookmarkMutation,
     unblockBookmarkMutation,
+    isBlocked,
     cancelAll,
     clearAll,
     activeCount,

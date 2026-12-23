@@ -1185,7 +1185,27 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   fragt deshalb `onScreen(runId)` oder `opening()`, nicht `isVisible`.**
   `whenOpened()` löst sich mit `true`, sobald der gewählte Chat steht, und mit
   `false`, wenn er nicht kommt oder ein anderer gewählt wurde.
-- **`composer-drafts.js`** (Head-Bundle, direkt nach `run-registry.js`) — das
+- **`chat-address.js`** (Head-Bundle, nach `run-registry.js`, `App.chatAddress`) —
+  ein Chat hat die Adresse `/app#chat=<id>`. Das Fragment ist Absicht: Es geht an
+  keinen Server und steht in keinem Referrer, Umami lässt es weg
+  (`data-exclude-hash`, `consensioBeforeSend`; ein Wechsel nur im Fragment zählt
+  dort auch nicht als Seitenaufruf). Führend ist die Registry: Was sie zeigt,
+  wird geschrieben, ein anderer Chat als neuer Schritt, derselbe Chat, ein
+  gelöschter und in der iPhone-App immer per `replaceState`. Ohne Adresse bleiben
+  temporäre Chats, die Startseite und eine Frage, die der Server noch nicht hat.
+  Umgekehrt gilt die Adresse beim Laden, bei Zurück/Vor (`popstate`) und wenn
+  jemand sie eintippt: `openBookmark(id, {quiet: true})`, das bei 403/404 nichts
+  sagt. Liegt etwas über dem Chat, schließt Zurück erst das und nimmt den Schritt
+  zurück (`history.state.chatStep` zählt die Schritte). Beim Laden meldet es den
+  Chat der Registry schon vor dem ersten Bild als „öffnend“; `app-bootstrap.js`
+  malt dann den Thread mit Platzhaltern statt der Startseite, und das Feld bekommt
+  den Entwurf dieses Chats. Klappt es nicht (abgemeldet, anderes Konto, Chat
+  weg), kommt ohne Meldung die Startseite, die Adresse ist sauber. Ein Lauf eines
+  anderen Chats, den das Neuladen wieder aufnimmt, läuft im Hintergrund weiter
+  (`registry.create({background: true})`). Mittelklick und Cmd/Strg-Klick auf eine
+  Chatzeile öffnen einen eigenen Tab. `#q=`, `#connect` und `#signin=` fasst das
+  Modul nicht an.
+- **`composer-drafts.js`** (Head-Bundle, nach `chat-address.js`) — das
   Eingabefeld gehört zu einem Chat. Welcher das ist, folgt allein aus der
   Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte
   Chat, sonst „neu“); bei jedem Registry-Ereignis tauscht das Modul Text,
@@ -5701,7 +5721,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   zur Oberkante, dazu `scrollY`); nach dem Neuladen öffnet es beim ersten
   `consensio:auth-state` desselben Kontos `window.openBookmark(id)` mit
   `App.chatScroll.returnTo(fn)` davor — das Öffnen steht dann ohne Fahrt an
-  genau dieser Stelle und hält sie, solange das Layout nachzieht; weil die neue
+  genau dieser Stelle und hält sie, solange das Layout nachzieht (trägt die
+  Adresse den Chat, öffnet ihn `chat-address.js`, und von hier kommt nur die Stelle); weil die neue
   Seite verborgen lädt, holt `opened()` das beim ersten `visibilitychange`
   nach, und eine Stelle, die ein Öffnen nicht einnehmen konnte (offener Dialog,
   anderer Chat), verfällt, statt den nächsten Chat zu verschieben —, solange der
@@ -9968,7 +9989,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   keinen) und haben deshalb auch keine Anweisungen. Wirkung im Lauf: `docs/agent-mode.md`,
   „Anweisungen eines Projekts“.
 - **Chatliste: mehrere Chats auf einmal.** `static/js/chat-select.js` (`App.chatSelect`): „Select“ im
-  Menü eines Chats, am Desktop auch Cmd/Strg-Klick oder Shift-Klick (vom zuletzt gewählten, sonst vom
+  Menü eines Chats, am Desktop auch Shift-Klick (vom zuletzt gewählten, sonst vom
   offenen Chat bis hierher), als Befehl „Select chats“ mit leerer Auswahl. Solange die Auswahl steht (`#bookmarksContainer.is-selecting`), wählt ein
   Klick auf eine Zeile sie, statt sie zu öffnen (Listener in der Capture-Phase, `firebase.js` weiß nichts
   davon); der Kreis steht am Platz des „…“, `.chat-select-bar` über dem Fuß der Seitenleiste, nichts rückt.
