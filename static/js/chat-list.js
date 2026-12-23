@@ -449,6 +449,40 @@
     button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: event.button === 2 ? 1 : 0 }));
   });
 
+  // --- From chat to chat with the keyboard ------------------------------------------
+
+  const isReachable = row => isShown(row) && !row.classList.contains("is-folded") && !row.matches(".is-pending:not(.run-entry), .is-deleting");
+  const controlOf = row => (row.classList.contains("run-entry") ? row : row.querySelector(":scope > p[role=button]"));
+
+  // Arrow keys go through the list, a project's name included.
+  document.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    const list = document.getElementById("bookmarksContainer");
+    if (!step || !list?.contains(event.target)) return;
+    const items = [...list.querySelectorAll(".bookmark, .chat-project:not([hidden]) > .chat-project-toggle")]
+      .filter(node => !isRow(node) || isReachable(node)).map(node => (isRow(node) ? controlOf(node) : node)).filter(Boolean);
+    const at = items.indexOf(event.target);
+    const next = at >= 0 && items[at + step];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  });
+
+  // The chat above (-1) or below (1) the open one; from the start screen, the first.
+  function neighbour(step) {
+    const rows = [...document.querySelectorAll("#bookmarksContainer .bookmark")]
+      .filter(row => isReachable(row) || row.classList.contains("is-active"));
+    const at = rows.findIndex(row => row.classList.contains("is-active"));
+    return at < 0 ? (step > 0 && rows[0]) || null : rows[at + step] || null;
+  }
+  function openNeighbour(step) {
+    const row = neighbour(step);
+    if (!row) return;
+    controlOf(row)?.click();
+    row.scrollIntoView?.({ block: "nearest" });
+  }
+
   // "Today" turns into "Yesterday" at midnight, also in a window left open.
   function scheduleMidnight() {
     const now = new Date();
@@ -473,5 +507,5 @@
     return row => projectOf(row, metas.get(row.dataset.id), known);
   }
 
-  App.chatList = Object.freeze({ sync, groupOf, toTime, projectLookup });
+  App.chatList = Object.freeze({ neighbour, openNeighbour, sync, groupOf, toTime, projectLookup });
 })();

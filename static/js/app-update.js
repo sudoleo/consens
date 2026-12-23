@@ -9,8 +9,8 @@
 // only while nothing would be lost: no run, no draft, no file, no open dialog,
 // nothing unsaved on screen. A build learnt while the page is in front is
 // loaded the moment it is left. The saved chat that was open is reopened
-// afterwards at the very place the reader was (App.chatScroll.returnTo), with
-// no ride. A page that stays in the background asks nothing more and never
+// afterwards, at the very place the reader was (reading-place.js), with no
+// ride. A page that stays in the background asks nothing more and never
 // reloads again: every reload costs the account's start-up reads.
 (function () {
   "use strict";
@@ -75,19 +75,6 @@
     return view() !== null;
   }
 
-  // Where the reader is in the open chat: the turn at the top of the screen
-  // and how far it stands from it, plus the plain scroll offset.
-  function readingPlace() {
-    const turns = document.querySelectorAll(".container [data-turn-key]");
-    const top = document.querySelector(".app-mobile-header")?.getBoundingClientRect().bottom || 0;
-    for (const turn of turns) {
-      if (!turn.getClientRects().length) continue;
-      const rect = turn.getBoundingClientRect();
-      if (rect.bottom > top) return { key: turn.dataset.turnKey, offset: Math.round(rect.top), y: Math.round(window.scrollY) };
-    }
-    return { y: Math.round(window.scrollY) };
-  }
-
   function apply() {
     if (!live || !document.hidden || !idle()) return false;
     const attempt = read(ATTEMPT_KEY);
@@ -95,8 +82,7 @@
     write(ATTEMPT_KEY, { build: live, at: Date.now() });
     const uid = App.authState?.uid || null;
     const { bookmarkId } = view();
-    write(RESTORE_KEY, { from: own, at: Date.now(), uid, bookmarkId: uid ? bookmarkId : "",
-      place: uid && bookmarkId ? readingPlace() : null });
+    write(RESTORE_KEY, { from: own, at: Date.now(), uid, bookmarkId: uid ? bookmarkId : "" });
     window.location.reload();
     return true;
   }
@@ -120,15 +106,6 @@
     return checking;
   }
 
-  function placeTop(place) {
-    const key = typeof place?.key === "string" ? place.key : "";
-    const turn = key ? [...document.querySelectorAll(".container [data-turn-key]")].find(node => node.dataset.turnKey === key) : null;
-    if (turn?.getClientRects().length && Number.isFinite(place.offset)) {
-      return window.scrollY + turn.getBoundingClientRect().top - place.offset;
-    }
-    return Number.isFinite(place?.y) ? place.y : null;
-  }
-
   // After an update: reopen the saved chat once its account is signed in
   // again, unless the user has already moved on.
   function restore() {
@@ -142,6 +119,8 @@
       else window.addEventListener("load", track, { once: true });
     }
     if (!record.bookmarkId || !record.uid) return;
+    // Its address opens the chat (chat-address.js).
+    if (App.chatAddress?.expected() === record.bookmarkId) return;
     let pending = true;
     const finish = () => {
       pending = false;
@@ -156,9 +135,6 @@
         && !App.runRegistry?.getSelectedConversationIdentity?.()
         && App.composerDrafts.untouched();
       if (state.uid !== record.uid || !untouchedStart) return;
-      // The chat opens where the reader left it, held there while its late
-      // layout settles, instead of at its newest question.
-      if (record.place) App.chatScroll?.returnTo?.(() => placeTop(record.place));
       window.openBookmark?.(record.bookmarkId);
     }
     window.addEventListener("consensio:auth-state", onAuth);

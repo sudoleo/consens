@@ -650,6 +650,14 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
   .agent-ask-choice:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 }
 @media (pointer: coarse) { .agent-ask-choice { min-height: 44px; } }
+/* The digit that answers (composer-keys.js), only where there are keys. */
+@media (hover: hover) and (pointer: fine) {
+  .agent-hold-card [data-key]::before {
+    content: attr(data-key) / ""; flex: none; color: var(--ink-3);
+    font-weight: 400; font-variant-numeric: tabular-nums;
+  }
+  .agent-ask-choice[data-key]::before { margin-inline-end: 8px; }
+}
 :is(.agent-hold-card, .agent-hold-card button):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .agent-hold-card button:disabled { opacity: .5; cursor: default; }
 /* The pressed button says the decision is on its way, in its place (a

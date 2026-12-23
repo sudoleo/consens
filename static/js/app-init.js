@@ -253,6 +253,7 @@
         // (updateQuestionInputAccess below); a guest may, and signs in when
         // the question is sent.
         let pendingComposerFocus = false;
+        let arrived = false;
         try {
           const url = new URL(window.location.href);
           if (url.searchParams.get('focus') === '1') {
@@ -297,6 +298,10 @@
               if (window.App.questionLink?.filled) window.App.questionLink.showStart(questionInput);
             } else if (pendingComposerFocus && window.__consensioAuthState?.known) {
               pendingComposerFocus = false;
+            } else if (canType && !arrived) {
+              // At a computer the caret waits in the field (composer-keys.js).
+              arrived = true;
+              window.App.composerKeys?.arrive();
             }
           }
 

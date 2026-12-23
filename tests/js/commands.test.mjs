@@ -9,7 +9,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
-const FILES = ["static/js/chat-search.js", "static/js/commands.js", "static/js/saved-prompts.js", "static/js/command-palette.js", "static/js/composer-slash.js"];
+const FILES = ["static/js/composer-keys.js", "static/js/chat-search.js", "static/js/commands.js", "static/js/saved-prompts.js", "static/js/command-palette.js", "static/js/composer-slash.js"];
 const BODY = `<button id="newRunButton"></button><button id="sideChatButton" hidden></button><button class="sidebar-toggle"></button>
   <div id="threadHistory"><p data-question="First?"></p><p data-question="Second?"></p></div><p id="threadAskText" data-question="Third?"></p>
   <div class="chat-input-container"><textarea id="questionInput"></textarea><button id="attachPromptsOption" hidden></button></div>`;
@@ -192,4 +192,58 @@ it("puts a deleted prompt back when the server refuses", async () => {
   expect(ctx.App.savedPrompts.list()).toEqual([]);
   await vi.waitFor(() => expect(ctx.App.savedPrompts.list()).toEqual([PROMPT]));
   expect(ctx.App.toast).toHaveBeenCalledWith(expect.objectContaining({ tone: "error" }));
+});
+
+it("stops the answer with Escape, unless the key or the draft means something else", () => {
+  const ctx = boot();
+  const cancel = vi.fn(() => true);
+  ctx.App.runRegistry = { visible: () => ({ runId: "r1" }), cancel };
+  expect(ctx.press("Escape")).toBe(false);
+  ctx.window.isRunActive = () => true;
+  // A draft stays what it is; so does the shortcut to the field.
+  ctx.type("half a thought");
+  expect(ctx.press("Escape")).toBe(false);
+  ctx.type("");
+  ctx.press("Escape", { shiftKey: true });
+  expect(ctx.press("Escape", { isComposing: true })).toBe(false);
+  // The menu takes the key that closes it, and only the next one stops.
+  ctx.type("/new");
+  expect(slash(ctx).length).toBeGreaterThan(0);
+  ctx.press("Escape");
+  expect(cancel).not.toHaveBeenCalled();
+  ctx.type("");
+  expect(ctx.press("Escape")).toBe(true);
+  expect(cancel).toHaveBeenCalledWith("r1", "user");
+  // Outside the field a draft does not count: Stop, not Send.
+  ctx.type("half a thought");
+  ctx.field.blur();
+  expect(ctx.press("Escape", {}, ctx.document.body)).toBe(true);
+  expect(cancel).toHaveBeenCalledTimes(2);
+});
+
+it("a dialog that closes on Escape does not stop the answer behind it", () => {
+  const ctx = boot();
+  const cancel = vi.fn(() => true);
+  ctx.App.runRegistry = { visible: () => ({ runId: "r1" }), cancel };
+  ctx.window.isRunActive = () => true;
+  const dialog = ctx.document.createElement("dialog");
+  dialog.setAttribute("open", "");
+  ctx.document.body.append(dialog);
+  dialog.addEventListener("keydown", () => dialog.removeAttribute("open"));
+  ctx.press("Escape", {}, dialog);
+  expect(cancel).not.toHaveBeenCalled();
+});
+
+it("goes to the next chat with Option and an arrow, except where that moves the caret", () => {
+  const { window, field, press, document } = boot();
+  const steps = [];
+  window.App.chatList = { neighbour: step => step > 0, openNeighbour: step => steps.push(step) };
+  expect(press("ArrowDown", { altKey: true })).toBe(true);
+  // Nothing above it, and a plain arrow is not a shortcut.
+  expect(press("ArrowUp", { altKey: true })).toBe(false);
+  document.body.tabIndex = -1;
+  press("ArrowDown", {}, document.body);
+  field.value = "Two\nlines";
+  expect(press("ArrowDown", { altKey: true })).toBe(false);
+  expect(steps).toEqual([1]);
 });
