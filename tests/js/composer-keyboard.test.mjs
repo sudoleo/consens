@@ -116,6 +116,30 @@ describe("composer keyboard in Safari", () => {
     expect(section().style.getPropertyValue("--keyboard-lift")).toBe("368px");
   });
 
+  it("lays ground on the page where Safari paints nothing fixed", async () => {
+    const { window, viewport, body, settle } = phone();
+    const ground = () => window.document.querySelector(".container > .keyboard-ground:not([hidden])");
+    body.getBoundingClientRect = () => new window.DOMRect(0, -window.scrollY, LAYOUT.width, 3000);
+    window.scrollY = 500;
+    window.document.getElementById("questionInput").focus();
+    expect(ground()).toBeNull();
+    Object.assign(viewport, { height: 546, offsetTop: 328 });
+    viewport.dispatchEvent(new window.Event("resize"));
+    await settle(40);
+    // From behind the field to under the keyboard, on the page: 500 + 874 - 40, less the scroll.
+    expect([ground().style.top, ground().style.height]).toEqual(["834px", "874px"]);
+
+    // It ends with the page, which must not grow by it.
+    window.scrollY = 2126;
+    window.dispatchEvent(new window.Event("scroll"));
+    await settle(40);
+    expect(ground().style.height).toBe("40px");
+
+    window.document.getElementById("questionInput").blur();
+    await settle(10);
+    expect(ground()).toBeNull();
+  });
+
   it("does not listen for the app's word", async () => {
     const { tell, body, settle } = phone();
     tell(comes.detail);

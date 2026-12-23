@@ -5985,6 +5985,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Für jedes Layout gilt (Vertrag, §8): `body.keyboard-open` solange eine
   Tastatur die Seite deckt, und `--keyboard-inset` an `<body>` (px, wie weit
   sie von der Layout-Unterkante hinaufreicht, `0px` ohne). Die Werte enden an
+  Unter dem Feld liegt in Safari bis hinter die Tastatur der Seitengrund, sonst
+  schien der Thread um Safaris Adresse und Tastaturleiste durch: im
+  Layout-Viewport als Schatten des Composers (`shell.css`), darunter als
+  `.keyboard-ground` auf der Seite selbst. Safari schiebt beim Öffnen meist bis an
+  den unteren Rand des Layout-Viewports und malt dort nichts Fixiertes mehr
+  (am Simulator gemessen). Die Fläche folgt jedem Scrollen und endet mit der
+  Seite, damit diese nicht wächst; in der iPhone-App gibt es sie nicht.
   den Turns: `shell.css` setzt `--keyboard-inset`, `--dur-keyboard`,
   `--ease-keyboard` und `--thread-composer-height` an `.thread-history`,
   `.agent-answer` und `#bookmarksContainer` auf `initial`, sonst berechnet
