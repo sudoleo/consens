@@ -1199,6 +1199,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   fragt deshalb `onScreen(runId)` oder `opening()`, nicht `isVisible`.**
   `whenOpened()` löst sich mit `true`, sobald der gewählte Chat steht, und mit
   `false`, wenn er nicht kommt oder ein anderer gewählt wurde.
+  **Welcher Chat gewollt ist, entscheidet eine einzige Zählung:** Jede Absicht
+  (Zeile, Zurück/Vor, neuer Chat, Senden) erhöht sie sofort, noch vor der
+  ersten Anfrage (`intend()`, und jeder Wechsel der Ansicht), und jede späte
+  Antwort vergleicht ihren Stand mit `intent()`. Was von selbst weitergeht,
+  erhöht sie nie: `create({background | unasked: true})`,
+  `clearVisible({unasked: true})`, `openBookmark(id, {unasked: true})`.
+  `awaited()` heißt, eine Wahl ist noch unterwegs; sie endet mit einer Ansicht,
+  mit `failOpening()` oder mit `stay()` (gewählt ist, was schon da steht, etwa
+  beim Senden). Ein zweiter Zähler daneben ist ein Fehler.
 - **`chat-address.js`** (Head-Bundle, nach `run-registry.js`, `App.chatAddress`) —
   ein Chat hat die Adresse `/app#chat=<id>`. Das Fragment ist Absicht: Es geht an
   keinen Server und steht in keinem Referrer, Umami lässt es weg
@@ -1211,8 +1220,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   temporäre Chats, die Startseite und eine Frage, die der Server noch nicht hat.
   Umgekehrt gilt die Adresse beim Laden, bei Zurück/Vor (`popstate`) und wenn
   jemand sie eintippt: `openBookmark(id, {quiet: true})`, das bei 403/404 nichts
-  sagt. Liegt etwas über dem Chat, schließt Zurück erst das und nimmt den Schritt
-  zurück (`history.state.chatStep` zählt die Schritte). Beim Laden meldet es den
+  sagt. Kommt ein Chat nicht, ersetzt die Adresse nur: Ein neuer Eintrag schnitte
+  ab, was hinter ihm noch per Vor erreichbar ist. Zurück während des Ladens
+  gilt sofort, der Chat des Ladens kommt dann nicht mehr. Liegt etwas über dem
+  Chat, schließt Zurück erst das und nimmt den Schritt
+  zurück (`history.state.chatStep` zählt die Schritte), auch die eigenen Fenster
+  „Erinnerung bearbeiten“ und „Gmail & Kalender“ (`OWN_WINDOWS`, über deren Escape). Beim Laden meldet es den
   Chat der Registry schon vor dem ersten Bild als „öffnend“; `app-bootstrap.js`
   malt dann den Thread mit Platzhaltern statt der Startseite, und das Feld bekommt
   den Entwurf dieses Chats. Klappt es nicht (abgemeldet, anderes Konto, Chat
@@ -1271,9 +1284,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sessionStorage `consensio.draftFiles.v1`, dazu die Höhe der Dateizeile: `seed()`
   hält ihren Platz im ersten Bild frei. Verglichen wird bei
   `consensio:attachments-change` und mit jedem `composerDrafts.save()`, aber erst,
-  wenn der Wechsel fertig ist (Microtask), Entferntes und Gesendetes wird sofort
-  geschrieben. Der neue Stand ersetzt den alten in einer Transaktion, sein Name
-  steht erst danach in sessionStorage. Solange seine Seite lebt, hält ein Tab die
+  wenn der Wechsel fertig ist (Microtask), und dann sofort geschrieben. Eine Datei,
+  die erst nach einem Chatwechsel fertig gelesen ist, meldet `attachments.js`
+  selbst. Der neue Stand ersetzt den alten in einer Transaktion. Sein Name steht
+  gleich in sessionStorage, außer dort steht noch der Eintrag eines anderen Tabs:
+  dann erst danach. Geht nach dem Neuladen eine Nachricht hinaus, bevor die
+  Dateien zurück sind, verfallen nur die ihres Chats. Solange seine Seite lebt, hält ein Tab die
   Sperre seines Eintrags (`navigator.locks`, `consens-draft-<Tab>`): Ein
   duplizierter Tab bekommt sie nicht und übernimmt die Dateien in einen eigenen
   Eintrag. Nie gespeichert werden Dateien temporärer
@@ -7840,7 +7856,8 @@ gespeicherter Turn beendet, `running` (z. B. alter Server im Deploy) prüft nach
 (ein Turn kann noch in Vorbereitung sein) oder 40 min ohne neues Frame und
 ohne Stream-Byte (`MAX_FOLLOW_MS`; seit 2026-10-29 erst nach einem leeren
 Poll geprüft und nie, solange eine Pause auf den Nutzer wartet, Option
-`paused`; vorher ab Beginn des Folgens gezählt, A-B1) geben auf, mit
+`paused`; ein bestätigtes `running` und die Rückkehr nach einer Zeit ohne
+Verbindung beginnen die Frist neu; vorher ab Beginn des Folgens gezählt, A-B1) geben auf, mit
 dem ursprünglichen Fehler. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
@@ -7879,7 +7896,12 @@ vor höchstens 10 min endete (`RESUME_FRESH_MS`, gezählt ab `completed_at`/
 `failed_at` des Turns; bis 2026-10-28 ab dem Absenden, sodass ein über 10 min
 langer VM-Lauf, der kurz vor dem Reload endete, verworfen wurde), bekommt wieder einen
 Run-Context und wird ohne neuen Aufruf verfolgt; einen längst beendeten oder
-dem Server unbekannten Turn verwirft es (`dropPending`). `queue` sind die
+dem Server unbekannten Turn verwirft es (`dropPending`). Steht schon ein Lauf oder
+ein Chat auf dem Schirm, oder wurde inzwischen etwas anderes gewählt, läuft er
+im Hintergrund weiter. Für den Chat der Adresse fragen zwei nach demselben Turn,
+`resumePending` und `followRunning`: `resumePending` wartet auf dessen Ausgang
+(`takeovers`) und lässt erst los, wenn der Lauf übernommen ist. Endete der Turn
+zwischen beiden Fragen, lädt `showSaved` den Chat einmal nach. `queue` sind die
 wartenden Nachrichten (`#agentQueue`, `{text, state, noteId, files?}`, nach jeder
 Änderung geschrieben, `persistQueue`; seit 2026-10-29, A-B4): Ein Reload
 stellt sie wieder auf (`restoreQueue`), was der Lauf nicht gelesen hat, geht
@@ -9947,7 +9969,12 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   30 Abrufe je Minute, und nicht unter dem Finger, der vielleicht scrollt).
   Endet auf dem eigenen Computer eine Aufgabe in einem Chat, der nicht auf dem
   Schirm steht, holt `bookmarkUi.keepAhead` (aus `connect-tasks.js`) ihn in
-  den Speicher. Nur eine echte Änderung
+  den Speicher. Was vor diesem Ende angefragt wurde, wird noch einmal geholt
+  (`bookmarkChanges`). Einen Chat auf einem Computer, der weg ist, fragt
+  `connectChats.reach` erst nach; wer inzwischen etwas anderes wählt, bekommt
+  das. Gibt es einen gemerkten Chat nicht mehr (403/404 der Prüfung), nimmt
+  `dropGoneBookmark` ihn aus Speicher und Liste, sagt es und geht zur
+  Startseite. Nur eine echte Änderung
   (`bookmarkViewSignature`) rendert ihn neu, ohne die Leseposition zu bewegen.
   Eine Prüfung, deren Transkript nicht lädt, ändert seit 2026-11-04 nichts
   (vorher zeichnete sie den Rückfall ohne frühere Nachrichten darüber).

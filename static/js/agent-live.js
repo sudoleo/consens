@@ -122,6 +122,8 @@
     // Otherwise the live line changes its mind with every poll.
     function reached() {
       failures = 0;
+      // Nothing could be asked meanwhile, so that time was no silence.
+      if (offline) followSince = Date.now();
       setOffline(false);
     }
     function setOffline(value) {
@@ -218,6 +220,8 @@
       if (outcome?.data?.turn) { finish(outcome); return; }
       if (outcome === 'offline') { failures += 1; setOffline(true); schedule(backoff()); return; }
       reached();
+      // Confirmed to run: that is news, whatever time was spent out of reach.
+      if (outcome === 'running') followSince = Date.now();
       if (expired()) { finish(null); return; }
       if (outcome === 'running') {
         gone = 0;

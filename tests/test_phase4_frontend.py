@@ -46,11 +46,14 @@ def test_bookmark_writes_and_views_are_bound_to_auth_and_intent_generations():
     assert "saveBookmarkConsensus" not in firebase
     assert "requestUid" in model_save and "requestGeneration" in model_save
     assert model_save.count("isCurrentAuthenticatedUser(requestUid, requestGeneration)") >= 3
-    assert "const requestEpoch = ++bookmarkViewEpoch" in open_bookmark
-    # After the one (parallel) load and in its failure path; the background
-    # check of a remembered chat has its own epoch.
+    # The one count of what is wanted lives in run-registry.js.
+    assert "bookmarkViewEpoch" not in firebase
+    assert "registry.intend()" in open_bookmark
+    # After the one (parallel) load; the background check of a remembered chat
+    # compares with the count it was shown at.
     assert open_bookmark.count("viewIsCurrent()") >= 2
-    assert "shownEpoch === bookmarkViewEpoch && isCurrentAuthenticatedUser(requestUid, requestGeneration)" in open_bookmark
+    assert "shownAt === registry.intent()" in open_bookmark
+    assert open_bookmark.count("isCurrentAuthenticatedUser(requestUid, requestGeneration)") >= 4
 
 
 def test_bookmark_save_failures_are_visible_and_deduplicated():

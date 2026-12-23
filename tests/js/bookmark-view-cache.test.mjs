@@ -20,11 +20,19 @@ function slice(start, end) {
   return FIREBASE.slice(from, FIREBASE.indexOf(end, from));
 }
 
+// The part of run-registry.js the loader asks, without a run of its own.
+function registryDouble(extra = {}) {
+  let intents = 0;
+  return { findByBookmarkId: () => null, visible: () => null, opening: () => "", getSelectedConversationIdentity: () => null,
+    intent: () => intents, intend: () => ++intents, awaited: () => false, stay() {}, beginOpening() {}, failOpening() {},
+    clearVisible: vi.fn(() => { intents += 1; }), ...extra };
+}
+
 function harness(views, { fetch = null } = {}) {
   // The phone menu (`menu`), the frames asked for and what happened, in order.
   const page = { menu: false, frames: [], log: [], opening: false };
   const win = { App: { chatScroll: { closeMenu() { if (page.menu) page.log.push("menu closes"); page.menu = false; } }, watch: {},
-    runRegistry: { findByBookmarkId: () => null }, usageLimit: { hide: vi.fn() } },
+    runRegistry: registryDouble(), usageLimit: { hide: vi.fn() } },
     innerWidth: 390, requestAnimationFrame: run => page.frames.push(run) };
   const document = { hidden: false, body: { classList: { contains: () => false } },
     querySelector: selector => (selector === ".sidebar.active" ? page.menu : selector.includes("thread-opening") && page.opening) || null };
@@ -37,16 +45,17 @@ function harness(views, { fetch = null } = {}) {
   Function("window", "document", "auth", "authState", "bookmarkWriteAllowed", "syncActiveBookmark",
     "isCurrentAuthenticatedUser", "hideChatOpening", "showChatOpening", "loadSingleBookmarkUI",
     "bookmarkViewCache", "BOOKMARK_VIEW_CACHE_SIZE", "bookmarkDetailCache", "activeBookmarkId",
-    "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "bookmarkViewEpoch", "console", "fetch",
-    "bookmarkAhead", "BOOKMARK_AHEAD_MS",
-    `${slice("function rememberBookmarkView(", "window.loadAllBookmarkMetadata")}
+    "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "console", "fetch",
+    "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges",
+    `${slice("function giveViewBack(", "// Detail and transcript of one chat")}
+    ${slice("const bookmarkChangesOf",  "window.loadAllBookmarkMetadata")}
     ${slice("async function renameBookmark(", "// Pin moves the chat")}
     Object.assign(window, { renameBookmark, press: loadBookmarkAhead, keepAhead: keepBookmarkAhead });`)(
     win, document, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 }, () => true,
     id => { active = id ?? active; page.log.push(`row ${active}`); }, () => true,
     () => { page.opening = false; }, id => { page.opening = true; page.log.push(`skeleton ${id}`); return {}; },
     (bookmark, ...rest) => { page.log.push(`chat ${bookmark.id}`); drawn(bookmark, ...rest); }, cache, 10, details, () => active,
-    () => {}, loadBookmarkView, null, 0, { warn() {}, error() {} }, fetch, null, 5000);
+    () => {}, loadBookmarkView, null, { warn() {}, error() {} }, fetch, null, 5000, new Map());
   return { press: win.press, keepAhead: win.keepAhead, open: win.openBookmark, rename: win.renameBookmark, drawn, cache, details, loadBookmarkView, win, page, document };
 }
 
@@ -60,20 +69,20 @@ const other = { bookmark: { id: "b", chat_id: "d".repeat(32), title: "B" }, turn
 const failed = { ...full, turns: [], conversationLoadFailed: true };
 
 describe("a chat that is loading", () => {
-  // The listener that drops a pending answer, beside the real registry.
-  function epochs() {
+  // The listener that takes the skeleton away, beside the real registry.
+  function counted() {
     const app = loadScripts(["static/js/run-registry.js"]);
     const { window } = app;
     const user = { uid: "owner" };
     window.auth = { currentUser: user };
-    const read = Function("window", "hideChatOpening", "clearPreparedBookmarkShareResult",
-      `let bookmarkViewEpoch = 0; ${slice('window.addEventListener("consensio:run-registry-change", event => {', "function publishAuthState(")}
-       return () => bookmarkViewEpoch;`)(window, () => { app.hidden = (app.hidden || 0) + 1; }, () => {});
-    return { app, read, registry: window.App.runRegistry };
+    Function("window", "hideChatOpening", "clearPreparedBookmarkShareResult",
+      slice('window.addEventListener("consensio:run-registry-change", event => {', "function publishAuthState("))(
+      window, () => { app.hidden = (app.hidden || 0) + 1; }, () => {});
+    return { app, read: window.App.runRegistry.intent, registry: window.App.runRegistry };
   }
 
   it("is not dropped by a run that starts in the background, only by another view", () => {
-    const { app, read, registry } = epochs();
+    const { app, read, registry } = counted();
     registry.beginOpening("a");
     const before = read();
     const run = registry.create({ background: true, question: "Elsewhere", bookmarkId: "b", config: {} });
@@ -311,8 +320,9 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
     const dom = new JSDOM(`<div id="bookmarksContainer"><div class="bookmark" data-id="y"></div></div><div class="container"></div>`);
     const { document } = dom.window;
     const notices = [];
-    const clearVisible = vi.fn();
-    const win = { App: { chatScroll: {}, watch: {}, runRegistry: { findByBookmarkId: () => null, clearVisible, visible: () => null },
+    const runRegistry = registryDouble();
+    const { clearVisible } = runRegistry;
+    const win = { App: { chatScroll: {}, watch: {}, runRegistry,
       undoNotice: { show: notice => { notices.push(notice); return notice; } } } };
     const drawn = vi.fn();
     const pending = [];
@@ -321,17 +331,18 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
     Function("window", "document", "auth", "authState", "bookmarkWriteAllowed", "syncActiveBookmark",
       "isCurrentAuthenticatedUser", "hideChatOpening", "showChatOpening", "loadSingleBookmarkUI",
       "bookmarkViewCache", "BOOKMARK_VIEW_CACHE_SIZE", "bookmarkDetailCache", "activeBookmarkId",
-      "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "bookmarkViewEpoch", "console",
+      "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "console",
       "undoableBookmarkDeletes", "collapseBookmarkRow", "expandBookmarkRow", "BOOKMARK_UNDO_MS", "deleteBookmark",
-      "bookmarkAhead", "BOOKMARK_AHEAD_MS",
-      `${slice("function rememberBookmarkView(", "window.loadAllBookmarkMetadata")}
+      "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges",
+      `${slice("function giveViewBack(", "// Detail and transcript of one chat")}
+      ${slice("const bookmarkChangesOf", "window.loadAllBookmarkMetadata")}
       ${slice("function leaveDeletedChat(", "// Settles every deletion")}
       window.deleteBookmarkWithUndo = deleteBookmarkWithUndo;`)(
       win, document, { currentUser: { uid: "owner" } }, { generation: 1 }, () => true, () => {},
       // The chat on screen before stays the selected one until the new one is drawn.
       () => true, () => {}, () => ({}), drawn, new Map(), 10, new Map(), () => "x",
-      () => {}, loadBookmarkView, null, 0, { warn() {}, error() {} },
-      new Map(), () => {}, () => {}, 5000, deleteBookmark, null, 5000);
+      () => {}, loadBookmarkView, null, { warn() {}, error() {} },
+      new Map(), () => {}, () => {}, 5000, deleteBookmark, null, 5000, new Map());
     const row = document.querySelector(".bookmark");
 
     const opening = win.openBookmark("y");

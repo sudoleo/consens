@@ -6271,9 +6271,87 @@ describe("agent turns that outlive their connection", () => {
     await vi.waitFor(() => expect(w.App.runRegistry.list().some(run => run.requestIdentity === "req-follow")).toBe(true));
     const run = w.App.runRegistry.list().find(item => item.requestIdentity === "req-follow");
     await vi.waitFor(() => expect(run.status).toBe("succeeded"));
-    await vi.waitFor(() => expect(w.openBookmark).toHaveBeenCalledWith("b_follow"));
+    await vi.waitFor(() => expect(w.openBookmark).toHaveBeenCalledWith("b_follow", { unasked: true }));
     // openBookmark (firebase.js) shows a run it finds by the bookmark instead of loading the saved chat.
     expect(w.App.runRegistry.findByBookmarkId("b_follow")).toBe(null);
+    dom.window.close();
+  });
+
+  const pendingOf = (id, bookmark, followup = true) => ({ at: Date.now(), title: "Chat", followup,
+    body: { chat_id: CHAT, question: "Second", client_request_id: id, bookmark_id: bookmark, recover_only: false,
+      model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] } });
+  const savedBasis = id => ({ bookmarkId: id, chatId: CHAT, turnId: "c".repeat(32), question: "First", consensus: "First answer",
+    executionMode: "agent", currentTurn: { id: "c".repeat(32), question: "First", consensus: "First answer", status: "completed" },
+    historyTurns: [], title: "Chat" });
+  const RUNNING = { ok: false, status: 409, data: { code: "request_running", recovery_state: "running" } };
+
+  it("leaves a run that is on screen there when the next one is picked up after a reload", async () => {
+    const { window: w, dom } = bootFollow({
+      before: window => window.sessionStorage.setItem("agent_pending_runs_owner",
+        JSON.stringify([pendingOf("req-a", "b_a"), pendingOf("req-b", "b_b")])),
+      pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    w.streamSSERequest.mockImplementation(async () => RUNNING);
+    await selectAgent(w);
+    await vi.waitFor(() => expect(w.App.runRegistry.list()).toHaveLength(2));
+    expect(w.App.runRegistry.visible().requestIdentity).toBe("req-a");
+    dom.window.close();
+  });
+
+  it("leaves a new chat alone that was chosen while a run was asked after", async () => {
+    let answer;
+    const { window: w, dom } = bootFollow({
+      before: window => window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([pendingOf("req-a", "b_a")])),
+      pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    w.streamSSERequest.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+    await selectAgent(w);
+    await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+    w.App.runRegistry.clearVisible();
+    answer(RUNNING);
+    await vi.waitFor(() => expect(w.App.runRegistry.list()).toHaveLength(1));
+    expect(w.App.runRegistry.visible()).toBeNull();
+    dom.window.close();
+  });
+
+  // Asked twice about the same turn (resumePending, followRunning): it ran
+  // the first time and was over the second, and neither showed its answer.
+  it("shows the saved answer of a turn that ends between the two questions about it", async () => {
+    const { window: w, dom } = bootFollow({
+      before: window => {
+        window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([pendingOf("req-a", "b_a")]));
+        window.openBookmark = vi.fn(async () => true);
+      },
+      pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    const over = { ok: true, status: 200, data: { turn: { id: TURN, status: "completed", completed_at: new Date().toISOString() } } };
+    const answers = [RUNNING, over];
+    w.streamSSERequest.mockImplementation(async () => (answers.length > 1 ? answers.shift() : answers[0]));
+    const registry = w.App.runRegistry;
+    registry.beginOpening("b_a");
+    await selectAgent(w);
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(1));
+    registry.showSavedView({ type: "bookmark", bookmarkId: "b_a" }, savedBasis("b_a"));
+    const took = w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_a",
+      turn: { id: TURN, question: "Second", client_request_id: "req-a", agent_settings: {} } });
+    expect(await took).toBe(false);
+    await vi.waitFor(() => expect(w.sessionStorage.getItem("agent_pending_runs_owner")).toBe(null));
+    // Once, whichever of the two found out first.
+    expect(w.openBookmark.mock.calls).toEqual([["b_a", { unasked: true }]]);
+    expect(registry.list()).toHaveLength(0);
+    dom.window.close();
+  });
+
+  it("goes on in the open chat when nobody else took its running turn over", async () => {
+    const { window: w, dom } = bootFollow({
+      before: window => window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([pendingOf("req-a", "b_a")])),
+      pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    w.streamSSERequest.mockImplementation(async () => RUNNING);
+    const registry = w.App.runRegistry;
+    registry.beginOpening("b_a");
+    await selectAgent(w);
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(1));
+    // The chat was read before the server named the turn as running.
+    registry.showSavedView({ type: "bookmark", bookmarkId: "b_a" }, savedBasis("b_a"));
+    await vi.waitFor(() => expect(registry.visible()?.requestIdentity).toBe("req-a"));
+    expect(registry.visible().historyTurns.map(turn => turn.question)).toEqual(["First"]);
     dom.window.close();
   });
 

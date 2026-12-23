@@ -110,17 +110,24 @@
   }
   async function open(id) {
     const ok = await window.openBookmark?.(id, { quiet: true });
-    // Opened something else meanwhile: that has written its own address.
-    if (!ok && read() === id) sync({ replace: true });
-    return ok;
+    // Something else chosen meanwhile (undefined) writes its own address.
+    if (ok === false && read() === id) sync({ replace: true });
   }
 
+  const OWN_WINDOWS = ".memory-edit-backdrop:not([hidden]), .agent-google-overlay:not([hidden])";
   // What lies over the chat goes first, one step at a time.
   function closeTop() {
     if (App.popover?.anyOpen?.()) { App.popover.closeAll(); return true; }
     const dialog = [...document.querySelectorAll("dialog[open]:not(.is-docked)")].pop();
     if (dialog) {
       if (dialog.dispatchEvent(new Event("cancel", { cancelable: true }))) App.modalDialog?.close?.(dialog);
+      return true;
+    }
+    // The app's own windows close as their Escape does: one that is saving
+    // stays, and so does the chat under it.
+    const own = [...document.querySelectorAll(OWN_WINDOWS)].pop();
+    if (own) {
+      (own.querySelector('[role="dialog"]') || own).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       return true;
     }
     if (document.querySelector(".sidebar.active")) { App.chatScroll?.closeMenu?.(); return true; }
@@ -134,7 +141,16 @@
     const by = event.state?.chatStep === undefined ? 0 : step - here;
     if (comesBack) { comesBack = false; here = step; sync(); return; }
     const id = inChat() ? read() : null;
-    if (id === null || !settled) { here = step; return; }
+    if (id === null) { here = step; return; }
+    if (!settled && !begun) {
+      // The chat of the load is not asked for yet: this one takes its place.
+      here = step;
+      if (id) { expected = known = id; registry().beginOpening(id); }
+      else { known = ""; giveUp(); }
+      return;
+    }
+    // From here on the address says what is wanted, not the load.
+    settled = true;
     if (id !== known && by && closeTop()) {
       undone = true;
       window.history.go(-by);
@@ -142,8 +158,9 @@
     }
     here = step;
     ahead = "";
-    if (id === known && shown() === id) return;
+    if (id === known && shown() === id && !registry().opening()) { registry().stay(); return; }
     known = id;
+    registry().intend();
     if (id) open(id);
     else toStart();
   });
@@ -158,8 +175,9 @@
       comesBack = true;
       window.history.back();
     }
-    // Several changes made together are one step.
-    else queueMicrotask(() => sync());
+    // Several changes made together are one step. A chat that did not open is
+    // none: a new entry would cut off those Forward still leads to.
+    else queueMicrotask(() => sync({ replace: type === "opening-failed" }));
   });
 
   // ---- The load ---------------------------------------------------------------
@@ -187,7 +205,7 @@
     expected = "";
     // Another chat, or a new one, was chosen before this one could open.
     const left = () => registry().opening() ? registry().opening() !== id : shown() !== "" || document.body.classList.contains("is-hero");
-    if (!left() && !await window.openBookmark?.(id, { quiet: true }) && !left()) { giveUp(); return; }
+    if (!left() && await window.openBookmark?.(id, { quiet: true, unasked: true }) === false && !left()) { giveUp(); return; }
     settled = true;
     sync();
   }
