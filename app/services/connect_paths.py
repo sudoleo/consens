@@ -32,8 +32,8 @@ FILE_NAME = re.compile(r"[A-Za-z0-9._~!*'()%-]{0,900}")
 
 _ID = r"[0-9a-f]{32}"
 _PARTS = {"chat": _ID, "file": _ID, "turn": _ID, "note": r"[0-9a-f]{12,32}",
-          # A browser's key, a folder on the computer and a file's place in a list of changes.
-          "key": _ID, "folder": r"[0-9a-f]{12}", "index": r"[0-9]{1,3}",
+          # A browser's key, a folder on the computer, a skill or server there and a file's place in a list of changes.
+          "key": _ID, "folder": r"[0-9a-f]{12}", "tool": r"[0-9a-f]{12}", "index": r"[0-9]{1,3}",
           # The browser's own request identity (AgentRequest.client_request_id).
           "request": r"[A-Za-z0-9](?:[A-Za-z0-9_:-]|\.(?!\.)){0,127}"}
 _CURSOR, _NUMBER = re.compile(r"[A-Za-z0-9_=.:-]{0,512}"), re.compile(r"[0-9]{1,16}")
@@ -98,6 +98,7 @@ ROUTES = (
     Route("POST", "access/devices", body="json"),
     Route("DELETE", "access/devices/{key}"),
     Route("DELETE", "access/folders/{folder}"),
+    Route("DELETE", "access/tools/{tool}"),
     Route("PATCH", "chats/{chat}/access", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/hold", body="json"),
     Route("GET", "chats/{chat}/turns/{turn}/changes/{index}"),

@@ -75,7 +75,7 @@ export function reasoningSections(text) {
 
 export const TOOLS = {
   command: "vm_exec", read: "vm_read_file", write: "vm_write_file", edit: "vm_edit_file", view: "vm_view_image",
-  search: "web_search", fetch: "read_source",
+  search: "web_search", fetch: "read_source", own: "own_tool",
 };
 
 function toolFields(tool) {
@@ -83,6 +83,8 @@ function toolFields(tool) {
     return { command: tool.command, ...(tool.output === undefined ? {} : { output: tool.output }), ...(Number.isInteger(tool.exit_code) ? { exit_code: tool.exit_code } : {}) };
   }
   if (tool.name === "search") return { queries: tool.query ? [tool.query] : [], ...(tool.sources ? { sources: tool.sources, count: 1 } : {}) };
+  // What went in and came out can hold anything of the person's. The page shows only which one it was.
+  if (tool.name === "own") return { server: tool.server, tool: tool.tool };
   if (tool.name === "fetch") {
     let host = "";
     try {
@@ -153,6 +155,9 @@ export class Writer {
     else if (event.k === "aside") this.aside(event.text);
     else if (event.k === "reasoning") this.reasoning(event);
     else if (event.k === "tool") this.tool(event);
+    else if (event.k === "drafting") this.drafting(event);
+    else if (event.k === "thinking") this.thinks();
+    else if (event.k === "unstarted") event.names.forEach((server) => this.unstarted(server));
     else if (event.k === "note") {
       this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true } : { from_user: true }) });
       this.acted = true;
@@ -205,6 +210,12 @@ export class Writer {
     this.activity(this.id, "thinking", "progress", { text: line, summary_source: "provider_summary" });
   }
 
+  /** The model has begun to think. Its thoughts follow only if the provider passes them on. Live only, like `drafting`. */
+  thinks() {
+    this.advance();
+    this.record("activity", { type: "activity", version: 1, step_id: this.id, kind: "status", id: `${this.id}/thinks`, status: "working", thinking: true, clear_response: false });
+  }
+
   closeThought() {
     if (!this.thought) return;
     const sections = reasoningSections(this.thought);
@@ -213,6 +224,16 @@ export class Writer {
     this.part = "";
     this.said = "";
     if (line) this.activity(this.id, "thinking", "progress", { text: line, sections, summary_source: "provider_summary" });
+  }
+
+  /** The step the model is still writing down. Only for whoever watches: the step itself says it once it runs. */
+  drafting({ id, name, path, lines }) {
+    this.closeThought();
+    const step = this.id;
+    this.record("activity", {
+      type: "activity", version: 1, step_id: step, kind: "status", id: `${step}/drafting-${id}`, status: "working", tool: TOOLS[name] || "other",
+      ...(path ? { path } : {}), ...(lines ? { lines } : {}), clear_response: false,
+    });
   }
 
   tool(tool) {
@@ -227,6 +248,11 @@ export class Writer {
       name: TOOLS[tool.name] || "other", status: tool.state, started_at: new Date(place.at).toISOString(), ...toolFields(tool),
       ...(tool.state === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });
+  }
+
+  /** One of the person's servers did not start: the answer goes on without its tools. */
+  unstarted(server) {
+    this.activity(this.id, `unstarted-${hashOf(server).slice(0, 12)}`, "tool", { name: TOOLS.own, status: "failed", server, tool: "", started_at: new Date(this.clock()).toISOString(), duration_ms: 0 });
   }
 
   /** Tasks given to helpers, or a question to several models (`name`): one entry from the beginning of the call to its end, with each helper as it is now. */

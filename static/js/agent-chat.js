@@ -3804,6 +3804,7 @@
       if (answer.dataset.renderMode !== 'stream') return;
       const started = performance.now();
       renderAnswerBody(answer, context.consensus.streamText || "", 'stream');
+      App.agentActivity?.wrote?.(document.getElementById("agentAnswerActivity"), context.consensus.streamText || "");
       const cost = performance.now() - started;
       paintAfter = cost > 8 ? performance.now() + cost * 2 : 0;
     };

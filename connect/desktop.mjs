@@ -21,7 +21,7 @@ import { Arrival } from "./arrival.mjs";
 import { listen, taken, tell } from "./control.mjs";
 import { logger, survive } from "./log.mjs";
 import { PAIR_ERRORS, checkBase, cleanCode, forgetToken, leaving, pair, readDevice, release, unwritten } from "./pair.mjs";
-import { decideHere, onlyLess } from "./person.mjs";
+import { besides, decideHere, onlyLess } from "./person.mjs";
 import { changeSettings, readJson } from "./paths.mjs";
 import { run } from "./process.mjs";
 import { findClaude } from "./providers/claude.mjs";
@@ -293,7 +293,7 @@ export class Desktop {
     const { app, device } = this;
     if (!device) return { error: "over" };
     const access = app ? null : accessOf(this.paths, device);
-    const now = app ? await app.person(request) : { error: await decideHere({ access, paths: this.paths }, request), ...access.local(), holds: [] };
+    const now = app ? await app.person(request) : { error: await decideHere({ access, paths: this.paths }, request), ...access.local(), ...besides({ access, paths: this.paths }, request), holds: [] };
     this.decided = { do: String(request?.do || ""), error: now.error, count: (this.decided?.count || 0) + 1 };
     this.tell();
     return now;

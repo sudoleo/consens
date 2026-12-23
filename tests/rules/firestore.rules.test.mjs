@@ -24,6 +24,7 @@ const paths = [
   `api_consensus_keys/rules-${suffix}`,
   `memory_connections/rules-${suffix}`, `memory_connection_slots/${owner}`,
   `connect_devices/rules-${suffix}`, `connect_pairings/rules-${suffix}`, `connect_device_slots/${owner}`,
+  `push_devices/${owner}`, `push_owners/rules-${suffix}`,
   `ops_tokens/rules-${suffix}`, `ops_token_slots/${owner}`,
   `users/${owner}/chats/chat/turns/turn/agents/agent`, `users/${owner}/llm_calls/receipt`,
   `notification_outbox/rules-${suffix}`, `ops_metrics/rules-${suffix}`,

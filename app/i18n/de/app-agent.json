@@ -1500,6 +1500,8 @@
   "Your answer is ready.": "Deine Antwort ist fertig.",
   "The Agent is waiting for you.": "Der Agent wartet auf dich.",
   "Waiting for your decision.": "Wartet auf deine Entscheidung.",
+  "This chat is waiting for you.": "Dieser Chat wartet auf dich.",
+  "Notifications couldn’t be switched on. Try again.": "Benachrichtigungen ließen sich nicht einschalten. Versuch es noch einmal.",
   "The answer couldn’t be completed.": "Die Antwort konnte nicht fertiggestellt werden.",
   "Allowed in this browser.": "In diesem Browser erlaubt.",
   "Your browser asks once when you switch it on.": "Dein Browser fragt einmal, wenn du es einschaltest.",
@@ -1607,5 +1609,15 @@
   "Edit waiting message": "Wartende Nachricht ändern",
   "The message couldn’t be taken back. Try again.": "Die Nachricht ließ sich nicht zurücknehmen. Versuch es noch einmal.",
   "Taking it back…": "Wird zurückgenommen…",
-  "New chat from here. Files on your computer stay as they are now.": "Neuer Chat ab hier. Dateien auf deinem Computer bleiben, wie sie jetzt sind."
+  "New chat from here. Files on your computer stay as they are now.": "Neuer Chat ab hier. Dateien auf deinem Computer bleiben, wie sie jetzt sind.",
+  "Running the tests…": "Führt die Tests aus…",
+  "Building the project…": "Baut das Projekt…",
+  "Working with Git…": "Arbeitet mit Git…",
+  "Searching the files…": "Durchsucht die Dateien…",
+  "Looking at the files…": "Sieht sich die Dateien an…",
+  "Organizing files…": "Ordnet Dateien…",
+  "Loading something from the web…": "Lädt etwas aus dem Netz…",
+  "Running a script…": "Führt ein Skript aus…",
+  "Still writing…": "Schreibt weiter…",
+  "Working on your computer…": "Arbeitet auf deinem Computer…"
 }

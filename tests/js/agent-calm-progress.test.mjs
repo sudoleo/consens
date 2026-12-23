@@ -239,7 +239,7 @@ describe("the calm live view", () => {
     render();
     wait(4100);
     expect(preview().querySelector(".agent-progress-update")).toBe(update);
-    expect(status()).toBe("Working in the workspace…");
+    expect(status()).toBe("Installing packages…");
     // Nothing of the console: no block, no code, no output, no command.
     expect(preview().querySelector(".agent-vm, code, pre, .agent-vm-fold")).toBeNull();
     expect(preview().textContent).not.toContain("pip");
@@ -390,6 +390,108 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("counts a file's lines while the model writes it, in place and without a fade", () => {
+    const { activity, events, render, status, preview, wait, host } = setup();
+    const writing = lines => ({ version: 1, kind: "status", step_id: "completion:0", id: "completion:0/drafting-1",
+      status: "working", tool: "vm_write_file", path: "spiel/kometenkick.html", ...(lines ? { lines } : {}) });
+    activity.receive(events, writing());
+    render();
+    expect(status()).toBe("Writing “kometenkick.html”…");
+    const line = preview().querySelector(".agent-current-status");
+    for (const [lines, words] of [[1, "1 line"], [121, "121 lines"], [1240, "1,240 lines"]]) {
+      wait(100);
+      activity.receive(events, writing(lines));
+      render();
+      expect(status()).toBe(`Writing “kometenkick.html”\u00a0· ${words}`);
+    }
+    expect(preview().querySelector(".agent-current-status")).toBe(line);
+    // The count is not read out every second.
+    expect(line.querySelector("[aria-hidden]").textContent).toBe("\u00a0· 1,240 lines");
+    wait(1300);
+    activity.receive(events, tool({ name: "vm_write_file", status: "running", path: "spiel/kometenkick.html" }));
+    render();
+    expect(status()).toBe("Writing “kometenkick.html”…");
+    activity.dispose(host);
+  });
+
+  it("says what a command is for, never the command", () => {
+    const { activity, events, render, status, host, wait } = setup();
+    for (const [command, words] of [
+      ["/bin/zsh -lc 'cd spiel && npm test'", "Running the tests…"], ["CI=1 npx vitest run a.test.mjs", "Running the tests…"],
+      ["python3 -m pytest -q", "Running the tests…"], ["npm run build", "Building the project…"], ["npm ci", "Installing packages…"],
+      ["git status --short", "Working with Git…"], ["rg -n foo src", "Searching the files…"], ["bash -c \"ls -la\"", "Looking at the files…"],
+      ["python3 - <<'EOF'\nprint(1)\nEOF", "Running a script…"], ["cd \"a b\"; curl -s https://x.de", "Loading something from the web…"],
+      ["osascript -e 1", "Working in the workspace…"], ["gitleaks", "Working in the workspace…"], ["makepasswd", "Working in the workspace…"]]) {
+      activity.receive(events, tool({ name: "vm_exec", status: "running", command }));
+      render();
+      wait(1300);
+      expect(status(), command).toBe(words);
+    }
+    render({ settings: { device_id: "a".repeat(32) } });
+    wait(1300);
+    expect(status()).toBe("Working on your computer…");
+    activity.dispose(host);
+  });
+
+  it("keeps a first sentence that was already being read, and lets a thought stand under it", () => {
+    const { activity, events, render, status, preview, wait, host } = setup();
+    activity.receive(events, { version: 1, kind: "status", step_id: "completion:0", id: "completion:0/retract", status: "working", clear_response: true });
+    activity.receive(events, note("completion:0", "I’ll build a small game."));
+    render();
+    expect(preview().querySelector(".agent-progress-update").textContent).toBe("I’ll build a small game.");
+    activity.receive(events, tool({ name: "vm_write_file", status: "succeeded", path: "a.html" }));
+    activity.receive(events, { version: 1, kind: "progress", step_id: "completion:1", id: "completion:1/thinking",
+      text: "Checking the collisions on a phone.", summary_source: "provider_summary" });
+    render();
+    wait(1300);
+    expect(preview().querySelector(".agent-progress-update").textContent).toBe("I’ll build a small game.");
+    expect(status()).toBe("Checking the collisions on a phone.");
+    activity.dispose(host);
+  });
+
+  it("says the model thinks once it has begun to, also when it keeps its thoughts to itself", () => {
+    const { activity, events, render, status, wait, host } = setup();
+    render();
+    wait(1300);
+    expect(status()).toBe("Analyzing your message…");
+    activity.receive(events, { version: 1, kind: "status", step_id: "completion:0", id: "completion:0/thinks", status: "working", thinking: true });
+    render();
+    expect(status()).toBe("Thinking…");
+    activity.dispose(host);
+  });
+
+  it("says what goes on under an answer that stands still, and leaves as soon as it goes on", () => {
+    const { app, activity, events, render, wait, host } = setup();
+    const row = app.document.createElement("div");
+    row.className = "agent-answer-pending";
+    row.hidden = true;
+    row.innerHTML = '<div class="agent-current-status"></div>';
+    host.after(row);
+    activity.receive(events, { version: 1, kind: "status", step_id: "completion:0", id: "completion:0/responding", status: "responding" });
+    render({ answerText: "Done! " });
+    wait(1100);
+    render({ answerText: "Done! The game " });
+    wait(1100);
+    expect(row.hidden).toBe(true);
+    wait(200);
+    expect([row.hidden, row.textContent]).toEqual([false, "Still writing…"]);
+    // The page draws nothing for words alone: it only says that they came.
+    activity.wrote(host, "Done! The game has");
+    expect(row.hidden).toBe(true);
+    wait(1300);
+    expect(row.hidden).toBe(false);
+    render({ answerText: "Done! The game has three" });
+    expect(row.hidden).toBe(true);
+    activity.receive(events, { version: 1, kind: "status", step_id: "completion:0", id: "completion:0/drafting-1",
+      status: "working", tool: "vm_write_file", path: "a.html", lines: 40 });
+    render({ answerText: "Done! The game has three" });
+    wait(1300);
+    expect(row.textContent).toBe("Writing “a.html”\u00a0· 40 lines");
+    render({ running: false, status: "succeeded", answerText: "Done! The game has three" });
+    expect(row.hidden).toBe(true);
+    activity.dispose(host);
+  });
+
   it("names a written call over an earlier thought, and never one whose words say that somebody else acts", () => {
     const { activity, events, render, status, wait, host } = setup();
     const calling = name => ({ version: 1, kind: "status", step_id: "completion:0", id: "completion:0/tool_call",
@@ -527,7 +629,7 @@ describe("the calm live view", () => {
     window.App.userSettings.set("detailed_progress", false);
     render();
     expect(preview().querySelector(".agent-vm")).toBeNull();
-    expect(status()).toBe("Working in the workspace…");
+    expect(status()).toBe("Running the tests…");
     activity.dispose(host);
   });
 

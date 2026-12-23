@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use crate::state::State;
-use crate::view::{ACCESS, COMMANDS, DEVICE, FOLDER, HOLD, LEAVE, PAIR};
+use crate::view::{ACCESS, COMMANDS, DEVICE, FOLDER, HOLD, LEAVE, PAIR, TOOL};
 
 /// Who wanted to see it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -73,6 +73,7 @@ impl Shown {
             }
             FOLDER => person.question == FOLDER,
             COMMANDS => problem || person.question == COMMANDS,
+            TOOL => problem || state.tool() == self.about,
             DEVICE => problem || !person.waiting.is_empty(),
             HOLD => person.holds.iter().any(|asked| asked.hold.id == self.about),
             _ => false,
@@ -86,6 +87,8 @@ impl Shown {
             (FOLDER | COMMANDS, _) | (ACCESS, Why::Asked) => Some(person(json!({ "do": "decline" }))),
             // As it was before anybody asked, and nobody asks again.
             (ACCESS, Why::First) => Some(person(json!({ "do": "grant", "level": "own" }))),
+            // Another one may be asked about by now.
+            (TOOL, _) => (state.tool() == self.about).then(|| person(json!({ "do": "decline" }))),
             (DEVICE, _) => Some(person(json!({ "do": "decline", "id": self.about }))),
             // The page still asks the same.
             _ => None,
@@ -114,6 +117,7 @@ pub fn due(state: &State, first: bool) -> Option<Shown> {
         FOLDER => return Some(Shown::new(FOLDER, "", Why::Asked, state)),
         ACCESS => return Some(Shown::new(ACCESS, "", Why::Asked, state)),
         COMMANDS if !person.commands.is_empty() => return Some(Shown::new(COMMANDS, "", Why::Asked, state)),
+        TOOL if !state.tool().is_empty() => return Some(Shown::new(TOOL, state.tool(), Why::Asked, state)),
         _ => {}
     }
     if let Some(device) = person.waiting.first() {
@@ -164,6 +168,21 @@ mod tests {
         let failed = state(r#"{"person":{"most":"own"},"decided":{"do":"commands","error":"disk_full","count":1}}"#);
         assert!(shown.stays(&failed));
         assert_eq!(due(&state(r#"{"person":{"most":"own","question":"commands"}}"#), false), None);
+    }
+
+    #[test]
+    fn a_tool_is_asked_about_until_its_own_question_is_gone() {
+        let about = |id: &str| state(&format!(r#"{{"person":{{"most":"all","question":"tool","tool":{{"id":"{id}"}}}}}}"#));
+        let asked = about("t1");
+        let shown = due(&asked, false).unwrap();
+        assert_eq!((shown.kind, shown.about.as_str(), shown.quiet()), (TOOL, "t1", true));
+        assert_eq!(shown.closed(&asked).unwrap(), r#"person {"do":"decline"}"#);
+        // The next question is not this window's, and closing it says no to nothing.
+        assert!(shown.stays(&asked) && !shown.stays(&about("t2")) && shown.closed(&about("t2")).is_none());
+        let settled = state(r#"{"person":{"most":"all"},"decided":{"do":"enable","error":"over","count":1}}"#);
+        assert!(!shown.stays(&settled) && shown.closed(&settled).is_none());
+        assert!(shown.stays(&state(r#"{"person":{"most":"all"},"decided":{"do":"enable","error":"disk_full","count":1}}"#)));
+        assert_eq!(due(&state(r#"{"person":{"most":"all","question":"tool"}}"#), false), None);
     }
 
     #[test]

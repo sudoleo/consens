@@ -210,7 +210,10 @@ export function connected(paths, more = {}) {
   return readDevice(paths);
 }
 
-export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, slots = 8, userHome, ...options } = {}) {
+const NOBODY = tempDir();
+
+/** `userHome` is never the one of whoever runs the tests: what they set up for Claude Code and Codex is none of a test's. */
+export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, slots = 8, userHome = NOBODY, ...options } = {}) {
   const line = server || await FakeServer.open(t);
   const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
   const drivers = { claude: new FakeDriver("claude", { pace }), chatgpt: new FakeDriver("chatgpt", { pace }) };

@@ -73,8 +73,8 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   offline oder Dienst nicht erreichbar), `ShellView`, `Router` (`NavigationDeciding` nach `HostPolicy`),
   `BridgeHandler` (`WKScriptMessageHandlerWithReply`), `Dialogs`
   (`alert`/`confirm`/`prompt` und `<input type="file">`), `FilePicker`,
-  `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `GoogleLogin`
-  (`ASWebAuthenticationSession` und Token-Tausch), `OfflineView` (`Cover`
+  `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `WebSignIn`
+  (`ASWebAuthenticationSession`), `GoogleLogin` (Token-Tausch), `OfflineView` (`Cover`
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
   `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `Haptics`,
   `NetworkWatch`, `AppTabBar`, `Shortcuts` (App Intents) und `Door`
@@ -637,7 +637,7 @@ App-Version**.
   `firebase.js`) macht daraus `App.native`: `null` im Browser, sonst
   `{version, can(name), saveFile(blob, name), openExternal(url),
   setAppearance('light'|'dark'), setNavigation({tab, visible, language}),
-  signInWithGoogle(), haptic(kind),
+  signInWithGoogle(), webSignIn(url), haptic(kind),
   share(content), ready(), pickFiles({source, count, maxBytes}),
   widgetAccess({action, token})}`. Jede Methode gibt ein Promise; eine Absage
   wirft einen `Error` mit `.code`.
@@ -655,7 +655,7 @@ App-Version**.
 - Anfrage `{v: 1, type, payload}`, Antwort `{ok: true, ...}` oder `{ok:
   false, error}` mit `invalid`, `unsupported` (unbekannte Version oder
   Fähigkeit), `too-large` (Datei über 64 MB), `failed`, `forbidden` (fremde
-  Herkunft oder Frame), `cancelled` (die Person hat Googles Seite
+  Herkunft oder Frame), `cancelled` (die Person hat die Anmeldeseite
   geschlossen).
 
 | Fähigkeit | Payload | Antwort | Im Web |
@@ -672,6 +672,7 @@ App-Version**.
 | `chat-voice` | keine eigene Anfrage | keine | `chat-controls.voice` trägt Phase und Schlüssel. Die App reicht die gewählte Aufnahmetaste an `App.nativeChat.receive` weiter. |
 | `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
+| `web-sign-in` | `{url}` (nur `https`) | `{callback}`: die Adresse `consens-sign-in://callback?…`, bei der die Anmeldung endete | `App.native.webSignIn(url)`: Anmeldung bei einem Dienst unter „Eigene Werkzeuge“ (`agent-mcp-sign-in.js`); unten |
 | `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
 | `ready` | `{}` | `{}` | `native-bridge.js` sagt es selbst, sobald die Seite gemalt hat; die Abdeckung fällt |
@@ -693,6 +694,8 @@ Regeln:
   kennen.
 - Was eine fehlende Fähigkeit im Web bedeutet: ohne `sign-in.google` gibt es
   keinen Google-Knopf (Google sperrt OAuth in eingebetteten WebViews), ohne
+  `web-sign-in` steht bei der Anmeldung eines eigenen Werkzeugs, dass die App
+  zuerst aktualisiert werden muss, ohne
   `universal-links` gilt der Weg der Home-Bildschirm-App (Passwort-Mail statt
   Anmeldelink, `HOME_SCREEN_APP` in `static/firebase.js`).
 
@@ -727,6 +730,26 @@ Anmelden „accounts.google.com“ verwenden“).
   Token-Antwort), `tests/js/native-bridge.test.mjs` und
   `tests/e2e/test_auth_dialog.py` (das Web meldet sich mit dem Token der App
   an). Den echten Weg prüft nur eine Anmeldung von Hand
+  ([smoke-checklist.md](smoke-checklist.md)).
+
+## Bei einem eigenen Werkzeug anmelden
+
+Ein MCP-Server mit Anmeldung ([agent-integrations.md](agent-integrations.md),
+„Your tools“) öffnet seine Anmeldeseite in demselben
+`ASWebAuthenticationSession`-Sheet (`WebSignIn`), das auch Googles Anmeldung
+zeigt. Ein neues Fenster gibt es in der App nicht, und viele Dienste sperren
+ihre Anmeldung in eingebetteten WebViews.
+
+- Der Dienst schickt die Person zu consens zurück. Der Server erkennt am
+  `state` mit dem Vorsatz `app.`, dass die App gefragt hat, und leitet auf
+  `consens-sign-in://callback` weiter. Dieses Schema fängt nur die laufende
+  Session; die App meldet keinen URL-Typ dafür an.
+- Die App gibt die Adresse unverändert an die Seite. Einlösen kann sie nur die
+  WebView, die gefragt hat: Sie hält das HttpOnly-Cookie des Versuchs. Zugangs-
+  und Erneuerungstoken sieht weder die App noch die Seite.
+- Tests: die Fixture `web-sign-in.json` auf beiden Seiten,
+  `tests/js/agent-mcp-sign-in.test.mjs` und `tests/test_mcp_oauth.py`. Den
+  echten Weg prüft nur eine Anmeldung von Hand
   ([smoke-checklist.md](smoke-checklist.md)).
 
 ## Dateien auswählen
@@ -875,6 +898,58 @@ mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
   `BridgeIntegrationTests.swift` (`widget-access` über das echte
   `native-bridge.js`), `WidgetLinkTests.swift` (Link gleich nach dem Start,
   gegen einen Server auf dem Mac).
+
+## Mitteilungen
+
+Der Server ist fertig (`app/services/apns.py`, `app/api/routers/push.py`), der
+Teil in der App fehlt noch. Diese Schnittstelle gilt:
+
+**An- und abmelden.** Beides nur mit `Authorization: Bearer <Firebase-ID-Token>`.
+
+- `PUT /api/my/push/devices` mit `{"transport": "apns", "token": "<Hex aus
+  didRegisterForRemoteNotifications>", "environment": "production" |
+  "development"}` → `{"id": "<64 hex>"}`. `development` ist ein Build aus
+  Xcode, `production` TestFlight und App Store (Entitlement `aps-environment`).
+  Beim ersten Einschalten, bei jedem neuen Token und etwa einmal je Woche;
+  derselbe Token noch einmal schadet nicht. 404: der Server hat keinen
+  Apple-Schlüssel, dann den Schalter weglassen. 403: Konto wird gelöscht. 429
+  und 503 mit `Retry-After`.
+- `DELETE /api/my/push/devices/{id}` → 204, beim Ausschalten und beim
+  Abmelden, **bevor** das ID-Token weg ist. Wechselt das Konto ohne Abmeldung,
+  genügt das `PUT` des neuen: Ein Token gehört immer dem zuletzt angemeldeten
+  Konto. Meldet Apple einen Token als tot, löscht ihn der Server.
+
+**Was ankommt.** Dasselbe wie im Browser, kein Titel und kein Text:
+
+```json
+{"aps": {"alert": {"title": "consens.io", "loc-key": "push.done"},
+         "sound": "default", "thread-id": "<chat>", "mutable-content": 1},
+ "kind": "done", "chat": "<chat>"}
+```
+
+- `kind` ist `done`, `waiting` oder `failed`; die App braucht dafür
+  `push.done`, `push.waiting` und `push.failed` in ihren Texten (Deutsch und
+  Englisch, dieselben Sätze wie in `push_worker()`, `app/core/web_app.py`).
+- `apns-collapse-id` je Chat: Die nächste Mitteilung eines Chats ersetzt die
+  vorige.
+- Der Chattitel steht nur auf dem Gerät. Eine Notification Service Extension
+  setzt ihn ein (`mutable-content`), aus einem kleinen Speicher in der
+  App-Group, den die App aus ihrer Chatliste schreibt und beim Abmelden leert.
+  Fehlt er, bleibt der allgemeine Satz.
+- Der Tipp öffnet `/app#chat=<chat>`, dieselbe Adresse wie im Web
+  (`chat-address.js`). `chat` passt immer auf `[\w-]{1,200}`.
+- Ist die App vorne, zeigt sie nichts (`willPresent` ohne Optionen). Die Seite
+  in der App meldet sich nicht selbst als Browser an (`App.push` ist mit
+  `App.native` aus); braucht der Schalter in den Einstellungen die Brücke, ist
+  das eine neue Fähigkeit nach den Regeln oben.
+
+Mit dem Teil in der App kommt ihr Geräte-Token in die Datenschutzerklärung
+(gespeichert wie die Adresse eines Browsers; Apple stellt zu und kann Art und
+Kennung des Chats lesen, denn APNs verschlüsselt nur den Weg).
+
+Der Server braucht `APNS_KEY_ID`, `APNS_TEAM_ID` und `APNS_PRIVATE_KEY` (Inhalt
+der `.p8`-Datei, Zeilenumbrüche auch als `\n`), dazu `APNS_TOPIC`, falls die
+Bundle-ID nicht `io.consens.app` ist. Tests: `tests/test_push.py`.
 
 ## Texte
 

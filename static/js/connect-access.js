@@ -57,7 +57,8 @@
   // --- What a computer says ---------------------------------------------------
 
   // device id -> {status, at, most, asking, folders, key, devices, seen}, and
-  // of a question under way there {wanted, command, trouble}
+  // of a question under way there {wanted, command, trouble}; `tools` and
+  // `tool` are connect-tools.js's
   const lanes = new Map();
   // chat id -> the level picked for its next message, above the one it has
   const picks = new Map();
@@ -77,13 +78,14 @@
   function lane(id) {
     if (!lanes.has(id)) {
       lanes.set(id, { status: "idle", at: 0, most: "", asking: "", chosen: { id: "", at: "" }, folders: [], devices: [], key: { id: "", state: "unknown", code: "" },
-        seen: "", wanted: "", command: "", trouble: "", checked: "" });
+        tools: null, tool: null, seen: "", wanted: "", command: "", trouble: "", checked: "" });
     }
     return lanes.get(id);
   }
 
   function read(raw) {
-    return { ahead: Number.isFinite(raw?.now) ? raw.now - Date.now() : 0, most: one(raw?.most, ["", ...ORDER]), asking: one(raw?.asking, ["", "access", "folder", "device"]),
+    return { ahead: Number.isFinite(raw?.now) ? raw.now - Date.now() : 0, most: one(raw?.most, ["", ...ORDER]), asking: one(raw?.asking, ["", "access", "folder", "device", "tool"]),
+      tools: App.connectTools?.read(raw?.tools) ?? null,
       // The folder last chosen at the computer, also when it is the same again.
       chosen: { id: text(raw?.chosen?.id), at: raw?.chosen?.at ?? "" },
       folders: list(raw?.folders).slice(0, 50).filter(item => text(item.id)).map(item => ({ id: text(item.id), name: text(item.name) || t("Folder"), place: text(item.place), gone: item.gone === true })),
@@ -114,7 +116,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble]);
+      const seen = JSON.stringify([own.status, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;
@@ -127,7 +129,7 @@
     Object.assign(own, next, { status: "ready" });
     if (before.asking && !own.asking) {
       const { wanted } = before;
-      Object.assign(own, { wanted: "", command: "" });
+      Object.assign(own, { wanted: "", command: "", tool: null });
       // Answered there: what was picked here is now what it is.
       if (before.asking === "access" && wanted && rank(wanted) <= rank(own.most)) {
         // A folder is still to be picked: the menu has its list now.
@@ -244,7 +246,7 @@
     Object.assign(own, { wanted, command: "", trouble: "" });
     try {
       const data = await connect.ask(id, "POST", "/access/ask", { what });
-      own.asking = one(data?.asking, [what, "access", "folder", "device"]);
+      own.asking = one(data?.asking, [what, "access", "folder", "device", "tool"]);
       own.command = text(data?.command, 100);
     } catch (error) {
       if (error?.name === "AbortError") return;
@@ -674,6 +676,8 @@
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, forMessage, going, sent, settle,
     draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, without, keyed, holdsBack,
+    // {device, access, id} of the next message; null outside the user's own plans.
+    next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
     // For a phone's start screen: "Claude plan · website".
     beside: () => (shown() ? nameOf(shown()) : ""),
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },

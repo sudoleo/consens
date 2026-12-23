@@ -1,4 +1,5 @@
-"""What a browser needs to keep consens.io as an app and as a search keyword.
+"""What a browser needs to keep consens.io as an app and as a search keyword,
+and the service worker that shows its notifications.
 
 ``/manifest.webmanifest`` lets a browser install /app in a window of its own,
 with the mark from ``scripts/render_brand_assets.py`` and two shortcuts.
@@ -12,6 +13,7 @@ argument as a dictionary key, as in ``mailer.py``.
 """
 from __future__ import annotations
 
+import json
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -32,6 +34,10 @@ APP_PATH = "/app"
 # "Tom & Jerry" unreadable. Firefox encodes as a query value anyway; the page
 # reads "#q=" and "#?q=" alike (app-bootstrap.js linkQuestion).
 QUESTION_TEMPLATE = f"{SITE_URL}{APP_PATH}#?q={{searchTerms}}"
+
+PUSH_WORKER_PATH = "/push-worker.js"
+PUSH_WORKER = ROOT / "static" / "js" / "push-worker.js"
+_WORDS = re.compile(r"/\*WORDS\*/.*?/\*WORDS\*/", re.S)
 
 NAME = "consens.io"
 SHORT_NAME = "consens"
@@ -56,8 +62,8 @@ def _icon(path: str, size: int, purpose: str) -> dict:
 
 
 def manifest(language: str) -> dict:
-    """The web app manifest. No ``share_target``: it needs a query string
-    or a service worker, and sharing into consens comes with the iOS app."""
+    """The web app manifest. No ``share_target``: it needs a query string or
+    a service worker that answers requests, which ours never does."""
     colour = ground_colour()
     return {
         "id": APP_PATH,
@@ -101,3 +107,18 @@ def opensearch(language: str) -> str:
         f'  <Url type="text/html" method="get" template={quoteattr(QUESTION_TEMPLATE)}/>\n'
         "</OpenSearchDescription>\n"
     )
+
+
+@lru_cache(maxsize=1)
+def push_worker() -> str:
+    """The service worker with its words in both languages: it runs without a
+    page, so without the browser's dictionary. The same bytes for everyone,
+    or a browser would take each language for a new version."""
+    words = {language: {
+        "done": _t("Your answer is ready.", language),
+        "waiting": _t("This chat is waiting for you.", language),
+        "failed": _t("The answer couldn’t be completed.", language),
+    } for language in ("en", "de")}
+    # A function: in a plain replacement a backslash would be an escape.
+    text = json.dumps(words, ensure_ascii=False)
+    return _WORDS.sub(lambda _: text, PUSH_WORKER.read_text(encoding="utf-8"), count=1)

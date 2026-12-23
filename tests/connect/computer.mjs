@@ -27,8 +27,11 @@ if (!base || !token) {
 const home = process.env.CONSENS_HOME || fs.mkdtempSync(path.join(os.tmpdir(), "consens-test-"));
 const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
 writeJson(paths.device, { id: "test", token, account: "test@example.com", key: "a".repeat(24), base, name: "Testrechner" });
+// Not the home of whoever runs this: their own skills and servers are none of a test's.
+const user = path.join(home, "person");
+fs.mkdirSync(user, { recursive: true });
 const app = new App({
-  paths, device: readDevice(paths),
+  paths, device: readDevice(paths), home: user,
   drivers: Object.fromEntries(["claude", "chatgpt"].map((id) => [id, script ? new ScriptedDriver(id, script) : new FakeDriver(id, { signedIn: !out.split(",").includes(id) })])),
   log: (event, data) => console.log(event, JSON.stringify(data)),
   awake: { hold: () => () => {} },

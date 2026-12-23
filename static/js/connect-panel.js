@@ -1,6 +1,6 @@
 // App.connectPanel: the panel at the right of a chat on the user's computer
 // (docs/connect.md, "Die Leiste am Chat"): what waits for them, where the chat
-// works, what it changed and who works on it. A row with an arrow leads one
+// works, what it changed and made, and who works on it. A row with an arrow leads one
 // level down in the panel, the arrow at its top back again. It opens on its
 // button alone and then stays while the user goes from chat to chat; on
 // anything narrower than a desktop it covers the chat and closes with it.
@@ -78,8 +78,6 @@
   const projectOf = chat => App.connect?.project(chat) || { access: "own", id: "", name: "" };
   const inProject = project => project.access !== "own" && Boolean(project.id);
   const helpersOf = view => view.turns.flatMap(turn => turn.helpers);
-  // Without a folder of the user's and without anybody at work it would only repeat what the chat shows.
-  const worthIt = view => Boolean(view) && (inProject(projectOf(view.chat)) || helpersOf(view).length > 0);
 
   // `spec`: { chat, key, past() -> the turns before, turn, events, running } of
   // the chat on the page, null for any other one. `key` tells when `past` has
@@ -95,7 +93,7 @@
     const turns = [...past.filter(turn => !latest.id || turn.id !== latest.id), latest];
     const ended = same && now.running && !spec.running;
     show({ chat: spec.chat, device: own.device, uid: uid(), key: spec.key, past, turns, latest, running: Boolean(spec.running), signature });
-    if (!same || ended) askPlace(now);
+    if (!same || ended) { askPlace(now); showFiles(); }
   }
 
   function show(next) {
@@ -110,7 +108,7 @@
 
   // The branch can be another one after every answer.
   async function askPlace(view) {
-    if (!worthIt(view) || !online(view.device)) return;
+    if (!online(view.device)) return;
     const { chat } = App.connect.chat(view.chat);
     const of = folderOf(view.chat), question = {};
     asking.set(view.chat, question);
@@ -161,8 +159,10 @@
     const list = App.connectHelpers.create(), old = App.connectHelpers.create();
     const earlier = element("details", "connect-panel-earlier", [element("summary", "", [element("span", ""), element("span", "chevron")]), old]);
     earlier.querySelector(".chevron").setAttribute("aria-hidden", "true");
+    const files = element("div", ""), made = element("section", "connect-panel-made", [element("div", "connect-panel-count", [element("h3", "", ["Files"])]), files]);
+    made.hidden = true;
     const team = element("section", "connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said]), segments, list, earlier]);
-    const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, where, work, team])]);
+    const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, where, work, made, team])]);
     const second = header(under);
     second.prepend(turnBack);
     const body = element("div", "connect-panel-scroll");
@@ -175,7 +175,7 @@
     scrim.hidden = true;
     scrim.setAttribute("aria-hidden", "true");
     scrim.addEventListener("click", () => shut({ back: true }));
-    parts = { panel, scrim, top, lower, title, under, turnBack, waits, where, work, team, said, segments, list, old, earlier, body };
+    parts = { panel, scrim, top, lower, title, under, turnBack, waits, where, work, made, files, team, said, segments, list, old, earlier, body };
     panel.addEventListener("keydown", keys);
     // What had the focus can go while it covers the page: Escape still leads out.
     document.addEventListener("keydown", event => {
@@ -219,12 +219,13 @@
   }
 
   function open(from) {
-    if (!worthIt(now)) return;
+    if (!now) return;
     ensure();
     App.answerReader?.close?.({ focus: false });
     opened = true;
     returnTo = from || null;
     draw();
+    showFiles();
     parts.top.querySelector(".agent-sidebar-close").focus({ preventScroll: true });
   }
 
@@ -240,7 +241,7 @@
   function place() {
     if (!parts) return;
     const { panel, scrim } = parts;
-    const visible = opened && worthIt(now), sheet = visible && !wide();
+    const visible = opened && Boolean(now), sheet = visible && !wide();
     App.sideLane?.("connect", visible, sheet);
     panel.setAttribute("role", sheet ? "dialog" : "complementary");
     panel.toggleAttribute("aria-modal", sheet);
@@ -267,7 +268,7 @@
 
   // Resolves to where the content of the level goes, or null while the panel is closed.
   function down({ kind, title, leave = () => {}, from = null }) {
-    if (!opened || !worthIt(now)) return null;
+    if (!opened || !now) return null;
     ensure();
     if (below) finish();
     below = { kind, leave, from: from?.isConnected && parts.top.contains(from) ? from : null };
@@ -430,6 +431,19 @@
     return list;
   }
 
+  // What it made in this chat, newest answer or not: nobody has to scroll back to the answer a file came with.
+  async function showFiles() {
+    if (!opened || !now) return;
+    const view = now, host = element("div", "");
+    const old = parts.files;
+    if (old.dataset.chat !== view.chat) parts.made.hidden = true;
+    host.dataset.chat = view.chat;
+    parts.files = host;
+    old.replaceWith(host);
+    await App.agentWorkspace?.besideFiles?.(host, view.chat).catch(() => {});
+    if (parts.files === host) parts.made.hidden = !host.childElementCount;
+  }
+
   function drawTeam(view) {
     const { helpers } = view.latest;
     const before = view.turns.filter(turn => turn !== view.latest).reverse().flatMap(turn => turn.helpers);
@@ -453,14 +467,14 @@
 
   function draw() {
     const opener = document.getElementById("connectPanelButton");
-    const offered = worthIt(now);
+    const offered = Boolean(now);
     if (opener) {
       opener.hidden = !offered;
       opener.setAttribute("aria-expanded", String(opened && offered));
       const asks = offered && waiting(now).length > 0;
       if (opener.classList.contains("is-asking") !== asks) opener.classList.toggle("is-asking", asks);
-      const label = asks ? "Project and helpers. Something is waiting for you." : "Project and helpers";
-      if (opener.dataset.label !== label) { opener.dataset.label = label; opener.setAttribute("aria-label", App.t(label)); opener.title = App.t("Project and helpers"); }
+      const label = asks ? "Chat details. Something is waiting for you." : "Chat details";
+      if (opener.dataset.label !== label) { opener.dataset.label = label; opener.setAttribute("aria-label", App.t(label)); opener.title = App.t("Chat details"); }
     }
     if (opened && offered) {
       ensure();
@@ -492,5 +506,5 @@
     draw();
   }));
 
-  App.connectPanel = Object.freeze({ follow, take, back, refresh: () => { if (now) draw(); }, isOpen: () => opened && worthIt(now) });
+  App.connectPanel = Object.freeze({ follow, take, back, refresh: () => { if (now) draw(); }, isOpen: () => opened && Boolean(now) });
 })();

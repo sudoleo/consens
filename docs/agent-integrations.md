@@ -20,14 +20,20 @@ Set `MCP_TOKEN_KEYS` on every worker to a dedicated Fernet key. Generate it
 offline with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
 An empty or invalid key list disables the feature. Rotation accepts comma-separated
 keys, newest first. Keep older keys until connections sealed with them have
-been reconnected. No OAuth setup, migration or Firestore index is required.
+been reconnected. No app registration at a service, migration or Firestore
+index is required.
 
-In Settings › Agent › Your tools, enter a name and a public HTTPS endpoint.
-An optional key goes in Authorization as a bearer token unless the user names
+In Settings › Agent › Your tools, enter a public HTTPS endpoint or pick a
+service. The name is optional; without one the server is named after its
+host. `POST /agent/mcp` finds out what the server needs: it connects, or
+answers `{"needs": "key" | "sign_in", "note"?}` and stores nothing. The form
+then shows the key fields or one button, Sign in (see "Signing in" below).
+A key goes in Authorization as a bearer token unless the user names
 a custom header. The server address and credentials are encrypted together
 and bound to the owner and server ID. Only the hostname is displayed.
-Removing a server deletes its connection and catalog. Account deletion
-also clears the index. Saved activity follows the chat's retention rules.
+Removing a server deletes its connection and catalog and ends a sign-in at
+the service. Account deletion does the same for all of them and clears the
+index. Saved activity follows the chat's retention rules.
 
 Only connect servers you trust. The server supplies its own read-only hints.
 At connection time an explicit `readOnlyHint: true` means Allowed. Other
@@ -71,15 +77,97 @@ same origin. Each hop resolves and pins a public IP with the source reader's
 guard. Per process MCP has four network slots, four dedicated DNS slots
 and four dedicated workers for adding and testing servers. Full pools
 refuse new work immediately. No cookies or proxies. Discovery and execution each have a 12-second
-deadline. Limits are 10 servers, 64 tools per server, 384,000 raw bytes per
-response, 256,000 bytes per catalog, 2,000 description and 12,000 schema
+deadline. Limits are 10 servers, 128 tools per server, 384,000 raw bytes per
+response, 256,000 bytes per catalog, 16,000 description and 32,000 schema
 characters per tool, 12,000 characters per call and 24,000 result characters.
 Text and structured JSON results are supported. Binary content stays out.
 
+### Signing in
+
+`mcp_oauth.py` follows the
+[authorization part of MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization):
+
+1. A 401 names the server's metadata (`resource_metadata` in
+   `WWW-Authenticate`), else the two well-known addresses are tried. The
+   `resource` must cover the user's address (same origin, same path or one
+   above). Servers without this metadata are asked for sign-in metadata at
+   their own origin.
+2. The sign-in service's metadata comes from its OAuth or OpenID document.
+   `issuer` must match exactly and S256 must be offered.
+3. consens names itself by a Client ID Metadata Document
+   (`GET /agent/mcp/oauth/client.json`, needs an https `PUBLIC_SITE_URL`)
+   where the service supports it, else by Dynamic Client Registration.
+   A service with neither, or one that refuses the registration, gets the
+   key fields and a sentence.
+4. The authorization request carries PKCE, `state`, the `resource` and the
+   scopes from the challenge, else from the metadata, plus `offline_access`
+   where offered.
+5. Back at `/agent/mcp/oauth/callback`, `iss` is compared with the issuer
+   before anything else, errors included. A service that does not promise
+   `iss` must host its sign-in page on its own domain. Without this a hostile
+   service could name another one's page and collect its code.
+
+**One attempt, one browser.** `POST /agent/mcp/oauth/start` stores the attempt
+sealed in `users/{uid}/mcp_oauth_states/{sha256(state)}` for 10 minutes and sets
+an HttpOnly, SameSite=Lax cookie of its own (path `/agent/mcp/oauth`) with
+account, state hash and a browser secret, sealed too. `POST …/finish` needs both
+and deletes the attempt in the transaction that reads it. A signed-in request must
+belong to the same account.
+
+**Three ways there and back** (`agent-mcp-sign-in.js`, field `mode`):
+
+- `window`: the service opens beside the app and gets no `opener`. The callback
+  page (`oauth_callback.finishing_page`: nonce policy, no foreign content, its
+  query leaves the address at once) redeems the answer itself and says so on
+  the BroadcastChannel `consens-mcp`. The app also looks when it gets focus.
+- `page`: no window (blocked, or an installed web app). The tab leaves and comes
+  back to `/app`, which reopens the settings.
+- `app`: the iPhone app shows Safari's sheet (capability `web-sign-in`,
+  [ios-app.md](ios-app.md)). A `state` that starts with `app.` makes the callback
+  redirect to `consens-sign-in://callback`; the web view that holds the cookie
+  redeems it. An older app says that it needs an update.
+
+**Tokens** live only in the sealed server document. They go to the server they
+were issued for and to its sign-in service, never to the browser, a log or a
+model. An access token is renewed a minute before it ends, or after a 401 while
+reading the catalog. A tool call is never repeated: it renews and says that the
+call did not run. Services that rotate refresh tokens treat a second use as
+theft. So one run renews under a 30-second lease in the document and the others
+wait for its result. New tokens that can no longer be stored are revoked.
+
+**When it runs out**, the document carries `sign_in: "expired"` and its tokens are
+gone. Settings and the chat's list show Sign in again, the agent's inventory and
+the tool result say it in a sentence, and no approval card opens.
+`sign_in: "access"` marks a tool that asked for a wider scope: the next sign-in
+asks for the old scopes and the new one together. Signing in again keeps
+name, rights and chat selections.
+
+**Safety.** Every address a server names goes through `mcp_client.send`: https on
+443, public pinned IP, 128,000 bytes per document, the 12-second deadline. Requests
+with a code, token or secret follow no redirect.
+
+**Services offered.** Only official addresses whose documentation welcomes any
+client, checked on 2026-12-23 against docs and public metadata:
+
+| Service | Address | Source |
+|---|---|---|
+| Notion | `https://mcp.notion.com/mcp` | [Build your own MCP client](https://developers.notion.com/guides/mcp/build-mcp-client) |
+| Linear | `https://mcp.linear.app/mcp` | [Linear MCP](https://linear.app/docs/mcp) |
+| Todoist | `https://ai.todoist.net/mcp` | [Todoist MCP](https://github.com/todoist/todoist-mcp) |
+| ClickUp | `https://mcp.clickup.com/mcp` | [ClickUp MCP server](https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server) |
+| Granola | `https://mcp.granola.ai/mcp` | [Granola MCP](https://docs.granola.ai/help-center/sharing/integrations/mcp) |
+| Sentry | `https://mcp.sentry.dev/mcp` | [mcp.sentry.dev](https://mcp.sentry.dev) |
+| Microsoft Learn (no sign-in) | `https://learn.microsoft.com/api/mcp` | [Microsoft Learn MCP](https://learn.microsoft.com/en-us/training/support/mcp) |
+
+Services that admit only approved clients (Atlassian, Canva, Figma, Vercel) are
+left out. None of the listed ones was signed in to with a real account.
+
 Offline coverage lives in `tests/test_remote_mcp.py` (local peer, storage,
-mocked model and decisions), `tests/js/agent-mcp.test.mjs` and
-`tests/e2e/test_agent_mcp_frontend.py` (simulated account and stream).
-No live third-party credentials are required.
+mocked model and decisions), `tests/test_mcp_oauth.py` (a loopback server with
+its own sign-in service, and hostile ones), `tests/js/agent-mcp.test.mjs`,
+`tests/js/agent-mcp-sign-in.test.mjs` and
+`tests/e2e/test_agent_mcp_frontend.py` (simulated account and stream, the real
+callback page). No live third-party credentials are required.
 
 Baseline: `main` at `b13e0205` (2026-09-27); no open PRs at inspection. Existing
 worktrees were left intact. Review in order: attachments → documents → Google

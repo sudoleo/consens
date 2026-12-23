@@ -16,52 +16,66 @@ def test_work_continues_after_the_first_words_while_the_computer_draws(browser, 
         ask(page, "Zeichne einen Pelikan auf einem Fahrrad als SVG.")
         body = page.evaluate("window.__asked[0].body")
         chat = body["chat_id"]
-        dots = page.locator("#agentAnswer .agent-answer-pending")
-        expect(dots).to_be_hidden()
+        row = page.locator("#agentAnswer .agent-answer-pending")
+        expect(row).to_be_hidden()
         frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
         frame(page, "delta", text="Ich zeichne den Pelikan als Vektorillustration.")
         expect(page.locator("#agentAnswerBody")).to_contain_text("Vektorillustration")
-        expect(dots).to_be_visible()
-        expect(dots).to_have_css("opacity", "1")
-        expect(dots).to_be_in_viewport()
-        expect(dots).to_have_attribute("aria-hidden", "true")
-        assert dots.evaluate("""el => {
+        expect(row).to_be_visible()
+        expect(row).to_have_text("Schreibt weiter…")
+        expect(row).to_have_css("opacity", "1")
+        expect(row).to_be_in_viewport()
+        expect(row).to_have_attribute("aria-hidden", "true")
+        assert row.evaluate("""el => {
           const text = document.getElementById('agentAnswerBody').getBoundingClientRect();
           const box = el.getBoundingClientRect();
-          const animations = el.getAnimations({subtree:true}).filter(a => a.animationName === 'consensusLoaderDots');
-          window.firstDot = animations[0];
-          return box.top >= text.bottom && Math.abs(box.left - text.left) < 2 && animations.length === 4
-            && animations.every(a => a.playState === 'running');
+          return box.top >= text.bottom && Math.abs(box.left - text.left) < 2 && box.right <= innerWidth
+            && el.getAnimations({subtree:true}).some(one => one.animationName === 'activity-dot-breathe');
         }""")
         shot(page, f"zeichnung-{suffix(view)}")
+        # Words that arrive are the sign of work; the line leaves without moving them.
+        top = page.locator("#agentAnswerBody").bounding_box()["y"]
         frame(page, "delta", text=" Das Fahrrad wird mintgrün.")
         expect(page.locator("#agentAnswerBody")).to_contain_text("mintgrün")
-        assert dots.evaluate("el => el.getAnimations({subtree:true}).includes(window.firstDot)")
-        for mode, colors in [("reduce", "none"), ("no-preference", "active")]:
-            page.emulate_media(reduced_motion=mode, forced_colors=colors)
-            expect(dots.locator("span").first).to_have_css("animation-name", "none")
-            expect(dots).to_be_visible()
+        expect(row).to_be_hidden()
+        expect(row).to_be_visible()
+        assert page.locator("#agentAnswerBody").bounding_box()["y"] == top
+        page.emulate_media(reduced_motion="reduce")
+        expect(row).to_be_visible()
+        assert row.evaluate("el => el.getAnimations({subtree:true}).length") == 0
         page.emulate_media(reduced_motion="no-preference", forced_colors="none")
-        # Connect moves the preamble into history when the tool starts.
+        # A step follows: the sentence becomes a note, and whoever reads it sees nothing of that.
+        place = """selector => { const el = document.querySelector(selector), box = el.getBoundingClientRect(), look = getComputedStyle(el);
+          return [box.left, box.top, box.height, look.fontSize, look.lineHeight, look.color, look.opacity]; }"""
+        read = page.evaluate(place, "#agentAnswerBody > p")
         frame(page, "activity", version=1, step_id="completion:0", kind="status", id="completion:0/retract",
               status="working", clear_response=True)
         frame(page, "activity", version=1, step_id="completion:0", kind="progress", id="completion:0/note",
               text="Ich zeichne den Pelikan als Vektorillustration. Das Fahrrad wird mintgrün.")
+        page.wait_for_selector("#agentAnswerActivity .agent-progress-update")
+        assert page.evaluate(place, "#agentAnswerActivity .agent-progress-update") == read
+        # The file is named while it is being written, with what stands of it so far.
+        said = page.locator("#agentAnswerActivity .agent-current-status")
+        for lines in (0, 40):
+            frame(page, "activity", version=1, step_id="completion:0", kind="status", id="completion:0/drafting-1",
+                  status="working", tool="vm_write_file", path="pelikan.svg", clear_response=False, **({"lines": lines} if lines else {}))
+            expect(said).to_have_text("Schreibt „pelikan.svg“" + ("\u00a0· 40 Zeilen" if lines else "…"))
+        expect(page.locator("#agentAnswerActivity .agent-progress-update")).to_contain_text("mintgrün")
         tool = dict(version=1, step_id="completion:0:draw", kind="tool", id="completion:0:draw/tool",
                     name="vm_write_file", path="pelikan.svg")
         frame(page, "activity", **tool, status="running")
-        expect(dots).to_be_hidden()
+        expect(row).to_be_hidden()
         expect(page.locator("#agentAnswerActivity .agent-current-status")).to_contain_text("pelikan.svg")
         frame(page, "activity", **tool, status="succeeded")
         frame(page, "delta", text="Hier ist")
-        expect(dots).to_be_visible()
+        expect(row).to_be_visible()
         answer = turn(1, body["question"], "Hier ist die Zeichnung.", id="d" * 32, client_request_id=body["client_request_id"])
         computer.turns[chat] = [answer]
         frame(page, "final", response=answer["consensus"], turn=answer, chat_id=chat, turn_id=answer["id"],
               bookmark_meta=computer.chats[0])
         page.evaluate("window.__end()")
         expect(page.locator("#agentAnswerBody")).to_contain_text("Hier ist die Zeichnung.")
-        expect(dots).to_be_hidden()
+        expect(row).to_be_hidden()
     finally:
         context.close()
 

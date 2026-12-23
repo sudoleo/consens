@@ -26,6 +26,7 @@ import { Projects } from "./projects.mjs";
 import { Slots } from "./slots.mjs";
 import { Several, undecided } from "./several.mjs";
 import { askedAt, deriveTitle, sessionsOf } from "./store.mjs";
+import { News } from "./news.mjs";
 import { Tasks, gistOf, helping, stepOf } from "./tasks.mjs";
 import { keptFiles } from "./text.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
@@ -59,15 +60,16 @@ export class Runs {
    * `drivers[provider].open(options)` starts a provider program for one chat
    * and returns `{ alive, ask, note, hurry, stop, close }`. `offers` and `label` say
    * which models a helper can have (helpers.mjs). `access` says what a chat may do
-   * on this computer, `changes` lists what an answer changed, `copies()` makes copies
+   * on this computer, `extras` which of the person's own skills and servers it gets, `changes` lists what an answer changed, `copies()` makes copies
    * of a project (projects.mjs).
-   * `send` reaches the server (consens_helpers.mjs).
+   * `send` reaches the server (consens_helpers.mjs, news.mjs).
    */
-  constructor({ store, live, drivers, files, tmp, access, changes, profile = async () => ({}), commands = () => "", awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused = () => null, offers, limited, label, copies, send }) {
-    Object.assign(this, { store, live, drivers, files, tmp, access, changes, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence, slots, refused });
+  constructor({ store, live, drivers, files, tmp, access, extras, changes, profile = async () => ({}), commands = () => "", awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused = () => null, offers, limited, label, copies, send }) {
+    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence, slots, refused });
     /** Chat to run, those in line (`queued`) included, in the order they came. */
     this.running = new Map();
     this.tasks = new Tasks({ store, running: this.running });
+    this.news = new News({ store, running: this.running, send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
     this.helpers = new Helpers(this, { offers, limited, label });
     this.consens = new ConsensHelpers(this, { send });
@@ -422,6 +424,7 @@ export class Runs {
     }
     this.keep(run);
     if (run.parent) this.helpers.asks(run);
+    this.news.asks(run);
     this.told(run);
     this.next();
   }
@@ -467,10 +470,10 @@ export class Runs {
     return groundNow({ chat: chatId, place });
   }
 
-  /** Whether what works for this chat still has the right it began with: from the computer, and from the chat itself. */
-  rightful({ chat, place, device }) {
+  /** Whether what works for this chat still has the right it began with: from the computer, and from the chat itself. `used`: which of the person's own skills and servers it has. */
+  rightful({ chat, place, device, used }) {
     const { id, access } = publicProject(this.owner(chat));
-    return this.access.still({ ...place, device }) && place.id === id && !above(place.access, access);
+    return this.access.still({ ...place, device, used }) && place.id === id && !above(place.access, access);
   }
 
   /** Why this answer, its check or a waiting program has to end, "" while it may go on. Without a folder it has not begun yet, or has nothing to do with one. */
@@ -651,9 +654,9 @@ export class Runs {
     return folder;
   }
 
-  /** Where a provider's record of a chat belongs to. Codex keeps the rules and tools a thread began with, Claude Code only the folder. */
-  origin(provider, folder, commands) {
-    return provider === "chatgpt" ? `${folder} ${commands}` : folder;
+  /** Where a provider's record of a chat belongs to. Codex keeps the rules and tools a thread began with, and what it was told then of the person's skills (`taught`); Claude Code only the folder. */
+  origin(provider, folder, commands, taught = "") {
+    return provider === "chatgpt" ? `${folder} ${commands}${taught && ` ${taught}`}` : folder;
   }
 
   remember(chatId, provider, session) {
@@ -688,7 +691,10 @@ export class Runs {
     if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
     const { access } = place;
     const commands = run.side ? "" : this.commands(provider, access);
-    run.origin = this.origin(provider, folder, commands);
+    // Looked at anew for each question: what is not as it was when the person switched it on is off. One on the side works with nothing.
+    const extras = this.extras.chosen({ access: run.side ? "own" : access, provider, folder: place.path, id: place.id });
+    run.used = extras.used;
+    run.origin = this.origin(provider, folder, commands, extras.taught);
     const chat = this.store.get(chatId);
     const before = chat.sessions[provider];
     // One without a place was made when every chat had only its own folder.
@@ -707,7 +713,7 @@ export class Runs {
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
     const hears = Boolean(run.check?.mend && run.check.depth === "along");
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, folder, reads, may, hears, who, beside?.mark]);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, folder, reads, may, hears, who, extras.key, beside?.mark]);
     let entry = this.ready.get(chatId);
     const ready = entry?.key === key && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies);
     if (beside) {
@@ -721,7 +727,7 @@ export class Runs {
       this.ready.delete(chatId);
     } else {
       this.closeWarm(chatId);
-      entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, tmp: "", session: null, door: null };
+      entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.parent || run.side ? null : this.helpers.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -740,16 +746,18 @@ export class Runs {
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
       entry.tmp = tmp;
       entry.memory = Boolean(profile.memory) || Boolean(known && this.recalls(provider, known));
+      const { skills, servers } = this.extras.ready(extras, { provider, workspace: folder });
+      // Mending an answer opens its session with this once more, and starts none of the person's servers.
       entry.opened = {
         chat: chatId, workspace: folder, reads, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
           profile, commands, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), copy: Boolean(chat.copy),
-          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0,
+          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills,
         }),
       };
       const opening = this.drivers[provider].open({
-        ...entry.opened, tmp, session: known?.id || "", tools: door && { url: door.url, token: door.token },
+        ...entry.opened, servers, tmp, session: known?.id || "", tools: door && { url: door.url, token: door.token },
         // A final usage notice can share the stdout chunk with turn/completed,
         // before the promise continuation keeps the session ready.
         onIdleLimits: (windows) => {
@@ -802,10 +810,11 @@ export class Runs {
       if (run.over || event.k === "session") return;
       this.after?.heard(run, event);
       if (event.k === "wrote") return;
-      if (event.k !== "status") this.underWay(run);
+      const works = !["status", "unstarted"].includes(event.k);
+      if (works) this.underWay(run);
       run.writer.handle(event.k === "note" ? { ...event, from_agent: this.delivered(run, event.id) } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
-      if (event.k !== "status") this.passOnEarly(run);
+      if (works) this.passOnEarly(run);
     }, { attachments: attached, begin: async () => { await this.gate.settled(provider); return this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => questioned(run, request, withdrawn), hints: () => run.hints?.() || null });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
@@ -956,6 +965,7 @@ export class Runs {
     if (run.helpers.length) this.helpers.stop(run, resumable(run.turn) ? "interrupted" : "cancelled");
     if (run.named.length) this.consens.over(run.request);
     run.entry?.door?.forget();
+    this.news.ended(run);
     this.told(run);
     if (run.apart) this.next();
     // One that never left the line says nothing about its provider.

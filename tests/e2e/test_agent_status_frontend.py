@@ -282,7 +282,7 @@ def test_the_calm_line_says_what_the_agent_does_without_its_console(browser, pha
             command, started_at:new Date().toISOString(),
             output:'added 212 packages in 9s' + String.fromCharCode(10) + 'vite v7.1.2 building for production...'});
         }""", command)
-        expect(status).to_have_text("Working in the workspace…", timeout=8000)
+        expect(status).to_have_text("Installing packages…", timeout=8000)
         expect(update).to_have_text("I build the game first. Then I open it in the browser.", timeout=9000)
         expect(update).to_be_visible()
         expect(preview.locator(".agent-progress-thought")).to_have_count(0)

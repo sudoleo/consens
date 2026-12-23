@@ -105,7 +105,8 @@ export async function endStrays(session, execute) {
  * of the user's own, a program without a parent may be theirs.
  */
 export class JsonLines {
-  constructor(command, args, { cwd, env, tmp = "", orphans = true, onMessage, onExit }) {
+  /** `onLog` takes the lines of the program's log that are for it (returns true); the others are what it says before it fails. */
+  constructor(command, args, { cwd, env, tmp = "", orphans = true, onMessage, onLog = null, onExit }) {
     this.alive = true;
     const since = Date.now();
     this.stderr = "";
@@ -137,8 +138,24 @@ export class JsonLines {
       }
       if (rest.length > LINE_LIMIT) this.kill();
     });
+    const keep = (text) => { this.stderr = (this.stderr + text).slice(-8000); };
+    const words = new StringDecoder("utf8");
+    let unread = "";
     this.child.stderr.on("data", (chunk) => {
-      this.stderr = (this.stderr + chunk).slice(-8000);
+      if (!onLog) {
+        keep(chunk);
+        return;
+      }
+      const lines = (unread + words.write(chunk)).split("\n");
+      unread = lines.pop();
+      for (const line of lines) {
+        let taken = false;
+        try {
+          taken = onLog(line);
+        } catch { /* a line nobody can read is kept like any other */ }
+        if (!taken) keep(`${line}\n`);
+      }
+      if (unread.length > LINE_LIMIT) unread = "";
     });
     this.child.stdin.on("error", () => {});
     let left;
@@ -148,6 +165,7 @@ export class JsonLines {
       if (ended) return;
       ended = true;
       this.alive = false;
+      if (unread) keep(unread);
       onExit(code, this.stderr);
       if (tmp) endStrays({ tmp, workspace: orphans ? cwd : "", since }).then(left);
       else left();

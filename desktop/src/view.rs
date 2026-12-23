@@ -20,6 +20,7 @@ pub const PAIR: &str = "pair";
 pub const DEVICE: &str = "device";
 pub const FOLDER: &str = "folder";
 pub const COMMANDS: &str = "commands";
+pub const TOOL: &str = "tool";
 
 const DAY: f64 = 24.0 * 3600.0 * 1000.0;
 /// More would push the entries off a small screen.
@@ -291,6 +292,32 @@ fn commands(state: &State) -> Question {
     }
 }
 
+/// Whether the chats on the whole computer may use one of the person's own skills or servers.
+fn tool(state: &State) -> Question {
+    let words = Words::new(&state.language);
+    let Some(tool) = state.person.as_ref().and_then(|person| person.tool.as_ref()).filter(|tool| tool.id == state.about) else {
+        return Question { title: words.failed_title(), text: failure(&words, &state.problem), button: Action { text: words.close(), command: CLOSE.into() }, ..Question::default() };
+    };
+    let skill = tool.kind == "skill";
+    let (title, text) = if skill { (words.skill_title(), words.skill_text()) } else { (words.server_title(), words.server_text()) };
+    let program = if tool.source == "claude" { "Claude Code" } else { "Codex" };
+    let says = if skill { tool.text.clone() } else { String::new() };
+    // With the command, and not among the facts, which are cut when they are long: nobody agrees to a name they have not seen.
+    let given = if tool.given.is_empty() { String::new() } else { format!("\n\n{}", words.given(&tool.given.join(", "))) };
+    Question {
+        title,
+        name: tool.name.clone(),
+        text: if state.problem.is_empty() { text } else { failure(&words, &state.problem) },
+        quote: if skill { String::new() } else { format!("{}{given}", tool.text) },
+        to_the_end: words.to_the_end_on(),
+        facts: facts([("chat", says), ("folder", words.set_up(program, &tool.place))]),
+        button: Action { text: words.turn_on(), command: person(json!({ "do": "enable", "id": tool.id, "print": tool.print })) },
+        cancel: Action { text: words.cancel(), command: person(json!({ "do": "decline" })) },
+        careful: true,
+        ..Question::default()
+    }
+}
+
 fn device(state: &State) -> Question {
     let words = Words::new(&state.language);
     let waiting = state.person.iter().flat_map(|person| &person.waiting);
@@ -338,7 +365,12 @@ fn around(words: &Words, provider: &str, asked: &Asked, wanted: &Wanted) -> Vec<
     let why = if wanted.why.is_empty() { String::new() } else { words.says(provider, &wanted.why) };
     let outside = wanted.folder.starts_with('/') || std::path::Path::new(&wanted.folder).is_absolute();
     let folder = if outside { words.outside(&wanted.folder) } else { wanted.folder.clone() };
-    [("chat", asked.title.clone()), ("folder", folder), ("why", why)].into_iter().filter(|(_, text)| !text.is_empty()).map(|(icon, text)| Fact { icon, text }).collect()
+    facts([("chat", asked.title.clone()), ("folder", folder), ("why", why)])
+}
+
+/// Those there is something to say about.
+fn facts<const N: usize>(all: [(&'static str, String); N]) -> Vec<Fact> {
+    all.into_iter().filter(|(_, text)| !text.is_empty()).map(|(icon, text)| Fact { icon, text }).collect()
 }
 
 /// Above the folders in the system's own window: what is asked, or why the last one did not do.
@@ -352,6 +384,7 @@ pub fn question(kind: &str, state: &State) -> Question {
         LEAVE => leave(state),
         ACCESS => access(state),
         COMMANDS => commands(state),
+        TOOL => tool(state),
         DEVICE => device(state),
         HOLD => hold(state),
         _ => pair(state),
@@ -516,6 +549,27 @@ mod tests {
         assert!(claude.allows(r#"person {"do":"commands","ids":["claude"]}"#) && !claude.allows(&both.button.command));
         let over = question(COMMANDS, &State { problem: "disk_full".into(), ..state(r#"{"language":"de","person":{"most":"own"}}"#) });
         assert!(over.button.command == r#"person {"do":"decline"}"# && over.title == "Das hat nicht geklappt");
+    }
+
+    #[test]
+    fn a_tool_is_shown_as_it_would_start_and_the_yes_is_for_exactly_that() {
+        let asked = |tool: &str| question(TOOL, &state(&format!(r#"{{"language":"de","about":"t1","person":{{"question":"tool","tool":{tool}}}}}"#)));
+        let server = asked(r#"{"id":"t1","print":"abc","kind":"server","name":"docs","source":"codex","place":"/Users/max/seite","text":"npx docs --fast","given":["DOCS_KEY","HOME_URL"]}"#);
+        assert_eq!((server.name.as_str(), server.quote.as_str(), server.careful), ("docs", "npx docs --fast\n\nBekommt: DOCS_KEY, HOME_URL", true));
+        assert_eq!(server.facts.iter().map(|fact| fact.text.as_str()).collect::<Vec<_>>(), ["Aus dem Projekt /Users/max/seite"]);
+        assert_eq!(asked(r#"{"id":"t1","kind":"server","text":"npx docs"}"#).quote, "npx docs");
+        // Hundreds of names are all in the box that has to be read to its end.
+        let names: Vec<String> = (0..300).map(|i| format!("KEY_{i}")).collect();
+        let many = asked(&format!(r#"{{"id":"t1","kind":"server","text":"npx docs","given":{names:?}}}"#));
+        assert!(names.iter().all(|name| many.quote.contains(name.as_str())) && !many.to_the_end.is_empty());
+        assert!(server.allows(r#"person {"do":"enable","id":"t1","print":"abc"}"#) && server.allows(r#"person {"do":"decline"}"#));
+        assert!(!server.allows(r#"person {"do":"enable","id":"t1","print":"abd"}"#));
+        let skill = asked(r#"{"id":"t1","print":"abc","kind":"skill","name":"briefe","source":"claude","text":"Schreibt Briefe."}"#);
+        assert!(skill.quote.is_empty() && skill.title != server.title && skill.text != server.text);
+        assert_eq!(skill.facts.iter().map(|fact| fact.text.as_str()).collect::<Vec<_>>(), ["Schreibt Briefe.", "Eingerichtet in Claude Code"]);
+        // Another one is asked about by now: this window agrees to nothing.
+        let other = asked(r#"{"id":"t2","print":"abc","kind":"skill"}"#);
+        assert!(other.button.command == CLOSE && !other.allows(r#"person {"do":"enable","id":"t2","print":"abc"}"#));
     }
 
     #[test]

@@ -3,7 +3,8 @@
 // What the message field does with "/" and the arrow keys.
 //
 // "/" as the first letter opens a list over the field: the saved prompts
-// (saved-prompts.js) and the commands with a slash name (commands.js). More
+// (saved-prompts.js), the skills switched on for a chat on the user's computer
+// (connect-tools.js) and the commands with a slash name (commands.js). More
 // letters narrow it, Enter or Tab takes the marked row, Escape puts it away
 // until the field is empty again. When nothing fits, the list is gone and
 // the words are a message like any other ("/etc/hosts is empty").
@@ -40,7 +41,9 @@
         App.commands.run(command.id);
       }
     }));
-    const all = [...prompts, ...commands];
+    // The message calls it by its name; the rest of the task follows.
+    const skills = (App.connectTools?.skills() || []).map(name => ({ title: `/${name}`, note: t("Skill"), run: () => write(`/${name} `) }));
+    const all = [...prompts, ...skills, ...commands];
     if (!term) return all.slice(0, MAX_ROWS);
     // The start of a word counts, not its middle: "/new" is no "renew".
     const starts = value => (" " + fold(value).replace(/[^\p{L}\p{N}]+/gu, " ")).includes(" " + term);
@@ -51,6 +54,14 @@
   function clear() {
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  // Still a "/" and a word: the list must not come back over it.
+  function write(text) {
+    dismissed = true;
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.setSelectionRange(text.length, text.length);
   }
 
   function build() {

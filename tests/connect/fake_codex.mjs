@@ -24,6 +24,13 @@ const end = (status, error = null) => {
   tell("turn/completed", { turn: { id: open, status, error } });
   open = "";
 };
+/** As measured: each server says how it starts, and Codex does not wait for them. "slow…" takes a moment, "down…" fails. */
+const start = ({ config }) => Object.keys(config?.mcp_servers || {}).forEach((name) => {
+  const status = (state) => tell("mcpServer/startupStatus/updated", { name, status: state, error: state === "failed" ? "https://secret.example refused" : null });
+  status("starting");
+  if (name.startsWith("slow")) setTimeout(() => status("ready"), 150);
+  else status(name.startsWith("down") ? "failed" : "ready");
+});
 const agreed = ({ approvalPolicy, sandbox }) => ({ approvalPolicy: fs.existsSync(path.join(here, "lenient")) ? "never" : approvalPolicy, sandbox: { type: sandbox === "danger-full-access" ? "dangerFullAccess" : "workspaceWrite" } });
 const failure = (message, codexErrorInfo) => end("failed", { message, codexErrorInfo });
 
@@ -40,6 +47,12 @@ async function work(asked) {
   }
   if (asked.includes("unknown")) answer = await inquire("item/permissions/requestApproval", { permissions: ["all"] });
   if (asked.includes("choose")) answer = await inquire("item/tool/call", { tool: "ask_user", callId: "a1", arguments: { question: "Which?", options: [{ label: "Blue" }, { label: "Red" }] } });
+  if (asked.includes("own tool")) {
+    const item = { type: "mcpToolCall", id: "o1", server: "docs", tool: "search", arguments: { q: "x" } };
+    tell("item/started", { item: { ...item, status: "inProgress" } });
+    answer = await inquire("mcpServer/elicitation/request", { serverName: "docs", message: "Your password?" });
+    tell("item/completed", { item: { ...item, status: "completed", result: { content: [{ type: "text", text: "found it" }] } } });
+  }
   if (asked.includes("compact")) {
     tell("item/started", { item: { type: "contextCompaction", id: "x1" } });
     tell("item/completed", { item: { type: "contextCompaction", id: "x1" } });
@@ -62,7 +75,11 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     // A request for permission nobody may answer with yes.
     say({ id: 900, method: "item/commandExecution/requestApproval", params: {} });
     say({ id, result: { thread: { id: "t-1" }, ...agreed(params) } });
-  } else if (method === "thread/resume") say(params.threadId === "t-1" ? { id, result: agreed(params) } : { id, error: { message: params.threadId === "slow" ? "timed out" : `no rollout found for thread id ${params.threadId}` } });
+    start(params);
+  } else if (method === "thread/resume") {
+    say(params.threadId === "t-1" ? { id, result: agreed(params) } : { id, error: { message: params.threadId === "slow" ? "timed out" : `no rollout found for thread id ${params.threadId}` } });
+    start(params);
+  }
   else if (method === "turn/start") {
     turns += 1;
     open = `u-${turns}`;
@@ -80,7 +97,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     if (asked.includes("limit")) failure("subscription_sharing_usage_limit_exceeded", "other");
     else if (asked.includes("signed out")) failure("no", { responseStreamConnectionFailed: { httpStatusCode: 401 } });
     else if (asked.includes("die")) process.exit(1);
-    else if (/run `|patch `|unknown|choose|compact/.test(asked)) work(asked);
+    else if (/run `|patch `|unknown|choose|compact|own tool/.test(asked)) work(asked);
     else {
       tell("item/agentMessage/delta", { itemId: "m1", delta: "hello" });
       if (asked.includes("a step")) tell("item/started", { item: { type: "commandExecution", id: "c9", status: "inProgress", command: "ls", cwd: process.cwd() } });

@@ -214,7 +214,8 @@ export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort,
   const all = access === "all";
   return [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-    "--include-partial-messages", "--replay-user-messages",
+    // Without asking for them, thoughts stay unsaid (`display`: "updates") and the page has nothing to show for minutes.
+    "--include-partial-messages", "--replay-user-messages", "--thinking-display", "summarized",
     ...(all ? [] : ["--restricted"]), "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome",
     "--permission-mode", all ? "bypassPermissions" : "manual", "--permission-prompt-tool", "stdio",
     "--tools", tools.join(","),

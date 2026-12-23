@@ -27,7 +27,7 @@
 .agent-sidebar-close > .connect-panel-glyph { stroke-width: 1.5; }
 
 .connect-panel-block { padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
-.connect-panel-block:last-of-type:has(+ .connect-panel-team[hidden]) { border-bottom: 0; }
+.connect-panel-block:not(:has(~ :not([hidden]))) { border-bottom: 0; }
 .connect-panel .connect-panel-row {
   display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: calc(100% + 16px); min-height: 34px; margin: 0 -8px; padding: 0 8px;
   border-radius: var(--radius-xs); color: var(--ink); font-size: var(--font-size-ui); line-height: 1.4; text-align: left;
@@ -42,7 +42,8 @@
 .connect-panel-row > .helper-mark { display: grid; place-items: center; width: 16px; }
 .connect-panel-row > .helper-mark :is(img, svg, .model-mark) { width: 15px; height: 15px; }
 
-.connect-panel-team { padding-top: 14px; }
+:is(.connect-panel-made, .connect-panel-team) { padding-top: 14px; }
+.connect-panel-made .agent-files-list { margin-top: 6px; }
 .connect-panel-count { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-3); font-size: var(--font-size-xs); }
 .connect-panel-count > h3 { margin: 0; color: inherit; font: inherit; }
 .connect-panel-done { font-variant-numeric: tabular-nums; }
