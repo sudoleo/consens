@@ -135,11 +135,12 @@ def test_a_chat_that_is_gone_leads_to_the_start_screen(desk):
     page = desk
     opened(page, "Bewerbung kürzen", "Kürze die Bewerbung.")
     page.computer.chats = [chat for chat in page.computer.chats if chat["id"] != SECOND]
-    page.route(f"**/connect/d/*/bookmarks/{SECOND}**", lambda route: route.fulfill(status=404, json={"error": "x", "code": "not_found"}))
+    page.route(f"**/connect/d/*/bookmarks/{SECOND}**", lambda route: route.fulfill(status=404, json={"error": "x", "code": "chat_not_found"}))
     page.reload()
     page.wait_for_function("() => App.connect?.fresh() === true && !App.runRegistry.opening()")
     expect(page.locator("body")).to_have_class(HERO)
-    expect(page.locator("#appToasts").get_by_text("Chat")).to_have_count(0)
+    # This browser still had it and showed it, so its leaving is explained.
+    expect(page.locator("#appToasts")).to_contain_text("Dieser Chat liegt nicht mehr auf deinem Computer.")
     assert path(page) == "/app"
 
 
