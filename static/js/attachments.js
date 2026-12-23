@@ -78,7 +78,7 @@
     // given up (send, an account change) takes nothing any more, and its reads
     // no longer count against the next draft's file limit.
     let tray = { reads: 0, files: null };
-    let dragDepth = 0;
+    let dragOver = null, dragFromPage = false;
     // Auswahlzustand je blockierter Familie vor dem Anhang.
     const selectionBeforeAttachment = new Map();
     // Waehrend des Abgebens beim Senden ist der Composer zwar leer, die Dateien
@@ -1686,7 +1686,7 @@
     }
 
     function clearDragState() {
-      dragDepth = 0;
+      dragOver = null;
       if (inputContainer) inputContainer.classList.remove("is-image-dragover");
     }
 
@@ -1766,38 +1766,55 @@
     }
 
     if (inputContainer) {
-      inputContainer.addEventListener("dragenter", function (event) {
-        if (!isFileDrag(event)) return;
+      // The whole page takes files, and the field shows where they go. A
+      // file dropped beside a target would open in place of the page.
+      // A picture of the page itself, dragged a little by a slip, counts as a
+      // file too in Chromium: that one is taken only at the field.
+      const takesDrop = function (event) {
+        if (inputContainer.contains(event.target)) return true;
+        return !dragFromPage && inputContainer.getClientRects().length > 0 && !inputContainer.closest("[inert]")
+          && !window.App?.composerKeys?.coveredNow?.();
+      };
+      const ownTarget = event => Boolean(event.target?.closest?.("input[type=file]"));
+
+      document.addEventListener("dragstart", function () { dragFromPage = true; });
+      document.addEventListener("dragenter", function (event) {
+        if (!isFileDrag(event) || ownTarget(event)) return;
         event.preventDefault();
-        dragDepth += 1;
-        inputContainer.classList.add("is-image-dragover");
+        dragOver = event.target;
+        inputContainer.classList.toggle("is-image-dragover", takesDrop(event));
       });
 
-      inputContainer.addEventListener("dragover", function (event) {
-        if (!isFileDrag(event)) return;
+      document.addEventListener("dragover", function (event) {
+        if (!isFileDrag(event) || ownTarget(event)) return;
         event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-        inputContainer.classList.add("is-image-dragover");
+        const takes = takesDrop(event);
+        if (event.dataTransfer) event.dataTransfer.dropEffect = takes ? "copy" : "none";
+        inputContainer.classList.toggle("is-image-dragover", takes);
       });
 
-      inputContainer.addEventListener("dragleave", function (event) {
-        if (!isFileDrag(event)) return;
-        dragDepth = Math.max(0, dragDepth - 1);
-        if (dragDepth === 0) inputContainer.classList.remove("is-image-dragover");
+      // The next element is entered before the last one is left: only the way
+      // out of the window leaves the one entered last.
+      document.addEventListener("dragleave", function (event) {
+        if (event.target === dragOver) clearDragState();
       });
 
-      inputContainer.addEventListener("drop", function (event) {
-        if (!isFileDrag(event)) return;
+      document.addEventListener("drop", function (event) {
+        if (!isFileDrag(event) || ownTarget(event)) return;
         event.preventDefault();
+        const takes = takesDrop(event);
         const files = transferFiles(event.dataTransfer);
         clearDragState();
         // Drag-and-drop supports the same whitelist as the file picker.
         // Only clipboard paste stays image-only so normal text paste keeps
         // behaving like text input.
-        addFiles(files, { source: "drop", imagesOnly: false });
+        if (takes) addFiles(files, { source: "drop", imagesOnly: false });
       });
 
-      window.addEventListener("dragend", clearDragState);
+      window.addEventListener("dragend", function () {
+        dragFromPage = false;
+        clearDragState();
+      });
       window.addEventListener("drop", clearDragState);
     }
 

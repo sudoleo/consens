@@ -4264,8 +4264,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `tests/e2e/test_agent_inline_pictures_frontend.py` (Strg+Rad, CDP-Pinch,
   Doppeltipp, Wischen).
 - **`attachments.js`** — Attachment-UI/Payload (ab Plus), inklusive Bild-Paste im
-  Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf den
-  Input-Container. Die Vorschau zeigt Textdateien bis 2 MB seit 2026-10-27 als
+  Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
+  Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
+  auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht). Die Vorschau zeigt Textdateien bis 2 MB seit 2026-10-27 als
   `.attachment-viewer-text` in den Farben der App (`textPreview`; im Frame
   übernahm die weiße Seite die helle Schrift des Dunkelmodus), PDFs und
   größere Texte im Frame mit `color-scheme: light`. Bilder bis 15 MB werden vor der Base64-Kodierung auf
@@ -11402,7 +11403,7 @@ Agent-Nachricht über ihre Grenze brächte (`consensus_max_question_chars`,
 gezählt wie in `validateInputText`), wird zur Textdatei „Pasted text.txt“
 (deutsch „Eingefügter Text.txt“, dann „… 2.txt“) mit Hinweis am Composer
 (`pasteLongText`): nur im Agent-Modus, mit Konto, mit freiem Platz und ab einem
-Achtel der Grenze; sonst bleibt er im Feld, und Send nennt die Grenze. Drag-and-drop auf `.chat-input-container` akzeptiert wie der
+Achtel der Grenze; sonst bleibt er im Feld, und Send nennt die Grenze. Drag-and-drop akzeptiert wie der
 Dateiauswahldialog die vollständige PDF/DOCX/TXT/MD/CSV/PNG/JPEG/WebP-Whitelist;
 alle Wege nutzen dasselbe Gate sowie dieselben Anzahl-/Größenlimits. Seit
 2026-10-02 ist `entitlements.attachments` für jede Stufe wahr (Dateien kosten
