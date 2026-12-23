@@ -29,6 +29,8 @@ export class Watch {
     this.busy = null;
     this.failures = 0;
     this.marks = [];
+    /** The check at the end, once it has asked for the last word (review.mjs). */
+    this.last = null;
     /** Why no further round comes: "" while it reads along. */
     this.stopped = "";
     this.timer = setInterval(() => this.look(), look);
@@ -56,6 +58,7 @@ export class Watch {
       this.stop("no_room");
       return;
     }
+    if (this.session && !this.session.alive) this.log.retell();
     const entries = this.log.take();
     // Counted before it is known how it goes: a round that fails has been paid as well.
     this.rounds.took(entries, this.clock());
@@ -84,6 +87,8 @@ export class Watch {
     try {
       const fresh = !this.session?.alive;
       if (fresh) {
+        // It died in between: whoever begins now has heard nothing, and its folder has to go.
+        this.drop();
         const opening = this.open();
         const session = await Promise.race([opening, late, this.closing()]);
         if (!session || session.k) {
@@ -92,8 +97,9 @@ export class Watch {
         }
         this.session = session;
       }
+      const { session } = this;
       const text = JSON.stringify({ ...(fresh ? { ...this.first(), ...(this.marks.length ? { your_earlier_marks: this.marks } : {}) } : {}), ...material });
-      const result = await Promise.race([this.session.ask(text, heard, { begin }), late, this.closing()]) || { k: "failed", code: "cancelled" };
+      const result = await Promise.race([session.ask(text, heard, { begin: () => (this.session === session ? begin?.() : { k: "failed", code: "cancelled" }) }), late, this.closing()]) || { k: "failed", code: "cancelled" };
       ended(result);
       return result;
     } finally {
@@ -134,7 +140,10 @@ export class Watch {
   async finish(material, limit) {
     clearInterval(this.timer);
     await this.busy;
-    if (this.stopped || !this.session?.alive) return null;
+    if (this.stopped || !this.session?.alive) {
+      this.drop();
+      return null;
+    }
     this.stopped = "over";
     const result = await this.ask({ ...material, work: this.log.take(), answer_is_final: true }, limit);
     this.drop();

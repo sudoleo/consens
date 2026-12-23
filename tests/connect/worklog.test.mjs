@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { holdsKeys, namesKeyFile, withoutSecrets } from "../../connect/secrets.mjs";
+import { reviewMaterial } from "../../connect/review.mjs";
 import { WorkLog, shortened } from "../../connect/worklog.mjs";
+import { claudeWrote } from "../../connect/wrote.mjs";
 
 const log = () => new WorkLog({ folder: "/home/anna/shop", home: "/home/anna" });
 const ran = (work, id, command, output = "", exit = 0) => {
@@ -98,6 +100,50 @@ test("what a key looks like", () => {
     assert.ok(!clean.includes(gone), clean);
     assert.match(clean, /\[removed\]/);
   }
+});
+
+/** Every kind of address with something to sign in with, and what of it must be gone. */
+const SIGNED_IN = [
+  ["https://example.org/a?token=sample1234567890&page=2", "sample1234567890", "https://example.org/a?token=[removed]&page=2"],
+  ["https://anna:geheim@example.org/a", "geheim", "https://[removed]@example.org/a"], ["https://ghx12345@example.org/a", "ghx12345", "https://[removed]@example.org/a"],
+  ["https://b.example/f.pdf?X-Amz-Date=20260101T000000Z&X-Amz-Credential=AKIA%2F2026&X-Amz-Signature=0a1b2c", "0a1b2c", "https://b.example/f.pdf?X-Amz-Date=20260101T000000Z&X-Amz-Credential=[removed]&X-Amz-Signature=[removed]"],
+  ["https://b.example/f?sv=2024&sig=ab%2Bcd", "ab%2Bcd", "https://b.example/f?sv=2024&sig=[removed]"], ["https://b.example/back?code=4%2F0AX4XfWjabc", "0AX4XfWj", "https://b.example/back?code=[removed]"],
+  ["https://b.example/#access_token=abc123&type=x", "abc123", "https://b.example/#access_token=[removed]&type=x"], ["https://b.example/go?to=https%3A%2F%2Fc.example%2F%3Ftoken%3Dabcdef1", "abcdef1", "https://b.example/go?to=[removed]"],
+  ["https://b.example/d?share=0123456789abcdef0123456789abcdef", "0123456789abcdef", "https://b.example/d?share=[removed]"], ["https://b.example/d?%74oken=xyz9", "xyz9", "https://b.example/d?%74oken=[removed]"],
+];
+
+test("an address keeps what a page is about and loses what signs somebody in", () => {
+  for (const [address, , clean] of SIGNED_IN) assert.equal(withoutSecrets(address), clean);
+  for (const address of [
+    "https://example.org/a?q=connection+pool&page=2#results", "https://de.wikipedia.org/w/index.php?title=Primzahl&oldid=123456789", "https://example.org/?code=404&country_code=DE&sort_key=date",
+    "ssh://git@github.com/a/b", "https://example.org/a#:~:text=prime%20numbers", "https://example.org/wiki/The_long_title_of_a_page_that_goes_on?id=The_long_title_of_a_page_that_goes_on",
+  ]) assert.equal(withoutSecrets(address), address);
+});
+
+test("the pages an answer used come without keys, in every depth and to consens", () => {
+  for (const [url, gone, clean] of SIGNED_IN) {
+    const event = { k: "tool", id: "1", name: "fetch", state: "succeeded", url };
+    const work = log();
+    work.add(event);
+    const turn = { question: "q", assistant_response: "a", agent_activity: [{ sources: [{ url, title: `Page ${url}` }] }] };
+    const { web_pages: pages } = reviewMaterial(turn, []);
+    assert.deepEqual(pages, [{ title: `Page ${clean}`, url: clean }]);
+    assert.ok(!JSON.stringify([pages, work.summary()]).includes(gone));
+  }
+});
+
+test("a file that is too large to compare is told as changed and nothing of it as new", () => {
+  const same = `Nobody changed this\n${"a line\n".repeat(30_000)}`;
+  const many = (word) => Array.from({ length: 1500 }, (_, i) => `${word} ${i}`).join("\n");
+  for (const [what, was, text] of [["large", `${same}old`, `${same}new`], ["too different", `Nobody changed this\n${many("a")}`, `${many("b")}\nNobody changed this`]]) {
+    const work = log();
+    work.add({ k: "wrote", steps: [{ path: "/home/anna/shop/list.txt", was, text }] });
+    assert.deepEqual(work.summary()[0].changed, [{ path: "list.txt", lines: "[changed, the lines are not shown]" }], what);
+  }
+  const work = log();
+  for (const originalFile of [undefined, null]) work.add({ k: "wrote", steps: claudeWrote({ type: "update", filePath: "/home/anna/shop/a.txt", content: "Nobody changed this\nnew\n", originalFile, structuredPatch: [] }) });
+  work.add({ k: "wrote", steps: claudeWrote({ type: "create", filePath: "/home/anna/shop/b.txt", content: "new\n", originalFile: null, structuredPatch: [] }) });
+  assert.deepEqual(work.summary().map(({ changed: [{ lines }] }) => lines), ["[changed, the lines are not shown]", "[changed, the lines are not shown]", "+new\n+"]);
 });
 
 test("code that only speaks of keys stays readable", () => {

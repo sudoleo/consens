@@ -298,9 +298,8 @@ def test_what_has_to_be_true_before_anything_goes_out(server, monkeypatch):
 def test_no_reviewer_comes_from_the_family_of_the_answer(written_by, family):
     own = cfg.PROVIDERS[family].base_model
     assert connect_review.reviewer_ids(written_by, {family: own, "qwen": QWEN}) == {"qwen": QWEN}
-    for chosen in (None, {}, {family: own}, {"gemini": "gone"}):
-        ids = connect_review.reviewer_ids(written_by, chosen)
-        assert ids and family not in ids and not set(ids.values()) & cfg.PREMIUM_MODELS
+    ids = connect_review.reviewer_ids(written_by)
+    assert ids and family not in ids and not set(ids.values()) & cfg.PREMIUM_MODELS
 
 
 def default_preset(monkeypatch, answers):
@@ -327,9 +326,15 @@ def test_without_a_choice_two_other_families_check(monkeypatch, written_by, answ
 
 def test_a_choice_of_ones_own_is_never_filled_up():
     assert connect_review.reviewer_ids("chatgpt", base("anthropic", "openai")) == base("anthropic")
-    # None of it may check this answer: one stands in, as nobody chose two.
+    for chosen in ({}, base("openai"), {"gemini": "gone"}):
+        assert connect_review.reviewer_ids("chatgpt", chosen) == {}
+
+
+def test_a_choice_of_nobody_is_refused_and_costs_nothing(server):
     for chosen in ({}, base("openai")):
-        assert len(connect_review.reviewer_ids("chatgpt", chosen)) == 1
+        refused = post(server, comparison_models=chosen)
+        assert (refused.status_code, refused.json()["code"]) == (422, "model_unavailable")
+    assert server.models.asked == [] and ledger(server) == {}
 
 
 def test_a_model_without_a_price_or_for_pro_does_not_take_the_second_place(monkeypatch):

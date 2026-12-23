@@ -421,7 +421,7 @@
     let timezone = "";
     try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { /* the computer has its own */ }
     App.connect.ask(own.device, "POST", `/agent/chats/${own.chat}/resume`,
-      { client_request_id: request, turn: task.turn, question: App.t("Continue."), timezone }, { sign: App.connect.signs(id) }).catch(error => {
+      { client_request_id: request, turn: task.turn, question: App.t("Continue."), timezone, check: (task.plan && App.planChecker?.wish?.(task.plan, own.device)) || undefined }, { sign: App.connect.signs(id) }).catch(error => {
       if (lines.get(own.device) !== kept || kept.tasks.get(id) !== begun) return;
       kept.tasks.set(id, task);
       changed();

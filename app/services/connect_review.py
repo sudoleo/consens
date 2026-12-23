@@ -122,8 +122,8 @@ class ReviewLost(Exception):
 
 def reviewer_ids(written_by, chosen=None) -> dict[str, str]:
     """Family to model, never of the answer's family. ``chosen``: the lineup
-    the user made, checked by whoever of it may, and by one stand-in when
-    nobody may. None is the default preset: at least DEFAULT_REVIEWERS."""
+    the user made, checked by whoever of it may, which can be nobody. None is
+    the default preset: at least DEFAULT_REVIEWERS."""
     family = FAMILIES[written_by]
 
     def maker(provider, model_id):
@@ -139,9 +139,7 @@ def reviewer_ids(written_by, chosen=None) -> dict[str, str]:
     default = presets[cfg.DEFAULT_CONSENSUS_PRESET]["answers"]
     if chosen is not None:
         picked = {provider: model for provider, model in chosen.items() if maker(provider, model)}
-        if picked:
-            return dict(list(picked.items())[:cfg.MAX_RUN_FAMILIES])
-    wanted = DEFAULT_REVIEWERS if chosen is None else 1
+        return dict(list(picked.items())[:cfg.MAX_RUN_FAMILIES])
     picked, makers = {}, set()
 
     def add(answers, limit):
@@ -152,9 +150,9 @@ def reviewer_ids(written_by, chosen=None) -> dict[str, str]:
                 picked[provider] = model
                 makers.add(name)
 
-    add(default, cfg.MAX_RUN_FAMILIES if chosen is None else wanted)
+    add(default, cfg.MAX_RUN_FAMILIES)
     for answers in ({"gemini": cfg.PROVIDERS["gemini"].base_model}, *(preset["answers"] for preset in presets.values())):
-        add(answers, wanted)
+        add(answers, DEFAULT_REVIEWERS)
     return picked
 
 

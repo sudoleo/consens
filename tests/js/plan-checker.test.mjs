@@ -119,11 +119,32 @@ it('names who really reads: never a model of the maker that answered', async () 
   const who = (preset = null) => w.App.planChecker.consensFamilies(preset);
   expect(who()).toEqual(['anthropic', 'gemini']);
   expect(who({ id: 'open', models: { openai: 'x', glm: 'y', qwen: '' } })).toEqual(['glm']);
-  expect(who({ id: 'only', models: { openai: 'x' } })).toEqual(['anthropic']);
+  // Nobody stands in for a choice of one's own.
+  expect(who({ id: 'only', models: { openai: 'x' } })).toEqual([]);
   ctx.dom.window.close();
   const own = await boot({ preset: 'custom', lineup: ['openai', 'glm'] });
   expect(own.w.App.planChecker.consensFamilies()).toEqual(['glm']);
   expect(own.w.App.planChecker.view()).toMatchObject({ on: true, words: '1 AI checks the answer' });
+});
+
+describe('a lineup of nobody', () => {
+  for (const lineup of [[], ['openai']]) {
+    it(`asks for no check and nobody checks: ${lineup.join() || 'empty'}`, async () => {
+      const { w, turn, draw, calls, button } = await boot({ preset: 'custom', lineup });
+      expect(w.App.planChecker.view()).toMatchObject({ state: 'gone', title: 'No reviewer chosen' });
+      expect(w.App.planChecker.wish('chatgpt', DEVICE)).toBe(null);
+      // The computer knew of another choice when the message went out.
+      w.App.planReview.finished(turn);
+      draw();
+      await rest();
+      expect(calls).toEqual([]);
+      button().click();
+      await rest();
+      expect(calls).toEqual([]);
+      expect(ctx.dom.window.document.body.textContent).toContain('Choose at least one AI to check the answer.');
+      expect(button()).not.toBe(null);
+    });
+  }
 });
 
 describe('consens as the chosen reviewer', () => {

@@ -7,12 +7,14 @@
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
+import { groundOf } from "./gate.mjs";
 import { FAILURES, hashOf, iso, publicReview } from "./frames.mjs";
 import { placeMarks, readMarks } from "./marks.mjs";
 import { REVIEW_STATES, foreignReview } from "./foreign_review.mjs";
 import { closed, wanted } from "./mend.mjs";
 import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { STOP_LIMIT } from "./runs.mjs";
+import { withoutSecrets } from "./secrets.mjs";
 
 export const REVIEWED_CHARS = 100_000;
 const EARLIER_CHARS = 60_000;
@@ -22,6 +24,7 @@ const LONGEST = 10 * 60_000;
  * what is the same in every check weighs more, and that is worth the hour.
  */
 const ONCE_FROM = 12_000;
+const KEPT = 50;
 const NOT_SENT = "[left out, too long]";
 /** Stands for the reviewers of a check whose result is gone. */
 const LOST = "consens";
@@ -97,7 +100,11 @@ export function reviewMaterial(turn, before) {
     room -= question.length + kept.length;
     if (room >= 0) earlier.unshift({ question, answer: kept });
   }
-  const pages = new Map(turn.agent_activity.flatMap((item) => item.sources || []).map(({ url, title }) => [url, { title, url }]));
+  const pages = new Map(turn.agent_activity.flatMap((item) => item.sources || []).map(({ url, title }) => {
+    // Whoever reads it is a second provider or consens, and an address can hold the key to its page.
+    const clean = withoutSecrets(String(url ?? ""));
+    return [clean, { title: withoutSecrets(String(title ?? "")), url: clean }];
+  }));
   const files = [...turn.attachments || [], ...turn.agent_activity.filter((item) => item.name === "vm_share_file").map(({ path: name }) => ({ name }))];
   return { earlier, question: turn.question, answer: turn.assistant_response, web_pages: [...pages.values()].slice(0, 60), files: files.map(({ name }) => name) };
 }
@@ -111,6 +118,8 @@ export class Reviews {
   /** Reviews stand beside the answers in `runs.running`, so that the rules for those hold: Stop, a closed provider, sleep, updates. */
   constructor(runs, mender, { longest = LONGEST } = {}) {
     Object.assign(this, { runs, mender, longest });
+    /** The checks at consens that began here, and whether the person stopped them. In memory only, as what mending needs. */
+    this.away = new Map();
   }
 
   key({ chat_id: chat, id }) {
@@ -141,6 +150,8 @@ export class Reviews {
 
   /** Written down before anything goes to consens: any device then finds a check that is already paid for. */
   begin(turn, request, { mend = false } = {}) {
+    this.away.set(`${turn.chat_id} ${request}`, false);
+    if (this.away.size > KEPT) this.away.delete(this.away.keys().next().value);
     const review = {
       version: 1, mode: "audit", status: "running", source: "consens", request_id: request, created_at: new Date().toISOString(),
       answer_hash: hashOf(turn.assistant_response), answer_version: 1, comparisons: [], audit: { reviewers: [], ...(mend ? { feedback: wanted() } : {}) },
@@ -151,6 +162,12 @@ export class Reviews {
   /** Whether a result may still come for the check of this turn. Another device may have called it lost while it began. */
   open({ agent_review: review }) {
     return review.status === "running" || review.audit.reviewers[0]?.provider === LOST;
+  }
+
+  /** The person stopped a check at consens that is over there but not yet here. Its notes still come, and nothing is mended for them. */
+  halted(chat, request) {
+    const key = `${chat} ${request}`;
+    if (this.away.has(key)) this.away.set(key, true);
   }
 
   /** The end of a check at consens: what was found, or why there is nothing. Null when it is not one of this answer. */
@@ -164,7 +181,7 @@ export class Reviews {
     }
     if (given.answer_hash !== review.answer_hash || !REVIEW_STATES.includes(given.status)) return null;
     const audit = { ...foreignReview(given.audit), ...(review.audit.feedback ? { feedback: review.audit.feedback } : {}) };
-    const { review: ended, pass } = this.mender.prepare(turn, { ...review, status: given.status, completed_at: new Date().toISOString(), audit });
+    const { review: ended, pass } = this.mender.prepare(turn, { ...review, status: given.status, completed_at: new Date().toISOString(), audit }, { stopped: this.away.get(`${turn.chat_id} ${review.request_id}`) });
     const saved = this.save({ ...turn, agent_review: ended });
     if (pass) this.follow(saved, { request: review.request_id, provider: turn.provider, model: "", effort: "" }, (run) => this.mended(run, pass));
     return saved;
@@ -195,7 +212,7 @@ export class Reviews {
       if (run.over) return;
       if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
       this.runs.heard(run, result);
-      const { review, pass } = this.mender.prepare(run.turn, this.ended(run.turn.agent_review, result, run.turn, run.log, run.watch?.marks), run.watch?.findings);
+      const { review, pass } = this.mender.prepare(run.turn, this.ended(run.turn.agent_review, result, run.turn, run.log, run.watch?.marks), { live: run.watch?.findings, wish: run.wish });
       run.turn.agent_review = review;
       if (!pass) {
         this.end(run);
@@ -207,9 +224,12 @@ export class Reviews {
     });
   }
 
-  follow(turn, { request, provider, model, effort, own, log = null, watch = null, hindered = () => null }, work) {
+  follow(turn, { request, provider, model, effort, own, log = null, watch = null, ground = null, who = this.runs.gate.account(provider), wish = null }, work) {
     const { chat_id: chat } = turn;
-    const run = { chat, request, turn, live: this.runs.live.open(chat, request), provider, model, effort, own, log, watch, hindered, review: true, session: null, stopping: "", startedAt: Date.now() };
+    const run = {
+      // Like an answer's: whatever takes a right or a folder away finds it by them (runs.mjs `lower`, `enforce`).
+      ...ground && groundOf(ground, Boolean(log)), who, wish, chat, request, turn, live: this.runs.live.open(chat, request), provider, model, effort, own, log, watch, review: true, session: null, stopping: "", startedAt: Date.now(),
+    };
     run.halted = new Promise((resolve) => { run.halt = resolve; });
     run.halted.then(() => watch?.close());
     run.leave = () => {
@@ -283,6 +303,7 @@ export class Reviews {
     try {
       if (run.watch) {
         const { answer, web_pages, files } = reviewMaterial(run.turn, []);
+        run.watch.last = run;
         const last = await run.watch.finish({ answer, web_pages, files }, this.longest);
         // Its plan has heard of it already.
         if (last) run.said = last;
@@ -296,7 +317,7 @@ export class Reviews {
       if (run.spent) return run.spent;
       const given = run.halted.then(() => new Promise((resolve) => { setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref(); }));
       const result = await Promise.race([
-        run.session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => { run.spent ||= run.hindered(); return run.spent; } }), given,
+        run.session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => { run.spent ||= runs.gate.refused({ to: run.provider, run, ground: run, who: run.who, wish: run.wish }); return run.spent; } }), given,
       ]);
       runs.heard(run, result);
       return result;

@@ -148,8 +148,10 @@ test("no objection, a used-up plan, a sign-in that ended and a reply that is non
   assert.equal(app.providers.states.chatgpt.state, "limited", "the button can say when it is free again");
   assert.equal(app.providers.states.chatgpt.usage[0].used, 1);
   assert.equal(drivers.chatgpt.log.length, 3, "nothing is tried a second time by itself");
-  await server.ask("POST", address, click());
-  assert.equal(drivers.chatgpt.log.length, 4);
+  assert.equal(last(await server.ask("POST", address, click())).data.code, "limit_reached");
+  assert.equal(drivers.chatgpt.log.length, 3, "nor by a click, as long as it is known to be used up");
+  app.providers.outcome("chatgpt", { k: "done" }, Infinity);
+  app.providers.report("chatgpt", [{ window: "five_hour", used: 0, resets_at: 1_900_000_000 }]);
   drivers.chatgpt.signedIn = false;
   assert.equal((await read("logout")).frame.data.code, "signed_out");
 });

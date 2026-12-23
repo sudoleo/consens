@@ -469,6 +469,7 @@
   "It uses your daily allowance.": "Das zählt auf dein Tageskontingent.",
   "This uses your {provider} limit.": "Das zählt auf dein {provider}-Limit.",
   "Choose a new reviewer": "Prüfer neu wählen",
+  "Choose at least one AI to check the answer.": "Wähle mindestens eine KI, die die Antwort prüft.",
   "The model you chose is no longer there.": "Das gewählte Modell gibt es nicht mehr.",
   "No reviewer chosen": "Kein Prüfer gewählt",
   "The answer couldn’t start": "Die Antwort konnte nicht beginnen",

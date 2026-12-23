@@ -97,18 +97,25 @@
     return say("on", t("{model} checks the answer", names), t("{model} checks", names), pays);
   }
 
+  // Nobody's own choice: the server puts the reviewers together.
+  function byDefault(preset = null) {
+    const active = preset ? preset.id : App.activeConsensusPresetId?.();
+    return Boolean(active) && active === window.DEFAULT_CONSENSUS_PRESET;
+  }
+
+  // The person's own lineup has nobody who may check an answer of `plan`.
+  const nobody = plan => !byDefault() && !consensFamilies(plan).length;
+
   // Who of consens' models would read an answer of `plan`, by family, as the
   // server picks them (connect_review.py reviewer_ids): never one of the maker
   // that answered, so the lineup of consens' own chats can have others.
   // `preset`: as if that one were chosen.
   function consensFamilies(plan, preset = null) {
     const standIns = App.connect.reviewers(plan);
-    const active = preset ? preset.id : App.activeConsensusPresetId?.();
-    if (active && active === window.DEFAULT_CONSENSUS_PRESET) return standIns;
+    if (byDefault(preset)) return standIns;
     const lineup = preset ? Object.keys(preset.models || {}).filter(id => preset.models[id]) : (App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked).map(pref => pref.provider);
-    if (!lineup.length) return [];
-    const others = lineup.filter(family => family !== App.connect.PROVIDERS[plan].family);
-    return others.length ? others : standIns.slice(0, 1);
+    // Nobody stands in for a choice that leaves nobody: then nobody checks.
+    return lineup.filter(family => family !== App.connect.PROVIDERS[plan].family);
   }
 
   // consens' own reviewers: the same choice as for consens' own models.
@@ -196,7 +203,7 @@
     if (!source || !device?.check || closed(source, device, plan)) return null;
     const words = get("reviewer_instructions");
     const more = { ...(get("findings_to_agent") !== false ? { findings_to_agent: true } : {}), ...(words ? { reviewer_instructions: words } : {}) };
-    if (source === "consens") return { source, ...more };
+    if (source === "consens") return nobody(plan) ? null : { source, ...more };
     const model = modelOf(device, source === "other" ? OTHER[plan] : plan);
     const depth = depthOf(device);
     return model ? { source, model_id: model, ...(depth === "answer" ? {} : { depth }), ...more } : null;
@@ -218,5 +225,5 @@
   App.connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), source: active, sources, start, turn, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), nobody, source: active, sources, start, turn, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
 })();

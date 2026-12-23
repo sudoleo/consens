@@ -24,14 +24,15 @@ export const goesOn = (words) => [GOES_ON, words].filter(Boolean).join("\n\n");
  * Gives a run `pause(halt)` and `resume(text)`. `stop(reason)` ends it. `halt`
  * is what the card shows; `running` says of a step that did something whether
  * it still runs. `still(until)` hears of every pause, and `run.rest(until)`
- * makes a helper stand still with the answer it helps.
+ * makes a helper stand still with the answer it helps, until that goes on or
+ * the helper itself is stopped.
  */
 export function pausable(run, stop, still = () => {}) {
   run.rest = (until) => {
     if (run.over || run.stopping || run.paused) return;
-    const paused = { cut: Boolean(run.session) && !run.holds.open, until: until.then((said) => said && {}), drop() {} };
+    const paused = { cut: Boolean(run.session) && !run.holds.open, until: Promise.race([until.then((said) => said && {}), run.halted.then(() => null)]), drop() {} };
     run.paused = paused;
-    until.then(() => { run.paused = null; });
+    paused.until.then(() => { run.paused = null; });
     if (!paused.cut) return;
     run.cut = paused;
     run.session.stop();
@@ -95,7 +96,7 @@ export async function questioned(run, request, withdrawn) {
   let gone = false;
   withdrawn?.then(() => { gone = true; });
   await run.paused?.until;
-  if (gone) return { action: "over" };
+  if (gone || run.stopping) return { action: "over" };
   const answer = await run.holds.ask(request, withdrawn);
   if (!run.paused) return answer;
   const said = await run.paused.until;

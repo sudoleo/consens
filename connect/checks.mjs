@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 
 import { alongside } from "./along.mjs";
+import { groundNow, groundOf } from "./gate.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { roomForSecond } from "./resources.mjs";
 import { REVIEWED_CHARS } from "./review.mjs";
@@ -52,6 +53,11 @@ export class Checks {
     return Array.isArray(this.open[provider]) && this.open[provider].includes(source);
   }
 
+  /** The same for a check that has been wished for: `depth` can be closed on its own. */
+  allows({ provider, source, depth }) {
+    return this.may(provider, source) && (depth === "answer" || this.depths.includes(depth));
+  }
+
   /** A new message: it never waits for the mending of the answer before it. */
   begun(chat) {
     this.reviews.mender.forget(chat);
@@ -78,17 +84,19 @@ export class Checks {
     if (run.over || !["work", "along"].includes(check?.depth)) return;
     run.log ||= new WorkLog({ folder: run.folder });
     if (check.depth === "along") {
-      const { runs, reviews, providers, room } = this;
-      run.watch ||= alongside(run, { runs, reviews, providers, room, hindered: (one) => this.hindered(one), allowed: () => this.may(run.provider, check.source) && this.depths.includes("along") });
+      if (!run.watch) {
+        const { runs, reviews, providers, room } = this;
+        const watch = alongside(run, { runs, reviews, providers, room, wish: this.wish(run) });
+        run.watch = watch;
+        // A round that is still being prepared must not go out after the Stop.
+        run.halted.then(() => watch.close());
+      }
       run.watch.add(event);
     } else run.log.add(event);
   }
 
-  /** Right before the reviewer of an answer is asked: how that ends without asking, or null. */
-  hindered({ check, provider, place, device }) {
-    const { runs, providers } = this;
-    if (providers.usedUp(check.provider)) return { k: "failed", code: "limit_reached", resets_at: Math.ceil(providers.freeAt[check.provider] / 1000) };
-    return runs.shut || !this.may(provider, check.source) || !runs.access.still({ ...place, device }) ? { k: "failed", code: "interrupted" } : null;
+  wish({ provider, check: { source, depth } }) {
+    return { provider, source, depth };
   }
 
   /** The answer is about to be saved as finished: its review goes with it, so every page knows of it at once. */
@@ -116,18 +124,27 @@ export class Checks {
     this.reviews.mender.picked(turn, answer);
     const check = this.read(wishes?.[turn.provider], turn.provider);
     if (!this.fits(turn, check) || turn.agent_review) return;
-    const { store } = this.runs;
+    const { store, gate } = this.runs;
     const wrote = store.get(answer);
-    const log = check.depth === "answer" ? null : WorkLog.of(turn, (wrote?.copy ? wrote : store.get(turn.chat_id)).folder || "");
-    this.reviews.start(turn, { ...this.wanted(check), log: log?.worked ? log : null, hindered: () => this.hindered({ check, provider: turn.provider, place, device }) });
+    const { folder } = wrote?.copy ? wrote : store.get(turn.chat_id);
+    const log = check.depth === "answer" ? null : WorkLog.of(turn, folder || "");
+    const kept = log?.worked ? log : null;
+    // What was done with more than the chat has by now is nobody's to pass on.
+    const { access } = turn.agent_settings.project || place;
+    const ground = groundNow({ chat: turn.chat_id, place: { ...place, access }, device, folder: kept && !place.path ? folder : "" });
+    const wish = this.wish({ provider: turn.provider, check });
+    if (gate.refused({ to: check.provider, ground, who: gate.account(check.provider), wish })) return;
+    this.reviews.start(turn, { ...this.wanted(check), log: kept, ground, wish });
   }
 
   ended(run) {
     const { turn, check, log, watch } = run;
     const { status, agent_review: review } = turn;
     if (status === "completed" && !run.several) this.reviews.mender.answered(run);
-    if (status === "completed" && review?.status === "running") this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: log?.worked ? log : null, watch, hindered: () => this.hindered(run) });
-    else watch?.close();
+    if (status === "completed" && review?.status === "running") {
+      const kept = log?.worked ? log : null;
+      this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: kept, watch, ground: groundOf(run, Boolean(kept)), who: watch?.who, wish: this.wish(run) });
+    } else watch?.close();
     run.log = null;
     run.watch = null;
   }

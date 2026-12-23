@@ -2,7 +2,8 @@
  * What the file tools of a provider program report about the files they
  * changed, for the log of the work a reviewer reads (worklog.mjs).
  *
- * A step is `{path, was?, text}` for a whole file (null: there is none),
+ * A step is `{path, was?, text}` for a whole file (null: there is none, and
+ * without `was` nobody knows what stood there),
  * `{path, was?, hunks}` for lines in it, and `from` where it was moved.
  */
 const lines = (text) => text.match(/[^\n]*\n|[^\n]+$/g) || [];
@@ -12,6 +13,7 @@ export function claudeWrote(result) {
   const { filePath, structuredPatch, originalFile, content, type } = result && typeof result === "object" ? result : {};
   if (typeof filePath !== "string" || !Array.isArray(structuredPatch)) return [];
   const was = typeof originalFile === "string" || originalFile === null ? { was: originalFile } : {};
+  if (type === "update" && was.was === null) delete was.was;
   if (type === "create" || type === "update") return typeof content === "string" ? [{ path: filePath, ...was, text: content }] : [];
   return [{ path: filePath, ...was, hunks: structuredPatch.map(({ oldStart, lines: marked }) => ({ start: oldStart, marked })) }];
 }

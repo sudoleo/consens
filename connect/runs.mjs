@@ -13,6 +13,7 @@ import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.
 import { OWN, above, keyed, publicProject } from "./access.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
 import { followUp } from "./corrections.mjs";
+import { groundNow } from "./gate.mjs";
 import { Helpers } from "./helpers.mjs";
 import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
@@ -78,6 +79,8 @@ export class Runs {
     this.known = { at: 0, value: {} };
     /** What happens with an answer once it stands (checks.mjs). */
     this.after = null;
+    /** What is asked right before anything goes to a provider (gate.mjs). */
+    this.gate = null;
   }
 
   /** No review more. They take no place from an answer, so they have a limit of their own. */
@@ -368,8 +371,8 @@ export class Runs {
 
   /** The copy, a place in the queue, a sign-in and a person who is asked all take time. Afterwards the folder or one it may read can be another one, and the right to it or the device gone. */
   intact(run) {
-    const { place, device, reading = [] } = run;
-    if (!this.access.still({ ...place, device })) throw Object.assign(new Error("access"), { code: "cancelled" });
+    const { reading = [] } = run;
+    if (!this.rightful(run)) throw Object.assign(new Error("access"), { code: "cancelled" });
     if (!this.stands(run) || !reading.every((dir) => this.made(dir))) throw Object.assign(new Error("folder"), { code: "folder_gone" });
   }
 
@@ -445,9 +448,22 @@ export class Runs {
     return wrong;
   }
 
-  /** Why this answer or waiting program has to end, "" while it may go on. Before its first step an answer has no folder yet. */
+  /** What a chat may do right now, for something the person asks of it beside its answers. What it lost already is nothing to hold it to. */
+  groundOf(chatId) {
+    const project = publicProject(this.owner(chatId));
+    const place = this.access.still(project) ? { ...project, path: project.access === "own" ? "" : this.access.path(project.id) } : { ...project, access: "own", path: "" };
+    return groundNow({ chat: chatId, place });
+  }
+
+  /** Whether what works for this chat still has the right it began with: from the computer, and from the chat itself. */
+  rightful({ chat, place, device }) {
+    const { id, access } = publicProject(this.owner(chat));
+    return this.access.still({ ...place, device }) && place.id === id && !above(place.access, access);
+  }
+
+  /** Why this answer, its check or a waiting program has to end, "" while it may go on. Without a folder it has not begun yet, or has nothing to do with one. */
   lost(run) {
-    if (!run.folder) return this.access.still({ ...run.place, device: run.device }) ? "" : "cancelled";
+    if (!run.folder) return this.rightful(run) ? "" : "cancelled";
     try {
       this.intact(run);
       return "";
@@ -523,8 +539,8 @@ export class Runs {
   lower(chatId, access) {
     const chat = this.store.get(chatId);
     this.store.save({ ...chat, project: { id: "", name: "", ...chat.project, access }, ...(keyed(chat) ? { keyed: true } : {}), allowed: undefined });
-    const run = this.running.get(chatId);
-    if (run && above(run.place.access, access)) this.stop(chatId, run.request);
+    // Its answer, and what checks or mends one that was made with more.
+    for (const run of this.of(chatId)) if (run.place && above(run.place.access, access)) this.stop(chatId, run.request);
     const kept = this.ready.get(chatId);
     if (kept && above(kept.place.access, access)) this.closeWarm(chatId);
   }
@@ -737,7 +753,7 @@ export class Runs {
     if (run.stopping) return { k: "failed", code: run.stopping };
     // The answer it helps was stopped by a reviewer while its program opened. Nothing of it has run.
     if (run.paused) await Promise.race([run.paused.until, run.halted]);
-    const hindered = run.stopping ? { k: "failed", code: run.stopping } : this.hindered(run);
+    const hindered = this.hindered(run, words);
     if (hindered) return hindered;
     if (!words) run.writer.started();
     const own = words ? [] : (turn.attachments || []).filter((file) => file.placed);
@@ -760,7 +776,7 @@ export class Runs {
       run.writer.handle(event.k === "note" ? { ...event, from_agent: this.delivered(run, event.id) } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (event.k !== "status") this.passOnEarly(run);
-    }, { attachments: attached, begin: () => this.hindered(run), there: () => this.may(run), hold: (request, withdrawn) => questioned(run, request, withdrawn), hints: () => run.hints?.() || null });
+    }, { attachments: attached, begin: () => this.hindered(run, words), there: () => this.may(run), hold: (request, withdrawn) => questioned(run, request, withdrawn), hints: () => run.hints?.() || null });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -777,13 +793,13 @@ export class Runs {
     return result;
   }
 
-  /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. */
-  hindered(run) {
-    if (run.over) return { k: "failed", code: "interrupted" };
+  /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. `words`: it goes on after a pause. */
+  hindered(run, words = "") {
     // The plan was used up meanwhile, so asking would be in vain. While the person decided over a pause it may be free again.
-    if (run.spent && !(run.spent.resets_at * 1000 <= Date.now())) return run.spent;
-    const code = this.lost(run);
-    return code ? { k: "failed", code } : null;
+    if (!run.stopping && run.spent && !(run.spent.resets_at * 1000 <= Date.now())) return run.spent;
+    const hindered = this.gate.refused({ to: run.provider, run, ground: run, who: words ? run.who : undefined });
+    if (!hindered) run.who = this.gate.account(run.provider);
+    return hindered;
   }
 
   /** From its first sign of work on there is something to go on with, and the provider's own record has the question. Written down at once, for this program may die before the end. */

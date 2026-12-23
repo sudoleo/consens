@@ -235,12 +235,18 @@ test("three findings reach the AI in one answer, the rest are counted", () => {
   assert.deepEqual([findings.take().map(({ id }) => id), findings.cut, findings.delivered.length], [["e3"], 1, LIVE_FINDINGS]);
 });
 
-test("a plan keeps what the check at the end needs", () => {
-  const now = 1000;
+test("a plan keeps what the check at the end needs", async (t) => {
+  const { app } = await computer(t);
+  const said = (...windows) => {
+    app.providers.report("chatgpt", windows, { complete: true });
+    return app.providers.states.chatgpt.usage;
+  };
+  const [later, before] = [1_900_000_000, 1];
   assert.ok(spare([]), "one that says nothing is asked");
-  assert.ok(spare([{ used: 0.84, resets_at: 9 }], now));
-  assert.ok(!spare([{ used: 0.2, resets_at: 9 }, { used: 0.86, resets_at: 9 }], now));
-  assert.ok(spare([{ used: 0.99, resets_at: 1 }], now), "that window is over");
+  assert.ok(spare(said({ window: "five_hour", used: 0.84, resets_at: later })));
+  assert.ok(!spare(said({ window: "five_hour", used: 0.2, resets_at: later }, { window: "seven_day", used: 0.86, resets_at: later })));
+  assert.ok(!spare(said({ window: "five_hour", used: 0.9 })), "nobody knows when it ends");
+  assert.ok(spare(said({ window: "five_hour", used: 0.99, resets_at: before })), "that window is over");
 });
 
 test("the card shows the step itself, and where an instruction came from", () => {

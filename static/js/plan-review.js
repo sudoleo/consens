@@ -185,8 +185,11 @@
     if (own) return { own: { ...own, model_id: (choice && App.planChecker.modelOf(device, other)) || own.model_id } };
     const limited = usable && choice !== "consens" && connect.blocked(device, other)?.kind === "limited" ? { plan: other, at: limitOf(device, other) } : null;
     const out = App.tokenBudget?.view?.()?.state === "out" || check.emptyUntil > Date.now();
+    if (nobody(check.writer)) return { limited, nobody: true };
     return out ? { limited, full: App.tokenBudget.resetInfo().clock } : { limited, consens: true };
   }
+
+  const nobody = plan => App.planChecker?.nobody?.(plan) === true;
 
   const nameOf = plan => App.connect.PROVIDERS[plan].name;
 
@@ -204,6 +207,7 @@
     const vars = { provider: nameOf(checkerOf(check)), computer: App.connect.deviceName(check.device) };
     switch (problem.code) {
       case "cancelled": case "token_budget_exhausted": return "";
+      case "nobody": return nobody(check.writer) ? t("Choose at least one AI to check the answer.") : "";
       case "limit_reached": return limitWords(checkerOf(check), Date.parse(problem.at) || 0);
       case "signed_out": case "not_eligible": case "update_required":
         return (device && App.connect.blocked(device, checkerOf(check))?.words) || t("{provider} is signed out on {computer}.", vars);
@@ -238,6 +242,12 @@
       press.prepend(mark);
     }
     press.addEventListener("click", event => {
+      if (way.nobody) {
+        check.problem = { code: "nobody", at: "" };
+        redraw(check);
+        announce(problemWords(check));
+        return;
+      }
       const unread = !way.own && !explained();
       if (unread && !hintStands(check)) {
         check.told = true;
@@ -273,9 +283,9 @@
       return { cells: [line, stopButton(check)], hint: check.review.source === "consens" };
     }
     if (["succeeded", "partial"].includes(check.review?.status)) return { cells: [], hint: false };
-    const { own, consens } = ways(check);
+    const { own, consens, nobody: none } = ways(check);
     const press = own ? button(t("Have {provider} check this", { provider: nameOf(own.plan) }), { own }, check)
-      : consens ? button(t("Have other AIs check this"), {}, check) : null;
+      : consens || none ? button(t("Have other AIs check this"), { nobody: none }, check) : null;
     const words = wordsFor(check);
     const line = words ? node("span", "plan-check-words", words) : null;
     // Not under every older answer: there the first click says it and sends
@@ -508,6 +518,7 @@
   }
 
   async function startConsens(check, id, automatic) {
+    if (nobody(check.writer)) throw Object.assign(new Error("Nobody to ask"), { refused: true, code: "nobody" });
     let kept;
     try {
       kept = await mark(check, id, wishes(check));

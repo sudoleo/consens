@@ -12818,6 +12818,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect/review.mjs` führt sie, `connect/mend.mjs` lässt das antwortende Abo einmal
   nachbessern, `connect/corrections.mjs` hält dafür die Regeln aus
   `agent_review_feedback.py` (gemeinsamer Maßstab `tests/fixtures/connect_corrections.json`).
+  Vor jeder Anfrage von Prüfung, Runde, Verbessern und Weitermachen und vor dem Ersetzen der
+  Antwort fragt `connect/gate.mjs` alles, was sich geändert haben kann (Stopp, Recht, Ordner,
+  Freigabe, Konto, Limit); Tests: `tests/connect/gate.test.mjs`.
   `connect_access.automatic_checks` (`CONNECT_CHECK_OFF`) sagt Rechner und Seite, was offen
   ist; `Line.checks` ist die Fähigkeit des Programms. Wer bei consens liest, sagt der Server
   (`reviewers` in `GET /agent/connect`), damit Zeichen und Anzahl am Feld stimmen

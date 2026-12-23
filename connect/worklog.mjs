@@ -21,6 +21,7 @@ const AT_THE_END = 60_000;
 const TIERS = [4000, 1500, 500, 160];
 const KEPT_BACK = "[left out: this file is there to hold keys]";
 const WHOLE_FILE = 400_000;
+const TOO_MUCH = "[changed, the lines are not shown]";
 
 /** Beginning and end say most: what it is about and how it went. */
 export function shortened(text, limit) {
@@ -31,10 +32,14 @@ export function shortened(text, limit) {
 
 const signed = ([sign, line]) => (sign === "@" ? `@@ line ${line.split(" ")[1]}` : sign + line);
 
+/** Only what changed, with a few lines around it: where that cannot be told, nothing of the file is passed on as new. */
 function changedLines({ was, text, hunks }) {
   if (hunks) return hunks.flatMap(({ start, marked }) => [`@@ line ${start}`, ...marked]).join("\n");
   if (text === null) return "";
-  if (typeof was === "string" && was.length + text.length < WHOLE_FILE) return places(lineDiff(was, text), ENTRY_CHARS * 2).lines.map(signed).join("\n");
+  if (was !== null) {
+    const lines = typeof was === "string" && was.length + text.length < WHOLE_FILE ? lineDiff(was, text, { exact: true }) : null;
+    return lines ? places(lines, ENTRY_CHARS * 2).lines.map(signed).join("\n") : TOO_MUCH;
+  }
   return text.slice(0, WHOLE_FILE).split("\n").map((line) => `+${line}`).join("\n");
 }
 

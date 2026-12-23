@@ -11,6 +11,7 @@ import { randomBytes } from "node:crypto";
 
 import { correctable, correctedAnswer, correctionRequest, movedMarks, publicFinding, readCorrections, register } from "./corrections.mjs";
 import { hashOf } from "./frames.mjs";
+import { groundOf } from "./gate.mjs";
 import { privateDir, sweep } from "./paths.mjs";
 
 /** As long as consens' own agent gets; the page waits a little longer (agent-review.js CHECKING_LIMIT_MS). */
@@ -36,11 +37,13 @@ export function closed(review, skipped = "") {
   return { ...review, audit: { ...review.audit, feedback: { ...feedback, status: "done", ...(skipped ? { skipped } : {}), findings } } };
 }
 
-const WHY = { cancelled: "stopped", newer_message: "newer_message", limit_reached: "limit_reached", unavailable: "unavailable", late: "no_time" };
+const WHY = { cancelled: "stopped", newer_message: "newer_message", limit_reached: "limit_reached", late: "no_time" };
+/** Not a failure of the author's plan: the pass was not to be, or not any more. */
+const whyNot = (code) => WHY[code] || "unavailable";
 
 export class Mender {
-  constructor(runs, providers, { longest = LONGEST } = {}) {
-    Object.assign(this, { runs, providers, longest });
+  constructor(runs, { longest = LONGEST } = {}) {
+    Object.assign(this, { runs, longest });
     /** chat -> how the session of its last answer was opened. Only in memory: after a restart nothing is mended. */
     this.opened = new Map();
   }
@@ -51,12 +54,12 @@ export class Mender {
   }
 
   answered(run) {
-    const { chat, turn, entry, place, device, folder, at, lies, parent } = run;
+    const { chat, turn, entry, place, who, parent } = run;
     this.opened.delete(chat);
     const session = this.runs.store.get(chat)?.sessions[turn.provider];
     // A helper's answer belongs to nobody but the answer it helps.
     if (!entry?.opened || (parent && !parent.one.own) || !session?.id || session.seen !== turn.position) return;
-    this.opened.set(chat, { turn: turn.id, from: { place, device, folder, at, lies }, session: session.id, tools: entry.door ? { place } : null, ...entry.opened });
+    this.opened.set(chat, { turn: turn.id, ground: groundOf(run, true), who, session: session.id, tools: entry.door ? { place } : null, ...entry.opened });
     if (this.opened.size > KEPT) this.opened.delete(this.opened.keys().next().value);
   }
 
@@ -64,31 +67,28 @@ export class Mender {
   picked(turn, answer) {
     const opened = this.opened.get(answer);
     this.opened.delete(answer);
-    if (opened) this.opened.set(turn.chat_id, { ...opened, turn: turn.id });
+    // From here on it is an answer of the chat itself, with that one's rights.
+    if (opened) this.opened.set(turn.chat_id, { ...opened, turn: turn.id, ground: { ...opened.ground, chat: turn.chat_id } });
   }
 
-  /** Why this answer cannot be mended now, or "". */
-  refusal(turn) {
-    const { runs, providers } = this;
+  /** Why this answer cannot be mended now, or "". The copy can touch nothing, but it is opened where the answer worked. */
+  refusal(turn, wish) {
+    const { runs } = this;
     const chat = runs.store.get(turn.chat_id);
     if (!chat || runs.running.has(chat.id) || chat.turn_count !== turn.position) return "newer_message";
-    if (this.opened.get(chat.id)?.turn !== turn.id || runs.shut) return "unavailable";
-    try {
-      // The copy can touch nothing, but it is opened where the answer worked.
-      runs.intact(this.opened.get(chat.id).from);
-    } catch {
-      return "unavailable";
-    }
-    if (providers.usedUp(turn.provider)) return "limit_reached";
-    return providers.unready(turn.provider) ? "unavailable" : "";
+    const opened = this.opened.get(chat.id);
+    if (opened?.turn !== turn.id) return "unavailable";
+    const refused = runs.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish });
+    return refused ? whyNot(refused.code) : "";
   }
 
   /**
    * The finished review as it stands before the pass: with `pass`, what the
    * author gets, or closed because there is nothing to mend or no way to.
-   * `live` is what it heard of while it worked (along.mjs).
+   * `live` is what it heard of while it worked (along.mjs), `wish` the one of
+   * a check that began by itself, `stopped`: the person wants none any more.
    */
-  prepare(turn, given, live = null) {
+  prepare(turn, given, { live = null, wish = null, stopped = false } = {}) {
     const heard = live?.delivered || [];
     const { feedback: before } = given.audit;
     const review = before && live ? { ...given, audit: { ...given.audit, feedback: { ...before, findings: heard, counts: { ...before.counts, delivered: heard.length, cut: live.cut } } } } : given;
@@ -97,7 +97,7 @@ export class Mender {
     const { findings, claims, unplaced } = register({ claims: review.audit.claims || [], unplaced: review.audit.unplaced || [] });
     const { due, cut, items } = correctable(turn.assistant_response, findings);
     const named = { ...review, audit: { ...review.audit, claims, unplaced, feedback: { ...review.audit.feedback, findings: [...heard, ...findings.map(publicFinding)] } } };
-    const refusal = due.length ? this.refusal(turn) : "";
+    const refusal = due.length ? (stopped && "stopped") || this.refusal(turn, wish) : "";
     if (!due.length || refusal) return { review: closed(named, refusal) };
     due.forEach((finding) => Object.assign(finding, { state: "checking", delivered: "final" }));
     cut.forEach((finding) => { finding.delivered = "cut"; });
@@ -113,7 +113,10 @@ export class Mender {
     const anew = turn.provider === "chatgpt" && turn.agent_usage?.input_tokens >= ANEW_FROM;
     const said = await this.ask(run, turn, `${anew ? `${ANEW}${material()}\n\n` : ""}${correctionRequest(answer, due, items)}`, anew).catch((error) => ({ k: "failed", code: error?.code }));
     const code = run.stopping || (said.k === "done" ? "" : said.code || "failed");
-    if (code) return { text: answer, review: closed(review, WHY[code] || (run.stopping ? "unavailable" : "failed")) };
+    if (code) return { text: answer, review: closed(review, run.stopping || run.spent ? whyNot(code) : WHY[code] || "failed") };
+    // It took a while, and what no longer holds must not change the answer either.
+    const refused = this.refused(run, { paying: false });
+    if (refused) return { text: answer, review: closed(review, whyNot(refused.code)) };
     const results = readCorrections(said.text, answer, due, items);
     const { text, places } = correctedAnswer(answer, items, results);
     if (!results.size) return { text: answer, review: closed(review, "unreadable") };
@@ -133,23 +136,16 @@ export class Mender {
     };
   }
 
-  /** Right before the author is asked: how the pass ends without that, or null. */
-  hindered(provider, from) {
-    if (this.providers.usedUp(provider)) return { k: "failed", code: "limit_reached" };
-    try {
-      this.runs.intact(from);
-      return this.runs.shut ? { k: "failed", code: "unavailable" } : null;
-    } catch {
-      return { k: "failed", code: "unavailable" };
-    }
+  refused(run, how) {
+    return this.runs.gate.refused({ to: run.provider, run, ground: run, who: run.who, wish: run.wish }, how);
   }
 
   async ask(run, turn, request, anew) {
     const { runs } = this;
-    const { turn: _turn, from, session: before, tools, ...opened } = this.opened.get(turn.chat_id);
+    const { turn: _turn, ground, who, session: before, tools, ...opened } = this.opened.get(turn.chat_id);
     const { provider } = turn;
     // From here on it is a question to the author's plan, and what the reviewer's said counts no more.
-    Object.assign(run, { provider, session: null, askedAt: Date.now(), spent: null, said: null, refused: false });
+    Object.assign(run, ground, { who, provider, session: null, askedAt: Date.now(), spent: null, said: null, refused: false });
     let left;
     const gone = new Promise((resolve) => { left = resolve; }).then(() => runs.leaving.delete(gone));
     runs.leaving.add(gone);
@@ -157,17 +153,20 @@ export class Mender {
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ k: "failed", code: "late" }), this.longest); });
     const halted = run.halted.then(() => ({ k: "failed", code: run.stopping || "interrupted" }));
-    const tmp = privateDir(path.join(folder, "t"));
-    // Without the tools it had, the provider would read its whole session anew. These ones refuse whatever is asked of them.
-    const door = tools && provider === "claude" ? await runs.helpers.shown(tools) : null;
-    const opening = runs.drivers[provider].open({
-      ...opened, session: anew ? "" : before, tmp, mend: true, copy: folder, tools: door && { url: door.url, token: door.token },
-    });
+    let door = null;
+    let opening = Promise.reject(new Error("never opened"));
+    opening.catch(() => {});
     try {
+      const tmp = privateDir(path.join(folder, "t"));
+      // Without the tools it had, the provider would read its whole session anew. These ones refuse whatever is asked of them.
+      door = tools && provider === "claude" ? await runs.helpers.shown(tools) : null;
+      opening = runs.drivers[provider].open({
+        ...opened, session: anew ? "" : before, tmp, mend: true, copy: folder, tools: door && { url: door.url, token: door.token },
+      });
       const session = await Promise.race([opening, halted, late]);
       if (session.k) return session;
       run.session = session;
-      const result = await Promise.race([session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => { run.spent ||= this.hindered(provider, from); return run.spent; } }), halted, late]);
+      const result = await Promise.race([session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => { run.spent ||= this.refused(run); return run.spent; } }), halted, late]);
       runs.heard(run, result);
       return result;
     } finally {

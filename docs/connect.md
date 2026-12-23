@@ -994,7 +994,8 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
     Standardmodell von Gemini, dann die übrigen Presets der Reihe nach, nie ein
     Premium-Modell.
   - Eine eigene Auswahl (anderes Preset oder eigene Modelle; `comparison_models`) wird nie
-    aufgefüllt, auch wenn nur ein Prüfer übrig bleibt. Bleibt keiner, springt einer ein.
+    aufgefüllt, auch wenn nur ein Prüfer übrig bleibt. Bleibt keiner, prüft niemand: Die
+    Oberfläche fragt nicht an, und der Server antwortet 422 `model_unavailable`.
 
   Fällt einer aus, steht das an
   seinem Namen, und die anderen zählen. `failed` ist die Prüfung nur, wenn keiner fertig
@@ -1059,6 +1060,25 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
   das Limit schon vorher als leer bekannt, wird der Anbieter gar nicht erst gefragt.
 - Der Prüfer bekommt denselben Auftrag wie beim Klick, dazu die eigenen Anweisungen des
   Kontos an seine Prüfer (`reviewer_instructions`), wörtlich wie im Agent.
+- **Eine Stelle bewacht jede Anfrage** (`connect/gate.mjs` `refused`): Prüfung, Runde, letzte
+  Runde, Verbessern und Weitermachen nach einem Halt fragen sie als Letztes vor dem Absenden,
+  denn ein Programm braucht zum Öffnen Zeit. Sie fragt alles auf einmal: nichts gestoppt,
+  das Recht am Rechner und das des Chats noch mindestens das der Antwort, der Ordner noch
+  derselbe (sobald Protokoll oder Projekt im Spiel ist), Quelle und Tiefe laut `welcome` noch
+  offen, noch das Konto, mit dem geantwortet oder die Prüfung begonnen wurde, und das Limit
+  weder abgelehnt noch bei 100 % mit einem Ende in der Zukunft (`providers.spentUntil`). Vor dem
+  Ersetzen der Antwort fragt das Programm noch einmal dasselbe, nur ohne das Limit: Das
+  Verbessern kann es selbst aufgebraucht haben.
+  - Bei einer angeklickten Prüfung zählt das Recht, das der Chat beim Klick hat.
+  - Eine eigene Nachricht des Nutzers darf es bei leerem Limit versuchen, denn nur der
+    Anbieter weiß, ob es wieder frei ist.
+- **Weniger Rechte wirken sofort:** Senkt der Nutzer das Recht des Chats, nimmt er den Ordner
+  oder das Gerät weg oder liegt dort ein anderer Ordner, enden auch laufende Prüfung und
+  Verbesserung (`runs.lower`, `runs.enforce`). Ein Stopp der Antwort beendet den, der mitliest.
+- **Adressen** gehen ohne das hinaus, womit man sich anmeldet (`secrets.mjs` `cleanAddress`):
+  Zugangsdaten vor dem Rechnernamen sowie Schlüssel, Codes und Signaturen im Abfrageteil und
+  hinter `#`. Das gilt im Protokoll und in `web_pages`, bei jeder Tiefe, beim Klick und für
+  consens.
 - Eine Prüfung nimmt keiner Antwort den Platz und wartet auf keinen. Endet eine Antwort,
   beginnt zuerst, wer ansteht, dann ihre Prüfung. Laufen schon so viele Prüfungen, wie der
   Rechner Antworten fasst, bleibt sie ungeprüft. Ab der dritten Antwort zählt freier
@@ -1074,7 +1094,8 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
   Prüfer die Schritte, wie sie im Turn stehen (`WorkLog.of`), also ohne geänderte Zeilen.
   Fragt der Nutzer einfach weiter, gewinnt seine Nachricht, und nichts wird geprüft.
 - Eine Antwort, die nach einem [Abbruch](#weiter-nach-einem-abbruch) weitergeht, ist eine
-  neue Antwort und wird an ihrem Ende geprüft wie jede andere, die abgebrochene nie.
+  neue Antwort und wird an ihrem Ende geprüft wie jede andere, die abgebrochene nie. Das gilt
+  auch beim Weitermachen aus der Aufgabenliste (`POST …/resume` trägt dafür `check`).
 
 **Tiefe:** Wie viel ein Prüfer aus einem eigenen Abo (`other`, `same`) liest, gilt für das
 Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
@@ -1089,6 +1110,9 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
   Arbeitsspeicher, solange Antwort, Prüfung und Verbesserung laufen, und geht nur an den gewählten
   Anbieter und bei einer neuen Sitzung zum Verbessern an den, der die Arbeit getan hat, nie an consens. Schlüssel, Passwörter und Inhalte von Dateien, die dafür da
   sind, kommen gar nicht erst hinein (`secrets.mjs`).
+- Geänderte Zeilen stehen mit bis zu drei Zeilen darum herum. Ist eine Datei zu groß oder zu
+  verschieden für einen Zeilenvergleich oder ihr alter Stand unbekannt, steht nur da, dass
+  sie geändert wurde, nie ihr Inhalt als neu.
 - Am Ende sind es höchstens 60.000 Zeichen: Anfang und Ende je Schritt, die letzten
   Schritte und Änderungen zuerst. Was fehlt, steht als Lücke darin.
 - Hat die KI am Computer nichts getan, ist die Prüfung in jeder Tiefe dieselbe und kostet
@@ -1163,7 +1187,8 @@ Schritt mit Worten, die in diesem Schritt stehen, wartet die Antwort auf den Nut
   offene Aufruf, der auf sie wartete, endet mit dem Programm. Die Antwort erfährt beim
   Weitermachen, wessen Ergebnis sie noch nicht hat, und holt es mit `wait_for_helpers`.
   Ein Helfer bei consens liest nur im Web und läuft zu Ende. Stillstehende belegen keinen
-  Platz. „Hier stoppen“ beendet alle, auch den bei consens.
+  Platz. „Hier stoppen“ beendet alle, auch den bei consens. Wer einen Helfer einzeln
+  stoppt, beendet auch dessen Warten.
 - Wartet das Programm ohnehin auf den Nutzer, wird nichts unterbrochen: Der Halt kommt
   hinter die offene Rückfrage, und deren Antwort geht erst danach an die KI.
 - Die Karte ist eine Rückfrage wie die anderen (`event: hold`, siehe „Rückfragen“), mit den
@@ -1232,7 +1257,12 @@ Prüfung, wenn ein Prüfer gewählt ist (dort stand, wer zahlt); die Oberfläche
 - **Eine neue Nachricht gewinnt immer.** Sie wartet nie. Läuft der Durchgang, endet er;
   läuft noch die Prüfung, entfällt er. Die Marken stehen dann an der Antwort, wie sie war.
 - **Scheitert er**, ist das Limit leer, dauert er über zwei Minuten oder stoppt ihn der
-  Nutzer, bleiben Antwort und Marken. Nach einem Neustart des Programms ebenso.
+  Nutzer, bleiben Antwort und Marken. Nach einem Neustart des Programms ebenso, und wenn
+  inzwischen ein anderes Konto angemeldet ist: Dessen Limit und die Sitzung des vorigen
+  gehören nicht zusammen.
+- **Ein Stopp gilt auch dazwischen:** Ist die Prüfung bei consens schon fertig, ihr Ergebnis
+  aber noch nicht beim Chat, merkt sich das Programm den Stopp (`Reviews.halted`). Die
+  Anmerkungen kommen noch, verbessert wird nicht.
 - Die nächste Nachricht an dasselbe Abo sagt der Sitzung als Daten, welche Sätze ersetzt
   wurden, und welche Anmerkungen offen sind (`open_findings_context`).
 

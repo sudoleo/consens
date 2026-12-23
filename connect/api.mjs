@@ -327,7 +327,7 @@ export class Api {
     const { selection } = last.agent_settings;
     const { id: folder, access } = publicProject(this.store.get(id));
     const answer = await this.ask(asked, {
-      chat_id: id, client_request_id: body.client_request_id, question: body.question, timezone: body.timezone, resume: true, turn: body.turn, ...selection, project: { id: folder, access },
+      chat_id: id, client_request_id: body.client_request_id, question: body.question, timezone: body.timezone, resume: true, turn: body.turn, ...selection, project: { id: folder, access }, check: body.check,
     });
     return answer.stream || this.store.findTurn(id, turnId(id, body.client_request_id)) ? success({}) : answer;
   }
@@ -387,7 +387,7 @@ export class Api {
     const refusal = this.reviews.refusal(turn, request) || this.providers.unready(turn.provider) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(turn, {
-      mend: body.findings_to_agent === true, own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
+      ground: this.runs.groundOf(id), mend: body.findings_to_agent === true, own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
@@ -402,6 +402,7 @@ export class Api {
   stop(_request, id, request) {
     if (!REQUEST.test(request)) return refuse(404, "not_running", "Request not found");
     if (this.runs.stop(id, request)) return json(200, { status: "stopping" });
+    this.reviews.halted(id, request);
     if (!this.store.findTurn(id, turnId(id, request))) this.runs.stopEarly(id, request);
     return json(200, { status: "not_running" });
   }

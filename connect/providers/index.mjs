@@ -395,9 +395,17 @@ export class Providers {
     return ["ready", "limited"].includes(state) ? null : "signed_out";
   }
 
+  /** Until when this plan is known to be used up, because it refused or because a window is full. 0: it is not. */
+  spentUntil(id) {
+    const { state, usage } = this.states[id];
+    const full = usage.filter(({ used }) => used >= 1).map(({ resets_at: at }) => Date.parse(at) || 0);
+    const until = Math.max(state === "limited" ? this.freeAt[id] || 0 : 0, ...full);
+    return until > Date.now() ? until : 0;
+  }
+
   /** Known to be used up: nothing is asked in vain by itself. */
   usedUp(id) {
-    return this.states[id].state === "limited" && (this.freeAt[id] || 0) > Date.now();
+    return this.spentUntil(id) > 0;
   }
 
   /** null, or why this model cannot be asked. */

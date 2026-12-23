@@ -10,18 +10,19 @@ const split = (text) => {
   return lines;
 };
 
-/** Myers' shortest edit: `[" " | "-" | "+", line]` for every line, in order. */
-export function lineDiff(before, after) {
+/** Myers' shortest edit: `[" " | "-" | "+", line]` for every line, in order. `exact`: null instead of calling everything replaced where that would take too long. */
+export function lineDiff(before, after, { exact = false } = {}) {
   const [a, b] = [split(before), split(after)];
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
   let [endA, endB] = [a.length, b.length];
   while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA -= 1; endB -= 1; }
   const same = (lines) => lines.map((line) => [" ", line]);
-  return [...same(a.slice(0, start)), ...middle(a.slice(start, endA), b.slice(start, endB)), ...same(a.slice(endA))];
+  const between = middle(a.slice(start, endA), b.slice(start, endB), exact);
+  return between && [...same(a.slice(0, start)), ...between, ...same(a.slice(endA))];
 }
 
-function middle(a, b) {
+function middle(a, b, exact) {
   const replaced = () => [...a.map((line) => ["-", line]), ...b.map((line) => ["+", line])];
   if (!a.length || !b.length) return replaced();
   const most = Math.min(STEPS, a.length + b.length);
@@ -38,7 +39,7 @@ function middle(a, b) {
       if (x >= a.length && x - k >= b.length) return back(a, b, trail);
     }
   }
-  return replaced();
+  return exact ? null : replaced();
 }
 
 function back(a, b, trail) {

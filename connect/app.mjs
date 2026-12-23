@@ -7,6 +7,7 @@ import { Api } from "./api.mjs";
 import { Awake } from "./awake.mjs";
 import { Checks } from "./checks.mjs";
 import { Changes } from "./changes.mjs";
+import { Gate } from "./gate.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
 import { Mender } from "./mend.mjs";
@@ -77,8 +78,9 @@ export class App {
       copies: () => new Copies({ dir: this.copies, files: paths.files, log }),
       send: (message) => this.link.send(message),
     });
-    const reviews = new Reviews(this.runs, new Mender(this.runs, this.providers));
+    const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
+    this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
     this.api = new Api({
       store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, changes: this.changes, terminal, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
@@ -130,7 +132,11 @@ export class App {
 
   /** A program that is still open would keep using the sign-in it has. Resolves to whether OpenAI confirmed the end. */
   async logout() {
-    for (const run of [...this.runs.running.values()]) if (!run.apart && run.provider === "chatgpt") this.runs.stop(run.chat, run.request);
+    for (const run of [...this.runs.running.values()]) {
+      if (!run.apart && run.provider === "chatgpt") this.runs.stop(run.chat, run.request);
+      // One that reads along with an answer of the other plan.
+      else if (run.check?.provider === "chatgpt") run.watch?.close();
+    }
     this.runs.closeWarm();
     try {
       return await this.providers.logout();

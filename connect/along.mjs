@@ -5,6 +5,7 @@
  * consens' own agent (app/services/agent_review_feedback.py).
  */
 import { TOOLS } from "./frames.mjs";
+import { groundOf } from "./gate.mjs";
 import { alongInstructions, reviewMaterial } from "./review.mjs";
 import { Watch } from "./watch.mjs";
 import { acted, says } from "./worklog.mjs";
@@ -73,20 +74,22 @@ export function shownStep(log, { entry: number, quote }) {
 const stepName = ({ command, files, page, search, path: file, tool }) => cut(command || files?.map(({ path: name }) => name).join(", ") || page || search || file || tool || "", STEP_CHARS);
 
 /** Whether `windows` leave the plan enough for the check at the end. One that says nothing is asked until it refuses. */
-export const spare = (windows, now = Date.now()) => windows.every(({ used, resets_at: at }) => used <= 1 - RESERVE || (at && at * 1000 <= now));
+export const spare = (windows, now = Date.now()) => windows.every(({ used, resets_at: at }) => used <= 1 - RESERVE || Date.parse(at) <= now);
 
 /**
  * The reviewer of `run`, which begins with the first round that is worth it.
- * `allowed()` is whether the operator still leaves this open, `room()` whether
- * the computer has the memory for a second program.
+ * `wish` is what the operator has to leave open for it, `room()` whether the
+ * computer has the memory for a second program.
  */
-export function alongside(run, { runs, reviews, providers, allowed, room, hindered }) {
+export function alongside(run, { runs, reviews, providers, room, wish }) {
   const { check, turn, log } = run;
   const label = reviews.voice(check.provider);
   // On the card and in the activity it goes by its model, as every reviewer does.
   const name = providers.label(check.provider, check.model);
   const halted = new Set();
   const findings = new Findings();
+  const { gate } = runs;
+  const who = gate.account(check.provider);
   const watch = new Watch({
     log,
     open: () => reviews.reader(run.chat, check, alongInstructions(new Date(), check.own)),
@@ -94,8 +97,8 @@ export function alongside(run, { runs, reviews, providers, allowed, room, hinder
       const { earlier, question, files } = reviewMaterial(turn, reviews.before(turn));
       return { earlier, question, ...(files.length ? { files } : {}) };
     },
-    may: async () => !runs.shut && allowed() && !providers.unready(check.provider) && spare(providers.states[check.provider].usage) && room(),
-    asks: () => runs.asking(check.provider, () => hindered(run) || (run.over ? null : runs.hindered(run))),
+    may: async () => !runs.shut && gate.allows(wish) && !providers.unready(check.provider) && spare(providers.states[check.provider].usage) && room(),
+    asks: () => runs.asking(check.provider, () => gate.refused({ to: check.provider, main: run, run: watch.last, ground: groundOf(run, true), who, wish })),
     found: (marks) => { if (check.mend) findings.heard(label, marks); },
     halt: ({ kind, entry, reason, quote }) => {
       if (halted.has(entry) || !run.pause({ kind, reason, reviewer: name, ...shownStep(log, { entry, quote }) })) return;
@@ -103,7 +106,7 @@ export function alongside(run, { runs, reviews, providers, allowed, room, hinder
       log.app(`You paused the work at step ${entry} (${kind}). The user decides whether it goes on.`);
     },
   });
-  watch.findings = findings;
+  Object.assign(watch, { findings, who });
   if (check.mend) {
     run.hints = () => {
       const due = findings.take();
