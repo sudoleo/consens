@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 
 from app.core import html_page
 from test_agent_workspace_frontend import CHAT, TURN_TWO, _routes, _shot
+from test_touch_targets import HIT_AREA
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json  # noqa: F401
 from test_agent_chat_frontend import _choose_mode
 
@@ -114,6 +115,12 @@ def test_a_table_is_copied_and_an_html_block_runs_as_a_page(browser, phase4_serv
             body.locator('.markdown-table-wrap').hover()
             expect(lines.first).to_have_css('opacity', '1')
             expect(lines.nth(1)).to_have_css('opacity', '0')
+
+        else:
+            for index in range(5):
+                area = body.locator('.md-block-tool').nth(index)
+                area.evaluate("el => el.scrollIntoView({ block: 'center' })")
+                assert min(area.evaluate(HIT_AREA)['hit']) >= 43
 
         # Windows hands text back with its own line ends.
         read = r"async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n')"

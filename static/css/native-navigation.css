@@ -938,8 +938,9 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
        still belong beside the answer. */
     & .agent-review > .agent-review-status[data-state="off"] { display: none; }
     /* The menu lists actions hidden by CSS. With reviewers off and
-       no evidence, keep the direct action buttons instead of a lone … */
-    & :is(.agent-watch-pill-row,
+       no evidence, or with nothing but Copy, keep the direct action
+       buttons instead of a lone … */
+    & :is(.agent-watch-pill-row:has(> .consensus-share-pill:not(.agent-copy-pill, .agent-more-pill, :disabled, [hidden])),
           .agent-review:not(:has(> .agent-review-status[data-state="off"])),
           .agent-review:has(> .agent-evidence-grid > .agent-evidence-link:not([hidden]))):has(> .agent-more-pill) {
       margin-top: 6px;

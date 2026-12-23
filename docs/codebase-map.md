@@ -1388,8 +1388,6 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Kontostatus bekannt ist. Ohne `preventDefault()` lädt die App die Adresse.
   Tests: `tests/js/native-entry.test.mjs`, `EntranceTests.swift`,
   `DoorTests.swift`; das Ereignis steht in `Fixtures/bridge/entrance.json`.
-- **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
-  der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
 - **`native-list-swipe.js`** (Gruppe `auth` nach `native-entry.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
   Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Die Aktionen liefert
@@ -1397,6 +1395,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
   Schublade einem Finger folgt. Tests in `tests/js/native-list-swipe.test.mjs`
   und `tests/e2e/test_ios_navigation.py`.
+- **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
+  der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
   - **`App.format`**: eine Locale (`en-US`, die der Oberfläche), nie die des
     Browsers. `date(v, {year: "auto"|true|false, weekday, timeZone})` →
