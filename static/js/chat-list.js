@@ -1,8 +1,9 @@
 // =====================================================================
 // chat-list.js
 // App.chatList: the order of the chats in the sidebar. The account's
-// projects come first under "Projects" (chat-projects.js), each with its
-// chats below it, newest first; a project chat stands only there. Pinned
+// projects come first under "Projects" (chat-projects.js), then the folders
+// on the user's computers (connect-folders.js), each with its chats below it,
+// newest first; a project chat stands only there. Pinned
 // chats follow under "Pinned"; the others newest first under quiet date
 // headings: Today, Yesterday, Previous 7 days, Previous 30 days, then the
 // month, then the year.
@@ -12,6 +13,10 @@
 // and puts the headings, and the pinned rows, where they belong after every
 // change, so a row that arrives any way is grouped the same way. Its own
 // writes are already accounted for when the pass ends.
+//
+// With the user's own computers connected, what waits for the person and what
+// runs stand above the dates under "Waiting for you" and "Running"
+// (connect-tasks.js); a chat glides there and back.
 //
 // A row keeps the time it had when it joined the list (data-list-time): a
 // follow-up saves its chat with a new time, and the chat stays where the
@@ -26,6 +31,8 @@
   const App = window.App = window.App || {};
 
   const HEADING = "chat-list-heading";
+  const YOU = Object.freeze({ key: "you", label: "Waiting for you", rank: -2 });
+  const RUNNING = Object.freeze({ key: "running", label: "Running", rank: -1 });
   const PINNED = Object.freeze({ key: "pinned", label: "Pinned", rank: 0 });
   const TODAY = Object.freeze({ key: "today", label: "Today", rank: 1 });
   const YESTERDAY = Object.freeze({ key: "yesterday", label: "Yesterday", rank: 2 });
@@ -91,7 +98,7 @@
   }
 
   // Project rows, a project's "New chat" row and the Projects heading come
-  // from chat-projects.js; this module only puts them in their place.
+  // from chat-projects.js, a computer's folders from connect-folders.js; this module only puts them in their place.
   function isProjectNode(node) {
     return node.classList?.contains("chat-project") || node.classList?.contains("chat-project-empty");
   }
@@ -155,7 +162,32 @@
     const pinnedAt = row => toTime(metas.get(row.dataset.id)?.pinned_at) ?? 0;
     const pinned = free.filter(row => metas.get(row.dataset.id)?.pinned === true)
       .sort((a, b) => pinnedAt(b) - pinnedAt(a));
-    const others = free.filter(row => metas.get(row.dataset.id)?.pinned !== true).sort(byTime);
+    // A chat that leaves the tasks is the newest under its date.
+    const tasks = App.connectTasks?.connected() ? App.connectTasks : null;
+    const placeOf = row => tasks?.groupOf(row.dataset.id) || "";
+    let regrouped = false;
+    for (const row of free) {
+      const place = placeOf(row);
+      if ((row.dataset.place || "") === place) continue;
+      regrouped = true;
+      if (row.dataset.place === "running") row.dataset.listTime = String(now);
+      if (place) row.dataset.place = place;
+      else delete row.dataset.place;
+    }
+    const loose = free.filter(row => metas.get(row.dataset.id)?.pinned !== true);
+    const dated = loose.filter(row => !row.dataset.place).sort(byTime);
+    // A chat that runs, waits for the person or is pinned stands there; it
+    // comes back to its folder afterwards.
+    const calm = new Set(dated);
+    const folders = App.connectFolders?.group([...free].sort(byTime), row => !calm.has(row)) || [];
+    const inFolder = new Set(folders.flatMap(folder => folder.rows));
+    const others = dated.filter(row => !inFolder.has(row));
+    const bySince = (a, b) => (tasks.get(b.dataset.id)?.since || 0) - (tasks.get(a.dataset.id)?.since || 0);
+    const inLine = row => Number(tasks.get(row.dataset.id)?.state === "queued");
+    const running = loose.filter(row => row.dataset.place === "running")
+      .sort((a, b) => inLine(a) - inLine(b) || (inLine(a) ? -bySince(a, b) : bySince(a, b)));
+    const yours = loose.filter(row => row.dataset.place === "you")
+      .sort((a, b) => (tasks.get(b.dataset.id)?.ended || Infinity) - (tasks.get(a.dataset.id)?.ended || Infinity) || 0);
 
     // While the search field has words every project is open, and a project
     // shows where its name or one of its chats matches (filterBookmarks
@@ -184,8 +216,25 @@
       if (open && !term && !chats.length) projectNodes.push(App.chatProjects.emptyRowFor(project));
     }
     for (const row of free) {
+      if (inFolder.has(row)) continue;
       setClass(row, "in-project", false);
       setClass(row, "is-folded", false);
+    }
+    const loading = children.some(node => node.classList.contains("bookmarks-skeleton"));
+    for (const folder of folders) {
+      const open = Boolean(term) || App.connectFolders.isOpen(folder.key);
+      const count = term ? folder.rows.length : App.connectFolders.shownOf(folder);
+      const node = App.connectFolders.rowFor(folder);
+      folder.rows.forEach((row, index) => {
+        setClass(row, "in-project", true);
+        setClass(row, "is-folded", !open || index >= count);
+      });
+      setClass(node, "is-open", open);
+      setClass(node, "is-current", !open && folder.rows.includes(openRow));
+      setHidden(node, loading || Boolean(term && !folder.name.toLowerCase().includes(term) && !folder.rows.some(isShown)));
+      App.chatProjects.syncToggle(node, { open, searching: Boolean(term) });
+      projectNodes.push(node, ...folder.rows);
+      if (open && count < folder.rows.length) projectNodes.push(App.connectFolders.moreFor(folder));
     }
 
     // The chats on the user's own computers (connect-chats.js) load in
@@ -193,21 +242,23 @@
     // that "Load more" never puts a newer chat below it.
     let planMore = null;
     if (App.connectChats) {
-      const waiting = children.some(node => node.classList.contains("bookmarks-skeleton"));
       const loaded = document.getElementById("bookmarksLoadMore")
         ? others.filter(row => !App.connectChats.dress(row)).map(row => Number(row.dataset.listTime)) : [];
       const oldest = loaded.length ? Math.min(...loaded) : -Infinity;
       for (const row of free) {
         if (!App.connectChats.dress(row)) continue;
         const pin = metas.get(row.dataset.id)?.pinned === true;
-        setHidden(row, waiting || (!term && !pin && Number(row.dataset.listTime) < oldest));
+        setHidden(row, !row.dataset.place && (loading || (!term && !pin && !inFolder.has(row) && Number(row.dataset.listTime) < oldest)));
       }
-      planMore = App.connectChats.moreButton(waiting);
+      free.forEach(row => App.connectTasks?.dress(row));
+      planMore = App.connectChats.moreButton(loading);
       App.connectChats.keep();
     }
 
     const groupFor = groupsAt(now);
     const sections = [];
+    if (yours.length) sections.push({ group: YOU, rows: yours });
+    if (running.length) sections.push({ group: RUNNING, rows: running });
     if (pinned.length) sections.push({ group: PINNED, rows: pinned });
     for (const row of others) {
       const group = groupFor(Number(row.dataset.listTime)) || TODAY;
@@ -238,7 +289,7 @@
     }
 
     const desired = [...leading];
-    if (projects.length) {
+    if (projectNodes.length) {
       const heading = App.chatProjects.heading();
       headings.delete("projects");
       setHidden(heading, !projectNodes.some(node => node.classList.contains("chat-project") && !node.hidden));
@@ -260,6 +311,7 @@
     // Only what is out of place moves. Moving a node takes focus from it,
     // so the focused row (its "…" after Pin) gets it back.
     const active = document.activeElement;
+    const glide = regrouped ? glideFrom(container) : null;
     let moved = false;
     desired.forEach((node, index) => {
       const current = container.children[index] || null;
@@ -270,10 +322,35 @@
     // This pass covered all pending row changes and the headings it just
     // wrote. Focus handlers below can enqueue fresh changes of their own.
     observer?.takeRecords();
+    if (moved) glide?.();
     watchMore();
     if (moved && active && active !== document.activeElement && active.isConnected && container.contains(active)) {
       active.focus({ preventScroll: true });
     }
+  }
+
+  // A chat that changes its group glides to its new place, and the rows it
+  // passes make room; what is out of sight simply stands there.
+  function glideFrom(container) {
+    const box = container.closest(".sidebar-content")?.getBoundingClientRect();
+    if (!box?.height || App.motion?.reduced?.() || document.hidden) return null;
+    const inSight = rect => rect.height && rect.bottom > box.top && rect.top < box.bottom;
+    const before = new Map();
+    for (const node of container.children) {
+      const rect = node.getBoundingClientRect();
+      if (inSight(rect)) before.set(node, rect.top);
+      else if (before.size) break;
+    }
+    return () => {
+      const moves = [];
+      for (const [node, top] of before) {
+        const rect = node.isConnected ? node.getBoundingClientRect() : null;
+        const by = rect?.height ? top - rect.top : 0;
+        if (Math.abs(by) >= 1) moves.push([node, by]);
+      }
+      const options = { duration: App.motion?.ms?.("layer") ?? 320, easing: App.motion?.ease?.("out") || "ease-out" };
+      for (const [node, by] of moves) node.animate?.([{ transform: `translateY(${by}px)` }, { transform: "none" }], options);
+    };
   }
 
   let observer = null;

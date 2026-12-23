@@ -57,7 +57,7 @@ export class Refusal extends Error {
 }
 const no = (status, code, extra) => { throw new Refusal(status, code, extra); };
 
-const OWN = { id: "", name: "", access: "own" };
+export const OWN = { id: "", name: "", access: "own" };
 /**
  * Whether every message to this chat needs a signature, on whatever level. Once
  * an answer in it reached the user's files, the next one there reads all that

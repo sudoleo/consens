@@ -100,11 +100,15 @@
   function checkOf(turn) {
     const id = text(turn?.id) || text(turn?.turn_id);
     const own = App.connect?.chat?.(turn?.plan_chat);
-    if (!own || !id) return null;
+    // Of several answers one has to be chosen first, and who wrote it says who can check it.
+    if (!own || !id || App.connectSeveral?.undecided(turn)) return null;
     const key = `${turn.plan_chat} ${id}`;
+    const writer = App.connect.planOf(turn.agent_settings?.model_id), answer = text(turn.consensus);
     let check = checks.get(key);
-    if (!check) {
-      check = { key, ...own, turn: id, writer: App.connect.planOf(turn.agent_settings?.model_id), answer: text(turn.consensus), review: null, problem: null };
+    // Another of several answers, after the choice of the first was refused.
+    const other = check && turn.agent_settings?.picked && check.picked !== turn.agent_settings.picked;
+    if (!check || other) {
+      check = { key, ...own, turn: id, writer, answer, picked: turn.agent_settings?.picked, review: null, problem: null };
       checks.set(key, check);
     }
     return check;
@@ -434,11 +438,11 @@
   // The end of an answer this page saw: consens, chosen as its reviewer, begins
   // now. A plan was begun by the computer. Nothing is asked and nothing opens
   // here, and an answer from before is never made up for.
-  function finished(turn) {
+  function finished(turn, { chosen = false } = {}) {
     const check = checkOf(turn);
     const since = Date.now() + (App.connectAccess?.ahead?.(check?.device) || 0) - Date.parse(turn?.completed_at || "");
-    if (!check || check.review || check.starting || turn.agent_review || turn.status !== "completed" || turn.agent_settings?.check !== "consens"
-      || !text(turn.consensus).trim() || !(since < FRESH_MS) || !App.connect.checks(check.writer).includes("consens")
+    if (!check || check.review || check.starting || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
+      || !text(turn.consensus).trim() || !(chosen || since < FRESH_MS) || !App.connect.checks(check.writer).includes("consens")
       || App.planChecker?.source?.() !== "consens" || App.aiConsent.needed() || !ways(check).consens) return;
     check.starting = true;
     open(check, null);

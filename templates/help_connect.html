@@ -191,6 +191,7 @@
           <div class="guide-stage">{{ shot("usage", "The Limits window shows how much of the five-hour limit and the weekly limit is left") }}</div>
           <h3>See what’s left</h3>
           {% if plans == "both" %}<p>The limits of your own plans apply. These messages use nothing of your daily allowance in consens.</p>{% elif plans == "claude" %}<p>The limits of your Claude plan apply. These messages use nothing of your daily allowance in consens.</p>{% else %}<p>The limits of your ChatGPT plan apply. These messages use nothing of your daily allowance in consens.</p>{% endif %}
+          <p class="guide-small">If you name a model from consens in a message with @, its part of the work goes to consens and counts towards your daily allowance.</p>
         </li>
         <li id="anywhere">
           <div class="guide-stage">{% if plans == "claude" %}{{ shot("phone", "A chat with a model from the Claude plan on the phone") }}{% else %}{{ shot("phone", "A chat with a model from the ChatGPT plan on the phone") }}{% endif %}</div>

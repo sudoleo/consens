@@ -12,7 +12,7 @@ const BODY = `<textarea id="questionInput"></textarea><button id="sendButton"></
 const DEVICE = 'dev_1';
 const CHAT = 'c'.repeat(32);
 const PICK = { model_id: 'plan:claude:m1', device_id: DEVICE };
-const DEVICES = [{ id: DEVICE, name: 'MacBook Pro', platform: 'macos', online: true,
+const DEVICES = [{ id: DEVICE, name: 'MacBook Pro', platform: 'macos', online: true, consens_helpers: true,
   providers: { claude: { state: 'ready', models: [{ id: 'm1', label: 'M1', efforts: [], default: true }], usage: [] } } }];
 
 let ctx;
@@ -23,7 +23,7 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, access 
   const streams = [];
   const asked = vi.fn(async options => (agrees && await options.onAgree() ? {} : null));
   ctx = loadScripts(['user-settings', 'run-mode', 'run-registry', 'composer-drafts', 'token-budget', 'model-picker', 'request-deadline',
-    'ai-consent', 'connect', ...access, 'agent-activity', 'composer-quote', 'agent-chat'].map(name => `static/js/${name}.js`), {
+    'ai-consent', 'connect', ...access, 'agent-activity', 'composer-quote', 'connect-mention', 'hold-guard', 'agent-chat'].map(name => `static/js/${name}.js`), {
     body: BODY,
     before(w) {
       w.localStorage.setItem('consensio.settingsReset', '2026-10-12');
@@ -36,7 +36,8 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, access 
         calls.push([options.method || 'GET', String(url)]);
         const data = url === '/agent/connect' ? { enabled: true, devices: DEVICES }
           : String(url).endsWith('/chats') ? { chat: { id: CHAT } }
-            : url === '/agent/models' ? { default_model_id: 'x', models: [{ id: 'x', label: 'X', reasoning_efforts: ['default'] }] } : {};
+            : url === '/agent/models' ? { default_model_id: 'x', models: [{ id: 'x', label: 'X 3 Pro', provider: 'gemini', reasoning_efforts: ['default'] },
+              { id: 'locked', label: 'Dear 9', provider: 'openai', premium: true }] } : {};
         return new Response(JSON.stringify(data));
       });
       // Where the request would go is connect.js's word (markdown-stream.js).
@@ -94,6 +95,32 @@ describe('the yes before a message to the own plan', () => {
 });
 
 describe('a message on the own plan', () => {
+  it.each([[true, 'continue', 'Continue.', true], [undefined, 'retry', 'One', undefined]])('goes on after a cut-off answer (%s) instead of asking again', async (resumable, action, question, resume) => {
+    const failure = { code: 'provider_error', ...(resumable ? { resumable } : {}) };
+    const { w, d, send } = await boot({ turn: { status: 'failed', agent_failure: failure } });
+    await send('One');
+    w.App.agentChat.project(w.App.runRegistry.list()[0]);
+    d.querySelector(`#agentPlanCard [data-action="${action}"]`).click();
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(2));
+    const body = w.streamSSERequest.mock.calls[1][1];
+    expect([body.question, body.resume]).toEqual([question, resume]);
+  });
+
+  it('takes along who the person named at consens, again with a retry, and nobody from a quote or into an answer that goes on', async () => {
+    const { w, d, send } = await boot({ turn: { status: 'failed', agent_failure: { code: 'provider_error' } } });
+    const bodies = () => w.streamSSERequest.mock.calls.map(([, body]) => body.consens_models);
+    await send('@X 3 Pro checks the sources, @Dear 9 too');
+    const named = [{ model_id: 'consens:x', label: 'X 3 Pro', family: 'gemini' }];
+    expect(bodies()).toEqual([named]);
+    w.App.agentChat.project(w.App.runRegistry.list()[0]);
+    d.querySelector('#agentPlanCard [data-action="retry"]').click();
+    await vi.waitFor(() => expect(bodies()).toEqual([named, named]));
+    await vi.waitFor(() => expect(w.App.runRegistry.list().some(run => w.App.runRegistry.isExecuting(run.runId))).toBe(false));
+    w.App.quote.set('ask @X 3 Pro');
+    await send('What does this mean?');
+    expect(bodies()).toEqual([named, named, undefined]);
+  });
+
   it('goes to the computer alone', async () => {
     const { calls, streams, send, w } = await boot();
     calls.length = 0;
@@ -140,7 +167,7 @@ describe('a message on the own plan', () => {
     field.value = 'And the rent?';
     w.App.agentChat.steer();
     await vi.waitFor(() => expect(notes).toHaveLength(1));
-    expect(notes[0]).toEqual({ text: 'And the rent?', note_id: expect.stringMatching(/^[0-9a-f]{32}$/) });
+    expect(notes[0]).toEqual({ text: 'And the rent?', note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
     end();
     await running;
     await vi.waitFor(() => expect(field.value).toBe('And the rent?'));

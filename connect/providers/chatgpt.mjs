@@ -1,4 +1,5 @@
 /** ChatGPT through OpenAI's own `codex app-server`, paid by the plan the user granted in the browser. */
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -6,7 +7,7 @@ import { ASK_USER, codexRequest } from "../asking.mjs";
 import { Answer, clip, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
-import { childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
+import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines } from "../process.mjs";
 import { VERSION } from "../version.mjs";
 import { typeOf } from "../workspace.mjs";
@@ -15,6 +16,7 @@ import { AGENT_NAME } from "./siwc.mjs";
 
 const REQUEST_TIMEOUT = 30_000;
 const INTERRUPT_GRACE = 5000;
+const GO_ON = "The last step was broken off so that my message above is read at once. Go on with it in mind.";
 const IMAGES = /\.(png|jpe?g|webp|gif)$/i;
 
 /** The account's own list, in the order OpenAI wants it shown. */
@@ -61,7 +63,7 @@ export function chatgptFailure(error) {
 
 const shownPath = (workspace, file) => {
   const relative = path.relative(workspace, path.resolve(workspace, file || ""));
-  return relative.startsWith("..") || path.isAbsolute(relative) ? path.basename(file || "") : relative;
+  return relative.startsWith("..") || path.isAbsolute(relative) ? `…/${path.basename(file || "")}` : relative;
 };
 
 function describe(item, workspace) {
@@ -89,14 +91,17 @@ function describe(item, workspace) {
 
 /** One question answered by Codex. Fed with its notifications, it emits ours. */
 export class ChatGPTTurn {
-  constructor({ workspace, emit, finish, thread, model, limits = {} }) {
-    Object.assign(this, { workspace, emit, finish, thread, model, limits });
+  /** `goOn` begins again with the notes nobody has read, after the current step was broken off for one. */
+  constructor({ workspace, emit, finish, goOn = () => {}, thread, model, limits = {} }) {
+    Object.assign(this, { workspace, emit, finish, goOn, thread, model, limits });
     this.answer = new Answer(emit);
     this.id = "";
     this.usage = null;
     this.open = "";
     this.error = null;
     this.notes = new Map();
+    /** The note the current step is being broken off for. */
+    this.hurried = null;
   }
 
   notification(method, params) {
@@ -121,9 +126,12 @@ export class ChatGPTTurn {
 
   item(item, completed) {
     // Codex repeats a message once the model gets to see it.
-    if (item.type === "userMessage" && this.notes.has(item.clientId)) {
-      this.emit({ k: "note", ...this.notes.get(item.clientId) });
-      this.notes.delete(item.clientId);
+    if (item.type === "userMessage" && item.clientId) {
+      for (const [id, { text, as }] of this.notes) {
+        if (id !== item.clientId && as !== item.clientId) continue;
+        this.notes.delete(id);
+        this.emit({ k: "note", id, text });
+      }
     }
     if (item.type === "agentMessage") {
       if (!completed && this.open && this.open !== item.id) this.answer.setAside();
@@ -142,10 +150,18 @@ export class ChatGPTTurn {
   }
 
   completed(turn) {
+    // An error that ended the step is the end: a used-up plan would only be asked again.
+    const error = turn.error || this.error;
+    if (turn.status === "interrupted" && this.hurried && !this.stopping && !error) {
+      this.answer.settle("cancelled");
+      this.answer.setAside();
+      this.goOn();
+      return;
+    }
     if (turn.status !== "completed") {
-      const code = chatgptFailure(turn.error || this.error);
+      const code = chatgptFailure(error);
       // A used-up plan is one for every other chat as well, whoever pressed Stop here.
-      this.fail(turn.status === "interrupted" && code !== "limit_reached" ? "cancelled" : code);
+      this.fail(turn.status === "interrupted" && code !== "limit_reached" && (this.stopping || !error) ? "cancelled" : code);
       return;
     }
     this.emit({
@@ -197,7 +213,7 @@ export function planWindows(limits) {
 
 /** One running app-server for one chat. */
 export class ChatGPTSession {
-  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
+  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, review = false, mend = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
     Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, onIdleLimits, thread: session || "" });
     this.resuming = Boolean(session);
     this.turn = null;
@@ -210,12 +226,12 @@ export class ChatGPTSession {
     privateDir(tmp);
     privateDir(codexHome);
     writePrivate(path.join(codexHome, "config.toml"), codexConfig({
-      workspace, tmp, tokenCommand, commands, access, reads, review, mend, baseUrl, gitConfig: access === "all" ? "" : path.join(tmp, GIT_CONFIG), sshAgent: env.SSH_AUTH_SOCK,
+      workspace, tmp, tokenCommand, commands, access, reads, tools, review, mend, baseUrl, gitConfig: access === "all" ? "" : path.join(tmp, GIT_CONFIG), sshAgent: env.SSH_AUTH_SOCK,
     }));
     if (access !== "all") writePrivate(path.join(tmp, GIT_CONFIG), gitConfig(access));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
-      env: childEnv(env, { CODEX_HOME: codexHome, ...overrides }),
+      env: childEnv(env, { CODEX_HOME: codexHome, ...(tools ? besideProxy(env) : {}), ...overrides }),
       tmp: commands ? tmp : "", orphans: access === "own",
       onMessage: (message) => this.message(message),
       onExit: () => {
@@ -227,6 +243,11 @@ export class ChatGPTSession {
     });
     this.ready = this.open();
     this.ready.catch(() => {});
+  }
+
+  /** What Codex calls its record of this chat. */
+  get id() {
+    return this.thread;
   }
 
   get alive() {
@@ -343,7 +364,7 @@ export class ChatGPTSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, thread: this.thread, model: this.model, limits: this.limits });
+      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => this.goOn(turn, begin), thread: this.thread, model: this.model, limits: this.limits });
       Object.assign(turn, { hold, there, hints });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
@@ -352,27 +373,65 @@ export class ChatGPTSession {
         turn.thread = this.thread;
         const end = this.turn === turn && begin();
         if (end) return finish(end);
-        const { turn: started } = await this.request("turn/start", {
-          threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}),
-          input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))],
-        });
-        turn.id ||= started?.id || "";
-        if (turn.stopping) this.interrupt(turn);
-        return null;
+        return this.start(turn, { input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))] });
       }).catch((error) => turn.fail(error.code || chatgptFailure(error.detail)));
     });
+  }
+
+  async start(turn, what) {
+    const { turn: started } = await this.request("turn/start", {
+      threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}), ...what,
+    });
+    turn.id ||= started?.id || "";
+    if (turn.stopping) this.interrupt(turn);
+  }
+
+  goOn(turn, begin) {
+    const end = begin();
+    if (end) {
+      turn.finish(end);
+      return;
+    }
+    // The model may have got to see it a moment before the step was broken off. It must not hear it twice then, and Codex begins only with words.
+    const notes = turn.notes.size ? [...turn.notes.values()] : [{ id: randomUUID(), text: GO_ON }];
+    for (const note of notes) note.as = notes[0].id;
+    Object.assign(turn, { hurried: null, breaking: null, id: "", open: "" });
+    this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text }) => ({ type: "text", text })) })
+      .catch((error) => turn.fail(chatgptFailure(error.detail)));
   }
 
   async note(id, text) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
-    turn.notes.set(id, { id, text });
+    const note = { id, text };
+    turn.notes.set(id, note);
     try {
       await this.steer(turn, text, id);
       return true;
     } catch {
+      // Read already, or on its way with the words the answer went on with.
+      if (note.as || turn.notes.get(id) !== note) return true;
+      // The page keeps it and sends it later: it must not go out from here as well.
+      turn.notes.delete(id);
       return false;
     }
+  }
+
+  /** As in ClaudeSession. Codex mostly reads a note at once anyway, but not while it waits for a tool. */
+  async hurry(id) {
+    const { turn } = this;
+    if (!turn || turn.stopping) return false;
+    if (!turn.notes.has(id)) return true;
+    if (!turn.id) return false;
+    if (!turn.hurried) {
+      turn.hurried = turn.notes.get(id);
+      turn.breaking = this.interrupt(turn);
+    }
+    const { breaking } = turn;
+    const broken = await breaking;
+    // A Stop by the person later on must not look like this one. By now another step may be breaking off, for another message.
+    if (!broken && turn.breaking === breaking) turn.hurried = null;
+    return broken || !turn.notes.has(id);
   }
 
   stop() {
@@ -385,8 +444,9 @@ export class ChatGPTSession {
     }, INTERRUPT_GRACE).unref();
   }
 
+  /** Resolves to whether Codex broke the step off. */
   interrupt(turn) {
-    this.request("turn/interrupt", { threadId: this.thread, turnId: turn.id }).catch(() => {});
+    return this.request("turn/interrupt", { threadId: this.thread, turnId: turn.id }).then(() => true, () => false);
   }
 
   close() {

@@ -1,0 +1,270 @@
+/**
+ * What the user's computers are working on, as the page keeps it
+ * (static/js/connect-tasks.js, docs/connect.md "Many tasks at once"): one
+ * stream per computer, believed only field by field, taken up again when it
+ * breaks and left alone by an account that is not its own.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const MAC = "d".repeat(16);
+const HEX = (number) => number.toString(16).padStart(32, "0");
+const chat = (number, device = MAC) => `pc_${device}_${HEX(number)}`;
+
+function boot({ devices = [{ id: MAC, online: true }], runs = [], shown = "" } = {}) {
+  const streams = [];
+  const state = { devices, runs, shown, status: "ready", listener: null, sync: vi.fn(), addRows: vi.fn(), request: vi.fn(async () => ({})), ask: vi.fn(async () => ({})), forget: vi.fn(), turn: "old", load: vi.fn(), answer: 200 };
+  const { window, document } = loadScripts(["static/js/connect-tasks.js"], {
+    body: '<div id="bookmarksContainer"></div>',
+    before(win) {
+      win.bookmarksData = [];
+      win.auth = { currentUser: { getIdToken: async () => "token" } };
+      win.fetch = vi.fn(async (url, { signal }) => ({ ok: state.answer === 200, status: state.answer, body: state.answer === 200 ? {} : null, url, signal }));
+      win.App = {
+        connect: {
+          PROVIDERS: { claude: { name: "Claude" }, chatgpt: { name: "ChatGPT" } },
+          status: () => state.status, devices: () => state.devices, load: state.load, request: state.request, ask: state.ask, signs: (id) => id === chat(1),
+          chatId: (device, id) => (/^[0-9a-f]{32}$/.test(id || "") ? `pc_${device}_${id}` : ""),
+          chat: (id) => { const [, device, own] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return own ? { device, chat: own } : null; },
+          setAuthor() {}, gist: () => "", planOf: () => "claude", deviceName: () => "Mac", card: () => null, freeAgain: (at) => Date.parse(at) <= Date.now(),
+          subscribe(listener) { state.listener = listener; },
+        },
+        chatList: { sync: state.sync }, bookmarkUi: { addListRows: state.addRows },
+        runRegistry: { list: () => state.runs, visible: () => null, cancel: vi.fn(),
+          getSelectedConversationIdentity: () => (state.shown ? { bookmarkId: state.shown, turnId: state.turn } : null) },
+        connectChats: { forget: state.forget },
+        // Stays open until the test ends it, like a line to a computer.
+        readEventStream: (response, onEvent) => new Promise((resolve) => {
+          streams.push({ url: response.url, signal: response.signal, say: (data) => onEvent("tasks", { tasks: [], gone: [], ...data }), end: resolve });
+        }),
+      };
+    },
+  });
+  return { window, document, state, streams, tasks: window.App.connectTasks };
+}
+
+const settle = () => vi.advanceTimersByTimeAsync(0);
+const said = (number, state, more = {}) => ({ id: HEX(number), title: `Task ${number}`, state, provider: "claude", ...more });
+
+describe("App.connectTasks", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("groups what the computer says, and moves the list only for a chat that changes its group", async () => {
+    const { tasks, streams, state } = boot();
+    await settle();
+    expect(streams.map((stream) => stream.url)).toEqual([`/connect/d/${MAC}/tasks`]);
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "running"), said(2, "queued"), said(3, "failed"), said(4, "done")] });
+    expect([1, 2, 3, 4, 5].map((number) => tasks.groupOf(chat(number)))).toEqual(["running", "running", "you", "", ""]);
+    const synced = state.sync.mock.calls.length;
+    const heard = vi.fn();
+    tasks.subscribe(heard);
+    streams[0].say({ steps: [{ id: HEX(1), step: { kind: "progress", text: "Reading" } }, { id: HEX(9), step: null }] });
+    expect(tasks.get(chat(9))).toBeNull();
+    expect(tasks.get(chat(1)).step.text).toBe("Reading");
+    expect(state.sync.mock.calls.length).toBe(synced);
+    expect(heard.mock.calls).toEqual([[{ steps: [chat(1)] }]]);
+    streams[0].say({ tasks: [said(1, "done")] });
+    expect(heard).toHaveBeenLastCalledWith({});
+    expect(state.sync.mock.calls.length).toBe(synced + 1);
+    streams[0].say({ gone: [HEX(1)] });
+    expect(tasks.get(chat(1))).toBeNull();
+  });
+
+  it("puts a task that waits for the person where they look, also when one of its helpers asks", async () => {
+    const { tasks, streams } = boot();
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "running", { waiting: true }), said(2, "queued", { waiting: true })] });
+    expect([1, 2].map((number) => tasks.groupOf(chat(number)))).toEqual(["you", "running"]);
+    expect(tasks.line(tasks.get(chat(1)))).toBe("Waiting for you");
+  });
+
+  it("takes only known fields, bounded, and nothing that is no task", async () => {
+    const { tasks, streams } = boot();
+    await settle();
+    streams[0].say({ all: true, tasks: [
+      said(1, "running", { title: "x".repeat(5000), provider: "evil", extra: "no", step: { kind: "tool", name: "command", command: { a: 1 }, html: "<b>" } }),
+      said(2, "exploded"), { ...said(3, "running"), id: "../../etc" }, null, "text",
+    ] });
+    expect(tasks.all().map((task) => task.id)).toEqual([chat(1)]);
+    const [task] = tasks.all();
+    expect(task.title).toHaveLength(300);
+    expect(task.plan).toBe("");
+    expect(task).not.toHaveProperty("extra");
+    expect(task.step).toEqual({ kind: "tool", name: "command", status: "", command: "" });
+  });
+
+  it("begins again after a break, slower each time, and leaves a program without the stream alone", async () => {
+    const { streams, state, window } = boot();
+    await settle();
+    streams[0].end();
+    await settle();
+    expect(streams).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(streams).toHaveLength(2);
+    streams[1].end();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(streams).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(streams).toHaveLength(3);
+    state.answer = 404;
+    streams[2].end();
+    await vi.advanceTimersByTimeAsync(4000);
+    const asked = window.fetch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(9 * 60000);
+    expect(window.fetch.mock.calls.length).toBe(asked);
+  });
+
+  it("ends the lines of the account before and forgets what they said", async () => {
+    const { tasks, streams, state } = boot();
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "running")] });
+    state.devices = [];
+    state.listener({ account: true });
+    expect(streams[0].signal.aborted).toBe(true);
+    // Said into a line that is over.
+    streams[0].say({ tasks: [said(2, "running")] });
+    state.devices = [{ id: "e".repeat(16), online: true }];
+    state.listener({});
+    await settle();
+    expect(tasks.all()).toEqual([]);
+    expect(streams[1].url).toContain("e".repeat(16));
+  });
+
+  it("tells the computer once that the answer on screen was seen, and never one it does not show", async () => {
+    const { tasks, streams, state } = boot({ shown: chat(1) });
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "done", { turn: "new", gist: "Forty-two" }), said(2, "done")] });
+    // Another page asked on in this chat; here the answer before still stands.
+    expect(state.request).not.toHaveBeenCalled();
+    expect(tasks.get(chat(1)).state).toBe("done");
+    state.turn = "new";
+    tasks.look();
+    tasks.look();
+    expect(state.request.mock.calls).toEqual([["POST", `/connect/d/${MAC}/chats/${HEX(1)}/seen`, { turn: "new" }]]);
+    expect(tasks.get(chat(1))).toBeNull();
+    expect(tasks.gist(chat(1))).toBe("Forty-two");
+    expect(tasks.get(chat(2)).state).toBe("done");
+  });
+
+  it("knows a stopped answer from a finished one, and lets a deleted chat go", async () => {
+    const { tasks, streams, state } = boot();
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "running"), said(2, "running")] });
+    streams[0].say({ tasks: [said(2, "done", { gist: "Two" })] });
+    streams[0].say({ gone: [HEX(1), HEX(2)], deleted: [HEX(2)] });
+    expect(tasks.gist(chat(1))).toBe("");
+    expect(state.forget.mock.calls).toEqual([[chat(2)]]);
+  });
+
+  it("gives its lines back when nobody looks, and takes them up with the next look", async () => {
+    const { streams, window, document } = boot();
+    await settle();
+    let shown = "hidden";
+    Object.defineProperty(document, "visibilityState", { get: () => shown });
+    document.dispatchEvent(new window.Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(59000);
+    expect(streams[0].signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(streams[0].signal.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(600000);
+    expect(streams).toHaveLength(1);
+    shown = "visible";
+    document.dispatchEvent(new window.Event("visibilitychange"));
+    await settle();
+    expect(streams).toHaveLength(2);
+  });
+
+  it("keeps the line in the background until the last task is over, for whoever wants to be told", async () => {
+    const { streams, window, document } = boot();
+    window.App.runNotify = { enabled: () => true };
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "running")] });
+    Object.defineProperty(document, "visibilityState", { get: () => "hidden" });
+    document.dispatchEvent(new window.Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(3600000);
+    expect(streams.at(-1).signal.aborted).toBe(false);
+    streams.at(-1).say({ tasks: [said(1, "done")] });
+    expect(streams.at(-1).signal.aborted).toBe(true);
+  });
+
+  it("stays at rest while nobody looks, also when the computer comes back", async () => {
+    const { streams, state, window, document } = boot();
+    await settle();
+    let shown = "hidden";
+    Object.defineProperty(document, "visibilityState", { get: () => shown });
+    document.dispatchEvent(new window.Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(61000);
+    for (const online of [false, true]) {
+      state.devices = [{ id: MAC, online }];
+      state.listener();
+      await settle();
+    }
+    expect(streams).toHaveLength(1);
+    shown = "visible";
+    document.dispatchEvent(new window.Event("visibilitychange"));
+    await settle();
+    expect(streams).toHaveLength(2);
+  });
+
+  it("gives a chat that began elsewhere its row, once", async () => {
+    const { streams, state, window } = boot();
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "running")] });
+    expect(state.addRows.mock.calls[0][0].map((row) => row.id)).toEqual([chat(1)]);
+    window.bookmarksData = [{ id: chat(1) }];
+    streams[0].say({ tasks: [said(1, "running")] });
+    expect(state.addRows).toHaveBeenCalledTimes(1);
+  });
+
+  it("knows of this page's question before the computer does, and never lists a temporary one", async () => {
+    const run = (number, config = {}) => ({ runId: `run-${number}`, status: "running", question: `Q${number}`, startedAt: Date.now(),
+      bookmark: { id: chat(number) }, metadata: {}, config: { executionMode: "agent", planDevice: MAC, ...config } });
+    const { tasks, state } = boot({ runs: [run(1), run(2, { temporary: true })] });
+    await settle();
+    expect(tasks.all().map((task) => [task.id, task.state])).toEqual([[chat(1), "running"]]);
+    tasks.stop(chat(1));
+    expect(state.request).not.toHaveBeenCalled();
+  });
+
+  it("puts a task back when the computer could not stop it", async () => {
+    const { tasks, streams, state, window } = boot();
+    window.App.showPopup = vi.fn();
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "running", { request: "r:1" })] });
+    state.request.mockRejectedValueOnce(new Error("offline"));
+    tasks.stop(chat(1));
+    expect(tasks.get(chat(1))).toBeNull();
+    await settle();
+    expect(tasks.get(chat(1)).state).toBe("running");
+    expect(window.App.showPopup).toHaveBeenCalledOnce();
+  });
+
+  it("lets a cut-off task go on with one click, once, and puts it back when the computer did not take it", async () => {
+    const { tasks, streams, state, window } = boot();
+    window.App.showPopup = vi.fn();
+    await settle();
+    const soon = new Date(Date.now() + 60000).toISOString();
+    streams[0].say({ all: true, tasks: [said(1, "failed", { code: "interrupted", resumable: true, turn: "t1" }), said(2, "failed", { code: "signed_out" }), said(3, "failed", { code: "limit_reached", resumable: true, resets_at: soon })] });
+    expect([1, 2, 3].map((number) => tasks.canResume(tasks.get(chat(number))))).toEqual([true, false, false]);
+    tasks.resume(chat(2));
+    tasks.resume(chat(3));
+    tasks.resume(chat(1));
+    tasks.resume(chat(1));
+    expect(tasks.get(chat(1)).state).toBe("queued");
+    expect(state.ask).toHaveBeenCalledOnce();
+    const [device, method, path, body, how] = state.ask.mock.calls[0];
+    expect([device, method, path, body.question, how]).toEqual([MAC, "POST", `/agent/chats/${HEX(1)}/resume`, "Continue.", { sign: true }]);
+    expect(body.turn).toBe("t1");
+    expect(body.client_request_id).toMatch(/^resume-/);
+    streams[0].say({ tasks: [said(3, "failed", { code: "limit_reached", resumable: true, resets_at: "2026-01-01T00:00:00Z" })] });
+    expect(tasks.canResume(tasks.get(chat(3)))).toBe(true);
+    state.ask.mockRejectedValueOnce(new Error("offline"));
+    tasks.resume(chat(3));
+    await settle();
+    expect(tasks.get(chat(3)).state).toBe("failed");
+    expect(window.App.showPopup).toHaveBeenCalledOnce();
+  });
+});

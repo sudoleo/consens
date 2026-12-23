@@ -58,6 +58,9 @@
   // static addresses; the answer body that shows them.
   const demoFiles = new Map();
   let demoBody = null;
+  // Files of answers that stand beside each other (connect-several.js), each in
+  // a chat of its own: fileId -> that chat. Read here, never removed.
+  const beside = new Map();
   // Pictures the agent shared from its VM, loaded once per file as a data:
   // URL (the CSP's img-src allows data:, not blob:), an SVG as its source.
   // fileId -> { url | svg, ready, load }
@@ -251,11 +254,11 @@
       const blob = await demoFetch(shown.demo.preview || shown.demo.file);
       return { blob, mime: blob.type || '' };
     }
-    const chatId = chatOnScreen();
+    const here = chatOnScreen(), chatId = beside.get(fileId) || here;
     if (!chatId) throw new Error('Open this chat to preview the file.');
     const response = await request(`/agent/chats/${chatId}/files/${fileId}?preview=1`);
     const blob = await response.blob();
-    if (chatOnScreen() !== chatId) throw new Error('The chat changed. Open the file again.');
+    if (chatOnScreen() !== here) throw new Error('The chat changed. Open the file again.');
     return { blob, mime: response.headers.get('Content-Type') || blob.type || '' };
   }
 
@@ -539,7 +542,7 @@
     return wrap;
   }
   function answerTail(body) {
-    for (const slot of [body?._changedFiles?.box, body?._documents, body?._pages, body?._pictures]) {
+    for (const slot of [body?._missing?.host, body?._changedFiles?.box, body?._documents, body?._pages, body?._pictures]) {
       if (slot?.isConnected && slot.parentNode === body.parentNode && !slot.hidden) return slot;
     }
     return body;
@@ -1185,7 +1188,9 @@
       const { signal } = controller;
       const body = await readAcrossReconnect(async () => App.readJson(await request(`/agent/chats/${chatId}/files`, { signal })));
       if (seq !== generation || chatId !== chat || uid !== window.auth?.currentUser?.uid) return;
-      data = { files: Array.isArray(body.files) ? body.files : [] }; error = ''; revision++;
+      data = { files: Array.isArray(body.files) ? body.files : [] };
+      // Of the answer that was taken: the chat's own now.
+      for (const file of data.files) beside.delete(file.id); error = ''; revision++;
       clearTimeout(retryTimer); retryTimer = null; retried = false;
     } catch (failure) {
       if (seq !== generation || failure.name === 'AbortError' || chatId !== chat) return;
@@ -1336,11 +1341,11 @@
       const blob = await demoFetch(shown.demo.file);
       return { blob, mime: blob.type || shown.mime || '' };
     }
-    const chatId = chatOnScreen();
+    const here = chatOnScreen(), chatId = beside.get(fileId) || here;
     if (!chatId) throw new Error('Open this chat to preview the file.');
     const response = await request(`/agent/chats/${chatId}/files/${fileId}`);
     const blob = await response.blob();
-    if (chatOnScreen() !== chatId) throw new Error('The chat changed. Open the file again.');
+    if (chatOnScreen() !== here) throw new Error('The chat changed. Open the file again.');
     return { blob, mime: blob.type || '' };
   }
   async function removeFile(fileId) {
@@ -1359,6 +1364,17 @@
     row.hidden = true;
     if (row.isConnected) fillHistoryRow(row);
     rendered = '';
+  }
+
+  // What one of several answers made, under it (connect-several.js).
+  async function besideFiles(host, chatId) {
+    const body = await App.readJson(await request(`/agent/chats/${chatId}/files`));
+    const files = (Array.isArray(body.files) ? body.files : []).filter(file => file.kind === 'vm_file' && available(file));
+    if (!host.isConnected || !files.length) return;
+    for (const file of files) beside.set(file.id, chatId);
+    const list = node('div', 'agent-files-list');
+    for (const file of files) list.append(isPicture(file) ? pictureCard(chatId, file, 'beside') : fileRow(chatId, file, 'beside'));
+    host.replaceChildren(list);
   }
 
   // ---- the demo (static/demo.js) ----------------------------------------------------
@@ -1396,9 +1412,9 @@
   }
 
   window.addEventListener('consensio:auth-state', () => {
-    reset(); chat = ''; owner = ''; openState.versions.clear(); hideAll();
+    reset(); chat = ''; owner = ''; beside.clear(); openState.versions.clear(); hideAll();
   });
   App.agentWorkspace = { refresh, upload, request, button, download, openFile, openPreview, pageAddress, pageFrame,
-    removeFile, renderTurnResources, demo };
+    removeFile, renderTurnResources, besideFiles, demo };
   App.answerTail = answerTail;
 })();

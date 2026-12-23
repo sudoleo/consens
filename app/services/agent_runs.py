@@ -115,7 +115,7 @@ def bounded_activity(activity, limit=None):
     (``output_truncated``) and their thinking's sections, then their
     long texts and plan steps are shortened; the events and their order
     stay. Only when that is not enough
-    do the oldest events go: the answer never does."""
+    do the oldest events go, but never the answer nor the user's own messages."""
     limit = ACTIVITY_MAX_BYTES if limit is None else limit
     size = json_bytes(activity)
     if size <= limit:
@@ -149,9 +149,16 @@ def bounded_activity(activity, limit=None):
                                       and len(item["content"]) > PLAN_ITEM_SHORT_CHARS else item
                                       for item in event["items"]]
             size -= before - json_bytes(event)
-    while events and size > limit:
-        size -= json_bytes(events.pop(0)) + 1
-    return events
+    # A message of the user that is gone from here counts as unread: the page
+    # would send it again as a new, paid one. At most USER_NOTES_MAX short ones,
+    # which TURN_DOCUMENT_MARGIN has room for.
+    kept = []
+    for event in events:
+        if size > limit and not event.get("from_user"):
+            size -= json_bytes(event) + 1
+        else:
+            kept.append(event)
+    return kept
 
 
 def agent_sources(completion, review=None):

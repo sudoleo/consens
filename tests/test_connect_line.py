@@ -534,6 +534,9 @@ def test_one_closed_provider_is_told_to_the_computer_and_gets_no_message(server,
     for wrong in (None, "claude-opus", "plan:gemini:x", ["plan:chatgpt:gpt-6"]):
         refused = server.ask(computer, "POST", "agent", json=message(model_id=wrong)).result(5)
         assert (refused.status_code, refused.json()["code"]) == (422, "model_unavailable")
+    for models, code in (([{"model_id": "plan:chatgpt:gpt-6"}, {"model_id": "plan:claude:opus"}], "disabled"), ([None], "model_unavailable")):
+        refused = server.ask(computer, "POST", "agent", json=message(models=models)).result(5)
+        assert refused.json()["code"] == code
     # Nor does it review. Whose answer the open one reads only the computer knows (tests/connect/review.test.mjs).
     review = f"agent/chats/{CHAT}/turns/{FILE}/review"
     refused = server.ask(computer, "POST", review, json=message(model_id="plan:claude:opus")).result(5)
@@ -696,17 +699,23 @@ def test_the_profile_reads_side_by_side_and_not_again_what_the_line_checked(serv
     asked = {"Authorization": f"Bearer {computer.token}"}
     reads = []
     current, snapshot = server.repo.current, router_module.memory_repository.snapshot
-    monkeypatch.setattr(server.repo, "current", lambda token_hash: reads.append("device") or slowly(current, 0.3)(token_hash))
-    monkeypatch.setattr(router_module.memory_repository, "snapshot", slowly(snapshot, 0.3))
-    monkeypatch.setattr(router_module.account_language, "of", slowly(lambda uid, db: "de", 0.3))
-    started = time.monotonic()
+    meeting = threading.Barrier(2, timeout=10)
+
+    def together(read):
+        """Comes back only once the other reads are under way as well."""
+        return lambda *args, **more: meeting.wait() is not None and read(*args, **more)
+
+    monkeypatch.setattr(server.repo, "current", lambda token_hash: reads.append("device") or together(current)(token_hash))
+    monkeypatch.setattr(router_module.memory_repository, "snapshot", together(snapshot))
+    monkeypatch.setattr(router_module.account_language, "of", together(lambda uid, db: "de"))
     assert server.client.get("/connect/profile", headers=asked).json()["language"] == "de"
-    assert time.monotonic() - started < 0.5 and not reads
+    assert not reads
     # A check made long ago is made again, beside the rest.
     monkeypatch.setattr(router_module, "CHECKED_SECONDS", 0)
-    started = time.monotonic()
+    meeting = threading.Barrier(3, timeout=10)
     assert server.client.get("/connect/profile", headers=asked).status_code == 200
-    assert time.monotonic() - started < 0.5 and reads == ["device"]
+    assert reads == ["device"]
+    meeting = threading.Barrier(1)
     server.inactive.add(UID)
     assert server.client.get("/connect/profile", headers=asked).status_code == 401
 
@@ -883,8 +892,10 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("GET", f"agent/chats/{CHAT}/live?request_id=r%3A1&after=7", None),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/stop", None), ("POST", f"agent/chats/{CHAT}/requests/r.1/notes", {"text": "x"}),
     ("POST", f"agent/chats/{CHAT}/requests/r-1/notes/{NOTE}/now", None), ("GET", f"files/{CHAT}", None),
+    ("POST", f"chats/{CHAT}/seen", {}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/review", {"model_id": "plan:claude:opus", "client_request_id": "r1"}),
     ("PATCH", f"agent/chats/{CHAT}/turns/{FILE}/review", {"request_id": "r1"}),
+    ("POST", f"agent/chats/{CHAT}/turns/{FILE}/pick", {"answer": FILE}),
     ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
@@ -1119,6 +1130,16 @@ def test_frames_pass_at_once_with_the_headers_and_padding_of_every_stream(server
         SSE_PADDING + 'event: accepted\ndata: {"a":1}\n\nevent: delta\ndata: {"text":"ä"}\n\n')
 
 
+def test_the_list_of_tasks_is_a_stream_with_nothing_asked_of_a_model(server, monkeypatch):
+    monkeypatch.setattr(router_module, "_model_allowed", lambda *_: pytest.fail("no model is asked"))
+    computer = server.connected()
+    start_stream(computer, lambda number: computer.send(t="chunk", id=number, data='event: tasks\ndata: {"all":true}\n\n')
+                 or computer.send(t="end", id=number))
+    with server.client.stream("GET", f"/connect/d/{computer.id}/tasks", headers=headers()) as answer:
+        assert answer.headers["content-type"].startswith("text/event-stream")
+        assert 'event: tasks\ndata: {"all":true}\n\n' in "".join(answer.iter_text())
+
+
 def test_a_browser_that_leaves_cancels_only_its_request(server):
     computer = server.connected()
     start_stream(computer, lambda number: computer.send(t="chunk", id=number, data="event: accepted\ndata: {}\n\n"))
@@ -1246,7 +1267,8 @@ async def time_forever():
     await asyncio.sleep(3600)
 
 
-def test_sixteen_open_requests_are_enough(server):
+def test_open_requests_of_one_computer_are_limited(server, monkeypatch):
+    monkeypatch.setattr(connect_hub, "MAX_OPEN", 16)
     computer = server.connected()
     from concurrent.futures import wait
     pool = ThreadPoolExecutor(17)
@@ -1257,6 +1279,20 @@ def test_sixteen_open_requests_are_enough(server):
     computer.close()
     assert {item.result(5).json()["code"] for item in asked} == {"busy", "device_offline"}
     pool.shutdown()
+
+
+def test_streams_leave_room_to_stop_something():
+    import asyncio
+
+    async def fill():
+        line = connect_hub.Line(None, None)
+        for _ in range(connect_hub.MAX_LASTING):
+            line.open(lasting=True)
+        with pytest.raises(connect_hub.LineError):
+            line.open(lasting=True)
+        line.open()
+
+    asyncio.run(fill())
 
 
 # --- nothing stays --------------------------------------------------------------------

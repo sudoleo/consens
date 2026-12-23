@@ -598,6 +598,8 @@ def unscripted_form():
 # Deep-Link auf das Watch-Dashboard: gleiche App-Shell, das Frontend öffnet
 # die Watch-Seite anhand des Pfads (watch.js).
 @router.get("/app/watches", response_class=HTMLResponse)
+# Likewise the page Tasks (tasks-page.js).
+@router.get("/app/tasks", response_class=HTMLResponse)
 def read_root(request: Request):
     firebase_config = {
         "firebase_api_key": os.environ.get("FIREBASE_API_KEY"),

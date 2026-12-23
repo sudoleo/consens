@@ -339,6 +339,9 @@
     return code === "device_offline" ? t("{computer} isn’t reachable. Your answer did not arrive.", where) : t("Your answer did not arrive. Try again.");
   }
 
+  // The same for what is no answer to a question: "" where the signature was not the reason.
+  const unproven = (id, code) => (["device_unknown", "proof_required", "proof_expired"].includes(code) ? refused(id, code) : "");
+
   // What only a new chat can have.
   function elsewhere(code, id) {
     const where = { computer: computer(id) };
@@ -653,7 +656,7 @@
     if (here) refresh(here.device);
   });
 
-  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, forMessage, going, sent, settle,
+  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, forMessage, going, sent, settle,
     draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, without, keyed, holdsBack,
     // For a phone's start screen: "Claude plan · website".
     beside: () => (shown() ? nameOf(shown()) : ""),

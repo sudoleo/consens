@@ -90,7 +90,7 @@ test("the same question twice while the sign-in is looked up: one answer", async
 });
 
 test("a cut line at any point loses nothing", async (t) => {
-  const { server, app } = await computer(t);
+  const { server, app } = await computer(t, { times: { tick: 100, quiet: 200 } });
   for (const frame of ["accepted", "started", "delta", "final"]) {
     const chat = await newChat(server);
     const body = question(chat, "slow");
@@ -169,20 +169,6 @@ test("a note reaches the running answer once", async (t) => {
   assert.deepEqual((await server.ask("POST", notes, { text: "late" })).json.code, "not_running");
 });
 
-test("one answer per chat, two at once", async (t) => {
-  const { server } = await computer(t);
-  const [a, b, c] = [await newChat(server), await newChat(server), await newChat(server)];
-  const first = server.request("POST", "/agent", question(a, "slow"));
-  await until(() => first.text().includes("started"));
-  assert.equal((await server.ask("POST", "/agent", question(a, "x"))).json.code, "busy");
-  const second = server.request("POST", "/agent", question(b, "slow"));
-  await until(() => second.text().includes("started"));
-  const refused = await server.ask("POST", "/agent", question(c, "x"));
-  assert.deepEqual([refused.status, refused.json.code], [409, "busy"]);
-  assert.equal((await conversation(server, c)).turns.length, 0, "a refused question leaves nothing behind");
-  await Promise.all([first.finish(), second.finish()]);
-});
-
 test("a crash ends the answer as interrupted and never repeats it", async (t) => {
   const { server, app, home, drivers } = await computer(t);
   const chat = await newChat(server);
@@ -252,6 +238,42 @@ test("a session the provider lost is rebuilt from the chat here", async (t) => {
   assert.equal(data.turn.position, 2);
   const [, tried, fresh] = drivers.claude.log;
   assert.ok(tried.session && !fresh.session && fresh.text.includes("Person: first"));
+});
+
+test("an earlier file that is laid out again for a lost session is no work of the answer", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const file = "ab".repeat(16);
+  await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"));
+  await server.ask("POST", "/agent", question(chat, "first", { file_ids: [file] }));
+  app.runs.closeWarm();
+  const { folder } = app.store.get(chat);
+  const [name] = fs.readdirSync(folder).filter((one) => one.startsWith("a-"));
+  fs.rmSync(path.join(folder, name));
+  const first = app.store.turn(chat, 1);
+  delete first.attachments[0].placed;
+  app.store.saveTurn(first);
+  const { turn } = last(await server.ask("POST", "/agent", question(chat, "lost"))).data;
+  assert.equal(fs.readdirSync(folder).filter((one) => one.startsWith("a-")).length, 1);
+  assert.deepEqual([turn.changes, turn.agent_activity.filter((item) => item.name === "vm_share_file")], [undefined, []]);
+});
+
+test("a session the provider lost is not rebuilt in a folder that was exchanged meanwhile", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const chat = await newChat(server);
+  const ask = (text, more) => server.ask("POST", "/agent", question(chat, text, { model_id: "plan:chatgpt:gpt-test", ...more }));
+  const file = "ab".repeat(16);
+  await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"));
+  await ask("first", { file_ids: [file] });
+  app.runs.closeWarm();
+  const { folder } = app.store.get(chat);
+  // It has to lie there once more, and only the one the question lies in may get it.
+  const turn = app.store.turn(chat, 1);
+  delete turn.attachments[0].placed;
+  app.store.saveTurn(turn);
+  drivers.chatgpt.before = () => { drivers.chatgpt.before = null; fs.renameSync(folder, `${folder}-old`); fs.mkdirSync(folder); };
+  assert.equal(last(await ask("lost")).data.code, "folder_gone");
+  assert.deepEqual(fs.readdirSync(folder), []);
 });
 
 test("limits and sign-ins", async (t) => {

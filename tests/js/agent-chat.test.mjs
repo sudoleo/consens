@@ -20,7 +20,7 @@ const CATALOG = { token_budget: { remaining: 188878, limit: 250000, observed_at:
 // every account starts with has its own cases (agent-calm-progress.test.mjs).
 function boot({ allowed = true, catalog = CATALOG, body = BODY, setup: prepare, live = false, detailed = true } = {}) {
   const setup = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js", "static/js/agent-activity.js",
-    ...(live ? ["static/js/agent-live.js"] : []), "static/js/composer-quote.js", "static/js/agent-chat.js"], {
+    ...(live ? ["static/js/agent-live.js"] : []), "static/js/composer-quote.js", "static/js/hold-guard.js", "static/js/agent-chat.js"], {
     body,
     before(window) {
       // These cases start from a Compare preference; Agent is the default.
@@ -59,6 +59,10 @@ function wrapUpNote() {
 }
 
 // The run's first activity: it works, and takes messages (agent-chat.js deliver).
+// As the server and the user's computer answer: under the id the page gave the message.
+const added = options => ({ status: "added", id: JSON.parse(options.body).note_id });
+// What the run read, in the order it was sent (the id of the nth message).
+const noteId = (window, index = 0) => JSON.parse(window.fetch.mock.calls.filter(([url]) => String(url).endsWith("/notes"))[index][1].body).note_id;
 function runWorks(handlers) {
   handlers.activity.receive({ version: 1, step_id: "completion:0", id: "completion:0/status", kind: "status",
     status: "working", text: "Working" });
@@ -2195,7 +2199,7 @@ describe("single-model agent chat", () => {
     window.sendQuestion = vi.fn();
     const catalogFetch = window.fetch;
     window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
-      ? { ok: true, json: async () => ({ status: "added", id: "n1" }) } : catalogFetch(url, options));
+      ? { ok: true, json: async () => added(options) } : catalogFetch(url, options));
     const input = document.getElementById("questionInput");
     input.value = "Question";
     const pending = window.App.agentChat.send();
@@ -2231,9 +2235,8 @@ describe("single-model agent chat", () => {
     let handlers;
     window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
     const catalogFetch = window.fetch;
-    let serial = 0;
     window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
-      ? { ok: true, json: async () => ({ status: "added", id: `abc${++serial}`.padEnd(12, "0") }) }
+      ? { ok: true, json: async () => added(options) }
       : String(url).endsWith("/now") ? { ok: true, json: async () => ({ status: "now" }) } : catalogFetch(url, options));
     const input = document.getElementById("questionInput");
     input.value = "Question";
@@ -2251,12 +2254,12 @@ describe("single-model agent chat", () => {
     now.click();
     await vi.waitFor(() => expect(window.fetch.mock.calls.some(([url]) => String(url).endsWith("/now"))).toBe(true));
     const [hurried, hurry] = window.fetch.mock.calls.find(([url]) => String(url).endsWith("/now"));
-    expect(hurried).toContain(`/requests/${encodeURIComponent(run.requestIdentity)}/notes/abc100000000/now`);
+    expect(hurried).toContain(`/requests/${encodeURIComponent(run.requestIdentity)}/notes/${noteId(window)}/now`);
     expect(hurry.method).toBe("POST");
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sending now…");
     expect(queue.querySelector(".agent-queue-now")).toBeNull();
     // Read: off the queue, as any message the run took.
-    handlers.activity.receive({ version: 1, step_id: "completion:3", id: "completion:3/note-abc100000000", kind: "progress",
+    handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${noteId(window)}`, kind: "progress",
       text: "Use the newer data", from_user: true });
     expect(queue.hidden).toBe(true);
     // Ctrl+Enter in the empty field is the row's "Send now"; with nothing
@@ -2268,9 +2271,9 @@ describe("single-model agent chat", () => {
     expect(await window.App.agentChat.steer({ now: true })).toBe(true);
     const hurries = window.fetch.mock.calls.filter(([url]) => String(url).endsWith("/now"));
     expect(hurries).toHaveLength(2);
-    expect(hurries[1][0]).toContain("/notes/abc200000000/now");
+    expect(hurries[1][0]).toContain(`/notes/${noteId(window, 1)}/now`);
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sending now…");
-    handlers.activity.receive({ version: 1, step_id: "completion:5", id: "completion:5/note-abc200000000", kind: "progress",
+    handlers.activity.receive({ version: 1, step_id: "completion:5", id: `completion:5/note-${noteId(window, 1)}`, kind: "progress",
       text: "Also the 2025 figures", from_user: true });
     expect(queue.hidden).toBe(true);
     expect(await window.App.agentChat.steer({ now: true })).toBe(false);
@@ -2280,8 +2283,53 @@ describe("single-model agent chat", () => {
     await window.App.agentChat.steer({ now: true });
     const sent = window.fetch.mock.calls.filter(([url]) => String(url).endsWith("/notes"));
     expect(sent).toHaveLength(3);
-    expect(JSON.parse(sent[2][1].body)).toEqual({ text: "Stop, use the 2026 figures", now: true, note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    expect(JSON.parse(sent[2][1].body)).toEqual({ text: "Stop, use the 2026 figures", note_id: noteId(window, 2), now: true });
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sending now…");
+    window.App.runRegistry.cancel(run.runId, "user");
+    dom.window.close();
+  });
+
+  it("says it waits when what runs can't be broken off, and keeps words with files for after the response", async () => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    const queue = document.createElement("div"); queue.id = "agentQueue"; queue.hidden = true;
+    document.body.append(queue);
+    let handlers, taken = { status: "added", id: "abc100000000", now: false };
+    window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
+    const catalogFetch = window.fetch;
+    window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
+      ? { ok: true, json: async () => taken }
+      : String(url).endsWith("/now") ? { ok: true, json: async () => ({ status: "waiting" }) } : catalogFetch(url, options));
+    const input = document.getElementById("questionInput");
+    input.value = "Question";
+    window.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    const run = window.App.runRegistry.visible();
+    runWorks(handlers);
+    input.value = "Use the newer data";
+    await window.App.agentChat.steer({ now: true });
+    const row = () => queue.querySelector(".agent-queue-item");
+    expect(row().dataset.state).toBe("waiting");
+    queue.querySelector(".agent-queue-now").click();
+    expect(row().dataset.state).toBe("now");
+    await vi.waitFor(() => expect(row().dataset.state).toBe("waiting"));
+    const notes = () => window.fetch.mock.calls.filter(([url]) => String(url).endsWith("/notes")).length;
+    expect(notes()).toBe(1);
+    // The user's computer says it in one word (connect.js readData).
+    taken = { status: "waiting", id: "abc200000000" };
+    input.value = "And the prices";
+    await window.App.agentChat.steer({ now: true });
+    expect([...queue.querySelectorAll(".agent-queue-item")].map(item => item.dataset.state)).toEqual(["waiting", "waiting"]);
+    taken = { status: "added", id: "abc300000000" };
+    window.getAttachmentsPayload = () => [{ name: "statement.pdf", data: "AAAA" }];
+    input.value = "And this statement";
+    await window.App.agentChat.steer();
+    expect(notes()).toBe(2);
+    expect([...queue.querySelectorAll(".agent-queue-state")].at(-1).textContent).toBe("Sends after this response");
+    // The file belongs to the message that waits; the next words go in.
+    input.value = "Shorter, please";
+    await window.App.agentChat.steer();
+    expect(notes()).toBe(3);
     window.App.runRegistry.cancel(run.runId, "user");
     dom.window.close();
   });
@@ -2297,7 +2345,7 @@ describe("single-model agent chat", () => {
     window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
     const catalogFetch = window.fetch;
     window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
-      ? { ok: true, json: async () => ({ status: "added", id: "n1" }) } : catalogFetch(url, options));
+      ? { ok: true, json: async () => added(options) } : catalogFetch(url, options));
     const input = document.getElementById("questionInput");
     input.value = "Question";
     window.App.agentChat.send();
@@ -2341,8 +2389,7 @@ describe("single-model agent chat", () => {
     input.value = "On Tuesday, please";
     const steering = window.App.agentChat.steer();
     await vi.waitFor(() => expect(lose).toBeTypeOf("function"));
-    const id = JSON.parse(window.fetch.mock.calls.find(([url]) => String(url).endsWith("/notes"))[1].body).note_id;
-    const read = () => handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${id}`,
+    const read = () => handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${noteId(window)}`,
       kind: "progress", text: "On Tuesday, please", from_user: true });
     if (order === "before") read();
     lose();
@@ -2375,7 +2422,7 @@ describe("single-model agent chat", () => {
     window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
     const catalogFetch = window.fetch;
     window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
-      ? { ok: true, json: async () => ({ status: "added", id: "n1" }) } : catalogFetch(url, options));
+      ? { ok: true, json: async () => added(options) } : catalogFetch(url, options));
     const notes = () => window.fetch.mock.calls.filter(([url]) => String(url).endsWith("/notes"));
     const input = document.getElementById("questionInput");
     input.value = "Question";
@@ -2663,18 +2710,18 @@ describe("single-model agent chat", () => {
     runWorks(handlers);
     const catalogFetch = window.fetch;
     window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
-      ? { ok: true, json: async () => ({ status: "added", id: "n1" }) } : catalogFetch(url, options));
+      ? { ok: true, json: async () => added(options) } : catalogFetch(url, options));
     input.value = "Use the newer data";
     expect(window.App.agentChat.steering()).toEqual({ title: "Send into the running response" });
     await window.App.agentChat.steer();
     const [url, options] = window.fetch.mock.calls.find(([u]) => String(u).endsWith("/notes"));
     expect(url).toContain(`/requests/${encodeURIComponent(run.requestIdentity)}/notes`);
-    expect(JSON.parse(options.body)).toEqual({ text: "Use the newer data", note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    expect(JSON.parse(options.body)).toEqual({ text: "Use the newer data", note_id: noteId(window) });
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step");
     // A sent message cannot be taken back, a queued one can.
     expect(queue.querySelector(".agent-queue-remove")).toBeNull();
     // As agent_loop.activity sends it: the step, then the note.
-    handlers.activity.receive({ version: 1, step_id: "completion:3", id: "completion:3/note-n1", kind: "progress",
+    handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${noteId(window)}`, kind: "progress",
       text: "Use the newer data", from_user: true });
     expect(queue.hidden).toBe(true);
     // Stop with a message still waiting: it comes back into the field.
@@ -2796,13 +2843,168 @@ describe("single-model agent chat", () => {
     input.value = "Use the newer data";
     const steering = window.App.agentChat.steer();
     await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
-    handlers.activity.receive({ version: 1, step_id: "completion:3", id: "completion:3/note-n1", kind: "progress",
+    handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${noteId(window)}`, kind: "progress",
       text: "Use the newer data", from_user: true });
-    answer({ status: "added", id: "n1" });
+    answer({ status: "added", id: noteId(window) });
     await steering;
     expect(queue.hidden).toBe(true);
     window.App.runRegistry.cancel(run.runId, "user");
     expect(input.value).toBe("");
+    expect(window.sendQuestion).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
+  // Three messages with the same words: the answer to the first never came
+  // (the way to the user's computer broke off), the second was refused, the
+  // third is read before the others. Each is known by its own id, also when
+  // the saved turn tells of a read one again.
+  it("keeps apart what the run read and what it did not, also with the same words", async () => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    let resolve, handlers;
+    window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => {
+      handlers = received;
+      return new Promise(done => { resolve = done; });
+    });
+    window.sendQuestion = vi.fn();
+    const answers = [{ ok: false, status: 503, json: async () => ({}) }, { ok: false, status: 409, json: async () => ({}) },
+      { ok: true, json: async () => { throw new SyntaxError("cut off"); } }];
+    const catalogFetch = window.fetch;
+    window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes") ? answers.shift() : catalogFetch(url, options));
+    const input = document.getElementById("questionInput");
+    input.value = "Question";
+    const pending = window.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    const run = window.App.runRegistry.visible();
+    runWorks(handlers);
+    for (let index = 0; index < 3; index += 1) {
+      input.value = "Weiter";
+      await window.App.agentChat.steer();
+    }
+    const left = () => run.metadata.queue.map(item => item.noteId);
+    const [first, second, third] = left();
+    expect(run.metadata.queue.map(item => item.state)).toEqual(["queued", "queued", "waiting"]);
+    const read = id => ({ version: 1, step_id: "completion:3", id: `completion:3/note-${id}`, kind: "progress", text: "Weiter", from_user: true });
+    handlers.activity.receive(read(third));
+    expect(left()).toEqual([first, second]);
+    handlers.activity.receive(read(first));
+    expect(left()).toEqual([second]);
+    resolve({ ok: true, data: { response: "Answer", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
+      turn: { id: "b".repeat(32), question: "Question", consensus: "Answer", mode: "Agent", execution_mode: "agent", agent_activity: [read(third), read(first)] } } });
+    await pending;
+    await vi.waitFor(() => expect(window.sendQuestion).toHaveBeenCalledTimes(1));
+    expect(input.value).toBe("Weiter");
+    dom.window.close();
+  });
+
+  it("sends a message with its own file, and gives it back when another one lies there", async () => {
+    for (const other of [false, true]) {
+      const { window, document, dom } = boot();
+      await selectAgent(window);
+      let resolve, handlers;
+      window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => {
+        handlers = received;
+        return new Promise(done => { resolve = done; });
+      });
+      window.sendQuestion = vi.fn();
+      const input = document.getElementById("questionInput");
+      input.value = "Question";
+      const pending = window.App.agentChat.send();
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      runWorks(handlers);
+      window.getAttachmentsPayload = () => [{ name: "statement.pdf", data: "AAAA" }];
+      input.value = "And this statement";
+      await window.App.agentChat.steer();
+      if (other) window.getAttachmentsPayload = () => [{ name: "statement.pdf", data: "BBBB" }];
+      resolve({ ok: true, data: { response: "Answer", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
+        turn: { id: "b".repeat(32), question: "Question", consensus: "Answer", mode: "Agent", execution_mode: "agent" } } });
+      await pending;
+      await vi.waitFor(() => expect(input.value).toBe("And this statement"));
+      await new Promise(done => { setTimeout(done, 5); });
+      expect(window.sendQuestion).toHaveBeenCalledTimes(other ? 0 : 1);
+      dom.window.close();
+    }
+  });
+
+  it("never sends words with a file that is not theirs, nor without the one that is", async () => {
+    const file = (data, name = "statement.pdf") => ({ name, data });
+    const cases = [
+      // Words alone wait, and a file for the next question is put there.
+      { steps: [[[], "Shorter"]], end: [file("AAAA")], sends: 0, posts: 1 },
+      // The second message comes with a file of its own.
+      { steps: [[[file("AAAA")], "Read A"], [[file("BBBB")], "Read B"]], end: [file("BBBB")], sends: 0, posts: 0 },
+      { steps: [[[file("AAAA")], "Read A"], [[file("AAAA"), file("BBBB")], "And B"]], end: [file("AAAA"), file("BBBB")], sends: 1, posts: 0 },
+      // The file at the field is the first one's: more words go into the run.
+      { steps: [[[file("AAAA")], "Read A"], [[file("AAAA")], "Be quick"]], end: [file("AAAA")], sends: 1, posts: 1 },
+      // Alike in content only: one is not the other, and the same one twice is two.
+      { steps: [[[file("AAAA", "a.csv"), file("AAAA", "b.csv")], "Compare them"]], end: [file("AAAA", "a.csv"), file("AAAA", "b.csv")], sends: 1, posts: 0 },
+      { steps: [[[file("AAAA"), file("AAAA")], "Twice"]], end: [file("AAAA"), file("AAAA")], sends: 1, posts: 0 },
+      { steps: [[[file("AAAA", "a.csv"), file("BBBB", "b.csv")], "Compare them"]], end: [file("AAAA", "a.csv"), file("AAAA", "c.csv")], sends: 0, posts: 0 },
+      // A file that comes in the very moment the words would go out.
+      { steps: [[[], "Shorter"]], end: [], late: [file("AAAA")], sends: 0, posts: 1 },
+      { steps: [[[], "With a file"]], importing: true, end: [], sends: 0, posts: 0 },
+    ];
+    for (const { steps, end, sends, posts, importing, late } of cases) {
+      const { window, document, dom } = boot();
+      await selectAgent(window);
+      let resolve, handlers;
+      window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(done => { resolve = done; }); });
+      window.sendQuestion = vi.fn();
+      const catalogFetch = window.fetch;
+      window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes") ? { ok: false, status: 409, json: async () => ({}) } : catalogFetch(url, options));
+      const input = document.getElementById("questionInput");
+      input.value = "Question";
+      const pending = window.App.agentChat.send();
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      runWorks(handlers);
+      window.App.attachments = { ...window.App.attachments, isImporting: () => Boolean(importing) };
+      for (const [files, words] of steps) {
+        window.getAttachmentsPayload = () => files;
+        input.value = words;
+        await window.App.agentChat.steer();
+        expect(input.value).toBe(importing ? words : "");
+      }
+      let asked = 0;
+      window.getAttachmentsPayload = () => late && asked++ ? late : end;
+      expect(window.fetch.mock.calls.filter(([url]) => String(url).endsWith("/notes"))).toHaveLength(posts);
+      resolve({ ok: true, data: { response: "Answer", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
+        turn: { id: "b".repeat(32), question: "Question", consensus: "Answer", mode: "Agent", execution_mode: "agent" } } });
+      await pending;
+      await vi.waitFor(() => expect(input.value).toBe(steps.map(([, words]) => words).join("\n\n")));
+      await new Promise(done => { setTimeout(done, 5); });
+      expect(window.sendQuestion).toHaveBeenCalledTimes(sends);
+      dom.window.close();
+    }
+  });
+
+  it("puts a waiting message before what is typed in the very moment it would go out", async () => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    let resolve, handlers;
+    window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => {
+      handlers = received;
+      return new Promise(done => { resolve = done; });
+    });
+    window.sendQuestion = vi.fn();
+    const catalogFetch = window.fetch;
+    window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes") ? { ok: false, status: 409, json: async () => ({}) } : catalogFetch(url, options));
+    const input = document.getElementById("questionInput");
+    input.value = "Question";
+    const pending = window.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    const run = window.App.runRegistry.visible();
+    runWorks(handlers);
+    input.value = "Then summarise";
+    await window.App.agentChat.steer();
+    const later = window.setTimeout;
+    window.setTimeout = (task, ms, ...more) => later(() => {
+      if (!run.metadata.queue.length && ms === 0) input.value ||= "Typed just now";
+      task(...more);
+    }, ms);
+    resolve({ ok: true, data: { response: "Answer", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
+      turn: { id: "b".repeat(32), question: "Question", consensus: "Answer", mode: "Agent", execution_mode: "agent" } } });
+    await pending;
+    await vi.waitFor(() => expect(input.value).toBe("Then summarise\n\nTyped just now"));
     expect(window.sendQuestion).not.toHaveBeenCalled();
     dom.window.close();
   });
@@ -5263,6 +5465,7 @@ describe("agent turns that outlive their connection", () => {
           if (page instanceof Error) throw page;
           return { ok: true, status: 200, json: async () => structuredClone(page) };
         }
+        if (target.endsWith("/notes")) return { ok: false, status: 409, json: async () => ({ code: "not_running" }) };
         if (target.endsWith("/stop")) { stops.push({ url: target, init }); return { ok: true, status: 200, json: async () => ({ status: "stopping" }) }; }
         return catalogFetch(url, init);
       });
@@ -5538,6 +5741,66 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it("keeps the waiting messages of every run on the user's computer when it follows one more", async () => {
+    const records = Array.from({ length: 6 }, (_, index) => ({ at: Date.now(), title: "Question", followup: false,
+      queue: [{ text: `Danach ${index}`, state: "queued" }],
+      body: { chat_id: CHAT, question: "Question", client_request_id: `req-${index}`, bookmark_id: `b_${index}`, recover_only: false,
+        model_id: "plan:claude:opus", reasoning_effort: "default", comparison_models: {}, file_ids: [] } }));
+    const { window: w, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    const basis = { bookmarkId: "b_agent_chat", chatId: CHAT, turnId: "c".repeat(32), question: "First", consensus: "First answer",
+      executionMode: "agent", currentTurn: { id: "c".repeat(32), question: "First", consensus: "First answer", status: "completed" },
+      historyTurns: [], title: "Chat" };
+    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_agent_chat" }, basis);
+    w.streamSSERequest.mockImplementation(async (_url, body) => body.recover_only
+      ? { ok: false, status: 409, data: { code: "request_running", recovery_state: "running" } } : new Promise(() => {}));
+    w.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify(records));
+    const turn = { id: TURN, question: "Second", client_request_id: "req-elsewhere", agent_settings: {} };
+    expect(await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_agent_chat", turn })).toBe(true);
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner")).map(item => item.body.client_request_id))
+      .toEqual([...records.map(item => item.body.client_request_id), "req-elsewhere"]);
+    // The model list is still on its way.
+    await new Promise(resolve => { setTimeout(resolve, 20); });
+    dom.window.close();
+  });
+
+  it("keeps what waited for a run whose chat is opened before the reload got to it, and leaves a stopped one", async () => {
+    for (const stop of [false, true]) {
+      const { window: w, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+      const basis = { bookmarkId: "b_agent_chat", chatId: CHAT, turnId: "c".repeat(32), question: "First", consensus: "First answer",
+        executionMode: "agent", currentTurn: { id: "c".repeat(32), question: "First", consensus: "First answer", status: "completed" },
+        historyTurns: [], title: "Chat" };
+      w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_agent_chat" }, basis);
+      w.streamSSERequest.mockImplementation(async (_url, body) => body.recover_only
+        ? { ok: false, status: 409, data: { code: "request_running", recovery_state: "running" } } : new Promise(() => {}));
+      const read = () => JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"));
+      w.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([{ at: Date.now(), title: "Chat", followup: true, ...(stop ? { stop } : {}),
+        queue: [{ text: "Danach kürzer", state: "queued", noteId: "0123456789ab" }],
+        body: { chat_id: CHAT, question: "Second", client_request_id: "req-both", bookmark_id: "b_agent_chat", recover_only: false } }]));
+      const turn = { id: TURN, question: "Second", client_request_id: "req-both", agent_settings: {} };
+      expect(await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_agent_chat", turn })).toBe(!stop);
+      expect(read()).toHaveLength(1);
+      expect(read()[0].queue[0]).toMatchObject({ text: "Danach kürzer", noteId: "0123456789ab" });
+      if (!stop) expect(w.App.runRegistry.visible().metadata.queue).toMatchObject([{ text: "Danach kürzer", noteId: "0123456789ab" }]);
+      else expect(read()[0].stop).toBe(true);
+      await new Promise(resolve => { setTimeout(resolve, 20); });
+      dom.window.close();
+    }
+  });
+
+  it("asks nothing about a chat that one account opened once another is signed in", async () => {
+    const { window: w, dom } = bootFollow({ pages: [{ known: false }] });
+    const known = w.App.agentAccess;
+    w.App.agentAccess = null;
+    const turn = { id: TURN, question: "Nur für mich", client_request_id: "req-mine", agent_settings: {} };
+    expect(await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_agent_chat", turn })).toBe(false);
+    w.auth.currentUser = { uid: "someone-else", getIdToken: async () => "other-token" };
+    w.App.agentAccess = { ...known, uid: "someone-else" };
+    w.App.agentChat.render();
+    await new Promise(resolve => { setTimeout(resolve, 20); });
+    expect(w.streamSSERequest).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
   it("leaves a chat alone whose running turn is over by the time it is asked, or another chat is open", async () => {
     const { window: w, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
     const basis = { bookmarkId: "b_agent_chat", chatId: CHAT, turnId: "c".repeat(32), question: "First", consensus: "First answer",
@@ -5561,6 +5824,67 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  // A tab made from another one has its record too, so both send what waited.
+  it("sends all that waited, from two tabs with the same record as one request and no message twice", async () => {
+    const note = (text, index) => ({ text, state: "queued", noteId: index.toString(16).padStart(12, "0") });
+    const all = Array.from({ length: 25 }, (_, index) => note(`Point ${index + 1}`, index));
+    const record = queue => ({ at: Date.now(), title: "Question", followup: false,
+      settings: { model_id: CATALOG.default_model_id, reasoning_effort: "default", label: "DeepSeek V4.1 Flash" },
+      body: { chat_id: CHAT, question: "Question", client_request_id: "req-queue", bookmark_id: "b_agent_queue",
+        recover_only: false, model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {},
+        file_ids: [], google_selection: null, google_data_consent: false }, queue });
+    const sent = [];
+    let storage = {};
+    const tab = async (queue, count) => {
+      const { window: w, dom } = bootFollow({
+        before: window => {
+          window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([record(queue)]));
+          for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value);
+        },
+        pages: [{ known: true, done: true, last_seq: 1, events: [{ seq: 1, type: "final", data: finalData("Answer") }] }],
+      });
+      w.sendQuestion = () => w.App.agentChat.send();
+      w.streamSSERequest.mockImplementation(async (_url, body, _signal, _handlers, options) => {
+        if (body.recover_only) return { ok: false, status: 409, data: { code: "request_running", recovery_state: "running" } };
+        expect(w.localStorage.getItem("consensio.sentNotes.v1")).toBe(storage["consensio.sentNotes.v1"] ?? null);
+        options.onResponse?.(new Response());
+        sent.push(body);
+        return new Promise(() => {});
+      });
+      await selectAgent(w);
+      await vi.waitFor(() => expect(sent).toHaveLength(count));
+      storage = { "consensio.sentNotes.v1": w.localStorage.getItem("consensio.sentNotes.v1") };
+      dom.window.close();
+    };
+    // Closed before the request left: nothing of it counts as sent.
+    const { window: closed, dom } = bootFollow({
+      before: window => window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([record(all)])),
+      pages: [{ known: true, done: true, last_seq: 1, events: [{ seq: 1, type: "final", data: finalData("Answer") }] }],
+    });
+    closed.sendQuestion = vi.fn(() => {
+      closed.auth.currentUser.getIdToken = () => new Promise(() => {});
+      return closed.App.agentChat.send();
+    });
+    await selectAgent(closed);
+    await vi.waitFor(() => expect(closed.sendQuestion).toHaveBeenCalled());
+    expect(closed.localStorage.getItem("consensio.sentNotes.v1")).toBeNull();
+    dom.window.close();
+    await tab(all, 1);
+    await tab(all, 2);
+    expect(sent[0].question).toBe(all.map(item => item.text).join("\n\n"));
+    expect(sent[0].client_request_id).toMatch(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
+    expect([sent[1].question, sent[1].client_request_id]).toEqual([sent[0].question, sent[0].client_request_id]);
+    // More was written in one of the tabs.
+    await tab([...all, note("Only here", 99)], 3);
+    expect(sent[2].question).toBe("Only here");
+    expect(sent[2].client_request_id).not.toBe(sent[0].client_request_id);
+    // No storage: other messages are never the same request.
+    storage = {};
+    await tab([...all, note("Another", 98)], 4);
+    expect(sent[3].client_request_id).not.toBe(sent[2].client_request_id);
+    expect(new Set(sent.map(body => body.client_request_id)).size).toBe(3);
+  });
+
   // The waiting messages
   // stand in the pending record, so a reload keeps them; what the run did not
   // read goes out after it as before.
@@ -5572,7 +5896,7 @@ describe("agent turns that outlive their connection", () => {
         file_ids: [],
         google_selection: null, google_data_consent: false },
       queue: [{ text: "Danach bitte kürzer", state: "queued" }, { text: "Schon gelesen", state: "waiting", noteId: "n1" },
-        { text: "Unterwegs gewesen", state: "sending" }] };
+        { text: "Unterwegs gewesen", state: "sending", noteId: "n2" }] };
     const { window: w, document: d, dom } = bootFollow({
       before: window => {
         window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([queued]));
@@ -5597,7 +5921,7 @@ describe("agent turns that outlive their connection", () => {
     expect(host.hidden).toBe(false);
     expect(host.querySelector(".agent-queue-text").textContent).toBe("Danach bitte kürzer");
     expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0].queue)
-      .toEqual([{ text: "Danach bitte kürzer", state: "queued", id: expect.stringMatching(/^[0-9a-f]{12}$/) }]);
+      .toEqual([{ text: "Danach bitte kürzer", state: "queued", noteId: expect.any(String) }]);
     // A message typed now joins it, in the record too.
     const input = d.getElementById("questionInput");
     input.value = "Und mit Quellen";
@@ -5719,6 +6043,51 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it("gives a message back whose files were lost with the reload instead of sending it without them", async () => {
+    const record = { at: Date.now() - 40 * 60 * 1000, title: "Question", followup: false, queue: [{ text: "Und diesen Beleg", state: "queued", files: true }],
+      body: { chat_id: CHAT, question: "Question", client_request_id: "req-file", bookmark_id: "b_file", recover_only: false,
+        model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] } };
+    const { window: w, dom } = bootFollow({
+      before: window => {
+        window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([record]));
+        window.sendQuestion = vi.fn();
+        // Any file that is there now is another one.
+        window.getAttachmentsPayload = () => [{ name: "other.pdf" }];
+      },
+      pages: [{ known: false }] });
+    const turn = { id: TURN, question: "Question", consensus: "Old answer", status: "completed",
+      completed_at: new Date(Date.now() - 30 * 60 * 1000).toISOString() };
+    w.streamSSERequest.mockImplementation(async () => ({ ok: true, status: 200, data: { turn: structuredClone(turn) } }));
+    await selectAgent(w);
+    await vi.waitFor(() => expect(w.App.showPopup).toHaveBeenCalledWith(
+      "Your waiting message is back in the field. Its files were lost when the page reloaded, please attach them again."));
+    expect(w.document.getElementById("questionInput").value).toBe("Und diesen Beleg");
+    await new Promise(resolve => { setTimeout(resolve, 20); });
+    expect(w.sendQuestion).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
+  it("leaves the messages of one account alone when another signs in while the server is asked", async () => {
+    const records = ["req-one", "req-two"].map(id => ({ at: Date.now(), title: "Question", followup: false, queue: [{ text: "Nur für mich", state: "queued" }],
+      body: { chat_id: CHAT, question: "Question", client_request_id: id, bookmark_id: `b_${id}`, recover_only: false,
+        model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] } }));
+    const { window: w, dom } = bootFollow({
+      before: window => window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify(records)),
+      pages: [{ known: false }] });
+    let answer;
+    w.streamSSERequest.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+    await selectAgent(w);
+    await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+    const asked = w.streamSSERequest.mock.calls.length;
+    w.auth.currentUser = { uid: "someone-else", getIdToken: async () => "other-token" };
+    answer({ ok: false, status: 404, data: { code: "answer_unavailable", recoverable: false } });
+    await new Promise(resolve => { setTimeout(resolve, 20); });
+    expect(w.streamSSERequest.mock.calls.length).toBe(asked);
+    expect(w.document.getElementById("questionInput").value).toBe("");
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))).toHaveLength(2);
+    dom.window.close();
+  });
+
   // The same, but the run had read two of the waiting messages: its live
   // frames are gone by then (agent_live keeps an ended run 10 minutes), only
   // the saved turn's activity says so. Read ones went out again as a new,
@@ -5726,7 +6095,7 @@ describe("agent turns that outlive their connection", () => {
   it("never sends again a waiting message the saved turn of a turn long over had read", async () => {
     const record = { at: Date.now() - 40 * 60 * 1000, title: "Question", followup: false,
       queue: [{ text: "Danach bitte kürzer", state: "queued" }, { text: "Schon gelesen", state: "waiting", noteId: "n1" },
-        { text: "Unterwegs gewesen", state: "sending" }],
+        { text: "Unterwegs gewesen", state: "sending", noteId: "n2" }],
       body: { chat_id: CHAT, question: "Question", client_request_id: "req-read", bookmark_id: "b_read", recover_only: false,
         model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] } };
     const { window: w, dom } = bootFollow({

@@ -7,6 +7,9 @@
  *
  * Where the program waits for the person anyway, nothing is interrupted. Its
  * own question comes first, and it hears the answer once both are decided.
+ *
+ * The helpers of the answer (helpers.mjs) stand still the same way and go on
+ * with it.
  */
 import { randomUUID } from "node:crypto";
 
@@ -20,9 +23,19 @@ export const goesOn = (words) => [GOES_ON, words].filter(Boolean).join("\n\n");
 /**
  * Gives a run `pause(halt)` and `resume(text)`. `stop(reason)` ends it. `halt`
  * is what the card shows; `running` says of a step that did something whether
- * it still runs.
+ * it still runs. `still(until)` hears of every pause, and `run.rest(until)`
+ * makes a helper stand still with the answer it helps.
  */
-export function pausable(run, stop) {
+export function pausable(run, stop, still = () => {}) {
+  run.rest = (until) => {
+    if (run.over || run.stopping || run.paused) return;
+    const paused = { cut: Boolean(run.session) && !run.holds.open, until: until.then((said) => said && {}), drop() {} };
+    run.paused = paused;
+    until.then(() => { run.paused = null; });
+    if (!paused.cut) return;
+    run.cut = paused;
+    run.session.stop();
+  };
   /** Puts `halt` before the person. False when the answer stands or waits for a decision like this one already. */
   run.pause = ({ running, ...halt }) => {
     if (run.over || run.stopping || run.paused || !run.session) return false;
@@ -35,6 +48,7 @@ export function pausable(run, stop) {
       run.cut = paused;
       run.session.stop();
     }
+    still(paused.until);
     run.resume = (text = "") => {
       if (run.paused !== paused) return;
       run.paused = null;

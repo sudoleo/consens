@@ -10,6 +10,7 @@ import { alongside } from "./along.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { roomForSecond } from "./resources.mjs";
 import { REVIEWED_CHARS } from "./review.mjs";
+import { undecided } from "./several.mjs";
 import { WorkLog } from "./worklog.mjs";
 
 const SOURCES = ["other", "same", "consens"];
@@ -57,10 +58,24 @@ export class Checks {
     for (const run of this.runs.of(chat)) if (run.mending) this.runs.stop(chat, run.request, "newer_message");
   }
 
-  /** What the provider program of an answer reports. The work is written down only where somebody is to read it. */
+  /**
+   * What the provider program of an answer reports. The work is written down
+   * only where somebody is to read it. A helper has no check of its own: what
+   * it does is part of the work of the answer it helps.
+   */
   heard(run, event) {
+    if (!run.parent) this.note(run, event);
+    else if (!run.parent.one.own && ["tool", "wrote"].includes(event.k)) this.note(run.parent.run, { ...event, helper: run.parent.one.number });
+  }
+
+  /** A helper began or is over: what it was told, and what came back from it. */
+  helped(run, { number, helper: { title }, label, wanted: { task }, text, reason }) {
+    this.note(run, { k: "helper", helper: number, title, label, ...(text ? { text } : reason ? { reason } : { task }) });
+  }
+
+  note(run, event) {
     const { check } = run;
-    if (!["work", "along"].includes(check?.depth)) return;
+    if (run.over || !["work", "along"].includes(check?.depth)) return;
     run.log ||= new WorkLog({ folder: run.folder });
     if (check.depth === "along") {
       const { runs, reviews, providers, room } = this;
@@ -78,17 +93,39 @@ export class Checks {
 
   /** The answer is about to be saved as finished: its review goes with it, so every page knows of it at once. */
   concluding({ check }, turn) {
-    if (!check?.provider || !this.may(turn.provider, check.source)) return;
+    if (this.fits(turn, check)) turn.agent_review = this.reviews.running(this.wanted(check), turn);
+  }
+
+  fits(turn, check) {
     const { providers, runs } = this;
     const text = turn.assistant_response;
-    if (!text.trim() || text.length > REVIEWED_CHARS || runs.full || providers.usedUp(check.provider) || providers.refusal(check.provider, check.model)) return;
-    turn.agent_review = this.reviews.running({ ...check, request: randomUUID(), label: providers.label(check.provider, check.model) }, turn);
+    return Boolean(check?.provider) && this.may(turn.provider, check.source) && !undecided(turn) && Boolean(text.trim()) && text.length <= REVIEWED_CHARS
+      && !runs.full && !providers.usedUp(check.provider) && !providers.refusal(check.provider, check.model);
+  }
+
+  wanted(check) {
+    return { ...check, request: randomUUID(), label: this.providers.label(check.provider, check.model) };
+  }
+
+  /**
+   * The person took one of several answers (several.mjs), and only that one is
+   * checked. Whoever wrote it is over by then, so of its work the reviewer gets
+   * what the turn shows of it. `wishes`: the `check` for each plan.
+   */
+  picked(turn, answer, wishes, { place, device }) {
+    this.reviews.mender.picked(turn, answer);
+    const check = this.read(wishes?.[turn.provider], turn.provider);
+    if (!this.fits(turn, check) || turn.agent_review) return;
+    const { store } = this.runs;
+    const wrote = store.get(answer);
+    const log = check.depth === "answer" ? null : WorkLog.of(turn, (wrote?.copy ? wrote : store.get(turn.chat_id)).folder || "");
+    this.reviews.start(turn, { ...this.wanted(check), log: log?.worked ? log : null, hindered: () => this.hindered({ check, provider: turn.provider, place, device }) });
   }
 
   ended(run) {
     const { turn, check, log, watch } = run;
     const { status, agent_review: review } = turn;
-    if (status === "completed") this.reviews.mender.answered(run);
+    if (status === "completed" && !run.several) this.reviews.mender.answered(run);
     if (status === "completed" && review?.status === "running") this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: log?.worked ? log : null, watch, hindered: () => this.hindered(run) });
     else watch?.close();
     run.log = null;

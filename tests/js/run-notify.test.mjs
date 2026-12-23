@@ -18,7 +18,7 @@ const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
 function boot({ permission = "default", answer = "granted", notification = true, agent = null, storage = {},
-  touch = 0, secure = true, refuse = false, channel = null } = {}) {
+  touch = 0, secure = true, tasks = null, refuse = false, channel = null } = {}) {
   const runs = new Map();
   let visibleId = null;
   let hidden = false;
@@ -49,6 +49,7 @@ function boot({ permission = "default", answer = "granted", notification = true,
       window.App = {
         t: text => text,
         lang: "en",
+        ...(tasks ? { connectTasks: { all: () => tasks.list, subscribe(listener) { tasks.changed = listener; } } } : {}),
         trackAppEvent: (name, data) => calls.events.push([name, data]),
         runRegistry: {
           list: () => [...runs.values()],
@@ -357,5 +358,21 @@ describe("the switch in Settings", () => {
     expect([input.checked, input.disabled, parts(app).note])
       .toEqual([false, true, "Blocked in this browser’s site settings."]);
     expect(app.notify.enabled()).toBe(false);
+  });
+
+  it("tells the end of a task that no run of this page belongs to, once", async () => {
+    const task = (id, state, more = {}) => ({ id, state, title: `Task ${id}`, request: `r-${id}`, ...more });
+    const tasks = { list: [task("a", "running"), task("b", "queued"), task("c", "running", { run: "own" }), task("d", "running"), task("e", "failed")] };
+    const app = boot({ permission: "granted", tasks });
+    tasks.changed();
+    app.hide();
+    tasks.list = [task("a", "done"), task("b", "failed"), task("c", "done"), task("e", "failed")];
+    tasks.changed();
+    tasks.changed();
+    await new Promise(resolve => setTimeout(resolve, 200));
+    expect(app.calls.notes.map(({ title, body, tag }) => [title, body, tag])).toEqual([
+      ["Task a", "Your answer is ready.", "consens-run-r-a"], ["Task b", "The answer couldn’t be completed.", "consens-run-r-b"]]);
+    app.calls.notes[0].onclick();
+    expect(app.calls.opened).toEqual(["a"]);
   });
 });

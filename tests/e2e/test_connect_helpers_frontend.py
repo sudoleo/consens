@@ -1,0 +1,352 @@
+"""Helpers of a chat on the user's computer in the built page (docs/connect.md):
+their rows while they work, and the window a row opens."""
+import re
+from urllib.parse import urlsplit
+
+import pytest
+from playwright.sync_api import expect
+from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
+    CHATS, DARK, DESKTOP, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, _json, ask, device, frame, open_app, phase4_server, pick, shot, suffix, turn)
+
+ONE, TWO, THREE, FOUR = (f"{number:032x}" for number in (0xe1, 0xe2, 0xe3, 0xe4))
+STATEMENTS = "Lies die sechs Kontoauszüge und gib mir alle Buchungen als Tabelle."
+
+
+def helper(id, title, provider, state="running", **more):
+    done = state in ("done", "failed")
+    return {"id": id, "request": f"ask-{id[-2:]}", "title": title, "provider": provider, "state": state,
+            "label": {"claude": "Claude Opus 5.6", "chatgpt": "GPT-5.6 Sol", "consens": "Gemini 3 Pro"}[provider], "since": _iso(minutes=-3, seconds=-12),
+            "ended_at": _iso(minutes=-1, seconds=-24) if done else None, "step": None, "gist": "", "code": None, **more}
+
+
+# Made when a test begins, so that the clocks in it say what they should.
+def team():
+    return [helper(ONE, "Kontoauszüge einlesen", "claude", "done", gist="312 Buchungen aus 6 PDF-Dateien erkannt"),
+            helper(TWO, "Buchungen in Gruppen einteilen", "chatgpt", "failed", code="limit_reached", resets_at=_iso(hours=1)),
+            helper(THREE, "Oberfläche bauen", "claude", step={"kind": "tool", "name": "vm_write_file", "status": "running", "path": "src/auswertung.js"}),
+            helper(FOUR, "Abos und Fixkosten finden", "chatgpt", step={"kind": "tool", "name": "web_search", "status": "running", "queries": ["Abo erkennen"]})]
+
+
+class Team(Computer):
+    """A computer whose helpers can be read, followed and stopped."""
+
+    def __init__(self, *devices, **more):
+        super().__init__(*devices, chats=CHATS, saved=SAVED, turns={
+            ONE: [turn(0xd1, STATEMENTS, "312 Buchungen aus **6 PDF-Dateien** erkannt.\n\n- Januar bis Juni\n- 9 Zeilen sind unklar", "claude", client_request_id="ask-e1")]}, **more)
+        self.live = {THREE: [("activity", {"version": 1, "id": "n/note", "kind": "progress", "text": "Ich baue zuerst die Übersicht."}),
+                             ("activity", {"version": 1, "id": "w/tool", "kind": "tool", "name": "vm_write_file", "status": "running", "path": "src/auswertung.js"})]}
+        self.stopped, self.notes = [], []
+
+    def reach(self, route):
+        parts = urlsplit(route.request.url).path.split("/")
+        id = next((item for item in parts if item in self.live), None)
+        if id and parts[-1] == "conversation":
+            self.calls.append((route.request.method, "/".join(parts)))
+            return _json(route, {"status": "success", "turns": [], "has_more": False, "next_cursor": None, "running": {
+                "id": "r", "question": "Baue die Oberfläche.", "client_request_id": f"ask-{id[-2:]}"}})
+        if id and parts[-1] == "live":
+            frames = [{"type": kind, "seq": number, "data": data} for number, (kind, data) in enumerate(self.live[id], 1)]
+            after = int(re.search(r"after=(\d+)", route.request.url)[1])
+            return _json(route, {"known": True, "done": id in self.stopped, "more": False, "last_seq": len(frames), "events": frames[after:]})
+        if parts[-1] == "notes":
+            self.notes.append((id, route.request.post_data_json))
+            return _json(route, {"status": "added", "id": route.request.post_data_json["note_id"], "now": False})
+        if id and parts[-1] == "stop":
+            self.stopped.append(id)
+            ended = turn(0xd3, "Baue die Oberfläche.", "Die Übersicht steht.", "claude", client_request_id=f"ask-{id[-2:]}", status="failed", error_code="cancelled")
+            self.live[id].append(("error", {"error": "x", "code": "cancelled", "recoverable": True, "saved_answer": {"turn": ended}}))
+        return super().reach(route)
+
+
+def told(page, helpers, status="running"):
+    frame(page, "activity", version=1, id="call-1/tool", kind="tool", name="delegate", status=status, helpers=helpers)
+
+
+def begin(browser, server, view, computer, helpers=None):
+    helpers = team() if helpers is None else helpers
+    context, page = open_app(browser, server, computer, view)
+    pick(page, OPUS)
+    ask(page, "Bau mir aus meinen Kontoauszügen eine kleine App, die zeigt, wofür ich mein Geld ausgebe.")
+    frame(page, "accepted", status="accepted")
+    frame(page, "activity", version=1, id="m1/note", kind="progress",
+          text="Das lässt sich gut aufteilen. Die Auszüge lesen und die App bauen läuft gleichzeitig.")
+    told(page, helpers)
+    rows = page.locator(".agent-progress .helper-row")
+    expect(rows).to_have_count(len(helpers))
+    return context, page, rows
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
+def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
+    computer, helpers = Team(device()), team()
+    context, page, rows = begin(browser, phase4_server, view, computer, helpers)
+    try:
+        if view[0] > 700:
+            expect(page.locator("#bookmarksContainer [data-task] .plan-chat-mark")).to_be_visible()
+        expect(rows.nth(0)).to_contain_text("312 Buchungen aus 6 PDF-Dateien erkannt")
+        expect(rows.nth(0).locator(".helper-time")).to_have_text("1:48")
+        expect(rows.nth(0).get_by_role("img", name="Fertig")).to_be_visible()
+        expect(rows.nth(1)).to_contain_text("aufgebraucht")
+        expect(rows.nth(2)).to_contain_text("auswertung.js")
+        expect(rows.nth(2).locator(".helper-time")).to_have_text(re.compile(r"^3:\d\d$"))
+        expect(page.locator(".agent-progress .agent-current-status")).to_have_text("Wartet auf 2 Helfer…")
+        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+        if view[2] == "light":  # the agent's own words come in after six seconds, once is enough a size
+            expect(page.locator(".agent-progress-update")).to_be_visible(timeout=9000)
+        page.evaluate("() => Promise.all(document.querySelector('.agent-progress').getAnimations({ subtree: true }).filter(motion => motion.effect.getTiming().iterations === 1).map(motion => motion.finished))")
+        shot(page, f"helfer-{suffix(view)}")
+        # What one of them does changes its row and nothing around it.
+        places = "() => [...document.querySelectorAll('.agent-progress > *')].map(node => node.getBoundingClientRect().top)"
+        before = page.evaluate(places)
+        told(page, [*helpers[:2], {**helpers[2], "step": {"kind": "tool", "name": "vm_exec", "status": "running", "command": "npm test"}},
+                    helper(FOUR, "Abos und Fixkosten finden", "chatgpt", "done", gist="11 Abos, 214 € im Monat")])
+        expect(rows.nth(3)).to_contain_text("11 Abos")
+        expect(page.locator(".agent-progress .agent-current-status")).to_have_text("Wartet auf einen Helfer…")
+        assert page.evaluate(places) == before
+        # One that is done: what it was asked and what it found.
+        rows.nth(0).click()
+        window = page.get_by_role("dialog", name="Kontoauszüge einlesen")
+        expect(window.locator(".helper-answer li")).to_have_count(2)
+        expect(window.get_by_role("button", name="Helfer stoppen")).to_be_hidden()
+        window.get_by_text("Auftrag").click()
+        expect(window.get_by_text(STATEMENTS)).to_be_visible()
+        shot(page, f"helfer-fertig-{suffix(view)}")
+        # Tab goes round inside the window and leaves nothing out.
+        window.get_by_role("button", name="Dialog schließen").focus()
+        reached = []
+        for _ in range(8):
+            page.keyboard.press("Tab")
+            reached.append(page.evaluate("() => document.activeElement.closest('#helperDialog') ? document.activeElement.textContent.trim() : null"))
+        assert None not in reached and "Auftrag" in reached
+        page.keyboard.press("Escape")
+        expect(window).to_be_hidden()
+        # One at work: what it does, its words as they come, and Stop.
+        rows.nth(2).click()
+        window = page.get_by_role("dialog", name="Oberfläche bauen")
+        expect(window.locator(".helper-activity")).to_contain_text("auswertung.js")
+        surface = window.locator(".helper-window")
+        surface.evaluate("node => Promise.all(node.getAnimations().map(motion => motion.finished))")
+        size = surface.bounding_box()
+        computer.live[THREE].append(("delta", {"text": "Die Übersicht steht. "}))
+        expect(window.locator(".helper-answer")).to_contain_text("Die Übersicht steht.")
+        assert surface.bounding_box() == size, "words that come in never move its edges"
+        # A message to it, as into any run.
+        field = window.get_by_role("textbox", name="Dem Helfer schreiben")
+        field.fill("Lass den Dezember weg.")
+        shot(page, f"helfer-schreiben-{suffix(view)}")
+        field.press("Enter")
+        message = window.locator(".agent-user-message")
+        expect(message.locator(".agent-user-message-text")).to_have_text("Lass den Dezember weg.")
+        expect(message.locator(".agent-user-message-state")).to_contain_text("Wird vor dem nächsten Schritt gelesen")
+        [(told_to, note)] = computer.notes
+        assert (told_to, note["text"]) == (THREE, "Lass den Dezember weg.")
+        assert surface.bounding_box() == size
+        shot(page, f"helfer-nachricht-{suffix(view)}")
+        computer.live[THREE] += [
+            ("activity", {"version": 1, "id": f"m2/note-{note['note_id']}", "kind": "progress", "text": "Lass den Dezember weg.", "from_user": True}),
+            ("activity", {"version": 1, "id": "m4/note-00000000000a", "kind": "progress", "text": "Bitte in Euro.", "from_agent": True})]
+        expect(message).to_have_count(2)
+        expect(message.locator(".agent-user-message-state")).to_have_count(0)
+        expect(message.nth(1).locator(".agent-user-message-by")).to_have_text("Agent")
+        shot(page, f"helfer-arbeitet-{suffix(view)}")
+        # One sent while it writes its answer stands under the words, over the field, however far they go on.
+        computer.live[THREE].append(("delta", {"text": "Die Übersicht steht. " * 80}))
+        expect(window.locator(".helper-answer")).to_contain_text("steht. Die Übersicht steht.")
+        field.fill("Und größere Zahlen.")
+        field.press("Enter")
+        late = window.locator(".helper-waiting .agent-user-message")
+        expect(late.locator(".agent-user-message-state")).to_contain_text("Wird vor dem nächsten Schritt gelesen")
+        late.evaluate("node => Promise.all(node.getAnimations().map(motion => motion.finished))")
+        stands, foot = late.bounding_box(), window.locator(".helper-foot").bounding_box()
+        assert 20 <= foot["y"] - stands["y"] - stands["height"] <= 44, "right over the field"
+        end = window.locator(".helper-answer").evaluate("node => node.getBoundingClientRect().bottom")
+        assert end <= stands["y"], "and over none of the words"
+        shot(page, f"helfer-spaete-nachricht-{suffix(view)}")
+        computer.live[THREE].append(("delta", {"text": "Es kommt noch mehr. " * 80}))
+        expect(window.locator(".helper-answer")).to_contain_text("noch mehr. Es kommt noch mehr.")
+        assert late.bounding_box() == stands
+        computer.live[THREE] += [("activity", {"version": 1, "id": "m5/retract", "kind": "status", "status": "working", "clear_response": True}),
+            ("activity", {"version": 1, "id": f"m5/note-{computer.notes[-1][1]['note_id']}", "kind": "progress", "text": "Und größere Zahlen.", "from_user": True})]
+        expect(late).to_have_count(0)
+        expect(window.locator(".helper-activity .agent-user-message")).to_have_count(3)
+        window.get_by_role("button", name="Helfer stoppen").click()
+        expect(window.get_by_role("button", name="Helfer stoppen")).to_be_hidden()
+        assert computer.stopped == [THREE]
+    finally:
+        context.close()
+
+
+def test_the_rows_stay_in_the_history_of_the_answer(browser, phase4_server):
+    done = team()[:1]
+    context, page, rows = begin(browser, phase4_server, DESKTOP, Team(device()), done)
+    try:
+        told(page, done, "succeeded")
+        frame(page, "delta", text="Fertig.")
+        expect(rows).to_have_count(0)
+        saved = turn(0xd9, "Bau mir eine App", "Fertig.", "claude", agent_activity=[
+            {"version": 1, "id": "call-1/tool", "kind": "tool", "name": "delegate", "status": "succeeded", "helpers": done}])
+        frame(page, "final", status="success", response="Fertig.", turn=saved)
+        page.evaluate("() => window.__end()")
+        page.locator("#agentAnswerActivity summary").first.click()
+        kept = page.locator(".agent-activity-content .helper-row")
+        expect(kept).to_have_count(1)
+        kept.click()
+        expect(page.get_by_role("dialog", name="Kontoauszüge einlesen").locator(".helper-answer")).to_contain_text("312 Buchungen")
+    finally:
+        context.close()
+
+
+def test_a_helper_on_a_computer_that_sleeps_says_so(browser, phase4_server):
+    computer = Team(device())
+    context, page, rows = begin(browser, phase4_server, DESKTOP, computer)
+    try:
+        computer.devices[0]["online"] = False
+        rows.nth(0).click()
+        expect(page.locator("#helperDialog .helper-note:not(.helper-unread)")).to_have_text("Der Helfer lässt sich gerade nicht öffnen. Ist dein Computer an?")
+    finally:
+        context.close()
+
+
+# Where everything stands, frame by frame: [the first row, the message, the answer, the line above the field].
+FRAMES = """() => { const seen = window.__frames = []; let last = '';
+  const top = selector => { const box = document.querySelector(selector)?.getBoundingClientRect(); return box?.height ? Math.round(box.top) : null; };
+  const look = () => { const now = ['.agent-progress .helper-row', '.agent-user-message', '#agentAnswerBody', '#agentQueue .agent-queue-item'].map(top);
+    if (String(now) !== last) { last = String(now); seen.push(now); } requestAnimationFrame(look); }; look(); }"""
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view):
+    computer = Team(device())
+    context, page, rows = begin(browser, phase4_server, view, computer)
+    words = "Nimm auch das Sparkonto dazu."
+    try:
+        page.evaluate("() => Promise.all(document.querySelector('.agent-progress').getAnimations({ subtree: true }).filter(motion => motion.effect.getTiming().iterations === 1).map(motion => motion.finished))")
+        page.locator("#questionInput").click()
+        page.locator("#questionInput").fill(words)
+        page.evaluate(FRAMES)
+        field_top = page.locator(".chat-input-container").bounding_box()["y"]
+        page.locator("#sendButton").click()
+        message = page.locator(".agent-user-message")
+        expect(message.locator(".agent-user-message-text")).to_have_text(words)
+        expect(message.locator(".agent-user-message-state")).to_contain_text("Wird vor dem nächsten Schritt gelesen")
+        page.wait_for_timeout(500)
+        shot(page, f"helfer-nachsteuern-{suffix(view)}")
+        frame(page, "activity", version=1, id=f"m2/note-{computer.notes[-1][1]['note_id']}", step_id="m2", kind="progress", text=words, from_user=True)
+        frame(page, "activity", version=1, id="m3/note", step_id="m3", kind="progress", text="Mache ich. Es kommt als eigene Zeile dazu.")
+        reply = page.locator(".agent-user-message + .agent-progress-update")
+        expect(reply).to_have_text("Mache ich. Es kommt als eigene Zeile dazu.")
+        expect(message.locator(".agent-user-message-state")).to_have_count(0)
+        frames = page.evaluate("() => window.__frames")
+        assert {row for row, *_ in frames} == {frames[0][0]}, "the helpers' rows never move"
+        shown = [message for _, message, *_ in frames if message is not None]
+        assert None not in [message for _, message, *_ in frames[1:]], "from the click on the message is there"
+        assert all(later <= earlier for earlier, later in zip(shown, shown[1:])), "it rises to its place and never turns back"
+        assert abs(shown[0] - field_top) <= 60, "out of the field it was typed in"
+        assert shown[-1] < field_top - 60, "and up to under the lines"
+        assert not any(line for *_, line in frames), "nothing flashes up over the field"
+        # The answer takes the lines' place: the message goes up over them in one glide, with the answer under it.
+        told(page, [{**item, "state": "done"} if item["state"] == "running" else item for item in team()], "succeeded")
+        page.evaluate("() => { window.__frames.length = 0; }")
+        frame(page, "delta", text="Das Sparkonto bringt am meisten. Hier steht der Vergleich der drei Angebote.")
+        expect(rows).to_have_count(0)
+        expect(page.locator("#agentAnswerBody")).to_contain_text("drei Angebote.")
+        page.wait_for_timeout(400)
+        both = [(message, answer) for _, message, answer, _ in page.evaluate("() => window.__frames") if answer is not None]
+        assert all(later <= earlier for (earlier, _), (later, _) in zip(both, both[1:])), "up, and never back"
+        assert max(answer - message for message, answer in both) - min(answer - message for message, answer in both) <= 2
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
+def test_an_at_sign_names_a_model_of_the_own_plans(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Team(device()), view)
+    try:
+        field, menu = page.locator("#questionInput"), page.get_by_role("listbox", name="An ein anderes Modell geben")
+        field.click()
+        page.keyboard.type("Frag @")
+        expect(menu).to_be_hidden()  # a model of consens answers here
+        field.fill("")
+        pick(page, OPUS)
+        field.click()
+        page.keyboard.type("Vergleiche die Angebote und lass @")
+        options = menu.get_by_role("option")
+        expect(options).to_have_count(3)
+        expect(options.first).to_have_text("GPT-5.6 SolChatGPT-Abo")
+        expect(field).to_be_focused()
+        box = page.locator("#mentionMenu").bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= view[0] and box["y"] >= 0 and box["y"] + box["height"] <= view[1]
+        shot(page, f"modell-nennen-{suffix(view)}")
+        page.keyboard.press("ArrowDown")
+        expect(options.nth(1)).to_have_attribute("aria-selected", "true")
+        page.keyboard.type("son")
+        expect(options).to_have_count(1)
+        page.keyboard.press("Enter")
+        expect(menu).to_be_hidden()
+        expect(field).to_have_value("Vergleiche die Angebote und lass @Sonnet 5.2 ")
+        page.keyboard.type("rechnen, max@web.de")
+        expect(menu).to_be_hidden()
+        page.keyboard.type(" @")
+        expect(menu).to_be_visible()
+        page.keyboard.press("Escape")
+        page.keyboard.type("g")
+        expect(menu).to_be_hidden()
+        page.keyboard.type(" @")
+        options.first.click()
+        expect(field).to_have_value("Vergleiche die Angebote und lass @Sonnet 5.2 rechnen, max@web.de @g @GPT-5.6 Sol ")
+        expect(field).to_be_focused()
+        assert not page.evaluate("() => window.__asked"), "nothing was sent"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
+def test_an_at_sign_names_a_model_of_consens(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Team({**device(), "consens_helpers": True}), view)
+    try:
+        field, menu = page.locator("#questionInput"), page.locator("#mentionMenu")
+        pick(page, OPUS)
+        field.click()
+        page.keyboard.type("Lass @")
+        group = menu.get_by_role("group", name="Modelle von consens")
+        expect(menu).to_contain_text("geht an consens und nutzt dein Tageskontingent.")
+        expect(menu.get_by_role("option").first).to_have_text("GPT-5.6 SolChatGPT-Abo")
+        box = menu.bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= view[0] and box["y"] >= 0 and box["y"] + box["height"] <= view[1]
+        assert menu.evaluate("node => node.scrollWidth <= node.clientWidth"), "nothing is cut off at the side"
+        shot(page, f"consens-modell-nennen-{suffix(view)}")
+        page.keyboard.type("gemini")
+        option = group.get_by_role("option").first
+        label = option.locator(".mention-name").inner_text()
+        option.click()
+        expect(field).to_have_value(f"Lass @{label} ")
+        page.keyboard.type("die Quellen prüfen")
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => Boolean(window.__frame)")
+        named = page.evaluate("() => window.__asked.at(-1).body.consens_models")
+        assert [(one["label"], one["family"], one["model_id"].split(":")[0]) for one in named] == [(label, "gemini", "consens")]
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_a_helper_at_consens_can_be_stopped_but_not_written_to(browser, phase4_server, view):
+    computer = Team(device())
+    helpers = [helper(THREE, "Quellen gegenprüfen", "consens", family="gemini", step={"kind": "tool", "name": "web_search", "status": "running", "queries": ["Zinsen"]}),
+               helper(FOUR, "Zahlen nachrechnen", "consens", "failed", family="gemini", code="allowance_reached")]
+    context, page, rows = begin(browser, phase4_server, view, computer, helpers)
+    try:
+        expect(rows.nth(0).locator(".helper-mark img")).to_have_count(1)
+        expect(rows.nth(1)).to_contain_text("Dein Tageskontingent ist aufgebraucht")
+        shot(page, f"helfer-consens-{suffix(view)}")
+        rows.nth(0).click()
+        window = page.get_by_role("dialog", name="Quellen gegenprüfen")
+        expect(window.locator(".helper-label")).to_have_text("Gemini 3 Pro · consens")
+        expect(window.get_by_role("textbox")).to_have_count(0)
+        page.wait_for_timeout(300)
+        shot(page, f"helfer-consens-fenster-{suffix(view)}")
+        window.get_by_role("button", name="Helfer stoppen").click()
+        expect(window.locator(".helper-foot")).to_be_hidden()
+        assert computer.stopped == [THREE]
+    finally:
+        context.close()

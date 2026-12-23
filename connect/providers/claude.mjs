@@ -10,9 +10,9 @@ import { FINDINGS_OPEN } from "../corrections.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { realFolder } from "../places.mjs";
-import { accessEnv, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
+import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
-import { maskAccount } from "../text.mjs";
+import { accountKey, maskAccount } from "../text.mjs";
 import { claudeWrote } from "../wrote.mjs";
 
 /** Older ones silently ignore settings that keep file tools and commands inside the chat folder. */
@@ -73,7 +73,7 @@ export async function claudeStatus(command, env = childEnv()) {
   }
   const plan = status.loggedIn && status.authMethod === "claude.ai" && status.subscriptionType;
   if (!plan || plan === "free") return { state: "signed_out", detail: "signed_out", account: "", plan: "" };
-  return { state: "ready", detail: "", account: maskAccount(status.email), plan: clip(String(plan), 40) };
+  return { state: "ready", detail: "", account: maskAccount(status.email), owner: accountKey(status.email), plan: clip(String(plan), 40) };
 }
 
 export function claudeModels(entries) {
@@ -92,13 +92,15 @@ export function claudeModels(entries) {
   return models;
 }
 
+/** The program itself shows what became of the tasks it was given (helpers.mjs). */
+const OWN_TOOL = /^mcp__consens__/;
 const TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 
-/** Paths leave this computer only relative to the chat's folder. */
+/** Paths leave this computer only relative to the chat's folder. One outside is never mistaken for a file in it. */
 function shownPath(workspace, file) {
   if (typeof file !== "string") return "";
   const relative = path.relative(workspace, path.resolve(workspace, file));
-  return relative.startsWith("..") || path.isAbsolute(relative) ? path.basename(file) : relative;
+  return relative.startsWith("..") || path.isAbsolute(relative) ? `…/${path.basename(file)}` : relative;
 }
 
 function toolInput(name, input, workspace) {
@@ -154,6 +156,8 @@ export class ClaudeTurn {
     this.session = "";
     this.error = "";
     this.resetsAt = null;
+    /** The current step is being broken off for a note. */
+    this.hurried = false;
     this.thinking = 0;
   }
 
@@ -195,14 +199,17 @@ export class ClaudeTurn {
   assistant(event) {
     if (event.error) this.error = ASSISTANT_ERRORS[event.error] || "provider_error";
     for (const block of event.message?.content || []) {
-      if (block.type !== "tool_use") continue;
+      if (block.type !== "tool_use" || OWN_TOOL.test(block.name)) continue;
       this.answer.tool(block.id, { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
     }
   }
 
   user(event) {
     const note = event.uuid && this.waiting.get(event.uuid);
-    if (note) this.emit({ k: "note", ...note });
+    if (note) {
+      this.hurried = false;
+      this.emit({ k: "note", ...note });
+    }
     if (event.uuid) this.waiting.delete(event.uuid);
     const content = event.message?.content;
     for (const block of Array.isArray(content) ? content : []) {
@@ -210,6 +217,11 @@ export class ClaudeTurn {
       if (!tool) continue;
       const parts = Array.isArray(block.content) ? block.content : [{ text: block.content }];
       const output = parts.map((part) => part?.text || "").join("\n");
+      // What Claude Code says of a step it broke off is meant for the model alone.
+      if (block.is_error && this.hurried) {
+        this.answer.tool(block.tool_use_id, { state: "cancelled" });
+        continue;
+      }
       const change = { state: block.is_error ? "failed" : "succeeded" };
       if (tool.name === "command") {
         const code = /^Exit code (\d+)\n?/.exec(output);
@@ -237,6 +249,13 @@ export class ClaudeTurn {
   }
 
   result(event) {
+    // Broken off for a note, which Claude Code now takes up by itself.
+    if (event.is_error && this.hurried && this.waiting.size && !this.stopping && !this.error) {
+      this.hurried = false;
+      this.answer.settle("cancelled");
+      this.answer.setAside();
+      return;
+    }
     if (event.is_error || event.subtype !== "success") {
       this.fail(this.error || (event.subtype === "error_during_execution" && this.stopping ? "cancelled" : "provider_error"));
       return;
@@ -277,7 +296,7 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, hears = false, once = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands });
     /** Its questions that are still open, with what takes each one back. */
@@ -285,16 +304,19 @@ export class ClaudeSession {
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears, delegate: Boolean(tools) })));
     const gitFile = path.join(tmp, GIT_CONFIG);
     if (access !== "all") writePrivate(gitFile, gitConfig(access));
     if (promptFile) writePrivate(promptFile, instructions);
+    // Not in `tmp`, which commands may read, but where the chat's records are.
+    const toolsFile = tools ? path.join(home, "claude-tools.json") : "";
+    if (tools) writePrivate(toolsFile, JSON.stringify(claudeTools(tools)));
     const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort })
-      : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, model, effort, session, commands, access, reads, pages: Boolean(proxy) || access === "all" });
+      : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
-        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(once ? SHORT_CACHE : {}), ...(proxy ? proxyEnv(proxy) : {}), ...overrides,
+        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(once ? SHORT_CACHE : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
       }),
       tmp: commands ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),
@@ -314,6 +336,7 @@ export class ClaudeSession {
 
   receive(event) {
     this.heard = Date.now();
+    if (event.type === "system" && event.subtype === "init") this.sendsNow = (event.capabilities || []).includes("interrupt_send_now_v1");
     if (event.type === "control_response" && event.response?.request_id === "account") {
       clearTimeout(this.limit);
       if (paidByPlan(event.response.response?.account)) this.settle();
@@ -358,6 +381,11 @@ export class ClaudeSession {
     return this.lines.gone;
   }
 
+  /** What Claude Code calls its record of this chat, while it answers. */
+  get id() {
+    return this.turn?.session || "";
+  }
+
   /**
    * Resolves with the closing event, `done` or `failed`. Everything before goes
    * to `emit`. `begin` is asked at the last moment before the provider is; an
@@ -395,6 +423,21 @@ export class ClaudeSession {
   async note(id, text) {
     await this.checked;
     return Boolean(this.turn && !this.turn.stopping && this.write(text, { id, text }));
+  }
+
+  /**
+   * Breaks off the current step for a note that is still waiting. Returns whether
+   * the note is read at once. The message is named, so that a request that comes
+   * too late breaks off nothing. An older Claude Code would take it for a Stop.
+   */
+  hurry(id) {
+    const { turn } = this;
+    if (!turn || turn.stopping) return false;
+    const [uuid] = [...turn.waiting].find(([, note]) => note?.id === id) || [];
+    if (!uuid) return true;
+    if (!this.sendsNow) return false;
+    turn.hurried = this.lines.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt", send_now: true, message_uuid: uuid } });
+    return turn.hurried;
   }
 
   /** The plan's windows, also while an answer is running, or null when Claude Code does not say. */

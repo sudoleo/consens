@@ -1,0 +1,306 @@
+/** An answer that was cut off goes on when the person says so: in the provider's own record, with its helpers, and never by itself. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { turnId as turnIdOf } from "../../connect/frames.mjs";
+import { computer, frames, newChat, question, sleep, until } from "./helpers.mjs";
+
+const GPT = "plan:chatgpt:gpt-test";
+const last = (result) => result.frames.at(-1);
+const turnsOf = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
+/** The page names the answer it lets go on. */
+const goOn = async (server, chat, text, more = {}) => server.ask("POST", "/agent", question(chat, text, { resume: true, turn: (await turnsOf(server, chat)).at(-1).id, ...more }));
+const hand = (...tasks) => `delegate ${JSON.stringify(tasks.map((task, index) => ({ title: `Part ${index + 1}`, ...(typeof task === "string" ? { task } : task) })))}`;
+const entries = (turn) => turn.agent_activity.filter((item) => item.name === "delegate");
+const live = (exchange) => frames(exchange.text()).findLast((frame) => frame.type === "activity" && frame.data.name === "delegate")?.data;
+
+/** As if the power went, just after everything was written down (that is every two seconds): the disk stays as it is this moment, and the program that comes next finds just that. */
+async function powerCut(server, { app, home }) {
+  for (const run of app.runs.running.values()) app.runs.saveNow(run);
+  const kept = path.join(home, "kept");
+  fs.cpSync(path.join(home, "accounts"), kept, { recursive: true });
+  await app.stop();
+  fs.rmSync(path.join(home, "accounts"), { recursive: true });
+  fs.renameSync(kept, path.join(home, "accounts"));
+  return { server, home };
+}
+
+test("after a power cut one word lets it go on in the provider's own record", async (t) => {
+  const one = await computer(t);
+  const { server } = one;
+  const chat = await newChat(server);
+  const cut = server.request("POST", "/agent", question(chat, "command and slow"));
+  await until(() => cut.text().includes("event: delta"));
+  const next = await computer(t, await powerCut(server, one));
+  const [turn] = await turnsOf(server, chat);
+  assert.deepEqual([turn.agent_failure.code, turn.agent_failure.resumable], ["interrupted", true]);
+  await sleep(50);
+  assert.equal(next.drivers.claude.log.length, 0, "nothing goes on by itself");
+
+  const { data } = last(await goOn(server, chat, "Go on."));
+  assert.equal(data.turn.status, "completed");
+  const [asked] = next.drivers.claude.log;
+  assert.equal(asked.session, one.drivers.claude.log[0].id);
+  assert.match(asked.text, /^<answer_cut_off>\nThe answer before this message ended early at .*: The computer stopped while this answer was running\.\nIt was the answer to: command and slow\nThe person has this much of its text and keeps it\. What is written now stands below it:\nHello[ \d]*\n<\/answer_cut_off>\n\nGo on\.$/);
+  await server.ask("POST", "/agent", question(chat, "and now?"));
+  assert.equal(next.drivers.claude.log[1].text, "and now?", "said once");
+});
+
+test("a step that was at work is named, and another provider hears everything", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const answer = server.request("POST", "/agent", question(chat, "command slow"));
+  await until(() => answer.text().includes("Hello"));
+  const run = app.runs.running.get(chat);
+  run.writer.tool({ id: "x", name: "command", state: "running", command: "npm run   build" });
+  app.runs.stop(chat, run.request, "provider_error");
+  await answer.finish();
+  const at = (log) => log.at(-1).text;
+  await goOn(server, chat, "limit");
+  assert.match(at(drivers.claude.log), /At work at that moment:\n- vm_exec: npm run build \(cut off, may have taken effect\)\nThe person has this much of its text/);
+  // The second one failed before it did anything, but what it was to go on with is still there.
+  assert.equal((await turnsOf(server, chat))[1].agent_failure.resumable, true);
+  await goOn(server, chat, "Go on.", { model_id: GPT });
+  assert.match(at(drivers.chatgpt.log), /^<earlier_in_this_chat>\nPerson: command slow\n\nAnswer \(Claude Opus\): Hello/);
+});
+
+test("the overview lets it go on with the model it had, once per click", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const answer = server.request("POST", "/agent", question(chat, "slow", { model_id: GPT, reasoning_effort: "low" }));
+  await until(() => answer.text().includes("event: delta"));
+  const page = server.request("GET", "/tasks");
+  app.runs.stop(chat, app.runs.running.get(chat).request, "device_offline");
+  await answer.finish();
+  const task = () => frames(page.text()).flatMap((frame) => frame.data.tasks || []).findLast((one) => one.id === chat);
+  await until(() => task()?.state === "failed");
+  assert.equal(task().resumable, true);
+  const click = () => server.ask("POST", `/agent/chats/${chat}/resume`, { client_request_id: "click-1", turn: task().turn, question: "Weiter." });
+  assert.deepEqual((await click()).json, { status: "success" });
+  assert.equal((await click()).status, 200);
+  await until(() => app.runs.idle);
+  assert.equal(drivers.chatgpt.log.length, 2);
+  assert.equal(drivers.chatgpt.log[1].effort, "low");
+  const turns = await turnsOf(server, chat);
+  assert.deepEqual(turns.map(({ question: asked, status }) => [asked, status]), [["slow", "failed"], ["Weiter.", "completed"]]);
+  assert.equal((await server.ask("POST", `/agent/chats/${chat}/resume`, { client_request_id: "click-2", question: "Weiter." })).status, 409);
+});
+
+test("the same click twice while the sign-in is looked up lets the answer go on once", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const answer = server.request("POST", "/agent", question(chat, "slow", { model_id: GPT }));
+  await until(() => answer.text().includes("event: delta"));
+  app.runs.stop(chat, app.runs.running.get(chat).request, "device_offline");
+  await answer.finish();
+  const [{ id: turn }] = await turnsOf(server, chat);
+  const click = () => server.ask("POST", `/agent/chats/${chat}/resume`, { client_request_id: "click-1", turn, question: "Go on." });
+  const { refusal } = app.providers;
+  let go, asked = 0;
+  const wait = new Promise((resolve) => { go = resolve; });
+  app.providers.refusal = () => "signed_out";
+  app.providers.seen = async () => {
+    asked += 1;
+    if (asked === 1) await wait;
+    app.providers.refusal = refusal;
+  };
+  const first = click();
+  await until(() => asked === 1);
+  assert.deepEqual((await click()).json, { status: "success" });
+  await until(() => app.runs.idle);
+  go();
+  assert.deepEqual((await first).json, { status: "success" });
+  assert.deepEqual([drivers.chatgpt.log.length, app.store.get(chat).turns.length], [2, 2]);
+});
+
+test("helpers that were cut off go on in their own chats, finished ones are not asked again", async (t) => {
+  const one = await computer(t);
+  const { server } = one;
+  const chat = await newChat(server);
+  const cut = server.request("POST", "/agent", question(chat, hand("hi", { task: "slow hush", model: GPT })));
+  await until(() => live(cut)?.helpers[0].state === "done" && live(cut).helpers[1].step === null && one.drivers.chatgpt.log.length === 1);
+  await until(() => one.app.store.children(chat).every(({ sessions, turns }) => turns.length && Object.keys(sessions).length));
+  const next = await computer(t, await powerCut(server, one));
+  const [turn] = await turnsOf(server, chat);
+  assert.deepEqual(entries(turn)[0].helpers.map(({ state }) => state), ["done", "failed"]);
+
+  const use = `use ${JSON.stringify([["message_helper", { helper: 2, message: "Go on with it." }], ["wait_for_helpers", {}], ["message_helper", { helper: 2, message: "once more" }], ["message_helper", { helper: 1, message: "you too" }]])}`;
+  const { data } = last(await goOn(server, chat, use));
+  const [asked] = next.drivers.claude.log;
+  assert.match(asked.text, /Its helpers, under their numbers for this answer:\n1\. Part 1 \(Claude Opus\): done\n\nHello from the fake plan\.\n2\. Part 2 \(GPT Test\): cut off: The computer stopped .* `message_helper` lets it go on\n<\/answer_cut_off>/);
+  assert.match(data.response, /^Helper 2 goes on\.\n2\. Part 2 \(GPT Test\): done\n\nHello from the fake plan\.\nREFUSED Helper 2 is no longer at work\.\nREFUSED Helper 1 is no longer at work\./);
+  const [helped] = next.drivers.chatgpt.log;
+  assert.equal(helped.session, one.drivers.chatgpt.log[0].id, "in its own record");
+  assert.match(helped.text, /It was the answer to: slow hush\nThe person has [^\n]*\nHello[ \d]*\n<\/answer_cut_off>\n\nGo on with it\.$/);
+  const again = entries((await turnsOf(server, chat))[1])[0].helpers;
+  assert.deepEqual(again.map(({ id, state }) => [id, state]), [[entries(turn)[0].helpers[1].id, "done"]]);
+  assert.ok(next.app.runs.idle);
+});
+
+test("a new message after a cut-off answer has nothing of its helpers", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const cut = server.request("POST", "/agent", question(chat, hand("hush")));
+  await until(() => live(cut)?.helpers[0].state === "running");
+  app.runs.stop(chat, app.runs.running.get(chat).request, "provider_error");
+  await cut.finish();
+  const { data } = last(await server.ask("POST", "/agent", question(chat, `use ${JSON.stringify([["message_helper", { helper: 1, message: "x" }]])}`)));
+  assert.match(data.response, /REFUSED There is no helper 1/);
+});
+
+test("an answer goes on once, whichever page asks and however late", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const cut = async (text) => {
+    const answer = server.request("POST", "/agent", question(chat, text));
+    await until(() => answer.text().includes("event: delta"));
+    app.runs.stop(chat, app.runs.running.get(chat).request, "provider_error");
+    await answer.finish();
+    return (await turnsOf(server, chat)).at(-1).id;
+  };
+  const turn = await cut("slow");
+  assert.equal(last(await server.ask("POST", "/agent", question(chat, "Go on.", { resume: true, turn }))).type, "final");
+  const asked = drivers.claude.log.length;
+  assert.equal((await server.ask("POST", "/agent", question(chat, "Go on.", { resume: true, turn }))).json.code, "not_resumable");
+  await cut("slow again");
+  assert.equal((await server.ask("POST", `/agent/chats/${chat}/resume`, { client_request_id: "late", turn, question: "Go on." })).json.code, "not_resumable");
+  assert.equal(drivers.claude.log.length, asked + 1);
+});
+
+test("a Stop is final, also when the program dies before the provider has heard it", async (t) => {
+  for (const end of [powerCut, async (server, one) => { await one.app.stop(); return { server, home: one.home }; }]) {
+    const one = await computer(t);
+    const chat = await newChat(one.server);
+    const answer = one.server.request("POST", "/agent", question(chat, "slow"));
+    await until(() => answer.text().includes("event: delta"));
+    const run = one.app.runs.running.get(chat);
+    run.session.stop = () => {};
+    one.app.runs.stop(chat, run.request);
+    await computer(t, await end(one.server, one));
+    const [turn] = await turnsOf(one.server, chat);
+    assert.deepEqual([turn.agent_failure.code, turn.agent_failure.resumable, "stopped" in turn], ["cancelled", undefined, false]);
+  }
+});
+
+test("an answer whose last word was not written down any more counts as cut off", async (t) => {
+  const one = await computer(t);
+  const chat = await newChat(one.server);
+  let kept;
+  const { conclude } = one.app.runs;
+  one.app.runs.conclude = function (...args) {
+    kept = path.join(one.home, "kept");
+    this.saveNow(args[0]);
+    fs.cpSync(path.join(one.home, "accounts"), kept, { recursive: true });
+    return conclude.apply(this, args);
+  };
+  await one.server.ask("POST", "/agent", question(chat, "command"));
+  await one.app.stop();
+  fs.rmSync(path.join(one.home, "accounts"), { recursive: true });
+  fs.renameSync(kept, path.join(one.home, "accounts"));
+  const next = await computer(t, { server: one.server, home: one.home });
+  await goOn(one.server, chat, "Go on.");
+  assert.match(next.drivers.claude.log[0].text, /^<answer_cut_off>/);
+});
+
+test("helpers of an answer that broke off can go on, but not on a plan that is still used up", async (t) => {
+  const one = await computer(t);
+  const { server, app } = one;
+  const chat = await newChat(server);
+  const cut = server.request("POST", "/agent", question(chat, hand("slow hush", { task: "limit", model: GPT })));
+  await until(() => live(cut)?.helpers[0].state === "running" && live(cut).helpers[1].state === "failed" && app.store.children(chat).every(({ sessions }) => Object.keys(sessions).length));
+  app.runs.stop(chat, app.runs.running.get(chat).request, "provider_error");
+  await cut.finish();
+  await app.stop();
+  const next = await computer(t, { server, home: one.home });
+  const use = `use ${JSON.stringify([["message_helper", { helper: 1, message: "Go on." }], ["message_helper", { helper: 2, message: "Go on." }], ["stop_helper", { helper: 1 }]])}`;
+  const { data } = last(await goOn(server, chat, use));
+  assert.match(data.response, /^Helper 1 goes on\.\nREFUSED Helper 2 cannot go on: The plan's limit is reached\./);
+  assert.equal(next.drivers.chatgpt.log.length, 0);
+});
+
+test("a helper goes on only once its program has dealt with the Stop", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const cut = server.request("POST", "/agent", question(chat, hand({ task: "slow hush", model: GPT })));
+  await until(() => live(cut)?.helpers[0].state === "running" && drivers.chatgpt.log.length === 1);
+  const [{ id }] = live(cut).helpers;
+  const before = app.runs.running.get(id);
+  const stop = before.session.stop.bind(before.session);
+  before.session.stop = () => {};
+  app.runs.stop(chat, app.runs.running.get(chat).request, "provider_error");
+  await cut.finish();
+  assert.equal(app.runs.running.get(id), before);
+  const again = goOn(server, chat, `use ${JSON.stringify([["message_helper", { helper: 1, message: "Go on, slow hush." }], ["wait_for_helpers", {}]])}`);
+  await until(() => app.runs.running.get(chat)?.helpers[0]?.again);
+  await sleep(30);
+  assert.deepEqual([app.runs.running.get(id), drivers.chatgpt.log.length], [before, 1]);
+  stop();
+  await until(() => drivers.chatgpt.log.length === 2);
+  const { request } = app.runs.running.get(id);
+  assert.notEqual(request, before.request);
+  assert.equal(app.runs.stop(id, request), true);
+  assert.match(last(await again).data.response, /failed: stopped by the user/);
+});
+
+test("nothing begins in a chat that is being deleted", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  app.runs.release = async () => { await sleep(50); };
+  const gone = server.request("DELETE", `/chats/${chat}`);
+  await sleep(10);
+  assert.equal((await server.ask("POST", "/agent", question(chat, "more"))).status, 409);
+  assert.equal((await gone.finish()).status, 200);
+});
+
+test("files and the end of a very long answer reach a provider that was not there", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const file = "cd".repeat(16);
+  await server.ask("PUT", `/files/${chat}/${file}?name=note.txt`, Buffer.from("hello"), { type: "application/octet-stream" });
+  await server.ask("POST", "/agent", question(chat, `read ${"x".repeat(150_000)}`, { file_ids: [file] }));
+  const turn = app.store.turn(chat, 1);
+  app.store.saveTurn({ ...turn, assistant_response: `${"y".repeat(150_000)} the very end` });
+  await server.ask("POST", "/agent", question(chat, "and you?", { model_id: GPT }));
+  const [asked] = drivers.chatgpt.log;
+  assert.match(asked.text, /^<earlier_in_this_chat>\nPerson: read x+ \[…\]\n\[attached: note-\w+\.txt\]\n\nAnswer \(Claude Opus\): \[…\] y+ the very end\n<\/earlier_in_this_chat>\n\nand you\?$/);
+  assert.deepEqual(asked.attachments.map(({ name, source }) => [/^note-/.test(name), fs.readFileSync(source, "utf8")]), [[true, "hello"]]);
+});
+
+test("cut off a second time while it still waited in line, it can go on all the same", async (t) => {
+  const one = await computer(t, { slots: 1 });
+  const { server } = one;
+  const chat = await newChat(server);
+  const cut = server.request("POST", "/agent", question(chat, "command and slow"));
+  await until(() => cut.text().includes("event: delta"));
+  const { request } = one.app.runs.running.get(chat);
+  one.app.runs.stop(chat, request, "provider_error");
+  await cut.finish();
+  for (let i = 0; i < 2; i += 1) {
+    const other = server.request("POST", "/agent", question(await newChat(server), "slow"));
+    await until(() => other.text().includes("event: delta"));
+  }
+  const again = server.request("POST", "/agent", question(chat, "Go on.", { resume: true, turn: (await turnsOf(server, chat)).at(-1).id }));
+  await until(() => one.app.runs.running.get(chat)?.queued);
+  const next = await computer(t, { ...await powerCut(server, one), slots: 1 });
+  void again;
+  const turn = (await turnsOf(server, chat)).at(-1);
+  assert.equal(turn.agent_failure.resumable, true);
+  assert.equal(last(await goOn(server, chat, "Go on.")).data.turn.status, "completed");
+  assert.match(next.drivers.claude.log[0].text, /answer_cut_off/);
+});
+
+test("a helper keeps the time its plan is free again, also when only its own chat knows it", async (t) => {
+  const { app } = await computer(t);
+  const parent = app.store.create({});
+  const child = app.store.create({ parent: { chat: parent.id, turn: "t" } });
+  const at = "2030-01-01T00:00:00.000Z";
+  const own = { id: turnIdOf(child.id, "r"), chat_id: child.id, position: 1, status: "failed", error_code: "limit_reached", failed_at: at, agent_failure: { code: "limit_reached", resets_at: at }, assistant_response: "" };
+  app.store.saveTurn(own);
+  app.store.save({ ...child, turn_count: 1, turns: [own.id] });
+  const turn = { agent_activity: [{ helpers: [{ id: child.id, request: "r", state: "running" }] }] };
+  app.runs.helpers.settle(turn, "interrupted");
+  assert.deepEqual([turn.agent_activity[0].helpers[0].code, turn.agent_activity[0].helpers[0].resets_at], ["limit_reached", at]);
+});

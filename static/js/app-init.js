@@ -637,7 +637,9 @@
           // the list too.
           if (event.target.closest("dialog, .bookmark-menu, .toast-region")) return;
 
-          if (!sidebar.contains(event.target) && !event.target.closest(".sidebar-toggle")) {
+          // The way of the click, not where its target is now: a row can leave
+          // the list with its own click ("Show all").
+          if (!event.composedPath().includes(sidebar) && !event.target.closest(".sidebar-toggle")) {
             closeOverlaySidebar();
           }
         });
@@ -1406,7 +1408,7 @@
           let matches = 0;
           // The name and the question it was asked as: a generated name
           // rarely has the words a person remembers. And its project's name
-          // (chat-projects.js): a project's name finds all of its chats.
+          // (chat-projects.js, connect-folders.js): it finds all of its chats.
           const metas = q && new Map((window.bookmarksData || []).map(meta => [meta?.id, meta]));
           const projectOf = q && window.App.chatList?.projectLookup?.(metas);
           const matchesQuery = row => {
@@ -1415,7 +1417,8 @@
             const question = metas.get(row.dataset.id)?.query || "";
             if (String(question).toLowerCase().includes(q)) return true;
             const project = projectOf?.(row);
-            return Boolean(project && window.App.chatProjects?.nameOf(project)?.toLowerCase().includes(q));
+            const name = project ? window.App.chatProjects?.nameOf(project) : window.App.connectFolders?.of(row.dataset.id)?.name;
+            return Boolean(name?.toLowerCase().includes(q));
           };
           const texts = window.App.chatSearch;
           container?.querySelectorAll(".bookmark").forEach(el => {

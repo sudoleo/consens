@@ -27,6 +27,7 @@
     // With Settings › Agent › Pass notes to the agent, the agent checks the
     // reviewers' notes on its reviewed answer once (agent_review_feedback.py).
     correct_answer: ['Correction', 'Checking the reviewers’ notes…', 'Checked the reviewers’ notes'],
+    ask_several: ['Several models', 'The models are answering…', 'The models answered'],
     delegate: ['Helper', 'A helper is working…', 'A helper reported'],
     read_file: ['Read files', 'Reading your files…', 'Read your files'],
     read_document: ['Open document', 'Opening the document…', 'Opened the document'],
@@ -167,7 +168,27 @@
   }
   // A settings change says what came of it (agent_settings.py `outcome`).
   const settingsOutcomes = { refused: 'Settings change not prepared', unchanged: 'Settings already in place' };
+  // The helpers of a chat on the user's computer (connect-helpers.js); the
+  // step of consens' own helper names none. Several models at once
+  // (connect-several.js) are read the same way.
+  const byHelpers = new Set(['delegate', 'ask_several']);
+  const helpersOf = item => (item?.kind === 'tool' && byHelpers.has(item.name) && App.connectHelpers?.read(item.helpers)) || [];
+  function waitingForHelpers(count) {
+    return count > 1 ? App.t('Waiting for {count} helpers…', { count }) : 'Waiting for a helper…';
+  }
+  const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
   function stepLabel(item, textOnly = false, review = null) {
+    if (item.name === 'ask_several') {
+      const asked = helpersOf(item);
+      const left = item.waiting ?? busy(asked);
+      if (item.status !== 'running') return App.t('{count} models answered', { count: asked.filter(helper => helper.state === 'done').length });
+      return left > 1 ? App.t('{count} models are answering…', { count: left }) : 'One model is still answering…';
+    }
+    if (item.name === 'delegate' && ['running', 'succeeded'].includes(item.status)) {
+      const helpers = helpersOf(item);
+      if (item.status === 'running' && (helpers.length || item.waiting)) return waitingForHelpers(item.waiting || busy(helpers));
+      if (item.status === 'succeeded' && helpers.length > 1) return App.t('{count} helpers reported', { count: helpers.length });
+    }
     if (item.status === 'succeeded' && textOnly && textOnlySteps[item.name]) return textOnlySteps[item.name];
     // The agent's pass over the findings ran, but could not check what it
     // got (agent-review.js correctionUnchecked): not "Checked".
@@ -231,7 +252,7 @@
   // a word without German of its own stands in English before "0 Sek.".
   const HEAD_VERBS = Object.freeze({ working: 'Working for', reviewing: 'Reviewing',
     paused: 'Paused', asking: 'Waiting for you', succeeded: 'Thought for', failed: 'Failed after',
-    cancelled: 'Stopped after', ready: 'Answer in', readyUntimed: 'Answer ready' });
+    cancelled: 'Stopped after', ready: 'Answer in', readyUntimed: 'Answer ready', queued: 'In line' });
   const nativeChat = () => document.documentElement.classList.contains('native-chat');
   const wide = window.matchMedia?.('(min-width: 641px)');
   // "Working for 12s" while it works, "Reviewing · 2m 19s" while the
@@ -492,6 +513,31 @@
     return motion(element, lift ? [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }]
       : [{ opacity: 0 }, { opacity: 1 }]);
   }
+  // A message just sent rises from the field it was typed in to its place,
+  // under the lines that make way for it. Its own property (translate): the
+  // lines' slide (settle, land) moves the same node by transform meanwhile.
+  // Measured before the next paint, once the field has let go of the words.
+  const FRESH_MS = 1000;
+  function fly(view, node) {
+    view.flying = node;
+    queueMicrotask(() => {
+      const landed = () => { if (view.flying === node) view.flying = null; node.classList.remove('is-flying'); };
+      if (!node.isConnected) { landed(); return; }
+      const field = node.closest('dialog')?.querySelector('.helper-foot') || document.querySelector('.chat-input-container');
+      const from = Math.min(field?.getBoundingClientRect().top || innerHeight, innerHeight) - node.getBoundingClientRect().top;
+      // A place out of sight above: it must not shoot through what is read there.
+      const passed = node.getBoundingClientRect().bottom < (node.closest('.helper-body')?.getBoundingClientRect().top || 0);
+      if (from < 4 || passed) { landed(); reveal(node); return; }
+      node.classList.add('is-flying');
+      if (!motion(node, [{ translate: `0 ${from}px` }, { translate: '0 0' }], landed, App.motion?.ms('light') ?? 560)) landed();
+    });
+  }
+  // Once: a message that changes its place later, or was sent long ago, fades in.
+  function arrive(view, node, message) {
+    if (node._arrived || !(Date.now() - message.sent < FRESH_MS)) reveal(node, { lift: !nativeChat() });
+    else fly(view, node);
+    node._arrived = true;
+  }
   function clearPreview(view) {
     endHandoff(view);
     // The hand-over's fade keeps its end (opacity 0) until it is let go.
@@ -582,9 +628,8 @@
       }
     }
     if (Math.abs(to - from) >= .5) {
-      view.previewMotion = motion(preview, [
-        { height: `${from}px`, overflow: 'clip' }, { height: `${to}px`, overflow: 'clip' },
-      ], () => {}, SETTLE_MS);
+      const overflow = view.flying ? 'visible' : 'clip';
+      view.previewMotion = motion(preview, [{ height: `${from}px`, overflow }, { height: `${to}px`, overflow }], () => {}, SETTLE_MS);
     }
     return true;
   }
@@ -622,6 +667,7 @@
     clearTimeout(view.handoffTimer);
     view.handoffTimer = null;
     view.preview.style.removeProperty('margin-bottom');
+    view.preview.style.removeProperty('top');
   }
   function hidePreview(view) {
     if (view.previewExit) return;
@@ -807,6 +853,15 @@
     }
     return stepLabel(item);
   }
+  // A step of a chat that is not open, for the lists (connect-tasks.js): what
+  // it does, also once it is over and the next one has not begun.
+  function stepWords(item) {
+    if (item?.kind === 'progress') return plain(String(item.text || '').split('\n').find(line => line.trim()) || '');
+    if (item?.kind !== 'tool' || !item.name) return '';
+    // Its helpers are done and the agent is at work with what they found.
+    if (item.name === 'delegate' && (item.waiting ?? (helpersOf(item).length ? busy(helpersOf(item)) : 1)) === 0) return 'Thinking…';
+    return calmStep({ ...item, status: 'running' });
+  }
   // A thought for the calm view: the newest heading of a reasoning summary
   // ("Checking the numbers", the way ChatGPT shows it), else its newest
   // complete sentence; of a note its first. Short ones only, nothing cut: a
@@ -821,12 +876,15 @@
   const plain = line => line.replace(/^[#*>\s-]+/, '').replace(/^\d{1,3}[.)]\s+/, '')
     .replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
   const UPDATE_CHARS = 220;
+  // A message written into the run: the user's, or in a helper's run the
+  // agent's that brought it in.
+  const isMessage = item => Boolean(item.from_user || item.from_agent);
   // Only /note is addressed to the reader. A steering message or pause
   // can change the task, so an earlier update no longer speaks for it.
   function liveUpdate(events) {
     const last = events.findLast(item => item.kind === 'hold' || (item.kind === 'progress'
-      && (item.from_user || item.id?.endsWith('/note'))));
-    if (!last || last.kind === 'hold' || last.from_user || !last.text) return '';
+      && (isMessage(item) || item.id?.endsWith('/note'))));
+    if (!last || last.kind === 'hold' || isMessage(last) || !last.text) return '';
     const line = last.text.split('\n', 1)[0].trim();
     if (/^(?:```|~~~|\$ |<|[|{])/.test(line)) return '';
     // A minus sign or a leading number can be part of a finding.
@@ -906,7 +964,7 @@
   // the answer, and never write these transient lines to the transcript.
   function workUpdate(view, events, tools, step, plan, aside, written) {
     const elapsed = view.elapsedMs;
-    const boundary = events.findLast(item => item.from_user || item.kind === 'hold');
+    const boundary = events.findLast(item => isMessage(item) || item.kind === 'hold');
     if (view.boundary !== boundary?.id) {
       view.boundary = boundary?.id;
       view.afterSteering = elapsed;
@@ -923,6 +981,13 @@
     const age = elapsed - view.workSince;
     const recent = boundary ? events.slice(events.indexOf(boundary) + 1) : events;
     const current = boundary ? recent.filter(item => item.kind === 'tool') : tools;
+    // What the agent says to the user's own message is an answer to them:
+    // at once, however short the work under way.
+    const reply = boundary && isMessage(boundary) ? liveUpdate(recent) : '';
+    if (reply) {
+      view.fallback = view.stepUpdate = false;
+      return pace(view, 'live-update', reply, 6000);
+    }
     if (!current.length && !written) return '';
     const scope = workScope(current, written);
     const note = scope === 'lookup' ? '' : liveUpdate(recent);
@@ -937,6 +1002,12 @@
       if (view.fallback) clearUpdate(view);
       view.fallback = view.stepUpdate = false;
       return pace(view, 'live-update', note, 6000);
+    }
+    // Every helper has a row of its own that says what it does.
+    if (helpersOf(step).length) {
+      clearUpdate(view);
+      view.fallback = view.stepUpdate = false;
+      return '';
     }
     if (scope === 'lookup' && (!step || age < 30000)) {
       if (step) view.wakeAfter = 30000 - age;
@@ -1937,12 +2008,12 @@
     node.replaceChildren(button);
   }
 
-  function userNote(className, text) {
+  function userNote(className, { text, from_agent: agent }) {
     const p = document.createElement('p');
     p.className = className;
     const who = document.createElement('span');
     who.className = 'agent-user-note-who';
-    who.textContent = 'You';
+    who.textContent = agent ? 'Agent' : 'You';
     const words = document.createElement('span');
     words.className = 'agent-user-note-text';
     words.dataset.i18nSkip = '';
@@ -1952,29 +2023,188 @@
     return p;
   }
   // What the user wrote into the run (agent-chat.js steer) is part of the
-  // conversation, not of the work: once the agent read it, it stands as the
-  // user's message in the turn, under the run's line and before the lines
-  // and the answer that came after it, whether the activity is folded or
-  // not. Opened, the activity shows each at its place among the steps
-  // instead ("You", userNote), and these give way (agent-chat.css).
-  function userMessages(view, events) {
-    const notes = events.filter(item => item.kind === 'progress' && item.from_user && item.text);
-    const signature = JSON.stringify(notes.map(item => item.id));
-    if (view.notes.dataset.signature === signature) return;
-    view.notes.dataset.signature = signature;
-    view.notes.replaceChildren(...notes.map(item => {
-      const message = document.createElement('div');
-      message.className = 'agent-user-message';
+  // conversation, not of the work: it stands as the user's message from the
+  // moment it was sent, paler until the agent read it. While the live lines
+  // stand it is one of them (converse); without them it stands under the
+  // run's line, before the answer that came after it (land). Opened, the
+  // activity shows each at its place among the steps instead ("You",
+  // userNote), and these give way (agent-chat.css).
+  // `steering`: { items: [{ key, text, row, sent }] sent and not read yet (row: the
+  // line above the field already shows it; sent: when, Date.now()), keys: event id -> key of the one
+  // it read, label: what happens to them, hurry: "Send now" or null }.
+  function messagesOf(events, steering) {
+    const found = new Map();
+    events.forEach((item, at) => {
+      if (item.kind !== 'progress' || !isMessage(item) || !item.text) return;
+      const id = String(steering?.keys?.[item.id] ?? item.id);
+      if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent) });
+    });
+    const waiting = (steering?.items || []).filter(item => !found.has(String(item.key)));
+    waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, row: item.row, sent: item.sent,
+      // One line speaks for all that wait, under the last.
+      ...(index === waiting.length - 1 ? { label: steering.label, hurry: steering.hurry } : {}) }));
+    return [...found.values()];
+  }
+  function messageView(view, message) {
+    let node = view.messages.get(message.id);
+    if (!node) {
+      node = document.createElement('div');
+      node.className = 'agent-user-message';
       const words = document.createElement('p');
       words.className = 'agent-user-message-text';
       // The user's own words: never translated.
       words.dataset.i18nSkip = '';
       words.translate = false;
-      words.textContent = String(item.text).slice(0, 4000);
-      message.append(words);
-      return message;
-    }));
-    view.notes.hidden = !notes.length;
+      words.textContent = String(message.text).slice(0, 4000);
+      if (message.agent) {
+        const by = document.createElement('span');
+        by.className = 'agent-user-message-by';
+        by.textContent = 'Agent';
+        node.append(by);
+      }
+      node.append(words);
+      view.messages.set(message.id, node);
+    }
+    node.classList.toggle('is-waiting', Boolean(message.waits));
+    let state = node.querySelector('.agent-user-message-state');
+    if (!message.label) { state?.remove(); return node; }
+    if (!state) {
+      state = document.createElement('div');
+      state.className = 'agent-user-message-state';
+      const label = document.createElement('span');
+      const now = document.createElement('button');
+      now.type = 'button';
+      now.className = 'agent-queue-now';
+      now.addEventListener('click', () => node._hurry?.());
+      now.textContent = 'Send now';
+      state.append(label, now);
+      node.append(state);
+    }
+    const [label, now] = state.children;
+    if (label.dataset.label !== message.label) label.textContent = label.dataset.label = message.label;
+    node._hurry = message.hurry?.run || null;
+    hide(now, !message.hurry);
+    if (message.hurry && now.title !== message.hurry.title) {
+      now.title = message.hurry.title;
+      now.setAttribute('aria-keyshortcuts', message.hurry.keys);
+    }
+    return node;
+  }
+  // The live lines as a conversation: a message comes in under everything
+  // that stands there and over the line of what the run does now, so nothing
+  // above it moves. What stood over it stays over it (`view.talk`), the
+  // agent's last words as they were; what the agent says next comes under it.
+  function converse(view, lines, messages, events) {
+    const known = new Map(messages.map(message => [message.id, message]));
+    // Those an answer that was taken back left over it stay there and say what happens to them.
+    for (const [id, node] of view.messages) {
+      if (node.parentNode !== view.notes) continue;
+      if (known.has(id)) messageView(view, known.get(id));
+      else { node.remove(); view.messages.delete(id); }
+    }
+    hide(view.notes, !view.notes.children.length);
+    const rest = new Map(lines.map(item => [item.id, item]));
+    const line = message => ({ id: `message:${message.id}`, kind: 'message', message });
+    view.talk = view.talk.filter(item => !item.message || known.has(item.message));
+    const kept = view.talk.findLast(item => item.text);
+    if (kept && rest.get('live-update')?.text === kept.text) rest.delete('live-update');
+    const above = view.talk.flatMap(item => {
+      if (item.message) return [line(known.get(item.message))];
+      if (item.text) return [item];
+      const now = rest.get(item.id);
+      rest.delete(item.id);
+      return now ? [now] : [];
+    });
+    const helped = events.findIndex(item => helpersOf(item).length);
+    for (const message of messages) {
+      if (view.placed.has(message.id) || message.row) continue;
+      view.placed.add(message.id);
+      for (const [id, item] of rest) {
+        if (item.current) break;
+        // Read already when this view first sees it: what the agent said and
+        // began since stands under it.
+        if (!message.waits && (id === 'live-update' || (id === 'helpers' && helped > message.at))) continue;
+        rest.delete(id);
+        if (id !== 'live-update') { view.talk.push({ id }); above.push(item); continue; }
+        const words = { id: `said:${message.id}`, kind: 'progress', said: true, text: item.text };
+        const node = view.previewNodes.get(id);
+        if (node) { view.previewNodes.delete(id); view.previewNodes.set(words.id, node); }
+        clearUpdate(view);
+        view.talk.push(words);
+        above.push(words);
+      }
+      view.talk.push({ message: message.id });
+      above.push(line(message));
+    }
+    return [...above, ...rest.values()];
+  }
+  // `steering.under`: where a message stands that came while the answer is
+  // written: below its words, until it is read.
+  function stay(view, host, messages) {
+    const nodes = messages.map(message => messageView(view, message));
+    const come = messages.filter((_, index) => nodes[index].parentNode !== host);
+    for (const node of [...host.children]) if (!nodes.includes(node)) node.remove();
+    nodes.forEach((node, index) => { if (host.children[index] !== node) host.insertBefore(node, host.children[index] || null); });
+    hide(host, !nodes.length);
+    for (const message of come) arrive(view, view.messages.get(message.id), message);
+  }
+  // The live lines go: the messages among them stand under the run's line.
+  // The space the lines above them took closes in one glide that takes the
+  // messages and the answer under them along.
+  function land(view, messages, answering, below = []) {
+    // One sent while the answer is written would push it down: it stays with
+    // whoever sent it (agent-chat.js: a line above the field) until it is read.
+    const shown = messages.filter(message => view.placed.has(message.id)
+      || !(message.waits && (message.row || (answering && message.row !== false))));
+    const nodes = shown.map(message => { view.placed.add(message.id); return messageView(view, message); });
+    for (const [id, node] of view.messages) if (!nodes.includes(node) && !below.some(message => message.id === id)) { node.remove(); view.messages.delete(id); }
+    view.talk = [];
+    if (nodes.length === view.notes.children.length && nodes.every((node, index) => view.notes.children[index] === node)) return;
+    const last = nodes.findLast(node => node.parentNode === view.preview);
+    const glides = last && !offscreenUpdate && !quietMotion?.matches && !view.details.open && !view.preview.hidden && !view.previewExit
+      && view.notes.isConnected && Boolean(view.notes.animate);
+    const top = node => node.getBoundingClientRect().top;
+    const lines = [...view.preview.children];
+    const under = last ? lines[lines.indexOf(last) + 1] : null;
+    const over = !glides ? [] : lines.slice(0, lines.indexOf(last))
+      .filter(node => !nodes.includes(node) && !node.classList.contains('agent-progress-ghost'));
+    const was = new Map(glides ? [...over, ...nodes, ...(under ? [under] : [])].map(node => [node, top(node)]) : []);
+    if (last) { cancelMotion(view.previewMotion); view.previewMotion = null; }
+    for (const [id, node] of view.previewNodes) if (nodes.includes(node)) view.previewNodes.delete(id);
+    view.notes.hidden = !nodes.length;
+    const gone = document.createElement('div');
+    gone.className = 'agent-progress agent-progress-gone';
+    gone.setAttribute('aria-hidden', 'true');
+    gone.inert = true;
+    for (const node of over) { cancelMotion(node._slide); node._slide = null; gone.append(node); }
+    view.notes.replaceChildren(...nodes);
+    if (!glides) return;
+    const shift = was.get(last) - top(last);
+    // The lines under it hand over to the answer from where they stood.
+    if (under) view.preview.style.top = `${was.get(under) - top(under) - shift}px`;
+    if (over.length) {
+      const host = view.details.parentElement;
+      const from = top(host);
+      for (const node of over) node.style.top = `${was.get(node) - from}px`;
+      host.append(gone);
+      motion(gone, [{ opacity: 1 }, { opacity: 0 }], () => {
+        gone.remove();
+        for (const node of over) node.style.removeProperty('top');
+      }, HANDOFF_MS);
+    }
+    if (Math.abs(shift) < .5) return;
+    const margin = parseFloat(getComputedStyle(view.notes).marginTop) || 0;
+    motion(view.notes, [{ marginTop: `${margin + shift}px` }, { marginTop: `${margin}px` }], () => {}, SETTLE_MS);
+    for (const node of nodes) {
+      const slide = node === last || !was.has(node) ? 0 : was.get(node) - top(node);
+      if (Math.abs(slide) >= .5) node._slide = motion(node, [{ transform: `translateY(${slide}px)` }, { transform: 'none' }], () => {}, SETTLE_MS);
+    }
+  }
+  // Whether the reader sees a message they sent (agent-chat.js renderQueue):
+  // else the line above the field says what happens to it.
+  function showsMessage(host, key, floor = window.innerHeight) {
+    const box = host?._agentActivity?.messages.get(String(key))?.getBoundingClientRect();
+    return Boolean(box?.height) && box.bottom > 0 && box.top + Math.min(box.height, 24) <= floor;
   }
 
   // Like Claude Code, the live lines stay a few: the step at work (with the
@@ -2052,7 +2282,7 @@
   }
   function renderActivity(host, { events = [], usage = null, running = false, responding = false,
     status = "succeeded", truncated = false, finishReason = "", review = null, answerText = '', settings = null, elapsedMs = null,
-    highlights = [], reconnecting = false, computer = '', vm = null, vmRestore = null, reviewEnded, refines = false,
+    highlights = [], steering = null, reconnecting = false, computer = '', vm = null, vmRestore = null, reviewEnded, refines = false,
     reviewLive = false, runId = '' } = {}) {
     if (!host) return;
     if (!host._agentActivity) {
@@ -2094,7 +2324,7 @@
       // The page the agent opened for the user, under the run's line: it stays
       // while the run goes on, the answer comes and after it (pinPage).
       const pin = document.createElement('div'); pin.className = 'agent-page-pin'; pin.hidden = true;
-      // The user's messages into the run (userMessages), under its line.
+      // The user's messages into the run (messagesOf), under its line.
       const notes = document.createElement('div'); notes.className = 'agent-user-messages'; notes.hidden = true;
       const preview = document.createElement('div'); preview.className = 'agent-progress';
       preview.setAttribute('role', 'log'); preview.setAttribute('aria-live', 'polite');
@@ -2121,7 +2351,8 @@
       // Progress shows at the model icons in the summary (agent-chat.css,
       // "Progress at the models"), not on a line of its own.
       host.replaceChildren(details, notes, pin, preview);
-      host._agentActivity = { details, summary, history, title, timeline, runDetails, insights, content, current, note, usageEl, vmRestoreEl, pin, notes, preview, nodes: new Map(), previewNodes: new Map() };
+      host._agentActivity = { details, summary, history, title, timeline, runDetails, insights, content, current, note, usageEl, vmRestoreEl, pin, notes, preview, nodes: new Map(), previewNodes: new Map(),
+        messages: new Map(), placed: new Set(), talk: [] };
       vmRestoreEl.addEventListener('click', () => host._agentActivity.vmRestore?.());
       summary.addEventListener('click', event => {
         event.preventDefault();
@@ -2137,7 +2368,6 @@
     const view = host._agentActivity;
     clearTimeout(view.workTimer);
     view.wakeAfter = null;
-    userMessages(view, events);
     const progress = events.filter(item => item.kind === 'progress' && item.text);
     // Reasoning stays beside the agent's notes: only a step's reasoning
     // that its own note repeats word for word stands back.
@@ -2176,6 +2406,8 @@
     const comparingModels = !reviewing && review?.comparisons?.some(c => c.status === 'running');
     const reviewStage = reviewing ? "Reviewing the answer…" : comparingModels ? "Comparing perspectives…" : null;
     const waiting = running && latest?.status === 'waiting';
+    // On the user's own computer as many answers run as it has room for.
+    const queued = running && latest?.status === 'queued';
     // The provider's program shortens a long chat before it goes on.
     const compacting = latest?.status === 'compacting' && !afterLatest.some(item => item.kind === 'tool');
     // The run keeps going on the server while the browser is offline or
@@ -2205,10 +2437,14 @@
     // it is whole. It gives way to the step's own entry once the call runs.
     const written = running && !activeTool && latest?.status === 'working' && namesStep(latest.tool)
       && !afterLatest.some(item => item.kind === 'tool') ? { name: latest.tool, status: 'running' } : null;
-    const step = activeTool || written;
+    // Several models at once show their answers instead of rows.
+    const helpers = tools.filter(item => item.name === 'delegate').flatMap(helpersOf);
+    const device = settings?.device_id || events.findLast(item => item.settings?.device_id)?.settings.device_id || '';
+    // Several helpers can be asked at once, each by a step of its own.
+    const step = activeTool?.name === 'delegate' && helpers.length ? { ...activeTool, waiting: busy(helpers) } : activeTool || written;
     // `computer`: the user's own plan answers there, and it is the one away.
     const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
-      : asking ? 'Waiting for you' : held ? 'Paused' : waiting ? 'Waiting for available tokens…' : reviewStage || (compacting && 'Summarizing earlier messages…')
+      : asking ? 'Waiting for you' : held ? 'Paused' : queued ? 'Starts as soon as there is room…' : waiting ? 'Waiting for available tokens…' : reviewStage || (compacting && 'Summarizing earlier messages…')
       || (step ? (calm ? calmStep(step) : stepLabel(step)) : writing ? 'Writing answer…'
         : opening ? 'Analyzing your message…' : 'Thinking…');
     // A complete, checked answer whose run failed afterwards reads as done:
@@ -2241,7 +2477,7 @@
     const followingReview = !running && reviewLive && !reviewEnded;
     const progressLabel = (answering || followingReview) && inlinePhase
       ? App.agentReview?.refiningProgress?.(review) : '';
-    view.liveVerb = inlinePhase && answering && refines && !stands ? 'Writing' : '';
+    view.liveVerb = queued ? HEAD_VERBS.queued : inlinePhase && answering && refines && !stands ? 'Writing' : '';
     const note = progressLabel ? { parts: [progressLabel] } : checkNote;
     const counted = stands ? view.stoodMs : elapsedMs;
     updateClock(view, running && Number.isFinite(counted) ? Math.max(0, counted - waited) : counted, stands ? null : now,
@@ -2267,11 +2503,14 @@
     const paragraphs = events.flatMap(item => item.kind === 'status' && item.status === 'compacted'
       ? [{ id: `step:${item.id}`, text: 'Earlier messages summarized', kind: 'step', status: 'succeeded' }] : isHold.has(item) ? [{id:`hold:${item.id}`, kind:'hold', item}]
       : isProgress.has(item)
-      ? [{id:item.id, text:item.text, kind:item.from_user ? 'user' : 'progress'}]
+      ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}]
       : isReasoning.has(item) ? [{id:item.id, text:compact(item), kind:'progress'}]
         : isTool.has(item) && item.name === 'update_plan' ? []
         // A page opened for the user stands pinned above the lines (pinPage), not among them.
         : isTool.has(item) && showsPage(item) ? []
+        // The helpers' rows say what came of the ones before (below).
+        : helpersOf(item).length ? (running && item === activeTool ? [{id:'helpers-status', text:stepLabel(step), kind:'step',
+          status:item.status, current:!waiting && !reconnecting && !held}] : [])
         : isTool.has(item) && vmTools.has(item.name) ? [{id:`vm:${item.id}`, kind:'vm', item}]
         : isTool.has(item) ? [{id:`step:${item.id}`, text:stepLabel(item, textOnly, review), kind:'step', status:item.status,
           current:running && !waiting && !reconnecting && !held && item === activeTool},
@@ -2293,7 +2532,7 @@
       scheduleLine(view);
     }
     if (waiting) paragraphs.push({ id: 'waiting', kind:'progress', text: latest.text || 'Active model calls are using the available allowance. This response will continue automatically.' });
-    // In either view, steering messages stand above the steps (userMessages).
+    // In either view, steering messages stand apart from the steps (messagesOf).
     // Only the detailed view keeps every step in the live preview.
     let lines = paragraphs.filter(item => item.kind !== 'user');
     const canUpdate = calm && running && !saving && !held && !waiting && !reconnecting && !reviewing && !answering;
@@ -2315,8 +2554,8 @@
         if (!update && !step && !aside && !reconnecting) {
           for (let index = events.length - 1; index >= 0 && !thought; index -= 1) {
             const item = events[index];
-            if (item.kind === 'tool' || item.from_user || item.kind === 'hold' || item.id?.endsWith('/note')) break;
-            if ((isProgress.has(item) && !item.from_user) || isReasoning.has(item)) thought = thoughtOf(item);
+            if (item.kind === 'tool' || isMessage(item) || item.kind === 'hold' || item.id?.endsWith('/note')) break;
+            if ((isProgress.has(item) && !isMessage(item)) || isReasoning.has(item)) thought = thoughtOf(item);
           }
         }
         lines.push({ id: 'calm-status', kind: 'step', current: true, fade: true,
@@ -2329,6 +2568,20 @@
       const at = lines.findIndex(item => item.id === 'calm-status' || item.id === `vm:${activeTool.id}`);
       lines = [...lines.slice(0, at + 1), { id: 'start-progress', kind: 'start', item: activeTool }, ...lines.slice(at + 1)];
     }
+    // The helpers at work stand over the line that says what the run does now.
+    if (running && helpers.length) {
+      const at = lines.findIndex(item => item.current);
+      lines = [...lines.slice(0, at < 0 ? lines.length : at), { id: 'helpers', kind: 'helpers' }, ...(at < 0 ? [] : lines.slice(at))];
+    }
+    // With every step in the live lines, the messages stand over them.
+    const all = messagesOf(events, steering);
+    const below = steering?.under && answerText ? all.filter(message => message.waits && !view.placed.has(message.id)) : [];
+    const messages = all.filter(message => !below.includes(message));
+    // One that went back to the field is off the page. Read after all, it comes in anew.
+    for (const id of view.placed) if (!messages.some(message => message.id === id)) view.placed.delete(id);
+    if (calm && running && !answering) lines = converse(view, lines, messages, events);
+    else land(view, messages, answering, below);
+    if (steering?.under) stay(view, steering.under, below);
     // Only a connection or waiting notice needs a separate line here.
     // The open timeline still names the current step.
     const reviewPhase = refines && !held && (answering || refining);
@@ -2385,6 +2638,8 @@
           p = item.kind === 'vm' ? stepView('agent-vm', item.item) : item.kind === 'hold' ? holdView('agent-hold-step')
             : item.kind === 'start' ? startView()
             : item.kind === 'offer' ? offerView()
+            : item.kind === 'helpers' ? App.connectHelpers.create()
+            : item.kind === 'message' ? messageView(view, item.message)
             : document.createElement(item.kind === 'progress' ? 'p' : 'div');
           view.previewNodes.set(item.id, p);
           if (item.kind === 'review') {
@@ -2397,9 +2652,13 @@
           }
           view.preview.appendChild(p);
           previewChanged = true;
-          if (!view.details.open) reveal(p, { lift: !nativeChat() });
+          if (view.details.open) { /* not in sight */ }
+          else if (item.kind === 'message') arrive(view, p, item.message);
+          else reveal(p, { lift: !nativeChat() });
         }
-        if (item.kind === 'review' || item.kind === 'vm' || item.kind === 'hold' || item.kind === 'start' || item.kind === 'offer') {
+        if (['review', 'vm', 'hold', 'start', 'offer', 'helpers', 'message'].includes(item.kind)) {
+          if (item.kind === 'helpers') App.connectHelpers.update(p, helpers, device);
+          if (item.kind === 'message') messageView(view, item.message);
           if (item.kind === 'offer') updateOffer(p, item.state, runId);
           if (item.kind === 'vm') updateVm(p, item.item);
           if (item.kind === 'hold') updateHold(p, item.item);
@@ -2412,7 +2671,7 @@
           continue;
         }
         if (item.quiet && p.getAttribute('aria-hidden') !== 'true') p.setAttribute('aria-hidden', 'true');
-        const update = item.id === 'live-update';
+        const update = item.id === 'live-update' || Boolean(item.said);
         const note = item.kind === 'progress' && String(item.id).endsWith('/note');
         if ((update || note) && !p.hasAttribute('data-i18n-skip')) p.setAttribute('data-i18n-skip', '');
         p.classList.toggle('agent-progress-update', update || (note && item.text.length <= UPDATE_CHARS));
@@ -2436,6 +2695,8 @@
       if (showPreview) {
         for (const [id, node] of view.previewNodes) if (!previewIds.has(id)) {
           node.remove(); view.previewNodes.delete(id); previewChanged = true;
+          // Taken back before the agent read it.
+          if (id.startsWith('message:')) view.messages.delete(id.slice(8));
         }
       }
     };
@@ -2458,9 +2719,8 @@
         if (previewChanged && !view.details.open && !nativeChat()) {
           cancelMotion(view.previewMotion);
           const height = view.preview.getBoundingClientRect().height;
-          if (height) view.previewMotion = motion(view.preview, [
-            { height: '0px', overflow: 'clip' }, { height: `${height}px`, overflow: 'clip' },
-          ], () => {}, SETTLE_MS);
+          const overflow = view.flying ? 'visible' : 'clip';
+          if (height) view.previewMotion = motion(view.preview, [{ height: '0px', overflow }, { height: `${height}px`, overflow }], () => {}, SETTLE_MS);
         }
       }
     } else if (answering) handoff(view);
@@ -2494,7 +2754,7 @@
         node = item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
           : item.kind === 'tool' && vmTools.has(item.name) ? stepView('agent-activity-tool agent-vm', item)
           : hasPlan(item) ? planView()
-          : item.from_user ? userNote('agent-activity-update agent-user-note', item.text)
+          : isMessage(item) ? userNote('agent-activity-update agent-user-note', item)
           : document.createElement(item.kind === 'progress' && !isThought(item) ? 'p' : 'div');
         if (!node.className) node.className = item.kind === "tool" ? "agent-activity-tool"
           : isThought(item) ? 'agent-activity-update agent-activity-thought'
@@ -2515,6 +2775,15 @@
         updateThought(node, item);
         const name = item.summary_source === 'provider_summary' ? 'Reasoning summary' : 'Reasoning highlights';
         if (node._label !== name) { node._label = name; node.setAttribute('aria-label', name); }
+      } else if (helpersOf(item).length) {
+        if (!node._helpers) {
+          node._helpers = App.connectHelpers.create();
+          node.replaceChildren(document.createElement('strong'), node._helpers);
+        }
+        node.dataset.status = item.status;
+        const title = historyTitle(item, textOnly, false, review);
+        if (node.firstElementChild.textContent !== App.t(title)) node.firstElementChild.textContent = title;
+        App.connectHelpers.update(node._helpers, helpersOf(item), device);
       } else if (item.kind === "tool") {
         const signature = `${stamp(item)}|${textOnly}`;
         if (node._signature !== signature) {
@@ -2640,7 +2909,7 @@
     render(host, { events, usage: turn?.agent_usage, status, truncated: turn?.agent_reasoning_truncated,
       finishReason: turn?.agent_finish_reason, elapsedMs:savedDuration(turn),
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
-      vm: turn?.agent_vm, vmRestore: options.vmRestore || null, reviewEnded: turn?.status !== 'pending' });
+      vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, spent, label, reveal, dispose, savedDuration, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, showsMessage, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
 })();

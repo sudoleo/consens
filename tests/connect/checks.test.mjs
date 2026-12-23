@@ -392,14 +392,25 @@ test("a wish that does not fit never keeps the answer from coming", async (t) =>
   assert.equal(drivers.chatgpt.log.length, 0);
 });
 
-test("checks take no place from answers", async (t) => {
-  const { server, app } = await computer(t);
-  for (let i = 0; i < 3; i += 1) await asked(server, "pause");
-  assert.equal(app.runs.running.size, 3);
-  const both = [await newChat(server), await newChat(server)].map((chat) => server.request("POST", "/agent", question(chat, "slow")));
+test("checks take no place from answers, and whoever stands in line begins before the next check", async (t) => {
+  const { server, app } = await computer(t, { slots: 2 });
+  for (let i = 0; i < 2; i += 1) await asked(server, "pause");
+  assert.deepEqual([app.runs.running.size, app.runs.busy.length], [2, 0]);
+  // With as many checks as the computer has places there is none for the next answer, and none later.
+  const { turn } = await asked(server, "hi");
+  assert.equal(turn.agent_review, undefined);
+  const ask = async (words) => server.request("POST", "/agent", question(await newChat(server), words, wish()));
+  const both = [await ask("slow"), await ask("slow")];
   await until(() => both.every((one) => one.text().includes("started")));
-  assert.equal((await server.ask("POST", "/agent", question(await newChat(server), "hi"))).json.code, "busy");
-  await Promise.all(both.map((one) => one.finish()));
+  const next = await ask("slow");
+  await until(() => [...app.runs.running.values()].some((run) => run.queued));
+  const seen = [];
+  const { launch, begin } = app.runs;
+  app.runs.launch = function launched(...given) { seen.push("check"); return launch.apply(this, given); };
+  app.runs.begin = function began(...given) { seen.push("answer"); return begin.apply(this, given); };
+  app.runs.stop(...[...app.runs.running.values()].filter((run) => run.review).map(({ chat, request }) => [chat, request])[0]);
+  await Promise.all([...both, next].map((one) => one.finish()));
+  assert.deepEqual(seen.slice(0, 2), ["answer", "check"]);
   app.runs.stopAll();
   await until(() => app.runs.idle);
 });

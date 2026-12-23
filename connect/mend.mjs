@@ -51,11 +51,20 @@ export class Mender {
   }
 
   answered(run) {
-    const { chat, turn, entry, place, device, folder, at } = run;
+    const { chat, turn, entry, place, device, folder, at, lies, parent } = run;
     this.opened.delete(chat);
-    if (!entry?.opened) return;
-    this.opened.set(chat, { turn: turn.id, from: { place, device, folder, at }, ...entry.opened });
+    const session = this.runs.store.get(chat)?.sessions[turn.provider];
+    // A helper's answer belongs to nobody but the answer it helps.
+    if (!entry?.opened || (parent && !parent.one.own) || !session?.id || session.seen !== turn.position) return;
+    this.opened.set(chat, { turn: turn.id, from: { place, device, folder, at, lies }, session: session.id, tools: entry.door ? { place } : null, ...entry.opened });
     if (this.opened.size > KEPT) this.opened.delete(this.opened.keys().next().value);
+  }
+
+  /** One of several answers is now the one of the chat. Its author's session stays where it was written. */
+  picked(turn, answer) {
+    const opened = this.opened.get(answer);
+    this.opened.delete(answer);
+    if (opened) this.opened.set(turn.chat_id, { ...opened, turn: turn.id });
   }
 
   /** Why this answer cannot be mended now, or "". */
@@ -63,8 +72,7 @@ export class Mender {
     const { runs, providers } = this;
     const chat = runs.store.get(turn.chat_id);
     if (!chat || runs.running.has(chat.id) || chat.turn_count !== turn.position) return "newer_message";
-    const session = chat.sessions?.[turn.provider];
-    if (this.opened.get(chat.id)?.turn !== turn.id || !session?.id || session.seen !== turn.position || runs.shut) return "unavailable";
+    if (this.opened.get(chat.id)?.turn !== turn.id || runs.shut) return "unavailable";
     try {
       // The copy can touch nothing, but it is opened where the answer worked.
       runs.intact(this.opened.get(chat.id).from);
@@ -138,7 +146,7 @@ export class Mender {
 
   async ask(run, turn, request, anew) {
     const { runs } = this;
-    const { turn: _turn, from, ...opened } = this.opened.get(turn.chat_id);
+    const { turn: _turn, from, session: before, tools, ...opened } = this.opened.get(turn.chat_id);
     const { provider } = turn;
     // From here on it is a question to the author's plan, and what the reviewer's said counts no more.
     Object.assign(run, { provider, session: null, askedAt: Date.now(), spent: null, said: null, refused: false });
@@ -149,8 +157,11 @@ export class Mender {
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ k: "failed", code: "late" }), this.longest); });
     const halted = run.halted.then(() => ({ k: "failed", code: run.stopping || "interrupted" }));
+    const tmp = privateDir(path.join(folder, "t"));
+    // Without the tools it had, the provider would read its whole session anew. These ones refuse whatever is asked of them.
+    const door = tools && provider === "claude" ? await runs.helpers.shown(tools) : null;
     const opening = runs.drivers[provider].open({
-      ...opened, session: anew ? "" : runs.store.get(turn.chat_id).sessions[provider].id, tmp: privateDir(path.join(folder, "t")), mend: true, copy: folder,
+      ...opened, session: anew ? "" : before, tmp, mend: true, copy: folder, tools: door && { url: door.url, token: door.token },
     });
     try {
       const session = await Promise.race([opening, halted, late]);
@@ -161,7 +172,7 @@ export class Mender {
       return result;
     } finally {
       clearTimeout(timer);
-      opening.then((session) => { session.close(); return session.gone; }).catch(() => {}).then(() => { sweep(folder); left(); });
+      opening.then((session) => { session.close(); return session.gone; }).catch(() => {}).then(() => { door?.close(); sweep(folder); left(); });
     }
   }
 }

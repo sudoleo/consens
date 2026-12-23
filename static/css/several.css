@@ -1,0 +1,92 @@
+/* ==========================================================================
+   Several models at once (connect-several.js, docs/connect.md): their answers
+   side by side in the place of the one answer, and the choice in the model
+   menu. No boxes: a hairline between the columns, colour on the marks alone.
+   ========================================================================== */
+
+/* The one answer and what stands under it come back once one is taken. */
+.agent-answer.is-several > :is(.consensus-answer-body, .consensus-claims-fallback, .agent-review, .agent-watch-pill-row, .agent-answer-pictures, .agent-answer-pages, .agent-check-status) { display: none; }
+
+/* Each answer says what its model does. */
+.agent-answer.is-several .agent-progress > .agent-current-status { display: none; }
+.agent-answer.is-several .agent-progress:not(:has(> :not(.agent-current-status))) { display: none; }
+
+/* As wide as the canvas beside the sidebar allows, over the reading column's middle. */
+.several {
+  --several-width: min(calc(var(--several) * 400px), 1280px, calc(100vw - var(--app-sidebar-offset, 0px) - 64px));
+  container: several / inline-size;
+  position: relative;
+  width: max(100%, var(--several-width));
+  margin: var(--space-4) 0 0 min(0px, calc((100cqw - var(--several-width)) / 2));
+}
+body.agent-sidebar-open .several { --several-width: 100%; }
+.several-tabs { display: none; }
+.several-grid { display: grid; grid-template-columns: repeat(var(--several), minmax(0, 1fr)); }
+.several-answer { min-width: 0; padding: 0 var(--space-5) var(--space-4); border-left: 1px solid var(--line); transition: opacity var(--dur-press) var(--ease-standard); }
+.several-answer:first-child { padding-left: 0; border-left: 0; }
+.several-answer:last-child { padding-right: 0; }
+.several-answer.is-left { opacity: .4; }
+
+.several-head {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-2);
+  min-height: 48px; margin-bottom: var(--space-1); background: var(--bg-color);
+}
+.several-name {
+  display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 32px; margin: 0; padding: 0;
+  border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink); cursor: pointer; font: inherit;
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); text-align: left;
+}
+.several-name:disabled { cursor: default; }
+.several-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.several-head .helper-time { margin-right: auto; }
+.several-take {
+  flex: none; min-height: 30px; margin: 0; padding: 0 12px; border: 0; border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); cursor: pointer; font: inherit;
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); white-space: nowrap;
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+.several-take[hidden] { display: none; }
+.several-take:disabled { cursor: default; }
+:is(.several-name, .several-take, .several-tab):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.several-body { font-size: var(--font-size-base); overflow-wrap: anywhere; }
+.several-files:not(:empty) { margin-top: var(--space-3); }
+.several-line { margin: var(--space-2) 0 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; overflow-wrap: anywhere; }
+.several-line[hidden] { display: none; }
+.several-hold { margin: var(--space-3) 0 0; }
+@media (hover: hover) and (pointer: fine) {
+  .several-name:not(:disabled):hover .several-label { text-decoration: underline; text-underline-offset: 3px; }
+  .several-take:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+}
+
+/* Four beside each other need room to be read. */
+@container several (max-width: 1060px) {
+  .several[style*="--several: 4"] > .several-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--space-5); }
+}
+/* No room for two: one is shown, the others wait behind their names. */
+@container several (max-width: 640px) {
+  .several-tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; margin-bottom: 4px; padding: 6px 0; overflow-x: auto; scrollbar-width: none; background: var(--bg-color); }
+  .several-grid { display: block; }
+  .several-answer { padding: 0; border: 0; }
+  .several-answer[data-shown] { display: flex; flex-direction: column; }
+  .several-answer:not([data-shown]) { display: none; }
+  .several-name, .several-head .helper-time { display: none; }
+  /* Under the words: it comes once they are complete and moves none of them. */
+  .several-head { position: static; order: 1; min-height: 0; }
+  .several-take { flex: 1; min-height: 44px; margin: var(--space-4) 0 0; font-size: var(--font-size-base); }
+}
+.several-tab {
+  display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 7px; min-width: max-content; min-height: 44px; margin: 0; padding: 0 12px;
+  border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink-2); cursor: pointer; font: inherit; font-size: var(--font-size-sm);
+}
+.several-tab[aria-selected="true"] { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+
+/* --- The choice in the model menu --------------------------------------------- */
+.model-picker-several { display: flex; align-items: center; min-height: 36px; padding: 0 4px 0 10px; border-radius: var(--radius-xs); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; }
+.model-picker-several .model-picker-option-label { flex: 1; text-align: left; }
+.model-picker-display-mark:has(> :nth-child(2)) { display: flex; gap: 3px; width: auto; }
+@media (hover: hover) and (pointer: fine) {
+  .model-picker-several:hover { background: var(--hover); }
+}
+@media (forced-colors: active) {
+  .several-tab[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

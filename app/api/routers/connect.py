@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.requests import ClientDisconnect
 from starlette.responses import Response
 
+from app.api.routers import agent, chat
 from app.core import config as cfg
 from app.core.observability import safe_exception
 from app.core.rate_limit import (
@@ -30,7 +31,7 @@ from app.core.rate_limit import (
 )
 from app.core.security import (
     AuthenticationUnavailable, TierStatusUnavailable, auth_unavailable_error, db_firestore, get_user_tier,
-    refresh_account_status, verify_user_token,
+    refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
 from app.services import account_language, connect_access, connect_paths, connect_state, mailer, persistence_guard
@@ -39,14 +40,19 @@ from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAcc
 from app.services.connect_devices import (
     DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
+from app.services.connect_helpers import KINDS as HELPER_KINDS, connect_helpers, known_models
 from app.services.connect_hub import (
     DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, SEND_SECONDS, Line, LineError, Pace, hub, most_lines, parse,
 )
 from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, refusal, refusal_headers, until_gone
 from app.services.connect_review import reviewer_ids
+from app.services.llm.agent_client import default_agent_model_id
+from app.services.llm.credentials import openrouter_api_key, resolve_developer_api_keys
+from app.services.llm.mock_llm import mock_llm_enabled
 from app.services.memory_mcp import memory_view
 
 router = APIRouter()
+hub.on_drop = connect_helpers.drop
 devices = FirestoreConnectDevices(db_firestore)
 account_status = FirestoreApiAccountCleanup(db_firestore)
 memory_repository = FirestoreAgentMemoryRepository(db_firestore)
@@ -212,7 +218,8 @@ def list_computers(request: Request):
         row.update(online=line is not None, access=line.access if line is not None else row["access"],
                    update_required=line is None and connect_state.outdated(row["version"]),
                    providers={name: said[name] for name in providers if name in said},
-                   **({"check": line.checks} if line is not None and line.checks else {}))
+                   **({"check": line.checks} if line is not None and line.checks else {}),
+                   **({"consens_helpers": True} if line is not None and line.helpers else {}))
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
             # Whoever looks sees a sign-in made in a terminal a moment ago.
             line.refreshed = time.monotonic()
@@ -585,6 +592,7 @@ async def computer_line(websocket: WebSocket):
     line = Line(websocket, device)
     line.checks = connect_state.checks_of(hello.get("check"))
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since
+    line.helpers = hello.get("consens_helpers") is True
     refused = hub.register(line, since)
     if refused:
         await _refuse_line(websocket, refused)
@@ -608,7 +616,7 @@ async def computer_line(websocket: WebSocket):
 
 async def _welcome(line: Line, providers) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
-                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers),
+                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True,
                      "checks": connect_access.automatic_checks(providers),
                      "check_depths": connect_access.check_depths()})
 
@@ -648,6 +656,9 @@ async def _listen(line: Line) -> None:
         elif kind in {"res", "chunk", "end", "pull"} and not line.receive(message):
             await line.end("protocol")
             return
+        elif kind in HELPER_KINDS and not connect_helpers.receive(line.device.uid, line.device.device_id, message):
+            await line.end("protocol")
+            return
         await pace.wait()
 
 
@@ -682,6 +693,7 @@ async def _watch(line: Line, providers) -> None:
             open_now = (await _checked(_providers_now, line.device.uid, providers) if connect_access.reads_account()
                         else connect_access.open_providers(line.device.uid))
             if not open_now:
+                connect_helpers.drop(line.device.uid, line.device.device_id)
                 await line.end("disabled")
                 return
             if (open_now, _check_rules(open_now)) != (providers, checks):
@@ -702,6 +714,7 @@ async def _keep(line: Line) -> None:
         if recheck:
             asked, connected = now, await _in_background(_still_connected, line.device)
             if connected is False:
+                connect_helpers.drop(line.device.uid, line.device.device_id)
                 await line.end("revoked")
                 return
             if connected:
@@ -775,17 +788,54 @@ def _note_seen(device, fields: dict) -> None:
 # --- Passing through ----------------------------------------------------------
 
 
-def _model_allowed(body: bytes, providers) -> str | None:
-    """Why a message may not go out, by its code. ``model_id`` is the one
-    field read here; the rest of the body stays unseen."""
+def _fields(body: bytes) -> dict:
+    """A message's fields, of which only the names of the models are read here;
+    the rest of the body stays unseen."""
     try:
         payload = json.loads(body)
     except (ValueError, RecursionError):
         payload = None
-    model = _PLAN_MODEL.fullmatch(str(payload.get("model_id") or "")) if isinstance(payload, dict) else None
-    if model is None:
+    return payload if isinstance(payload, dict) else {}
+
+
+def _model_allowed(payload: dict, providers) -> str | None:
+    """Why a message may not go out, by its code."""
+    several = payload.get("models")
+    asked = [payload, *(several if isinstance(several, list) else [])]
+    models = [_PLAN_MODEL.fullmatch(str(one.get("model_id") or "")) if isinstance(one, dict) else None for one in asked]
+    if None in models:
         return "model_unavailable"
-    return None if model[1] in providers else "disabled"
+    return None if all(model[1] in providers for model in models) else "disabled"
+
+
+def _allow_helpers(uid: str, device_id: str, payload: dict) -> str | None:
+    """Lets the agent on the computer hand parts of this one answer to the
+    consens models its user named with @ (services/connect_helpers.py). The
+    message's identity when this is new, None when it was here before."""
+    run = payload.get("client_request_id")
+    try:
+        ids = [str(one["model_id"]).removeprefix("consens:") for one in payload["consens_models"]]
+        models = known_models(ids)
+    except (KeyError, TypeError, ValueError):
+        raise _refused("helper_unavailable") from None
+    if not isinstance(run, str) or not connect_paths.REQUEST.fullmatch(run):
+        raise _refused("helper_unavailable")
+    require_ai_consent(uid)
+    # The default chat model is open to every tier, as in a chat of its own.
+    agent.require_model_access(uid, [one for one in ids if one != default_agent_model_id()])
+    key = openrouter_api_key(resolve_developer_api_keys())
+    if not key and not mock_llm_enabled():
+        logging.error("Connect helper has no provider key")
+        raise _refused("helper_unavailable")
+
+    def reserve(usage_key: str) -> bool:
+        # Without the task: the receipt keeps a hash of what it is given.
+        _, result, _ = chat.reserve_usage_run(uid, {"usage_run_key": usage_key}, tier=get_user_tier(uid), deep_think=False,
+                                              purpose="connect_helper", mode="compare", planned_operations=1)
+        return not result.idempotent
+
+    new = connect_helpers.allow(uid, device_id, run, models, reserve=reserve, api_key=key, repository=chat.run_usage_repository)
+    return run if new else None
 
 
 def _relay_line(request: Request, device_id: str):
@@ -795,7 +845,7 @@ def _relay_line(request: Request, device_id: str):
     line = hub.get(uid, device_id)
     if line is None and not _owns(uid, device_id):
         raise _refused("not_found")
-    return line, providers
+    return uid, line, providers
 
 
 def _raw_tail(request: Request, device_id: str) -> bytes:
@@ -813,7 +863,7 @@ async def pass_through(request: Request, device_id: str, path: str):
     from it only a status and a type out of short lists.
     """
     started = time.monotonic()
-    line, providers = await run_sync(_relay_line, request, device_id)
+    uid, line, providers = await run_sync(_relay_line, request, device_id)
     found = connect_paths.match(request.method, _raw_tail(request, device_id))
     if found is None:
         return refusal("unknown_path")
@@ -840,17 +890,24 @@ async def pass_through(request: Request, device_id: str, path: str):
         return refuse("cancelled")
     if len(body) > route.body_limit:
         return refuse("too_large")
-    if route.answer == "stream":
-        reason = _model_allowed(body, providers)
+    allowed = None
+    if route.answer == "stream" and route.body:
+        payload = _fields(body)
+        reason = _model_allowed(payload, providers)
         if reason:
             return refuse(reason)
+        # A program that does not know the field cannot use what it names.
+        # And one that only asks for an answer it lost allows no new work.
+        if (payload.get("consens_models") and not payload.get("recover_only") and route.pattern == "agent"
+                and line is not None and line.helpers):
+            allowed = await run_sync(_allow_helpers, uid, device_id, payload)
     if line is None:
         return refuse("device_offline")
 
     exchange = None
     gone = asyncio.ensure_future(until_gone(request.receive))
     try:
-        exchange = line.open()
+        exchange = line.open(lasting=route.answer == "stream")
         answering = asyncio.ensure_future(_answer(exchange, route, target, query, body, log))
         await asyncio.wait({gone, answering}, return_when=asyncio.FIRST_COMPLETED)
         if not answering.done():
@@ -872,6 +929,9 @@ async def pass_through(request: Request, device_id: str, path: str):
     finally:
         gone.cancel()
         await asyncio.gather(gone, return_exceptions=True)
+    if allowed and not isinstance(response, RelayResponse):
+        # The computer began no answer with it: it refused the message, or had answered it before.
+        connect_helpers.withdraw(uid, device_id, allowed, over=response.status_code < 400)
     return response
 
 

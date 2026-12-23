@@ -37,6 +37,13 @@
 @import url('./css/composer.css');
 /* The user's own Claude or ChatGPT plan (connect*.js). */
 @import url('./css/connect.css');
+@import url('./css/tasks.css');
+@import url('./css/helpers.css');
+/* The panel beside such a chat (connect-panel.js); after the panel it is built on. */
+@import url('./css/connect-panel.css');
+/* Several models of those plans at once (connect-several.js). */
+@import url('./css/several.css');
+@import url('./css/project-changes.css');
 @import url('./css/plan-review.css');
 @import url('./css/connect-access.css');
 @import url('./css/changed-files.css');

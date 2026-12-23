@@ -11,12 +11,20 @@ const CHUNK = 64 * 1024;
 /** So much of a body the server sends with its request; it saves a way there and back on nearly every message. */
 const FREE = CHUNK;
 const FRAME_LIMIT = 1024 * 1024;
-const MAX_OPEN = 16;
+/** Every page keeps one open for the tasks and one for each answer it began. */
+export const MAX_OPEN = 64;
 const SILENCE = 45_000;
+/** The server's ping is due every 20 s. */
+const QUIET = 22_000;
 const HANDSHAKE = 20_000;
 const FIRST_WAIT = 500;
 const LONGEST_WAIT = 15_000;
 const TICK = 5000;
+/** consens has started again and every computer lost its line at the same moment: they do not all come back at once. */
+const SPREAD = 3000;
+/** consens said that it has no room. Longer each time, up to the most. */
+const FULL = 30_000;
+const LONGEST_FULL = 5 * 60_000;
 /** Switched off for this account, or taken over by a copy of this computer: worth another look, not a hurried one. */
 const REST = 10 * 60_000;
 const RESTING = new Set(["disabled", "replaced"]);
@@ -41,6 +49,8 @@ const FORMS = {
   pull: (m) => isCount(m.id) && isCount(m.bytes),
   cancel: (m) => isCount(m.id),
   bye: (m) => isText(m.reason),
+  helper_step: (m) => isText(m.id) && (m.text === undefined || isText(m.text)) && (m.thoughts === undefined || (Array.isArray(m.thoughts) && m.thoughts.every((one) => isObject(one) && isText(one.id) && isText(one.text)))),
+  helper_end: (m) => isText(m.id) && (isText(m.text) || isText(m.code)) && (m.sources === undefined || (Array.isArray(m.sources) && m.sources.every((one) => isObject(one) && isText(one.url) && isText(one.title)))),
 };
 const wellFormed = (message) => isText(message.t) && (!Object.hasOwn(FORMS, message.t) || FORMS[message.t](message));
 
@@ -83,7 +93,11 @@ class Exchange {
     this.bodyDone = true;
     try {
       this.send({ t: "res", id: this.id, status: response.status, type: response.type });
-      if (response.stream) for await (const part of response.stream) await this.write(Buffer.from(part), true);
+      if (response.stream) {
+        this.stream = response.stream;
+        if (this.closed) this.stream.leave?.();
+        for await (const part of response.stream) await this.write(Buffer.from(part), true);
+      }
       else if (response.file) await this.writeFile(response.file);
       else await this.write(Buffer.from(response.body), true);
       this.end();
@@ -123,20 +137,23 @@ class Exchange {
     this.closed = true;
     if (this.line.exchanges.get(this.id) === this) this.line.exchanges.delete(this.id);
     this.wake?.();
+    // It may be waiting for something to say, for hours.
+    this.stream?.leave?.();
   }
 }
 
 export class Link {
   /**
-   * `on` gets `welcome`, `bye`, `login`, `logout`, `refresh`, `up` and `down`.
+   * `on` gets `welcome`, `bye`, `login`, `logout`, `refresh`, `helper`, `up` and `down`.
    * `Socket` is the WebSocket class, so that tests can count and cut lines.
    */
   constructor({ url, token, name, platform, api, providers, on = {}, log = () => {}, Socket = globalThis.WebSocket, times = {} }) {
     Object.assign(this, { url, token, name, platform, api, providers, on, log, Socket });
-    this.times = { silence: SILENCE, firstWait: FIRST_WAIT, longestWait: LONGEST_WAIT, tick: TICK, handshake: HANDSHAKE, rest: REST, ...times };
+    this.times = { silence: SILENCE, quiet: QUIET, firstWait: FIRST_WAIT, longestWait: LONGEST_WAIT, tick: TICK, handshake: HANDSHAKE, rest: REST, spread: SPREAD, full: FULL, longestFull: LONGEST_FULL, ...times };
     this.exchanges = new Map();
     this.socket = null;
     this.wait = this.times.firstWait;
+    this.full = this.times.full;
     this.up = false;
   }
 
@@ -165,6 +182,9 @@ export class Link {
       this.drop("woke");
       this.connect();
     } else if (this.socket && now - this.heard > (this.up ? this.times.silence : this.times.handshake)) this.lose(this.socket, "silent");
+    // A cut line does not always say so to someone who only listens (seen on
+    // macOS); a word sent into it brings the end out at once.
+    else if (this.up && now - this.heard > this.times.quiet) this.send({ t: "pong" });
   }
 
   connect() {
@@ -182,7 +202,7 @@ export class Link {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.send({
-        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), access: 1, check: 3,
+        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), consens_helpers: true, access: 1, check: 3,
       });
     };
     socket.onmessage = ({ data }) => {
@@ -221,14 +241,18 @@ export class Link {
 
   lose(socket, reason) {
     if (this.socket !== socket) return;
+    const spread = this.up ? Math.random() * this.times.spread : 0;
     this.drop(reason);
     this.log("line_lost", { reason });
-    this.later(RESTING.has(reason) ? this.times.rest : 0);
+    if (reason === "busy") {
+      this.later(this.full);
+      this.full = Math.min(this.times.longestFull, this.full * 2);
+    } else this.later(RESTING.has(reason) ? this.times.rest : 0, spread);
   }
 
-  later(rest = 0) {
+  later(rest = 0, spread = 0) {
     if (this.stopped) return;
-    const delay = rest ? rest * (0.8 + Math.random() * 0.4) : this.wait * (0.5 + Math.random() / 2);
+    const delay = rest ? rest * (0.8 + Math.random() * 0.4) : this.wait * (0.5 + Math.random() / 2) + spread;
     this.wait = Math.min(this.times.longestWait, this.wait * 2);
     clearTimeout(this.retry);
     this.retry = setTimeout(() => this.connect(), delay);
@@ -254,6 +278,7 @@ export class Link {
     if (t === "welcome") {
       this.up = true;
       this.wait = this.times.firstWait;
+      this.full = this.times.full;
       this.on.welcome?.(message);
     } else if (t === "ping") this.send({ t: "pong", n: message.n });
     else if (t === "bye") {
@@ -271,6 +296,7 @@ export class Link {
     else if (t === "login" || t === "logout") {
       if (message.provider === "chatgpt") this.on[t]?.();
     } else if (t === "refresh") this.on.refresh?.();
+    else if (t === "helper_step" || t === "helper_end") this.on.helper?.(message);
   }
 
   request(message) {

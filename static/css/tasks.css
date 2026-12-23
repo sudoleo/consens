@@ -1,0 +1,139 @@
+/* ==========================================================================
+   Many tasks at once (docs/connect.md): the page Tasks (/app/tasks,
+   tasks-page.js), its way in, and what a chat's row in the sidebar shows
+   while it works, waits or has news (connect-tasks.js). Colour stands on
+   the dot alone: amber waits for the person, green is done and not opened.
+   ========================================================================== */
+
+/* --- The way in ----------------------------------------------------------- */
+.sidebar-tasks { display: none; }
+html.has-tasks .sidebar-tasks { display: block; margin-bottom: 8px; }
+.sidebar-tasks-open {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 36px; padding: 0 10px;
+  border: 0; border-radius: var(--radius-xs); background: transparent;
+  color: var(--sidebar-label, var(--ink)); cursor: pointer;
+  font: inherit; font-size: var(--font-size-sm); text-align: left;
+}
+.sidebar-tasks-open svg { width: 20px; height: 20px; flex: none; }
+.sidebar-tasks-count { margin-left: auto; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.sidebar-tasks-open[aria-current="page"] { background: var(--sidebar-active, var(--selected)); color: var(--ink); }
+.sidebar-tasks-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-tasks-open:hover:not([aria-current="page"]) { background: var(--hover); color: var(--ink); }
+}
+@media (max-width: 640px) {
+  .sidebar-tasks-open { min-height: 44px; font-size: var(--font-size-base); }
+}
+
+/* --- A row of the list ------------------------------------------------------ */
+.task-time, .task-dot { display: none; }
+.sidebar .bookmark[data-task] > .run-entry-status { display: none; }
+.sidebar .bookmark:is([data-task="running"], [data-task="queued"]) {
+  display: flex; align-items: center; gap: 8px;
+  padding-right: 34px;
+  /* Without the padding (layout.css): the name would glide aside when the minutes come. */
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+.sidebar .bookmark:is([data-task="running"], [data-task="queued"]) > p { flex: 1; min-width: 0; }
+/* The number says that it works; a name that breathes beside it is one sign too many. */
+.sidebar .bookmark[data-task].is-pending > p { animation: none; color: inherit; }
+.sidebar .bookmark > .task-time {
+  display: block; flex: none;
+  color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) { padding-right: 34px; color: var(--ink); }
+.sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > p { font-weight: var(--font-weight-medium); }
+.sidebar .bookmark > .task-dot {
+  display: block; position: absolute; top: 50%; right: 14px;
+  width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
+  background: var(--partial);
+}
+.sidebar .bookmark[data-task="done"] > .task-dot { background: var(--agree); }
+.sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > .plan-chat-mark { display: none; }
+.sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-menu-button:focus-visible)) > .task-dot { opacity: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .sidebar .bookmark:not(.run-entry):hover > .task-dot { opacity: 0; }
+}
+@media (hover: none) {
+  .sidebar .bookmark:is([data-task], [data-own-plan]) { --row-end: 40px; padding-right: var(--row-end); }
+  .sidebar .bookmark > .task-dot { right: 18px; }
+}
+
+/* --- The page ----------------------------------------------------------------- */
+.tasks-page .watch-page-inner { max-width: 760px; }
+.tasks-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 24px; flex-wrap: wrap; }
+.tasks-head h1 {
+  margin: 0; color: var(--ink); text-align: left;
+  font-size: var(--font-size-2xl); font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; line-height: 1.1;
+}
+.tasks-left { min-height: 1.5em; margin: 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.tasks-empty { margin: 28px 0 0; color: var(--ink-3); font-size: var(--font-size-base); line-height: 1.5; }
+.tasks-section { margin-top: 30px; }
+.tasks-section-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: 0 0 4px; }
+.tasks-heading { margin: 0; color: var(--ink-3); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); line-height: 1.5; text-align: left; }
+.tasks-list { margin: 0; padding: 0; list-style: none; }
+.tasks-row { position: relative; margin: 0 -12px; }
+.tasks-open {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; column-gap: 14px; align-items: center;
+  width: 100%; min-height: 66px; padding: 11px 12px;
+  border: 0; border-radius: var(--radius-md, 14px); background: transparent;
+  color: var(--ink); cursor: pointer; font: inherit; text-align: left;
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+.tasks-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.tasks-sign { justify-self: center; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.tasks-sign.spinner { width: 14px; height: 14px; background: none; }
+.tasks-row:is([data-state="failed"], [data-state="asking"]) .tasks-sign { background: var(--partial); }
+.tasks-row[data-state="done"] .tasks-sign { background: var(--agree); }
+.tasks-copy { display: grid; gap: 1px; min-width: 0; }
+.tasks-name, .tasks-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tasks-name { font-size: var(--font-size-base); font-weight: var(--font-weight-medium); line-height: 1.45; }
+.tasks-words { color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.45; }
+.tasks-words:empty { display: none; }
+.tasks-mark :is(img, svg, .model-mark) { display: block; width: 16px; height: 16px; }
+.tasks-time { min-width: 56px; color: var(--ink-3); font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; text-align: right; }
+/* Going on is what such a row is there for, so its button always shows. */
+.tasks-go {
+  position: absolute; top: 50%; right: 12px; transform: translateY(-50%);
+  min-height: 32px; padding: 0 14px;
+  border: 0; border-radius: 999px; background: var(--raise); color: var(--ink); cursor: pointer;
+  font: inherit; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); white-space: nowrap;
+}
+.tasks-go[hidden] { display: none; }
+.tasks-go-all { position: static; transform: none; }
+.tasks-go:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.tasks-row:has(> .tasks-go:not([hidden])) .tasks-open { padding-right: 124px; }
+.tasks-row:has(> .tasks-go:not([hidden])) .tasks-time { display: none; }
+/* Stop stands where the time does, under the pointer or the focus. */
+.tasks-stop {
+  position: absolute; top: 50%; right: 8px;
+  width: 32px; height: 32px; margin-top: -16px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--raise); color: var(--ink); cursor: pointer;
+  display: grid; place-items: center; opacity: 0;
+}
+.tasks-stop[hidden] { display: none; }
+.tasks-stop::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
+.tasks-stop:focus-visible { opacity: 1; outline: var(--focus-ring); outline-offset: 2px; }
+.tasks-row:has(.tasks-stop:focus-visible) .tasks-time { visibility: hidden; }
+@media (hover: hover) and (pointer: fine) {
+  .tasks-row:hover .tasks-open { background: var(--hover); }
+  .tasks-row:hover .tasks-stop { opacity: 1; }
+  .tasks-row:hover:has(.tasks-stop:not([hidden])) .tasks-time { visibility: hidden; }
+  .tasks-stop:hover { background: var(--well); }
+  .tasks-go:hover { background: var(--selected); }
+}
+@media (max-width: 640px) {
+  .tasks-head h1 { font-size: 1.75rem; }
+  .tasks-section { margin-top: 24px; }
+  .tasks-row { margin: 0 -10px; }
+  .tasks-open { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 11px; padding-inline: 10px; }
+  .tasks-mark { display: none; }
+  .tasks-time { min-width: 0; }
+  .tasks-go { min-height: 36px; }
+}
+/* Without a pointer that hovers a finger stops a task in its chat. */
+@media (hover: none) { .tasks-stop:not(:focus-visible) { display: none; } }
+@media (forced-colors: active) {
+  .task-dot, .tasks-sign:not(.spinner), .tasks-stop::before { background: CanvasText; forced-color-adjust: none; }
+}

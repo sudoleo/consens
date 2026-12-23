@@ -202,6 +202,13 @@
     return model ? { source, model_id: model, ...(depth === "answer" ? {} : { depth }), ...more } : null;
   }
 
+  // What goes along when one of several answers is taken: who wrote it says
+  // whose wish holds, and only the computer knows that for sure.
+  function wishes(id) {
+    const all = Object.keys(OTHER).map(plan => [plan, wish(plan, id)]).filter(([, found]) => found);
+    return all.length ? Object.fromEntries(all) : undefined;
+  }
+
   function modelOf(device, plan) {
     const model = modelsOf(device, plan).find(item => item.chosen);
     return model ? `plan:${plan}:${model.id}` : "";
@@ -211,5 +218,5 @@
   App.connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), source: active, sources, start, turn, pickModel, pickDepth, wish, modelOf, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), source: active, sources, start, turn, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
 })();

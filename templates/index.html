@@ -152,6 +152,11 @@
       aria-label="Ask on the side" title="Ask on the side" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 9.5A1.5 1.5 0 0 1 13 11H7l-3.5 3V4.5A1.5 1.5 0 0 1 5 3h8a1.5 1.5 0 0 1 1.5 1.5Z"></path><path d="M18 9.5h1A1.5 1.5 0 0 1 20.5 11v10L17 18h-6a1.5 1.5 0 0 1-1.5-1.5V15"></path></svg>
     </button>
+    <!-- The panel of a chat on the user's computer (connect-panel.js). -->
+    <button type="button" id="connectPanelButton" class="temporary-chat-button connect-panel-button" aria-controls="connectPanel" aria-expanded="false"
+      aria-label="Project and helpers" title="Project and helpers" hidden>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"></rect><path d="M9.75 2.75v10.5"></path></svg>
+    </button>
     <!-- Auth (nur ausgeloggt; firebase.js blendet um): Login + Registrieren
          oeffnen das Auth-Modal im jeweiligen Modus. -->
     <div id="authTopActions" class="auth-top-actions" hidden>
@@ -282,6 +287,14 @@
 
     <!-- Watches scroll with the projects and chats, outside the chat search results. -->
     <div class="sidebar-content">
+      <!-- Tasks (tasks-page.js), for accounts with their own computer connected. -->
+      <div class="sidebar-tasks">
+        <button type="button" id="sidebarTasks" class="sidebar-tasks-open">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5l1.6 1.6L8.5 5M12 6.5h8M4 17l1.6 1.6 2.9-3.1M12 17h8"/></svg>
+          <span>Tasks</span>
+          <span id="sidebarTasksCount" class="sidebar-tasks-count" aria-hidden="true" data-i18n-skip></span>
+        </button>
+      </div>
       <section class="sidebar-watches" aria-labelledby="viewSwitchWatches">
         <div class="chat-list-heading sidebar-watch-heading">
           <div id="desktopSidebarViews"></div>
@@ -1054,6 +1067,19 @@
       </header>
       <div id="watchDashCompose" class="wd-compose" hidden></div>
       <div id="watchDashBody"></div>
+    </div>
+  </main>
+
+  <!-- Tasks (/app/tasks): what the user's own computers work on (tasks-page.js);
+       takes the chat's place like Watches (watch.js). -->
+  <main id="tasksPage" class="watch-page tasks-page" hidden>
+    <div class="watch-page-inner">
+      <header class="tasks-head">
+        <h1 id="tasksPageTitle" tabindex="-1">Tasks</h1>
+        <p id="tasksPageLeft" class="tasks-left" data-i18n-skip></p>
+      </header>
+      <p id="tasksPageEmpty" class="tasks-empty" data-i18n-skip hidden></p>
+      <div id="tasksPageBody"></div>
     </div>
   </main>
 

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { cut } from "../../connect/link.mjs";
+import { MAX_OPEN, cut } from "../../connect/link.mjs";
 import { readJson } from "../../connect/paths.mjs";
 import { VERSION } from "../../connect/version.mjs";
 import { FakeServer, computer, newChat, question, sleep, until } from "./helpers.mjs";
@@ -68,9 +68,9 @@ test("a page of a long conversation stays under what the server passes on", asyn
   assert.deepEqual(seen, [1, 2, 3, 4, 5, 6, 7, 8]);
 });
 
-test("the seventeenth open request is refused, the others go on", async (t) => {
+test("one open request too many is refused, the others go on", async (t) => {
   const { server } = await computer(t);
-  const waiting = Array.from({ length: 16 }, () => server.request("GET", "/bookmarks", undefined, { window: 0, refill: false }));
+  const waiting = Array.from({ length: MAX_OPEN }, () => server.request("GET", "/bookmarks", undefined, { window: 0, refill: false }));
   await until(() => waiting.every((exchange) => exchange.status === 200));
   const refused = await server.ask("GET", "/bookmarks");
   assert.deepEqual([refused.status, refused.json.code], [429, "busy"]);
@@ -115,6 +115,24 @@ test("waiting times grow, with chance in them, and start over after a welcome", 
   assert.ok(waits.at(-1) >= 7500 && waits.at(-1) <= 15_000);
   link.receive({ t: "welcome", providers: [] });
   assert.equal(link.wait, 500);
+});
+
+test("after a restart of consens the computers come back one after the other, and a full consens is asked less and less", async (t) => {
+  const { app } = await computer(t, { start: false });
+  const { link } = app;
+  const waits = [];
+  link.later = (rest = 0, spread = 0) => { waits.push([rest, spread]); };
+  const lose = (reason, up) => { link.up = up; link.socket = { close() {} }; link.lose(link.socket, reason); };
+  link.times = { ...link.times, spread: 3000 };
+  for (let i = 0; i < 50; i += 1) lose("closed", true);
+  const spreads = waits.splice(0).map(([, spread]) => spread);
+  assert.ok(Math.min(...spreads) < 1000 && Math.max(...spreads) > 2000 && Math.max(...spreads) < 3000);
+  lose("closed", false);
+  for (let i = 0; i < 6; i += 1) lose("busy", true);
+  assert.deepEqual(waits.map(([rest]) => rest), [0, 30_000, 60_000, 120_000, 240_000, 300_000, 300_000]);
+  assert.equal(waits[0][1], 0);
+  link.receive({ t: "welcome", providers: [] });
+  assert.equal(link.full, 30_000);
 });
 
 test("revoked ends for good, disabled ends the answers and looks again later, shutdown comes back", async (t) => {

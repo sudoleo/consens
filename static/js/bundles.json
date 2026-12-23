@@ -377,6 +377,10 @@
           "note": "App.connectDesktop: hands a pairing code to the consens program that opened /app?connect=desktop, and shows the result when it comes back. Needs App.connect and App.connectSetup at load; app-bootstrap.js took the values out of the address."
         },
         {
+          "file": "static/js/connect-folders.js",
+          "note": "App.connectFolders: the folders on the user's computers in the sidebar, each with its chats. chat-list.js places the rows, connect-chats.js keeps the folders for the next visit; asks connect.js, chat-projects.js and connect-access.js at runtime."
+        },
+        {
           "file": "static/js/chat-search.js",
           "note": "App.chatSearch: the sidebar search through the words of the chats, their excerpt under a row and the way to that place. app-init.js (filterBookmarks) and firebase.js ask it at runtime."
         },
@@ -403,6 +407,46 @@
         {
           "file": "static/js/connect-chats.js",
           "note": "App.connectChats: the chats on the user's computers in the sidebar: their mark and state, and the newest ones kept in this browser. chat-list.js and firebase.js ask it at runtime."
+        },
+        {
+          "file": "static/js/connect-tasks.js",
+          "note": "App.connectTasks: what every connected computer works on and what ended there unseen, from one stream each, joined with this page's own runs. After connect.js and connect-chats.js; chat-list.js asks it at runtime."
+        },
+        {
+          "file": "static/js/connect-reader.js",
+          "note": "App.connectReader: one answer that is a chat of its own on the user's computer but part of another there, live or as it was kept. connect-helpers.js draws from it. Asks connect.js and connect-tasks.js at runtime."
+        },
+        {
+          "file": "static/js/hold-guard.js",
+          "note": "App.holdGuard: a card's answer counts only for the question that was read, by its id and revision, and not in its first half second. agent-chat.js and connect-hold.js ask it at runtime."
+        },
+        {
+          "file": "static/js/connect-hold.js",
+          "note": "App.connectHold: the question of a helper or of one of several models, on the card of connect-access.js, answered where that one is read. connect-helpers.js and connect-several.js ask it at runtime."
+        },
+        {
+          "file": "static/js/project-changes.js",
+          "note": "App.projectChanges: files an AI changed in the person's project, each with its difference, and taking them over from a copy. connect-helpers.js and connect-several.js ask it at runtime."
+        },
+        {
+          "file": "static/js/connect-helpers.js",
+          "note": "App.connectHelpers: the helpers of a chat on the user's computer, as rows (drawn by agent-activity.js) and the window a row opens. Asks connect.js, connect-tasks.js, agent-live.js and agent-activity.js at runtime."
+        },
+        {
+          "file": "static/js/connect-several.js",
+          "note": "App.connectSeveral: one question to several plan models at once, the choice for the model menu and the answers side by side. Asks connect.js, connect-reader.js and connect-helpers.js at runtime."
+        },
+        {
+          "file": "static/js/connect-panel.js",
+          "note": "App.connectPanel: the panel beside a chat on the user's computer: what waits, the folder, the changes, the helpers. agent-chat.js tells it the chat on the page; connect-helpers.js opens a helper in it. Uses App.sideLane (agent-delegation.js), connect-access.js, connect-several.js and project-changes.js at runtime; subscribes to App.connect at load."
+        },
+        {
+          "file": "static/js/connect-mention.js",
+          "note": "App.connectMention: \"@\" in the field of a chat on the user's computer lists the models of their plans. Asks agent-chat.js and connect.js at runtime; needs App.popover once it opens."
+        },
+        {
+          "file": "static/js/tasks-page.js",
+          "note": "The page Tasks (/app/tasks) and its way in in the sidebar. Draws App.connectTasks; watch.js puts it in the chat's place (App.watch.openTasks)."
         },
         {
           "file": "static/js/plan-review.js",

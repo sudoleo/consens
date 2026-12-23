@@ -377,7 +377,8 @@
   }
 
   // ------------------------------------------------------------------
-  // Watch page (/app/watches): full view with URL + segmented-switch sync.
+  // The pages beside the chat: Watches (/app/watches), with the segmented
+  // switch, and Tasks (/app/tasks, tasks-page.js), entered from the sidebar.
   // The page scrolls the document like every page: the chat column
   // steps aside while it is open (body.is-watch-view) and gets its scroll
   // position back when it returns. Changing views fades through: the old
@@ -388,6 +389,7 @@
 
   const WATCH_PAGE_PATH = "/app/watches";
   const APP_PATH = "/app";
+  const PAGES = Object.freeze({ watches: { path: WATCH_PAGE_PATH, id: "watchDashboard" }, tasks: { path: "/app/tasks", id: "tasksPage" } });
   const VIEW_OUT_MS = 120;
   const VIEW_IN_MS = 200;
   let viewToken = 0;
@@ -412,6 +414,11 @@
     return window.location.pathname === WATCH_PAGE_PATH;
   }
 
+  const pageOfPath = () => Object.keys(PAGES).find(name => PAGES[name].path === window.location.pathname) || "";
+  const pageEl = name => (name ? document.getElementById(PAGES[name].id) : null);
+  // The page that stands in the chat's place, "" while the chat does.
+  const openPage = () => Object.keys(PAGES).find(name => { const page = pageEl(name); return Boolean(page && !page.hidden); }) || "";
+
   function setViewSwitchState(isWatchView) {
     const consensusButton = document.getElementById("viewSwitchConsensus");
     const watchesButton = document.getElementById("viewSwitchWatches");
@@ -431,44 +438,47 @@
 
   const VIEW_CLASSES = ["is-view-out", "is-view-in", "is-view-settle", "is-switch-out", "is-switch-in"];
 
-  // Opens or closes the page. `restoreScroll: false` leaves the window where
-  // a caller is about to put it (a chat opened from the sidebar).
-  function setWatchView(open, { animate = true, restoreScroll = true } = {}) {
-    const { page } = dashEls();
-    if (!page) return;
-    if (viewHeading === open) return;
+  // Shows a page (a name of PAGES) or, with "", the chat again.
+  // `restoreScroll: false` leaves the window where a caller is about to put
+  // it (a chat opened from the sidebar).
+  function setView(name, { animate = true, restoreScroll = true } = {}) {
+    if (name && !pageEl(name)) return;
+    if (viewHeading === name) return;
     const token = ++viewToken;
     clearTimeout(viewTimer);
     viewHeading = null;
     const body = document.body;
-    setViewSwitchState(open);
-    const isOpen = !page.hidden;
+    const open = Boolean(name);
+    setViewSwitchState(name === "watches");
+    const isOpen = openPage() === name;
     // The switch lives on the start screen and on Watches; into or out of a
     // chat it fades with the page instead of popping.
     const switchMoves = !body.classList.contains("is-hero");
     const swap = () => {
       const focused = document.activeElement;
-      if (open && !isOpen) {
-        chatScrollY = window.scrollY || 0;
-        page.hidden = false;
-        body.classList.add("is-watch-view");
-        window.scrollTo(0, 0);
-        if (focused?.id === "viewSwitchWatches") {
-          document.getElementById("watchBackToChat")?.focus({ preventScroll: true });
-        }
-      } else if (!open && isOpen) {
-        page.hidden = true;
-        body.classList.remove("is-watch-view");
-        if (restoreScroll) window.scrollTo(0, chatScrollY);
-        if (focused?.id === "watchBackToChat") {
-          document.getElementById("viewSwitchWatches")?.focus({ preventScroll: true });
-        }
+      const before = openPage();
+      if (before === name) return;
+      if (!before) chatScrollY = window.scrollY || 0;
+      if (before) pageEl(before).hidden = true;
+      if (open) pageEl(name).hidden = false;
+      // is-watch-view: a page stands in the chat's place, whichever it is.
+      body.classList.toggle("is-watch-view", open);
+      body.classList.toggle("is-tasks-view", name === "tasks");
+      if (open) window.scrollTo(0, 0);
+      else if (restoreScroll) window.scrollTo(0, chatScrollY);
+      if (name === "watches" && focused?.id === "viewSwitchWatches") {
+        document.getElementById("watchBackToChat")?.focus({ preventScroll: true });
+      } else if (!open && focused?.id === "watchBackToChat") {
+        document.getElementById(before === "tasks" ? "sidebarTasks" : "viewSwitchWatches")?.focus({ preventScroll: true });
       }
+      window.dispatchEvent(new CustomEvent("consensio:view-changed", { detail: { page: name } }));
     };
     body.classList.remove(...VIEW_CLASSES);
     // Behind the app's other tabs the chat never went anywhere: back on it,
     // it stands there at once instead of coming in from an empty screen.
-    if (open === isOpen || !animate || reducedMotion() || (!open && nativeTabs())) {
+    // Tasks is looked at in passing, between chats: its rows are there with
+    // the click, so nothing fades in front of them.
+    if (isOpen || name === "tasks" || openPage() === "tasks" || !animate || reducedMotion() || (!open && nativeTabs())) {
       swap();
       return;
     }
@@ -489,7 +499,7 @@
         }, VIEW_IN_MS + 40);
       });
     };
-    viewHeading = open;
+    viewHeading = name;
     if (nativeTabs()) {
       enter();
       return;
@@ -542,22 +552,21 @@
     // page, not a layer, and never closes on Esc with work in it.
     // Browser-Navigation (Back/Forward) hält Seite und URL synchron.
     window.addEventListener("popstate", () => {
-      if (onWatchPagePath()) showWatchPage();
-      else {
-        window.App.watchDashboard?.commitPending?.();
-        setWatchView(false);
-      }
+      const page = pageOfPath();
+      if (page === "watches") { showWatchPage(); return; }
+      window.App.watchDashboard?.commitPending?.();
+      setView(page);
     });
     // New chat leaves Watches at once: its handler (app-init.js) puts the
     // focus into the composer, which the fade would still keep hidden.
     document.addEventListener("click", event => {
-      if (!watchViewIsOpen() || !event.target?.closest?.("#newRunButton")) return;
+      if (!openPage() || !event.target?.closest?.("#newRunButton")) return;
       closeWatchDashboard({ animate: false });
     }, true);
     // A chat opened from the sidebar leaves Watches for that chat; its "…"
     // menu and rename field act on the row and keep the page.
     document.getElementById("bookmarksContainer")?.addEventListener("click", event => {
-      if (!watchViewIsOpen() || event.target.closest(".bookmark-menu-button, .bookmark-rename-input")) return;
+      if (!openPage() || event.target.closest(".bookmark-menu-button, .bookmark-rename-input")) return;
       const row = event.target.closest(".bookmark");
       if (!row) return;
       // openBookmark scrolls another chat to its place, but does not draw the
@@ -568,11 +577,9 @@
   }
 
   function closeWatchDashboard(options = {}) {
-    const { page } = dashEls();
-    if (!page) return;
     window.App.watchDashboard?.commitPending?.();
-    setWatchView(false, options);
-    if (!onWatchPagePath()) return;
+    setView("", options);
+    if (!pageOfPath()) return;
     // Innerhalb der App geöffnet: echter History-Schritt zurück. Direkt auf
     // /app/watches geladen: URL ohne neuen History-Eintrag auf /app setzen.
     if (window.history.state && window.history.state.watchPage) {
@@ -586,7 +593,7 @@
     const { page } = dashEls();
     if (!page) return;
     wireWatchPage();
-    setWatchView(true, { animate: options.animate !== false });
+    setView("watches", { animate: options.animate !== false });
     if (!window.auth?.currentUser) {
       window.App.watchDashboard?.renderGuest?.();
       return;
@@ -599,16 +606,26 @@
   function openWatchDashboard(options = {}) {
     closeShareDialog();
     acknowledgeViewSwitchHint();
-    if (!onWatchPagePath()) {
-      // iPhone tabs share one history entry. A queued browser Back would
-      // otherwise undo a second tap on Watches after returning to Chat.
-      if (nativeTabs()) {
-        window.history.replaceState(null, "", WATCH_PAGE_PATH);
-      } else {
-        window.history.pushState({ watchPage: true }, "", WATCH_PAGE_PATH);
-      }
-    }
+    enterPath("watches");
     showWatchPage(options);
+  }
+
+  function enterPath(name) {
+    const { path } = PAGES[name];
+    if (window.location.pathname === path) return;
+    // iPhone tabs share one history entry. A queued browser Back would
+    // otherwise undo a second tap on Watches after returning to Chat.
+    if (nativeTabs()) window.history.replaceState(null, "", path);
+    // One page after the other is one step away from the chat, not two.
+    else if (pageOfPath()) window.history.replaceState(window.history.state, "", path);
+    else window.history.pushState({ watchPage: true }, "", path);
+  }
+
+  function openTasks({ animate = true } = {}) {
+    wireWatchPage();
+    window.App.watchDashboard?.commitPending?.();
+    enterPath("tasks");
+    setView("tasks", { animate });
   }
 
   // The page's first look for an account comes once, from whichever way
@@ -622,6 +639,11 @@
   }
 
   function initWatchPageRoute() {
+    if (pageOfPath() === "tasks") {
+      wireWatchPage();
+      setView("tasks", { animate: false });
+      return;
+    }
     // Deep-Link /app/watches: app-bootstrap.js has already painted the page
     // with its card skeleton; here it waits for the asynchronous
     // Firebase auth state and only then loads -- without a line of
@@ -835,6 +857,7 @@
     answerButtons.forEach(syncWatchPill);
     // Nothing of the old session stays: an Undo still open is taken back.
     window.App.watchDashboard?.reset?.();
+    if (openPage() === "tasks") closeWatchDashboard({ animate: false });
     if (onWatchPagePath()) {
       renderWatchLoginHint();
     } else {
@@ -848,13 +871,14 @@
 
   window.openWatchDashboard = openWatchDashboard;
   window.App.watch = Object.assign(window.App.watch || {}, {
+    openTasks, openPage,
     // The sidebar's Watch count, loaded once per session.
     loadState: loadWatchLimits,
     answerButton: syncAnswerWatchButton,
     resetAfterLogout: resetAfterLogout,
     // A chat that opens leaves Watches (openBookmark): by keyboard or from
     // Share in its "…" menu it opened unseen behind the page.
-    leave: () => { if (watchViewIsOpen()) closeWatchDashboard({ animate: false, restoreScroll: false }); }
+    leave: () => { if (openPage()) closeWatchDashboard({ animate: false, restoreScroll: false }); }
   });
   // Shared with watch-dashboard.js (the API, the archive's list, Telegram),
   // watch-sheet.js (the sign-in hand-off) and firebase.js (smoothHeight).

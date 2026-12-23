@@ -80,6 +80,14 @@ describe('what a message carries', () => {
     const { w } = await boot(options);
     expect(w.App.planChecker.wish('chatgpt', DEVICE)).toEqual(wish);
   });
+
+  it('goes along for both plans when one of several answers is taken', async () => {
+    const { w } = await boot({ choice: 'other' });
+    expect(w.App.planChecker.wishes(DEVICE)).toEqual({ claude: { source: 'other', model_id: 'plan:chatgpt:gpt-big', findings_to_agent: true },
+      chatgpt: { source: 'other', model_id: 'plan:claude:claude-big', findings_to_agent: true } });
+    ctx.dom.window.close();
+    expect((await boot({ choice: 'off' })).w.App.planChecker.wishes(DEVICE)).toBeUndefined();
+  });
 });
 
 describe('how far a reviewer of the own plans looks', () => {
@@ -155,6 +163,18 @@ describe('consens as the chosen reviewer', () => {
     draw();
     await rest();
     expect(calls).toEqual([]);
+  });
+
+  it('begins with the answer that was taken from several, however old it is', async () => {
+    const { w, turn, starts } = await boot({ seen: false, answer: (method, path, body) => (method === 'PATCH'
+      ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
+      : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {})) });
+    delete turn.agent_settings.check;
+    w.App.planReview.finished(turn);
+    await rest();
+    expect(starts()).toHaveLength(0);
+    w.App.planReview.finished(turn, { chosen: true });
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
   });
 
   it('starts nothing for an answer that is only opened again', async () => {

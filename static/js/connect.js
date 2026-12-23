@@ -22,6 +22,8 @@
       title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", join: "Connect a ChatGPT plan" }),
   });
   const ORDER = Object.keys(PROVIDERS);
+  // Stands where a plan does for a helper that runs at consens.
+  const CONSENS = "consens";
   const STATES = new Set(["absent", "installing", "signed_out", "signing_in", "ready", "limited", "error"]);
   const PICK_KEY = "consensio.planPick.v1";
   const FRESH_MS = 15000;
@@ -63,6 +65,8 @@
     for (const id of state.allowed) providers[id] = readProvider(raw.providers?.[id]);
     return { id: text(raw.id), name: text(raw.name) || t("Computer"), platform: text(raw.platform, 40), version: text(raw.version, 40),
       online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
+      // Its helpers can be models of consens (docs/connect.md): the program and the server both know how.
+      consensHelpers: raw.consens_helpers === true,
       // Whether its program knows levels of access (connect-access.js).
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
@@ -475,7 +479,9 @@
     if (!pick) return null;
     const provider = PROVIDERS[pick.plan];
     const away = !pick.available && pick.reason !== "loading";
-    return { plan: pick.plan, family: provider.family, away, device: pick.device?.id || "", computer: pick.device?.name || "",
+    const several = App.connectSeveral?.chosen() || [];
+    return { plan: pick.plan, family: provider.family, away, count: several.length,
+      families: several.length ? several.map(model => PROVIDERS[model.plan].family) : [provider.family], device: pick.device?.id || "", computer: pick.device?.name || "",
       words: away ? pick.unavailable_reason : t(provider.where, { computer: pick.device?.name || t("your computer") }) };
   }
 
@@ -487,23 +493,33 @@
   // `unsent`: the message never left and is back in the field.
   function card(failure, { retry = true, answered = false, unsent = false, device = "" } = {}) {
     const view = cardOf(failure, { retry, answered, device });
-    if (view) view.help = guide(failure.code || failure.error_code);
+    if (view && failure.plan !== CONSENS) view.help = guide(failure.code || failure.error_code);
     if (view && unsent) view.body = [view.body, t("Your message is back in the field.")].filter(Boolean).join(" ");
     return view;
   }
 
+  // Whether a plan that was used up can be asked again: from its reset on, and
+  // where nobody knows when that is, as soon as its computer says so.
+  function freeAgain(resetsAt, plan, device) {
+    const reset = Date.parse(resetsAt || "");
+    if (Number.isFinite(reset)) return reset <= Date.now();
+    return state.devices.find(item => item.id === device)?.providers[plan]?.state === "ready";
+  }
+
   function cardOf(failure, { retry, answered, device }) {
     const code = failure?.code || failure?.error_code || "";
+    if (failure?.plan === CONSENS) return helperCard(code, device);
     const plan = PROVIDERS[failure?.plan] ? failure.plan : "";
     if (!plan || !code) return null;
     const provider = PROVIDERS[plan];
     const computer = text(failure.device_name) || t("Your computer");
     const vars = { provider: provider.name, computer };
     const other = ["choose-model", "Choose another model"];
-    const again = retry ? [["retry", "Try again"]] : [];
+    // An answer that had begun goes on where it was; the message is not asked a second time.
+    const again = !retry ? [] : failure.resumable === true ? [["continue", "Continue"]] : [["retry", "Try again"]];
     if (code === "limit_reached") {
       const reset = Date.parse(failure.resets_at || "");
-      const free = Number.isFinite(reset) && reset <= Date.now();
+      const free = freeAgain(failure.resets_at, plan, device);
       const next = retry ? continueWith(plan, device) : [other];
       return { title: "Usage limit reached", tone: "partial",
         body: free ? t("Your {provider} plan was used up. It is free again now.", vars)
@@ -544,14 +560,33 @@
       model_unavailable: ["This model isn’t available in your plan", [other]],
       provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
       provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
+      not_resumable: ["This answer has gone on already", []],
       busy: [t("{computer} is busy right now", vars), again],
       disabled: ["Your own plans aren’t available right now", [other]],
       not_found: ["This computer is no longer connected", [other]],
+      helper_unavailable: ["A model you named with @ isn’t available right now", again],
       disk_full: [diskFull(device), again],
       too_large: [t("This message is too large for {provider}", vars), [other]],
     }[code];
     if (!simple) return App.connectAccess?.problem(code, { device, computer, retry }) || null;
     return simple ? { title: simple[0], tone: "partial", body: "", actions: simple[1] } : null;
+  }
+
+  // A helper that worked at consens: nothing of the plan has to do with it,
+  // and it is the agent that goes on, not the person.
+  function helperCard(code, device) {
+    const title = {
+      allowance_reached: "Today’s allowance is used up",
+      not_allowed: "This model was no longer released for this answer",
+      model_unavailable: "This model isn’t available right now",
+      provider_busy: "This model is busy right now",
+      provider_error: "This model couldn’t finish its answer",
+      too_large: "The task was too large for this model",
+      interrupted: "The helper was interrupted",
+      device_offline: "Your computer isn’t reachable",
+      disk_full: diskFull(device),
+    }[code];
+    return title ? { title, tone: "partial", body: "", actions: [] } : null;
   }
 
   // The computer has no room left. What was written stays readable, and the
@@ -607,6 +642,8 @@
 
   // Which plan answered last in a chat, for its mark in the sidebar.
   const authors = new Map();
+  // What its newest answer begins with, for the page Tasks.
+  const gists = new Map();
   // Temporary chats: nothing of them is written down in this browser.
   const temporaryChats = new Set();
   // Which level of access a chat has, as its computer said last.
@@ -627,18 +664,21 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "project", "check"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "project", "check"];
   const ROUTES = [
     { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, to: id => `/bookmarks/${id}/conversation`, query: true },
     { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/title$/, to: id => `/bookmarks/${id}/title`, body: ["title"] },
     { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/pin$/, to: id => `/bookmarks/${id}/pin`, body: ["pinned"] },
     { method: "DELETE", path: /^\/chats\/([^/]+)$/, to: id => `/chats/${id}` },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/live$/, to: id => `/agent/chats/${id}/live`, query: true },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/turns\/([^/]+)\/pick$/, to: (id, turn) => `/agent/chats/${id}/turns/${turn}/pick`, body: ["answer", "checks"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/, to: (id, run) => `/agent/chats/${id}/requests/${run}/stop` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes$/,
       to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "now", "note_id"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/,
       to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}/now` },
+    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/changes$/, to: id => `/agent/chats/${id}/changes` },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/changes\/look$/, to: id => `/agent/chats/${id}/changes/look`, body: ["path"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/hold$/,
       to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files$/, to: id => `/files/${id}`, files: true },
@@ -693,7 +733,7 @@
       parts[0] = own.chat;
       const body = entry.body && only(bodyOf(options), entry.body);
       return { device: own.device, chat: segment, files: entry.files === true, url: base(own.device) + entry.to(...parts) + (entry.query && query ? `?${query}` : ""),
-        ...(/\/(?:notes|hold)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? signs(own.device, projects.get(segment)) } : {}),
+        ...(/\/(?:notes|hold|pick)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? signs(own.device, projects.get(segment)) } : {}),
         options: { ...options, ...(body ? { body: JSON.stringify(body) } : {}) } };
     }
     return { answer: refusal(404, "not_available") };
@@ -728,7 +768,7 @@
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
     "client_request_id", "agent_answer_fixed_at", "unread_notes"];
-  const FAILURE = ["code", "error_code", "resets_at", "retry_after"];
+  const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold"]);
 
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -736,6 +776,8 @@
   function readFailure(value, device, plan) {
     return { ...only(value, FAILURE), plan, device_name: state.devices.find(item => item.id === device)?.name || "" };
   }
+
+  const planOfTurn = id => parse(id)?.plan || (String(id || "").startsWith(`${CONSENS}:`) ? CONSENS : "");
 
   function readProject(raw) {
     if (!record(raw) || !LEVELS.includes(raw.access)) return null;
@@ -796,7 +838,7 @@
     const review = raw.agent_review && App.planReview?.read(raw.agent_review, raw.consensus);
     if (review) turn.agent_review = review;
     const settings = record(raw.agent_settings) ? raw.agent_settings : {};
-    turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids"]), device_id: device,
+    turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids"]), ...App.connectSeveral?.read(settings), device_id: device,
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
     if (settings.check === "consens") turn.agent_settings.check = "consens";
@@ -805,7 +847,7 @@
     if (changes) turn.changes = changes;
     if (hold) turn.hold = hold;
     if (record(raw.agent_failure)) {
-      turn.agent_failure = readFailure(raw.agent_failure, device, parse(turn.agent_settings.model_id)?.plan || "");
+      turn.agent_failure = readFailure(raw.agent_failure, device, planOfTurn(turn.agent_settings.model_id));
     }
     if (Array.isArray(turn.agent_activity)) turn.agent_activity = turn.agent_activity.filter(record).map(item => readActivity(item, device));
     return turn;
@@ -833,6 +875,7 @@
     const id = chatId(device, raw?.id);
     if (!id) return null;
     if (PROVIDERS[raw.provider]) authors.set(id, raw.provider);
+    gists.set(id, text(raw.gist, 200));
     learn(id, raw.project);
     return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300), title_source: "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
@@ -842,7 +885,7 @@
   function readData(raw, device) {
     if (!record(raw)) return raw;
     const data = only(raw, ["status", "response", "turn_id", "temporary", "recoverable", "recovery_state", "folder_kept", "known",
-      "has_more", "next_cursor", "file", "files", "seq", "text", "kind", "last_seq", "more", "done", ...FAILURE]);
+      "has_more", "next_cursor", "file", "files", "lines", "from", "cut", "seen", "seq", "text", "kind", "last_seq", "more", "done", ...FAILURE]);
     // The relay sends opaque bytes. Derive the preview from the computer's
     // file list so saved answers work too. HTML uses the sandbox for written
     // pages, with the same 2 MiB limit as a shared page (html_page.py).
@@ -895,7 +938,7 @@
   function failureWords(failure, device) {
     if (failure.code === "chat_not_found") return "This chat is no longer on your computer.";
     const view = card({ ...failure, plan: failure.plan || "chatgpt" }, { retry: false, device });
-    return view && (failure.plan || failure.code === "disk_full") ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
+    return view && (failure.plan || ["disk_full", "helper_unavailable"].includes(failure.code)) ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
   }
 
   function readResponse(response, device, chat = "") {
@@ -973,7 +1016,7 @@
   window.addEventListener("online", comeBack);
 
   App.connect = {
-    PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isTemporary: id => temporaryChats.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
     load, request, ask, inUse,
@@ -986,6 +1029,8 @@
     // The state of the access moved on: every surface draws again.
     changed: emit, user: () => state.uid,
     project: id => projects.get(id) || null, learn,
+    // Whether what is said in this chat goes out with this browser's signature.
+    signs: id => Boolean(chat(id)) && signs(chat(id).device, projects.get(id)),
     // Whether the server can send the way to the computer by email.
     mail: () => state.mail,
     // Chats on a computer: `chat(id)` tells one from its id.
@@ -1002,7 +1047,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", owns, entry, remember, groups, rows, help, blocked, usage, usageLines, askUsage, composer, card, sendBlocker, connectLabel,
+    planOf: id => parse(id)?.plan || "", owns, entry, remember, groups, rows, help, blocked, usage, usageLines, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
     // The first model of a plan that can answer now, its own default first.
     firstReady(plans = state.allowed, wanted = "") {
       for (const plan of plans) {

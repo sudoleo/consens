@@ -1049,8 +1049,8 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-evidence-link .consensus-tab-label { white-space: nowrap; }
 @media (min-width: 641px) {
   .thread-ask-text, .thread-history-question-text { text-wrap: pretty; }
-  .agent-answer > .consensus-answer-body, .thread-history-answer-body { line-height: 1.6; }
-  :is(.agent-answer > .consensus-answer-body, .thread-history-answer-body) > p:not(:last-child) {
+  .agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body { line-height: 1.6; }
+  :is(.agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body) > p:not(:last-child) {
     margin-bottom: .85em;
   }
   #agentAnswerBody:is(.is-stream-revealing, .is-marks-revealing) {
@@ -1137,10 +1137,10 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
   .agent-review > .agent-review-status::before { content: ''; flex: none; width: 6px; height: 6px; margin: calc(0.7em - 3px) 0 0; }
   .agent-review > .agent-review-reviewers { min-height: 0; margin: 0 0 var(--space-2); }
 }
-/* Narrower than the smallest iPhone a row with Answers would not hold its
-   six cells: Watch joins Answers behind "…". */
+/* Narrower than the smallest iPhone a row would not hold its six cells:
+   Watch joins what already waits behind "…". */
 @media (max-width: 359px) {
-  .agent-review:has(> .agent-more-pill):has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden])) > .consensus-share-pill.agent-watch-pill { display: none; }
+  .agent-review:has(> .agent-more-pill):has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden]), > .agent-branch-pill) > .consensus-share-pill.agent-watch-pill { display: none; }
 }
 .agent-evidence-focus { display: inline-flex; gap: 8px; align-items: center; min-width: 0; max-width: 100%; color: var(--ink-3); }
 .agent-evidence-focus select { min-width: 0; max-width: 260px; background: transparent; color: var(--ink-2); border: 0; font: inherit; padding: 6px 0; }
@@ -1743,7 +1743,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 /* A message the user sent into the running response (agent-activity.js
    userNote): their words in full ink after a quiet "You". */
 .agent-user-note { color: var(--ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); overflow-wrap: anywhere; white-space: pre-wrap; }
-/* The same messages in the turn (agent-activity.js userMessages): the
+/* The same messages in the turn (agent-activity.js messagesOf): the
    user's own turn, as their question stands (.thread-ask-bubble), only
    while the activity is folded. */
 .agent-user-messages { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }
@@ -1755,6 +1755,38 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   margin: 0; color: var(--ink); font-family: var(--font-sans); font-size: var(--font-size-base);
   line-height: var(--line-height-reading); letter-spacing: var(--tracking-tight); overflow-wrap: anywhere; white-space: pre-wrap;
 }
+/* Among the live lines (converse): at the first line's place it stands as
+   high as it will without them (.agent-user-messages). The room under it is
+   there from the start for what happens to it until it is read, so neither
+   that line's coming nor its going moves anything. */
+.agent-progress > .agent-user-message { width: fit-content; margin: var(--space-4) 0 var(--space-6) auto; }
+.agent-progress > .agent-user-message:has(+ .agent-user-message) { margin-bottom: 0; }
+.agent-progress > .agent-user-message + .agent-user-message { margin-top: var(--space-2); }
+.agent-user-message { position: relative; }
+/* Over the lines it passes on its way up from the field. */
+.agent-user-message.is-flying { z-index: 2; will-change: translate; }
+.agent-user-message > .agent-user-message-text { margin: 0; }
+.agent-user-message-by { display: block; margin-bottom: 2px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.4; }
+.agent-user-message-text { transition: opacity var(--dur-state) var(--ease-standard); }
+.agent-user-message.is-waiting > .agent-user-message-text { opacity: .6; }
+.agent-user-message-state {
+  position: absolute; top: calc(100% + 3px); right: 0; display: flex; gap: var(--space-2); white-space: nowrap;
+  max-width: calc(100vw - 2 * var(--space-4)); color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.4;
+  /* Most are read within a moment: a line that came and went would flicker. */
+  animation: agent-message-state var(--dur-state) var(--ease-standard) calc(2 * var(--dur-state)) both;
+}
+@keyframes agent-message-state { from { opacity: 0; visibility: hidden; } }
+.agent-user-message-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.agent-user-message-state > .agent-queue-now { position: relative; min-height: 0; padding: 0; }
+.agent-user-message-state > .agent-queue-now[hidden] { display: none; }
+/* A finger's 44px without the height. */
+.agent-user-message-state > .agent-queue-now::after { content: ''; position: absolute; inset: -14px -10px; }
+/* The lines that stood over a message as the answer takes over (land):
+   they fade where they stood while the message glides up over them. */
+.agent-answer-activity { position: relative; }
+.agent-progress-gone { position: absolute; inset: 0 0 auto; margin: 0; pointer-events: none; }
+.agent-progress-gone > * { position: absolute; left: 0; right: 0; margin: 0; }
+.agent-user-messages { position: relative; z-index: 1; }
 /* A reviewer's halt in the activity (agent-activity.js holdView): who, why,
    what the user decided. The partial tone marks it while it waits. */
 .agent-hold-step { display: grid; gap: 2px; color: var(--ink); font-size: var(--font-size-ui); line-height: 1.55; }
@@ -2544,7 +2576,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   .agent-progress > .agent-plan { font-size: 0.9375rem; }
 
   /* The answer's text. */
-  .agent-answer > .consensus-answer-body, .thread-history-answer-body { line-height: 1.55; }
+  .agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body { line-height: 1.55; }
   .consensus-answer-body p { margin-bottom: .85em; }
   .consensus-answer-body :is(ul, ol) { margin-block: .85em; padding-inline-start: 22px; }
   .consensus-answer-body li { padding-inline-start: 2px; }

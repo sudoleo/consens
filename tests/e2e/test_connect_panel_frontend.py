@@ -1,0 +1,362 @@
+"""The panel beside a chat on the user's computer in the built page
+(docs/connect.md, "Die Leiste am Chat"): where the chat works, what it changed,
+who works on it, and what every row leads to."""
+import copy
+import re
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect
+from test_connect_access import DIFF, FILES, WEBSITE, Station, changed
+from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
+    DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _json, ask, chat_row, device, frame, open_app, phase4_server, pick, suffix, shot, turn)
+from test_connect_helpers_frontend import FOUR, ONE, THREE, TWO, Team, helper, team, told
+import pytest
+
+PROJECT = {"id": WEBSITE, "name": "website", "access": "folder", "keyed": True}
+VIEWS = pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
+QUESTION = "Bau die Kontaktseite um."
+
+
+class Desk(Team, Station):
+    """A computer whose helpers can be read and whose chats work in folders of the user's."""
+
+    def __init__(self, *, project=PROJECT, helped=(), **more):
+        super().__init__({**device(), "access": 1}, **more)
+        self.opened, self.branch, self.project = [], "feat/kontakt", project
+        self.rows = [chat_row(1, "Kontaktseite umbauen", provider="claude", **({"project": project} if project else {})), chat_row(2, "Impressum prüfen", provider="claude")]
+        self.chats = self.rows
+        first = turn(1, QUESTION, "Die Kontaktseite hat jetzt ein Formular.", "claude", changes=changed())
+        second = turn(2, "Und das Impressum?", "Das Impressum ist aktualisiert.", "claude", changes=changed([{**FILES[0], "path": "impressum.html", "added": 4, "removed": 0}]), position=2)
+        for one in (first, second):
+            if project:
+                one["agent_settings"]["project"] = project
+            else:
+                one.pop("changes")
+        if helped:
+            second["agent_activity"] = [{"id": "h", "kind": "tool", "name": "delegate", "status": "succeeded", "helpers": list(helped)}]
+        self.turns = {**self.turns, self.rows[0]["id"]: [first, second], self.rows[1]["id"]: [turn(3, "Zug oder Flug?", "Der Zug.", "claude")]}
+
+    def reach(self, route):
+        path = urlsplit(route.request.url).path
+        if path.endswith("/folder"):
+            self.calls.append(("GET", path))
+            return _json(route, {"here": True, "branch": self.branch})
+        if path.endswith("/folder/open"):
+            line = "POST /" + path.split("/connect/d/", 1)[1].split("/", 1)[1]
+            refused = self.check(line, route.request.post_data_json)
+            self.opened.append(refused or line)
+            return _json(route, {"status": "open"})
+        if "/changes/" in path and "/turns/" in path:
+            return _json(route, DIFF)
+        return super().reach(route)
+
+
+def begin(browser, server, view, desk, title="Kontaktseite", wait=True):
+    context, page = open_app(browser, server, desk, view, handheld=view[0] < 700)
+    page.wait_for_function("id => App.connectAccess.of(id)", arg=MAC)
+    page.evaluate("id => App.connectAccess.refresh(id)", MAC)
+    choose(page, title)
+    if wait:
+        expect(page.locator("#connectPanelButton")).to_be_visible()
+    return context, page
+
+
+def choose(page, title):
+    if page.viewport_size["width"] < 700:
+        page.locator("#toggleSidebarButton").click()
+    page.locator(".sidebar .bookmark", has_text=title).click()
+    page.wait_for_function("title => document.querySelector('.sidebar .bookmark.is-active')?.textContent.includes(title)", arg=title)
+
+
+def open_panel(page):
+    page.locator("#connectPanelButton").click()
+    panel = page.locator("#connectPanel")
+    expect(panel).to_be_visible()
+    page.wait_for_timeout(450)
+    return panel
+
+
+def level(panel):
+    """The level on show; it has stopped moving."""
+    panel.page.wait_for_function("() => document.querySelector('#connectPanel').getAnimations({subtree: true}).filter(one => one.effect.getTiming().iterations !== Infinity).every(one => one.playState !== 'running')")
+    return panel.locator(".connect-panel-level:not([inert])")
+
+
+def calls_for_help(page, helpers):
+    ask(page, "Teil dir das auf.")
+    body = page.evaluate("() => window.__asked.at(-1).body")
+    frame(page, "accepted", chat_id=body["chat_id"], turn_id="t9", status="accepted")
+    told(page, helpers)
+
+
+def fits(page):
+    return page.evaluate("""() => { const panel = document.querySelector('#connectPanel'), box = panel.getBoundingClientRect();
+        return document.documentElement.scrollWidth <= innerWidth && [...panel.querySelectorAll('.connect-panel-level:not([inert]) *')].filter(node => node.getClientRects().length && !node.closest('.agent-diff, svg'))
+          .every(node => { const at = node.getBoundingClientRect(); return at.left >= box.left - 1 && at.right <= box.right + 1; }); }""")
+
+
+@VIEWS
+def test_where_the_chat_works_and_what_it_changed(browser, phase4_server, view):
+    desk = Desk()
+    context, page = begin(browser, phase4_server, view, desk)
+    try:
+        expect(page.locator("#connectPanel")).to_have_count(0)
+        panel = open_panel(page)
+        top = level(panel)
+        expect(top.locator("h2")).to_have_text("website")
+        texts = ["MacBook Pro", "Projekte/website", "feat/kontakt", "Änderungen"]
+        if view[0] > 700:
+            texts.insert(2, "Im Finder öffnen")
+        expect(top.locator(".connect-panel-words")).to_have_text(texts)
+        expect(top.locator(".connect-panel-tail").last).to_have_text("+34−3")
+        expect(top.locator(".connect-panel-team")).to_be_hidden()
+        assert fits(page)
+        shot(page, f"leiste-{suffix(view)}")
+
+        # Down to the files, and one of them opens its difference right there.
+        top.get_by_role("button", name=re.compile("^Änderungen")).click()
+        files = level(panel)
+        expect(files.locator("h2")).to_have_text("Änderungen")
+        expect(files.locator(".connect-panel-asked")).to_have_text(["Und das Impressum?", QUESTION])
+        files.locator(".agent-changes-file").nth(1).click()
+        expect(files.locator(".agent-diff-line.is-added").first).to_contain_text("Schreib uns")
+        assert fits(page)
+        shot(page, f"leiste-aenderungen-{suffix(view)}")
+        files.get_by_role("button", name="Zurück").click()
+        expect(level(panel).locator("h2")).to_have_text("website")
+        expect(level(panel).get_by_role("button", name=re.compile("^Änderungen"))).to_be_focused()
+
+        if view[0] > 700:
+            page.get_by_role("button", name="Im Finder öffnen").click()
+            page.wait_for_timeout(300)
+            assert desk.opened == [f"POST /agent/chats/{desk.rows[0]['id']}/folder/open"]
+        page.keyboard.press("Escape")
+        expect(panel).to_be_hidden()
+        expect(page.locator("#connectPanelButton")).to_be_focused()
+        expect(page.locator("body")).not_to_have_class(re.compile("agent-sidebar-open"))
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_helper_is_read_and_written_to_in_the_panel(browser, phase4_server, view):
+    desk = Desk(helped=[helper(ONE, "Alte Verweise suchen", "claude", "done", gist="Drei Verweise führen ins Leere.")])
+    context, page = begin(browser, phase4_server, view, desk)
+    try:
+        calls_for_help(page, team()[1:])
+        panel = open_panel(page)
+        top = level(panel)
+        expect(top.locator(".connect-panel-done")).to_have_text("0 von 3 fertig")
+        expect(top.locator(".connect-panel-team > .helper-rows .helper-name")).to_have_text(["Buchungen in Gruppen einteilen", "Oberfläche bauen", "Abos und Fixkosten finden"])
+        assert [node.get_attribute("data-state") for node in top.locator(".agent-sidebar-segments i").all()] == ["out", "busy", "busy"]
+        assert fits(page)
+        shot(page, f"leiste-helfer-{suffix(view)}")
+
+        top.get_by_role("button", name=re.compile("Oberfläche bauen")).click()
+        opened = level(panel)
+        expect(opened.locator("h2").first).to_have_text("Oberfläche bauen")
+        expect(opened.locator(".helper-label")).to_have_text("Claude Opus 5.6")
+        expect(opened.locator(".helper-activity")).to_contain_text("Ich baue zuerst die Übersicht.")
+        expect(page.locator("#helperDialog[open]")).to_have_count(0)
+        assert fits(page)
+        shot(page, f"leiste-helfer-offen-{suffix(view)}")
+        field = opened.get_by_role("textbox")
+        field.fill("Nimm bitte Balken statt Kreise.")
+        field.press("Enter")
+        expect(opened.locator(".helper-window")).to_contain_text("Nimm bitte Balken statt Kreise.")
+        page.wait_for_timeout(700)  # longer than a double tap, which would not stop it
+        assert desk.notes[0][0] == THREE and desk.notes[0][1]["text"] == "Nimm bitte Balken statt Kreise."
+        opened.get_by_role("button", name="Helfer stoppen").click()
+        expect(opened.locator(".helper-answer")).to_have_text("Die Übersicht steht.")
+
+        # Back, and the one of the answer before is read the same way.
+        page.keyboard.press("Escape")
+        top = level(panel)
+        expect(top.get_by_role("button", name=re.compile("Oberfläche bauen"))).to_be_focused()
+        top.get_by_text("Früher").click()
+        top.get_by_role("button", name=re.compile("Alte Verweise")).click()
+        expect(level(panel).locator(".helper-answer")).to_contain_text("312 Buchungen")
+        level(panel).get_by_role("button", name="Leiste schließen").click()
+        expect(panel).to_be_hidden()
+    finally:
+        context.close()
+
+
+def test_a_row_in_the_chat_opens_where_the_panel_stands_else_in_a_window(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk())
+    try:
+        calls_for_help(page, team()[1:])
+        row = page.locator(".agent-progress .helper-row", has_text="Oberfläche bauen")
+        row.click()
+        dialog = page.get_by_role("dialog", name="Oberfläche bauen")
+        expect(dialog.locator(".helper-activity")).to_contain_text("Ich baue zuerst")
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        panel = open_panel(page)
+        row.click()
+        expect(level(panel).locator(".helper-activity")).to_contain_text("Ich baue zuerst")
+        expect(page.locator("#helperDialog[open]")).to_have_count(0)
+        # From one to the next without the way back.
+        page.locator(".agent-progress .helper-row", has_text="Abos").click()
+        expect(level(panel).locator("h2").first).to_have_text("Abos und Fixkosten finden")
+        panel.get_by_role("button", name="Leiste schließen").last.click()
+        expect(panel).to_be_hidden()
+        row.click()
+        expect(dialog.locator(".helper-activity")).to_contain_text("Ich baue zuerst")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_what_waits_stands_first(browser, phase4_server, view):
+    context, page = begin(browser, phase4_server, view, Desk())
+    try:
+        helpers = team()[1:]
+        calls_for_help(page, helpers)
+        expect(page.locator("#connectPanelButton")).not_to_have_class(re.compile("is-asking"))
+        helpers[1] = {**helpers[1], "waiting": True}
+        told(page, helpers)
+        expect(page.locator("#connectPanelButton")).to_have_class(re.compile("is-asking"))
+        page.wait_for_timeout(200)
+        shot(page, f"leiste-wartet-knopf-{suffix(view)}")
+        panel = open_panel(page)
+        first = level(panel).locator(".connect-panel-row").first
+        expect(first).to_have_text("Oberfläche bauen hat eine Frage")
+        shot(page, f"leiste-wartet-{suffix(view)}")
+        first.click()
+        expect(level(panel).locator("h2").first).to_have_text("Oberfläche bauen")
+        expect(panel.get_by_role("button", name="Zurück")).to_be_focused()
+        helpers[1] = {**helpers[1], "waiting": False}
+        told(page, helpers)
+        page.keyboard.press("Escape")
+        expect(level(panel).locator(".connect-panel-row").first).to_have_text("MacBook Pro")
+    finally:
+        context.close()
+
+
+def test_it_stays_from_chat_to_chat_and_never_comes_by_itself(browser, phase4_server):
+    desk = Desk()
+    context, page = begin(browser, phase4_server, DESKTOP, desk)
+    try:
+        panel = open_panel(page)
+        panel.get_by_role("button", name=re.compile("^Änderungen")).click()
+        level(panel)
+        choose(page, "Impressum prüfen")
+        expect(panel).to_be_hidden()
+        expect(page.locator("#connectPanelButton")).to_be_hidden()
+        choose(page, "Kontaktseite")
+        expect(level(panel).locator("h2").first).to_have_text("website")
+        level(panel).get_by_role("button", name="Leiste schließen").click()
+        choose(page, "Impressum prüfen")
+        choose(page, "Kontaktseite")
+        expect(page.locator("#connectPanelButton")).to_be_visible()
+        expect(panel).to_be_hidden()
+        page.reload()
+        page.wait_for_selector(".sidebar .bookmark")
+        expect(page.locator("#connectPanel")).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_a_chat_without_a_project_has_it_for_its_helpers(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk(project=None), wait=False)
+    try:
+        expect(page.locator("#connectPanelButton")).to_be_hidden()
+        calls_for_help(page, team()[1:])
+        top = level(open_panel(page))
+        expect(top.locator("h2")).to_have_text("Dieser Chat")
+        expect(top.locator(".connect-panel-words").nth(1)).to_have_text("Eigener Ordner für diesen Chat")
+    finally:
+        context.close()
+
+
+def test_an_older_program_and_a_computer_that_is_off_leave_rows_out(browser, phase4_server):
+    desk = Desk()
+    reach = desk.reach
+    desk.reach = lambda route: _json(route, {"error": "x", "code": "not_found"}, 404) if urlsplit(route.request.url).path.endswith("/folder") else reach(route)
+    context, page = begin(browser, phase4_server, DESKTOP, desk)
+    try:
+        top = level(open_panel(page))
+        expect(top.locator(".connect-panel-words")).to_have_text(["MacBook Pro", "Projekte/website", "Änderungen"])
+        desk.devices = [{**item, "online": False} for item in copy.deepcopy(desk.devices)]
+        page.evaluate("() => App.connect.load({ force: true })")
+        expect(top.locator(".connect-panel-tail").first).to_have_text("Nicht erreichbar")
+    finally:
+        context.close()
+
+
+NOTES = {"id": "b" * 12, "name": "notizen", "access": "folder", "keyed": True}
+
+
+class Shelf(Desk):
+    """Many chats: seven in one folder, one in a second, two in none."""
+
+    def __init__(self):
+        super().__init__()
+        self.rows += [chat_row(number, f"Website Aufgabe {number}", provider="chatgpt", project=PROJECT) for number in range(3, 11)]
+        self.rows += [chat_row(12, "Notizen sortieren", provider="claude", project=NOTES)]
+        self.folders.append({**self.folders[0], "id": NOTES["id"], "name": "notizen"})
+
+
+@VIEWS
+def test_folders_stand_in_the_list(browser, phase4_server, view):
+    desk, phone = Shelf(), view[0] < 700
+    context, page = open_app(browser, phase4_server, desk, view, handheld=phone)
+    try:
+        page.wait_for_function("id => App.connectAccess.of(id)", arg=MAC)
+        drawer = lambda: phone and page.locator("#toggleSidebarButton").click()
+        drawer()
+        folders, chats = page.locator(".sidebar .connect-folder"), page.locator(".sidebar .bookmark.in-project:not(.is-folded)")
+        expect(folders.locator(".chat-project-name")).to_have_text(["website", "notizen"])
+        expect(page.locator(".chat-projects-heading h3")).to_have_text("Projekte")
+        expect(chats).to_have_count(6)
+        expect(page.locator(".sidebar .bookmark:not(.in-project)", has_text="Impressum prüfen")).to_be_visible()
+        page.wait_for_timeout(400)
+        shot(page, f"liste-{suffix(view)}")
+        page.get_by_role("button", name="Alle 9 Chats anzeigen").click()
+        expect(chats).to_have_count(10)
+        page.wait_for_timeout(400)
+
+        # Closed it is one row, here and after the next visit.
+        folders.first.locator(".chat-project-toggle").click()
+        expect(chats).to_have_count(1)
+        page.reload()
+        page.wait_for_selector(".sidebar .connect-folder", state="attached")
+        drawer()
+        expect(folders).to_have_count(2)
+        expect(chats).to_have_count(1)
+        folders.first.locator(".chat-project-toggle").click()
+        expect(chats).to_have_count(6)
+
+        # The search opens every folder, and a folder's name finds its chats.
+        page.evaluate("() => { const field = document.getElementById('chatSearch'); field.value = 'website'; filterBookmarks('website'); }")
+        expect(page.locator(".sidebar .connect-folder:visible")).to_have_count(1)
+        expect(page.locator(".sidebar .bookmark:visible")).to_have_count(9)
+        page.evaluate("() => { document.getElementById('chatSearch').value = ''; filterBookmarks(''); }")
+
+        folders.nth(1).hover()
+        page.get_by_role("button", name="Neuer Chat in notizen").click()
+        expect(page.locator("#composerAccess")).to_contain_text("notizen")
+        expect(page.locator("body")).to_have_class(re.compile("is-hero"))
+        assert page.evaluate("() => App.agentChat.pick().device_id") == MAC
+    finally:
+        context.close()
+
+
+def test_folders_stand_before_the_computer_answers_and_go_with_it(browser, phase4_server):
+    desk = Shelf()
+    context, page = open_app(browser, phase4_server, desk, DESKTOP)
+    try:
+        folders = page.locator(".sidebar .connect-folder")
+        expect(folders).to_have_count(2)
+        page.wait_for_function("() => (localStorage.getItem('consensio.planChats.v1') || '').includes('notizen')")
+        desk.devices = [{**item, "online": False} for item in desk.devices]
+        page.reload()
+        expect(folders).to_have_count(2)
+        expect(page.locator(".sidebar .bookmark.in-project.is-away").first).to_be_visible()
+        desk.devices = []
+        page.evaluate("() => App.connect.load({ force: true })")
+        expect(folders).to_have_count(0)
+        expect(page.locator(".chat-projects-heading")).to_have_count(0)
+    finally:
+        context.close()

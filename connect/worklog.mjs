@@ -74,10 +74,26 @@ export class WorkLog {
     return entry;
   }
 
-  /** Every event of the provider program (providers/*.mjs) comes by here. */
+  /** What a saved turn shows of its work: for an answer whose provider program is long gone. */
+  static of(turn, folder) {
+    const log = new WorkLog({ folder });
+    for (const { kind, id, name, status, text, from_user: added, command, output, exit_code, queries, sources, host, path: file } of turn.agent_activity) {
+      const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
+      if (added) log.add({ k: "note", text });
+      else if (kind === "tool" && what) log.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command, output, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, path: file });
+    }
+    return log;
+  }
+
+  /**
+   * Every event of the provider program (providers/*.mjs) comes by here, also
+   * those of a helper with its number (`helper`). Several work at the same
+   * time, so nothing of one may be taken for another's.
+   */
   add(event) {
     if (event.k === "tool") this.tool(event);
-    else if (event.k === "wrote") this.wrote(event.steps);
+    else if (event.k === "wrote") this.wrote(event);
+    else if (event.k === "helper") this.helped(event);
     else if (event.k === "aside") this.push({ kind: "step", said: this.clean(event.text) });
     else if (event.k === "note") this.push({ kind: "user", user_added: this.clean(event.text) });
     else if (event.k === "reasoning") this.thought(event);
@@ -97,14 +113,24 @@ export class WorkLog {
     if (entry.thought.length < ENTRY_CHARS) entry.thought += text;
   }
 
+  /** What a helper was told, or what the agent got back from it. */
+  helped({ helper, title, label, task, text, reason }) {
+    this.push({
+      kind: "tool", tool: "delegate", helper,
+      ...(task === undefined ? { result: this.clean(text ?? reason), failed: text === undefined } : { task: this.clean(`${title} (${label})\n${task}`) }),
+    });
+  }
+
   tool(tool) {
-    let entry = this.tools.get(tool.id);
+    const { helper } = tool;
+    const key = `${helper || ""} ${tool.id}`;
+    let entry = this.tools.get(key);
     if (!entry) {
       // A change may be told before the tool that made it.
       const last = this.entries.at(-1);
-      entry = last?.files && !last.what && last.of === tool.path ? last : this.push({ kind: "tool", of: tool.path });
+      entry = last?.files && !last.what && last.of === tool.path && last.helper === helper ? last : this.push({ kind: "tool", of: tool.path, helper });
       Object.assign(entry, { what: tool.name, tool: TOOLS[tool.name] || "other" });
-      this.tools.set(tool.id, entry);
+      this.tools.set(key, entry);
     }
     entry.running = tool.state === "running";
     if (tool.state === "failed") entry.failed = true;
@@ -122,7 +148,7 @@ export class WorkLog {
     return this.clean(text.startsWith("…") ? text.replace(/^…\S*/, "…") : text);
   }
 
-  wrote(steps) {
+  wrote({ steps, helper }) {
     if (!steps.length) return;
     const of = steps.map(({ path: file }) => this.name(file)).join(", ");
     const files = steps.map((step) => {
@@ -132,9 +158,9 @@ export class WorkLog {
         ...(text === null ? { deleted: true } : { lines: holdsKeys(file) ? KEPT_BACK : this.clean(changedLines(step)) }),
       };
     });
-    const open = this.entries.findLast((entry) => entry.running && entry.of === of && !entry.files);
+    const open = this.entries.findLast((entry) => entry.running && entry.of === of && entry.helper === helper && !entry.files);
     if (open) open.files = files;
-    else this.push({ kind: "tool", tool: TOOLS.edit, of, files });
+    else this.push({ kind: "tool", tool: TOOLS.edit, of, files, helper });
   }
 
   /** Whether anything happened on the computer. Without it there is only the answer to read, and nobody pays for more. */
@@ -168,7 +194,7 @@ export class WorkLog {
   /** Whether these words stand in that step. A reviewer who stops the work has to show them. */
   holds(number, words) {
     const entry = Number.isInteger(number) && this.entries[number - 1];
-    const texts = entry ? [entry.command, entry.output, entry.said, entry.thought, entry.user_added, entry.search, entry.page, entry.path, ...(entry.files || []).flatMap((file) => [file.path, file.lines])] : [];
+    const texts = entry ? [entry.command, entry.output, entry.said, entry.thought, entry.user_added, entry.search, entry.page, entry.path, entry.task, entry.result, ...(entry.files || []).flatMap((file) => [file.path, file.lines])] : [];
     return texts.some((text) => says(text, words));
   }
 
@@ -204,13 +230,15 @@ function fitted(steps, limit) {
 /** An entry as the reviewer reads it. */
 export function shownEntry(entry, limit = ENTRY_CHARS) {
   const cut = (text) => shortened(text, limit);
-  const { number, kind, command, output, exit_code: code, running, failed, search, page, path: file, files } = entry;
-  const shown = { entry: number };
+  const { number, kind, command, output, exit_code: code, running, failed, search, page, path: file, files, helper, task, result } = entry;
+  const shown = { entry: number, ...(helper ? { helper } : {}) };
   if (kind === "app") return { ...shown, app_note: entry.app };
   if (kind === "user") return { ...shown, user_added: cut(entry.user_added) };
   if (entry.thought !== undefined) return { ...shown, thought: cut(withoutSecrets(entry.thought)) };
   if (entry.said !== undefined) return { ...shown, said: cut(entry.said) };
-  if (command !== undefined) Object.assign(shown, { command: cut(command), ...(output === undefined ? {} : { output: cut(output) }), ...(code === undefined ? {} : { exit_code: code }) });
+  if (task !== undefined) shown.told_helper = cut(task);
+  else if (result !== undefined) shown.helper_returned = cut(result);
+  else if (command !== undefined) Object.assign(shown, { command: cut(command), ...(output === undefined ? {} : { output: cut(output) }), ...(code === undefined ? {} : { exit_code: code }) });
   else if (files) shown.changed = files.map((one) => (one.lines === undefined ? one : { ...one, lines: cut(one.lines) }));
   else if (search !== undefined) shown.searched = search;
   else if (page !== undefined) shown.opened_page = page;

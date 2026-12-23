@@ -31,7 +31,11 @@ MESSAGE_CHARS = 1024 * 1024
 CHUNK_BYTES = 64 * 1024
 # How far the computer may run ahead of a browser that reads slowly.
 WINDOW_BYTES = 256 * 1024
-MAX_OPEN = 16
+# Every page keeps one open for the tasks and one for each answer it began.
+MAX_OPEN = 64
+# Streams stay open for as long as an answer or a page lasts. They leave room
+# for the short requests, or nobody could stop or delete anything any more.
+MAX_LASTING = MAX_OPEN - 8
 # Longer than any computer takes from its token check to its line.
 DROP_MEMORY_SECONDS = 600
 SEND_SECONDS = 20
@@ -187,6 +191,8 @@ class Line:
         self.loop = asyncio.get_running_loop()
         self.exchanges: dict[int, Exchange] = {}
         self.providers: dict = {}
+        # Whether its program knows consens' models as helpers (connect_helpers.py).
+        self.helpers = False
         self.access = 0
         self.checks = 0
         # What the computer said and Firestore does not know yet.
@@ -213,10 +219,10 @@ class Line:
                 self.lost()
                 raise LineError("device_offline") from None
 
-    def open(self) -> Exchange:
+    def open(self, lasting: bool = False) -> Exchange:
         if self.closed.is_set():
             raise LineError("device_offline")
-        if len(self.exchanges) >= MAX_OPEN:
+        if len(self.exchanges) >= (MAX_LASTING if lasting else MAX_OPEN):
             raise LineError("busy")
         self.used = time.monotonic()
         self._number += 1
@@ -315,7 +321,9 @@ class Pace:
 
 
 class Hub:
-    def __init__(self):
+    def __init__(self, on_drop=lambda uid, device_id: None):
+        # What else ends with a computer's access, "" for all of the account's.
+        self.on_drop = on_drop
         self._lock = threading.Lock()
         self._lines: dict[tuple[str, str], Line] = {}
         self._dropped: dict[tuple[str, str], tuple[float, str]] = {}
@@ -393,6 +401,7 @@ class Hub:
             line = self._lines.pop((uid, device_id), None)
         if line is not None:
             self._end(line, reason)
+        self.on_drop(uid, device_id)
 
     def drop_account(self, uid: str, reason: str = "revoked") -> None:
         with self._lock:
@@ -400,6 +409,7 @@ class Hub:
             lines = [self._lines.pop(key) for key in list(self._lines) if key[0] == uid]
         for line in lines:
             self._end(line, reason)
+        self.on_drop(uid, "")
 
     def tell(self, uid: str, device_id: str, message: dict) -> bool:
         """A short message without an answer, from any thread."""

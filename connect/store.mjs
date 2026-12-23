@@ -40,10 +40,10 @@ export function sessionsOf({ sessions, past = [], folder = "" }) {
   return [...all.values()];
 }
 
-/** When the questions of the chat in `dir` were asked, in order, each read only when it is wanted. One still being answered is no evidence of what was there before it. */
-export function* askedAt(dir) {
+/** When the questions of the chat in `dir` were asked, in order, up to the one at `last`, each read only when it is wanted. One still being answered is no evidence of what was there before it. */
+export function* askedAt(dir, last = Infinity) {
   for (const name of fs.readdirSync(path.join(dir, "turns")).sort()) {
-    const turn = /^\d{6}\.json$/.test(name) ? readJson(path.join(dir, "turns", name), null, { damaged: null }) : null;
+    const turn = /^\d{6}\.json$/.test(name) && parseInt(name, 10) <= last ? readJson(path.join(dir, "turns", name), null, { damaged: null }) : null;
     if (turn && turn.status !== "pending" && Date.parse(turn.created_at)) yield Date.parse(turn.created_at);
   }
 }
@@ -71,6 +71,8 @@ export class ChatStore {
     this.log = log;
     this.dir = privateDir(path.join(dir, "chats"));
     this.chats = new Map();
+    /** The chats of helpers by the chat they help: asked before every answer, however many chats there are. */
+    this.families = new Map();
     this.late = new Map();
     this.unread = new Set(fs.readdirSync(this.dir).filter((id) => ID.test(id)));
     this.load();
@@ -90,7 +92,7 @@ export class ChatStore {
   read(id) {
     const chat = readJson(path.join(this.dir, id, "chat.json"));
     this.unread.delete(id);
-    if (chat?.id === id) this.chats.set(id, chat);
+    if (chat?.id === id) this.hold(chat);
   }
 
   path(id, ...rest) {
@@ -107,15 +109,22 @@ export class ChatStore {
     return !this.chats.has(id) && !this.unread.has(id);
   }
 
-  create({ title = "", temporary = false }) {
+  /** `parent` = {chat, turn}: the chat of a helper, which works in the folder of that turn's chat. */
+  create({ title = "", temporary = false, parent = null, folder = "", folder_at = "" }) {
     const id = randomBytes(16).toString("hex");
     const now = new Date().toISOString();
     const chat = {
       id, title: deriveTitle(title), title_source: "", query: "", temporary: temporary === true, created_at: now, updated_at: now,
-      turn_count: 0, turns: [], pinned_at: null, model_label: "", folder: "", sessions: {},
+      turn_count: 0, turns: [], pinned_at: null, model_label: "", folder, folder_at, sessions: {}, ...(parent ? { parent } : {}),
     };
     this.save(chat);
     return chat;
+  }
+
+  hold(chat) {
+    this.chats.set(chat.id, chat);
+    const parent = chat.parent?.chat;
+    if (parent) this.families.set(parent, (this.families.get(parent) || new Set()).add(chat.id));
   }
 
   write(file, value) {
@@ -125,7 +134,7 @@ export class ChatStore {
 
   save(chat) {
     this.write(this.path(chat.id, "chat.json"), chat);
-    this.chats.set(chat.id, chat);
+    this.hold(chat);
   }
 
   /**
@@ -136,7 +145,7 @@ export class ChatStore {
   keep(chat, turn = null) {
     if (turn) this.late.set(this.turnFile(chat.id, turn.position), turn);
     this.late.set(this.path(chat.id, "chat.json"), chat);
-    this.chats.set(chat.id, chat);
+    this.hold(chat);
     return this.flush();
   }
 
@@ -152,6 +161,8 @@ export class ChatStore {
   }
 
   delete(id) {
+    const family = this.families.get(this.chats.get(id)?.parent?.chat);
+    if (family?.delete(id) && !family.size) this.families.delete(this.chats.get(id).parent.chat);
     this.chats.delete(id);
     for (const file of this.late.keys()) if (file.startsWith(this.path(id) + path.sep)) this.late.delete(file);
     fs.rmSync(this.path(id), { recursive: true, force: true });
@@ -199,14 +210,19 @@ export class ChatStore {
     return turns;
   }
 
-  /** Chats with a message, newest first. Temporary ones are in no list. */
+  /** The chats of a chat's helpers. */
+  children(id) {
+    return [...this.families.get(id) || []].map((child) => this.chats.get(child));
+  }
+
+  /** Chats with a message, newest first. Temporary ones and those of helpers are in no list. */
   list({ cursor = "", limit }) {
     this.load();
     const order = (a, b) => {
       const [left, right] = a.updated_at === b.updated_at ? [a.id, b.id] : [a.updated_at, b.updated_at];
       return left === right ? 0 : left < right ? 1 : -1;
     };
-    const listed = [...this.chats.values()].filter((chat) => chat.turn_count && !chat.temporary).sort(order);
+    const listed = [...this.chats.values()].filter((chat) => chat.turn_count && !chat.temporary && !chat.parent).sort(order);
     let rows = listed;
     if (cursor) {
       const [updated, id] = decode(cursor);
@@ -249,6 +265,10 @@ export class ChatStore {
     for (const name of [fileId, `${fileId}.json`]) fs.rmSync(this.path(id, "files", name), { force: true });
   }
 
+  bytes(id, fileId) {
+    return fs.readFileSync(this.path(id, "files", fileId));
+  }
+
   file(id, fileId) {
     return ID.test(fileId) ? readJson(this.path(id, "files", `${fileId}.json`)) : null;
   }
@@ -264,9 +284,9 @@ export class ChatStore {
       .filter(Boolean).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
   }
 
-  /** Temporary chats and those that never got a message, a day after they were last used. */
+  /** Temporary chats and those that never got a message, a day after they were last used. A helper's goes with the chat it belongs to. */
   expired(now = Date.now()) {
-    return [...this.chats.values()].filter((chat) => (chat.temporary || !chat.turn_count)
-      && now - Date.parse(chat.updated_at) > TEMPORARY_TTL);
+    return [...this.chats.values()].filter((chat) => (chat.parent ? this.gone(chat.parent.chat) : (chat.temporary || !chat.turn_count)
+      && now - Date.parse(chat.updated_at) > TEMPORARY_TTL));
   }
 }

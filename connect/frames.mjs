@@ -31,9 +31,11 @@ export const FAILURES = {
   interrupted: "The computer stopped while this answer was running.",
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
-  disk_full: "There is no space left on this computer.",
   folder_gone: "This folder cannot be used any more.",
+  disk_full: "There is no space left on this computer.",
   review_unreadable: "The review could not be read.",
+  allowance_reached: "The person's daily allowance at consens is used up.",
+  not_allowed: "The person did not name this model with @ in this message.",
 };
 
 export const turnId = (chat, request) => createHash("sha256").update(`chat-turn\0${chat}\0${request}`).digest("hex").slice(0, 32);
@@ -113,7 +115,8 @@ export class Writer {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage") saved.push({ ...event });
+    // Helpers are reached only through their entry, and what the person wrote is never lost. Both are few.
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.from_user) saved.push({ ...event });
     this.record("activity", { type: "activity", ...event });
   }
 
@@ -123,6 +126,11 @@ export class Writer {
 
   accepted() {
     this.record("accepted", { chat_id: this.turn.chat_id, turn_id: this.turn.id });
+  }
+
+  /** Waits for its turn; `started` comes when it begins. */
+  queued() {
+    this.status("queued", { status: "queued", clear_response: false });
   }
 
   started() {
@@ -146,7 +154,7 @@ export class Writer {
     else if (event.k === "reasoning") this.reasoning(event);
     else if (event.k === "tool") this.tool(event);
     else if (event.k === "note") {
-      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, from_user: true });
+      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true } : { from_user: true }) });
       this.acted = true;
     } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });
     else if (event.k === "compact") this.status("compact", { status: event.state });
@@ -162,6 +170,19 @@ export class Writer {
     }
     this.turn.assistant_response += text;
     this.record("delta", { type: "delta", text });
+  }
+
+  /** The text as a whole, where what was heard of it may have a gap or too much. */
+  restate(text) {
+    const { assistant_response: before } = this.turn;
+    if (text.startsWith(before)) {
+      if (text.length > before.length) this.text(text.slice(before.length));
+      return;
+    }
+    this.turn.assistant_response = "";
+    this.writing = false;
+    this.status("retract", { status: "working", clear_response: true });
+    if (text) this.text(text);
   }
 
   aside(text) {
@@ -208,6 +229,17 @@ export class Writer {
     });
   }
 
+  /** Tasks given to helpers, or a question to several models (`name`): one entry from the beginning of the call to its end, with each helper as it is now. */
+  delegated(id, status, helpers, name = "delegate") {
+    this.closeThought();
+    this.acted = true;
+    const place = this.tools.get(id) || { step: `${this.id}:${id}`, at: this.clock() };
+    this.tools.set(id, place);
+    this.activity(place.step, "tool", "tool", {
+      name, status, started_at: new Date(place.at).toISOString(), helpers, ...(status === "running" ? {} : { duration_ms: this.clock() - place.at }),
+    });
+  }
+
   /** What the answer waits for, and later how that ended (holds.mjs). */
   hold(id, data) {
     this.activity("hold", `hold-${id}`, "hold", data);
@@ -238,7 +270,7 @@ export function publicReview({ agent_review: { first, ...review }, assistant_res
 
 /** The turn as the page gets it. What only this program needs stays here. */
 export function publicTurn(turn) {
-  const { chat_id: _chat, provider: _provider, attachments, ...shown } = turn;
+  const { chat_id: _chat, provider: _provider, begun: _begun, resumed: _resumed, stopped: _stopped, named: _named, attachments, ...shown } = turn;
   return {
     ...shown, consensus: turn.assistant_response, model_answers: {},
     ...(turn.agent_review ? { agent_review: publicReview(turn) } : {}),
@@ -260,7 +292,7 @@ export function bookmarkMeta(chat) {
     mode: "Agent", model_label: chat.model_label || "", timestamp: chat.updated_at,
     pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: false, archived_at: null,
     has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
-    provider: chat.provider || "", project: publicProject(chat),
+    provider: chat.provider || "", gist: chat.gist || "", project: publicProject(chat),
   };
 }
 
@@ -275,7 +307,7 @@ export function finalFrame(chat, turn) {
   }
   return {
     chat_id: chat.id, turn_id: turn.id, turn: shown, response: turn.assistant_response, execution_mode: "agent",
-    bookmark_meta: chat.temporary ? null : bookmarkMeta(chat), google_data: false, google_consent: false, temporary: chat.temporary === true,
+    bookmark_meta: chat.temporary || chat.parent ? null : bookmarkMeta(chat), google_data: false, google_consent: false, temporary: chat.temporary === true,
   };
 }
 

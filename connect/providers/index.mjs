@@ -11,7 +11,7 @@ import { Guard, ownProxy } from "../guard.mjs";
 import { changeSettings, privateDir, readJson, writeJson, writePrivate } from "../paths.mjs";
 import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
-import { maskAccount } from "../text.mjs";
+import { accountKey, maskAccount } from "../text.mjs";
 import { ChatGPTSession, readChatGPTModels } from "./chatgpt.mjs";
 import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
 import { ChatGPTAccount } from "./siwc.mjs";
@@ -71,10 +71,10 @@ export class RealClaude {
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, review, mend, hears, once }) {
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, review, mend, copy, hears, once }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, mend, hears: hears && !mend, proxy, once });
+    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, once });
   }
 
   /**
@@ -139,16 +139,16 @@ export class RealChatGPT {
 
   async look() {
     const { state, detail, email } = this.account.status();
-    const account = maskAccount(email);
-    if (state !== "ready") return { ...EMPTY, state, detail, account };
+    const account = maskAccount(email), owner = accountKey(email);
+    if (state !== "ready") return { ...EMPTY, state, detail, account, owner };
     try {
       const models = await readChatGPTModels(await this.account.accessToken());
-      return { ...EMPTY, state: "ready", account, models };
+      return { ...EMPTY, state: "ready", account, owner, models };
     } catch (error) {
       const code = error.status === 401 ? "signed_out" : error.status === 403 ? "not_eligible" : error.code || "provider_busy";
-      if (code === "signed_out" || code === "not_eligible") return { ...EMPTY, state: code === "signed_out" ? code : "error", detail: code, account };
+      if (code === "signed_out" || code === "not_eligible") return { ...EMPTY, state: code === "signed_out" ? code : "error", detail: code, account, owner };
       // OpenAI cannot be reached right now, which says nothing about the sign-in.
-      return { ...EMPTY, state: "ready", account, models: null };
+      return { ...EMPTY, state: "ready", account, owner, models: null };
     }
   }
 
@@ -171,7 +171,7 @@ export class RealChatGPT {
     return this.account.signOut();
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, review, mend, copy, onIdleLimits }) {
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, review, mend, copy, onIdleLimits }) {
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
     await this.account.accessToken();
@@ -181,7 +181,7 @@ export class RealChatGPT {
     passOn(shared, path.join(codexHome, "models_cache.json"));
     const opened = new ChatGPTSession({
       command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, tokenCommand: this.tokenCommand,
-      ...(mend ? { commands: "", mend } : { commands, access, reads, review }),
+      ...(mend ? { commands: "", mend } : { commands, access, reads, tools, review }),
     });
     opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});
     return opened;
@@ -208,6 +208,7 @@ export class Providers {
     this.looked = {};
     this.freeAt = {};
     this.usedUpAt = {};
+    this.who = {};
     this.timers = {};
     this.sandbox = false;
   }
@@ -265,7 +266,10 @@ export class Providers {
     this.looked[id] = Date.now();
     if (["installing", "signing_in"].includes(this.states[id].state)) return;
     this.sameAccount(id, found);
-    const limited = found.state === "ready" && before.state === "limited" && (this.freeAt[id] || 0) > Date.now();
+    found = { ...found };
+    delete found.owner;
+    // Not by its state before: an answer may have used the plan up during the look, and one look that failed knows nothing of the limit.
+    const limited = found.state === "ready" && (this.freeAt[id] || 0) > Date.now();
     this.set(id, {
       ...found, usage: this.states[id].usage, usage_at: this.states[id].usage_at, models: found.models?.length ? found.models : found.state === "ready" ? before.models : [],
       ...(limited ? { state: "limited", detail: "limit_reached" } : {}),
@@ -292,14 +296,18 @@ export class Providers {
   }
 
   /** What one account has used says nothing about another one. */
-  sameAccount(id, { state, account }) {
+  sameAccount(id, { state, account, owner = account }) {
     const gone = ["signed_out", "absent"].includes(state);
-    const other = Boolean(this.known[id]) && (gone || (Boolean(account) && account !== this.known[id].account));
-    if (gone || other) {
-      this.begun.delete(id);
-      this.asked[id] = 0;
-    }
-    if (!other) return;
+    const known = this.known[id];
+    // The one seen last also counts where nothing is known of its windows.
+    const other = Boolean(owner) && ((Boolean(this.who[id]) && owner !== this.who[id])
+      || (Boolean(known) && account !== known.account));
+    if (gone || owner) this.who[id] = gone ? "" : owner;
+    if (!gone && !other) return;
+    this.begun.delete(id);
+    this.asked[id] = 0;
+    this.freeAt[id] = 0;
+    if (!known) return;
     this.remember(id, undefined);
     this.set(id, { usage: [], usage_at: "" });
   }
@@ -366,7 +374,9 @@ export class Providers {
    */
   outcome(id, result, since = Date.now()) {
     if (result.k === "done") {
-      if (this.states[id].state === "limited" && since <= this.usedUpAt[id]) return;
+      // The limit also holds while a look that failed hides it.
+      const limited = this.states[id].state === "limited" || (this.freeAt[id] || 0) > Date.now();
+      if (limited && since <= this.usedUpAt[id]) return;
       this.freeAt[id] = 0;
       this.set(id, { state: "ready", detail: "" });
     } else if (result.code === "limit_reached") {
@@ -397,6 +407,12 @@ export class Providers {
     const { models } = this.states[id];
     if (!validModel(model) || (models.length && !models.some((entry) => entry.id === model))) return "model_unavailable";
     return null;
+  }
+
+  /** The models of the plans that can be used right now. A used-up plan may be tried, so it is there and says so. */
+  offers() {
+    return PROVIDERS.filter((id) => this.allowed.includes(id) && ["ready", "limited"].includes(this.states[id].state))
+      .flatMap((id) => this.states[id].models.map((model) => ({ id: `plan:${id}:${model.id}`, label: model.label, limited: this.states[id].state === "limited" })));
   }
 
   label(id, model) {

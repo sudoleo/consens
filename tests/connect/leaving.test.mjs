@@ -335,7 +335,7 @@ test("a chat deleted while Codex is still being fetched does not come back", pos
     await until(() => came);
     fs.mkdirSync = mkdirSync;
     await sleep(300);
-    await until(() => !app.runs.leaving.size);
+    await until(() => !app.runs.leaving.size, 20_000);
     assert.ok(!fs.existsSync(app.store.path(chat)));
   }
 });

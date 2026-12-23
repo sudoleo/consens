@@ -1,0 +1,167 @@
+/**
+ * What this computer is working on, for every page of its owner at once: one
+ * small stream with the state of each task. The text of an answer is not in
+ * it; that goes only to a page that shows the chat (live.mjs).
+ *
+ * A stream begins with everything (`all`) and goes on with what changed; where
+ * that is only what a task is doing, `steps` says it without the rest. A page
+ * that comes back simply begins again.
+ */
+const SETTLE = 40;
+/** What a task is doing changes many times a second; nobody reads that fast. */
+const PACE = 400;
+const ENDED_SHOWN = 20;
+const WORDS = 160;
+
+const short = (value) => {
+  const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  return text.length > WORDS ? `${text.slice(0, WORDS - 1).trimEnd()}…` : text;
+};
+
+/** What a finished answer begins with, as one plain line for the lists. */
+export function gistOf(answer) {
+  const lines = String(answer || "").slice(0, 4000).replace(/```[\s\S]*?(?:```|$)/g, "\n").split("\n").map((line) => line.trim());
+  const said = lines.find((line) => line && !/^(?:#{1,6}\s|\||[-*_=]{3,}$|!\[)/.test(line)) || lines.find((line) => /^#{1,6}\s/.test(line))
+    // Only a table or code: its own words then, for an answer never has nothing to say.
+    || String(answer || "").slice(0, 4000).replace(/^```.*$/gm, "").replace(/[|`]|-{3,}/g, " ");
+  return short(said.replace(/^(?:#{1,6}|>|[-*+]|\d{1,3}[.)])\s+/, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, ""));
+}
+
+/** The step in the fields the page words it from, as an entry of the activity. */
+export function stepOf(item) {
+  if (item?.kind === "progress" && !item.from_user && !item.from_agent) return { kind: "progress", text: short(item.text) };
+  if (item?.kind !== "tool") return null;
+  const step = { kind: "tool", name: item.name, status: item.status };
+  for (const key of ["path", "command", "host"]) if (item[key]) step[key] = short(item[key]);
+  if (item.queries?.[0]) step.queries = [short(item.queries[0])];
+  return step;
+}
+
+/** The helpers of a turn in numbers, and whose plans it uses. Nothing for a turn without any. */
+export function helping(turn) {
+  const all = turn.agent_activity.flatMap((item) => item.helpers || []);
+  if (!all.length) return {};
+  return { helpers: { done: all.filter(({ state }) => state === "done" || state === "failed").length, total: all.length }, plans: [...new Set([turn.provider, ...all.map(({ provider }) => provider)])] };
+}
+
+/** Whether an answer or one of its helpers waits for the person. */
+export const waits = (run) => Boolean(run.holds?.open || run.helpers?.some(({ helper }) => helper.waiting));
+
+/** The turn a page must show for the news of a chat to be over. A chat from before that was kept names none: its last one then. */
+export const newsOf = (chat) => chat.unseen.turn || chat.turns?.at(-1);
+
+export class Tasks {
+  constructor({ store, running }) {
+    Object.assign(this, { store, running });
+    this.followers = new Set();
+    this.seq = 0;
+  }
+
+  /** `quick` changes (begun, ended) go out at once, the others at a calm pace. Of a temporary chat no page hears, not even that there is one. */
+  changed(chat, quick = true) {
+    if (this.store.get(chat)?.temporary) return;
+    for (const follower of this.followers) {
+      follower.dirty.add(chat);
+      follower.quick ||= quick;
+      follower.wake?.();
+    }
+  }
+
+  /** null for a chat with nothing to say. A temporary chat is in no list, and a helper's is part of another. */
+  describe(id) {
+    const chat = this.store.get(id);
+    if (!chat || chat.temporary || chat.parent) return null;
+    const run = this.running.get(id);
+    const shared = { id, title: chat.title, updated_at: chat.updated_at };
+    if (run) {
+      return {
+        ...shared, state: run.queued ? "queued" : "running", request: run.request, provider: run.provider, label: run.turn.agent_settings.label,
+        since: new Date(run.startedAt).toISOString(), step: run.queued ? null : run.step || null, ...(waits(run) ? { waiting: true } : {}), ...helping(run.turn),
+      };
+    }
+    if (!chat.unseen) return null;
+    const { helpers, plans } = chat.unseen;
+    return { ...shared, ...(helpers ? { helpers, plans } : {}), state: chat.unseen.state, provider: chat.unseen.provider, label: chat.model_label, turn: newsOf(chat), request: chat.unseen.request, gist: chat.gist || "", code: chat.unseen.code || "", resets_at: chat.unseen.resets_at || null, ...(chat.unseen.resumable ? { resumable: true } : {}), ended_at: chat.updated_at };
+  }
+
+  all() {
+    // What failed waits for the person and must not drop out behind what is merely done.
+    const later = (chat) => Number(chat.unseen.state !== "failed");
+    const ended = [...this.store.chats.values()].filter((chat) => chat.unseen && !chat.temporary && !this.running.has(chat.id))
+      .sort((a, b) => later(a) - later(b) || (a.updated_at < b.updated_at ? 1 : -1)).slice(0, ENDED_SHOWN);
+    return [...this.running.keys(), ...ended.map((chat) => chat.id)].map((id) => this.describe(id)).filter(Boolean);
+  }
+
+  /** `leave` ends the stream for a page that went away while nothing changes. */
+  follow() {
+    const follower = { dirty: new Set(), quick: false, wake: null, left: false };
+    const stream = this.stream(follower);
+    stream.leave = () => {
+      follower.left = true;
+      this.followers.delete(follower);
+      follower.wake?.();
+    };
+    return stream;
+  }
+
+  async* stream(follower) {
+    const frame = (data) => {
+      this.seq += 1;
+      return `id: ${this.seq}\nevent: tasks\ndata: ${JSON.stringify(data)}\n\n`;
+    };
+    const sent = new Map();
+    /** Whether the page has all of it already, but for the step. */
+    const known = ({ step, ...rest }) => {
+      const text = JSON.stringify(rest);
+      const same = sent.get(rest.id) === text;
+      sent.set(rest.id, text);
+      return same;
+    };
+    this.followers.add(follower);
+    try {
+      const tasks = this.all();
+      tasks.forEach(known);
+      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [] });
+      for (;;) {
+        while (!follower.dirty.size && !follower.left) await this.wait(follower);
+        if (follower.left) return;
+        await this.wait(follower, follower.quick ? SETTLE : PACE);
+        if (follower.quick) await new Promise((resolve) => { setTimeout(resolve, SETTLE).unref(); });
+        const ids = [...follower.dirty];
+        follower.dirty.clear();
+        follower.quick = false;
+        const change = { tasks: [], gone: [] };
+        for (const id of ids) {
+          const task = this.describe(id);
+          if (!task) {
+            sent.delete(id);
+            change.gone.push(id);
+            if (!this.store.get(id)) (change.deleted ||= []).push(id);
+          } else if (known(task)) (change.steps ||= []).push({ id, step: task.step || null });
+          else change.tasks.push(task);
+        }
+        yield frame(change);
+      }
+    } finally {
+      this.followers.delete(follower);
+    }
+  }
+
+  /** Until something quick happens, or anything at all where no `limit` is given. */
+  wait(follower, limit = 0) {
+    return new Promise((resolve) => {
+      if (limit && follower.quick) {
+        resolve();
+        return;
+      }
+      const timer = limit ? setTimeout(resolve, limit) : null;
+      follower.wake = () => {
+        if (limit && !follower.quick && !follower.left) return;
+        clearTimeout(timer);
+        follower.wake = null;
+        resolve();
+      };
+      timer?.unref();
+    });
+  }
+}

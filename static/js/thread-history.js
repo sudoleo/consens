@@ -309,6 +309,7 @@
       if (verdict) verdict.classList.add("thread-history-verdict");
       answer.append(answerBody, claimsFallback);
       if (agentTurn) {
+        window.App.connectSeveral?.renderTurn(answer, turnData);
         const activity = document.createElement("div");
         activity.className = "agent-answer-activity";
         window.App.planReview?.sync(turnData);
@@ -344,6 +345,7 @@
           && Boolean(String(turnData.consensus || "").trim()) });
         window.App.planReview?.attach(answerBody, turnData, { eligible: finished });
         window.App.connectAccess?.changes(answerBody, turnData);
+        window.App.connectSeveral?.missing(answerBody, turnData);
         // A Watch belongs to the chat (agent_watches.py):
         // its pill stands under the newest answer only, not under each one.
         window.App.watch?.answerButton?.(answerBody, { question: turnData.question, history: true, eligible: false });

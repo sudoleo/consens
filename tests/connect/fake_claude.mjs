@@ -25,6 +25,9 @@ else {
     process.exit(1);
   }
   let hanging = false;
+  /** Words that came while a long command ran: read when it is over, or when a request names one of them. */
+  let long = false;
+  const queued = [];
   const waiting = new Map();
   let counting = null;
   let hooks = {};
@@ -42,11 +45,23 @@ else {
     } else if (message.type === "control_request" && message.request.subtype === "get_usage") {
       fs.appendFileSync(path.join(here, "usage.jsonl"), `${JSON.stringify(message.request)}\n`);
       if (fake.usage) say({ type: "control_response", response: { request_id: message.request_id, ...fake.usage } });
+    } else if (message.request?.subtype === "interrupt" && message.request.send_now) {
+      const waits = queued.some(({ uuid }) => uuid === message.request.message_uuid);
+      say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { still_queued: queued.map(({ uuid }) => uuid), send_now: waits ? "stopped" : "nothing" } } });
+      if (!waits) continue;
+      long = false;
+      say({ type: "user", uuid: "u-1", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "c-1", is_error: true, content: "The user doesn't want to proceed with this tool use." }] } });
+      say({ type: "result", subtype: "error_during_execution", is_error: true, terminal_reason: "aborted_tools", errors: ["x"], session_id: "s-1" });
+      say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: "none" });
+      for (const one of queued.splice(0)) say({ type: "user", uuid: one.uuid, message: one.message, isReplay: true });
+      text("instead");
+      done();
     } else if (message.type === "control_request" && !fake.deaf) {
       if (hanging || counting) done({ subtype: "error_during_execution", is_error: true });
       clearInterval(counting);
       counting = null;
-    } else if (message.type === "user") {
+    } else if (message.type === "user" && long) queued.push(message);
+    else if (message.type === "user") {
       fs.writeFileSync(path.join(here, "asked"), "");
       const asked = message.message.content;
       fs.appendFileSync(path.join(here, "said.jsonl"), `${JSON.stringify(asked)}\n`);
@@ -57,7 +72,7 @@ else {
         done({ result: `${own[0]} isn't available in this environment.` });
         continue;
       }
-      if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none" });
+      if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none", capabilities: fake.old ? [] : ["interrupt_receipt_v1", "interrupt_send_now_v1"] });
       say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
       const asks = /permit (\{.*\})/.exec(asked);
       if (asks) {
@@ -97,6 +112,10 @@ else {
         text(`noted ${asked}`);
         done();
         done();
+      } else if (asked.includes("long command")) {
+        long = true;
+        text("begun");
+        say({ type: "assistant", message: { content: [{ type: "tool_use", id: "c-1", name: "Bash", input: { command: "sleep 40" } }] } });
       } else if (asked.includes("hang")) {
         hanging = true;
         if (asked.includes("limit")) usedUp();

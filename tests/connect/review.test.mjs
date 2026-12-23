@@ -241,16 +241,23 @@ test("a review goes on without a line, ends with a closed plan and with its chat
   assert.ok(app.runs.idle && app.store.gone(third.chat));
 });
 
-test("four at once, and reviews leave the two answers their place", async (t) => {
-  const { server, app } = await computer(t);
-  const chats = [];
-  for (let i = 0; i < 5; i += 1) chats.push(await answered(server, "pause"));
-  const running = chats.slice(0, 4).map(({ address }) => server.request("POST", address, click()));
-  await until(() => app.runs.running.size === 4);
-  assert.equal((await server.ask("POST", chats[4].address, click())).json.code, "busy");
-  assert.equal(last(await server.ask("POST", "/agent", question(chats[4].chat, "hi"))).data.turn.status, "completed");
+test("a review takes no place from the answers, and there are never more reviews than the computer has places", async (t) => {
+  const { server, app } = await computer(t, { slots: 2 });
+  const chats = [await answered(server, "pause"), await answered(server, "pause"), await answered(server)];
+  const reviews = chats.slice(0, 2).map(({ address }) => server.request("POST", address, click()));
+  await until(() => app.runs.running.size === 2);
+  assert.equal((await server.ask("POST", chats[2].address, click())).json.code, "busy");
+  // Both places are still free for questions, and a third one stands in line for those two alone.
+  const asked = [chats[2].chat, await newChat(server), await newChat(server)].map((chat) => server.request("POST", "/agent", question(chat, "hush")));
+  await until(() => app.runs.active.length === 2 && [...app.runs.running.values()].some((run) => run.queued));
+  assert.deepEqual([app.runs.running.size, app.runs.busy.length], [5, 2]);
+  const [first] = app.runs.active;
+  app.runs.stop(first.chat, first.request);
+  await until(() => ![...app.runs.running.values()].some((run) => run.queued));
+  assert.equal([...app.runs.running.values()].filter((run) => run.review).length, 2, "the reviews go on");
+  reviews.push(...asked);
   app.runs.stopAll();
-  await Promise.all(running.map((request) => request.finish()));
+  await Promise.all(reviews.map((request) => request.finish()));
   assert.ok(app.runs.idle);
 });
 

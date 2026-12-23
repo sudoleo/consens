@@ -1,0 +1,127 @@
+/* ==========================================================================
+   The panel at the right of a chat on the user's computer (connect-panel.js):
+   the activity panel's ground, header, scrim and motion (agent-chat.css), in
+   it two levels. A row with an arrow leads to the second one, which slides
+   over the first as a page does on a phone.
+   ========================================================================== */
+.connect-panel { padding: 0; }
+.connect-panel-level {
+  position: absolute; inset: 0; display: flex; flex-direction: column; box-sizing: border-box; padding: 12px 0 0;
+  background: var(--agent-panel-bg); translate: 0 0; visibility: visible;
+  transition: translate var(--dur-layer) var(--ease-out);
+}
+/* The level that comes in is there from its first frame, or it could not take the focus. */
+.connect-panel-level.is-below, .connect-panel.is-deeper > .connect-panel-level {
+  visibility: hidden; transition: translate var(--dur-layer) var(--ease-out), visibility 0s var(--ease-linear) var(--dur-layer);
+}
+.connect-panel-level.is-below { translate: 100% 0; }
+.connect-panel.is-deeper > .connect-panel-level { translate: -24% 0; }
+.connect-panel.is-deeper > .connect-panel-level.is-below { translate: 0 0; visibility: visible; transition: translate var(--dur-layer) var(--ease-out); }
+.connect-panel .agent-sidebar-header { flex: none; padding: 0 12px 0 18px; }
+.connect-panel .agent-sidebar-header h2 { flex: 1; min-width: 0; margin: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-panel :is(.agent-sidebar-close, .connect-panel-back) { display: grid; place-items: center; width: 34px; height: 34px; min-height: 34px; padding: 0; color: var(--ink-3); }
+.connect-panel-level.is-below > .agent-sidebar-header { gap: 6px; padding-left: 8px; }
+.connect-panel-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px 16px; scrollbar-width: thin; }
+
+.connect-panel-glyph { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-3); }
+.agent-sidebar-close > .connect-panel-glyph { stroke-width: 1.5; }
+
+.connect-panel-block { padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
+.connect-panel-block:last-of-type:has(+ .connect-panel-team[hidden]) { border-bottom: 0; }
+.connect-panel .connect-panel-row {
+  display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: calc(100% + 16px); min-height: 34px; margin: 0 -8px; padding: 0 8px;
+  border-radius: var(--radius-xs); color: var(--ink); font-size: var(--font-size-ui); line-height: 1.4; text-align: left;
+}
+.connect-panel .connect-panel-row.is-still { color: var(--ink-2); }
+.connect-panel-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-panel-tail { display: inline-flex; flex: none; gap: 7px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.connect-panel-tail:empty { display: none; }
+.connect-panel-tail .is-added { color: var(--agree); }
+.connect-panel-tail .is-removed { color: var(--dispute); }
+.connect-panel-row > .connect-panel-tail + .connect-panel-glyph { width: 14px; height: 14px; }
+.connect-panel-row > .helper-mark { display: grid; place-items: center; width: 16px; }
+.connect-panel-row > .helper-mark :is(img, svg, .model-mark) { width: 15px; height: 15px; }
+
+.connect-panel-team { padding-top: 14px; }
+.connect-panel-count { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-3); font-size: var(--font-size-xs); }
+.connect-panel-count > h3 { margin: 0; color: inherit; font: inherit; }
+.connect-panel-done { font-variant-numeric: tabular-nums; }
+.connect-panel-team > .agent-sidebar-segments { margin: 9px 0 8px; }
+.connect-panel .helper-rows { margin: 0 -8px; }
+.connect-panel .helper-row { min-height: 54px; padding: 7px 8px; column-gap: 10px; border-radius: var(--radius-xs); color: var(--ink); }
+.connect-panel .helper-name { font-size: var(--font-size-ui); }
+.connect-panel :is(.helper-words, .helper-time) { font-size: var(--font-size-xs); }
+.connect-panel-earlier { margin-top: 6px; }
+.connect-panel-earlier > summary { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 32px; color: var(--ink-3); font-size: var(--font-size-xs); list-style: none; cursor: pointer; }
+.connect-panel-earlier > summary::-webkit-details-marker { display: none; }
+.connect-panel-earlier[open] > summary > .chevron { --chevron-turn: 180deg; }
+
+/* Second level: the files of the answers. */
+.connect-panel .agent-changes { margin: 8px 0 18px; font-size: var(--font-size-ui); }
+.connect-panel .agent-changes button { border-radius: 0; }
+.connect-panel .agent-changes .agent-changes-action { border-radius: var(--radius-pill); }
+.connect-panel .agent-changes-file { gap: 10px; min-height: 42px; color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .connect-panel .agent-changes-file:hover { background: transparent; }
+}
+.connect-panel .agent-changes-head { flex-wrap: wrap; row-gap: 8px; }
+.connect-panel .agent-changes-mark { width: 16px; height: 16px; }
+.connect-panel .agent-changes-file .agent-changes-stat { min-width: 0; }
+.connect-panel-asked { margin: 12px 0 0; overflow: hidden; color: var(--ink-3); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
+.connect-panel-asked + div > .agent-changes { margin-top: 0; }
+
+/* Its header has said already what these files are. */
+.connect-panel-scroll[data-kind="missing"] .agent-changes-title { display: none; }
+.connect-panel-scroll[data-kind="missing"] .agent-changes-action { margin: 0 auto 0 0; padding-inline: 0; background: none; color: var(--ink); }
+
+/* Second level: a helper (helpers.css has it as a window). The level's header
+   names it, so its own head keeps the model alone. */
+.connect-panel-scroll[data-kind="helper"] { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.connect-panel.agent-sidebar .helper-window.modal-content { flex: 1; width: 100%; margin: 0; padding: 0; max-width: none; height: auto; max-height: none; min-height: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.connect-panel .helper-window > .close-button, .connect-panel .helper-head > h2 { display: none; }
+.connect-panel .helper-head { padding: 4px 18px 10px; }
+.connect-panel .helper-head .helper-by { margin: 0; }
+.connect-panel .helper-body { margin: 0; padding: 4px 18px 0; font-size: var(--font-size-sm); }
+.connect-panel :is(.helper-activity, .helper-waiting) { --bg-color: var(--agent-panel-bg); }
+.connect-panel .helper-waiting { background: var(--agent-panel-bg); }
+.connect-panel .helper-foot { padding: 10px 16px 16px; }
+.connect-panel .helper-write input { height: 40px; }
+.connect-panel .helper-send { min-height: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: var(--raise); }
+.connect-panel .helper-send.is-stop { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+
+/* The way in, at the column's top right; open, the panel's own cross stands there. */
+.connect-panel-button { position: relative; }
+.connect-panel-button svg { width: 18px; height: 18px; stroke-width: 1.25; }
+.connect-panel-button.is-asking::after {
+  content: ""; position: absolute; top: 6px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--partial);
+}
+@media (min-width: 1200px) {
+  .connect-panel-button[aria-expanded="true"] { display: none; }
+}
+
+@media (max-width: 640px) {
+  .connect-panel-level { padding-top: 0; }
+  .connect-panel .agent-sidebar-header h2 { text-align: center; }
+  .connect-panel-row > .helper-mark { width: 18px; }
+  .connect-panel-button.is-asking::after { top: 9px; right: 8px; }
+  .connect-panel .agent-sidebar-header, .connect-panel-level.is-below > .agent-sidebar-header { padding: env(safe-area-inset-top, 0px) 4px 0; }
+  .connect-panel :is(.agent-sidebar-close, .connect-panel-back) { width: 44px; height: 44px; min-height: 44px; }
+  .connect-panel :is(.agent-sidebar-close, .connect-panel-back) > svg { width: 20px; height: 20px; }
+  .connect-panel-scroll { padding: 6px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .connect-panel .connect-panel-row { min-height: 44px; font-size: 15px; }
+  .connect-panel-row > .connect-panel-glyph:first-child { width: 18px; height: 18px; }
+  .connect-panel :is(.connect-panel-count, .connect-panel-earlier > summary) { font-size: 15px; }
+  .connect-panel-earlier > summary { min-height: 44px; }
+  .connect-panel .helper-name { font-size: 16px; }
+  .connect-panel :is(.helper-words, .helper-time, .agent-changes) { font-size: 15px; }
+  .connect-panel .agent-changes-file { min-height: 48px; }
+  .connect-panel-button svg { width: 20px; height: 20px; }
+  .connect-panel .helper-head { padding: 12px 20px 8px; }
+  .connect-panel .helper-body { padding: 4px 20px 0; }
+  .connect-panel .helper-foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .connect-panel .helper-write input { height: 44px; font-size: 16px; }
+  .connect-panel .helper-send { width: 34px; height: 34px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .connect-panel .connect-panel-level.connect-panel-level { transition: none; }
+}

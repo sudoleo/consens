@@ -1224,7 +1224,7 @@ def test_an_answer_runs_on_the_computer_and_nowhere_else(browser, phase4_server,
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
 def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_server, view):
-    """The word takes the place of the plan's mark and never lies on either."""
+    """The minutes stand between the name and the plan's mark, lie on neither and leave the name the rest."""
     chat = chat_row(1, "Kündigungsfristen in meinem Mietvertrag von 2019", provider="claude", timestamp=_iso(minutes=-20))
     context, page = open_app(browser, phase4_server, Computer(device(), chats=[chat], turns={chat["id"]: [turn(7, "Frage", "Antwort", "claude")]}), view)
     try:
@@ -1236,10 +1236,13 @@ def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_serv
         if view[0] < 700:
             page.locator("#toggleSidebarButton").click()
         row = page.locator(".sidebar .bookmark.run-entry")
-        expect(row.locator(".run-entry-status")).to_have_text("Arbeitet")
-        expect(row.locator(".plan-chat-mark")).to_have_css("opacity", "0")
+        expect(row.locator(".task-time")).to_be_visible()
+        expect(row.locator(".run-entry-status")).to_be_hidden()
         # The name glides out of the way (layout.css), so its place counts once it stands.
-        page.wait_for_function("el => el.querySelector('.run-entry-status').getBoundingClientRect().left >= el.querySelector('p').getBoundingClientRect().right", arg=row.element_handle())
+        page.wait_for_function("el => el.querySelector('.task-time').getBoundingClientRect().left >= el.querySelector('p').getBoundingClientRect().right", arg=row.element_handle())
+        name, time, mark = (row.locator(part).bounding_box() for part in ("p", ".task-time", ".plan-chat-mark"))
+        assert name["x"] + name["width"] <= time["x"]
+        assert 0 <= mark["x"] - (time["x"] + time["width"]) <= 16
     finally:
         context.close()
 
@@ -1260,8 +1263,9 @@ def test_what_the_answer_did_not_read_comes_back_once(browser, phase4_server):
         frame(page, "activity", version=1, step_id="completion:0", kind="status", id="completion:0/status", status="working", text="Working")
         field.fill("Und die Nebenkosten?")
         page.locator("#sendButton").click()
-        expect(page.locator("#agentQueue")).to_contain_text("Und die Nebenkosten?")
-        page.wait_for_function("() => document.querySelector('#agentQueue')?.dataset.signature.includes('waiting')")
+        message = page.locator("#agentAnswerActivity .agent-user-message")
+        expect(message).to_contain_text("Und die Nebenkosten?")
+        expect(message.locator(".agent-user-message-state")).to_contain_text("vor dem nächsten Schritt")
         note = computer.notes[0]["note_id"]
         done = turn(0xd, "Fass den Vertrag zusammen", "Fertig.", id="d" * 32, client_request_id=asked["body"]["client_request_id"],
                     unread_notes=[{"id": note, "text": "Und die Nebenkosten?"}])

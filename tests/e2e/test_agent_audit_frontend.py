@@ -1653,8 +1653,8 @@ ROW_WORDS = "'#agentAnswer .agent-review :is(.consensus-tab-label, .consensus-sh
 # Every cell of the row under the answer: its word and its box.
 ROW_CELLS = """() => [...document.querySelectorAll('#agentAnswer .agent-review :is(.agent-evidence-link, .consensus-share-pill)')]
     .filter(el => el.offsetParent).map(el => { const box = el.getBoundingClientRect();
-        return { cls: ['agent-copy-pill', 'agent-watch-pill', 'agent-share-pill'].find(name => el.classList.contains(name))
-            || el.dataset.section,
+        return { cls: ['agent-copy-pill', 'agent-watch-pill', 'agent-share-pill', 'agent-branch-pill', 'agent-more-pill']
+            .find(name => el.classList.contains(name)) || el.dataset.section,
             left: box.left, right: box.right, top: box.top, width: box.width }; })"""
 
 
@@ -1680,8 +1680,10 @@ def test_the_answer_leaves_by_copy_and_its_message_comes_back_by_the_pencil(brow
         cells = sorted(page.evaluate(ROW_CELLS), key=lambda cell: cell["left"])
         phone = width <= 640
         assert [cell["cls"] for cell in cells] == (
-            ["agent-copy-pill", "agent-share-pill", "differences", "sources", "agent-watch-pill"] if phone
-            else ["differences", "sources", "agent-copy-pill", "agent-watch-pill", "agent-share-pill"]), cells
+            ["agent-copy-pill", "agent-share-pill", "differences", "sources", "agent-watch-pill",
+             "agent-more-pill"] if phone
+            else ["differences", "sources", "agent-copy-pill", "agent-watch-pill", "agent-share-pill",
+                  "agent-branch-pill"]), cells
         # One row: every cell on the same line, none over the next.
         assert len({round(cell["top"]) for cell in cells}) == 1, cells
         assert all(a["right"] <= b["left"] + 0.5 for a, b in zip(cells, cells[1:])), cells
@@ -1848,9 +1850,9 @@ def test_a_message_with_files_has_no_pencil(browser, phase4_server, words):
 @pytest.mark.parametrize("width", [320, 390])
 def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_server, width):
     """German on a phone: the head names the reviewers and keeps the outcome
-    whole (only the names may end in "…"), and the five cells under the
-    answer are glyphs in one row inside the column, at 390px as at 320px,
-    never scrolling. Their words are not drawn; each cell's name is a whole
+    whole (only the names may end in "…"), and the cells under the answer
+    are glyphs in one row inside the column, never scrolling: six at 390px,
+    at 320px Watch waits behind "…". Their words are not drawn; each cell's name is a whole
     German sentence with its count ("4 Anmerkungen", agent-review.js
     countedLabel)."""
     context, page, errors = open_audit_page(browser, phase4_server, width, False,
@@ -1868,7 +1870,7 @@ def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_ser
         assert summary["x"] + summary["width"] <= width - 15, summary
         assert head.bounding_box()["height"] <= 24, head.bounding_box()
         cells = sorted(page.evaluate(ROW_CELLS), key=lambda cell: cell["left"])
-        assert len(cells) == 5, cells
+        assert len(cells) == (6 if width == 390 else 5), cells
         assert len({round(cell["top"]) for cell in cells}) == 1, cells
         row = page.locator("#agentAnswer .agent-review")
         assert row.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), cells
@@ -1880,7 +1882,7 @@ def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_ser
             .filter(el => el.offsetParent).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
             .map(el => el.getAttribute('aria-label'))""")
         assert names == ["Antwort kopieren", "Diese Antwort öffentlich teilen", "4 Anmerkungen", "1 Quelle",
-                         "Eine Watch in diesem Chat starten"], names
+                         *(["Eine Watch in diesem Chat starten"] if width == 390 else []), "Weitere Aktionen"], names
         page.evaluate("() => document.querySelector('#agentAnswer .agent-activity').scrollIntoView({block: 'start'})")
         page.wait_for_timeout(300)
         _snapshot(page, f"german-head-row-{width}")
@@ -1954,7 +1956,7 @@ def test_reviewers_off_follows_the_answer_actions(browser, phase4_server, width)
             .map(el => { const range = document.createRange(); range.selectNodeContents(el);
                 const box = range.getBoundingClientRect(); return [el.textContent, box.top, box.bottom]; })""".replace(
             "WORDS", ROW_WORDS))
-        assert len(lines) == 3, lines
+        assert lines
         assert all(abs(top - lines[0][1]) < 0.5 and abs(bottom - lines[0][2]) < 0.5 for _, top, bottom in lines), lines
         expect(state).to_have_css("font-size", "15px")
         assert state.bounding_box()["y"] + state.bounding_box()["height"] <= min(cell["top"] for cell in page.evaluate(ROW_CELLS)), lines

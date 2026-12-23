@@ -162,6 +162,36 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def fitted(model, messages, searches):
+    """The model with the output its window still has room for, its search
+    tools, and what one call may cost. ReviewTooLong when there is no room."""
+    tools = search_tools(model, searches)
+    room = model.context_length - input_estimate(messages, tools, model.request_config) - SEARCH_ROOM_TOKENS
+    if room < minimum_output(model):
+        raise agent_audit.ReviewTooLong()
+    model = replace(model, max_output_tokens=min(model.max_output_tokens, room))
+    return model, tools, micro_eur(RunCosts(AgentPolicy(account_budget_only=True)).estimate(
+        model, messages, tools, native_searches=searches, soft_search=True)[1])
+
+
+def book(repository, uid, usage_key, operation, reserved, usage, *, what):
+    """What one call cost, on the day's allowance."""
+    measured = agent_quota.measured_charge(usage)
+    estimated = 0 if measured is not None else agent_quota.unknown_estimate(reserved, usage)
+    for attempt in range(RUN_END_ATTEMPTS):
+        try:
+            # Booked once however often it is asked, also after an answer that got lost.
+            repository.book_operation(uid, usage_key, operation, measured=measured or 0, estimated=estimated)
+            return
+        except Exception as exc:
+            if attempt + 1 == RUN_END_ATTEMPTS or not _transient_store_error(exc):
+                logging.error("Connect %s booking failed measured_ueur=%d estimated_ueur=%d category=%s",
+                              what, measured or 0, estimated, safe_exception(exc))
+                return
+            logging.warning("Connect %s booking retry attempt=%d category=%s", what, attempt + 1, safe_exception(exc))
+            time.sleep(TERMINAL_RETRY_SECONDS * 2 ** attempt)
+
+
 class Review:
     def __init__(self, uid, review_id, models, answer):
         self.uid, self.id, self.models = uid, review_id, models
@@ -332,13 +362,7 @@ class ConnectReviews:
                 marks = agent_audit.parse_review(mock_review_text(json.loads(messages[1]["content"])))
             else:
                 searches = agent_audit.REVIEW_SEARCH_ROUNDS
-                tools = search_tools(model, searches)
-                room = model.context_length - input_estimate(messages, tools, model.request_config) - SEARCH_ROOM_TOKENS
-                if room < minimum_output(model):
-                    raise agent_audit.ReviewTooLong()
-                model = replace(model, max_output_tokens=min(model.max_output_tokens, room))
-                reserved = micro_eur(RunCosts(AgentPolicy(account_budget_only=True)).estimate(
-                    model, messages, tools, native_searches=searches, soft_search=True)[1])
+                model, tools, reserved = fitted(model, messages, searches)
                 provider_cooldowns.check(model, api_key)
                 attempted = True
                 with (bind_provider_cancellation(review.cancellation),
@@ -360,25 +384,8 @@ class ConnectReviews:
         if not attempted:
             completion.record_unstarted(model)
         # First the account, then the page: who sees the result sees what it cost.
-        self._book(review, provider, repository, usage_key, reserved, completion.usage)
+        book(repository, review.uid, usage_key, f"review:{provider}", reserved, completion.usage, what="review")
         self._settle(review, provider, answer, marks=marks, error=error)
-
-    @staticmethod
-    def _book(review, provider, repository, usage_key, reserved, usage):
-        measured = agent_quota.measured_charge(usage)
-        estimated = 0 if measured is not None else agent_quota.unknown_estimate(reserved, usage)
-        for attempt in range(RUN_END_ATTEMPTS):
-            try:
-                # Booked once however often it is asked, also after an answer that got lost.
-                repository.book_operation(review.uid, usage_key, f"review:{provider}", measured=measured or 0, estimated=estimated)
-                return
-            except Exception as exc:
-                if attempt + 1 == RUN_END_ATTEMPTS or not _transient_store_error(exc):
-                    logging.error("Connect review booking failed measured_ueur=%d estimated_ueur=%d category=%s",
-                                  measured or 0, estimated, safe_exception(exc))
-                    return
-                logging.warning("Connect review booking retry attempt=%d category=%s", attempt + 1, safe_exception(exc))
-                time.sleep(TERMINAL_RETRY_SECONDS * 2 ** attempt)
 
     @staticmethod
     def _failure(review, error) -> dict:

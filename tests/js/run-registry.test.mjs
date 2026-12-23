@@ -83,6 +83,18 @@ describe("App.runRegistry", () => {
     dom.window.close();
   });
 
+  it("leaves the number of runs on the user's own plan to their computer", () => {
+    const { registry, dom } = bootRegistry();
+    const own = question => spec(question, { config: { agentMode: true, executionMode: "agent", planDevice: "mac" } });
+    const start = value => registry.setStatus(registry.create(value).runId, "running");
+    for (let number = 0; number < 10; number += 1) start(own(`Own${number}`));
+    start(spec("First"));
+    start(spec("Second"));
+    expect(() => start(spec("Third"))).toThrow();
+    start(own("Own10"));
+    dom.window.close();
+  });
+
   it("projects only the selected run while background callbacks keep updating their owner", () => {
     const { registry, dom } = bootRegistry();
     const projections = [];
@@ -108,12 +120,12 @@ describe("App.runRegistry", () => {
     const { registry, dom } = bootRegistry();
     expect(registry.getSelectedConversationIdentity()).toBeNull();
     registry.selectConversationBasis({
-      chatId: "c1", bookmarkId: "b1", continuationUnavailable: true,
+      chatId: "c1", bookmarkId: "b1", turnId: "t1", continuationUnavailable: true,
       currentTurn: { execution_mode: "agent", agent_settings: { google_data: true }, log: ["work"] },
       historyTurns: [{ question: "First" }],
     });
     expect(registry.getSelectedConversationIdentity()).toEqual({
-      chatId: "c1", bookmarkId: "b1", continuationUnavailable: true, executionMode: "agent", googleData: true,
+      chatId: "c1", bookmarkId: "b1", turnId: "t1", continuationUnavailable: true, executionMode: "agent", googleData: true,
     });
     registry.selectConversationBasis({ chatId: "c2" });
     expect(registry.getSelectedConversationIdentity()).toMatchObject({

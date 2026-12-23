@@ -33,7 +33,7 @@ const SAME_KIND = {
 };
 const REASON = 400;
 
-const size = (entry) => [entry.command, entry.output, entry.said, entry.thought, ...(entry.files || []).map(({ lines }) => lines)].reduce((sum, text) => sum + (text?.length || 0), 0);
+const size = (entry) => [entry.command, entry.output, entry.said, entry.thought, entry.task, entry.result, ...(entry.files || []).map(({ lines }) => lines)].reduce((sum, text) => sum + (text?.length || 0), 0);
 
 export class Rounds {
   constructor({ now = Date.now(), most = MOST_ROUNDS } = {}) {

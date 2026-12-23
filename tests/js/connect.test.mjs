@@ -285,6 +285,14 @@ describe('the card of a message that stopped', () => {
     expect(card(connect, 'limit_reached', { resets_at: iso(Date.now() - 1) }).actions[0][0]).toBe('retry');
   });
 
+  it('lets an answer that had begun go on instead of asking a second time', async () => {
+    const { connect } = await boot();
+    const first = (code, more) => card(connect, code, { resumable: true, ...more }).actions[0][0];
+    expect(['provider_error', 'device_offline', 'interrupted'].map(code => first(code))).toEqual(['continue', 'continue', 'continue']);
+    expect(first('limit_reached', { resets_at: iso(Date.now() - 1) })).toBe('continue');
+    expect(card(connect, 'provider_error').actions[0][0]).toBe('retry');
+  });
+
   it('never offers to retry a plan that may not be used', async () => {
     const { connect } = await boot();
     expect(card(connect, 'not_eligible').actions.map(item => item[0])).toEqual(['choose-model']);
@@ -293,6 +301,23 @@ describe('the card of a message that stopped', () => {
   it.each([['macos', 'your Mac'], ['windows', 'your PC'], ['linux', 'your computer']])('names a full disk on %s', async (platform, words) => {
     const { connect } = await boot([computer({ platform })]);
     expect(card(connect, 'disk_full').title).toBe(`There is no storage space left on ${words}.`);
+  });
+
+  it('has words of its own for a helper that ran at consens, and nothing to press', async () => {
+    const { connect } = await boot(undefined, { list: { help: true } });
+    for (const code of ['allowance_reached', 'not_allowed', 'model_unavailable', 'provider_busy', 'provider_error', 'too_large', 'interrupted', 'device_offline', 'disk_full']) {
+      const found = connect.card({ code, plan: 'consens' }, { device: DEVICE });
+      expect(found.title, code).not.toMatch(/plan|ChatGPT|Claude/);
+      expect([found.actions, found.help]).toEqual([[], undefined]);
+    }
+    expect(connect.card({ code: 'limit_reached', plan: 'consens' })).toBe(null);
+  });
+
+  it('says so when a named model cannot help', async () => {
+    const { connect } = await boot(undefined, { answer: url => url.startsWith('/connect/') && new Response(JSON.stringify({ code: 'helper_unavailable', error: 'x' }), { status: 422 }) });
+    const response = await connect.fetch(`/agent/chats/${OWN}/live`);
+    expect((await response.json()).error).toBe('A model you named with @ isn’t available right now');
+    expect(card(connect, 'helper_unavailable').actions.map(item => item[0])).toEqual(['retry']);
   });
 
   it('links to the guide only when the server says it is there', async () => {

@@ -644,9 +644,9 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   .sidebar .bookmark[data-own-plan]:not(.run-entry) { padding-right: 44px; }
   .plan-chat-mark { right: 14px; }
 }
-/* While the row says how its answer stands, the word has the mark's place (layout.css). */
-.sidebar .bookmark[data-own-plan]:has(> .run-entry-status:not(:empty)) { padding-right: calc(96px + var(--space-4)); }
-.sidebar .bookmark:has(> .run-entry-status:not(:empty)) > .plan-chat-mark { opacity: 0; }
+/* While the row says how its answer stands, the word has the mark's place (layout.css). A row of a task shows its minutes instead (tasks.css). */
+.sidebar .bookmark[data-own-plan]:not([data-task]):has(> .run-entry-status:not(:empty)) { padding-right: calc(96px + var(--space-4)); }
+.sidebar .bookmark:not([data-task]):has(> .run-entry-status:not(:empty)) > .plan-chat-mark { opacity: 0; }
 
 @media (max-width: 640px) {
   .connect-settings :is(.connect-plans, .connect-add) { background: var(--well); }

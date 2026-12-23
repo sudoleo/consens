@@ -1,0 +1,89 @@
+/**
+ * How many answers may run at once. The computer decides, not the page: a
+ * provider program at work takes 250 to 500 MB, and too many of them would
+ * slow down what the person is doing. A provider that says it is overloaded
+ * gets fewer at a time until it recovers.
+ */
+import os from "node:os";
+
+import { freeMemory, pluggedIn } from "./resources.mjs";
+
+const GB = 1024 ** 3;
+const MOST = 8;
+/** Always possible, whatever the memory says: macOS makes room for them. */
+export const FIRST = 2;
+const EACH = 0.6 * GB;
+/** Stays free for the person's own programs. */
+const KEEP = 2 * GB;
+const FRESH = 5000;
+const EASE = 2 * 60_000;
+
+export class Slots {
+  constructor({ total = os.totalmem(), free = freeMemory, mains = pluggedIn, now = Date.now, ease = EASE } = {}) {
+    Object.assign(this, { free, mains, now, ease });
+    this.most = Math.min(MOST, Math.max(FIRST, Math.floor(total / (4 * GB))));
+    this.known = { at: 0, free: 0, mains: false };
+    /** Started since the memory was last looked at, so not yet to be seen in it. */
+    this.fresh = 0;
+    this.eased = {};
+  }
+
+  get stale() {
+    return this.now() - this.known.at > FRESH;
+  }
+
+  /** Looks at the computer. Never fails: what cannot be read counts as little. */
+  look() {
+    this.looking ||= Promise.all([this.free().catch(() => 0), this.mains().catch(() => false)]).then(([free, mains]) => {
+      this.known = { at: this.now(), free, mains };
+      this.fresh = 0;
+    }).finally(() => { this.looking = null; });
+    return this.looking;
+  }
+
+  /**
+   * How many this computer takes besides those `running`, as last seen.
+   * `waiting` ones have handed their work to others and take no place, only the
+   * memory they hold. Where nobody but them is left there is always room for
+   * one, or they would wait for each other for ever.
+   */
+  left(running, waiting = 0) {
+    if (running + waiting < FIRST) return FIRST - running - waiting;
+    const room = this.stale ? 0 : Math.max(0, Math.min(this.allowed - running, this.room));
+    return running ? room : Math.max(1, room);
+  }
+
+  get allowed() {
+    return this.known.mains ? this.most : Math.max(FIRST, Math.floor(this.most / 2));
+  }
+
+  get room() {
+    return Math.floor((this.known.free - KEEP) / EACH) - this.fresh;
+  }
+
+  /** Only memory is missing for one more besides those `running` and `waiting`. */
+  tight(running, waiting = 0) {
+    return !this.stale && running + waiting >= FIRST && running < this.allowed && this.room < 1;
+  }
+
+  /** Whether `provider` takes one more besides its `running` ones. */
+  takes(provider, running) {
+    const eased = this.eased[provider];
+    if (!eased) return true;
+    if (this.now() >= eased.until) {
+      delete this.eased[provider];
+      return true;
+    }
+    return running < eased.most;
+  }
+
+  started() {
+    this.fresh += 1;
+  }
+
+  /** `running` counts this provider's answers, the one that just ended included. */
+  ended(provider, code, running) {
+    if (code === "provider_busy") this.eased[provider] = { most: Math.max(1, Math.floor(running / 2)), until: this.now() + this.ease };
+    else if (!code && this.eased[provider]) this.eased[provider].most += 1;
+  }
+}
