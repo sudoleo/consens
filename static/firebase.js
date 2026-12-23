@@ -3758,8 +3758,9 @@ window.openBookmark = async function (bookmarkId) {
     hideChatOpening();
     openedBookmarkId = bookmarkId;
     loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running });
-    // A saved chat opens with its field unfolded, also with an empty draft.
-    window.App.composer?.expand?.();
+    // One reads first: on a phone the field rests as the small line, unless
+    // this chat's draft stands in it (composer-drafts.js).
+    window.App.composer?.collapse?.();
     window.App.chatScroll?.opened?.();
   };
   // Every opening ends with its chat or gives the view back: what is sent
@@ -4238,7 +4239,6 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   if (keyboard) focusItem(0);
   else menu.focus({ preventScroll: true });
 }
-function closeBookmarkMenu({ focus = false } = {}) {
 function deleteBookmarkRow(bookmarkId, { trigger = null, keyboard = false } = {}) {
   if (window.App?.connect?.chat?.(bookmarkId)) deletePlanChat(bookmarkId, trigger);
   else deleteBookmarkWithUndo(bookmarkId, { keyboard });
@@ -4257,6 +4257,7 @@ window.App.chatRow = Object.freeze({
     ];
   },
 });
+function closeBookmarkMenu({ focus = false } = {}) {
   if (!openBookmarkMenu) return;
   const { menu, button, row } = openBookmarkMenu;
   openBookmarkMenu = null;

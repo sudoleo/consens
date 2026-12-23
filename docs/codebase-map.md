@@ -5833,6 +5833,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   über einen Fokus in seinem Klick; `pointerdown` verwirft nur den Klick des
   Tipps. Ein Fokus schon in `pointerdown` öffnete in der iPhone-App (WebKit)
   auf dem Start das Feld ohne Tastatur.
+  Ein geöffneter Chat zeigt am Handy die kleine Zeile; nur ein Entwurf, der in
+  ihm steht, öffnet das Feld (`openBookmark` in `firebase.js`,
+  `composer-drafts.js`).
 - **`composer-invite.js`** (seit 2026-10-15, vor `app-init.js`, nur zur Laufzeit
   gerufen) — lädt zur ersten Frage ein. `window.App.composerInvite`:
   `sendAsGuest()` (erste Prüfung in `window.sendQuestion`, `query-send.js`):
