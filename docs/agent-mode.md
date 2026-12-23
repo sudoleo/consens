@@ -1118,6 +1118,31 @@ USA gelten“.
   geteilten Seite), `tests/js/reviewer-instructions.test.mjs` (Feld),
   `tests/js/agent-chat.test.mjs` (Mitsenden).
 
+### Anweisungen eines Projekts
+
+Zu einem Projekt der Seitenleiste kann der Nutzer einen Text schreiben, der in
+jedem seiner Chats gilt (`app/services/chat_projects.py`, bis 8.000 Zeichen).
+Der Lauf liest ihn selbst, der Browser schickt ihn nie: `_project_instructions`
+(`routers/agent.py`) nimmt das `project_id` des Chat-Eintrags, bei der ersten
+Nachricht das der Anfrage, bei einer Seitenfrage das des Hauptchats
+(`chat_projects.of_chat`). Ein Watch-Lauf hat den Eintrag seines Chats, ein
+temporärer Chat kein Projekt. Die Lesung ist ein Job von `_turn_reads`, wartet
+dort auf Chat und Eintrag und wird erst beim Bau der `DelegationLoop` abgeholt;
+sie verlängert den Weg bis zur ersten Modellanfrage nicht
+(`tests/test_project_instructions.py`).
+
+Der Text steht als `AGENT_PROJECT_PROMPT` im System-Prompt, vor dem
+Memory-Block: Er ändert sich seltener als Memory, und jede Nachricht des Chats
+hat dieselben Bytes. Ohne Anweisungen bleibt der Prompt byte-gleich wie ohne
+Projekt. Eine Änderung und ein Umzug des Chats gelten ab der nächsten
+Nachricht. Kann der Text nicht gelesen werden, läuft die Nachricht, und der
+Agent erfährt es (`AGENT_PROJECT_UNAVAILABLE_PROMPT`).
+
+Helfer bekommen denselben Block (`delegate`), die Prüfer im Kurztext der
+Anweisungen (`instructions_brief`, `project`): Sonst sähe das Befolgen für sie
+wie ein Fehler aus. Die Modelle von `compare_models` bekommen ihn nicht; sie
+sehen nur, was der Agent ihnen als Frage und Kontext gibt.
+
 ### Befunde an den Agenten (Kontoeinstellung, Standard an)
 
 Max (2026-11-13) als Opt-in eingeführt, seit 2026-11-15 der Standard (Max:

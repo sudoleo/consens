@@ -3841,7 +3841,9 @@ window.loadAllBookmarkMetadata = function () {
 
 window.loadBookmarks = loadBookmarks;
 
-async function deleteBookmark(bookmarkId) {
+// ``request``: how the deletion is sent, for several chats at once
+// (deleteBookmarks); resolves with {ok, status, data}.
+async function deleteBookmark(bookmarkId, { request = null } = {}) {
   const requestUser = auth.currentUser;
   if (!requestUser) return;
   const requestUid = requestUser.uid;
@@ -3907,7 +3909,8 @@ async function deleteBookmark(bookmarkId) {
       requestStarted = true;
       // keepalive: a deletion whose Undo the closing tab let happen
       // (visibilitychange) still arrives.
-      const res = window.App?.connect?.chat?.(bookmarkId)
+      const res = request ? await request()
+        : window.App?.connect?.chat?.(bookmarkId)
         ? await window.App.connect.fetch("/chats/" + encodeURIComponent(bookmarkId), { method: "DELETE", keepalive: true,
           headers: { "Authorization": "Bearer " + id_token } })
         : await fetch("/bookmark", {
@@ -3916,7 +3919,7 @@ async function deleteBookmark(bookmarkId) {
           body: JSON.stringify({ id_token, bookmarkId, ...(chatId ? { chatId } : {}) }),
           keepalive: true
         });
-      const data = await res.json().catch(() => ({}));
+      const data = request ? {} : await res.json().catch(() => ({}));
       if (data.folder_kept) window.App?.showPopup?.("The chat is deleted. Its folder stays on your computer because there are files in it.");
 
       if (!res.ok) {
@@ -3994,6 +3997,30 @@ async function deleteBookmark(bookmarkId) {
 }
 window.deleteBookmark = deleteBookmark;
 
+// Several chats (chat-select.js, which asked first): each goes through
+// deleteBookmark's fence, and those whose turn it is at the same moment share
+// one request. A chat that still has a run on this page goes alone: its
+// deletion may have to name the chat (chatId).
+function deleteBookmarks(bookmarkIds) {
+  let waiting = null;
+  const together = bookmarkId => {
+    if (!waiting) {
+      const batch = waiting = { ids: [] };
+      batch.outcome = new Promise(resolve => setTimeout(resolve, 60)).then(() => {
+        waiting = null;
+        return window.App.chatSelect.send("delete", batch.ids);
+      });
+    }
+    waiting.ids.push(bookmarkId);
+    // A refusal may have come after the deletion: as uncertain as a 5xx.
+    return waiting.outcome.then(outcome => (outcome.done.has(bookmarkId) ? { ok: true, status: 200 } : { ok: false, status: 500 }));
+  };
+  const running = new Set((window.App.runRegistry?.list?.() || []).map(context => context.bookmark?.id));
+  if (bookmarkIds.includes(activeBookmarkId())) leaveDeletedChat();
+  return Promise.allSettled(bookmarkIds.map(id => deleteBookmark(id,
+    bookmarkIds.length > 1 && !running.has(id) ? { request: () => together(id) } : {})));
+}
+
 function updateBookmarkDOM(bookmark) {
   const row = document.querySelector(`.bookmark:not(.run-entry)[data-id="${bookmark.id}"]`);
   const label = row?.querySelector(":scope > p");
@@ -4005,7 +4032,7 @@ function updateBookmarkDOM(bookmark) {
 // ---- A chat row --------------------------------------------------------
 // The title is the row's control (role="button", Enter or Space opens it);
 // a pointer may press anywhere on the row. "…" opens a small menu with Pin,
-// Rename, Move to project, Share, Settle and Delete; a deleted chat can be
+// Rename, Move to project, Share, Download, Select, Settle and Delete; a deleted chat can be
 // taken back for a few seconds, a settled one waits in the archive. One
 // delegated listener serves every row, so a run row that turns into a saved
 // one in place keeps working.
@@ -4017,7 +4044,13 @@ const BOOKMARK_MENU_ITEMS = [
   // it lives in one place.
   ["move", "Move to project", "move"],
   ["unproject", "Remove from project", "remove"],
+  // On a phone only: elsewhere a glyph in the chat says so (project-instructions.js).
+  ["instructions", "Project instructions", "instructions"],
   ["share", "Share", "M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"],
+  // The whole chat as a file (chat-download.js).
+  ["download", "Download as Markdown", "M12 4v11m-4-4 4 4 4-4M5 13v6h14v-6"],
+  // Several chats at once from here on (chat-select.js).
+  ["select", "Select", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"],
   // Done with it: out of the list, into the archive (settleBookmark).
   ["settle", "Settle", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM8.5 12.3l2.4 2.4 4.6-4.9"],
   ["delete", "Delete", "M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12"],
@@ -4123,9 +4156,12 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "delete"].includes(action)) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
     if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
-    if ((action === "move" || action === "unproject") && (!projects || !meta)) continue;
+    if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
+    if (action === "download" && !meta) continue;
     if ((action === "pin" && inProject) || (action === "unproject" && !inProject)) continue;
-    const path = projects?.icons?.[glyph] || glyph;
+    if (action === "instructions" && !(inProject && projects.hasInstructions(meta.project_id)
+        && window.App.popover?.phone?.())) continue;
+    const path = projects?.icons?.[glyph] || (glyph === "instructions" ? window.App.projectInstructions?.icon : glyph);
     const item = document.createElement("button");
     item.type = "button";
     item.className = `bookmark-menu-item${action === "delete" ? " is-destructive" : ""}`;
@@ -4175,7 +4211,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     const bookmarkId = row.dataset.id;
     // The same menu turns into the list of projects.
     if (item.dataset.action === "move") {
-      projects?.showPicker?.({ menu, button, row, meta, keyboard: event.detail === 0,
+      projects?.showPicker?.({ menu, button, row, ids: [row.dataset.id], keyboard: event.detail === 0,
         close: options => closeBookmarkMenu(options) });
       return;
     }
@@ -4185,8 +4221,11 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     if (item.dataset.action === "rename") startBookmarkRename(row);
     else if (item.dataset.action === "pin") pinBookmark(bookmarkId, meta?.pinned !== true);
     else if (item.dataset.action === "unproject") projects?.move?.(bookmarkId, null, { keyboard: event.detail === 0 });
+    else if (item.dataset.action === "instructions") window.App.projectInstructions?.open(meta.project_id, { opener: button });
     else if (item.dataset.action === "share") shareBookmark(bookmarkId);
-    else if (item.dataset.action === "settle") settleBookmark(bookmarkId, { keyboard: event.detail === 0 });
+    else if (item.dataset.action === "download") window.App.chatDownload?.save(bookmarkId);
+    else if (item.dataset.action === "select") window.App.chatSelect?.start(bookmarkId);
+    else if (item.dataset.action === "settle") settleBookmarks([bookmarkId], { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.
     else if (item.dataset.action === "delete" && window.App?.connect?.chat?.(bookmarkId)) deletePlanChat(bookmarkId, button);
     else if (item.dataset.action === "delete") deleteBookmarkWithUndo(bookmarkId, { keyboard: event.detail === 0 });
@@ -4352,20 +4391,40 @@ async function sendBookmarkArchived(bookmarkId, archived) {
   return data.bookmark;
 }
 
-// Settle: the chat is done. It leaves the list for the archive ("Archived
-// chats" in the account menu, chat-archive.js), where it can still be
-// found, opened and unarchived; "Chat settled · Undo" takes it back at
+// The same for one chat or several: resolves with {missing, failed} (Sets of
+// ids), throws for another account ({stale}).
+async function sendArchived(ids, archived) {
+  if (ids.length > 1) return window.App.chatSelect.send(archived ? "archive" : "unarchive", ids);
+  const outcome = { missing: new Set(), failed: new Set() };
+  try {
+    await sendBookmarkArchived(ids[0], archived);
+  } catch (error) {
+    if (error.stale) throw error;
+    console.warn("Bookmark archive failed:", error);
+    // Gone meanwhile (deleted in another tab): nothing to put back.
+    outcome[error.status === 404 ? "missing" : "failed"].add(ids[0]);
+  }
+  return outcome;
+}
+
+// Settle: the chats are done. They leave the list for the archive ("Archived
+// chats" in the account menu, chat-archive.js), where they can still be
+// found, opened and unarchived; "Chat settled · Undo" takes them back at
 // once. Unlike Delete nothing waits for the Undo: the archive keeps
 // everything. A chat on screen is left, as after Delete.
 const settlingBookmarks = new Set();
-async function settleBookmark(bookmarkId, { keyboard = false } = {}) {
-  const entry = (window.bookmarksData || []).find(item => item.id === bookmarkId);
-  if (!auth.currentUser || !entry || settlingBookmarks.has(bookmarkId)) return;
-  settlingBookmarks.add(bookmarkId);
-  const rows = [...document.querySelectorAll(`#bookmarksContainer .bookmark:not(.run-entry)[data-id="${bookmarkId}"]`)];
+async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
+  const entries = (window.bookmarksData || []).filter(item => bookmarkIds.includes(item.id)
+    && !settlingBookmarks.has(item.id) && !bookmarkRunExecuting(item.id));
+  if (!auth.currentUser || !entries.length) return;
+  const ids = entries.map(item => item.id);
+  ids.forEach(id => settlingBookmarks.add(id));
+  const rows = [...document.querySelectorAll("#bookmarksContainer .bookmark:not(.run-entry)[data-id]")]
+    .filter(row => ids.includes(row.dataset.id));
   const loading = rows.some(row => row.classList.contains("is-loading"));
-  const wasOpen = loading || activeBookmarkId() === bookmarkId;
-  window.bookmarksData = window.bookmarksData.filter(item => item.id !== bookmarkId);
+  const openId = rows.find(row => row.classList.contains("is-loading"))?.dataset.id
+    || ids.find(id => id === activeBookmarkId()) || "";
+  window.bookmarksData = window.bookmarksData.filter(item => !ids.includes(item.id));
   rows.forEach(row => {
     collapseBookmarkRow(row);
     if (row._collapse) row._collapse.addEventListener("finish", () => row.remove());
@@ -4375,62 +4434,81 @@ async function settleBookmark(bookmarkId, { keyboard = false } = {}) {
     bookmarkViewEpoch += 1;
     hideChatOpening();
   }
-  if (wasOpen) leaveDeletedChat();
+  if (openId) leaveDeletedChat();
   window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "");
-  let settled = null;
+  let outcome = null;
   try {
-    settled = await sendBookmarkArchived(bookmarkId, true);
-  } catch (error) {
-    settlingBookmarks.delete(bookmarkId);
-    if (error.stale) return;
-    console.warn("Bookmark settle failed:", error);
-    // Gone meanwhile (deleted in another tab): nothing to put back.
-    if (error.status !== 404) returnSettledBookmark(entry, { reopen: wasOpen });
-    window.App?.showPopup?.(error.status === 404 ? "This chat no longer exists." : "This chat couldn’t be settled. Try again.");
+    outcome = await sendArchived(ids, true);
+  } catch (_) {
+    return;
+  } finally {
+    ids.forEach(id => settlingBookmarks.delete(id));
+  }
+  const settled = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
+  if (outcome.failed.size) {
+    returnSettledBookmarks(entries.filter(item => outcome.failed.has(item.id)), { reopen: openId });
+    window.App?.showPopup?.(ids.length === 1 ? "This chat couldn’t be settled. Try again."
+      : settled.length ? "Some chats couldn’t be settled. Try again." : "These chats couldn’t be settled. Try again.");
     return;
   }
-  settlingBookmarks.delete(bookmarkId);
-  trackAppEvent("app_bookmark_settled");
+  if (!settled.length) {
+    window.App?.showPopup?.(ids.length === 1 ? "This chat no longer exists." : "These chats no longer exist.");
+    return;
+  }
+  trackAppEvent("app_bookmark_settled", { count: settled.length });
   // Says where the chat went: nothing on screen points at the archive. A
   // phone keeps it in Settings, under Account (settings-phone.js).
   const phone = window.matchMedia?.("(max-width: 640px)").matches;
   const notice = window.App.toast?.({
-    message: phone
-      ? "Chat settled. You’ll find it in Settings under Account › Archived chats."
-      : "Chat settled. You’ll find it under Archived chats in the account menu.",
-    action: {
-      label: "Undo",
-      onAction: () => unarchiveBookmark(bookmarkId, { reopen: wasOpen, keyboard }).catch(error => {
-        if (error?.stale) return;
-        console.warn("Bookmark unarchive failed:", error);
-        window.App?.showPopup?.("This chat couldn’t be unarchived. Try again.");
-      }),
-    },
+    message: settled.length > 1
+      ? (phone
+        ? window.App.t("{n} chats settled. You’ll find them in Settings under Account › Archived chats.", { n: settled.length })
+        : window.App.t("{n} chats settled. You’ll find them under Archived chats in the account menu.", { n: settled.length }))
+      : phone
+        ? "Chat settled. You’ll find it in Settings under Account › Archived chats."
+        : "Chat settled. You’ll find it under Archived chats in the account menu.",
+    action: { label: "Undo", onAction: () => undoSettle(settled, { reopen: openId, keyboard }) },
   });
   if (keyboard) notice?.focusAction?.();
 }
 
-// The chat back in the list where its pin, project and date put it
-// (chat-list.js), and on screen again if Settle had left it.
-function returnSettledBookmark(meta, { reopen = false, keyboard = false } = {}) {
-  addListRows([meta]);
-  if (reopen && !window.App.runRegistry?.visible?.() && document.body.classList.contains("is-hero")) {
-    window.openBookmark(meta.id);
+async function undoSettle(entries, options) {
+  let outcome = null;
+  try {
+    outcome = await sendArchived(entries.map(item => item.id), false);
+  } catch (_) {
+    return;
   }
-  if (keyboard) {
-    document.querySelector(`#bookmarksContainer .bookmark[data-id="${meta.id}"] .bookmark-menu-button`)?.focus({ preventScroll: true });
+  const back = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
+  if (back.length) returnSettledBookmarks(back, options);
+  if (back.length < entries.length) {
+    window.App?.showPopup?.(entries.length === 1 ? "This chat couldn’t be unarchived. Try again."
+      : "Some chats couldn’t be unarchived. You’ll find them under Archived chats.");
   }
 }
 
-// Unarchive (Undo after Settle, or the archive's Unarchive): resolves with
-// the chat's list entry, null for another account, and throws when the
-// server refused (status 404: the chat is gone).
-async function unarchiveBookmark(bookmarkId, { reopen = false, keyboard = false } = {}) {
+// Chats back in the list where their pin, project and date put them
+// (chat-list.js), and the one Settle had left (``reopen``) on screen again.
+function returnSettledBookmarks(metas, { reopen = "", keyboard = false } = {}) {
+  addListRows(metas);
+  if (metas.some(meta => meta.id === reopen) && !window.App.runRegistry?.visible?.()
+      && document.body.classList.contains("is-hero")) {
+    window.openBookmark(reopen);
+  }
+  if (keyboard) {
+    document.querySelector(`#bookmarksContainer .bookmark[data-id="${metas[0].id}"] .bookmark-menu-button`)?.focus({ preventScroll: true });
+  }
+}
+
+// The archive's Unarchive: resolves with the chat's list entry, null for
+// another account, and throws when the server refused (status 404: the chat
+// is gone).
+async function unarchiveBookmark(bookmarkId) {
   const requestUid = auth.currentUser?.uid || null, generation = authState.generation;
   const bookmark = await sendBookmarkArchived(bookmarkId, false);
   if (!isCurrentAuthenticatedUser(requestUid, generation)) return null;
   const meta = bookmarkMeta(bookmark);
-  returnSettledBookmark(meta, { reopen, keyboard });
+  returnSettledBookmarks([meta]);
   return meta;
 }
 
@@ -4714,6 +4792,9 @@ window.App.bookmarkUi = Object.freeze({
   // The archive (chat-archive.js).
   unarchive: bookmarkId => unarchiveBookmark(bookmarkId),
   deleteChat: bookmarkId => deleteBookmark(bookmarkId),
+  // Several at once (chat-select.js).
+  settleChats: (bookmarkIds, options) => settleBookmarks(bookmarkIds, options),
+  deleteChats: bookmarkIds => deleteBookmarks(bookmarkIds),
   replacePendingBookmarkWithReady,
   insertSoftly: insertBookmarkRowSoftly,
   versionForParts: bookmarkShareVersion,

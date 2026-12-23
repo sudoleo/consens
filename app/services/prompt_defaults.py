@@ -79,6 +79,15 @@ AGENT_TEMPORARY_CHAT_PROMPT = """TEMPORARY CHAT
 
 The user opened this chat as a temporary one: it does not appear in their chats, and it is deleted once they leave it or a day after its last message, together with its files, its folder in the workspace and the background processes it started there; its messages take no restore points of the workspace. The rest outlasts it, so this chat adds nothing of its own to the user's memory or to the workspace's notes, and its answers can't be shared, since a shared answer is kept for 30 days. A Watch the user starts from it is theirs and stays."""
 
+# What the user wrote for every chat of the chat's project
+# (chat_projects.instructions_prompt), in front of the memory block.
+AGENT_PROJECT_PROMPT = """This chat belongs to a project of the user. The user wrote these instructions for every chat of the project:
+<project_instructions>
+{instructions}
+</project_instructions>"""
+
+AGENT_PROJECT_UNAVAILABLE_PROMPT = """If this chat belongs to a project of the user, the instructions the user wrote for that project could not be loaded for this message (a temporary problem on the app's side)."""
+
 # web_search, read_source, find_pictures and show_image need no block of
 # their own: what each does stands in its description (agent_web_search,
 # agent_read_source, agent_web_images), and the two facts about the app
