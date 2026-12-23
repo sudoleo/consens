@@ -7098,7 +7098,7 @@ var RealChatGPT = class {
   }
 };
 var Providers = class {
-  /** `session(id)` is a provider program that is running anyway, or null. */
+  /** `session(id, owner)` is a provider program that is running anyway for this account, or null. */
   constructor({ drivers, paths, session = () => null, onChange = () => {
   }, log: log2 = () => {
   } }) {
@@ -7340,8 +7340,8 @@ var Providers = class {
       const { account } = this.states[id], owner = this.who[id];
       this.asking[id] = (async () => {
         try {
-          const windows = await this.drivers[id].usage(this.session(id), owner);
-          if (windows && this.maySay(id) && this.states[id].account === account && this.who[id] === owner) this.report(id, windows, { complete: true });
+          const windows = await this.drivers[id].usage(this.session(id, owner), owner);
+          if (windows && !this.unsure[id] && this.maySay(id) && this.states[id].account === account && this.who[id] === owner) this.report(id, windows, { complete: true });
           else if (!windows) this.log("usage_unknown", { provider: id });
         } catch (error) {
           this.log("usage_unknown", { provider: id, error: error.code || error.name });
@@ -7464,6 +7464,10 @@ var Gate = class {
   async settled(provider) {
     await this.providers.fresh(provider);
     return this.account(provider);
+  }
+  /** Who was signed in when that could last be said: what is known of the plan is about them. */
+  confirmed(provider) {
+    return this.providers.who[provider] || "";
   }
   /** Whom a check was asked of, by what was known `then` (`providers.now`): it keeps to that account until it is over. */
   chosen(provider, then) {
@@ -9981,10 +9985,10 @@ ${run2.missing.note}` : ""}`;
   earlier(chat, after, before) {
     return this.store.turnsAfter(chat, after).filter(({ position }) => position < before);
   }
-  /** A provider program that is running anyway, or null. */
-  session(provider) {
+  /** A provider program that is running anyway for this account, or null. */
+  session(provider, owner) {
     const open3 = [...[...this.running.values()].filter((run2) => run2.provider === provider), ...[...this.ready.values()].filter((entry) => entry.provider === provider)];
-    return open3.find(({ session }) => session?.alive)?.session || null;
+    return open3.find(({ session, who, entry }) => session?.alive && (who || entry?.who || owner) === owner)?.session || null;
   }
   /** The profile as last seen; a question waits only while there has never been one. */
   async readProfile() {
@@ -10092,12 +10096,11 @@ ${keptFiles(kept, path21.basename(folder), this.known.value.language)}`);
   }
   /**
    * Whether what a provider says of the plan while `run` is answered is about
-   * the plan that counts now. After somebody else signed in, a program that is
-   * still at work goes on with the account it began with.
+   * the account whose plan is shown. After somebody else signed in, a program
+   * that is still at work goes on with the one it began with.
    */
   current({ provider, who }) {
-    const now2 = this.gate.account(provider);
-    return !who || who === now2 || now2 === UNKNOWN;
+    return !who || who === this.gate.confirmed(provider);
   }
   /**
    * What a provider program says of its plan while it answers. Returns whether
@@ -14872,7 +14875,7 @@ var App = class {
     this.extras = new Extras({ access: this.access, paths, log: log2 });
     this.changes = new Changes({ dir: paths.changes, kept: (chat) => this.store.path(chat, "changes"), log: log2 });
     this.lookup = new Lookup({ home: this.access.home, log: log2 });
-    this.providers = new Providers({ drivers, paths, log: log2, session: (id) => this.runs.session(id), onChange: () => this.changed() });
+    this.providers = new Providers({ drivers, paths, log: log2, session: (id, owner) => this.runs.session(id, owner), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store,
       live: this.live,

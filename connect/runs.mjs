@@ -894,10 +894,10 @@ export class Runs {
     return this.store.turnsAfter(chat, after).filter(({ position }) => position < before);
   }
 
-  /** A provider program that is running anyway, or null. */
-  session(provider) {
+  /** A provider program that is running anyway for this account, or null. */
+  session(provider, owner) {
     const open = [...[...this.running.values()].filter((run) => run.provider === provider), ...[...this.ready.values()].filter((entry) => entry.provider === provider)];
-    return open.find(({ session }) => session?.alive)?.session || null;
+    return open.find(({ session, who, entry }) => session?.alive && (who || entry?.who || owner) === owner)?.session || null;
   }
 
   /** The profile as last seen; a question waits only while there has never been one. */
@@ -1001,12 +1001,11 @@ export class Runs {
 
   /**
    * Whether what a provider says of the plan while `run` is answered is about
-   * the plan that counts now. After somebody else signed in, a program that is
-   * still at work goes on with the account it began with.
+   * the account whose plan is shown. After somebody else signed in, a program
+   * that is still at work goes on with the one it began with.
    */
   current({ provider, who }) {
-    const now = this.gate.account(provider);
-    return !who || who === now || now === UNKNOWN;
+    return !who || who === this.gate.confirmed(provider);
   }
 
   /**

@@ -167,6 +167,14 @@ test("what a program still says of the account it began with does not count for 
   app.runs.ofPlan(run, { k: "spent", resets_at: 1_900_000_000 });
   assert.ok(!app.providers.usedUp("claude") && app.providers.states.claude.usage[0].used < 0.4);
   assert.equal(app.providers.states.claude.state, "ready");
+  // Nor while nobody can say who it is by now.
+  app.providers.unsure.claude = true;
+  app.runs.ofPlan(run, limits(1));
+  assert.ok(!app.providers.usedUp("claude"));
+  app.providers.unsure.claude = false;
+  // And its program is not the one to ask for the new account's rest.
+  assert.ok(run.session.alive);
+  assert.deepEqual([app.runs.session("claude", "a"), app.runs.session("claude", "b")], [run.session, null]);
   await server.ask("POST", `/agent/chats/${chat}/requests/${run.request}/stop`, {});
   await answering;
   app.runs.ofPlan({ provider: "claude", who: "b" }, limits(1));

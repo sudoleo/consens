@@ -215,7 +215,7 @@ export class RealChatGPT {
 }
 
 export class Providers {
-  /** `session(id)` is a provider program that is running anyway, or null. */
+  /** `session(id, owner)` is a provider program that is running anyway for this account, or null. */
   constructor({ drivers, paths, session = () => null, onChange = () => {}, log = () => {} }) {
     Object.assign(this, { drivers, paths, session, onChange, log });
     this.allowed = [];
@@ -475,8 +475,8 @@ export class Providers {
       const { account } = this.states[id], owner = this.who[id];
       this.asking[id] = (async () => {
         try {
-          const windows = await this.drivers[id].usage(this.session(id), owner);
-          if (windows && this.maySay(id) && this.states[id].account === account && this.who[id] === owner) this.report(id, windows, { complete: true });
+          const windows = await this.drivers[id].usage(this.session(id, owner), owner);
+          if (windows && !this.unsure[id] && this.maySay(id) && this.states[id].account === account && this.who[id] === owner) this.report(id, windows, { complete: true });
           else if (!windows) this.log("usage_unknown", { provider: id });
         } catch (error) {
           this.log("usage_unknown", { provider: id, error: error.code || error.name });

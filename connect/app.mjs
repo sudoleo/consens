@@ -73,7 +73,7 @@ export class App {
     this.extras = new Extras({ access: this.access, paths, log });
     this.changes = new Changes({ dir: paths.changes, kept: (chat) => this.store.path(chat, "changes"), log });
     this.lookup = new Lookup({ home: this.access.home, log });
-    this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
+    this.providers = new Providers({ drivers, paths, log, session: (id, owner) => this.runs.session(id, owner), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
       access: this.access, extras: this.extras, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model),
