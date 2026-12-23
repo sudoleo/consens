@@ -240,6 +240,23 @@ describe("the files of a draft", () => {
     await vi.waitFor(() => expect(again.files()).toEqual(["plan.txt"]));
   });
 
+  it("come back without an error whatever the page reports meanwhile, and nobody listens afterwards", async () => {
+    const base = database();
+    const page = boot(base);
+    page.attach();
+    await page.settle();
+    gone(page);
+    const again = boot(base, { tab: page.tab() });
+    const errors = [];
+    again.window.addEventListener("error", event => { errors.push(event.message); event.preventDefault(); });
+    const removed = vi.spyOn(again.window, "removeEventListener");
+    for (const type of ["opening", "opening-failed", "saved-view", "visible-cleared"]) again.show("", type);
+    again.show("", "created", { context: { metadata: {} } });
+    await vi.waitFor(() => expect(again.files()).toEqual(["plan.txt"]));
+    expect(errors).toEqual([]);
+    expect(removed.mock.calls.map(([type]) => type)).toContain("consensio:run-registry-change");
+  });
+
   it("are back beside an answer that is picked up again after the reload", async () => {
     const base = database();
     const page = boot(base);

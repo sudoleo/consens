@@ -140,8 +140,16 @@
   // Asked for while the page still loads, handed over once the field is there.
   const found = mine ? store.get(tab) : null;
 
+  // A run picked up again after the reload is no message of now.
+  function noteSent({ detail }) {
+    if (detail?.type !== "created") return;
+    const run = detail.context;
+    if (run?.metadata?.unsent) sent.add(run.basis?.bookmarkId || "new");
+  }
+
   async function restore() {
     const drafts = await found;
+    window.removeEventListener("consensio:run-registry-change", noteSent);
     // Signed out, or somebody else, while it was read.
     if (ready) return;
     const uid = mine.uid;
@@ -164,11 +172,7 @@
     save();
   }
   if (mine) {
-    // A run picked up again after the reload is no message of now.
-    window.addEventListener("consensio:run-registry-change", event => {
-      const run = event.detail?.type === "created" && event.detail.context;
-      if (run?.metadata.unsent) sent.add(run.basis?.bookmarkId || "new");
-    });
+    window.addEventListener("consensio:run-registry-change", noteSent);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", restore, { once: true });
     else restore();
   }

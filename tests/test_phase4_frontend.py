@@ -48,15 +48,16 @@ def test_bookmark_writes_and_views_are_bound_to_auth_and_intent_generations():
     assert model_save.count("isCurrentAuthenticatedUser(requestUid, requestGeneration)") >= 3
     # The one count of what is wanted lives in run-registry.js.
     assert "bookmarkViewEpoch" not in firebase
-    assert "registry.intend()" in open_bookmark
+    # Every opening is one choice there, which also ends it.
+    assert "window.App.runRegistry.choose(" in open_bookmark
     # After the one (parallel) load; the background check of a remembered chat
-    # compares with the count it was shown at.
+    # never draws over what a later request brought.
     assert open_bookmark.count("viewIsCurrent()") >= 2
     assert "await checkShownBookmark(bookmarkId, cached, { opened: !onScreen })" in open_bookmark
     shown_check = section(firebase, "async function checkShownBookmark(", "window.openBookmark =")
-    assert "shownAt === registry.intent()" in shown_check
+    assert "!(latest?.asked > fresh.asked)" in shown_check
     assert "isCurrentAuthenticatedUser(uid, generation)" in shown_check
-    assert "if (!stillShown() || fresh.conversationLoadFailed) return;" in shown_check
+    assert "if (!stillShown || fresh.conversationLoadFailed || fresh.outdated) return;" in shown_check
 
 
 def test_bookmark_save_failures_are_visible_and_deduplicated():

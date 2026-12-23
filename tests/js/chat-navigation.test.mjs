@@ -1,100 +1,16 @@
 /**
- * Which chat is wanted, decided in one place (run-registry.js intend/intent):
- * the loader (firebase.js openBookmark), the address (chat-address.js) and the
- * registry run here together, only the server is a double.
+ * Which chat is wanted, decided in one place (run-registry.js choose): the
+ * loader (firebase.js openBookmark), the address (chat-address.js), the drafts
+ * (composer-drafts.js) and the registry run here together; the server and
+ * Watches (watch.js) are doubles.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { ROOT, loadScripts } from "./helpers/appWindow.mjs";
-
-const read = file => readFileSync(path.join(ROOT, file), "utf8");
-const FIREBASE = read("static/firebase.js");
-function slice(source, start, end) {
-  const from = source.indexOf(start), to = source.indexOf(end, from);
-  if (from < 0 || to < 0) throw new Error(`not found: ${start} … ${end}`);
-  return source.slice(from, to);
-}
-const later = (ms = 20) => new Promise(resolve => setTimeout(resolve, ms));
-const chat = (id, turns = [{ id: "t1", question: "Q", status: "completed", consensus: `answer of ${id}` }]) =>
-  ({ bookmark: { id, chat_id: `c-${id}`, title: id }, turns, conversationLoadFailed: false, running: null });
-
-const BODY = `<button id="newRunButton"></button>
-  <aside class="sidebar"><div id="bookmarksContainer">${["a", "b", "c"].map(id => `<div class="bookmark" data-id="${id}"></div>`).join("")}</div></aside>
-  <main class="container"></main>`;
-
-// `server`: id -> the chat, "gone", or a promise of either.
-function load(address = "/app", server = {}) {
-  const ctx = loadScripts(["static/js/run-registry.js", "static/js/chat-address.js"], { body: BODY, before(window) {
-    window.history.replaceState(null, "", address);
-    window.matchMedia = () => ({ matches: false });
-    window.innerWidth = 1400;
-    window.scrollTo = () => {};
-    window.auth = { currentUser: { uid: "u1" } };
-    window.App = { expectedSession: () => ({ verified: true, uid: "u1" }), showPopup: vi.fn(),
-      t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]) };
-  } });
-  const { window, document } = ctx;
-  const { App } = window, registry = App.runRegistry;
-  document.body.classList.add("is-hero");
-  const away = new Set(), waking = [];
-  App.connect = { load: () => new Promise(resolve => waking.push(resolve)), chatComputer: () => "Mac" };
-  const isAway = id => away.has(id);
-  const reach = Function("App", "isAway", `${slice(read("static/js/connect-chats.js"), "async function reach(", "// The search looks")} return reach;`)(App, isAway);
-  App.connectChats = { isAway, reach, forget: id => document.querySelector(`.bookmark[data-id="${id}"]`)?.remove() };
-  window.exitHeroMode = () => document.body.classList.remove("is-hero");
-  window.clearResponseBoxes = ({ keepRunSelection } = {}) => { if (!keepRunSelection) registry.clearVisible(); };
-  document.getElementById("newRunButton").addEventListener("click", () => {
-    window.clearResponseBoxes();
-    document.body.classList.add("is-hero");
-  });
-  const asked = [];
-  const answer = async id => {
-    asked.push(id);
-    const view = await server[id];
-    if (view === "gone") throw Object.assign(new Error("Bookmark not found"), { gone: true });
-    if (!view) throw new Error("500");
-    return structuredClone(view);
-  };
-  const drawn = [];
-  const draw = (bookmark, turns) => {
-    drawn.push([bookmark.id, turns.length]);
-    window.exitHeroMode();
-    registry.showSavedView({ bookmarkId: bookmark.id }, { bookmarkId: bookmark.id, chatId: bookmark.chat_id });
-  };
-  const keep = Function("window", "document", "auth", "authState", "bookmarkWriteAllowed", "isCurrentAuthenticatedUser",
-    "clearPreparedBookmarkShareResult", "loadBookmarkDetail", "loadBookmarkConversation", "loadSingleBookmarkUI", "CSS", "console",
-    "trackAppEvent",
-    `const bookmarkViewCache = new Map(), BOOKMARK_VIEW_CACHE_SIZE = 10, bookmarkDetailCache = new Map();
-    let bookmarkAhead = null, openedBookmarkId = null;
-    const BOOKMARK_AHEAD_MS = 5000, bookmarkChanges = new Map();
-    ${slice(FIREBASE, 'window.addEventListener("consensio:run-registry-change", event => {', "function publishAuthState(")}
-    ${slice(FIREBASE, "function activeBookmarkId(", "// Detail and transcript of one chat")}
-    const loadBookmarkView = loadBookmarkDetail;
-    ${slice(FIREBASE, "const bookmarkChangesOf", "// A fully loaded list needs")}
-    ${slice(FIREBASE, "function leaveDeletedChat(", "function deleteBookmarkWithUndo(")}
-    return { press: loadBookmarkAhead, keepAhead: keepBookmarkAhead, forgetView: id => bookmarkViewCache.delete(id) };`)(
-    window, document, window.auth, { generation: 1 }, () => true, () => true, () => {}, answer, null, draw,
-    { escape: value => value }, { warn() {}, error() {} }, () => {});
-  const settled = async () => { document.dispatchEvent(new window.Event("DOMContentLoaded"));
-    window.__consensioAuthState = { known: true, uid: "u1" };
-    window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { known: true, uid: "u1" } }));
-    await later(); };
-  return Object.assign(ctx, { ...keep, registry, server, away, waking, asked, drawn, settled, App,
-    open: window.openBookmark, hero: () => document.body.classList.contains("is-hero"),
-    row: id => document.querySelector(`.bookmark[data-id="${id}"]`),
-    go: async step => { window.history.go(step); await later(40); },
-    // The chat on screen, the one that loads, and the address.
-    at: () => [registry.getSelectedConversationIdentity()?.bookmarkId || registry.visible()?.bookmark.id || "", registry.opening(), window.location.hash] });
-}
-function held() {
-  let give;
-  const promise = new Promise(resolve => { give = resolve; });
-  return Object.assign(promise, { give });
-}
-const all = () => ({ a: chat("a"), b: chat("b"), c: chat("c") });
+import { ROOT } from "./helpers/appWindow.mjs";
+import { all, chat, held, later, load } from "./helpers/navigation.mjs";
 
 describe("a chat on a computer that is away", () => {
   it("does not take the screen from the one chosen while it was asked for", async () => {
@@ -162,12 +78,218 @@ describe("a chat on a computer that is away", () => {
   });
 });
 
+describe("a chat deleted here", () => {
+  it("is not waited for when Back leads to it while another one loads", async () => {
+    const slow = held();
+    const ctx = load("/app", { ...all(), c: slow });
+    await ctx.settled();
+    await ctx.open("a");
+    await ctx.open("b");
+    await later();
+    ctx.remove("a");
+    const loading = ctx.open("c");
+    await later();
+    const waiting = ctx.registry.whenOpened();
+    await ctx.go(-2);
+    expect(await Promise.race([waiting, later(60).then(() => "still waiting")])).toBe(false);
+    slow.give(chat("c"));
+    expect(await loading).toBeUndefined();
+    await later();
+    expect(ctx.registry.awaited()).toBe(false);
+    expect(ctx.at()).toEqual(["b", "", "#chat=b"]);
+    expect(ctx.document.querySelector(".thread-opening")).toBeNull();
+  });
+
+  it("leaves no choice open when nothing else loads", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    await ctx.open("b");
+    await later();
+    ctx.remove("a");
+    await ctx.go(-1);
+    expect(ctx.registry.awaited()).toBe(false);
+    expect(ctx.at()).toEqual(["b", "", "#chat=b"]);
+    // What nobody chose may come to the screen again.
+    expect(await ctx.open("b", { unasked: true })).toBe(true);
+  });
+});
+
+describe("Forward to a chat whose computer does not answer", () => {
+  it("keeps the chats after it, whatever happens in the background meanwhile", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    for (const id of ["a", "b", "c"]) { await ctx.open(id); await later(); }
+    await ctx.go(-2);
+    ctx.away.add("b");
+    ctx.forgetView("b");
+    const length = ctx.window.history.length;
+    await ctx.go(1);
+    ctx.registry.create({ background: true, unasked: true, question: "Q", bookmarkId: "z", config: { executionMode: "agent" } });
+    await later();
+    expect([ctx.window.location.hash, ctx.window.history.length]).toEqual(["#chat=b", length]);
+    ctx.waking[0]();
+    await later();
+    expect([ctx.at(), ctx.window.history.length]).toEqual([["a", "", "#chat=a"], length]);
+    await ctx.go(1);
+    expect(ctx.at()).toEqual(["c", "", "#chat=c"]);
+  });
+});
+
+describe("Watches, opened by hand", () => {
+  it("stays, with the menu, when the chat behind it gets its answer by itself", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    await later();
+    ctx.App.watch.open();
+    ctx.document.querySelector(".sidebar").classList.add("active");
+    ctx.App.watch.leave.mockClear();
+    ctx.App.chatScroll.closeMenu.mockClear();
+    ctx.App.usageLimit.hide.mockClear();
+    ctx.window.scrollTo = vi.fn();
+    ctx.forgetView("a");
+    ctx.server.a = chat("a", [...chat("a").turns, { id: "t2", question: "Next", status: "completed", consensus: "new" }]);
+    expect(await ctx.open("a", { unasked: true })).toBe(true);
+    await later();
+    expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+    expect(ctx.watching()).toBe(true);
+    for (const untouched of [ctx.App.watch.leave, ctx.App.chatScroll.closeMenu, ctx.App.usageLimit.hide, ctx.window.scrollTo]) {
+      expect(untouched).not.toHaveBeenCalled();
+    }
+  });
+
+  it("ends what was still asked for, and keeps what it stands over", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    await later();
+    ctx.away.add("b");
+    const first = ctx.open("b");
+    ctx.App.watch.open();
+    ctx.away.clear();
+    ctx.waking[0]();
+    expect(await first).toBeUndefined();
+    expect(ctx.watching()).toBe(true);
+    await ctx.go(-1);
+    expect(ctx.at()).toEqual(["a", "", "#chat=a"]);
+  });
+
+  it("opened before the step back from it arrived, does not stop the addresses", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    ctx.App.watch.open();
+    ctx.window.history.replaceState({ chatStep: 0 }, "", "/app");
+    ctx.App.chatAddress.returning();
+    ctx.document.body.classList.remove("is-watch-view");
+    ctx.App.watch.open();
+    await ctx.open("a");
+    await later();
+    expect(ctx.at()).toEqual(["a", "", "#chat=a"]);
+  });
+
+  // The first message of a new chat gets its address only once the server has it.
+  it("gives back the chat that got its address behind it", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    const run = ctx.registry.create({ question: "Q", bookmarkId: "n", config: { executionMode: "agent" }, metadata: { unsent: true } });
+    await later();
+    ctx.App.watch.open();
+    ctx.registry.update(run.runId, context => { context.metadata.unsent = false; });
+    const length = ctx.window.history.length;
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.window.history.length]).toEqual([["n", "", "#chat=n"], length]);
+    await ctx.go(1);
+    expect(ctx.watching()).toBe(true);
+  });
+
+  it("is still reached with Forward when that chat gets its address only after Back", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    const run = ctx.registry.create({ question: "Q", bookmarkId: "n", config: { executionMode: "agent" }, metadata: { unsent: true } });
+    await later();
+    ctx.App.watch.open();
+    await ctx.go(-1);
+    ctx.registry.update(run.runId, context => { context.metadata.unsent = false; });
+    await later();
+    expect(ctx.at()).toEqual(["n", "", "#chat=n"]);
+    await ctx.go(1);
+    expect(ctx.watching()).toBe(true);
+    // A chat chosen after that is a step again.
+    await ctx.go(-1);
+    await ctx.open("a");
+    await later();
+    await ctx.go(-1);
+    expect(ctx.at()).toEqual(["n", "", "#chat=n"]);
+  });
+});
+
+describe("a step to a chat that is gone, from a first message still on its way", () => {
+  it("leaves that message's address in the entry, and what Forward leads to", async () => {
+    const ctx = load("/app", { ...all(), a: chat("a") });
+    await ctx.settled();
+    for (const id of ["a", "b"]) { await ctx.open(id); await later(); }
+    await ctx.go(-1);
+    ctx.forgetView("a");
+    ctx.forgetView("b");
+    ctx.document.getElementById("newRunButton").click();
+    await later();
+    const run = ctx.registry.create({ question: "Q", bookmarkId: "n", config: { executionMode: "agent" }, metadata: { unsent: true } });
+    await later();
+    ctx.server.a = "gone";
+    const length = ctx.window.history.length;
+    await ctx.go(-1);
+    ctx.registry.update(run.runId, context => { context.metadata.unsent = false; });
+    await later();
+    expect([ctx.at(), ctx.window.history.length]).toEqual([["n", "", "#chat=n"], length]);
+    await ctx.go(1);
+    expect(ctx.at()).toEqual(["", "", ""]);
+  });
+});
+
+describe("an address typed by hand", () => {
+  const typeIn = async (ctx, id) => { ctx.window.location.hash = `#chat=${id}`; await later(); };
+
+  it("is a step of its own: Back leads to where it was typed", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await typeIn(ctx, "a");
+    expect(ctx.at()).toEqual(["a", "", "#chat=a"]);
+    await ctx.go(-1);
+    expect(ctx.at()).toEqual(["", "", ""]);
+    await ctx.go(1);
+    expect(ctx.at()).toEqual(["a", "", "#chat=a"]);
+    await typeIn(ctx, "b");
+    await ctx.open("c");
+    await later();
+    await ctx.go(-1);
+    expect(ctx.at()).toEqual(["b", "", "#chat=b"]);
+    await ctx.go(-2);
+    expect(ctx.at()).toEqual(["", "", ""]);
+  });
+
+  it("is told from the chat behind a page that was loaded at its own address", async () => {
+    const ctx = load("/app/watches", all());
+    await ctx.settled();
+    // As watch.js closes such a page.
+    ctx.document.body.classList.remove("is-watch-view");
+    ctx.window.history.replaceState(null, "", "/app");
+    ctx.App.chatAddress.sync();
+    await ctx.open("a");
+    await later();
+    // Over the chat lies the menu: Back closes it and takes its step back.
+    ctx.document.querySelector(".sidebar").classList.add("active");
+    await ctx.go(-1);
+    expect(ctx.at()).toEqual(["a", "", "#chat=a"]);
+    await ctx.go(-1);
+    expect(ctx.at()).toEqual(["", "", ""]);
+  });
+});
+
 describe("Back while the chat of the load is on its way", () => {
   it("opens the chat of the address, not the one that comes late", async () => {
     const slow = held();
-    const page = load("/app#chat=b", { ...all(), b: slow });
-    page.window.history.replaceState({ chatStep: 0 }, "", "/app#chat=a");
-    page.window.history.pushState({ chatStep: 1 }, "", "/app#chat=b");
+    const page = load("/app#chat=b", { ...all(), b: slow }, { behind: "/app#chat=a" });
     await page.settled();
     expect(page.registry.opening()).toBe("b");
     await page.go(-1);
@@ -177,9 +299,7 @@ describe("Back while the chat of the load is on its way", () => {
   });
 
   it("also before that chat was asked for", async () => {
-    const page = load("/app#chat=b", all());
-    page.window.history.replaceState({ chatStep: 0 }, "", "/app#chat=a");
-    page.window.history.pushState({ chatStep: 1 }, "", "/app#chat=b");
+    const page = load("/app#chat=b", all(), { behind: "/app#chat=a" });
     await page.go(-1);
     expect(page.registry.opening()).toBe("a");
     await page.settled();
@@ -187,11 +307,20 @@ describe("Back while the chat of the load is on its way", () => {
     expect(page.asked).toEqual(["a"]);
   });
 
+  it("also when its row was clicked before that", async () => {
+    const slow = held();
+    const page = load("/app#chat=b", { ...all(), b: slow }, { behind: "/app#chat=a" });
+    page.open("b");
+    await page.go(-1);
+    slow.give(chat("b"));
+    await page.settled();
+    expect(page.at()).toEqual(["a", "", "#chat=a"]);
+    expect(page.drawn.map(([id]) => id)).toEqual(["a"]);
+  });
+
   it("goes to the start screen when that is what the address says", async () => {
     const slow = held();
-    const page = load("/app#chat=b", { ...all(), b: slow });
-    page.window.history.replaceState({ chatStep: 0 }, "", "/app");
-    page.window.history.pushState({ chatStep: 1 }, "", "/app#chat=b");
+    const page = load("/app#chat=b", { ...all(), b: slow }, { behind: "/app" });
     await page.settled();
     await page.go(-1);
     slow.give(chat("b"));
@@ -267,6 +396,25 @@ describe("a chat deleted in another tab", () => {
     expect(ctx.App.showPopup).toHaveBeenCalledWith("This chat no longer exists.");
   });
 
+  it("is left also when the choice made meanwhile comes to nothing", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    await ctx.open("b");
+    const slow = held(), broken = held();
+    Object.assign(ctx.server, { a: slow, c: broken });
+    ctx.open("a");
+    await later();
+    const other = ctx.open("c");
+    slow.give("gone");
+    await later();
+    broken.give(null);
+    expect(await other).toBe(false);
+    await later();
+    expect(ctx.at()[0]).toBe("");
+    expect(ctx.hero()).toBe(true);
+  });
+
   it("does not cut off the chats that Forward still leads to", async () => {
     const ctx = load("/app", all());
     await ctx.settled();
@@ -285,6 +433,129 @@ describe("a chat deleted in another tab", () => {
   });
 });
 
+describe("a chat on screen whose new answer comes by itself", () => {
+  const longer = chat("a", [...chat("a").turns, { id: "t2", question: "Next", status: "completed", consensus: "new" }]);
+  it("shows no skeleton and leaves the reader where they are", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    ctx.forgetView("a");
+    ctx.App.chatScroll.opened.mockClear();
+    const slow = held();
+    ctx.server.a = slow;
+    const comes = ctx.open("a", { unasked: true });
+    expect([ctx.registry.opening(), ctx.document.querySelector(".thread-opening")]).toEqual(["", null]);
+    slow.give(longer);
+    expect(await comes).toBe(true);
+    expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+    expect(ctx.App.chatScroll.opened).not.toHaveBeenCalled();
+  });
+
+  it("gets what the check found also after a choice that came to nothing", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    await ctx.open("b");
+    const slow = held(), broken = held();
+    Object.assign(ctx.server, { a: slow, c: broken });
+    const check = ctx.open("a");
+    await later();
+    const other = ctx.open("c");
+    slow.give(longer);
+    await later();
+    expect(ctx.drawn.at(-1)).toEqual(["a", 1]);
+    broken.give(null);
+    expect(await other).toBe(false);
+    await check;
+    expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+  });
+
+  it.each([["the older one first", ["old", "fresh"]], ["the newer one first", ["fresh", "old"]]])(
+    "gets the newer of two checks on their way at once, %s", async (_, order) => {
+      const ctx = load("/app", all());
+      await ctx.settled();
+      await ctx.open("a");
+      const checks = { old: held(), fresh: held() }, views = { old: chat("a"), fresh: longer };
+      ctx.server.a = checks.old;
+      ctx.open("a");
+      await later();
+      ctx.server.a = checks.fresh;
+      ctx.open("a");
+      await later();
+      for (const check of order) { checks[check].give(views[check]); await later(); }
+      expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+      // It is also what is kept of the chat.
+      await ctx.open("b");
+      ctx.server.a = held();
+      ctx.open("a");
+      expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+    });
+
+  it("is built with the answer that comes while the phone menu closes", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    await ctx.open("b");
+    ctx.window.innerWidth = 390;
+    ctx.document.querySelector(".sidebar").classList.add("active");
+    let frame;
+    ctx.window.requestAnimationFrame = run => { frame = run; };
+    ctx.server.a = longer;
+    ctx.keepAhead("a");
+    const opening = ctx.open("a");
+    await later();
+    frame();
+    await later();
+    await opening;
+    expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+  });
+});
+
+describe("a chat settled from its row", () => {
+  const FIREBASE = readFileSync(path.join(ROOT, "static/firebase.js"), "utf8");
+  // What the server answers is given by hand: the ids it could not settle.
+  async function settle(ctx, undo = false) {
+    let answer;
+    const { window, document, registry } = ctx;
+    const from = FIREBASE.indexOf("const settlingBookmarks"), to = FIREBASE.indexOf("// The archive's Unarchive", from);
+    window.bookmarksData = [{ id: "a" }];
+    window.matchMedia = () => ({ matches: false });
+    let notice;
+    ctx.App.toast = said => { notice = said; };
+    const settleBookmarks = Function("window", "document", "auth", "bookmarkRunExecuting", "activeBookmarkId", "collapseBookmarkRow", "leaveDeletedChat",
+      "sendArchived", "trackAppEvent", "addListRows", `${FIREBASE.slice(from, to)} return settleBookmarks;`)(
+      window, document, window.auth, () => false, () => registry.getSelectedConversationIdentity()?.bookmarkId, () => {}, ctx.leaveDeletedChat,
+      () => new Promise(resolve => { answer = failed => resolve({ failed: new Set(failed), missing: new Set() }); }), () => {}, () => {});
+    const settling = settleBookmarks(["a"]);
+    if (undo) {
+      answer([]);
+      await settling;
+      notice.action.onAction();
+    }
+    return async failed => { answer(failed); await later(); };
+  }
+
+  it.each([["when it cannot be settled", false, ["a"]], ["with Undo", true, []]])("comes back on screen %s", async (_, undo, failed) => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    const answer = await settle(ctx, undo);
+    expect(ctx.at()[0]).toBe("");
+    await answer(failed);
+    expect(ctx.at()[0]).toBe("a");
+  });
+
+  it.each([["when it cannot be settled", false, ["a"]], ["with Undo", true, []]])("does not take a new chat's place %s", async (_, undo, failed) => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    const answer = await settle(ctx, undo);
+    ctx.document.getElementById("newRunButton").click();
+    await answer(failed);
+    expect(ctx.at()[0]).toBe("");
+  });
+});
+
 describe("a chat whose answer ends while it is asked for", () => {
   const longer = chat("a", [...chat("a").turns, { id: "t2", question: "Next", status: "completed", consensus: "the new answer" }]);
   it.each([["the mouse button goes down", "press"], ["its row is clicked", "open"]])("is asked for once more after %s", async (_, how) => {
@@ -296,6 +567,47 @@ describe("a chat whose answer ends while it is asked for", () => {
     ctx.keepAhead("a");
     old.give(chat("a"));
     await (how === "press" ? ctx.open("a") : opening);
+    expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+  });
+
+  it("is not drawn as it was before, by the check of the chat on screen", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    await ctx.open("b");
+    const old = held();
+    ctx.server.a = old;
+    const check = ctx.open("a");
+    await later();
+    ctx.server.a = longer;
+    ctx.keepAhead("a");
+    old.give(chat("a", [{ id: "t1", question: "Q", status: "running", consensus: "" }]));
+    await check;
+    expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+    // Nor kept for the next time.
+    await ctx.open("b");
+    const slow = held();
+    ctx.server.a = slow;
+    const again = ctx.open("a");
+    expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+    slow.give(longer);
+    await again;
+  });
+
+  it("is not kept as it was when two of its answers end one after the other", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    const old = held();
+    ctx.server.a = old;
+    ctx.keepAhead("a");
+    await later();
+    ctx.server.a = longer;
+    ctx.keepAhead("a");
+    await later();
+    old.give(chat("a"));
+    await later();
+    ctx.server.a = held();
+    ctx.open("a");
     expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
   });
 });

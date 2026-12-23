@@ -86,7 +86,11 @@
       timers.delete(id);
       if (gone()) return;
       const since = now();
-      try { keep(id, (await App.bookmarkUi.conversation(id)).turns, { since }); } catch (_) { /* the next opening keeps it */ }
+      try {
+        const view = await App.bookmarkUi.latest(id);
+        // Also for the page itself: what it remembers is from before the answer.
+        if (since === now()) App.bookmarkUi.remember(id, view);
+      } catch (_) { /* the next opening keeps it */ }
     }, AFTER_RUN_MS));
   }
   window.addEventListener("consensio:run-registry-change", event => {

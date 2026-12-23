@@ -1149,15 +1149,19 @@
           // Opening/closing Watches, clearing a result, or returning to the
           // hero can happen without a scroll event. Keep the chrome state in
           // sync with those view transitions as well.
+          // Only a change of what is read starts anew: any other class of the
+          // body that changes while a scroll waits for its frame swallowed it.
+          let reading = "";
           const syncEligibility = () => {
             // While the chat owns the header its classes change on every
             // send. Reading a hidden Watch list would force WebKit to lay
             // out the whole thread in the middle of those edits.
             const watchOpen = watchIsOpen();
-            if (!watchOpen && !consensusIsReadable()) {
-              setChromeHidden(false);
-              return;
-            }
+            const now = watchOpen ? "watches" : consensusIsReadable() ? "answer" : "";
+            if (!now) setChromeHidden(false);
+            if (now === reading) return;
+            reading = now;
+            if (!now) return;
             resetState(mainState, window.scrollY);
             resetState(watchState, watchOpen ? watchPage.scrollTop : 0);
           };

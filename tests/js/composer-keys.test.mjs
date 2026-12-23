@@ -130,9 +130,19 @@ describe("typing with the caret elsewhere", () => {
     let narrow = false;
     ctx.window.App.composer = { isNarrow: () => narrow, expand: vi.fn() };
     const shrink = () => { narrow = true; ctx.window.dispatchEvent(new ctx.window.Event("resize")); narrow = false; };
+    const said = () => ctx.field.dispatchEvent(new ctx.window.Event("input", { bubbles: true }));
     expect(ctx.window.App.composerKeys.arrive()).toBe(true);
+    // The page's own word that the field is empty is nobody typing.
+    said();
     shrink();
     expect(ctx.inField()).toBe(false);
+    ctx.window.App.composerKeys.arrive();
+    ctx.field.value = "a";
+    said();
+    ctx.field.value = "";
+    shrink();
+    expect(ctx.inField()).toBe(true);
+    ctx.field.blur();
     ctx.window.App.composerKeys.arrive();
     ctx.field.dispatchEvent(new ctx.window.Event("pointerdown", { bubbles: true }));
     shrink();

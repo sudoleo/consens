@@ -16,7 +16,7 @@ const settle = (ms = 40) => new Promise(resolve => setTimeout(resolve, ms));
 
 function boot(base, { uid = "u1" } = {}) {
   const listeners = [];
-  const state = { uid, devices: ["mac"], allowed: ["claude"], temporary: false, projects: {}, away: false, runs: [], open: "", refreshed: [] };
+  const state = { uid, devices: ["mac"], allowed: ["claude"], temporary: false, projects: {}, away: false, runs: [], open: "", refreshed: [], remembered: [] };
   const app = loadScripts(["static/js/device-store.js", "static/js/connect-kept.js"], { before(window) {
     Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
     window.bookmarksData = [{ id: CHAT, title: "Lisbon", timestamp: "2026-12-20T10:00:00Z" }];
@@ -24,7 +24,9 @@ function boot(base, { uid = "u1" } = {}) {
     window.App = {
       authState: { known: true, get uid() { return state.uid; } }, runRegistry: { list: () => state.runs },
       agentChat: { openChat: () => state.open }, connectChats: { isAway: id => Boolean(id) && state.away },
-      bookmarkUi: { conversation: async () => ({ turns: [...turns, { id: "t2", consensus: "Fewer in winter." }] }), refresh: id => state.refreshed.push(id) },
+      bookmarkUi: { latest: async () => ({ turns: [...turns, { id: "t2", consensus: "Fewer in winter." }] }),
+        // As firebase.js: what the page remembers is kept too.
+        remember: (id, view) => { state.remembered.push(id); window.App.connectKept.keep(id, view.turns); }, refresh: id => state.refreshed.push(id) },
       connect: { chat, user: () => state.uid, allowed: () => state.allowed, status: () => "ready", devices: () => state.devices.map(id => ({ id })),
         isTemporary: () => state.temporary, project: id => state.projects[id] || null, learn: (id, project) => { state.projects[id] = project; },
         fetch: async url => ({ json: async () => ({ bookmark: { id: decodeURIComponent(url.split("/").pop()), title: "", query: "", timestamp: null } }) }),
@@ -135,12 +137,13 @@ describe("App.connectKept", () => {
   it("does not bring back a chat that is deleted while its last words are asked for", async () => {
     const base = database(), page = boot(base);
     let said;
-    page.window.App.bookmarkUi.conversation = () => new Promise(resolve => { said = resolve; });
+    page.window.App.bookmarkUi.latest = () => new Promise(resolve => { said = resolve; });
     page.kept.renew(CHAT);
     await settle(1550);
     page.kept.forget(CHAT);
     said({ turns });
     await settle();
+    expect(page.state.remembered).toEqual([]);
     page.kept.renew(CHAT);
     page.kept.forget(CHAT);
     said = null;
@@ -166,6 +169,7 @@ describe("App.connectKept", () => {
     page.kept.renew("a".repeat(32));
     await settle(1650);
     expect((await page.kept.view(CHAT)).turns.map(turn => turn.id)).toEqual(["t1", "t2"]);
+    expect(page.state.remembered).toEqual([CHAT]);
   });
 
   it("asks for the open chat again once its computer is back", () => {

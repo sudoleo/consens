@@ -980,6 +980,13 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   pointer-events: none;
 }
 
+/* On the page, not in a dialog, which has its own middle. */
+@media (min-width: 641px) {
+  body > .toast-region {
+    left: var(--toast-center, calc(50% + var(--app-sidebar-offset, 0px) / 2));
+  }
+}
+
 .toast {
   display: flex;
   align-items: center;

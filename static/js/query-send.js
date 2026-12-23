@@ -663,6 +663,8 @@
     // still asked for (openBookmark) no longer takes the screen.
     if (!unasked && !registry.opening()) registry.stay();
     if (!(await chatOpened())) return;
+    // Asked for a yes, the reader may have gone elsewhere: nothing is sent there.
+    const chosen = registry.intent();
     // Where the composer stands, read before the send writes anything
     // (app-core.js glideComposer).
     window.App.anchorGlide?.();
@@ -697,6 +699,7 @@
       // The account's first question asks once where it goes (ai-consent.js).
       const own = window.App.connect?.composer?.()?.plan;
       if (window.App.aiConsent && !(await window.App.aiConsent.ensure({ plan: own ? window.App.connect.PROVIDERS[own].name : "" }))) return;
+      if (chosen !== registry.intent()) return;
       // A Compare refusal still on screen was about the question that goes
       // now; an Agent run says its own refusal in its answer.
       window.App.usageLimit?.hide?.();
@@ -735,6 +738,7 @@
     }
     window.App.usageLimit?.hide?.();
     if (window.App.aiConsent && !(await window.App.aiConsent.ensure())) return;
+    if (chosen !== registry.intent()) return;
 
     const context = beginContext(String(question).trim(), draftQuestion, quotedContext);
     if (!context) return;

@@ -112,14 +112,48 @@ describe("App.runRegistry", () => {
 
     // On its way until it is shown, came to nothing, or the reader stays.
     expect(registry.awaited()).toBe(false);
-    registry.intend();
+    registry.choose("b1", () => new Promise(() => {}));
     expect(registry.awaited()).toBe(true);
     registry.failOpening();
     expect(registry.awaited()).toBe(false);
-    const late = registry.intend();
+    registry.choose("b1", () => new Promise(() => {}));
+    const late = registry.intent();
     registry.stay();
     expect([registry.awaited(), registry.intent() === late]).toEqual([false, false]);
     expect(counted(() => registry.stay())).toBe(0);
+    dom.window.close();
+  });
+
+  it.each([
+    ["false", async () => false], ["nothing", async () => undefined], ["an exception", async () => { throw new Error("no"); }],
+    ["true without showing anything", async () => true],
+  ])("a choice that ends with %s leaves nothing loading and nobody waiting", async (_, work) => {
+    const { registry, dom } = bootRegistry();
+    const said = [];
+    dom.window.addEventListener("consensio:run-registry-change", event => said.push(event.detail.type));
+    // One whose chat loads, and one that came to nothing before that.
+    for (const loads of [true, false]) {
+      registry.choose("before", async () => { registry.beginOpening("before"); return new Promise(() => {}); });
+      const waiting = registry.whenOpened();
+      await registry.choose("b1", async wanted => { if (loads) registry.beginOpening("b1"); return work(wanted); }).catch(() => {});
+      expect([registry.awaited(), registry.opening(), await waiting]).toEqual([false, "", false]);
+      expect(said.at(-1)).toBe("opening-failed");
+    }
+    dom.window.close();
+  });
+
+  it("lets a choice end only itself", async () => {
+    const { registry, dom } = bootRegistry();
+    let fail;
+    const old = registry.choose("a", () => new Promise(resolve => { fail = resolve; }));
+    registry.choose("b", async () => { registry.beginOpening("b"); return new Promise(() => {}); });
+    fail(false);
+    await old;
+    expect([registry.awaited(), registry.opening()]).toEqual([true, "b"]);
+    // What nobody chose waits for it, and is no choice itself.
+    const work = vi.fn(async () => true);
+    expect(await registry.choose("c", work, { unasked: true })).toBeUndefined();
+    expect(work).not.toHaveBeenCalled();
     dom.window.close();
   });
 

@@ -79,7 +79,8 @@
     return true;
   }
   for (const used of ["pointerdown", "keydown", "input"]) {
-    document.addEventListener(used, event => { if (event.target === field()) placed = false; }, true);
+    // The page itself says "input" of an empty field too, as when a draft is put back.
+    document.addEventListener(used, event => { if (event.target === field() && (used !== "input" || field().value)) placed = false; }, true);
   }
   window.addEventListener("resize", () => {
     if (!placed || !App.composer?.isNarrow?.()) return;

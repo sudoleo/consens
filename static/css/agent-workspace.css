@@ -212,8 +212,9 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
    answerTail). Each picture at its own size up to the answer's width, a
    hairline over it for light pictures on the light page; its name and
    actions in one quiet line exactly as wide as the picture. A click opens
-   the file viewer. */
-.agent-answer-pictures { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin: 18px 0 22px; min-width: 0; }
+   the file viewer. The name's line is as tall as its buttons, so the margin
+   below takes that air back from whatever follows (margins collapse). */
+.agent-answer-pictures { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin: 18px 0 -10px; min-width: 0; }
 .agent-answer-pictures[hidden] { display: none; }
 .agent-vm-picture {
   --picture-max-height: min(520px, 60vh);
@@ -293,6 +294,8 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 .md-picture-line { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; margin: 18px 0 22px; min-width: 0; }
 /* As wide as the line, so a picture of known size measures itself by it. */
 .md-picture-line > .md-picture { align-self: stretch; }
+/* The last thing in the answer: the name's air as in .agent-answer-pictures. */
+.md-picture-line:last-child { margin-bottom: -10px; }
 .md-picture-line:not(:has(> .md-picture:not(:empty))) { display: none; }
 .consensus-answer-body p > .md-picture:not(:empty) { margin: 12px 0; }
 /* Several pictures on one line: a collage at the answer's width

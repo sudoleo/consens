@@ -1,5 +1,5 @@
 {
-  "sources": "8bc70f336a93",
+  "sources": "7f2f413e0487",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -687,19 +687,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.8e66fa33872c.js",
+      "src": "/static/dist/head.e1baa851a8e6.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.0f1fea9c2cef.js",
+      "src": "/static/dist/auth.274581eb7f5c.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.174383c3d9e5.js",
+      "src": "/static/dist/firebase.1b9906b99d98.js",
       "module": true,
       "defer": false
     },
@@ -711,13 +711,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.2f1561fc8ec1.js",
+      "src": "/static/dist/app.e6f2bf74c72b.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.fd7644935874.css",
+    "app": "/static/dist/app.7fa20872ce27.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
     "public": "/static/dist/public.0ace56a3c866.css"
@@ -725,7 +725,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "b77845628647",
+      "hash": "d63dd21e4a11",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -839,23 +839,23 @@
     }
   },
   "previous_assets": [
+    "app.1f425247a9c3.css",
     "app.22053bc3b42d.css",
-    "app.d69a07e0832d.css",
+    "app.a9ea4aa6229b.js",
     "app.a60dade66e77.js",
-    "app.c1b26aa4dc08.js",
+    "auth.5a023540db48.js",
     "auth.d84657daf58f.js",
-    "auth.8c28b4b2e06c.js",
     "demo.e49145651503.js",
     "demo.042e9c330d52.js",
+    "firebase.e5c4618075f7.js",
     "firebase.9500792a3404.js",
-    "firebase.262b8abef43d.js",
+    "head.5f52070c8027.js",
     "head.f307224d7844.js",
-    "head.8de17294bf79.js",
+    "home.21dfec0de07d.css",
     "home.387e9047b076.css",
-    "home.a7f7720c222c.css",
+    "landing.012784e6ac01.css",
     "landing.9de411c0a92d.css",
-    "landing.d4f6c0d074a8.css",
-    "public.d792af7c50b8.css",
-    "public.3fce4dc7957f.css"
+    "public.1bb4b4459a38.css",
+    "public.d792af7c50b8.css"
   ]
 }

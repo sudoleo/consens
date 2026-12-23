@@ -1589,14 +1589,17 @@
       google_data_consent: context.config.googleDataConsent === true,
     }, signal, {}, { headers: { Authorization: `Bearer ${token}` } });
   }
-  async function recoverAnswer(context) {
+  // `unasked`: a Stop that arrived late asks by itself (stopOnServer) and
+  // leaves the reader where they are.
+  async function recoverAnswer(context, { unasked = false } = {}) {
     if (!context || !registry.isAuthCurrent(context) || !['failed', 'canceled'].includes(context.status)
         || !context.metadata.requestSent || context.metadata.recoverable === false || context.metadata.recovering) return;
     let action;
     try {
       action = registry.beginAction({ key: 'agent-recovery', ownerRunId: context.runId, bookmarkId: context.bookmark.id });
       context.metadata.recovering = true;
-      registry.show(context.runId);
+      if (unasked) registry.renderVisible();
+      else registry.show(context.runId);
       const result = await App.withRequestDeadline(signal => savedAnswer(context, signal), { signal: action.controller.signal });
       if (!registry.isAuthCurrent(context) || action.controller.signal.aborted) return;
       receiveBudget(result.data?.token_budget, context.auth.uid);
@@ -3508,7 +3511,7 @@
       // The turn had already ended (e.g. while this browser was offline):
       // show what it ended with instead of a Stop that did nothing.
       if (data?.status === "not_running" && context.metadata.agentTurnId && registry.get(context.runId)?.status === "canceled") {
-        recoverAnswer(context);
+        recoverAnswer(context, { unasked: true });
       } else if (context.config?.several && context.runId) settleStopped(context);
     };
     attempt();
@@ -3565,6 +3568,14 @@
       ...(context.config.projectId ? { project_id: context.config.projectId } : {}),
       responses: { consensus: turn?.consensus || "" } }, context.runId);
   }
+  // Where the count of choices (run-registry.js) stood when the account came.
+  let arrived = 0, arrivedFor = "";
+  function arrive(uid) {
+    if (!uid || arrivedFor === uid) return;
+    arrivedFor = uid;
+    arrived = registry.intent();
+  }
+  window.addEventListener("consensio:auth-state", event => arrive(event.detail?.uid));
   // After a reload: follow this tab's turns that were still running. Also
   // when the mode switch stands on Compare: a turn that may wait for
   // the user is followed whatever the next message would run with.
@@ -3577,6 +3588,10 @@
     const current = () => window.auth?.currentUser === user && user.uid === uid;
     const records = readPending(uid);
     if (!records.length) return;
+    // What the reader chose since they came: also while the turns before this
+    // one were asked about, and before their access was known.
+    arrive(uid);
+    const intent = arrived;
     // Outside the current render: creating a run renders the shell again.
     setTimeout(async () => {
       for (const record of records) {
@@ -3590,7 +3605,6 @@
         }
         const chat = record.body.bookmark_id, request = record.body.client_request_id;
         const followed = () => registry.list().some(run => run.requestIdentity === request);
-        const intent = registry.intent();
         let state = await resumeState(record);
         if (!current()) return;
         // The chat this page opens at its address (chat-address.js) follows
@@ -3643,9 +3657,18 @@
   // for each turn, whoever of the two that ask about it finds out first.
   const shownSaved = new Set();
   function showSaved(id, request) {
-    if (shownSaved.has(request) || !savedOnScreen(id) || registry.awaited()) return;
+    if (shownSaved.has(request) || !savedOnScreen(id)) return;
     shownSaved.add(request);
-    window.openBookmark?.(id, { unasked: true });
+    bringSaved(id, () => savedOnScreen(id));
+  }
+  // The saved chat takes the place of what `there` says is on screen. A
+  // choice still on its way comes first; one that comes to nothing leaves
+  // this chat there, and it gets its answer then.
+  async function bringSaved(id, there) {
+    do {
+      if (registry.awaited()) await registry.whenDecided();
+      if (!there()) return;
+    } while (await window.openBookmark?.(id, { unasked: true }) === undefined && registry.awaited());
   }
   // A record says only that this page did not see its turn end. Asked
   // first, quietly (recover_only starts nothing): only a turn still running,
@@ -3789,7 +3812,7 @@
     context.phase = "answers";
     context.consensus.status = "streaming";
     registry.setStatus(context.runId, "running");
-    if (!background) App.composer?.collapse?.({ force: true });
+    if (!background) App.composer?.collapse?.();
     // Counted for this tab's own runs after a reload (docs/analytics.md).
     if (!basis) App.trackAppEvent?.("app_run_resumed");
     try {
@@ -3798,7 +3821,7 @@
       adopt(context, result);
       // The resumed view shows only this message; a follow-up's chat opens
       // whole once its answer is saved (with a basis it stands whole already).
-      if (record.followup && !basis && registry.onScreen(context.runId)) window.openBookmark?.(body.bookmark_id, { unasked: true });
+      if (record.followup && !basis) bringSaved(body.bookmark_id, () => registry.onScreen(context.runId));
     } catch (error) {
       if (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context)) return;
       failRun(context, error);
@@ -4364,7 +4387,7 @@
       return;
     }
     // Whatever is waited for: only the message this click was for goes out, in the chat it was written in.
-    const asked = () => JSON.stringify([registry.getSelectedConversationIdentity()?.chatId, retry ? "" : document.getElementById("questionInput")?.value]);
+    const asked = () => JSON.stringify([registry.intent(), registry.getSelectedConversationIdentity()?.chatId, retry ? "" : document.getElementById("questionInput")?.value]);
     const clicked = asked();
     // Without one nothing is awaited: the message stands on the page in the click itself.
     const choice = retry ? null : taking.get(registry.getSelectedConversationIdentity()?.turnId);

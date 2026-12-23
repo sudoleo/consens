@@ -38,7 +38,8 @@
       : context && App.runRegistry?.visible()?.runId === context.runId;
     return selected
       && App.runRegistry.isAuthCurrent(context) && !document.body.classList.contains("is-hero")
-      && document.getElementById("watchDashboard")?.hidden !== false;
+      && document.getElementById("watchDashboard")?.hidden !== false
+      && !document.body.classList.contains("is-watch-view");
   }
   function occupied() {
     return document.hidden || !window.getSelection()?.isCollapsed
@@ -453,15 +454,16 @@
   // else at its newest question, before its first frame: no ride from the top through every answer,
   // and on a phone the question is never left under the floating header,
   // as it was at the absolute end. Only "Latest message" and Send move.
-  // A chat opened in a hidden page (app-update.js reloads only then) gets
-  // its opening once the page is shown; until then nothing measures.
+  // A chat opened in a hidden page (app-update.js reloads only then), or
+  // behind Watches or Tasks, gets its opening once it is shown; until then
+  // nothing measures. `unasked`: it came by itself and leaves the menu open.
   let openWhenShown = false;
-  function opened() {
+  function opened({ unasked = false } = {}) {
     // A second call while a returned-to place still settles keeps it.
     const held = jump === "open" ? place : null;
-    closeMenu();
+    if (!unasked) closeMenu();
     project(App.runRegistry?.visible());
-    openWhenShown = document.hidden && valid();
+    openWhenShown = document.body.classList.contains("is-watch-view") || (document.hidden && valid());
     if (openWhenShown) return;
     // A place is for this opening only, never for the chat opened next.
     if (!valid() || occupied()) { pendingPlace = null; return; }
@@ -529,11 +531,17 @@
     }
     const run = sentRun;
     sentRun = null;
-    if (openWhenShown) { opened(); return; }
+    if (openWhenShown) { opened({ unasked: true }); return; }
     if (!run || run !== context?.runId || !valid() || occupied()) return;
     const target = Math.min(updateReserve() ?? 0, maxTop());
     if (target > window.scrollY + .5) write(target);
     attach("head");
+  });
+  // Without its own place given back, whoever closed the page opens a chat.
+  window.addEventListener("consensio:view-changed", event => {
+    if (event.detail?.page || !openWhenShown) return;
+    if (event.detail?.restored) opened({ unasked: true });
+    else openWhenShown = false;
   });
   // A registry event comes before the DOM update. Only a change of
   // ownership matters here; run-view and ResizeObserver see the new size.

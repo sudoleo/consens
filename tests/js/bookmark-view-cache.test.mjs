@@ -24,7 +24,9 @@ function slice(start, end) {
 function registryDouble(extra = {}) {
   let intents = 0;
   return { findByBookmarkId: () => null, visible: () => null, opening: () => "", getSelectedConversationIdentity: () => null,
-    intent: () => intents, intend: () => ++intents, awaited: () => false, stay() {}, beginOpening() {}, failOpening() {},
+    intent: () => intents, awaited: () => false, whenDecided: async () => {}, stay() {}, beginOpening() {}, failOpening() {},
+    // As run-registry.js, without what it does to a choice that came to nothing.
+    choose(id, work, { unasked = false } = {}) { const mine = unasked ? intents : ++intents; return work(() => mine === intents); },
     clearVisible: vi.fn(() => { intents += 1; }), ...extra };
 }
 
@@ -48,7 +50,7 @@ function harness(views, { fetch = null } = {}) {
     "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "console", "fetch",
     "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges",
     `${slice("function giveViewBack(", "// Detail and transcript of one chat")}
-    ${slice("const bookmarkChangesOf",  "window.loadAllBookmarkMetadata")}
+    ${slice("function bookmarkChangesOf(",  "window.loadAllBookmarkMetadata")}
     ${slice("async function renameBookmark(", "// Pin moves the chat")}
     Object.assign(window, { renameBookmark, press: loadBookmarkAhead, keepAhead: keepBookmarkAhead });`)(
     win, document, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 }, () => true,
@@ -335,7 +337,7 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
       "undoableBookmarkDeletes", "collapseBookmarkRow", "expandBookmarkRow", "BOOKMARK_UNDO_MS", "deleteBookmark",
       "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges",
       `${slice("function giveViewBack(", "// Detail and transcript of one chat")}
-      ${slice("const bookmarkChangesOf", "window.loadAllBookmarkMetadata")}
+      ${slice("function bookmarkChangesOf(", "window.loadAllBookmarkMetadata")}
       ${slice("function leaveDeletedChat(", "// Settles every deletion")}
       window.deleteBookmarkWithUndo = deleteBookmarkWithUndo;`)(
       win, document, { currentUser: { uid: "owner" } }, { generation: 1 }, () => true, () => {},
@@ -360,5 +362,23 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
     pending[1](full);
     await vi.waitFor(() => expect(drawn).toHaveBeenCalledTimes(1));
     expect(deleteBookmark).not.toHaveBeenCalled();
+  });
+});
+
+describe("the detail of a chat asked for twice", () => {
+  it.each([["the older answer first", [0, 1]], ["the newer answer first", [1, 0]]])("is kept as the later request saw it, %s", async (_, order) => {
+    const answers = [];
+    const cache = new Map();
+    const load = Function("window", "auth", "authState", "isCurrentAuthenticatedUser", "bookmarkChangesOf", "bookmarkDetailCache", "fetch",
+      `let bookmarkAsks = 0, bookmarkDetailAsked = 0; ${slice("async function loadBookmarkDetail(", "// The chat on screen is marked in the list")} return loadBookmarkDetail;`)(
+      { App: {} }, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 }, () => true, () => 0, cache,
+      () => new Promise(resolve => answers.push(title => resolve({ ok: true, json: async () => ({ bookmark: { title } }) }))));
+    const both = [load("a"), load("a")];
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    for (const which of order) {
+      answers[which](["old", "new"][which]);
+      await both[which];
+    }
+    expect(cache.get("a")).toEqual({ title: "new" });
   });
 });

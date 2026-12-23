@@ -288,6 +288,37 @@ ALL = pytest.mark.parametrize("view, language", [(DESKTOP, "de"), (PHONE_DARK, "
                               ids=["desktop-de", "handy-de", "klein-en", "dunkel-en"])
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK])
+@pytest.mark.parametrize("own_models", ["always", "off"])
+def test_the_switch_shows_what_it_did(browser, phase4_server, view, own_models):  # noqa: F811
+    context, page, _ = scene(browser, phase4_server, view, Along(mac()), choice="other", language="en")
+    menu = page.locator(MENU)
+    switch = menu.get_by_role("switch", name="Reviewer")
+    try:
+        # The reviewers of consens' own models are a setting beside this one.
+        page.evaluate("value => App.userSettings.set('reviewers', value)", own_models)
+        open_models(page)
+        menu_level(page, "checker")
+        for on in (True, False, True):
+            expect(switch).to_have_attribute("aria-checked", str(on).lower())
+            # While its tooltip is shown the words stand in the other attribute (tooltip.js).
+            assert (switch.get_attribute("title") or switch.get_attribute("data-tooltip-title")) == f"Switch the reviewers {'off' if on else 'on'}"
+            assert (page.evaluate("App.userSettings.get('plan_checker')") != "off") is on
+            snap(page, f"15-schalter-{'an' if on else 'aus'}-{own_models}-{place_of(view)}")
+            page.evaluate("window.syncCustomModelPickers()")
+            expect(switch).to_have_attribute("aria-checked", str(on).lower())
+            switch.click()
+            expect(switch).to_be_focused()
+            assert not switch.evaluate("el => el.matches(':focus-visible')"), "the ring is the keyboard's"
+        assert page.evaluate("App.userSettings.get('reviewers')") == own_models
+        # Also changed elsewhere (another tab, the settings) while it is open.
+        page.evaluate("App.planChecker.turn(true)")
+        page.evaluate("window.syncCustomModelPickers()")
+        expect(switch).to_have_attribute("aria-checked", "true")
+    finally:
+        context.close()
+
+
 @ALL
 def test_what_stands_beside_the_model(browser, phase4_server, view, language):  # noqa: F811
     tag = f"{place_of(view)}-{language}"

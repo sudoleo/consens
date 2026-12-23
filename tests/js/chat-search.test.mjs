@@ -22,7 +22,8 @@ function boot(answer = async () => ({ ok: true, status: 200, json: async () => (
   const calls = [];
   const ctx = loadScripts(["static/js/chat-search.js"], { body: BODY, before(window) {
     window.auth = { currentUser: { uid: "a", getIdToken: async () => "token" } };
-    window.App = { chatScroll: { returnTo: vi.fn(), opened: vi.fn() }, ...(computers ? { connectSearch: { finder: computers } } : {}) };
+    window.App = { chatScroll: { returnTo: vi.fn(), opened: vi.fn() }, runRegistry: { opening: () => "", stay: vi.fn() },
+      ...(computers ? { connectSearch: { finder: computers } } : {}) };
     window.filterBookmarks = vi.fn();
     window.openBookmark = vi.fn();
     window.CSS = { escape: value => value };
@@ -138,6 +139,13 @@ it("opens a found chat at its words, across marks and line breaks", async () => 
   search.open("b_rome");
   expect(window.App.chatScroll.opened).toHaveBeenCalledTimes(1);
   expect(window.openBookmark).toHaveBeenCalledTimes(1);
+  // A chat clicked before and still asked for does not come over it.
+  expect(window.App.runRegistry.stay).toHaveBeenCalledTimes(1);
+  // Marked while it only loads: opened, not looked for in the chat before.
+  window.App.runRegistry.opening = () => "b_rome";
+  search.open("b_rome");
+  expect(window.App.chatScroll.opened).toHaveBeenCalledTimes(1);
+  expect(window.openBookmark).toHaveBeenCalledTimes(2);
   // Words that are not on the page leave the opening as it always is.
   window.document.querySelector(".thread-history-turn").remove();
   window.document.getElementById("agentAnswerBody").textContent = "Something else";
