@@ -495,6 +495,8 @@
   "Can be run now": "Jetzt ausführbar",
   "Can’t be run anymore": "Nicht mehr ausführbar",
   "Permissions changed": "Andere Rechte",
+  "Line endings changed": "Andere Zeilenenden",
+  "This folder is too large to check every file.": "Der Ordner ist zu groß, um jede Datei zu prüfen.",
   "Your folders need a new chat": "Für deine Ordner braucht es einen neuen Chat",
   "This chat began without one of your folders. Choose the folder in a new chat.": "Dieser Chat hat ohne einen deiner Ordner begonnen. Wähl den Ordner in einem neuen Chat.",
   "More access needs a new chat": "Für mehr Zugriff braucht es einen neuen Chat",

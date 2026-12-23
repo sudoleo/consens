@@ -3,7 +3,7 @@
 // list gives it with the ways to more of it.
 //
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
-//   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?}], more,
+//   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?, ends?}], more, partial?,
 //          there(file) -> whether the answer itself shows this file (optional),
 //          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut}, or of null when
 //          there is no such view anymore: the file stays as its name,
@@ -18,6 +18,7 @@
   // So many rows stand at once; one more row than that is no reason to hide any.
   const FIRST = 6;
   const MOST_LINES = 3000;
+  const PARTIAL = "This folder is too large to check every file.";
   const MARKS = {
     code: "m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13",
     page: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6",
@@ -113,13 +114,19 @@
     return !after ? "" : runs(after) && !runs(before) ? "Can be run now" : runs(before) && !runs(after) ? "Can’t be run anymore" : "Permissions changed";
   }
 
+  // Why a row stands there that has no lines to show, "" where they or its kind say it.
+  function why(file) {
+    if (file.kind !== "changed" || file.added || file.removed) return "";
+    return file.ends ? "Line endings changed" : rights(file.rights);
+  }
+
   function item(view, state, file, index) {
     const node = el("li", `changed-files-item is-${file.kind}`);
     const opens = file.lines && state.lines.get(index) !== null; // null: asked for, and gone
     const row = el(opens ? "button" : "div", "changed-files-file");
     row.append(mark(TYPES.find(([type]) => type.test(file.path))?.[1] || "page", "changed-files-mark"), nameOf(file));
     const counts = file.added || file.removed;
-    const word = file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : counts ? "" : rights(file.rights);
+    const word = file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : why(file);
     if (word) row.append(el("span", "changed-files-kind", word));
     if (counts) row.append(stat(file.added, file.removed));
     node.append(row);
@@ -214,6 +221,7 @@
       rest.push(all);
     }
     if (view.more) rest.push(given(el("p", "changed-files-note", view.more === 1 ? t("One more file was changed.") : t("{count} more files were changed.", { count: view.more }))));
+    if (view.partial) rest.push(given(el("p", "changed-files-note", t(PARTIAL))));
     box.replaceChildren(head, list, ...rest);
   }
 
@@ -221,7 +229,7 @@
     const old = anchor?._changedFiles;
     if (!anchor) return;
     if (!view?.files?.length || told(view)) { old?.box.remove(); delete anchor._changedFiles; return; }
-    const signature = JSON.stringify([view.files, view.more]);
+    const signature = JSON.stringify([view.files, view.more, view.partial]);
     const state = old?.key === view.key ? old : { key: view.key, box: el("section", "changed-files"), lines: new Map(), open: new Set() };
     if (old && old !== state) old.box.remove();
     if (state.signature !== signature) {
@@ -235,5 +243,5 @@
     if (above !== state.box && above.nextElementSibling !== state.box) above.after(state.box);
   }
 
-  App.changedFiles = Object.freeze({ draw });
+  App.changedFiles = Object.freeze({ draw, why, PARTIAL });
 })();

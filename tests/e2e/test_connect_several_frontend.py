@@ -494,6 +494,8 @@ def test_a_message_that_waits_for_the_folder_goes_out_only_where_it_was_written(
     context, page = open_app(browser, phase4_server, Answers(device(), turns={chat["id"]: [turn(ASKED + number, QUESTION, "Ja.")] for number, chat in enumerate(CHATS[:2])}))
     try:
         page.locator("#bookmarksContainer").get_by_text(CHATS[0]["title"]).click()
+        # Until it stands there, what is typed is still the draft of the chat before.
+        expect(page.get_by_text("Ja.", exact=True).first).to_be_visible()
         pick(page, OPUS)
         page.evaluate("() => { App.connectAccess = { ...App.connectAccess, forMessage: () => new Promise(resolve => { window.__go = resolve; }) }; }")
         page.locator("#questionInput").fill("Und jetzt?")
