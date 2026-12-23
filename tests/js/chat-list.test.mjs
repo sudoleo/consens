@@ -235,3 +235,45 @@ describe("folders on the user's computers", () => {
     expect(seen()).toEqual(["Today", plan(1)]);
   });
 });
+
+describe("from chat to chat with the keyboard", () => {
+  async function list() {
+    const ctx = await boot(["a", "b", "c", "d"].map((id, index) => ({ id, timestamp: ago(index) })));
+    const { document } = ctx;
+    const row = id => document.querySelector(`.bookmark[data-id="${id}"]`);
+    document.querySelectorAll(".bookmark > p").forEach(label => { label.setAttribute("role", "button"); label.tabIndex = 0; });
+    row("c").classList.add("is-undo-pending");
+    const press = (key, init = {}) => {
+      const event = new ctx.window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+      document.activeElement.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    return { ...ctx, row, press, focused: () => document.activeElement.textContent };
+  }
+
+  it("moves through the rows with the arrow keys, over what is out of sight", async () => {
+    const { row, press, focused } = await list();
+    row("a").querySelector("p").focus();
+    press("ArrowDown");
+    expect(focused()).toBe("b");
+    press("ArrowDown");
+    expect(focused()).toBe("d");
+    // The end of the list: the key scrolls, as ever.
+    expect(press("ArrowDown")).toBe(false);
+    press("ArrowUp");
+    expect(focused()).toBe("b");
+    expect(press("ArrowUp", { altKey: true })).toBe(false);
+  });
+
+  it("opens the chat above and below the open one", async () => {
+    const { row, chatList, document } = await list();
+    const opened = [];
+    document.addEventListener("click", event => opened.push(event.target.closest(".bookmark").dataset.id));
+    expect(chatList.neighbour(-1)).toBeNull();
+    chatList.openNeighbour(1);
+    row("b").classList.add("is-active");
+    chatList.openNeighbour(1);
+    chatList.openNeighbour(-1);
+    expect(opened).toEqual(["a", "d", "a"]);
+  });
+});

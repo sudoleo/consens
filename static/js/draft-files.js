@@ -1,0 +1,134 @@
+// =====================================================================
+// draft-files.js
+// App.draftFiles: the files of a draft survive a reload, as its words do
+// (composer-drafts.js). They lie in App.deviceStore (device-store.js), per tab
+// and for seven days at most; it also takes them away on sign-out and for
+// another account. Sending and removing them does it here. Never kept are a
+// temporary chat's, and those from Google Drive, which were allowed for one
+// message.
+//
+// sessionStorage holds which record is this tab's, and how much room its
+// files took over the field: that room is there in the first frame, so
+// the field does not grow under the reader when they arrive.
+//
+// Exports: window.App.draftFiles
+//   seed()     the room, before the first paint (app-bootstrap.js)
+//   save()     something about the drafts changed (composer-drafts.js)
+//   forget()   the drafts are gone, and their account with them
+// =====================================================================
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const TAB_KEY = "consensio.draftFiles.v1";
+  // `most` counts tabs; the drafts of one are limited in composer-drafts.js.
+  const store = App.deviceStore.area("drafts", { most: 5, days: 7 });
+  const SAVE_AFTER_MS = 250;
+
+  const uidNow = () => {
+    const session = App.expectedSession?.();
+    return session?.verified && session.uid || "";
+  };
+  const bar = () => document.getElementById("attachmentBar");
+
+  function mark(value) {
+    try {
+      if (value) sessionStorage.setItem(TAB_KEY, JSON.stringify(value));
+      else sessionStorage.removeItem(TAB_KEY);
+    } catch (_) { /* without it nothing is found again */ }
+  }
+  let mine = null;
+  try { mine = JSON.parse(sessionStorage.getItem(TAB_KEY) || "null"); } catch (_) { /* blocked or broken */ }
+  if (!mine || typeof mine.tab !== "string" || mine.uid !== uidNow()) mine = null;
+  // What lies there is taken up first: a save before that would lose it.
+  let ready = !mine;
+  let tab = mine?.tab || "";
+  let written = "";
+  let timer = 0;
+  let sent = false;
+
+  const keepable = file => Boolean(file?.data) && !file.loading && !file.previewOnly && !file.origin;
+
+  function save() {
+    clearTimeout(timer);
+    if (!ready) return;
+    const drafts = (App.composerDrafts?.files() || []).map(([key, files]) => [key, files.filter(keepable)]).filter(([, files]) => files.length);
+    const now = JSON.stringify(drafts.map(([key, files]) => [key, files.map(file => [file.name, file.size, file.data.length, file.data.slice(-24)])]));
+    // A removed or sent file goes at once.
+    if (now === written || (!written && !drafts.length)) return;
+    if (drafts.length && now.length > written.length) timer = setTimeout(write, SAVE_AFTER_MS, drafts, now);
+    else write(drafts, now);
+  }
+  function write(drafts, now) {
+    const uid = uidNow();
+    if (!uid) return;
+    written = drafts.length ? now : "";
+    tab ||= crypto.randomUUID?.() || String(Date.now()) + Math.random();
+    mark(drafts.length ? { uid, tab, height: bar()?.offsetHeight || 0, chat: App.composerDrafts.current() } : null);
+    if (!drafts.length) { store.remove(tab); return; }
+    store.put(tab, drafts.map(([key, files]) => [key, files.map(({ name, mime, size, data }) => ({ name, mime, size, data }))]));
+  }
+
+  function forget() {
+    clearTimeout(timer);
+    mark(null);
+    ready = true;
+    mine = null;
+    written = "";
+    release();
+  }
+
+  // --- After a reload -----------------------------------------------------------
+
+  let reserved = false;
+  function seed() {
+    const node = bar();
+    if (!mine || !node || !(mine.height > 0) || mine.chat !== App.composerDrafts?.current()) return;
+    reserved = true;
+    node.hidden = false;
+    node.style.minHeight = `${Math.min(mine.height, 200)}px`;
+  }
+  function release() {
+    if (!reserved) return;
+    reserved = false;
+    const node = bar();
+    node.style.minHeight = "";
+    if (!window.pendingAttachments?.length) node.hidden = true;
+  }
+
+  // Asked for while the page still loads, handed over once the field is there.
+  const found = mine ? store.get(tab) : null;
+
+  async function restore() {
+    const drafts = await found;
+    // Signed out, or somebody else, while it was read.
+    if (ready) return;
+    ready = true;
+    const uid = mine.uid;
+    if (uid === uidNow() && Array.isArray(drafts)) {
+      for (const [key, files] of drafts) {
+        // The message went out before its files were back.
+        if (sent && key === mine.chat) continue;
+        App.composerDrafts.addFiles(key, files);
+      }
+    }
+    release();
+    // An empty record is one to clear away.
+    written = "?";
+    save();
+  }
+  if (mine) {
+    // A run picked up again after the reload is no message of now.
+    window.addEventListener("consensio:run-registry-change", event => {
+      if (event.detail?.type === "created" && event.detail.context?.metadata.unsent) sent = true;
+    });
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", restore, { once: true });
+    else restore();
+  }
+
+  window.addEventListener("consensio:attachments-change", save);
+  window.addEventListener("consensio:auth-state", event => {
+    if ((event.detail?.uid || "") !== (mine?.uid || uidNow())) forget();
+  });
+
+  App.draftFiles = Object.freeze({ seed, save, forget });
+})();

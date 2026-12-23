@@ -483,6 +483,11 @@ body.is-watch-view .temporary-chat-button,
 /* --------------------------------------------------------------------------
    Sidebar
    -------------------------------------------------------------------------- */
+/* Rows are pressed, not read: a double click marked the words below them.
+   What is typed there stays selectable (Safari hands `none` down to fields). */
+.sidebar { -webkit-user-select: none; user-select: none; }
+.sidebar :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+
 .sidebar {
   position: fixed;
   top: 0;

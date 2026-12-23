@@ -54,8 +54,20 @@
           "note": "Browser-session RunContext owner. Must load before firebase.js so bookmark persistence and logout can address runs explicitly."
         },
         {
+          "file": "static/js/chat-address.js",
+          "note": "App.chatAddress: /app#chat=<id>. After run-registry.js, which it tells about the chat to open before the first paint; before composer-drafts.js, which then starts with that chat's draft."
+        },
+        {
           "file": "static/js/composer-drafts.js",
           "note": "App.composerDrafts: the draft (text, quote, files) of each chat; exchanges the composer's content when the registry shows another chat. After run-registry.js, before every other listener of its changes, which then find the field already exchanged."
+        },
+        {
+          "file": "static/js/device-store.js",
+          "note": "App.deviceStore: records of the signed-in account in IndexedDB, with an end date and a limit per area; the one place that forgets them on sign-out. After auth-session-state.js, before every module that opens an area."
+        },
+        {
+          "file": "static/js/draft-files.js",
+          "note": "App.draftFiles: the files of a draft across a reload (App.deviceStore, per tab, seven days). Right after composer-drafts.js, whose drafts it keeps; app-bootstrap.js asks it for the room of the files before the first paint."
         },
         "static/js/watch-state.js",
         {
@@ -94,6 +106,10 @@
         {
           "file": "static/js/popover.js",
           "note": "App.popover: one open popover at a time, direction from the trigger, menu keyboard. firebase.js (account menu) registers at load time."
+        },
+        {
+          "file": "static/js/composer-keys.js",
+          "note": "App.composerKeys: typing and pasting reach the message field from anywhere, at a computer. Early in this group: its capture listener notes what is open before any handler closes it on the same key."
         },
         {
           "file": "static/js/native-navigation.js",
@@ -198,6 +214,10 @@
         {
           "file": "static/js/settings-phone.js",
           "note": "App.settingsPhone: Settings on a phone as a stack of pages (overview, section, page), choices as sheets, the edge swipe back. After settings-search.js, whose input it follows; App.settingsTabs calls follow() at runtime, user-memory.js and agent-github.js call refresh()."
+        },
+        {
+          "file": "static/js/reading-place.js",
+          "note": "App.readingPlace: a chat opens again where it was being read, also after a reload. chat-scroll.js opened() takes the place; firebase.js openBookmark and watch.js say when the chat is left or covered."
         },
         "static/js/chat-scroll.js",
         {
