@@ -575,7 +575,12 @@ verwerfen die lokale Aufnahme.
 - **Ziehen schließt die Tastatur** (`keyboardDismissMode = .interactive`).
   iOS nimmt dabei dem Feld den Fokus nicht; `KeyboardRelay` tut es nach
   `keyboardDidHide`, wenn nichts in der WebView mehr First Responder ist (eine
-  Hardware-Tastatur tippt also weiter). Der Fokus bleibt beim Sperren des
+  Hardware-Tastatur tippt also weiter). `keyboardWillHide` und
+  `keyboardDidHide` melden der Seite immer die Höhe null, auch wenn das Feld den
+  Fokus behält: Sonst hielt sie Platz für eine Tastatur frei, die weg ist. Nimmt ein langer
+  Druck auf den Text die Tastatur weg, bleibt der Text dabei stehen
+  (`composer-keyboard.js`), sonst liefe er unter dem Finger durch und die Auswahl
+  mit. Die leere Seite selbst ist nicht auswählbar, nur was darauf steht. Der Fokus bleibt beim Sperren des
   Geräts erhalten. `KeyboardDelivery` puffert bei inaktiver Szene nur
   die letzte Tastaturkante und liefert beim Aktivieren eine geänderte
   Höhe mit Dauer null. Die Seite verwirft beim Ausblenden laufende

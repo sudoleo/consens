@@ -1076,6 +1076,11 @@ def test_native_activity_keeps_the_update_above_the_step_and_review_in_one_line(
         step = host.locator(".agent-current-status")
         expect(step).to_be_visible()
         assert update.bounding_box()["y"] + update.bounding_box()["height"] <= step.bounding_box()["y"]
+        # A long press on it or in the empty page marked the nearest block grey.
+        for quiet in (step, page.locator("#agentAnswer"), page.locator("#appMain")):
+            expect(quiet).to_have_css("user-select", "none")
+        expect(page.locator("#agentAnswerBody")).to_have_css("user-select", "text")
+        expect(update).to_have_css("user-select", "text")
         assert host.locator(".agent-progress").evaluate("""el =>
           getComputedStyle(el).overflow === 'visible' && !el.getAnimations().some(animation =>
             animation.effect.getKeyframes().some(frame => 'height' in frame))""")
