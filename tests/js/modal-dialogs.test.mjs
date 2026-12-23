@@ -169,6 +169,30 @@ describe("Settings and Help", () => {
     window.close();
   });
 
+  // Focusing what already has it changes nothing in Safari, so it is let go first.
+  it("takes the ring off the control the browser focused by itself", async () => {
+    const { document, window } = await boot();
+    const dialog = document.createElement("dialog");
+    dialog.innerHTML = '<div class="modal-content"><button type="button"></button></div>';
+    document.body.append(dialog);
+    const button = dialog.querySelector("button");
+    dialog.showModal = () => { dialog.setAttribute("open", ""); button.focus(); };
+    const steps = [];
+    const focus = button.focus.bind(button);
+    button.addEventListener("blur", () => steps.push("blur"));
+    button.focus = how => { steps.push(how?.focusVisible); focus(how); };
+    window.dispatchEvent(Object.assign(new window.Event("pointerdown"), { pointerType: "touch" }));
+    window.App.modalDialog.open(dialog);
+    expect(steps).toEqual([undefined, "blur", false]);
+    expect(document.activeElement).toBe(button);
+    window.App.modalDialog.close(dialog);
+    window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
+    steps.length = 0;
+    window.App.modalDialog.open(dialog);
+    expect(steps).toEqual([undefined]);
+    window.close();
+  });
+
   it("does not close when a text selection ends over the backdrop (F5)", async () => {
     const { document, window } = await boot();
     const settings = document.getElementById("systemPromptModal");

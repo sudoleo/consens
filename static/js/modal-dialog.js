@@ -70,11 +70,12 @@
 
   // After typing, Safari takes a dialog that a finger opened for the
   // keyboard's and drew its ring around the close button. A field keeps its own.
+  const isField = element => element.matches("input, textarea, select, [contenteditable]");
   let byFinger = false;
   window.addEventListener("pointerdown", event => { byFinger = event.pointerType === "touch"; }, true);
   window.addEventListener("keydown", () => { byFinger = false; }, true);
   function give(element, how = {}) {
-    const quiet = byFinger && !element.matches("input, textarea, select, [contenteditable]");
+    const quiet = byFinger && !isField(element);
     element.focus(quiet ? { ...how, focusVisible: false } : how);
   }
 
@@ -89,7 +90,13 @@
     }
     // showModal() already ran the dialog focusing steps; only the fallback
     // (engines without it) still needs a first control.
-    if (!native(dialog)) dialog.querySelector(FOCUSABLE)?.focus();
+    if (!native(dialog)) return dialog.querySelector(FOCUSABLE)?.focus();
+    // Those steps draw the ring too. Focusing the same control again changes
+    // nothing in Safari, so it lets go first.
+    const given = document.activeElement;
+    if (!byFinger || given === dialog || !dialog.contains(given) || isField(given)) return;
+    given.blur();
+    give(given);
   }
 
   // Tab wraps inside the dialog: from the last control to the first and back

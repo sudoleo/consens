@@ -1611,7 +1611,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   im Dialog (letztes → erstes Element, Shift umgekehrt); jedes Schließen
   (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück. Nach
   einem Fingertipp geschieht beides mit `focusVisible: false` (außer in
-  Feldern), sonst malt Safari den Tastatur-Rahmen. Der
+  Feldern), sonst malt Safari den Tastatur-Rahmen, auch um das Element, das
+  `showModal()` selbst fokussiert: das lässt vorher los. Der
   Hintergrund schließt nur einen Klick, der auch dort begann (Audit F5),
   `keepOpen()` kann auch den verhindern (Login mit Getipptem, Watch-Dialog).
   Escape im Dialog stoppt die Weitergabe an Escape-Handler dahinter; ohne
