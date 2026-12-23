@@ -801,7 +801,6 @@
   "Manage on GitHub": "Auf GitHub verwalten",
   "GitHub is not set up on this installation yet.": "GitHub ist auf dieser Installation noch nicht eingerichtet.",
   "Connected as {account}.": "Verbunden als {account}.",
-  "Not connected.": "Nicht verbunden.",
   "Allow the connection window to open, then try again.": "Erlaube das Verbindungsfenster und versuch es noch einmal.",
   "GitHub authorization was not completed. Nothing was connected.": "Die GitHub-Freigabe wurde nicht abgeschlossen. Nichts wurde verbunden.",
   "GitHub connected with 1 repository.": "GitHub mit 1 Repository verbunden.",
