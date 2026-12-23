@@ -1333,7 +1333,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 @media (hover: hover) and (pointer: fine) {
   .agent-activity > summary:hover { color: var(--ink); }
 }
-.agent-activity-title { font-weight: 500; font-variant-numeric: tabular-nums; }
+.agent-activity-title { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A field of fixed width for the clock (agent-activity.js setTitle): the
    verb is as wide as the wider of "Working for" and "Thought for" (the
    other one stands invisibly in the same cell), the time as wide as its

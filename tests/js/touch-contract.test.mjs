@@ -91,6 +91,14 @@ describe("no browser tap flash, no text inflation (F3, F15)", () => {
   });
 });
 
+// Safari gives the line a hair less than its words and the clock need.
+describe("the running line of a chat", () => {
+  it("never breaks between the words and the clock", () => {
+    const lines = [...walkRules(parseCss(read("static/css/agent-chat.css")))].filter(rule => rule.selector.trim() === ".agent-activity-title");
+    expect(lines[0].body).toMatch(/white-space:\s*nowrap/);
+  });
+});
+
 describe("the reading size of iOS in the app (docs/ios-app.md)", () => {
   it("reaches every message of the user, not only the first of a turn", () => {
     const sized = [...walkRules(parseCss(read("static/css/native-navigation.css")))]
