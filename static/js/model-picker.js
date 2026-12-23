@@ -1053,13 +1053,40 @@
     return mark;
   }
 
-  // The level just drawn moves beside the rail, with the role it was drawn in.
+  // A list of choices, or a menu, may hold nothing else. A level that has both
+  // ("Back" over its choices) keeps the choices in a list of their own, and
+  // rows that only lead on are plain buttons of the dialog. Returns the lists
+  // that need a name.
+  function nameRoles(list) {
+    if (list.querySelector('[role="listbox"]')) return [];
+    const rows = [...list.querySelectorAll('button, a')];
+    const all = role => rows.length > 0 && rows.every(row => row.getAttribute('role') === role);
+    if (all('option') || all('menuitem')) {
+      list.setAttribute('role', all('option') ? 'listbox' : 'menu');
+      return [list];
+    }
+    const boxes = [];
+    for (const row of [...list.children]) {
+      if (row.getAttribute('role') === 'menuitem') row.removeAttribute('role');
+      if (row.getAttribute('role') !== 'option') continue;
+      let box = row.previousElementSibling;
+      if (!box || box !== boxes.at(-1)) {
+        box = el('div', 'model-picker-choices');
+        box.setAttribute('role', 'listbox');
+        row.before(box);
+        boxes.push(box);
+      }
+      box.append(row);
+    }
+    return boxes;
+  }
+
+  // The level just drawn moves beside the rail.
   function setInRail(select, state) {
     const { menu } = state;
     const list = el('div', 'model-picker-list');
     list.append(...menu.childNodes);
-    const own = menu.getAttribute('role');
-    if (!list.querySelector('[role="listbox"]')) list.setAttribute('role', own);
+    const named = nameRoles(list);
     const { PROVIDERS, allowed } = window.App.connect;
     const sides = [...allowed().map(id => ({ id, name: PROVIDERS[id].name, title: PROVIDERS[id].title, mark: () => createFamilyMark(PROVIDERS[id].family) })),
       { id: 'consens', name: 'consens', title: 'Models from consens', mark: consensMark }];
@@ -1087,7 +1114,7 @@
       rail.append(tab);
       if (chosen) {
         panel.setAttribute('aria-labelledby', tab.id);
-        if (list.hasAttribute('role')) list.setAttribute('aria-labelledby', tab.id);
+        named.forEach(box => box.setAttribute('aria-labelledby', tab.id));
       }
     }
     panel.append(list);

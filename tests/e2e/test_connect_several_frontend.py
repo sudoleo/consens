@@ -172,9 +172,9 @@ def test_the_answers_stand_side_by_side_until_one_is_taken(browser, phase4_serve
         # One is done and could be taken already, the other cannot.
         computer.end(ONE)
         told(page, answering(ONE, "done"), answering(TWO))
-        take = page.get_by_role("button", name="Mit der Antwort von Opus 5.6 weiter")
+        take = page.get_by_role("button", name="Damit weiter: Opus 5.6")
         expect(take).to_be_visible()
-        expect(page.get_by_role("button", name="Mit der Antwort von GPT-5.6 Sol weiter")).to_have_count(0)
+        expect(page.get_by_role("button", name="Damit weiter: GPT-5.6 Sol")).to_have_count(0)
         expect(columns.nth(0).locator(".agent-file-row")).to_contain_text("kosten.csv")
         computer.live[TWO].append(("delta", {"text": TEXTS[TWO]}))
         computer.end(TWO)
@@ -186,7 +186,7 @@ def test_the_answers_stand_side_by_side_until_one_is_taken(browser, phase4_serve
         page.evaluate("() => window.__end()")
         if phone:
             page.get_by_role("tab", name="GPT-5.6 Sol").click()
-        other = page.get_by_role("button", name="Mit der Antwort von GPT-5.6 Sol weiter")
+        other = page.get_by_role("button", name="Damit weiter: GPT-5.6 Sol")
         expect(other).to_be_visible()
         expect(page.locator("#agentAnswerBody")).to_be_hidden()
         assert phone or page.evaluate(places) == stood, "the end of the run moves nothing"
@@ -236,7 +236,7 @@ def test_each_answer_shows_what_it_changed_in_the_project(browser, phase4_server
         expect(columns.nth(0).locator(".agent-changes-title")).to_have_text("2 Dateien geändert")
         expect(columns.nth(1).locator(".agent-changes-title")).to_have_text("1 Datei geändert")
         columns.nth(0).locator(".agent-changes-file").first.click()
-        expect(columns.nth(0).locator(".agent-diff-line.is-added")).to_contain_text("const preis = 140;")
+        expect(columns.nth(0).locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
         expect(columns.get_by_role("button", name="übernehmen")).to_have_count(0)
         assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
         page.wait_for_timeout(400)
@@ -274,11 +274,11 @@ def test_what_the_taken_answer_changed_waits_for_the_agent(browser, phase4_serve
         if view[0] < 700:
             page.get_by_role("button", name="Seitenleiste").first.click()
         page.locator("#bookmarksContainer").get_by_text(CHATS[0]["title"]).click()
-        page.get_by_role("button", name="Mit der Antwort von Opus 5.6 weiter").click()
+        page.get_by_role("button", name="Damit weiter: Opus 5.6").click()
         missing = page.locator(".several-missing")
         expect(missing.locator(".agent-changes-title")).to_have_text("2 Dateien noch nicht im Projekt")
         missing.locator(".agent-changes-file").first.click()
-        expect(missing.locator(".agent-diff-line.is-added")).to_contain_text("const preis = 140;")
+        expect(missing.locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
         assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
         missing.scroll_into_view_if_needed()
         page.wait_for_timeout(400)
@@ -288,7 +288,7 @@ def test_what_the_taken_answer_changed_waits_for_the_agent(browser, phase4_serve
         page.get_by_role("button", name="2 Dateien noch nicht im Projekt").click()
         panel = page.locator("#connectPanel")
         panel.locator(".agent-changes-file").first.click()
-        expect(panel.locator(".agent-diff-line.is-added")).to_contain_text("const preis = 140;")
+        expect(panel.locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
         expect(panel.get_by_role("button", name="Ins Projekt übernehmen")).to_be_visible()
         page.wait_for_timeout(400)
         shot(page, f"leiste-fehlt-{suffix(view)}")
@@ -330,7 +330,7 @@ def test_a_refused_choice_comes_back(browser, phase4_server):
     try:
         page.locator("#bookmarksContainer").get_by_text(CHATS[0]["title"]).click()
         expect(page.locator(".several-answer")).to_have_count(2)
-        page.get_by_role("button", name="Mit der Antwort von Opus 5.6 weiter").click()
+        page.get_by_role("button", name="Damit weiter: Opus 5.6").click()
         expect(page.get_by_text("Das hat auf deinem Computer nicht geklappt")).to_be_visible()
         expect(page.locator(".several-answer")).to_have_count(2)
         # The next question goes to one of them: the chat goes on with its answer.
@@ -365,7 +365,7 @@ def test_a_page_that_comes_later_shows_them_too(browser, phase4_server):
 
 
 REFUSE = "window.__refuse = { status: %d, error: 'x', code: '%s', recoverable: %s, recovery_state: '%s' };"
-WAY = "Mit der Antwort von %s weiter"
+WAY = "Damit weiter: %s"
 
 
 def test_a_stop_leaves_what_was_finished(browser, phase4_server):

@@ -160,5 +160,7 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
 @media (forced-colors: active) {
   .agent-hold .agent-hold-card.is-plain { border: 1px solid CanvasText; }
   .is-plain .agent-hold-evidence-text, .is-plain .agent-ask-choice, .agent-ask-row-check { border: 1px solid ButtonText; }
+  /* The sign is hidden by its colour, which this mode replaces. */
+  .agent-ask-row:not([aria-checked="true"]) .agent-ask-row-check svg { visibility: hidden; }
   .agent-ask-row[aria-checked="true"] .agent-ask-row-check { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }

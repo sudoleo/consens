@@ -231,7 +231,7 @@ BEFORE = {"de": "ChatGPT verbessert die Antwort danach einmal. Beides zählt auf
 IN_VIEW = "menu => [menu, ...menu.querySelectorAll('.model-picker-panel')].filter(box => box.scrollHeight > box.clientHeight + 1).map(box => [box.className, box.scrollHeight, box.clientHeight])"
 DEPTHS = {
     "de": {"answer": "Claude liest nur den Chat und die Antwort.", "work": "Claude liest am Ende auch die Befehle und geänderten Dateien.",
-           "along": "Claude liest schon bei der Arbeit mit und hält an, sobald ihm ein Schritt riskant vorkommt."},
+           "along": "Claude liest schon bei der Arbeit mit und pausiert sie, sobald ein Schritt riskant aussieht."},
     "en": {"answer": "Claude reads only the chat and the answer.", "work": "Claude also reads the commands and changed files at the end.",
            "along": "Claude reads along during the work and pauses as soon as a step looks risky."},
 }

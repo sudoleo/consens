@@ -562,3 +562,11 @@ def test_the_phone_menu_mark_is_bare():
     assert "background: transparent" in toggle and "box-shadow: none" in toggle
     group = rule_body(shell, ".mobile-conversation-actions")
     assert "background: transparent" in group and "box-shadow: none" in group
+
+
+def test_the_chevron_of_a_select_has_the_colour_of_every_other():
+    """It is painted into an image and cannot follow --ink-3 by itself."""
+    tokens, select = read("variables.css"), read("select.css")
+    for selector in (":root", ".dark-mode"):
+        chevron = re.search(r"stroke='%23([0-9a-f]{6})'", block(select, selector)["--select-chevron"] + ";").group(1)
+        assert f"#{chevron}" == block(tokens, selector)["--ink-3"].strip()

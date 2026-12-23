@@ -15,7 +15,7 @@ const FILES = [
 const DIFF = { lines: [[" ", "a"], ["-", "b"], ["+", "B"], ["+", "<b>x</b>"], ["@", "12 13"], [" ", "z"]], from: 4, cut: true };
 
 function boot(answer = () => ({ ok: false })) {
-  const { window, document } = loadScripts(["static/js/project-changes.js"], {
+  const { window, document } = loadScripts(["static/js/file-diff.js", "static/js/project-changes.js"], {
     body: '<div id="host"></div>',
     before(win) {
       win.auth = { currentUser: { uid: "one", getIdToken: async () => "token" } };
@@ -68,13 +68,13 @@ describe("App.projectChanges", () => {
     rows()[0].click();
     await settled();
     expect(look).toHaveBeenCalledWith(expect.objectContaining({ path: "src/app.js" }));
-    const lines = [...host.querySelectorAll(".agent-diff-line")].map((line) => [...line.children].map((part) => part.textContent));
-    expect(lines).toEqual([["4", "", "a"], ["5", "−", "b"], ["5", "+", "B"], ["6", "+", "<b>x</b>"], ["13", "", "z"]]);
-    expect(host.querySelector(".agent-diff b")).toBeNull();
-    expect(host.textContent).toContain("too long");
+    const lines = [...host.querySelectorAll(".file-diff-line")].map((line) => [...line.children].map((part) => part.textContent));
+    expect(lines).toEqual([["4", "", "a"], ["", "−", "b"], ["5", "+", "B"], ["6", "+", "<b>x</b>"], ["13", "", "z"]]);
+    expect(host.querySelector(".file-diff b")).toBeNull();
+    expect(host.textContent).toContain("The rest is not shown here.");
     // Drawn again it stays open and asks nothing twice.
     changes.draw(host, { files: changes.read(FILES), look });
-    expect(host.querySelectorAll(".agent-diff")).toHaveLength(1);
+    expect(host.querySelectorAll(".file-diff")).toHaveLength(1);
     rows()[0].click();
     expect(rows()[0].getAttribute("aria-expanded")).toBe("false");
     rows()[0].click();
@@ -102,6 +102,7 @@ describe("App.projectChanges", () => {
     await changes.follow(host, { chat: "pc_x", bring });
     expect(host.querySelector("h4").textContent).toBe("3 files not in your project yet");
     const action = host.querySelector(".agent-changes-head button");
+    expect(action.className, "the app’s one button (connect.css)").toContain("connect-btn is-quiet is-small");
     expect(action.textContent).toBe("Bring into the project");
     action.click();
     expect(bring).toHaveBeenCalledOnce();

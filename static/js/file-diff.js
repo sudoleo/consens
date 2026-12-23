@@ -1,0 +1,102 @@
+// App.fileDiff: how a changed file looks wherever one is listed: its mark, its
+// counts and the difference itself. changed-files.js draws the list under an
+// answer with it, project-changes.js the lists of the panel and of the copies.
+//
+//   typeOf(path) -> "code" | "page" | "picture"; mark(name, className) -> its drawing, or "more"
+//   stat({added, removed}) -> "+18 −3"
+//   draw({lines: [[" "|"+"|"-"|"@", text]], from, cut}, {path, source}) -> the difference;
+//        with `source` its lines take comments (line-notes.js)
+//
+// Paths and lines are the user's files: only ever text, never translated.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const t = (text, vars) => App.t(text, vars);
+  const NS = "http://www.w3.org/2000/svg";
+  const MOST_LINES = 3000;
+  const MARKS = {
+    code: "m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13",
+    page: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6",
+    picture: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4.5 17l4.5-4.5 3.5 3.5 2.5-2.5 4.5 4.5M15.5 9h.01",
+    more: "m9 6 6 6-6 6",
+  };
+  const TYPES = [[/\.(png|jpe?g|gif|webp|avif|svg|heic|ico)$/i, "picture"],
+    [/\.(m?[jt]sx?|py|rb|go|rs|swift|kt|java|c|h|cpp|cs|php|sh|css|s[ac]ss|html?|json|ya?ml|toml|sql|vue|svelte)$/i, "code"]];
+  let ids = 0;
+
+  function el(tag, className, words = "") {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (words) node.textContent = words;
+    return node;
+  }
+  function given(node) {
+    node.translate = false;
+    node.dataset.i18nSkip = "";
+    return node;
+  }
+
+  const typeOf = path => TYPES.find(([type]) => type.test(path))?.[1] || "page";
+
+  function mark(name, className) {
+    const drawing = document.createElementNS(NS, "svg");
+    drawing.setAttribute("viewBox", "0 0 24 24");
+    drawing.setAttribute("aria-hidden", "true");
+    drawing.setAttribute("class", className);
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", MARKS[name]);
+    drawing.append(path);
+    return drawing;
+  }
+
+  function stat({ added, removed }) {
+    const box = given(el("span", "file-diff-stat"));
+    const part = (className, sign, count, words) => {
+      const number = el("span", className, `${sign}${App.format?.number?.(count) ?? count}`);
+      number.setAttribute("role", "img");
+      number.setAttribute("aria-label", t(words, { count }));
+      box.append(number);
+    };
+    if (added) part("is-added", "+", added, "Lines added: {count}");
+    if (removed) part("is-removed", "\u2212", removed, "Lines removed: {count}");
+    return box;
+  }
+
+  // The numbers are those of the file as it is now, so a removed line has
+  // none; `from` and a gap ("@") say where both sides go on, old and new.
+  function draw(data, { path = "", source = "" } = {}) {
+    const box = given(el("div", "file-diff"));
+    box.id = `file-diff-${++ids}`;
+    box.tabIndex = 0;
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", t("Changes in {file}", { file: path }));
+    const table = el("div", "file-diff-lines");
+    const at = value => String(value ?? "").trim().split(/\s+/).map(Number).filter(Number.isFinite).at(-1);
+    let now = at(data.from) || 1, was = Number.parseInt(data.from, 10) || now;
+    const takesNotes = Boolean(source && App.lineNotes), rows = [];
+    const lines = Array.isArray(data.lines) ? data.lines : [];
+    for (const [index, line] of lines.slice(0, MOST_LINES).entries()) {
+      const kind = String(line?.[0] ?? " "), text = String(line?.[1] ?? "");
+      if (kind === "@") {
+        now = at(text) || now;
+        was = Number.parseInt(text, 10) || was;
+        if (table.childElementCount) table.append(el("div", "file-diff-gap"));
+        continue;
+      }
+      const row = el("div", `file-diff-line${kind === "+" ? " is-added" : kind === "-" ? " is-removed" : ""}`);
+      const sign = el("span", "file-diff-sign", kind === "-" ? "\u2212" : kind === "+" ? "+" : "");
+      const number = el(takesNotes ? "button" : "span", "file-diff-number", kind === "-" ? "" : String(now));
+      rows.push({ node: row, button: number, at: index, kind: kind === "+" || kind === "-" ? kind : " ", text, was, is: now });
+      row.append(number, sign, el("code", "file-diff-text", text || " "));
+      if (kind !== "-") now += 1;
+      if (kind !== "+") was += 1;
+      table.append(row);
+    }
+    box.append(table);
+    if (takesNotes) App.lineNotes.on(box, table, { source, path, rows });
+    if (data.cut || lines.length > MOST_LINES) box.append(el("p", "file-diff-cut", t("The rest is not shown here.")));
+    return box;
+  }
+
+  App.fileDiff = Object.freeze({ typeOf, mark, stat, draw });
+})();

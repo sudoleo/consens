@@ -8,14 +8,6 @@
   const PATH_CHARS = 1000;
   const LINE_CHARS = 2000;
   const KINDS = { added: "New", deleted: "Deleted" };
-  const MARKS = {
-    code: "m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13",
-    page: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6",
-    picture: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4.5 17l4.5-4.5 3.5 3.5 2.5-2.5 4.5 4.5M15.5 9h.01",
-    more: "m9 6 6 6-6 6",
-  };
-  const TYPES = [[/\.(png|jpe?g|gif|webp|avif|svg|heic)$/i, "picture"],
-    [/\.(m?[jt]sx?|py|rb|go|rs|swift|kt|java|c|h|cpp|cs|php|sh|css|html?|json|ya?ml|toml|sql|vue)$/i, "code"]];
   const WHY = {
     clash: "Your project has other changes at the same place. The AI has to combine them.",
     guarded: "This file decides what an AI or a program may do here, so only you can change it.",
@@ -24,7 +16,6 @@
 
   const words = (value, most) => (typeof value === "string" ? value.slice(0, most) : "");
   const number = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
-  const count = value => App.format?.number?.(value) ?? value;
   function element(tag, className, parts = []) {
     const node = Object.assign(document.createElement(tag), { className });
     node.append(...parts);
@@ -43,18 +34,6 @@
     return node;
   }
 
-  function mark(name, className) {
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("class", className);
-    const path = document.createElementNS(NS, "path");
-    path.setAttribute("d", MARKS[name]);
-    svg.append(path);
-    return svg;
-  }
-
   // As little believed as everything else a computer sends.
   function read(raw) {
     const files = [];
@@ -66,42 +45,17 @@
     return files;
   }
 
-  function stat({ added, removed }) {
-    const box = given(element("span", "agent-changes-stat"));
-    if (added) box.append(element("span", "is-added", [`+${count(added)}`]));
-    if (removed) box.append(element("span", "is-removed", [`\u2212${count(removed)}`]));
+  // The panel and its columns are narrower than the page: how much room the
+  // counts take is up to the list (project-changes.css).
+  function stat(counts) {
+    const box = App.fileDiff.stat(counts);
+    box.classList.add("agent-changes-stat");
     return box;
   }
 
-  // `lines`: [kind, text]; "@" stands for a stretch left out, its text names
-  // the next line before and after the change.
-  function diff({ lines, from, cut }, { source = "", path = "" } = {}) {
-    const rows = [];
-    const table = element("div", "agent-diff-lines");
-    let before = number(from) || 1, after = before;
-    for (const [at, line] of (Array.isArray(lines) ? lines : []).entries()) {
-      const [kind, text] = Array.isArray(line) ? line : [];
-      if (kind === "@") {
-        const [was, is] = String(text).split(" ").map(Number);
-        before = number(was) || before;
-        after = number(is) || after;
-        table.append(element("div", "agent-diff-gap", ["⋯"]));
-        continue;
-      }
-      const button = element(source ? "button" : "span", "agent-diff-number", [String(kind === "-" ? before : after)]);
-      const row = element("div", `agent-diff-line${kind === "+" ? " is-added" : kind === "-" ? " is-removed" : ""}`, [
-        button,
-        element("span", "agent-diff-sign", [kind === "-" ? "\u2212" : kind === "+" ? "+" : ""]),
-        element("code", "agent-diff-text", [words(text, LINE_CHARS) || " "])]);
-      rows.push({ node: row, button, at, kind: kind === "+" || kind === "-" ? kind : " ", text: words(text, LINE_CHARS), was: before, is: after });
-      if (kind !== "+") before += 1;
-      if (kind !== "-") after += 1;
-      table.append(row);
-    }
-    const box = given(element("div", "agent-diff", [table]));
-    box.tabIndex = 0;
-    if (source) App.lineNotes?.on(box, table, { source, path, rows });
-    return cut ? [box, element("p", "agent-changes-why", [App.t("The rest is too long to show here.")])] : [box];
+  function diff(found, own, path) {
+    const lines = (Array.isArray(found.lines) ? found.lines : []).map(line => [words(line?.[0], 1) || " ", words(line?.[1], LINE_CHARS)]);
+    return App.fileDiff.draw({ ...found, lines }, { source: own.source, path });
   }
 
   // `spec`: files (as `read` gives them, `word` says what its kind does not, `clash` that the
@@ -126,7 +80,7 @@
     // A sum over part of the files would be wrong.
     if (all === files.length) head.append(stat(total));
     if (action) {
-      const node = button("agent-changes-action", [App.t(action.label)], () => own.action?.run());
+      const node = button("connect-btn is-quiet is-small agent-changes-action", [App.t(action.label)], () => own.action?.run());
       node.dataset.focus = "action";
       head.append(node);
     }
@@ -139,7 +93,7 @@
     const cut = file.path.lastIndexOf("/") + 1;
     const name = given(element("span", "agent-changes-name", [element("span", "agent-changes-base", [file.path.slice(cut)])]));
     if (cut) name.append(element("span", "agent-changes-folder", [file.path.slice(0, cut - 1)]));
-    const row = button("agent-changes-file", [mark(TYPES.find(([type]) => type.test(file.path))?.[1] || "page", "agent-changes-mark"), name], () => flip());
+    const row = button("agent-changes-file", [App.fileDiff.mark(App.fileDiff.typeOf(file.path), "agent-changes-mark"), name], () => flip());
     row.dataset.focus = `file:${file.path}`;
     // Said before anybody opens it: the AI may leave only one of the two changes.
     const word = file.clash ? "Also changed by you" : file.word || KINDS[file.kind];
@@ -150,7 +104,7 @@
     row.disabled = !opens;
     node.append(row);
     if (!opens) return node;
-    row.append(mark("more", "agent-changes-more"));
+    row.append(App.fileDiff.mark("more", "agent-changes-more"));
     row.setAttribute("aria-expanded", "false");
 
     // Opened again, or drawn again, it shows at once what was already read.
@@ -182,14 +136,16 @@
     }
     function close() {
       row.setAttribute("aria-expanded", "false");
+      row.removeAttribute("aria-controls");
       node.classList.remove("is-open");
       under([]);
     }
     function show() {
       const found = own.found.get(known);
-      const parts = found ? diff(found, { source: own.source, path: file.path }) : file.lines && own.look ? [element("p", "agent-changes-why", [App.t("This change can’t be shown right now.")])] : [];
+      const parts = found ? [diff(found, own, file.path)] : file.lines && own.look ? [element("p", "agent-changes-why", [App.t("This change can’t be shown right now.")])] : [];
       if (file.open) parts.push(element("p", "agent-changes-why", [App.t(WHY[file.open])]));
       row.setAttribute("aria-expanded", "true");
+      if (found) row.setAttribute("aria-controls", parts[0].id);
       node.classList.add("is-open");
       under(parts);
     }

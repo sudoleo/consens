@@ -7,7 +7,7 @@ let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
 function boot(view = {}) {
-  ctx = loadScripts(['static/js/changed-files.js'], { body: '<div id="answer"></div>', before(w) {
+  ctx = loadScripts(['static/js/file-diff.js', 'static/js/changed-files.js'], { body: '<div id="answer"></div>', before(w) {
     w.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]) };
   } });
   const { document: d, window: w } = ctx;
@@ -35,7 +35,7 @@ describe('the list', () => {
     expect(box().querySelectorAll('.changed-files-item')).toHaveLength(6);
     expect(box().querySelector('.changed-files-title').textContent).toBe('205 files changed');
     // A sum over part of the files would be wrong.
-    expect(box().querySelector('.changed-files-head .changed-files-stat')).toBe(null);
+    expect(box().querySelector('.changed-files-head .file-diff-stat')).toBe(null);
     box().querySelector('.changed-files-all').click();
     expect(box().querySelectorAll('.changed-files-item')).toHaveLength(200);
   });

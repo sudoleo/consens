@@ -176,7 +176,7 @@ def test_the_entry_shows_whether_something_works_or_only_waits(browser, phase4_s
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", waiting=True))
         expect(sign).to_have_class(re.compile("is-waiting"))
         expect(sign).not_to_have_class(re.compile("spinner"))
-        expect(page.locator("#sidebarTasks")).to_have_accessible_name("Aufgaben, wartet auf dich: 1")
+        expect(page.locator("#sidebarTasks")).to_have_accessible_name("Aufgaben, 1 wartet auf dich")
         shot(page, "aufgaben-leiste-wartet")
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", "done", gist="Alles gut."))
         expect(count).to_have_text("")

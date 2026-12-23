@@ -364,7 +364,7 @@ describe('the card of a message that stopped', () => {
 
   it.each([['macos', 'your Mac'], ['windows', 'your PC'], ['linux', 'your computer']])('names a full disk on %s', async (platform, words) => {
     const { connect } = await boot([computer({ platform })]);
-    expect(card(connect, 'disk_full').title).toBe(`There is no storage space left on ${words}.`);
+    expect(card(connect, 'disk_full').title).toBe(`There is no storage space left on ${words}`);
   });
 
   it('has words of its own for a helper that ran at consens, and nothing to press', async () => {

@@ -4,9 +4,6 @@
 .changed-files { min-width: 0; margin: 26px 0 10px; font-size: var(--font-size-sm); line-height: 1.45; }
 .changed-files-head { display: flex; align-items: center; gap: 10px; min-height: 32px; padding-bottom: 8px; }
 .changed-files .changed-files-title { margin: 0; color: var(--ink); font-size: inherit; font-weight: 600; letter-spacing: -0.006em; }
-.changed-files-stat { display: inline-flex; gap: 7px; flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; font-weight: 500; }
-.changed-files-stat .is-added { color: var(--agree); }
-.changed-files-stat .is-removed { color: var(--dispute); }
 .changed-files [aria-busy="true"] { opacity: 0.55; cursor: progress; }
 :is(.changed-files-mark, .changed-files-more) { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .changed-files .changed-files-list { margin: 0; padding: 0; border-bottom: 1px solid var(--line-soft); list-style: none; }
@@ -21,7 +18,7 @@ button.changed-files-file { cursor: pointer; }
 .changed-files-base { flex: 0 1 auto; min-width: 40px; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .changed-files-folder { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--ink-3); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 .changed-files-kind { flex: none; color: var(--ink-3); font-size: 12.5px; }
-.changed-files-file .changed-files-stat { justify-content: flex-end; min-width: 68px; }
+.changed-files-file .file-diff-stat { justify-content: flex-end; min-width: 68px; }
 .changed-files-more { width: 15px; height: 15px; margin-left: -2px; color: var(--ink-3); transition: transform var(--dur-state) var(--ease-out); }
 .is-open > .changed-files-file > .changed-files-more { transform: rotate(90deg); }
 .changed-files-item.is-deleted .changed-files-base { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
@@ -31,21 +28,7 @@ button.changed-files-file { cursor: pointer; }
 .changed-files .changed-files-note { margin: 10px 0 0; color: var(--ink-3); text-wrap: pretty; }
 .changed-files .changed-files-words { margin: 0; padding: 0 0 10px; color: var(--ink-3); text-wrap: pretty; }
 .changed-files .changed-files-own { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0; padding: 0 0 8px; color: var(--ink-2); text-wrap: pretty; }
-.changed-files :is(button, .file-diff):focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
-
-.file-diff { margin: 0 0 14px; max-height: min(60vh, 520px); overflow: auto; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line-soft); }
-.file-diff-lines { min-width: max-content; padding: 8px 0; font: 12.5px/1.65 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
-.file-diff-line { display: flex; padding-right: 16px; color: var(--ink-3); }
-.file-diff-number { flex: none; box-sizing: border-box; width: 52px; padding-right: 12px; color: var(--ink-rest); text-align: right; user-select: none; font-variant-numeric: tabular-nums; }
-.file-diff-sign { flex: none; width: 18px; user-select: none; }
-.file-diff .file-diff-text { padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: pre; }
-.file-diff-line:is(.is-added, .is-removed) { color: var(--ink); }
-.file-diff-line.is-added { background: color-mix(in srgb, var(--agree-bg) 62%, transparent); }
-.file-diff-line.is-removed { background: color-mix(in srgb, var(--dispute-bg) 62%, transparent); }
-.is-added > .file-diff-sign { color: var(--agree); }
-.is-removed > .file-diff-sign { color: var(--dispute); }
-.file-diff-gap { height: 1px; margin: 9px 0; background: var(--line-soft); }
-.changed-files .file-diff-cut { position: sticky; left: 0; margin: 0; padding: 4px 16px 12px; color: var(--ink-3); font-size: 12.5px; }
+.changed-files button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 @media (hover: hover) and (pointer: fine) {
   .changed-files-all:hover { color: var(--ink); }
   button.changed-files-file:hover :is(.changed-files-mark, .changed-files-more) { color: var(--ink); }
@@ -57,12 +40,9 @@ button.changed-files-file { cursor: pointer; }
   .changed-files-name { flex-direction: column; gap: 0; }
   .changed-files-name > span { max-width: 100%; }
   .changed-files-folder { flex-shrink: 0; }
-  .changed-files-file .changed-files-stat { min-width: 0; }
   .changed-files-file.is-told { flex-wrap: wrap; row-gap: 0; padding: 5px 0; }
   .changed-files-file.is-told > .changed-files-kind { order: 1; flex-basis: 100%; padding-left: 30px; }
   .changed-files-own > .text-link { min-height: 44px; }
+  .changed-files-file .file-diff-stat { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .changed-files-more { transition: none; } }
-@media (forced-colors: active) {
-  .file-diff { border: 1px solid CanvasText; }
-}

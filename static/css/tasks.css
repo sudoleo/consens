@@ -114,15 +114,9 @@ html.has-tasks .sidebar-tasks { display: block; }
 .tasks-mark :is(img, svg, .model-mark) { display: block; width: 16px; height: 16px; }
 .tasks-time { min-width: 56px; color: var(--ink-3); font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; text-align: right; }
 /* Going on is what such a row is there for, so its button always shows. */
-.tasks-go {
-  position: absolute; top: 50%; right: 12px; transform: translateY(-50%);
-  min-height: 32px; padding: 0 14px;
-  border: 0; border-radius: 999px; background: var(--raise); color: var(--ink); cursor: pointer;
-  font: inherit; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); white-space: nowrap;
+.tasks-row > .tasks-go {
+  position: absolute; top: 50%; right: 12px; translate: 0 -50%;
 }
-.tasks-go[hidden] { display: none; }
-.tasks-go-all { position: static; transform: none; }
-.tasks-go:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .tasks-row:has(> .tasks-go:not([hidden])) .tasks-open { padding-right: 124px; }
 .tasks-row:has(> .tasks-go:not([hidden])) .tasks-time { display: none; }
 /* Stop stands where the time does, under the pointer or the focus. */
@@ -141,7 +135,6 @@ html.has-tasks .sidebar-tasks { display: block; }
   .tasks-row:hover .tasks-stop { opacity: 1; }
   .tasks-row:hover:has(.tasks-stop:not([hidden])) .tasks-time { visibility: hidden; }
   .tasks-stop:hover { background: var(--well); }
-  .tasks-go:hover { background: var(--selected); }
 }
 @media (max-width: 640px) {
   .tasks-head h1 { font-size: 1.75rem; }
@@ -150,7 +143,6 @@ html.has-tasks .sidebar-tasks { display: block; }
   .tasks-open { grid-template-columns: 14px minmax(0, 1fr) auto; column-gap: 11px; padding-inline: 10px; }
   .tasks-mark { display: none; }
   .tasks-time { min-width: 0; }
-  .tasks-go { min-height: 36px; }
 }
 /* Without a pointer that hovers a finger stops a task in its chat. */
 @media (hover: none) { .tasks-stop:not(:focus-visible) { display: none; } }

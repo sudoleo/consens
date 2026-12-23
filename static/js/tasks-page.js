@@ -67,7 +67,7 @@
     open.append(sign, copy, mark, time);
     const stop = element("button", "tasks-stop");
     stop.type = "button";
-    const go = element("button", "tasks-go");
+    const go = element("button", "connect-btn is-quiet is-small tasks-go");
     go.type = "button";
     go.textContent = "Continue";
     row.append(open, stop, go);
@@ -120,7 +120,7 @@
     section.append(head, list);
     const made = { section, list, all: null };
     if (key === "you") {
-      made.all = element("button", "tasks-go tasks-go-all");
+      made.all = element("button", "connect-btn is-quiet is-small tasks-go tasks-go-all");
       made.all.type = "button";
       made.all.textContent = "Continue all";
       made.all.addEventListener("click", () => App.connectTasks.all().filter(App.connectTasks.canResume).forEach(task => App.connectTasks.resume(task.id)));
@@ -227,7 +227,7 @@
     const number = document.getElementById("sidebarTasksCount");
     say(number, count ? App.format.number(count) : "");
     const label = !count ? App.t("Tasks")
-      : works ? App.t("Tasks, {count} running", { count }) : App.t("Tasks, waiting for you: {count}", { count });
+      : works ? count === 1 ? App.t("Tasks, 1 running") : App.t("Tasks, {count} running", { count }) : count === 1 ? App.t("Tasks, 1 waiting for you") : App.t("Tasks, {count} waiting for you", { count });
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
     if (isOpen()) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");

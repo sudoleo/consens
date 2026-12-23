@@ -1,5 +1,5 @@
 {
-  "sources": "0259f9173490",
+  "sources": "7c283ead1023",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -43,6 +43,7 @@
     "static/css/consensus-engine.css",
     "static/css/demo-action.css",
     "static/css/diagram.css",
+    "static/css/file-diff.css",
     "static/css/file-viewer.css",
     "static/css/first-run.css",
     "static/css/foundation.css",
@@ -178,6 +179,7 @@
     "static/js/error-reporter.js",
     "static/js/feature-access.js",
     "static/js/feedback-dialog.js",
+    "static/js/file-diff.js",
     "static/js/file-viewer.js",
     "static/js/first-run.js",
     "static/js/hold-guard.js",
@@ -693,13 +695,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.c6559e5cf866.js",
+      "src": "/static/dist/auth.7ca7419f6395.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.3eacd95b72cb.js",
+      "src": "/static/dist/firebase.6b0723c1d4f2.js",
       "module": true,
       "defer": false
     },
@@ -711,13 +713,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.c354fff55cca.js",
+      "src": "/static/dist/app.f1d46a5714d9.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.d4b008b65931.css",
+    "app": "/static/dist/app.514459f9a575.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
     "public": "/static/dist/public.8a3314620f7d.css"
@@ -725,7 +727,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "97338ef1b01a",
+      "hash": "2a6081df5dc1",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -757,6 +759,7 @@
         "static/css/connect.css",
         "static/css/demo-action.css",
         "static/css/diagram.css",
+        "static/css/file-diff.css",
         "static/css/file-viewer.css",
         "static/css/first-run.css",
         "static/css/foundation.css",
@@ -843,8 +846,8 @@
     "app.7fa20872ce27.css",
     "app.b7f9916b801d.js",
     "app.b1ee3a3c6bf6.js",
+    "auth.c6559e5cf866.js",
     "auth.274581eb7f5c.js",
-    "auth.5a023540db48.js",
     "demo.e49145651503.js",
     "demo.042e9c330d52.js",
     "firebase.1b9906b99d98.js",

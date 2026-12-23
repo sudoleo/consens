@@ -13260,6 +13260,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   das Terminal zeigt. Ist `most` nach dem Verbinden leer, sagen Fenster und Menü, dass am
   Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
   dafür weiter nach.
+- `file-diff.js` (`App.fileDiff`): wie eine geänderte Datei überall aussieht – Zeichen
+  (`typeOf`, `mark`), Zahlen (`stat`) und der Unterschied (`draw`). `changed-files.js` (unter der
+  Antwort) und `project-changes.js` (Leiste, mehrere Versuche, Helfer) zeichnen ihre Zeilen damit.
+  Aussehen in `file-diff.css`.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
   Zeilen, der Unterschied je Datei erst beim Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Zurücknehmen kann
@@ -13269,8 +13273,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
   (`there`), entfällt die Liste.
 - `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
-  ([Vertrag](connect.md#geänderte-zeilen-kommentieren)). `changed-files.js` und
-  `project-changes.js` geben ihm mit `on(box, lines, {source, path, rows})` ihre Zeilen;
+  ([Vertrag](connect.md#geänderte-zeilen-kommentieren)). `file-diff.js` gibt ihm
+  mit `on(box, lines, {source, path, rows})` seine Zeilen;
   `source` ist `<Chat>:<Antwort>`, ohne sie (Kopien, Helfer) nehmen die Zeilen nichts an. Die
   wartenden (`#composerLines`, über `#questionInput` eingesetzt) gehören zum Entwurf:
   `composer-quote.js` trägt sie in `snapshot`/`set` als `{quote, lines}`, hängt sie in `compose`

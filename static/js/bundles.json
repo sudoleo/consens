@@ -333,7 +333,7 @@
         },
         {
           "file": "static/js/line-notes.js",
-          "note": "App.lineNotes: comments on changed lines, written in a difference and waiting over the message field. composer-quote.js hands them on with the draft and into the message; changed-files.js and project-changes.js give it their lines at runtime."
+          "note": "App.lineNotes: comments on changed lines, written in a difference and waiting over the message field. composer-quote.js hands them on with the draft and into the message; file-diff.js gives it the lines at runtime."
         },
         {
           "file": "static/js/native-passages.js",
@@ -395,6 +395,10 @@
         {
           "file": "static/js/connect-key.js",
           "note": "App.connectKey: this browser's own key per account (WebCrypto, IndexedDB), with which it signs what a computer takes only from an approved browser. connect.js, connect-access.js and connect-setup.js use it at runtime."
+        },
+        {
+          "file": "static/js/file-diff.js",
+          "note": "App.fileDiff: the mark, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."
         },
         {
           "file": "static/js/changed-files.js",

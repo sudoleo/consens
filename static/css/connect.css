@@ -42,7 +42,7 @@
 /* ---- The one button ----
    Large in the set-up, small in Settings, in the card of a stopped message,
    in the model menu and beside the usage. Dark is the one main way, light
-   everything else. */
+   everything else, quiet what a row or a list of the page itself offers. */
 .connect-btn {
   flex: none;
   display: flex;
@@ -75,6 +75,7 @@
 .connect-btn :is(.connect-icon, .connect-mark, svg, img) { flex: none; width: 20px; height: 20px; }
 .connect-btn :is(.connect-icon, .connect-mark) { display: grid; place-items: center; }
 .connect-btn.is-light { background: var(--connect-light); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.connect-btn.is-quiet { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
 .connect-btn.is-small { width: auto; height: 34px; padding: 0 14px; gap: 7px; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
 .connect-btn.is-small :is(.connect-mark, img) { width: 16px; height: 16px; }
 /* OpenAI's mark is black: white on the dark button of either theme. */
@@ -84,6 +85,7 @@
 @media (hover: hover) and (pointer: fine) {
   .connect-btn:hover:not(:disabled) { background: var(--button-bg-hover); }
   .connect-btn.is-light:hover:not(:disabled) { background: var(--selected); }
+  .connect-btn.is-quiet:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 }
 @media (pointer: coarse) {
   .connect-btn.is-small { position: relative; height: 40px; padding: 0 16px; font-size: 0.9375rem; }
@@ -407,6 +409,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .chat-input-container .agent-model-controls .has-rail .model-picker-list > .model-picker-section-label { padding: 8px 11px 4px; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); letter-spacing: normal; text-align: left; text-transform: none; }
 .chat-input-container .agent-model-controls .has-rail .model-picker-list > .model-picker-section-label ~ .model-picker-section-label { margin-top: 10px; border-top: 0; }
 .model-picker-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; align-content: start; }
+.model-picker-choices { display: contents; }
 .model-picker-list:has(> .model-picker-plan-head) { display: flex; flex-direction: column; min-height: 100%; }
 .model-picker-plan-head { display: grid; gap: 3px; justify-items: start; padding: 8px 10px 10px; }
 .model-picker-plan-head p { margin: 0; }
@@ -498,7 +501,8 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 [data-popover][data-sheet].has-rail .model-picker-panel .model-picker-option { --sheet-text-edge: 10px; padding-left: 10px !important; }
 [data-popover][data-sheet].has-rail .model-picker-panel .model-picker-group-option { --sheet-text-edge: 46px; }
 [data-popover][data-sheet].has-rail .model-picker-panel .model-picker-section-label { padding-left: 10px !important; }
-[data-popover][data-sheet].has-rail .model-picker-list > .model-picker-section-label + .model-picker-option { background-image: none; }
+[data-popover][data-sheet].has-rail .model-picker-list > .model-picker-section-label + .model-picker-option,
+[data-popover][data-sheet].has-rail .model-picker-list > .model-picker-section-label + .model-picker-choices > :first-child { background-image: none; }
 [data-sheet].has-rail .model-picker-plan-head { gap: 4px; padding: 8px 20px 12px 10px; }
 [data-sheet].has-rail .model-picker-plan-title { font-size: 17px; }
 [data-sheet].has-rail :is(.model-picker-status, .model-picker-plan-note) { font-size: 15px; }
@@ -686,7 +690,7 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 /* The dots and checks are drawn with backgrounds, which contrast modes drop. */
 @media (forced-colors: active) {
   .connect-dot, .plan-card-title::before, .model-picker-status-dot { background: CanvasText; forced-color-adjust: none; }
-  .connect-btn, .connect-round, .connect-wait { border: 1px solid ButtonText; }
+  .connect-btn:not(.plan-check-press), .connect-round, .connect-wait { border: 1px solid ButtonText; }
   .connect-stage, .connect-logo { forced-color-adjust: none; }
   .model-picker-side[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   .model-picker-consens-mark { background: CanvasText; }

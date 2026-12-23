@@ -885,6 +885,8 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   to { --starters-fade-end: 12px; }
 }
 @media (forced-colors: active) {
+  /* The field's inner space is a clear border, which this mode paints. */
+  .chat-input-container .input-field { border-color: Canvas; }
   body.is-hero:not(.direct-comparison-active) .composer-starters { -webkit-mask-image: none; mask-image: none; }
 }
 
