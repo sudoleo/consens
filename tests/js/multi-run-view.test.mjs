@@ -270,6 +270,18 @@ describe("selected RunContext projection", () => {
     }));
   });
 
+  // "in" is a word the page's own translation takes for English prose, and
+  // the row stayed English for VoiceOver.
+  it("names a run's row in the reader's language whatever its title says", () => {
+    const german = { "{name}. {state}. Open run.": "{name}. {state}. Lauf öffnen.", Working: "Arbeitet" };
+    const { registry, document, dom, window } = boot();
+    window.App.t = (text, params = {}) => (german[text] || text).replace(/\{(\w+)\}/g, (_, name) => params[name]);
+    const run = createRunning(registry, "Drei Tage in Rom");
+    expect(document.querySelector(`[data-run-id="${run.runId}"]`).getAttribute("aria-label"))
+      .toMatch(/^Drei Tage in Rom\. .+\. Lauf öffnen\.$/);
+    dom.window.close();
+  });
+
   // A paused Agent run of a
   // chat not on screen read "Working" with its pulse while the pause ran
   // into its timeout.

@@ -4066,7 +4066,7 @@ function bookmarkShareable(meta) {
 }
 
 function labelBookmarkMenu(control, title) {
-  control.setAttribute("aria-label", title ? `Chat options: ${title}` : "Chat options");
+  control.setAttribute("aria-label", title ? window.App.t("Chat options: {title}", { title }) : "Chat options");
   control.title = "More";
 }
 

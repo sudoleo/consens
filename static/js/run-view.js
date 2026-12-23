@@ -304,9 +304,13 @@
     // Waiting for the user: nothing works, so nothing pulses (layout.css).
     row.classList.toggle("is-paused", (context.status === "starting" || context.status === "running")
       && Boolean(context.metadata?.hold));
-    setAttributeIfChanged(row, "aria-label", word ? `${context.bookmark.title || context.question}. ${word}. Open run.`
-      : `${context.bookmark.title || context.question}. Open run.`);
-    setIfChanged(row, "title", word ? `${word} — open this run` : "Open this run");
+    // Said here, not left to the page's translation: a name can hold words
+    // that keep a pattern from matching (i18n.js GLUE_WORDS).
+    const name = context.bookmark.title || context.question;
+    const state = word && window.App.t(word);
+    setAttributeIfChanged(row, "aria-label", word ? window.App.t("{name}. {state}. Open run.", { name, state })
+      : window.App.t("{name}. Open run.", { name }));
+    setAttributeIfChanged(row, "title", word ? window.App.t("{state} — open this run", { state }) : window.App.t("Open this run"));
     const label = row.querySelector(":scope > p");
     // The whole name; the row's own ellipsis cuts it where the space ends.
     if (label) setIfChanged(label, "textContent", String(context.bookmark.title || context.question || "New chat").replace(/\s+/g, " ").trim());

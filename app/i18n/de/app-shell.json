@@ -343,8 +343,8 @@
   "Writing answer": "Schreibt Antwort",
   "Models answering": "Modelle antworten",
   "Running": "Läuft",
-  "{0}. {word}. Open run.": "{0}. {word}. Lauf öffnen.",
-  "{word} — open this run": "{word} – diesen Lauf öffnen",
+  "{name}. {state}. Open run.": "{name}. {state}. Lauf öffnen.",
+  "{state} — open this run": "{state} – diesen Lauf öffnen",
   "{0} · not saved": "{0} · nicht gespeichert",
   "Some": "Ein Teil",
   "Less than 1%": "Weniger als 1 %",
@@ -788,6 +788,6 @@
   "Transcription failed.": "Die Transkription ist fehlgeschlagen.",
   "Allow audio transcription first.": "Erlaube zuerst die Transkription deiner Aufnahme.",
   "Daily dictation limit reached.": "Das Tageslimit fürs Diktieren ist erreicht.",
-  "{0}. Open run.": "{0}. Lauf öffnen.",
+  "{name}. Open run.": "{name}. Lauf öffnen.",
   "Open this run": "Diesen Lauf öffnen"
 }
