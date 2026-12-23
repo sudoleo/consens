@@ -289,12 +289,6 @@ def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view): 
         expect(press(page, OTHERS)).to_have_count(0)
         expect(page.locator(".plan-check-hint")).to_have_count(0)
         shot(page, f"5-zweites-abo-{suffix(view)}")
-        if view[0] < 640:
-            # On the narrowest phone the check takes a line of its own, below the glyphs' reach.
-            page.set_viewport_size({"width": 320, "height": 568})
-            for control in (".agent-copy-pill", ".agent-branch-pill"):
-                assert_tappable(page, f"#agentAnswer {control}")
-            page.set_viewport_size({"width": view[0], "height": view[1]})
         with page.expect_response(lambda response: response.url.endswith("/review")):
             press(page, CLAUDE).click()
         expect(page.locator(".plan-check-run")).to_have_text("Antwort wird geprüft…")
@@ -306,6 +300,20 @@ def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view): 
         [asked] = computer.asked
         assert asked["model_id"] == f"plan:claude:{MODELS['claude'][0]['id']}"
         assert not [path for _, path in computer.calls if "/reviews" in path], "consens has no part in it"
+    finally:
+        context.close()
+
+
+def test_the_check_leaves_copy_and_branch_their_place_on_the_narrowest_phone(browser, phase4_server):  # noqa: F811
+    context, page = open_app(browser, phase4_server, Checks({**device(), "chats": 1}), (320, 568, "light"))
+    try:
+        open_chat(page)
+        check = press(page, CLAUDE)
+        expect(check).to_be_visible()
+        copy = page.locator("#agentAnswer .agent-copy-pill")
+        assert check.bounding_box()["y"] > copy.bounding_box()["y"] + 20, "it takes a line of its own"
+        for control in (".agent-copy-pill", ".agent-branch-pill"):
+            assert_tappable(page, f"#agentAnswer {control}")
     finally:
         context.close()
 
