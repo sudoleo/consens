@@ -26,7 +26,7 @@ from app.services.web_push import GONE, REFUSED, RETRY, SENT, TIMEOUT
 
 HOSTS = {"production": "api.push.apple.com", "development": "api.sandbox.push.apple.com"}
 DEFAULT_TOPIC = "io.consens.app"
-TOKEN_RE = re.compile(r"^[0-9a-f]{64,200}$")
+TOKEN_RE = re.compile(r"^[0-9a-f]{64,400}$")
 # Apple refuses a token older than an hour and one renewed more often than
 # every 20 minutes.
 PROVIDER_TOKEN_SECONDS = 40 * 60
@@ -79,17 +79,32 @@ def payload(kind: str, chat: str) -> dict:
 
 def send(device: dict, *, kind: str, chat: str, topic: str, ttl: int, client: httpx.Client | None = None) -> str:
     """One attempt, answered as in ``web_push.send``."""
+    return _post(device, payload(kind, chat), {"apns-push-type": "alert", "apns-collapse-id": topic}, ttl=ttl, client=client)
+
+
+def send_live(device: dict, *, event: str, state: str, stale: int, urgent: bool) -> str:
+    """The same for a display on the Lock Screen (live_activity.py)."""
+    now = int(time.time())
+    aps = {"timestamp": now, "event": event, "content-state": {"state": state}}
+    # An ended one goes at once: the notification says how it ended.
+    aps |= {"dismissal-date": now} if event == "end" else {"stale-date": now + stale}
+    return _post(device, {"aps": aps}, {"apns-push-type": "liveactivity"}, ttl=stale, suffix=".push-type.liveactivity",
+                 priority="10" if urgent else "5")
+
+
+def _post(device: dict, message: dict, headers: dict, *, ttl: int, suffix: str = "", priority: str = "10",
+          client: httpx.Client | None = None) -> str:
     settings, token = _settings(), str(device.get("token") or "")
     host = HOSTS.get(device.get("environment"))
     if settings is None or host is None or not TOKEN_RE.fullmatch(token):
         return REFUSED
     try:
         response = (client or _client()).post(
-            f"https://{host}/3/device/{token}", content=json.dumps(payload(kind, chat), separators=(",", ":")).encode(),
+            f"https://{host}/3/device/{token}", content=json.dumps(message, separators=(",", ":")).encode(),
             headers={"authorization": f"bearer {_provider_token(settings)}",
-                     "apns-topic": os.environ.get("APNS_TOPIC", "").strip() or DEFAULT_TOPIC, "apns-push-type": "alert",
-                     "apns-priority": "10", "apns-expiration": str(int(time.time()) + ttl), "apns-collapse-id": topic,
-                     "content-type": "application/json"})
+                     "apns-topic": (os.environ.get("APNS_TOPIC", "").strip() or DEFAULT_TOPIC) + suffix,
+                     "apns-priority": priority, "apns-expiration": str(int(time.time()) + ttl),
+                     "content-type": "application/json", **headers})
     except httpx.HTTPError:
         return RETRY
     if response.status_code == 200:

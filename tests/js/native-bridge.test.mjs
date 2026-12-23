@@ -226,6 +226,15 @@ describe("native bridge", () => {
     await expect(inApp(replies.failed).window.App.native.push("register")).rejects.toMatchObject({ code: "failed" });
   });
 
+  it("starts and ends a running answer on the Lock Screen as the app expects it", async () => {
+    const calls = fixture("live-activity");
+    const { window, postMessage } = inApp(replies.pushAddress);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    for (const { args } of calls) await window.App.native.liveActivity(...args);
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual(calls.map(({ request }) => request));
+  });
+
   it("asks for the widget's access as the app expects it and hands back the app's reply", async () => {
     const { calls, tokenId } = fixture("widget-access");
     const { window, postMessage } = inApp(replies.connected);

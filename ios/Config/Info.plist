@@ -30,6 +30,9 @@
 			</array>
 		</dict>
 	</array>
+	<!-- A running answer on the Lock Screen (Consens/LiveRuns.swift). -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<!-- Google's iOS client for signing in (ConsensKit GoogleSignIn). It must
 	     belong to the Google Cloud project of consens' Firebase, or Firebase
 	     refuses its ID tokens. Not a secret: an iOS client has none. -->

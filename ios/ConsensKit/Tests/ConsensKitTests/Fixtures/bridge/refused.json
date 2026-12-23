@@ -34,5 +34,8 @@
   {"why": "shared-items done with nothing named", "request": {"v": 1, "type": "shared-items", "payload": {"action": "done"}}, "failure": "invalid"},
   {"why": "shared-items clearing one drop only", "request": {"v": 1, "type": "shared-items", "payload": {"action": "clear", "id": "a"}}, "failure": "invalid"},
   {"why": "push without a payload", "request": {"v": 1, "type": "push"}, "failure": "invalid"},
-  {"why": "push with an action the app does not have", "request": {"v": 1, "type": "push", "payload": {"action": "badge"}}, "failure": "invalid"}
+  {"why": "push with an action the app does not have", "request": {"v": 1, "type": "push", "payload": {"action": "badge"}}, "failure": "invalid"},
+  {"why": "live-activity that says no start", "request": {"v": 1, "type": "live-activity", "payload": {"action": "start", "chat": "c"}}, "failure": "invalid"},
+  {"why": "live-activity for no chat", "request": {"v": 1, "type": "live-activity", "payload": {"action": "end", "chat": "a/b"}}, "failure": "invalid"},
+  {"why": "live-activity with an action the app does not have", "request": {"v": 1, "type": "live-activity", "payload": {"action": "pause", "chat": "c"}}, "failure": "invalid"}
 ]

@@ -1011,6 +1011,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             # Capacity first: whoever sees the run end may start the next.
             lease.release()
             agent_live.finish(live)
+            news.close()
             if watch_run:
                 from app.services import agent_watches
                 agent_watches.turn_ended(uid, payload.chat_id, turn["id"], watch_run)

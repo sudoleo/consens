@@ -1,0 +1,103 @@
+"""A running answer on the iPhone's Lock Screen and in its Dynamic Island
+(docs/ios-app.md, "Live-Anzeige").
+
+The phone gives each of these displays an address of its own. It is kept in
+memory beside the run it shows, never in the database: the run lives in this
+process as well, and both are gone with it. A message says one word, whether
+the Agent works or waits, and no chat.
+
+A display must never go on claiming what it cannot know. Each message
+therefore says until when it holds, the run repeats it before that, and the
+end of a run, whatever it is, takes the display away.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+from app.core.observability import safe_exception
+from app.services import apns
+from app.services.web_push import GONE, RETRY
+
+WORKING, WAITING = "working", "waiting"
+STALE_SECONDS = 15 * 60
+REPEAT_SECONDS = 10 * 60
+RETRY_SECONDS = 2
+# Phones and iPads of one account that show the same chat.
+MAX_ADDRESSES = 5
+
+_lock = threading.Lock()
+_runs: dict[tuple[str, str], "Run"] = {}
+# One thread: an end never overtakes what was said before it.
+_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="live-activity")
+
+
+class Run:
+    """What the displays of one running answer say."""
+
+    def __init__(self, uid: str, chat: str):
+        self.key = (uid, chat)
+        self.state = WORKING
+        self.said_at = time.monotonic()
+        self.addresses: dict[str, dict] = {}
+        with _lock:
+            _runs[self.key] = self
+
+    def say(self, state: str | None = None) -> None:
+        """The run goes on, in this state (the same as before without one)."""
+        now = time.monotonic()
+        with _lock:
+            news = state is not None and state != self.state
+            if not news and now - self.said_at < REPEAT_SECONDS:
+                return
+            self.state, self.said_at = state or self.state, now
+            to, said = list(self.addresses.values()), self.state
+        self._send(to, "update", said, urgent=news)
+
+    def end(self) -> None:
+        with _lock:
+            if _runs.get(self.key) is self:
+                del _runs[self.key]
+            to, said = list(self.addresses.values()), self.state
+            self.addresses = {}
+        self._send(to, "end", said, urgent=True)
+
+    def _send(self, to: list[dict], event: str, state: str, *, urgent: bool) -> None:
+        for device in to:
+            try:
+                _pool.submit(self._one, device, event, state, urgent)
+            except RuntimeError:
+                return  # The process ends.
+
+    def _one(self, device: dict, event: str, state: str, urgent: bool) -> None:
+        try:
+            outcome = apns.send_live(device, event=event, state=state, stale=STALE_SECONDS, urgent=urgent)
+            if outcome == RETRY:
+                time.sleep(RETRY_SECONDS)
+                outcome = apns.send_live(device, event=event, state=state, stale=STALE_SECONDS, urgent=urgent)
+            if outcome == GONE:
+                with _lock:
+                    self.addresses.pop(device["token"], None)
+            logging.info("Live activity event=%s outcome=%s", event, outcome)
+        except Exception as exc:  # noqa: BLE001 - the answer does not wait for its display
+            logging.warning("Live activity failed category=%s", safe_exception(exc))
+
+
+def follow(uid: str, chat: str, device: dict) -> bool:
+    """Tell this display from now on. False without a run to tell of, and the
+    phone takes the display away again."""
+    with _lock:
+        run = _runs.get((uid, chat))
+        if run is None:
+            return False
+        if device["token"] not in run.addresses and len(run.addresses) >= MAX_ADDRESSES:
+            del run.addresses[next(iter(run.addresses))]
+        run.addresses[device["token"]] = device
+        state = run.state
+    # Also the phone's proof that messages reach it: until then its display
+    # holds for a minute only.
+    run._send([device], "update", state, urgent=True)
+    return True

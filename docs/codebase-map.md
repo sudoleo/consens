@@ -13315,6 +13315,10 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   Titel, ohne Service Worker. `run-notify.js` nimmt `App.push.permission`/`ask`, wo es sie gibt, und
   hört auf `consensio:push-permission`. Der Schalter fehlt ohne `{{ push_app() }}`
   (`data-push-app`, Apple-Schlüssel am Server).
+- **Live-Anzeige** der iPhone-App (`services/live_activity.py`, `PUT /api/my/push/live`,
+  `native-live.js`; [Ablauf](ios-app.md#live-anzeige)): `RunNews` hält ab dem ersten Frame einen
+  `live_activity.Run`, der den Anzeigen des Chats sagt, ob der Lauf arbeitet oder wartet, und sie mit
+  jedem Ende wegnimmt (`close()` im `finally` des Laufs). Adressen nur im Speicher, nie in Firestore.
 - **Service Worker** (`static/js/push-worker.js`, Scope `/app`, in keinem Bundle): nur Push, **kein
   `fetch`-Handler und kein Zwischenspeicher**. Seine Sätze setzt `web_app.push_worker()` aus den
   Wörterbüchern ein. Eine Mitteilung je Chat (`tag`), keine, solange ein Fenster von `/app` sichtbar
@@ -13328,6 +13332,7 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   über `{{ push_key() }}` an `#runNotifySetting`.
 - Tests: `tests/test_push.py`, `tests/test_connect_line.py`, `tests/connect/news.test.mjs`,
   `tests/js/push.test.mjs`, `tests/js/push-worker.test.mjs`, `tests/js/native-push.test.mjs`,
+  `tests/js/native-live.test.mjs`,
   `tests/e2e/test_push_frontend.py`, `NoticesTests.swift`.
 
 ### Das Widget des Inhabers (iPhone, seit 2026-12-21)
@@ -14140,6 +14145,7 @@ app/services/
   push_devices.py            Angemeldete Geräte je Konto, höchstens 10; eine Adresse gehört einem Konto; delete_account
   web_push.py                Web Push nach RFC 8291/8292, Positivliste der Dienste
   apns.py                    Dieselbe Meldung an die iPhone-App über Apples Dienst (HTTP/2, ES256)
+  live_activity.py           Der laufende Lauf auf dem Sperrbildschirm des iPhones, Adressen nur im Speicher
   connect_state.py           Was ein Rechner über sich und seine Abos sagt, auf seine Form gekürzt; MINIMUM_VERSION
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen

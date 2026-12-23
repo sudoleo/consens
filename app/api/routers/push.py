@@ -15,7 +15,7 @@ from app.core.rate_limit import (
     RATE_LIMITED_CODE, ApiUidRateLimitExceeded, api_uid_limiter, limiter, rate_limit_message,
 )
 from app.core.security import AuthenticationUnavailable, auth_unavailable_error, verify_user_token
-from app.services import apns, persistence_guard, push, web_push
+from app.services import apns, live_activity, persistence_guard, push, web_push
 from app.services.push_devices import APNS, DEVICE_ID_RE, WEB
 
 router = APIRouter()
@@ -45,7 +45,16 @@ class Phone(BaseModel):
     environment: Literal["production", "development"] = "production"
 
 
-def _account(request: Request) -> str:
+class Display(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # iOS makes one for each display.
+    token: str = Field(pattern=r"^[0-9a-fA-F]{64,400}$")
+    environment: Literal["production", "development"] = "production"
+    chat: str = Field(pattern=push.CHAT_RE.pattern)
+
+
+def _account(request: Request, scope: str = "push_device", most: int = 30) -> str:
     # Only the header: with the cookie another site could sign its own
     # address on to this account.
     scheme, _, token = request.headers.get("authorization", "").strip().partition(" ")
@@ -58,7 +67,7 @@ def _account(request: Request) -> str:
     except Exception:
         raise HTTPException(status_code=401, detail="Authentication failed") from None
     try:
-        api_uid_limiter.check(uid, "push_device", 30, window_seconds=600)
+        api_uid_limiter.check(uid, scope, most, window_seconds=600)
     except ApiUidRateLimitExceeded as exc:
         raise HTTPException(status_code=429, detail={"error": rate_limit_message(exc.retry_after), "code": RATE_LIMITED_CODE},
                             headers=exc.headers) from None
@@ -110,6 +119,19 @@ def sign_off(request: Request, device_id: str):
         except Exception as exc:
             raise _unavailable(exc) from None
         push.known(uid)
+    return Response(status_code=204)
+
+
+@router.put("/api/my/push/live", status_code=204)
+@limiter.limit("60/minute")
+def follow_run(request: Request, payload: Display):
+    """The iPhone shows this chat's running answer on its Lock Screen."""
+    uid = _account(request, "push_live", 100)
+    if not apns.configured():
+        raise HTTPException(status_code=404, detail="Notifications are not available.")
+    device = {"token": payload.token.lower(), "environment": payload.environment}
+    if not live_activity.follow(uid, payload.chat, device):
+        raise HTTPException(status_code=409, detail="This answer isn’t running.")
     return Response(status_code=204)
 
 

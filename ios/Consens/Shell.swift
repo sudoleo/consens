@@ -29,6 +29,7 @@ final class Shell {
     /// What other apps shared (nil without the App Group).
     private let inbox: ShareInbox?
     private let notices: Notices
+    private let live: LiveRuns
     private(set) var phase: Phase = .covered
     private(set) var retrying = false
     private(set) var navigation: AppNavigation?
@@ -84,7 +85,7 @@ final class Shell {
     init(
         config: AppConfig, google: GoogleSignIn, chat: ChatSession = ChatSession(),
         store: any PreferenceStore = Defaults(), widgetCredentials: any OpsCredentialStore, inbox: ShareInbox? = nil,
-        notices: Notices = .shared
+        notices: Notices = .shared, live: LiveRuns = .shared
     ) throws {
         self.config = config
         self.google = google
@@ -93,6 +94,7 @@ final class Shell {
         starts = StartMemory(store: store)
         self.inbox = inbox
         self.notices = notices
+        self.live = live
         entry = config.home
         widgetAccess = WidgetAccess(config: config, credentials: widgetCredentials)
         appearance = memory.remembered
@@ -167,6 +169,7 @@ final class Shell {
         open(entry)
         network.start { [weak self] in self?.networkReturned() }
         FilePicker.removeEarlierPicks()
+        live.tidy()
     }
 
     /// "Try again" in the offline view.
@@ -201,6 +204,7 @@ final class Shell {
     func cameToFront() {
         lookForShared()
         chatSeen()
+        live.tidy()
     }
 
     private func chatSeen() {
@@ -607,6 +611,8 @@ final class Shell {
             return await handle(request)
         case .push(let request):
             return await notices.handle(request)
+        case .liveActivity(let request):
+            return await live.handle(request)
         case .widgetAccess(let request):
             // BridgeHandler answers only consens' own top frame: no other
             // site can hand the widget a token or learn which one it holds.

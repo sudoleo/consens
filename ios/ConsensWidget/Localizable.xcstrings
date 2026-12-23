@@ -501,6 +501,16 @@
         }
       }
     },
+    "Open chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Chat"
+          }
+        }
+      }
+    },
     "Out of date" : {
       "localizations" : {
         "de" : {
@@ -671,6 +681,16 @@
         }
       }
     },
+    "Waiting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet"
+          }
+        }
+      }
+    },
     "Watch runs" : {
       "localizations" : {
         "de" : {
@@ -737,6 +757,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "zum Vortag"
+          }
+        }
+      }
+    },
+    "Working" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitet"
           }
         }
       }

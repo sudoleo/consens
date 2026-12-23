@@ -62,6 +62,12 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Mitteilung verschwindet vom Sperrbildschirm. Abmelden: alle weg, keine
       neue. In iOS sperren: Der Schalter ist aus und nennt den Weg zurück.
       Automatisiert: `native-push.test.mjs`, `NoticesTests.swift`, `test_push.py`.
+- [ ] Live-Anzeige der iPhone-App (wie oben, mit angemeldetem iPhone): Lange
+      Antwort starten, App verlassen → Zeichen und Zeit in der Dynamic Island,
+      gesperrt dazu „Arbeitet“. Bei einer Rückfrage „Wartet“. Mit der Antwort,
+      einem Fehler oder dem Stopp an einem anderen Gerät verschwindet sie. Der
+      Tipp öffnet den Chat. Flugmodus: nach 15 Minuten „Zum Chat“ ohne Zeit.
+      Automatisiert: `native-live.test.mjs`, `LiveRunsTests.swift`, `test_push.py`.
 - [ ] Sidebar-Breite (2026-10-08, Desktop ≥1100px): rechte Sidebar-Kante
       greifen (Cursor wird zum Doppelpfeil, dünne Linie erscheint) und ziehen →
       Sidebar, Zahnrad-Fußzeile und Toggle folgen, die Lesespalte bleibt mittig;

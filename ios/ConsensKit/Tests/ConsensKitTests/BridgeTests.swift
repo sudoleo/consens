@@ -301,6 +301,20 @@ import UniformTypeIdentifiers
         #expect(commands == [.push(.status), .push(.ask), .push(.register), .push(.unregister)])
     }
 
+    @Test func liveActivityDecodesAsTheFixtureSays() throws {
+        let calls = try #require(try Fixture.json("live-activity") as? [[String: Any]])
+        let commands = try calls.map { call in
+            try BridgeRequest.decode(JSONSerialization.data(withJSONObject: try #require(call["request"]))).get()
+        }
+        let since = min(Date(timeIntervalSince1970: 1_798_000_000), .now)
+        guard case .liveActivity(.start(let shown)) = commands.first else {
+            Issue.record("Expected a start")
+            return
+        }
+        #expect(shown.chat == "chat_1-A" && abs(shown.since.timeIntervalSince(since)) < 1)
+        #expect(commands.last == .liveActivity(.end(chat: "chat_1-A")))
+    }
+
     @Test(arguments: try Fixture.refusals())
     func refusesWhatItCannotDo(_ refusal: Refusal) {
         #expect(BridgeRequest.decode(refusal.request) == .failure(refusal.failure), "\(refusal.why)")

@@ -80,6 +80,11 @@
       // server and never with a question, "unregister" ends it and clears
       // the Lock Screen.
       push: action => post("push", { action }, ""),
+      // A running answer on the Lock Screen: ("start", chat, since in ms)
+      // resolves with {token, environment} for the server, ("end", chat)
+      // takes it away. Rejects where iOS or the person allows none.
+      liveActivity: (action, chat, since) =>
+        post("live-activity", since === undefined ? { action, chat } : { action, chat, since }, ""),
       ready: () => post("ready", {}, "").then(() => undefined),
       // iOS' own search over the page, above the keyboard.
       find: () => post("find", {}, "").then(() => undefined),

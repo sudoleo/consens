@@ -8,6 +8,18 @@ public enum AppLink {
     /// The admin page, where the widget's figures come from.
     public static let admin = URL(string: "consens://admin")!
 
+    /// The chat a running answer on the Lock Screen belongs to.
+    public static func chat(_ id: String) -> URL? {
+        ChatID.isValid(id) ? URL(string: "\(scheme)://chat/\(id)") : nil
+    }
+
+    /// The other way round. It opens in place, like a notification
+    /// (`Entrance.chat`), and is therefore none of the `pages`.
+    public static func chat(in url: URL) -> String? {
+        guard let id = url.pathComponents.last, chat(id) == url else { return nil }
+        return id
+    }
+
     static let pages = ["admin": "admin"]
 
     /// The page `url` stands for at `config`'s origin, or nil when the app

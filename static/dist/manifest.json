@@ -1,5 +1,5 @@
 {
-  "sources": "ec010a1e03be",
+  "sources": "e32c8b7e4e55",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -190,6 +190,7 @@
     "static/js/native-chat.js",
     "static/js/native-entry.js",
     "static/js/native-list-swipe.js",
+    "static/js/native-live.js",
     "static/js/native-navigation.js",
     "static/js/native-passages.js",
     "static/js/native-push.js",
@@ -675,7 +676,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.bb5b622e1960.js",
+      "src": "/static/dist/head.846186abb7aa.js",
       "module": false,
       "defer": false
     },
@@ -699,7 +700,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.830ee4247e24.js",
+      "src": "/static/dist/app.cbbad78a30dc.js",
       "module": false,
       "defer": true
     }
@@ -828,16 +829,16 @@
   "previous_assets": [
     "app.3c7a482f963b.css",
     "app.6e7492cbc701.css",
+    "app.830ee4247e24.js",
     "app.880ece4367f4.js",
-    "app.2214396e8a56.js",
     "auth.12bc81fee95a.js",
     "auth.09409849c077.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
     "firebase.f16de1678da7.js",
     "firebase.bf873ca65a49.js",
+    "head.bb5b622e1960.js",
     "head.a7750f3d519a.js",
-    "head.f6fa6cceee29.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",

@@ -31,7 +31,7 @@ Hülle hat genau einen neuen Vertrag, die Brücke (unten).
 ios/Consens.xcodeproj     Projekt mit synchronisierten Ordnern: neue Dateien ändern die .pbxproj nicht
 ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client, Schlüsselbund- und App-Gruppe), Entitlements
 ios/Consens/              App: Hülle, Brücke, Dialoge, Dateiauswahl, Abdeckung und Offline-Bild, Tastatur, Texte, Assets
-ios/ConsensWidget/        Widget „Übersicht“ für Home- und Sperrbildschirm (unten, „Das Widget“)
+ios/ConsensWidget/        Widget „Übersicht“ für Home- und Sperrbildschirm (unten, „Das Widget“) und die Live-Anzeige
 ios/ConsensShare/         „consens“ im Teilen-Menü anderer Apps (unten, „Aus anderen Apps teilen“)
 ios/ConsensTests/         Tests in der App (Brücke gegen das echte native-bridge.js, Schlüsselbund des Widgets)
 ios/ConsensUITests/       XCUITest mit eigenem App-Start und lokalem Eingabefeld
@@ -727,6 +727,7 @@ App-Version**.
 | `microphone` | keine Anfrage | keine | `NSMicrophoneUsageDescription` ist vorhanden. WebKit fragt beim Diktieren über `getUserMedia` nach der Freigabe. Alte Versionen ohne diese Fähigkeit zeigen kein Mikrofon. |
 | `keyboard` | keine Anfrage: die App sendet `consens-native:keyboard` | keine | `composer-keyboard.js` (oben, „Tastatur“); eine Anfrage ist `unsupported` |
 | `push` | `{action: "status"}`, `"ask"` (die Frage von iOS, nur nach einem Tipp), `"register"` oder `"unregister"` | `register`: `{token, environment}`, ohne Erlaubnis `failed`; sonst `{permission: "default" | "granted" | "denied", connected}` | `App.native.push(action)`, nur über `native-push.js` („Mitteilungen“) |
+| `live-activity` | `{action: "start", chat, since}` (`since` in ms) oder `{action: "end", chat}` | `start`: `{token, environment}`, sonst `{}`; `failed`, wo iOS keine erlaubt | `App.native.liveActivity(action, chat, since)`, nur über `native-live.js` („Live-Anzeige“) |
 | `widget-access` | `{action: "status"}`, `{action: "connect", token}` (`cns_ops_` und 43 Zeichen), `{action: "disconnect"}`; alles andere `invalid` | `{connected, tokenId?}`: `tokenId` ist der SHA-256 des Schlüssels, nie der Schlüssel; Schlüsselbund verweigert `failed` | `App.native.widgetAccess(...)` auf der Admin-Seite verbindet das Widget (unten, „Das Widget“) |
 
 Regeln:
@@ -986,6 +987,43 @@ Bundle-ID nicht `io.consens.app` ist.
 Tests: `tests/test_push.py`, `tests/js/native-push.test.mjs`,
 `PushTests.swift`, `NoticesTests.swift`. Im Simulator zeigt
 `xcrun simctl push booted io.consens.app <Datei>` eine Mitteilung ohne Server.
+
+## Live-Anzeige
+
+Während der Agent an einer Antwort arbeitet, stehen auf dem Sperrbildschirm und
+in der Dynamic Island das Zeichen, ein Wort (**Arbeitet** oder **Wartet**) und
+die Zeit seit dem Absenden. Ein Tipp öffnet den Chat (`consens://chat/<id>`,
+`AppLink.chat`). Mit der Antwort verschwindet sie; dass sie fertig ist, sagt die
+Mitteilung.
+
+**Nur mit Apple-Schlüssel am Server.** Eine verlassene App schläft nach
+Sekunden und erfährt das Ende nicht. Ohne Meldungen vom Server bliebe
+„Arbeitet“ stehen. Deshalb beginnt eine Anzeige nur, solange das iPhone für
+Mitteilungen angemeldet ist (`App.push.active()`); sie hat keinen eigenen
+Schalter, iOS hat einen (**Einstellungen › consens › Live-Aktivitäten**).
+
+- **Beginn:** `native-live.js` folgt der Lauf-Registry und schickt
+  `live-activity` mit `start`. `LiveRuns` zeigt sie und gibt ihre Adresse
+  zurück, eine eigene je Anzeige. Die geht an
+  `PUT /api/my/push/live` (`{token, environment, chat}` → 204; 404 ohne
+  Schlüssel; 409, wenn dort keine Antwort dieses Chats läuft). Nimmt der Server
+  sie nicht, verschwindet die Anzeige wieder.
+- **Danach** spricht nur der Server (`app/services/live_activity.py`): sofort
+  zur Bestätigung, bei jedem Wechsel und spätestens alle 10 Minuten. Die Adresse
+  liegt nur im Arbeitsspeicher neben dem Lauf. Jedes Ende des Laufs (Antwort,
+  Fehler, Stopp) nimmt die Anzeige weg; steht die App noch offen, tut es
+  zugleich die Seite.
+- **Feste Zeit:** Jede Meldung gilt 15 Minuten, der Stand vor der ersten nur
+  eine. Kommt nichts mehr nach (Server weg, iPhone lange ohne Netz), steht dort
+  **Zum Chat** ohne Zeit (iOS schaltet bis zu etwa einer Minute später um). Beim nächsten Öffnen räumt die App sie ab, iOS
+  spätestens nach acht Stunden.
+- **Nicht dabei:** Antworten über das eigene Abo (der Lauf gehört nicht zu
+  unserem Server), temporäre Chats, Vergleiche und Watches.
+- **Farben** kommen von iOS. Eigene passen nicht: Der Sperrbildschirm löst
+  Hintergrund und Schrift in verschiedenen Schemata auf.
+
+Tests: `tests/test_push.py`, `tests/js/native-live.test.mjs`,
+`RunActivityTests.swift`, `LiveRunsTests.swift`.
 
 ## Texte
 

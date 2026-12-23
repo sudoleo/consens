@@ -49,7 +49,7 @@
   }
   async function signOff() {
     const record = readRecord();
-    const told = record?.id && record.uid === uidNow() ? request("DELETE", `/${record.id}`).catch(() => {}) : null;
+    const told = record?.id && record.uid === uidNow() ? request("DELETE", `devices/${record.id}`).catch(() => {}) : null;
     await forget();
     await told;
   }
@@ -58,7 +58,7 @@
     registered = true;
     const record = readRecord();
     if (!(record?.uid === uid && record.token === token && Date.now() - record.at < RENEW_MS)) {
-      const { id } = await request("PUT", "", { transport: "apns", token, environment });
+      const { id } = await request("PUT", "devices", { transport: "apns", token, environment });
       // Whoever logged out meanwhile has cleared this already.
       if (uidNow() !== uid) { await forget(); return false; }
       writeRecord({ uid, id, token, at: Date.now() });
@@ -109,5 +109,6 @@
     sync, leave,
     // The server tells the phone; a page in the background has nothing to add.
     tell() {},
+    request,
   });
 })();

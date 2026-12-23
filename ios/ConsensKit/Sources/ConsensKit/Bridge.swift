@@ -47,6 +47,9 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     /// moves (`KeyboardMotion`), as a `consens-native:keyboard` event.
     case keyboard
     case launchDictation = "launch-dictation"
+    /// A running answer on the Lock Screen (`RunActivity`). Its address goes
+    /// to the server, which alone can end it while the app sleeps.
+    case liveActivity = "live-activity"
     /// The shell declares microphone use. WebKit handles capture and permission.
     case microphone
     case navigation
@@ -121,6 +124,7 @@ public enum BridgeCommand: Equatable, Sendable {
     case widgetAccess(WidgetAccessRequest)
     case sharedItems(SharedItemsRequest)
     case push(PushRequest)
+    case liveActivity(LiveActivityRequest)
 }
 
 /// `take` hands over the oldest drop and keeps it, so that a page that goes
@@ -370,6 +374,11 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return .success(.push(payload.action))
+        case Capability.liveActivity.rawValue:
+            guard let payload = try? decoder.decode(Body<LiveActivityPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return payload.command()
         default:
             // `keyboard` is the app's to send, never the page's to ask.
             return .failure(.unsupported)
@@ -462,6 +471,23 @@ public enum BridgeRequest {
 
     private struct PushPayload: Decodable {
         let action: PushRequest
+    }
+
+    private struct LiveActivityPayload: Decodable {
+        let action: String
+        let chat: String
+        let since: Double?
+
+        func command() -> Result<BridgeCommand, BridgeFailure> {
+            guard ChatID.isValid(chat) else { return .failure(.invalid) }
+            switch (action, since) {
+            case ("start", let since?) where since > 0:
+                let began = min(Date(timeIntervalSince1970: since / 1000), .now)
+                return .success(.liveActivity(.start(RunActivity(chat: chat, since: began))))
+            case ("end", nil): return .success(.liveActivity(.end(chat: chat)))
+            default: return .failure(.invalid)
+            }
+        }
     }
 
     private struct SharePayload: Decodable {

@@ -24,11 +24,13 @@ final class Notices {
     static let shared = Notices(system: SystemNotices())
 
     private let system: any NoticeSystem
+    private let live: LiveRuns
     private let limit: Duration
     private var waiting: [UUID: CheckedContinuation<Data?, Never>] = [:]
 
-    init(system: any NoticeSystem, limit: Duration = .seconds(20)) {
+    init(system: any NoticeSystem, live: LiveRuns = .shared, limit: Duration = .seconds(20)) {
         self.system = system
+        self.live = live
         self.limit = limit
     }
 
@@ -42,10 +44,11 @@ final class Notices {
         case .register:
             guard await system.permission() == .granted, let token = await address() else { return .refused(.failed) }
             return .registered(
-                token: token.map { String(format: "%02x", $0) }.joined(), environment: PushEnvironment.current)
+                token: token.hex, environment: PushEnvironment.current)
         case .unregister:
             system.unregister()
             system.removeAll()
+            live.clear()
             return .push(await system.permission(), registered: false)
         }
     }

@@ -107,10 +107,10 @@
   async function request(method, path, body) {
     const user = window.auth?.currentUser;
     if (!user) throw new Error("signed out");
-    const response = await fetch(`/api/my/push/devices${path}`, { method, cache: "no-store",
+    const response = await fetch(`/api/my/push/${path}`, { method, cache: "no-store",
       headers: { Authorization: `Bearer ${await user.getIdToken()}`, ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}) });
-    if (!response.ok) throw new Error(`push device ${response.status}`);
+    if (!response.ok) throw Object.assign(new Error(`push ${path.split("/")[0]} ${response.status}`), { status: response.status });
     return response.status === 204 ? null : response.json();
   }
 
@@ -133,7 +133,7 @@
   }
   async function signOff() {
     const record = readRecord();
-    const told = record?.id && record.uid === uidNow() ? request("DELETE", `/${record.id}`).catch(() => {}) : null;
+    const told = record?.id && record.uid === uidNow() ? request("DELETE", `devices/${record.id}`).catch(() => {}) : null;
     await forget();
     await told;
   }
@@ -151,7 +151,7 @@
     const record = readRecord();
     if (!(record?.uid === uid && record.endpoint === subscription.endpoint && Date.now() - record.at < RENEW_MS)) {
       const { endpoint, keys } = subscription.toJSON();
-      const { id } = await request("PUT", "", { transport: "web", endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } });
+      const { id } = await request("PUT", "devices", { transport: "web", endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } });
       // Whoever logged out meanwhile has cleared this already.
       if (uidNow() !== uid) { await forget(); return false; }
       writeRecord({ uid, id, endpoint, at: Date.now() });
@@ -242,6 +242,6 @@
   // The account may be known before this bundle; run-notify.js comes right after.
   setTimeout(() => { if (App.authState?.known) sync(); }, 0);
 
-  // `request` is also what the iPhone app signs on with (native-push.js).
+  // `request` is also what the iPhone app signs on with (native-push.js, native-live.js).
   App.push = Object.freeze({ supported, active: () => on, sync, leave, tell, request });
 })();
