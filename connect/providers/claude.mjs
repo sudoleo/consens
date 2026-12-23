@@ -224,7 +224,9 @@ export class ClaudeTurn {
   }
 
   assistant(event) {
-    if (event.error) this.error = ASSISTANT_ERRORS[event.error] || "provider_error";
+    // It has already tried to shorten the chat by then, and says why it ended in words only.
+    const full = event.error === "invalid_request" && (event.message?.content || []).some(({ text }) => /prompt is too long/i.test(text || ""));
+    if (event.error) this.error = full ? "too_large" : ASSISTANT_ERRORS[event.error] || "provider_error";
     for (const block of event.message?.content || []) {
       if (block.type !== "tool_use" || OWN_TOOL.test(block.name)) continue;
       const own = this.servers.split(block.name);

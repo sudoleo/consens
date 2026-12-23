@@ -1,6 +1,7 @@
 /** ChatGPT through OpenAI's own `codex app-server`, paid by the plan the user granted in the browser. */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { ASK_USER, codexRequest } from "../asking.mjs";
@@ -9,9 +10,9 @@ import { FINDINGS_OPEN } from "../corrections.mjs";
 import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
-import { JsonLines } from "../process.mjs";
+import { JsonLines, run } from "../process.mjs";
 import { OwnServers } from "../servers.mjs";
-import { shownPath } from "../text.mjs";
+import { accountKey, shownPath } from "../text.mjs";
 import { VERSION } from "../version.mjs";
 import { typeOf } from "../workspace.mjs";
 import { codexWrote } from "../wrote.mjs";
@@ -19,6 +20,7 @@ import { AGENT_NAME } from "./siwc.mjs";
 
 const REQUEST_TIMEOUT = 30_000;
 const INTERRUPT_GRACE = 5000;
+const USAGE_LIMIT = 10_000;
 const GO_ON = "The last step was broken off so that my message above is read at once. Go on with it in mind.";
 const IMAGES = /\.(png|jpe?g|webp|gif)$/i;
 
@@ -575,4 +577,58 @@ export function attachmentsFor(files, { commands, limit = 100_000 } = {}) {
     }
   }
   return { images, text };
+}
+
+/** The Codex the person installed for themselves, or null. The one this program brings along is signed in to nothing. */
+export async function findCodex({ env = process.env, home = os.homedir() } = {}) {
+  const name = process.platform === "win32" ? "codex.exe" : "codex";
+  const folders = [path.join(home, ".local", "bin"), ...(env.PATH || "").split(path.delimiter).filter(Boolean), "/opt/homebrew/bin", "/usr/local/bin"];
+  for (const folder of new Set(folders)) {
+    const file = path.join(folder, name);
+    if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
+    const { code } = await run(file, ["--version"], { env: childEnv(env) });
+    if (code === 0) return file;
+  }
+  return null;
+}
+
+/**
+ * How much of the plan is used, or null. The sign-in for other apps gives no
+ * access to that, but the person's own Codex says it to every program that
+ * asks it (`codex app-server`): it stays signed in as it is, no model is asked
+ * and nothing is paid. Only its answer about the same account counts (`owner`).
+ */
+export async function readCodexUsage({ command, owner, env = childEnv(), cwd = os.tmpdir(), timeout = USAGE_LIMIT }) {
+  const requests = [
+    ["initialize", { clientInfo: { name: AGENT_NAME, title: "consens", version: VERSION } }],
+    ["account/read", {}],
+    ["account/rateLimits/read", { excludeResetCreditDetails: true }],
+  ];
+  let step = 0;
+  let timer;
+  let lines;
+  const limits = await new Promise((resolve) => {
+    timer = setTimeout(resolve, timeout, null);
+    const next = () => lines.send({ id: step, method: requests[step][0], params: requests[step][1] });
+    lines = new JsonLines(command, ["app-server", "--listen", "stdio://"], {
+      env, cwd,
+      onMessage: ({ id, method, result }) => {
+        if (method || id !== step) return;
+        const { type, email } = result?.account || {};
+        if (!result || (step === 1 && (type !== "chatgpt" || !owner || accountKey(email) !== owner))) resolve(null);
+        else if (step === 2) resolve(result.rateLimitsByLimitId?.codex || result.rateLimits);
+        else {
+          if (step === 0) lines.send({ method: "initialized" });
+          step += 1;
+          next();
+        }
+      },
+      onExit: () => resolve(null),
+    });
+    next();
+  });
+  clearTimeout(timer);
+  lines.kill();
+  const known = {};
+  return limits && mergeLimits(known, limits) ? planWindows(known) : null;
 }

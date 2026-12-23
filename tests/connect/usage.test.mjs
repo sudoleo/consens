@@ -5,9 +5,10 @@ import path from "node:path";
 import test from "node:test";
 
 import { locate } from "../../connect/paths.mjs";
-import { ChatGPTTurn, planWindows } from "../../connect/providers/chatgpt.mjs";
+import { ChatGPTTurn, findCodex, planWindows, readCodexUsage } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession, readClaudeUsage } from "../../connect/providers/claude.mjs";
-import { Providers, RealChatGPT } from "../../connect/providers/index.mjs";
+import { Providers } from "../../connect/providers/index.mjs";
+import { accountKey } from "../../connect/text.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { FakeServer, computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
@@ -48,6 +49,54 @@ test("whatever comes back instead of the usage is no usage, and no error", posix
   const key = claude(t, { usage: LIMITS, account: { apiKeySource: "ANTHROPIC_API_KEY" } });
   assert.equal(await readClaudeUsage({ command: key.command }), null);
   assert.deepEqual(key.asked(), []);
+});
+
+const OWNER = accountKey("max@example.org");
+const signedIn = (account) => ({ result: { account, requiresOpenaiAuth: true } });
+const CODEX = {
+  "account/read": signedIn({ type: "chatgpt", email: "Max@example.org", planType: "plus" }),
+  "account/rateLimits/read": { result: {
+    rateLimits: { limitId: "codex_one_model", primary: { usedPercent: 99, windowDurationMins: 300, resetsAt: 1 }, secondary: null },
+    rateLimitsByLimitId: { codex: { limitId: "codex", primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: null } } },
+  } },
+};
+
+function codex(t, answers) {
+  const home = tempDir(t);
+  const dir = path.join(home, ".local", "bin");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync("tests/connect/fake_codex.mjs", path.join(dir, "codex.mjs"));
+  fs.writeFileSync(path.join(dir, "codex"), `#!/bin/sh\n[ "$1" = --version ] && exit 0\nexec "${process.execPath}" "${path.join(dir, "codex.mjs")}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "fake.json"), JSON.stringify(answers));
+  const said = () => fs.readFileSync(path.join(dir, "said.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).method);
+  return { home, command: path.join(dir, "codex"), said, env: () => JSON.parse(fs.readFileSync(path.join(dir, "seen.jsonl"), "utf8")).env };
+}
+
+test("the person's own Codex says what is used of the same ChatGPT plan, and no model is asked", posix, async (t) => {
+  const fake = codex(t, CODEX);
+  const command = await findCodex({ home: fake.home, env: { PATH: "" } });
+  assert.equal(command, fake.command);
+  assert.deepEqual(await readCodexUsage({ command, owner: OWNER }), [{ window: "five_hour", used: 0.12, resets_at: 1900000000 }, { window: "seven_day", used: 0.4, resets_at: null }]);
+  assert.deepEqual(fake.said(), ["initialize", "initialized", "account/read", "account/rateLimits/read"]);
+  assert.equal(fake.env().CODEX_HOME, undefined, "in the home it is signed in in");
+});
+
+test("another account's Codex, one without a plan and one that says nothing count for nothing", posix, async (t) => {
+  for (const [answers, asked] of [
+    [{ ...CODEX, "account/read": signedIn({ type: "chatgpt", email: "somebody@example.org" }) }, 3],
+    [{ ...CODEX, "account/read": signedIn({ type: "chatgpt", email: null }) }, 3],
+    [{ ...CODEX, "account/read": signedIn({ type: "apiKey" }) }, 3],
+    [{ ...CODEX, "account/read": signedIn(null) }, 3],
+    [{ ...CODEX, "account/rateLimits/read": { error: { message: "no" } } }, 4],
+    [{ ...CODEX, "account/rateLimits/read": { result: { rateLimits: { primary: null, secondary: null } } } }, 4],
+  ]) {
+    const fake = codex(t, answers);
+    assert.equal(await readCodexUsage({ command: fake.command, owner: OWNER }), null);
+    assert.equal(fake.said().length, asked);
+  }
+  assert.equal(await readCodexUsage({ command: codex(t, { ...CODEX, "account/read": signedIn({ type: "chatgpt", email: null }) }).command, owner: "" }), null);
+  assert.equal(await readCodexUsage({ command: codex(t, {}).command, owner: OWNER, timeout: 600 }), null);
+  assert.equal(await readCodexUsage({ command: "/nowhere/codex", owner: OWNER, timeout: 600 }), null);
 });
 
 test("an open Claude Code is asked instead of a new one, also in the middle of an answer", posix, async (t) => {
@@ -192,11 +241,10 @@ test("the page asks through the line and gets the state like any other", async (
   assert.equal((await server.ask("GET", "/usage")).status, 404);
 });
 
-test("nothing is asked for a plan the server does not allow, and Codex is not started for nothing", async (t) => {
+test("nothing is asked for a plan the server does not allow", async (t) => {
   const line = await FakeServer.open(t, { providers: ["chatgpt"] });
   const { app, drivers } = await computer(t, { server: line });
   await app.providers.refresh();
   await app.providers.askUsage();
   assert.equal(drivers.claude.usageAsked, undefined);
-  assert.equal(RealChatGPT.prototype.usage, undefined);
 });

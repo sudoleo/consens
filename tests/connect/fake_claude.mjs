@@ -120,6 +120,14 @@ else {
         turn();
         continue;
       }
+      // Measured with 2.1.355 and an API that finds every question too long: it shortens, fails, and says so in words.
+      if (asked.includes("overfull")) {
+        say({ type: "system", subtype: "status", status: "compacting", session_id: "s-1" });
+        say({ type: "system", subtype: "status", status: null, compact_result: "failed", compact_error: "exhausted", session_id: "s-1" });
+        say({ type: "assistant", error: "invalid_request", message: { model: "<synthetic>", content: [{ type: "text", text: "Prompt is too long" }] } });
+        done({ is_error: true, result: "Prompt is too long" });
+        continue;
+      }
       if (asked.includes("compact")) {
         say({ type: "system", subtype: "status", status: "compacting", session_id: "s-1" });
         say({ type: "system", subtype: "compact_boundary", session_id: "s-1", compact_metadata: { trigger: "auto" } });

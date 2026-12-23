@@ -66,10 +66,17 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
   if (!method && waiting.has(id)) waiting.get(id)(rest);
   fs.appendFileSync(path.join(here, "said.jsonl"), `${line}\n`);
   if (method === "initialize") {
-    const cache = path.join(process.env.CODEX_HOME, "models_cache.json");
-    fs.appendFileSync(path.join(here, "said.jsonl"), `${JSON.stringify({ cached: fs.existsSync(cache) })}\n`);
-    fs.writeFileSync(cache, "{}");
+    // Without a home of its own it is the person's.
+    if (process.env.CODEX_HOME) {
+      const cache = path.join(process.env.CODEX_HOME, "models_cache.json");
+      fs.appendFileSync(path.join(here, "said.jsonl"), `${JSON.stringify({ cached: fs.existsSync(cache) })}\n`);
+      fs.writeFileSync(cache, "{}");
+    }
     say({ id, result: {} });
+  }
+  else if (method === "account/read" || method === "account/rateLimits/read") {
+    const fake = JSON.parse(fs.readFileSync(path.join(here, "fake.json"), "utf8"))[method];
+    if (fake) say({ id, ...fake });
   }
   else if (method === "thread/start") {
     // A request for permission nobody may answer with yes.

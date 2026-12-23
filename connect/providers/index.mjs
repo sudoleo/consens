@@ -12,7 +12,7 @@ import { changeSettings, privateDir, readJson, writeJson, writePrivate } from ".
 import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { accountKey, maskAccount } from "../text.mjs";
-import { ChatGPTSession, readChatGPTModels } from "./chatgpt.mjs";
+import { ChatGPTSession, findCodex, readChatGPTModels, readCodexUsage } from "./chatgpt.mjs";
 import { ClaudeSession, claudeStatus, findClaude, readClaudeModels, readClaudeUsage } from "./claude.mjs";
 import { ChatGPTAccount } from "./siwc.mjs";
 
@@ -140,11 +140,6 @@ export function copyThread(from, to, thread) {
   writePrivate(target, fs.readFileSync(path.join(from, "sessions", name)));
 }
 
-/**
- * Has no `usage`: with the sign-in for other apps, Codex refuses
- * `account/rateLimits/read` ("codex account authentication required") and OpenAI
- * offers nothing else. What it says about the plan comes with an answer.
- */
 export class RealChatGPT {
   constructor({ paths, program, tokenCommand, openPage, log = () => {} }) {
     Object.assign(this, { paths, program, tokenCommand, openPage, log });
@@ -188,6 +183,16 @@ export class RealChatGPT {
 
   logout() {
     return this.account.signOut();
+  }
+
+  /**
+   * An answer's own Codex cannot be asked: with the sign-in for other apps it
+   * refuses `account/rateLimits/read` ("codex account authentication
+   * required"), and OpenAI offers nothing else.
+   */
+  async usage() {
+    const command = await findCodex();
+    return command && readCodexUsage({ command, owner: this.whose().owner });
   }
 
   async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, mend, copy, onIdleLimits }) {

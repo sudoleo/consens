@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { withHistory } from "../../connect/instructions.mjs";
 import { computer, frames, newChat, question, sleep, until } from "./helpers.mjs";
 
 const last = (result) => result.frames.at(-1);
@@ -240,6 +241,50 @@ test("a session the provider lost is rebuilt from the chat here", async (t) => {
   assert.equal(data.turn.position, 2);
   const [, tried, fresh] = drivers.claude.log;
   assert.ok(tried.session && !fresh.session && fresh.text.includes("Person: first"));
+});
+
+test("a record that fits its model no longer and cannot be shortened gives way to the chat here", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  for (const warm of [true, false]) {
+    const chat = await newChat(server);
+    const ask = async (text) => last(await server.ask("POST", "/agent", question(chat, text)));
+    await ask("first");
+    if (!warm) app.runs.closeWarm();
+    const from = drivers.claude.log.length;
+    const { type, data } = await ask("overfull");
+    assert.deepEqual([type, data.turn.position, data.turn.status], ["final", 2, "completed"]);
+    const [tried, fresh, ...more] = drivers.claude.log.slice(from);
+    assert.ok(!tried.text.includes("Person: first") && !fresh.session && fresh.text.includes("Person: first"));
+    assert.equal(more.length, 0);
+    assert.equal(app.store.get(chat).sessions.claude.id, fresh.id);
+    // From then on the chat goes on in the new record.
+    assert.equal((await ask("third")).type, "final");
+    assert.ok(!drivers.claude.log.at(-1).text.includes("earlier_in_this_chat"));
+  }
+});
+
+test("a model that gets only the end of a long chat is told so", () => {
+  const turn = (question, length) => ({ question, assistant_response: "x".repeat(length), agent_settings: {} });
+  const told = (...turns) => withHistory(turns, "now");
+  assert.doesNotMatch(told(turn("one", 10), turn("two", 10)), /too long to stand here/);
+  assert.match(told(turn("one", 150_000), turn("two", 90_000)), /^<earlier_in_this_chat>\n\[The first message and its answer are too long/);
+  const three = told(turn("one", 10), turn("two", 150_000), turn("three", 90_000));
+  assert.match(three, /The first 2 messages and their answers are too long/);
+  assert.ok(three.includes("Person: three") && !three.includes("Person: one"));
+});
+
+test("too much stays too much: no second try without an earlier record, after words, or twice", async (t) => {
+  const { server, drivers } = await computer(t);
+  const run = async (...texts) => {
+    const chat = await newChat(server);
+    const from = drivers.claude.log.length;
+    let answer;
+    for (const text of texts) answer = last(await server.ask("POST", "/agent", question(chat, text)));
+    return [answer.data.code, drivers.claude.log.length - from];
+  };
+  assert.deepEqual(await run("overfull always"), ["too_large", 1]);
+  assert.deepEqual(await run("first", "overfull half done"), ["too_large", 2]);
+  assert.deepEqual(await run("first", "overfull always"), ["too_large", 3]);
 });
 
 test("an earlier file that is laid out again for a lost session is no work of the answer", async (t) => {

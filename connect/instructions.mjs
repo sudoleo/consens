@@ -157,5 +157,8 @@ export function told(turns) {
     room -= part.length;
     parts.unshift(part);
   }
+  const left = turns.length - parts.length;
+  // Else the model takes the rest for the whole and says so to the person.
+  if (left) parts.unshift(left === 1 ? "[The first message and its answer are too long to stand here]" : `[The first ${left} messages and their answers are too long to stand here]`);
   return parts.join("\n\n---\n\n");
 }

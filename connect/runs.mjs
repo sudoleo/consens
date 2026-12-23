@@ -55,6 +55,9 @@ const LAST_WORDS = 2000;
 /** The list searches in it and shows its beginning; the turn holds the whole question. */
 const LISTED_QUESTION = 500;
 
+/** Whether an answer has said or done anything yet. */
+const cameTo = (turn) => Boolean(turn.assistant_response) || turn.agent_activity.some(({ kind }) => kind === "tool");
+
 export class Runs {
   /**
    * `drivers[provider].open(options)` starts a provider program for one chat
@@ -361,6 +364,17 @@ export class Runs {
         this.remember(run.chat, run.provider, null);
         this.discard(run.entry);
         run.entry = null;
+        result = await this.ask(run, folder);
+      }
+      // The provider's record no longer fits its model and could not be shortened, so every further question would end the same way. Nothing came of this one yet: the history here takes the record's place.
+      if (result.code === "too_large" && run.known && run.entry && !run.stopping && !cameTo(run.turn)) {
+        this.log("record_too_large", { chat: run.chat, provider: run.provider });
+        this.remember(run.chat, run.provider, null);
+        this.discard(run.entry);
+        run.entry = null;
+        // The new record is written down at its first sign of work, like any other.
+        run.begun = false;
+        run.turn.begun = false;
         result = await this.ask(run, folder);
       }
       result = await afterPauses(run, result, { close: () => this.discard(run.entry), again: (words) => this.ask(run, folder, [words, this.helpers.standing(run)].filter(Boolean).join("\n\n")) });
@@ -788,6 +802,7 @@ export class Runs {
     run.session = entry.session;
     run.entry = entry;
     run.seen = known?.seen || 0;
+    run.known = Boolean(known);
     if (run.stopping) return { k: "failed", code: run.stopping };
     // The answer it helps was stopped by a reviewer while its program opened. Nothing of it has run.
     if (run.paused) await Promise.race([run.paused.until, run.halted]);

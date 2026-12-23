@@ -2013,7 +2013,17 @@ changes.drop(job)                           // stattdessen, wenn niemand mehr wa
 ### Lange Chats
 
 Fasst das Anbieterprogramm Älteres zusammen, kommt eine Aktivität `{kind: "status",
-id: "…/compact", status: "compacting"}` und danach dieselbe mit `"compacted"`.
+id: "…/compact", status: "compacting"}` und danach dieselbe mit `"compacted"`. Wann und
+wie zusammengefasst wird, entscheiden Claude Code und Codex selbst, so wie im Terminal; die
+eigene Zusammenfassung von consens (`agent_compaction.py`) betrifft diese Chats nicht. Der
+Stand bleibt über einen Neustart erhalten, die Anweisungen von consens gehen dabei nicht verloren
+(gemessen mit 2.1.355 und 0.179.0 gegen eine örtliche Attrappe der beiden Schnittstellen).
+
+Scheitert auch das Zusammenfassen, endet die Antwort mit `too_large`, und jede weitere Frage
+liefe in denselben Fehler. Hat die Antwort noch nichts gesagt und nichts getan, beginnt das
+Programm deshalb einmal eine neue Sitzung und gibt ihr den Chat aus dem eigenen Speicher mit
+(wie bei `session_lost`): die neuesten Nachrichten im Wortlaut, bis 200.000 Zeichen. Was davor
+liegt, fehlt, und das steht dabei, damit das Modell den Rest nicht für den ganzen Chat hält.
 
 ### Was gerade geschieht
 
@@ -2105,9 +2115,13 @@ der Anbieter dabei weglässt, bleiben. Bei Claude fragt das Programm außerdem e
 nach einer Anmeldung und auf `POST /usage`, höchstens einmal in der Minute, nie von
 selbst im Takt: Claude Code holt den Stand dann selbst (`get_usage` des Agent-SDK, dort
 als vorläufig bezeichnet), ohne ein Modell zu fragen. Läuft schon eines, antwortet
-dieses, sonst eines, das danach endet. Für ChatGPT gibt es keinen solchen Weg: Codex
-verweigert `account/rateLimits/read` bei der Anmeldung für fremde Programme, und OpenAI
-verweist auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
+dieses, sonst eines, das danach endet. Bei ChatGPT gibt die Anmeldung für fremde Programme
+den Stand nicht her (Codex verweigert damit `account/rateLimits/read`). Hat der Nutzer aber
+Codex selbst installiert und ist dort mit **demselben Konto** angemeldet, fragt das Programm
+dieses Codex, im gleichen Takt wie Claude: unverändert gestartet als `codex app-server`, in
+seinem eigenen Ordner, nur mit `account/read` und `account/rateLimits/read`, ohne Modell und ohne
+Kosten. Antworten laufen darüber nie. Ein anderes Konto oder ein API-Schlüssel zählt nicht. Ohne
+eigenes Codex bleibt der Verweis auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
 Auch nach dem Ende einer Antwort zählt eine Meldung des noch aktiven Programms.
 Leere Meldungen und Werte für einzelne Modelle aktualisieren den Zeitstempel
 des Abos nicht. Fehlen die Messwerte, verlinkt die Oberfläche die Verbrauchsseite.

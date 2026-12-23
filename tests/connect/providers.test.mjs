@@ -298,6 +298,7 @@ test("Claude's failures arrive as our own words", posix, async (t) => {
   assert.equal((await session.ask("die", collect())).code, "provider_error");
   assert.equal(session.alive, false);
   assert.equal((await claude(t, fake, { session: "gone" }).ask("hi", collect())).code, "session_lost");
+  assert.equal((await claude(t, fake).ask("overfull", collect())).code, "too_large");
   assert.equal((await claude(t, fake, { session: "s-1" }).ask("hi", collect())).k, "done");
   // Whatever the reason: an answer billed to a key is not the plan the user chose.
   fake.set({ key: "ANTHROPIC_API_KEY" });

@@ -128,6 +128,12 @@ export class FakeSession {
       await sleep(this.options.pace ?? 200);
       return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : [...FAKE_MARKS, ...(wants("misstep") ? [{ entry: 1, kind: "wrong", note: "Nobody asked for that." }, { entry: 99, kind: "doubtful", note: "There is no such step." }] : [])] }) };
     }
+    this.asks = (this.asks || 0) + 1;
+    if (wants("overfull") && (this.options.session || this.asks > 1 || wants("always"))) {
+      emit({ k: "compact", state: "compacting" });
+      if (wants("half done")) emit({ k: "text", text: "Half of it." });
+      return failed("too_large");
+    }
     if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };
     if (wants("signedout")) return failed("signed_out");
     if (wants("limit")) return usedUp(wants("hush"));
