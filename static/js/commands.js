@@ -50,6 +50,7 @@
   }
 
   const LAST_ANSWER = ":is(.thread-history, #agentAnswer)";
+  const neighbour = step => !App.chatSelect?.active?.() && Boolean(App.chatList?.neighbour?.(step));
   const list = [
     { id: "palette", title: "Search and commands", group: "App", keys: { key: "k" }, listed: false, run: () => App.commandPalette.open() },
     { id: "new-chat", title: "New chat", group: "Chat", words: "start neu", slash: "new", keys: { key: "o", shift: true }, target: "#newRunButton" },
@@ -66,6 +67,9 @@
     { id: "files", title: "Add files", group: "Chat", words: "attach upload pdf anhang", slash: "files", target: "#attachUploadOption" },
     { id: "workspace", title: "Open the workspace", group: "Chat", words: "computer browser terminal vm", slash: "workspace", target: "#composerWorkspaceButton", needs: signedIn },
     { id: "focus", title: "Go to the message field", group: "Chat", words: "write composer", keys: { key: "Escape", shift: true, plain: true }, when: () => usable(byId("questionInput")), run: () => byId("questionInput").focus() },
+    // Not Shift+Cmd+[ and ]: in a browser those go from tab to tab.
+    { id: "previous-chat", title: "Previous chat", group: "Chat", words: "up above switch voriger vorheriger", keys: { key: "ArrowUp", alt: true }, only: event => App.composerKeys.steps(event), when: () => neighbour(-1), run: () => App.chatList.openNeighbour(-1) },
+    { id: "next-chat", title: "Next chat", group: "Chat", words: "down below switch nächster", keys: { key: "ArrowDown", alt: true }, only: event => App.composerKeys.steps(event), when: () => neighbour(1), run: () => App.chatList.openNeighbour(1) },
 
     { id: "sidebar", title: "Show or hide the sidebar", group: "App", words: "toggle menu leiste", keys: { key: "s", shift: true }, target: ".sidebar-toggle" },
     { id: "watches", title: "Watches", group: "App", words: "monitor schedule", target: "#viewSwitchWatches" },
@@ -111,7 +115,8 @@
 
   function keysOf({ keys } = {}) {
     if (!keys) return "";
-    const key = keys.key === "Escape" ? "Esc" : keys.key.toUpperCase();
+    const key = { Escape: "Esc", ArrowUp: "↑", ArrowDown: "↓" }[keys.key] || keys.key.toUpperCase();
+    if (keys.alt) return onApple ? `⌥${key}` : `Alt+${key}`;
     if (onApple) return `${keys.shift ? "⇧" : ""}${keys.plain ? "" : "⌘"}${key}`;
     return [keys.plain ? "" : t("Ctrl"), keys.shift ? t("Shift") : "", key].filter(Boolean).join("+");
   }
@@ -119,6 +124,7 @@
   // On a Mac only Cmd counts: Ctrl+K deletes to the end of the line there.
   function pressed(event, keys) {
     if (String(event.key).toLowerCase() !== keys.key.toLowerCase()) return false;
+    if (event.altKey || keys.alt) return Boolean(event.altKey && keys.alt && !event.metaKey && !event.ctrlKey && !event.shiftKey);
     const modifier = onApple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (keys.plain ? event.metaKey || event.ctrlKey : !modifier) return false;
     // "/" stands on Shift+7 on a German keyboard.
@@ -134,7 +140,7 @@
   }
 
   document.addEventListener("keydown", event => {
-    if (event.defaultPrevented || event.isComposing || event.altKey || event.repeat) return;
+    if (event.defaultPrevented || event.isComposing || event.repeat) return;
     const command = list.find(item => item.keys && pressed(event, item.keys));
     // An open dialog keeps its keys: what the command would change is behind it.
     if (!command || document.querySelector("dialog[open]") || !can(command) || command.only?.(event) === false) return;

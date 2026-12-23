@@ -15,6 +15,7 @@
 //                  a menu that closed on it counts
 //   free(target)   a key pressed there belongs to nobody
 //   stops(event)   Escape there means the answer that is being written
+//   steps(event)   Option/Alt with an arrow there means the next chat
 //   number(card)   gives the answers of a question their digits (agent-chat.js)
 //   arrive()       the caret goes into the field, unless something has it
 // =====================================================================
@@ -78,6 +79,12 @@
     const input = field();
     if (event.target === input) return !input.value.trim() && !App.quote?.has?.() && !window.pendingAttachments?.length;
     return free(event.target);
+  }
+
+  // In a message the same keys move the caret by paragraphs.
+  function steps(event) {
+    if (covered) return false;
+    return event.target === field() ? !event.target.value : free(event.target);
   }
 
   // A question of the AI is answered with its digit while the field is empty,
@@ -150,5 +157,5 @@
     setTimeout(() => { if (!App.chatSelect?.active?.()) arrive(); }, 0);
   });
 
-  App.composerKeys = Object.freeze({ coveredNow, covered: () => covered, free, stops, number, arrive });
+  App.composerKeys = Object.freeze({ coveredNow, covered: () => covered, free, stops, steps, number, arrive });
 })();

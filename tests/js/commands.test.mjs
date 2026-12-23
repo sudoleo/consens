@@ -233,3 +233,17 @@ it("a dialog that closes on Escape does not stop the answer behind it", () => {
   ctx.press("Escape", {}, dialog);
   expect(cancel).not.toHaveBeenCalled();
 });
+
+it("goes to the next chat with Option and an arrow, except where that moves the caret", () => {
+  const { window, field, press, document } = boot();
+  const steps = [];
+  window.App.chatList = { neighbour: step => step > 0, openNeighbour: step => steps.push(step) };
+  expect(press("ArrowDown", { altKey: true })).toBe(true);
+  // Nothing above it, and a plain arrow is not a shortcut.
+  expect(press("ArrowUp", { altKey: true })).toBe(false);
+  document.body.tabIndex = -1;
+  press("ArrowDown", {}, document.body);
+  field.value = "Two\nlines";
+  expect(press("ArrowDown", { altKey: true })).toBe(false);
+  expect(steps).toEqual([1]);
+});

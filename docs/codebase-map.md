@@ -12371,8 +12371,10 @@ angeboten wird er nur, solange das Element nutzbar ist. Rechte, Gäste, Handy un
 Compare brauchen deshalb hier keine eigene Regel. Ein neues Feature trägt sich
 mit `App.commands.add({...})` ein und steht damit in Palette, `/`-Menü und
 Kürzelübersicht. Tasten: ⌘/Strg+K Palette, ⇧⌘O neuer Chat, ⇧⌘S Seitenleiste,
-⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`), ⇧Esc Nachrichtenfeld, Esc hält
-die laufende Antwort an. Bei offenem Dialog gelten sie nicht; `only(event)` schränkt
+⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`), ⇧Esc Nachrichtenfeld, ⌥/Alt+↑ und ↓
+voriger und nächster Chat (`App.chatList.openNeighbour`; ⇧⌘[ und ] wechseln im Browser
+den Tab, in einer Nachricht mit Text bewegt ⌥+Pfeil den Cursor), Esc hält
+die laufende Antwort an. In der Chatliste selbst gehen ↑ und ↓ von Zeile zu Zeile. Bei offenem Dialog gelten sie nicht; `only(event)` schränkt
 ein Kürzel weiter ein: Esc zählt nur aus dem leeren Feld oder von außerhalb eines
 Felds, wenn es sonst nichts schließt (`App.composerKeys.stops`).
 
