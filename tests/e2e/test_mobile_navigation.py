@@ -988,6 +988,32 @@ def test_no_text_shows_between_the_field_and_the_keyboard(browser, phase4_server
         context.close()
 
 
+@pytest.mark.parametrize("visible", [492, 440])
+def test_a_line_at_the_start_covers_neither_the_field_nor_the_reviewers(browser, phase4_server, visible):
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=True, before_goto=with_agent_access,
+                                        init_script=FAKE_VISUAL_VIEWPORT)
+    try:
+        page.set_viewport_size({"width": 390, "height": 820})
+        expect(page.locator("#composerModelPicker")).to_be_visible()
+        page.locator("#questionInput").tap()
+        page.evaluate("""visible => { window.__keyboard(visible);
+            window.App.toast({ message: 'This device is allowed on MacBook Pro.', duration: Infinity }); }""", visible)
+        page.wait_for_timeout(900)
+        reader_screenshot(page, f"mobile-start-toast-{visible}")
+        line, field, header, *words = page.evaluate("""() => ['.toast.is-shown', '.chat-input-container', '.app-mobile-header', '.hero-greeting-main > span', '#composerModelPicker']
+            .map(name => document.querySelector(name)).filter(node => node.checkVisibility({ visibilityProperty: true }))
+            .map(node => { const box = node.getBoundingClientRect(); return [box.top, box.bottom]; })""")
+        assert words, "the start's words stand here"
+        for other in (field, header, *words):
+            assert line[1] <= other[0] or line[0] >= other[1], (line, other)
+        page.evaluate("() => { document.activeElement.blur(); window.__keyboard(820); }")
+        page.wait_for_timeout(900)
+        gap = page.evaluate("() => document.querySelector('.chat-input-container').getBoundingClientRect().top - document.querySelector('.toast').getBoundingClientRect().bottom")
+        assert 0 <= gap <= 16, gap
+    finally:
+        context.close()
+
+
 def test_mobile_composer_follows_a_visible_part_safari_left_panned(browser, phase4_server):
     """After a screenshot was shared to WhatsApp, without a keyboard the
     fixed composer stood about 170px too high and drifted with the text.

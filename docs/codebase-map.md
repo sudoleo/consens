@@ -1680,7 +1680,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Hinweise (`notices.js`):** `App.toast({message, tone, action, undo,
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
-    auf dem angedockten Start am Handy das Feld selbst, Tastatur, Safe
+    auf dem angedockten Start am Handy das Feld selbst, bei offener Tastatur
+    über Begrüßung und Prüferzeile, wenn die direkt darüber stehen, Tastatur, Safe
     Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
     Bild für Bild nach `resize`, `consens-native:keyboard` und
     `consensio:field-room` und wenn sich die Größe des Felds ändert), immer nur eine, weitere warten (eine mit Aktion
