@@ -12,6 +12,7 @@ import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
 import { shownHold } from "../../connect/person.mjs";
 import { gitIdentity } from "../../connect/policy.mjs";
+import { sumOf } from "../../connect/proof.mjs";
 import { readsOnly } from "../../connect/quiet.mjs";
 import { Browser } from "./browser.mjs";
 import { computer, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
@@ -52,6 +53,25 @@ test("a command waits for a signed yes, and a no needs none", async (t) => {
   const second = await asking(server, chat, "allow");
   assert.equal((await server.ask("POST", second.address, { id: second.hold.id, action: "deny", text: "Do it anyway" })).status, 200);
   assert.match((await response(second.answer)).response, /allow=\{"action":"deny"\}/);
+});
+
+test("a yes counts for the question as it was shown", async (t) => {
+  const { server, app } = await computer(t);
+  const browser = await (await Browser.make()).approved(app);
+  const chat = await newChat(server);
+  const { answer, hold, open, address } = await asking(server, chat, "allow");
+  const shown = (what) => sumOf(JSON.stringify(what));
+  const say = (action, what, more = {}) => browser.send(server, `POST ${address}`, { id: hold.id, action, shown: shown(what), ...more });
+  const another = { ...hold, access: { ...hold.access, command: "git status" } };
+  for (const action of ["continue", "always"]) assert.deepEqual(codeOf(await say(action, another)), [409, "hold_changed"]);
+  assert.deepEqual(codeOf(await say("steer", { ...hold, access: { ...hold.access, why: "for something else" } }, { text: "Do" })), [409, "hold_changed"]);
+  assert.equal((await open()).id, hold.id, "it still waits");
+  assert.deepEqual((await say("continue", hold)).json, { status: "decided" });
+  assert.match((await response(answer)).response, /allow=\{"action":"continue"\}/);
+  // A no is a no, whatever stood there.
+  const second = await asking(server, chat, "allow");
+  assert.equal((await server.ask("POST", second.address, { id: second.hold.id, action: "deny", shown: shown(another) })).status, 200);
+  await response(second.answer);
 });
 
 test("always means this very command in this chat, until the chat goes down a level", async (t) => {

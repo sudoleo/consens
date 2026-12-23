@@ -202,6 +202,14 @@ export class ChatStore {
     return turn;
   }
 
+  /** Whether a message of this chat came with this file. */
+  sent(id, fileId) {
+    for (let position = this.get(id)?.turn_count || 0; position > 0; position -= 1) {
+      if (this.shown(() => this.turn(id, position))?.agent_settings?.file_ids?.includes(fileId)) return true;
+    }
+    return false;
+  }
+
   /** For showing: one damaged turn must not hide the others. A disk that does not answer still throws. */
   shown(read) {
     try {

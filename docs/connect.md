@@ -467,7 +467,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /agent/chats/{chat}/find`, `POST /access/folders/{folder}/find`:
   [Dateien mit `@`](#dateien-mit-)
 - `PUT /files/{chat}/{file}` (Name in `query.name`), `GET /files/{chat}/{file}`.
-  `{file}`: 32 Hex-Zeichen
+  `{file}`: 32 Hex-Zeichen. Welche Bytes gemeint sind, sagt die Nachricht: [`attached`](#unterschrift)
 
 `accepted` kommt erst, wenn die Nachricht auf der Platte liegt. Dieselbe
 `client_request_id` startet nie ein zweites Mal, eine wiederholte Notiz mit
@@ -1701,6 +1701,23 @@ Kennung der Rückfrage verhindern weiter, dass etwas doppelt geschieht.
 | 403 `device_unknown` | dieser Browser ist am Computer nicht freigegeben |
 | 403 `proof_expired`, dazu `now` | Uhr daneben oder `nonce` schon benutzt: einmal mit `now` neu unterschreiben |
 
+**Was der Mensch gesehen hat, steht mit im Körper** und ist damit unterschrieben. Das
+Programm vergleicht es mit dem, was es hat, und nimmt die Anfrage sonst nicht:
+
+| Feld | Bei | Inhalt | Passt es nicht |
+|---|---|---|---|
+| `shown` | `…/hold`, alles außer `deny` | `hex(SHA-256(JSON.stringify(hold)))` über die Rückfrage, wie sie ankam | 409 `hold_changed`, sie wartet weiter |
+| `attached` | `POST /agent` mit `file_ids` | `{Datei-ID: {name, sum}}`, `sum = hex(SHA-256(Bytes))`, für jede Datei, die dieser Browser geschickt hat | 409 `file_changed`, nichts beginnt |
+
+Eine Datei, die `attached` nicht nennt, muss schon zu einer Nachricht dieses Chats gehören
+(noch einmal gefragt nach dem Neuladen) oder von der KI stammen. Die Seite schickt beide
+Felder immer, auch an ein Programm, das sie überliest. Eine Meldung im `hello` gibt es dafür
+nicht: Sie käme über dieselbe Leitung, vor der die Unterschrift schützt. Fehlt ein Feld ganz,
+gilt die Anfrage: So bleiben offene Tabs mit älterer Seite benutzbar, und wegnehmen kann es
+unterwegs niemand, weil der ganze Körper unterschrieben ist. Eine geänderte Berechnung
+bekommt ein neues Feld neben dem alten. Nachrichten im Postausgang behalten ihre
+Prüfsummen (`sums`) im Browser.
+
 **Ein Gerät freigeben.** `POST /access/devices {spki, name, proof}` (`spki` in Base64,
 `name` wie „iPhone, Safari“, mit dem neuen Schlüssel unterschrieben) → 202 `{id,
 state, code}`. Am Computer erscheint die Frage mit Name und `code` (acht Ziffern,
@@ -1788,8 +1805,9 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
   jede bleibt als Aktivität `{kind: "hold", id: "hold/hold-<id>", state: "waiting" |
   "continue" | "always" | "deny" | "choose" | "steer" | "timeout" | "over", …}` im Turn.
 
-`POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, proof?}`
-→ 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`. Dieselbe Antwort noch
+`POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, shown?, proof?}`
+→ 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`, 409 `hold_changed`
+([`shown`](#unterschrift)). Dieselbe Antwort noch
 einmal ist wieder 200; hat ein anderes Fenster anders entschieden, auch nur mit einer
 anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`:
 

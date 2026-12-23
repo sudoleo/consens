@@ -14,7 +14,7 @@ import { chatMeta } from "../../connect/frames.mjs";
 import { forgetToken, readDevice } from "../../connect/pair.mjs";
 import { locate, locked, writeJson } from "../../connect/paths.mjs";
 import { blocked } from "../../connect/places.mjs";
-import { plainText, visible } from "../../connect/proof.mjs";
+import { plainText, sumOf, visible } from "../../connect/proof.mjs";
 import { Browser } from "./browser.mjs";
 import { setCommands } from "../../connect/providers/index.mjs";
 import { computer, connected, granted, newChat, question, settled, tempDir, until } from "./helpers.mjs";
@@ -320,6 +320,28 @@ test("a lock somebody left behind holds nobody up", () => {
     assert.throws(() => locked(file, () => assert.fail("changed without the lock")), { code: "lock" });
     assert.equal(fs.readFileSync(lock, "utf8"), `${process.ppid} ab`);
   }
+});
+
+test("a message takes along the files its author attached, and no others", async (t) => {
+  const { server, browser, folder, drivers } = await granted(t);
+  const chat = await newChat(server);
+  const [file, other] = ["ab".repeat(16), "cd".repeat(16)];
+  const put = (id, name, words) => server.ask("PUT", `/files/${chat}/${id}?name=${encodeURIComponent(encodeURIComponent(name))}`, Buffer.from(words));
+  await put(file, "notes/plan ü.txt", "hello");
+  await put(other, "b.txt", "hello");
+  const ask = (file_ids, attached) => browser.send(server, "POST /agent", inFolder(chat, "read it", folder, { file_ids, ...(attached === undefined ? {} : { attached }) }));
+  const good = { name: "notes/plan ü.txt", sum: sumOf("hello") };
+  for (const attached of [{ [file]: { ...good, sum: sumOf("hello!") } }, { [file]: { ...good, name: "b.txt" } }, { [file]: null }, {}, { [other]: good }, null, "x"]) {
+    const said = await ask([file], attached);
+    assert.deepEqual([said.status, said.json.code], [409, "file_changed"], JSON.stringify(attached));
+  }
+  assert.equal(drivers.claude.log.length, 0);
+  assert.equal((await ask([file], { [file]: good })).frames.at(-1).type, "final");
+  // Asked with again by a page that never had the file: the chat knows it already. The other one it does not.
+  assert.equal((await ask([file], {})).frames.at(-1).type, "final");
+  assert.equal((await ask([file, other], { [file]: good })).json.code, "file_changed");
+  // Pages that do not know the field yet go on working.
+  assert.equal((await ask([other])).frames.at(-1).type, "final");
 });
 
 test("a chat works in the very folder it was asked for, not in another one of that name", async (t) => {

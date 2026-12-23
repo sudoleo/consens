@@ -23,7 +23,9 @@ export function plainText(value, limit = NAME_CHARS) {
 /** A command must be read exactly as it will run, so what cannot be seen is shown as its number instead of being left out. */
 export const visible = (value) => String(value ?? "").replace(UNSEEN, (sign) => ("\n\t".includes(sign) ? sign : `\\u{${sign.codePointAt(0).toString(16)}}`));
 
-export const keyId = (spki) => createHash("sha256").update(spki).digest("hex").slice(0, 32);
+export const sumOf = (data) => createHash("sha256").update(data).digest("hex");
+
+export const keyId = (spki) => sumOf(spki).slice(0, 32);
 
 /** `{id, spki, name}` of what a browser sent, or null when it is no key of the one kind that is accepted. */
 export function readBrowser(given) {

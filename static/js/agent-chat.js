@@ -2891,7 +2891,7 @@
     renderHold();
     const { response, data } = await postDecision(context, "hold",
       { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}),
-        ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}) }, { sign: signs });
+        ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown ? { shown: seen.shown } : {}) }, { sign: signs });
     // Decided, or the response or the pause is over (decided in another
     // tab): the card goes, the activity keeps the record. True only when
     // this decision, and a message with it, was taken.

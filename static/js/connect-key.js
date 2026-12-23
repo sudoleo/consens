@@ -112,6 +112,12 @@
     return [system, browser].filter(Boolean).join(", ") || "Browser";
   }
 
+  // SHA-256 of a text or of bytes, "" where this browser cannot.
+  async function sum(data) {
+    const subtle = window.crypto?.subtle;
+    return subtle ? hex(await subtle.digest("SHA-256", typeof data === "string" ? bytes(data) : data)) : "";
+  }
+
   // The eight digits beside a line for the terminal, which works out the same
   // ones (docs/connect.md "Die Zahl beim Verbinden"): whose browser it is
   // asked to allow there. "" where this browser cannot.
@@ -123,5 +129,5 @@
     return `${digits.slice(0, 4)} ${digits.slice(4)}`;
   }
 
-  App.connectKey = Object.freeze({ of, forget, sent, name, number });
+  App.connectKey = Object.freeze({ of, forget, sent, name, number, sum });
 })();

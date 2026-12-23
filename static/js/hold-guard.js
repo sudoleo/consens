@@ -5,13 +5,14 @@
   "use strict";
   const App = window.App = window.App || {};
 
-  // What a card asks: the pause, how many halts have joined it, and for a tool
-  // of the user's own the exact call it shows.
+  // What a card asks: the pause, how many halts have joined it, for a tool of
+  // the user's own the exact call it shows, and for the user's own computer the
+  // whole question as it came (connect.js readHold).
   function seen(hold) {
     return { id: hold.id, mcpHash: hold.mcp?.hash,
-      revision: Number.isInteger(hold.revision) && hold.revision > 0 ? hold.revision : 0 };
+      revision: Number.isInteger(hold.revision) && hold.revision > 0 ? hold.revision : 0, ...(hold.shown ? { shown: hold.shown } : {}) };
   }
-  const same = (a, b) => Boolean(a && b) && a.id === b.id && a.revision === b.revision && a.mcpHash === b.mcpHash;
+  const same = (a, b) => Boolean(a && b) && a.id === b.id && a.revision === b.revision && a.mcpHash === b.mcpHash && a.shown === b.shown;
 
   // A card, or a reason that joined it, may come up right under a finger on
   // its way down, which meant what stood there before, or the page itself. So

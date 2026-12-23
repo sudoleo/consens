@@ -206,6 +206,7 @@
     loading = null;
     Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 });
     projects.clear();
+    attachments.clear();
     elsewhere.clear();
     newer.clear();
     for (const listener of Array.from(listeners)) listener({ account: true });
@@ -687,6 +688,8 @@
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
   const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "project", "check"];
+  // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
+  const attachments = new Map();
   const ROUTES = [
     { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, to: id => `/bookmarks/${id}/conversation`, query: true },
     { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/title$/, to: id => `/bookmarks/${id}/title`, body: ["title"] },
@@ -708,7 +711,7 @@
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/changes$/, to: id => `/agent/chats/${id}/changes` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/changes\/look$/, to: id => `/agent/chats/${id}/changes/look`, body: ["path"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/hold$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text"] },
+      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text", "shown"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files$/, to: id => `/files/${id}`, files: true },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files\/([^/]+)$/, to: (id, file) => `/files/${id}/${file}` },
   ];
@@ -776,15 +779,32 @@
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ bookmark }), text: async () => JSON.stringify({ bookmark }) };
   }
 
+  // A name as it fits into the header: what is longer there arrives as none.
+  const NAME_BYTES = 900;
+  function headerName(name) {
+    const end = /\.[^.]{1,12}$/.exec(name)?.[0] || "";
+    const letters = Array.from(name.slice(0, name.length - end.length));
+    while (letters.length && encodeURIComponent(letters.join("") + end).length > NAME_BYTES) letters.pop();
+    return letters.join("") + end;
+  }
+
+  // Remembers a file as this browser has it, for the signature of its message.
+  // Resolves the bytes to send.
+  function attached(id, file) {
+    const bytes = Uint8Array.from(atob(String(file.data || "").split(",").pop()), char => char.charCodeAt(0));
+    if (App.connectKey) attachments.set(id, { name: headerName(file.name || ""), sum: App.connectKey.sum(bytes) });
+    return bytes;
+  }
+
   // A file goes as its bytes under an id made here. Its name stands in a header:
   // addresses end up in the logs of proxies.
   function upload(own, options, base) {
     const file = bodyOf(options);
     const id = crypto.randomUUID().replaceAll("-", "");
-    const bytes = Uint8Array.from(atob(String(file.data || "").split(",").pop()), char => char.charCodeAt(0));
+    const bytes = attached(id, file);
     const headers = { ...options.headers, "Content-Type": "application/octet-stream",
-      "X-File-Name": encodeURIComponent(file.name || "") };
-    return { device: own.device, url: `${base}/files/${own.chat}/${id}`,
+      "X-File-Name": encodeURIComponent(headerName(file.name || "")) };
+    return { device: own.device, file: id, url: `${base}/files/${own.chat}/${id}`,
       options: { ...options, method: "PUT", headers, body: bytes } };
   }
 
@@ -834,7 +854,9 @@
   function readHold(raw, device) {
     if (!record(raw) || typeof raw.id !== "string" || !["access", "ask", ...HALTS].includes(raw.kind)) return null;
     // `plan`: consens's own agent asks in the same frames, with other cards.
-    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true };
+    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true,
+      // The whole question, for the signature under the answer (send).
+      shown: JSON.stringify(raw) };
     // The computer's own time, as this device's clock would say it.
     const at = (typeof raw.at === "number" ? raw.at : Date.parse(raw.at)) - (App.connectAccess?.ahead(device) || 0);
     if (Number.isFinite(at)) hold.at = new Date(at).toISOString();
@@ -847,14 +869,14 @@
         ...(["yes", "cut", "no"].includes(raw.ran) ? { ran: raw.ran } : {}) };
     }
     if (raw.kind === "ask") {
-      const options = (Array.isArray(raw.options) ? raw.options : []).map(item => ({ label: text(item?.label, 300), description: text(item?.description, 600) }));
+      const options = (Array.isArray(raw.options) ? raw.options : []).map(item => ({ label: text(item?.label, 300), description: text(item?.description, 1000) }));
       const choices = (Array.isArray(raw.choices) ? raw.choices : []).map(item => text(item, 300));
-      return { ...hold, ask: "choice", request: text(raw.request, 2000), choices, options, multiple: raw.multiple === true };
+      return { ...hold, ask: "choice", request: text(raw.request, 4000), choices, options, multiple: raw.multiple === true };
     }
     const access = record(raw.access) ? raw.access : {};
     if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true } };
     if (access.kind === "command" && typeof access.command === "string") {
-      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 300), outside: access.outside === true } };
+      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true } };
     }
     return null;
   }
@@ -999,10 +1021,27 @@
       json, text: async () => JSON.stringify(await json()), blob: () => response.blob() };
   }
 
+  // {id: {name, sum}} of those among them that this browser attached.
+  async function sums(ids) {
+    const known = await Promise.all(ids.filter(id => attachments.has(id)).map(async id => [id, { ...attachments.get(id), sum: await attachments.get(id).sum }]));
+    return Object.fromEntries(known.filter(([, { sum }]) => sum));
+  }
+  // What the user saw here goes under the signature with the rest: the
+  // question an answer is for, and the files of a message. The computer
+  // compares both with what it has. Always sent, also to a program that does
+  // not look at it: which one does could only be learned over the same line.
+  async function vouched({ shown, ...body }) {
+    if (shown) {
+      const sum = await App.connectKey.sum(shown);
+      return sum ? { ...body, shown: sum } : body;
+    }
+    return body.file_ids?.length && window.crypto?.subtle ? { ...body, attached: await sums(body.file_ids) } : body;
+  }
+
   // Every request that may carry a signature leaves here.
   async function send(own, init) {
     if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project);
-    const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: own.body, sign: own.sign },
+    const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: await vouched(own.body), sign: own.sign },
       body => fetch(own.url, { ...init, body }));
     // The level of the message is the chat's from now on.
     if (response.ok && own.body.project) App.connectAccess?.sent(own.device, own.chat, own.body.project);
@@ -1013,7 +1052,9 @@
     const own = route(url, options);
     if (!own) return null;
     if (own.answer) return Promise.resolve(own.answer);
-    return (own.line && App.connectKey ? send(own, own.options) : fetch(own.url, own.options)).then(response => {
+    return (own.line && App.connectKey ? send(own, own.options) : fetch(own.url, own.options)).then(async response => {
+      // Its message names a file by the id it got here, never by another one.
+      if (own.file && response.ok && (await response.clone().json().catch(() => null))?.file?.id !== own.file) return refusal(502, "");
       // A program that keeps no list of files has none to show.
       if (own.files && response.status === 404) return { ...refusal(404, ""), ok: true, status: 200, json: async () => ({ files: [] }) };
       return readResponse(response, own.device, own.chat);
@@ -1107,7 +1148,9 @@
     // Whether the server can send the way to the computer by email.
     mail: () => state.mail,
     // Chats on a computer: `chat(id)` tells one from its id.
-    chat, chatId, fetch: planFetch, stream, startChat, chatPage, chatComputer,
+    chat, chatId, fetch: planFetch,
+    // What this browser attached, for a message that waits longer than the page is open (connect-outbox.js).
+    sums, attached(id, { name, sum, ...file }) { if (sum) attachments.set(id, { name, sum }); else if (!attachments.has(id) && file.data) attached(id, { name, ...file }); }, stream, startChat, chatPage, chatComputer,
     deviceName, version: () => version,
     // Whether the state is recent enough to act on without asking again.
     fresh: () => state.status === "ready" && Date.now() - state.loadedAt < 5000,
