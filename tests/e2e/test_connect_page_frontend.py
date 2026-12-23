@@ -44,7 +44,7 @@ def test_a_look_at_the_page_is_a_line_with_its_picture(browser, phase4_server, v
         asked = []
 
         def picture(route):
-            asked.append(route.request.url.rsplit("/", 1)[-1])
+            asked.append(route.request.url.split("?")[0].rsplit("/", 1)[-1])
             route.fulfill(body=shown[asked[-1]], content_type="image/jpeg")
         base = f"**/connect/d/{MAC}/files/*"
         page.route(base, lambda route: _json(route, {"files": [
@@ -108,5 +108,42 @@ def test_what_the_page_loads_from_elsewhere_is_asked_in_its_own_words(browser, p
                                   "access": {"kind": "network", "host": "fonts.example.com", "page": True, "loads": True}})
         expect(page.get_by_text("Darf die Seite, die Claude geöffnet hat, etwas von fonts.example.com laden?")).to_be_visible()
         shot(page, f"nachladen-{suffix(view)}")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, SMALL], ids=lambda view: f"{view[0]}-{view[2]}")
+def test_a_website_stands_with_its_name_and_its_address(browser, phase4_server, view):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        shown = pictures(context)
+        url = "https://www.buchladen.example/titel/ein-langer-name-der-nicht-in-die-zeile-passt?filiale=12"
+        base = f"**/connect/d/{MAC}/files/*"
+        page.route(base, lambda route: _json(route, {"files": [
+            {"id": FIRST, "name": "page.jpg", "kind": "page_view", "mime": "image/jpeg", "status": "ready", "turn_id": "d" * 32, "size": len(shown[FIRST])}]}))
+        page.route(f"{base}/*", lambda route: route.fulfill(body=shown[FIRST], content_type="image/jpeg"))
+        pick(page, OPUS)
+        ask(page, "Liegt das Buch in der Filiale am Marienplatz?")
+        body = page.evaluate("window.__asked[0].body")
+        frame(page, "accepted", chat_id=body["chat_id"], turn_id="d" * 32)
+        done = step(1, action="open", **{**seen(FIRST), "title": "Der lange Weg | Buchladen", "url": url,
+                                         "sources": [{"url": url, "title": "Der lange Weg | Buchladen"}]})
+        frame(page, "activity", **done)
+        answer = turn(1, body["question"], "Ja, zwei Exemplare liegen dort.", "claude", id="d" * 32,
+                      client_request_id=body["client_request_id"], agent_activity=[done])
+        computer.turns[body["chat_id"]] = [answer]
+        frame(page, "final", response=answer["consensus"], turn=answer, chat_id=body["chat_id"], turn_id=answer["id"], bookmark_meta=computer.chats[0])
+        page.evaluate("window.__end()")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("zwei Exemplare")
+        work = page.locator("#agentAnswerActivity")
+        source = work.locator(".agent-activity-sources a").first
+        if not source.is_visible():
+            work.locator("summary").first.click()
+        expect(source).to_be_visible()
+        assert source.get_attribute("href") == url
+        page.wait_for_function("() => [...document.querySelectorAll('#agentAnswerActivity .agent-vm-picture img')].some(one => one.naturalWidth > 0)")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        shot(page, f"webseite-{view[0]}-{view[2]}")
     finally:
         context.close()

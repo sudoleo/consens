@@ -1507,8 +1507,9 @@
       parts.push(commandFailed(item) ? App.t('Failed · code {code}', { code: item.exit_code })
         : App.t('Exit {code}', { code: item.exit_code }));
     }
-    // The opened page's host after its title (vmTarget).
-    if (!item.target && item.title && hostOf(item.url) && (item.action === 'open' || item.sources?.length)) parts.push(hostOf(item.url));
+    // The opened page's host after its title (vmTarget), unless its source stands under its picture (pageView).
+    const named = item.view && item.sources?.length;
+    if (!item.target && item.title && hostOf(item.url) && !named && (item.action === 'open' || item.sources?.length)) parts.push(hostOf(item.url));
     // A quick command needs no clock ("0s" says nothing).
     if (Number.isFinite(item.duration_ms) && item.duration_ms >= 1000) parts.push(App.format.duration(item.duration_ms));
     return parts.join(' · ');

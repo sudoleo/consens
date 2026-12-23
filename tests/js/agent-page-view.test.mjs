@@ -49,7 +49,9 @@ describe("a page the AI looked at", () => {
   it("shows a website by its name, with its address under the picture", () => {
     const url = "https://www.books.example/item?id=1";
     const { row } = draw([step({ action: "open", title: "A book", url, sources: [{ url, title: "A book" }], view: { id: ID, width: 1280, height: 800 } })]);
-    expect(words(row())).toEqual(["Opened", "A book", "books.example"]);
+    // Its host stands there once, with the source.
+    expect(words(row())).toEqual(["Opened", "A book"]);
+    expect(words(draw([step({ action: "open", title: "A book", url, sources: [{ url, title: "A book" }] })]).row())).toEqual(["Opened", "A book", "books.example"]);
     expect(row().querySelector("figure + .agent-activity-sources a").getAttribute("href")).toBe(url);
     // An address of a program that is none to go to stays away.
     const other = draw([step({ sources: [{ url: "javascript:alert(1)" }], view: { id: ID, width: 1280, height: 800 } })]).row();
