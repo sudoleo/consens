@@ -159,7 +159,7 @@ export class Mender {
     try {
       const tmp = privateDir(path.join(folder, "t"));
       // Without the tools it had, the provider would read its whole session anew. These ones refuse whatever is asked of them.
-      door = tools && provider === "claude" ? await runs.helpers.shown(tools) : null;
+      door = tools && provider === "claude" ? await runs.toolbox.shown(tools) : null;
       opening = runs.drivers[provider].open({
         ...opened, session: anew ? "" : before, tmp, mend: true, copy: folder, tools: door && { url: door.url, token: door.token },
       });

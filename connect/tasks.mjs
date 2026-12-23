@@ -5,7 +5,8 @@
  *
  * A stream begins with everything (`all`) and goes on with what changed; where
  * that is only what a task is doing, `steps` says it without the rest. A page
- * that comes back simply begins again.
+ * that comes back simply begins again. `projects` has the programs that go on
+ * after an answer (hosting.mjs), by chat.
  */
 const SETTLE = 40;
 /** What a task is doing changes many times a second; nobody reads that fast. */
@@ -58,6 +59,7 @@ export class Tasks {
     Object.assign(this, { store, running });
     this.followers = new Set();
     this.seq = 0;
+    this.hosting = null;
   }
 
   /** `quick` changes (begun, ended) go out at once, the others at a calm pace. Of a temporary chat no page hears, not even that there is one. */
@@ -66,6 +68,16 @@ export class Tasks {
     for (const follower of this.followers) {
       follower.dirty.add(chat);
       follower.quick ||= quick;
+      follower.wake?.();
+    }
+  }
+
+  /** A running project of this chat stands differently now. */
+  hosted(chat) {
+    if (this.store.get(chat)?.temporary) return;
+    for (const follower of this.followers) {
+      follower.projects.add(chat);
+      follower.quick = true;
       follower.wake?.();
     }
   }
@@ -95,9 +107,11 @@ export class Tasks {
     return [...this.running.keys(), ...ended.map((chat) => chat.id)].map((id) => this.describe(id)).filter(Boolean);
   }
 
+  projectsOf(chats) { return Object.fromEntries(chats.map((chat) => [chat, this.hosting.standing(chat)])); }
+
   /** `leave` ends the stream for a page that went away while nothing changes. */
   follow() {
-    const follower = { dirty: new Set(), quick: false, wake: null, left: false };
+    const follower = { dirty: new Set(), projects: new Set(), quick: false, wake: null, left: false };
     const stream = this.stream(follower);
     stream.leave = () => {
       follower.left = true;
@@ -124,16 +138,19 @@ export class Tasks {
     try {
       const tasks = this.all();
       tasks.forEach(known);
-      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [] });
+      const hosted = (this.hosting?.chats || []).filter((chat) => !this.store.get(chat)?.temporary);
+      yield frame({ all: true, now: new Date().toISOString(), tasks, gone: [], projects: this.projectsOf(hosted) });
       for (;;) {
-        while (!follower.dirty.size && !follower.left) await this.wait(follower);
+        while (!follower.dirty.size && !follower.projects.size && !follower.left) await this.wait(follower);
         if (follower.left) return;
         await this.wait(follower, follower.quick ? SETTLE : PACE);
         if (follower.quick) await new Promise((resolve) => { setTimeout(resolve, SETTLE).unref(); });
         const ids = [...follower.dirty];
         follower.dirty.clear();
         follower.quick = false;
-        const change = { tasks: [], gone: [] };
+        const hosts = [...follower.projects];
+        follower.projects.clear();
+        const change = { tasks: [], gone: [], ...(hosts.length ? { projects: this.projectsOf(hosts) } : {}) };
         for (const id of ids) {
           const task = this.describe(id);
           if (!task) {

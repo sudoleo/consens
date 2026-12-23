@@ -195,6 +195,8 @@ class Line:
         self.helpers = False
         # Whether it finds files by name for an "@" in the message field.
         self.files = False
+        # Whether its running projects can be looked at (connect_views.py).
+        self.projects = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

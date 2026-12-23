@@ -117,8 +117,8 @@ export class Writer {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    // Helpers are reached only through their entry, and what the person wrote is never lost. Both are few.
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.from_user) saved.push({ ...event });
+    // Helpers and running projects are reached only through their entry, and what the person wrote is never lost. All are few.
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.from_user) saved.push({ ...event });
     this.record("activity", { type: "activity", ...event });
   }
 
@@ -263,6 +263,17 @@ export class Writer {
     this.tools.set(id, place);
     this.activity(place.step, "tool", "tool", {
       name, status, started_at: new Date(place.at).toISOString(), helpers, ...(status === "running" ? {} : { duration_ms: this.clock() - place.at }),
+    });
+  }
+
+  /** A program that goes on after the answer (projects_tool.mjs): the page opens it from here. How it stands now is no part of the turn. */
+  project(id, status, { project, command }) {
+    this.closeThought();
+    this.acted = true;
+    const place = this.tools.get(id) || { step: `${this.id}:${id}`, at: this.clock() };
+    this.tools.set(id, place);
+    this.activity(place.step, "tool", "tool", {
+      name: "start_project", status, started_at: new Date(place.at).toISOString(), project, command, ...(status === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });
   }
 

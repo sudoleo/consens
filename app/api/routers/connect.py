@@ -34,7 +34,7 @@ from app.core.security import (
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
-from app.services import account_language, connect_access, connect_paths, connect_state, mailer, persistence_guard, push
+from app.services import account_language, agent_apps, connect_access, connect_paths, connect_state, connect_views, mailer, persistence_guard, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAccountCleanup
 from app.services.connect_devices import (
@@ -52,7 +52,16 @@ from app.services.llm.mock_llm import mock_llm_enabled
 from app.services.memory_mcp import memory_view
 
 router = APIRouter()
-hub.on_drop = connect_helpers.drop
+
+
+def _gone(uid: str, device_id: str) -> None:
+    """A computer that is no longer connected, or ("") all of an account's:
+    what else it does for its user ends with it."""
+    connect_helpers.drop(uid, device_id)
+    connect_views.drop(uid, device_id)
+
+
+hub.on_drop = _gone
 devices = FirestoreConnectDevices(db_firestore)
 account_status = FirestoreApiAccountCleanup(db_firestore)
 memory_repository = FirestoreAgentMemoryRepository(db_firestore)
@@ -224,7 +233,9 @@ def list_computers(request: Request):
                    **({"check": line.checks} if line is not None and line.checks else {}),
                    **({"chats": line.chats} if line is not None and line.chats else {}),
                    **({"consens_helpers": True} if line is not None and line.helpers else {}),
-                   **({"files": True} if line is not None and line.files else {}))
+                   **({"files": True} if line is not None and line.files else {}),
+                   # Its projects can be looked at from here: the program knows how, and there is a host for them.
+                   **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
             # Whoever looks sees a sign-in made in a terminal a moment ago.
             line.refreshed = time.monotonic()
@@ -600,6 +611,7 @@ async def computer_line(websocket: WebSocket):
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since
     line.helpers = hello.get("consens_helpers") is True
     line.files = hello.get("files") is True
+    line.projects = connect_state.projects_of(hello.get("projects"))
     refused = hub.register(line, since)
     if refused:
         await _refuse_line(websocket, refused)
@@ -619,6 +631,26 @@ async def computer_line(websocket: WebSocket):
         line.lost()
         logging.info("Connect line closed device=%s", device.device_id)
         await asyncio.shield(_save(device, {**line.unsaved, "providers": line.providers}))
+
+
+@router.websocket("/connect/view")
+async def computer_view(websocket: WebSocket):
+    """The computer's second line, for the projects somebody looks at (services/connect_views.py)."""
+    if websocket.headers.get("origin") is not None or not agent_apps.host():
+        await websocket.close(code=1008)
+        return
+    try:
+        api_uid_limiter.check("address:" + client_ip_key(websocket), "connect_line", 60)
+        line = hub.of_token(hash_token(_bearer(websocket.headers.get("authorization"))))
+    except (ApiUidRateLimitExceeded, InvalidToken):
+        line = None
+    if line is None:
+        # The line of the chats was checked against the account. Without it nothing is known of this computer.
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    device = line.device
+    await connect_views.serve(websocket, device.uid, device.device_id, lambda: hub.get(device.uid, device.device_id) is not None)
 
 
 async def _welcome(line: Line, providers) -> None:
@@ -719,7 +751,7 @@ async def _watch(line: Line, providers) -> None:
             open_now = (await _checked(_providers_now, line.device.uid, providers) if connect_access.reads_account()
                         else connect_access.open_providers(line.device.uid))
             if not open_now:
-                connect_helpers.drop(line.device.uid, line.device.device_id)
+                _gone(line.device.uid, line.device.device_id)
                 await line.end("disabled")
                 return
             if (open_now, _check_rules(open_now)) != (providers, checks):
@@ -740,7 +772,7 @@ async def _keep(line: Line) -> None:
         if recheck:
             asked, connected = now, await _in_background(_still_connected, line.device)
             if connected is False:
-                connect_helpers.drop(line.device.uid, line.device.device_id)
+                _gone(line.device.uid, line.device.device_id)
                 await line.end("revoked")
                 return
             if connected:
@@ -809,6 +841,37 @@ def _note_seen(device, fields: dict) -> None:
     except Exception as exc:
         # Also a computer removed meanwhile: the time is all that is lost.
         logging.info("Connect last seen not saved category=%s", safe_exception(exc))
+
+
+# --- A running project ---------------------------------------------------------
+
+
+class ViewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    device_id: str = Field(max_length=64)
+    # What the computer answered to the signed request for it (connect/view.mjs).
+    view: str = Field(max_length=64)
+    key: str = Field(max_length=16)
+    # In the page's own frame, or else in a tab of its own.
+    framed: bool = False
+
+
+@router.post("/connect/views")
+@limiter.limit("60/minute")
+def open_view(request: Request, payload: ViewRequest):
+    """The address on the app host behind which the project is. It grants
+    nothing the computer did not: a view it does not know leads nowhere."""
+    uid, _ = _allowed(request)
+    if not agent_apps.host() or not connect_views.valid(payload.device_id, payload.view, payload.key):
+        raise _refused("not_found")
+    if hub.get(uid, payload.device_id) is None:
+        raise _refused("device_offline" if _owns(uid, payload.device_id) else "not_found")
+    site = connect_views.site_of(request.headers.get("origin", ""), request.headers.get("host", "")) if payload.framed else ""
+    if payload.framed and not site:
+        raise _refused("not_found")
+    view = connect_views.View(uid, payload.device_id, payload.view, payload.key, site)
+    return {"url": agent_apps.open_url(connect_views.issue_open(view))}
 
 
 # --- Passing through ----------------------------------------------------------

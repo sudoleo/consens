@@ -48,8 +48,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, changes, lookup, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, changes, lookup, terminal, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, changes, lookup, hosting, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, changes, lookup, hosting, terminal, show, forgetSessions, log });
     this.search = new Search({ store });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
@@ -87,6 +87,11 @@ export class Api {
       ["GET", `/agent/chats/${chat}/folder`, this.folder],
       ["POST", `/agent/chats/${chat}/folder/open`, this.openFolder],
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
+      ["GET", `/agent/chats/${chat}/projects`, this.shownProjects],
+      ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/open`, this.openProject],
+      ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/close`, this.closeProject],
+      ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/again`, this.projectAgain],
+      ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/stop`, this.stopProject],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/find", this.findFilesIn],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
@@ -231,6 +236,8 @@ export class Api {
 
   async dropChat(id) {
     await this.runs.release(id);
+    // It works in the folder that goes now.
+    await this.hosting.running.forget(id);
     let kept = false;
     for (const child of [...this.store.children(id), ...this.store.sides(id)]) kept = await this.deleteChat(child.id) || kept;
     const open = await this.runs.projects.leave(id);
@@ -608,6 +615,7 @@ export class Api {
     if (above(access, project.access)) throw new Refusal(409, "access_denied");
     if (access === "folder" && !project.id) throw new Refusal(409, "folder_needed", { project });
     this.runs.lower(id, access);
+    this.hosting.enforce();
     return json(200, { project: publicProject(this.store.get(id)) });
   }
 
@@ -671,6 +679,29 @@ export class Api {
     this.access.admit(asked, { always: true });
     const place = this.access.grants("folder") ? this.access.path(folder) : "";
     return json(200, place && this.access.usable({ path: place }) ? await this.lookup.find(place, words) : { files: [], more: false });
+  }
+
+  /** The programs that go on after an answer of this chat (hosting.mjs). */
+  shownProjects(_request, id) {
+    return json(200, { projects: this.hosting.list(id) });
+  }
+
+  async openProject(asked, id, project) {
+    return json(200, await this.hosting.open(asked, id, project));
+  }
+
+  closeProject({ json: body }, id, project) {
+    this.hosting.close(id, project, body);
+    return success({});
+  }
+
+  async projectAgain(asked, id, project) {
+    return json(200, { id: await this.hosting.again(asked, id, project), projects: this.hosting.list(id) });
+  }
+
+  async stopProject(_request, id, project) {
+    await this.hosting.stop(id, project);
+    return json(200, { projects: this.hosting.list(id) });
   }
 
   files(_request, id) {

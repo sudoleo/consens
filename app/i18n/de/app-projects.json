@@ -1,0 +1,17 @@
+{
+  "Your computer is not reachable": "Dein Computer ist nicht erreichbar",
+  "Once it is on and connected again, reload this page.": "Sobald er wieder an und verbunden ist, lade diese Seite neu.",
+  "This view has ended": "Diese Ansicht ist beendet",
+  "Open the project again from its chat.": "Öffne das Projekt noch einmal aus seinem Chat.",
+  "The project is not running": "Das Projekt läuft nicht",
+  "Start it again in its chat.": "Starte es in seinem Chat neu.",
+  "The project is starting": "Das Projekt startet",
+  "Reload in a moment.": "Lade gleich noch einmal neu.",
+  "The project does not answer": "Das Projekt antwortet nicht",
+  "Too many requests at once. Reload in a moment.": "Zu viele Anfragen auf einmal. Lade gleich noch einmal neu.",
+  "Too much was loaded": "Es wurde zu viel geladen",
+  "This project has loaded more than fits in an hour. Try again later.": "Dieses Projekt hat mehr geladen, als in eine Stunde passt. Versuch es später noch einmal.",
+  "Reload in a moment. If it stays like this, start the project again in its chat.": "Lade gleich noch einmal neu. Bleibt es dabei, starte das Projekt in seinem Chat neu.",
+  "This leads out of the project": "Das führt aus dem Projekt hinaus",
+  "This page leads to another address: {address}": "Diese Seite führt zu einer anderen Adresse: {address}"
+}

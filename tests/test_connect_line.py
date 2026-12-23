@@ -29,6 +29,7 @@ from websockets.sync.client import connect as open_socket
 
 import main
 from app.api.routers import connect as router_module
+from app.core.app_host import AppHostMiddleware
 from app.core.observability import CorrelationMiddleware, OAuthAccessFilter
 from app.core.rate_limit import api_uid_limiter, limiter
 from app.core.request_limits import RequestBodyLimitMiddleware
@@ -153,6 +154,7 @@ def server(monkeypatch):
     app.add_middleware(CustomSecurityMiddleware)
     app.add_middleware(RequestBodyLimitMiddleware)
     app.add_middleware(CorrelationMiddleware)
+    app.add_middleware(AppHostMiddleware)
     app.include_router(router_module.router)
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))

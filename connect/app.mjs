@@ -9,6 +9,7 @@ import { Checks } from "./checks.mjs";
 import { Changes } from "./changes.mjs";
 import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
+import { Hosting } from "./hosting.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
 import { Lookup } from "./lookup.mjs";
@@ -17,13 +18,16 @@ import { besides, decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
 import { dropTmp, freshTmp, locked, privateDir, writeJson } from "./paths.mjs";
 import { Copies } from "./project.mjs";
+import { ProjectTools } from "./projects_tool.mjs";
 import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
+import { Running } from "./running.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { ChatStore } from "./store.mjs";
 import { waits } from "./tasks.mjs";
 import { VERSION } from "./version.mjs";
+import { Views } from "./view.mjs";
 
 const CLEAN_EVERY = 10 * 60_000;
 /** Takes a thread each time, and what it clears away is a day old. */
@@ -62,14 +66,14 @@ export class App {
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, home }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, home, hosts = {} }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     // What a crash left behind; no answer of a former process can still use it. A new one is made for the first question.
     dropTmp(paths);
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
-    this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.runs.enforce() });
+    this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.enforce() });
     this.extras = new Extras({ access: this.access, paths, log });
     this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), log });
     this.lookup = new Lookup({ home: this.access.home, log });
@@ -82,11 +86,17 @@ export class App {
       copies: () => new Copies({ dir: this.copies, files: paths.files, log }),
       send: (message) => this.link.send(message),
     });
+    this.running = new Running({
+      file: path.join(device.dir, "running.json"), tmp: () => { tmp ||= freshTmp(paths); return tmp; }, busy: (chat) => this.runs.of(chat).length > 0, log, home: this.access.home, ...hosts,
+    });
+    this.views = new Views({ running: this.running, url: `${device.base.replace(/^http/, "ws")}/connect/view`, token: device.token, awake: () => awake.hold(), log, ...hosts.views });
+    this.hosting = new Hosting({ runs: this.runs, running: this.running, views: this.views, access: this.access });
+    this.runs.toolbox.parts.push(new ProjectTools(this.runs, this.running));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, changes: this.changes, lookup: this.lookup, terminal, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -109,15 +119,22 @@ export class App {
     this.runs.recover();
     if (fs.existsSync(this.copies)) this.runs.projects.tidy();
     this.api.branches.tidy();
+    this.running.recover((chat) => Boolean(this.store.get(chat))).catch((error) => this.log("project_recover_failed", { error: error.code || error.name }));
     this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
     this.clean();
     this.changes.clean();
     this.extras.tidy();
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
-    this.guard = setInterval(() => { this.checkLink(); this.runs.enforce(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
+    this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
     this.link.start();
     await this.providers.start();
+  }
+
+  /** What lost its right ends: answers, projects that go on after them, and whoever looks at one. */
+  enforce() {
+    this.runs.enforce();
+    this.hosting.enforce();
   }
 
   welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, news }) {
@@ -155,7 +172,10 @@ export class App {
 
   bye(reason) {
     this.log("goodbye", { reason });
-    if (reason === "revoked" || reason === "disabled") this.runs.stopAll("device_offline");
+    if (reason === "revoked" || reason === "disabled") {
+      this.runs.stopAll("device_offline");
+      for (const { id } of this.running.active) this.running.stop(id, "access");
+    }
     this.farewell = reason;
     this.note(reason);
     this.onBye(reason);
@@ -218,7 +238,8 @@ export class App {
     clearInterval(this.sweeper);
     clearInterval(this.guard);
     this.providers.stop();
-    const gone = this.runs.shutdown();
+    this.views.stop();
+    const gone = Promise.all([this.runs.shutdown(), this.running.shutdown()]);
     this.link.stop();
     this.lookup.stop();
     this.note("stopped");

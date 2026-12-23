@@ -74,7 +74,11 @@ const TOOL_WAIT = 24 * 3600;
 const TOOL_TOKENS = 25_000;
 
 /** What the agent of a chat can do with helpers (helpers.mjs). */
-export const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper"];
+const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper"];
+/** And with programs that go on after its answer (projects_tool.mjs). */
+const PROJECT_TOOLS = ["start_project", "running_project"];
+/** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by
@@ -163,7 +167,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
-      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? HELPER_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
+      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
       ...(asks ? { ask: ["Bash"] } : {}),
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
@@ -268,7 +272,7 @@ export const claudeReviewArgs = ({ settingsFile, promptFile, model, effort, side
  */
 export function claudeMendSettings(options) {
   const { permissions, sandbox } = claudeSettings({ ...options, access: "own" });
-  const helpers = options.delegate ? HELPER_TOOLS.map((name) => `mcp__consens__${name}`) : [];
+  const helpers = options.delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [];
   return {
     permissions: { ...permissions, allow: [], ask: ["Read", "Write", "Edit", "Bash", "WebSearch", "WebFetch", ...helpers] },
     sandbox: { ...sandbox, autoAllowBashIfSandboxed: false },
@@ -383,7 +387,7 @@ tool_timeout_sec = ${TOOL_WAIT}
 supports_parallel_tool_calls = true
 default_tools_approval_mode = "approve"
 
-${HELPER_TOOLS.map((name) => `[mcp_servers.consens.tools.${name}]\noutput_token_limit = ${TOOL_TOKENS}\n`).join("\n")}
+${OWN_TOOLS.map((name) => `[mcp_servers.consens.tools.${name}]\noutput_token_limit = ${TOOL_TOKENS}\n`).join("\n")}
 ` : ""}[skills]
 include_instructions = false
 

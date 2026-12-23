@@ -28,6 +28,7 @@ import { Several, undecided } from "./several.mjs";
 import { askedAt, deriveTitle, sessionsOf } from "./store.mjs";
 import { News } from "./news.mjs";
 import { Tasks, gistOf, helping, stepOf } from "./tasks.mjs";
+import { Toolbox } from "./toolbox.mjs";
 import { keptFiles } from "./text.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
@@ -75,6 +76,8 @@ export class Runs {
     this.news = new News({ store, running: this.running, send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
     this.helpers = new Helpers(this, { offers, limited, label });
+    /** Others put their tools in here as well (app.mjs). */
+    this.toolbox = new Toolbox([this.helpers], { log });
     this.consens = new ConsensHelpers(this, { send });
     this.several = new Several(this);
     this.beside = new Beside({ store });
@@ -755,7 +758,7 @@ export class Runs {
     } else {
       this.closeWarm(chatId);
       entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null };
-      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.parent || run.side ? null : this.helpers.door(entry)]);
+      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.parent || run.side ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
         door?.close();
@@ -1379,7 +1382,7 @@ export class Runs {
       }
     }
     this.closeWarm();
-    this.helpers.server.close();
+    this.toolbox.close();
     await Promise.all(opening);
     while (this.leaving.size) await Promise.all(this.leaving);
   }
