@@ -430,6 +430,9 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .model-picker-checker-depths > button[aria-checked="true"] { background: var(--selected); color: var(--ink); font-weight: var(--font-weight-semibold); }
 .model-picker-checker-depth > .model-picker-checker-notes { margin-top: 5px; }
 .model-picker-checker-notes { display: grid; }
+.model-picker-menu.has-rail .model-picker-plan-rows .model-picker-checker-depth {
+  margin-block: -2px 6px; border: 0; padding: 0;
+}
 .model-picker-checker-notes > p { grid-area: 1 / 1; margin: 0; }
 .model-picker-checker-notes > [aria-hidden] { visibility: hidden; }
 /* Before somebody agrees, the terms, every choice and the button are in view at once. */

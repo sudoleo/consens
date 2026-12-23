@@ -1,6 +1,6 @@
 // App.connectFolders: the folders on the user's computers in the sidebar
 // (docs/connect.md, "Die Leiste am Chat"): a chat that works in one stands
-// under it, below the account's own projects. chat-list.js places the rows,
+// under it in its date group. chat-list.js places the rows,
 // this module knows which folder a chat belongs to, draws the folders' rows
 // and does what is done with them: open, close, a new chat in one.
 //
@@ -47,22 +47,99 @@
     if (/^[0-9a-f]{12}$/.test(folder?.id) && typeof folder.name === "string" && folder.name) kept.set(chat, { id: folder.id, name: folder.name.slice(0, 200) });
   }
 
-  // `rows`: what the list has, newest first. What it says of itself elsewhere
-  // (it runs, it is pinned) stands there and still keeps its folder in the list.
-  function group(rows, elsewhere) {
-    const found = new Map();
-    for (const row of rows) {
-      const folder = of(row.dataset.id);
-      if (!folder) continue;
-      if (!found.has(folder.key)) found.set(folder.key, { ...folder, rows: [] });
-      if (!elsewhere(row)) found.get(folder.key).rows.push(row);
+  // The same folder can occur twice with unrelated chats in between.
+  // Keep the first block's key stable when a new message arrives.
+  function group(sections) {
+    const found = new Map(), names = new Map(), occurrences = new Map();
+    for (const { group, rows } of sections) {
+      let last;
+      for (const row of rows) {
+        const folder = of(row.dataset.id);
+        if (!folder) { last = null; continue; }
+        if (!names.has(folder.name)) names.set(folder.name, new Set());
+        names.get(folder.name).add(folder.key);
+        if (last?.source !== folder.key) {
+          const base = `${folder.key}/${group.key}`;
+          const n = occurrences.get(base) || 0;
+          occurrences.set(base, n + 1);
+          last = { ...folder, source: folder.key, key: n ? `${base}/${n}` : base, rows: [] };
+          found.set(last.key, last);
+        }
+        last.rows.push(row);
+      }
     }
-    const names = new Map();
-    for (const { name } of found.values()) names.set(name, (names.get(name) || 0) + 1);
-    for (const folder of found.values()) folder.label = names.get(folder.name) > 1 ? `${folder.name} · ${App.connect.deviceName(folder.device)}` : folder.name;
-    for (const [key, made] of nodes) if (!found.has(key)) { made.node.remove(); nodes.delete(key); }
+    for (const folder of found.values()) {
+      folder.label = names.get(folder.name).size > 1 ? `${folder.name} · ${App.connect.deviceName(folder.device)}` : folder.name;
+    }
+    for (const key of nodes.keys()) if (!found.has(key)) nodes.delete(key);
     return [...found.values()];
   }
+
+  // Only an approved browser gets image bytes. A folder name is never a
+  // domain to look up, and no icon is persisted with the offline chat list.
+  const images = new Map();
+  const dark = () => document.body.classList.contains("dark-mode");
+  // Sites use both naming conventions for dark favicons. Only reverse a
+  // monochrome mark that would disappear against this theme.
+  function contrast(image) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 16;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(image, 0, 0, 16, 16);
+    const pixels = ctx.getImageData(0, 0, 16, 16).data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] < 64) continue;
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      if (dark() ? Math.max(r, g, b) > 85 : Math.min(r, g, b) < 180) return;
+    }
+    image.style.filter = "invert(1)";
+  }
+
+  const requested = new WeakMap();
+  function decorate(host, device, id) {
+    const own = id && App.connectAccess?.of(device);
+    const online = own && App.connect.devices?.().some(item => item.id === device && item.online);
+    if (online && own.status === "idle") App.connectAccess.refresh(device);
+    const ok = online && own.icons && own.key.state === "allowed" && ["folder", "all"].includes(own.most)
+      && own.folders.some(folder => folder.id === id && !folder.gone) && /^[a-f0-9]{12}$/.test(id);
+    const key = ok ? [App.connect.user(), device, id, dark()].join("/") : "";
+    if ((requested.get(host) || "") === key) return;
+    requested.set(host, key);
+    host.querySelector("img")?.remove();
+    host.classList.remove("with-icon");
+    if (!key) return;
+    if (!images.has(key)) {
+      if (images.size >= 100) images.delete(images.keys().next().value);
+      images.set(key, App.connect.ask(device, "POST", `/access/folders/${id}/icon`, { dark: dark() }, { sign: true })
+        .then(data => typeof data?.image === "string" && data.image.length < 87500
+          && /^data:image\/(?:png|x-icon);base64,[A-Za-z0-9+/]+=*$/.test(data.image) ? data.image : "").catch(() => ""));
+    }
+    images.get(key).then(src => {
+      if (!src || requested.get(host) !== key) return;
+      const image = new Image();
+      image.alt = "";
+      image.draggable = false;
+      image.onload = () => {
+        if (requested.get(host) !== key || host.querySelector("img")) return;
+        try { contrast(image); } catch { /* Canvas readback can be disabled. */ }
+        host.append(image);
+        host.classList.add("with-icon");
+      };
+      image.src = src;
+    });
+  }
+
+  let night = dark();
+  new MutationObserver(() => {
+    if (night === dark()) return;
+    night = dark();
+    for (const { art, folder } of nodes.values()) decorate(art, folder.device, folder.id);
+    App.connectAccess?.chip?.();
+    const mobile = document.querySelector("#composerModelLabel .folder-art");
+    const next = mobile && App.connectAccess?.next?.();
+    if (next) decorate(mobile, next.device, next.id);
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
   // How many of its chats a folder shows. The open one is never among the others.
   function shownOf(folder) {
@@ -76,7 +153,10 @@
       const node = document.createElement("div");
       node.className = "chat-project connect-folder";
       node.dataset.folder = folder.key;
-      node.innerHTML = App.chatProjects.glyph();
+      const art = document.createElement("span");
+      art.className = "folder-art";
+      art.innerHTML = App.chatProjects.glyph();
+      node.append(art);
       const toggle = document.createElement("button"), name = document.createElement("span"), start = document.createElement("button");
       toggle.type = start.type = "button";
       toggle.className = "chat-project-toggle";
@@ -84,14 +164,18 @@
       name.translate = false;
       name.setAttribute("data-i18n-skip", "");
       name.setAttribute("data-tooltip-overflow", "");
-      toggle.append(name);
+      const arrow = document.createElement("span");
+      arrow.className = "chevron";
+      arrow.setAttribute("aria-hidden", "true");
+      toggle.append(name, arrow);
       start.className = "connect-folder-new";
       start.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${App.chatProjects.icons.newChat}"/></svg>`;
       node.append(toggle, start);
-      made = { node, name, start, more: null };
+      made = { node, name, start, art, more: null };
       nodes.set(folder.key, made);
     }
     made.folder = folder;
+    decorate(made.art, folder.device, folder.id);
     if (made.name.textContent !== folder.label) {
       made.name.textContent = folder.label;
       made.start.setAttribute("aria-label", App.t("New chat in {name}", { name: folder.label }));
@@ -154,6 +238,6 @@
     else if (made.node.querySelector(".chat-project-toggle").getAttribute("aria-disabled") !== "true") toggle(made.folder.key);
   });
 
-  App.connectFolders = Object.freeze({ of, keep, group, rowFor, moreFor, shownOf, isOpen: key => !closed.has(key),
-    clear() { kept.clear(); closed.clear(); whole.clear(); saveClosed(); } });
+  App.connectFolders = Object.freeze({ of, keep, group, decorate, rowFor, moreFor, shownOf, isOpen: key => !closed.has(key),
+    clear() { images.clear(); kept.clear(); closed.clear(); whole.clear(); saveClosed(); } });
 })();

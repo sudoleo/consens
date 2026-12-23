@@ -8,7 +8,7 @@ import fs from "node:fs";
 import { LEVELS, OWN, Refusal, above, keyed, publicProject } from "./access.mjs";
 import { Branches } from "./branch.mjs";
 import { ownWords } from "./checks.mjs";
-import { branchOf, showFolder } from "./folder.mjs";
+import { branchOf, folderIcon, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
@@ -88,6 +88,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/folder/open`, this.openFolder],
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/find", this.findFilesIn],
+      ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/icon", this.icon],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download],
@@ -544,7 +545,7 @@ export class Api {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }), tools: this.extras.shown() });
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }), folder_icons: true, tools: this.extras.shown() });
   }
 
   /** What a person at the computer has to type where no window opens. */
@@ -649,6 +650,13 @@ export class Api {
     this.access.admit(asked, { always: true });
     const place = this.access.grants("folder") ? this.access.path(folder) : "";
     return json(200, place && this.access.usable({ path: place }) ? await this.lookup.find(place, words) : { files: [], more: false });
+  }
+
+  icon(asked) {
+    this.access.admit(asked, { always: true });
+    const place = this.access.grants("folder") && this.access.path(asked.folder);
+    const image = place && this.access.usable({ path: place }) ? folderIcon(place, asked.json.dark === true) : "";
+    return json(200, { image });
   }
 
   files(_request, id) {

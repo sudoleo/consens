@@ -65,6 +65,14 @@ def test_a_chat_moves_into_a_new_project_that_folds_finds_and_goes(journey):
     assert order.index(second['bookmark']) > order.index('Today'), order
     page.locator('#appSidebar').screenshot(path=str(shots / 'projects-sidebar-open.png'))
 
+    toggle = page.locator(".projects-toggle")
+    toggle.click()
+    expect(project).to_be_hidden()
+    expect(row).to_be_hidden()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    toggle.click()
+    expect(row).to_be_visible()
+
     # Open after a reload, with its chat.
     page.reload(wait_until='domcontentloaded')
     page.wait_for_function('() => window.__consensioAuthState?.known && document.querySelector(".chat-project")')

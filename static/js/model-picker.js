@@ -1168,6 +1168,9 @@
       }
       const checker = window.App.planChecker?.view?.();
       if (checker) foot.append(valueRow('Reviewer', checker.value, 'checker', enter('checker')));
+      if (canChooseDepth(checker)) {
+        foot.append(checkerDepth(select, state, checker, true));
+      }
       const access = window.App.connectAccess?.value();
       if (access) foot.append(valueRow('Access', access, 'access', enter('access')));
     }
@@ -1236,6 +1239,8 @@
     return true;
   }
 
+  const canChooseDepth = checker => checker?.state === 'on' && checker.depths?.length > 1;
+
   function drawCheckerSources(select, state, checker) {
     const { planChecker } = window.App;
     state.view = 'checker';
@@ -1292,6 +1297,7 @@
       });
       state.menu.append(row);
     }
+    if (canChooseDepth(checker)) state.menu.append(checkerDepth(select, state, checker));
   }
 
   // Who gets what and which limit it uses: read once, before agreeing.
@@ -1402,7 +1408,7 @@
 
   // How far the reviewer looks, in one line: what that means for the chosen one
   // stands below, as this decides what goes to the provider.
-  function checkerDepth(select, state, source) {
+  function checkerDepth(select, state, source, compact = false) {
     const box = el('div', 'model-picker-checker-depth');
     const row = el('div', 'model-picker-checker-depths');
     row.setAttribute('role', 'radiogroup');
@@ -1412,6 +1418,7 @@
       const option = el('button', '', CHECK_DEPTHS[id][0]);
       option.type = 'button';
       option.dataset.focusKey = `checker-depth:${id}`;
+      if (compact) option.title = window.App.t(CHECK_DEPTHS[id][1], { provider: source.name });
       option.setAttribute('role', 'radio');
       option.setAttribute('aria-checked', String(id === source.depth));
       option.addEventListener('click', event => {
@@ -1422,6 +1429,8 @@
       });
       row.append(option);
     }
+    box.append(row);
+    if (compact) return box;
     // All in the room of the longest: the row must not move under the finger.
     const notes = el('div', 'model-picker-checker-notes');
     for (const id of source.depths) {
@@ -1429,7 +1438,7 @@
       if (id !== source.depth) note.setAttribute('aria-hidden', 'true');
       notes.append(note);
     }
-    box.append(row, notes);
+    box.append(notes);
     return box;
   }
 

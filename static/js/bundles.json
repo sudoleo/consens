@@ -160,6 +160,10 @@
           "note": "Same-origin watchdog: stays active even when the Firebase CDN modules cannot be imported. Must run before firebase.js."
         },
         {
+          "file": "static/js/sidebar-order.js",
+          "note": "App.sidebarOrder: local order of chat rows and blocks, applied by chat-list.js."
+        },
+        {
           "file": "static/js/chat-list.js",
           "note": "App.chatList: projects first, then pinned chats, the rest under date headings. Watches #bookmarksContainer itself; before firebase.js, which fills the list and calls sync() before the first page fades in."
         },

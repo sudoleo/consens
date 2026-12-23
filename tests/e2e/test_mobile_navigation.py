@@ -496,7 +496,7 @@ def test_sidebar_watches_above_projects_fold_open_and_clear_at_logout(browser, p
         rows = page.locator('.sidebar-watch-row')
         expect(rows.locator('span')).to_have_text(['Memory prices', 'New models'])
         expect(rows.locator('small')).to_have_text(['Daily', 'Weekly'])
-        project = page.locator('.chat-projects-heading h3')
+        project = page.locator('.chat-projects-heading .projects-toggle span').first
         expect(project).to_be_visible()
         assert rows.last.bounding_box()['y'] < project.bounding_box()['y']
         assert abs(page.locator('#viewSwitchWatches span').bounding_box()['x'] - project.bounding_box()['x']) < 1
@@ -531,7 +531,7 @@ def test_desktop_watch_switch_returns_to_the_draft(browser, phase4_server, colla
         watch = page.locator('#viewSwitchWatches')
         back = page.locator('#watchBackToChat')
         expect(back).to_be_hidden()
-        expect(page.locator('#desktopSidebarViews #viewSwitchWatches svg')).to_be_hidden()
+        expect(page.locator('#desktopSidebarViews #viewSwitchWatches svg')).to_be_visible()
         expect(page.locator('#sidebarWatchFold')).to_be_hidden()
         if collapsed:
             page.locator('#sidebarToggleInner').click()

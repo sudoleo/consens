@@ -1,14 +1,16 @@
 """The panel beside a chat on the user's computer in the built page
 (docs/connect.md, "Die Leiste am Chat"): where the chat works, what it changed,
 who works on it, and what every row leads to."""
+import base64
 import copy
+from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect
 from test_connect_access import DIFF, FILES, WEBSITE, Station, changed
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _json, ask, chat_row, device, frame, open_app, phase4_server, pick, suffix, shot, turn)
+    DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _iso, _json, ask, chat_row, device, frame, open_app, phase4_server, pick, suffix, shot, turn)
 from test_connect_helpers_frontend import FOUR, ONE, THREE, TWO, Team, helper, team, told
 import pytest
 
@@ -299,13 +301,28 @@ NOTES = {"id": "b" * 12, "name": "notizen", "access": "folder", "keyed": True}
 
 
 class Shelf(Desk):
-    """Many chats: seven in one folder, one in a second, two in none."""
+    """Nine consecutive chats in one folder, one in a second, one in none."""
 
     def __init__(self):
         super().__init__()
         self.rows += [chat_row(number, f"Website Aufgabe {number}", provider="chatgpt", project=PROJECT) for number in range(3, 11)]
         self.rows += [chat_row(12, "Notizen sortieren", provider="claude", project=NOTES)]
         self.folders.append({**self.folders[0], "id": NOTES["id"], "name": "notizen"})
+        self.rows.append(self.rows.pop(1))
+        for index, row in enumerate(self.rows):
+            row["timestamp"] = _iso(minutes=-index-1)
+
+    def list(self, key):
+        return {**super().list(key), "folder_icons": True}
+
+    def reach(self, route):
+        path = urlsplit(route.request.url).path
+        if path.endswith("/icon"):
+            line = "POST /access/" + path.split("/access/")[1]
+            assert self.check(line, route.request.post_data_json) is None
+            png = Path("static/favicon-dark.png" if route.request.post_data_json["dark"] else "static/favicon.png")
+            return _json(route, {"image": "data:image/png;base64," + base64.b64encode(png.read_bytes()).decode() if WEBSITE in line else ""})
+        return super().reach(route)
 
 
 @VIEWS
@@ -318,8 +335,11 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         drawer()
         folders, chats = page.locator(".sidebar .connect-folder"), page.locator(".sidebar .bookmark.in-project:not(.is-folded)")
         expect(folders.locator(".chat-project-name")).to_have_text(["website", "notizen"])
-        expect(page.locator(".chat-projects-heading h3")).to_have_text("Projekte")
+        expect(page.locator(".chat-projects-heading")).to_have_count(0)
+        expect(folders.first.locator(".folder-art img")).to_be_visible()
+        expect(folders.last.locator(".folder-art svg")).to_be_visible()
         expect(chats).to_have_count(6)
+        expect(chats.last).to_have_css("border-bottom-left-radius", "13px")
         expect(page.locator(".sidebar .bookmark:not(.in-project)", has_text="Impressum prüfen")).to_be_visible()
         page.wait_for_timeout(400)
         shot(page, f"liste-{suffix(view)}")
@@ -349,6 +369,43 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         expect(page.locator("#composerAccess")).to_contain_text("notizen")
         expect(page.locator("body")).to_have_class(re.compile("is-hero"))
         assert page.evaluate("() => App.agentChat.pick().device_id") == MAC
+        if not phone:
+            folders.first.hover()
+            page.get_by_role("button", name="Neuer Chat in website").click()
+            expect(page.locator("#composerTools #composerAccess img")).to_be_visible()
+            expect(page.locator("#composerAccess")).to_contain_text("website")
+            shot(page, f"ordner-{suffix(view)}")
+            page.locator("#composerAccess").click()
+            expect(page.locator(f'[data-focus-key="access:{WEBSITE}"]')).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_drag_folder_and_chat_locally(browser, phase4_server):
+    desk = Shelf()
+    context, page = open_app(browser, phase4_server, desk, DARK)
+    try:
+        folders = page.locator(".sidebar .connect-folder")
+        expect(folders).to_have_count(2)
+        chats = page.locator(".sidebar .folder-chat:not(.is-folded)")
+
+        def move(source, target):
+            first, second = source.bounding_box(), target.bounding_box()
+            page.mouse.move(first["x"] + 45, first["y"] + 12)
+            page.mouse.down()
+            page.mouse.move(second["x"] + 45, second["y"] + 4, steps=6)
+            page.mouse.up()
+
+        move(chats.nth(1), chats.first)
+        expect(chats.first).to_contain_text("Website Aufgabe 3")
+        move(folders.last, folders.first)
+        expect(folders.first).to_contain_text("notizen")
+        expect(chats.first).to_contain_text("Notizen sortieren")
+        expect(chats.nth(1)).to_contain_text("Website Aufgabe 3")
+        page.reload()
+        expect(folders.first).to_contain_text("notizen")
+        expect(chats.nth(1)).to_contain_text("Website Aufgabe 3")
+        assert not desk.patches
     finally:
         context.close()
 

@@ -86,7 +86,7 @@
   }
 
   function read(raw) {
-    return { ahead: Number.isFinite(raw?.now) ? raw.now - Date.now() : 0, most: one(raw?.most, ["", ...ORDER]), asking: one(raw?.asking, ["", "access", "folder", "device", "tool"]),
+    return { icons: raw?.folder_icons === true, ahead: Number.isFinite(raw?.now) ? raw.now - Date.now() : 0, most: one(raw?.most, ["", ...ORDER]), asking: one(raw?.asking, ["", "access", "folder", "device", "tool"]),
       tools: App.connectTools?.read(raw?.tools) ?? null,
       // The folder last chosen at the computer, also when it is the same again.
       chosen: { id: text(raw?.chosen?.id), at: raw?.chosen?.at ?? "" },
@@ -118,7 +118,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools]);
+      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;
@@ -566,16 +566,30 @@
       button = given(el("button", "composer-access"));
       Object.assign(button, { type: "button", id: "composerAccess" });
       button.setAttribute("aria-haspopup", "dialog");
-      button.append(el("span", "composer-access-mark"), el("span", "composer-access-name"));
-      button.addEventListener("click", event => { event.stopPropagation(); open(); });
+      const arrow = el("span", "chevron");
+      arrow.setAttribute("aria-hidden", "true");
+      button.append(el("span", "composer-access-mark"), el("span", "composer-access-name"), arrow);
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        open(button.classList.contains("has-folder") ? "folders" : "access");
+      });
       controls.prepend(button);
     }
     const [mark, name] = button.children;
     if (mark.dataset.level !== now.access) {
       mark.dataset.level = now.access;
+      App.connectFolders?.decorate?.(mark, "", "");
+      mark.classList.remove("with-icon");
       mark.innerHTML = ICONS[now.access];
     }
-    const words = nameOf(now);
+    const folder = now.id && now.name ? now.id : "";
+    const device = place().device;
+    const tools = document.getElementById("composerTools");
+    const parent = folder && tools && !tools.hidden && document.body.classList.contains("asks-own-plan") ? tools : controls;
+    if (button.parentElement !== parent) parent.prepend(button);
+    App.connectFolders?.decorate?.(mark, device, folder);
+    button.classList.toggle("has-folder", Boolean(folder));
+    const words = folder && now.access === "all" ? `${now.name} · ${nameOf(now)}` : nameOf(now);
     if (name.textContent !== words) name.textContent = words;
     const said = `${t("Access")}: ${words}`;
     if (button.getAttribute("aria-label") !== said) { button.setAttribute("aria-label", said); button.title = said; }

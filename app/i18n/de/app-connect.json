@@ -452,6 +452,8 @@
   "Without {provider}": "Ohne {provider}",
   "{provider} checks from {time}": "{provider} prüft ab {time}",
   "{provider} isn’t checking": "{provider} prüft gerade nicht",
+  "{model} checks live": "{model} prüft live",
+  "{model} checks the work": "{model} prüft die Arbeit",
   "{model} checks the answer": "{model} prüft die Antwort",
   "Automatic checking is off right now.": "Automatisches Prüfen ist gerade abgeschaltet.",
   "Used up until {time}": "Aufgebraucht bis {time}",

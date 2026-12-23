@@ -100,6 +100,7 @@ ROUTES = (
     Route("DELETE", "access/devices/{key}"),
     Route("DELETE", "access/folders/{folder}"),
     Route("POST", "access/folders/{folder}/find", body="json"),
+    Route("POST", "access/folders/{folder}/icon", body="json"),
     Route("DELETE", "access/tools/{tool}"),
     Route("PATCH", "chats/{chat}/access", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/hold", body="json"),

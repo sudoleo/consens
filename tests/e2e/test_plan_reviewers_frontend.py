@@ -257,7 +257,17 @@ def test_how_far_a_reviewer_looks(browser, phase4_server, view, language):  # no
         assert row.evaluate("row => row.scrollWidth <= row.clientWidth + 1 && [...row.children].every(item => item.scrollWidth <= item.clientWidth + 1)"), "whole words"
         menu.locator('[data-focus-key="checker-start"]').click()
         page.wait_for_timeout(400)
-        menu_level(page, "checker", "checker:other")
+        expect(row).to_be_visible()
+        expect(row.get_by_role("radio")).to_have_count(3)
+        expect(row.locator('[data-focus-key="checker-depth:work"]')).to_have_attribute("aria-checked", "true")
+        assert row.evaluate("row => row.scrollWidth <= row.clientWidth + 1")
+        snap(page, f"40a-tiefe-im-menü-{tag}")
+        row.locator('[data-focus-key="checker-depth:along"]').click()
+        expect(page.locator(CHIP)).to_have_accessible_name(re.compile("prüft live" if language == "de" else "checks live"))
+        menu_level(page, "checker")
+        expect(words).to_have_text(DEPTHS[language]["along"])
+        menu_level(page, "checker:other")
+        expect(words).to_have_text(DEPTHS[language]["along"])
         tops = set()
         for number, depth in enumerate(("answer", "work", "along"), 41):
             row.locator(f'[data-focus-key="checker-depth:{depth}"]').click()

@@ -194,13 +194,31 @@
     return `<svg class="chat-project-glyph" viewBox="0 0 24 24" aria-hidden="true"><path class="when-closed" d="${FOLDER}"/><path class="when-open" d="${FOLDER_OPEN}"/></svg>`;
   }
 
+  let folded = false;
+  function syncHeading(collapsed, searching) {
+    const button = headingNode.querySelector(".projects-toggle");
+    button.setAttribute("aria-expanded", String(!collapsed));
+    button.disabled = searching;
+  }
+
   function heading() {
     if (headingNode) return headingNode;
     headingNode = document.createElement("div");
     headingNode.className = "chat-list-heading chat-projects-heading";
     headingNode.dataset.group = "projects";
     const title = document.createElement("h3");
-    title.textContent = "Projects";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "projects-toggle";
+    toggle.innerHTML = glyph();
+    const label = document.createElement("span");
+    label.textContent = "Projects";
+    const arrow = document.createElement("span");
+    arrow.className = "chevron";
+    arrow.setAttribute("aria-hidden", "true");
+    toggle.append(label, arrow);
+    toggle.addEventListener("click", () => { folded = !folded; sync(); });
+    title.append(toggle);
     const add = document.createElement("button");
     add.type = "button";
     add.className = "chat-projects-add sidebar-group-add";
@@ -452,6 +470,7 @@
     projects.push(project);
     // A new project holds only what moves into it here: nothing to fetch.
     loaded.add(project.id);
+    folded = false;
     open.add(project.id);
     saveOpen();
     return project;
@@ -743,6 +762,7 @@
   }
 
   function startDraft() {
+    folded = false;
     if (draft) { draft.input.focus({ preventScroll: true }); return; }
     const node = document.createElement("div");
     node.className = "chat-project is-open is-renaming is-draft";
@@ -906,7 +926,7 @@
     const empty = event.target.closest(".chat-project-empty");
     if (empty) { newChatIn(empty.dataset.projectId); return; }
     const node = event.target.closest(".chat-project");
-    if (!node || node.classList.contains("is-draft") || node.classList.contains("is-renaming")) return;
+    if (!node || !node.dataset.projectId || node.classList.contains("is-draft") || node.classList.contains("is-renaming")) return;
     const more = event.target.closest(".bookmark-menu-button");
     if (more) {
       event.stopPropagation();
@@ -922,6 +942,7 @@
   function reset() {
     settleDeletes();
     closeMenu();
+    folded = false;
     projects = [];
     loaded.clear();
     loading.clear();
@@ -934,7 +955,7 @@
   }
 
   App.chatProjects = Object.freeze({
-    adopt, ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
+    syncHeading, collapsed: () => folded, adopt, ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
     showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, glyph, motion: Object.freeze({ fold, softly }), arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });
 })();

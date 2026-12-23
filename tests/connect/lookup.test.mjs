@@ -185,3 +185,29 @@ test("the files of a chat and the search through all chats answer for themselves
   assert.ok(refused.status >= 400);
   assert.ok(!refused.text.includes("bericht.md"));
 });
+
+test("only an approved browser receives the local favicon, links and arbitrary files stay private", async (t) => {
+  const { server, app, browser, project: root, folder } = await granted(t);
+  const line = `/access/folders/${folder}/icon`;
+  const ask = async (dark = false) => (await browser.send(server, `POST ${line}`, { dark, path: "../private.png" })).json.image;
+  const png = fs.readFileSync("static/favicon.png");
+  const file = path.join(root, "static", "favicon.png");
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, png);
+  assert.equal((await server.ask("POST", line, {})).json.code, "proof_required");
+  assert.equal((await (await Browser.make("Other")).send(server, `POST ${line}`, {})).json.code, "device_unknown");
+  assert.equal(await ask(), "data:image/png;base64," + png.toString("base64"));
+  fs.copyFileSync("static/favicon-dark.png", path.join(root, "static", "favicon-dark.png"));
+  assert.equal(await ask(true), "data:image/png;base64," + fs.readFileSync("static/favicon-dark.png").toString("base64"));
+  fs.writeFileSync(file, Buffer.concat([png, Buffer.alloc(65536)]));
+  assert.equal(await ask(), "");
+  fs.writeFileSync(file, "<svg onload='alert(1)'></svg>");
+  assert.equal(await ask(), "");
+  if (process.platform !== "win32") {
+    fs.unlinkSync(file);
+    fs.symlinkSync(path.resolve("static/favicon.png"), file);
+    assert.equal(await ask(), "");
+  }
+  app.access.grant("own");
+  assert.equal(await ask(true), "");
+});
