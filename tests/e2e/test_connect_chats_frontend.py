@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     CHATS, DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, _json, ask, device, frame, leaks, open_app, phase4_server, pick, shot,
     suffix, turn)
+from test_connect_offline_frontend import WAITING, Away, open_away, write
 
 VIEWS = pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
 LEASE, COSTS, LETTER = (row["id"] for row in CHATS)
@@ -87,8 +88,34 @@ class Able(Computer):
         return super().reach(route)
 
 
-def rows_of(page):
-    return page.locator("#bookmarksContainer .bookmark[data-id]")
+class Both(Able, Away):
+    """The same program on a computer that can go away and come back."""
+
+    def __init__(self, **more):
+        super().__init__(**more)
+        self.busy = True
+
+    def begin(self, sent):
+        refused = super().begin(sent)
+        if refused or not self.busy:
+            return refused
+        self.begun.pop()
+        return {"status": 409, "error": "x", "code": "provider_busy"}
+
+
+# What stands beside each other under an answer, as it is seen: from one glyph or word to the next.
+GAPS = """root => { const row = [...root.querySelectorAll('.agent-copy-pill')].at(-1).parentElement;
+  const seen = [...row.querySelectorAll('.consensus-share-pill, .plan-check-press')].filter(node => node.getClientRects().length).map(node => {
+    const box = (node.matches('.plan-check-press') ? node : node.querySelector('svg')).getBoundingClientRect(); return [box.left, box.right, Math.round((box.top + box.bottom) / 2)]; });
+  seen.sort((a, b) => a[0] - b[0]);
+  return { gaps: seen.slice(1).flatMap((box, at) => (Math.abs(box[2] - seen[at][2]) < 4 ? [Math.round(box[0] - seen[at][1])] : [])), count: seen.length, right: Math.max(...seen.map(box => box[1])) }; }"""
+
+
+def even(root, page):
+    """Nothing in the row touches, and on a phone every gap is the same."""
+    found = root.evaluate(GAPS)
+    assert found["count"] >= 2 and found["gaps"] and found["right"] <= page.viewport_size["width"], found
+    assert max(found["gaps"]) - min(found["gaps"]) <= 1 and min(found["gaps"]) >= 20, found
 
 
 def row(page, id):
@@ -172,6 +199,12 @@ def test_a_question_on_the_side_stays_beside_the_chat(browser, phase4_server, vi
         expect(panel.locator(".plan-check-press")).to_have_count(0)
         page.wait_for_timeout(700)
         shot(page, f"nebenbei-{suffix(view)}")
+        if view[0] < 700:
+            for width in (390, 320):
+                page.set_viewport_size({"width": width, "height": 844})
+                page.wait_for_timeout(200)
+                even(panel, page)
+            shot(page, f"nebenbei-320-{view[2]}")
         # In no list, and no word of it at consens.
         assert page.evaluate("id => !(window.bookmarksData || []).some(item => item.id === id)", on(SIDE))
         assert not [path for _, path, body in seen if not path.startswith("/connect/") and ("üblich" in body or SIDE in body or SIDE in path)]
@@ -205,6 +238,14 @@ def test_an_answer_goes_on_in_a_chat_of_its_own(browser, phase4_server, view):
         expect(page.locator("#appToasts")).to_contain_text("Dateien auf deinem Computer bleiben, wie sie jetzt sind.")
         assert computer.asked == [("branch", LEASE, {"turn_id": TURNS[0]["id"]})]
         shot(page, f"neuer-chat-{suffix(view)}")
+        if view[0] < 700:
+            page.locator("#appToasts > *").first.wait_for(state="hidden", timeout=15000)
+            for width in (390, 320):
+                page.set_viewport_size({"width": width, "height": 844})
+                page.wait_for_timeout(200)
+                expect(page.locator("#agentAnswer .plan-check-press")).to_be_visible()
+                even(page.locator("#agentAnswer"), page)
+            shot(page, f"neuer-chat-320-{view[2]}")
         assert page.evaluate("() => (window.__asked || []).length") == 0, "nothing begins by itself"
         assert not [path for _, path, _ in seen if (LEASE in path or COPY in path) and not path.startswith("/connect/")]
     finally:
@@ -290,5 +331,44 @@ def test_a_waiting_message_can_be_taken_back_or_changed(browser, phase4_server, 
         expect(field).to_have_value("")
         assert [call[1] for call in computer.asked] == ["Lass die Nebenkosten weg", "Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann", "Zu spät"]
         assert page.evaluate("window.__asked.length") == 1 and json.dumps(computer.notes).count("note_id") == 3
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_a_message_that_waits_for_the_computer_stays_with_its_chat(browser, phase4_server, view):
+    """Going on elsewhere from an earlier question takes nothing along that
+    waits, and the message goes out once, where it was written."""
+    computer = Both()
+    computer.turns[LEASE] = [*TURNS, turn(3, "Und die Nebenkosten?", "Sie sind am dritten Werktag mit fällig.", "claude")]
+    context, page = open_away(browser, phase4_server, computer, view)
+    field = page.locator("#questionInput")
+    try:
+        lease(page)
+        computer.switch(page, False)
+        write(page, "Und die Garage?")
+        waiting = page.locator(WAITING)
+        expect(waiting).to_contain_text("Wartet auf deinen Computer")
+        expect(waiting.locator(".agent-queue-edit")).to_be_visible()
+        page.wait_for_timeout(300)
+        shot(page, f"wartet-auf-computer-{suffix(view)}")
+        # Back, but busy: it waits on while the user goes elsewhere.
+        computer.switch(page, True)
+        page.evaluate("() => App.chatBranch.edit(document.querySelectorAll('#threadHistory .thread-history-question')[1])")
+        expect(field).to_have_value("Und in Paragraf 4?")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("drei Monatsmieten")
+        expect(waiting).to_have_count(0)
+        assert computer.begun == []
+        computer.busy = False
+        page.evaluate("() => App.connect.load({ force: true })")
+        for _ in range(120):
+            if computer.begun:
+                break
+            page.wait_for_timeout(100)
+        page.evaluate("() => App.connect.load({ force: true })")
+        page.wait_for_timeout(500)
+        assert [(body["chat_id"], body["question"]) for body in computer.begun] == [(LEASE, "Und die Garage?")]
+        expect(field).to_have_value("Und in Paragraf 4?")
+        assert page.evaluate("() => App.agentChat.openChat()") == on(COPY)
     finally:
         context.close()

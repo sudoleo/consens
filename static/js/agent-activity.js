@@ -2163,10 +2163,11 @@
     return [...found.values()];
   }
   // The pencil and the cross of a message nobody has read yet, beside it in
-  // the turn and at the end of its line above the field (agent-chat.js renderQueue).
-  function changeButtons(change) {
+  // the turn and at the end of its line above the field (agent-chat.js renderQueue,
+  // connect-outbox.js draw).
+  function changeButtons(change, { editable = true } = {}) {
     return [['Edit waiting message', 'agent-queue-edit', '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.2 4.8a2.1 2.1 0 0 1 3 3L8.4 18.6 4 20l1.4-4.4ZM14.4 6.6l3 3"></path></svg>', true],
-      ['Remove waiting message', 'agent-queue-remove', App.closeIcon?.() || '', false]].map(([name, className, icon, edit]) => {
+      ['Remove waiting message', 'agent-queue-remove', App.closeIcon?.() || '', false]].filter(([, , , edit]) => editable || !edit).map(([name, className, icon, edit]) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = `close-button ${className}`;

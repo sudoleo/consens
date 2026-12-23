@@ -1242,9 +1242,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tests: `tests/js/composer-drafts.test.mjs`.
 - **`device-store.js`** (Head-Bundle, `App.deviceStore`) — der eine Speicher für
   Größeres je Konto in diesem Browser: IndexedDB `consens-device`, Schlüssel
-  `[uid, Bereich, Schlüssel, Ablauf]`. `area(name, {most, days})` gibt
-  `{get, put, remove}`; `most` begrenzt die Einträge des Bereichs (die ältesten gehen
-  zuerst), `days` den Ablauf. Es gilt immer das angemeldete Konto. `forget()` ist
+  `[uid, Bereich, Schlüssel, Ablauf, Größe]`. `area(name, {most, days, chars, strict})` gibt
+  `{get, all, put, change, remove}`; `most` und `chars` begrenzen Einträge und Zeichen des
+  Bereichs (die ältesten gehen zuerst; mit `strict` geht nichts, und `put` sagt `false`),
+  `days` den Ablauf. `change(key, next)` liest und schreibt in einem Schritt, auch
+  gegenüber anderen Tabs. Es gilt immer das angemeldete Konto. `forget()` ist
   der einzige Weg, alles zu löschen, und läuft beim Abmelden von selbst; meldet
   sich jemand an, gehen Einträge anderer Konten und abgelaufene. Ein neuer
   Bereich braucht dafür nichts Eigenes, wohl aber einen Blick in den
@@ -13056,6 +13058,15 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `tests/fixtures/connect_shapes.json`).
 - `connect-chats.js` (`App.connectChats`): die Zeilen in der Seitenleiste und der
   Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
+- `connect-kept.js` (`App.connectKept`): der Inhalt der zuletzt geöffneten Abo-Chats in diesem
+  Browser. `openBookmark` legt ihn als bekannte Ansicht hin und prüft danach im Hintergrund;
+  jede frische Ansicht (`rememberBookmarkView`) und jede hier beendete Antwort schreibt ihn neu.
+  Tests: `tests/js/connect-kept.test.mjs`, `tests/e2e/test_connect_offline_frontend.py`.
+- `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner wartet.
+  `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
+  `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()`/`draw()`. Fällt der
+  Rechner erst beim Senden aus, übernimmt `moveToOutbox`. Regeln: `docs/connect.md`
+  „Oberfläche“. Tests: `tests/js/connect-outbox.test.mjs`.
 - `connect-folders.js` (`App.connectFolders`): die Ordner auf den Rechnern in der
   Seitenleiste. `group(rows, elsewhere)` ordnet die Zeilen, `chat-list.js` setzt sie unter
   dieselbe Überschrift wie die Projekte von consens und nimmt dafür `glyph` und `motion` aus

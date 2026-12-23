@@ -38,6 +38,8 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
 @media (max-width: 640px) {
   .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 0; }
   .plan-check > :is(.plan-check-press, .plan-check-run) { order: 4; margin: -4px 0; }
+  /* As far from the glyph after it as the glyphs from each other. */
+  .plan-check > .plan-check-press.connect-btn { margin-right: 26px; }
   .agent-watch-pill-row > .plan-check > :first-child { margin-left: 0; }
   .plan-check-run { min-height: 40px; }
   .plan-check-run, .plan-check-stop, .plan-check-words, .plan-check-hint, .plan-check-space { font-size: 0.9375rem; }
@@ -49,4 +51,8 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
   .agent-review:has(> .plan-check) > .agent-review-status { order: 8; margin: 8px 0 0; }
   /* The words below say that it runs: a mark of its own would take a line. */
   .agent-review:has(> .plan-check > .plan-check-stop:only-child) > .agent-review-reviewers { display: none; }
+}
+/* Too narrow for both: the glyphs keep one line, the words take the next. */
+@media (max-width: 359px) {
+  .agent-watch-pill-row > .plan-check > .plan-check-press { order: 7; }
 }

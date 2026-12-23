@@ -1626,12 +1626,21 @@
     const models = Object.values(value);
     return models.length <= comparisonLimit() && models.every(id => typeof id === 'string' && id.trim());
   }
+  // The chat's computer is away: a message waits in this browser (connect-outbox.js).
+  const waitsForComputer = picked => App.connectOutbox?.takes(picked, openChat()) === true;
+  // What is said then, though nothing stands in the way of Send.
+  function waitNotice() {
+    const picked = catalogStatus === 'ready' ? selection() : null;
+    if (!isPlanId(picked?.model_id) || !waitsForComputer(picked)) return null;
+    const { field } = App.connect.sendBlocker(picked);
+    return { field, message: `${field} ${App.t('Your message goes out when it is back.')}` };
+  }
   // What a plan's chat cannot take along is said before it is sent, never
   // left out quietly.
   function planBlocker(picked) {
-    const blocker = App.connect.sendBlocker(picked);
-    if (blocker) return blocker;
     const basis = registry.getSelectedConversationIdentity();
+    const blocker = waitsForComputer(picked) ? null : App.connect.sendBlocker(picked);
+    if (blocker) return blocker;
     if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: 'Reopen this saved chat before continuing.' };
     const leave = { action: 'choose-model', label: 'Choose another model' };
     if (App.agentGoogle?.selection?.()) return { message: 'Your own plan can’t read your Google data here.', ...leave };
@@ -1917,7 +1926,7 @@
     const agent = selectedMode() === 'agent';
     const running = registry.isExecuting(registry.visible()?.runId);
     // Nothing stands in a guest's way: Send asks for the login (composer-invite.js).
-    const blocker = running || guest() ? null : agent ? sendBlocker() : expectingAgent() ? accessBlocker() : null;
+    const blocker = running || guest() ? null : agent ? sendBlocker() || waitNotice() : expectingAgent() ? accessBlocker() : null;
     const notice = document.getElementById('agentComposerNotice');
     const message = document.getElementById('agentComposerMessage');
     const action = document.getElementById('agentComposerAction');
@@ -2711,7 +2720,9 @@
       else { queueMicrotask(() => renderQueue(true)); break; }
     }
     const rows = queue.filter(item => !inTurn(item) || item.row);
-    const signature = JSON.stringify(rows.map(item => [item.key, item.state, withdrawable(context, item)]));
+    // Waits for the chat's computer, not for a run of this page.
+    const outbox = selectedMode() === "agent" && !registry.opening() ? App.connectOutbox?.waiting(openChat()) : null;
+    const signature = JSON.stringify([rows.map(item => [item.key, item.state, withdrawable(context, item)]), outbox]);
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
     host.replaceChildren(...rows.map(item => {
@@ -2744,8 +2755,8 @@
       }
       if (withdrawable(context, item)) row.append(...App.agentActivity.changeButtons(edit => withdraw(context, item, { edit })));
       return row;
-    }));
-    host.hidden = !rows.length;
+    }), ...(outbox ? [App.connectOutbox.draw(outbox)] : []));
+    host.hidden = !rows.length && !outbox;
   }
   // A reviewer paused the work for the user (agent_audit.py halt,
   // DelegationLoop.request_hold): one card above the field
@@ -3629,7 +3640,7 @@
   // Opened before the account's Agent access was known (a chat restored at
   // load): tried again once it is (renderShellNow).
   let deferredFollow = null;
-  async function followRunning({ chatId, bookmarkId, turn } = {}) {
+  async function followRunning({ chatId, bookmarkId, turn, after = false } = {}) {
     const uid = window.auth?.currentUser?.uid;
     const requestId = typeof turn?.client_request_id === "string" ? turn.client_request_id : "";
     if (!uid || !chatId || !bookmarkId || !requestId || !turn.question) return false;
@@ -3652,7 +3663,9 @@
     try {
       if (await resumeState(record) !== "running") return false;
       const basis = registry.getSelectedConversationBasis();
-      if (registry.visible() || registry.opening() || basis?.bookmarkId !== bookmarkId || window.auth?.currentUser?.uid !== uid) return false;
+      // ``after``: the chat's last answer may be a run of this page.
+      const shown = registry.visible();
+      if ((shown && (!after || registry.isExecuting(shown.runId))) || registry.opening() || basis?.bookmarkId !== bookmarkId || window.auth?.currentUser?.uid !== uid) return false;
       if (registry.list().some(run => run.requestIdentity === requestId)) return false;
       record.title = basis.title || turn.question;
       // A chat with earlier turns: a reload resumes it as the follow-up it
@@ -4244,6 +4257,42 @@
     // Without it the next message would silently begin another chat.
     if (context.basis && registry.visible()?.runId === context.runId) registry.selectConversationBasis(context.basis);
   }
+  // The computer went away before this message of an existing chat could begin:
+  // it waits for it, under the same identity in case it did arrive.
+  async function moveToOutbox(context, error, files) {
+    const code = App.errorFields?.(error.failure)?.code || error.code;
+    const chatId = context.metadata.chatId;
+    if (code !== "device_offline" || !planRun(context) || !context.basis?.bookmarkId || context.config.temporary || context.config.several
+      || context.metadata.agentTurnId || context.consensus.streamText || files.some(file => file.origin)) return false;
+    const { model_id, reasoning_effort } = context.config.agentSettings;
+    // Its files are there already, or not one of them is known to be.
+    const fileIds = context.metadata.fileIds || [], stored = fileIds.length > 0;
+    if (!(await App.connectOutbox?.put(chatId, { id: context.requestIdentity, text: context.question, files, model_id, reasoning_effort: reasoning_effort || "default",
+      project: context.config.planProject, timezone: deviceTimezone(), tried: context.metadata.requestSent === true,
+      ...(stored ? { fileIds, meta: context.attachmentMeta } : {}) }))) return false;
+    if (!registry.isAuthCurrent(context)) return true;
+    // The row over the field has the message now, so the thread is the saved one.
+    const shown = registry.onScreen(context.runId);
+    context.metadata.draftRestored = true;
+    context.metadata.unsent = true;
+    context.metadata.requestSent = false;
+    releaseRunRow(context);
+    registry.setStatus(context.runId, "failed", { message: "" });
+    // The waiting message has this request now; its answer is another run.
+    forgetPending(context);
+    context.requestIdentity = `${context.runId}:waits`;
+    if (shown) App.bookmarkUi?.restore?.(context.basis);
+    return true;
+  }
+  let putAside = false;
+  function emptyField(input) {
+    App.clearQuestionDraft?.();
+    if (input) { input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); }
+    App.quote?.clear?.();
+    // Its files go with it: left in the field until stored, they went along
+    // to whatever chat was opened meanwhile.
+    App.attachments?.detachForMessage?.();
+  }
   async function send(recovery = null, { retry = null } = {}) {
     if (recovery) return recoverAnswer(recovery);
     if (!canUse()) {
@@ -4276,7 +4325,8 @@
       App.showPopup?.(comparisonRequirement('before'));
       return;
     }
-    if (own ? !own.available : !catalog || catalogStatus !== 'ready'
+    const waits = Boolean(own && !retry && waitsForComputer(settings));
+    if (own ? !own.available && !waits : !catalog || catalogStatus !== 'ready'
       || !catalog.models.some(model => model.id === settings.model_id && model.available !== false)) {
       App.showPopup?.(own?.unavailable_reason || "Choose an available agent model before sending."); return;
     }
@@ -4298,6 +4348,17 @@
     }
     if (basis && (!basis.chatId || basis.continuationUnavailable)) {
       App.showPopup?.("Reopen this saved chat before continuing."); return;
+    }
+    if (waits) {
+      // A second click while the first is written down is the same message.
+      if (App.attachments?.isImporting?.() || putAside) return;
+      putAside = true;
+      const stored = await App.connectOutbox.put(home, { text: question, files: window.getAttachmentsPayload?.() || [], model_id: own.model_id,
+        reasoning_effort: settings.reasoning_effort || "default", project: App.connectAccess?.known(own.device_id, home), timezone: deviceTimezone() })
+        .finally(() => { putAside = false; });
+      if (stored && asked() === clicked) emptyField(input);
+      if (!stored) App.showPopup?.("This message can’t wait for your computer. It stays in the field.");
+      return;
     }
     // What the AI may touch there, as it stands beside the model now.
     const planProject = own ? await App.connectAccess?.forMessage(own.device_id, home || "") : undefined;
@@ -4388,12 +4449,7 @@
     // then, and the field's listeners leave it alone.
     if (!retry?.resume) App.connectSeveral?.set(false);
     if (!recovery && !retry) {
-      App.clearQuestionDraft?.();
-      if (input) { input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); }
-      App.quote?.clear?.();
-      // Its files go with it: left in the field until stored, they went along
-      // to whatever chat was opened meanwhile.
-      App.attachments?.detachForMessage?.();
+      emptyField(input);
     }
     App.composer?.collapse?.({ force: true });
     if (!recovery && !retry) App.revealSentMessage?.();
@@ -4484,7 +4540,7 @@
       adopt(context, result);
     } catch (error) {
       if (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context)) return;
-      failRun(context, error, files);
+      if (retry?.resume || !(await moveToOutbox(context, error, files))) failRun(context, error, files);
     } finally {
       context.controllers.query = null;
       App.attachments?.markUploading?.(context.runId, []);

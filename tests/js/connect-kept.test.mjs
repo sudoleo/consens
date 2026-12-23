@@ -1,0 +1,149 @@
+/**
+ * The chats of the user's own plans opened last, kept in this browser
+ * (static/js/connect-kept.js): read while their computer is away, and gone
+ * with the chat, the computer and the account.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+import { database } from "./helpers/indexedDb.mjs";
+
+const chatOf = (letter, device = "mac") => `pc_${device}_${letter.repeat(32)}`;
+const CHAT = chatOf("a");
+const turns = [{ id: "t1", question: "How warm is Lisbon in May?", consensus: "Around 22 degrees.", status: "completed" }];
+const contexts = [];
+afterEach(() => contexts.splice(0).forEach(app => app.dom.window.close()));
+const settle = (ms = 40) => new Promise(resolve => setTimeout(resolve, ms));
+
+function boot(base, { uid = "u1" } = {}) {
+  const listeners = [];
+  const state = { uid, devices: ["mac"], allowed: ["claude"], temporary: false, projects: {}, away: false, runs: [], open: "", refreshed: [] };
+  const app = loadScripts(["static/js/device-store.js", "static/js/connect-kept.js"], { before(window) {
+    Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
+    window.bookmarksData = [{ id: CHAT, title: "Lisbon", timestamp: "2026-12-20T10:00:00Z" }];
+    const chat = id => { const match = /^pc_(.+)_[0-9a-f]{32}$/.exec(id || ""); return match ? { device: match[1] } : null; };
+    window.App = {
+      authState: { known: true, get uid() { return state.uid; } }, runRegistry: { list: () => state.runs },
+      agentChat: { openChat: () => state.open }, connectChats: { isAway: id => Boolean(id) && state.away },
+      bookmarkUi: { conversation: async () => ({ turns: [...turns, { id: "t2", consensus: "Fewer in winter." }] }), refresh: id => state.refreshed.push(id) },
+      connect: { chat, user: () => state.uid, allowed: () => state.allowed, status: () => "ready", devices: () => state.devices.map(id => ({ id })),
+        isTemporary: () => state.temporary, project: id => state.projects[id] || null, learn: (id, project) => { state.projects[id] = project; },
+        fetch: async url => ({ json: async () => ({ bookmark: { id: decodeURIComponent(url.split("/").pop()), title: "", query: "", timestamp: null } }) }),
+        subscribe: listener => listeners.push(listener) },
+    };
+  } });
+  contexts.push(app);
+  return { state, window: app.window, kept: app.window.App.connectKept, tell: change => listeners.forEach(listener => listener(change)),
+    ended(run) { app.window.dispatchEvent(new app.window.CustomEvent("consensio:run-registry-change", { detail: { context: run } })); } };
+}
+
+describe("App.connectKept", () => {
+  it("shows a chat after a reload as it was opened last, with its title and its access", async () => {
+    const base = database(), page = boot(base);
+    page.state.projects[CHAT] = { id: "0123456789ab", access: "folder" };
+    page.kept.keep(CHAT, turns);
+    await settle();
+    const later = boot(base);
+    later.window.bookmarksData = [];
+    expect(await later.kept.view(CHAT)).toEqual({ turns, running: null, conversationLoadFailed: false,
+      bookmark: { id: CHAT, title: "Lisbon", query: "Lisbon", timestamp: "2026-12-20T10:00:00Z" } });
+    expect(later.state.projects[CHAT]).toEqual({ id: "0123456789ab", access: "folder" });
+    expect(await later.kept.view(chatOf("b"))).toBeNull();
+  });
+
+  it("never keeps a temporary chat, an empty one, or one of consens", async () => {
+    const base = database(), page = boot(base);
+    page.kept.keep(CHAT, []);
+    page.kept.keep("a".repeat(32), turns);
+    page.state.temporary = true;
+    page.kept.keep(CHAT, turns);
+    page.state.temporary = false;
+    page.state.runs = [{ bookmark: { id: CHAT }, config: { temporary: true } }];
+    page.kept.keep(CHAT, turns);
+    await settle();
+    expect(base.records.size).toBe(0);
+  });
+
+  it("keeps the twenty opened last", async () => {
+    const base = database(), page = boot(base);
+    const ids = Array.from({ length: 22 }, (_, n) => `pc_mac_${String(n).padStart(32, "0")}`);
+    for (const id of ids) { page.kept.keep(id, turns); await settle(8); }
+    await settle();
+    expect(base.records.size).toBe(20);
+    expect(await page.kept.view(ids[1])).toBeNull();
+    expect((await page.kept.view(ids[21])).turns).toEqual(turns);
+  });
+
+  it("forgets a deleted chat, also one whose last words were still coming", async () => {
+    const base = database(), page = boot(base);
+    page.kept.keep(CHAT, turns);
+    await settle();
+    page.kept.keep(CHAT, turns);
+    page.kept.forget(CHAT);
+    await settle();
+    expect(base.records.size).toBe(0);
+  });
+
+  it("forgets a computer's chats once it is disconnected, and all without the plans", async () => {
+    const base = database(), page = boot(base);
+    page.kept.keep(CHAT, turns);
+    page.kept.keep(chatOf("b", "tower"), turns);
+    await settle();
+    page.tell();
+    await settle();
+    expect([...base.records.keys()].map(key => JSON.parse(key)[2])).toEqual([CHAT]);
+    page.state.allowed = [];
+    page.tell({ account: true });
+    await settle();
+    expect(base.records.size).toBe(0);
+  });
+
+  it("is empty after signing out and for another account", async () => {
+    const base = database(), page = boot(base);
+    page.kept.keep(CHAT, turns);
+    await settle();
+    expect(await boot(base, { uid: "u2" }).kept.view(CHAT)).toBeNull();
+    page.state.uid = "";
+    page.window.dispatchEvent(new page.window.CustomEvent("consensio:auth-state"));
+    await settle();
+    expect(base.records.size).toBe(0);
+    expect(await page.kept.view(CHAT)).toBeNull();
+  });
+
+  it("keeps the answer that has just ended here", async () => {
+    const base = database(), page = boot(base);
+    const run = { status: "running", bookmark: { id: CHAT }, config: { planDevice: "mac" }, metadata: { requestSent: true } };
+    page.ended(run);
+    run.status = "succeeded";
+    page.ended(run); page.ended(run);
+    await settle(1650);
+    expect((await page.kept.view(CHAT)).turns.map(turn => turn.id)).toEqual(["t1", "t2"]);
+  });
+
+  it("asks for the open chat again once its computer is back", () => {
+    const page = boot(database());
+    page.state.open = CHAT;
+    page.tell();
+    page.state.away = true;
+    page.tell(); page.tell();
+    expect(page.state.refreshed).toEqual([]);
+    page.state.away = false;
+    page.tell(); page.tell();
+    expect(page.state.refreshed).toEqual([CHAT]);
+  });
+
+  it("asks again too when the page only learned after the opening that the computer could not answer", () => {
+    const page = boot(database());
+    page.state.open = CHAT;
+    page.tell();
+    page.kept.unchecked(CHAT);
+    page.tell(); page.tell();
+    expect(page.state.refreshed).toEqual([CHAT]);
+  });
+
+  it("breaks nothing where the browser stores nothing", async () => {
+    const page = boot({ open() { throw new Error("blocked"); } });
+    page.kept.keep(CHAT, turns);
+    page.kept.forget(chatOf("b"));
+    expect(await page.kept.view(CHAT)).toBeNull();
+  });
+});

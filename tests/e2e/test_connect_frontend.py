@@ -204,6 +204,13 @@ class Computer:
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari/604.1"
 
 
+# The page asks the browser which computer it runs on, in both ways: without an
+# answer of our own these tests would only pass on a Mac.
+MAC_BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+ON_A_MAC = """for (const [name, value] of [['platform', 'MacIntel'], ['userAgentData', undefined]])
+  Object.defineProperty(navigator, name, { get: () => value, configurable: true });"""
+
+
 class Screen:
     """The browser with the context options of one view, for the shared page helper."""
 
@@ -233,8 +240,8 @@ def open_app(browser, server, computer, view=DESKTOP, *, language="de", handheld
             extra(page)
 
     theme = f"localStorage.setItem('theme', {json.dumps(view[2])});"
-    context, page = _real_firebase_page(Screen(browser, server, view, language, IPHONE if handheld else agent), server, uid, path=path,
-                                        init_script=theme + STREAM + before, before_goto=routes)
+    context, page = _real_firebase_page(Screen(browser, server, view, language, IPHONE if handheld else agent or MAC_BROWSER), server, uid, path=path,
+                                        init_script=("" if agent else ON_A_MAC) + theme + STREAM + before, before_goto=routes)
     page.wait_for_function(ready)
     return context, page
 
@@ -1245,7 +1252,9 @@ def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_serv
         expect(row.locator(".run-entry-status")).to_be_hidden()
         # The name glides out of the way (layout.css), so its place counts once it stands.
         page.wait_for_function("el => el.querySelector('.task-time').getBoundingClientRect().left >= el.querySelector('p').getBoundingClientRect().right", arg=row.element_handle())
-        name, time, mark = (row.locator(part).bounding_box() for part in ("p", ".task-time", ".plan-chat-mark"))
+        # All in one moment: on a phone the drawer may still be sliding in.
+        name, time, mark = row.evaluate("""el => ['p', '.task-time', '.plan-chat-mark'].map(part => {
+          const { x, width } = el.querySelector(part).getBoundingClientRect(); return { x, width }; })""")
         assert name["x"] + name["width"] <= time["x"]
         assert 0 <= mark["x"] - (time["x"] + time["width"]) <= 16
     finally:

@@ -1,0 +1,118 @@
+// =====================================================================
+// connect-kept.js
+// App.connectKept: the chats of the user's own plans opened last, kept in this
+// browser (App.deviceStore) so that they can be read while their computer is
+// away, and stand there at once when it is not (firebase.js openBookmark).
+// What is kept is the computer's last word on a chat, never the original.
+//
+// Never kept: a temporary chat, and an answer still running. Signing out and
+// another account take everything (device-store.js); a chat goes when it is
+// deleted here or there, and all of a computer's when it is disconnected.
+//
+// Exports: window.App.connectKept
+//   view(id)         the kept chat as openBookmark shows it, or null
+//   keep(id, turns)  what the computer has just said of it
+//   forget(id)
+//   unchecked(id)    it is on the page, and its computer could not be asked
+// =====================================================================
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const { connect } = App;
+  if (!connect || !App.deviceStore) return;
+  const store = App.deviceStore.area("planChats", { most: 20, days: 30, chars: 10000000 });
+  // A store that does not answer must not hold back the tap on a chat.
+  const PATIENCE_MS = 600;
+  const AFTER_RUN_MS = 1500;
+  const EXECUTING = new Set(["starting", "running"]);
+
+  const deviceOf = id => connect.chat(id)?.device || "";
+  const metaOf = id => (window.bookmarksData || []).find(item => item?.id === id) || null;
+  const temporary = id => connect.isTemporary(id)
+    || (App.runRegistry?.list?.() || []).some(run => run.bookmark?.id === id && run.config?.temporary === true);
+  // Counts what was forgotten: nothing that was on its way before comes after it.
+  let forgotten = 0;
+
+  async function view(id) {
+    if (!deviceOf(id)) return null;
+    const raw = await Promise.race([store.get(id), new Promise(resolve => setTimeout(resolve, PATIENCE_MS, null))]);
+    let saved = null;
+    try { saved = JSON.parse(raw || "null"); } catch (_) { /* not ours */ }
+    if (!Array.isArray(saved?.turns) || !saved.turns.length) return null;
+    const { bookmark } = await (await connect.fetch(`/bookmarks/${encodeURIComponent(id)}`)).json();
+    if (!metaOf(id)) Object.assign(bookmark, { title: saved.title, query: saved.title, timestamp: saved.time });
+    // What the AI may touch there, until the computer says it again.
+    if (saved.project && !connect.project(id)) connect.learn(id, saved.project);
+    return { bookmark, turns: saved.turns, conversationLoadFailed: false, running: null };
+  }
+
+  function keep(id, turns) {
+    if (!deviceOf(id) || temporary(id) || !Array.isArray(turns) || !turns.length) return;
+    const before = forgotten;
+    // After the chat stands on the page: a long one takes a moment to write.
+    setTimeout(() => {
+      if (!connect.user() || before !== forgotten || temporary(id)) return;
+      const meta = metaOf(id) || {};
+      store.put(id, JSON.stringify({ title: String(meta.title || meta.query || ""), time: meta.timestamp || null, project: connect.project(id), turns }));
+    });
+  }
+
+  function forget(id) {
+    if (!deviceOf(id)) return;
+    forgotten += 1;
+    store.remove(id);
+  }
+
+  // --- After an answer of this page -----------------------------------------------
+  // Its chat is not opened again, so it is asked for once more.
+  const ended = new WeakMap();
+  const timers = new Map();
+  window.addEventListener("consensio:run-registry-change", event => {
+    const run = event.detail?.context;
+    if (!run?.config?.planDevice || run.config.temporary || EXECUTING.has(run.status) || !run.metadata?.requestSent) return;
+    const id = run.bookmark?.id;
+    // The check of an answer comes after it.
+    const now = `${run.status} ${run.metadata.agentReview?.status || ""}`;
+    if (!deviceOf(id) || ended.get(run) === now) return;
+    ended.set(run, now);
+    clearTimeout(timers.get(id));
+    timers.set(id, setTimeout(async () => {
+      timers.delete(id);
+      if (run.bookmark.deleted) return;
+      try { keep(id, (await App.bookmarkUi.conversation(id)).turns); } catch (_) { /* the next opening keeps it */ }
+    }, AFTER_RUN_MS));
+  });
+
+  // --- Computers that leave or come back -----------------------------------------
+  let devices = "";
+  let missed = "";
+  // Opened before the page knew that its computer is away, or while the line broke.
+  const unchecked = id => { if (deviceOf(id)) missed = id; };
+  connect.subscribe(({ account = false } = {}) => {
+    if (account) {
+      devices = missed = "";
+      timers.forEach(clearTimeout);
+      timers.clear();
+      forgotten += 1;
+      // An account that may no longer use its plans here keeps nothing of them.
+      if (connect.user() && !connect.allowed().length) store.remove(() => true);
+      return;
+    }
+    if (connect.status() !== "ready") return;
+    const known = connect.devices().map(device => device.id).sort();
+    if (devices !== JSON.stringify(known)) {
+      devices = JSON.stringify(known);
+      store.remove(id => !known.includes(deviceOf(id)));
+    }
+    // The chat on the page was read from here: once its computer is back, what
+    // it says takes the place of that.
+    const id = App.agentChat?.openChat?.() || "";
+    if (App.connectChats?.isAway?.(id)) missed = id;
+    else if (missed) {
+      if (missed === id) App.bookmarkUi?.refresh?.(id);
+      missed = "";
+    }
+  });
+
+  App.connectKept = Object.freeze({ view, keep, forget, unchecked });
+})();
