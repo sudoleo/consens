@@ -158,7 +158,7 @@
     made.time = given(element("span", "helper-time"));
     made.take = element("button", "connect-btn is-quiet is-small several-take", [App.t("Go on with this")]);
     made.take.type = "button";
-    made.take.setAttribute("aria-label", App.t("Go on with the answer from {model}", { model: label }));
+    made.take.setAttribute("aria-label", App.t("Go on with this: {model}", { model: label }));
     made.take.addEventListener("click", () => { if (made.helper && !own.picking) own.pick?.(made.helper.id); });
     made.body = element("div", "several-body consensus-answer-body markdown-content");
     made.files = element("div", "several-files");

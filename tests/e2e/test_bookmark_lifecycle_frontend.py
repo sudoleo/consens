@@ -150,12 +150,13 @@ def test_chat_rows_open_by_keyboard_and_rename_in_place(browser, phase4_server, 
         page.keyboard.press('Escape')
         expect(menu).to_have_count(0)
         assert page.evaluate("document.activeElement.classList.contains('bookmark-menu-button')")
-        # Tab goes on in the list, not at the start of the page.
-        page.keyboard.press('Enter')
-        expect(menu).to_be_visible()
-        page.keyboard.press('Tab')
-        expect(menu).to_have_count(0)
-        assert page.evaluate("document.activeElement.closest('.bookmark')?.dataset.id") == 'second'
+        # Tab goes on in the list, not at the start of the page. A phone's sheet keeps it inside.
+        if width >= 1100:
+            page.keyboard.press('Enter')
+            expect(menu).to_be_visible()
+            page.keyboard.press('Tab')
+            expect(menu).to_have_count(0)
+            assert page.evaluate("document.activeElement.closest('.bookmark')?.dataset.id") == 'second'
         # A press elsewhere closes it, opening no chat.
         _open_row_menu(page, first)
         page.evaluate("() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")

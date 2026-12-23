@@ -66,7 +66,7 @@
   "One model is still answering…": "Ein Modell antwortet noch…",
   "Open this answer on its own": "Diese Antwort einzeln öffnen",
   "Go on with this": "Damit weiter",
-  "Go on with the answer from {model}": "Mit der Antwort von {model} weiter",
+  "Go on with this: {model}": "Damit weiter: {model}",
   "{models} answer side by side": "{models} antworten nebeneinander",
   "Ask several at once": "Mehrere gleichzeitig fragen",
   "This answer has gone on already": "Diese Antwort ging schon weiter",
