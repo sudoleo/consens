@@ -48,15 +48,20 @@ def contains_code(value) -> bool:
     return _contains(value, lambda text: bool(_CODE_MARK.search(text)))
 
 
+# Arabic, Hebrew and their kin, as RTL_LETTER in static/js/answer-shapes.js.
+_RTL_LETTER = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")
+
+
 def _has_shapes(text: str) -> bool:
-    if "<table" in text or "<ol" in text:
+    if "<table" in text or "<ol" in text or ("<p" in text and _RTL_LETTER.search(text)):
         return True
     return "<ul" in text and len(_HEADING.findall(text)) >= 2
 
 
 def contains_shapes(value) -> bool:
     """A table, a numbered list or two headed bullet lists (for and against,
-    side by side): what static/js/answer-shapes.js may draw."""
+    side by side): what static/js/answer-shapes.js may draw. Also words that
+    run from the right, which it sets there."""
 
     return _contains(value, _has_shapes)
 

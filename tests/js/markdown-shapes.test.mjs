@@ -489,3 +489,25 @@ describe("Public pages", () => {
     expect(root.querySelectorAll(".md-bar")).toHaveLength(3);
   });
 });
+
+describe("A language that runs from the right", () => {
+  const dirs = output => [...output.querySelectorAll("p, ul, li, table, th, td")].map(node => `${node.localName}:${node.getAttribute("dir") || "-"}`);
+
+  it("puts each block where its first letter begins", () => {
+    const output = render("<p><strong>42.</strong> مرحبا بالعالم.</p><ul><li>عنصر أول</li><li>Wi-Fi</li></ul><p>Guten Tag, مرحبا.</p><p>123</p>");
+    expect(dirs(output)).toEqual(["p:rtl", "ul:rtl", "li:rtl", "li:ltr", "p:-", "p:-"]);
+  });
+
+  it("turns a table round with its first column", () => {
+    const output = render(table(["יום", "Preis"], [["ראשון", "12"], ["שני", "14"], ["שלישי", "abc"]]));
+    expect(output.querySelector("table").getAttribute("dir")).toBe("rtl");
+    expect(output.querySelectorAll("th")[1].getAttribute("dir")).toBe("ltr");
+    // A bare number stands as its table does.
+    expect(output.querySelectorAll("td")[1].hasAttribute("dir")).toBe(false);
+  });
+
+  it("writes nothing into an answer without such letters", () => {
+    const output = render("<p>Guten Tag</p><ul><li>Eins</li></ul>");
+    expect(output.querySelector("[dir]")).toBeNull();
+  });
+});

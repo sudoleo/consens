@@ -643,6 +643,7 @@ function renderMarkdownFragment(md, { growing = false } = {}) {
     enhanceTaskLists(adopted);
     window.AnswerShapes?.steps(adopted, { growing });
     nestModelHeadings(adopted);
+    window.AnswerShapes?.directions(adopted);
     return adopted;
   } catch (error) {
     reportMarkdownFallback("render error");

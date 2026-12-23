@@ -10,7 +10,8 @@
 //   bars      a label and one column of comparable amounts: a bar beside each
 //   pick      bars with exactly one row whose label is bold: that row in green
 //   steps     a numbered list whose items open with a bold title: a rail
-// And one rule that draws nothing: bold in every row of a column stands in
+// Two rules draw nothing: a block in Arabic or Hebrew stands from the right
+// (directions), and bold in every row of a column stands in
 // the column's own weight (evenWeight).
 (function () {
   "use strict";
@@ -468,12 +469,29 @@
   // floor: with the floor on every cell, "Rang" and "93" each took the room of
   // a sentence, and six columns filled the answer before a word was set.
   const SHORT_TABLE_CELL = 12;
+  const RTL_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 
   function markShortCells(table) {
     Array.from(table.rows || []).forEach(row => Array.from(row.cells).forEach(cell => {
       const length = Array.from(cell.textContent.replace(/\s+/g, " ").trim()).length;
       cell.classList.toggle("is-short", length <= SHORT_TABLE_CELL);
     }));
+  }
+
+  // Arabic, Hebrew and their kin run from the right: a block whose first letter
+  // does stands there, with its full stop, its bullets and its columns. Set
+  // only where it is needed, by the first letter alone, so a line that is
+  // still arriving never turns round.
+  const RTL_FIRST = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+  function directions(root) {
+    if (!RTL_LETTER.test(root?.textContent || "")) return;
+    root.querySelectorAll("p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, table, th, td, summary").forEach(block => {
+      if (block.closest("pre")) return;
+      const own = RTL_FIRST.test(block.textContent);
+      // Inside a block from the right, one from the left says so.
+      if (own) block.setAttribute("dir", "rtl");
+      else if (block.parentElement?.closest("[dir]") && /\p{L}/u.test(block.textContent)) block.setAttribute("dir", "ltr");
+    });
   }
 
   // Everything in `root` at once (public pages: the server rendered the
@@ -490,6 +508,7 @@
       if (decorated) drawn.add(decorated);
     });
     if (steps(root)) drawn.add("steps");
+    directions(root);
     if (facingSections(root)) drawn.add("facing");
     return [...drawn];
   }
@@ -507,7 +526,7 @@
     return found;
   }
 
-  window.AnswerShapes = { parseAmount, replaceTable, decorateTable, steps, facingSections, markShortCells, draw, present, isFacing };
+  window.AnswerShapes = { parseAmount, replaceTable, decorateTable, steps, facingSections, markShortCells, directions, draw, present, isFacing };
 
   // A public page names the answers it draws on its script tag
   // (partials/answer_blocks.html); in /app the renderer asks instead.

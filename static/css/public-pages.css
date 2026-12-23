@@ -816,7 +816,7 @@ canvas {
 /* Tables as in /app (components-consensus.css .markdown-table): no grid of
    boxes, a firmer rule under the header and hairlines between rows. */
 .share-md table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; font-size: 0.94em; line-height: 1.55; }
-.share-md th, .share-md td { padding: 10px 18px 10px 0; border: 0; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+.share-md th, .share-md td { padding: 10px 18px 10px 0; border: 0; border-bottom: 1px solid var(--line-soft); text-align: start; vertical-align: top; }
 .share-md :is(th, td):last-child { padding-right: 0; }
 /* A word or an amount never breaks inside a cell: a table wider than the
    phone goes sideways in its place instead (as in /app: a floor for running

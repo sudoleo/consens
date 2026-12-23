@@ -133,6 +133,11 @@ def test_a_table_or_a_numbered_list_loads_the_shapes_and_keeps_every_word():
     assert not contains_shapes(render_public_markdown("- one\n- two\n\nText"))
 
 
+def test_an_answer_from_the_right_loads_the_script_that_sets_it_there():
+    assert contains_shapes({"turns": [{"answer_html": render_public_markdown("مرحبا بالعالم.")}]})
+    assert not contains_shapes(render_public_markdown("Grüße aus Köln – 12 €."))
+
+
 def test_two_headed_bullet_sections_load_the_shapes():
     # Pros and cons as two sections stand side by side in the app
     # (answer-shapes.js facingSections); the page needs the script for it.
