@@ -213,6 +213,22 @@ describe("ConsensusMath.prepareMarkdown", () => {
     );
   });
 
+  it("setzt schlichte Formeln ohne LaTeX-Befehl, Dezimalkomma ohne Luecke", () => {
+    const source = "Mit $K = 200.000$, $i=3,6$, $n$ und $f(x)$ sowie $240$ Raten ($R$).";
+    expect(throughMarkdown(math.prepareMarkdown(source))).toBe(
+      "Mit \\(K = 200.000\\), \\(i=3{,}6\\), \\(n\\) und \\(f(x)\\) sowie \\(240\\) Raten (\\(R\\))."
+    );
+  });
+
+  it.each([
+    "Es kostet $5, $6 oder 7$ je Stueck.",
+    "Zwischen $5-$10 und US$ 20, also $3M/$4M.",
+    "Preise in $/l und $/m sowie $HOME$ und $plain$.",
+    "Von $5 a bis $6 b, dazu $1, $2 und $ allein.",
+  ])("laesst Betraege und Woerter in Ruhe: %s", (source) => {
+    expect(math.prepareMarkdown(source)).toBe(source);
+  });
+
   it("laesst Betraege in Ruhe, auch wenn zwei davon nebeneinander stehen", () => {
     const source = "Anthropic erzielte 5,7 Mrd. $ in Q1 gegenueber 6,7 Mrd. $ in Q2.";
     expect(math.prepareMarkdown(source)).toBe(source);

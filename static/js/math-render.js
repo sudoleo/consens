@@ -3,7 +3,7 @@
 // Gemeinsame LaTeX-Darstellung fuer App- und Share-Seiten.
 // KaTeX + auto-render werden davor aus static/vendor geladen; auf
 // oeffentlichen Seiten nur bei einer Formel, sonst bei Bedarf von hier.
-// Export: window.ConsensusMath.{prepareMarkdown,outsideMath,stripMath,wrapBareLatex,render}.
+// Export: window.ConsensusMath.{prepareMarkdown,outsideMath,stripMath,wrapBareLatex,openingAt,warm,render}.
 // =====================================================================
 
 (function initConsensusMath() {
@@ -49,7 +49,8 @@
   // registriert, macht aus dem Text zwischen zwei Betraegen eine Formel.
   // Erkannt wird deshalb nur ein Paar, das eindeutig Formel ist: der Inhalt
   // liegt ohne Leerzeichen an beiden Dollarzeichen an, bleibt in einer Zeile,
-  // ist kurz und enthaelt mindestens ein LaTeX-Signal (\befehl, ^, _, {}).
+  // ist kurz und traegt ein LaTeX-Signal (\befehl, ^, _, {}) oder ist eine
+  // schlichte Formel (SIMPLE_MATH_RE).
   // Das letzte Zeichen vor dem schliessenden "$" ist weder Leerraum noch
   // Backslash: dafuer steht ein eigenes Schlusselement, kein Lookbehind -
   // Safari/iOS unter 16.4 kann Lookbehind nicht parsen und verwirft dann das
@@ -57,15 +58,28 @@
   const DOLLAR_INLINE_RE =
     /(^|[^\\$\w])\$(?!\s)((?:[^$\n\\]|\\[^\n])*?(?:[^$\s\\]|\\[^\s\\]))\$(?![\w$])/g;
   const LATEX_SIGNAL_RE = /\\[A-Za-z]|[\^_{}]/;
+  // "$K$", "$n = 240$", "$f(x)$", "$1.170,22$": nur einzelne Buchstaben,
+  // Zahlen und Rechenzeichen, dazu ein Buchstabe, ein Vergleich oder eine
+  // reine Zahl. Ein Wort oder "$5 - $" bleibt Text. app/core/math_assets.py
+  // traegt dasselbe Muster.
+  const SIMPLE_MATH_RE = /^(?!.*[A-Za-zΑ-Ωα-ω]{2})(?=[^A-Za-zΑ-Ωα-ω=<>]*[A-Za-zΑ-Ωα-ω=<>]|\d[\d.,]*$)[A-Za-zΑ-Ωα-ω\d(+\-−|[](?:[A-Za-zΑ-Ωα-ω\d .,:;()+\-−*\/=<>≤≥≠≈±·×|'!∈∞[\]]*[A-Za-zΑ-Ωα-ω\d)\]|'!∞])?$/;
   const MAX_INLINE_MATH_CHARS = 200;
+
+  function isInlineMath(body) {
+    return body.length <= MAX_INLINE_MATH_CHARS && (LATEX_SIGNAL_RE.test(body) || SIMPLE_MATH_RE.test(body));
+  }
+
+  // In TeX trennt das Komma: "3,6" stuende als "3, 6" da.
+  function decimalCommas(body) {
+    return LATEX_SIGNAL_RE.test(body) ? body : body.replace(/(\d),(?=\d)/g, "$1{,}");
+  }
 
   function dollarInlineToParens(text) {
     return String(text).replace(
       DOLLAR_INLINE_RE,
       function (match, before, body) {
-        if (body.length > MAX_INLINE_MATH_CHARS) return match;
-        if (!LATEX_SIGNAL_RE.test(body)) return match;
-        return before + "\\(" + body + "\\)";
+        if (!isInlineMath(body)) return match;
+        return before + "\\(" + decimalCommas(body) + "\\)";
       }
     );
   }
@@ -288,7 +302,7 @@
       let match;
       DOLLAR_INLINE_RE.lastIndex = 0;
       while ((match = DOLLAR_INLINE_RE.exec(plain)) !== null) {
-        if (match[2].length > MAX_INLINE_MATH_CHARS || !LATEX_SIGNAL_RE.test(match[2])) continue;
+        if (!isInlineMath(match[2])) continue;
         const start = match.index + match[1].length;
         const end = match.index + match[0].length;
         out += onPlain(plain.slice(cursor, start)) + math(plain.slice(start, end));
@@ -329,6 +343,38 @@
     if (!LATEX_SIGNAL_RE.test(source)) return "";
     if (source.replace(LATEX_LEFTOVER_RE, "")) return "";
     return "\\(" + source + "\\)";
+  }
+
+  // Eine Formel, deren Ende der Strom noch schuldet (markdown-stream.js). Ab
+  // "at" steht ein Trennzeichen: { end } nennt das Ende einer vollstaendigen
+  // Formel, { open: true } heisst "kann noch eine werden", null "ist Text".
+  const MAX_DISPLAY_WAIT_CHARS = 2000;
+  const PLAIN_WORDS_RE = /[A-Za-zÄÖÜäöüß]{2,}\s+[A-Za-zÄÖÜäöüß]{2,}/;
+
+  function openingAt(text, at) {
+    MATH_OPEN_RE.lastIndex = at;
+    const opening = MATH_OPEN_RE.exec(text);
+    if (opening && opening.index === at) {
+      const end = mathSpanEnd(text, opening[1] || opening[0], Boolean(opening[1]), MATH_OPEN_RE.lastIndex);
+      if (end >= 0) return { end: end };
+      const limit = opening[0] === "\\(" ? 2 * MAX_INLINE_MATH_CHARS : MAX_DISPLAY_WAIT_CHARS;
+      return text.length - at <= limit ? { open: true } : null;
+    }
+    if (text[at] !== "$" || (at > 0 && /[\\$\w]/.test(text[at - 1]))) return null;
+    const lineEnd = text.indexOf("\n", at);
+    const line = text.slice(at, lineEnd < 0 ? text.length : lineEnd);
+    DOLLAR_INLINE_RE.lastIndex = 0;
+    const pair = DOLLAR_INLINE_RE.exec(line);
+    if (pair && pair.index === 0 && isInlineMath(pair[2])) return { end: at + pair[0].length };
+    if (lineEnd >= 0) return null;
+    const rest = line.slice(1);
+    if (!rest) return { open: true };
+    if (rest.length > MAX_INLINE_MATH_CHARS || /^\s|(^|[^\\])\$/.test(rest)) return null;
+    if (LATEX_SIGNAL_RE.test(rest)) {
+      const words = rest.replace(/\\[A-Za-z]+/g, " ").replace(/\{[^{}]*\}?/g, "");
+      return PLAIN_WORDS_RE.test(words) ? null : { open: true };
+    }
+    return /[A-Za-zÄÖÜäöüß]{2}/.test(rest) ? null : { open: true };
   }
 
   // Nicht jeder Weg fuehrt ueber prepareMarkdown: Share- und Topic-Seiten
@@ -405,7 +451,9 @@
     return katexLoad;
   }
 
-  function render(root) {
+  // "host": wo der Inhalt von "root" gleich steht, wenn "root" selbst nie auf
+  // die Seite kommt (ein Block des Stroms, markdown-stream.js).
+  function render(root, host) {
     if (!root) return;
     normalizeDollarMath(root);
     if (typeof window.renderMathInElement === "function") {
@@ -413,7 +461,7 @@
       return;
     }
     if (!MATH_TEXT_RE.test(root.textContent || "")) return;
-    if (loadKatex()) waitingRoots.add(root);
+    if (loadKatex()) waitingRoots.add(host || root);
   }
 
   window.ConsensusMath = {
@@ -421,6 +469,8 @@
     outsideMath: outsideMath,
     stripMath: stripMath,
     wrapBareLatex: wrapBareLatex,
+    openingAt: openingAt,
+    warm: function () { if (typeof window.renderMathInElement !== "function") loadKatex(); },
     render: render
   };
 

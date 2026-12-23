@@ -3689,7 +3689,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `MOCK_LLM`: „Settings: claim_counts=on, reasoning=low“ bereitet das vor.
 - **`math-render.js`** — gemeinsame KaTeX-Brücke für App und öffentliche
   Share-/Watch-Seiten. Bewahrt `\[...\]`/`\(...\)` durch den Markdown-Pass und
-  exponiert `window.ConsensusMath.{prepareMarkdown,outsideMath,stripMath,render}`;
+  exponiert `window.ConsensusMath.{prepareMarkdown,outsideMath,stripMath,openingAt,warm,render}`;
   `outsideMath(text, onPlain, onMath)` trennt Formeln vom Text drumherum,
   ohne ihn umzuformen (`sources.js` nummeriert und verlinkt nur außerhalb).
   **KaTeX nur bei Formel (seit 2026-10-18):** Share-, Watch- und Topic-Seiten
@@ -3719,7 +3719,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Ohne Escape-Schutz verschluckt `17{,}5\%` → `17{,}5%` als
   TeX-Kommentar das Ergebnis. `$...$` wird nur dann als Formel gelesen, wenn
   der Inhalt ohne Leerzeichen an beiden Dollarzeichen liegt, in einer Zeile
-  bleibt und ein LaTeX-Signal trägt — „6,7 Mrd. $ in Q1“ bleibt Betrag.
+  bleibt und ein LaTeX-Signal trägt oder schlicht eine Formel ist (`$K$`,
+  `$n = 240$`: einzelne Buchstaben, Zahlen, Rechenzeichen, kein Wort;
+  `SIMPLE_MATH_RE`) — „6,7 Mrd. $ in Q1“ bleibt Betrag. `math_assets.py`
+  trägt dieselben Muster (`is_inline_formula`), auch für den Korrekturlauf.
   Die Regex dafür kommt ohne Lookbehind aus: Safari/iOS unter 16.4 kann ihn
   nicht parsen und verwarf damit das ganze verkettete App-Bundle
   (`tests/js/frontend-syntax.test.mjs` verbietet `(?<=`/`(?<!` im Frontend).
@@ -4107,7 +4110,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     (`md-steps-inline`, ohne Strich der Schiene, nichts fällt weg). Im wachsenden Teil eines Streams
     (`renderMarkdownFragment(md, { growing: true })`) darf der letzte Punkt
     noch nur Titel oder leer sein, damit die Liste nicht erst als normale
-    Liste erscheint und dann auf die Schiene springt. Weil
+    Liste erscheint und dann auf die Schiene springt; ein letzter Punkt nur
+    aus Titel bleibt ab drei Punkten auch in der fertigen Antwort einer. Weil
     `renderMarkdownFragment` sie ruft, stehen Schritte überall, wo es rendert
     (Antwort, Vergleichsantwort, Verlaufsdetails, Dateivorschau); die
     CSS-Regeln der Schiene setzen deshalb keinen Container voraus und
@@ -18042,9 +18046,15 @@ drei behalten ihr Wort.
 zerlegt die wachsende Antwort an Leerzeilen außerhalb von Code-/Mathe-Blöcken in
 Top-Level-Blöcke; fertige Blöcke werden genau einmal geparst, nur der letzte
 offene neu. Listen/Zitate über Leerzeilen bleiben zusammen, eine Grenze gilt erst
-mit vollständiger Folgezeile. Ein im offenen Block begonnenes, noch nicht
-geschlossenes `**` rendert `closeOpenStrong` schon fett statt mit rohen
-Sternchen (nicht in Code-Fences). Fremde Schreibzugriffe oder nicht nur wachsender
+mit vollständiger Folgezeile; ein Zaun schließt nur mit gleichem Zeichen und
+mindestens gleicher Länge, und zwischen `<details>` (oder einem anderen
+HTML-Kasten) und seinem Ende liegt keine Grenze. **Halbe Zeichen stehen nie
+roh da:** `finishOpenMarks` liest den letzten Absatz des offenen Blocks und
+rendert begonnene Hervorhebung (`**`, `*`, `_`, `~~`) und Code (`` ` ``), als
+wären sie schon geschlossen; ein Link, ein HTML-Tag und eine Formel warten, bis
+sie ganz sind (`ConsensusMath.openingAt` entscheidet, was eine Formel sein kann;
+beim ersten Anfang lädt KaTeX schon). Was zurückgehalten wird, betrachtet nur
+den Text nach dem letzten geschlossenen Codeblock (`proseStart`). Fremde Schreibzugriffe oder nicht nur wachsender
 Text starten neu. Seit 2026-10-20 (Apple-Audit D4/A5/A6) wird der offene Block
 nicht mehr ersetzt, sondern in die gezeigten Knoten **gemorpht**
 (`morphNodes`: gleiche Knotenart bleibt dasselbe Objekt, Text wächst per

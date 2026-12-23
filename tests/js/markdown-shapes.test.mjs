@@ -425,6 +425,11 @@ describe("Steps", () => {
     expect(window.getComputedStyle(titled.querySelector("strong")).display).toBe("block");
   });
 
+  it("keeps its form when the last step is a title alone", () => {
+    const list = "<ol><li><strong>Ask.</strong> Three offers</li><li><strong>Sign.</strong> Then wait</li><li><strong>Done!</strong></li></ol><p>After</p>";
+    expect(render(list).querySelector("ol").className).toBe("md-steps");
+  });
+
   it("leaves plain, partly titled and all-bold lists and bullet lists alone", () => {
     expect(render("<ol><li>One</li><li>Two</li></ol>").querySelector(".md-steps")).toBeNull();
     expect(render("<ol><li><strong>One.</strong> Text</li><li>Two</li></ol>").querySelector(".md-steps")).toBeNull();

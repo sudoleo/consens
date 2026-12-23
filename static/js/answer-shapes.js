@@ -397,9 +397,13 @@
         return title.host !== item && Boolean(title.host.nextElementSibling);
       };
       const last = items[items.length - 1];
-      const open = growing && last && (!textOf(last) || (titleOf(last) && textOf(titleOf(last).first).length <= 80));
+      if (!last) return;
+      // The last item may be a title alone ("3. **Done!**"): while it is
+      // written it is one anyway, and the list would change its form with it.
+      const titleAlone = titleOf(last) && textOf(titleOf(last).first).length <= 80;
+      const open = growing ? !textOf(last) || titleAlone : titleAlone && items.length > 2;
       const body = open ? items.slice(0, -1) : items;
-      if (!items.length || !body.every(titled)) return;
+      if (!body.every(titled)) return;
       list.classList.add("md-steps");
       const start = Number(list.getAttribute("start"));
       if (start > 1) list.style.counterReset = `md-step ${start - 1}`;

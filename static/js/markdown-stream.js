@@ -917,7 +917,7 @@ function enhanceMarkdownTables(root) {
 }
 
 // Utils: Markdown → HTML (sanitised) + deine Addons
-function injectMarkdown(el, md, evidenceSources = window.currentEvidenceSources) {
+function injectMarkdown(el, md, evidenceSources = window.currentEvidenceSources, { host = el } = {}) {
   // A model's words stay in the language it wrote them in (i18n.js).
   el.setAttribute("data-i18n-skip", "");
   el.replaceChildren(renderMarkdownFragment(md));
@@ -930,7 +930,7 @@ function injectMarkdown(el, md, evidenceSources = window.currentEvidenceSources)
   const linked = Array.isArray(evidenceSources) && evidenceSources.length && window.linkifySourceTags;
   if (linked) window.linkifySourceTags(el, evidenceSources);
 
-  if (window.ConsensusMath) window.ConsensusMath.render(el);
+  if (window.ConsensusMath) window.ConsensusMath.render(el, host);
   window.ConsensusDiagram?.render(el);
   window.ConsensusCode?.render(el);
   noteMarkdownWrite(el, linked ? null : md);
@@ -1038,7 +1038,7 @@ function morphNodes(parent, current, wanted) {
 function morphMarkdown(el, md, { decorate } = {}) {
   el.setAttribute("data-i18n-skip", "");
   const next = document.createElement("div");
-  injectMarkdown(next, md, []);
+  injectMarkdown(next, md, [], { host: el });
   decorate?.(next);
   morphNodes(el, Array.from(el.childNodes), Array.from(next.childNodes));
   delete el._markdownStream;
@@ -1132,27 +1132,50 @@ window.keepTextSelection = keepTextSelection;
 // (morphMarkdown) when it is fixed, so constructs that span blocks
 // (reference links, footnotes) are exact in the final answer.
 const LIST_OR_INDENT = /^(?:\s|[-*+]\s|\d{1,9}[.)]\s|>)/;
-const FENCE_LINE = /^\s{0,3}(```|~~~)/;
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+// A fence inside a list item or a quote stands behind its indent or marker.
+const NESTED_FENCE_LINE = /^(?:[ \t]|>|[-*+][ \t]|\d{1,9}[.)][ \t])*(`{3,}|~{3,})(.*)$/;
+// Containers whose tags may stand paragraphs apart: cut at the blank line
+// between, their text stood outside until the full render put it back.
+const HTML_BOX = "details|div|section|article|center|blockquote|table|ul|ol|dl";
+const HTML_BOX_START = new RegExp(`^ {0,3}<(?:${HTML_BOX})(?=[\\s>])`, "i");
+const HTML_BOX_TAG = new RegExp(`<(/?)(?:${HTML_BOX})(?=[\\s>])[^>]*>`, "gi");
+
+// The open fence after `line`, "" for none. A longer fence shows a shorter
+// one as text, and only a bare line of the same sign closes it.
+function fenceAfter(line, fence, pattern = FENCE_LINE) {
+  const match = line.match(pattern);
+  if (!match) return fence;
+  const [, marks, rest] = match;
+  if (fence) return marks[0] === fence[0] && marks.length >= fence.length && !rest.trim() ? "" : fence;
+  return marks[0] === "`" && rest.includes("`") ? "" : marks;
+}
+
+function boxDepth(line, depth) {
+  if (!depth && !HTML_BOX_START.test(line)) return 0;
+  for (const [, closing] of line.matchAll(HTML_BOX_TAG)) depth += closing ? -1 : 1;
+  return Math.max(0, depth);
+}
 
 function nextStreamBlockEnd(text, from) {
   let fence = "";
   let math = false;
+  let boxes = 0;
   let position = from;
   let sawContent = false;
   while (position < text.length) {
     const newline = text.indexOf("\n", position);
     if (newline === -1) return -1;
     const line = text.slice(position, newline);
-    const fenceMatch = line.match(FENCE_LINE);
-    if (fence) {
-      if (fenceMatch && fenceMatch[1] === fence) fence = "";
+    const wasFenced = fence;
+    fence = fenceAfter(line, fence);
+    if (wasFenced || fence) {
+      // Code: neither a formula nor a boundary.
     } else if (math) {
       if (line.trim().endsWith("$$")) math = false;
-    } else if (fenceMatch) {
-      fence = fenceMatch[1];
     } else if (line.trim().startsWith("$$") && !(line.trim().length > 2 && line.trim().endsWith("$$"))) {
       math = true;
-    } else if (!line.trim() && sawContent) {
+    } else if (!line.trim() && sawContent && !boxes) {
       // Blank line: a boundary only when the next line is complete and starts
       // a new top-level block rather than continuing a list or quote.
       let next = newline + 1;
@@ -1160,6 +1183,8 @@ function nextStreamBlockEnd(text, from) {
       const nextEnd = text.indexOf("\n", next);
       if (nextEnd === -1) return -1;
       if (!LIST_OR_INDENT.test(text.slice(next, nextEnd))) return next;
+    } else {
+      boxes = boxDepth(line, boxes);
     }
     if (line.trim()) sawContent = true;
     position = newline + 1;
@@ -1169,58 +1194,242 @@ function nextStreamBlockEnd(text, from) {
 
 // `decorate` gives a block its final inline form before it is shown (for
 // example source pills): changing it afterwards re-wrapped lines under the eye.
-function renderStreamFragment(md, decorate, { growing = false } = {}) {
+// `host`: the element on the page these nodes go to.
+function renderStreamFragment(md, decorate, host, { growing = false } = {}) {
   const holder = document.createElement("div");
   holder.append(renderMarkdownFragment(md, { growing }));
   enhanceMarkdownTables(holder);
   // A pair of sections is fixed as one block (sectionsAhead).
   window.AnswerShapes?.facingSections(holder);
   addCopyButtons(holder);
-  if (window.ConsensusMath) window.ConsensusMath.render(holder);
+  if (window.ConsensusMath) window.ConsensusMath.render(holder, host);
   window.ConsensusDiagram?.render(holder);
   window.ConsensusCode?.render(holder);
   decorate?.(holder);
   return Array.from(holder.childNodes);
 }
 
-// A bold span the stream has opened but not closed yet would show its raw
-// asterisks until the closing pair arrives. The unfinished tail is rendered
-// as if it were closed; the final render shows the real text.
-function closeOpenStrong(text) {
-  if (/(^|\n)\s{0,3}(```|~~~)/.test(text)) return text;
-  const marks = (text.replace(/`[^`\n]*`/g, "").match(/\*\*/g) || []).length;
-  if (marks % 2 === 0) return text;
-  const trimmed = text.replace(/\s+$/, "");
-  if (trimmed.endsWith("**")) return trimmed.slice(0, -2);
-  return `${trimmed}**${text.slice(trimmed.length)}`;
+// Where the text after the last code block starts; -1 while one is open.
+// What is held back below looks only at that part: code keeps every sign.
+function proseStart(text) {
+  let fence = "";
+  let start = 0;
+  let position = 0;
+  while (position < text.length) {
+    const newline = text.indexOf("\n", position);
+    const next = newline === -1 ? text.length : newline + 1;
+    const before = fence;
+    fence = fenceAfter(text.slice(position, newline === -1 ? text.length : newline), fence, NESTED_FENCE_LINE);
+    if (before && !fence) start = next;
+    position = next;
+  }
+  return fence ? -1 : start;
+}
+
+const NEW_TEXT_BLOCK = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)|#{1,6}(?=[ \t]))/;
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
+const PUNCTUATION = /[\p{P}\p{S}]/u;
+// "[S1]" and "[^2]" are complete as they stand, no link is awaited.
+const CITATION_LABEL = /^(?:\^.*|S?\d+(?:\s*,\s*S?\d+)*)$/;
+const OPEN_TAG = /^<(?:\/?|\/?[a-z][a-z0-9-]*|\/?[a-z][a-z0-9-]*(?:\s+[\w:-]+=(?:"[^"]*"|'[^']*'))*\s+(?:[\w:-]+(?:=(?:"[^"]*|'[^']*|"[^"]*"|'[^']*')?)?)?|https?:[^\s<>]*)$/i;
+const FULL_TAG = /^<(?:\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?|https?:[^\s<>]*)>/i;
+const MAX_LABEL = 160;
+const MAX_ADDRESS = 2048;
+const MAX_CODE_SPAN = 200;
+
+// Where the link or citation that opens at `at` ends: a position, -1 while
+// it is still arriving, or 0 when "[" is only a bracket.
+function linkEnd(text, at) {
+  let depth = 0;
+  let label = at;
+  for (; label < text.length; label += 1) {
+    const char = text[label];
+    if (char === "\\") label += 1;
+    else if (char === "[") depth += 1;
+    else if (char === "]" && --depth === 0) break;
+    if (label - at > MAX_LABEL) return 0;
+  }
+  if (label >= text.length) return -1;
+  if (label + 1 === text.length) return CITATION_LABEL.test(text.slice(at + 1, label)) ? 0 : -1;
+  if (text[label + 1] !== "(") return 0;
+  depth = 0;
+  for (let i = label + 1; i < text.length; i += 1) {
+    const char = text[i];
+    if (char === "\n" || i - label > MAX_ADDRESS) return 0;
+    if (char === "\\") i += 1;
+    else if (char === "(") depth += 1;
+    else if (char === ")" && --depth === 0) return i + 1;
+    else if (/\s/.test(char) && /^\s+[^\s"'(]/.test(text.slice(i, i + 40))) return 0;
+  }
+  return -1;
+}
+
+// Marks the stream has opened but not closed yet would stand there raw until
+// their other half arrives: "**bold", "*word", "`git log", "[Title](https://",
+// "$\frac{a". Emphasis and code are shown as if they were closed; a link, a
+// tag and a formula, which are nothing before they are whole, wait. Only the
+// last text block can hold such a mark. The final render shows the real text.
+function finishOpenMarks(text) {
+  // A drawing written without a fence is shown as code while it grows.
+  if (/(?:^|\n) {0,3}<svg[\s>](?![\s\S]*<\/svg>)/i.test(text)) return text;
+  let start = text.length;
+  while (start > 0) {
+    const lineStart = start < 2 ? 0 : text.lastIndexOf("\n", start - 2) + 1;
+    if (start < text.length && !text.slice(lineStart, start).trim()) break;
+    start = lineStart;
+  }
+  let open = [];
+  let cut = text.length;
+  let code = "";
+  const math = window.ConsensusMath;
+  for (let i = start; i < text.length;) {
+    if (i === start || text[i - 1] === "\n") {
+      const block = text.slice(i, i + 200).split("\n", 1)[0].match(NEW_TEXT_BLOCK);
+      if (block) {
+        open = [];
+        i += block[0].length;
+        continue;
+      }
+    }
+    const char = text[i];
+    if (char === "\\" || char === "$") {
+      const formula = math?.openingAt?.(text, i);
+      if (formula?.end) { i = formula.end; continue; }
+      if (formula) {
+        math.warm();
+        cut = i;
+        break;
+      }
+      if (char === "\\" && i + 1 === text.length) { cut = i; break; }
+      i += char === "\\" ? 2 : 1;
+      continue;
+    }
+    if (char === "`") {
+      const run = text.slice(i).match(/^`+/)[0];
+      let end = i + run.length;
+      for (;;) {
+        end = text.indexOf(run, end);
+        if (end === -1 || text[end + run.length] !== "`") break;
+        while (text[end] === "`") end += 1;
+      }
+      if (end !== -1) { i = end + run.length; continue; }
+      const rest = text.slice(i + run.length);
+      if (rest.length <= MAX_CODE_SPAN && !rest.includes("\n")) {
+        // A run of another length at the end is half of the closing one.
+        const words = rest.replace(/[\s`]+$/, "");
+        cut = words ? i + run.length + words.length : i;
+        code = words ? run : "";
+        break;
+      }
+      i += run.length;
+      continue;
+    }
+    if (char === "[" || (char === "!" && text[i + 1] === "[")) {
+      const end = linkEnd(text, char === "!" ? i + 1 : i);
+      if (end === -1) { cut = i; break; }
+      i = end || i + 1;
+      continue;
+    }
+    if (char === "<") {
+      const tag = text.slice(i, i + MAX_ADDRESS);
+      const full = tag.match(FULL_TAG);
+      if (!full && OPEN_TAG.test(tag)) { cut = i; break; }
+      i += full ? full[0].length : 1;
+      continue;
+    }
+    if (char === "*" || char === "_" || char === "~") {
+      let end = i;
+      while (text[end] === char) end += 1;
+      if (markRun(text, char, i, end, open) === i) { cut = i; break; }
+      i = end;
+      continue;
+    }
+    i += 1;
+  }
+  let shown = text.slice(0, cut);
+  while (open.length && !shown.slice(open[open.length - 1].end).trim()) shown = shown.slice(0, open.pop().at);
+  if (!open.length && !code) return shown;
+  const words = shown.replace(/\s+$/, "");
+  return words + code + open.reverse().map(mark => mark.char.repeat(mark.size)).join("") + shown.slice(words.length);
+}
+
+// One run of "*", "_" or "~" from `at` to `end`: closes marks in `open`, opens
+// one, or is only text (CommonMark's flanking rules, as marked reads them).
+// Returns where to read on; `at` for half a closing pair, which is not shown.
+function markRun(text, char, at, end, open) {
+  const before = at > 0 ? text[at - 1] : " ";
+  const after = end < text.length ? text[end] : " ";
+  const last = end === text.length;
+  const blankBefore = /\s/.test(before), blankAfter = /\s/.test(after);
+  const signBefore = PUNCTUATION.test(before), signAfter = PUNCTUATION.test(after);
+  let opens = !blankAfter && (!signAfter || blankBefore || signBefore);
+  let closes = !blankBefore && (!signBefore || blankAfter || signAfter);
+  let size = end - at;
+  if (char === "~") {
+    if (size !== 2 && !(last && size === 1)) return end;
+    opens = size === 2 && !blankAfter;
+    closes = !blankBefore;
+  } else if (char === "_") {
+    const word = WORD_CHAR.test(before) && WORD_CHAR.test(after);
+    opens = opens && !word;
+    closes = closes && !word;
+  } else if (WORD_CHAR.test(before) && (size === 1 || /\d/.test(after))) {
+    // "3*4" and "x**2" are products and powers.
+    opens = false;
+  }
+  const partner = () => {
+    for (let index = open.length - 1; index >= 0; index -= 1) if (open[index].char === char) return index;
+    return -1;
+  };
+  if (closes) {
+    for (let index = partner(); size && index !== -1; index = partner()) {
+      const mark = open[index];
+      if (size < 2 && (char === "~" || mark.size === 2)) {
+        // Half of the closing pair: the other half is the next chunk.
+        if (last) open.length = index + 1;
+        return last ? at : end;
+      }
+      const pair = char === "~" || (mark.size >= 2 && size >= 2) ? 2 : 1;
+      open.length = index + 1;
+      mark.size -= pair;
+      size -= pair;
+      if (mark.size <= 0) open.pop();
+    }
+    if (!size) return end;
+  } else if (opens && !blankBefore && partner() !== -1) {
+    // "**„Quote“**and": closes nothing for marked either, both stay text.
+    open.splice(partner(), 1);
+    return end;
+  }
+  if ((opens || (last && !WORD_CHAR.test(before))) && size <= 3) open.push({ char, size, at: end - size, end });
+  return end;
 }
 
 // A table that is still streaming stands as quiet rows in its place until it
 // is complete, then appears at once. Each new row changed the automatic
 // column widths, so the header the reader was on slid sideways, by up to 4 cm
 // for the first data row.
-const FENCE_OPEN = /(^|\n)\s{0,3}(```|~~~)/;
-const TABLE_ROW = /^\s{0,3}\|/;
-const TABLE_RULE = /^\s{0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-*:?\s*)*\|?\s*$/;
+const TABLE_ROW = /^\s*\|/;
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-*:?\s*)*\|?\s*$/;
 
+// Where the table that is still arriving starts in `text`, -1 without one. A
+// blank line or a new block has ended one before it: in a list, what follows
+// a table is part of the same block.
 function pendingTableStart(text) {
-  let fence = "";
+  let start = -1;
   let position = 0;
   while (position < text.length) {
     const newline = text.indexOf("\n", position);
     const line = text.slice(position, newline === -1 ? text.length : newline);
-    const fenceMatch = line.match(FENCE_LINE);
-    if (fence) {
-      if (fenceMatch && fenceMatch[1] === fence) fence = "";
-    } else if (fenceMatch) {
-      fence = fenceMatch[1];
-    } else if (TABLE_ROW.test(line)) {
-      return position;
+    if (TABLE_ROW.test(line)) {
+      if (start === -1) start = position;
+    } else if (newline !== -1 && (!line.trim() || NEW_TEXT_BLOCK.test(line))) {
+      start = -1;
     }
     if (newline === -1) break;
     position = newline + 1;
   }
-  return -1;
+  return start;
 }
 
 function pendingTable(rows) {
@@ -1242,7 +1451,6 @@ function pendingTable(rows) {
 const OPEN_TASK = /(^|\n)([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)\[([ xX]?)(\]?)[ \t]*$/;
 
 function holdOpenTask(text) {
-  if (/(^|\n)\s{0,3}(```|~~~)/.test(text)) return text;
   const match = text.match(OPEN_TASK);
   if (!match) return text;
   const start = match.index + match[1].length;
@@ -1261,7 +1469,6 @@ const PICTURES_ONLY = String.raw`[ \t]*(?:!\[[^\]\n]*\]\(picture:[^)\s]*\)[ \t]*
 const OPEN_PICTURE_LINES = new RegExp(String.raw`(^|\n)(?:${PICTURES_ONLY}\n)*${PICTURES_ONLY}\n?[ \t]*$`);
 
 function holdOpenImage(text) {
-  if (/(^|\n)\s{0,3}(```|~~~)/.test(text)) return text;
   const match = text.match(OPEN_IMAGE);
   if (match) text = text.slice(0, match.index);
   const lines = text.match(OPEN_PICTURE_LINES);
@@ -1275,21 +1482,40 @@ function holdOpenImage(text) {
 const OPEN_ITEM_START = /(^|\n)[ \t]*(?:\d{1,9}[.)]?|[-*+=_]+)(?:[ \t]+\**)?[ \t]*$/;
 
 function holdOpenItemStart(text) {
-  if (/(^|\n)\s{0,3}(```|~~~)/.test(text)) return text;
   const match = text.match(OPEN_ITEM_START);
   return match ? text.slice(0, match.index + match[1].length) : text;
 }
 
-function renderStreamTail(text, decorate) {
-  text = holdOpenItemStart(holdOpenImage(text));
-  const table = pendingTableStart(text);
-  const before = table === -1 ? closeOpenStrong(holdOpenTask(text)) : closeOpenStrong(text.slice(0, table));
-  const nodes = table === -1 || before.trim() ? renderStreamFragment(before, decorate, { growing: true }) : [];
-  markOpenDiagrams(nodes);
+function renderStreamTail(text, decorate, host) {
+  let from = proseStart(text);
+  if (from === -1) {
+    // "```js" is a code block only once its line has ended, until then a word;
+    // and "``" as the last line of one is the start of its closing fence.
+    const above = text.slice(0, text.lastIndexOf("\n") + 1);
+    const wait = proseStart(above);
+    if (wait !== -1) {
+      text = above;
+      from = wait;
+    } else if (/^[ \t]*(?:`+|~+)$/.test(text.slice(above.length))) {
+      text = above;
+    }
+  }
   // A code block is being written: its tones load before it is finished.
-  if (FENCE_OPEN.test(before)) window.ConsensusCode?.warm?.();
+  if (from !== 0) window.ConsensusCode?.warm?.();
+  let shown = text;
+  let table = -1;
+  if (from !== -1) {
+    const prose = holdOpenItemStart(holdOpenImage(text.slice(from)));
+    table = pendingTableStart(prose);
+    shown = text.slice(0, from) + (table === -1
+      ? holdOpenItemStart(finishOpenMarks(holdOpenTask(prose)))
+      : finishOpenMarks(prose.slice(0, table)));
+    if (table !== -1) text = prose.slice(table);
+  }
+  const nodes = table === -1 || shown.trim() ? renderStreamFragment(shown, decorate, host, { growing: true }) : [];
+  markOpenDiagrams(nodes);
   if (table === -1) return nodes;
-  const rows = text.slice(table).split("\n").filter(line => TABLE_ROW.test(line) && !TABLE_RULE.test(line)).length;
+  const rows = text.split("\n").filter(line => TABLE_ROW.test(line) && !TABLE_RULE.test(line)).length;
   nodes.push(pendingTable(rows));
   return nodes;
 }
@@ -1486,7 +1712,7 @@ function renderMarkdownStream(el, md, { decorate } = {}) {
     // shown tail may already hold what follows the block (a heading under a
     // table that was still pending): those nodes stay for the next tail and
     // are morphed there, not removed and drawn again.
-    const final = renderStreamFragment(block, decorate);
+    const final = renderStreamFragment(block, decorate, el);
     const kept = state.tail.slice(final.length);
     morphNodes(el, state.tail.slice(0, final.length), final);
     state.tail = kept;
@@ -1497,7 +1723,7 @@ function renderMarkdownStream(el, md, { decorate } = {}) {
   const tailText = shown.slice(state.committed);
   const tailKey = `${tailText}\u0000${held}`;
   if (tailKey !== state.tailText) {
-    const nodes = tailText.trim() ? renderStreamTail(tailText, decorate) : [];
+    const nodes = tailText.trim() ? renderStreamTail(tailText, decorate, el) : [];
     if (held.trim()) nodes.push(pendingSections(held));
     state.tail = morphNodes(el, state.tail, nodes);
     state.tailText = tailKey;

@@ -18,6 +18,7 @@ from app.core.math_assets import contains_math, register_math_globals
     r"costs $5 and $x^2$ more",
     r"inline $\alpha$",
     r"escaped dollar inside $a\$b_1$",
+    "Mit $K$ und $n = 240$ gerechnet",
     "3-SAT nicht in O(2^{εn})",
     "Wert (n+1)^{2}",
     "<p>s_{k} = 0</p>",
@@ -30,6 +31,8 @@ def test_formulas_are_found(text):
     "Photosynthese wandelt Licht in Energie um.",
     "6,7 Mrd. $ in Q1 gegenueber 6,7 Mrd. $ in Q2",
     "Price: $5 to $10",
+    "Es kostet $5, $6 oder 7$ je Stueck.",
+    "Preise in $/l und $/m sowie $HOME$",
     "a_b and c^d without dollars",
     "$x\ny_1$",
 ])
@@ -78,6 +81,6 @@ def test_json_ld_escapes_do_not_count_as_latex():
 def test_formula_spans_are_the_formulas_math_render_sets():
     from app.core.math_assets import formula_spans
 
-    text = r"It costs $5 and $10, $x \in [0, 1]$ and $$f([1])$$ and \( y_{[2]} \) and $plain$."
+    text = r"It costs $5 and $10, $x \in [0, 1]$ and $$f([1])$$ and \( y_{[2]} \) and $K$ and $plain$."
     assert [text[start:end] for start, end in formula_spans(text)] == [
-        r"$x \in [0, 1]$", "$$f([1])$$", r"\( y_{[2]} \)"]
+        r"$x \in [0, 1]$", "$$f([1])$$", r"\( y_{[2]} \)", "$K$"]
