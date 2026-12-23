@@ -43,7 +43,7 @@
   function occupied() {
     return document.hidden || !window.getSelection()?.isCollapsed
       || !!document.querySelector('dialog[open]:not(.is-docked)')
-      || window.getComputedStyle(document.body).overflowY === "hidden";
+      || document.body.classList.contains("answer-reader-modal");
   }
   // The question that heads the newest turn (the pending bubble while a
   // follow-up has not been promoted yet).

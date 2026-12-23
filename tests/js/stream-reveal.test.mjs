@@ -524,6 +524,19 @@ describe("stream-reveal: the fixed answer", () => {
 });
 
 describe("stream-reveal: the light", () => {
+  it("has the rules for the answer's ink before the first word: a new one styles the whole page again", () => {
+    const { window, reveal } = boot();
+    window.document.body.insertAdjacentHTML("beforeend", '<div id="agentAnswerBody" style="color: rgb(10, 10, 10)"></div>');
+    reveal.prepare();
+    const rules = window.document.adoptedStyleSheets[0].rules;
+    const count = rules.length;
+    // jsdom leaves a variable in a computed color unresolved.
+    for (const ink of ["rgb(10, 10, 10)", "var(--ink-3)"]) expect(rules.some(rule => rule.includes(ink)), ink).toBe(true);
+    expect(window.document.querySelectorAll("#agentAnswerBody ~ span")).toHaveLength(0);
+    reveal.prepare();
+    expect(rules.length).toBe(count);
+  });
+
   it("starts legibly, then brings the next letters into view one after another and releases the highlights", () => {
     const { window, reveal, el, paint, run, unseen, lit } = boot();
     reveal.stream(el, ANSWER, paint);

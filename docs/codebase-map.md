@@ -4143,7 +4143,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gleichzeitig, Wiederholung nach 2 s/8 s bei Netz/401/408/429/5xx, beim
   Verstecken des Tabs `keepalive`).
 - **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `settle`,
-  `pending`, seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
+  `pending`, `prepare` (legt die Regeln für Antworttext und Quellen nach dem
+  Laden im Leerlauf an, weil jede neue Regel die ganze Seite neu stylt), seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
   unter „Agent-Laufoberfläche“. `measure` behält Textknoten und Zeichenpositionen
   der abgeschlossenen Markdown-Blöcke und liest ab dem offenen Ende neu.
   Bei neuem Stream oder Vollrender verfällt der Index. Für große Textpakete
