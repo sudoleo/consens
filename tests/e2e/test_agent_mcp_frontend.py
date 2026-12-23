@@ -161,7 +161,9 @@ def test_sign_in_at_the_service_and_come_back(browser, phase4_server, width, dar
 
     def start(route):
         started.append(route.request.post_data_json)
-        _json(route, {"url": f"https://login.example/authorize?state={state}"})
+        doubts = {"at": "login.example", "to": "studio.example", "foreign": True, "unnamed": True}
+        _json(route, {"url": f"https://login.example/authorize?state={state}",
+                      "ask": doubts if "address" in started[-1] else None})
 
     def finish(route):
         finished.append((route.request.post_data_json, route.request.headers.get("origin")))
@@ -217,12 +219,20 @@ def test_sign_in_at_the_service_and_come_back(browser, phase4_server, width, dar
         submit.click()
         expect(submit).to_have_text(words[0])
         capture(page, "sign-in-needed-" + mode)
+        submit.click()
+        asked = page.locator("#appConfirmDialog")
+        expect(asked).to_be_visible()
+        expect(asked.locator("#appConfirmBody")).to_contain_text("login.example")
+        # The window that opened with the click does not lie over the question.
+        page.wait_for_timeout(300)
+        assert context.pages == [page]
+        capture(page, "sign-in-ask-" + mode)
         if popup:
             with context.expect_page() as opened:
-                submit.click()
+                asked.locator(".confirm-accept").click()
             there = opened.value
         else:
-            submit.click()
+            asked.locator(".confirm-accept").click()
             page.wait_for_url("https://login.example/**")
             there = page
         expect(there).to_have_title("alone")

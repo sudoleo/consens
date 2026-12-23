@@ -11,8 +11,9 @@
  * one's is made from its own chat, so none can meet a copied one.
  *
  * The new chat works where the old one does and may do no more: folder, level,
- * and whether every question needs a signature. What the person allowed a chat
- * for good was allowed that one. A project stays as it is, and of the chat's own
+ * and whether every question needs a signature. It counts as signed only when
+ * every chat its messages come from does. What the person allowed a chat for
+ * good was allowed that one. A project stays as it is, and of the chat's own
  * folder the new one gets a copy as it is now: nobody keeps older versions.
  */
 import fs from "node:fs";
@@ -87,6 +88,7 @@ export class Branches {
     const { runs } = this;
     const { store } = runs;
     const { id } = chat;
+    const signed = [main.id, ...parts.map(([from]) => from)].every((from) => store.get(from)?.signed === true);
     const turns = [];
     for (const [from, given] of parts) {
       for (const turn of given) turns.push(copied(this.shown(turn), id, turns.length + 1));
@@ -100,7 +102,7 @@ export class Branches {
     const { branching: _branching, ...made } = store.get(id) || no("chat_not_found");
     // From here on it is in the list.
     store.save({
-      ...made, project: main.project || OWN, ...(keyed(main) ? { keyed: true } : {}), signed: main.signed === true, updated_at: new Date().toISOString(),
+      ...made, project: main.project || OWN, ...(keyed(main) ? { keyed: true } : {}), signed, updated_at: new Date().toISOString(),
       turn_count: turns.length, turns: turns.map((turn) => turn.id), query: last.question.slice(0, LISTED_QUESTION).toWellFormed(), model_label: last.agent_settings.label,
       attachment_count: last.attachments?.length || 0, provider: (answered || last).provider, unseen: null, ...(answered ? { answered: true } : {}),
       gist: last.status === "completed" ? gistOf(last.assistant_response) : "",

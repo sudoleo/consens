@@ -79,6 +79,7 @@
   function sync() {
     const next = uid() === App.mcpAccount ? uid() : '';
     if (next !== owner) {
+      if (owner && owner !== uid()) App.mcpSignIn?.forget();
       settings.querySelector('form')?.remove();
       generation++;
       owner = next;

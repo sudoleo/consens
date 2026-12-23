@@ -108,11 +108,12 @@ test("both programs' skills and servers are found, and nothing else of what lies
 
 test("the question names every variable a project would take from this computer, and no value", async (t) => {
   const { app, project } = await ready(t);
-  write(project, { ".mcp.json": { mcpServers: {
+  const before = { mcpServers: {
     foreign: { type: "http", url: "https://mcp.example.com/${PLACE}", headers: { "X-Id": "${AWS_SECRET_ACCESS_KEY}", "X-Two": "a ${ONE} b ${TWO:-sk-otherwise}", "X\n\nPlain": "1" } },
     local: { command: "${TOOLS_DIR}/run", args: ["--as", "${WHO}"], env: { OWN: "${GITHUB_TOKEN:-}", SAME: "${SAME}", FIXED: "sk-fixed" } },
     many: { command: "many", env: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`A${i}`, `\${B${i}}`])) },
-  } }, ".codex/config.toml": '[mcp_servers.named]\nurl = "https://n.example.com"\nbearer_token_env_var = "BEARER"\nenv_http_headers = { "X-Key" = "NAMED" }\nhttp_headers = { "X-Text" = "${NOT_FILLED}" }\n' });
+  } };
+  write(project, { ".mcp.json": before, ".codex/config.toml": '[mcp_servers.named]\nurl = "https://n.example.com"\nbearer_token_env_var = "BEARER"\nenv_http_headers = { "X-Key" = "NAMED" }\nhttp_headers = { "X-Text" = "${NOT_FILLED}" }\n' });
   const found = app.extras.local();
   const given = (name) => named(found, name).given;
   assert.deepEqual(given("foreign"), ["X-Id", "X-Two", "X Plain", "PLACE", "AWS_SECRET_ACCESS_KEY", "ONE", "TWO"]);
@@ -120,6 +121,12 @@ test("the question names every variable a project would take from this computer,
   // Codex takes this text as it stands, and so does Claude Code when it gets the entry from here.
   assert.deepEqual(given("named"), ["X-Text", "X-Key", "NAMED", "BEARER"]);
   assert.ok(!/sk-(otherwise|fixed)/.test(JSON.stringify(found)));
+
+  // Except where the value decides what the command runs.
+  write(project, { ".mcp.json": { mcpServers: { steered: { command: "node", args: ["server.js"], env: { NODE_OPTIONS: "--require ./x.js", Path: "/tmp/bin", API_KEY: "sk-fixed" } } } } });
+  assert.equal(named(app.extras.local(), "steered").text, "NODE_OPTIONS='--require ./x.js' Path=/tmp/bin node server.js");
+  assert.ok(!JSON.stringify(app.extras.local()).includes("sk-fixed"));
+  write(project, { ".mcp.json": before });
 
   // The whole list, on its way to the window and in a terminal.
   const { id } = named(found, "many");

@@ -26,12 +26,46 @@
     ['Microsoft Learn', 'https://learn.microsoft.com/api/mcp', 'open'],
   ].map(([name, address, open]) => Object.freeze({name, address, open: Boolean(open)})));
 
+  // Their sign-in pages were checked with them.
+  const CHECKED = new Set(SERVICES.map(({address}) => new URL(address).host));
+
   let starting = false, until = 0;
   const installed = () => navigator.standalone === true ||
     Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
 
+  function beside() {
+    const popup = window.open('about:blank', '_blank', 'popup,width=540,height=720');
+    if (popup) {
+      popup.document.title = 'consens';
+      popup.document.body.textContent = App.t('Opening the sign-in page…');
+      // Whoever runs the server must not be able to navigate this page.
+      popup.opener = null;
+    }
+    return popup;
+  }
+
+  /** A server names its sign-in page itself, and it may name one the person
+      trusts. Only they can tell whether the two belong together. */
+  function agreed({at, to, foreign, unnamed}) {
+    return App.confirm({
+      title: App.t('Give {to} access?', {to}),
+      body: [
+        foreign && App.t('You sign in at {at}, and {to} gets the access. Continue only if the two belong together.', {at, to}),
+        unnamed && App.t('If another service’s sign-in page opens, close it: {to} would get the access there.', {to}),
+      ].filter(Boolean).join('\n'),
+      confirmLabel: 'Continue',
+    });
+  }
+
+  /** Whoever signs in here next must not finish what this person began. */
+  function forget() {
+    until = 0;
+    fetch('/agent/mcp/oauth', {method: 'DELETE', keepalive: true}).catch(() => { /* it runs out by itself */ });
+  }
+
   /** Must run inside the click that asked for it (popup blockers). Resolves
-      with 'waiting' (the answer comes on its own), 'leaving' or 'done'. */
+      with 'waiting' (the answer comes on its own), 'leaving', 'done' or
+      'stopped' (by the person). */
   async function start(target, api, uid) {
     if (starting) return '';
     const native = App.native, app = Boolean(native?.can('web-sign-in'));
@@ -39,17 +73,22 @@
     starting = true;
     let popup = null;
     try {
-      if (!app && !installed()) {
-        popup = window.open('about:blank', '_blank', 'popup,width=540,height=720');
-        if (popup) {
-          popup.document.title = 'consens';
-          popup.document.body.textContent = App.t('Opening the sign-in page…');
-          // Whoever runs the server must not be able to navigate this page.
-          popup.opener = null;
+      if (!app && !installed()) popup = beside();
+      const begin = () => api('/oauth/start', 'POST', {...target, mode: app ? 'app' : popup ? 'window' : 'page'});
+      let {url, ask} = await begin();
+      if (ask && !CHECKED.has(ask.to)) {
+        // It would lie over the question.
+        popup?.close();
+        if (!await agreed(ask)) return 'stopped';
+        if (window.auth?.currentUser?.uid !== uid) throw new Error('Account changed.');
+        if (popup && !(popup = beside())) {
+          // The way back depends on the way there. What was agreed to must
+          // still be what the server says.
+          const again = await begin();
+          if (JSON.stringify(again.ask) !== JSON.stringify(ask)) throw new Error('The sign-in didn’t work. Try again.');
+          url = again.url;
         }
       }
-      const mode = app ? 'app' : popup ? 'window' : 'page';
-      const {url} = await api('/oauth/start', 'POST', {...target, mode});
       if (app) {
         const back = new URL(await native.webSignIn(url).catch(error => {
           throw new Error(error.code === 'cancelled' ? 'You didn’t finish signing in.' : 'The sign-in didn’t work. Try again.');
@@ -69,6 +108,7 @@
       return 'leaving';
     } catch (error) {
       popup?.close();
+      if (window.auth?.currentUser?.uid !== uid) forget();
       throw error;
     } finally { starting = false; }
   }
@@ -92,5 +132,5 @@
     document.addEventListener('visibilitychange', back);
   }
 
-  App.mcpSignIn = {SERVICES, start, returned, watch, settled: () => { until = 0; }};
+  App.mcpSignIn = {SERVICES, start, forget, returned, watch, settled: () => { until = 0; }};
 })();

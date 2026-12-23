@@ -24,7 +24,7 @@ function boot({native = null, blocked = false, standalone = false, left = ''} = 
       w.App = {mcpAccount: 'owner', native, agentGoogle: {agentActive: () => true, usesGoogle: () => false},
         settingsTabs: {activate: vi.fn()}, toast: ({message}) => state.toasts.push(message), closeIcon: () => '',
         modalDialog: {bind: (d, opts) => { d.onDone = opts.onClose; }, open: d => { d.open = true; },
-          close: d => { d.open = false; d.onDone(); }}, confirm: async () => true};
+          close: d => { d.open = false; d.onDone(); }}, confirm: vi.fn(async () => true)};
       w.HTMLElement.prototype.scrollIntoView = vi.fn();
       w.fetch = vi.fn(async (url, opts) => {
         const body = opts.body && JSON.parse(opts.body);
@@ -107,6 +107,78 @@ describe('Signing in to your tools', () => {
     w.dispatchEvent(new w.Event('focus'));
     await flush();
     expect(state.toasts).toHaveLength(1);
+  });
+
+  const ASK = {at: 'login.example', to: 'tools.example', foreign: true, unnamed: false};
+  async function asking(options, ask = ASK) {
+    const setup = await form(boot(options));
+    setup.state.reply = (url, method) => url.endsWith('/oauth/start') ? {url: URL_THERE, ask}
+      : method === 'POST' ? {needs: 'sign_in'} : null;
+    await connect(setup);
+    return setup;
+  }
+
+  it('asks before the page opens where only the person can tell who gets the access', async () => {
+    const setup = await asking();
+    const {window: w, state, popup, press, find} = setup;
+    w.App.confirm.mockImplementation(async () => {
+      expect(popup.close).toHaveBeenCalledTimes(1);
+      expect(popup.location.href).toBe('about:blank');
+      return true;
+    });
+    await press('Sign in');
+    const [{title, body}] = w.App.confirm.mock.calls[0];
+    expect(title).toContain('tools.example');
+    expect(body).toContain('login.example');
+    expect(body).not.toContain('another service');
+    expect(w.open).toHaveBeenCalledTimes(2);
+    expect(popup.opener).toBeNull();
+    expect(popup.location.href).toBe(URL_THERE);
+    expect(state.sent.filter(({url}) => url.endsWith('/start'))).toHaveLength(1);
+
+    const no = await asking({}, {...ASK, foreign: false, unnamed: true});
+    no.window.App.confirm.mockResolvedValue(false);
+    await no.press('Sign in');
+    expect(no.window.App.confirm.mock.calls[0][0].body).toMatch(/^If another service/);
+    expect(no.window.open).toHaveBeenCalledTimes(1);
+    expect(no.popup.location.href).toBe('about:blank');
+    expect(no.find('.mcp-form [role=status]').textContent).toBe('');
+    expect(find('.mcp-form')).not.toBeNull();
+  });
+
+  it('takes this tab when the second window is blocked, if the server still says the same', async () => {
+    for (const same of [true, false]) {
+      const setup = await asking();
+      const {window: w, state, popup, press, find} = setup;
+      w.open.mockReturnValueOnce(popup).mockReturnValue(null);
+      const reply = state.reply;
+      state.reply = (url, method, body) => body?.mode === 'page' && !same
+        ? {url: URL_THERE, ask: {...ASK, at: 'other.example'}} : reply(url, method, body);
+      await press('Sign in');
+      expect(state.sent.filter(({url}) => url.endsWith('/start')).map(({body}) => body.mode)).toEqual(['window', 'page']);
+      expect(w.sessionStorage.getItem('consens.mcpSignIn')).toBe(same ? 'owner' : null);
+      if (!same) expect(find('.mcp-form [role=status]').textContent).toContain('Try again');
+    }
+  });
+
+  it('does not ask about the services it offers itself', async () => {
+    const setup = await form(boot());
+    setup.state.reply = url => url.endsWith('/oauth/start')
+      ? {url: URL_THERE, ask: {...ASK, to: 'mcp.linear.app', unnamed: true}} : null;
+    await setup.press('Linear');
+    expect(setup.window.App.confirm).not.toHaveBeenCalled();
+    expect(setup.popup.location.href).toBe(URL_THERE);
+  });
+
+  it('leaves no open sign-in to whoever uses this browser next', async () => {
+    const {window: w, state} = boot();
+    const drops = () => state.sent.filter(({method, url}) => method === 'DELETE' && url === '/agent/mcp/oauth').length;
+    w.dispatchEvent(new w.Event('consensio:auth-state'));
+    expect(drops()).toBe(0);
+    w.auth.currentUser = null;
+    w.dispatchEvent(new w.Event('consensio:auth-state'));
+    w.dispatchEvent(new w.Event('consensio:auth-state'));
+    expect(drops()).toBe(1);
   });
 
   it('notices on return even where no message arrives', async () => {

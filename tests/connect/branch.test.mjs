@@ -115,6 +115,24 @@ test("a chat on the side becomes one of its own, a temporary one never", async (
   assert.equal((await branch(server, gone)).json.code, "temporary_chat");
 });
 
+test("one unsigned question on the side keeps the new chat from going up", async (t) => {
+  const { server, app, browser, folder } = await granted(t);
+  const at = (access) => ({ project: { id: folder, access } });
+  const chat = await newChat(server);
+  await browser.send(server, "POST /agent", question(chat, "one", at("own")));
+  const aside = async (send) => {
+    const side = (await server.ask("POST", `/agent/chats/${chat}/side`, {})).json.chat_id;
+    assert.equal((await send(question(side, "aside", at("own")))).status, 200);
+    return (await branch(server, side)).json.chat_id;
+  };
+  const up = async (id) => { const { status, json } = await browser.send(server, "POST /agent", question(id, "go on", at("all"))); return [status, json?.code]; };
+  assert.deepEqual(await up(await aside((body) => browser.send(server, "POST /agent", body))), [200, undefined]);
+  const plain = await aside((body) => server.ask("POST", "/agent", body));
+  assert.equal(app.store.get(chat).signed, true, "the chat it belongs to still is");
+  assert.deepEqual(await up(plain), [409, "chat_unsigned"]);
+  app.runs.stopAll();
+});
+
 test("half a chat is none: a copy that fails or was cut off goes again", async (t) => {
   const home = tempDir();
   const { server, app, paths } = await computer(t, { home });

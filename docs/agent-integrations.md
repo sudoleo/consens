@@ -107,12 +107,20 @@ Text and structured JSON results are supported. Binary content stays out.
    `iss` must host its sign-in page on its own domain. Without this a hostile
    service could name another one's page and collect its code.
 
+**What the person judges.** Two things cannot be seen from the server: whether
+a sign-in page on another host belongs to the server that gets the access, and,
+without `iss`, whether that page forwards to another service. For these,
+`POST …/oauth/start` returns `ask` with both hosts, and the app asks once before
+the page opens. The services consens offers itself are checked and skip it.
+
 **One attempt, one browser.** `POST /agent/mcp/oauth/start` stores the attempt
 sealed in `users/{uid}/mcp_oauth_states/{sha256(state)}` for 10 minutes and sets
 an HttpOnly, SameSite=Lax cookie of its own (path `/agent/mcp/oauth`) with
 account, state hash and a browser secret, sealed too. `POST …/finish` needs both
 and deletes the attempt in the transaction that reads it. A signed-in request must
-belong to the same account.
+belong to the same account. Signing out calls `DELETE /agent/mcp/oauth`, which
+drops every open attempt this browser holds a cookie for: whoever signs in next
+cannot finish it for the old account.
 
 **Three ways there and back** (`agent-mcp-sign-in.js`, field `mode`):
 

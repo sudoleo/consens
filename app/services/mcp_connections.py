@@ -102,20 +102,29 @@ def _name_for(host, taken):
     return name if number == 1 else f"{name} {number}"
 
 
+COOKIE = "consens_mcp_"
+
+
 def cookie_name(state):
     # One cookie per attempt: two sign-ins may be open side by side.
-    return "consens_mcp_" + _digest(state)[:16]
+    return COOKIE + _digest(state)[:16]
+
+
+def attempt_in(cookie):
+    """The account, state hash and browser secret a cookie of ours holds."""
+    try:
+        private = json.loads(cipher().decrypt(cookie.encode(), ttl=STATE_SECONDS))
+        return private["uid"], private["state"], private["browser"]
+    except (InvalidToken, KeyError, ValueError):
+        raise MCPError(LATE) from None
 
 
 def opened_by(state, cookie):
     """The account and browser secret of the browser that started ``state``."""
-    try:
-        private = json.loads(cipher().decrypt(cookie.encode(), ttl=STATE_SECONDS))
-        if private["state"] != _digest(state):
-            raise InvalidToken()
-        return private["uid"], private["browser"]
-    except (InvalidToken, KeyError, ValueError):
-        raise MCPError(LATE) from None
+    uid, key, browser = attempt_in(cookie)
+    if key != _digest(state):
+        raise MCPError(LATE)
+    return uid, browser
 
 
 class Connections:
@@ -416,8 +425,9 @@ class Connections:
         return private["auth"]
 
     def sign_in(self, *, name="", address="", id=None, mode="window"):
-        """The address of the service's sign-in page, and the cookie that
-        ties the attempt to this browser."""
+        """The address of the service's sign-in page with what the person
+        should judge first, and the cookie that ties the attempt to this
+        browser."""
         wanted, revision = "", None
         if id:
             server = self.get(id)
@@ -445,7 +455,11 @@ class Connections:
             tx.set(self.states.document(key), {"expires": now + STATE_SECONDS, "sealed": sealed})
         self.store._transaction(save)
         cookie = cipher().encrypt(encode({"uid": self.uid, "state": key, "browser": browser}).encode()).decode()
-        return {"url": mcp_oauth.authorization_url(login, state, verifier)}, cookie_name(state), cookie
+        return ({"url": mcp_oauth.authorization_url(login, state, verifier), "ask": mcp_oauth.doubts(login, address)},
+                cookie_name(state), cookie)
+
+    def drop_attempt(self, key):
+        self.states.document(key).delete()
 
     def finish(self, state, browser, *, code=None, iss=None, error=None):
         """Redeem what the sign-in page sent back, once."""

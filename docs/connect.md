@@ -1722,7 +1722,8 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
 - Hochstufen geht nur, wenn jede Nachricht und Notiz in diesem Chat unterschrieben war,
   auf jeder Stufe: Die nächste Antwort liest sie alle. Sonst 409 `chat_unsigned`, und die
   Seite bietet einen neuen Chat an. Auch deshalb unterschreibt sie immer, sobald sie kann.
-  Chats aus der Zeit davor gelten als nicht unterschrieben.
+  Chats aus der Zeit davor gelten als nicht unterschrieben. Ein abgezweigter Chat gilt nur
+  dann als unterschrieben, wenn jeder Chat es ist, aus dem seine Nachrichten stammen.
 - Über dem Erteilten: 409 `access_denied`. Unbekannter Ordner: 409 `folder_unknown`.
   Verschoben, gelöscht oder inzwischen gesperrt: 409 `folder_gone`. Nie wird still
   etwas anderes genommen.

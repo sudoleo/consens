@@ -147,10 +147,13 @@ const taken = ({ fills, command = "", args = [], url = "", env = {}, headers = {
 
 const quoted = (word) => (/^[\w@%+=:,./~\\-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
-/** What a yes lets happen, for the window or the terminal at this computer. The names of what it is given and of where that comes from, never the values. */
+/** With one of these a harmless looking command runs something else, so their values are part of it. Any other may hold a key. */
+const STEERS = /^(?:PATH|HOME|SHELL|ENV|BASH_ENV|(?:LD|DYLD)_\w+|NODE_(?:OPTIONS|PATH)|PYTHON(?:PATH|HOME|STARTUP)|PERL5(?:LIB|OPT)|RUBY(?:LIB|OPT)|(?:JAVA_TOOL|JDK_JAVA|_JAVA)_OPTIONS|GIT_SSH_COMMAND)$/i;
+
+/** What a yes lets happen, for the window or the terminal at this computer: the command with what steers it, and the names of what else it is given and of where that comes from, never those values. */
 export function serverWords(form) {
   const { command, args = [], url, helper, cwd, env = {}, passed = [], headers = {}, named = {}, bearer } = form;
-  const line = command === undefined ? [url, helper].filter(Boolean).join("\n") : [command, ...args].map(quoted).join(" ");
+  const line = command === undefined ? [url, helper].filter(Boolean).join("\n") : [...Object.entries(env).filter(([name]) => STEERS.test(name)).map(([name, value]) => `${name}=${quoted(value)}`), ...[command, ...args].map(quoted)].join(" ");
   const names = [...Object.keys(env), ...passed, ...Object.keys(headers), ...Object.keys(named), ...Object.values(named), ...(bearer ? [bearer] : []), ...taken(form)];
   return { text: visible(cwd ? `${line}\n(${cwd})` : line), given: [...new Set(names)].map((name) => visible(name).replace(/\s+/g, " ")) };
 }

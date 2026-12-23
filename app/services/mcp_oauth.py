@@ -124,6 +124,11 @@ def _issuer_documents(issuer):
             f"{root}{path}/.well-known/openid-configuration"]
 
 
+def _related(one, other):
+    """Whether the hosts are the same or one lies under the other."""
+    return one == other or one.endswith("." + other) or other.endswith("." + one)
+
+
 def _login(issuer, data):
     """What the flow needs of the sign-in service's metadata, checked."""
     endpoints = {}
@@ -141,11 +146,11 @@ def _login(issuer, data):
     if "S256" not in (data.get("code_challenge_methods_supported") or []):
         raise MCPError(UNSUPPORTED)
     names_itself = data.get("authorization_response_iss_parameter_supported") is True
-    page, home = origin(endpoints["authorize"]), origin(issuer)
-    if not names_itself and page != home and not page.endswith("." + home) and not home.endswith("." + page):
+    if not names_itself and not _related(origin(endpoints["authorize"]), origin(issuer)):
         # A hostile service can name another one's sign-in page and collect
         # the code it returns. Where the answer won't say who sent it, the
-        # page has to belong to the service itself.
+        # page has to belong to the service itself. Where that page forwards
+        # to cannot be seen from here: ``doubts`` leaves that to the person.
         raise MCPError(UNSUPPORTED)
     by_document = data.get("client_id_metadata_document_supported") is True
     if not by_document and not endpoints["register"]:
@@ -244,6 +249,15 @@ def prepare(address, scope=""):
         return {**{k: login[k] for k in ("issuer", "names_itself", "authorize", "token", "revoke", "resource", "scope")},
                 "client": client}
     return bounded(work)
+
+
+def doubts(login, address):
+    """What only the person can judge before signing in, or None. ``foreign``:
+    the page belongs to another host than the server that gets the access.
+    ``unnamed``: a page it forwards to could answer without our noticing."""
+    at, to = origin(login["authorize"]), origin(address)
+    foreign, unnamed = not _related(at, to), not login["names_itself"]
+    return {"at": at, "to": to, "foreign": foreign, "unnamed": unnamed} if foreign or unnamed else None
 
 
 def authorization_url(login, state, verifier):

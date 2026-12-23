@@ -20,8 +20,8 @@ from app.core.security import db_firestore
 from app.core.site import SITE_URL
 from app.services import mcp_oauth
 from app.services.mcp_client import BUSY, CAPACITY, MCPError
-from app.services.mcp_connections import (LATE, OFF, STATE_SECONDS, Connections, Selection, ServerId, configured,
-                                          cookie_name, opened_by, public)
+from app.services.mcp_connections import (COOKIE, LATE, OFF, STATE_SECONDS, Connections, Selection, ServerId,
+                                          attempt_in, configured, cookie_name, opened_by, public)
 
 router = APIRouter(prefix="/agent/mcp")
 COOKIE_PATH = "/agent/mcp/oauth"
@@ -139,6 +139,25 @@ async def start_sign_in(request: Request, payload: SignIn):
     response = await remote(request, begin)
     response.set_cookie(**cookie, max_age=STATE_SECONDS, httponly=True, secure=SITE_URL.startswith("https:"),
                         samesite="lax", path=COOKIE_PATH)
+    return response
+
+
+@router.delete("/oauth")
+@limiter.limit("20/minute")
+def drop_sign_ins(request: Request):
+    """Whoever signs out leaves no open sign-in behind: the next person here
+    would finish it for the old account. The cookies are the proof, since
+    nobody is signed in any more."""
+    response = JSONResponse({"dropped": True}, headers={"Cache-Control": "private, no-store"})
+    for name, value in [(n, v) for n, v in request.cookies.items() if n.startswith(COOKIE)][:20]:
+        try:
+            uid, key, _ = attempt_in(value)
+            Connections(db_firestore, uid).drop_attempt(key)
+        except MCPError:
+            pass  # Too old to be redeemed, or not ours.
+        except Exception:
+            raise HTTPException(503, OFF) from None
+        response.delete_cookie(name, path=COOKIE_PATH)
     return response
 
 

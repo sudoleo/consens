@@ -458,6 +458,37 @@ def test_two_sign_ins_side_by_side_do_not_disturb_each_other(web):
     assert codes == [200, 422] and len(web.service.index()) == 3
 
 
+@pytest.mark.parametrize("page,promised,expected", [
+    (ISSUER, True, {"foreign": True, "unnamed": False}), (ISSUER, False, {"foreign": True, "unnamed": True}),
+    ("https://login.tools.example", True, None), ("https://login.tools.example", False, {"foreign": False, "unnamed": True})])
+def test_the_person_hears_who_gets_the_access_where_only_they_can_judge(page, promised, expected):
+    asked = mcp_oauth.doubts({"authorize": page + "/authorize", "names_itself": promised}, "https://tools.example/mcp")
+    hosts = {"at": urlsplit(page).hostname, "to": "tools.example"}
+    assert asked == (expected and {**hosts, **expected})
+
+
+def test_the_hosts_come_with_the_sign_in_page(web):
+    started = web.client.post("/agent/mcp/oauth/start", headers=AUTH, json={"address": URL}).json()
+    assert started["ask"] == {"at": "login.example", "to": urlsplit(URL).hostname, "foreign": True, "unnamed": False}
+
+
+def test_signing_out_drops_the_open_sign_ins_of_this_browser_only(web):
+    mine = [web.peer.approve(start(web, address=URL, name=name)) for name in ("One", "Two")]
+    elsewhere = web.again()
+    kept = elsewhere.post("/agent/mcp/oauth/start", headers=AUTH, json={"address": URL, "name": "Three"}).json()["url"]
+    cookies = dict(web.client.cookies)
+    web.client.cookies.set("consens_mcp_0000000000000000", "forged", path="/agent/mcp/oauth", domain=urlsplit(SITE_URL).hostname)
+    assert web.client.delete("/agent/mcp/oauth").status_code == 200
+    assert not dict(web.client.cookies)
+    # A copy of the cookies is worth nothing either.
+    copy = web.again()
+    for name, value in cookies.items():
+        copy.cookies.set(name, value)
+    for answer in mine:
+        assert finish(web, answer, client=copy).json()["detail"] == mcp_connections.LATE
+    assert finish(web, web.peer.approve(kept), client=elsewhere).status_code == 200
+
+
 def test_tokens_that_cannot_be_kept_are_given_back(web):
     url = start(web, address=URL, name="Studio")
     connect(web, address=URL, name="Studio")
