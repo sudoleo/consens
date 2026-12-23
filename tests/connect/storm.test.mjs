@@ -10,6 +10,10 @@ import { Storm, weather } from "./storm.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const KEY = "a".repeat(24);
+/** Every change copies the whole home here, which takes its time on a busy computer. */
+const PATIENCE = 60_000;
+/** The program takes a long standstill for sleep and calls again. Here nobody follows an answer onto the new line. */
+const AWAKE = { tick: 3_600_000 };
 
 /** Keeps a copy of `home` after each change on the disk: what a program that dies right then leaves behind. */
 function afterEachChange(t, home, note) {
@@ -42,9 +46,9 @@ function afterEachChange(t, home, note) {
 
 const everything = (dir) => fs.readdirSync(dir, { recursive: true }).map(String);
 
-test("wherever the program dies, nothing confirmed is lost, nothing runs on and nothing is left lying about", { ...posix, timeout: 120_000 }, async (t) => {
+test("wherever the program dies, nothing confirmed is lost, nothing runs on and nothing is left lying about", { ...posix, timeout: 300_000 }, async (t) => {
   const home = tempDir();
-  const { app, server } = await computer(t, { home, pace: 1 });
+  const { app, server } = await computer(t, { home, pace: 1, times: AWAKE });
   const chats = new Map();
   const turns = new Map();
   const { copies, back } = afterEachChange(t, home, () => structuredClone({ chats, turns }));
@@ -52,7 +56,7 @@ test("wherever the program dies, nothing confirmed is lost, nothing runs on and 
   const ask = async (chat, words, more) => {
     const body = question(chat, words, more);
     const answer = server.request("POST", "/agent", body);
-    await until(() => answer.text().includes("event: accepted"));
+    await until(() => answer.text().includes("event: accepted"), PATIENCE).catch(() => assert.fail(`${words}: ${answer.text().slice(0, 500) || "no word"}`));
     turns.set(body.client_request_id, { chat, words });
     return { body, answer };
   };
@@ -62,11 +66,11 @@ test("wherever the program dies, nothing confirmed is lost, nothing runs on and 
   await server.ask("PUT", `/files/${one}/${"ab".repeat(16)}?name=a.txt`, Buffer.from("hello"));
   await end(await ask(one, "think file", { file_ids: ["ab".repeat(16)] }));
   const slow = await ask(one, "slow", { model_id: "plan:chatgpt:gpt-test" });
-  await until(() => slow.answer.text().includes("Hello"));
+  await until(() => slow.answer.text().includes("Hello"), PATIENCE);
   await server.ask("POST", `/agent/chats/${one}/requests/${slow.body.client_request_id}/notes`, { text: "a note", note_id: "c".repeat(12) });
   await end(slow);
   const stopped = await ask(one, "slow hush");
-  await until(() => stopped.answer.text().includes("Hello"));
+  await until(() => stopped.answer.text().includes("Hello"), PATIENCE);
   await server.ask("POST", `/agent/chats/${one}/requests/${stopped.body.client_request_id}/stop`, {});
   await end(stopped);
   const two = await make({ title: "two" });
@@ -86,7 +90,7 @@ test("wherever the program dies, nothing confirmed is lost, nothing runs on and 
   const look = async ({ dir, after, known }) => {
     const at = `after ${after}`;
     const say = (words) => wrong.push(`${words} (${at})`);
-    const { app: next, server: line } = await computer(t, { home: dir, pace: 1 });
+    const { app: next, server: line } = await computer(t, { home: dir, pace: 1, times: AWAKE });
     try {
       for (const [id, { there, title }] of known.chats) {
         const { status, json } = await line.ask("GET", `/bookmarks/${id}/conversation`);
