@@ -18,8 +18,9 @@
   // "head": the current question to the top; "end": the end of the thread;
   // "latest": the end of the content as it was when "Latest message" was pressed.
   let jump = null, destination = null;
-  // A place to return to instead of the newest question (app-update.js,
-  // after loading a new build): read again in each frame of the settle.
+  // A place to return to instead of the newest question (a search hit, or
+  // where the chat was read, reading-place.js): read again in each frame of
+  // the settle.
   let pendingPlace = null, place = null;
   function placeTop() {
     const top = place?.();
@@ -435,8 +436,8 @@
       document.getElementById('sidebarToggleInner')?.click();
     }
   }
-  // An opened conversation stands at its newest question before its first
-  // frame: no ride from the top through every answer,
+  // An opened conversation stands where it was being read (reading-place.js),
+  // else at its newest question, before its first frame: no ride from the top through every answer,
   // and on a phone the question is never left under the floating header,
   // as it was at the absolute end. Only "Latest message" and Send move.
   // A chat opened in a hidden page (app-update.js reloads only then) gets
@@ -456,7 +457,8 @@
     App.composerKeyboard?.anchor?.();
     jump = "open";
     destination = null;
-    place = pendingPlace || held;
+    const read = App.readingPlace?.take();
+    place = pendingPlace || held || read;
     pendingPlace = null;
     const questionTop = updateReserve();
     const limit = maxTop();

@@ -79,7 +79,7 @@ def test_chats_are_picked_moved_settled_and_deleted_together(journey):
     expect(page.locator('.is-picked')).to_have_count(0)
 
     # Into the project, in one request, and back.
-    row(page, pump).locator('> p').click(modifiers=['ControlOrMeta'])
+    select_from_menu(page, pump)
     row(page, milk).locator('> p').click()
     bar.locator('[data-action="move"]').click()
     page.wait_for_timeout(300)
@@ -103,7 +103,7 @@ def test_chats_are_picked_moved_settled_and_deleted_together(journey):
     assert [stored(j, each).get('project_id') for each in (pump, milk)] == [None, None]
 
     # Shift takes the rows between; settled chats leave the list and come back.
-    row(page, clutch).locator('> p').click(modifiers=['ControlOrMeta'])
+    select_from_menu(page, clutch)
     row(page, milk).locator('> p').click(modifiers=['Shift'])
     expect(count).to_have_text('4 selected')
     row(page, mars).locator('> p').click()

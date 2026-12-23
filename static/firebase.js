@@ -3132,6 +3132,7 @@ async function loadBookmarkConversationOnce(bookmarkId) {
     if (!response.ok) {
       const error = new Error(data.detail || (window.App?.connect?.chat?.(bookmarkId) && data.error) || "This chat couldn’t be loaded.");
       error.retryable = response.status === 429 || response.status >= 500;
+      error.gone = response.status === 403 || response.status === 404;
       throw error;
     }
     const pageChat = String(data.chat_id || "");
@@ -3587,7 +3588,10 @@ async function loadBookmarkDetail(bookmarkId) {
   if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
     throw new Error("The account changed while this chat was loading.");
   }
-  if (!response.ok) throw new Error(data.detail || "This chat couldn’t be loaded.");
+  if (!response.ok) {
+    throw Object.assign(new Error(data.detail || "This chat couldn’t be loaded."),
+      { gone: response.status === 403 || response.status === 404 });
+  }
   bookmarkDetailCache.clear();
   bookmarkDetailCache.set(bookmarkId, data.bookmark);
   return data.bookmark;
@@ -3725,7 +3729,9 @@ const nextPaint = () => new Promise(resolve => {
   else window.requestAnimationFrame(() => setTimeout(resolve));
 });
 
-window.openBookmark = async function (bookmarkId) {
+// Resolves to true once the chat is on screen. ``quiet``: an address asks
+// (chat-address.js), and a chat that is gone or somebody else's needs no word.
+window.openBookmark = async function (bookmarkId, { quiet = false } = {}) {
   if (!bookmarkWriteAllowed(auth.currentUser?.uid, bookmarkId)) return;
   // A chat on a computer that is away says so and stays closed (connect-chats.js).
   if (window.App.connectChats?.isAway?.(bookmarkId) && !window.App.runRegistry?.findByBookmarkId?.(bookmarkId)
@@ -3735,6 +3741,7 @@ window.openBookmark = async function (bookmarkId) {
   // marked before anything loads.
   window.App.chatScroll?.closeMenu?.();
   const fromWatches = document.body.classList.contains("is-watch-view");
+  window.App.readingPlace?.leaving(bookmarkId);
   window.App.watch?.leave?.();
   syncActiveBookmark(bookmarkId);
   const requestEpoch = ++bookmarkViewEpoch;
@@ -3744,7 +3751,7 @@ window.openBookmark = async function (bookmarkId) {
     window.App.runRegistry.show(liveContext.runId);
     window.App.chatScroll?.opened?.();
     trackAppEvent("app_bookmark_opened", { source: "run_registry" });
-    return;
+    return true;
   }
   const requestUid = auth.currentUser?.uid || null;
   const requestGeneration = authState.generation;
@@ -3802,7 +3809,7 @@ window.openBookmark = async function (bookmarkId) {
         && bookmarkWriteAllowed(requestUid, bookmarkId);
       // A transcript that failed to load says nothing new: the full view on
       // screen stays, and so does its cache entry.
-      if (!stillShown || fresh.conversationLoadFailed) return;
+      if (!stillShown || fresh.conversationLoadFailed) return true;
       if (bookmarkViewSignature(fresh) !== bookmarkViewSignature(cached)) {
         loadSingleBookmarkUI(fresh.bookmark, fresh.turns, { conversationLoadFailed: fresh.conversationLoadFailed,
           running: fresh.running });
@@ -3811,7 +3818,7 @@ window.openBookmark = async function (bookmarkId) {
     } catch (error) {
       console.warn("Could not check the opened chat for changes.", error);
     }
-    return;
+    return true;
   }
   const row = document.querySelector(`.bookmark:not(.run-entry)[data-id="${bookmarkId}"]`);
   row?.classList.add("is-loading");
@@ -3824,9 +3831,11 @@ window.openBookmark = async function (bookmarkId) {
     show(view);
     rememberBookmarkView(bookmarkId, view);
     trackAppEvent("app_bookmark_opened");
+    return true;
   } catch (error) {
     giveBack(opening);
     if (!viewIsCurrent()) return;
+    if (quiet && error.gone) return;
     console.error("Error opening bookmark:", error);
     window.App?.showPopup?.(window.App?.connect?.chat?.(bookmarkId) ? error.message : "This chat couldn’t be opened. Try again.");
   } finally {

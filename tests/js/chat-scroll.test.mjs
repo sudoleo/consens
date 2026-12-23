@@ -394,6 +394,20 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("opens a chat where it was being read, unless a search hit asks for another place", () => {
+    const app = boot();
+    const places = [() => 700, () => 700];
+    app.window.App.readingPlace = { take: () => places.shift() || null };
+    app.saved(); app.window.App.chatScroll.opened(); app.tick();
+    expect(app.window.scrollY).toBe(700);
+    app.window.App.chatScroll.returnTo(() => 1234);
+    app.window.App.chatScroll.opened(); app.tick();
+    expect(app.window.scrollY).toBe(1234);
+    app.window.App.chatScroll.opened(); app.tick();
+    expect(app.window.scrollY).toBe(2000);
+    app.dom.window.close();
+  });
+
   // app-update.js loads a new build only while the page is hidden, so the
   // restored chat opens in a hidden page.
   it("returns a chat opened in a hidden page to its place once the page is shown", () => {

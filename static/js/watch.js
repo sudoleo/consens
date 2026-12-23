@@ -458,14 +458,20 @@
       const focused = document.activeElement;
       const before = openPage();
       if (before === name) return;
-      if (!before) chatScrollY = window.scrollY || 0;
+      if (!before) {
+        chatScrollY = window.scrollY || 0;
+        window.App.readingPlace?.aside(true);
+      }
       if (before) pageEl(before).hidden = true;
       if (open) pageEl(name).hidden = false;
       // is-watch-view: a page stands in the chat's place, whichever it is.
       body.classList.toggle("is-watch-view", open);
       body.classList.toggle("is-tasks-view", name === "tasks");
       if (open) window.scrollTo(0, 0);
-      else if (restoreScroll) window.scrollTo(0, chatScrollY);
+      else if (restoreScroll) {
+        window.scrollTo(0, chatScrollY);
+        window.App.readingPlace?.aside(false);
+      }
       if (name === "watches" && focused?.id === "viewSwitchWatches") {
         document.getElementById("watchBackToChat")?.focus({ preventScroll: true });
       } else if (!open && focused?.id === "watchBackToChat") {
@@ -583,9 +589,11 @@
     // Innerhalb der App geöffnet: echter History-Schritt zurück. Direkt auf
     // /app/watches geladen: URL ohne neuen History-Eintrag auf /app setzen.
     if (window.history.state && window.history.state.watchPage) {
+      window.App.chatAddress?.returning();
       window.history.back();
     } else {
       window.history.replaceState(null, "", APP_PATH);
+      window.App.chatAddress?.sync();
     }
   }
 

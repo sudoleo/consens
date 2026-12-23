@@ -4,8 +4,9 @@
 // them to a project or delete them.
 //
 // It starts with "Select" in a chat's menu (firebase.js), by name with
-// nothing picked yet (commands.js), with a mouse also by Cmd/Ctrl-click, or
-// Shift-click for every chat from the open one to it.
+// nothing picked yet (commands.js), with a mouse also by Shift-click, for
+// every chat from the open one to it. Cmd/Ctrl-click opens a chat in a tab of
+// its own, as a link does (chat-address.js), and picks one more once some are.
 // From then on a click on a row picks it instead of opening it, a bar over
 // the sidebar's foot names the number and the actions, and Escape, its cross
 // or taking the last pick back ends it. A picked chat keeps its place: the
@@ -230,7 +231,14 @@
     // One finger has no modifier; a mouse's opens the selection.
     const extend = event.shiftKey, add = event.metaKey || event.ctrlKey;
     if (!active() && !extend && !add) return;
-    if (!active() && (event.target.closest(".bookmark-menu-button") || !selectable(row))) return;
+    if (!active() && event.target.closest(".bookmark-menu-button")) return;
+    if (!active() && add && !extend) {
+      event.preventDefault();
+      event.stopPropagation();
+      App.chatAddress?.openTab(row.dataset.id);
+      return;
+    }
+    if (!active() && !selectable(row)) return;
     event.preventDefault();
     event.stopPropagation();
     if (!selectable(row)) return;

@@ -1,0 +1,204 @@
+// =====================================================================
+// chat-address.js
+// App.chatAddress: a chat has an address, /app#chat=<id>. A reload opens the
+// chat that was being read, Back and Forward go from chat to chat, and a
+// middle click opens one in a tab of its own.
+//
+// The id stands in the fragment on purpose: a browser sends it to no server,
+// so it is in no access log and no referrer, and Umami leaves it out
+// (partials/analytics.html, analytics-opt-out.js).
+//
+// What is on screen decides, not the address: this module follows the run
+// registry and writes down what it shows. Only a load, Back, Forward and an
+// address typed by hand go the other way. A temporary chat has no address,
+// and neither has a first message the server does not have yet. In the
+// iPhone app the address is only replaced: its own back gesture stays.
+//
+// In the head group after run-registry.js and before composer-drafts.js: the
+// chat the address names is "opening" before anything is painted, so the
+// first frame is the chat's and the field gets that chat's draft.
+//
+// Exports: window.App.chatAddress
+//   expected()        the chat this page is about to open, "" once decided
+//   of(id)            its address
+//   sync({replace})   writes the address of what is on screen
+//   returning()       the app itself goes back from Watches or Tasks: what
+//                     is on screen counts, not the address it comes back to
+// =====================================================================
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const PATH = "/app";
+  const PREFIX = "#chat=";
+  const ID = /^[\w-]{1,200}$/;
+  const registry = () => App.runRegistry;
+
+  // "": no chat. null: a fragment of somebody else (#q=, #connect, #signin=).
+  function read(hash = window.location.hash) {
+    if (!hash || hash === "#") return "";
+    if (!hash.startsWith(PREFIX)) return null;
+    const id = hash.slice(PREFIX.length);
+    return ID.test(id) ? id : "";
+  }
+  const of = id => PATH + (ID.test(id || "") ? PREFIX + id : "");
+  const inChat = () => window.location.pathname === PATH;
+
+  // Undefined while it is not decided: a chat loads, or a first message is
+  // still on its way to the server.
+  function shown() {
+    const runs = registry();
+    if (!runs || runs.opening()) return undefined;
+    const run = runs.visible();
+    if (!run) {
+      const chosen = runs.getSelectedConversationIdentity();
+      return chosen?.temporary ? "" : chosen?.bookmarkId || "";
+    }
+    if (run.config?.temporary || run.bookmark.released) return "";
+    const saved = run.basis?.bookmarkId
+      || (run.config?.executionMode === "agent" ? !run.metadata?.unsent : run.bookmark.uiReady);
+    return saved ? run.bookmark.id : undefined;
+  }
+
+  const session = App.expectedSession?.();
+  let expected = inChat() && session?.verified ? read() || "" : "";
+  // The first entry is counted too, so that a step back to it is known as one.
+  if (inChat() && window.history.state?.chatStep === undefined) {
+    try { window.history.replaceState({ ...window.history.state, chatStep: 0 }, ""); } catch (_) { /* see write */ }
+  }
+  // What the address was last written or read for.
+  let known = expected;
+  let settled = !expected;
+  let undone = false;
+  let comesBack = false;
+
+  function write(id, replace) {
+    const url = PATH + window.location.search + (id ? PREFIX + id : "");
+    const step = Number(window.history.state?.chatStep) || 0;
+    try {
+      if (replace) window.history.replaceState({ ...window.history.state, chatStep: step }, "", url);
+      else window.history.pushState({ chatStep: step + 1 }, "", url);
+    } catch (_) { /* without a History API the chats still open */ }
+    here = replace ? step : step + 1;
+  }
+  let here = Number(window.history.state?.chatStep) || 0;
+
+  function sync({ replace = false } = {}) {
+    if (!settled || comesBack || !inChat()) return;
+    const id = shown();
+    const now = read();
+    if (id === undefined || now === null) return;
+    const left = known;
+    known = id;
+    if (now === id && !(id === "" && window.location.hash)) return;
+    const native = document.documentElement.matches(".native-chat, .native-tabs-ready");
+    // The same chat again (its address was lost under Watches), or one that
+    // is gone: no step to go back to.
+    write(id, replace || native || left === id || registry().isBlocked(left));
+  }
+
+  // ---- The address decides: a load, Back, Forward ---------------------------
+
+  function toStart() {
+    if (registry().visible() || registry().getSelectedConversationIdentity()) document.getElementById("newRunButton")?.click();
+  }
+  async function open(id) {
+    const ok = await window.openBookmark?.(id, { quiet: true });
+    // Opened something else meanwhile: that has written its own address.
+    if (!ok && read() === id) sync({ replace: true });
+    return ok;
+  }
+
+  // What lies over the chat goes first, one step at a time.
+  function closeTop() {
+    if (App.popover?.anyOpen?.()) { App.popover.closeAll(); return true; }
+    const dialog = [...document.querySelectorAll("dialog[open]:not(.is-docked)")].pop();
+    if (dialog) {
+      if (dialog.dispatchEvent(new Event("cancel", { cancelable: true }))) App.modalDialog?.close?.(dialog);
+      return true;
+    }
+    if (document.querySelector(".sidebar.active")) { App.chatScroll?.closeMenu?.(); return true; }
+    return false;
+  }
+
+  window.addEventListener("popstate", event => {
+    if (undone) { undone = false; return; }
+    const step = Number(event.state?.chatStep) || 0;
+    // An address typed by hand brings no step: nothing to undo.
+    const by = event.state?.chatStep === undefined ? 0 : step - here;
+    if (comesBack) { comesBack = false; here = step; sync(); return; }
+    const id = inChat() ? read() : null;
+    if (id === null || !settled) { here = step; return; }
+    if (id !== known && by && closeTop()) {
+      undone = true;
+      window.history.go(-by);
+      return;
+    }
+    here = step;
+    if (id === known && shown() === id) return;
+    known = id;
+    if (id) open(id);
+    else toStart();
+  });
+
+  window.addEventListener("consensio:run-registry-change", event => {
+    if (event.detail?.type === "cleared") sync({ replace: true });
+    // Several changes made together are one step.
+    else queueMicrotask(() => sync());
+  });
+
+  // ---- The load ---------------------------------------------------------------
+
+  // Nobody signed in, another account, a chat that is gone: the start screen,
+  // without a word, and a clean address.
+  function giveUp() {
+    if (settled) return;
+    settled = true;
+    expected = "";
+    // What app-bootstrap.js painted for the chat.
+    document.querySelectorAll(".container > .thread-opening").forEach(block => block.remove());
+    document.body.classList.remove("chat-opening");
+    document.body.classList.add("is-hero");
+    window.syncHeroResponseAccess?.();
+    registry().failOpening();
+    sync({ replace: true });
+  }
+  async function begin() {
+    const state = window.__consensioAuthState;
+    if (settled || begun || !loaded || !state?.known) return;
+    begun = true;
+    if (!state.uid) { giveUp(); return; }
+    const id = expected;
+    expected = "";
+    // Another chat, or a new one, was chosen before this one could open.
+    const left = () => registry().opening() ? registry().opening() !== id : shown() !== "" || document.body.classList.contains("is-hero");
+    if (!left() && !await window.openBookmark?.(id, { quiet: true }) && !left()) { giveUp(); return; }
+    settled = true;
+    sync();
+  }
+  let loaded = false, begun = false;
+  if (inChat() && read() && !expected) write("", true);
+  if (expected) {
+    registry().beginOpening(expected);
+    window.addEventListener("consensio:auth-state", () => setTimeout(begin, 0));
+    window.addEventListener("consensio:auth-unavailable", giveUp);
+    // The page's modules are there and app-init.js has run.
+    document.addEventListener("DOMContentLoaded", () => setTimeout(() => { loaded = true; begin(); }, 0));
+  }
+
+  // ---- A tab of its own ---------------------------------------------------------
+
+  const rowOf = event => event.target.closest?.("#bookmarksContainer .bookmark[data-id]:not(.is-pending, .is-deleting, .is-renaming)");
+  // A middle press would start the browser's scrolling instead (Windows).
+  document.addEventListener("mousedown", event => {
+    if (event.button === 1 && rowOf(event)) event.preventDefault();
+  });
+  document.addEventListener("auxclick", event => {
+    const row = event.button === 1 && rowOf(event);
+    if (!row) return;
+    event.preventDefault();
+    openTab(row.dataset.id);
+  });
+  function openTab(id) { window.open(of(id), "_blank", "noopener"); }
+
+  App.chatAddress = Object.freeze({ expected: () => expected, of, sync, openTab, returning: () => { comesBack = true; } });
+})();
