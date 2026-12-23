@@ -105,6 +105,10 @@
     }
     lift += window.App.nativeChat?.aboveField?.() || 0;
     region.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
+    // Over the middle of the field, which moves with the sidebar and every panel beside the chat.
+    if (rect?.width && !document.body.classList.contains("is-watch-view")) {
+      region.style.setProperty("--toast-center", `${Math.round(rect.left + rect.width / 2)}px`);
+    } else region.style.removeProperty("--toast-center");
   }
 
   function build(record) {

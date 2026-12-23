@@ -232,6 +232,8 @@ def test_an_answer_continues_in_a_new_chat(browser, phase4_server, width):
         expect(page.locator('.toast')).to_contain_text('New chat from here')
         assert page.evaluate("App.runRegistry.getSelectedConversationIdentity().chatId") == COPY
         page.wait_for_timeout(300)
+        middle = "sel => { const box = document.querySelector(sel).getBoundingClientRect(); return box.left + box.width / 2; }"
+        assert abs(page.evaluate(middle, '.toast') - page.evaluate(middle, '.chat-input-container')) < 2
         _shot(page, f'branch-{width}-done')
         assert not errors
     finally: context.close()
