@@ -249,7 +249,7 @@ def test_a_digit_answers_only_the_question_on_screen(desk):
     expect(first).not_to_have_attribute("aria-disabled", "true")
     answered = []
     page.on("request", lambda request: request.url.endswith("/hold") and answered.append(request.url))
-    page.keyboard.press("ControlOrMeta+k")
+    page.keyboard.press("Meta+k")
     expect(page.locator("#commandPalette")).to_be_visible()
     page.keyboard.press("1")
     page.keyboard.press("Escape")
