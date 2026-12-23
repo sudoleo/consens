@@ -197,6 +197,10 @@ Regeln, die `tests/js/later.test.mjs` prüft:
   benutzen. Der Start darf ihre Namen erst zur Laufzeit rufen, nie beim
   Auswerten, und nur die, die in `provides` stehen.
 - Wer eine `waits`-Funktion ruft, wartet auf sie oder braucht ihr Ergebnis nicht.
+  Wer es sofort braucht, nennt seinen Knopf in `opens` (auch als Klasse, wie den
+  Zeitplan auf der Watch-Karte): Sein Klick kommt erst an, wenn alles da ist.
+- Was der Start auf ein Ereignis hin braucht, hört er selbst ab. Eine Gruppe
+  hört nur für sich, denn oft ist sie gar nicht da.
 
 **Eine Gruppe anlegen:** Dateien nach `later` verschieben, dann `npm test`: Der
 Vertragstest nennt jeden Aufruf aus dem Start, der noch keinen Eintrag in

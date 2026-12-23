@@ -43,6 +43,22 @@ describe("the list of later groups", () => {
     expect([...new Set(missing)]).toEqual([]);
   });
 
+  // Until the group is there a `waits` function answers with a promise. Who
+  // needs its result asks for the group first (opens) or awaits it.
+  it("gives nobody a promise where a result is used at once", () => {
+    const wrong = [];
+    for (const group of bundles.later) {
+      const own = group.files.map(fileOf);
+      const waits = Object.entries(group.provides || {}).flatMap(([name, item]) => (item.waits || []).map(method => `${name}\\??\\.${method}`));
+      if (!waits.length) continue;
+      const used = new RegExp(`(?:[^=!<>]=|\\breturn|[(,:[]|[&|]{2})\\s*(?:window\\.)?App\\??\\.(?:${waits.join("|")})(?:\\?\\.)?\\(`, "g");
+      for (const file of [...start, ...later.map(item => item.file)]) {
+        if (!own.includes(file)) for (const [found] of code(file).matchAll(used)) wrong.push(`${file}: ${found}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it("promises only names its files define", () => {
     for (const group of bundles.later) {
       const all = group.files.map(file => code(fileOf(file))).join("\n");
@@ -63,8 +79,10 @@ describe("the list of later groups", () => {
 
   it("opens from elements the page has", () => {
     const page = read("templates/index.html");
+    const scripts = start.map(code).join("\n");
     for (const group of bundles.later) for (const selector of group.opens || []) {
-      expect(page, `${group.name}: ${selector}`).toContain(`id="${selector.slice(1)}"`);
+      if (selector[0] === "#") expect(page, `${group.name}: ${selector}`).toContain(`id="${selector.slice(1)}"`);
+      else expect(scripts, `${group.name}: ${selector}`).toContain(`'${selector.slice(1)}'`);
     }
   });
 });

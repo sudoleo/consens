@@ -1217,6 +1217,9 @@ describe("The page beside the chat (J1, J6)", () => {
     const coming = new Promise(resolve => { arrive = () => { later.here = true; resolve(true); }; });
     const later = { here: false, ready: () => later.here, load: () => coming };
     const { window, server } = boot({ later });
+    // The sidebar's count asks before the page is told who is signed in.
+    window.App.watch.loadState();
+    await settle(); await settle();
     window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: "watch-user" } }));
     await settle(); await settle();
     arrive();

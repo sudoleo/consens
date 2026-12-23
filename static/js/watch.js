@@ -135,6 +135,8 @@
   }
 
   async function loadWatchLimits() {
+    // On its own page the list is asked for once, together with the page.
+    if (onWatchPagePath() && window.App.later?.ready("watches") === false) await window.App.later.load("watches", { quiet: true });
     if (watchState.limits) return watchState.limits;
     await requestWatchList();
     return watchState.limits;
@@ -928,9 +930,7 @@
     // A logout anywhere (also in the chat) lets the next login look again.
     if (!uid) firstLookFor = "";
     if (uid && window.auth?.currentUser?.uid === uid) {
-      // On its own page the list is asked for once, together with the page.
-      const limits = () => { loadWatchLimits().catch(() => {}); };
-      if (onWatchPagePath()) withWatches(limits); else limits();
+      loadWatchLimits().catch(() => {});
       resumePendingWatch();
     }
     if (!onWatchPagePath() || !changed) return;

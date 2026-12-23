@@ -688,16 +688,17 @@
       "name": "watches",
       "note": "The Watches page and the sheet that starts a Watch. watch.js keeps the route, the switch and the pill.",
       "opens": [
-        "#viewSwitchWatches"
+        "#viewSwitchWatches",
+        ".agent-watch-change"
       ],
       "paths": [
         "/app/watches"
       ],
       "provides": {
         "watchComposer": {
-          "waits": [
-            "schedulePicker"
-          ]
+          "until": {
+            "schedulePicker": null
+          }
         },
         "watchSheet": {
           "waits": [
