@@ -7156,7 +7156,9 @@ Pixel als JPEG neu geschrieben, ohne EXIF und nie als SVG. Die Größe bleibt, d
 Googles unsichtbares Kennzeichen (SynthID) im Bild erhalten bleibt.
 
 **Speicher.** Der Dienst hat 512 MB: höchstens `AT_ONCE` (4) offene Anfragen,
-`ANSWER_BYTES` je Antwort, ein Bild zur Zeit entpackt (`_decoding`).
+`ANSWER_BYTES` je Antwort, ein Bild zur Zeit entpackt (`_decoding`), von mehreren
+Vorlagen immer nur ein Original im Speicher. Gemessen mit je vier großen Vorlagen
+(48-Megapixel-Foto, PNG mit 12 MB): ein Bild +92 MB, vier zugleich +136 MB, acht +167 MB.
 
 **Ablage.** Eine Datei des Chats (`AgentFiles`, Art `made_image`,
 `origin {source: "made", ref: "i1", caption}`): Sie geht mit dem Chat, auch mit
@@ -7178,6 +7180,9 @@ Wortfilter. Die Prüfer wissen, dass sie das Bild nicht sehen (`BRIEF_TOOLS`).
 **Ohne Kosten proben.** `MOCK_LLM=1` zeichnet eine Farbfläche im richtigen Format;
 `IMAGE_MOCK_MS` ist die Dauer, eine Beschreibung mit `[refused]`, `[timeout]`,
 `[busy]` oder `[failed]` am Anfang endet so.
+
+**Mit Kosten proben.** `scripts/probe_image_model.py` nennt Modell und Preis und ruft
+niemanden; mit `--paid` macht es ein Bild und ändert es (rund 0,07 $).
 
 ### Bildersuche (search_pictures, seit 2026-10-31)
 

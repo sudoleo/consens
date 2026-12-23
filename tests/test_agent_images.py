@@ -209,3 +209,14 @@ def test_a_picture_is_named_after_its_description():
     assert agent_images.file_name("Ein rotes Fahrrad, am Meer: bei Nacht und Nebel auf dem Deich") == \
         "Ein rotes Fahrrad am Meer bei Nacht.jpg"
     assert agent_images.file_name("../../?!") == "Picture.jpg"
+
+
+@pytest.mark.parametrize("temporary", [False, True])
+def test_a_deleted_chat_takes_its_pictures_along(store, model, tmp_path, temporary):  # noqa: F811
+    loop, _ = scripted(store, {"description": "A boat"})
+    store._chat_ref(UID, loop.chat_id).update({"temporary": temporary})
+    list(loop.run())
+    stored = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert stored
+    store.delete_chat(UID, loop.chat_id)
+    assert [path for path in stored if path.exists()] == []
