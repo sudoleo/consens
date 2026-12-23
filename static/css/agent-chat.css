@@ -1046,7 +1046,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-evidence-link .consensus-tab-label { white-space: nowrap; }
 @media (min-width: 641px) {
   .thread-ask-text, .thread-history-question-text { text-wrap: pretty; }
-  .agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body { line-height: 1.6; }
+  .agent-answer > .consensus-answer-body, .agent-progress-update, .several-body, .thread-history-answer-body { line-height: 1.6; }
   :is(.agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body) > p:not(:last-child) {
     margin-bottom: .85em;
   }
@@ -1480,9 +1480,9 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 /* A short update belongs to the conversation. Bound longer transcripts
    in the detailed preview, with the full text in the timeline. */
 .agent-progress .agent-progress-update {
-  color: var(--ink); font-size: var(--font-size-base); line-height: 1.45;
   margin-bottom: var(--space-3);
 }
+.agent-progress > .agent-progress-update:first-child { margin-top: var(--space-2); }
 .agent-progress .agent-progress-note:not(.agent-progress-update) {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
@@ -1500,7 +1500,8 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-activity-thought > .agent-thought-title + p { margin-top: var(--space-1); }
 .agent-activity-thought:has(> .agent-thought-title) > p:not(.agent-thought-title) { color: var(--ink-3); }
 .agent-progress-step { margin: 0 0 var(--trace-gap); color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); }
-.agent-current-status { font-weight: 500; }
+/* A second line starts under the words, not under the mark. */
+.agent-current-status { --mark: calc(.86em * 1.395 + .55em); font-weight: 500; padding-left: var(--mark); text-indent: calc(-1 * var(--mark)); }
 /* The offer to say when the run is done (run-notify.js): a quiet word at the
    end of the line of what the run does now. Floated before that line, which
    keeps to the room beside it (flow-root): the line wraps sooner, the lines
@@ -1524,7 +1525,7 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
    exactly the tone of the text shine it replaces (ink at 45%). */
 .agent-current-status::before {
   content: ''; display: inline-block; width: calc(.86em * 1.395); height: .86em;
-  margin-right: .55em; vertical-align: -.12em; background: currentColor; forced-color-adjust: none;
+  margin-right: .55em; text-indent: 0; vertical-align: -.12em; background: currentColor; forced-color-adjust: none;
   -webkit-mask: var(--agent-mark) center / contain no-repeat; mask: var(--agent-mark) center / contain no-repeat;
 }
 :is(.agent-progress, .agent-answer-pending) {
@@ -2575,7 +2576,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   .agent-progress > .agent-plan { font-size: 0.9375rem; }
 
   /* The answer's text. */
-  .agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body { line-height: 1.55; }
+  .agent-answer > .consensus-answer-body, .agent-progress-update, .several-body, .thread-history-answer-body { line-height: 1.55; }
   .consensus-answer-body p { margin-bottom: .85em; }
   .consensus-answer-body :is(ul, ol) { margin-block: .85em; padding-inline-start: 22px; }
   .consensus-answer-body li { padding-inline-start: 2px; }

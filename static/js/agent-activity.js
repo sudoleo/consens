@@ -1056,6 +1056,7 @@
     // they are being read, now that a step follows them.
     const read = recent.findLast(item => item.kind === 'progress' && item.id?.endsWith('/note'));
     const seen = read && recent.some(item => item.id === `${read.step_id}/retract`) ? liveUpdate(recent) : '';
+    view.seen = Boolean(seen);
     if (seen) {
       if (view.fallback) clearUpdate(view);
       view.fallback = view.stepUpdate = false;
@@ -2752,7 +2753,8 @@
           }
           view.preview.appendChild(p);
           previewChanged = true;
-          if (view.details.open) { /* not in sight */ }
+          // Read a moment ago as the answer's first words, in this place.
+          if (view.details.open || (view.seen && item.id === 'live-update')) { /* no arrival */ }
           else if (item.kind === 'message') arrive(view, p, item.message);
           else reveal(p, { lift: !nativeChat() });
         }
@@ -2816,7 +2818,7 @@
       if (!appearing) settle(view, update);
       else {
         update();
-        if (previewChanged && !view.details.open && !nativeChat()) {
+        if (previewChanged && !view.details.open && !nativeChat() && !(view.seen && lines.some(item => item.id === 'live-update'))) {
           cancelMotion(view.previewMotion);
           const height = view.preview.getBoundingClientRect().height;
           const overflow = view.flying ? 'visible' : 'clip';

@@ -257,9 +257,21 @@ def test_it_stays_from_chat_to_chat_and_never_comes_by_itself(browser, phase4_se
         context.close()
 
 
-def test_a_chat_without_a_project_has_it_too(browser, phase4_server):
-    context, page = begin(browser, phase4_server, DESKTOP, Desk(project=None))
+@VIEWS
+def test_a_chat_without_a_project_has_it_too(browser, phase4_server, view):
+    context, page = begin(browser, phase4_server, view, Desk(project=None))
     try:
+        page.route("**/files/*", lambda route: _json(route, {"files": [
+            {"id": "a" * 32, "name": "kometenkick.html", "kind": "vm_file", "mime": "text/html", "status": "ready", "turn_id": "0" * 32, "size": 41200},
+            {"id": "b" * 32, "name": "frage.pdf", "kind": "upload", "mime": "application/pdf", "status": "ready", "size": 100}]}))
+        top = level(open_panel(page))
+        # What came out of the chat, wherever it stands in it, and not what the user added.
+        expect(top.locator(".connect-panel-made h3")).to_have_text("Dateien")
+        expect(top.locator(".connect-panel-made .agent-file-row")).to_have_count(1)
+        expect(top.locator(".connect-panel-made")).to_contain_text("kometenkick.html")
+        assert fits(page)
+        shot(page, f"leiste-dateien-{suffix(view)}")
+        page.keyboard.press("Escape")
         calls_for_help(page, team()[1:])
         top = level(open_panel(page))
         expect(top.locator("h2")).to_have_text("Dieser Chat")
