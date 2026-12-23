@@ -46,6 +46,16 @@ describe("a page the AI looked at", () => {
     expect(failed.classList.contains("has-output")).toBe(false);
   });
 
+  it("shows a website by its name, with its address under the picture", () => {
+    const url = "https://www.books.example/item?id=1";
+    const { row } = draw([step({ action: "open", title: "A book", url, sources: [{ url, title: "A book" }], view: { id: ID, width: 1280, height: 800 } })]);
+    expect(words(row())).toEqual(["Opened", "A book", "books.example"]);
+    expect(row().querySelector("figure + .agent-activity-sources a").getAttribute("href")).toBe(url);
+    // An address of a program that is none to go to stays away.
+    const other = draw([step({ sources: [{ url: "javascript:alert(1)" }], view: { id: ID, width: 1280, height: 800 } })]).row();
+    expect(other.querySelector(".agent-activity-sources")).toBeNull();
+  });
+
   it("believes no file name from a computer that is none", () => {
     const { pageView, row } = draw([step({ view: { id: "../x", width: 1, height: 1 } })]);
     expect(pageView).not.toHaveBeenCalled();

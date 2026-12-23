@@ -511,7 +511,7 @@
   "It was moved, renamed or deleted on {computer}. Another folder starts a new chat.": "Er wurde auf {computer} verschoben, umbenannt oder gelöscht. Ein anderer Ordner beginnt einen neuen Chat.",
   "The AI asks to run a command outside the folder": "Die KI möchte einen Befehl außerhalb des Ordners ausführen",
   "The AI asked to run a command outside the folder": "Die KI wollte einen Befehl außerhalb des Ordners ausführen",
-  "May the page {provider} is trying out load from {host}?": "Darf die Seite, die {provider} ausprobiert, etwas von {host} laden?",
+  "May the page {provider} has open load from {host}?": "Darf die Seite, die {provider} geöffnet hat, etwas von {host} laden?",
   "May {provider} read pages from {host}?": "Darf {provider} Seiten von {host} lesen?",
   "May {provider} reach {host} with a command?": "Darf {provider} mit einem Befehl auf {host} zugreifen?",
   "Chat details": "Details zum Chat",

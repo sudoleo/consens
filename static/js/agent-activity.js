@@ -1333,6 +1333,28 @@
     return link;
   }
 
+  function sourcePills(sources) {
+    const pills = [];
+    for (const source of (Array.isArray(sources) ? sources : []).slice(0, 5)) {
+      try {
+        if (typeof source.url !== "string" || source.url.length > 2048) continue;
+        const url = new URL(source.url);
+        if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) continue;
+        const pill = sourcePill(url, String(source.title || '').slice(0, 200));
+        pill.target = "_blank";
+        pill.rel = "noopener noreferrer";
+        pills.push(pill);
+      } catch (_) { /* Ignore invalid provider URLs. */ }
+    }
+    return pills;
+  }
+  function pillRow(pills) {
+    const row = document.createElement("span");
+    row.className = "agent-activity-sources";
+    row.append(...pills);
+    return row;
+  }
+
   // A call in the agent's own VM (agent_vm_tools.py), compact like a
   // terminal: the command (or the file) and how it ended on one line, its
   // output below, open while it runs and folded once it is done, unless the
@@ -1486,7 +1508,7 @@
         : App.t('Exit {code}', { code: item.exit_code }));
     }
     // The opened page's host after its title (vmTarget).
-    if (item.action === 'open' && !item.target && item.title && hostOf(item.url)) parts.push(hostOf(item.url));
+    if (!item.target && item.title && hostOf(item.url) && (item.action === 'open' || item.sources?.length)) parts.push(hostOf(item.url));
     // A quick command needs no clock ("0s" says nothing).
     if (Number.isFinite(item.duration_ms) && item.duration_ms >= 1000) parts.push(App.format.duration(item.duration_ms));
     return parts.join(' · ');
@@ -1842,13 +1864,15 @@
   // The picture of a page the AI looked at on the user's own computer
   // (connect/looks.mjs): a file of the chat there, asked for once its place
   // comes near the screen. Its size is known, so nothing moves when it comes.
-  function pageView(details, { view, title }) {
+  // A website stands under it with its address, like any page that was read.
+  function pageView(details, { view, title, sources }) {
     if (!/^[0-9a-f]{32}$/.test(view?.id || '')) return false;
     if (details._view !== view.id) {
       const figure = App.agentWorkspace?.pageView?.(view, title);
       if (!figure) return false;
-      details.querySelector(':scope > .agent-vm-picture')?.remove();
-      details.append(figure);
+      details.querySelectorAll(':scope > .agent-vm-picture, :scope > .agent-activity-sources').forEach(node => node.remove());
+      const pills = sourcePills(sources);
+      details.append(figure, ...(pills.length ? [pillRow(pills)] : []));
       details._view = view.id;
     }
     return true;
@@ -2935,18 +2959,7 @@
         if (node._signature !== signature) {
           node._signature = signature;
           node.dataset.status = item.status;
-          const pills = [];
-          for (const source of (Array.isArray(item.sources) ? item.sources : []).slice(0, 5)) {
-            try {
-              if (typeof source.url !== "string" || source.url.length > 2048) continue;
-              const url = new URL(source.url);
-              if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) continue;
-              const pill = sourcePill(url, String(source.title || '').slice(0, 200));
-              pill.target = "_blank";
-              pill.rel = "noopener noreferrer";
-              pills.push(pill);
-            } catch (_) { /* Ignore invalid provider URLs. */ }
-          }
+          const pills = sourcePills(item.sources);
           const title = document.createElement("strong");
           title.textContent = historyTitle(item, textOnly, pills.length > 0, review);
           node.replaceChildren(title);
@@ -2963,12 +2976,7 @@
             asked.textContent = queries.join(' · ').slice(0, 1000);
             node.appendChild(asked);
           }
-          if (pills.length) {
-            const row = document.createElement("span");
-            row.className = "agent-activity-sources";
-            row.append(...pills);
-            node.appendChild(row);
-          }
+          if (pills.length) node.appendChild(pillRow(pills));
         }
       } else {
         const text = item.kind === 'progress' ? item.text : compact(item);

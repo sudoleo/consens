@@ -106,7 +106,7 @@ def test_what_the_page_loads_from_elsewhere_is_asked_in_its_own_words(browser, p
         frame(page, "accepted", status="accepted")
         frame(page, "hold", hold={"id": "b00000000007", "timeout_seconds": 43200, "kind": "access", "proof": True, "at": _iso(),
                                   "access": {"kind": "network", "host": "fonts.example.com", "page": True, "loads": True}})
-        expect(page.get_by_text("Darf die Seite, die Claude ausprobiert, etwas von fonts.example.com laden?")).to_be_visible()
+        expect(page.get_by_text("Darf die Seite, die Claude geöffnet hat, etwas von fonts.example.com laden?")).to_be_visible()
         shot(page, f"nachladen-{suffix(view)}")
     finally:
         context.close()
