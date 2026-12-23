@@ -1353,7 +1353,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bei langen Entwürfen steuern `DraftHandle` und `DraftStops` das Aufziehen
   desselben Textfelds. Die optionale `trayHeight` im Zustand von `chat-controls`
   reserviert Platz für die Web-Elemente über dem Feld. Beim Ziehen ändern
-  sich die Maße lokal bis zum Einrasten. `WebContent` in `WebViewHost.swift`
+  sich die Maße lokal bis zum Einrasten. `aboveField()` sagt, wie viel die App
+  gerade über das Feld zeichnet; eine Änderung setzt `--native-above-field` und
+  meldet `consensio:field-room`. `WebContent` in `WebViewHost.swift`
   ergänzt das Systemmenü über `SelectionMenu.swift` und `App.selectionMenu`.
   `chat-menus` und `pick-files` aktivieren `html.native-chat-menus`. Der leere
   Start zeigt `StartMark` und die aktuelle Prüferzeile aus `#composerModelLabel`
@@ -1639,7 +1641,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
     auf dem angedockten Start am Handy das Feld selbst, Tastatur, Safe
-    Area), immer nur eine, weitere warten (eine mit Aktion
+    Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
+    Bild für Bild nach `resize`, `consens-native:keyboard` und
+    `consensio:field-room` und wenn sich die Größe des Felds ändert), immer nur eine, weitere warten (eine mit Aktion
     verdrängt sofort, die vorige wird „expired“; Ersetzen — Aktion oder
     gleicher `key` — schaltet die Warteschlange nicht weiter), `role=status`,
     Dauer nach Wortzahl (3–10 s, mit Aktion ≥ 5 s), Fehler (`tone: "error"`,

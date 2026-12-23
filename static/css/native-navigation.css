@@ -857,6 +857,11 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
       overflow: visible;
       &::before { display: none; }
     }
+    /* The app's row of reviewers lies over the page right above the field
+       (native-chat.js, aboveField). A notice there ends above that row. */
+    & body.is-hero:not(.direct-comparison-active) .input-section:has(> .agent-composer-notice:not([hidden])) > .chat-input-container {
+      margin-top: var(--native-above-field, 0px);
+    }
     & .chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips, .attach-menu),
     & .chat-input-container [data-sheet] { pointer-events: auto; }
     & .chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips):not([hidden]) {

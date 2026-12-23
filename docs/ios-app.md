@@ -453,6 +453,15 @@ Antwort, ein älteres Web), lädt die App die passende Adresse
   Nur eine Karte mit eigenem Textfeld übernimmt es (`surface: "web"`).
 - Der kleine Chat neben dem Chat und Hinweise sitzen über Feld und Tastatur:
   Er rechnet mit `--keyboard-inset`, sie mit `App.nativeChat.aboveField()`.
+  Den Platz, den die App über dem Feld belegt, meldet `native-chat.js` bei jeder
+  Änderung (`consensio:field-room`) und als `--native-above-field`; damit endet
+  auch der Hinweis am Startfeld über der Zeile der Prüfer oder der Limits.
+- Der Pfeil zur neuesten Nachricht fehlt, solange eine Karte fragt: Mit offener
+  Tastatur läge er auf der Frage.
+- Eigene Abos stehen im Modellmenü gleich benannt („Nutzt dein Claude-Abo“,
+  „Nutzt dein ChatGPT-Abo“). Ein einziger Computer steht unter dem Namen des
+  Abos, mehrere über ihren Modellen. Die Zeile der Limits sagt nur, wie viel
+  übrig ist („62 % übrig“).
 - Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
   die Menüs für Modell, Nachdenken, Prüfer und Plus als `UIMenu` auf. Sie
   liegen bereit, bevor jemand tippt: 150 ms nach jeder Änderung an

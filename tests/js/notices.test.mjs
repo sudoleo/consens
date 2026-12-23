@@ -17,12 +17,15 @@ afterEach(() => {
   contexts.splice(0).forEach(ctx => ctx.window.close());
 });
 
-function boot(body = "") {
+function boot(body = "", more) {
   const ctx = loadScripts(
     ["static/js/motion.js", "static/js/modal-dialog.js", "static/js/notices.js", "static/js/confirm-dialog.js"],
     {
       body,
-      before(window) { window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} }); },
+      before(window) {
+        window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+        more?.(window);
+      },
     }
   );
   contexts.push(ctx);
@@ -321,6 +324,44 @@ describe("App.composerNotice while it folds", () => {
     expect(notice.hidden).toBe(false);
     expect(notice.textContent).toBe("This file type can’t be attached.");
     expect(document.getElementById("questionInput").getAttribute("aria-describedby")).toContain("composerInputNotice");
+  });
+});
+
+describe("a toast that is up while the field moves", () => {
+  it("goes along with the keyboard and with what the iPhone app draws over the field", () => {
+    vi.useFakeTimers();
+    let resized;
+    const { window, document } = boot('<section class="input-section"></section>', window => {
+      window.ResizeObserver = class { constructor(call) { resized = call; } observe() {} };
+    });
+    let top = 600, height = 100, room = 0;
+    document.querySelector(".input-section").getBoundingClientRect = () => ({ top, height, bottom: top + height });
+    window.App.nativeChat = { aboveField: () => room };
+    window.requestAnimationFrame = fn => setTimeout(fn, 16);
+    const lift = () => document.getElementById("appToasts").style.getPropertyValue("--toast-lift");
+    const at = extra => `${window.innerHeight - top + 4 + extra}px`;
+    window.App.toast({ message: "Chat deleted.", tone: "error" });
+    expect(lift()).toBe(at(0));
+
+    window.dispatchEvent(new window.Event("consens-native:keyboard"));
+    top = 420;
+    vi.advanceTimersByTime(100);
+    expect(lift()).toBe(at(0));
+    top = 300;
+    vi.advanceTimersByTime(100);
+    expect(lift()).toBe(at(0));
+
+    vi.advanceTimersByTime(1000);
+    room = 56;
+    window.dispatchEvent(new window.Event("consensio:field-room"));
+    expect(lift()).toBe(at(56));
+
+    // A question opened over the field.
+    vi.advanceTimersByTime(1000);
+    top = 140;
+    height = 260;
+    resized();
+    expect(lift()).toBe(at(56));
   });
 });
 
