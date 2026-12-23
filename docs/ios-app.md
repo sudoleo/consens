@@ -293,6 +293,14 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
   mit dem Ziel als VoiceOver-Beschriftung. Die Tabs bleiben auf der
   Übersicht erreichbar, solange die Tastatur geschlossen ist.
+- **Eine Zeile im Verlauf nach links ziehen** zeigt daneben Anheften und
+  Löschen (`native-list-swipe.js`, im Web gezeichnet wie die Zeile selbst):
+  dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
+  demselben „Rückgängig“. Senkrecht scrollt die Liste, ein Tipp daneben oder
+  ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
+  das Menü.
+- **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
+  Tipp auf Verlauf öffnet die Liste wieder.
 - **Watches** bietet vier Beispiele. Darunter steht dasselbe schmale Feld wie
   im Chat (`.wc.is-resting`). Zeitplan und Endbedingung erscheinen, sobald
   es den Fokus oder Text hat. Eigene Ergänzungen oder eine
@@ -445,6 +453,15 @@ Antwort, ein älteres Web), lädt die App die passende Adresse
   Nur eine Karte mit eigenem Textfeld übernimmt es (`surface: "web"`).
 - Der kleine Chat neben dem Chat und Hinweise sitzen über Feld und Tastatur:
   Er rechnet mit `--keyboard-inset`, sie mit `App.nativeChat.aboveField()`.
+  Den Platz, den die App über dem Feld belegt, meldet `native-chat.js` bei jeder
+  Änderung (`consensio:field-room`) und als `--native-above-field`; damit endet
+  auch der Hinweis am Startfeld über der Zeile der Prüfer oder der Limits.
+- Der Pfeil zur neuesten Nachricht fehlt, solange eine Karte fragt: Mit offener
+  Tastatur läge er auf der Frage.
+- Eigene Abos stehen im Modellmenü gleich benannt („Nutzt dein Claude-Abo“,
+  „Nutzt dein ChatGPT-Abo“). Ein einziger Computer steht unter dem Namen des
+  Abos, mehrere über ihren Modellen. Die Zeile der Limits sagt nur, wie viel
+  übrig ist („62 % übrig“).
 - Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
   die Menüs für Modell, Nachdenken, Prüfer und Plus als `UIMenu` auf. Sie
   liegen bereit, bevor jemand tippt: 150 ms nach jeder Änderung an
@@ -567,7 +584,12 @@ verwerfen die lokale Aufnahme.
 - **Ziehen schließt die Tastatur** (`keyboardDismissMode = .interactive`).
   iOS nimmt dabei dem Feld den Fokus nicht; `KeyboardRelay` tut es nach
   `keyboardDidHide`, wenn nichts in der WebView mehr First Responder ist (eine
-  Hardware-Tastatur tippt also weiter). Der Fokus bleibt beim Sperren des
+  Hardware-Tastatur tippt also weiter). `keyboardWillHide` und
+  `keyboardDidHide` melden der Seite immer die Höhe null, auch wenn das Feld den
+  Fokus behält: Sonst hielt sie Platz für eine Tastatur frei, die weg ist. Nimmt ein langer
+  Druck auf den Text die Tastatur weg, bleibt der Text dabei stehen
+  (`composer-keyboard.js`), sonst liefe er unter dem Finger durch und die Auswahl
+  mit. Die leere Seite selbst ist nicht auswählbar, nur was darauf steht. Der Fokus bleibt beim Sperren des
   Geräts erhalten. `KeyboardDelivery` puffert bei inaktiver Szene nur
   die letzte Tastaturkante und liefert beim Aktivieren eine geänderte
   Höhe mit Dauer null. Die Seite verwirft beim Ausblenden laufende

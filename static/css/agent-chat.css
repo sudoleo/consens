@@ -2521,6 +2521,12 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
      iOS's own. */
   .thread-ask-edit { display: none; }
   .thread-ask-bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* What runs now is a state, not text, and the empty page around the texts
+     is none either: a long press there marked the nearest block, grey across
+     the screen. What stands on it stays selectable. */
+  :where(#appMain, .agent-answer) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  :where(#appMain, .agent-answer) > :where(:not(button, .agent-answer, .input-section)) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  .agent-current-status { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .message-attachments .is-image-tile :is(.attachment-chip-thumb, .attachment-chip-preview) { border-radius: var(--radius-md); }
 
   /* The answer's head ("Answer in 12s · checked" and its chevron): one quiet

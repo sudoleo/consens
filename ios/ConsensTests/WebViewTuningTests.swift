@@ -67,6 +67,33 @@ import WebKit
     }
 }
 
+@MainActor @Suite struct KeyboardRelayTests {
+    /// What iOS sends when a long press in the answer takes the keyboard from
+    /// the app's field: the old frame once more, then only that it is gone.
+    @Test func aKeyboardThatIsGoneCoversNothing() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = scene.screen.bounds
+        let webView = WKWebView(frame: window.bounds)
+        window.addSubview(webView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try #require(scene.activationState == .foregroundActive)
+        var heights: [Double] = []
+        let relay = KeyboardRelay(webView: webView, tell: { heights.append($0.height) }, dismissed: {})
+        let screen = scene.screen.bounds
+        let frame = CGRect(x: 0, y: screen.maxY - 328, width: screen.width, height: 328)
+        let up: [AnyHashable: Any] = [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame)]
+        for _ in 0..<2 {
+            NotificationCenter.default.post(
+                name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: up)
+        }
+        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil, userInfo: up)
+        #expect(heights == [328, 0])
+        withExtendedLifetime(relay) {}
+    }
+}
+
 @Suite struct TestHostTests {
     @Test func thePhoneCanUseAdaptiveFrameRates() {
         #expect(Bundle.main.object(forInfoDictionaryKey: "CADisableMinimumFrameDurationOnPhone") as? Bool == true)

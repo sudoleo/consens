@@ -18,9 +18,13 @@
   let wired = document.readyState === "complete";
   let waiting = null;
 
+  const listOpen = () => drawer.classList.contains("active");
+
   function current() {
     if (settings.open) return "profile";
-    if (drawer.classList.contains("active")) return "history";
+    // Tasks is a page of History: it opens from there, and over a chat it
+    // would otherwise have no bar and no way back.
+    if (listOpen() || document.body.classList.contains("is-tasks-view")) return "history";
     // The switch names the view that was asked for, even while the page of a
     // quick tap before it is still on its way.
     return views.dataset.active === "watches" ? "watches" : "chat";
@@ -85,12 +89,15 @@
     scroller?.scrollTo({ top: 0, behavior: App.scrollBehavior() });
   }
 
+  // On Tasks the History tab leads back to the list.
+  const behind = target => target === "history" && !listOpen();
+
   // True once the tap is taken: done, or kept until the page is wired.
   function select(target, previewed = false) {
     const tab = current();
     if (!destinations.includes(target) || !visible(tab) || App.popover?.anyOpen()) return false;
     waiting = null;
-    if (target === tab) {
+    if (target === tab && !behind(target)) {
       reselect(tab);
       return true;
     }
@@ -105,7 +112,7 @@
 
   function go(target) {
     if (settings.open) App.modalDialog.close(settings);
-    if (drawer.classList.contains("active")) {
+    if (listOpen()) {
       // How History goes depends on what comes (native-navigation.css).
       drawer.dataset.goesTo = target;
       document.getElementById("sidebarToggleInner").click();
@@ -130,7 +137,7 @@
   function reach(target) {
     if (covered()) return false;
     App.popover?.closeAll();
-    return target === current() || go(target);
+    return (target === current() && !behind(target)) || go(target);
   }
 
   function connect() {

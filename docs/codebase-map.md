@@ -1292,7 +1292,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-navigation.js`** (Gruppe `auth` nach `popover.js`) verbindet
   die SwiftUI-Leiste (`AppTabBar`) mit den vorhandenen Ansichten von
   `/app`. Die Seite meldet den jeweils vordersten Bereich aus
-  `#systemPromptModal`, `#appSidebar.active` und `#viewSwitch[data-active]`.
+  `#systemPromptModal`, `#appSidebar.active` und `#viewSwitch[data-active]`;
+  die Aufgaben (`body.is-tasks-view`) zählen zum Verlauf, dessen Tab dort die
+  Liste wieder öffnet.
   `consens-native:navigate` bedient die vorhandenen Schalter. Beim Ziehen
   über die Tabs zeigt `TabSlide` das Ziel lokal. Erst Loslassen löst einen
   Wechsel aus. Die App markiert das Ziel schon im Tipp; `preventDefault()`
@@ -1351,7 +1353,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bei langen Entwürfen steuern `DraftHandle` und `DraftStops` das Aufziehen
   desselben Textfelds. Die optionale `trayHeight` im Zustand von `chat-controls`
   reserviert Platz für die Web-Elemente über dem Feld. Beim Ziehen ändern
-  sich die Maße lokal bis zum Einrasten. `WebContent` in `WebViewHost.swift`
+  sich die Maße lokal bis zum Einrasten. `aboveField()` sagt, wie viel die App
+  gerade über das Feld zeichnet; eine Änderung setzt `--native-above-field` und
+  meldet `consensio:field-room`. `WebContent` in `WebViewHost.swift`
   ergänzt das Systemmenü über `SelectionMenu.swift` und `App.selectionMenu`.
   `chat-menus` und `pick-files` aktivieren `html.native-chat-menus`. Der leere
   Start zeigt `StartMark` und die aktuelle Prüferzeile aus `#composerModelLabel`
@@ -1384,6 +1388,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Kontostatus bekannt ist. Ohne `preventDefault()` lädt die App die Adresse.
   Tests: `tests/js/native-entry.test.mjs`, `EntranceTests.swift`,
   `DoorTests.swift`; das Ereignis steht in `Fixtures/bridge/entrance.json`.
+- **`native-list-swipe.js`** (Gruppe `auth` nach `native-entry.js`, wirkt nur
+  mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
+  Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Die Aktionen liefert
+  `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
+  Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
+  Schublade einem Finger folgt. Tests in `tests/js/native-list-swipe.test.mjs`
+  und `tests/e2e/test_ios_navigation.py`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
@@ -1630,7 +1641,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
     auf dem angedockten Start am Handy das Feld selbst, Tastatur, Safe
-    Area), immer nur eine, weitere warten (eine mit Aktion
+    Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
+    Bild für Bild nach `resize`, `consens-native:keyboard` und
+    `consensio:field-room` und wenn sich die Größe des Felds ändert), immer nur eine, weitere warten (eine mit Aktion
     verdrängt sofort, die vorige wird „expired“; Ersetzen — Aktion oder
     gleicher `key` — schaltet die Warteschlange nicht weiter), `role=status`,
     Dauer nach Wortzahl (3–10 s, mit Aktion ≥ 5 s), Fehler (`tone: "error"`,
@@ -5820,6 +5833,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   über einen Fokus in seinem Klick; `pointerdown` verwirft nur den Klick des
   Tipps. Ein Fokus schon in `pointerdown` öffnete in der iPhone-App (WebKit)
   auf dem Start das Feld ohne Tastatur.
+  Ein geöffneter Chat zeigt am Handy die kleine Zeile; nur ein Entwurf, der in
+  ihm steht, öffnet das Feld (`openBookmark` in `firebase.js`,
+  `composer-drafts.js`).
 - **`composer-invite.js`** (seit 2026-10-15, vor `app-init.js`, nur zur Laufzeit
   gerufen) — lädt zur ersten Frage ein. `window.App.composerInvite`:
   `sendAsGuest()` (erste Prüfung in `window.sendQuestion`, `query-send.js`):
@@ -7727,7 +7743,10 @@ zählte) und
 ohne Byte (`withRequestDeadline` `onIdle`, statt der früheren
 `checkStalledRun`-Prüfung), Tab nach ≥ 20 s Stille wieder sichtbar bzw.
 `online` (der Server schickt spätestens alle 15 s ein Keepalive), oder Reload.
-Dann Polling bis zum Turn-Ende: Netzfehler nur mit Backoff (bis 10 s),
+Dann Polling bis zum Turn-Ende: Netzfehler, 5xx und `device_offline` mit
+Backoff (sichtbar bis 2,5 s, verborgen bis 10 s). Als wieder erreicht gilt der
+Server oder Computer erst nach einer gültigen Antwort, sonst wechselte die Zeile
+bei jedem Versuch;
 `online` und sichtbarer Tab pollen sofort, jeder Poll mit frischem ID-Token und
 10-s-Timeout, nie zwei Polls gleichzeitig; Stream-Bytes halten Polls zurück,
 solange der Stream lebt (20 s). `known:false` fragt `recover_only`:
