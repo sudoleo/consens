@@ -2883,7 +2883,7 @@
     const signs = hold.proof === true && action !== "deny";
     if (signs) {
       if (!(await App.connectAccess?.ready(planRun(context)))) return false;
-      hold = waitingFor(context, { id: hold.id, revision });
+      hold = waitingFor(context, seen);
       if (!hold || hold.deciding) return false;
     }
     hold.deciding = action;
@@ -2891,7 +2891,7 @@
     renderHold();
     const { response, data } = await postDecision(context, "hold",
       { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}),
-        ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown ? { shown: seen.shown } : {}) }, { sign: signs });
+        ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown && action !== "deny" ? { shown: seen.shown } : {}) }, { sign: signs });
     // Decided, or the response or the pause is over (decided in another
     // tab): the card goes, the activity keeps the record. True only when
     // this decision, and a message with it, was taken.

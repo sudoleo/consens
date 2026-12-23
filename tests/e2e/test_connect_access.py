@@ -233,7 +233,8 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         frame(page, "activity", version=1, kind="progress", id="n1/note", text="Ich schaue mir die Seite an.")
         frame(page, "activity", version=1, kind="hold", id=f"hold/hold-{hold['id']}", state="waiting", halt=hold["kind"],
               **{name: hold[name] for name in ("access", "ask", "request", "choices") if name in hold})
-        frame(page, "hold", hold={**hold, "at": _iso()})
+        given = {**hold, "at": _iso()}
+        frame(page, "hold", hold=given)
         card = page.locator("#agentHold .agent-hold-card")
         expect(card).to_be_visible()
         expect(page.locator(".agent-hold-step:visible")).to_be_visible()
@@ -259,6 +260,8 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         line = next(line for line in station.signed + station.unsigned if line.endswith("/hold"))
         assert said["id"] == hold["id"]
         assert (line in station.signed) == (hold is not NETWORK)
+        shown = hashlib.sha256(json.dumps(given, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+        assert said.get("shown") == (None if hold is NETWORK else shown)
         assert {name: said[name] for name in ("action", "choice", "choices") if name in said} == {
             "b00000000001": {"action": "continue"}, "b00000000002": {"action": "deny"}, "b00000000005": {"action": "continue"}, "b00000000003": {"action": "choose", "choice": 2},
             "b00000000004": {"action": "choose", "choices": [0, 2]}}[hold["id"]]
@@ -672,6 +675,34 @@ def test_a_wrong_clock_is_put_right_once(browser, phase4_server):
         card.locator(".agent-hold-continue").click()
         expect(card).to_contain_text("Stell die Uhrzeit")
         expect(card.locator(".agent-hold-deny")).to_be_enabled()
+    finally:
+        context.close()
+
+
+@NARROW
+def test_what_does_not_match_at_the_computer_says_what_to_do(browser, phase4_server, view):
+    context, page, station = start(browser, phase4_server, view)
+    try:
+        in_folder(page)
+        begin(page)
+        station.refuse[f"POST /agent/chats/{asked(page)[0]['chat_id']}/requests/{asked(page)[0]['client_request_id']}/hold"] = (409, {"code": "hold_changed"})
+        frame(page, "hold", hold={**COMMAND, "at": _iso()})
+        card = page.locator("#agentHold .agent-hold-card")
+        card.locator(".agent-hold-continue").click()
+        expect(card).to_contain_text("MacBook Pro fragt etwas anderes, als hier steht.")
+        expect(card.locator(".agent-hold-deny")).to_be_enabled()
+        assert not station.decisions and fits(page)
+        shot(page, f"8-frage-anders-{view[0]}")
+    finally:
+        context.close()
+    context, page, _ = start(browser, phase4_server, view)
+    try:
+        page.evaluate("refusal => { window.__refuse = refusal; }", {"status": 409, "code": "file_changed", "error": "x"})
+        page.locator("#questionInput").fill("Fass die Datei zusammen.")
+        page.locator("#sendButton").click()
+        expect(page.locator(".plan-card:visible")).to_contain_text("Anhang")
+        assert fits(page)
+        shot(page, f"8-anhang-anders-{view[0]}")
     finally:
         context.close()
 
