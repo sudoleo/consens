@@ -244,7 +244,7 @@ export class Terminal {
       options.forEach(({ label, description }, index) => this.print(`  ${index + 1}  ${label}${description ? `: ${description}` : ""}`));
       return this.ask(this.text(multiple ? "asks.numbers" : "asks.number"));
     }
-    if (access.kind === "network") return this.ask(this.text(access.page ? "asks.page" : "asks.network", { ...values, host: access.host }));
+    if (access.kind === "network") return this.ask(this.text(access.loads ? "asks.loads" : access.page ? "asks.page" : "asks.network", { ...values, host: access.host }));
     this.say("asks.command", { ...values, text: access.command.split("\n").map((line) => `    ${line}`).join("\n") });
     if (access.folder) this.say("asks.folder", { folder: access.folder });
     if (access.why) this.say("asks.why", { why: access.why });

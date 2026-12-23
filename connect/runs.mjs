@@ -981,6 +981,7 @@ export class Runs {
     if (run.over) return;
     run.over = true;
     run.holds.close();
+    this.looks?.leave(run);
     if (run.changing) this.changes.drop(run.changing);
     // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
     try {

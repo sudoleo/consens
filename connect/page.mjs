@@ -1,0 +1,623 @@
+/**
+ * One page the AI looks at and uses, with the windows it opens: what is on it,
+ * what went wrong on it, and clicks and keys as a person's. It shows the
+ * projects this chat has started and nothing else; what they load from elsewhere
+ * goes by the rules of the chat (`outside`). Whatever a page does, a call comes
+ * to an end: a dialog, a script without an end and a crash each have an answer.
+ */
+import { outline, shortUrl } from "./outline.mjs";
+import { Way, portHere } from "./way.mjs";
+
+const START = { width: 1280, height: 800 };
+const SIZES = [240, 2560];
+/** Narrower than this it is taken for a phone, as pages do themselves. */
+const PHONE = 600;
+const QUIET = 300;
+/** `hangs`: no sign from the page for so long, as when a script does not end. `settle`: some pages never stop loading. */
+const TIMES = { load: 20_000, hangs: 8000, settle: 5000 };
+const MOST_WINDOWS = 5;
+const MOST_NOTES = 20;
+const NOTE = 400;
+const MOST_WAIT = 10;
+/** One picture for the AI. Both providers make a larger one smaller. */
+const QUALITY = 72;
+
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); });
+const cut = (text, limit = NOTE) => {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  return flat.length > limit ? `${flat.slice(0, limit - 1).toWellFormed()}…` : flat;
+};
+/** Something the AI is told, not a fault of this program. */
+export const told = (message, code = "") => Object.assign(new Error(message), { told: true, code });
+
+const MODIFIERS = { alt: 1, option: 1, control: 2, ctrl: 2, meta: 4, cmd: 4, command: 4, shift: 8 };
+const KEYS = {
+  enter: ["Enter", 13, "\r"], tab: ["Tab", 9], escape: ["Escape", 27], esc: ["Escape", 27], backspace: ["Backspace", 8], delete: ["Delete", 46], space: [" ", 32, " "],
+  arrowleft: ["ArrowLeft", 37], arrowup: ["ArrowUp", 38], arrowright: ["ArrowRight", 39], arrowdown: ["ArrowDown", 40], left: ["ArrowLeft", 37], up: ["ArrowUp", 38], right: ["ArrowRight", 39], down: ["ArrowDown", 40],
+  home: ["Home", 36], end: ["End", 35], pageup: ["PageUp", 33], pagedown: ["PageDown", 34], ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i + 1}`, [`F${i + 1}`, 112 + i]])),
+};
+
+/** `Control+Shift+K` as the browser wants it, or null. */
+export function keyOf(text) {
+  const [, held, last] = /^((?:[^+]+\+)*)(.+)$/s.exec(String(text ?? "")) || [];
+  if (!last) return null;
+  let modifiers = 0;
+  for (const part of held.split("+").slice(0, -1)) {
+    const one = MODIFIERS[part.trim().toLowerCase()];
+    if (!one) return null;
+    modifiers |= one;
+  }
+  const named = KEYS[last.trim().toLowerCase()] || (last === " " ? KEYS.space : null);
+  if (!named && [...last].length !== 1) return null;
+  const [key, code, typed = named ? "" : last] = named || [last, last.toUpperCase().charCodeAt(0)];
+  // With one of these held it is a shortcut and writes nothing.
+  const writes = modifiers & 7 ? "" : typed;
+  return {
+    modifiers, key, windowsVirtualKeyCode: code, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key === " " ? "Space" : key,
+    ...(writes ? { text: writes } : {}), ...(modifiers & 6 && key.toLowerCase() === "a" ? { commands: ["selectAll"] } : {}),
+  };
+}
+
+/** In the page, on the element: is the one at its middle this one or part of it, or it part of that. */
+const COVERED = `function (other) {
+  const up = (node) => node.parentNode || node.host || null;
+  for (let node = other; node; node = up(node)) if (node === this) return "";
+  for (let node = this; node; node = up(node)) if (node === other) return "";
+  const label = this.closest && this.closest("label");
+  if (label && label.contains(other)) return "";
+  if (this.labels && [...this.labels].some((one) => one.contains(other))) return "";
+  const name = other.nodeType === 1 ? other : other.parentElement;
+  return name ? (name.tagName.toLowerCase() + (name.id ? "#" + name.id : "") + (typeof name.className === "string" && name.className ? "." + name.className.trim().split(/\\s+/).slice(0, 2).join(".") : "")) : "something else";
+}`;
+/** In the page, on a field: "typed" where keys can write, "done" where the value was set, else why not. */
+const FILL = `function (text) {
+  const { tagName, type } = this;
+  const changed = () => { this.dispatchEvent(new Event("input", { bubbles: true })); this.dispatchEvent(new Event("change", { bubbles: true })); };
+  if (this.disabled) return "It is disabled.";
+  if (this.readOnly) return "It is read-only.";
+  if (tagName === "SELECT") {
+    const flat = (value) => value.replace(/\\s+/g, " ").trim();
+    const all = [...this.options];
+    const one = all.find((option) => flat(option.text) === flat(text)) || all.find((option) => option.value === text) || all.find((option) => flat(option.text).toLowerCase() === flat(text).toLowerCase());
+    if (!one) return "It has no such option. Options: " + all.slice(0, 30).map((option) => JSON.stringify(flat(option.text))).join(", ");
+    this.focus(); one.selected = true; changed();
+    return "done";
+  }
+  if (tagName === "INPUT" && type === "file") return "Files of this computer cannot be given to a page.";
+  if (tagName === "INPUT" && ["checkbox", "radio", "button", "submit", "reset", "image"].includes(type)) return "Nothing can be typed into it.";
+  if (tagName === "INPUT" && ["date", "time", "datetime-local", "month", "week", "color", "range"].includes(type)) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(this, text);
+    if (text && this.value !== text && type !== "range") return "It does not take this value. A " + type + " field takes " + ({ date: "2026-01-31", time: "13:45", "datetime-local": "2026-01-31T13:45", month: "2026-01", week: "2026-W05", color: "#1a2b3c" })[type] + ".";
+    this.focus(); changed();
+    return "done";
+  }
+  this.focus();
+  if (["INPUT", "TEXTAREA"].includes(tagName)) { this.select(); return "typed"; }
+  if (this.isContentEditable) { const range = document.createRange(); range.selectNodeContents(this); const now = getSelection(); now.removeAllRanges(); now.addRange(range); return "typed"; }
+  return "Nothing can be typed into it.";
+}`;
+
+class Window {
+  constructor(viewer, { sessionId, targetInfo: { targetId, url } }) {
+    Object.assign(this, { viewer, session: sessionId, target: targetId, url, title: "", dialog: null, moving: false, heard: Date.now(), asking: 0 });
+    this.requests = new Map();
+    this.open = new Set();
+    this.dialogs = new Set();
+    /** Element to its mark. Numbers of elements count within one window only. */
+    this.marks = new Map();
+  }
+
+  send(method, params, timeout = this.viewer.times.hangs) {
+    return this.viewer.browser.send(method, params, { session: this.session, timeout });
+  }
+
+  /**
+   * Before it has loaded anything: it stands still until the last of these, and
+   * some windows answer none of them before that. They are heeded in their order.
+   */
+  async begin() {
+    const { viewer } = this;
+    viewer.browser.sessions.set(this.session, (method, params) => this.hear(method, params));
+    this.main = this.target;
+    await Promise.all([
+      this.send("Page.enable"), this.send("Runtime.enable"), this.send("Network.enable", { maxTotalBufferSize: 1024 * 1024, maxResourceBufferSize: 1024 * 1024 }), this.send("Log.enable"), this.send("Inspector.enable"), this.send("DOM.enable"),
+      this.send("Page.setInterceptFileChooserDialog", { enabled: true }), this.send("Network.setBypassServiceWorker", { bypass: true }),
+      this.send("Fetch.enable", { patterns: [{ urlPattern: "*" }], handleAuthRequests: true }), this.size(viewer.dimensions),
+      this.send("Runtime.runIfWaitingForDebugger"),
+    ]);
+  }
+
+  size({ width, height }) {
+    return this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < PHONE });
+  }
+
+  hear(method, params) {
+    const { viewer } = this;
+    this.heard = Date.now();
+    if (method === "Fetch.requestPaused") this.request(params).catch(() => {});
+    else if (method === "Fetch.authRequired") this.send("Fetch.continueWithAuth", { requestId: params.requestId, authChallengeResponse: params.authChallenge.source === "Proxy" ? { response: "ProvideCredentials", username: "consens", password: viewer.way.secret } : { response: "CancelAuth" } }).catch(() => {});
+    else if (method === "Network.requestWillBeSent") {
+      this.requests.set(params.requestId, `${params.request.method} ${params.request.url}`);
+      // Without a loader it is a worker's, and only the worker hears of its end.
+      if (params.loaderId && !["WebSocket", "EventSource", "Ping", "Media"].includes(params.type)) this.open.add(params.requestId);
+    } else if (method === "Network.responseReceived") {
+      // Every browser asks for this one by itself.
+      if (params.response.status >= 400 && new URL(params.response.url).pathname !== "/favicon.ico") viewer.note("network", `${this.name(params.requestId)} → ${params.response.status}`);
+      if (/^text\/event-stream/.test(params.response.mimeType)) this.open.delete(params.requestId);
+    } else if (method === "Network.loadingFinished") this.finished(params.requestId);
+    else if (method === "Network.loadingFailed") {
+      // What the page itself gave up, and what was refused here, which is said in other words.
+      if (!params.canceled && !params.blockedReason && !viewer.refused.has(this.requests.get(params.requestId)?.split(" ")[1])) viewer.note("network", `${this.name(params.requestId)} → ${params.errorText}`);
+      this.finished(params.requestId);
+    } else if (method === "Runtime.exceptionThrown") {
+      const { exception, text, url, lineNumber } = params.exceptionDetails;
+      viewer.note("console", `${exception?.description?.split("\n")[0] || text}${url ? ` (${shortUrl(url, this.url)}:${lineNumber + 1})` : ""}`);
+    } else if (method === "Runtime.consoleAPICalled" && ["error", "warning", "assert"].includes(params.type)) {
+      const frame = params.stackTrace?.callFrames[0];
+      viewer.note("console", `${params.type}: ${params.args.map((one) => one.value ?? one.description ?? one.unserializableValue ?? one.type).join(" ")}${frame?.url ? ` (${shortUrl(frame.url, this.url)}:${frame.lineNumber + 1})` : ""}`);
+    } else if (method === "Log.entryAdded" && params.entry.level === "error" && params.entry.source !== "network") viewer.note("console", `error: ${params.entry.text}`);
+    else if (method === "Page.frameStartedLoading" && params.frameId === this.main) this.moving = true;
+    else if (method === "Page.frameStoppedLoading" && params.frameId === this.main) this.moving = false;
+    else if (method === "Page.frameNavigated" && !params.frame.parentId) {
+      this.url = params.frame.url + (params.frame.urlFragment || "");
+      this.open.clear();
+      this.requests.clear();
+      this.shown ||= viewer.ours(this.url);
+      this.marks.clear();
+    } else if (method === "Page.navigatedWithinDocument" && params.frameId === this.main) this.url = params.url;
+    else if (method === "Page.javascriptDialogOpening") this.ask(params);
+    else if (method === "Page.javascriptDialogClosed") this.dialog = null;
+    else if (method === "Page.fileChooserOpened") viewer.note("refused", "The page asked for a file of this computer. It gets none.");
+    else if (method === "Inspector.targetCrashed") viewer.lost(this, "The page crashed and was closed.");
+    else if (method === "gone") viewer.lost(this, "");
+  }
+
+  name(id) {
+    const [method, url] = (this.requests.get(id) || " ").split(" ");
+    return `${method} ${shortUrl(url, this.url)}`;
+  }
+
+  finished(id) {
+    this.open.delete(id);
+    this.requests.delete(id);
+  }
+
+  /** Where every request of the page comes by before it leaves the browser, each step of a redirect as well. */
+  async request({ requestId, request: { url }, frameId, resourceType, responseStatusCode, responseErrorReason }) {
+    const { viewer } = this;
+    if (responseStatusCode || responseErrorReason) return this.send("Fetch.continueRequest", { requestId });
+    const page = resourceType === "Document" && frameId === this.main;
+    let reason = "";
+    if (viewer.ours(url) || /^(data|blob|about):/.test(url)) reason = "";
+    else if (page) reason = "the page itself only shows projects of this chat that are running";
+    else if (portHere(url)) reason = "no running project of this chat has this address";
+    else if (!/^https:/.test(url)) reason = "only https is loaded from elsewhere";
+    else {
+      this.asking += 1;
+      try {
+        reason = await viewer.may(new URL(url).hostname);
+      } finally {
+        this.asking -= 1;
+        this.heard = Date.now();
+      }
+    }
+    if (!reason) return this.send("Fetch.continueRequest", { requestId });
+    viewer.refuse(url, reason);
+    // A new window that may not show what it was opened for has nothing to show.
+    if (page && !this.shown && viewer.windows.some((one) => one !== this)) return viewer.shut(this);
+    return this.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+  }
+
+  /** The page stands still until it is answered. A notice has only one answer, and leaving is what was asked for. */
+  ask({ type, message, defaultPrompt }) {
+    if (type === "alert" || type === "beforeunload") {
+      if (type === "alert") this.viewer.note("dialog", `alert: ${cut(message)}`);
+      this.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
+      return;
+    }
+    this.dialog = { type, message: cut(message), ...(defaultPrompt ? { value: cut(defaultPrompt) } : {}) };
+    for (const wake of this.dialogs) wake();
+    this.dialogs.clear();
+  }
+
+  /** What a click sets off does not come back while a dialog is open. */
+  async until(work) {
+    let wake;
+    const dialog = new Promise((resolve) => { wake = resolve; this.dialogs.add(resolve); });
+    try {
+      const done = work.then((value) => ({ value }));
+      done.catch(() => {});
+      return (await Promise.race([done, dialog]))?.value;
+    } finally {
+      this.dialogs.delete(wake);
+    }
+  }
+
+  /** Until nothing more comes, for a while at most: some pages never stop loading. */
+  async settle(limit = this.viewer.times.settle) {
+    await sleep(60);
+    let left = limit;
+    let quiet = 0;
+    while (left > 0 && quiet < QUIET && !this.dialog && !this.over) {
+      await sleep(50);
+      // While the person is asked, nobody loses time over it.
+      if (this.asking) continue;
+      left -= 50;
+      quiet = this.open.size || this.moving ? 0 : quiet + 50;
+    }
+    // A window behind another one draws nothing.
+    if (!this.dialog && !this.over && this.viewer.now === this) await this.until(this.run("new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done(1))); setTimeout(done, 500); })"));
+  }
+
+  async run(expression) {
+    const { result } = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    return result.value;
+  }
+
+  async on(node, declaration, ...args) {
+    const { object } = await this.send("DOM.resolveNode", { backendNodeId: node });
+    const { result, exceptionDetails } = await this.send("Runtime.callFunctionOn", {
+      objectId: object.objectId, functionDeclaration: declaration, arguments: args, returnByValue: true, userGesture: true,
+    });
+    if (exceptionDetails) throw told("The page refused it.");
+    return result.value;
+  }
+
+  async read(mark) {
+    const { frameTree } = await this.send("Page.getFrameTree");
+    const frames = new Map();
+    const visit = async ({ frame, childFrames = [] }, below) => {
+      const { nodes } = await this.send("Accessibility.getFullAXTree", { frameId: frame.id });
+      const one = { nodes, base: frame.url };
+      if (below) {
+        const { backendNodeId } = await this.send("DOM.getFrameOwner", { frameId: frame.id });
+        frames.set(backendNodeId, one);
+      }
+      // One that is just going has nothing to show.
+      for (const child of childFrames.slice(0, 20)) await visit(child, true).catch((error) => { if (error.code !== "refused") throw error; });
+      return one;
+    };
+    const frame = await visit(frameTree, false);
+    return outline({ frame, inside: (node) => frames.get(node) || null, mark });
+  }
+
+  async picture() {
+    const { data } = await this.send("Page.captureScreenshot", { format: "jpeg", quality: QUALITY });
+    return data;
+  }
+}
+
+export class Page {
+  /**
+   * `projects()` lists what this chat has running now (running.mjs `of`), and
+   * `address(id)` resolves to where one listens at this very moment, or null.
+   * `outside(host)` resolves to "" when the page may load from there, else to
+   * the reason why not. `gate` is for tests of the addresses (guard.mjs).
+   */
+  constructor({ projects, address, outside, gate = {}, times = {} }) {
+    Object.assign(this, { projects, locate: address, outside, dimensions: { ...START }, windows: [], now: null, notes: [], times: { ...TIMES, ...times }, last: 0, address: "", ended: "" });
+    /** Hosts the chat may reach, asked once each, and what was refused. */
+    this.asked = new Map();
+    this.free = new Set();
+    this.refused = new Set();
+    this.way = new Way({ inside: (port) => this.inside(port), outside: (host) => this.free.has(host), ...gate });
+  }
+
+  ours(url) {
+    const port = portHere(url);
+    return Boolean(port) && this.projects().some((one) => one.port === port);
+  }
+
+  async inside(port) {
+    for (const { id } of this.projects().filter((one) => one.port === port)) {
+      const at = await this.locate(id);
+      if (at?.port === port) return at.host;
+    }
+    return "";
+  }
+
+  may(host) {
+    if (!this.asked.has(host)) {
+      this.asked.set(host, this.outside(host).then((reason) => {
+        if (!reason) this.free.add(host);
+        return reason;
+      }));
+    }
+    return this.asked.get(host);
+  }
+
+  refuse(url, reason) {
+    this.refused.add(url);
+    this.note("refused", `Not loaded: ${cut(url, 200)} (${reason})`);
+  }
+
+  /** The same thing over and over is one line with a number. */
+  note(kind, text) {
+    const words = cut(text);
+    const same = this.notes.find((one) => one.kind === kind && one.text === words);
+    if (same) same.times += 1;
+    else this.notes.push({ kind, text: words, times: 1 });
+    // The first ones say where it began, the last ones where it stands.
+    const own = this.notes.filter((one) => one.kind === kind);
+    if (own.length > MOST_NOTES) {
+      this.left = { ...this.left, [kind]: (this.left?.[kind] || 0) + 1 };
+      this.notes.splice(this.notes.indexOf(own[MOST_NOTES / 2]), 1);
+    }
+  }
+
+  /** What was noted since somebody last looked. */
+  news() {
+    const { notes, left = {} } = this;
+    this.notes = [];
+    this.left = {};
+    return { notes, left };
+  }
+
+  async open(browser) {
+    const proxy = await this.way.open();
+    this.seat = await browser.context({
+      proxy, attached: (params) => this.attached(params), ended: (why) => this.gone(why),
+      downloads: ({ url, suggestedFilename }) => { if ([...this.windows].length) this.note("refused", `Not downloaded: ${cut(suggestedFilename || url, 200)}`); },
+    });
+    this.browser = this.seat.browser;
+  }
+
+  attached(params) {
+    const one = new Window(this, params);
+    // It has to run before it can close: the page that opened it waits for that.
+    one.ready = one.begin().then(() => {
+      if (one.over) return undefined;
+      if (this.windows.length >= MOST_WINDOWS) {
+        this.note("refused", `No more than ${MOST_WINDOWS} windows can be open.`);
+        return this.shut(one);
+      }
+      this.windows.push(one);
+      this.now = one;
+      return undefined;
+    });
+    this.coming = Promise.allSettled([this.coming, one.ready]);
+    one.ready.catch(() => {});
+  }
+
+  shut(one) {
+    this.lost(one, "");
+    return this.browser.send("Target.closeTarget", { targetId: one.target }).catch(() => {});
+  }
+
+  /** A window is gone: closed, crashed or hanging. The one before it is the page then. */
+  lost(one, why) {
+    if (one.over) return;
+    one.over = true;
+    this.browser.drop(one.session, "page_gone");
+    this.windows = this.windows.filter((other) => other !== one);
+    if (why) {
+      this.note("refused", why);
+      this.shut(one);
+    }
+    if (this.now === one) this.now = this.windows.at(-1) || null;
+  }
+
+  gone(why) {
+    this.ended ||= why || "gone";
+    for (const one of this.windows) one.over = true;
+    this.windows = [];
+    this.now = null;
+  }
+
+  /** A script without an end keeps its process busy until that is ended, and only the browser can do that. */
+  async hangs(one) {
+    this.lost(one, `The page did not respond for ${this.times.hangs / 1000} seconds, as when a script runs without an end, and was closed. Its address was ${one.url}.`);
+    const { targetInfos = [] } = await this.browser.send("Target.getTargets").catch(() => ({}));
+    if (targetInfos.some(({ targetId }) => targetId === one.target)) {
+      await sleep(2000);
+      const { targetInfos: later = [] } = await this.browser.send("Target.getTargets").catch(() => ({}));
+      if (later.some(({ targetId }) => targetId === one.target)) this.browser.kill("hangs");
+    }
+  }
+
+  /** Where `address` leads, among the running projects. */
+  resolve(address) {
+    const projects = this.projects();
+    if (!projects.length) throw told("No project of this chat is running, so there is no page to open.", "nothing_running");
+    const here = this.now && this.ours(this.now.url) ? this.now.url : projects[0].origin;
+    let url;
+    try {
+      url = new URL(address || "/", here);
+    } catch {
+      throw told(`${JSON.stringify(cut(address, 200))} is no address.`);
+    }
+    if (!this.ours(url.href)) throw told(`${cut(url.href, 200)} is not one of the running projects of this chat: ${projects.map(({ origin }) => origin).join(", ")}.`, "elsewhere");
+    return url.href;
+  }
+
+  async go(address) {
+    const url = this.resolve(address);
+    if (!this.now) {
+      await this.browser.send("Target.createTarget", { url: "about:blank", browserContextId: this.seat.id });
+      await sleep(0);
+      await this.coming;
+      if (!this.now) throw told("No page could be opened.");
+    }
+    const { now } = this;
+    const { errorText } = await now.until(now.send("Page.navigate", { url }, this.times.load)).catch((error) => {
+      if (error.code === "late") return { errorText: `no answer within ${this.times.load / 1000} seconds` };
+      throw error;
+    }) || {};
+    if (errorText && errorText !== "net::ERR_ABORTED") {
+      this.address = url;
+      throw told(`${url} could not be loaded: ${errorText}`, "not_loaded");
+    }
+    await now.settle(this.times.settle * 2);
+  }
+
+  mark({ marks }, node) {
+    if (!marks.has(node)) {
+      this.last += 1;
+      marks.set(node, `e${this.last}`);
+    }
+    return marks.get(node);
+  }
+
+  /** The element behind a mark, in view, and the place in its middle. */
+  async place(ref) {
+    const { now } = this;
+    const node = [...now.marks].find(([, mark]) => mark === ref)?.[0];
+    if (!node) throw told(`There is no ${JSON.stringify(cut(ref, 20))} on this page.`);
+    const missing = (error) => { throw error.code === "refused" ? told(`${ref} is no longer on the page.`) : error; };
+    await now.send("DOM.describeNode", { backendNodeId: node }).catch(missing);
+    await now.send("DOM.scrollIntoViewIfNeeded", { backendNodeId: node }).catch((error) => { throw error.code === "refused" ? told(`${ref} is not visible.`) : error; });
+    let at = null;
+    // What still moves is not clicked where it was.
+    for (let tries = 0; tries < 20; tries += 1) {
+      const { quads } = await now.send("DOM.getContentQuads", { backendNodeId: node }).catch(() => ({ quads: [] }));
+      const [quad] = quads.filter((one) => Math.abs(one[2] - one[0]) + Math.abs(one[5] - one[1]) > 0);
+      if (!quad) throw told(`${ref} is not visible.`);
+      const next = { x: (quad[0] + quad[2] + quad[4] + quad[6]) / 4, y: (quad[1] + quad[3] + quad[5] + quad[7]) / 4 };
+      if (at && Math.abs(at.x - next.x) + Math.abs(at.y - next.y) < 1) return { node, ...next };
+      at = next;
+      await sleep(40);
+    }
+    return { node, ...at };
+  }
+
+  async point(step) {
+    if (step.ref === undefined) {
+      const { x, y } = step;
+      if (![x, y].every(Number.isFinite)) throw told("It needs `ref`, or `x` and `y`.");
+      if (x < 0 || y < 0 || x >= this.dimensions.width || y >= this.dimensions.height) throw told(`${x}, ${y} is outside the picture of ${this.dimensions.width}×${this.dimensions.height}.`);
+      return { x, y };
+    }
+    const at = await this.place(step.ref);
+    const found = await this.now.send("DOM.getNodeForLocation", { x: Math.round(at.x), y: Math.round(at.y) }).catch(() => null);
+    if (found) {
+      const { object } = await this.now.send("DOM.resolveNode", { backendNodeId: found.backendNodeId });
+      const cover = await this.now.on(at.node, COVERED, { objectId: object.objectId });
+      if (cover) throw told(`${step.ref} is covered by ${cut(cover, 100)}.`);
+    }
+    return at;
+  }
+
+  mouse(type, { x, y }, more = {}) {
+    return this.now.until(this.now.send("Input.dispatchMouseEvent", { type, x, y, ...more }));
+  }
+
+  async step(step) {
+    const { now } = this;
+    const what = step?.do;
+    if (what === "open") return this.go(step.address);
+    if (!now) throw told("No page is open.");
+    if (now.dialog && !["accept", "dismiss"].includes(what)) throw told(`A dialog is open (${now.dialog.type}: ${JSON.stringify(now.dialog.message)}). \`accept\` or \`dismiss\` answers it.`);
+    if (what === "click" || what === "hover") {
+      const at = await this.point(step);
+      await this.mouse("mouseMoved", at);
+      if (what === "click") {
+        await this.mouse("mousePressed", at, { button: "left", buttons: 1, clickCount: 1 });
+        if (!now.over) await this.mouse("mouseReleased", at, { button: "left", clickCount: 1 });
+      }
+    } else if (what === "type") {
+      const text = String(step.text ?? "");
+      if (step.ref !== undefined) {
+        const { node } = await this.place(step.ref);
+        const how = await now.until(now.on(node, FILL, { value: text }));
+        if (how && !["typed", "done"].includes(how)) throw told(`Nothing was typed into ${step.ref}. ${how}`);
+        if (how === "typed") await now.until(text ? now.send("Input.insertText", { text }) : this.press(keyOf("Delete")));
+      } else await now.until(now.send("Input.insertText", { text }));
+    } else if (what === "key") {
+      const key = keyOf(step.key);
+      if (!key) throw told(`${JSON.stringify(cut(step.key, 40))} is no key. Keys are single characters and Enter, Tab, Escape, Backspace, Delete, Space, ArrowLeft, ArrowUp, ArrowRight, ArrowDown, Home, End, PageUp, PageDown and F1 to F12, with Control+, Shift+, Alt+ or Meta+ in front.`);
+      await now.until(this.press(key));
+    } else if (what === "scroll") {
+      const at = step.ref === undefined ? { x: this.dimensions.width / 2, y: this.dimensions.height / 2 } : await this.place(step.ref);
+      if (step.y !== undefined) await this.mouse("mouseWheel", at, { deltaX: 0, deltaY: Number(step.y) || 0 });
+    } else if (what === "size") {
+      const [least, most] = SIZES;
+      const { width, height } = { ...this.dimensions, ...step };
+      if (![width, height].every((one) => Number.isInteger(one) && one >= least && one <= most)) throw told(`\`width\` and \`height\` are whole numbers from ${least} to ${most}.`);
+      this.dimensions = { width, height };
+      for (const one of this.windows) await one.size(this.dimensions);
+    } else if (what === "wait") {
+      const seconds = Math.min(MOST_WAIT, Math.max(0, Number(step.seconds) || 1));
+      await Promise.race([sleep(seconds * 1000), now.until(new Promise(() => {}))]);
+    } else if (what === "back") {
+      const { currentIndex, entries } = await now.send("Page.getNavigationHistory");
+      const before = entries[currentIndex - 1];
+      if (!before || before.url === "about:blank") throw told("There is no page before this one.");
+      await now.until(now.send("Page.navigateToHistoryEntry", { entryId: before.id }));
+    } else if (what === "accept" || what === "dismiss") {
+      if (!now.dialog) throw told("No dialog is open.");
+      const { value = "" } = now.dialog;
+      now.dialog = null;
+      await now.until(now.send("Page.handleJavaScriptDialog", { accept: what === "accept", ...(what === "accept" ? { promptText: step.text === undefined ? value : String(step.text) } : {}) }));
+    } else if (what === "window") {
+      const other = this.windows[step.number - 1];
+      if (!other) throw told(`There is no window ${JSON.stringify(step.number) ?? ""}. ${this.windows.length} are open.`);
+      this.now = other;
+      await other.send("Page.bringToFront");
+    } else throw told(`${JSON.stringify(cut(what, 40))} is no step.`);
+    // A window it opened shows up a moment later and is the page then.
+    await now.settle();
+    await this.coming;
+    if (this.now && this.now !== now) await this.now.settle();
+    return undefined;
+  }
+
+  async press({ commands, ...key }) {
+    await this.now.send("Input.dispatchKeyEvent", { type: key.text ? "keyDown" : "rawKeyDown", ...key, ...(commands ? { commands } : {}) });
+    const { text: _text, ...up } = key;
+    await this.now.send("Input.dispatchKeyEvent", { type: "keyUp", ...up });
+  }
+
+  /** Does the steps up to the first that does not work. Returns `{ done, error }`: how many, and why the next one did not. */
+  async act(steps, gone = null) {
+    let done = 0;
+    for (const step of steps) {
+      if (gone?.aborted) return { done, error: "This was cut off." };
+      const { now } = this;
+      try {
+        await this.step(step);
+      } catch (error) {
+        if (error.told) return { done, error: error.message, code: error.code };
+        if (this.ended) throw error;
+        if (error.code === "late" && now && !now.over) await this.hangs(now);
+        // The click that closes a window or ends the page did what it should.
+        else if (error.code !== "page_gone") return { done, error: "The page did not take it." };
+      }
+      if (this.ended) throw told("The browser ended.", this.ended);
+      done += 1;
+      if (now?.over && !this.now && done < steps.length) return { done, error: "No page is open any more." };
+    }
+    return { done, error: "" };
+  }
+
+  /** `{ url, title, picture, lines, dialog, windows, scrolled }` of what is there now, or null without a page. */
+  async look() {
+    const { now } = this;
+    if (!now) return null;
+    const windows = this.windows.map((one) => ({ url: one.url, now: one === now }));
+    if (now.dialog) return { url: now.url, title: now.title, dialog: now.dialog, windows, lines: [], picture: "" };
+    try {
+      // A page that hangs says so here, before anything waits for a picture of it.
+      const { title, scrolled } = JSON.parse(await now.run("JSON.stringify({ title: document.title, scrolled: [Math.round(scrollY), document.documentElement?.scrollHeight || 0] })"));
+      now.title = cut(title, 200);
+      const lines = await now.read((node) => this.mark(now, node));
+      const picture = await now.picture();
+      this.address = now.url;
+      return { url: now.url, title: now.title, scrolled, lines, picture, windows, size: { ...this.dimensions }, loading: now.open.size };
+    } catch (error) {
+      if (this.ended) throw told("The browser ended.", this.ended);
+      if (now.dialog) return this.look();
+      if (error.code === "late") {
+        await this.hangs(now);
+        return null;
+      }
+      if (now.over) return this.now ? this.look() : null;
+      throw error;
+    }
+  }
+
+  async close() {
+    this.ended ||= "closed";
+    await this.seat?.close();
+    await this.way.close();
+  }
+}

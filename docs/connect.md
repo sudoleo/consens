@@ -1461,7 +1461,7 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   fragt, beginnt die Antwort nicht (`sandbox_unavailable`).
 - Eigene Einstellungen, Hooks, MCP-Server und Plugins des Nutzers in Claude Code
   und Codex werden weder geladen noch verändert. Von selbst gibt es nur den MCP-Server des
-  Programms mit dem Werkzeug `delegate`; dazu kommt auf der Stufe „Ganzer Computer“, was der
+  Programms (`toolbox.mjs`); dazu kommt auf der Stufe „Ganzer Computer“, was der
   Nutzer [einzeln einschaltet](#eigene-skills-und-werkzeuge).
 - Für einen Helfer gelten Sandbox und Rechte jedes Chats.
 - Ein Lauf je Chat. Wie viele zugleich, entscheidet der Computer (`connect/slots.mjs`).
@@ -1771,7 +1771,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 
 ```
 {type: "hold", hold: {id: 12 Hex-Zeichen, at, timeout_seconds, kind: "access" | "ask", proof: true | false,
-  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host, page?: true},
+  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host, page?: true, loads?: true},
   ask: "choice", request, choices: ["…"], options: [{label, description}], multiple}}
 {type: "hold", hold: null, id, decision}
 ```
@@ -1783,7 +1783,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
   Befehl außerhalb laufen: `folder` ist dann leer, die Seite schreibt „außerhalb des
   Ordners“. Den Pfad zeigt nur der Computer.
 - `page: true`: Die KI will eine Seite dieser Adresse lesen. Ohne das Feld will ein Befehl sie
-  erreichen.
+  erreichen. Mit `loads: true` lädt die Seite, die die KI [ausprobiert](#der-browser-der-ki), etwas von dort.
 - `proof: true` heißt, jede Antwort außer `deny` braucht eine Unterschrift.
 - Hält ein Prüfer die Arbeit an, ist `kind` der Grund und `ask`/`access` fehlen („Anhalten
   und Hinweise während der Arbeit“).
@@ -1962,6 +1962,48 @@ Slash-Befehle bleiben immer aus. Gelesen wird nur, geändert nie etwas.
 Gemessen am 2026-12-23 auf dem Mac mit Claude Code 2.1.355 und Codex 0.179.0 gegen
 nachgestellte Schnittstellen und einen Ordner voller Köder: Beim Modell kam nur an, was
 eingeschaltet war.
+
+### Der Browser der KI
+
+Die KI eines Chats sieht sich an, was sie gebaut hat, und probiert es aus (`connect/looks.mjs`).
+Zwei Werkzeuge, wo der Chat Befehle ausführen darf oder schon ein Projekt hat:
+
+- `look_at_page {line?}`: Bild (JPEG, als Bild im Ergebnis), Text der Seite in der Reihenfolge
+  eines Vorleseprogramms mit Marken wie `[e5]` an allem Bedienbaren, Fehler aus Konsole und Netz
+  seit dem letzten Mal. Ein langer Text geht mit `line` weiter.
+- `act_on_page {steps}`: bis zu 20 Schritte (`click`, `hover`, `type`, `key`, `scroll`, `open`, `back`, `size`,
+  `wait`, `accept`, `dismiss`, `window`) bis zum ersten, der nicht geht; zurück kommt dasselbe.
+
+Für einen Klick wird niemand gefragt. Helfer, Prüfer und Nebenfragen haben die Werkzeuge nicht.
+
+- **Welcher Browser** (`browser.mjs`): das installierte Chrome, Edge, Brave oder Chromium, ohne Fenster, mit
+  leerem eigenem Profil im temporären Ordner des Programms, nie mit dem des Nutzers. Gesteuert wird er
+  über zwei Pipes, ein Port ist nicht offen. **Höchstens einer je Computer**; jeder Chat hat darin einen
+  eigenen Bereich, der mit den anderen nichts teilt. Fehlt er, sagt das Werkzeug das der KI und die
+  Zeile im Chat dem Nutzer; heruntergeladen wird nichts.
+- **Was die Seite zeigt:** nur Projekte dieses Chats, die gerade laufen (`Running.of`), auch bei Links, Skripten,
+  neuen Fenstern und jedem Schritt einer Weiterleitung. Vor jeder Verbindung fragt `Running.address`, ob dort noch
+  ein Programm dieses Starts lauscht.
+- **Was sie nachlädt** (`outside`): nie etwas aus dem eigenen Netz, von außen nur über https. Auf `folder` braucht
+  jede Adresse das Ja des Nutzers (Rückfrage mit `page` und `loads`, gilt für den Chat, höchstens fünf Fragen
+  je Antwort), sonst sind öffentliche frei.
+- **Zwei Stellen setzen das durch.** Die Seite selbst wird bei jeder Anfrage angehalten (`page.mjs`); der einzige Weg aus
+  dem Browser ist ein Proxy im Programm (`way.mjs`, auf `guard.mjs`), der den Namen auflöst, die Adresse
+  prüft und genau sie anwählt. Der Browser löst selbst keine Namen auf.
+- Keine Downloads, keine Dateien, Kamera, Ortung oder Mitteilungen.
+- **Ein Aufruf endet immer:** `confirm` und `prompt` zeigt das Ergebnis, der nächste Schritt beantwortet sie. Eine Seite,
+  die 8 s nicht reagiert oder abstürzt, wird geschlossen, und die KI erfährt es. Höchstens fünf Fenster.
+- **Ende:** mit der Antwort, nach 3 Minuten ohne Aufruf, mit dem Programm, auch wenn es abstürzt (die Pipes
+  schließen). Danach sind Prozesse und Profil weg. Wird die Seite neu geöffnet, sagt das Ergebnis, dass Anmeldung
+  und Eingaben fort sind.
+- **Speicher:** Er beginnt nur, wenn 2 GB frei sind. Skripte einer Seite bekommen 1 GB, ein Prozess höchstens 1,5 GB, alle
+  zusammen 3 GB, sonst endet der Browser (`reason: "memory"`).
+
+Im Verlauf steht je Aufruf ein Eintrag `{kind: "tool", name: "browser", status, action, target?, url, title, page,
+view: {id, width, height}, reason?}`. `action` ist `look`, der einzelne Schritt oder `use` für mehrere; was getippt
+wurde, steht nicht darin. `view.id` ist eine Datei des Chats mit `kind: "page_view"`, die in keiner Liste von
+Dateien erscheint: Das Bild bleibt auf dem Computer und geht mit dem Chat. `reason`: `no_browser`, `no_memory`,
+`no_start`, `memory`, `hangs`, `gone`.
 
 ### Geänderte Dateien
 
@@ -2181,7 +2223,7 @@ nächste Start genau den Ordner weg, auf den der Verweis zeigt.
 
 **Werkzeuge für Helfer.** Beide Anbieterprogramme erreichen Helfer über einen eigenen
 MCP-Server im Programm (`connect/tools.mjs`), nur auf `127.0.0.1`, mit zufälligem Port
-und nichts als vier Werkzeugen: `delegate` gibt Aufgaben ab und wartet, `wait_for_helpers`
+und den Werkzeugen des Programms (`toolbox.mjs`). Für Helfer sind es vier: `delegate` gibt Aufgaben ab und wartet, `wait_for_helpers`
 wartet weiter, `message_helper {helper, message}` reicht einem Helfer etwas nach,
 `stop_helper {helper}` beendet ihn. Jede geöffnete Sitzung hat ein eigenes Token, das
 zu ihrem Chat gehört und mit ihr endet; falsches Token, fremder `Host` und jeder `Origin`
