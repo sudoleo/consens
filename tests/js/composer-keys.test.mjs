@@ -177,9 +177,16 @@ describe("a question of the AI", () => {
   function asked(kind, inner, more = {}) {
     const ctx = boot(more);
     const host = ctx.at("agentHold");
+    host.dataset.id = "h1";
     host.innerHTML = `<section class="agent-hold-card agent-ask-card ${kind}">${inner}</section>`;
     ctx.window.App.composerKeys.number(host.firstElementChild);
     ctx.settling = false;
+    // What lies uppermost at a point; jsdom has no layout.
+    ctx.top = null;
+    ctx.document.elementFromPoint = () => ctx.top || ctx.asking;
+    for (const button of host.querySelectorAll("button")) {
+      button.getBoundingClientRect = () => { ctx.asking = button; return { left: 10, top: 10, width: 40, height: 20 }; };
+    }
     ctx.window.App.holdGuard = { settling: node => node === host && ctx.settling };
     ctx.clicks = [];
     host.addEventListener("click", event => ctx.clicks.push(event.target.textContent));
@@ -215,6 +222,30 @@ describe("a question of the AI", () => {
     expect(ctx.clicks).toEqual([]);
   });
 
+  it("is not answered by a digit while it cannot be seen", () => {
+    const ctx = asked("is-question", CHOICES);
+    const host = ctx.at("agentHold");
+    ctx.field.focus();
+    const says = () => { const taken = ctx.press("1").defaultPrevented; return [taken, ctx.clicks.length]; };
+    // Something lies over it, or it is scrolled out of its card.
+    ctx.top = ctx.at("answer");
+    expect(says()).toEqual([false, 0]);
+    ctx.top = null;
+    // Another view covers the chat.
+    ctx.document.querySelector(".agent-ask-choice").checkVisibility = () => false;
+    expect(says()).toEqual([false, 0]);
+    ctx.document.querySelector(".agent-ask-choice").checkVisibility = () => true;
+    // Another chat loads: the card is still the one of the chat before.
+    ctx.window.App.runRegistry = { opening: () => "b2" };
+    expect(says()).toEqual([false, 0]);
+    ctx.window.App.runRegistry = { opening: () => "" };
+    // Answered, on its way out.
+    delete host.dataset.id;
+    expect(says()).toEqual([false, 0]);
+    host.dataset.id = "h1";
+    expect(says()).toEqual([true, 1]);
+  });
+
   it("takes several answers, and sends them with Enter", () => {
     const ctx = asked("is-question", `<div class="agent-ask-rows"><button class="agent-ask-row" role="checkbox" aria-checked="false">Red</button>
       <button class="agent-ask-row" role="checkbox" aria-checked="false">Blue</button></div>
@@ -227,7 +258,7 @@ describe("a question of the AI", () => {
     expect(ctx.clicks).toEqual(["Blue", "Send answer"]);
   });
 
-  it.each([["a permission", "is-command"], ["a confirmation", "is-confirm"], ["a pause", ""]])("never lets %s through on one key", (_, kind) => {
+  it.each([["a permission", "is-command"], ["a confirmation", "is-confirm"], ["a key", "is-secret"], ["the browser", "is-browser"], ["a pause", ""]])("never lets %s through on one key", (_, kind) => {
     const ctx = asked(kind, `<div class="agent-hold-actions"><button class="agent-ask-choice agent-hold-deny">Stop here</button>
       <button class="agent-ask-choice agent-hold-continue">Allow once</button></div>`);
     ctx.field.focus();

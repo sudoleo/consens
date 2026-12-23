@@ -92,7 +92,8 @@
   // A question of the AI is answered with its digit while the field is empty,
   // several answers with Enter after them. Only a question: a permission and
   // a pause never go through on a single key.
-  const QUESTION = "#agentHold:not([hidden]) .agent-ask-card:is(.is-choice, .is-question)";
+  // An answered card on its way out has no id any more (agent-chat.js leaveHold).
+  const QUESTION = "#agentHold[data-id]:not([hidden]) .agent-ask-card:is(.is-choice, .is-question)";
   const ANSWERS = ".agent-hold-actions > .agent-ask-choice, .agent-ask-row";
   function number(card) {
     if (!card.matches(".agent-ask-card:is(.is-choice, .is-question)")) return;
@@ -100,6 +101,14 @@
       button.dataset.key = String(index + 1);
       button.setAttribute("aria-keyshortcuts", String(index + 1));
     });
+  }
+  // The answer stands there to be read: on screen, nothing over it, and not
+  // left over from the chat before while another one loads.
+  function onTop(button) {
+    if (App.runRegistry?.opening?.() || !shown(button)) return false;
+    const { left, top, width, height } = button.getBoundingClientRect();
+    const there = document.elementFromPoint(left + width / 2, top + height / 2);
+    return Boolean(there) && button.contains(there);
   }
   function answers(event) {
     const enter = event.key === "Enter";
@@ -114,7 +123,7 @@
     if (enter && event.target !== input) return false;
     const button = enter ? card.querySelector(".agent-ask-row[aria-checked=true]") && card.querySelector(".agent-hold-continue")
       : card.querySelector(`[data-key="${event.key}"]`);
-    if (!button) return false;
+    if (!button || !onTop(button)) return false;
     if (!App.holdGuard?.settling(card.parentElement)) button.click();
     return true;
   }

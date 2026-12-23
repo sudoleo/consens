@@ -12444,7 +12444,9 @@ Das Einfügen selbst entscheidet `App.attachments.paste(clipboard)`.
 Eine Rückfrage der KI (`.agent-ask-card.is-choice`/`.is-question` in `#agentHold`)
 beantworten die Ziffern 1 bis 9, solange das Feld leer ist, mehrere Antworten
 schickt Enter ab. `number(card)` schreibt die Ziffer als `data-key` an die Antwort
-(sichtbar nur bei feinem Zeiger). Freigaben, Bestätigungen und Pausen reagieren nie
+(sichtbar nur bei feinem Zeiger). Die Ziffer gilt nur, solange die Antwort zu
+sehen ist und nichts darüber liegt (`elementFromPoint`), und nie, während ein
+anderer Chat lädt. Freigaben, Bestätigungen und Pausen reagieren nie
 auf eine einzelne Taste; die Schutzzeit von `hold-guard.js` gilt auch hier.
 
 **Eigene Prompts** (`saved-prompts.js`, `#savedPromptsDialog`): Router
