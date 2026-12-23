@@ -39,6 +39,17 @@ TECHNICAL_STEP_LIMIT = ("This response reached a technical limit for one agent t
 # Messages the user sends into a running response (add_user_note), on its root
 # receipt, which the run's watcher reads every few seconds anyway.
 USER_NOTES_MAX = 10
+# With the ids of those taken back: the root stays small however often
+# someone sends and takes back.
+USER_NOTES_KEPT = 5 * USER_NOTES_MAX
+
+
+def notes_full(notes):
+    """Whether the run takes no more messages; one taken back does not count."""
+    return (len(notes) >= USER_NOTES_KEPT
+            or sum(not (isinstance(note, dict) and note.get("withdrawn")) for note in notes) >= USER_NOTES_MAX)
+
+
 # What a session keeps for itself: its assignment (the browser loads it on
 # demand) and the ids of its last journal updates, by which a retried
 # ambiguous commit finds that it was saved (publish_agents).
@@ -702,7 +713,7 @@ class AgentSessionStore:
                                         **({"revision": revision} if revision is not None else {})}}
             if action == "steer":
                 notes = list(data.get("user_notes") or [])
-                if len(notes) >= USER_NOTES_MAX:
+                if notes_full(notes):
                     # Nothing decided: the pause stays open for another answer.
                     raise NotesFull("This response already has the most messages it takes while it runs.")
                 update["user_notes"] = [*notes, {"id": uuid4().hex[:12], "text": text[:USER_NOTE_CHARS],
@@ -726,11 +737,14 @@ class AgentSessionStore:
                 raise TurnStatusConflict("This response is no longer running. Send your message as a new one.")
             notes = list(data.get("user_notes") or [])
             known = next((note for note in notes if note_id and isinstance(note, dict) and note.get("id") == note_id), None)
+            if known and known.get("withdrawn"):
+                # Taken back before it arrived (withdraw_user_note).
+                raise TurnStatusConflict("This message was taken back.")
             if known:
                 if known.get("text") != text[:USER_NOTE_CHARS]:
                     raise TurnStatusConflict("This message ID is already in use.")
                 return known
-            if len(notes) >= USER_NOTES_MAX:
+            if notes_full(notes):
                 raise TurnStatusConflict("This response already has the most messages it takes while it runs.")
             note = {"id": note_id or uuid4().hex[:12], "text": text[:USER_NOTE_CHARS],
                     "at": datetime.now(timezone.utc).isoformat(), **({"now": True} if now else {})}
@@ -754,12 +768,59 @@ class AgentSessionStore:
             notes = list(data.get("user_notes") or [])
             index = next((i for i, note in enumerate(notes) if isinstance(note, dict) and note.get("id") == note_id),
                          None)
-            if index is None:
+            if index is None or notes[index].get("withdrawn"):
                 raise KeyError(note_id)
             if notes[index].get("now") is not True:
                 notes[index] = {**notes[index], "now": True}
                 tx.update(ref, {"user_notes": notes})
             return {"user_notes": notes}
+        return self._agent_transaction(uid, operation)
+
+    def withdraw_user_note(self, uid, chat_id, turn_id, note_id):
+        """Takes back a message the run has not read: only its id stays, so
+        its own request still under way finds it taken back (add_user_note).
+        False once the run has it (claim_user_notes): one of the two comes
+        first on the root, never both. Returns the root's messages as saved
+        (DelegationLoop.receive). A response that ended without reading it
+        gave it to nobody: taken back too."""
+        ref = self.receipt_ref(uid, chat_id, turn_id)
+
+        def operation(tx):
+            persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=tx)
+            data = ref.get(transaction=tx).to_dict() or {}
+            notes = list(data.get("user_notes") or [])
+            index = next((i for i, note in enumerate(notes) if isinstance(note, dict) and note.get("id") == note_id),
+                         None)
+            if index is not None and notes[index].get("read"):
+                return False
+            gone = {"id": note_id, "withdrawn": True}
+            if data.get("run_status") != "running" or (index is not None and notes[index].get("withdrawn")):
+                return {"user_notes": [gone]}
+            if index is not None:
+                notes[index] = gone
+            elif len(notes) < USER_NOTES_KEPT:
+                notes.append(gone)
+            tx.update(ref, {"user_notes": notes})
+            return {"user_notes": notes}
+        return self._agent_transaction(uid, operation)
+
+    def claim_user_notes(self, uid, chat_id, turn_id, note_ids, *, run_token):
+        """The run is about to read these messages (DelegationLoop._take_notes):
+        marked, so none can be taken back any more. Returns the ids that were
+        taken back first. One the root does not know came to the run alone
+        (DelegationLoop.decide_unsaved)."""
+        ref = self.receipt_ref(uid, chat_id, turn_id)
+
+        def operation(tx):
+            data = ref.get(transaction=tx).to_dict() or {}
+            notes = list(data.get("user_notes") or [])
+            asked = [i for i, note in enumerate(notes) if isinstance(note, dict) and note.get("id") in note_ids]
+            fresh = [i for i in asked if not notes[i].get("withdrawn") and not notes[i].get("read")]
+            if fresh and data.get("run_token") == run_token and data.get("run_status") == "running":
+                for i in fresh:
+                    notes[i] = {**notes[i], "read": True}
+                tx.update(ref, {"user_notes": notes})
+            return {notes[i]["id"] for i in asked if notes[i].get("withdrawn")}
         return self._agent_transaction(uid, operation)
 
     def stop_delegation(self, uid, chat_id, turn_id):

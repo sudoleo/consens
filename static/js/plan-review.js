@@ -101,7 +101,8 @@
     const id = text(turn?.id) || text(turn?.turn_id);
     const own = App.connect?.chat?.(turn?.plan_chat);
     // Of several answers one has to be chosen first, and who wrote it says who can check it.
-    if (!own || !id || App.connectSeveral?.undecided(turn)) return null;
+    // One on the side only answers (connect/beside.mjs): its computer checks nothing there.
+    if (!own || !id || App.connect.isAside(turn.plan_chat) || App.connectSeveral?.undecided(turn)) return null;
     const key = `${turn.plan_chat} ${id}`;
     const writer = App.connect.planOf(turn.agent_settings?.model_id), answer = text(turn.consensus);
     let check = checks.get(key);

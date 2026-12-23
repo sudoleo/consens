@@ -441,6 +441,9 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   groß würde (`has_more`), und `pinned` nennt dann nur die zuletzt angehefteten
 - `GET /bookmarks/{chat}/conversation?cursor&limit`: Turns samt `running`
 - `PATCH /bookmarks/{chat}/title`, `PATCH /bookmarks/{chat}/pin`
+- `POST /bookmarks/search`, `GET /bookmarks/archived`, `PATCH /bookmarks/{chat}/archive`,
+  `POST /agent/chats/{chat}/branch`, `GET`/`POST /agent/chats/{chat}/side` und
+  `DELETE …/notes/{id}`: [Suchen, archivieren, abzweigen](#suchen-archivieren-abzweigen)
 - `POST /chats {title, temporary}`, `DELETE /chats/{chat}` (mit Rückfrage der
   Oberfläche; löscht Verlauf und Sitzungen, den Arbeitsordner nur, wenn er leer
   ist, sonst bleibt er liegen und die Antwort sagt es: `folder_kept`)
@@ -469,7 +472,7 @@ Programm mitten in einem Lauf, endet dieser mit `interrupted` und wird nicht
 wiederholt: Was er schon getan hat, ist unbekannt. Temporäre Chats stehen in
 keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
 
-**Eine Notiz verschwindet nie.** `{status: "added"}` heißt: Der Rechner hat sie
+**Eine Notiz verschwindet nie von selbst.** `{status: "added"}` heißt: Der Rechner hat sie
 gespeichert und dem Anbieter gegeben. Gelesen ist sie erst mit dem Ereignis
 `note-<id>` (`from_user: true`) in der Antwort. Endet die Antwort vorher, auch durch
 Stopp, Fehler oder Absturz, steht sie im Turn unter `unread_notes: [{id, text}]`: in
@@ -538,6 +541,69 @@ Modelle des anderen Abos, mehrere zugleich, höchstens vier je Antwort
   demselben Rechner, das andere Abo zuerst. Die Wahl schreibt nur den Namen in die
   Nachricht; der Agent kennt dieselben Namen aus seinem Werkzeug. Darunter stehen in einer
   zweiten Gruppe die [Modelle von consens](#modelle-von-consens-als-helfer).
+
+### Suchen, archivieren, abzweigen
+
+`hello` trägt `chats: 1`, `GET /agent/connect` reicht die Zahl weiter, solange der Rechner
+verbunden ist. Fehlt sie, kennt das Programm diese Wege nicht (404), und die Seite bietet
+sie nicht an. Keiner davon braucht eine Unterschrift: Sie lesen, räumen auf oder kopieren,
+Rechte gewinnt niemand. Gefragt wird danach über `POST /agent`, und dort gilt sie wie immer.
+
+**Suchen.** `POST /bookmarks/search {query, cursor?}` → `{results: [{bookmark_id, chat_id,
+turn_id, place, before, match, after}], bookmarks, next_cursor}`: `bookmarks` sind die Listeneinträge
+der gefundenen Chats, weil die Seite einen so alten vielleicht noch nicht geladen hat. Es sind dieselben Treffer wie bei
+consens (`app/services/chat_text_search.py`): ab drei Zeichen, alle Wörter in einer Nachricht, die
+Wortfolge vor einzelnen Wörtern, je Chat die neueste Fundstelle. `connect/search.mjs` liest die
+Chats von der Platte, neueste zuerst, und behält ihren Text im Speicher (höchstens
+20 Mio. Zeichen). Eine Anfrage sucht gut eine Sekunde; reicht das nicht, steht in
+`next_cursor`, wo es weitergeht. So kommt der erste Treffer auch bei tausenden Chats
+sofort, und keine Anfrage hält das Programm auf. Helfer-, Neben- und temporäre Chats
+stehen nicht darin, archivierte schon.
+
+**Archiv.** `PATCH /bookmarks/{chat}/archive {archived}`, `GET /bookmarks/archived?cursor&limit`.
+Die Einträge tragen `archived` und `archived_at` und fehlen in der gewöhnlichen Liste. Eine
+neue Frage und jede Antwort, die danach endet, holen den Chat zurück. Eine laufende Antwort läuft weiter.
+
+**In neuem Chat weitermachen.** `POST /agent/chats/{chat}/branch {turn_id?}` → 201
+`{chat_id, bookmark_meta}`: ein eigener Chat mit den Fragen und Antworten bis zu dieser
+fertigen Antwort, ohne `turn_id` bis zur letzten (`connect/branch.mjs`). Das Original bleibt
+unberührt und darf dabei arbeiten.
+- **Eigene Sitzung.** Die alte gehört dem Original. Die erste neue Frage schickt den Verlauf
+  als Text mit, wie nach einem Modellwechsel.
+- **Ordner und Zugriff wie das Original in diesem Moment, nie mehr.** Hat jemand dem Original
+  Rechte genommen, hat die Kopie sie auch nicht. Schlüssel gehen nicht mit: Die nächste
+  Frage mit `folder` oder `all` braucht wieder die Unterschrift des Geräts, das sie stellt.
+  Eingeschaltete Skills und Werkzeuge hat der neue Chat mit `all` wie jeder andere, und wer
+  eines ausschaltet, beendet auch hier die Antwort, die es nutzt.
+- **Dateien werden nicht zurückgedreht.** Im Projektordner arbeiten beide Chats an denselben
+  Dateien, so wie sie jetzt sind. Aus dem eigenen Ordner des Chats (`own`) bekommt
+  der neue eine Kopie des heutigen Stands.
+- Anhänge und Ergebnisse werden kopiert und überleben das Löschen des Originals. Bricht das Kopieren
+  ab, verschwindet der halbe Chat, nach einem Absturz beim nächsten Start.
+- 409 `answer_unavailable` (keine fertige Antwort), `temporary_chat`, `folder_gone`.
+
+**Nebenbei fragen.** `GET /agent/chats/{chat}/side` → `{side: {chat_id, turns} | null}`,
+`POST … {fresh?}` → 201 `{chat_id}`: ein temporärer Chat mit `side_of`, höchstens einer je
+Chat; `fresh` ersetzt ihn (`connect/beside.mjs`). Gefragt wird mit `POST /agent` und seiner `chat_id`.
+- Vor jeder Frage liest er den Chat daneben im aktuellen Stand, auch die Antwort, die dort
+  gerade entsteht. Der Chat selbst erfährt davon nichts.
+- Er kann nur antworten und im Netz lesen: keine Befehle, keine Dateien, keine Helfer, keine
+  Skills oder Werkzeuge des Nutzers, keine Prüfung von selbst, keine Mitteilung. Er läuft in einem leeren Ordner, neben der Antwort des Hauptchats und ohne ihr
+  den Platz zu nehmen. Von Anhängen kennt er nur die Namen.
+- Gegen einen Chat mit `folder` oder `all` braucht auch die Nebenfrage die Unterschrift: Sie liest, was dort steht.
+- Er geht mit dem Hauptchat oder einen Tag nach der letzten Frage. `…/branch` auf seine ID
+  macht daraus einen eigenen Chat. Alle anderen Wege antworten 409 `helper_chat`.
+
+**Eine Notiz zurücknehmen.** `DELETE /agent/chats/{chat}/requests/{request}/notes/{id}` →
+200 `{status: "withdrawn"}` oder 409 `note_read`. Es gibt nur diese zwei Ausgänge: Eine
+zurückgenommene liest kein Modell mehr und sie steht auch nicht unter `unread_notes`, eine
+gelesene bleibt stehen. Wiederholt antwortet der Weg gleich. Kommt die Notiz erst nach
+ihrer Rücknahme an, nimmt der Rechner sie nicht (409 `not_running`).
+- Claude Code hält wartende Nachrichten selbst und gibt sie auf `cancel_async_message` heraus. Sagt es
+  nein oder nichts, gilt die Nachricht als gelesen.
+- Codex nimmt nichts zurück. Deshalb behält das Programm Notizen, solange dort ein Schritt läuft,
+  und gibt sie weiter, sobald er endet: Gelesen werden sie zum selben Zeitpunkt.
+- Bei mehreren Modellen zugleich gilt sie als gelesen, sobald eines sie hat.
 
 ### Modelle von consens als Helfer
 
@@ -2156,13 +2222,14 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   oder am Rechner gelöscht ist, und alles beim Trennen, Abmelden und Kontowechsel.
 - **Rechner aus, schreiben:** Eine Nachricht an einen vorhandenen Chat wartet im Browser
   (`connect-outbox.js`, Bereich `outbox`) und steht als Zeile über dem Feld, mit
-  „Bearbeiten“ und einem Kreuz. Eine je Chat; was danach kommt, hängt sich an.
+  Stift und Kreuz wie jede wartende Nachricht (`App.agentActivity.changeButtons`). Eine je Chat;
+  was danach kommt, hängt sich an. Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
   - Sie geht hinaus, sobald der Rechner da ist und die Seite offen ist. Wer sie hat, sagt
     eine Frist im Eintrag, die in einem Schritt für alle Tabs vergeben wird. Die
     `client_request_id` bleibt; war unklar, ob die Nachricht ankam (`tried`), fragt die Seite
     zuerst mit `recover_only`. Bearbeiten lässt sie sich dann nicht mehr.
   - Nach 24 Stunden geht nichts mehr von selbst: Die Zeile sagt „Nicht gesendet“, die Worte
-    gehen über „Bearbeiten“ zurück ins Feld. Nach 7 Tagen ist sie weg.
+    gehen über den Stift zurück ins Feld. Nach 7 Tagen ist sie weg.
   - Es gelten dieselben Regeln wie sonst: Einwilligung, Unterschrift, Zugriff. Die Stufe ist
     die niedrigere aus der beim Schreiben und der, die der Rechner jetzt nennt. Lehnt er ab,
     bleibt die Nachricht mit dem Grund stehen und versucht es nicht noch einmal.
@@ -2180,6 +2247,14 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
 - Claude nicht angemeldet: „Melde dich in Claude Code an“ mit dem Befehl
   `claude auth login` zum Kopieren; der Stand springt danach von selbst um.
+- Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer
+  früheren Frage und „Nebenbei fragen“ gehen in Abo-Chats wie in allen anderen, auch gemischt
+  ausgewählt. Was ein älteres Programm nicht kann, bietet die Seite dort nicht an
+  (`App.connect.knows`) oder sagt es in einem Satz. Umbenennen, Anheften, Löschen und
+  Download gehen mit jedem Programm.
+- Eine Nachricht, die noch niemand gelesen hat, trägt einen Stift und ein Kreuz: Sie kommt
+  zurück ins Feld, vor das, was dort schon steht, oder verschwindet. Der Rechner entscheidet, ob
+  sie noch zu haben war; war sie gelesen, bleibt sie stehen und die Seite sagt es.
 - Teilen, Watches, die Projekte von consens und Google-Daten gibt es für Abo-Chats nicht.
 - Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
   Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen

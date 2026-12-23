@@ -23,6 +23,7 @@ export const MINIMUM_CLAUDE = "2.1.345";
 const INTERRUPT_GRACE = 5000;
 const ACCOUNT_LIMIT = 30_000;
 const USAGE_LIMIT = 10_000;
+const WITHDRAW_LIMIT = 10_000;
 
 /** Whether Claude Code itself says that the plan pays. With any kind of key each word would cost money nobody agreed to. */
 const paidByPlan = (account) => Boolean(account?.subscriptionType) && !account.apiKeySource && (account.apiProvider || "firstParty") === "firstParty";
@@ -156,6 +157,9 @@ export class ClaudeTurn {
     this.resetsAt = null;
     /** The current step is being broken off for a note. */
     this.hurried = false;
+    /** How many notes are being taken back right now, and the end of a step that came meanwhile. */
+    this.withdrawing = 0;
+    this.held = null;
     this.thinking = 0;
   }
 
@@ -164,10 +168,25 @@ export class ClaudeTurn {
     this.waiting.set(uuid, note);
   }
 
+  /** Claude Code said whether it gave the note back. */
+  withdrawn(uuid, given) {
+    this.withdrawing -= 1;
+    if (given) this.waiting.delete(uuid);
+    const { held } = this;
+    if (!held || (this.withdrawing && this.waiting.size)) return;
+    this.held = null;
+    this.result(held);
+  }
+
   message(event) {
     const written = event.type === "user" ? claudeWrote(event.tool_use_result) : [];
     if (written.length) this.emit({ k: "wrote", steps: written });
     if (event.parent_tool_use_id) return;
+    // It went on with a note all the same.
+    if (this.held && (["user", "assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init"))) {
+      this.held = null;
+      this.answer.setAside();
+    }
     if (event.type === "system" && event.subtype === "init") {
       this.session = event.session_id || this.session;
       if (this.session) this.emit({ k: "session", id: this.session });
@@ -271,7 +290,9 @@ export class ClaudeTurn {
       return;
     }
     if (this.waiting.size) {
-      this.answer.setAside();
+      // Whether this was the last step is known once Claude Code says what became of the note.
+      if (this.withdrawing) this.held = event;
+      else this.answer.setAside();
       return;
     }
     const usage = event.usage || {};
@@ -306,7 +327,7 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
@@ -322,7 +343,7 @@ export class ClaudeSession {
     // Not in `tmp`, which commands may read, but where the chat's records are.
     const toolsFile = tools ? path.join(home, "claude-tools.json") : "";
     if (tools) writePrivate(toolsFile, JSON.stringify(claudeTools(tools)));
-    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort })
+    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side })
       : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
@@ -470,17 +491,37 @@ export class ClaudeSession {
     return turn.hurried;
   }
 
+  /**
+   * Resolves to whether Claude Code gave a note back that it had not read yet.
+   * An older one does not know the request, and then the note stays with it.
+   */
+  async withdraw(id) {
+    const { turn } = this;
+    const [uuid] = [...turn?.waiting || []].find(([, note]) => note?.id === id) || [];
+    if (!uuid || turn.stopping || turn.hurried) return false;
+    turn.withdrawing += 1;
+    const answer = await this.asks({ subtype: "cancel_async_message", message_uuid: uuid }, WITHDRAW_LIMIT);
+    const given = answer?.cancelled === true;
+    turn.withdrawn(uuid, given);
+    return given;
+  }
+
   /** The plan's windows, also while an answer is running, or null when Claude Code does not say. */
-  usage(limit = USAGE_LIMIT) {
+  async usage(limit = USAGE_LIMIT) {
+    return windowsOf(await this.asks(GET_USAGE, limit));
+  }
+
+  /** What Claude Code answers to a request of this program, or null. */
+  asks(request, limit) {
     const id = randomUUID();
     return new Promise((resolve) => {
       const timer = setTimeout(() => this.replies.get(id)(null), limit);
       this.replies.set(id, (answer) => {
         clearTimeout(timer);
         this.replies.delete(id);
-        resolve(windowsOf(answer));
+        resolve(answer || null);
       });
-      if (!this.lines.send({ type: "control_request", request_id: id, request: GET_USAGE })) this.replies.get(id)(null);
+      if (!this.lines.send({ type: "control_request", request_id: id, request })) this.replies.get(id)(null);
     });
   }
 

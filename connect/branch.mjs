@@ -1,0 +1,152 @@
+/**
+ * A new chat that begins with another one's messages up to one of its answers,
+ * as consens makes it for its own chats (app/services/chat_branches.py). For a
+ * question on the side (beside.mjs) that is what it knew of the chat it belongs
+ * to, then its own messages.
+ *
+ * Copied is what was said, with its files. What a turn is to its own chat stays
+ * there: a check that still runs, the choice between several answers, the way
+ * to go on after a cut. No provider's record is copied either, so the first
+ * question brings the conversation along. The turns keep their ids: the next
+ * one's is made from its own chat, so none can meet a copied one.
+ *
+ * The new chat works where the old one does and may do no more: folder, level,
+ * and whether every question needs a signature. What the person allowed a chat
+ * for good was allowed that one. A project stays as it is, and of the chat's own
+ * folder the new one gets a copy as it is now: nobody keeps older versions.
+ */
+import fs from "node:fs";
+import path from "node:path";
+
+import { OWN, keyed } from "./access.mjs";
+import { identityOf, sameFolder } from "./identity.mjs";
+import { privateDir } from "./paths.mjs";
+import { undecided } from "./several.mjs";
+import { TITLE_CHARS, deriveTitle } from "./store.mjs";
+import { gistOf } from "./tasks.mjs";
+import { copyWorkspace, createWorkspace, removeWorkspace } from "./workspace.mjs";
+
+const LISTED_QUESTION = 500;
+const no = (code) => { throw Object.assign(new Error(code), { code }); };
+
+/** As a second copy of a file is named. */
+export function nextTitle(title) {
+  const [, name, number] = /^(.*\S) \((\d{1,3})\)$/.exec(title.trim()) || [null, title.trim(), 1];
+  const suffix = ` (${Number(number) + 1})`;
+  return name ? deriveTitle(name.slice(0, TITLE_CHARS - suffix.length).trimEnd() + suffix) : "";
+}
+
+const COPIED = ["schema_version", "id", "provider", "status", "question", "mode", "execution_mode", "deep_search", "selected_models", "consensus_model",
+  "created_at", "updated_at", "completed_at", "failed_at", "error_code", "client_request_id", "assistant_response", "agent_settings", "agent_activity",
+  "agent_reasoning_truncated", "agent_usage", "agent_finish_reason", "agent_review", "agent_failure", "attachments", "changes"];
+
+function copied(turn, chat, position) {
+  const copy = { ...structuredClone(Object.fromEntries(COPIED.filter((name) => name in turn).map((name) => [name, turn[name]]))), chat_id: chat, position };
+  const { side: _side, temporary: _temporary, several, picked: _picked, ...settings } = copy.agent_settings;
+  // The others' answers belong to the chat they were given in. Nobody chose: then all of them stand in the text.
+  if (undecided(turn)) settings.label = several.map(({ label }) => label).join(", ");
+  copy.agent_settings = settings;
+  if (several) copy.agent_activity = copy.agent_activity.filter(({ name }) => name !== "ask_several");
+  if (copy.agent_review?.status === "running") delete copy.agent_review;
+  if (copy.agent_failure) delete copy.agent_failure.resumable;
+  if (copy.attachments) copy.attachments = copy.attachments.map(({ placed: _placed, ...file }) => file);
+  return copy;
+}
+
+export class Branches {
+  constructor(runs, { shown = (turn) => turn } = {}) {
+    Object.assign(this, { runs, shown });
+  }
+
+  /** `turnId`: the answer it goes on from, the newest finished one without it. Resolves to the new chat, or throws with a `code`. */
+  async make(id, turnId = "") {
+    const { store } = this.runs;
+    const source = store.get(id);
+    const main = source.side_of ? store.get(source.side_of) : source;
+    if (!main) no("chat_not_found");
+    if (main.temporary) no("temporary_chat");
+    const chosen = turnId ? store.findTurn(id, turnId) : null;
+    if (turnId && !chosen) no("chat_not_found");
+    if (chosen?.status === "pending") no("answer_unavailable");
+    const over = ({ status }) => status !== "pending";
+    const own = store.turnsAfter(id, 0).filter((turn) => over(turn) && (!chosen || turn.position <= chosen.position));
+    if (!own.length) no("answer_unavailable");
+    const known = main === source ? 0 : Math.max(...own.map(({ agent_settings: { side } }) => side?.position || 0));
+    const parts = [...(known ? [[main.id, store.turnsAfter(main.id, 0).filter((turn) => over(turn) && turn.position <= known)]] : []), [id, own]];
+
+    const chat = store.create({ title: nextTitle(main.title) });
+    try {
+      return await this.fill(chat, main, parts);
+    } catch (error) {
+      await this.undo(chat.id);
+      throw error;
+    }
+  }
+
+  async fill(chat, main, parts) {
+    const { runs } = this;
+    const { store } = runs;
+    const { id } = chat;
+    const turns = [];
+    for (const [from, given] of parts) {
+      for (const turn of given) turns.push(copied(this.shown(turn), id, turns.length + 1));
+      this.files(from, id, given);
+    }
+    for (const turn of turns) store.saveTurn(turn);
+    const from = runs.made(main.folder) ? store.get(main.id).folder : "";
+    if (from) await this.folder(id, from, main.title);
+    const last = turns.at(-1);
+    const answered = turns.findLast((turn) => turn.assistant_response);
+    const { branching: _branching, ...made } = store.get(id) || no("chat_not_found");
+    // From here on it is in the list.
+    store.save({
+      ...made, project: main.project || OWN, ...(keyed(main) ? { keyed: true } : {}), signed: main.signed === true, updated_at: new Date().toISOString(),
+      turn_count: turns.length, turns: turns.map((turn) => turn.id), query: last.question.slice(0, LISTED_QUESTION).toWellFormed(), model_label: last.agent_settings.label,
+      attachment_count: last.attachments?.length || 0, provider: (answered || last).provider, unseen: null, ...(answered ? { answered: true } : {}),
+      gist: last.status === "completed" ? gistOf(last.assistant_response) : "",
+    });
+    return store.get(id);
+  }
+
+  /** What was attached to these messages or came out of them, and what is shown of their changes. */
+  files(from, to, turns) {
+    const { store, changes } = this.runs;
+    const ids = new Set(turns.map(({ id }) => id));
+    const sent = new Set(turns.flatMap(({ attachments = [] }) => attachments.map(({ id }) => id)));
+    for (const file of store.files(from)) if (sent.has(file.id) || ids.has(file.turn_id)) store.saveFile(to, file, store.bytes(from, file.id));
+    if (!changes?.kept) return;
+    for (const id of ids) {
+      const shown = path.join(changes.kept(from), `${id}.json`);
+      if (fs.existsSync(shown)) fs.copyFileSync(shown, path.join(privateDir(changes.kept(to)), `${id}.json`));
+    }
+  }
+
+  async folder(id, source, title) {
+    const { files, store } = this.runs;
+    const folder = createWorkspace(files, title);
+    const made = identityOf(folder);
+    // On the disk before anything is copied, so that it can go again after a crash (`tidy`).
+    store.save({ ...store.get(id), folder, folder_at: made, branching: true });
+    const at = identityOf(source);
+    await copyWorkspace(source, folder, () => {
+      if (!sameFolder(at, identityOf(source)) || !sameFolder(made, identityOf(folder))) no("folder_gone");
+    });
+  }
+
+  /** Nobody has seen it yet, so everything in it is a copy. */
+  async undo(id) {
+    const { store, files, log } = this.runs;
+    const { folder, folder_at: made } = store.get(id) || {};
+    try {
+      if (folder && made) await removeWorkspace(files, folder, made);
+      store.delete(id);
+    } catch (error) {
+      log("clean_failed", { error: error.code || error.name });
+    }
+  }
+
+  /** Those this program did not finish when it ended last. */
+  async tidy() {
+    for (const { id, branching } of [...this.runs.store.chats.values()]) if (branching) await this.undo(id);
+  }
+}

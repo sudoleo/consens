@@ -1391,6 +1391,35 @@ def hurry_agent_note(request: Request, chat_id: str, request_id: str, note_id: s
         _raise_store_error(exc, operation="hurry agent note", uid=uid)
 
 
+@router.delete("/agent/chats/{chat_id}/requests/{request_id}/notes/{note_id}")
+@limiter.limit("30/minute")
+def withdraw_agent_note(request: Request, chat_id: str, request_id: str, note_id: str):
+    """Takes back a message sent into the running response (agent-chat.js
+    withdraw): gone, or refused because the agent has it already
+    (AgentSessionStore.withdraw_user_note). The user's computer answers the
+    same for a chat that lives there (connect/api.mjs)."""
+    uid = _chat_uid(request)
+    require_agent_access(uid)
+    if (not re.fullmatch(r"[0-9a-f]{12}", note_id) or not re.fullmatch(r"[0-9a-f]{32}", chat_id)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", request_id)):
+        raise HTTPException(status_code=404, detail="Message not found")
+    try:
+        store = AgentRunStore(db_firestore)
+        turn_id = _idempotent_turn_id(chat_id, request_id)
+        store.get_turn(uid, chat_id, turn_id)
+        saved = store.withdraw_user_note(uid, chat_id, turn_id, note_id)
+        if saved is False:
+            return JSONResponse({"error": "The agent already has this message.", "code": "note_read"}, status_code=409)
+        loop = agent_background.run_loop(uid, chat_id, request_id)
+        if loop is not None:
+            loop.receive(saved)
+        return JSONResponse({"status": "withdrawn"}, headers={"Cache-Control": "private, no-store"})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        _raise_store_error(exc, operation="withdraw agent note", uid=uid)
+
+
 def _decide_hold(store, uid, chat_id, request_id, turn_id, hold_id, action, text="", choice=None, revision=None,
                  mcp_hash=None):
     """The user's decision on the run's open hold: saved on its root

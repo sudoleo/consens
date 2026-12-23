@@ -1,0 +1,19 @@
+{
+  "title": "Trip to *Rome*",
+  "turns": [
+    {
+      "question": "Which train, and where to eat?",
+      "consensus_model": "claude-sonnet-5.6",
+      "consensus": "Take the night train [S1, S2]. ![map](picture:p1)\n\n\n\nEat in Trastevere [S3], see [S1](https://x.example).\n\n```\nprint('[S1]')\n```\nand `[S2]` stays.",
+      "sources": [
+        { "id": "S1", "title": "Night [trains]", "url": "https://rail.example/a (b)" },
+        { "id": "S2", "title": "Fares", "url": "https://rail.example/fares" }
+      ],
+      "attachments": [{ "name": "ticket_1.pdf" }, { "name": "" }],
+      "agent_settings": { "label": "Sonnet 5.6" },
+      "created_at": "2026-12-20T08:05:00Z",
+      "completed_at": "2026-12-20T08:06:30Z"
+    },
+    { "question": "And back?", "consensus": "", "sources": [], "agent_settings": { "label": "Sonnet 5.6" }, "created_at": "2026-12-21T23:59:00Z" }
+  ]
+}

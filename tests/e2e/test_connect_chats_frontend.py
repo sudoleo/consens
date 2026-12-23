@@ -1,0 +1,374 @@
+"""What chats on the user's computer share with the chats at consens, in the
+built page (docs/connect.md "Suchen, archivieren, abzweigen")."""
+import json
+import re
+from urllib.parse import urlsplit
+
+import pytest
+from playwright.sync_api import expect
+from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
+    CHATS, DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, _json, ask, device, frame, leaks, open_app, phase4_server, pick, shot,
+    suffix, turn)
+from test_connect_offline_frontend import WAITING, Away, open_away, write
+
+VIEWS = pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
+LEASE, COSTS, LETTER = (row["id"] for row in CHATS)
+COPY, SIDE = "f" * 32, "9" * 32
+TURNS = [turn(1, "Was steht in Paragraf 3?", "Die Kaution beträgt drei Monatsmieten.", "claude"),
+         turn(2, "Und in Paragraf 4?", "Die Miete ist am dritten Werktag fällig.", "claude")]
+
+
+def on(chat):
+    return f"pc_{MAC}_{chat}"
+
+
+class Able(Computer):
+    """A program with `chats: 1`: it searches, settles, branches, answers on
+    the side and gives a waiting message back."""
+
+    def __init__(self, *, online=True, read=(), **more):
+        rows = [dict(row) for row in CHATS]
+        super().__init__({**device(online=online), "chats": 1}, chats=rows, saved=[dict(row) for row in SAVED], turns={LEASE: TURNS}, **more)
+        self.archive, self.read, self.asked = [], set(read), []
+        self.settled = []
+
+    def routes(self):
+        return {**super().routes(), **{re.compile(rf"^https?://[^/]+/bookmarks/{path}(\?|$)"): answer for path, answer in {
+            "search": self.search, "bulk": self.bulk,
+            "archived": lambda route: _json(route, {"status": "success", "bookmarks": self.settled, "has_more": False, "next_cursor": None})}.items()}}
+
+    # The two chats at consens.
+    def search(self, route):
+        hit = {"bookmark_id": SAVED[0]["id"], "chat_id": "c", "turn_id": "t", "place": "answer", "before": "ohne ", "match": "Kaution", "after": " für den Zähler"}
+        return _json(route, {"results": [hit]})
+
+    def bulk(self, route):
+        body = route.request.post_data_json
+        self.asked.append(("bulk", body))
+        for row in [row for row in self.saved if row["id"] in body["ids"]]:
+            self.saved.remove(row)
+            if body["action"] == "archive":
+                self.settled.append({**row, "archived": True, "archived_at": _iso()})
+        return _json(route, {"status": "success", "done": body["ids"], "missing": []})
+
+    def reach(self, route):
+        request = route.request
+        path = urlsplit(request.url).path.split("/", 4)[4]
+        if not self.devices[0]["online"]:
+            return super().reach(route)
+        body = request.post_data_json if request.post_data and request.method != "PUT" else {}
+        if path == "bookmarks/search":
+            self.asked.append(("search", body))
+            hit = {"bookmark_id": LEASE, "chat_id": LEASE, "turn_id": TURNS[0]["id"], "place": "answer", "before": "Die ", "match": "Kaution", "after": " beträgt drei Monatsmieten."}
+            return _json(route, {"results": [hit], "bookmarks": [self.chats[0]], "next_cursor": None})
+        if path == "bookmarks/archived":
+            return _json(route, {"status": "success", "bookmarks": self.archive, "has_more": False, "next_cursor": None})
+        if match := re.fullmatch(r"bookmarks/(\w+)/archive", path):
+            self.asked.append(("archive", match[1], body["archived"]))
+            source, target = (self.chats, self.archive) if body["archived"] else (self.archive, self.chats)
+            row = next(row for row in source if row["id"] == match[1])
+            source.remove(row)
+            row.update(archived=body["archived"], archived_at=_iso())
+            target.insert(0, row)
+            return _json(route, {"status": "success", "bookmark": row})
+        if match := re.fullmatch(r"agent/chats/(\w+)/branch", path):
+            self.asked.append(("branch", match[1], body))
+            row = {**self.chats[0], "id": COPY, "title": "Mietvertrag prüfen (2)", "timestamp": _iso()}
+            self.chats.insert(0, row)
+            upto = next(at for at, item in enumerate(TURNS, 1) if item["id"] == body["turn_id"])
+            self.turns[COPY] = [turn(0x20 + at, item["question"], item["consensus"], "claude") for at, item in enumerate(TURNS[:upto], 1)]
+            return _json(route, {"status": "success", "chat_id": COPY, "bookmark_meta": row}, 201)
+        if re.fullmatch(r"agent/chats/\w+/side", path):
+            self.asked.append(("side", request.method))
+            return _json(route, {"status": "success", "side": None} if request.method == "GET" else {"status": "success", "chat_id": SIDE}, 200 if request.method == "GET" else 201)
+        if request.method == "DELETE" and (match := re.search(r"/notes/([^/]+)$", path)):
+            note = next(item for item in self.notes if item["note_id"] == match[1])
+            self.asked.append(("withdraw", note["text"]))
+            return _json(route, {"error": "x", "code": "note_read"}, 409) if note["text"] in self.read else _json(route, {"status": "withdrawn"})
+        return super().reach(route)
+
+
+class Both(Able, Away):
+    """The same program on a computer that can go away and come back."""
+
+    def __init__(self, **more):
+        super().__init__(**more)
+        self.busy = True
+
+    def begin(self, sent):
+        refused = super().begin(sent)
+        if refused or not self.busy:
+            return refused
+        self.begun.pop()
+        return {"status": 409, "error": "x", "code": "provider_busy"}
+
+
+# What stands beside each other under an answer, as it is seen: from one glyph or word to the next.
+GAPS = """root => { const row = [...root.querySelectorAll('.agent-copy-pill')].at(-1).parentElement;
+  const seen = [...row.querySelectorAll('.consensus-share-pill, .plan-check-press')].filter(node => node.getClientRects().length).map(node => {
+    const box = (node.matches('.plan-check-press') ? node : node.querySelector('svg')).getBoundingClientRect(); return [box.left, box.right, Math.round((box.top + box.bottom) / 2)]; });
+  seen.sort((a, b) => a[0] - b[0]);
+  return { gaps: seen.slice(1).flatMap((box, at) => (Math.abs(box[2] - seen[at][2]) < 4 ? [Math.round(box[0] - seen[at][1])] : [])), count: seen.length, right: Math.max(...seen.map(box => box[1])) }; }"""
+
+
+def even(root, page):
+    """Nothing in the row touches, and on a phone every gap is the same."""
+    found = root.evaluate(GAPS)
+    assert found["count"] >= 2 and found["gaps"] and found["right"] <= page.viewport_size["width"], found
+    assert max(found["gaps"]) - min(found["gaps"]) <= 1 and min(found["gaps"]) >= 20, found
+
+
+def row(page, id):
+    return page.locator(f'#bookmarksContainer .bookmark[data-id="{id}"]')
+
+
+def sidebar(page):
+    if page.viewport_size["width"] < 700:
+        page.locator("#toggleSidebarButton").click()
+
+
+def look_for(page, words):
+    page.locator("#toggleSidebarButton" if page.viewport_size["width"] < 700 else "#bookmarkSearchTrigger").click()
+    page.locator("#chatSearch").fill(words)
+
+
+def lease(page):
+    page.evaluate("id => window.openBookmark(id)", on(LEASE))
+    expect(page.locator("#agentAnswerBody")).to_contain_text("dritten Werktag")
+
+
+@VIEWS
+def test_the_search_finds_words_on_the_computer(browser, phase4_server, view):
+    computer = Able()
+    context, page = open_app(browser, phase4_server, computer, view, handheld=view[0] < 700)
+    try:
+        look_for(page, "kaution")
+        expect(page.locator("#bookmarksContainer .bookmark[data-id]:visible")).to_have_count(2)
+        expect(row(page, on(LEASE))).to_contain_text("Kaution beträgt drei Monatsmieten")
+        expect(row(page, SAVED[0]["id"])).to_contain_text("Kaution")
+        expect(page.locator("#bookmarksSearchNote")).to_have_count(0)
+        page.wait_for_timeout(300)
+        shot(page, f"suche-{suffix(view)}")
+        assert computer.asked[-1] == ("search", {"query": "kaution"})
+        row(page, on(LEASE)).locator("> p").click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("dritten Werktag")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_a_computer_that_is_away_costs_one_quiet_line(browser, phase4_server, view):
+    computer = Able()
+    context, page = open_app(browser, phase4_server, computer, view, handheld=view[0] < 700)
+    try:
+        page.wait_for_function("() => (window.bookmarksData || []).length >= 5")
+        computer.devices[0]["online"] = False
+        page.evaluate("() => App.connect.load()")
+        look_for(page, "kaution")
+        expect(page.locator("#bookmarksContainer .bookmark[data-id]:visible")).to_have_count(1)
+        expect(page.locator("#bookmarksSearchNote")).to_have_text("MacBook Pro ist nicht erreichbar. Die Chats dort findest du nur über ihren Namen.")
+        page.wait_for_timeout(300)
+        shot(page, f"suche-computer-aus-{suffix(view)}")
+        assert not [call for call in computer.asked if call[0] == "search"]
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_question_on_the_side_stays_beside_the_chat(browser, phase4_server, view):
+    computer = Able()
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        lease(page)
+        seen = leaks(page)
+        page.locator("#sideChatButton").click()
+        panel = page.locator("#sideChat")
+        field = panel.locator(".side-chat-input")
+        expect(field).to_be_focused()
+        field.fill("Ist das üblich?")
+        panel.locator(".side-chat-send").click()
+        page.wait_for_function("() => window.__asked?.length === 1")
+        asked = page.evaluate("window.__asked[0]")
+        assert asked["url"] == f"/connect/d/{MAC}/agent" and asked["body"]["chat_id"] == SIDE and "project" not in asked["body"]
+        answer = "Ja, drei Monatsmieten sind die Obergrenze."
+        done = turn(0xa, "Ist das üblich?", answer, "claude", temporary=True, client_request_id=asked["body"]["client_request_id"])
+        frame(page, "accepted", chat_id=SIDE, turn_id=done["id"])
+        frame(page, "final", response=answer, turn=done, chat_id=SIDE, turn_id=done["id"], temporary=True)
+        page.evaluate("() => window.__end()")
+        expect(panel.locator(".consensus-answer-body")).to_contain_text("Obergrenze")
+        expect(panel.locator(".plan-check-press")).to_have_count(0)
+        page.wait_for_timeout(700)
+        shot(page, f"nebenbei-{suffix(view)}")
+        if view[0] < 700:
+            for width in (390, 320):
+                page.set_viewport_size({"width": width, "height": 844})
+                page.wait_for_timeout(200)
+                even(panel, page)
+            shot(page, f"nebenbei-320-{view[2]}")
+        # In no list, and no word of it at consens.
+        assert page.evaluate("id => !(window.bookmarksData || []).some(item => item.id === id)", on(SIDE))
+        assert not [path for _, path, body in seen if not path.startswith("/connect/") and ("üblich" in body or SIDE in body or SIDE in path)]
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_an_answer_goes_on_in_a_chat_of_its_own(browser, phase4_server, view):
+    computer = Able()
+    computer.turns[LEASE] = [*TURNS, turn(3, "Und die Nebenkosten?", "Sie sind am dritten Werktag mit fällig.", "claude")]
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        lease(page)
+        seen = leaks(page)
+        # Changing the second question: the chat up to the first, and its words in the field.
+        bubble = page.locator("#threadHistory .thread-history-question", has_text="Paragraf 4")
+        if view[0] < 700:
+            pressed = bubble.locator(".thread-ask-bubble")
+            box = pressed.bounding_box()
+            point = {"pointerType": "touch", "isPrimary": True, "clientX": box["x"] + 20, "clientY": box["y"] + 20}
+            pressed.dispatch_event("pointerdown", point)
+            page.wait_for_timeout(600)
+            pressed.dispatch_event("pointerup", point)
+            page.locator('.thread-ask-menu [data-action="edit"]').click()
+        else:
+            bubble.hover()
+            bubble.locator(".thread-ask-edit").click()
+        expect(page.locator("#questionInput")).to_have_value("Und in Paragraf 4?")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("drei Monatsmieten")
+        expect(page.locator("#appToasts")).to_contain_text("Dateien auf deinem Computer bleiben, wie sie jetzt sind.")
+        assert computer.asked == [("branch", LEASE, {"turn_id": TURNS[0]["id"]})]
+        shot(page, f"neuer-chat-{suffix(view)}")
+        if view[0] < 700:
+            page.locator("#appToasts > *").first.wait_for(state="hidden", timeout=15000)
+            for width in (390, 320):
+                page.set_viewport_size({"width": width, "height": 844})
+                page.wait_for_timeout(200)
+                expect(page.locator("#agentAnswer .plan-check-press")).to_be_visible()
+                even(page.locator("#agentAnswer"), page)
+            shot(page, f"neuer-chat-320-{view[2]}")
+        assert page.evaluate("() => (window.__asked || []).length") == 0, "nothing begins by itself"
+        assert not [path for _, path, _ in seen if (LEASE in path or COPY in path) and not path.startswith("/connect/")]
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_chats_of_both_kinds_are_settled_together(browser, phase4_server, view):
+    computer = Able()
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        sidebar(page)
+        page.wait_for_function("() => (window.bookmarksData || []).length >= 5")
+        row(page, on(COSTS)).locator(".bookmark-menu-button").dispatch_event("click", {"detail": 1})
+        page.locator('.bookmark-menu-item[data-action="select"]').click()
+        row(page, SAVED[1]["id"]).locator("> p").click()
+        bar = page.locator(".chat-select-bar")
+        expect(bar.locator(".chat-select-count")).to_contain_text("2")
+        # Projects hold chats at consens alone.
+        expect(bar.locator('[data-action="move"]')).to_be_disabled()
+        page.wait_for_timeout(300)
+        shot(page, f"auswahl-{suffix(view)}")
+        bar.locator('[data-action="settle"]').click()
+        expect(row(page, on(COSTS))).to_have_count(0)
+        expect(row(page, SAVED[1]["id"])).to_have_count(0)
+        expect(page.locator("#appToasts")).to_be_visible()
+        assert ("archive", COSTS, True) in computer.asked
+        assert [body["ids"] for kind, body in [call for call in computer.asked if call[0] == "bulk"]] == [[SAVED[1]["id"]]]
+        page.evaluate("() => App.commands.run('archive')")
+        archive = page.locator("#chatArchiveDialog")
+        expect(archive.locator("li[data-id]")).to_have_count(2)
+        expect(archive.locator(f'li[data-id="{on(COSTS)}"]')).to_contain_text("Ausgaben für November")
+        page.wait_for_timeout(300)
+        shot(page, f"archiv-{suffix(view)}")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_waiting_message_can_be_taken_back_or_changed(browser, phase4_server, view):
+    computer = Able(read=["Zu spät"])
+    context, page = open_app(browser, phase4_server, computer, view)
+    field = page.locator("#questionInput")
+    try:
+        pick(page, OPUS)
+        ask(page, "Fass den Vertrag zusammen")
+        chat = page.evaluate("window.__asked[0].body.chat_id")
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        frame(page, "activity", version=1, step_id="completion:0", kind="status", id="completion:0/status", status="working", text="Working")
+        waiting = page.locator("#agentAnswerActivity .agent-user-message")
+
+        def say(words):
+            field.click()
+            field.fill(words)
+            page.locator("#sendButton").click()
+            expect(waiting.filter(has_text=words).locator(".agent-user-message-state")).to_contain_text("vor dem nächsten Schritt")
+
+        say("Lass die Nebenkosten weg")
+        say("Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann")
+        page.wait_for_timeout(300)
+        shot(page, f"wartet-{suffix(view)}")
+        first = waiting.filter(has_text="Nebenkosten")
+        first.hover()
+        first.locator(".agent-queue-remove").click()
+        expect(first).to_have_count(0)
+        expect(field).to_have_value("")
+        # Changed: its words come to those already in the field.
+        field.fill("Noch etwas")
+        second = waiting.filter(has_text="Fristen")
+        second.hover()
+        second.locator(".agent-queue-edit").click()
+        expect(second).to_have_count(0)
+        expect(field).to_have_value("Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann\n\nNoch etwas")
+        shot(page, f"geaendert-{suffix(view)}")
+        field.fill("")
+        # Read in the same moment: it stays, and nothing of it comes back.
+        say("Zu spät")
+        late = waiting.filter(has_text="Zu spät")
+        late.hover()
+        late.locator(".agent-queue-edit").click()
+        expect(late.locator(".agent-queue-edit")).to_have_count(0)
+        expect(late).to_have_count(1)
+        expect(field).to_have_value("")
+        assert [call[1] for call in computer.asked] == ["Lass die Nebenkosten weg", "Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann", "Zu spät"]
+        assert page.evaluate("window.__asked.length") == 1 and json.dumps(computer.notes).count("note_id") == 3
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_a_message_that_waits_for_the_computer_stays_with_its_chat(browser, phase4_server, view):
+    """Going on elsewhere from an earlier question takes nothing along that
+    waits, and the message goes out once, where it was written."""
+    computer = Both()
+    computer.turns[LEASE] = [*TURNS, turn(3, "Und die Nebenkosten?", "Sie sind am dritten Werktag mit fällig.", "claude")]
+    context, page = open_away(browser, phase4_server, computer, view)
+    field = page.locator("#questionInput")
+    try:
+        lease(page)
+        computer.switch(page, False)
+        write(page, "Und die Garage?")
+        waiting = page.locator(WAITING)
+        expect(waiting).to_contain_text("Wartet auf deinen Computer")
+        expect(waiting.locator(".agent-queue-edit")).to_be_visible()
+        page.wait_for_timeout(300)
+        shot(page, f"wartet-auf-computer-{suffix(view)}")
+        # Back, but busy: it waits on while the user goes elsewhere.
+        computer.switch(page, True)
+        page.evaluate("() => App.chatBranch.edit(document.querySelectorAll('#threadHistory .thread-history-question')[1])")
+        expect(field).to_have_value("Und in Paragraf 4?")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("drei Monatsmieten")
+        expect(waiting).to_have_count(0)
+        assert computer.begun == []
+        computer.busy = False
+        page.evaluate("() => App.connect.load({ force: true })")
+        for _ in range(120):
+            if computer.begun:
+                break
+            page.wait_for_timeout(100)
+        page.evaluate("() => App.connect.load({ force: true })")
+        page.wait_for_timeout(500)
+        assert [(body["chat_id"], body["question"]) for body in computer.begun] == [(LEASE, "Und die Garage?")]
+        expect(field).to_have_value("Und in Paragraf 4?")
+        assert page.evaluate("() => App.agentChat.openChat()") == on(COPY)
+    finally:
+        context.close()

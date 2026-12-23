@@ -222,6 +222,7 @@ def list_computers(request: Request):
                    update_required=line is None and connect_state.outdated(row["version"]),
                    providers={name: said[name] for name in providers if name in said},
                    **({"check": line.checks} if line is not None and line.checks else {}),
+                   **({"chats": line.chats} if line is not None and line.chats else {}),
                    **({"consens_helpers": True} if line is not None and line.helpers else {}))
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
             # Whoever looks sees a sign-in made in a terminal a moment ago.
@@ -594,6 +595,7 @@ async def computer_line(websocket: WebSocket):
         return
     line = Line(websocket, device)
     line.checks = connect_state.checks_of(hello.get("check"))
+    line.chats = connect_state.chats_of(hello.get("chats"))
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since
     line.helpers = hello.get("consens_helpers") is True
     refused = hub.register(line, since)

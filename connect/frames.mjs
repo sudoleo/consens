@@ -316,7 +316,7 @@ export function bookmarkMeta(chat) {
   return {
     id: chat.id, query: chat.query, title: chat.title || chat.query, title_source: chat.title_source || "",
     mode: "Agent", model_label: chat.model_label || "", timestamp: chat.updated_at,
-    pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: false, archived_at: null,
+    pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: Boolean(chat.archived_at), archived_at: chat.archived_at || null,
     has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
     provider: chat.provider || "", gist: chat.gist || "", project: publicProject(chat),
   };

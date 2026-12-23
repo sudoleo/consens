@@ -142,6 +142,16 @@ export class Several {
     return note.sent;
   }
 
+  /** Taken back from all of them, or it stays: once one has read it, the others get it as well. */
+  async withdraw(run, id, note) {
+    const all = run.helpers.map(({ helper }) => helper);
+    const given = await Promise.all(all.map((helper) => this.runs.withdraw(helper.id, helper.request, id)));
+    if (given.every(Boolean) && !note.read) return true;
+    const left = this.answering(run);
+    await Promise.all(all.filter((helper, index) => given[index] && left.includes(helper)).map((helper) => this.runs.note(helper.id, helper.request, { id, text: note.text })));
+    return false;
+  }
+
   /** The first of them has read it. Those that did not say so in their own turns (`taken`). */
   read(run, id) {
     const note = run.notes.get(id);

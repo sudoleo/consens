@@ -4999,6 +4999,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   eigene Prompts, Vorlesen, siehe §4 „Befehle, Tastenkürzel und eigene Prompts“.
 - **`chat-search.js`** — `App.chatSearch`: Treffer im Text der Chats für die
   Suche der Seitenleiste. Siehe §4 „Suche im Text der Chats“.
+- **`connect-search.js`**, **`connect-archive.js`**, **`connect-export.js`** — dasselbe für
+  Chats auf dem Computer des Nutzers: `App.connectSearch.finder` (Text der Chats),
+  `App.connectArchive` (erledigen, zurückholen, löschen, Archive lesen; trennt eine
+  gemischte Auswahl nach Ort), `App.connectExport.file` (Markdown wie `chat_export.py`;
+  `tests/fixtures/chat_export.*` hält beide Fassungen gleich).
 - **`answer-copy.js`** (seit 2026-11-16) — `App.answerCopy`: Copy unter einer
   Agent-Antwort (`button(answerBody, {eligible})`, erste der Aktionen vor Watch
   und Teilen) und die eine Aufbereitung einer Antwort für die Zwischenablage
@@ -9414,7 +9419,13 @@ bei anderem Text antwortet die Route mit 409.
 
 `DelegationLoop._receive_notes` nimmt sie (sofort über `receive`, sonst über
 den Wächter), `_take_notes` hängt sie vor dem nächsten Modellaufruf an: Die
-Aufrufe des laufenden Batches enden zuerst. **Sofort senden** („Send now“ in
+Aufrufe des laufenden Batches enden zuerst. **Zurücknehmen** (`DELETE
+…/notes/{note_id}` → `withdrawn` oder 409 `note_read`): `withdraw_user_note`
+lässt am Root-Beleg nur `{id, withdrawn}` stehen, `claim_user_notes` markiert vor
+dem Lesen `read`. Beides sind Transaktionen auf demselben Dokument, also gewinnt
+genau eine. Der Rest der ID lehnt auch einen POST ab, der erst danach ankommt.
+Antwortet die Datenbank beim Markieren nicht, wartet die Nachricht auf den
+nächsten Schritt. **Sofort senden** („Send now“ in
 der Zeile, `hurry` → `POST …/notes/{note_id}/now`,
 `AgentSessionStore.hurry_user_note`; ein eigener Rechner antwortet ehrlich mit
 `waiting`, wenn er nicht abbrechen kann; oder Strg/⌘+Enter, `steer({ now })` →
@@ -9439,9 +9450,14 @@ nach 400 ms, was mit ihr geschieht, samt „Send now“ (`render({ steering })` 
 `.agent-user-messages` über ihr (`land`; so auch aus der gespeicherten
 `agent_activity`). Eine Zeile in `#agentQueue` über dem Feld bekommt nur, was erst
 nach der Antwort rausgeht (auch Text mit angehängten Dateien) oder dessen Blase beim
-Senden nicht zu sehen ist (`decideRow`, einmal je Nachricht). In der aufgeklappten
+Senden nicht zu sehen ist (`decideRow`, einmal je Nachricht). Solange sie niemand gelesen
+hat, trägt sie an beiden Stellen Stift und Kreuz (`App.agentActivity.changeButtons`,
+`agent-chat.js withdraw`): `DELETE …/notes/{id}` entscheidet, danach geht sie zurück ins
+Feld (`App.composerDrafts.giveBack`) oder ist weg. Endet der Lauf währenddessen, wartet
+`flushQueue` auf die Antwort. Zurückgenommene stehen als `withdrawn` in
+`consensio.sentNotes.v1`, damit ein zweiter Tab sie nicht sendet. In der aufgeklappten
 Aktivität steht sie an ihrer Stelle als „You“ (`userNote`). Tests: `tests/test_agent_notes.py`,
-`tests/js/agent-chat.test.mjs` („sends a message now…“),
+`tests/js/agent-chat.test.mjs` („sends a message now…“), `tests/js/agent-waiting.test.mjs`,
 `tests/js/agent-vm-activity.test.mjs`, `tests/e2e/test_agent_steering_frontend.py`.
 
 **Vorab-Prüfung** (seit 2026-10-27, Details `docs/agent-mode.md`
@@ -9975,7 +9991,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `persistence_guard.KEPT_TITLE_SOURCES`), Share (öffnet den Chat, dann den
   Share-Dialog), Download as Markdown (`static/js/chat-download.js App.chatDownload.save(id)` holt
   `GET /bookmarks/{id}/markdown` und speichert über `App.saveFile`, in der iPhone-App also übers
-  Teilen-Blatt; die Zeile wartet solange als `.is-loading`), Select (siehe „Chatliste: mehrere Chats auf einmal“), Settle (siehe „Chatliste: Erledigt und Archiv“) und Delete. Share steht nur bei einem Chat mit gespeicherter
+  Teilen-Blatt; die Zeile wartet solange als `.is-loading`; einen Chat auf dem Computer des Nutzers
+  schreibt der Browser selbst, `connect-export.js`), Select (siehe „Chatliste: mehrere Chats auf einmal“), Settle (siehe „Chatliste: Erledigt und Archiv“) und Delete. Share steht nur bei einem Chat mit gespeicherter
   Antwort (`bookmarkShareable`: Listen-Meta `has_consensus` aus der Projektion
   von `GET /bookmarks`, auch für Agent-Chats); ein Direktvergleich ohne
   Consensus bekommt es nicht. Agent-Chats waren am 2026-10-21 kurz
@@ -10069,8 +10086,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Klick auf eine Zeile sie, statt sie zu öffnen (Listener in der Capture-Phase, `firebase.js` weiß nichts
   davon); der Kreis steht am Platz des „…“, `.chat-select-bar` über dem Fuß der Seitenleiste, nichts rückt.
   Escape, das Kreuz, die letzte abgewählte Zeile und eine geschlossene Seitenleiste beenden sie. Nicht
-  wählbar: Laufzeilen ohne Eintrag und Chats auf dem eigenen Rechner (`App.connect.chat`). `send()` schickt
-  alles in Teilen zu 100 an `POST /bookmarks/bulk`. Die Wirkung bleibt bei den Einzelwegen, die Listen
+  wählbar: Laufzeilen ohne Eintrag. `send()` schickt
+  alles in Teilen zu 100 an `POST /bookmarks/bulk`, Chats auf dem Computer des Nutzers einzeln dorthin
+  (`App.connectArchive.send`, höchstens 8 zugleich). Mit einem davon in der Auswahl ist „Move“ aus
+  (Projekte liegen bei consens), und „Settle“ ist aus, wenn kein gewählter Chat es kann. Die Wirkung bleibt bei den Einzelwegen, die Listen
   nehmen: `App.bookmarkUi.settleChats(ids)` und `chatProjects.move(ids, …)` sind optimistisch, setzen nur
   zurück, was der Server nicht tat, und zeigen Undo; `deleteChats(ids)` fragt vorher (`App.confirm`) und
   führt jeden Chat durch die Sperre von `deleteBookmark`, deren Anfragen sich eine Sendung teilen.
@@ -10101,6 +10120,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `App.confirm` und löscht über `App.bookmarkUi.deleteChat(id)` (das unveränderte `deleteBookmark`
   mit Fence), danach lädt das Archiv neu. Eine Folgefrage in einem aus dem Archiv geöffneten Chat
   holt ihn serverseitig in die Liste zurück (`_reopen_settled`). Logout ruft `reset()`.
+  Die Archive der verbundenen Computer kommen dazu, sobald jeder antwortet (`App.connectArchive.load`), nach
+  Datum einsortiert und mit dem Namen des Computers; für einen, der aus ist, steht eine Zeile.
   Am Handy ist das Archiv eine Seite: Zeilen mit Name und Datum, die
   Aktionen „Unarchive“ und „Delete“ über „···“ (`.chat-archive-more`) oder
   langes Drücken als Blatt (`App.popover`, im Dialog verankert).
@@ -12373,8 +12394,13 @@ Tastatur (`--keyboard-inset`). Er öffnet nur per Klick, schließt
 mit dem Wechsel des Chats und gibt seinen Platz an Dateivorschau,
 Aktivitäts-Panel und Arbeitsplatz ab; der Antwort-Leser öffnet über ihm als
 Dialog. „Use in chat“ legt eine Antwort als Zitat ins Hauptfeld
-(`App.quote.whole`). Beides fehlt in Chats des eigenen Abos
-(`App.connect.chat`): die liegen auf dem Computer des Nutzers.
+(`App.quote.whole`). In Chats des eigenen Abos laufen beide über den Computer des
+Nutzers (`App.connect.fetch`, `connect/beside.mjs`, `connect/branch.mjs`), sobald das
+Programm dort sie kennt (`App.connect.knows`); ein älteres bietet sie nicht an. Nach
+mehreren Antworten nebeneinander fehlt „Continue in a new chat“, bis eine gewählt ist
+(`App.chatBranch.copies`). Der Seitenchat fragt mit dem Modell des Felds auf demselben
+Computer, nach der Freigabe dieses Geräts, wo der Chat sie verlangt (`App.connectAccess.ready`),
+und bleibt aus allem, was der Browser sich merkt (`App.connect.aside`).
 
 Tests: `tests/test_chat_branches.py`, `tests/js/side-chat.test.mjs`,
 `tests/js/chat-branch.test.mjs`, `tests/e2e/test_side_chat_frontend.py` (samt
@@ -12384,8 +12410,11 @@ Weg über den echten Server und den Emulator).
 langer Druck, „Edit in a new chat“) kopiert den Chat bis direkt vor diese Frage
 und legt sie dort ins Feld (`App.chatBranch.pencil`/`edit`); vor der ersten Frage
 genügt ein neuer Chat. Die neueste Frage geht weiter ohne Kopie ins Feld
-(`agent-chat.js editLastMessage`). Fragen mit Dateien, aus einer Watch, in
-temporären Chats und in Chats des eigenen Abos haben keinen Stift.
+(`agent-chat.js editLastMessage`). Fragen mit Dateien, aus einer Watch und in
+temporären Chats haben keinen Stift. In einem Chat des eigenen Abos beginnt die erste
+Frage auf demselben Computer neu, einmalig mit Ordner und Zugriff dieses Chats
+(`App.connectAccess.like`); was andere neue Chats dürfen, bleibt, wie es gewählt war. Dateien
+werden nirgends zurückgedreht, der Hinweis danach sagt es.
 
 ### Suche im Text der Chats
 Firestore kann keinen Text durchsuchen, und je Suche alle Turns eines Kontos zu
@@ -12407,7 +12436,8 @@ Transaktion, auch wenn keine Antwort mehr folgt. Bei überlappenden Änderungen
 verwirft der Prozess den betroffenen Kontocache, damit ein später zurückkehrender
 Schreibvorgang entfernte Treffer nicht wiederherstellt. Auch beim Nachtragen
 gelten die Grenzen von 600 Teilen je Konto und 24 MiB insgesamt. Chats des
-eigenen Abos liegen auf dem Computer des Nutzers und fehlen ebenfalls. Geschrieben wird in einer Transaktion, die Kontolöschung und
+eigenen Abos liegen auf dem Computer des Nutzers und fehlen hier; dort sucht
+der Computer selbst (unten). Geschrieben wird in einer Transaktion, die Kontolöschung und
 Chatstatus liest; gelöscht wird mit dem Chat (`_purge_chat`) und dem Konto
 (`delete_all_chats`).
 
@@ -12424,8 +12454,11 @@ die Stelle unter seinem Namen (`.has-hit`, `.bookmark-hit`). Ein Klick darauf
 öffnet ihn dort (`open` über `App.chatScroll.returnTo`, ein Drittel unter dem
 oberen Rand) und tönt die Wörter bis zur nächsten Aktion
 (`::highlight(chat-search)`); jede andere Zeile öffnet wie immer.
-Der Text der Abo-Chats liegt auf dem Computer des Nutzers: Sie findet nur ihr
-Name, und findet die Suche nichts, sagt sie das (`app-init.js` `filterBookmarks`).
+Den Text der Abo-Chats durchsucht jeder verbundene Computer selbst
+(`static/js/connect-search.js`, `connect/search.mjs`): eigene Anfragen mit eigener Wartezeit, deren
+Treffer in dieselbe Liste kommen; die von consens warten nie darauf. Ist ein Computer
+aus oder sein Programm älter, steht höchstens eine leise Zeile (`#bookmarksSearchNote`,
+in ⌘K die Statuszeile), und nur, wenn Chats von dort in der Liste stehen.
 
 Tests: `tests/test_chat_text_search.py`, `tests/js/chat-search.test.mjs`,
 `tests/e2e/test_chat_search_frontend.py` (samt Weg über den echten Server und
@@ -13172,6 +13205,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
   auf `127.0.0.1` mit einem Token je Sitzung.
+- `search.mjs` (Text der Chats durchsuchen, Zwischenspeicher im Arbeitsspeicher),
+  `beside.mjs` (Nebenfrage: Chat mit `side_of`, Lauf mit `run.side`, ohne Werkzeuge und
+  ohne Platz in `slots.mjs`), `branch.mjs` (neuer Chat ab einer Antwort) und
+  `Runs.withdraw` (wartende Notiz zurücknehmen, je Anbieter `withdraw(id)`):
+  [Vertrag](connect.md#suchen-archivieren-abzweigen). Tests: `tests/connect/search.test.mjs`,
+  `beside.test.mjs`, `branch.test.mjs`, `withdraw.test.mjs`. Die Seite erkennt ein Programm,
+  das sie kann, an `chats` in `GET /agent/connect`.
 - `news.mjs`: sagt consens Kennung und Art, wenn ein Lauf endet oder wartet, für die Mitteilungen.
 - `consens_helpers.mjs`: Helfer, die ein Modell von consens sind. Ihr Lauf hat den Anbieter
   `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`

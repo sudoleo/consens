@@ -91,6 +91,9 @@ function describe(item, workspace, servers) {
   return null;
 }
 
+/** Steps of this computer. While one runs, the model reads nothing. */
+const STEPS = ["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall"];
+
 /** One question answered by Codex. Fed with its notifications, it emits ours. */
 export class ChatGPTTurn {
   /** `goOn` begins again with the notes nobody has read, after the current step was broken off for one. */
@@ -102,13 +105,16 @@ export class ChatGPTTurn {
     this.usage = null;
     this.open = "";
     this.error = null;
+    /** What the person wrote meanwhile, until the model has read it. `kept`: Codex does not have it yet. */
     this.notes = new Map();
+    this.steps = new Set();
     /** The note the current step is being broken off for. */
     this.hurried = null;
   }
 
   notification(method, params) {
     if (params.threadId && this.thread && params.threadId !== this.thread) return;
+    this.follow(method, params);
     if (method === "turn/started") this.id = params.turn?.id || this.id;
     else if (method === "item/started" || method === "item/completed") this.item(params.item || {}, method === "item/completed");
     else if (method === "item/agentMessage/delta") {
@@ -125,6 +131,23 @@ export class ChatGPTTurn {
       if (chatgptFailure(params.error) === "limit_reached") this.emit({ k: "spent", ...this.free() });
     }
     else if (method === "turn/completed") this.completed(params.turn || {});
+  }
+
+  /**
+   * Codex gives no message back once it has it. So while a step runs a note
+   * waits here, where the person can take it back, and goes out when the step
+   * ends, which is when the model would have read it anyway. A command can go on
+   * in the background: the model's next sign of work ends the waiting as well.
+   */
+  follow(method, { item = {} }) {
+    if (method === "item/started" && STEPS.includes(item.type)) {
+      this.steps.add(item.id);
+      return;
+    }
+    if (method === "item/completed" && STEPS.includes(item.type)) this.steps.delete(item.id);
+    else if (/^item\/(?:started$|agentMessage|reasoning)/.test(method) && item.type !== "userMessage") this.steps.clear();
+    else return;
+    if (!this.steps.size) this.passOn?.();
   }
 
   item(item, completed) {
@@ -180,6 +203,13 @@ export class ChatGPTTurn {
       const code = chatgptFailure(error);
       // A used-up plan is one for every other chat as well, whoever pressed Stop here.
       this.fail(turn.status === "interrupted" && code !== "limit_reached" && (this.stopping || !error) ? "cancelled" : code);
+      return;
+    }
+    // Written during the last step, and Codex would take it no more.
+    if (!this.stopping && [...this.notes.values()].some((note) => note.kept)) {
+      this.answer.settle("succeeded");
+      this.answer.setAside();
+      this.goOn();
       return;
     }
     this.emit({
@@ -410,7 +440,7 @@ export class ChatGPTSession {
         resolve(event);
       };
       const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => { this.goOn(turn, begin).catch((error) => turn.fail(error.code || chatgptFailure(error.detail))); }, thread: this.thread, model: this.model, limits: this.limits, servers: this.servers });
-      Object.assign(turn, { hold, there, hints });
+      Object.assign(turn, { hold, there, hints, passOn: () => this.passOn(turn) });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {
@@ -449,7 +479,7 @@ export class ChatGPTSession {
     }
     // The model may have got to see it a moment before the step was broken off. It must not hear it twice then, and Codex begins only with words.
     const notes = turn.notes.size ? [...turn.notes.values()] : [{ id: randomUUID(), text: GO_ON }];
-    for (const note of notes) note.as = notes[0].id;
+    for (const note of notes) Object.assign(note, { as: notes[0].id, kept: false });
     Object.assign(turn, { hurried: null, breaking: null, id: "", open: "" });
     await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text }) => ({ type: "text", text })) });
   }
@@ -457,8 +487,9 @@ export class ChatGPTSession {
   async note(id, text) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
-    const note = { id, text };
+    const note = { id, text, kept: turn.steps.size > 0 };
     turn.notes.set(id, note);
+    if (note.kept) return true;
     try {
       await this.steer(turn, text, id);
       return true;
@@ -469,6 +500,22 @@ export class ChatGPTSession {
       turn.notes.delete(id);
       return false;
     }
+  }
+
+  /** The step is over. What Codex does not take any more goes out once its turn has ended (`completed`). */
+  passOn(turn) {
+    for (const note of turn.notes.values()) {
+      if (!note.kept || turn.stopping || turn.hurried) continue;
+      note.kept = false;
+      this.steer(turn, note.text, note.id).catch(() => { if (!note.as && turn.notes.get(note.id) === note) note.kept = true; });
+    }
+  }
+
+  /** Whether the note was still here to be taken back. */
+  withdraw(id) {
+    const { turn } = this;
+    if (!turn?.notes.get(id)?.kept || turn.stopping || turn.hurried) return false;
+    return turn.notes.delete(id);
   }
 
   /** As in ClaudeSession. Codex mostly reads a note at once anyway, but not while it waits for a tool. */

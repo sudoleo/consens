@@ -263,6 +263,61 @@ test("what is switched off or changed is gone: at once from what runs, else with
   await other.finish();
 });
 
+test("a question on the side has none of them, whatever its chat may do", async (t) => {
+  const { app, drivers, server, says, browser } = await ready(t);
+  on(app, "docs", "letters", "charts");
+  for (const model_id of ["plan:claude:opus", "plan:chatgpt:gpt-test"]) {
+    const chat = await newChat(server);
+    await says(chat, "one", { model_id });
+    const { log } = drivers[model_id.split(":")[1]];
+    assert.deepEqual(log.at(-1).servers.map(({ name }) => name), ["docs"]);
+    const side = (await server.ask("POST", `/agent/chats/${chat}/side`, {})).json.chat_id;
+    const asked = await browser.sign("POST /agent", question(side, "slow", { model_id }));
+    const answer = server.request("POST", "/agent", asked);
+    await until(() => answer.text().includes("delta"));
+    const run = app.runs.running.get(side);
+    assert.deepEqual([run.place.access, run.used, log.at(-1).servers, log.at(-1).tools], ["own", [], [], null]);
+    assert.doesNotMatch(log.at(-1).instructions, /<skills>/);
+    app.runs.stopAll();
+    await answer.finish();
+    // Nor by asking for more.
+    assert.equal((await says(side, "more", { model_id })).frames.at(-1).type, "final");
+    assert.match(log.at(-1).text, /more$/);
+    assert.deepEqual([log.at(-1).access, log.at(-1).servers], ["own", []]);
+  }
+});
+
+test("a chat that goes on from an answer has them as its original does, and loses them the same way", async (t) => {
+  const { app, drivers, server, says, ask, folder } = await ready(t);
+  on(app, "docs");
+  const { id: tool } = named(app.extras.local(), "docs");
+  const names = () => drivers.claude.log.at(-1).servers.map(({ name }) => name);
+  const branch = async (chat) => (await server.ask("POST", `/agent/chats/${chat}/branch`, {})).json.chat_id;
+  const chat = await newChat(server);
+  await says(chat, "one", { folder });
+
+  // Fewer rights for the original are fewer for what is made from it.
+  const less = await newChat(server);
+  await says(less, "one", { folder });
+  assert.deepEqual(names(), ["docs"]);
+  assert.equal((await server.ask("PATCH", `/chats/${less}/access`, { access: "folder" })).status, 200);
+  const copy = await branch(less);
+  assert.deepEqual([app.store.get(copy).project.id, app.store.get(copy).project.access], [folder, "folder"]);
+  await says(copy, "go on", { folder, access: "folder" });
+  assert.deepEqual(names(), []);
+
+  const next = await branch(chat);
+  assert.equal(app.store.get(next).project.access, "all");
+  assert.equal((await server.ask("POST", "/agent", question(next, "go on", { project: { id: folder, access: "all" } }))).json.code, "proof_required");
+  const running = await ask(next, "slow", { folder });
+  await until(() => running.text().includes("delta"));
+  assert.deepEqual([names(), app.runs.running.get(next).used.map(({ id }) => id)], [["docs"], [tool]]);
+  assert.equal((await server.ask("DELETE", `/access/tools/${tool}`)).status, 200);
+  assert.equal((await running.finish()).frames.at(-1).data.code, "cancelled");
+  await says(next, "once more", { folder });
+  assert.deepEqual(names(), []);
+});
+
 test("Codex begins a new thread when the skills change, because it keeps what it was told", async (t) => {
   const { app, drivers, server, says } = await ready(t);
   const chat = await newChat(server);

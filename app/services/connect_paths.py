@@ -63,9 +63,12 @@ class Route:
 _PAGE = {"cursor": _CURSOR, "limit": _NUMBER}
 ROUTES = (
     Route("GET", "bookmarks", _PAGE),
+    Route("POST", "bookmarks/search", body="json"),
+    Route("GET", "bookmarks/archived", _PAGE),
     Route("GET", "bookmarks/{chat}/conversation", _PAGE),
     Route("PATCH", "bookmarks/{chat}/title", body="json"),
     Route("PATCH", "bookmarks/{chat}/pin", body="json"),
+    Route("PATCH", "bookmarks/{chat}/archive", body="json"),
     Route("POST", "chats", body="json"),
     Route("DELETE", "chats/{chat}"),
     Route("POST", "chats/{chat}/seen", body="json"),
@@ -75,6 +78,10 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/requests/{request}/stop", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes/{note}/now", body="json"),
+    Route("DELETE", "agent/chats/{chat}/requests/{request}/notes/{note}"),
+    Route("POST", "agent/chats/{chat}/branch", body="json"),
+    Route("GET", "agent/chats/{chat}/side"),
+    Route("POST", "agent/chats/{chat}/side", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream"),
     Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
     Route("POST", "agent/chats/{chat}/resume", body="json"),

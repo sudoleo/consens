@@ -2814,8 +2814,8 @@ describe("single-model agent chat", () => {
     expect(url).toContain(`/requests/${encodeURIComponent(run.requestIdentity)}/notes`);
     expect(JSON.parse(options.body)).toEqual({ text: "Use the newer data", note_id: noteId(window) });
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step");
-    // A sent message cannot be taken back, a queued one can.
-    expect(queue.querySelector(".agent-queue-remove")).toBeNull();
+    // Nobody has read it: it can still be changed or taken back (agent-waiting.test.mjs).
+    expect(queue.querySelectorAll(":is(.agent-queue-edit, .agent-queue-remove)")).toHaveLength(2);
     // As agent_loop.activity sends it: the step, then the note.
     handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${noteId(window)}`, kind: "progress",
       text: "Use the newer data", from_user: true });

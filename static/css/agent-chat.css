@@ -542,8 +542,11 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 .agent-queue-item:is([data-state="sending"], [data-state="now"]) .agent-queue-state { animation: agent-queue-pulse var(--dur-beat) var(--ease-standard) infinite alternate; }
 @keyframes agent-queue-pulse { to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .agent-queue-item:is([data-state="sending"], [data-state="now"]) .agent-queue-state { animation: none; } }
-/* The app's one close cross (.close-button); 44px under a finger. */
-.agent-queue-remove { margin-left: calc(-1 * var(--space-2)); }
+/* The app's one close cross (.close-button); 44px under a finger. The pencil
+   before it is the one of a message that was sent (.thread-ask-edit). */
+.agent-queue-edit { margin-left: calc(-1 * var(--space-2)); }
+.agent-queue-remove { margin-left: calc(-1 * var(--space-3)); }
+.agent-queue-edit svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* "Send now" (agent-chat.js hurry): a quiet text action at the row's end,
    no frame, as the restore line under the usage. */
 .agent-queue-now {
@@ -555,16 +558,14 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 @media (hover: hover) and (pointer: fine) {
   .agent-queue-now:hover { color: var(--ink); }
 }
-/* A phone: what happens to it goes under the words, the cross or "Send
-   now" beside both. */
+/* A phone: what happens to it goes under the words, "Send now", the pencil
+   and the cross beside both. */
 @media (max-width: 480px) {
-  .agent-queue-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); padding-block: var(--space-2); }
-  .agent-queue-state { grid-row: 2; padding-right: 0; }
-  .agent-queue-remove, .agent-queue-now { grid-column: 2; grid-row: 1 / span 2; margin-left: 0; }
+  .agent-queue-item { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; column-gap: 0; padding-block: var(--space-2); }
+  .agent-queue-text { grid-area: 1 / 1; }
+  .agent-queue-state { grid-area: 2 / 1; padding-right: 0; }
+  .agent-queue-item > button { grid-row: 1 / span 2; margin-left: 0; }
   .agent-queue-now { min-height: 44px; padding-inline: var(--space-2); }
-  /* Waits for the user's computer (connect-outbox.js): both beside it. */
-  .agent-queue-item.is-outbox { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .is-outbox .agent-queue-remove { grid-column: 3; }
 }
 /* Every card above the field (agent-chat.js holdCard: a reviewer's pause, a
    domain the agent asks for, the agent's own questions) is one family: a
@@ -1787,6 +1788,9 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   animation: agent-message-state var(--dur-state) var(--ease-standard) calc(2 * var(--dur-state)) both;
 }
 @keyframes agent-message-state { from { opacity: 0; visibility: hidden; } }
+/* In the free part left of the message, level with its last line. */
+.agent-user-message-change { position: absolute; right: 100%; bottom: 0; display: flex; align-items: center; height: 100%; max-height: 46px; margin-right: var(--space-1); }
+.agent-user-message-change > button { margin: 0; }
 .agent-user-message-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .agent-user-message-state > .agent-queue-now { position: relative; min-height: 0; padding: 0; }
 .agent-user-message-state > .agent-queue-now[hidden] { display: none; }

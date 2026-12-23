@@ -33,7 +33,7 @@ function boot(base, mac, { bus = [], access = 1, uid = "u1" } = {}) {
   const listeners = [];
   const state = { uid, known: null, needed: false };
   const seen = { back: [], popups: [], followed: [], refreshed: [], open: CHAT };
-  const app = loadScripts(["static/js/device-store.js", "static/js/connect-outbox.js"], { before(window) {
+  const app = loadScripts(["static/js/device-store.js", "static/js/agent-activity.js", "static/js/connect-outbox.js"], { before(window) {
     Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
     window.AbortController = AbortController;
     window.BroadcastChannel = class {
@@ -134,8 +134,11 @@ describe("App.connectOutbox", () => {
     await page.outbox.put(CHAT, message("Second"));
     expect(page.row()).toMatchObject({ text: "First\n\nSecond", label: "Waits for your computer, with 1 file" });
     const row = page.drawn();
-    expect([...row.querySelectorAll("button")].map(button => button.getAttribute("aria-label") || button.textContent)).toEqual(["Edit", "Remove waiting message"]);
-    row.querySelector(".agent-queue-now").click();
+    expect([...row.querySelectorAll("button")].map(button => button.getAttribute("aria-label") || button.textContent)).toEqual(["Edit waiting message", "Remove waiting message"]);
+    // The same two as beside a message that waits for the next step.
+    const beside = page.window.App.agentActivity.changeButtons(() => {});
+    expect([...row.querySelectorAll("button")].map(button => button.outerHTML)).toEqual(beside.map(button => button.outerHTML));
+    row.querySelector(".agent-queue-edit").click();
     await settle();
     expect(page.seen.back).toEqual([expect.objectContaining({ id: CHAT, text: "First\n\nSecond", files: [file] })]);
     expect(page.row()).toBeNull();
@@ -171,7 +174,7 @@ describe("App.connectOutbox", () => {
     page.tell();
     await settle();
     expect(mac.asked).toEqual([]);
-    page.drawn().querySelector(".agent-queue-now").click();
+    page.drawn().querySelector(".agent-queue-edit").click();
     await settle();
     expect(page.seen.back[0].text).toBe("And in winter?");
   });

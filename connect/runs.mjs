@@ -11,6 +11,7 @@ import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { mayStayWarm } from "./resources.mjs";
 import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { OWN, above, keyed, publicProject } from "./access.mjs";
+import { Beside } from "./beside.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
 import { followUp } from "./corrections.mjs";
 import { groundNow } from "./gate.mjs";
@@ -73,6 +74,7 @@ export class Runs {
     this.helpers = new Helpers(this, { offers, limited, label });
     this.consens = new ConsensHelpers(this, { send });
     this.several = new Several(this);
+    this.beside = new Beside({ store });
     /** Chat to its provider program that stays ready, the longest unused first. */
     this.ready = new Map();
     this.leaving = new Set();
@@ -101,7 +103,7 @@ export class Runs {
   }
 
   get active() {
-    return [...this.running.values()].filter((run) => !run.queued && !run.apart && !run.review);
+    return [...this.running.values()].filter((run) => !run.queued && !run.apart && !run.review && !run.side);
   }
 
   /** Those of them that take a place. One that waits for its helpers has given its own to them, and one that waits for the person, itself or with the answer it helps, does nothing. */
@@ -201,13 +203,13 @@ export class Runs {
     };
     this.store.saveTurn(turn);
     chat = {
-      ...chat, ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
+      ...chat, archived_at: null, ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider, unseen: null,
     };
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => { live.record(type, data); if (type === "activity") this.step(run, data); } });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], known: [], waits: new Set(), helping: 0, named, check: several ? null : check, signedIn };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], known: [], waits: new Set(), helping: 0, named, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run.holds = new Holds({
@@ -248,16 +250,24 @@ export class Runs {
     else this.tasks.changed(run.chat, false);
   }
 
-  /** Lets in whoever is next in line, as long as there is room. Helpers go first: a task that has begun waits for them. */
+  /**
+   * Lets in whoever is next in line, as long as there is room. Questions on the
+   * side need none. Helpers go first of the others: a task that has begun waits
+   * for them.
+   */
   next() {
     if (this.shut) return;
     const line = [...this.running.values()].filter((run) => run.queued);
-    for (const run of [...line.filter((one) => one.parent), ...line.filter((one) => !one.parent)]) {
+    const place = (run) => (run.side ? 0 : run.parent ? 1 : 2);
+    for (const run of line.sort((a, b) => place(a) - place(b))) {
       // A helper of an answer that stands still begins once that goes on.
       if (!run.queued || run.parent?.run.paused) continue;
       const { active, busy } = this;
-      if (!this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length)) continue;
-      if (!this.slots.left(busy.length, active.length - busy.length)) break;
+      // It is asked while others work, so it takes no place and has a limit of its own, as a review.
+      if (run.side) {
+        if ([...this.running.values()].filter((one) => one.side && !one.queued).length >= this.slots.most) continue;
+      } else if (!this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length)) continue;
+      if (!run.side && !this.slots.left(busy.length, active.length - busy.length)) break;
       // The line can be long; what was true when the question came may not be any more.
       const refusal = this.refused(run.provider, run.turn.agent_settings.model);
       if (refusal) this.end(run, { k: "failed", code: refusal });
@@ -333,8 +343,9 @@ export class Runs {
       // It may have waited in line, and another folder can stand there by now.
       this.intact(run);
       // A helper works where the answer does that it helps now, also when it began in one before.
-      const folder = parent && !parent.one.own ? parent.run.folder : this.folder(run.chat);
-      run.folder = folder;
+      const folder = run.side ? privateDir(this.store.path(run.chat, "desk")) : parent && !parent.one.own ? parent.run.folder : this.folder(run.chat);
+      // The empty one of a question on the side holds nothing that could be lost or changed.
+      run.folder = run.side ? "" : folder;
       run.lies = folder === place.path ? run.at : identityOf(folder);
       this.intact(run);
       run.missing = await this.missing(run);
@@ -558,6 +569,7 @@ export class Runs {
    * it lies in the chat's own folder all the same. Returns how to call that place.
    */
   lay(run, folder, missed) {
+    if (run.side) return "";
     const files = [...missed.flatMap((one) => one.attachments || []), ...run.turn.attachments || []];
     const chat = this.store.get(run.chat);
     // Not what is there right now: a project that is gone in this moment is still not this program's to write in.
@@ -678,21 +690,22 @@ export class Runs {
     const who = await Promise.race([this.gate.settled(provider), run.halted]);
     if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
     const { access } = place;
-    const commands = this.commands(provider, access);
-    // Looked at anew for each question: what is not as it was when the person switched it on is off.
-    const extras = this.extras.chosen({ access, provider, folder: place.path, id: place.id });
+    const commands = run.side ? "" : this.commands(provider, access);
+    // Looked at anew for each question: what is not as it was when the person switched it on is off. One on the side works with nothing.
+    const extras = this.extras.chosen({ access: run.side ? "own" : access, provider, folder: place.path, id: place.id });
     run.used = extras.used;
     run.origin = this.origin(provider, folder, commands, extras.taught);
     const chat = this.store.get(chatId);
     const before = chat.sessions[provider];
     // One without a place was made when every chat had only its own folder.
     const may = access === "own" && !keyed(chat);
-    const known = before && (before.origin ?? this.origin(provider, chat.folder, commands === "asks" ? "none" : commands)) === run.origin && (may || !this.recalls(provider, before)) && !this.foreign(before, who) ? before : null;
+    const beside = run.side ? this.beside.read(chatId) : null;
+    let known = before && (before.origin ?? this.origin(provider, chat.folder, commands === "asks" ? "none" : commands)) === run.origin && (may || !this.recalls(provider, before)) && !this.foreign(before, who) ? before : null;
     run.home = known?.home;
     const home = this.store.path(run.home || chatId);
     // Without its record the work would begin again from the start, on files it has changed already.
     if (words && known?.begun !== turn.position) return { k: "failed", code: "interrupted" };
-    const { missed, cut } = words ? { missed: [], cut: "" } : this.missed(run, known);
+    let { missed, cut } = words ? { missed: [], cut: "" } : this.missed(run, known);
     // Asked a second time, the provider took its time before.
     this.intact(run);
     const where = this.lay(run, folder, missed);
@@ -700,15 +713,22 @@ export class Runs {
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
     const hears = Boolean(run.check?.mend && run.check.depth === "along");
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, folder, reads, may, hears, who, extras.key]);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, folder, reads, may, hears, who, extras.key, beside?.mark]);
     let entry = this.ready.get(chatId);
-    if (entry?.key === key && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies)) {
+    const ready = entry?.key === key && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies);
+    if (beside) {
+      // Only the program that is still there knows what was said (beside.mjs).
+      known = ready ? before : null;
+      missed = this.earlier(chatId, known?.seen || 0, turn.position);
+      turn.agent_settings.side = { chat_id: chat.side_of, position: beside.position };
+    }
+    if (ready && (!beside || known)) {
       clearTimeout(entry.timer);
       this.ready.delete(chatId);
     } else {
       this.closeWarm(chatId);
-      entry = { key, who, chat: chatId, home, provider, place, folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null };
-      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.parent ? null : this.helpers.door(entry)]);
+      entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null };
+      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.parent || run.side ? null : this.helpers.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
         door?.close();
@@ -729,10 +749,10 @@ export class Runs {
       const { skills, servers } = this.extras.ready(extras, { provider, workspace: folder });
       // Mending an answer opens its session with this once more, and starts none of the person's servers.
       entry.opened = {
-        chat: chatId, workspace: folder, reads, model, effort, commands, access, hears, home,
+        chat: chatId, workspace: folder, reads, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
           profile, commands, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
-          helper: Boolean(run.parent && !run.parent.one.own), project: Boolean(this.projects.where(chat)), copy: Boolean(chat.copy),
+          helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), copy: Boolean(chat.copy),
           reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills,
         }),
       };
@@ -777,11 +797,12 @@ export class Runs {
     const asked = own.length ? `${turn.question}\n\n[Attached files in ${where}: ${own.map((file) => file.placed).join(", ")}]` : turn.question;
     const last = turn.position > 1 && !words && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
     const question = [followUp(last, (known?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
-    const beside = `${namedNote(run.named)}${run.missing ? `\n\n${run.missing.note}` : ""}`;
+    const notes = `${namedNote(run.named)}${run.missing ? `\n\n${run.missing.note}` : ""}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     const carried = new Map([...missed.flatMap((one) => one.attachments || []), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
-    const asking = entry.session.ask(words || withHistory(missed, question + beside, cut), (event) => {
+    const whole = withHistory(missed, question + notes, cut);
+    const asking = entry.session.ask(words || (beside ? [known ? "" : beside.conversation(), beside.pending, whole].filter(Boolean).join("\n\n") : whole), (event) => {
       run.heard = Date.now();
       if (this.ofPlan(run, event) || this.shut) return;
       // Known as soon as the provider program says so: cut off before its end, its record is there all the same.
@@ -959,7 +980,7 @@ export class Runs {
   }
 
   /** How many runs its provider has at this moment, this one included. */
-  alike({ provider, holds }) { return this.busy.filter((one) => one.provider === provider).length + (holds ? 0 : 1); }
+  alike({ provider, holds, side }) { return this.busy.filter((one) => one.provider === provider).length + (holds && !side ? 0 : 1); }
 
   /**
    * What a provider program says of its plan while it answers. Returns whether
@@ -1067,7 +1088,7 @@ export class Runs {
     // A Stop is no news to the person who pressed it, and a helper's end is told by the answer it helps.
     const unseen = failure?.code === "cancelled" || chat.parent ? null
       : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}) } : {}) };
-    return { ...chat, updated_at: now, running: 0, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
+    return { ...chat, updated_at: now, archived_at: null, running: 0, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
   }
 
   /** The programs of the last chats stay ready for the next question. After a Stop one goes, and with it what its commands left running. */
@@ -1216,7 +1237,7 @@ export class Runs {
       if (!note.early) continue;
       note.early = false;
       const { text } = run.turn.unread_notes?.find((one) => one.id === id) || {};
-      if (text) run.session.note(id, text).then((sent) => sent && this.given(run, note)).catch(() => false);
+      if (text) note.sent = run.session.note(id, text).then((sent) => { if (sent) this.given(run, note); }).catch(() => {}).then(() => true);
     }
   }
 
@@ -1233,16 +1254,61 @@ export class Runs {
     const note = run?.notes.get(id);
     if (!note || !await note.sent) return false;
     if (note.read || note.woke) return true;
-    return Boolean(await run.session?.hurry?.(id));
+    if (note.withdrawing) return false;
+    note.hurried = true;
+    note.hurried = Boolean(await run.session?.hurry?.(id));
+    return note.hurried;
+  }
+
+  /**
+   * Takes back what the person wrote into a running answer. Resolves to whether
+   * nobody reads it any more, and never to true for one the model has read. One
+   * that never came here is taken back as well, also after the answer's end.
+   */
+  async withdraw(chatId, request, id) {
+    const run = this.running.get(chatId);
+    const note = run?.request === request ? run.notes.get(id) : null;
+    if (!note) return this.leftOver(chatId, request, id);
+    if (note.fromAgent) return false;
+    note.withdrawing ||= this.taking(run, id, note).finally(() => { note.withdrawing = null; });
+    return note.withdrawing;
+  }
+
+  async taking(run, id, note) {
+    await note.sent;
+    if (run.over) return this.leftOver(run.chat, run.request, id);
+    if (note.read || note.hurried) return false;
+    const given = note.early || (run.several ? await this.several.withdraw(run, id, note) : await run.session?.withdraw?.(id));
+    if (run.over) return this.leftOver(run.chat, run.request, id);
+    if (!given || note.read) return false;
+    run.notes.delete(id);
+    this.drop(run.turn, id);
+    this.saveNow(run);
+    return true;
+  }
+
+  drop(turn, id) {
+    const left = (turn.unread_notes || []).filter((other) => other.id !== id);
+    if (left.length) turn.unread_notes = left;
+    else delete turn.unread_notes;
+  }
+
+  /** The answer is over, and what nobody read stands in its turn. */
+  leftOver(chatId, request, id) {
+    const turn = this.store.findTurn(chatId, turnId(chatId, request));
+    if (turn?.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${id}`))) return false;
+    if (turn?.unread_notes?.some((note) => note.id === id)) {
+      this.drop(turn, id);
+      this.store.saveTurn(turn);
+    }
+    return true;
   }
 
   /** Returns whether the agent wrote it, which is so only in a helper's chat. */
   delivered(run, id) {
     const note = run.notes.get(id);
     if (note) note.read = true;
-    const left = (run.turn.unread_notes || []).filter((other) => other.id !== id);
-    if (left.length) run.turn.unread_notes = left;
-    else delete run.turn.unread_notes;
+    this.drop(run.turn, id);
     if (run.parent?.one.own) this.several.read(run.parent.run, id);
     return note?.fromAgent === true;
   }

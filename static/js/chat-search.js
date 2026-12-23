@@ -6,8 +6,8 @@
 // hold them (POST /bookmarks/search, chat_text_search.py). Such a row shows
 // the words where they stand, and opening it goes to that place.
 //
-// Chats on the user's own computers are not in it: consens has no text of
-// theirs.
+// consens has no text of the chats on the user's own computers: those are
+// asked beside it (connect-search.js), and what they find joins the same hits.
 // =====================================================================
 (function () {
   "use strict";
@@ -31,8 +31,9 @@
     let state = "idle";
     let timer = 0;
     let request = null;
+    const own = App.connectSearch?.finder(changed);
 
-    function reset() {
+    function halt() {
       clearTimeout(timer);
       request?.abort();
       request = null;
@@ -41,17 +42,26 @@
       found = { term: "", hits: new Map() };
     }
 
+    function reset() {
+      halt();
+      own?.reset();
+    }
+
     function look(value) {
       const term = clean(value);
       if (term === wanted && state !== "failed") return;
       const kept = found.term && term.startsWith(found.term) ? found : null;
-      reset();
+      halt();
       if (kept) found = kept;
       wanted = term;
-      if (term.length < MIN_CHARS || !window.auth?.currentUser) return;
+      const asks = term.length >= MIN_CHARS && Boolean(window.auth?.currentUser);
+      own?.look(asks ? asWords(term) : "");
+      if (!asks) return;
       state = "asking";
       timer = setTimeout(() => ask(term), WAIT_MS);
     }
+
+    const asWords = term => Array.from(term.slice(0, 400)).slice(0, 200).join("");
 
     async function ask(term) {
       const user = window.auth?.currentUser;
@@ -63,7 +73,7 @@
         const response = await fetch("/bookmarks/search", {
           method: "POST", signal: mine.signal,
           headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ query: Array.from(term.slice(0, 400)).slice(0, 200).join("") })
+          body: JSON.stringify({ query: asWords(term) })
         });
         const data = await response.json();
         if (request !== mine) return;
@@ -81,10 +91,13 @@
 
     // What was found under the term now in the field, by chat.
     function hits() {
-      return wanted && found.term && wanted.startsWith(found.term) ? found.hits : new Map();
+      const here = wanted && found.term && wanted.startsWith(found.term) ? found.hits : new Map();
+      const there = own?.hits();
+      return there?.size ? new Map([...here, ...there]) : here;
     }
 
-    return { look, hits, reset, asking: () => state === "asking", failed: () => state === "failed" };
+    return { look, hits, reset, asking: () => state === "asking" || own?.asking() === true, failed: () => state === "failed",
+      note: () => own?.note() || "" };
   }
 
   const sidebar = finder(() => window.filterBookmarks?.(document.getElementById("chatSearch")?.value || ""));
@@ -220,6 +233,6 @@
   });
 
   App.chatSearch = Object.freeze({
-    look: sidebar.look, asking: sidebar.asking, failed: sidebar.failed, hitOf, show, open, finder, openAt
+    look: sidebar.look, asking: sidebar.asking, failed: sidebar.failed, note: sidebar.note, hitOf, show, open, finder, openAt
   });
 })();

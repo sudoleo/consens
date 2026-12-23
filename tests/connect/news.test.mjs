@@ -74,6 +74,25 @@ test("temporary chats and quick answers are not told", async (t) => {
   assert.deepEqual(news(server), []);
 });
 
+test("a question on the side is not told, however it ends, and what is made of it is a chat like any other", async (t) => {
+  const { server, app } = await setup(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  await until(() => news(server).length === 1);
+  const side = (await server.ask("POST", `/agent/chats/${chat}/side`, {})).json.chat_id;
+  await server.ask("POST", "/agent", question(side, "hi"));
+  await server.ask("POST", "/agent", question(side, "crash"));
+  app.runs.news.tell(side, "waiting");
+  await sleep(50);
+  assert.deepEqual(news(server), [{ chat, kind: "done" }]);
+  assert.equal(app.runs.news.waiting.size, 0);
+  const { chat_id: kept } = (await server.ask("POST", `/agent/chats/${side}/branch`, {})).json;
+  assert.equal(news(server).length, 1, "a copy is no answer");
+  await server.ask("POST", "/agent", question(kept, "hi"));
+  await until(() => news(server).length === 2);
+  assert.deepEqual(news(server)[1], { chat: kept, kind: "done" });
+});
+
 test("a server that does not ask for it hears nothing", async (t) => {
   const { server } = await setup(t, {});
   await server.ask("POST", "/agent", question(await newChat(server), "hi"));

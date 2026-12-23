@@ -71,6 +71,17 @@ describe("archived chats", () => {
     expect(status(dialog).hidden).toBe(true);
   });
 
+  it("joins the archives of the user's computers by when each chat was settled, and says whose are missing", async () => {
+    const harness = boot();
+    const there = [{ id: "pc_mac_a", title: "On the Mac", archived_at: "2026-11-20T10:00:00Z", archived: true }];
+    harness.window.App.connectArchive = { load: vi.fn(async show => { show(there); return ["Mini"]; }), why: () => "" };
+    harness.window.App.connect = { chat: id => (id.startsWith("pc_") ? { device: "mac" } : null), chatComputer: () => "Mac" };
+    const dialog = await open(harness);
+    expect(names(dialog)).toEqual(["Heat pump plan", "On the Mac", "Running shoes"]);
+    expect(dialog.querySelectorAll(".chat-archive-when")[1].textContent).toContain("Mac");
+    expect(dialog.textContent).toContain("Mini isn’t reachable. Its archived chats are missing here.");
+  });
+
   it("finds a chat by its name or its question and says when nothing matches", async () => {
     const harness = await boot();
     const dialog = await open(harness);

@@ -312,24 +312,8 @@
     state.className = "agent-queue-state";
     state.textContent = label;
     row.append(words, state);
-    if (editable) {
-      const change = document.createElement("button");
-      change.type = "button";
-      change.className = "agent-queue-now";
-      change.textContent = "Edit";
-      change.addEventListener("click", () => edit(chat));
-      row.append(change);
-    }
-    if (!sending) {
-      const cross = document.createElement("button");
-      cross.type = "button";
-      cross.className = "close-button agent-queue-remove";
-      cross.setAttribute("aria-label", "Remove waiting message");
-      cross.title = "Remove waiting message";
-      cross.innerHTML = App.closeIcon?.() || "";
-      cross.addEventListener("click", () => remove(chat));
-      row.append(cross);
-    }
+    // What may have arrived can still leave this page, but not change.
+    if (!sending) row.append(...App.agentActivity.changeButtons(back => (back ? edit(chat) : remove(chat)), { editable }));
     return row;
   }
 

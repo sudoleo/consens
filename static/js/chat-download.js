@@ -3,7 +3,8 @@
 // App.chatDownload: a chat of the sidebar as a Markdown file ("Download as
 // Markdown" in its menu, firebase.js, and by name for the open one,
 // commands.js). The server writes the document (chat_export.py): messages
-// this page has not loaded are in it too.
+// this page has not loaded are in it too. A chat on the user's own computer
+// has no copy there: this page writes the same one (connect-export.js).
 //   save(id)     its row waits, as while a chat opens
 //   openChat()   the id of the chat on screen when it can be saved, or ""
 // =====================================================================
@@ -23,22 +24,28 @@
     return [...document.querySelectorAll("#bookmarksContainer .bookmark[data-id]")].filter(row => row.dataset.id === id);
   }
 
-  // A chat on the user's own computer has no copy on the server.
   function openChat() {
     const registry = App.runRegistry;
     const id = (registry?.visible?.() ? registry.visible().bookmark : { id: registry?.getSelectedConversationIdentity?.()?.bookmarkId })?.id;
-    return id && !App.connect?.chat?.(id) && (window.bookmarksData || []).some(meta => meta?.id === id) ? id : "";
+    return id && (window.bookmarksData || []).some(meta => meta?.id === id) ? id : "";
   }
 
   async function save(id) {
     const user = window.auth?.currentUser;
     const meta = (window.bookmarksData || []).find(item => item?.id === id);
     if (!user || !meta || loading.has(id)) return;
+    const own = Boolean(App.connect?.chat?.(id));
     loading.add(id);
     rows(id).forEach(row => row.classList.add("is-loading"));
     const generation = App.authState?.generation;
     const stale = () => window.auth?.currentUser !== user || App.authState?.generation !== generation;
     try {
+      if (own) {
+        if (!await App.connectChats.reach(id)) return;
+        const written = await App.connectExport.file(id, meta.title || meta.query);
+        if (!stale()) App.saveFile(written, fileName(meta.title || meta.query));
+        return;
+      }
       let zone = "UTC";
       try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || zone; } catch (_) { /* UTC */ }
       const token = await user.getIdToken(false);

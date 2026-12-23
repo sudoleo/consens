@@ -1,5 +1,5 @@
 {
-  "sources": "bc71cf28859d",
+  "sources": "6db33e8f33be",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -143,8 +143,10 @@
     "static/js/confirm-dialog.js",
     "static/js/connect-access.js",
     "static/js/connect-approve.js",
+    "static/js/connect-archive.js",
     "static/js/connect-chats.js",
     "static/js/connect-desktop.js",
+    "static/js/connect-export.js",
     "static/js/connect-folders.js",
     "static/js/connect-helpers.js",
     "static/js/connect-hold.js",
@@ -155,6 +157,7 @@
     "static/js/connect-panel.js",
     "static/js/connect-reader.js",
     "static/js/connect-scene.js",
+    "static/js/connect-search.js",
     "static/js/connect-setup.js",
     "static/js/connect-several.js",
     "static/js/connect-tasks.js",
@@ -686,13 +689,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.5a77b9226ed2.js",
+      "src": "/static/dist/auth.89f557c89908.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.f6d3d0f42fd7.js",
+      "src": "/static/dist/firebase.f63ab45c38ff.js",
       "module": true,
       "defer": false
     },
@@ -704,13 +707,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a9239b901b47.js",
+      "src": "/static/dist/app.16396e0bc0bb.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.c3bedfaa188f.css",
+    "app": "/static/dist/app.cfd634ad6ea7.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -718,7 +721,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "6b918a3f7ee8",
+      "hash": "3bb54c20a62d",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",

@@ -63,6 +63,9 @@
   // chat id -> the level picked for its next message, above the one it has
   const picks = new Map();
   let last = {};
+  // {device, level, chat}: a new chat that takes up another one's question (chat-branch.js) begins with that one's
+  // level, once; what other new chats begin with stays as it was picked.
+  let once = null;
   let timer = 0;
   let ids = 0;
 
@@ -175,7 +178,7 @@
   function level(id, chat = "") {
     if (chat) return picks.get(chat) || connect.project(chat) || OWN;
     const own = lane(id);
-    const saved = remembered()[id];
+    const saved = once?.device === id ? once.level : remembered()[id];
     const wanted = saved && ORDER.includes(saved.access) ? { access: saved.access, id: text(saved.id), name: text(saved.name) } : { access: "all", id: "", name: "" };
     if (own.status !== "ready") return saved ? wanted : OWN;
     if (rank(wanted.access) > rank(own.most)) return OWN;
@@ -192,6 +195,7 @@
     if (!id) return;
     const here = place();
     const chat = here?.device === id ? here.chat : "";
+    if (!chat) once = null;
     const has = chat ? connect.project(chat) || OWN : null;
     const next = { access, id: folder?.id || "", name: folder?.name || "" };
     if (access !== "folder" && has) Object.assign(next, { id: has.id, name: has.name });
@@ -219,6 +223,15 @@
       App.toast?.(title ? { message: t(title), action: { label: actions[0][1], onAction: () => App.agentChat.act?.(actions[0][0]) } }
         : { message: t("The access couldn’t be changed. Try again."), tone: "error" });
     }
+  }
+
+  // The next new chat works where this one does and may do no more. What the
+  // person picked for its next message and has not sent is no part of it.
+  function like(chat) {
+    const device = connect.chat(chat)?.device;
+    const { access, id, name } = connect.project(chat) || OWN;
+    once = device ? { device, level: access === "folder" ? { access, id, name } : { ...OWN, access }, chat: "" } : null;
+    connect.changed();
   }
 
   // Asks at the computer. What comes of it arrives with the next look (take).
@@ -307,6 +320,7 @@
   function going(id, chat, project) {
     lane(id).checked = "";
     const has = connect.project(chat);
+    if (!has && once?.device === id) once.chat = chat;
     if (has?.access === project.access && has.id === project.id) return;
     picks.set(chat, { ...project, name: lane(id).folders.find(item => item.id === project.id)?.name || "" });
   }
@@ -315,6 +329,7 @@
   function sent(id, chat, project) {
     const name = lane(id).folders.find(item => item.id === project.id)?.name || connect.project(chat)?.name || "";
     connect.learn(chat, { ...project, name });
+    if (once?.chat === chat) once = null;
     const pick = picks.get(chat);
     if (pick?.access === project.access && pick.id === project.id) picks.delete(chat);
     setTimeout(connect.changed);
@@ -650,6 +665,7 @@
       lanes.clear();
       picks.clear();
       last = {};
+      once = null;
     }
     setTimeout(() => {
       const here = place();
@@ -665,7 +681,7 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, forMessage, known, going, sent, settle,
-    draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, without, keyed, holdsBack,
+    draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
     // For a phone's start screen: "Claude plan · website".

@@ -1454,14 +1454,26 @@
             }
             empty.textContent = texts?.failed() ? "Only the names of your chats could be searched. Try again."
               : `No chats match “${shown}”`;
-            // The text of the chats on the user's own computers is not at consens.
-            const own = !texts?.failed() && [...container.querySelectorAll(".bookmark")].some(row => window.App.connect?.chat?.(row.dataset.id));
-            if (own) empty.append(document.createElement("br"), "Chats on your computer are only found by their name.");
             if (empty.parentElement !== container) container.prepend(empty);
             if (empty.hidden) empty.hidden = false;
           } else if (empty && !empty.hidden) {
             empty.hidden = true;
           }
+          // A computer that could not search its own chats (connect-search.js):
+          // one line under what was found, never in place of it.
+          const left = q ? texts?.note?.() || "" : "";
+          let note = document.getElementById("bookmarksSearchNote");
+          if (left && container) {
+            if (!note) {
+              note = document.createElement("p");
+              note.id = "bookmarksSearchNote";
+              note.className = "bookmarks-search-empty";
+              note.dataset.i18nSkip = "";
+              container.append(note);
+            }
+            if (note.textContent !== left) note.textContent = left;
+          }
+          if (note && note.hidden === Boolean(left)) note.hidden = !left;
           // Projects open while the field has words and fold again after it
           // (chat-list.js); a term that hid no row wrote nothing to notice.
           window.App.chatList?.sync?.();

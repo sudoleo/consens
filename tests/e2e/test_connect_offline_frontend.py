@@ -153,7 +153,7 @@ def test_a_chat_opened_before_can_be_read_and_written_to(browser, phase4_server,
 
         page.reload()
         expect(row).to_contain_text("Und wenn der Index fällt?")
-        row.get_by_role("button", name="Bearbeiten").click()
+        row.get_by_role("button", name="Wartende Nachricht ändern").click()
         expect(field).to_have_value("Und wenn der Index fällt?")
         expect(row).to_have_count(0)
         field.fill("Und wenn der Index sinkt?")
@@ -264,7 +264,7 @@ def test_nothing_older_than_a_day_goes_out_by_itself(browser, phase4_server):
         page.wait_for_timeout(600)
         assert computer.begun == []
         shot(page, "nach-einem-tag-desktop-hell")
-        row.get_by_role("button", name="Bearbeiten").click()
+        row.get_by_role("button", name="Wartende Nachricht ändern").click()
         expect(page.locator("#questionInput")).to_have_value("Noch aktuell?")
     finally:
         context.close()
