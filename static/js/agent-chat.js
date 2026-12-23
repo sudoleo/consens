@@ -2034,8 +2034,10 @@
     const files = document.getElementById('threadAskAttachments')?.childElementCount > 0;
     if (!input || input.disabled || !question.trim() || files) return;
     const draft = input.value;
-    if (!draft.trim()) input.value = question;
-    else if (!draft.includes(question)) input.value = `${draft.replace(/\s+$/, '')}\n\n${question}`;
+    const { text, quote } = App.quote?.unpack?.([question]) || { text: question };
+    if (!draft.trim()) input.value = text;
+    else if (!draft.includes(text)) input.value = `${draft.replace(/\s+$/, '')}\n\n${text}`;
+    if (quote && !App.lineNotes.has()) App.quote.set(App.quote.both(App.quote.snapshot(), quote));
     const run = registry.visible();
     if (run?.metadata.threadOnly) {
       if (!App.composerDrafts?.mcp && run.config.mcpServers) App.composerDrafts?.setMcp(draftTools(run));
@@ -2336,7 +2338,7 @@
     const input = document.getElementById("questionInput");
     if (now && input && !input.value.trim()) return hurryWaiting(context);
     if (!steering() || !input) return false;
-    const text = String(input.value).trim();
+    let text = String(input.value).trim();
     // The agent asked for a key and its card is open: the field never
     // sends a message then (its placeholder says so). Its words go, as
     // dots, into the card's key field, the card says so for a moment, and
@@ -2380,6 +2382,10 @@
     // Those of an earlier message that waits still lie at the field.
     const files = attachedNow();
     if (!without(files, queuedFiles(queueOf(context))).length) files.length = 0;
+    if (App.lineNotes?.has()) {
+      text = App.quote.withLines(text);
+      App.lineNotes.clear();
+    }
     const item = { key: ++queueSerial, text, state: "queued", noteId: newNote(), sent: Date.now(), ...(now ? { now: true } : {}), ...(files.length ? { files, tried: true } : {}) };
     queueOf(context).push(item);
     persistQueue(context);
@@ -2479,14 +2485,15 @@
   }
   // The start of waiting messages, for a popup that says they were not sent.
   function queueStart(queue) {
-    const start = queue.map(item => item.text).join("\n\n").replace(/\s+/g, " ").trim();
+    const start = queue.map(item => App.lineNotes?.brief(item.text) ?? item.text).join("\n\n").replace(/\s+/g, " ").trim();
     return start.length > 60 ? `${start.slice(0, 59)}…` : start;
   }
+  // Several messages as one draft (composer-quote.js unpack).
+  const unpacked = items => App.quote?.unpack?.(items.map(item => item.text)) || { text: items.map(item => item.text).join("\n\n") };
   // Waiting messages that can't go out after their response, back in their
   // chat (composer-drafts.js), and the line that says so leads there.
   function returnWaiting(context, queue, message, after = "") {
-    const text = queue.map(item => item.text).join("\n\n");
-    if (App.composerDrafts?.giveBack(context, { text, after })) {
+    if (App.composerDrafts?.giveBack(context, { ...unpacked(queue), after })) {
       App.showPopup?.("Your waiting message is back in the field: the response ended before it could take it.");
     } else if (context.config.temporary) App.showPopup?.(message);
     else App.toast?.({ message, action: { label: context.bookmark.released ? "New chat" : "Open chat", onAction: () => openChatOf(context) } });
@@ -2528,8 +2535,8 @@
     // Mark them returned only after the drawing, in the same login.
     setTimeout(() => {
       if (user !== window.auth?.currentUser) return;
-      const text = takeUnread(basis.currentTurn).map(note => note.text).join("\n\n");
-      if (text) App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: basis.bookmarkId } }, { text });
+      const back = unpacked(takeUnread(basis.currentTurn));
+      if (back.text || back.quote) App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: basis.bookmarkId } }, back);
     }, 0);
   }
   // The response is over: what it did not read goes out now, or back into
@@ -2551,7 +2558,7 @@
       App.showPopup?.("Your waiting message was not sent: you logged out before the response ended.");
       return;
     }
-    const text = queue.map(item => item.text).join("\n\n");
+    const { text, quote } = unpacked(queue);
     const input = window.document?.getElementById("questionInput");
     if (!input) return;
     // Another chat is open now: its field and its mode are not this
@@ -2573,23 +2580,27 @@
       const ownQuestion = context.metadata.draftRestored
         && input.value.trim() === String(context.metadata.draftQuestion || "").trim();
       input.value = !input.value.trim() ? text : ownQuestion ? `${input.value}\n\n${text}` : `${text}\n\n${input.value}`;
+      if (quote) App.quote.set(App.quote.both(App.quote.snapshot(), quote));
       input.dispatchEvent(new Event("input", { bubbles: true }));
       App.showPopup?.(answered && bare ? "Your waiting message is back in the field. Its files were lost when the page reloaded, please attach them again."
         : answered && changed ? "Your waiting message is back in the field: the attached files have changed."
         : answered ? "Your waiting message is back in the field, before your new text."
           : "Your waiting message is back in the field: the response ended before it could take it.");
     };
-    if (answered && !bare && !changed && !input.value.trim()) {
+    // Comments written meanwhile are a new draft as well: they never go out by themselves.
+    const drafted = () => Boolean(input.value.trim()) || App.lineNotes?.has() === true;
+    if (answered && !bare && !changed && !drafted()) {
       setTimeout(() => {
         if (!registry.isAuthCurrent(context)) return;
         if (!registry.onScreen(context.runId)) { elsewhere(); return; }
         // Typed, sent or attached something else in that moment.
         if (changed ||= filesChanged()) { backInField(); return; }
-        if (input.value.trim() || registry.isExecuting(registry.visible()?.runId)) { backInField(); return; }
+        if (drafted() || registry.isExecuting(registry.visible()?.runId)) { backInField(); return; }
         const left = unsentElsewhere(queue);
         if (!left.length) return;
-        const words = left.map(item => item.text).join("\n\n");
+        const { text: words, quote: notes } = unpacked(left);
         input.value = words;
+        if (notes) App.quote.set(App.quote.both(App.quote.snapshot(), notes));
         input.dispatchEvent(new Event("input", { bubbles: true }));
         following = { text: words, id: followUpId(left), notes: left.map(item => item.noteId) };
         window.sendQuestion?.();
@@ -2657,7 +2668,7 @@
       text.className = "agent-queue-text";
       // The user's own words: never translated.
       text.dataset.i18nSkip = "";
-      text.textContent = item.text;
+      text.textContent = App.lineNotes?.brief(item.text) ?? item.text;
       const state = document.createElement("span");
       state.className = "agent-queue-state";
       state.textContent = queueLabels[item.state];

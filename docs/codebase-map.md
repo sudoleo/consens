@@ -6012,7 +6012,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Antwort markierte Abschnitt wandert als sichtbares Zitat über das Eingabefeld
   (`#composerQuote`, gefüllt aus dem Auswahlmenü in `memory-edit.js`) und geht
   beim Senden als Teil der Frage raus. `window.App.quote` =
-  `{set, add, apply, snapshot, clear, text, has, compose, split, format, focusComposer, element}`.
+  `{set, add, whole, apply, snapshot, both, unpack, clear, text, has, withLines, compose, split, format, focusComposer, element}`.
+  Auch die Anmerkungen zu geänderten Zeilen (`line-notes.js`) gehen durch diese Wege.
   Jede Stelle umfasst bis zu 1200 Zeichen. **`compose(question)` stellt die getippte Frage VORAN** und
   hängt `Quoted from the previous answer:\n„…"` an — Thread-Kopf, Seitentitel und
   Bookmark-Name sind reiner, whitespace-eingeebneter Text und würden sonst mit
@@ -13027,6 +13028,17 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
   (`there`), entfällt die Liste.
+- `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
+  ([Vertrag](connect.md#geänderte-zeilen-kommentieren)). `changed-files.js` und
+  `project-changes.js` geben ihm mit `on(box, lines, {source, path, rows})` ihre Zeilen;
+  `source` ist `<Chat>:<Antwort>`, ohne sie (Kopien, Helfer) nehmen die Zeilen nichts an. Die
+  wartenden (`#composerLines`, über `#questionInput` eingesetzt) gehören zum Entwurf:
+  `composer-quote.js` trägt sie in `snapshot`/`set` als `{quote, lines}`, hängt sie in `compose`
+  vor das Zitat und trennt sie in `split` wieder ab (`lines`), damit Entwürfe je Chat,
+  Zurückgeben nach einem Fehler und Abmelden ohne eigenen Weg gelten. `withLines` ist die
+  Nachricht in eine laufende Antwort, `unpack` mehrere wartende als ein Entwurf.
+  `normalizeQuestionText` lässt den Block, wie er ist (Einrückung). Aussehen in `line-notes.css`.
+  Tests: `tests/js/line-notes.test.mjs`, `tests/e2e/test_connect_comments_frontend.py`.
 - `connectAccess.card` und `question` schlagen keinen Chat nach: alles kommt über `hold`,
   `decide` und die gereichten Bauteile, es dürfen also mehrere zugleich stehen (Chat und
   Helfer). `connectKey.sent` ist der eine Weg, eine Anfrage zu unterschreiben.
@@ -13115,6 +13127,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Tests: `tests/connect/{together,projects,project}.test.mjs`.
   Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
   Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann.
+- `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`
+  ([Vertrag](connect.md#dateien-mit-)). `names` liest den Ordner in einem Thread ohne
+  Ignoriertes, Schlüssel und Verknüpfungen, `best` ordnet. Es wirft nie: zu langsam oder
+  gescheitert ist eine leere Liste. Tests: `tests/connect/lookup.test.mjs`.
 - `folder.mjs`: Branch eines Ordners (`branchOf`) und das Öffnen im Dateiverwalter
   (`showFolder`) für die Leiste am Chat; `api.mjs placeOf` sagt, welcher Ordner es ist.
 - `resume.mjs`: was vor der Nachricht steht, die eine abgebrochene Antwort weiterführt.
@@ -13228,6 +13244,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Katalogs (`App.agentChat.consensModels`), wenn der Rechner sie als Helfer nehmen kann
   (`device.consensHelpers`). `named(text, device)` liest die genannten aus der Nachricht;
   `agent-chat.js send` macht daraus `consens_models`, auch beim Wiederholen.
+  Die Dateien davor kommen aus `connect-files.js` (`App.connectFiles`): `find(words, changed)`
+  fragt den Rechner (`device.files`) und zeigt bis zur Antwort, was von der vorigen noch passt.
+  Die erste Öffnung wartet höchstens 400 ms auf sie, danach stehen sie unter den Modellen,
+  damit keine Zeile springt. Die Pfade im Feld tönt eine Ebene hinter `#questionInput`
+  (`.composer-paths`), `beforeinput` löscht sie als Ganzes. Tests:
+  `tests/js/connect-files.test.mjs`.
 - `run-registry.js`: Läufe mit `config.planDevice` zählen nicht zu `MAX_ACTIVE_RUNS`.
 - Tests: `tests/connect/tasks.test.mjs`, `tests/connect/budget.test.mjs`,
   `tests/js/connect-tasks.test.mjs`, `tests/e2e/test_connect_tasks_frontend.py`; Helfer:

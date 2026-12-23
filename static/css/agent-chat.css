@@ -33,11 +33,12 @@
 .agent-sidebar-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 34px; padding-left: 2px; }
 .agent-sidebar-header h2 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
 .agent-sidebar-actions { display: flex; align-items: center; gap: 4px; }
-.agent-sidebar button, .agent-inline-models button {
+/* The controls of a comment look the same here as in the answer (line-notes.css). */
+.agent-sidebar button:where(:not(.takes-notes *)), .agent-inline-models button {
   border: 0; border-radius: var(--radius-2xs); background: transparent; color: var(--ink-2); font: inherit; cursor: pointer; min-height: 36px;
 }
 @media (hover: hover) and (pointer: fine) {
-  .agent-sidebar button:hover, .agent-inline-models button:hover { background: var(--hover); color: var(--ink); }
+  .agent-sidebar button:where(:not(.takes-notes *)):hover, .agent-inline-models button:hover { background: var(--hover); color: var(--ink); }
 }
 .agent-sidebar :is(button, summary, a, [tabindex]):focus-visible, .agent-inline-models button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .agent-sidebar .agent-sidebar-stop:not([hidden]) {

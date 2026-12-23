@@ -282,6 +282,19 @@ def test_the_list_says_whether_a_program_can_work_on_projects(server):
         older.close()
 
 
+def test_the_list_says_whether_a_program_finds_files(server):
+    listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
+    computer = server.connected(hello={"files": True})
+    assert listed()["files"] is True
+    computer.close()
+    until(lambda: not listed()["online"])
+    assert "files" not in listed(), "nobody can ask it now"
+    older = Computer(server, computer.token, hello={"files": "yes"})
+    older.next("welcome")
+    assert "files" not in listed()
+    older.close()
+
+
 def test_guessing_codes_stops_after_ten_tries_over_both_routes(server):
     body = {"code": "ZZZZZ-ZZZZZ", "platform": "mac", "version": "1.0.0"}
     tries = [server.client.post("/connect/pair" + ("/inspect" if index % 2 else ""), json=body).status_code
@@ -896,6 +909,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/review", {"model_id": "plan:claude:opus", "client_request_id": "r1"}),
     ("PATCH", f"agent/chats/{CHAT}/turns/{FILE}/review", {"request_id": "r1"}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/pick", {"answer": FILE}),
+    ("POST", f"agent/chats/{CHAT}/find", {"words": "app"}), ("POST", "access/folders/0123456789ab/find", {"words": "", "proof": {}}),
     ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
@@ -926,6 +940,7 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     ("GET", "bookmarks?limit=1&limit=2"), ("GET", "bookmarks?limit=-1"), ("GET", f"agent/chats/{CHAT}/live?request_id=../x"),
     ("GET", f"agent/chats/{CHAT}/turns/{FILE}/review"), ("POST", f"agent/chats/{CHAT}/turns/r1/review"),
     ("PUT", "access"), ("POST", "access"), ("GET", "access?key=x"), ("POST", "access/grant"), ("POST", "access/folders"),
+    ("GET", f"agent/chats/{CHAT}/find"), ("GET", "access/folders/0123456789ab/find"), ("POST", "access/folders/x/find"),
     ("GET", "access/folders/0123456789ab"), ("POST", f"access/devices/{CHAT}"), ("DELETE", "access/folders/..%2f"),
     ("POST", f"chats/{CHAT}/access"), ("GET", f"chats/{CHAT}/turns/{FILE}/changes/1000"), ("POST", f"chats/{CHAT}/turns/{FILE}/changes/1"),
 ])
@@ -1328,6 +1343,10 @@ def test_nothing_that_passes_is_stored_or_logged(server, caplog):
     asked = server.ask(computer, "GET", f"files/{CHAT}")
     computer.answer(computer.request()[0], {"files": [{"id": FILE, "name": MARKER}]})
     assert asked.result(5).json()["files"][0]["name"] == MARKER
+
+    asked = server.ask(computer, "POST", f"agent/chats/{CHAT}/find", json={"words": MARKER})
+    computer.answer(computer.request()[0], {"files": [{"path": MARKER}], "more": False})
+    assert asked.result(5).json()["files"][0]["path"] == MARKER
 
     asked = server.ask(computer, "POST", f"agent/chats/{CHAT}/turns/{FILE}/review", json=message(note=MARKER))
     computer.answer(computer.request()[0], {"review": {"audit": MARKER}})

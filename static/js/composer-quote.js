@@ -53,7 +53,38 @@
     if (window.App.agentChat?.isSelected?.()) window.updateQuestionInputAccess?.();
   }
 
+  // Comments on changed lines (line-notes.js) belong to the same draft. With
+  // some the snapshot is {quote, lines}, else what it is without them.
+  const lineNotes = () => window.App.lineNotes;
+  const waiting = () => lineNotes()?.list() || [];
+
   function set(raw) {
+    const own = raw && !Array.isArray(raw) && typeof raw === "object" ? raw : { quote: raw };
+    lineNotes()?.set(own.lines);
+    return setPassages(own.quote ?? "");
+  }
+
+  // Two drafts of one chat: the passages of the first, the comments of both.
+  function both(first, second) {
+    const parts = [first, second].map(raw => raw && !Array.isArray(raw) && typeof raw === "object" ? raw : { quote: raw });
+    const lines = parts.flatMap(part => part.lines || []);
+    const quote = parts[0].quote || parts[1].quote || "";
+    return lines.length ? { quote, lines } : quote;
+  }
+
+  // Messages that were written one after the other, as one draft: the words of
+  // all, and their comments apart from them again.
+  function unpack(messages) {
+    const lines = [];
+    const text = messages.map(message => {
+      const found = lineNotes()?.read(message);
+      if (found) lines.push(...found.notes);
+      return found ? found.typed : message;
+    }).filter(words => words?.trim()).join("\n\n");
+    return { text, quote: lines.length ? { quote: "", lines } : "" };
+  }
+
+  function setPassages(raw) {
     // On a failed send restore the words and notes without DOM ranges
     // from a previous rendering of the answer.
     const items = Array.isArray(raw) ? raw : [{ text: raw }];
@@ -65,7 +96,7 @@
   }
 
   function add(raw, range) {
-    if (!window.App.passages?.enabled()) return set(raw);
+    if (!window.App.passages?.enabled()) return setPassages(raw);
     const text = normalize(raw);
     if (!text) return;
     // Two paragraphs (or two separate words) may have identical content.
@@ -103,11 +134,16 @@
   }
 
   function snapshot() {
+    const lines = waiting();
+    return lines.length ? { quote: passages(), lines } : passages();
+  }
+  function passages() {
     if (state.items.length < 2 && !state.items[0]?.comment) return state.text;
     return state.items.map(({ text, comment }) => ({ text, comment }));
   }
 
   function clear() {
+    lineNotes()?.clear();
     if (!state.text) return;
     state.items = [];
     render();
@@ -143,15 +179,22 @@
     return "[" + number + "] " + text.trim().replace(/\r?\n/g, "\n› ");
   }
 
+  // The words with the comments under them, without the passages: what goes
+  // into an answer that is being written (agent-chat.js steer).
+  function withLines(question) {
+    const lines = waiting();
+    return lines.length ? [String(question ?? "").trim(), lineNotes().compose(lines)].filter(Boolean).join("\n\n") : String(question ?? "");
+  }
+
   function compose(question) {
-    const typed = String(question ?? "").trim();
-    if (!state.text) return String(question ?? "");
+    const own = withLines(question), typed = own.trim();
+    if (!state.text) return own;
     if (state.items.length > 1 || state.items[0].comment.trim()) {
       const notes = state.items.map((item, i) => item.comment.trim() ? "↳ " + numbered(i + 1, item.comment) : "")
         .filter(Boolean).join("\n");
-      const own = [typed, notes].filter(Boolean).join("\n\n");
+      const words = [typed, notes].filter(Boolean).join("\n\n");
       const quotes = state.items.map((item, i) => numbered(i + 1, item.text)).join("\n");
-      return (own ? own + FORMAT.typedMarker : FORMAT.quoteOnlyPrefix) + quotes + FORMAT.close;
+      return (words ? words + FORMAT.typedMarker : FORMAT.quoteOnlyPrefix) + quotes + FORMAT.close;
     }
     return typed
       ? `${typed}${FORMAT.typedMarker}${state.text}${FORMAT.close}`
@@ -186,7 +229,13 @@
     return { typed, quote, items };
   }
 
+  // `lines`: the comments on changed lines, where there are some.
   function split(message) {
+    const parts = unquoted(message), found = lineNotes()?.read(parts.typed);
+    return found ? { ...parts, typed: found.typed, lines: found.notes } : parts;
+  }
+
+  function unquoted(message) {
     const text = String(message ?? "");
     const unquote = (rest) => rest.endsWith(FORMAT.close) ? rest.slice(0, -FORMAT.close.length) : rest;
     if (text.startsWith(FORMAT.quoteOnlyPrefix)) {
@@ -214,8 +263,11 @@
     apply,
     snapshot,
     clear,
-    text: () => state.text,
-    has: () => !!state.text,
+    text: () => state.text || lineNotes()?.compose(waiting()) || "",
+    has: () => !!state.text || waiting().length > 0,
+    both,
+    unpack,
+    withLines,
     compose,
     split,
     format: FORMAT,

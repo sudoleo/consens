@@ -1,5 +1,5 @@
 {
-  "sources": "552c2cdc86aa",
+  "sources": "589b4c2fa759",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -53,6 +53,7 @@
     "static/css/landing.css",
     "static/css/layout.css",
     "static/css/letter-clouds.css",
+    "static/css/line-notes.css",
     "static/css/math.css",
     "static/css/model-answer-reader.css",
     "static/css/model-pulse.css",
@@ -144,6 +145,7 @@
     "static/js/connect-approve.js",
     "static/js/connect-chats.js",
     "static/js/connect-desktop.js",
+    "static/js/connect-files.js",
     "static/js/connect-folders.js",
     "static/js/connect-helpers.js",
     "static/js/connect-hold.js",
@@ -175,6 +177,7 @@
     "static/js/image-zoom.js",
     "static/js/letter-clouds.js",
     "static/js/limits.js",
+    "static/js/line-notes.js",
     "static/js/markdown-stream.js",
     "static/js/math-render.js",
     "static/js/memory-connections.js",
@@ -671,13 +674,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.f6fa6cceee29.js",
+      "src": "/static/dist/head.0133990d214d.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.af1875eaac3c.js",
+      "src": "/static/dist/auth.775f716c13d2.js",
       "module": false,
       "defer": true
     },
@@ -695,13 +698,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a7aa2fa6700e.js",
+      "src": "/static/dist/app.a3e2257e2f87.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.2a62405be9a8.css",
+    "app": "/static/dist/app.aa4432f62b8b.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -709,7 +712,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "2151a32325c7",
+      "hash": "770b493cf94d",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -747,6 +750,7 @@
         "static/css/helpers.css",
         "static/css/layout.css",
         "static/css/letter-clouds.css",
+        "static/css/line-notes.css",
         "static/css/math.css",
         "static/css/model-answer-reader.css",
         "static/css/motion.css",
@@ -822,12 +826,16 @@
     }
   },
   "previous_assets": [
-    "app.ed4a3e1713f2.css",
-    "app.9a17a5b64883.js",
+    "app.efde42ca7cfa.css",
+    "app.308c72403fb6.css",
+    "app.4237886e219c.js",
+    "app.e485dd28ff9e.js",
+    "auth.af1875eaac3c.js",
     "auth.0a1d51a9424e.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
     "firebase.9500792a3404.js",
+    "head.f6fa6cceee29.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",

@@ -124,7 +124,7 @@
   function merge(draft, { text = "", quote = "", tray = null, files = tray?.files || [], after = "", secret = false, mcp }) {
     const led = after && draft.text.startsWith(after);
     draft.text = led ? join(after, text, draft.text.slice(after.length).trimStart()) : join(text, draft.text);
-    if (quote && !draft.quote) draft.quote = quote;
+    if (quote) draft.quote = draft.quote ? App.quote?.both?.(draft.quote, quote) ?? draft.quote : quote;
     if (mcp && !draft.mcp) draft.mcp = mcp;
     if (secret) draft.secret = true;
     if (files.length) {

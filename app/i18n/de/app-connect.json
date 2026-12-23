@@ -509,5 +509,19 @@
   "A folder of its own for this chat": "Eigener Ordner für diesen Chat",
   "Earlier": "Früher",
   "Chat details. Something is waiting for you.": "Details zum Chat. Etwas wartet auf dich.",
-  "This chat": "Dieser Chat"
+  "This chat": "Dieser Chat",
+  "Line {line}": "Zeile {line}",
+  "Lines {first}–{last}": "Zeilen {first}–{last}",
+  "Removed line {line}": "Entfernte Zeile {line}",
+  "Removed lines {first}–{last}": "Entfernte Zeilen {first}–{last}",
+  "1 comment on changed lines": "1 Kommentar zu geänderten Zeilen",
+  "{count} comments on changed lines": "{count} Kommentare zu geänderten Zeilen",
+  "Comment": "Kommentar",
+  "Change the comment": "Kommentar ändern",
+  "Remove the comment on {place}": "Kommentar zu {place} entfernen",
+  "Comment on line {line}": "Zeile {line} kommentieren",
+  "Comment on lines {first}–{last}": "Zeilen {first}–{last} kommentieren",
+  "Comment on removed line {line}": "Entfernte Zeile {line} kommentieren",
+  "Comment on removed lines {first}–{last}": "Entfernte Zeilen {first}–{last} kommentieren",
+  "Files and folders": "Dateien und Ordner"
 }

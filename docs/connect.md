@@ -335,8 +335,9 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, consens_helpers?: true}`
-  (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer))
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true}`
+  (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
+  [Dateien mit `@`](#dateien-mit-))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -456,6 +457,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   `GET /agent/chats/{chat}/files`: Anhänge und Ergebnisse, älteste zuerst
 - `GET /agent/chats/{chat}/folder`, `POST /agent/chats/{chat}/folder/open`:
   [Die Leiste am Chat](#die-leiste-am-chat)
+- `POST /agent/chats/{chat}/find`, `POST /access/folders/{folder}/find`:
+  [Dateien mit `@`](#dateien-mit-)
 - `PUT /files/{chat}/{file}` (Name in `query.name`), `GET /files/{chat}/{file}`.
   `{file}`: 32 Hex-Zeichen
 
@@ -534,7 +537,8 @@ Modelle des anderen Abos, mehrere zugleich, höchstens vier je Antwort
 - `@` im Eingabefeld eines solchen Chats listet die übrigen Modelle der Abos auf
   demselben Rechner, das andere Abo zuerst. Die Wahl schreibt nur den Namen in die
   Nachricht; der Agent kennt dieselben Namen aus seinem Werkzeug. Darunter stehen in einer
-  zweiten Gruppe die [Modelle von consens](#modelle-von-consens-als-helfer).
+  zweiten Gruppe die [Modelle von consens](#modelle-von-consens-als-helfer), darüber die
+  [Dateien des Ordners](#dateien-mit-).
 
 ### Modelle von consens als Helfer
 
@@ -2092,6 +2096,71 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
   je Antwort auf Klick, siehe [Gegenprüfung](#gegenprüfung). Knopf, Verlauf und Gründe
   stehen in `static/js/plan-review.js` und `static/css/plan-review.css`, das Ergebnis
   zeichnet `agent-review.js` wie jede Prüfung.
+
+### Geänderte Zeilen kommentieren
+
+In einem Unterschied, unter der Antwort wie in der Leiste, nimmt jede Zeile eine Anmerkung.
+Ein Klick auf die Zeile öffnet ein Feld darunter, Umschalt+Klick, Ziehen über die
+Zeilennummern oder das Markieren von Text über mehrere Zeilen nimmt einen Bereich. Am Handy
+öffnet ein Tippen das Feld ohne Tastatur, ein zweites erweitert den Bereich. Mit der Tastatur
+führen die Pfeile durch die Nummern, mit Umschalt über einen Bereich, Enter öffnet das Feld.
+
+Die Anmerkungen sammeln sich über dem Eingabefeld, dort einzeln änderbar und entfernbar.
+**Gesendet werden sie nur mit der nächsten Nachricht**, auch mit einer in eine laufende Antwort.
+Sie gehören zum Entwurf des Chats wie ein Zitat: Sie kommen beim Wechsel zurück und nach
+einer Nachricht, die nicht hinausging, enden mit der Abmeldung und überstehen kein Neuladen.
+Wer schreibt, während eine frühere Nachricht auf das Ende einer Antwort wartet, hält diese
+zurück; sie kommt dann ins Feld, statt die Anmerkungen mitzunehmen.
+
+Für Programm und Modell ist es Text der Nachricht, eine neue Route gibt es nicht
+(`static/js/line-notes.js`):
+
+```
+<Getipptes>
+
+Comments on changed lines:
+
+[1] src/app.js, lines 12-14
+| -const a = 1;
+| +const a = 2;
+↳ Anmerkung
+› zweite Zeile der Anmerkung
+```
+
+- Die Nummern sind die der Datei nach der Änderung. Sind nur entfernte Zeilen gemeint, sind
+  es die alten, mit `before the change`.
+- Vom Ausschnitt gehen höchstens 20 Zeilen mit je 200 Zeichen mit, danach `| …`. Jede Zeile
+  hat ihr Zeichen davor, damit kein Dateiinhalt den Block beenden oder einen neuen beginnen kann.
+- Die Seite erkennt den Block nur in genau dieser Form am Ende des Getippten und zeigt dann
+  Datei, Zeilen und Anmerkung. Alles andere bleibt gewöhnlicher Text. „Bearbeiten“ legt die
+  Anmerkungen wieder über das Feld.
+
+### Dateien mit `@`
+
+`@` im Eingabefeld listet Dateien und Ordner des Ordners, in dem der Chat arbeitet, bei „Ganzer
+Computer“ des Ordners dieses Chats. Weitertippen filtert: der Name zählt vor dem Pfad, ganze
+Wörter vor einzelnen Buchstaben, ein `/` sucht im Pfad. Die Wahl schreibt `@src/app.js`, bei
+Leerzeichen `@"mein ordner/a.md"`, Ordner mit `/` am Ende, immer relativ zum Ordner. Im Feld
+ist der Pfad getönt und geht mit einmal Löschen ganz weg; das Feld bleibt ein Textfeld.
+
+- **`POST /agent/chats/{chat}/find {words}`** → `{files: [{path, folder?: true}], more}`,
+  höchstens 20, die besten zuerst; `more`: Es gibt weitere, oder nicht alles wurde gelesen.
+  Die Rechte sind die der [geänderten Dateien](#geänderte-dateien): ohne Unterschrift, nur wo
+  der Chat gerade arbeiten darf, nichts für Helfer.
+- **`POST /access/folders/{folder}/find {words, proof}`** ist dasselbe vor der ersten Nachricht,
+  für den gewählten Ordner der Liste. Den hat noch kein Chat geöffnet, deshalb nur mit der
+  Unterschrift eines freigegebenen Geräts.
+- **Nur Namen, nie Inhalt.** Es fehlt, was git ignoriert (`.gitignore` auf jeder Ebene,
+  `.git/info/exclude`, die Regeln des Kontos), `.git`, Schlüsseldateien (`secrets.mjs`,
+  `places.mjs` `KEYS`), Abhängigkeiten und Caches, Verknüpfungen und Namen mit
+  Anführungszeichen oder Steuerzeichen.
+- **Grenzen** (`connect/lookup.mjs` `LIMITS`): 60.000 Namen, 40 Ebenen, 1,5 s Lesen, 3 s bis zur
+  Antwort, danach eine leere Liste. Was oben liegt, kommt zuerst dran. Gesucht wird in einem
+  Thread je Ordner, höchstens drei, der nach einer Minute endet. Gespeichert wird nichts.
+- **Fähigkeit:** `hello.files`, an die Seite als `Device.files`, nur solange der Rechner da
+  ist. Fehlt sie, oder schlägt die Suche fehl, erscheinen nur die Modelle.
+- Der Server reicht Wort und Namen durch wie jeden Körper: nichts davon wird gespeichert oder
+  protokolliert, deshalb steht das Wort im Körper und nicht in der Adresse.
 
 ### Die Leiste am Chat
 

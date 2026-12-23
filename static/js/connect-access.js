@@ -286,6 +286,12 @@
     return undefined;
   }
 
+  // The folder a new chat would begin in, once this browser may ask about it.
+  function folderAhead(id) {
+    const now = able(id) ? level(id) : OWN;
+    return now.access === "folder" && allowed(id) ? now.id : "";
+  }
+
   // For the body of POST /agent; undefined where the program knows no levels.
   async function forMessage(id, chat = "") {
     if (!able(id)) return undefined;
@@ -656,7 +662,7 @@
     if (here) refresh(here.device);
   });
 
-  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, forMessage, going, sent, settle,
+  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, folderAhead, forMessage, going, sent, settle,
     draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, without, keyed, holdsBack,
     // For a phone's start screen: "Claude plan · website".
     beside: () => (shown() ? nameOf(shown()) : ""),

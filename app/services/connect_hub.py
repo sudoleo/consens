@@ -193,6 +193,8 @@ class Line:
         self.providers: dict = {}
         # Whether its program knows consens' models as helpers (connect_helpers.py).
         self.helpers = False
+        # Whether it finds files by name for an "@" in the message field.
+        self.files = False
         self.access = 0
         self.checks = 0
         # What the computer said and Firestore does not know yet.

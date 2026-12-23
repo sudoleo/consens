@@ -58,7 +58,7 @@
 
 /* Second level: the files of the answers. */
 .connect-panel .agent-changes { margin: 8px 0 18px; font-size: var(--font-size-ui); }
-.connect-panel .agent-changes button { border-radius: 0; }
+.connect-panel .agent-changes button:where(:not(.takes-notes *)) { border-radius: 0; }
 .connect-panel .agent-changes .agent-changes-action { border-radius: var(--radius-pill); }
 .connect-panel .agent-changes-file { gap: 10px; min-height: 42px; color: var(--ink); }
 @media (hover: hover) and (pointer: fine) {

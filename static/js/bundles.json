@@ -320,6 +320,10 @@
           "note": "Collects selected text for both send paths and splits the quoted context from the question for display."
         },
         {
+          "file": "static/js/line-notes.js",
+          "note": "App.lineNotes: comments on changed lines, written in a difference and waiting over the message field. composer-quote.js hands them on with the draft and into the message; changed-files.js and project-changes.js give it their lines at runtime."
+        },
+        {
           "file": "static/js/native-passages.js",
           "note": "The iPhone quote stack, numbered ranges and per-passage comment sheet. Uses composer-quote.js."
         },
@@ -473,8 +477,12 @@
           "note": "App.connectPanel: the panel beside a chat on the user's computer: what waits, the folder, the changes, the helpers. agent-chat.js tells it the chat on the page; connect-helpers.js opens a helper in it. Uses App.sideLane (agent-delegation.js), connect-access.js, connect-several.js and project-changes.js at runtime; subscribes to App.connect at load."
         },
         {
+          "file": "static/js/connect-files.js",
+          "note": "App.connectFiles: finds files of the folder a chat on the user's computer works in, for the \"@\" of connect-mention.js, and marks their paths in the message field. Asks agent-chat.js, connect.js and connect-access.js at runtime."
+        },
+        {
           "file": "static/js/connect-mention.js",
-          "note": "App.connectMention: \"@\" in the field of a chat on the user's computer lists the models of their plans. Asks agent-chat.js and connect.js at runtime; needs App.popover once it opens."
+          "note": "App.connectMention: \"@\" in the field of a chat on the user's computer lists the files of its folder and the models of their plans. Asks agent-chat.js and connect.js at runtime; needs App.popover once it opens."
         },
         {
           "file": "static/js/tasks-page.js",

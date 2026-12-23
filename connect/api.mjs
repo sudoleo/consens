@@ -45,8 +45,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, changes, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, changes, terminal, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, changes, lookup, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, changes, lookup, terminal, show, forgetSessions, log });
     const chat = "([0-9a-f]{32})";
     const part = "([^/]{1,200})";
     this.routes = [
@@ -72,6 +72,8 @@ export class Api {
       ["POST", `/agent/chats/${chat}/changes/look`, this.change],
       ["GET", `/agent/chats/${chat}/folder`, this.folder],
       ["POST", `/agent/chats/${chat}/folder/open`, this.openFolder],
+      ["POST", `/agent/chats/${chat}/find`, this.find],
+      ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/find", this.findIn],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download],
@@ -531,6 +533,22 @@ export class Api {
       return refuse(409, "folder_closed", "The folder could not be opened.");
     }
     return json(200, { status: "open" });
+  }
+
+  /** Names of files and folders where the chat works, for an "@" on the page. The words are in the body, for an address ends up in logs. */
+  async find({ json: { words } }, id) {
+    if (typeof words !== "string") return refuse(422, "invalid_request");
+    const place = this.placeOf(id);
+    return json(200, place ? await this.lookup.find(place, words) : { files: [], more: false });
+  }
+
+  /** The same before a chat has its first message. Nobody was ever let into this folder for it yet, so an approved browser has to ask. */
+  async findIn(asked) {
+    const { folder, json: { words } } = asked;
+    if (typeof words !== "string") return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    const place = this.access.grants("folder") ? this.access.path(folder) : "";
+    return json(200, place && this.access.usable({ path: place }) ? await this.lookup.find(place, words) : { files: [], more: false });
   }
 
   files(_request, id) {

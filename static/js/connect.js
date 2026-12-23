@@ -67,6 +67,8 @@
       online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
       // Its helpers can be models of consens (docs/connect.md): the program and the server both know how.
       consensHelpers: raw.consens_helpers === true,
+      // Whether it finds files of a chat's folder by their name (connect-files.js).
+      files: raw.files === true,
       // Whether its program knows levels of access (connect-access.js).
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.

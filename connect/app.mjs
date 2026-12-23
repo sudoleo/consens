@@ -10,6 +10,7 @@ import { Changes } from "./changes.mjs";
 import { Gate } from "./gate.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
+import { Lookup } from "./lookup.mjs";
 import { Mender } from "./mend.mjs";
 import { decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
@@ -69,6 +70,7 @@ export class App {
     this.live = new LiveRuns();
     this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.runs.enforce() });
     this.changes = new Changes({ dir: paths.changes, kept: (chat) => this.store.path(chat, "changes"), log });
+    this.lookup = new Lookup({ home: this.access.home, log });
     this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
@@ -82,7 +84,7 @@ export class App {
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, changes: this.changes, terminal, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, changes: this.changes, lookup: this.lookup, terminal, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -213,6 +215,7 @@ export class App {
     this.providers.stop();
     const gone = this.runs.shutdown();
     this.link.stop();
+    this.lookup.stop();
     this.note("stopped");
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(resolve, LAST_WAIT); });

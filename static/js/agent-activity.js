@@ -2154,7 +2154,9 @@
       // The user's own words: never translated.
       words.dataset.i18nSkip = '';
       words.translate = false;
-      words.textContent = String(message.text).slice(0, 4000);
+      const noted = App.lineNotes?.read(message.text);
+      if (noted) App.fillQuestionText(words, App.normalizeQuestionText(message.text));
+      else words.textContent = String(message.text).slice(0, 4000);
       if (message.agent) {
         const by = document.createElement('span');
         by.className = 'agent-user-message-by';

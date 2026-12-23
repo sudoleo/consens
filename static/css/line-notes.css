@@ -1,0 +1,101 @@
+/* Comments on changed lines (line-notes.js): in a difference, over the
+   message field and in the message they went out with. */
+
+/* --- In a difference ----------------------------------------------------------- */
+.takes-notes { container-type: inline-size; }
+.takes-note { cursor: pointer; }
+.takes-note > button {
+  position: relative; min-height: 0; margin: 0; padding-block: 0; padding-left: 0; border: 0; border-radius: 0; background: none;
+  font: inherit; line-height: inherit; cursor: pointer; touch-action: manipulation;
+}
+.takes-notes .takes-note > button:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: 4px; color: var(--ink); }
+/* A tint over the line's own: green and red stay what they are. */
+.takes-note.is-picked { background-image: linear-gradient(color-mix(in srgb, var(--ink) 10%, transparent) 0 0); }
+.takes-note:is(.is-picked, .is-noted) > button { color: var(--ink); font-weight: 600; }
+.takes-note:is(.is-picked, .is-noted) { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--ink) 55%, transparent); }
+@media (hover: hover) and (pointer: fine) {
+  .takes-note:hover { background-image: linear-gradient(color-mix(in srgb, var(--ink) 6%, transparent) 0 0); }
+  /* In the number's place: beside it there is no room for three digits. */
+  .takes-note:hover > button { color: transparent; }
+  .takes-note:hover > button::before {
+    content: "+"; position: absolute; right: 10px; top: 50%; width: 17px; height: 17px; margin-top: -8.5px;
+    border-radius: 5px; background: var(--ink); color: var(--raise); font: 600 14px/16px var(--font-sans, system-ui); text-align: center;
+  }
+}
+:is(.line-note, .takes-notes .line-note-editor) {
+  position: sticky; left: 0; box-sizing: border-box; width: 100cqi; margin: 4px 0; padding: 0 12px;
+  font-family: var(--font-sans, inherit); font-size: var(--font-size-sm); line-height: 1.5;
+}
+.line-note { display: flex; align-items: flex-start; gap: 4px; }
+.line-note-text {
+  flex: 1; min-width: 0; margin: 0; padding: 7px 12px; border: 0; border-radius: 10px; background: var(--raise);
+  color: var(--ink); font: inherit; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer;
+}
+.line-note > .line-note-remove { margin-top: 5px; }
+.line-note-remove {
+  position: relative; flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink-3); cursor: pointer;
+}
+.line-note-remove .close-icon { width: 14px; height: 14px; }
+
+/* --- The words being written ------------------------------------------------------ */
+.line-note-editor { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; min-width: 0; }
+.line-note-field {
+  flex: 1 1 220px; box-sizing: border-box; min-width: 0; min-height: 36px; max-height: 180px; margin: 0; padding: 7px 12px; border: 0; border-radius: 10px;
+  background: var(--ground); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: inherit; line-height: 1.5; resize: none; overflow-y: auto;
+}
+.line-note-field::placeholder { color: var(--ink-3); opacity: 1; }
+.line-note-field:focus { outline: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 45%, transparent); }
+.line-note-actions { display: flex; gap: 2px; margin-left: auto; }
+.line-note-actions > button {
+  min-height: 36px; margin: 0; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2);
+  font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer;
+}
+.line-note-actions > .line-note-save { background: var(--ink); color: var(--raise); }
+.line-note-actions > .line-note-save:disabled { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink-3); cursor: default; }
+
+/* --- Over the message field --------------------------------------------------------- */
+.composer-lines { box-sizing: border-box; max-height: 148px; margin: 0 0 4px; overflow-y: auto; text-align: left; scrollbar-width: thin; }
+.composer-lines[hidden] { display: none; }
+.composer-line { display: flex; align-items: center; gap: 4px; min-height: 36px; padding-right: 6px; font-size: var(--font-size-xs); }
+.composer-line-words {
+  display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; min-height: 36px; margin: 0; padding: 8px 4px 8px 10px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--ink); font: inherit; line-height: 1.5; text-align: left; cursor: pointer;
+}
+.composer-line-place { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
+.composer-line-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-line.is-open { flex-wrap: wrap; padding: 8px 6px 6px 10px; }
+.composer-line.is-open > .composer-line-place { max-width: 100%; }
+.composer-line.is-open > .line-note-editor { flex: 1 1 100%; font-size: var(--font-size-sm); }
+
+/* --- In the message ------------------------------------------------------------------- */
+.thread-ask-note { display: block; }
+:is(.thread-ask-paragraph, .thread-ask-note) + .thread-ask-note { margin-top: 8px; }
+.thread-ask-note-place { display: block; color: var(--ink-3); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
+.thread-ask-note-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.thread-ask-note + .thread-ask-quote { margin-top: 8px; }
+
+:is(.line-note-text, .line-note-remove, .line-note-actions > button, .composer-line-words):focus-visible { outline: var(--focus-ring); outline-offset: -1px; }
+@media (hover: hover) and (pointer: fine) {
+  .line-note-remove:hover, .line-note-actions > .line-note-cancel:hover, .composer-line-words:hover { background: var(--hover); color: var(--ink); }
+  .line-note-text:hover { background: var(--raise-hover); }
+}
+@media (pointer: coarse) {
+  .line-note-remove::after { content: ""; position: absolute; inset: var(--hit-slop); }
+  /* Below 16px iOS zooms the page in for typing. */
+  .line-note-field { font-size: 16px; }
+}
+@media (max-width: 640px) {
+  .takes-note { min-height: 30px; align-items: center; }
+  .composer-line, .composer-line-words { min-height: 44px; }
+  /* Side by side the line numbers would be what is cut off. */
+  .composer-line-words { flex-direction: column; justify-content: center; align-items: stretch; gap: 0; padding-block: 5px; }
+  .composer-line-words > :is(.composer-line-place, .composer-line-text) { flex: none; max-width: 100%; line-height: 1.4; }
+  .composer-line-text { font-size: var(--font-size-sm); }
+  .line-note-actions > button { min-height: 44px; }
+  .line-note-field { min-height: 44px; padding-block: 10px; }
+}
+@media (forced-colors: active) {
+  .takes-note.is-picked { outline: 1px solid Highlight; outline-offset: -1px; }
+  .line-note-field { border: 1px solid CanvasText; }
+}

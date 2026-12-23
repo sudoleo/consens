@@ -74,10 +74,11 @@
 
   // `lines`: [kind, text]; "@" stands for a stretch left out, its text names
   // the next line before and after the change.
-  function diff({ lines, from, cut }) {
+  function diff({ lines, from, cut }, { source = "", path = "" } = {}) {
+    const rows = [];
     const table = element("div", "agent-diff-lines");
     let before = number(from) || 1, after = before;
-    for (const line of Array.isArray(lines) ? lines : []) {
+    for (const [at, line] of (Array.isArray(lines) ? lines : []).entries()) {
       const [kind, text] = Array.isArray(line) ? line : [];
       if (kind === "@") {
         const [was, is] = String(text).split(" ").map(Number);
@@ -86,29 +87,33 @@
         table.append(element("div", "agent-diff-gap", ["⋯"]));
         continue;
       }
+      const button = element(source ? "button" : "span", "agent-diff-number", [String(kind === "-" ? before : after)]);
       const row = element("div", `agent-diff-line${kind === "+" ? " is-added" : kind === "-" ? " is-removed" : ""}`, [
-        element("span", "agent-diff-number", [String(kind === "-" ? before : after)]),
+        button,
         element("span", "agent-diff-sign", [kind === "-" ? "\u2212" : kind === "+" ? "+" : ""]),
         element("code", "agent-diff-text", [words(text, LINE_CHARS) || " "])]);
+      rows.push({ node: row, button, at, kind: kind === "+" || kind === "-" ? kind : " ", text: words(text, LINE_CHARS), was: before, is: after });
       if (kind !== "+") before += 1;
       if (kind !== "-") after += 1;
       table.append(row);
     }
     const box = given(element("div", "agent-diff", [table]));
     box.tabIndex = 0;
+    if (source) App.lineNotes?.on(box, table, { source, path, rows });
     return cut ? [box, element("p", "agent-changes-why", [App.t("The rest is too long to show here.")])] : [box];
   }
 
   // `spec`: files (as `read` gives them), title, action { label, run }, and
-  // look(file) for a difference. Drawn again with the same files the page stays
+  // look(file) for a difference, whose lines take comments where `source` names
+  // the chat and the answer it is of (line-notes.js). Drawn again with the same files the page stays
   // as it is, and what was open stays open.
   function draw(host, spec) {
     if (!host) return;
-    const { files = [], total: all = files.length, title = "", action = null, look = null } = spec || {};
+    const { files = [], total: all = files.length, title = "", action = null, look = null, source = "" } = spec || {};
     if (!files.length) { host.replaceChildren(); host._changes = null; return; }
     const key = JSON.stringify([files, all, title, action?.label]);
     const own = host._changes ||= { key: "", open: new Set(), found: new Map() };
-    Object.assign(own, { look, action, count: all });
+    Object.assign(own, { look, action, source, count: all });
     if (own.key === key) return;
     own.key = key;
     const held = host.contains(document.activeElement) ? document.activeElement.dataset.focus : "";
@@ -174,7 +179,7 @@
     }
     function show() {
       const found = own.found.get(known);
-      const parts = found ? diff(found) : file.lines && own.look ? [element("p", "agent-changes-why", [App.t("This change can’t be shown right now.")])] : [];
+      const parts = found ? diff(found, { source: own.source, path: file.path }) : file.lines && own.look ? [element("p", "agent-changes-why", [App.t("This change can’t be shown right now.")])] : [];
       if (file.open) parts.push(element("p", "agent-changes-why", [App.t(WHY[file.open])]));
       row.setAttribute("aria-expanded", "true");
       node.classList.add("is-open");

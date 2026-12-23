@@ -828,9 +828,9 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
       overflow: visible;
       &::before { display: none; }
     }
-    & .chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips, .attach-menu),
+    & .chat-input-container > :is(.attachment-bar, .composer-quote, .composer-lines, .agent-google-chips, .attach-menu),
     & .chat-input-container [data-sheet] { pointer-events: auto; }
-    & .chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips):not([hidden]) {
+    & .chat-input-container > :is(.attachment-bar, .composer-quote, .composer-lines, .agent-google-chips):not([hidden]) {
       margin-bottom: 8px;
       border-radius: 16px;
       background: var(--raise);
