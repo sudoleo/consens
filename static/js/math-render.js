@@ -62,7 +62,7 @@
   // Zahlen und Rechenzeichen, dazu ein Buchstabe, ein Vergleich oder eine
   // reine Zahl. Ein Wort oder "$5 - $" bleibt Text. app/core/math_assets.py
   // traegt dasselbe Muster.
-  const SIMPLE_MATH_RE = /^(?!.*[A-Za-zΑ-Ωα-ω]{2})(?=[^A-Za-zΑ-Ωα-ω=<>]*[A-Za-zΑ-Ωα-ω=<>]|\d[\d.,]*$)[A-Za-zΑ-Ωα-ω\d(+\-−|[](?:[A-Za-zΑ-Ωα-ω\d .,:;()+\-−*\/=<>≤≥≠≈±·×|'!∈∞[\]]*[A-Za-zΑ-Ωα-ω\d)\]|'!∞])?$/;
+  const SIMPLE_MATH_RE = /^(?!.*[A-Za-z\u0391-\u03a9\u03b1-\u03c9]{2})(?=[^A-Za-z\u0391-\u03a9\u03b1-\u03c9=<>]*[A-Za-z\u0391-\u03a9\u03b1-\u03c9=<>]|\d[\d.,]*$)[A-Za-z\u0391-\u03a9\u03b1-\u03c9\d(+\-−|[](?:[A-Za-z\u0391-\u03a9\u03b1-\u03c9\d .,:;()+\-−*\/=<>≤≥≠≈±·×|'!∈∞[\]]*[A-Za-z\u0391-\u03a9\u03b1-\u03c9\d)\]|'!∞])?$/;
   const MAX_INLINE_MATH_CHARS = 200;
 
   function isInlineMath(body) {

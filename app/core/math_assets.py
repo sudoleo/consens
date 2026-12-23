@@ -51,9 +51,9 @@ _MAX_INLINE_FORMULA_CHARS = 200
 _DOLLAR_PAIR = re.compile(r"(?=\$((?:[^$\n\\]|\\[^\n]){1,200}?)\$)")
 _LATEX_SIGNAL = re.compile(r"\\[A-Za-z]|[\^_{}]")
 _SIMPLE_FORMULA = re.compile(
-    r"^(?!.*[A-Za-zΑ-Ωα-ω]{2})(?=[^A-Za-zΑ-Ωα-ω=<>]*[A-Za-zΑ-Ωα-ω=<>]|\d[\d.,]*$)"
-    r"[A-Za-zΑ-Ωα-ω\d(+\-−|[]"
-    r"(?:[A-Za-zΑ-Ωα-ω\d .,:;()+\-−*\/=<>≤≥≠≈±·×|'!∈∞[\]]*[A-Za-zΑ-Ωα-ω\d)\]|'!∞])?$",
+    r"^(?!.*[A-Za-z\u0391-\u03a9\u03b1-\u03c9]{2})(?=[^A-Za-z\u0391-\u03a9\u03b1-\u03c9=<>]*[A-Za-z\u0391-\u03a9\u03b1-\u03c9=<>]|\d[\d.,]*$)"
+    r"[A-Za-z\u0391-\u03a9\u03b1-\u03c9\d(+\-−|[]"
+    r"(?:[A-Za-z\u0391-\u03a9\u03b1-\u03c9\d .,:;()+\-−*\/=<>≤≥≠≈±·×|'!∈∞[\]]*[A-Za-z\u0391-\u03a9\u03b1-\u03c9\d)\]|'!∞])?$",
     re.ASCII,
 )
 # A TeX script with braces right after a base and without any delimiter
