@@ -326,7 +326,7 @@ def test_chat_bookmark_conversation_returns_complete_owner_bound_turns():
 
     class FakeChatStore:
         def list_turn_details(
-            self, uid, requested_chat_id, *, cursor, limit, status=None
+            self, uid, requested_chat_id, *, cursor, limit, status=None, newest=False
         ):
             # One owner-bound page call, filtered in the store: the failed turn
             # is never fetched in full, and the chat is verified only once.
@@ -437,6 +437,14 @@ def test_agent_bookmark_shows_a_turn_under_review_in_its_place():
         pages.update(turns=[reviewing], has_more=True, next_cursor="next-page")
         body = client.get(f"/bookmarks/{bookmark_id}/conversation", headers={"Authorization": "Bearer token"}).json()
         assert body["turns"] == [reviewing] and body["running"] is None
+        # From the chat's end the first page has the newest turn, whatever
+        # stands before it; every later one has not.
+        def back(cursor=""):
+            return client.get(f"/bookmarks/{bookmark_id}/conversation?order=newest&cursor={cursor}",
+                              headers={"Authorization": "Bearer token"}).json()
+        assert back()["running"]["id"] == "1" * 32
+        body = back("next-page")
+        assert body["turns"] == [reviewing] and body["running"] is None
 
 
 def test_agent_bookmark_names_its_running_turn_for_another_tab_to_follow():
@@ -495,7 +503,7 @@ def test_chat_bookmark_conversation_falls_back_without_losing_middle_turns():
         def list_turn_details(self, *_args, **_kwargs):
             raise RuntimeError("optimized collection read unavailable")
 
-        def list_turns(self, uid, requested_chat_id, *, cursor, limit):
+        def list_turns(self, uid, requested_chat_id, *, cursor, limit, newest=False):
             assert (uid, requested_chat_id, cursor, limit) == (
                 "uid-1", chat_id, "", 50,
             )
@@ -970,9 +978,9 @@ def test_bookmark_frontend_restores_every_turn_and_keeps_a_context_fallback():
     assert "window.App?.setThreadQuestion?.(displayQuestion);" in firebase
     # One step, never emptied first.
     assert "renderStoredTurns?.(materialized.historyTurns.length" in firebase
-    assert '"/conversation?limit=50"' in firebase
+    assert '"/conversation?order=newest&limit="' in firebase
     # By bookmark ID, beside the detail request.
-    assert "function loadBookmarkConversationOnce(bookmarkId)" in firebase
+    assert "function loadBookmarkConversationOnce(bookmarkId, reached" in firebase
     assert "This chat’s conversation was incomplete." in firebase
     assert "This chat’s conversation repeated a page." in firebase
     assert "function bookmarkFallbackTurn(bookmark)" in firebase

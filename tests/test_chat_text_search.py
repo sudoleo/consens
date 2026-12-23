@@ -153,6 +153,38 @@ def test_opening_an_older_chat_makes_it_searchable_once(client, monkeypatch):
     assert http.get("/bookmarks/b_old/conversation", headers=AUTH).status_code == 200
 
 
+def test_the_last_page_of_an_older_chat_makes_all_of_it_searchable(client, monkeypatch):
+    monkeypatch.setenv("CHAT_CURSOR_SECRET", "a-secret-for-this-test")
+    http, saved = client
+    chat_id, _ = chat(saved, ("One", "Older words"), ("Two", "Between"), ("Three", "Newest"))
+    entry = saved.db.collection("users").document(UID).collection("bookmarks").document("b_old")
+    entry.set({"chat_id": chat_id, "execution_mode": "agent", "mode": "Agent"})
+    last = http.get("/bookmarks/b_old/conversation?limit=1&order=newest", headers=AUTH).json()
+    assert [turn["question"] for turn in last["turns"]] == ["Three"] and last["order"] == "newest"
+    assert entry.get().to_dict()[chat_text_search.INDEXED_FIELD] == chat_text_search.INDEX_VERSION
+    found = http.post("/bookmarks/search", json={"query": "older words"}, headers=AUTH).json()["results"]
+    assert [hit["bookmark_id"] for hit in found] == ["b_old"]
+
+
+def test_a_conversation_comes_from_its_end_page_by_page(client, monkeypatch):
+    monkeypatch.setenv("CHAT_CURSOR_SECRET", "a-secret-for-this-test")
+    http, saved = client
+    chat_id, _ = chat(saved, *((f"Q{i}", f"A{i}") for i in range(1, 8)))
+    entry = saved.db.collection("users").document(UID).collection("bookmarks").document("b_long")
+    entry.set({"chat_id": chat_id, "execution_mode": "agent", "mode": "Agent"})
+    pages, cursor = [], ""
+    while True:
+        page = http.get(f"/bookmarks/b_long/conversation?limit=3&order=newest&cursor={cursor}", headers=AUTH).json()
+        pages.append([turn["question"] for turn in page["turns"]])
+        cursor = page["next_cursor"]
+        if not page["has_more"]:
+            break
+    assert pages == [["Q5", "Q6", "Q7"], ["Q2", "Q3", "Q4"], ["Q1"]] and cursor is None
+    # Without the word the order of before, which older pages of the app read.
+    first = http.get("/bookmarks/b_long/conversation?limit=3", headers=AUTH).json()
+    assert [turn["question"] for turn in first["turns"]] == ["Q1", "Q2", "Q3"] and "order" not in first
+
+
 def test_a_search_needs_an_account_and_words(client):
     http, _ = client
     assert http.post("/bookmarks/search", json={"query": "words"}).status_code == 401

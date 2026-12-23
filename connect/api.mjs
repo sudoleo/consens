@@ -169,10 +169,11 @@ export class Api {
   }
 
   conversation({ query }, id) {
-    const { turns, ...more } = this.store.conversation(id, page(query, 50, 100));
+    const newest = query.get("order") === "newest";
+    const { turns, ...more } = this.store.conversation(id, { ...page(query, 50, 100), newest });
     const running = turns.findLast((turn) => turn.status === "pending");
     return success({
-      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more,
+      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more, ...(newest ? { order: "newest" } : {}),
       running: running ? {
         id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position, created_at: running.created_at,
         attachments: publicTurn(running).attachments || [],

@@ -18,6 +18,8 @@ function boot({ status = 201, native = false, own = false, knows = true, tempora
       window.App = {
         nativeChat: native ? {} : null,
         runRegistry: { visible: () => null, getSelectedConversationIdentity: () => shown, intent: () => chosen, awaited: () => false, stay() {} },
+        // As thread-history.js, where every turn stands.
+        followup: { before: async node => { let one = node.previousElementSibling; while (one && !one.matches(".thread-history-turn[data-turn-id]")) one = one.previousElementSibling; return one; } },
         withRequestDeadline: operation => operation(new window.AbortController().signal),
         ...(own ? { connect: { chat: id => (id === OWN ? { device: "mac", chat: "c1" } : null), knows: () => knows, isTemporary: () => temporary, fetch: window.fetch },
           connectAccess: { like: vi.fn() }, connectSeveral: { undecided: turn => turn?.open === true }, agentChat: { anotherChat: vi.fn() } } : {}),

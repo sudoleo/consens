@@ -945,6 +945,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
 
 @pytest.mark.parametrize(("method", "path", "body"), [
     ("GET", "bookmarks?cursor=abc&limit=20", None), ("GET", f"bookmarks/{CHAT}/conversation?limit=5", None),
+    ("GET", f"bookmarks/{CHAT}/conversation?limit=5&order=newest", None),
     ("PATCH", f"bookmarks/{CHAT}/title", {"title": "Ü"}), ("PATCH", f"bookmarks/{CHAT}/pin", {"pinned": True}),
     ("POST", "chats", {"title": "", "temporary": True}), ("DELETE", f"chats/{CHAT}", None), ("POST", "agent", message()),
     ("GET", f"agent/chats/{CHAT}/live?request_id=r%3A1&after=7", None),

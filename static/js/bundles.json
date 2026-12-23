@@ -549,6 +549,10 @@
           "note": "App.farTurns: turns far from the window are skipped by the browser (content-visibility) at the height they were laid out with; thread-history.js calls watch() after every change of the history."
         },
         {
+          "file": "static/js/chat-pages.js",
+          "note": "App.chatPages: the turns of the chats opened last, as far back as this page has them, and loading the ones before. firebase.js fills it and gives it the request (App.bookmarkUi.earlierPage); thread-history.js draws from it."
+        },
+        {
           "file": "static/js/thread-history.js",
           "note": "App.followup: the turns above a chat's newest answer (Agent and saved Consensus chats) and the composer's placeholder. Before run-view.js and agent-chat.js, which render through it."
         },

@@ -258,23 +258,25 @@ export class ChatStore {
     };
   }
 
-  conversation(id, { cursor = "", limit }) {
-    const [after] = cursor ? decode(cursor) : [0];
-    const last = this.get(id).turn_count;
+  /** `newest`: from the chat's end, each next page holding the turns before; those of one page stay in order. */
+  conversation(id, { cursor = "", limit, newest = false }) {
+    const last = this.get(id).turn_count, step = newest ? -1 : 1;
+    const [at] = cursor ? decode(cursor) : [];
+    const begin = newest ? last + 1 : 0, end = newest ? 1 : last;
+    let position = Number.isInteger(at) && at > 0 ? Math.min(at, last + 1) : begin;
     const turns = [];
-    let position = Number.isInteger(after) && after > 0 ? after : 0;
     let room = PAGE_BYTES;
-    while (position < last && turns.length < limit) {
-      const next = position + 1;
+    while ((end - position) * step > 0 && turns.length < limit) {
+      const next = position + step;
       const turn = this.shown(() => this.turn(id, next));
       // The text goes out twice, under its two names, and once more with a review of it.
       room -= turn ? Buffer.byteLength(JSON.stringify(turn)) + Buffer.byteLength(turn.assistant_response) * (turn.agent_review ? 2 : 1) : 0;
       if (turns.length && room < 0) break;
-      position += 1;
+      position = next;
       if (turn) turns.push(turn);
     }
-    const more = position < last;
-    return { turns, has_more: more, next_cursor: more ? encode([position]) : null };
+    const more = (end - position) * step > 0;
+    return { turns: newest ? turns.reverse() : turns, has_more: more, next_cursor: more ? encode([position]) : null };
   }
 
   saveFile(id, file, bytes) {

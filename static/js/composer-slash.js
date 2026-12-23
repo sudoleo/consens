@@ -154,10 +154,15 @@
   let recalled = null;
   function questions() {
     const seen = [];
-    document.querySelectorAll("#threadHistory [data-question], #threadAskText[data-question]").forEach(node => {
+    const take = question => {
       // What was typed: a passage or a comment beside it is not brought back.
-      const text = App.quote?.split?.(node.dataset.question)?.lines ? App.quote.split(node.dataset.question).typed : node.dataset.question;
-      if (text && node.closest("[hidden]") === null && text !== seen[seen.length - 1]) seen.push(text);
+      const split = App.quote?.split?.(question);
+      const text = split?.lines ? split.typed : question;
+      if (text && text !== seen[seen.length - 1]) seen.push(text);
+    };
+    App.followup?.waitingQuestions?.().forEach(take);
+    document.querySelectorAll("#threadHistory [data-question], #threadAskText[data-question]").forEach(node => {
+      if (node.closest("[hidden]") === null) take(node.dataset.question);
     });
     return seen;
   }

@@ -5722,7 +5722,28 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bildschirmleser erreichen sie weiter, `innerText` dagegen ist für sie leer:
   Text alter Turns über `textContent` oder einen Klon lesen. Muss vor
   `thread-history.js` stehen, das es nach jeder Änderung des Verlaufs ruft.
+- **`chat-pages.js`** — `App.chatPages`: die Turns der zuletzt geöffneten Chats,
+  soweit diese Seite sie hat. Ein Chat öffnet mit seiner neuesten Seite
+  (`firebase.js loadBookmarkConversationOnce`, 20 Turns, `order=newest`); hat er
+  ältere, trägt der älteste Turn `earlier: {chat, cursor}`. Diese Marke wandert
+  mit den Turns durch Registry und Caches: `join(turns)` setzt jeder Kopie die
+  hier bekannten davor, solange sich beide überlappen (sonst gilt nur die neue).
+  `older`/`until` laden weitere Seiten zu je 50 (`App.bookmarkUi.earlierPage`),
+  danach kommt `consensio:chat-pages`. Wer **alle** Turns eines Chats braucht,
+  darf `historyTurns` nicht für vollständig halten, sondern fragt hier.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
+  **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
+  baut die letzten 10 Turns, die davor entstehen beim Hochscrollen (2500 px
+  Vorlauf) und werden 6000 px vorher geladen. Über ihnen hält `.thread-earlier`
+  ihre geschätzte Höhe frei; ein gebauter Turn nimmt sich seinen Platz daraus,
+  deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
+  unter dem Finger). Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
+  ruht. Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`
+  (was die Seite hat), `reach(turnId)` (lädt nach), `before(node)` (der Turn
+  davor) oder `whole()` (alles Bekannte). ⌘F, ⌘A, ⌘S, ⌘G und Drucken holen den
+  ganzen Chat; aus dem Menü gedruckt, sagt das Papier, dass Früheres fehlt.
+  `openBookmark(id, {turnId})` lädt bis zu dieser Nachricht, die Lesestelle
+  (`reading-place.js turnOf`) ebenso.
   `window.App.followup`: baut den Verlauf ueber der neuesten Antwort eines
   Chats aus den gespeicherten Turns (`renderStoredTurns`, `buildHistoryTurn`,
   `turnKey`, `clearHistory`), fuer Agent-Turns und die Turns gespeicherter
@@ -12540,7 +12561,9 @@ Antwort neben der Anfrage (`later`, eigener Pool; ein Fehler kostet nur den
 Treffer). Das Bookmark eines neuen Chats trägt `text_indexed`; fehlt es (älterer
 Chat) oder ist es `0` (abgezweigter Chat), schreibt
 `GET /bookmarks/{id}/conversation` den Text der ohnehin gelesenen Nachrichten
-und markiert das Bookmark mit der letzten Seite. Einen Lauf über alle alten
+und markiert das Bookmark mit der letzten Seite. Die Oberfläche liest vom Ende
+her und oft nur die erste Seite (`order=newest`): Dann holt `later_whole` den
+Rest des Chats einmal im selben Pool nach. Einen Lauf über alle alten
 Chats gibt es nicht. Temporäre Chats und Chats mit Google-Daten stehen nicht
 darin. Die erste Google-Markierung entfernt die Textteile in derselben
 Transaktion, auch wenn keine Antwort mehr folgt. Bei überlappenden Änderungen

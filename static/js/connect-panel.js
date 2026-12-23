@@ -75,6 +75,17 @@
       changes: turn.changes?.files?.length ? turn.changes : null };
   }
 
+  // With the ones before them, as far as this page has the chat (chat-pages.js).
+  function turnsOf(past) {
+    const turns = (past || []).filter(Boolean);
+    return App.chatPages?.join(turns) || turns;
+  }
+  window.addEventListener("consensio:chat-pages", event => {
+    if (!now || now.chat !== event.detail.chat || followed?.chat !== now.chat) return;
+    now.key = null;
+    follow(followed);
+  });
+
   const projectOf = chat => App.connect?.project(chat) || { access: "own", id: "", name: "" };
   const inProject = project => project.access !== "own" && Boolean(project.id);
   const helpersOf = view => view.turns.flatMap(turn => turn.helpers);
@@ -82,11 +93,13 @@
   // `spec`: { chat, key, past() -> the turns before, turn, events, running } of
   // the chat on the page, null for any other one. `key` tells when `past` has
   // to be read again, for that copies the whole conversation.
+  let followed = null;
   function follow(spec) {
+    followed = spec;
     const own = spec?.chat ? App.connect?.chat?.(spec.chat) : null;
     if (!own) { show(null); return; }
     const same = now?.chat === spec.chat && now.uid === uid();
-    const past = same && now.key === spec.key ? now.past : (spec.past() || []).filter(Boolean).map(readTurn);
+    const past = same && now.key === spec.key ? now.past : turnsOf(spec.past()).map(readTurn);
     const latest = readTurn(spec.turn || { agent_activity: spec.events });
     const signature = JSON.stringify([spec.running, latest]);
     if (same && now.past === past && now.signature === signature) return;

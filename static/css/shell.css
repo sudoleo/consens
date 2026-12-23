@@ -2457,6 +2457,43 @@ body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold) {
   margin-top: 38px;
 }
 
+/* The turns of a long chat that are not built yet (thread-history.js), about
+   as tall as they will be. Never what the browser holds the page by. */
+.thread-earlier {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: clip;
+  overflow-anchor: none;
+}
+
+/* In the middle of the window for whoever is quicker than the chat. */
+.thread-earlier-note {
+  position: sticky;
+  bottom: 45vh;
+  margin: 0;
+  padding: var(--space-4) 0;
+  color: var(--ink-2);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.thread-earlier-note button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media print {
+  .thread-earlier { height: auto !important; }
+  .thread-earlier-note:not([data-state="missing"]) { display: none; }
+}
+
 .thread-history-turn {
   display: flex;
   flex-direction: column;
