@@ -214,7 +214,7 @@ def test_interface_text_never_needs_more_than_the_latin_font_file():
     # Only in source comments, never rendered.
     comments_only = {("static/js/letter-clouds.js", "U+03B8 θ"), ("static/css/commands.css", "U+2318 ⌘")}
     # Rendered in <kbd> alone, which is set in the system's font.
-    key_caps = {("static/js/commands.js", "U+2318 ⌘")}
+    key_caps = {("static/js/commands.js", "U+2318 ⌘"), ("static/js/commands.js", "U+2325 ⌥")}
     kbd = re.search(r"\.shortcuts-body kbd \{([^}]*)\}", read("static/css/commands.css"))
     assert kbd and "font-family: system-ui" in kbd.group(1)
     assert sorted(set(offenders) - comments_only - key_caps) == []

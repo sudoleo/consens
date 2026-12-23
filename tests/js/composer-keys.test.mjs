@@ -47,6 +47,13 @@ describe("typing with the caret elsewhere", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
+  it("also while the field fades in with a chat that was just opened", () => {
+    const ctx = boot();
+    ctx.field.checkVisibility = options => !options?.opacityProperty;
+    ctx.press("H");
+    expect(ctx.inField()).toBe(true);
+  });
+
   it.each([["an @ with Option", "@", { altKey: true }], ["a dead key", "Dead", {}], ["an input method", "Process", { keyCode: 229 }]])(
     "takes %s", (_, key, init) => {
       const ctx = boot();

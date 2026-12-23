@@ -56,7 +56,9 @@
   // The field of the chat, where it can be seen and typed into.
   function ready() {
     const input = field();
-    return desk?.matches && input && !input.disabled && !input.closest("[inert]") && shown(input)
+    // It may still be fading in with the chat that was just opened.
+    const there = input && (input.checkVisibility ? input.checkVisibility({ visibilityProperty: true }) : shown(input));
+    return desk?.matches && there && !input.disabled && !input.closest("[inert]")
       && !App.dictation?.busy?.() ? input : null;
   }
   function enter(input) {
