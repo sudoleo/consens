@@ -36,10 +36,11 @@ class Viewer:
     """Views to ports of this computer. ``answers`` says for a view what it is
     refused with."""
 
-    def __init__(self, server, token):
+    def __init__(self, server, token, ports=None):
+        # Known before the line stands: a request may already wait for it.
+        self.ports, self.limited, self.answers, self.packed = dict(ports or {}), False, {}, False
         self.socket = open_socket(server.ws + "/connect/view", additional_headers={"Authorization": f"Bearer {token}"}, legacy=True)
         assert self.socket.recv(timeout=5) == "ready"
-        self.ports, self.limited, self.answers, self.packed = {}, False, {}, False
         self.pipes, self.room, self.most = {}, {}, 0
         self.lock, self.more = threading.Lock(), threading.Condition()
         self.closed = threading.Event()
@@ -162,8 +163,7 @@ def seen(server, project, lines, monkeypatch):  # noqa: F811
     monkeypatch.setattr(connect_view_pages, "hub", server.hub)
     server.hub.on_drop = router_module._gone
     computer = server.connected(hello={"projects": 1})
-    viewer = Viewer(server, computer.token)
-    viewer.ports[VIEW] = project
+    viewer = Viewer(server, computer.token, {VIEW: project})
     site = str(server.client.base_url).rstrip("/")
 
     def opened(framed=True, view=VIEW, key=KEY, **more):
@@ -301,8 +301,7 @@ def test_a_cut_line_that_comes_back_is_not_noticed(seen):
 
     def back():
         time.sleep(0.5)
-        seen.viewer = Viewer(seen.server, seen.computer.token)
-        seen.viewer.ports[VIEW] = seen.port
+        seen.viewer = Viewer(seen.server, seen.computer.token, {VIEW: seen.port})
     threading.Thread(target=back).start()
     assert "hello" in client.get("/").text
 
@@ -315,15 +314,13 @@ def test_a_line_that_breaks_while_a_file_loads_ends_that_file_and_leaves_nothing
         with pytest.raises(httpx.RemoteProtocolError):
             answer.read()
     until(lambda: seen.lines._streams == 0)
-    second = Viewer(seen.server, seen.computer.token)
-    second.ports[VIEW] = seen.port
+    Viewer(seen.server, seen.computer.token, {VIEW: seen.port})
     assert len(client.get("/big").text) == 3_000_000
 
 
 def test_more_requests_than_places_wait_their_turn(seen, monkeypatch):
     monkeypatch.setattr(connect_views, "MOST_REQUESTS", 4)
-    second = Viewer(seen.server, seen.computer.token)
-    second.ports[VIEW] = seen.port
+    second = Viewer(seen.server, seen.computer.token, {VIEW: seen.port})
     client = seen.browser()
     done = []
     threads = [threading.Thread(target=lambda: done.append(client.get("/slow").text)) for _ in range(12)]

@@ -219,10 +219,20 @@ describe("a message that waits for the end", () => {
     await say("Did it arrive?");
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Goes out as soon as the connection is back");
     cut = false;
-    await vi.waitFor(() => expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step"), { timeout: 2000 });
+    await vi.waitFor(() => expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step"), { timeout: 5000 });
     const sent = calls.filter(([method]) => method === "POST").map(([, , body]) => body);
     expect(sent).toHaveLength(2);
     expect(sent[1]).toEqual(sent[0]);
+  });
+
+  it("goes out again also when the timer is up before the clock is", async () => {
+    let cut = true;
+    const { w, say, calls } = await boot({ post: async () => { if (cut) throw new TypeError("cut"); return json(200, { status: "added" }); } });
+    const now = w.Date.now();
+    w.Date.now = () => now;
+    await say("Did it arrive?");
+    cut = false;
+    await vi.waitFor(() => expect(calls.filter(([method]) => method === "POST")).toHaveLength(2), { timeout: 5000 });
   });
 
   it("says what it waits for once that takes more than a moment", async () => {

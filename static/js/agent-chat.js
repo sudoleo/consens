@@ -2470,10 +2470,12 @@
   function redeliver(context, item) {
     const wait = AGAIN_MS[item.tries = (item.tries || 0) + 1];
     item.again = wait ? Date.now() + AGAIN_MS[0] : 0;
-    if (wait) setTimeout(() => sendAgain(context, item), AGAIN_MS[item.tries - 1]);
+    const { again } = item;
+    // A timer can be up a moment before the clock is: this one goes by itself alone.
+    if (wait) setTimeout(() => sendAgain(context, item, item.again === again), AGAIN_MS[item.tries - 1]);
   }
-  function sendAgain(context, item) {
-    if (!item.again || item.state !== "queued" || Date.now() < item.again || !queueOf(context).includes(item)
+  function sendAgain(context, item, due = false) {
+    if (!item.again || item.state !== "queued" || (!due && Date.now() < item.again) || !queueOf(context).includes(item)
         || !registry.isExecuting(context.runId) || !registry.isAuthCurrent(context)) return;
     item.tried = false;
     deliver(context, item);
