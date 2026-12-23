@@ -73,7 +73,7 @@
     if (!view) return;
     const repos = Array.isArray(info?.repositories) ? info.repositories : [];
     view.status.textContent = info?.configured === false ? 'GitHub is not set up on this installation yet.'
-      : info?.connected ? App.t('Connected as {account}.', { account: info.login || 'GitHub' }) : 'Not connected.';
+      : info?.connected ? App.t('Connected as {account}.', { account: info.login || 'GitHub' }) : '';
     view.repos.textContent = info?.connected ? repos.slice(0, 12).join(', ') + (repos.length > 12 ? ` … (${repos.length})` : '') : '';
     view.repos.hidden = !view.repos.textContent;
     view.connectButton.hidden = info?.configured === false;

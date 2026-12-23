@@ -31,6 +31,8 @@ else {
   const waiting = new Map();
   let counting = null;
   let hooks = {};
+  /** As measured: the answer comes once each server has started or failed, and every `init` names them with how they are. */
+  let servers = [];
   for await (const line of readline.createInterface({ input: process.stdin })) {
     const message = JSON.parse(line);
     if (message.type === "control_response") {
@@ -45,6 +47,11 @@ else {
     } else if (message.type === "control_request" && message.request.subtype === "get_usage") {
       fs.appendFileSync(path.join(here, "usage.jsonl"), `${JSON.stringify(message.request)}\n`);
       if (fake.usage) say({ type: "control_response", response: { request_id: message.request_id, ...fake.usage } });
+    } else if (message.request?.subtype === "mcp_set_servers") {
+      fs.appendFileSync(path.join(here, "servers.jsonl"), `${JSON.stringify(message.request.servers)}\n`);
+      servers = Object.keys(message.request.servers).map((name) => ({ name, status: fake.down?.includes(name) ? "failed" : "connected" }));
+      if (fake.silent) continue;
+      setTimeout(() => say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { added: servers.map(({ name }) => name), removed: [], errors: {} } } }), 30);
     } else if (message.request?.subtype === "interrupt" && message.request.send_now) {
       const waits = queued.some(({ uuid }) => uuid === message.request.message_uuid);
       say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { still_queued: queued.map(({ uuid }) => uuid), send_now: waits ? "stopped" : "nothing" } } });
@@ -72,7 +79,7 @@ else {
         done({ result: `${own[0]} isn't available in this environment.` });
         continue;
       }
-      if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none", capabilities: fake.old ? [] : ["interrupt_receipt_v1", "interrupt_send_now_v1"] });
+      if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none", mcp_servers: servers, capabilities: fake.old ? [] : ["interrupt_receipt_v1", "interrupt_send_now_v1"] });
       say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
       const asks = /permit (\{.*\})/.exec(asked);
       if (asks) {
@@ -81,6 +88,16 @@ else {
           waiting.set("p1", resolve);
           say({ type: "control_request", request_id: "p1", request: { subtype: "can_use_tool", ...request } });
           if (request.withdraw) setTimeout(() => say({ type: "control_cancel_request", request_id: "p1" }), 20);
+        }).then((answer) => { text(JSON.stringify(answer)); done(); });
+        continue;
+      }
+      const uses = /^use (\S+) (\{.*\})$/.exec(asked);
+      if (uses) {
+        say({ type: "assistant", message: { content: [{ type: "tool_use", id: "o-1", name: uses[1], input: JSON.parse(uses[2]) }] } });
+        say({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "o-1", content: [{ type: "text", text: "found it" }] }] } });
+        new Promise((resolve) => {
+          waiting.set("e1", resolve);
+          say({ type: "control_request", request_id: "e1", request: { subtype: "elicitation", mcp_server_name: "docs", message: "Your password?" } });
         }).then((answer) => { text(JSON.stringify(answer)); done(); });
         continue;
       }
