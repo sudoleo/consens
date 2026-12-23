@@ -1994,8 +1994,13 @@ keine Textdatei oder ein Hardlink ist oder nicht rechtzeitig kopiert war, steht
 mit `lines: false` da. Die gezeigten Zeilen (bis 1 MB je Antwort) liegen beim Chat und gehen mit ihm.
 
 Nicht in der Liste stehen Ordner für sich allein, `.git`, `node_modules`, `venv`, Zwischenspeicher,
-Bauordner und, was ein Befehl jenseits von 20 000 Dateien geändert hat. Was sich vor oder nach der Antwort nicht ansehen ließ
+Bauordner, Ordner, die `.gitignore` nennt, und, was ein Befehl jenseits von 20 000 Dateien geändert hat. Was sich vor oder nach der Antwort nicht ansehen ließ
 (Lesefehler), fehlt ebenfalls: Unbekannt heißt nicht, dass es die Datei nicht gab.
+In Bauordnern und den Ordnern aus `.gitignore` (gelesen wie bei `@`, nach dem Stand vor der Antwort) steht
+nur, was die KI nach ihren Schritten selbst bearbeitet hat: eine neue Datei mit Zeilen, eine vorhandene ohne,
+denn von ihr gibt es keine Kopie. So verdrängt kein Testbericht mit tausend Dateien die eigentliche Änderung.
+Einzelne Dateien, die `.gitignore` nennt, etwa `.env`, stehen in der Liste. Eine eingecheckte Datei in
+einem solchen Ordner, die nur ein Befehl geändert hat, fehlt.
 
 **Leere Ordner von Claude Code:** Mit dem ersten Befehl in seiner Sandbox legt Claude Code im
 Arbeitsordner `.claude/.cc-writes` an, in einem vorhandenen `.git` außerdem `branches`, `glab-cli`,

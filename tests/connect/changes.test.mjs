@@ -363,6 +363,49 @@ test("a file whose line ends alone are different says so", async () => {
   assert.deepEqual(changes.files, [{ path: "a.txt", kind: "changed", added: 0, removed: 0, lines: false, ends: true }, { path: "b.txt", kind: "changed", added: 1, removed: 1, lines: true }]);
 });
 
+test("what a run leaves in folders the project ignores is no change, what the AI itself wrote there is", async () => {
+  const { answer, write, at, folder, changes } = place({ ".gitignore": "coverage/\n/data\n*.log\n", ".env": "A=1\n", "src/a.js": "1\n", "data/old.csv": "1\n", "sub/.gitignore": "tmp/\n" });
+  const listed = await answer(() => {
+    write("src/a.js", "2\n");
+    for (let i = 0; i < 230; i += 1) write(`coverage/${i}.html`, "x\n");
+    write("data/old.csv", "2\n");
+    write("sub/tmp/x.txt", "x\n");
+    write("sub/data/seen.csv", "1\n");
+    write("run.log", "x\n");
+  });
+  assert.deepEqual([kinds(listed), listed.more, listed.partial], [{ "run.log": "added", "src/a.js": "changed", "sub/data/seen.csv": "added" }, 0, undefined]);
+  const job = changes.begin({ chat: CHAT, turn: NEXT, folder });
+  await job.ready;
+  // Its rules are those from before the answer: nothing is gone because it is ignored from now on.
+  write(".gitignore", "coverage/\n/data\n*.log\nsrc/\n");
+  write("data/new.csv", "x\n");
+  write("data/old.csv", "3\n");
+  assert.deepEqual(kinds(await changes.finish(job, ["data/new.csv", "data/old.csv"])), { ".gitignore": "changed", "data/new.csv": "added", "data/old.csv": "changed, no lines" });
+  assert.ok(fs.existsSync(at("coverage/1.html")));
+});
+
+test("the rules of a repository above count, those of the person's home do not", async () => {
+  const home = tempDir();
+  const folder = path.join(home, "work", "shop", "app");
+  fs.mkdirSync(path.join(home, "work", "shop", ".git"), { recursive: true });
+  fs.mkdirSync(folder);
+  fs.mkdirSync(path.join(home, ".git"));
+  fs.writeFileSync(path.join(home, ".gitignore"), "*\n");
+  fs.writeFileSync(path.join(home, "work", "shop", ".gitignore"), "out-*/\n");
+  const changes = new Changes({ dir: path.join(home, "changes"), limits: PATIENT, home, kept: () => path.join(home, "shown") });
+  const answer = async (where, put) => {
+    const job = changes.begin({ chat: CHAT, turn: TURN, folder: where });
+    await job.ready;
+    put();
+    return kinds(await changes.finish(job));
+  };
+  const write = (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "x\n"); };
+  assert.deepEqual(await answer(folder, () => { write(path.join(folder, "out-1", "a.txt")); write(path.join(folder, "b.txt")); }), { "b.txt": "added" });
+  const loose = path.join(home, "loose");
+  fs.mkdirSync(loose);
+  assert.deepEqual(await answer(loose, () => write(path.join(loose, "dir", "c.txt"))), { "dir/c.txt": "added" });
+});
+
 test("over the line: the list with the answer, the lines on request, and nothing that changes a file", async (t) => {
   const { server, browser, folder, project, app, home } = await granted(t);
   for (const name of ["notes.txt", "alt.txt"]) fs.writeFileSync(path.join(project, name), "mine\n");

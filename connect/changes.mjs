@@ -18,6 +18,7 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 
 import { count, lineDiff, places } from "./diff.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
+import { ignoredIn } from "./ignored.mjs";
 import { readJson } from "./paths.mjs";
 import { plainName } from "./places.mjs";
 import { openNoLinks } from "./workspace.mjs";
@@ -48,17 +49,21 @@ const entryOf = (stat) => {
   return { size, mtimeMs, ino, stamp: `${size} ${mtimeMs} ${ctimeMs} ${ino}`, one: nlink === 1 && !link, mode: link ? null : mode & 0o777, born: birthtimeMs };
 };
 
-const nobody = () => ({ files: new Map(), dirs: new Set(), unseen: new Set(), whole: true });
+const nobody = () => ({ files: new Map(), dirs: new Set(), unseen: new Set(), aside: new Set(), inside: new Set(), whole: true });
 
 /**
  * Every plain file of a folder, and every link as such: nobody looks where it leads.
  * `unseen` is what nobody looked at or the disk said nothing about. A folder
  * that was there `before` the answer is treated as it was then: with its
  * Makefile gone, `dist` would otherwise suddenly be full of new files.
+ * `aside` are those of `unseen` that hold what is made there and not written:
+ * what a build leaves, and folders the project's .gitignore names, which `left`
+ * tells. Thousands of files in there would hide the few that matter. Single
+ * files it names are listed, for a changed .env is worth knowing.
  */
-export function list(folder, { limits = LIMITS, before = null, over = () => false } = {}) {
+export function list(folder, { limits = LIMITS, before = null, over = () => false, left = () => false } = {}) {
   const found = nobody();
-  const { files, dirs, unseen } = found;
+  const { files, dirs, unseen, aside } = found;
   const visit = (dir, depth) => {
     const here = path.relative(folder, dir);
     let entries;
@@ -80,7 +85,9 @@ export function list(folder, { limits = LIMITS, before = null, over = () => fals
       const full = path.join(dir, entry.name);
       const name = path.relative(folder, full);
       if (entry.isDirectory()) {
-        if (before?.unseen.has(name) || (builds && BUILT.has(entry.name) && !before?.dirs.has(name))) unseen.add(name);
+        const made = before?.aside.has(name) || (!before?.dirs.has(name) && ((builds && BUILT.has(entry.name)) || left(name.split(path.sep).join("/"), true)));
+        if (made) aside.add(name);
+        if (made || before?.unseen.has(name)) unseen.add(name);
         else if (depth >= limits.depth) found.whole = false;
         else {
           dirs.add(name);
@@ -96,7 +103,29 @@ export function list(folder, { limits = LIMITS, before = null, over = () => fals
     }
   };
   visit(folder, 0);
+  if (!before) found.inside = namesIn(folder, aside, { limits, over });
   return found;
+}
+
+/** The names of all files in these folders, or null when they are too many: only so is one the AI wrote there known to be new. */
+function namesIn(folder, dirs, { limits, over }) {
+  const names = new Set();
+  const next = [...dirs];
+  try {
+    while (next.length) {
+      const dir = next.pop();
+      if (over()) return null;
+      for (const entry of fs.readdirSync(path.join(folder, dir), { withFileTypes: true })) {
+        if (SKIP.has(plainName(entry.name))) continue;
+        if (entry.isDirectory()) next.push(path.join(dir, entry.name));
+        else if (names.size >= limits.files) return null;
+        else names.add(path.join(dir, entry.name));
+      }
+    }
+  } catch {
+    return null;
+  }
+  return names;
 }
 
 /** Whether `name` or a folder it lies in is one of these. */
@@ -172,7 +201,7 @@ function copied(job, name, file) {
   }
 }
 
-/** Files the AI says it edited and a list that stopped halfway does not have. Only names from inside the folder count. */
+/** Files the AI says it edited and the list does not have. Only names from inside the folder count. */
 function add(files, folder, edited) {
   for (const given of edited) {
     const name = path.normalize(given);
@@ -191,13 +220,14 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
   const { before, folder } = job;
   // Another folder lies there by now, and nothing in it is this answer's.
   if (!sameFolder(job.at, identityOf(folder))) return null;
-  const after = list(folder, { limits, before, over });
+  const after = list(folder, { limits, before, over, left: job.left });
   job.after = after;
   const partial = !before.whole || !after.whole;
-  const edited = new Set(partial ? (job.edited || []).map((name) => path.normalize(name)) : []);
-  if (partial) add(after.files, folder, edited);
+  const made = (name) => under(after.aside, name);
+  const edited = new Set((job.edited || []).map((name) => path.normalize(name)).filter((name) => partial || made(name)));
+  add(after.files, folder, edited);
   const names = [...new Set([...before.files.keys(), ...after.files.keys()])].sort()
-    .filter((name) => ![before, after].some(({ unseen }) => under(unseen, name)));
+    .filter((name) => (edited.has(name) && made(name)) || ![before, after].some(({ unseen }) => under(unseen, name)));
   const found = [];
   const shown = [];
   let room = limits.shown;
@@ -206,7 +236,7 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
     if (old?.stamp === now?.stamp) continue;
     // A list that stopped halfway says nothing about what is not in it.
     if (!now && !after.whole) continue;
-    const unknown = !old && !before.whole && now.born < job.begun;
+    const unknown = !old && (made(name) ? !before.inside || before.inside.has(name) : !before.whole && now.born < job.begun);
     if (unknown && !edited.has(name)) continue;
     const looks = found.length < LISTED && !over();
     const was = looks && old ? copied(job, name, old) : null;
@@ -276,7 +306,7 @@ const attempt = (work) => {
 };
 
 /** What the thread does: `before` an answer, and once more when it is told that the answer is over. */
-function look({ flag, limits, ...job }) {
+function look({ flag, limits, home, ...job }) {
   const over = () => Atomics.load(flag, 0) === 1;
   const until = Date.now() + limits.before - MARGIN;
   job.before = nobody();
@@ -289,7 +319,8 @@ function look({ flag, limits, ...job }) {
     parentPort.close();
   });
   attempt(() => {
-    job.before = list(job.folder, { limits, over: () => over() || Date.now() > until });
+    job.left = ignoredIn(job.folder, home);
+    job.before = list(job.folder, { limits, left: job.left, over: () => over() || Date.now() > until });
     copy(job, { limits, over, ready: () => ready() });
   });
   ready();
@@ -302,9 +333,9 @@ if (!isMainThread && workerData?.changes === "clean") attempt(() => clean(worker
 const thread = (data) => new Worker(new URL(import.meta.url), { workerData: data });
 
 export class Changes {
-  /** `kept(chat)` is the folder for what is shown of a chat's answers. The one above it is there as long as the chat. */
-  constructor({ dir, kept, limits = {}, log = () => {}, start = thread }) {
-    Object.assign(this, { dir, kept, limits: { ...LIMITS, ...limits }, log, start });
+  /** `home`: a repository further up than that says nothing about a folder. `kept(chat)` is the folder for what is shown of a chat's answers. The one above it is there as long as the chat. */
+  constructor({ dir, kept, home = "", limits = {}, log = () => {}, start = thread }) {
+    Object.assign(this, { dir, kept, home, limits: { ...LIMITS, ...limits }, log, start });
     this.jobs = new Set();
   }
 
@@ -312,7 +343,7 @@ export class Changes {
   begin({ chat, turn, folder }) {
     const job = { chat, turn, place: path.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null };
     this.jobs.add(job);
-    job.worker = this.run({ changes: "look", folder, at: identityOf(folder), place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits });
+    job.worker = this.run({ changes: "look", folder, at: identityOf(folder), place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits, home: this.home });
     job.ready = reply(job.worker, "ready", this.limits.before);
     return job;
   }
