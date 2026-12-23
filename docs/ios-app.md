@@ -199,7 +199,10 @@ läuft im Hintergrund.
   steht dort „consens ist nicht erreichbar“. Nach dem ersten Commit der
   Navigation bleiben Frames und Vorschauen Sache der Seite. Reißt die
   Verbindung im Chat ab, bleibt der Chat sichtbar.
-- **Erneut versuchen** bleibt über dem Home-Indikator in Daumenreichweite.
+- **Erneut versuchen** (von Hand oder mit dem Netz) lädt, was zuletzt gewollt
+  war (`Shell.address`): den Chat einer Mitteilung oder den, in dem der
+  Prozess der Seite endete, nicht den Startbildschirm. Die Taste bleibt über
+  dem Home-Indikator in Daumenreichweite.
   Die Texte wachsen mit Dynamic Type. Bei wenig Höhe rücken sie nach oben,
   bei Bedarf entfällt das Zeichen und nur der Text scrollt.
   Ein Tipp gibt einen leichten Impuls. Kehrt das Netz zurück

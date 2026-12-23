@@ -30,24 +30,51 @@ import Testing
         #expect(shell.page.url == config.origin.appending(path: "admin"))
         #expect(server.paths.contains("/admin"))
     }
+
+    @Test func tryAgainOpensTheChatThatCouldNotLoad() async throws {
+        let server = try await LocalPages.start(answering: 503)
+        defer { server.stop() }
+        let config = try AppConfig(origin: URL(string: "http://127.0.0.1:\(server.port)")!)
+        let shell = try Shell(
+            config: config,
+            google: GoogleSignIn(clientID: "891742860423-abc123def456.apps.googleusercontent.com"),
+            store: Preferences(), widgetCredentials: Credentials())
+        shell.start()
+        shell.enter(.chat("b_agent_1"))
+        try await until { shell.phase == .unavailable }
+        server.answer(200)
+        shell.retry()
+        try await until { shell.phase == .ready }
+        #expect(shell.page.url == Entrance.chat("b_agent_1").address(at: config))
+    }
+
+    private func until(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(condition())
+    }
 }
 
 /// Every request gets a small page; the paths asked for are kept.
 private nonisolated final class LocalPages: Sendable {
     private let listener: NWListener
     private let asked = Mutex<[String]>([])
+    private let status: Mutex<Int>
 
     var port: UInt16 { listener.port?.rawValue ?? 0 }
     var paths: [String] { asked.withLock { $0 } }
 
-    private init(listener: NWListener) {
+    private init(listener: NWListener, status: Int) {
         self.listener = listener
+        self.status = Mutex(status)
     }
 
-    static func start() async throws -> LocalPages {
+    func answer(_ next: Int) { status.withLock { $0 = next } }
+
+    static func start(answering status: Int = 200) async throws -> LocalPages {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
-        let pages = LocalPages(listener: try NWListener(using: parameters))
+        let pages = LocalPages(listener: try NWListener(using: parameters), status: status)
         pages.listener.newConnectionHandler = { [pages] connection in pages.answer(connection) }
         await withCheckedContinuation { (listening: CheckedContinuation<Void, Never>) in
             let waiting = Mutex<CheckedContinuation<Void, Never>?>(listening)
@@ -72,7 +99,7 @@ private nonisolated final class LocalPages: Sendable {
             self.asked.withLock { $0.append(path) }
             let body = "<!doctype html><p>\(path)</p>"
             let response =
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+                "HTTP/1.1 \(self.status.withLock { $0 }) Answer\r\nContent-Type: text/html; charset=utf-8\r\n"
                 + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
             connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
         }
