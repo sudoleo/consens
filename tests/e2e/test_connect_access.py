@@ -957,8 +957,13 @@ def test_own_skills_and_tools(browser, phase4_server, view):
                  {"id": "s2/tool", "server": "notizen", "tool": "lesen", "status": "running"}]
         for step in steps:
             frame(page, "activity", version=1, kind="tool", name="own_tool", **step)
-        expect(page.locator(".agent-activity").first).to_contain_text("notizen · lesen")
+        expect(page.locator("#agentAnswerActivity .agent-progress .agent-current-status")).to_have_text("Verwende notizen · lesen…")
         picture(page, "10b-werkzeug-laeuft", view)
+        page.locator("#agentAnswerActivity summary").click()
+        done = page.locator("#agentAnswerActivity .agent-activity-timeline")
+        expect(done.get_by_text("shop ist nicht gestartet")).to_be_visible()
+        expect(done.get_by_text("notizen · suche verwendet")).to_be_visible()
+        picture(page, "10d-schritte", view)
         page.evaluate("() => App.agentChat.stop?.()")
 
         if view[0] < 700:
@@ -968,6 +973,8 @@ def test_own_skills_and_tools(browser, phase4_server, view):
         if view[0] < 700:
             page.locator('[data-settings-open-page="ownPlansSettings"]').click()
         row = page.locator(".connect-settings .connect-access-row").filter(has_text="Skills und Werkzeuge")
+        # On a phone a copy of the page before still slides away.
+        expect(row).to_have_count(1)
         expect(row).to_contain_text("1 an")
         row.click()
         entries = page.locator(".connect-access-entry")
@@ -977,6 +984,10 @@ def test_own_skills_and_tools(browser, phase4_server, view):
         expect(entries.nth(1)).to_contain_text("Bestätige es auf")
         assert station.asked == ["d00000000002"] and not station.tools[1]["on"]
         entries.nth(1).scroll_into_view_if_needed()
+        # On a phone a note takes two lines, and still stands apart from the next entry.
+        apart = """list => list.slice(1).map((entry, i) => entry.querySelector('.connect-access-name').getBoundingClientRect().top
+            - list[i].querySelector('small').getBoundingClientRect().bottom)"""
+        assert min(entries.evaluate_all(apart)) >= 6
         picture(page, "10c-einstellungen", view)
         # The yes at the computer.
         station.asking, station.tools[1]["on"] = "", True

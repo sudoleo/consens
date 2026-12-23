@@ -120,7 +120,7 @@ dialog.modal.connect-dialog.approve-dialog > .modal-content.connect-sheet { heig
 .connect-access-icon svg { width: 21px; height: 21px; }
 .connect-settings .connect-access-row { min-height: 52px; }
 .connect-access-list { margin: 0; padding: 0 16px 10px 63px; list-style: none; }
-.connect-access-entry { display: flex; align-items: center; gap: 16px; min-height: 48px; margin: 0; font-size: var(--font-size-ui); }
+.connect-access-entry { display: flex; align-items: center; gap: 16px; box-sizing: border-box; min-height: 48px; margin: 0; padding-block: 4px; font-size: var(--font-size-ui); }
 .connect-access-words { flex: 1; min-width: 0; }
 .connect-access-name { display: block; overflow-wrap: anywhere; }
 .connect-access-words small { display: block; color: var(--ink-3); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
