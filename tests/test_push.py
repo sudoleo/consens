@@ -412,3 +412,10 @@ def test_the_keys_script_makes_a_pair_that_works(monkeypatch):
     monkeypatch.setenv("WEB_PUSH_PUBLIC_KEY", public)
     monkeypatch.setenv("WEB_PUSH_PRIVATE_KEY", private)
     assert web_push.public_key() == public and len(base64.urlsafe_b64decode(private + "=")) == 32
+
+
+def test_the_page_offers_the_iphone_app_its_switch_only_with_apples_key(apple, monkeypatch):
+    page = lambda: TestClient(main.app).get("/app", headers={"host": "localhost"}).text
+    assert re.search(r'id="runNotifySetting"[^>]* data-push-app', page())
+    monkeypatch.delenv("APNS_KEY_ID")
+    assert "data-push-app" not in page()

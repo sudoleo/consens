@@ -74,6 +74,12 @@
         post("shared-items", id === undefined ? { action } : { action, id }, "").then(reply => ({
           id: reply.id, text: reply.text, files: (Array.isArray(reply.files) ? reply.files : []),
         })),
+      // Notifications while the app is closed: "status" resolves with
+      // {permission, connected}, "ask" with the same after iOS's question
+      // (from a tap alone), "register" with {token, environment} for the
+      // server and never with a question, "unregister" ends it and clears
+      // the Lock Screen.
+      push: action => post("push", { action }, ""),
       ready: () => post("ready", {}, "").then(() => undefined),
       // iOS' own search over the page, above the keyboard.
       find: () => post("find", {}, "").then(() => undefined),

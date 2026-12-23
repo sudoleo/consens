@@ -242,5 +242,6 @@
   // The account may be known before this bundle; run-notify.js comes right after.
   setTimeout(() => { if (App.authState?.known) sync(); }, 0);
 
-  App.push = Object.freeze({ supported, active: () => on, sync, leave, tell });
+  // `request` is also what the iPhone app signs on with (native-push.js).
+  App.push = Object.freeze({ supported, active: () => on, sync, leave, tell, request });
 })();

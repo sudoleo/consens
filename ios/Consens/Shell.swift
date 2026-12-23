@@ -28,6 +28,7 @@ final class Shell {
     private let widgetAccess: WidgetAccess
     /// What other apps shared (nil without the App Group).
     private let inbox: ShareInbox?
+    private let notices: Notices
     private(set) var phase: Phase = .covered
     private(set) var retrying = false
     private(set) var navigation: AppNavigation?
@@ -82,7 +83,8 @@ final class Shell {
 
     init(
         config: AppConfig, google: GoogleSignIn, chat: ChatSession = ChatSession(),
-        store: any PreferenceStore = Defaults(), widgetCredentials: any OpsCredentialStore, inbox: ShareInbox? = nil
+        store: any PreferenceStore = Defaults(), widgetCredentials: any OpsCredentialStore, inbox: ShareInbox? = nil,
+        notices: Notices = .shared
     ) throws {
         self.config = config
         self.google = google
@@ -90,6 +92,7 @@ final class Shell {
         memory = AppearanceMemory(store: store)
         starts = StartMemory(store: store)
         self.inbox = inbox
+        self.notices = notices
         entry = config.home
         widgetAccess = WidgetAccess(config: config, credentials: widgetCredentials)
         appearance = memory.remembered
@@ -195,8 +198,20 @@ final class Shell {
         if inbox?.holdsSomething() == true { enter(.shared) }
     }
 
-    /// Siri, Shortcuts, the icon's menu or a file opened with the app. What
-    /// the app can show without the page stands there at once.
+    func cameToFront() {
+        lookForShared()
+        chatSeen()
+    }
+
+    private func chatSeen() {
+        guard phase == .ready, UIApplication.shared.applicationState != .background,
+            let chat = chat.controls?.chat, !chat.isEmpty
+        else { return }
+        notices.seen(chat)
+    }
+
+    /// Siri, Shortcuts, the icon's menu, a notification or a file opened with
+    /// the app. What the app can show without the page stands there at once.
     func enter(_ next: Entrance) {
         launchDictation.invalidate()
         Presenter.closeBrowser()
@@ -204,6 +219,12 @@ final class Shell {
         switch next {
         case .ask(let question) where chat.ask(question): return
         case .newChat where phase == .covered && start != nil: chat.focusStart(launching: true)
+        case .chat where phase == .covered:
+            // The page opens on the chat, instead of on the start first. A
+            // page that does not know its account yet drops the address, so
+            // it hears of the chat once more.
+            entrance = next
+            if let address = next.address(at: config) { go(home: address) }
         case .tab(let tab) where start != nil || (phase == .ready && navigation?.visible == true):
             Task.immediate { await select(tab) }
         default:
@@ -562,8 +583,10 @@ final class Shell {
             if chat.controls == nil, let edge = keyboardEdge, edge.height > 0 {
                 tell(KeyboardMotion(height: edge.height, duration: 0, curve: edge.curve))
             }
-            if chat.controls?.chat != state.chat || state.surface != .thread { endFind() }
+            let another = chat.controls?.chat != state.chat
+            if another || state.surface != .thread { endFind() }
             chat.accept(state)
+            if another { chatSeen() }
             pageSpoke()
             return .done(completed: true)
         case .share(let content):
@@ -582,6 +605,8 @@ final class Shell {
             return await FilePicker.pick(request)
         case .sharedItems(let request):
             return await handle(request)
+        case .push(let request):
+            return await notices.handle(request)
         case .widgetAccess(let request):
             // BridgeHandler answers only consens' own top frame: no other
             // site can hand the widget a token or learn which one it holds.

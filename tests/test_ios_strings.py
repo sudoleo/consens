@@ -13,6 +13,9 @@ import re
 
 import pytest
 
+from app.core import web_app
+from app.services import apns, push
+
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "ios" / "Consens"
 WIDGET = ROOT / "ios" / "ConsensWidget"
@@ -77,6 +80,9 @@ def test_every_text_has_its_german(target, name):
 @pytest.mark.parametrize("target", TARGETS, ids=lambda target: target.name)
 def test_every_text_in_the_code_is_in_the_catalog(target):
     keys = {SPECIFIER.sub("{}", key) for key in catalog(target, "Localizable.xcstrings")["strings"]}
+    if target == APP:
+        # The server names these in a notification (app/services/apns.py).
+        keys -= {f"push.{kind}" for kind in push.KINDS}
     used = texts(target)
     assert used, "the pattern finds no text: it no longer fits the code"
     assert not used - keys, f"not in Localizable.xcstrings: {sorted(used - keys)}"
@@ -103,6 +109,16 @@ def test_an_extension_is_named_as_the_app(target):
     english = re.search(r"^INFOPLIST_KEY_CFBundleDisplayName = (.+)$", config, re.M)[1]
     entry = catalog(target, "InfoPlist.xcstrings")["strings"]["CFBundleDisplayName"]
     assert {unit["stringUnit"]["value"] for unit in entry["localizations"].values()} == {english}
+
+
+def test_a_notification_says_the_same_as_in_a_browser():
+    words = json.loads(re.search(r"const WORDS = (\{.*?\});", web_app.push_worker())[1])
+    strings = catalog(APP, "Localizable.xcstrings")["strings"]
+    for kind in push.KINDS:
+        assert apns.payload(kind, "c")["aps"]["alert"]["loc-key"] == f"push.{kind}"
+        said = {language: unit["stringUnit"]["value"]
+                for language, unit in strings[f"push.{kind}"]["localizations"].items()}
+        assert said == {language: words[language][kind] for language in ("en", "de")}
 
 
 def test_siri_knows_every_phrase_in_german():

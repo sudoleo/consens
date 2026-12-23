@@ -55,6 +55,9 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     /// them: WebKit tells the app neither an input's `accept` nor its
     /// `capture`, so an `<input type="file">` can only open the same choice.
     case pickFiles = "pick-files"
+    /// Notifications while the app is closed (`PushRequest`). The page signs
+    /// the phone on at the server with the address it gets here.
+    case push
     /// The page has painted its first finished frame; the app's cover goes.
     case ready
     case saveFile = "save-file"
@@ -117,6 +120,7 @@ public enum BridgeCommand: Equatable, Sendable {
     case pickFiles(FilePick)
     case widgetAccess(WidgetAccessRequest)
     case sharedItems(SharedItemsRequest)
+    case push(PushRequest)
 }
 
 /// `take` hands over the oldest drop and keeps it, so that a page that goes
@@ -361,6 +365,11 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return payload.command()
+        case Capability.push.rawValue:
+            guard let payload = try? decoder.decode(Body<PushPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return .success(.push(payload.action))
         default:
             // `keyboard` is the app's to send, never the page's to ask.
             return .failure(.unsupported)
@@ -451,6 +460,10 @@ public enum BridgeRequest {
         }
     }
 
+    private struct PushPayload: Decodable {
+        let action: PushRequest
+    }
+
     private struct SharePayload: Decodable {
         let title: String?
         let text: String?
@@ -495,6 +508,8 @@ enum WebAddress {
 /// in to Firebase with. `files` are a pick's, empty when the person closed
 /// the picker. `connected` and `tokenId` say whether the widget holds a
 /// token for this origin, and which. `id`, `text` and `files` are a drop's.
+/// `permission`, `token` and `environment` are about notifications, where
+/// `connected` says whether this phone is signed on at Apple.
 public struct BridgeReply: Codable, Equatable, Sendable {
     public let ok: Bool
     public let completed: Bool?
@@ -504,11 +519,15 @@ public struct BridgeReply: Codable, Equatable, Sendable {
     public let tokenId: String?
     public let id: String?
     public let text: String?
+    public let permission: PushPermission?
+    public let token: String?
+    public let environment: PushEnvironment?
     public let error: BridgeFailure?
 
     private init(
         ok: Bool, completed: Bool? = nil, idToken: String? = nil, files: [PickedFile]? = nil, connected: Bool? = nil,
-        tokenId: String? = nil, id: String? = nil, text: String? = nil, error: BridgeFailure? = nil
+        tokenId: String? = nil, id: String? = nil, text: String? = nil, permission: PushPermission? = nil,
+        token: String? = nil, environment: PushEnvironment? = nil, error: BridgeFailure? = nil
     ) {
         self.ok = ok
         self.completed = completed
@@ -518,6 +537,9 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         self.tokenId = tokenId
         self.id = id
         self.text = text
+        self.permission = permission
+        self.token = token
+        self.environment = environment
         self.error = error
     }
 
@@ -544,6 +566,15 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         BridgeReply(ok: true, files: items?.files, id: items?.id, text: items?.text)
     }
 
+    public static func push(_ permission: PushPermission, registered: Bool) -> BridgeReply {
+        BridgeReply(ok: true, connected: registered, permission: permission)
+    }
+
+    /// The phone's address at Apple, for the server.
+    public static func registered(token: String, environment: PushEnvironment) -> BridgeReply {
+        BridgeReply(ok: true, token: token, environment: environment)
+    }
+
     public static func refused(_ failure: BridgeFailure) -> BridgeReply {
         BridgeReply(ok: false, error: failure)
     }
@@ -558,6 +589,9 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         if let tokenId { result["tokenId"] = tokenId }
         if let id { result["id"] = id }
         if let text { result["text"] = text }
+        if let permission { result["permission"] = permission.rawValue }
+        if let token { result["token"] = token }
+        if let environment { result["environment"] = environment.rawValue }
         if let error { result["error"] = error.rawValue }
         if let files {
             result["files"] = files.map(\.webObject)

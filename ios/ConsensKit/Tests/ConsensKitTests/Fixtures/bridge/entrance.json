@@ -3,6 +3,7 @@
   "ask": {"view": "new", "question": "Is the moon landing real?"},
   "history": {"view": "history"},
   "shared": {"view": "shared"},
+  "chat": {"view": "chat", "chat": "chat_1-A"},
   "files": {
     "view": "new",
     "files": [{"name": "report.pdf", "mime": "application/pdf", "size": 3, "data": "UERG"}]

@@ -32,5 +32,7 @@
   {"why": "shared-items without a payload", "request": {"v": 1, "type": "shared-items"}, "failure": "invalid"},
   {"why": "shared-items with an action the app does not have", "request": {"v": 1, "type": "shared-items", "payload": {"action": "list"}}, "failure": "invalid"},
   {"why": "shared-items done with nothing named", "request": {"v": 1, "type": "shared-items", "payload": {"action": "done"}}, "failure": "invalid"},
-  {"why": "shared-items clearing one drop only", "request": {"v": 1, "type": "shared-items", "payload": {"action": "clear", "id": "a"}}, "failure": "invalid"}
+  {"why": "shared-items clearing one drop only", "request": {"v": 1, "type": "shared-items", "payload": {"action": "clear", "id": "a"}}, "failure": "invalid"},
+  {"why": "push without a payload", "request": {"v": 1, "type": "push"}, "failure": "invalid"},
+  {"why": "push with an action the app does not have", "request": {"v": 1, "type": "push", "payload": {"action": "badge"}}, "failure": "invalid"}
 ]

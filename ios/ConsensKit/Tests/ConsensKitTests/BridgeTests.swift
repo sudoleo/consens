@@ -293,6 +293,14 @@ import UniformTypeIdentifiers
             commands == [.sharedItems(.take), .sharedItems(.done("001798000000000-A")), .sharedItems(.clear)])
     }
 
+    @Test func pushDecodesAsTheFixtureSays() throws {
+        let calls = try #require(try Fixture.json("push") as? [[String: Any]])
+        let commands = try calls.map { call in
+            try BridgeRequest.decode(JSONSerialization.data(withJSONObject: try #require(call["request"]))).get()
+        }
+        #expect(commands == [.push(.status), .push(.ask), .push(.register), .push(.unregister)])
+    }
+
     @Test(arguments: try Fixture.refusals())
     func refusesWhatItCannotDo(_ refusal: Refusal) {
         #expect(BridgeRequest.decode(refusal.request) == .failure(refusal.failure), "\(refusal.why)")
@@ -325,6 +333,8 @@ import UniformTypeIdentifiers
                 id: "001798000000000-5E9D3C1A-0000-4000-8000-000000000001", text: "https://example.org/",
                 files: [PickedFile(name: "report.pdf", mime: "application/pdf", size: 3, data: "UERG")]))
         #expect(BridgeReply.shared(nil) == .done())
+        replies["pushState"] = .push(.undecided, registered: false)
+        replies["pushAddress"] = .registered(token: "0a1b", environment: .development)
         let tokenId = try #require(fixture["connected"]?["tokenId"] as? String)
         replies["connected"] = .widgetAccess(tokenId: tokenId)
         #expect(Set(replies.keys) == Set(fixture.keys))

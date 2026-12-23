@@ -54,6 +54,14 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       ihrer Stelle. Abmelden → keine mehr, auch nicht nach dem Anmelden mit
       einem zweiten Konto für Chats des ersten. Automatisiert: `test_push.py`,
       `push.test.mjs`, `push-worker.test.mjs`, `tests/e2e/test_push_frontend.py`.
+- [ ] Mitteilungen der iPhone-App (braucht `APNS_*` auf dem Server und ein
+      echtes iPhone): **Profil › Agent › Benachrichtigungen** an, iOS fragt erst
+      jetzt. Lange Antwort starten, App schließen → eine Mitteilung ohne Titel
+      und Text des Chats; der Tipp öffnet genau diesen Chat, auch bei ganz
+      beendeter App. Mit der App vorne keine. Den Chat selbst öffnen: Seine
+      Mitteilung verschwindet vom Sperrbildschirm. Abmelden: alle weg, keine
+      neue. In iOS sperren: Der Schalter ist aus und nennt den Weg zurück.
+      Automatisiert: `native-push.test.mjs`, `NoticesTests.swift`, `test_push.py`.
 - [ ] Sidebar-Breite (2026-10-08, Desktop ≥1100px): rechte Sidebar-Kante
       greifen (Cursor wird zum Doppelpfeil, dünne Linie erscheint) und ziehen →
       Sidebar, Zahnrad-Fußzeile und Toggle folgen, die Lesespalte bleibt mittig;

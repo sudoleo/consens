@@ -539,6 +539,10 @@
           "note": "App.push: signs this browser on for notifications while consens.io is closed and keeps the chats' titles for the service worker (push-worker.js, which is no part of any bundle). Before run-notify.js, which holds the switch."
         },
         {
+          "file": "static/js/native-push.js",
+          "note": "App.push in the iPhone app: signs the phone on at the server and off again. After push.js, whose App.push it replaces there, and before run-notify.js."
+        },
+        {
           "file": "static/js/run-notify.js",
           "note": "App.runNotify: a system notification when a run ends while the page is hidden, the offer in the live line (agent-activity.js) and the switch in Settings. After tab-status.js, whose run states it uses."
         },

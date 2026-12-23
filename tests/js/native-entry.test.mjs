@@ -4,11 +4,11 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 
 const fixture = JSON.parse(readFileSync("ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/entrance.json", "utf8"));
 
-function page({ start = true, known = true, state = "complete", reaches = true } = {}) {
+function page({ start = true, known = true, state = "complete", reaches = true, shown = "", opening = null } = {}) {
   let view = "chat";
   let isStart = start;
-  const auth = { known };
-  const calls = { ask: vi.fn(), add: vi.fn(), focus: vi.fn(() => true), started: vi.fn(() => { isStart = true; }) };
+  const auth = { known, uid: "u1" };
+  const calls = { open: vi.fn(), ask: vi.fn(), add: vi.fn(), focus: vi.fn(() => true), started: vi.fn(() => { isStart = true; }) };
   const { window, document } = loadScripts(["static/js/native-entry.js"], {
     body: `<button id="newRunButton"></button><textarea id="questionInput"></textarea>`,
     before(window) {
@@ -22,7 +22,9 @@ function page({ start = true, known = true, state = "complete", reaches = true }
         composerInvite: { ask: calls.ask },
         attachments: { add: calls.add },
         authState: auth,
+        runRegistry: { visible: () => shown ? { bookmark: { id: shown } } : null, opening: () => opening },
       };
+      window.openBookmark = calls.open;
       window.document.getElementById("newRunButton").addEventListener("click", calls.started);
     },
   });
@@ -78,5 +80,18 @@ describe("a way into the iPhone app from outside", () => {
     await p.signIn();
     expect(p.add.mock.calls).toEqual([[[{ name: "report.pdf" }], "opened"]]);
     expect(p.focus).not.toHaveBeenCalled();
+  });
+
+  it("opens a notification's chat once the account is known, unless it is on screen", async () => {
+    const p = page({ known: false });
+    expect(p.enter(fixture.chat)).toBe(true);
+    expect(p.open).not.toHaveBeenCalled();
+    await p.signIn();
+    expect(p.open.mock.calls).toEqual([[fixture.chat.chat]]);
+    for (const there of [page({ shown: fixture.chat.chat }), page({ opening: fixture.chat.chat })]) {
+      expect(there.enter(fixture.chat)).toBe(true);
+      expect(there.open).not.toHaveBeenCalled();
+    }
+    expect(page().enter({ view: "chat", chat: "../admin" })).toBe(false);
   });
 });

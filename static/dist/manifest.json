@@ -1,5 +1,5 @@
 {
-  "sources": "a41695d78e64",
+  "sources": "ec010a1e03be",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -192,6 +192,7 @@
     "static/js/native-list-swipe.js",
     "static/js/native-navigation.js",
     "static/js/native-passages.js",
+    "static/js/native-push.js",
     "static/js/native-quote.js",
     "static/js/native-shared.js",
     "static/js/notices.js",
@@ -674,13 +675,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.a7750f3d519a.js",
+      "src": "/static/dist/head.bb5b622e1960.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.09409849c077.js",
+      "src": "/static/dist/auth.6acc467c6185.js",
       "module": false,
       "defer": true
     },
@@ -698,7 +699,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.880ece4367f4.js",
+      "src": "/static/dist/app.830ee4247e24.js",
       "module": false,
       "defer": true
     }
@@ -827,16 +828,16 @@
   "previous_assets": [
     "app.3c7a482f963b.css",
     "app.6e7492cbc701.css",
+    "app.880ece4367f4.js",
     "app.2214396e8a56.js",
-    "app.b6cb4b023832.js",
-    "auth.982b9184b387.js",
-    "auth.4d45fd2b443e.js",
+    "auth.12bc81fee95a.js",
+    "auth.09409849c077.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
     "firebase.f16de1678da7.js",
     "firebase.bf873ca65a49.js",
+    "head.a7750f3d519a.js",
     "head.f6fa6cceee29.js",
-    "head.a5a04948e21f.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",

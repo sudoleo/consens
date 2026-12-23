@@ -1,0 +1,6 @@
+[
+  { "call": "status", "request": { "payload": { "action": "status" }, "type": "push", "v": 1 } },
+  { "call": "ask", "request": { "payload": { "action": "ask" }, "type": "push", "v": 1 } },
+  { "call": "register", "request": { "payload": { "action": "register" }, "type": "push", "v": 1 } },
+  { "call": "unregister", "request": { "payload": { "action": "unregister" }, "type": "push", "v": 1 } }
+]
