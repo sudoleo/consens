@@ -5714,6 +5714,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ohne das Zeichen am Titelende einer Schritte-Liste (`answer-shapes.js`
   `dropTitleStop`) und ohne halbe `**` eines Satzes, dessen Fettung über die
   Satzgrenze läuft; ein `<br>` zählt als Satzende wie beim Server.
+- **`far-turns.js`** — `App.farTurns.watch(history)`: Turns, die mehr als
+  1500 px vom Fenster entfernt sind, tragen `.is-far` (shell.css,
+  `content-visibility: auto`) und kosten weder Stil noch Layout noch Malen. Ihre
+  Höhe ist die zuletzt ausgelegte (`--turn-height`), nie geschätzt; neue Breite
+  oder Schrift misst alle einmal neu. Seitensuche, Markieren, Drucken und
+  Bildschirmleser erreichen sie weiter, `innerText` dagegen ist für sie leer:
+  Text alter Turns über `textContent` oder einen Klon lesen. Muss vor
+  `thread-history.js` stehen, das es nach jeder Änderung des Verlaufs ruft.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   `window.App.followup`: baut den Verlauf ueber der neuesten Antwort eines
   Chats aus den gespeicherten Turns (`renderStoredTurns`, `buildHistoryTurn`,

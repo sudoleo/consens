@@ -2520,6 +2520,14 @@ body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold) {
    --space-5 from the question to its answer (the live turn's empty
    .consensus-section adds nothing in Agent mode, agent-chat.css), --space-7
    from the row under the answer to the next question. */
+/* Far from the window (far-turns.js), at the height it was laid out with.
+   Paper has no window: a printed chat is whole. */
+@media screen {
+  .thread-history-turn.is-far {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--turn-height);
+  }
+}
 .thread-history-turn.is-agent-turn {
   gap: 0;
   margin-bottom: var(--space-7);

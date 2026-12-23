@@ -742,6 +742,7 @@
       hooks.forEach(attached => attached());
       this.foldQuietRuns(history);
       this.syncThread();
+      window.App.farTurns?.watch(history);
       return nodes.length;
     },
 
