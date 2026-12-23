@@ -436,6 +436,16 @@
       + '<div class="skeleton-bookmark" aria-hidden="true"><span class="skeleton"></span></div>'.repeat(4)
       + '</div>';
   }
+  // As firebase.js showChatOpening draws it, which takes over from it.
+  function openingSkeleton() {
+    const block = document.createElement("div");
+    block.className = "thread-opening";
+    block.setAttribute("role", "status");
+    block.setAttribute("aria-label", window.App.t?.("Opening chat") ?? "Opening chat");
+    block.innerHTML = '<div class="answer-skeleton skeleton-group" aria-hidden="true">'
+      + '<span class="skeleton"></span>'.repeat(4) + '</div>';
+    return block;
+  }
   function loginSkeleton() {
     return '<span class="skeleton-group" role="status" aria-label="Loading account"><span class="skeleton login-skeleton" aria-hidden="true"></span></span>';
   }
@@ -566,7 +576,7 @@
 
   let draftSeeded = false;
   const seeded = new Set();
-  const SEED_KEYS = ["body", "sidebar", "auth", "input", "starters", "switch", "watches",
+  const SEED_KEYS = ["body", "opening", "sidebar", "auth", "input", "starters", "switch", "watches",
     "families", "agentChip", "consensusChip", "demo", "send", "icons", "bookmarks", "login", "watchHint", ...(tasksPage ? ["tasks"] : [])];
   function once(key, node) {
     if (seeded.has(key) || !node) return null;
@@ -577,6 +587,12 @@
     const agentLook = document.documentElement.classList.contains("agent-shell-expected");
     if (once("body", document.body)) {
       if (watchPage) document.body.classList.add("is-watch-view");
+      // A chat's address: its thread from the first frame, the field at the
+      // bottom. The start screen first would glide through the answer.
+      if (window.App.chatAddress?.expected()) {
+        document.body.classList.remove("is-hero");
+        document.body.classList.add("chat-opening");
+      }
       if (tasksPage) document.body.classList.add("is-tasks-view");
       // The way to Tasks was there on the last visit (tasks-page.js).
       if (!guestExpected() && read("consensio.planTasks.v1")) document.documentElement.classList.add("has-tasks");
@@ -597,6 +613,8 @@
       // widened after it (model-answer-reader.js owns the choice).
       if (read(window.App.COMPARE_WIDE_KEY) === "1") document.body.classList.add("compare-wide");
     }
+    const column = once("opening", document.getElementById("appMain"));
+    if (column && window.App.chatAddress?.expected()) column.prepend(openingSkeleton());
     const sidebar = once("sidebar", document.getElementById("appSidebar"));
     if (sidebar) {
       // Same rule as prefersCollapsedSidebar() in app-init.js, which keeps it
@@ -641,6 +659,7 @@
         }
       }
       // The account's own draft of a new chat (composer-drafts.js) comes last.
+      window.App.draftFiles?.seed();
       const draft = waiting || linked || (!input.value && window.App.composerDrafts?.first()) || "";
       if (waiting || linked) window.App.composerDrafts?.prefilled(draft);
       if (draft) {

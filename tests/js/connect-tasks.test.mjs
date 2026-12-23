@@ -17,7 +17,7 @@ function boot({ devices = [{ id: MAC, online: true }], runs = [], shown = "" } =
   const streams = [];
   const state = { devices, runs, shown, status: "ready", listener: null, sync: vi.fn(), addRows: vi.fn(), request: vi.fn(async () => ({})), ask: vi.fn(async () => ({})), forget: vi.fn(), turn: "old", load: vi.fn(), answer: 200 };
   const { window, document } = loadScripts(["static/js/connect-tasks.js"], {
-    body: '<div id="bookmarksContainer"></div>',
+    body: '<button id="toggleSidebarButton"></button><p id="answerStatus"></p><div id="bookmarksContainer"></div>',
     before(win) {
       win.bookmarksData = [];
       win.auth = { currentUser: { getIdToken: async () => "token" } };
@@ -71,6 +71,39 @@ describe("App.connectTasks", () => {
     expect(state.sync.mock.calls.length).toBe(synced + 1);
     streams[0].say({ gone: [HEX(1)] });
     expect(tasks.get(chat(1))).toBeNull();
+  });
+
+  it("says at the button of the closed list that another chat is done or waits, never the one in front", async () => {
+    const { streams, state, window, document } = boot();
+    const button = document.getElementById("toggleSidebarButton");
+    const status = document.getElementById("answerStatus");
+    await settle();
+    // What was there before the page came is shown, not said.
+    streams[0].say({ all: true, tasks: [said(1, "running"), said(2, "running"), said(3, "done")] });
+    expect(button.dataset.news).toBe("done");
+    expect(status.textContent).toBe("");
+    streams[0].say({ tasks: [said(1, "done")], gone: [HEX(3)] });
+    expect(button.dataset.news).toBe("done");
+    expect(button.getAttribute("aria-description")).toBe("Done, not opened yet");
+    expect(status.textContent).toBe("“Task 1” is done.");
+    // Somebody waiting comes before something finished.
+    streams[0].say({ tasks: [said(2, "running", { waiting: true })] });
+    expect(button.dataset.news).toBe("you");
+    expect(status.textContent).toBe("“Task 2” is waiting for you.");
+    // Its card stands in the chat itself.
+    state.shown = chat(2);
+    window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change"));
+    expect(button.dataset.news).toBe("done");
+    streams[0].say({ gone: [HEX(1)] });
+    expect(button.dataset.news).toBeUndefined();
+    expect(button.hasAttribute("aria-description")).toBe(false);
+  });
+
+  it("counts whole minutes, and nothing in the first one", async () => {
+    const { tasks, window } = boot();
+    window.App.format = { duration: ms => `${ms / 60000} min` };
+    const ran = seconds => tasks.age({ since: Date.now() - seconds * 1000 });
+    expect([ran(0), ran(59), ran(61), ran(200), tasks.age({ since: 0 })]).toEqual(["", "", "1 min", "3 min", ""]);
   });
 
   it("puts a task that waits for the person where they look, also when one of its helpers asks", async () => {

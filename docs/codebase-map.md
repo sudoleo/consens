@@ -1185,7 +1185,27 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   fragt deshalb `onScreen(runId)` oder `opening()`, nicht `isVisible`.**
   `whenOpened()` löst sich mit `true`, sobald der gewählte Chat steht, und mit
   `false`, wenn er nicht kommt oder ein anderer gewählt wurde.
-- **`composer-drafts.js`** (Head-Bundle, direkt nach `run-registry.js`) — das
+- **`chat-address.js`** (Head-Bundle, nach `run-registry.js`, `App.chatAddress`) —
+  ein Chat hat die Adresse `/app#chat=<id>`. Das Fragment ist Absicht: Es geht an
+  keinen Server und steht in keinem Referrer, Umami lässt es weg
+  (`data-exclude-hash`, `consensioBeforeSend`; ein Wechsel nur im Fragment zählt
+  dort auch nicht als Seitenaufruf). Führend ist die Registry: Was sie zeigt,
+  wird geschrieben, ein anderer Chat als neuer Schritt, derselbe Chat, ein
+  gelöschter und in der iPhone-App immer per `replaceState`. Ohne Adresse bleiben
+  temporäre Chats, die Startseite und eine Frage, die der Server noch nicht hat.
+  Umgekehrt gilt die Adresse beim Laden, bei Zurück/Vor (`popstate`) und wenn
+  jemand sie eintippt: `openBookmark(id, {quiet: true})`, das bei 403/404 nichts
+  sagt. Liegt etwas über dem Chat, schließt Zurück erst das und nimmt den Schritt
+  zurück (`history.state.chatStep` zählt die Schritte). Beim Laden meldet es den
+  Chat der Registry schon vor dem ersten Bild als „öffnend“; `app-bootstrap.js`
+  malt dann den Thread mit Platzhaltern statt der Startseite, und das Feld bekommt
+  den Entwurf dieses Chats. Klappt es nicht (abgemeldet, anderes Konto, Chat
+  weg), kommt ohne Meldung die Startseite, die Adresse ist sauber. Ein Lauf eines
+  anderen Chats, den das Neuladen wieder aufnimmt, läuft im Hintergrund weiter
+  (`registry.create({background: true})`). Mittelklick und Cmd/Strg-Klick auf eine
+  Chatzeile öffnen einen eigenen Tab. `#q=`, `#connect` und `#signin=` fasst das
+  Modul nicht an.
+- **`composer-drafts.js`** (Head-Bundle, nach `chat-address.js`) — das
   Eingabefeld gehört zu einem Chat. Welcher das ist, folgt allein aus der
   Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte
   Chat, sonst „neu“); bei jedem Registry-Ereignis tauscht das Modul Text,
@@ -1196,7 +1216,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die ältesten verlieren sie zuerst; `cleared` (Abmeldung, Kontowechsel)
   vergisst alles. Der Entwurf eines temporären Chats endet, sobald ein
   anderer wirklich steht.
-  **Neuladen:** Die Texte (nie Zitate, Dateien oder temporäre Chats) stehen im
+  **Neuladen:** Die Texte (nie Zitate oder temporäre Chats) stehen im
   sessionStorage `consensio.composerDrafts.v1` = `{uid, drafts: [[chat, text], …]}`,
   zusammen bis 200.000 Zeichen, die neuesten zuerst und nie gekürzt.
   Geschrieben wird beim Chatwechsel und beim Verlassen sofort, beim Tippen
@@ -1211,7 +1231,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, save, forget, drop, waiting, mcp, setMcp}`:
+  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, files, addFiles, current, save, forget, drop, waiting, mcp, setMcp}`:
   `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
   steht, sonst in seinen Entwurf, immer vor neuerem Text), `drop(id)` gehört
@@ -1219,6 +1239,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   es etwas verlöre, und `untouched()` sagt ihm danach, dass seit dem Laden
   nichts getippt wurde (`app-update.js`).
   Tests: `tests/js/composer-drafts.test.mjs`.
+- **`device-store.js`** (Head-Bundle, `App.deviceStore`) — der eine Speicher für
+  Größeres je Konto in diesem Browser: IndexedDB `consens-device`, Schlüssel
+  `[uid, Bereich, Schlüssel, Ablauf]`. `area(name, {most, days})` gibt
+  `{get, put, remove}`; `most` begrenzt die Einträge des Bereichs (die ältesten gehen
+  zuerst), `days` den Ablauf. Es gilt immer das angemeldete Konto. `forget()` ist
+  der einzige Weg, alles zu löschen, und läuft beim Abmelden von selbst; meldet
+  sich jemand an, gehen Einträge anderer Konten und abgelaufene. Ein neuer
+  Bereich braucht dafür nichts Eigenes, wohl aber einen Blick in den
+  Datenschutzhinweis („Browser storage and cookies“). Es wirft nie: `put` sagt
+  `false`, `get` `null`. Tests: `tests/js/device-store.test.mjs`.
+- **`draft-files.js`** (Head-Bundle, `App.draftFiles`) — die Dateien der
+  Entwürfe überstehen das Neuladen im Bereich `drafts` (je Tab ein Eintrag,
+  höchstens 5, 7 Tage). Welcher Eintrag zum Tab gehört, steht in
+  sessionStorage `consensio.draftFiles.v1`, dazu die Höhe der Dateizeile: `seed()`
+  hält ihren Platz im ersten Bild frei. Geschrieben wird bei
+  `consensio:attachments-change` und mit jedem `composerDrafts.save()`, Entferntes
+  und Gesendetes sofort. Nie gespeichert werden Dateien temporärer
+  Chats und aus Google Drive. Tests: `tests/js/draft-files.test.mjs`.
 - **`watch-state.js`** — besitzt Telegram-, Limit-, Request- und Session-Epoch-
   State des Watch-Frontends. `watch.js` hält nur Seite, Pille und Anmeldung.
 - **`app-dom-events.js`** — zentrale Event-Delegation für Bookmarks, Send,
@@ -4257,8 +4295,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `tests/e2e/test_agent_inline_pictures_frontend.py` (Strg+Rad, CDP-Pinch,
   Doppeltipp, Wischen).
 - **`attachments.js`** — Attachment-UI/Payload (ab Plus), inklusive Bild-Paste im
-  Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf den
-  Input-Container. Die Vorschau zeigt Textdateien bis 2 MB seit 2026-10-27 als
+  Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
+  Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
+  auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht). Die Vorschau zeigt Textdateien bis 2 MB seit 2026-10-27 als
   `.attachment-viewer-text` in den Farben der App (`textPreview`; im Frame
   übernahm die weiße Seite die helle Schrift des Dunkelmodus), PDFs und
   größere Texte im Frame mit `color-scheme: light`. Bilder bis 15 MB werden vor der Base64-Kodierung auf
@@ -4742,6 +4781,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Deshalb blendet ein Follow-up den bisherigen Konsens auch NICHT mehr beim
   Absenden aus, sondern erst beim Archivieren: bis dahin ist er die Antwort auf
   die Frage, die oben noch als Kopf steht.
+  `App.readingPlace` (`reading-place.js`, davor) merkt sich je Chat die
+  Lesestelle: den obersten sichtbaren `[data-turn-key]` (nur seine Kennung) und
+  seinen Abstand zur Oberkante, dazu `scrollY`. Beim Öffnen nimmt
+  `chatScroll.opened()` sie mit `take()` einmal; ist seither eine Antwort
+  dazugekommen oder fertig geworden, steht der Chat wie sonst an seiner neuesten
+  Frage. Gemerkt wird beim Wechsel der Registry, vor dem Zeichnen eines
+  gespeicherten Chats (`openBookmark` → `leaving(id)`), unter Watches/Aufgaben
+  (`watch.js` → `aside()`) und bei `pagehide` in `sessionStorage`
+  (`consens.readingPlaces`, höchstens 40, nur für dasselbe Konto, nie temporäre
+  Chats, keine Texte). Ein Suchtreffer (`returnTo`) geht vor.
   `App.chatScroll` (`chat-scroll.js`, nach `app-core.js` in `bundles.json`) steuert
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
   `App.revealSentMessage()` → `sent()` die neue Frage (`#threadPendingAsk`
@@ -5709,15 +5758,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `dialog` (angedockter Leser zählt nicht) und nichts Ungespeichertes im Bild
   (Start, Watch-Seite oder gespeicherter Chat; ein Gast-Ergebnis oder ein
   fehlgeschlagener Lauf blockiert). Vor `location.reload()` merkt es sich in
-  `sessionStorage` (`consens.appUpdate.restore`) uid + `bookmarkId` und die
-  Lesestelle (`place`: der oberste sichtbare `[data-turn-key]` und sein Abstand
-  zur Oberkante, dazu `scrollY`); nach dem Neuladen öffnet es beim ersten
-  `consensio:auth-state` desselben Kontos `window.openBookmark(id)` mit
-  `App.chatScroll.returnTo(fn)` davor — das Öffnen steht dann ohne Fahrt an
-  genau dieser Stelle und hält sie, solange das Layout nachzieht; weil die neue
-  Seite verborgen lädt, holt `opened()` das beim ersten `visibilitychange`
-  nach, und eine Stelle, die ein Öffnen nicht einnehmen konnte (offener Dialog,
-  anderer Chat), verfällt, statt den nächsten Chat zu verschieben —, solange der
+  `sessionStorage` (`consens.appUpdate.restore`) uid + `bookmarkId`; nach dem Neuladen öffnet es beim ersten
+  `consensio:auth-state` desselben Kontos `window.openBookmark(id)` (trägt die
+  Adresse den Chat, öffnet ihn `chat-address.js`). Die Lesestelle bringt
+  `reading-place.js` zurück; weil die neue Seite verborgen lädt, holt `opened()`
+  das beim ersten `visibilitychange` nach —, solange der
   Nutzer noch auf dem leeren Start ist
   (max. 5 min alt). War der Anmeldestand schon bekannt, bevor das deferred
   App-Bundle lief (das Firebase-Modul war fertig, das Bundle lud noch), ist das
@@ -9987,7 +10032,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   keinen) und haben deshalb auch keine Anweisungen. Wirkung im Lauf: `docs/agent-mode.md`,
   „Anweisungen eines Projekts“.
 - **Chatliste: mehrere Chats auf einmal.** `static/js/chat-select.js` (`App.chatSelect`): „Select“ im
-  Menü eines Chats, am Desktop auch Cmd/Strg-Klick oder Shift-Klick (vom zuletzt gewählten, sonst vom
+  Menü eines Chats, am Desktop auch Shift-Klick (vom zuletzt gewählten, sonst vom
   offenen Chat bis hierher), als Befehl „Select chats“ mit leerer Auswahl. Solange die Auswahl steht (`#bookmarksContainer.is-selecting`), wählt ein
   Klick auf eine Zeile sie, statt sie zu öffnen (Listener in der Capture-Phase, `firebase.js` weiß nichts
   davon); der Kreis steht am Platz des „…“, `.chat-select-bar` über dem Fuß der Seitenleiste, nichts rückt.
@@ -11395,7 +11440,7 @@ Agent-Nachricht über ihre Grenze brächte (`consensus_max_question_chars`,
 gezählt wie in `validateInputText`), wird zur Textdatei „Pasted text.txt“
 (deutsch „Eingefügter Text.txt“, dann „… 2.txt“) mit Hinweis am Composer
 (`pasteLongText`): nur im Agent-Modus, mit Konto, mit freiem Platz und ab einem
-Achtel der Grenze; sonst bleibt er im Feld, und Send nennt die Grenze. Drag-and-drop auf `.chat-input-container` akzeptiert wie der
+Achtel der Grenze; sonst bleibt er im Feld, und Send nennt die Grenze. Drag-and-drop akzeptiert wie der
 Dateiauswahldialog die vollständige PDF/DOCX/TXT/MD/CSV/PNG/JPEG/WebP-Whitelist;
 alle Wege nutzen dasselbe Gate sowie dieselben Anzahl-/Größenlimits. Seit
 2026-10-02 ist `entitlements.attachments` für jede Stufe wahr (Dateien kosten
@@ -12363,8 +12408,12 @@ angeboten wird er nur, solange das Element nutzbar ist. Rechte, Gäste, Handy un
 Compare brauchen deshalb hier keine eigene Regel. Ein neues Feature trägt sich
 mit `App.commands.add({...})` ein und steht damit in Palette, `/`-Menü und
 Kürzelübersicht. Tasten: ⌘/Strg+K Palette, ⇧⌘O neuer Chat, ⇧⌘S Seitenleiste,
-⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`), ⇧Esc Nachrichtenfeld. Bei
-offenem Dialog gelten sie nicht.
+⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`), ⇧Esc Nachrichtenfeld, ⌥/Alt+↑ und ↓
+voriger und nächster Chat (`App.chatList.openNeighbour`; ⇧⌘[ und ] wechseln im Browser
+den Tab, in einer Nachricht mit Text bewegt ⌥+Pfeil den Cursor), Esc hält
+die laufende Antwort an. In der Chatliste selbst gehen ↑ und ↓ von Zeile zu Zeile. Bei offenem Dialog gelten sie nicht; `only(event)` schränkt
+ein Kürzel weiter ein: Esc zählt nur aus dem leeren Feld oder von außerhalb eines
+Felds, wenn es sonst nichts schließt (`App.composerKeys.stops`).
 
 **Palette** (`command-palette.js`, `#commandPalette`): Befehle, Chatmodelle, eigene
 Prompts und Chats nach Namen aus dem, was die Seite schon hat, im selben Frame;
@@ -12377,6 +12426,21 @@ kommen darunter nach, die markierte Zeile bleibt. Ein Treffer öffnet per
 eine normale Nachricht („/etc/hosts …“). Sein `keydown` läuft in der Capture-Phase
 vor dem Enter von `app-init.js`. Pfeil hoch im leeren Feld holt frühere Fragen
 des Chats zurück (`[data-question]`).
+
+**Tippen von überall** (`composer-keys.js`, `App.composerKeys`): am Computer
+(feiner Zeiger) landen Buchstaben und Einfügen im Nachrichtenfeld, auch wenn der
+Fokus auf der Seite oder in der Seitenleiste liegt; nach dem Laden (`app-init.js`)
+und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort. Das `keydown`
+setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
+(Akzente, IME, Rückgängig). Ausgenommen: markierter Text, offene Menüs, Fenster
+und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere
+Felder, die Karte `#agentHold`, per Tab erreichte Knöpfe, Leertaste und Kürzel.
+Das Einfügen selbst entscheidet `App.attachments.paste(clipboard)`.
+Eine Rückfrage der KI (`.agent-ask-card.is-choice`/`.is-question` in `#agentHold`)
+beantworten die Ziffern 1 bis 9, solange das Feld leer ist, mehrere Antworten
+schickt Enter ab. `number(card)` schreibt die Ziffer als `data-key` an die Antwort
+(sichtbar nur bei feinem Zeiger). Freigaben, Bestätigungen und Pausen reagieren nie
+auf eine einzelne Taste; die Schutzzeit von `hold-guard.js` gilt auch hier.
 
 **Eigene Prompts** (`saved-prompts.js`, `#savedPromptsDialog`): Router
 `saved_prompts.py` (`GET/POST /prompts`, `PUT/DELETE /prompts/{id}`), Service
@@ -13116,7 +13180,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Schirm (Turn oder Anfrage), meldet `look` sie als gesehen.
 - `chat-list.js` fragt `groupOf` nach den Gruppen über „Pinned“ und merkt sich die
   Gruppe an der Zeile (`data-place`); nur ein Wechsel bewegt Zeilen (FLIP). `dress`
-  schreibt `data-task`, `.task-time` und `.task-dot`.
+  schreibt `data-task`, `.task-time` (ganze Minuten, in der ersten nichts) und `.task-dot`.
+  Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
+  `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
+  einmal an. Der Chat, der gerade offen ist, zählt nicht mit.
 - `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`.
   `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten
   Bild an an seinem Platz. `watch.js` führt beide Seiten (`PAGES`, `openPage`,
