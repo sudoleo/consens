@@ -519,5 +519,13 @@
   "A folder of its own for this chat": "Eigener Ordner für diesen Chat",
   "Earlier": "Früher",
   "Chat details. Something is waiting for you.": "Details zum Chat. Etwas wartet auf dich.",
-  "This chat": "Dieser Chat"
+  "This chat": "Dieser Chat",
+  "Your message goes out when it is back.": "Deine Nachricht geht raus, sobald der Computer wieder da ist.",
+  "This message can’t wait for your computer. It stays in the field.": "Diese Nachricht kann nicht auf deinen Computer warten. Sie bleibt im Feld.",
+  "Waits for your computer": "Wartet auf deinen Computer",
+  "Waits for your computer, with 1 file": "Wartet auf deinen Computer, mit 1 Datei",
+  "Waits for your computer, with {count} files": "Wartet auf deinen Computer, mit {count} Dateien",
+  "Not sent": "Nicht gesendet",
+  "This computer is no longer connected. Your waiting message is in a new chat.": "Dieser Computer ist nicht mehr verbunden. Deine wartende Nachricht steht in einem neuen Chat.",
+  "This chat is no longer on your computer. Your waiting message is in a new chat.": "Diesen Chat gibt es auf deinem Computer nicht mehr. Deine wartende Nachricht steht in einem neuen Chat."
 }

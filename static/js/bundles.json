@@ -453,6 +453,14 @@
           "note": "App.connectTasks: what every connected computer works on and what ended there unseen, from one stream each, joined with this page's own runs. After connect.js and connect-chats.js; chat-list.js asks it at runtime."
         },
         {
+          "file": "static/js/connect-kept.js",
+          "note": "App.connectKept: the chats of the user's own plans opened last, kept in this browser (App.deviceStore) to be read while their computer is away. Needs App.connect at load; firebase.js openBookmark reads and writes it at runtime."
+        },
+        {
+          "file": "static/js/connect-outbox.js",
+          "note": "App.connectOutbox: a message to a chat on a computer that is away waits in this browser (App.deviceStore) and goes out once when it is back. Needs App.connect at load and App.connectTasks (connect-tasks.js) before it; agent-chat.js hands it the message and draws its row."
+        },
+        {
           "file": "static/js/connect-reader.js",
           "note": "App.connectReader: one answer that is a chat of its own on the user's computer but part of another there, live or as it was kept. connect-helpers.js draws from it. Asks connect.js and connect-tasks.js at runtime."
         },

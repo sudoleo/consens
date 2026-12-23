@@ -614,7 +614,7 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
             # count, below 360px with Watch.
             page.locator('#agentAnswer .agent-more-pill').click()
             items = page.locator('.answer-more-menu .bookmark-menu-item')
-            expect(items).to_have_text(['Answers 6', 'Start Watch'] if width < 360 else ['Answers 6'])
+            expect(items).to_have_text(['Read aloud', 'Answers 6', *(['Start Watch'] if width < 360 else []), 'Continue in a new chat'])
             items.filter(has_text='Answers').click()
         else:
             page.locator('.agent-evidence-link[data-section="answers"]').click()
