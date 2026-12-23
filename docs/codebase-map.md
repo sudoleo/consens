@@ -13605,7 +13605,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ([Vertrag](connect.md#laufende-projekte)). `heard` bekommt ihren Stand aus `connect-tasks.js`
   (`/tasks`), `under(body, turn)` setzt die Zeile unter die Antwort (`body._projects`, von
   `App.answerTail` beachtet; aufgerufen in `connectAccess.changes`), `look`, `stop`, `again` und
-  `ask` reden mit dem Rechner. `project-view.js` (`App.projectView`: `open`, `showing`) ist die Ansicht
+  `ask` reden mit dem Rechner. `project-view.js` (`App.projectView`: `open`, `showing`; `later`: `project-view`) ist die Ansicht
   darin, eine Ebene der Leiste (`connectPanel.enter`), mit dem Rahmen auf dem App-Host, seinen
   Zuständen und dem Zeigen (`lineNotes.pointed`). `project-point.js` läuft nur im Rahmen, der
   Server setzt es in dessen Seiten ein; es gehört zu keinem Bündel. Aussehen in `connect-projects.css`.

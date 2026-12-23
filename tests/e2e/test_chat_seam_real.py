@@ -123,7 +123,7 @@ def test_a_stopped_and_a_failed_answer_read_the_same_after_a_reload(page):
         page.wait_for_function(READY, timeout=30000)
         page.wait_for_function("() => document.querySelectorAll('#threadHistory .thread-history-turn').length === 1 && document.querySelector('#agentAnswer .agent-activity-title')")
         assert page.evaluate(lines) == before
-        assert "Response stopped" not in page.locator("main").inner_text()
+        assert "Response stopped" not in page.locator("#appMain").inner_text()
 
 
 def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
@@ -143,7 +143,7 @@ def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
     expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
     off(computer)
     try:
-        expect(page.locator("#agentAnswerActivity")).to_contain_text("Warte auf", timeout=20000)
+        expect(page.locator("#agentAnswerActivity")).to_contain_text("Wartet auf", timeout=20000)
         page.evaluate("id => window.openBookmark(id)", everyday)
         expect(page.locator("#agentAnswerBody")).to_contain_text("from consens.", timeout=25000)
         page.evaluate("id => window.openBookmark(id)", desk)
