@@ -491,6 +491,29 @@ describe('private Agent workspace', () => {
     dom.window.close();
   });
 
+  it('loads the picture of a step also when it stood there before its chat was known here', async () => {
+    const VIEW = { id: 'a'.repeat(32), width: 1280, height: 800 };
+    const { window, document, dom } = boot();
+    const watched = [];
+    window.IntersectionObserver = class {
+      constructor(callback) { this.callback = callback; watched.push(this); this.targets = new Set(); }
+      observe(target) { this.targets.add(target); }
+      unobserve(target) { this.targets.delete(target); }
+      disconnect() { this.targets.clear(); }
+    };
+    window.App.runRegistry.visible = () => ({ config: { executionMode: 'agent' }, metadata: { chatId: CHAT } });
+    window.fetch = vi.fn(async url => url.includes(`/files/${VIEW.id}`)
+      ? { ok: true, blob: async () => new window.Blob([new Uint8Array([255, 216])], { type: 'image/jpeg' }) } : reply([]));
+    const figure = window.App.agentWorkspace.pageView(VIEW, 'Shop');
+    document.getElementById('agentAnswerActivity').append(figure);
+    await window.App.agentWorkspace.refresh(CHAT);
+    const observer = watched.at(-1);
+    expect(observer.targets.has(figure)).toBe(true);
+    observer.callback([{ target: figure, isIntersecting: true }]);
+    await vi.waitFor(() => expect(figure.querySelector('img').getAttribute('src')).toMatch(/^data:image\/jpeg;base64,/));
+    dom.window.close();
+  });
+
   it('holds a picture’s place in the skeleton until it is drawn, and says so when it cannot come', async () => {
     const PICTURE = { id: 'e'.repeat(32), name: 'chart.png', mime: 'image/png', size: 17000, status: 'ready', kind: 'vm_file',
       turn_id: TURN_TWO, expires_at: '2099-10-29T10:00:00Z' };

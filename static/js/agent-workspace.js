@@ -1255,7 +1255,11 @@
       return Promise.resolve();
     }
     if (chatId !== chat || uid !== owner) {
+      // The first answer of a chat stands there before the chat is known here:
+      // the pictures of its steps still wait to come near the screen.
+      const waits = chat ? [] : [...document.querySelectorAll('.agent-vm-picture.is-step')].filter(figure => figure._whenNear);
       reset(); chat = chatId; owner = uid;
+      for (const figure of waits) whenNear(figure, figure._whenNear);
       if (!force && knownEmpty(chatId)) { data = { files: [] }; project(); return Promise.resolve(); }
       project();
       return schedule();
