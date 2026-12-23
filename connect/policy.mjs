@@ -62,6 +62,20 @@ export function childEnv(source = process.env, extra = {}) {
   return { ...env, ...extra };
 }
 
+/** This program's own door on 127.0.0.1 is never asked for through a proxy of the user's, which may be another computer. */
+export function besideProxy(env) {
+  const direct = [env.NO_PROXY || env.no_proxy, "127.0.0.1"].filter(Boolean).join(",");
+  return { NO_PROXY: direct, no_proxy: direct };
+}
+
+/** Longer than any answer. How long a helper may take is up to the watch every answer has (runs.mjs). */
+const TOOL_WAIT = 24 * 3600;
+/** How much of a result Codex passes on to its model, as much as Claude Code does. Without it about 12,000 bytes arrive, a third of what helpers.mjs may return. */
+const TOOL_TOKENS = 25_000;
+
+/** What the agent of a chat can do with helpers (helpers.mjs). */
+export const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper"];
+
 /**
  * Which way commands go. `allowed` is what the person at the computer set by
  * hand, if anything. In a folder of theirs Claude Code's sandbox has to keep
@@ -128,7 +142,7 @@ const PRIVATE = {
   disableAllHooks: true,
 };
 
-export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own", reads = [] }) {
+export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own", reads = [], delegate = false }) {
   if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...PRIVATE };
   const rule = rulePath(workspace);
   const asks = given === "asks";
@@ -143,7 +157,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
-      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"])],
+      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? HELPER_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
       ...(asks ? { ask: ["Bash"] } : {}),
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
@@ -179,7 +193,17 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
   };
 }
 
-export function claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access = "own", reads = [], pages = true }) {
+/**
+ * The file for --mcp-config: the token must not stand in the arguments, which
+ * every user of the computer can read. `timeout` also raises the five minutes
+ * after which Claude Code gives up on a silent call. With `alwaysLoad` the tool
+ * is there from the first question on, and not behind a search for tools.
+ */
+export const claudeTools = ({ url, token }) => ({
+  mcpServers: { consens: { type: "http", url, headers: { Authorization: `Bearer ${token}` }, timeout: TOOL_WAIT * 1000, alwaysLoad: true, discoveryCache: false } },
+});
+
+export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads = [], pages = true }) {
   const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion"];
   const all = access === "all";
   return [
@@ -192,6 +216,7 @@ export function claudeArgs({ settingsFile, promptFile, model, effort, session, c
     // The rules alone do not open a folder. This would for writing as well, which the rules forbid.
     ...reads.flatMap((dir) => ["--add-dir", dir]),
     ...(promptFile ? ["--append-system-prompt-file", promptFile] : []),
+    ...(toolsFile ? ["--mcp-config", toolsFile] : []),
     // Else a resumed session goes on with the text it began with, its level, model and the person's memory included.
     "--system-prompt-snapshot", "off",
     "--model", model,
@@ -274,6 +299,8 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  *
  * The token comes from a command instead of `env_key`: on macOS any program of
  * the same user, also a sandboxed one, can read another program's environment.
+ * For the same reason the token for `tools` stands here, in a file commands
+ * cannot read, and not in the environment (`bearer_token_env_var`).
  *
  * `review`: for reading over an answer. Nothing can be written and no picture
  * opened. There and in a folder of the user's the search reads OpenAI's own copy
@@ -281,7 +308,7 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  * carry away what it has read. Codex makes "live" of "cached" where commands run
  * with the user's rights (measured), so the provider says it as well.
  */
-export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
+export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], tools = null, review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   const cached = review || access === "folder";
   return `# Written by consens-connect before every start. Changes are overwritten.
@@ -316,7 +343,15 @@ shell_tool = ${Boolean(commands)}
 unified_exec = ${Boolean(commands)}
 ${[...CODEX_OFF, ...(commands === "asks" ? ["unified_exec_tty"] : []), ...(review || commands === "asks" ? ["view_image"] : [])].map((name) => `${name} = false`).join("\n")}
 
-[skills]
+${tools ? `[mcp_servers.consens]
+url = ${toml(tools.url)}
+http_headers = { Authorization = ${toml(`Bearer ${tools.token}`)} }
+tool_timeout_sec = ${TOOL_WAIT}
+supports_parallel_tool_calls = true
+default_tools_approval_mode = "approve"
+
+${HELPER_TOOLS.map((name) => `[mcp_servers.consens.tools.${name}]\noutput_token_limit = ${TOOL_TOKENS}\n`).join("\n")}
+` : ""}[skills]
 include_instructions = false
 
 [skills.bundled]

@@ -4950,7 +4950,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (Apple-Audit F14, C6, J4, J6) scrollt die Seite im Dokument** statt als
   fixierte Ebene: offen ist `body.is-watch-view`, der Chat (`.container`)
   tritt per `display: none` zur Seite und bekommt beim Zurück seinen
-  Scrollstand wieder (`setWatchView`); `.watch-page-inner` beginnt am Desktop
+  Scrollstand wieder (`setView`); `.watch-page-inner` beginnt am Desktop
   rechts der Seitenleiste wie die Chat-Spalte. Der Wechsel blendet durch
   (`is-view-out` 120 ms → Tausch → `is-view-in`/`is-view-settle` 200 ms mit
   8 px Anstieg; unter der Leiste der iPhone-App sofort der Tausch, und der
@@ -7775,16 +7775,24 @@ vor höchstens 10 min endete (`RESUME_FRESH_MS`, gezählt ab `completed_at`/
 langer VM-Lauf, der kurz vor dem Reload endete, verworfen wurde), bekommt wieder einen
 Run-Context und wird ohne neuen Aufruf verfolgt; einen längst beendeten oder
 dem Server unbekannten Turn verwirft es (`dropPending`). `queue` sind die
-wartenden Nachrichten (`#agentQueue`, `{text, state, id?, noteId?}`, nach jeder
+wartenden Nachrichten (`#agentQueue`, `{text, state, noteId, files?}`, nach jeder
 Änderung geschrieben, `persistQueue`; seit 2026-10-29, A-B4): Ein Reload
 stellt sie wieder auf (`restoreQueue`), was der Lauf nicht gelesen hat, geht
-danach wie ohne Reload als nächste Nachricht. Bei neuem Text im Feld bleibt
-sie vor diesem Entwurf. Die Wiederaufnahme prüft die Anmeldung vor jeder
-Anfrage und vor der Rückgabe wartender Nachrichten. `delivered` erkennt
-gelesene Nachrichten an ihrer ID, nur bei alten Einträgen ohne ID am Text.
-Auch das verzögerte Nachladen eines laufenden Turns und das Zurückgeben
-ungelesener Nachrichten aus einem Connect-Chat bleiben an die Anmeldung
-gebunden. Öffnet man einen Chat, dessen neuester Turn anderswo läuft (anderer Tab, anderes Gerät; seit
+danach wie ohne Reload als nächste Nachricht (ihre Anfrage-ID kommt aus den
+`noteId`s, `followUpId`: Ein duplizierter Tab hat dieselben Nachrichten und fragt damit nicht
+doppelt, er folgt der laufenden Antwort; was mit einer anderen Anfrage schon hinausging, lässt
+er weg, `consensio.sentNotes.v1`); eine Nachricht, deren POST beim
+Reload unterwegs war, geht mit derselben `noteId` noch einmal in den Lauf und
+zählt dort einmal. Die Dateien einer Nachricht (`files`) überstehen den Reload
+nicht: Sie geht dann nicht ohne sie raus, sondern zurück ins Feld. So auch, wenn im
+Feld andere Dateien liegen als die der wartenden Nachrichten (Name und Inhalt, `attachedNow`,
+`queuedFiles`), also auch neue neben einer Nachricht ohne Datei. Solange eine Datei
+noch gelesen wird, geht nichts in den Lauf. Die Wiederaufnahme prüft die
+Anmeldung vor jeder Anfrage und vor der Rückgabe wartender Nachrichten; meldet
+sich ein anderes Konto an, bleiben die Einträge liegen. Auch das verzögerte
+Nachladen eines laufenden Turns und das Zurückgeben ungelesener Nachrichten aus
+einem Connect-Chat bleiben an die Anmeldung gebunden. Öffnet man einen
+Chat, dessen neuester Turn anderswo läuft (anderer Tab, anderes Gerät; seit
 2026-10-29, A-B2), reicht `firebase.js` dessen `running` an
 `App.agentChat.followRunning`: still gefragt (`resumeState`), folgt der Tab
 nur einem laufenden Turn und nur, solange dieser Chat noch offen ist, mit
@@ -9289,11 +9297,14 @@ und faltet nie, ohne eigene Statuszeile darunter, seit 2026-10-29, UX-Audit C9),
 **Nachsteuern während des Laufs** (wie in Claude Code; jeder Agent-Lauf seit
 2026-11-15, Details `docs/agent-mode.md` „Eingreifen“): Eine Nachricht, die
 der Nutzer während eines laufenden Turns abschickt, startet keinen neuen
-Turn. `agent-chat.js` `steer` legt sie in `#agentQueue` und schickt sie per
+Turn. `agent-chat.js` `steer` legt sie in `metadata.queue`, zeichnet sie sofort im
+Turn (`showQueue`, unten „Anzeige“) und schickt sie per
 `POST …/notes` an den Lauf (`deliver`; vor dem ersten Schritt erst beim
 ersten Aktivitäts-Frame, `metadata.runActive` + `deliverQueued`, auch wenn
 die Anfrage schon unterwegs ist: bis dahin hat der Server keinen laufenden
-Turn und lehnt mit 409 ab; nach dem Fixieren der Antwort,
+Turn und lehnt mit 409 ab. Jede Nachricht hat ihre Kennung vor dem Senden
+(`noteId`, geht als `note_id` mit): `delivered` erkennt sie daran im
+Lese-Ereignis `…/note-<id>`, auch wenn die Antwort auf den POST ausblieb; nach dem Fixieren der Antwort,
 `readsMessages`, geht sie nach dem Lauf als nächste Nachricht raus).
 Der Browser vergibt vor dem POST eine `note_id` (12 Hex-Zeichen), damit auch
 eine vor der HTTP-Bestätigung eintreffende Aktivität die Nachricht eindeutig
@@ -9305,7 +9316,8 @@ bei anderem Text antwortet die Route mit 409.
 den Wächter), `_take_notes` hängt sie vor dem nächsten Modellaufruf an: Die
 Aufrufe des laufenden Batches enden zuerst. **Sofort senden** („Send now“ in
 der Zeile, `hurry` → `POST …/notes/{note_id}/now`,
-`AgentSessionStore.hurry_user_note`; oder Strg/⌘+Enter, `steer({ now })` →
+`AgentSessionStore.hurry_user_note`; ein eigener Rechner antwortet ehrlich mit
+`waiting`, wenn er nicht abbrechen kann; oder Strg/⌘+Enter, `steer({ now })` →
 Notiz mit `now`, bei leerem Feld `hurryWaiting`: das „Send now“ der ältesten
 wartenden Zeile) ruft `_hurry` einmal je ungelesener Notiz: dieselben Wege
 wie der Prüfer-Halt (`step_halt` bricht den streamenden Schritt ab, sein Text
@@ -9314,11 +9326,21 @@ Index neu; `VMTools.interrupt` beendet den laufenden Befehl als Nutzer-Stopp,
 auch beim Start über `loop.hurried`), späte Aufrufe des Batches bekommen
 `CALL_AFTER_MESSAGE`, eine fertig geschriebene, noch nicht fixierte Antwort
 geht zurück. Nicht abgebrochen werden Zusammenfassungen (`_halt_scope`
-`hurriable`) und nichts nach `answer_fixed`. Anzeige: Gelesene Nachrichten
-stehen im Turn als Blasen des Nutzers unter der Laufzeile
-(`agent-activity.js` `userMessages`, `.agent-user-messages`, auch aus der
-gespeicherten `agent_activity`), in der aufgeklappten Aktivität an ihrer
-Stelle als „You“ (`userNote`). Tests: `tests/test_agent_notes.py`,
+`hurriable`) und nichts nach `answer_fixed`. Anzeige (`agent-activity.js`): Die
+Nachricht steht vom Klick an als Blase in den Live-Zeilen, unter allem, was dort
+steht, und über der Zeile mit dem, was der Lauf gerade tut; was darüber steht, bewegt
+sich nie (`converse`, `view.talk`). Beim Senden steigt sie einmal aus dem Feld an diesen
+Platz (`fly`, nur bis `FRESH_MS` nach `message.sent`; über die eigene Eigenschaft
+`translate`, weil das Gleiten der Zeilen `transform` benutzt). Bis sie gelesen ist, ist sie blasser und trägt
+nach 400 ms, was mit ihr geschieht, samt „Send now“ (`render({ steering })` aus
+`steeringOf`). Das Aktivitäts-Ereignis `note-<id>` macht dieselbe Blase zur gelesenen
+(`metadata.noteKeys`); was der Agent darauf sagt, erscheint sofort darunter
+(`workUpdate`). Beginnt die Antwort, gehen die Zeilen, und die Blasen stehen in
+`.agent-user-messages` über ihr (`land`; so auch aus der gespeicherten
+`agent_activity`). Eine Zeile in `#agentQueue` über dem Feld bekommt nur, was erst
+nach der Antwort rausgeht (auch Text mit angehängten Dateien) oder dessen Blase beim
+Senden nicht zu sehen ist (`decideRow`, einmal je Nachricht). In der aufgeklappten
+Aktivität steht sie an ihrer Stelle als „You“ (`userNote`). Tests: `tests/test_agent_notes.py`,
 `tests/js/agent-chat.test.mjs` („sends a message now…“),
 `tests/js/agent-vm-activity.test.mjs`, `tests/e2e/test_agent_steering_frontend.py`.
 
@@ -12670,7 +12692,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Link zur Einrichtung an die Adresse des Kontos (`mailer.build_plan_setup_message`),
   begrenzt je Konto; die Anfrage kann keine Adresse nennen.
 - Leitung (`connect_hub.py`): eine `Line` je Rechner, die neueste gilt, darin
-  höchstens 16 `Exchange`. Alles einer Leitung läuft auf ihrem Event-Loop; Threads
+  höchstens 64 `Exchange` (jede offene Seite hält eine für `GET /tasks`). Alles einer Leitung läuft auf ihrem Event-Loop; Threads
   rufen nur `drop`, `drop_account`, `tell`. Rückstau über `pull` in beide
   Richtungen, 256 KiB Fenster; die ersten 64 KiB eines Anfragekörpers gehen ohne
   `pull` hinaus. `drop` merkt sich, was es trennt: Wer währenddessen noch in der
@@ -12721,6 +12743,16 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Auswahl auf `DEFAULT_REVIEWERS` (zwei Hersteller, Gemini zuerst, nie Premium) auf; das
   Standard-Preset gilt nicht als Auswahl, `plan-review.js` lässt `comparison_models` dann
   weg. Kontolöschung: `drop_account`. Tests: `tests/test_connect_review.py`, ohne Modellaufruf.
+- Modelle von consens als Helfer (`connect_helpers.py`, eine Instanz `connect_helpers`):
+  `routers/connect.py _allow_helpers` liest `consens_models` aus `POST /agent`, prüft
+  Zustimmung und Stufe und legt mit `allow` die Erlaubnis für diese eine Antwort an; ohne sie
+  nimmt `receive` von der Leitung keinen Auftrag an. Läuft in `agent_background` auf einem
+  Platz von `agent_capacity`, ein Aufruf über `AgentCompletion`, gebucht mit
+  `connect_review.book` unter `connect-helper:<Rechner>:<Helfer>`. Erlaubnis, laufende
+  Arbeit und Ergebnis nur im Prozessspeicher. `Hub.on_drop` und das Abschalten beenden
+  alles über `drop`. Ob das Programm es kann, steht in `Line.helpers` (`hello`). Vertrag:
+  [`docs/connect.md`](connect.md#modelle-von-consens-als-helfer). Je Konto höchstens
+  `MOST_AT_ONCE` zugleich. Tests: `tests/test_connect_helpers.py`, ohne Modellaufruf.
 - Gegenprüfung auf der Seite: `App.planReview` (`static/js/plan-review.js`,
   `static/css/plan-review.css`). `connect.js` liest `agent_review` eines Turns mit
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
@@ -12757,6 +12789,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `tests/fixtures/connect_shapes.json`).
 - `connect-chats.js` (`App.connectChats`): die Zeilen in der Seitenleiste und der
   Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
+- `connect-folders.js` (`App.connectFolders`): die Ordner auf den Rechnern in der
+  Seitenleiste. `group(rows, elsewhere)` ordnet die Zeilen, `chat-list.js` setzt sie unter
+  dieselbe Überschrift wie die Projekte von consens und nimmt dafür `glyph` und `motion` aus
+  `chat-projects.js`. Die Zeile ist `.chat-project.connect-folder` ohne `data-project-id`:
+  Die Klicks von `chat-projects.js` lassen sie aus. Zugeklapptes steht in
+  `consensio.closedFolders.v1`.
 - `connect-setup.js` (`App.connectSetup`): Einrichten, neue Fassung, Settings ›
   Connections; `connect-scene.js` zeichnet dazu. `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt; ohne
@@ -12866,10 +12904,37 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 [`docs/connect.md`](connect.md#das-programm-im-einzelnen)):
 
 - `cli.mjs` (Befehle, Aufseher `run`) startet `work.mjs`, dieses `app.mjs`:
-  `store.mjs` (Chats als Dateien), `runs.mjs` (ein Lauf je Chat), `live.mjs` und
+  `store.mjs` (Chats als Dateien), `runs.mjs` (ein Lauf je Chat und die Schlange),
+  `slots.mjs` (wie viele zugleich), `tasks.mjs` (Stand aller Aufgaben), `live.mjs` und
   `frames.mjs` (Frames und Turns in der Form von `routers/agent.py`), `api.mjs`
   (Positivliste), `link.mjs` (Leitung), `workspace.mjs` (Ordner des Chats; nur hier
   werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten).
+- `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
+  eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
+  Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
+  auf `127.0.0.1` mit einem Token je Sitzung.
+- `consens_helpers.mjs`: Helfer, die ein Modell von consens sind. Ihr Lauf hat den Anbieter
+  `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`
+  (`run.apart`); nach jedem `welcome` fragt `linked` nach, was inzwischen geschah, und nennt
+  Antworten, die vorbei sind (`ended`).
+- `several.mjs` stellt eine Frage mehreren Modellen zugleich und lässt den Chat mit einer der
+  Antworten weitergehen ([Vertrag](connect.md#mehrere-modelle-zugleich)); jede ist ein Lauf wie
+  der eines Helfers, mit eigener Kopie des Ordners (`workspace.mjs copyWorkspace`).
+- `projects.mjs` gibt mehreren Modellen mit derselben Frage je eine Kopie des Projekts, sagt dem
+  Agenten bei jeder Nachricht, was von der gewählten Antwort noch im Projekt fehlt (`missing`),
+  und vergleicht nach seiner Antwort (`arrived`) ([Vertrag](connect.md#kopien-eines-projekts)).
+  Helfer arbeiten direkt im Projekt. **Ins Projekt schreibt nur das Programm des Anbieters, nie
+  dieses.** Welcher Ordner das Projekt ist, sagt `Runs.projectOf` aus der Zugriffsstufe des Chats.
+  Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.
+  Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
+  `join`) und `ignored.mjs` (`.gitignore` ohne git). In fremden Ordnern liest nur `readPlain` aus
+  `workspace.mjs`: Es folgt keiner Verknüpfung.
+  Tests: `tests/connect/{together,projects,project}.test.mjs`.
+  Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
+  Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann.
+- `folder.mjs`: Branch eines Ordners (`branchOf`) und das Öffnen im Dateiverwalter
+  (`showFolder`) für die Leiste am Chat; `api.mjs placeOf` sagt, welcher Ordner es ist.
+- `resume.mjs`: was vor der Nachricht steht, die eine abgebrochene Antwort weiterführt.
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   `runs.mjs` übergibt Modell-ID und Anzeigename an `instructions.mjs`.
@@ -12906,6 +12971,85 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Programm daran. Wer dort eine Form ändert, merkt es an beiden Tests.
 - `tests/connect/computer.mjs`: ein Rechner mit nachgestellten Abos, um Server und
   Oberfläche ohne Konto bei einem Anbieter zu probieren.
+
+**Viele Aufgaben gleichzeitig in der Oberfläche** ([Vertrag und Budget](connect.md#viele-aufgaben-gleichzeitig)):
+
+- `connect-tasks.js` (`App.connectTasks`: `all`, `get`, `groupOf`, `dress`, `line`,
+  `age`, `look`, `stop`, `resume`, `canResume`, `freeAt`, `connected`, `subscribe`) hält je Rechner eine Leitung
+  `GET /connect/d/{device}/tasks` über `App.readEventStream` und legt die Läufe dieser
+  Seite aus `App.runRegistry` darüber. Abstand nach einem Abriss 1 bis 60 s, 10 Minuten
+  bei 404 (Programm ohne diesen Weg); ein verdeckter Tab gibt die Leitung
+  nach einer Minute zurück, bis jemand hinsieht, auch wenn der Rechner wiederkommt; sind Mitteilungen an, erst nach der letzten Aufgabe. Steht genau die beendete Antwort auf dem
+  Schirm (Turn oder Anfrage), meldet `look` sie als gesehen.
+- `chat-list.js` fragt `groupOf` nach den Gruppen über „Pinned“ und merkt sich die
+  Gruppe an der Zeile (`data-place`); nur ein Wechsel bewegt Zeilen (FLIP). `dress`
+  schreibt `data-task`, `.task-time` und `.task-dot`.
+- `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`.
+  `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten
+  Bild an an seinem Platz. `watch.js` führt beide Seiten (`PAGES`, `openPage`,
+  `App.watch.openTasks`, Ereignis `consensio:view-changed`): `body.is-watch-view` gilt
+  für jede Seite an der Stelle des Chats, `is-tasks-view` nur für diese. Zu und von
+  „Aufgaben“ wird ohne Einblenden gewechselt.
+- `connect-reader.js` (`App.connectReader.open`) liest eine Antwort, die ein eigener Chat auf
+  dem Rechner ist, aber zu einem anderen gehört: live über `App.agentLive`, sonst gespeichert.
+  Helferfenster und Spalten zeichnen daraus.
+- `connect-hold.js` (`App.connectHold`): die Rückfrage eines Helfers oder eines von mehreren
+  Modellen dort, wo man ihn liest (`draw(host, reader)`), auf der Karte von
+  `connect-access.js`. `connect-reader.js` führt sie als `reader.hold`; die Antwort geht mit
+  `decide` an den Chat dessen, der fragt. Text im Feld des Helferfensters beantwortet sie als
+  `steer`.
+- `connect-several.js` (`App.connectSeveral`): die Wahl mehrerer Modelle (`on`, `set`, `flip`,
+  `marked`, `blocked`, `chosen`; gezeichnet von `model-picker.js`, gelesen in
+  `agent-chat.js send` als `config.several`) und die Spalten (`render`, `renderTurn`, Knoten
+  `.several` in `.agent-answer`, `answer._several`). `is-several` blendet die eine Antwort
+  samt ihrer Zeile aus. `fitting`/`taken` bilden nach, was `connect/several.mjs` beim Wählen
+  tut; `agent-chat.js takeAnswer` zeigt es sofort und ersetzt es durch das Ergebnis des
+  Rechners. Dateien je Spalte: `App.agentWorkspace.besideFiles`. Aussehen in `several.css`.
+- `connect-helpers.js` (`App.connectHelpers`: `read`, `create`, `update`, `open`, dazu `line`,
+  `keepTime`, `sign`, `mark` für die Spalten; einem Helfer von consens gibt das Fenster nur
+  Stopp) zeichnet
+  die Helfer eines `delegate`-Schritts. `agent-activity.js` setzt sie als eine Zeile
+  `helpers` in die Live-Zeilen und an den Schritt im Verlauf; ein `delegate` von consens
+  selbst nennt keine `helpers` und behält seine Worte. Das Fenster `#helperDialog` folgt
+  einem laufenden Helfer über `App.agentLive`, schreibt ihm (`…/notes`, dieselben Blasen
+  wie im Chat) und gehört dem Konto, das es öffnete: Bei `consensio:auth-state` mit
+  anderem Konto leert und schließt es sich. Geschriebenes (`mails`, je Konto und Helfer)
+  überlebt das Schließen: Was der Rechner nicht annahm, bleibt mit „Send now“ stehen und
+  geht mit derselben Kennung noch einmal raus. Kommt sie, während der Helfer schon
+  antwortet, steht sie bis zum Lesen unter seinem Text, fest über dem Feld
+  (`.helper-waiting`, `steering.under`). Was der Helfer vor seinem Ende nicht mehr
+  las, steht im Fenster unter seiner Antwort. Aussehen in `helpers.css`. Der Inhalt
+  (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
+  `connectPanel.take` dorthin um, sonst liegt er im Dialog.
+- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `refresh`, `isOpen`): die
+  Leiste am Chat (`#connectPanel`, Knopf `#connectPanelButton`,
+  [Vertrag](connect.md#die-leiste-am-chat)). `agent-chat.js` meldet mit `follow`, welcher Chat
+  zu sehen ist und was er tut; `null` für jeden anderen. Zwei Ebenen, die untere über `down`.
+  Grund, Kopf und Bewegung kommen von der Aktivitätsleiste (`agent-sidebar`), den Platz neben
+  dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
+  Aussehen in `connect-panel.css`.
+- `project-changes.js` (`App.projectChanges`): geänderte Dateien mit ihrem Unterschied. `draw(host,
+  spec)` zeichnet nur, was es bekommt; `follow(host, {chat, bring})` holt die Änderungen einer
+  Kopie (Fenster und Spalten mehrerer Modelle) und bietet mit `bring` „Ins Projekt übernehmen“ an.
+  Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`, von
+  `App.answerTail` beachtet) und sieht nach jeder späteren Antwort des Chats neu nach;
+  `App.agentChat.bringOver` schickt die Nachricht. Aussehen in `project-changes.css`.
+- `connect-mention.js` (`App.connectMention.isOpen`, `named`): `@` in `#questionInput` öffnet
+  `#mentionMenu`, solange der Chat auf dem Rechner des Nutzers liegt. Der Fokus bleibt im
+  Feld; Enter, Tab, Pfeile und Escape gehen dem Menü vor (Capture auf `document`), sonst
+  schickte Enter die Nachricht ab. Die zweite Gruppe sind die nutzbaren Modelle des
+  Katalogs (`App.agentChat.consensModels`), wenn der Rechner sie als Helfer nehmen kann
+  (`device.consensHelpers`). `named(text, device)` liest die genannten aus der Nachricht;
+  `agent-chat.js send` macht daraus `consens_models`, auch beim Wiederholen.
+- `run-registry.js`: Läufe mit `config.planDevice` zählen nicht zu `MAX_ACTIVE_RUNS`.
+- Tests: `tests/connect/tasks.test.mjs`, `tests/connect/budget.test.mjs`,
+  `tests/js/connect-tasks.test.mjs`, `tests/e2e/test_connect_tasks_frontend.py`; Helfer:
+  `tests/connect/delegate.test.mjs`, `tests/connect/consens_helpers.test.mjs`,
+  `tests/js/connect-helpers.test.mjs`, `tests/js/connect-mention.test.mjs`,
+  `tests/js/agent-helpers-activity.test.mjs`, `tests/e2e/test_connect_helpers_frontend.py`;
+  mehrere Modelle: `tests/connect/several.test.mjs`, `tests/e2e/test_connect_several_frontend.py`;
+  Kopien eines Projekts: `tests/connect/{project,projects,difference}.test.mjs`,
+  `tests/js/{project-changes,connect-several}.test.mjs`.
 
 **Die App darum** (`desktop/`, Rust, macOS und Windows; Verhalten, Budget und
 Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-windows)):

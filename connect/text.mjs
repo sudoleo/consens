@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 /** What the user reads in the terminal, German or English by the system's language. */
 export function language(env = process.env) {
@@ -23,6 +24,9 @@ export function maskAccount(address) {
   const short = (word) => (word.length < 3 ? `${word[0]}…` : `${word[0]}…${word.at(-1)}`);
   return `${short(name)}@${short(host)}.${ending}`;
 }
+
+/** Tells two accounts apart whose masked addresses look the same. Stays on this computer. */
+export const accountKey = (address) => (address ? createHash("sha256").update(String(address).trim().toLowerCase()).digest("hex").slice(0, 16) : "");
 
 /** Under an answer whose results are too large, or too many, to be offered there. */
 export function keptFiles(names, folder, lang = language()) {

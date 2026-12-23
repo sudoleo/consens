@@ -1262,10 +1262,12 @@ def restore_agent_vm(request: Request, chat_id: str, turn_id: str):
 
 class AgentNoteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    note_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{12}$")
     text: str = Field(min_length=1, max_length=4000)
     # "Send now": the message breaks off what runs (DelegationLoop._hurry).
     now: bool = False
+    # Made by the page, so that it knows the message in the run's activity
+    # also when this answer never reaches it. The same id again counts once.
+    note_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{12}$")
 
 
 _NOT_RUNNING = "This response is no longer running. Send your message as a new one."

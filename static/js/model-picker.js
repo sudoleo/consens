@@ -614,21 +614,30 @@
     // On the user's own plan nobody cross-checks: the chip says whose plan
     // answers, with its mark.
     const plan = planOf(select);
+    const several = plan ? window.App.connectSeveral?.chosen() || [] : [];
     if (plan) {
-      const { family, name } = window.App.connect.PROVIDERS[plan];
+      const { name } = window.App.connect.PROVIDERS[plan];
+      const families = [...new Set((several.length ? several.map(model => model.plan) : [plan]).map(id => window.App.connect.PROVIDERS[id].family))];
       const { t } = window.App;
       const { words = "", away = false, computer = "" } = window.App.connect.composer() || {};
       const vars = { model: selectedLabel, provider: name, computer };
       displayTitle = away ? `${t("{model} answers through your {provider} plan", vars)}. ${words}`
         : t(computer ? "{model} answers through your {provider} plan on {computer}" : "{model} answers through your {provider} plan", vars);
       ariaLabel = `${t(select.getAttribute("aria-label") || "Choose model")}: ${spoken(selectedLabel)}. ${displayTitle}`;
-      if (state.displayButton && state.displayButton.dataset.ownPlan !== plan) {
+      if (several.length) {
+        displayLabel = t("{count} models", { count: several.length });
+        level = "";
+        displayTitle = t("{models} answer side by side", { models: several.map(model => model.label).join(", ") });
+        ariaLabel = `${t(select.getAttribute("aria-label") || "Choose model")}: ${displayLabel}. ${displayTitle}`;
+      }
+      const marks = families.join(" ");
+      if (state.displayButton && state.displayButton.dataset.ownPlan !== marks) {
         state.displayButton.querySelector(".model-picker-display-mark")?.remove();
         const mark = el("span", "model-picker-display-mark");
         mark.setAttribute("aria-hidden", "true");
-        mark.append(window.App.createModelMark(family));
+        mark.append(...families.map(family => window.App.createModelMark(family)));
         state.displayButton.prepend(mark);
-        state.displayButton.dataset.ownPlan = plan;
+        state.displayButton.dataset.ownPlan = marks;
       }
       state.displayButton?.classList.toggle("is-away", away);
     } else if (state.displayButton?.dataset.ownPlan && select.dataset.catalog === "ready") {
@@ -670,12 +679,12 @@
     if (!state.menu.firstElementChild) return;
     // The setting is the account's: a change from Settings or another tab
     // reaches an open menu too.
-    state.menu.querySelectorAll(".model-picker-switch").forEach(syncReviewersSwitch);
+    state.menu.querySelectorAll(".model-picker-switch:not(.is-several)").forEach(syncReviewersSwitch);
     // A shared menu shows one picker's level at a time; only that picker may
     // mark its options.
     if (state.menu.dataset.owner && state.menu.dataset.owner !== select.id) return;
     state.menu.querySelectorAll(".model-picker-option[data-value]").forEach(item => {
-      const isSelected = item.dataset.value === select.value;
+      const isSelected = window.App.connectSeveral?.on() ? window.App.connectSeveral.marked(item.dataset.value) : item.dataset.value === select.value;
       item.classList.toggle("is-selected", isSelected);
       if (item.getAttribute("aria-selected") !== String(isSelected)) item.setAttribute("aria-selected", String(isSelected));
     });
@@ -1115,6 +1124,7 @@
     const head = el('div', 'model-picker-plan-head');
     head.append(el('p', 'model-picker-plan-title', side.title));
     state.menu.append(head);
+    const several = window.App.connectSeveral?.on() ? window.App.connectSeveral : null;
     side.parts.forEach((part, index) => {
       const place = index ? el('div', 'model-picker-plan-head') : head;
       if (index) state.menu.append(place);
@@ -1123,10 +1133,11 @@
       const list = el('div', 'model-picker-plan-models');
       list.setAttribute('role', 'listbox');
       list.setAttribute('aria-label', `${window.App.t(side.title)}. ${part.words}`);
+      if (several) list.setAttribute('aria-multiselectable', 'true');
       for (const model of part.models) {
         const option = Array.from(select.options).find(item => item.value === model.id);
         if (!option) continue;
-        appendOption(select, state, select, option, { into: list });
+        appendOption(select, state, select, option, { into: list, several });
         given(list.lastElementChild.querySelector('.model-picker-option-label'));
         // Its reason stands once, over the models it holds for.
         list.lastElementChild.querySelector('.model-picker-option-description')?.remove();
@@ -1145,6 +1156,7 @@
       }
     }
     const foot = el('div', 'model-picker-plan-foot');
+    if (planOf(select) && side.parts.length && window.App.connectSeveral?.offered()) foot.append(severalRow(select));
     const effort = state.secondarySelect;
     if (planOf(select) === state.side && effort?.dataset.available === 'true' && !effort.disabled) {
       foot.append(valueRow(state.secondaryLabel, window.App.t(effort.selectedOptions[0]?.textContent || 'Auto'), 'secondary',
@@ -1159,6 +1171,25 @@
     }
     if (foot.childElementCount) state.menu.append(foot);
     syncCustomModelPicker(select);
+  }
+
+  function severalRow(select) {
+    const row = el('div', 'model-picker-several');
+    const name = el('span', 'model-picker-option-label', 'Ask several at once');
+    name.id = 'modelPickerSeveral';
+    const control = el('button', 'model-picker-switch is-several');
+    control.type = 'button';
+    control.dataset.focusKey = 'several';
+    control.setAttribute('role', 'switch');
+    control.setAttribute('aria-labelledby', name.id);
+    control.setAttribute('aria-checked', String(window.App.connectSeveral.on()));
+    row.append(name, control);
+    row.addEventListener('click', event => {
+      event.preventDefault(); event.stopPropagation();
+      window.App.connectSeveral.set(!window.App.connectSeveral.on());
+      renderCustomModelPicker(select);
+    });
+    return row;
   }
 
   // The computer whose limits are shown: the chosen model's, else the first.
@@ -1397,6 +1428,8 @@
     return true;
   }
 
+  const pickValue = (select, value) => chooseOption(select, Array.from(select.options).find(item => item.value === value));
+
   // Only requested while opening an iOS menu. No catalogue or menu state
   // travels with typing, scrolling, or an answer streaming into the page.
   function nativeModelMenu(select) {
@@ -1435,6 +1468,19 @@
         title: t("Model"), symbol: "cube", detail: currentOptionLabel(select) || t("Choose a model"),
         disabled: select.disabled, children: models,
       };
+      const several = window.App.connectSeveral;
+      if (planOf(select) && several?.offered()) {
+        const now = several.chosen().length;
+        // A native menu closes with every tap: the first one adds to the model in the picker.
+        models.push({ title: t("Ask several at once"), detail: now ? t("{count} models", { count: now }) : "", children: plans.length
+          // Two computers may offer the same model; only those of the one in the picker can be asked together.
+          ? Array.from(select.querySelectorAll("optgroup[data-model-plan] option:not(:disabled)")).filter(option => several.together(option.value)).map(option => ({
+            title: getModelOptionLabel(option), identity: ["several", option.value], checked: several.on() ? several.marked(option.value) : option.selected, disabled: several.blocked(option.value),
+            run: () => {
+              if (!several.on()) several.set(true);
+              several.flip(option.value, id => pickValue(select, id));
+            } })) : [] });
+      }
       const effort = state.secondarySelect;
       if (effort?.dataset.available === "true") {
         result.reasoning = {
@@ -1727,7 +1773,8 @@
   }
 
   // One choice of `targetSelect`, drawn into the menu of `select`.
-  function appendOption(select, state, targetSelect, option, { pref = null, secondary = false, into = state.menu } = {}) {
+  // `several`: more than one row can be marked, and the menu stays open (connect-several.js).
+  function appendOption(select, state, targetSelect, option, { pref = null, secondary = false, into = state.menu, several = null } = {}) {
     const item = document.createElement("button");
     item.type = "button";
     item.className = "model-picker-option";
@@ -1737,10 +1784,12 @@
     if (targetSelect === select) item.dataset.value = option.value;
     if (secondary) item.dataset.settingValue = option.value;
     item.setAttribute("role", "option");
-    item.setAttribute("aria-selected", String(option.selected));
-    item.disabled = option.disabled;
+    const marked = several ? several.marked(option.value) : option.selected;
+    item.setAttribute("aria-selected", String(marked));
+    item.disabled = option.disabled || Boolean(several?.blocked(option.value));
     item.tabIndex = -1;
-    item.classList.toggle("is-selected", option.selected);
+    item.classList.toggle("is-selected", marked);
+    if (several) item.dataset.focusKey = `several:${option.value}`;
     const badges = (option.dataset.modelBadge || "")
       .split(/\s*(?:\u00c2\u00b7|\u00b7)\s*/)
       .map(badge => badge.trim())
@@ -1781,6 +1830,11 @@
     function commitSelection(event) {
       event.preventDefault();
       event.stopPropagation();
+      if (several) {
+        several.flip(option.value, id => pickValue(select, id));
+        renderCustomModelPicker(select);
+        return;
+      }
       if (!chooseOption(targetSelect, option)) return;
 
       // Ein Provider-Modell ist eine Zeile in der Aufstellung, kein Abschluss:

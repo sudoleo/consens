@@ -93,7 +93,8 @@ describe("the calm live view", () => {
     activity.receive(events, note("completion:1", "I’ll check the figure."));
     activity.receive(events, tool({ id: "another", name: "web_search", status: "running", queries: ["DB"] }));
     render();
-    expect(update()).toBeUndefined();
+    // One quick lookup stays quiet, an answer to the user's own words does not.
+    expect(update()).toBe("I’ll check the figure.");
     activity.dispose(host);
   });
 
@@ -282,7 +283,7 @@ describe("the calm live view", () => {
     activity.receive(events, { ...note("steer", "Nur die Zinsen."), from_user: true });
     render();
     expect(current()).toBeNull();
-    expect(host.querySelector(".agent-user-messages").textContent).toContain("Nur die Zinsen.");
+    expect(preview().querySelector(".agent-user-message").textContent).toBe("Nur die Zinsen.");
     activity.receive(events, note("completion:2", "$ cat file"));
     render();
     expect(preview().textContent).not.toContain("cat file");
@@ -473,7 +474,7 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
-  it("keeps what waits on the user and the plan above, and what the user wrote above both", () => {
+  it("keeps what waits on the user and the plan above, and what the user wrote under both", () => {
     const { activity, events, render, preview, status, host } = setup();
     activity.receive(events, tool({ name: "update_plan", status: "succeeded",
       items: [{ content: "Find the rates", status: "completed" }, { content: "Compare them", status: "in_progress" }] }));
@@ -483,9 +484,10 @@ describe("the calm live view", () => {
     expect(preview().firstElementChild.classList.contains("agent-plan")).toBe(true);
     expect(preview().firstElementChild.classList.contains("is-working")).toBe(true);
     expect(preview().querySelector(".agent-plan summary").getAttribute("aria-label")).toBe("Plan · 1 of 2 done");
-    // What the user wrote is their message in the turn, above the lines, not one of them.
+    // What the user wrote is their message, under what stood there and over the line of work.
     expect(preview().querySelector(".agent-user-note")).toBeNull();
-    expect(host.querySelector(".agent-user-messages .agent-user-message-text").textContent).toBe("Also look at Austria.");
+    expect(preview().children[1].querySelector(".agent-user-message-text").textContent).toBe("Also look at Austria.");
+    expect(preview().children[2].classList.contains("agent-current-status")).toBe(true);
     // A reviewer's pause: no line of work while the run waits, the pause says why.
     activity.receive(events, { version: 1, kind: "hold", id: "hold:1", state: "waiting", halt: "harm",
       reviewer: "Gemini", reason: "This deletes the folder." });
@@ -590,5 +592,103 @@ describe("the calm live view", () => {
     render({ running: false, status: "succeeded", answerText: "The answer." });
     expect(preview().childElementCount).toBe(0);
     activity.dispose(host);
+  });
+
+  describe("a message written into the running response", () => {
+    const waiting = (fields = {}) => ({ items: [{ key: 7, text: "Take the savings account too.", row: false }],
+      label: "Read before the next step", hurry: { title: "now", keys: "Meta+Enter", run() {} }, ...fields });
+    const read = (id, text) => ({ ...note(id, text), id: `${id}/note-abc`, from_user: true });
+    const order = preview => [...preview().children].filter(node => !node.classList.contains("agent-progress-ghost"))
+      .map(node => node.querySelector(".agent-user-message-text")?.textContent || node.textContent);
+    function working() {
+      const made = setup();
+      made.activity.receive(made.events, note("completion:0", "I’ll compare the three offers."));
+      made.activity.receive(made.events, tool({ name: "web_search", status: "running", queries: ["A", "B", "fees"] }));
+      made.render();
+      return made;
+    }
+
+    it("stands under what is there at once, and the same bubble goes on once it is read", () => {
+      const { activity, events, render, preview, status, host, wait } = working();
+      render({ steering: waiting() });
+      const bubble = preview().querySelector(".agent-user-message");
+      expect(order(preview)).toEqual(["I’ll compare the three offers.", "Take the savings account too.", status()]);
+      expect(bubble.classList.contains("is-waiting")).toBe(true);
+      expect(bubble.querySelector(".agent-user-message-state span").textContent).toBe("Read before the next step");
+      expect(activity.showsMessage(host, 8)).toBe(false);
+
+      activity.receive(events, read("completion:1", "Take the savings account too."));
+      render({ steering: { keys: { "completion:1/note-abc": 7 } } });
+      expect(preview().querySelectorAll(".agent-user-message")).toHaveLength(1);
+      expect(preview().querySelector(".agent-user-message")).toBe(bubble);
+      expect(bubble.classList.contains("is-waiting")).toBe(false);
+      expect(bubble.querySelector(".agent-user-message-state")).toBeNull();
+      expect(order(preview)).toEqual(["I’ll compare the three offers.", "Take the savings account too.", status()]);
+
+      // What the agent answers comes under it, at once; what it said before stays.
+      activity.receive(events, note("completion:1", "On it."));
+      render({ steering: { keys: { "completion:1/note-abc": 7 } } });
+      expect(order(preview)).toEqual(["I’ll compare the three offers.", "Take the savings account too.", "On it.", status()]);
+      wait(6000);
+      activity.dispose(host);
+    });
+
+    it("says for all that wait what happens to them, once, under the last", () => {
+      const { activity, render, preview, host } = working();
+      let sent = 0;
+      const items = [{ key: 1, text: "One" }, { key: 2, text: "Two" }];
+      render({ steering: waiting({ items, hurry: { title: "now", keys: "Meta+Enter", run() { sent += 1; } } }) });
+      const [one, two] = preview().querySelectorAll(".agent-user-message");
+      expect(one.querySelector(".agent-user-message-state")).toBeNull();
+      two.querySelector("button").click();
+      expect(sent).toBe(1);
+      render({ steering: waiting({ items, label: "Sending now…", hurry: null }) });
+      expect(two.querySelector("button").hidden).toBe(true);
+      expect(two.querySelector("span").textContent).toBe("Sending now…");
+      activity.dispose(host);
+    });
+
+    it("goes with the words that were taken back, and is not drawn where the line above the field shows it", () => {
+      const { activity, render, preview, host } = working();
+      render({ steering: waiting() });
+      render({ steering: { keys: {} } });
+      expect(preview().querySelector(".agent-user-message")).toBeNull();
+      render({ steering: waiting({ items: [{ key: 9, text: "Elsewhere", row: true }] }) });
+      expect(host.querySelector(".agent-user-message")).toBeNull();
+      activity.dispose(host);
+    });
+
+    it("never pushes down an answer that is being written: the line above the field has it until it is read", () => {
+      const { activity, events, render, host } = working();
+      const written = { events: events.map(item => (item.kind === "tool" ? { ...item, status: "succeeded" } : item)), answerText: "The answer" };
+      render(written);
+      render({ ...written, steering: waiting({ items: [{ key: 7, text: "Shorter", row: undefined }] }) });
+      expect(host.querySelector(".agent-user-message")).toBeNull();
+      expect(activity.showsMessage(host, 7)).toBe(false);
+      // A window without such a line shows it all the same.
+      render({ ...written, steering: waiting() });
+      expect(host.querySelector(".agent-user-messages .agent-user-message.is-waiting")).not.toBeNull();
+      activity.dispose(host);
+    });
+
+    it("stands over the answer, the same bubble, once the live lines go, and never goes back under them", () => {
+      const { activity, events, render, preview, host } = working();
+      render({ steering: waiting() });
+      const bubble = preview().querySelector(".agent-user-message");
+      activity.receive(events, read("completion:1", "Take the savings account too."));
+      const steering = { keys: { "completion:1/note-abc": 7 } };
+      render({ steering, events: events.map(item => (item.kind === "tool" ? { ...item, status: "succeeded" } : item)), answerText: "The answer" });
+      const notes = host.querySelector(".agent-user-messages");
+      expect([...notes.children]).toEqual([bubble]);
+      expect(notes.hidden).toBe(false);
+      expect(host.querySelector(".agent-progress-gone")).toBeNull();
+      // A step after words that were no answer yet brings the lines back.
+      render({ steering, answerText: "" });
+      expect([...notes.children]).toEqual([bubble]);
+      expect(preview().querySelector(".agent-user-message")).toBeNull();
+      render({ steering, running: false, status: "succeeded", answerText: "The answer" });
+      expect([...notes.children]).toEqual([bubble]);
+      activity.dispose(host);
+    });
   });
 });

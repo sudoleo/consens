@@ -120,7 +120,7 @@ class CustomSecurityMiddleware:
 
         path = str(scope.get("path") or "")
         strict_script_page = (
-            path in {"/app", "/app/watches"}
+            path in {"/app", "/app/watches", "/app/tasks"}
             or path == "/admin"
             or path.startswith("/admin/")
             # Public Topic detail pages render model-derived text and carry no

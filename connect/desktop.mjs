@@ -26,6 +26,7 @@ import { changeSettings, readJson } from "./paths.mjs";
 import { run } from "./process.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { setPower } from "./resources.mjs";
+import { waits } from "./tasks.mjs";
 import { language } from "./text.mjs";
 import { newer } from "./update.mjs";
 import { VERSION } from "./version.mjs";
@@ -217,9 +218,11 @@ export class Desktop {
       adopt: Boolean(this.device) && this.is("adopt"),
       // Never connected before: the app may begin by itself.
       fresh: !this.device && !fs.existsSync(this.paths.device),
-      running: [...(app?.runs.running.values() || [])].map(({ chat, request, provider, startedAt, holds }) => {
+      // Helpers are part of the task they help and end with it.
+      running: [...(app?.runs.running.values() || [])].filter((run) => !run.parent).map((run) => {
+        const { chat, request, provider, startedAt } = run;
         const { title, temporary } = app.store.get(chat) || {};
-        return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "", waiting: Boolean(holds?.open) };
+        return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "", waiting: waits(run) };
       }),
       // What the person can decide here (app.mjs `local`), and how the last thing they decided went.
       person: app ? app.local() : null, decided: this.decided,

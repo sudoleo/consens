@@ -37,7 +37,7 @@ _PARTS = {"chat": _ID, "file": _ID, "turn": _ID, "note": r"[0-9a-f]{12,32}",
           # The browser's own request identity (AgentRequest.client_request_id).
           "request": r"[A-Za-z0-9](?:[A-Za-z0-9_:-]|\.(?!\.)){0,127}"}
 _CURSOR, _NUMBER = re.compile(r"[A-Za-z0-9_=.:-]{0,512}"), re.compile(r"[0-9]{1,16}")
-_REQUEST, _KEY = re.compile(_PARTS["request"]), re.compile(_ID)
+REQUEST, _KEY = re.compile(_PARTS["request"]), re.compile(_ID)
 
 
 @dataclass(frozen=True)
@@ -69,13 +69,21 @@ ROUTES = (
     Route("PATCH", "bookmarks/{chat}/pin", body="json"),
     Route("POST", "chats", body="json"),
     Route("DELETE", "chats/{chat}"),
+    Route("POST", "chats/{chat}/seen", body="json"),
+    Route("GET", "tasks", answer="stream"),
     Route("POST", "agent", body="json", answer="stream"),
-    Route("GET", "agent/chats/{chat}/live", {"request_id": _REQUEST, "after": _NUMBER}),
+    Route("GET", "agent/chats/{chat}/live", {"request_id": REQUEST, "after": _NUMBER}),
     Route("POST", "agent/chats/{chat}/requests/{request}/stop", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes/{note}/now", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream", both_plans=True),
     Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
+    Route("POST", "agent/chats/{chat}/resume", body="json"),
+    Route("POST", "agent/chats/{chat}/turns/{turn}/pick", body="json"),
+    Route("GET", "agent/chats/{chat}/changes"),
+    Route("POST", "agent/chats/{chat}/changes/look", body="json"),
+    Route("GET", "agent/chats/{chat}/folder"),
+    Route("POST", "agent/chats/{chat}/folder/open", body="json"),
     Route("POST", "usage", body="json"),
     # Working on real projects. None of these grants anything: that happens at
     # the computer, and it checks each signature itself (connect/access.mjs).

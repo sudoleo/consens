@@ -15,7 +15,8 @@ import { ChatGPTSession, ChatGPTTurn, attachmentsFor, planWindows, readChatGPTMo
 import { ClaudeSession, ClaudeTurn, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
-import { computer, newChat, question, tempDir, until } from "./helpers.mjs";
+import { accountKey, maskAccount } from "../../connect/text.mjs";
+import { computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const SECRETS = {
@@ -114,6 +115,166 @@ test("Claude answers twice in one program, takes a note and stops when asked", p
   assert.equal(fake.seen().length, 1);
 });
 
+test("Claude breaks off a long command for a note, and the same answer goes on with it", posix, async (t) => {
+  const fake = program(t, "claude");
+  const session = claude(t, fake);
+  const emit = collect();
+  const answer = session.ask("long command", emit);
+  await until(() => emit.events.some((event) => event.k === "tool"));
+  await session.note("n1", "one");
+  await session.note("n2", "two");
+  assert.equal(session.hurry("n2"), true);
+  assert.deepEqual(await answer, { k: "done", text: "instead", model: "claude-opus-5-6", session: "s-1" });
+  const [, over] = emit.events.filter((event) => event.k === "tool");
+  assert.deepEqual([over.state, over.output], ["cancelled", undefined], "what Claude Code says about it is not for the person");
+  assert.deepEqual(emit.events.filter((event) => event.k === "note").map((event) => event.text), ["one", "two"]);
+  assert.equal(session.hurry("n2"), false, "nothing runs any more");
+
+  // One that does not know the request would take it for a Stop.
+  fake.set({ old: true });
+  const old = claude(t, fake);
+  const other = collect();
+  const waiting = old.ask("long command", other);
+  await until(() => other.events.some((event) => event.k === "tool"));
+  await old.note("n1", "one");
+  assert.equal(old.hurry("n1"), false);
+  old.stop();
+  old.close();
+  assert.equal((await waiting).k, "failed");
+});
+
+test("ChatGPT breaks off a step for the notes it has not read, and the same answer goes on", posix, async (t) => {
+  const fake = program(t, "codex");
+  const session = chatgpt(t, fake);
+  const emit = collect();
+  const answer = session.ask("hang", emit);
+  await until(() => emit.text());
+  for (const id of ["n1", "n2"]) assert.equal(await session.note(id, `later ${id}`), true);
+  assert.deepEqual(await Promise.all([session.hurry("n1"), session.hurry("n2")]), [true, true]);
+  assert.deepEqual(await answer, { k: "done", text: "instead", model: "gpt-test", session: "t-1" });
+  assert.deepEqual(emit.events.filter((event) => event.k === "note").map(({ id, text }) => [id, text]), [["n1", "later n1"], ["n2", "later n2"]]);
+  const [, again] = fake.said().filter((message) => message.method === "turn/start");
+  assert.deepEqual(again.params.input.map(({ text }) => text), ["later n1", "later n2"]);
+  assert.equal(fake.said().filter((message) => message.method === "turn/interrupt").length, 1);
+});
+
+test("what ChatGPT did not take is not sent by itself, and a step it did not break off goes on", posix, async (t) => {
+  const fake = program(t, "codex");
+  const session = chatgpt(t, fake);
+  const emit = collect();
+  const answer = session.ask("hang stubborn", emit);
+  await until(() => emit.text());
+  assert.equal(await session.note("n1", "refuse this"), false);
+  assert.equal(await session.note("n2", "later n2"), true);
+  assert.equal(await session.hurry("n2"), false, "Codex said no");
+  assert.equal(await session.hurry("n2"), true);
+  assert.equal((await answer).text, "instead");
+  assert.deepEqual(fake.said().filter((message) => message.method === "turn/start").at(-1).params.input.map(({ text }) => text), ["later n2"]);
+});
+
+test("what ChatGPT read at the last moment is not said to it twice", posix, async (t) => {
+  const fake = program(t, "codex");
+  const session = chatgpt(t, fake);
+  const emit = collect();
+  const answer = session.ask("hang", emit);
+  await until(() => emit.text());
+  await session.note("n1", "later, at last");
+  assert.equal(await session.hurry("n1"), true);
+  assert.equal((await answer).k, "done");
+  const [, again] = fake.said().filter((message) => message.method === "turn/start");
+  assert.match(again.params.input[0].text, /^The last step was broken off/);
+  assert.equal(emit.events.filter((event) => event.k === "note").length, 1);
+});
+
+test("an interrupt that is answered late does not undo the one for the next message", async () => {
+  const session = Object.create(ChatGPTSession.prototype);
+  const replies = [];
+  const turn = { id: "u-1", notes: new Map([["n1", { id: "n1" }], ["n2", { id: "n2" }]]), hurried: null };
+  Object.assign(session, { turn, interrupt: () => new Promise((resolve) => replies.push(resolve)) });
+  const first = session.hurry("n1");
+  // The step ended and the answer went on (goOn), before the reply was there.
+  Object.assign(turn, { hurried: null, breaking: null, id: "u-2" });
+  const second = session.hurry("n2");
+  replies[0](false);
+  await first;
+  assert.equal(turn.hurried?.id, "n2");
+  replies[1](true);
+  assert.equal(await second, true);
+});
+
+test("a plan that is used up while somebody looks stays used up", async (t) => {
+  let go;
+  let state = "ready";
+  const driver = { marks: () => "x", look: () => new Promise((resolve) => { go = () => resolve({ state, detail: "", account: "", plan: "plus", usage: [], models: [] }); }) };
+  const providers = new Providers({ drivers: { claude: driver, chatgpt: driver }, paths: { usage: path.join(tempDir(t), "usage.json") } });
+  providers.allowed = ["claude", "chatgpt"];
+  providers.states.chatgpt.state = "ready";
+  const looking = providers.refresh("chatgpt");
+  await until(() => go);
+  providers.outcome("chatgpt", { k: "failed", code: "limit_reached" });
+  go();
+  await looking;
+  assert.equal(providers.states.chatgpt.state, "limited");
+  // A look that failed knows nothing of the limit, and the next one does not lift it.
+  for (state of ["error", "ready"]) {
+    go = null;
+    const again = providers.refresh("chatgpt");
+    await until(() => go);
+    go();
+    await again;
+  }
+  assert.equal(providers.states.chatgpt.state, "limited");
+  providers.stop();
+});
+
+test("a limit is the account's: another one starts free, and an answer begun before says nothing about it", async (t) => {
+  let now = { state: "ready", account: "a@example.com" };
+  const driver = { marks: () => "x", look: async () => ({ detail: "", plan: "plus", usage: [], models: [], account: "", ...now }) };
+  const providers = new Providers({ drivers: { claude: driver, chatgpt: driver }, paths: { usage: path.join(tempDir(t), "usage.json") } });
+  t.after(() => providers.stop());
+  providers.allowed = ["claude", "chatgpt"];
+  const look = async (found) => {
+    now = found;
+    await providers.refresh("chatgpt");
+    return providers.states.chatgpt.state;
+  };
+  await look({ state: "ready", account: "a@example.com" });
+  const begun = Date.now() - 1000;
+  providers.outcome("chatgpt", { k: "failed", code: "limit_reached" });
+  assert.equal(await look({ state: "error" }), "error");
+  providers.outcome("chatgpt", { k: "done" }, begun);
+  assert.equal(await look({ state: "ready", account: "a@example.com" }), "limited");
+  assert.equal(await look({ state: "ready", account: "b@example.com" }), "ready");
+  // Masked, two addresses can look the same.
+  const same = maskAccount("alice@example.com");
+  assert.equal(same, maskAccount("anne@example.com"));
+  await look({ state: "ready", account: same, owner: accountKey("alice@example.com") });
+  providers.report("chatgpt", [{ window: "five_hour", used: 100, resets_at: null }]);
+  providers.outcome("chatgpt", { k: "failed", code: "limit_reached" });
+  assert.equal(await look({ state: "ready", account: same, owner: accountKey("Alice@example.com") }), "limited");
+  assert.equal(await look({ state: "ready", account: same, owner: accountKey("anne@example.com") }), "ready");
+  assert.deepEqual(providers.states.chatgpt.usage, []);
+  assert.equal("owner" in providers.states.chatgpt, false, "nobody outside this computer hears it");
+});
+
+test("a used-up plan is not asked once more for a note", posix, async (t) => {
+  const fake = program(t, "codex");
+  const starts = () => fake.said().filter((message) => message.method === "turn/start").length;
+  for (const [index, words] of ["later, used up", "later", "later, full"].entries()) {
+    const session = chatgpt(t, fake);
+    const emit = collect();
+    // Another answer of the same plan heard it, or this one did.
+    let spent = null;
+    const answer = session.ask("hang", emit, { begin: () => spent });
+    await until(() => emit.text());
+    await session.note("n1", words);
+    if (index === 1) spent = { k: "failed", code: "limit_reached" };
+    await session.hurry("n1");
+    assert.equal((await answer).code, "limit_reached");
+    assert.equal(starts(), index + 1);
+  }
+});
+
 test("a question or note that looks like a command of Claude Code reaches the model whole", posix, async (t) => {
   const fake = program(t, "claude");
   const session = claude(t, fake);
@@ -144,7 +305,7 @@ test("Claude's failures arrive as our own words", posix, async (t) => {
 
 test("only a paid Claude plan counts as signed in", posix, async (t) => {
   const fake = program(t, "claude");
-  assert.deepEqual(await claudeStatus(fake.command), { state: "ready", detail: "", account: "s…e@e…e.com", plan: "max" });
+  assert.deepEqual(await claudeStatus(fake.command), { state: "ready", detail: "", account: "s…e@e…e.com", owner: accountKey("someone@example.com"), plan: "max" });
   for (const auth of [{ loggedIn: false }, { loggedIn: true, authMethod: "console" }, { loggedIn: true, authMethod: "claude.ai", subscriptionType: "free" }, { loggedIn: true, authMethod: "api_key", subscriptionType: "max" }]) {
     fake.set({ auth });
     assert.equal((await claudeStatus(fake.command)).state, "signed_out");
@@ -371,6 +532,7 @@ test("Codex says that the plan is used up, and a Stop does not hide it", () => {
   const said = [];
   for (const codexErrorInfo of ["usageLimitExceeded", "serverOverloaded"]) {
     const turn = new ChatGPTTurn({ workspace: "", emit: ({ k }) => said.push(k), finish: ({ code }) => said.push(code), thread: "t", model: "gpt-test" });
+    turn.stopping = true;
     for (const willRetry of [true, false]) turn.notification("error", { threadId: "t", willRetry, error: { codexErrorInfo } });
     turn.notification("turn/completed", { threadId: "t", turn: { status: "interrupted" } });
   }

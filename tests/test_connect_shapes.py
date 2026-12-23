@@ -85,9 +85,13 @@ def test_contract_program_and_server_know_the_same_failures():
     through as its body, unread, so the server lists none of those."""
     root = Path(__file__).parents[1]
     contract = (root / "docs" / "connect.md").read_text(encoding="utf-8")
-    listed = re.search(r"Fehler als `\{error, code\}`, Codes: `([a-z_|\s]+)`", contract)[1]
+    listed, helpers = re.search(
+        r"Fehler als `\{error, code\}`, Codes: `([a-z_|\s]+)`, bei einem Helfer von consens auch\s+`([a-z_|\s]+)`", contract
+    ).groups()
     program = re.search(r"FAILURES = \{(.+?)\n\};", (root / "connect" / "frames.mjs").read_text(encoding="utf-8"), re.S)[1]
     codes = {code.strip() for code in listed.split("|")}
-    assert codes == set(re.findall(r"^  (\w+):", program, re.M))
+    # A helper at consens is no line to a computer, so its own two ends never pass the server's list.
+    own = {code.strip() for code in helpers.split("|")}
+    assert codes | own == set(re.findall(r"^  (\w+):", program, re.M))
     # Only a review ends with this one, and never the line itself.
     assert codes == connect_hub.ERROR_CODES | {"review_unreadable"}

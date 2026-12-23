@@ -1,0 +1,136 @@
+/* ==========================================================================
+   Helpers of a chat on the user's computer (docs/connect.md): their rows in
+   the activity and the window a row opens (connect-helpers.js). Colour
+   stands on the provider's mark and the check alone.
+   ========================================================================== */
+
+/* --- The rows --------------------------------------------------------------- */
+.helper-rows { display: grid; margin: 0 -12px; }
+.agent-progress > .helper-rows { margin-bottom: var(--space-3); }
+.agent-activity-tool > .helper-rows { margin-top: var(--space-1); }
+.helper-row {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 16px; column-gap: 12px; align-items: center;
+  width: 100%; min-height: 58px; padding: 8px 12px;
+  border: 0; border-radius: 12px; background: transparent;
+  color: var(--ink); cursor: pointer; font: inherit; text-align: left;
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+.helper-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.helper-mark :is(img, svg, .model-mark) { display: block; width: 18px; height: 18px; }
+.helper-copy { display: grid; min-width: 0; }
+.helper-name, .helper-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.helper-name { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: 1.5; }
+.helper-words { min-height: 1.45em; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.45; }
+.helper-time { color: var(--ink-3); font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.helper-sign { display: grid; place-items: center; width: 16px; height: 16px; }
+.helper-sign.spinner { width: 14px; height: 14px; justify-self: center; }
+.helper-sign svg { width: 16px; height: 16px; fill: none; stroke: var(--agree); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.helper-sign:is([data-state="queued"], [data-state="failed"], [data-state="asking"])::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+.helper-sign:is([data-state="failed"], [data-state="asking"])::before { background: var(--partial); }
+@media (hover: hover) and (pointer: fine) {
+  .helper-row:hover { background: var(--hover); }
+}
+
+/* --- The window --------------------------------------------------------------- */
+/* As tall from the first frame as it may get: words that come in scroll
+   inside it and never move its edges. */
+.helper-window {
+  display: flex; flex-direction: column;
+  width: min(92vw, 640px); max-width: 640px; height: min(76dvh, 680px); max-height: 76dvh;
+  box-sizing: border-box; padding: 0; overflow: hidden; text-align: left;
+}
+.helper-head { flex: none; padding: 20px 56px 14px 24px; }
+.helper-head h2 {
+  margin: 0; overflow: hidden; color: var(--ink); text-align: left; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); line-height: 1.35;
+}
+.helper-head .helper-by { display: flex; align-items: center; gap: 7px; min-height: 1.5em; margin: 4px 0 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; }
+.helper-by .helper-mark :is(img, svg, .model-mark) { width: 14px; height: 14px; }
+.helper-body { flex: 1; min-height: 0; padding: 4px 24px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* The running line's sheen is drawn in the colour it stands on (agent-chat.css). */
+.helper-activity { --bg-color: var(--raise); --chat-surface: color-mix(in srgb, var(--ink) 7%, transparent); }
+.helper-body:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
+.helper-task { margin: 0 0 14px; color: var(--ink-2); font-size: var(--font-size-ui); line-height: 1.55; }
+.helper-task > summary { display: flex; align-items: center; gap: 7px; width: fit-content; min-height: 28px; color: var(--ink-3); cursor: pointer; list-style: none; }
+.helper-task > summary::-webkit-details-marker { display: none; }
+.helper-task[open] > summary > .chevron { --chevron-turn: 180deg; }
+.helper-task > summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 6px; }
+.helper-task > p { margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.helper-note { margin: 12px 0 0; color: var(--ink-2); font-size: var(--font-size-sm); line-height: 1.5; }
+/* No padding: browsers differ on whether a sticky edge counts it. */
+.helper-body::after { content: ''; display: block; height: 24px; }
+.helper-body:has(> .helper-waiting:not([hidden]))::after { height: 0; }
+/* A message that came while the helper writes its answer: under the words, and
+   in sight over the field however far they go on. */
+.helper-waiting {
+  position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2);
+  margin: 10px 0 0; padding: 8px 0 32px; background: var(--raise); --chat-surface: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.helper-waiting[hidden] { display: none; }
+.helper-waiting .agent-user-message-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.helper-foot { flex: none; padding: 12px 24px 18px; }
+.helper-foot[hidden] { display: none; }
+.helper-write { position: relative; margin: 0; }
+/* A question of the helper's, over the field that can answer it as well. A long one scrolls in itself. */
+.helper-foot > .agent-hold { max-height: 44dvh; margin: 0 0 12px; overflow-y: auto; overscroll-behavior: contain; }
+/* The window is the raised one here: a shadow of the card's own would be cut off where it scrolls. */
+:is(#helperDialog, #connectPanel) .helper-foot > .agent-hold .agent-hold-card { --field: color-mix(in srgb, var(--ink) 4%, var(--raise)); box-shadow: none; }
+/* A question, not one of the dialog's own headings (components-modals.css, overlays.css). */
+:is(#helperDialog, #connectPanel) .helper-foot > .agent-hold .agent-hold-title { margin: 0; padding-right: 0; text-align: left; font-size: 15px; line-height: 22px; letter-spacing: -0.01em; }
+.helper-write input {
+  width: 100%; height: 42px; margin: 0; padding: 0 46px 0 16px; box-sizing: border-box; border: 0; border-radius: 21px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); font: inherit; font-size: var(--font-size-base);
+}
+.helper-write input::placeholder { color: var(--ink-3); opacity: 1; }
+/* A model at consens takes no messages while it works: the field goes, Stop stays where it was. */
+.helper-write input[hidden] { display: block; visibility: hidden; }
+.helper-write input:focus-visible { outline: 1px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 0; }
+.helper-send {
+  position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 32px; height: 32px; margin: 0; padding: 0;
+  border: 0; border-radius: 50%; background: var(--ink); color: var(--raise); cursor: pointer;
+}
+/* Without words it is Stop, in the look the chat's own button has then. */
+.helper-send.is-stop { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.helper-send > svg:last-child, .helper-send.is-stop > svg:first-child { display: none; }
+.helper-send.is-stop > svg:last-child { display: block; fill: currentColor; stroke: none; }
+.helper-send:disabled { opacity: .45; cursor: default; }
+.helper-send:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.helper-send::after { content: ''; position: absolute; inset: -6px; }
+.helper-send svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (max-width: 640px) {
+  .helper-row { grid-template-columns: 18px minmax(0, 1fr) auto 16px; column-gap: 10px; }
+  .helper-name { font-size: var(--font-size-base); }
+  /* The sheet (overlays.css) brings its own edges and would grow with every word. */
+  dialog#helperDialog > .helper-window { height: 82dvh; overflow: hidden; }
+  .helper-head { padding: 0 0 10px; }
+  .helper-body { margin: 0 -20px; padding: 4px 20px 0; }
+  .helper-body::after { height: 16px; }
+  .helper-foot { padding: 10px 0 0; }
+}
+
+/* "@" in the field: the models that can take a part. */
+.mention-menu { position: fixed; z-index: 1600; min-width: 300px; max-width: calc(100vw - 24px); padding: 7px; box-sizing: border-box; overflow-y: auto; }
+.mention-heading { margin: 0; padding: 7px 11px 6px; color: var(--ink-3); font-size: var(--font-size-sm); }
+.mention-consens { margin-top: 6px; }
+.mention-consens:first-child { margin-top: 0; }
+.mention-consens > .mention-heading { padding-bottom: 0; }
+.mention-cost { margin: 0; padding: 2px 11px 7px; max-width: 320px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.4; }
+.mention-list { margin: 0; padding: 0; list-style: none; }
+.mention-option { display: flex; align-items: center; gap: 11px; min-height: 38px; padding: 0 11px; box-sizing: border-box; border-radius: 14px; font-size: var(--font-size-sm); cursor: pointer; }
+.mention-option[aria-selected="true"] { background: var(--hover); }
+.mention-option > :first-child { flex: none; width: 17px; height: 17px; }
+.mention-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-plan { flex: none; color: var(--ink-3); }
+
+@media (max-width: 640px) {
+  .mention-menu { width: calc(100vw - 24px); }
+  .mention-option { min-height: 44px; font-size: var(--font-size-base); }
+}
+@media (forced-colors: active) {
+  .mention-option[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .helper-sign::before { background: CanvasText !important; forced-color-adjust: none; }
+}

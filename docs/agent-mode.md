@@ -4085,13 +4085,16 @@ der VM) und, nur mit der VM, der Checkpoint:
   startet keinen neuen Turn danach: Der Lauf nimmt sie an der nächsten
   Schrittgrenze, laufende Werkzeugaufrufe enden zuerst, dann sieht das
   Modell sie vor seinem nächsten Aufruf. Jede Nachricht steht sofort als
-  Zeile in `#agentQueue` über dem Feld: „Read before the next step“ mit
-  „Send now“, bis die Aktivität sie gelesen meldet (`note-<id>`). Vor dem
-  ersten Schritt des Laufs (Anfrage noch unterwegs) wartet sie dort als
-  „Sends after this response“ (mit ×) und geht beim ersten Aktivitäts-Frame
+  Blase im Turn, unter allem, was dort steht: blasser, mit „Read before the
+  next step“ und „Send now“, bis die Aktivität sie gelesen meldet
+  (`note-<id>`). Ist die Blase beim Senden nicht zu sehen, steht dasselbe
+  als Zeile in `#agentQueue` über dem Feld. Vor dem
+  ersten Schritt des Laufs (Anfrage noch unterwegs) wartet sie
+  und geht beim ersten Aktivitäts-Frame
   hinein (`deliverQueued`, ein Versuch je Nachricht; `metadata.runActive`,
   denn schon gesendet heißt nicht laufend: bis zum ersten Schritt lehnt der
-  Server mit 409 ab); ebenso wartet sie,
+  Server mit 409 ab). Als „Sends after this response“ (mit ×) wartet sie
+  über dem Feld, wenn Dateien an ihr hängen oder
   sobald die Antwort fixiert ist (eine Version in der Review,
   `readsMessages`): Danach macht der Agent keinen Schritt mehr. Was der Lauf
   nicht las, geht nach seinem Ende als nächste Nachricht raus; nach Stop oder
@@ -4101,13 +4104,14 @@ der VM) und, nur mit der VM, der Checkpoint:
   (`composer-drafts.js`), und die Meldung „Not sent: …“ führt mit „Open chat“
   dorthin.
   `POST /agent/chats/{chat}/requests/{request_id}/notes` (`text` 1–4.000
-  Zeichen, optional `now` und `note_id` im Format `[0-9a-f]{12}`) prüft
-  den laufenden Turn und legt die Nachricht am Root-Beleg ab
+  Zeichen, optional `now` und `note_id`, 12 Hex-Zeichen) prüft den laufenden
+  Turn und legt die Nachricht am Root-Beleg ab
   (`AgentSessionStore.add_user_note`, höchstens `USER_NOTES_MAX` = 10 je
-  Antwort). Vergibt der Browser die ID, erkennt er die gelesene Nachricht
-  auch dann, wenn die Antwort vor der POST-Bestätigung eintrifft oder ein
-  zweiter Tab denselben Text schickt. Ohne ID erzeugt der Server eine.
-  Der Lauf dieses Prozesses bekommt die Nachricht sofort
+  Antwort). Die Seite vergibt die ID vor dem Senden: Sie erkennt die gelesene
+  Nachricht daran auch dann, wenn die Antwort vor der POST-Bestätigung
+  eintrifft oder ein zweiter Tab denselben Text schickt, und dieselbe noch
+  einmal gesendet zählt einmal (mit anderem Text 409). Ohne ID erzeugt der
+  Server eine. Der Lauf dieses Prozesses bekommt die Nachricht sofort
   (`DelegationLoop.receive`), der Wächter-Thread liest sie sonst bei
   der Lease-Prüfung mit (`check_delegation` gibt den Root zurück, kein
   zusätzlicher Lesezugriff). Die Schleife hängt sie vor dem nächsten Schritt
@@ -4115,7 +4119,7 @@ der VM) und, nur mit der VM, der Checkpoint:
   from the user:]“ + Text), das Arbeitsprotokoll mit Herkunft `user`. Im
   Turn steht sie danach als Nachricht des Nutzers, rechts in der Blase wie
   seine Frage, unter der Laufzeile und vor den Zeilen und der Antwort, die
-  nach ihr kamen (`agent-activity.js` `userMessages`, `.agent-user-messages`,
+  nach ihr kamen (`agent-activity.js` `converse`/`land`, `.agent-user-messages`,
   auch nach dem Neuladen aus `agent_activity`); die aufgeklappte Aktivität
   zeigt sie stattdessen an ihrer Stelle zwischen den Schritten als „You“ +
   Worte (`from_user`, nie übersetzt). Kommt sie erst nach der fertigen
@@ -6064,7 +6068,8 @@ Turn-Dokuments (1 MiB) übrig lässt, abzüglich 64 kB Reserve, höchstens
 geöffnete Seiten ihr Bild (`preview`, älteste zuerst, seit 2026-10-29; Titel und
 Adresse bleiben), dann die ältesten Events ihre VM-Ausgabe (`output_truncated`), danach werden lange
 Texte und Plan-Schritte gekürzt; reicht das nicht, fallen die ältesten Events
-weg, die Antwort nie. Bis 2026-10-28 zählte die Grenze 600.000 Zeichen fest,
+weg, nie die Antwort und nie Nachrichten des Nutzers (`from_user`, höchstens 10
+gekürzte), weil die Seite nur an ihnen erkennt, was gelesen ist. Bis 2026-10-28 zählte die Grenze 600.000 Zeichen fest,
 unabhängig von Prüfung und Antwort: Ein langer VM-Lauf mit Audit (Prüfung bis
 600 kB, `━`/`✓` je 3 Byte) sprengte das Dokument, `finish_run` scheiterte und
 die Antwort war verloren.

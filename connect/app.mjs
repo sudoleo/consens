@@ -1,4 +1,5 @@
 /** The program itself: chats, provider programs and the line to consens, put together. */
+import fs from "node:fs";
 import path from "node:path";
 
 import { Access } from "./access.mjs";
@@ -10,11 +11,13 @@ import { LiveRuns } from "./live.mjs";
 import { decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
 import { dropTmp, freshTmp, locked, privateDir, writeJson } from "./paths.mjs";
+import { Copies } from "./project.mjs";
 import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { ChatStore } from "./store.mjs";
+import { waits } from "./tasks.mjs";
 import { VERSION } from "./version.mjs";
 
 const CLEAN_EVERY = 10 * 60_000;
@@ -55,7 +58,7 @@ export class App {
    * this computer there, and the folder of this account's chats.
    */
   constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, home }) {
-    Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
+    Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     // What a crash left behind; no answer of a former process can still use it. A new one is made for the first question.
     dropTmp(paths);
     let tmp;
@@ -66,8 +69,11 @@ export class App {
     this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
-      access: this.access, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access),
+      access: this.access, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model),
+      offers: () => this.providers.offers(), limited: (id) => this.providers.states[id].state === "limited", label: (id, model) => this.providers.label(id, model),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
+      copies: () => new Copies({ dir: this.copies, files: paths.files, log }),
+      send: (message) => this.link.send(message),
     });
     this.api = new Api({
       store: this.store, live: this.live, runs: this.runs, reviews: new Reviews(this.runs), providers: this.providers, access: this.access, changes: this.changes, terminal, log,
@@ -83,6 +89,7 @@ export class App {
         login: () => this.providers.login(),
         logout: () => this.logout(),
         refresh: () => this.providers.seen(),
+        helper: (message) => this.runs.consens.heard(message),
       },
     });
     this.downSince = Date.now();
@@ -90,6 +97,7 @@ export class App {
 
   async start() {
     this.runs.recover();
+    if (fs.existsSync(this.copies)) this.runs.projects.tidy();
     this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
     this.clean();
     this.changes.clean();
@@ -100,11 +108,12 @@ export class App {
     await this.providers.start();
   }
 
-  welcome({ providers, version, minimum_version: minimum }) {
+  welcome({ providers, version, minimum_version: minimum, consens_helpers: able }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
     allowed.forEach((id) => this.providers.first(id));
-    for (const run of this.runs.running.values()) if (!allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
+    for (const run of [...this.runs.running.values()]) if (!run.apart && !allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
+    this.runs.consens.linked(able === true);
     this.downSince = 0;
     this.farewell = "";
     this.link.announce();
@@ -116,7 +125,7 @@ export class App {
 
   /** A program that is still open would keep using the sign-in it has. Resolves to whether OpenAI confirmed the end. */
   async logout() {
-    for (const run of this.runs.running.values()) if (run.provider === "chatgpt") this.runs.stop(run.chat, run.request);
+    for (const run of [...this.runs.running.values()]) if (!run.apart && run.provider === "chatgpt") this.runs.stop(run.chat, run.request);
     this.runs.closeWarm();
     try {
       return await this.providers.logout();
@@ -155,7 +164,7 @@ export class App {
     if (!this.downSince) return;
     for (const run of [...this.runs.running.values()]) {
       // One that waits for the person can be answered at the computer as well, and it uses nothing.
-      if (!run.holds?.open && Date.now() - Math.max(this.downSince, run.decidedAt || 0) >= this.unlinkedLimit) this.runs.stop(run.chat, run.request, "device_offline");
+      if (!waits(run) && Date.now() - Math.max(this.downSince, run.decidedAt || 0) >= this.unlinkedLimit) this.runs.stop(run.chat, run.request, "device_offline");
     }
   }
 

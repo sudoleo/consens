@@ -12,6 +12,7 @@ import { identityOf } from "../../connect/identity.mjs";
 import { dropTmp, locate, writeJson } from "../../connect/paths.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { realFolder } from "../../connect/places.mjs";
+import { Slots } from "../../connect/slots.mjs";
 import { Browser } from "./browser.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 
@@ -91,8 +92,8 @@ export class FakeServer {
     return server;
   }
 
-  constructor({ providers = ["claude", "chatgpt"], greet = true, window = 256 * 1024, pages = {} } = {}) {
-    Object.assign(this, { providers, greet, window, pages, asked: [], lines: 0, hellos: [], said: [], next: 0, open: new Map(), headers: [] });
+  constructor({ providers = ["claude", "chatgpt"], greet = true, window = 256 * 1024, pages = {}, greeting = {} } = {}) {
+    Object.assign(this, { providers, greet, window, pages, greeting, asked: [], lines: 0, hellos: [], said: [], next: 0, open: new Map(), headers: [] });
     this.http = http.createServer((request, response) => this.page(request, response)).listen(0, "127.0.0.1");
     this.wss = new WebSocketServer({ server: this.http, maxPayload: 1024 * 1024 });
     this.wss.on("connection", (socket, request) => {
@@ -119,7 +120,7 @@ export class FakeServer {
   tell(message) { this.socket.send(JSON.stringify(message)); }
 
   welcome(more = {}) {
-    this.tell({ t: "welcome", protocol: 2, heartbeat: 20, version: "1.0.0", minimum_version: "1.0.0", providers: this.providers, ...more });
+    this.tell({ t: "welcome", protocol: 2, heartbeat: 20, version: "1.0.0", minimum_version: "1.0.0", providers: this.providers, ...this.greeting, ...more });
   }
 
   receive(socket, message) {
@@ -153,7 +154,8 @@ export class FakeServer {
     const exchange = { id, socket: this.socket, parts: [], sizes: [], pulled: 0, refill };
     exchange.text = () => Buffer.concat(exchange.parts).toString("utf8");
     exchange.finish = async () => {
-      await until(() => exchange.done || exchange.socket.readyState > 1);
+      // Only so that a hang ends: many answers one after the other take their time, most of all with the coarse timers of Windows.
+      await until(() => exchange.done || exchange.socket.readyState > 1, 20_000);
       const text = exchange.text();
       return { status: exchange.status, type: exchange.type, error: exchange.error, bytes: Buffer.concat(exchange.parts), text, json: exchange.type === "application/json" && exchange.done ? JSON.parse(text) : null, frames: frames(text) };
     };
@@ -197,13 +199,16 @@ export function frames(text) {
   }).filter(Boolean);
 }
 
+/** A plugged-in computer with memory for `most` answers at once. */
+export const roomy = (most) => new Slots({ total: most * 4 * 1024 ** 3, free: async () => 64 * 1024 ** 3, mains: async () => true });
+
 /** Writes down a connection as `pair` does. Returns it as the program reads it. */
 export function connected(paths, more = {}) {
   writeJson(paths.device, { id: "0011223344556677", token: "cns_dev_test", account: "a@example.com", key: "a".repeat(24), base: "https://example.com", name: "Test", ...more });
   return readDevice(paths);
 }
 
-export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, userHome, ...options } = {}) {
+export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, slots = 8, userHome, ...options } = {}) {
   const line = server || await FakeServer.open(t);
   const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
   const drivers = { claude: new FakeDriver("claude", { pace }), chatgpt: new FakeDriver("chatgpt", { pace }) };
@@ -211,9 +216,10 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
   const device = before?.base === line.base ? before : connected(paths, { base: line.base });
   const app = new App({
     paths, device, drivers,
-    home: userHome, awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, ...times } }, ...options,
+    home: userHome, awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, spread: 0, ...times } }, ...options,
   });
   app.runs.mayWarm = async () => true;
+  app.runs.slots = roomy(slots);
   app.runs.known = { at: Date.now(), value: {} };
   t.after(() => app.stop());
   if (start) {

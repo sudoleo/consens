@@ -211,10 +211,12 @@ export class Reviews {
     if (error) runs.log("save_failed", { chat: run.chat, error: error.code || error.name });
     const { failure: failed } = run.turn.agent_review.audit.reviewers[0];
     run.live.record(failed ? "error" : "final", { ...failed, ...this.frame(run) });
+    const alike = runs.busy.filter((one) => one.provider === run.provider).length;
     running.delete(this.key(run.chat));
     live.finish(run.chat, run.request);
     runs.onChange();
-    runs.heard(run, result);
+    runs.heard(run, result, alike);
+    runs.next();
     runs.log("review_ended", { chat: run.chat, provider: run.provider, code: failed?.code || "ok", ms: Date.now() - run.startedAt });
   }
 }

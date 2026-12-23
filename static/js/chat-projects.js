@@ -22,6 +22,8 @@
 //                        the chat menu's "Move to project" (firebase.js)
 //   move(bookmarkId, projectId, {keyboard})   in (an id) or out (null), with Undo
 //   armed(), arm(id), disarm()   the project a new chat starts in
+//   glyph(), motion      the folder and the way rows open and close, for
+//                        the folders on the user's computers (connect-folders.js)
 //   settle()             sends every deletion still offering its Undo;
 //                        resolves once each was sent (performLogout)
 //   reset()              logout
@@ -850,6 +852,6 @@
 
   App.chatProjects = Object.freeze({
     adopt, ordered, known, nameOf, isOpen, rowFor, emptyRowFor, heading, syncToggle,
-    showPicker, move, armed: () => armedId, arm, disarm, settle: settleDeletes, reset, icons: ICONS,
+    showPicker, move, armed: () => armedId, glyph, motion: Object.freeze({ fold, softly }), arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });
 })();

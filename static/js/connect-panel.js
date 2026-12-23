@@ -1,0 +1,496 @@
+// App.connectPanel: the panel at the right of a chat on the user's computer
+// (docs/connect.md, "Die Leiste am Chat"): what waits for them, where the chat
+// works, what it changed and who works on it. A row with an arrow leads one
+// level down in the panel, the arrow at its top back again. It opens on its
+// button alone and then stays while the user goes from chat to chat; on
+// anything narrower than a desktop it covers the chat and closes with it.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const wideQuery = window.matchMedia?.("(min-width: 1200px)");
+  const pageQuery = window.matchMedia?.("(max-width: 640px)");
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const NS = "http://www.w3.org/2000/svg";
+  const GLYPHS = {
+    computer: "M5.8 5h12.4A1.8 1.8 0 0 1 20 6.8v7.4a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 14.2V6.8A1.8 1.8 0 0 1 5.8 5zM2.5 19h19",
+    folder: "M3.5 7.5a2 2 0 0 1 2-2h3.7a2 2 0 0 1 1.6.8l.9 1.2h6.8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z",
+    out: "M13 5h6v6M19 5l-8 8M10 6H6.5a2 2 0 0 0-2 2v9.5a2 2 0 0 0 2 2H16a2 2 0 0 0 2-2V14",
+    branch: "M7 8v8M17 10c0 4-10 2-10 6M9 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM19 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+    changes: "M6 4h8l4 4v12H6zM12 9v5M9.5 11.5h5M9.5 16.5h5",
+    more: "m9 6 6 6-6 6",
+    back: "m15 6-6 6 6 6",
+    close: "M6 6l12 12M18 6L6 18",
+  };
+  const OPEN = { mac: "Open in Finder", windows: "Open in Explorer", linux: "Open folder" };
+
+  const uid = () => window.auth?.currentUser?.uid || "";
+  const wide = () => !wideQuery || wideQuery.matches;
+  const works = helper => helper.state === "queued" || helper.state === "running";
+  const element = (tag, className, parts = []) => {
+    const node = Object.assign(document.createElement(tag), { className });
+    node.append(...parts);
+    return node;
+  };
+  // Names of folders, files and models: never looked up as page text.
+  function given(node) {
+    node.translate = false;
+    node.setAttribute("data-i18n-skip", "");
+    return node;
+  }
+  function say(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
+  function glyph(name) {
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "connect-panel-glyph");
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", GLYPHS[name]);
+    svg.append(path);
+    return svg;
+  }
+
+  let parts = null;
+  let opened = false;
+  let covering = "";
+  let leaving = 0;
+  let returnTo = null;
+  // The chat on the page: { chat, device, running, turns: [{id, question, helpers, changes}], latest }
+  let now = null;
+  // The level below: { kind, body, leave, from }
+  let below = null;
+  // chat id -> what its computer said of the folder: { of, here, branch }. `of` is
+  // the folder it was asked about: another one, or none any more, is not that.
+  const places = new Map();
+  // chat id -> the newest question about it; an older answer comes too late.
+  const asking = new Map();
+
+  // --- What there is to show ---------------------------------------------------------
+
+  function readTurn(turn) {
+    const helpers = [];
+    for (const step of turn.agent_activity || []) if (["delegate", "ask_several"].includes(step?.name)) helpers.push(...(App.connectHelpers?.read(step.helpers) || []));
+    return { id: String(turn.id || turn.turn_id || ""), question: String(turn.question || ""), helpers,
+      changes: turn.changes?.files?.length ? turn.changes : null };
+  }
+
+  const projectOf = chat => App.connect?.project(chat) || { access: "own", id: "", name: "" };
+  const inProject = project => project.access !== "own" && Boolean(project.id);
+  const helpersOf = view => view.turns.flatMap(turn => turn.helpers);
+  // Without a folder of the user's and without anybody at work it would only repeat what the chat shows.
+  const worthIt = view => Boolean(view) && (inProject(projectOf(view.chat)) || helpersOf(view).length > 0);
+
+  // `spec`: { chat, key, past() -> the turns before, turn, events, running } of
+  // the chat on the page, null for any other one. `key` tells when `past` has
+  // to be read again, for that copies the whole conversation.
+  function follow(spec) {
+    const own = spec?.chat ? App.connect?.chat?.(spec.chat) : null;
+    if (!own) { show(null); return; }
+    const same = now?.chat === spec.chat && now.uid === uid();
+    const past = same && now.key === spec.key ? now.past : (spec.past() || []).filter(Boolean).map(readTurn);
+    const latest = readTurn(spec.turn || { agent_activity: spec.events });
+    const signature = JSON.stringify([spec.running, latest]);
+    if (same && now.past === past && now.signature === signature) return;
+    const turns = [...past.filter(turn => !latest.id || turn.id !== latest.id), latest];
+    const ended = same && now.running && !spec.running;
+    show({ chat: spec.chat, device: own.device, uid: uid(), key: spec.key, past, turns, latest, running: Boolean(spec.running), signature });
+    if (!same || ended) askPlace(now);
+  }
+
+  function show(next) {
+    if (!next && !now) return;
+    if (now?.chat !== next?.chat) {
+      back({ still: true });
+      if (opened && !wide()) shut();
+    }
+    now = next;
+    draw();
+  }
+
+  // The branch can be another one after every answer.
+  async function askPlace(view) {
+    if (!worthIt(view) || !online(view.device)) return;
+    const { chat } = App.connect.chat(view.chat);
+    const of = folderOf(view.chat), question = {};
+    asking.set(view.chat, question);
+    const found = await App.connect.ask(view.device, "GET", `/agent/chats/${chat}/folder`).catch(() => null);
+    if (view.uid !== uid() || asking.get(view.chat) !== question) return;
+    asking.delete(view.chat);
+    // A program from before this route: neither the branch nor a way to open the folder.
+    places.set(view.chat, { of, here: found?.here === true, branch: typeof found?.branch === "string" ? found.branch.slice(0, 200) : "" });
+    if (now?.chat === view.chat) draw();
+  }
+  function folderOf(chat) {
+    const project = projectOf(chat);
+    return inProject(project) ? project.id : "";
+  }
+  function placeOf(chat) {
+    const place = places.get(chat);
+    return place?.of === folderOf(chat) ? place : null;
+  }
+
+  const online = id => Boolean(App.connect.devices().find(device => device.id === id)?.online);
+
+  // --- The panel ---------------------------------------------------------------------
+
+  function button(className, content, run) {
+    const node = element("button", className, content);
+    node.type = "button";
+    node.addEventListener("click", () => run(node));
+    return node;
+  }
+
+  function header(title) {
+    const close = button("agent-sidebar-close", [glyph("close")], () => shut({ back: true }));
+    close.setAttribute("aria-label", "Close panel");
+    const node = element("div", "agent-sidebar-header", [title, element("div", "agent-sidebar-actions", [close])]);
+    node.setAttribute("data-sheet-head", "");
+    return node;
+  }
+
+  function ensure() {
+    if (parts) return;
+    const title = given(element("h2", "")), under = given(element("h2", ""));
+    title.id = "connectPanelTitle";
+    const turnBack = button("connect-panel-back", [glyph("back")], () => back());
+    turnBack.setAttribute("aria-label", "Back");
+    const waits = element("div", "connect-panel-block"), where = element("div", "connect-panel-block"), work = element("div", "connect-panel-block");
+    const said = element("span", "connect-panel-done"), segments = element("div", "agent-sidebar-segments");
+    segments.setAttribute("aria-hidden", "true");
+    const list = App.connectHelpers.create(), old = App.connectHelpers.create();
+    const earlier = element("details", "connect-panel-earlier", [element("summary", "", [element("span", ""), element("span", "chevron")]), old]);
+    earlier.querySelector(".chevron").setAttribute("aria-hidden", "true");
+    const team = element("section", "connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said]), segments, list, earlier]);
+    const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, where, work, team])]);
+    const second = header(under);
+    second.prepend(turnBack);
+    const body = element("div", "connect-panel-scroll");
+    const lower = element("div", "connect-panel-level is-below", [second, body]);
+    lower.inert = true;
+    const panel = element("aside", "agent-sidebar connect-panel", [top, lower]);
+    Object.assign(panel, { id: "connectPanel", hidden: true, tabIndex: -1 });
+    panel.setAttribute("aria-labelledby", title.id);
+    const scrim = element("div", "agent-sidebar-scrim");
+    scrim.hidden = true;
+    scrim.setAttribute("aria-hidden", "true");
+    scrim.addEventListener("click", () => shut({ back: true }));
+    parts = { panel, scrim, top, lower, title, under, turnBack, waits, where, work, team, said, segments, list, old, earlier, body };
+    panel.addEventListener("keydown", keys);
+    // What had the focus can go while it covers the page: Escape still leads out.
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && event.target === document.body && covering === "sheet" && !event.defaultPrevented) keys(event);
+    });
+    document.body.append(scrim, panel);
+    App.popover?.pull?.(panel, {
+      backdrop: scrim,
+      enabled: () => opened && Boolean(pageQuery?.matches),
+      dim: fraction => {
+        scrim.toggleAttribute("data-dragging", fraction !== null);
+        if (fraction === null) scrim.style.removeProperty("opacity");
+        else scrim.style.opacity = String(1 - fraction);
+      },
+      dismiss: () => {
+        shut({ back: true });
+        panel.style.removeProperty("translate");
+        scrim.removeAttribute("data-dragging");
+        scrim.style.removeProperty("opacity");
+        return true;
+      },
+    });
+    wideQuery?.addEventListener?.("change", place);
+  }
+
+  function keys(event) {
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (below) back();
+      else shut({ back: true });
+      return;
+    }
+    if (event.key !== "Tab" || wide()) return;
+    const level = below ? parts.lower : parts.top;
+    const stops = [...level.querySelectorAll('button:not(:disabled), summary, a[href], input, [tabindex]:not([tabindex="-1"])')].filter(node => node.getClientRects().length);
+    if (!stops.length) return;
+    const first = stops[0], last = stops.at(-1);
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  }
+
+  function open(from) {
+    if (!worthIt(now)) return;
+    ensure();
+    App.answerReader?.close?.({ focus: false });
+    opened = true;
+    returnTo = from || null;
+    draw();
+    parts.top.querySelector(".agent-sidebar-close").focus({ preventScroll: true });
+  }
+
+  function shut({ back: focus = false } = {}) {
+    if (!opened) return;
+    opened = false;
+    back({ still: true });
+    draw();
+    if (focus) (returnTo?.isConnected ? returnTo : document.getElementById("connectPanelButton"))?.focus({ preventScroll: true });
+  }
+
+  // As the activity panel comes and goes (agent-delegation.js setPanelVisible).
+  function place() {
+    if (!parts) return;
+    const { panel, scrim } = parts;
+    const visible = opened && worthIt(now), sheet = visible && !wide();
+    App.sideLane?.("connect", visible, sheet);
+    panel.setAttribute("role", sheet ? "dialog" : "complementary");
+    panel.toggleAttribute("aria-modal", sheet);
+    if (sheet) panel.setAttribute("aria-modal", "true");
+    const state = visible ? (sheet ? "sheet" : "docked") : "";
+    if (state === covering) return;
+    covering = state;
+    clearTimeout(leaving);
+    if (visible) {
+      for (const node of [panel, scrim]) node.classList.remove("is-leaving");
+      panel.hidden = false;
+      scrim.hidden = !sheet;
+      return;
+    }
+    const gone = () => {
+      for (const node of [panel, scrim]) { node.classList.remove("is-leaving"); node.hidden = true; }
+    };
+    if (reduced?.matches) { gone(); return; }
+    for (const node of [panel, scrim]) node.classList.add("is-leaving");
+    leaving = setTimeout(gone, (pageQuery?.matches ? App.motion?.ms?.("sheet-out") ?? 200 : 200) + 40);
+  }
+
+  // --- One level down ----------------------------------------------------------------
+
+  // Resolves to where the content of the level goes, or null while the panel is closed.
+  function down({ kind, title, leave = () => {}, from = null }) {
+    if (!opened || !worthIt(now)) return null;
+    ensure();
+    if (below) finish();
+    below = { kind, leave, from: from?.isConnected && parts.top.contains(from) ? from : null };
+    parts.body.replaceChildren();
+    parts.body.dataset.kind = kind;
+    parts.body.scrollTop = 0;
+    say(parts.under, title);
+    turn(true);
+    parts.turnBack.focus({ preventScroll: true });
+    return parts.body;
+  }
+
+  function turn(deeper) {
+    parts.panel.classList.toggle("is-deeper", deeper);
+    parts.top.inert = deeper;
+    parts.lower.inert = !deeper;
+    parts.panel.setAttribute("aria-labelledby", parts.title.id);
+  }
+
+  function finish() {
+    const { leave } = below;
+    below = null;
+    leave();
+  }
+
+  // `still`: nobody asked to go back, the chat went or the panel closes.
+  function back({ still = false } = {}) {
+    if (!below) return;
+    const { from } = below;
+    const held = parts.lower.contains(document.activeElement);
+    turn(false);
+    finish();
+    if (!still && held) (from?.isConnected ? from : parts.top.querySelector(".agent-sidebar-close")).focus({ preventScroll: true });
+  }
+
+  // A helper opened anywhere in the chat is read here while the panel stands
+  // open beside it, else in its own window (connect-helpers.js).
+  function take(chat, title, { leave, from }) {
+    if (!now || App.connect.chat(now.chat)?.device !== App.connect.chat(chat)?.device) return null;
+    return helpersOf(now).some(helper => App.connect.chatId(now.device, helper.id) === chat) ? down({ kind: "helper", title, leave, from }) : null;
+  }
+
+  // The files every answer of this chat changed, the newest first.
+  function showChanges(from) {
+    const view = now;
+    const body = down({ kind: "changes", title: App.t("Changes"), from });
+    if (!body) return;
+    const { chat } = App.connect.chat(view.chat);
+    below.draw = () => {
+      const turns = now.turns.filter(turn => turn.changes).reverse();
+      const known = new Map([...body.children].map(node => [node.dataset.turn, node]));
+      const wanted = turns.map(turn => {
+        const node = known.get(turn.id) || element("section", "connect-panel-turn", [given(element("p", "connect-panel-asked")), element("div", "")]);
+        node.dataset.turn = turn.id;
+        say(node.firstChild, turn.question);
+        node.firstChild.hidden = turns.length < 2;
+        const { files, more } = turn.changes;
+        App.projectChanges.draw(node.lastChild, { files: files.map(({ path, kind, added, removed, lines }) => ({ path, kind, added, removed, lines, open: "" })),
+          title: more ? App.t("{count} files changed", { count: files.length + more }) : "",
+          look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${files.findIndex(({ path }) => path === file.path)}`) });
+        return node;
+      });
+      // What is there already never leaves the page, so the focus stays in it.
+      for (const node of known.values()) if (!wanted.includes(node)) node.remove();
+      wanted.forEach((node, index) => { if (body.children[index] !== node) body.insertBefore(node, body.children[index] || null); });
+    };
+    below.draw();
+  }
+
+  // The files of the answer they took that are not in their project yet.
+  function showMissing(entry, from) {
+    const body = down({ kind: "missing", title: App.t("Not in your project yet"), from });
+    if (!body) return;
+    const host = element("div", "");
+    body.append(host);
+    App.projectChanges.follow(host, { chat: entry.answer, bring() {
+      if (wide()) back();
+      else shut({ back: true });
+      entry.bring();
+    } }).catch(() => { if (host.isConnected) host.append(element("p", "agent-changes-why", [App.t("This change can’t be shown right now.")])); });
+  }
+
+  // --- The first level ---------------------------------------------------------------
+
+  // `rows`: [{key, glyph or mark, words, own?, quiet?, tail?, run?, arrow?}]. A
+  // row that stays keeps its element, and with it the focus and the hover.
+  function rows(host, wanted) {
+    const known = host._rows ||= new Map();
+    const nodes = wanted.map(row => {
+      const kind = row.run ? "BUTTON" : "DIV";
+      let made = known.get(row.key);
+      if (made?.node.tagName !== kind) {
+        const text = element("span", "connect-panel-words"), tail = element("span", "connect-panel-tail");
+        const content = [row.mark || glyph(row.glyph), text, tail, ...(row.arrow ? [glyph("more")] : [])];
+        made = { text, tail, run: null, node: row.run ? button("connect-panel-row", content, node => made.run(node)) : element("div", "connect-panel-row is-still", content) };
+        known.set(row.key, made);
+      }
+      made.run = row.run;
+      if (row.own) given(made.text);
+      say(made.text, row.words);
+      made.text.title = row.own ? row.words : "";
+      const tail = JSON.stringify(row.tail || "");
+      if (made.said !== tail) {
+        made.said = tail;
+        made.tail.replaceChildren(...[row.tail || []].flat().map(item => (typeof item === "string" ? item : given(element("span", item.kind, [item.words])))));
+      }
+      return made.node;
+    });
+    for (const [key, made] of known) if (!nodes.includes(made.node)) known.delete(key);
+    if (nodes.length !== host.children.length || nodes.some((node, index) => host.children[index] !== node)) host.replaceChildren(...nodes);
+    host.hidden = !nodes.length;
+  }
+
+  function waiting(view) {
+    const found = [];
+    for (const helper of view.latest.helpers) {
+      if (helper.waiting) found.push({ key: `ask:${helper.id}`, mark: element("span", "helper-mark", App.connectHelpers.mark(helper.plan, helper.family)),
+        words: App.t("{helper} has a question", { helper: helper.title || helper.label }), own: true, arrow: true, run: node => App.connectHelpers.open(helper, view.device, node) });
+    }
+    if (!view.running) for (const entry of App.connectSeveral?.waiting?.(view.chat) || []) {
+      found.push({ key: `missing:${entry.answer}`, glyph: "changes", arrow: true, run: node => showMissing(entry, node),
+        words: entry.files === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: entry.files }) });
+    }
+    return found;
+  }
+
+  function whereabouts(view, project) {
+    const device = App.connect.devices().find(item => item.id === view.device);
+    const lane = App.connectAccess?.of(view.device);
+    const folder = inProject(project) && lane?.folders.find(item => item.id === project.id);
+    const list = [{ key: "computer", glyph: "computer", own: true, words: App.connect.deviceName(view.device), tail: device?.online ? "" : App.t("Not reachable") }];
+    // The page only knows the folder and the one it lies in, never the whole path.
+    if (inProject(project)) list.push({ key: "folder", glyph: "folder", own: true, words: [folder?.place, project.name].filter(Boolean).join("/") });
+    else list.push({ key: "folder", glyph: "folder", words: App.t(project.access === "all" ? "Whole computer" : "A folder of its own for this chat") });
+    const here = App.connect.systemOf(navigator.userAgentData?.platform || navigator.platform || "");
+    // The window opens on that computer: of use only to whoever sits at it.
+    const sits = device?.online && !App.connectSetup?.handheld?.() && App.connect.systemOf(device.platform) === here && lane?.key.state === "allowed";
+    if (sits && placeOf(view.chat)?.here) list.push({ key: "open", glyph: "out", words: App.t(OPEN[here]), run: () => openFolder(view) });
+    return list;
+  }
+
+  async function openFolder(view) {
+    try {
+      await App.connect.ask(view.device, "POST", `/agent/chats/${App.connect.chat(view.chat).chat}/folder/open`, {}, { sign: true });
+    } catch (error) {
+      App.showPopup?.(App.connectAccess?.unproven(view.device, error?.code) || "Your computer couldn’t do that. Try again.");
+    }
+  }
+
+  function workOf(view) {
+    const list = [];
+    const { branch } = placeOf(view.chat) || {};
+    if (branch) list.push({ key: "branch", glyph: "branch", own: true, words: branch });
+    const changes = view.turns.map(turn => turn.changes).filter(Boolean);
+    if (changes.length) {
+      const [added, removed] = ["added", "removed"].map(way => changes.reduce((sum, { files }) => files.reduce((all, file) => all + file[way], sum), 0));
+      list.push({ key: "changes", glyph: "changes", words: App.t("Changes"), arrow: true, run: showChanges,
+        tail: [...(added ? [{ kind: "is-added", words: `+${added}` }] : []), ...(removed ? [{ kind: "is-removed", words: `\u2212${removed}` }] : [])] });
+    }
+    return list;
+  }
+
+  function drawTeam(view) {
+    const { helpers } = view.latest;
+    const before = view.turns.filter(turn => turn !== view.latest).reverse().flatMap(turn => turn.helpers);
+    parts.team.hidden = !helpers.length && !before.length;
+    const done = helpers.filter(helper => helper.state === "done").length;
+    say(parts.said, helpers.length ? App.t("{done} of {total} done", { done, total: helpers.length }) : "");
+    const states = helpers.map(helper => (works(helper) ? "busy" : helper.state === "done" ? "done" : "out"));
+    while (parts.segments.children.length > states.length) parts.segments.lastChild.remove();
+    states.forEach((state, index) => {
+      const item = parts.segments.children[index] || parts.segments.appendChild(document.createElement("i"));
+      if (item.dataset.state !== state) item.dataset.state = state;
+    });
+    parts.segments.hidden = !helpers.length;
+    App.connectHelpers.update(parts.list, helpers, view.device);
+    App.connectHelpers.update(parts.old, before, view.device);
+    parts.earlier.hidden = !before.length;
+    say(parts.earlier.querySelector("summary > span"), App.t("Earlier"));
+    // With nobody at work now the ones before are all there is.
+    if (!parts.earlier.dataset.asked) parts.earlier.open = !helpers.length;
+  }
+
+  function draw() {
+    const opener = document.getElementById("connectPanelButton");
+    const offered = worthIt(now);
+    if (opener) {
+      opener.hidden = !offered;
+      opener.setAttribute("aria-expanded", String(opened && offered));
+      const asks = offered && waiting(now).length > 0;
+      if (opener.classList.contains("is-asking") !== asks) opener.classList.toggle("is-asking", asks);
+      const label = asks ? "Project and helpers. Something is waiting for you." : "Project and helpers";
+      if (opener.dataset.label !== label) { opener.dataset.label = label; opener.setAttribute("aria-label", App.t(label)); opener.title = App.t("Project and helpers"); }
+    }
+    if (opened && offered) {
+      ensure();
+      const project = projectOf(now.chat);
+      say(parts.title, inProject(project) ? project.name : App.t("This chat"));
+      rows(parts.waits, waiting(now));
+      rows(parts.where, whereabouts(now, project));
+      rows(parts.work, workOf(now));
+      drawTeam(now);
+      below?.draw?.();
+    }
+    place();
+  }
+
+  // --- Wiring ------------------------------------------------------------------------
+
+  document.addEventListener("click", event => {
+    const opener = event.target.closest?.("#connectPanelButton");
+    if (opener) { if (opened) shut({ back: true }); else open(opener); }
+    if (event.target.closest?.(".connect-panel-earlier > summary")) parts.earlier.dataset.asked = "true";
+  });
+  document.addEventListener("consensio:reader-opening", () => shut());
+  window.addEventListener("consensio:auth-state", event => {
+    if (now && now.uid !== (event.detail?.uid || "")) { places.clear(); asking.clear(); shut(); show(null); }
+  });
+  App.connect?.subscribe?.(() => setTimeout(() => {
+    if (!window.document || !now) return;
+    if (!placeOf(now.chat) && !asking.has(now.chat)) askPlace(now);
+    draw();
+  }));
+
+  App.connectPanel = Object.freeze({ follow, take, back, refresh: () => { if (now) draw(); }, isOpen: () => opened && worthIt(now) });
+})();

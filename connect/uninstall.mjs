@@ -22,7 +22,7 @@ function forgetChats(paths, claude) {
         const kept = readJson(path.join(dir, "chat.json")) || {};
         ({ folder = "", folder_at: at = "" } = kept);
         sessions = sessionsOf(kept);
-        if (folder) at ||= provenWorkspace(paths.files, folder, askedAt(dir));
+        if (folder) at ||= provenWorkspace(paths.files, folder, askedAt(dir, kept.proves));
       } catch { /* one that cannot be read must not keep the others */ }
       claude.forget(folder, sessions);
       removeEmptyWorkspace(paths.files, folder, at);

@@ -1,0 +1,443 @@
+// App.connectTasks: what the user's computers are working on, and what ended
+// there without being looked at (docs/connect.md, "Many tasks at once"). One
+// small stream per computer says it for every chat at once, whichever page
+// began it; the runs of this page stand in it from the click on, before the
+// computer has answered. The sidebar (chat-list.js) and the page Tasks
+// (tasks-page.js) draw from here.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const STATES = new Set(["queued", "running", "done", "failed"]);
+  const EXECUTING = new Set(["starting", "running"]);
+  const RETRY_MS = 1000;
+  const RETRY_MOST_MS = 60000;
+  // The server says something every 15 s; a line quiet for longer than this
+  // died while the page slept.
+  const QUIET_MS = 25000;
+  // A program without this stream gets it with its next version.
+  const OLD_PROGRAM_MS = 10 * 60000;
+  const TICK_MS = 15000;
+  // A tab nobody looks at gives its line back; the next look opens it again.
+  const HIDDEN_MS = 60000;
+
+  // computer -> {tasks: Map(id -> task), controller, delay, timer, heard, offset}
+  const lines = new Map();
+  const listeners = new Set();
+  // chat -> how its answer begins, as heard since the list was loaded.
+  const gists = new Map();
+  const telling = new Set();
+  let runsSeen = "";
+  let grouped = "";
+  let ticker = 0;
+  let asleep = 0;
+  // The page has been hidden for HIDDEN_MS: its lines are let go.
+  let resting = false;
+  let away = false;
+  let view = null;
+
+  const text = (value, most = 200) => (typeof value === "string" ? value.slice(0, most) : "");
+  const connected = () => Boolean(App.connect) && App.connect.status() === "ready" && App.connect.devices().length > 0;
+
+  // --- What a computer says -----------------------------------------------------
+  // Believed as little as anything else from there (connect.js): named fields,
+  // short, and drawn as text.
+
+  function readStep(raw, helpers = null) {
+    if (raw?.kind === "progress") return { kind: "progress", text: text(raw.text) };
+    if (raw?.kind !== "tool") return null;
+    const step = { kind: "tool", name: text(raw.name, 60), status: text(raw.status, 20) };
+    for (const key of ["path", "command", "host"]) if (raw[key]) step[key] = text(raw[key]);
+    // How many of its helpers a chat still waits for.
+    if (helpers && ["delegate", "ask_several"].includes(raw.name)) step.waiting = Math.max(0, Number(helpers.total) - Number(helpers.done)) || 0;
+    if (Array.isArray(raw.queries)) step.queries = raw.queries.slice(0, 1).map(query => text(query));
+    return step;
+  }
+
+  function readTask(raw, device, offset) {
+    const id = App.connect.chatId(device, raw?.id);
+    if (!id || !STATES.has(raw.state)) return null;
+    const plan = App.connect.PROVIDERS[raw.provider] ? raw.provider : "";
+    App.connect.setAuthor(id, plan);
+    const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
+    return { id, device, state: raw.waiting === true && raw.state === "running" ? "asking" : raw.state, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
+      since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), gist: text(raw.gist), code: text(raw.code, 40),
+      resets_at: text(raw.resets_at, 40), resumable: raw.resumable === true };
+  }
+
+  function take(device, line, data) {
+    // By far the most of what is said: nothing begins, ends or moves with it.
+    const some = name => Array.isArray(data[name]) && data[name].length > 0;
+    const only = data.all !== true && !["gone", "deleted", "tasks"].some(some);
+    if (data.all === true) {
+      line.tasks.clear();
+      const now = Date.parse(data.now || "");
+      line.offset = Number.isFinite(now) ? Date.now() - now : 0;
+    }
+    for (const raw of Array.isArray(data.gone) ? data.gone : []) {
+      const id = App.connect.chatId(device, raw);
+      // Gone while it worked: stopped, so there is no answer to speak of.
+      if (["running", "queued"].includes(line.tasks.get(id)?.state)) gists.set(id, "");
+      line.tasks.delete(id);
+    }
+    for (const raw of Array.isArray(data.deleted) ? data.deleted : []) App.connectChats?.forget?.(App.connect.chatId(device, raw));
+    for (const raw of Array.isArray(data.tasks) ? data.tasks : []) {
+      const task = readTask(raw, device, line.offset);
+      if (!task) continue;
+      line.tasks.set(task.id, task);
+      gists.set(task.id, task.gist);
+    }
+    // Only what a task is doing changed.
+    const steps = [];
+    for (const raw of Array.isArray(data.steps) ? data.steps : []) {
+      const id = App.connect.chatId(device, raw?.id);
+      const task = line.tasks.get(id);
+      if (!task) continue;
+      line.tasks.set(id, { ...task, step: readStep(raw.step, task.helpers) });
+      steps.push(id);
+    }
+    if (only) { if (steps.length) changed(steps); return; }
+    // A chat that began on another page has no row here yet.
+    const known = new Set((window.bookmarksData || []).map(item => item?.id));
+    const rows = [...line.tasks.values()].filter(task => !known.has(task.id)
+      && !App.runRegistry?.list?.().some(run => run.bookmark?.id === task.id)).map(task => ({
+      id: task.id, chat_id: task.id, title: task.title, query: task.title, title_source: "user", mode: "Agent", execution_mode: "agent",
+      project_id: null, pinned: false, pinned_at: null, timestamp: new Date(task.since || task.ended || Date.now()).toISOString() }));
+    if (rows.length) App.bookmarkUi?.addListRows?.(rows);
+    look();
+    changed();
+  }
+
+  // --- The lines ----------------------------------------------------------------
+
+  async function follow(device, line) {
+    clearTimeout(line.timer);
+    // Nobody has looked for a while: a computer that comes back is no look.
+    if (resting) return;
+    const controller = line.controller = new AbortController();
+    line.heard = Date.now();
+    let status = 0;
+    try {
+      const user = window.auth?.currentUser;
+      if (!user) return;
+      const token = await user.getIdToken();
+      const response = await fetch(`/connect/d/${encodeURIComponent(device)}/tasks`, { signal: controller.signal, cache: "no-store",
+        headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" } });
+      status = response.status;
+      if (response.ok && response.body) {
+        await App.readEventStream(response, (type, data) => {
+          if (line.controller !== controller) return true;
+          line.delay = RETRY_MS;
+          if (type === "tasks" && data && typeof data === "object") {
+            // The line works, so the computer is there, whatever was said last.
+            if (!App.connect.devices().find(item => item.id === device)?.online) App.connect.load({ force: true });
+            try { take(device, line, data); } catch (error) { console.error("Reading the tasks failed:", error); }
+          }
+          return false;
+        }, () => { line.heard = Date.now(); });
+      }
+    } catch (_) { /* over; asked again below */ } finally {
+      if (line.controller === controller) {
+        line.controller = null;
+        again(device, line, status === 404 ? OLD_PROGRAM_MS : line.delay);
+        line.delay = Math.min(RETRY_MOST_MS, line.delay * 2);
+        // Whether it is asleep now, for every surface that says so.
+        if (status !== 404) App.connect.load();
+      }
+    }
+  }
+
+  function again(device, line, wait) {
+    clearTimeout(line.timer);
+    line.timer = setTimeout(() => {
+      // Nobody looks: the next look asks at once (wake).
+      if (document.visibilityState === "hidden" && !awaited()) return;
+      if (lines.get(device) === line && !line.controller) follow(device, line);
+    }, wait);
+  }
+
+  function drop(line) {
+    clearTimeout(line.timer);
+    const { controller } = line;
+    line.controller = null;
+    controller?.abort();
+  }
+
+  // Whoever wants to hear of the end (run-notify.js) keeps the line until then.
+  const awaited = () => Boolean(App.runNotify?.enabled?.()) && working();
+  function rest() {
+    if (resting || awaited()) return;
+    resting = true;
+    lines.forEach(drop);
+  }
+
+  function wake() {
+    clearTimeout(asleep);
+    if (document.visibilityState === "hidden") {
+      asleep = setTimeout(() => { away = true; rest(); }, HIDDEN_MS);
+      return;
+    }
+    away = resting = false;
+    for (const [device, line] of lines) {
+      if (line.controller && Date.now() - line.heard < QUIET_MS) continue;
+      drop(line);
+      line.delay = RETRY_MS;
+      follow(device, line);
+    }
+    look();
+  }
+
+  function refresh({ account = false } = {}) {
+    if (account) {
+      for (const line of lines.values()) drop(line);
+      lines.clear();
+      gists.clear();
+      telling.clear();
+    }
+    const devices = App.connect.status() === "ready" ? App.connect.devices() : null;
+    if (devices) {
+      const wanted = new Set(devices.map(device => device.id));
+      for (const [id, line] of lines) if (!wanted.has(id)) { drop(line); lines.delete(id); }
+      for (const device of devices) {
+        const line = lines.get(device.id);
+        if (!line) {
+          const made = { tasks: new Map(), controller: null, delay: RETRY_MS, timer: 0, heard: 0, offset: 0, online: device.online };
+          lines.set(device.id, made);
+          follow(device.id, made);
+        } else {
+          if (device.online && !line.online && !line.controller) { line.delay = RETRY_MS; follow(device.id, line); }
+          line.online = device.online;
+        }
+      }
+    }
+    if (account || devices) changed();
+  }
+
+  // --- One list -------------------------------------------------------------------
+
+  const latest = (events, wanted) => (Array.isArray(events) ? events : []).findLast?.(wanted) || null;
+
+  function fromRun(run) {
+    const { metadata = {}, config = {} } = run;
+    const events = metadata.agentActivity;
+    const hold = metadata.hold || null;
+    const queued = latest(events, item => item.kind === "status")?.status === "queued";
+    return { id: run.bookmark.id, run: run.runId, device: config.planDevice || "", state: hold ? "asking" : queued ? "queued" : "running",
+      title: String(run.bookmark.title || run.question || ""), plan: App.connect?.planOf?.(config.agentSettings?.model_id) || "",
+      label: metadata.agentSettings?.label || "", since: run.startedAt, ended: 0, code: "", gist: "", resets_at: "",
+      step: latest(events, item => item.kind === "tool" ? item.name !== "update_plan" : item.kind === "progress" && !item.from_user && !item.from_agent && item.text) };
+  }
+
+  // The tasks by chat. A run of this page comes before what its computer said
+  // last: it knows of the click before the computer does.
+  function all() {
+    if (view) return view;
+    view = new Map();
+    if (!connected()) return view;
+    for (const line of lines.values()) for (const task of line.tasks.values()) view.set(task.id, task);
+    for (const run of App.runRegistry?.list?.() || []) {
+      if (!EXECUTING.has(run.status) || !run.bookmark?.id || run.config?.executionMode !== "agent" || run.config?.temporary) continue;
+      const own = fromRun(run);
+      // Its row wears the mark from the click on, too.
+      App.connect.setAuthor(own.id, own.plan);
+      const said = view.get(own.id);
+      // Only the computer knows that one of the helpers waits for the person.
+      if (said?.state === "asking" && own.state === "running") own.state = "asking";
+      view.set(own.id, said && EXECUTING.has(said.state) && !own.step ? { ...own, step: said.step } : own);
+    }
+    return view;
+  }
+
+  const working = () => [...all().values()].some(task => ["running", "queued", "asking"].includes(task.state));
+
+  // Which group of the list a chat stands in: "you", "running", or "" for its date.
+  function groupOf(id) {
+    const state = all().get(id)?.state;
+    return state === "failed" || state === "asking" ? "you" : state === "running" || state === "queued" ? "running" : "";
+  }
+
+  // `steps`: the chats of which only that changed what they are doing.
+  function changed(steps = null) {
+    view = null;
+    for (const listener of Array.from(listeners)) {
+      try { listener(steps ? { steps } : {}); } catch (error) { console.error("Drawing the tasks failed:", error); }
+    }
+    if (steps) return;
+    // The list moves only for a chat that changes its group; a step is no reason.
+    const groups = [...all().values()].map(task => `${task.id} ${task.state}`).join("\n");
+    if (groups !== grouped) {
+      grouped = groups;
+      App.chatList?.sync?.();
+    }
+    if (away) rest();
+    if (working()) ticker ||= setInterval(tick, TICK_MS);
+    else {
+      clearInterval(ticker);
+      ticker = 0;
+    }
+  }
+
+  // --- Seen -----------------------------------------------------------------------
+
+  function onScreen() {
+    if (document.visibilityState === "hidden" || document.body.classList.contains("is-watch-view")) return null;
+    const registry = App.runRegistry;
+    if (!registry || registry.opening?.()) return null;
+    const run = registry.visible?.();
+    const saved = registry.getSelectedConversationIdentity?.();
+    const id = run?.bookmark?.id || saved?.bookmarkId || "";
+    return { id, request: run?.requestIdentity || "", turn: run?.consensus?.completedTurn?.turn_id || (saved?.bookmarkId === id ? saved.turnId : "") || "" };
+  }
+
+  // The answer stands on the screen: it is no news any more, here and on
+  // every other page. The chat alone is not enough, as another page may have
+  // asked on in it, and this one still shows the answer before.
+  function look() {
+    const { id = "", request = "", turn = "" } = onScreen() || {};
+    const own = id ? App.connect?.chat?.(id) : null;
+    const line = own ? lines.get(own.device) : null;
+    const task = line?.tasks.get(id);
+    if (!task || !["done", "failed"].includes(task.state) || telling.has(id)) return;
+    if (!(task.request && task.request === request) && !(task.turn && task.turn === turn)) return;
+    line.tasks.delete(id);
+    changed();
+    telling.add(id);
+    App.connect.request("POST", `/connect/d/${encodeURIComponent(own.device)}/chats/${own.chat}/seen`, { turn: task.turn })
+      .catch(() => {}).then(() => telling.delete(id));
+  }
+
+  // The registry speaks up for every bundle of words; only a run that began,
+  // ended, waits or went on changes a group.
+  function runsChanged() {
+    const now = (App.runRegistry?.list?.() || []).filter(run => EXECUTING.has(run.status)).map(run =>
+      [run.runId, run.bookmark?.id, run.bookmark?.title, Boolean(run.metadata?.hold),
+        latest(run.metadata?.agentActivity, item => item.kind === "status")?.status === "queued"].join("|")).join("\n");
+    if (now !== runsSeen) {
+      runsSeen = now;
+      changed();
+    }
+    look();
+  }
+
+  // --- Words ---------------------------------------------------------------------
+
+  function line(task) {
+    const say = words => App.t(words).replace(/\s*(?:…|\.\.\.)$/, "");
+    if (task.state === "queued") return App.t("Starts as soon as there is room");
+    if (task.state === "asking") return App.t("Waiting for you");
+    if (task.state === "done") return task.gist;
+    if (task.state === "failed") {
+      const card = App.connect.card({ code: task.code, plan: task.plan, device_name: App.connect.deviceName(task.device), resets_at: task.resets_at },
+        { retry: false, device: task.device });
+      return card ? App.t(task.code === "limit_reached" ? card.body : card.title) : App.t("The answer couldn’t be completed.");
+    }
+    return say(App.agentActivity?.stepWords?.(task.step) || "Thinking…");
+  }
+
+  // Whole minutes gone by, one from the start.
+  const age = task => (task.since ? App.format.duration(Math.floor((Date.now() - task.since) / 60000) * 60000, { minutes: true }) : "");
+
+  // --- In the list (chat-list.js) ---------------------------------------------------
+
+  function put(row, name, build) {
+    const old = row.querySelector(`:scope > .${name}`);
+    if (!build) { old?.remove(); return null; }
+    if (old) return old;
+    const made = document.createElement("span");
+    made.className = name;
+    row.append(made);
+    return made;
+  }
+
+  // Writes only what changes: the list watches itself.
+  function dress(row) {
+    const task = all().get(row.dataset.id);
+    const state = task?.state || "";
+    if (!state && !row.dataset.task) return;
+    if ((row.dataset.task || "") !== state) {
+      if (state) row.dataset.task = state;
+      else delete row.dataset.task;
+    }
+    const time = put(row, "task-time", state === "running" || state === "queued");
+    const words = state === "running" ? age(task) : state === "queued" ? App.t("in line") : "";
+    if (time && time.textContent !== words) {
+      time.setAttribute("data-i18n-skip", "");
+      time.textContent = words;
+    }
+    const news = { done: "Done, not opened yet", failed: "Waiting for you", asking: "Waiting for you" }[state];
+    const dot = put(row, "task-dot", Boolean(news));
+    if (dot && dot.dataset.news !== news) {
+      dot.dataset.news = news;
+      dot.setAttribute("role", "img");
+      dot.setAttribute("aria-label", App.t(news));
+    }
+  }
+
+  function tick() {
+    if (document.visibilityState === "hidden") return;
+    document.querySelectorAll('#bookmarksContainer .bookmark[data-task="running"]').forEach(dress);
+    for (const listener of Array.from(listeners)) listener({ tick: true });
+  }
+
+  // --- Stop ------------------------------------------------------------------------
+
+  function stop(id) {
+    const task = all().get(id);
+    if (!task) return;
+    if (task.run) { App.runRegistry.cancel(task.run, "user"); return; }
+    const own = App.connect.chat(id);
+    if (!own || !task.request) return;
+    const kept = lines.get(own.device);
+    kept?.tasks.delete(id);
+    changed();
+    App.connect.request("POST", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/requests/${encodeURIComponent(task.request)}/stop`, {})
+      .catch(() => {
+        // It goes on: the row comes back with what the computer says of it.
+        if (lines.get(own.device) !== kept || kept.tasks.has(id)) return;
+        kept.tasks.set(id, task);
+        changed();
+        App.showPopup?.("Your computer couldn’t do that. Try again.");
+      });
+  }
+
+  // --- Going on ---------------------------------------------------------------------
+
+  // An answer that was cut off after it had begun, and whose plan is not used up.
+  const freeAt = task => Date.parse(task?.resets_at || "") || 0;
+  const canResume = task => task?.state === "failed" && task.resumable
+    && (task.code !== "limit_reached" || App.connect.freeAgain(task.resets_at, task.plan, task.device));
+
+  // It goes on in its chat without opening it; the person watches it move to
+  // what runs. Not taken by the computer, it is back where it was.
+  function resume(id) {
+    const task = all().get(id);
+    const own = App.connect.chat(id);
+    const kept = own && lines.get(own.device);
+    if (!kept || !canResume(task)) return;
+    // Its own name from the click on, so that a Stop finds it before the computer has said a word.
+    const request = `resume-${crypto.randomUUID()}`;
+    const begun = { ...task, state: "queued", since: Date.now(), ended: 0, request, step: null, helpers: null };
+    kept.tasks.set(id, begun);
+    changed();
+    let timezone = "";
+    try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { /* the computer has its own */ }
+    App.connect.ask(own.device, "POST", `/agent/chats/${own.chat}/resume`,
+      { client_request_id: request, turn: task.turn, question: App.t("Continue."), timezone }, { sign: App.connect.signs(id) }).catch(error => {
+      if (lines.get(own.device) !== kept || kept.tasks.get(id) !== begun) return;
+      kept.tasks.set(id, task);
+      changed();
+      App.showPopup?.(App.connectAccess?.unproven(own.device, error?.code) || "Your computer couldn’t do that. Try again.");
+    });
+  }
+
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("focus", wake);
+  window.addEventListener("online", wake);
+  window.addEventListener("consensio:run-registry-change", runsChanged);
+  App.connectTasks = Object.freeze({ all: () => [...all().values()], get: id => all().get(id) || null, groupOf, dress, line, age, look, stop, resume, canResume, freeAt, connected,
+    // How far this page's clock is ahead of the computer's.
+    offset: device => lines.get(device)?.offset || 0,
+    gist: id => gists.get(id) ?? App.connect.gist(id),
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } });
+  App.connect?.subscribe?.(refresh);
+  if (App.connect?.status?.() === "ready") refresh();
+})();

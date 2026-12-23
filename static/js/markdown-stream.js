@@ -6,7 +6,7 @@
 // window.renderMarkdownFragment,
 // window.renderMarkdownStream, window.resetMarkdownStream,
 // window.createStreamRenderer, window.streamSSERequest.
-// (readSSEStream bleibt modul-privat.)
+// App.readEventStream (readSSEStream, auch fuer connect-tasks.js).
 // Call-time-Abhaengigkeiten: DOMPurify, marked (static/vendor), window.ConsensusMath,
 // window.ConsensusDiagram (diagram-render.js), window.ConsensusCode
 // (code-highlight.js),
@@ -1669,6 +1669,8 @@ async function readSSEStream(response, onEvent, onProgress) {
     try { reader.releaseLock?.(); } catch (_) {}
   }
 }
+window.App = window.App || {};
+window.App.readEventStream = readSSEStream;
 
 // Führt einen POST-Request aus, der wahlweise als SSE-Stream (stream:true)
 // oder als normales JSON beantwortet wird (z. B. Fehler/Limits vor Streamstart).

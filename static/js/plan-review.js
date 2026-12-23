@@ -76,11 +76,15 @@
   function checkOf(turn) {
     const id = text(turn?.id) || text(turn?.turn_id);
     const own = App.connect?.chat?.(turn?.plan_chat);
-    if (!own || !id) return null;
+    // Of several answers one has to be chosen first, and who wrote it says who can check it.
+    if (!own || !id || App.connectSeveral?.undecided(turn)) return null;
     const key = `${turn.plan_chat} ${id}`;
+    const writer = App.connect.planOf(turn.agent_settings?.model_id), answer = text(turn.consensus);
     let check = checks.get(key);
-    if (!check) {
-      check = { key, ...own, turn: id, writer: App.connect.planOf(turn.agent_settings?.model_id), answer: text(turn.consensus), review: null, problem: null };
+    // Another of several answers, after the choice of the first was refused.
+    const other = check && turn.agent_settings?.picked && check.picked !== turn.agent_settings.picked;
+    if (!check || other) {
+      check = { key, ...own, turn: id, writer, answer, picked: turn.agent_settings?.picked, review: null, problem: null };
       checks.set(key, check);
     }
     return check;
