@@ -467,6 +467,24 @@ def test_german_ellipses_follow_their_word():
     assert not spaced, "\n".join(spaced)
 
 
+def test_german_uses_one_word_for_one_thing():
+    """The glossary in docs/i18n.md: the same thing must not change its name
+    from one page to the next. The legal pages keep their own words."""
+    other_words = {
+        r"[Ww]erkzeug": "Tool", r"\bnoch mal\b": "noch einmal", r"[Vv]ersuche? es (morgen )?erneut": "noch einmal",
+        r"\b([Pp]er|[Dd]ie|[Dd]er|[Ee]iner?|[Kk]eine) Mail\b": "E-Mail", r"^Warten? auf": "Wartet auf",
+        r"[Hh]eutige[sn]? Kontingent": "Tageskontingent", r"consens-App": "consens-Programm",
+        r"\b[Ll]ogg(e|st)? dich": "Melde dich an", r"\b(einen|den|dem|das) Key\b": "Schlüssel",
+        r"(Antwort|Lauf|Jederzeit) anhalten": "stoppen", r"[Bb]ezahlte Pläne": "Tarife",
+    }
+    found = [f"{path.name}: {value} (use {word})" for path in _dictionary_files()
+             if path.stem not in {"page-privacy", "page-terms"}
+             for value in json.loads(path.read_text(encoding="utf-8")).values()
+             for pattern, word in other_words.items()
+             if isinstance(value, str) and re.search(pattern, value)]
+    assert not found, "\n".join(found)
+
+
 def test_a_service_sentence_that_reaches_a_card_is_found():
     """The hold, secret and notes endpoints answer with the sentence of the
     exception agent_sessions.py raised ("This pause is already over.", B7 in

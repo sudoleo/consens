@@ -169,7 +169,7 @@
   "The reviewers marked {count} points. They are marked in the chat.": "Die Prüfer haben {count} Stellen markiert. Du findest sie im Chat.",
   "One reviewer checked this run and found nothing to object to.": "Ein Prüfer hat diesen Lauf geprüft und nichts beanstandet.",
   "{count} reviewers checked this run and found nothing to object to.": "{count} Prüfer haben diesen Lauf geprüft und nichts beanstandet.",
-  "A reviewer stopped the run before a step. Open the chat to decide.": "Ein Prüfer hat den Lauf vor einem Schritt angehalten. Öffne den Chat, um zu entscheiden.",
+  "A reviewer stopped the run before a step. Open the chat to decide.": "Ein Prüfer hat den Lauf vor einem Schritt pausiert. Öffne den Chat, um zu entscheiden.",
   "Your Watch needs you: {summary}": "Deine Watch braucht dich: {summary}",
   "Watch · Needs you": "Watch · Braucht dich",
   "Your Watch needs you": "Deine Watch braucht dich",

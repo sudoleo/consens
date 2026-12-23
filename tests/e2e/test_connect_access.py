@@ -1041,14 +1041,14 @@ def test_own_skills_and_tools(browser, phase4_server, view):
         page.locator("#settingsTabConnections").click()
         if view[0] < 700:
             page.locator('[data-settings-open-page="ownPlansSettings"]').click()
-        row = page.locator(".connect-settings .connect-access-row").filter(has_text="Skills und Werkzeuge")
+        row = page.locator(".connect-settings .connect-access-row").filter(has_text="Skills und Tools")
         # On a phone a copy of the page before still slides away.
         expect(row).to_have_count(1)
         expect(row).to_contain_text("1 an")
         row.click()
         entries = page.locator(".connect-access-entry")
         expect(entries).to_have_count(3)
-        expect(entries.nth(2)).to_contain_text("Werkzeuge · Codex · website · Nur mit ChatGPT")
+        expect(entries.nth(2)).to_contain_text("Tools · Codex · website · Nur mit ChatGPT")
         page.get_by_role("button", name="Einschalten: notizen").click()
         expect(entries.nth(1)).to_contain_text("Bestätige es auf")
         assert station.asked == ["d00000000002"] and not station.tools[1]["on"]
