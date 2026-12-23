@@ -225,8 +225,12 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
     under = body.bounding_box()["y"] - answer.locator(".agent-activity-title").bounding_box()["y"]
     assert not body.locator(".cx-claim.is-audit").count()
 
+    top = body.bounding_box()["y"]
     computer.let("review")
     expect(body.locator(".cx-claim.is-agent-checking").first).to_be_visible(timeout=10000)
+    expect(answer.locator(".agent-review-status")).to_have_class(re.compile("visually-hidden"))
+    page.wait_for_timeout(500)
+    assert abs(body.bounding_box()["y"] - top) <= 1, "the line under the answer takes no text along when it goes"
     whole(page)
     snap(page, f"3-wird-verfeinert-{tag}")
     expect(answer.locator(".agent-activity-title")).to_contain_text("Prüft 3 Anmerkungen…")
@@ -393,7 +397,7 @@ def test_a_reviewer_reads_the_work_once_it_is_done(browser, served, view):
     page.context.close()
 
 
-@pytest.mark.parametrize("view, action", [(DESKTOP, "continue"), (PHONE_DARK, "deny"), ((320, 640, "light"), "steer")], ids=["weiter", "stopp", "nachricht"])
+@pytest.mark.parametrize("view, action", [(DESKTOP, "continue"), (PHONE_DARK, "deny"), ((320, 568, "light"), "steer")], ids=["weiter", "stopp", "nachricht"])
 def test_a_reviewer_stops_the_work_for_the_person(browser, served, view, action):
     base, computer = served
     tag = f"{suffix(view)}-{view[0]}"
@@ -413,6 +417,8 @@ def test_a_reviewer_stops_the_work_for_the_person(browser, served, view, action)
     page.wait_for_timeout(700)
     snap(page, f"halt-1-karte-{tag}")
     assert card.evaluate("card => { const at = card.getBoundingClientRect(); return card.scrollWidth <= card.clientWidth + 1 && at.top >= 0 && at.bottom <= innerHeight; }")
+    assert page.evaluate("""() => { const latest = document.querySelector('.chat-scroll-latest'), header = document.querySelector('.app-mobile-header');
+      return latest.hidden || !header.getClientRects().length || latest.getBoundingClientRect().top >= header.getBoundingClientRect().bottom; }"""), "over the header"
     if action == "steer":
         page.locator("#questionInput").click()
         page.locator("#questionInput").fill("Die Fotos bleiben. Lösch nur build.")
