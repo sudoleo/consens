@@ -4006,8 +4006,9 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   /* Watches lives in the menu on a phone. Until it has been opened once, the
-     same point marks the menu and the Watches button inside it. */
-  body.has-watch-hint .app-mobile-header .sidebar-toggle::after {
+     same point marks the menu and the Watches button inside it. A chat that
+     waits or is done goes first (tasks.css): there is room for one point. */
+  body.has-watch-hint .app-mobile-header .sidebar-toggle:not([data-news])::after {
     content: "";
     position: absolute;
     top: 8px;

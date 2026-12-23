@@ -36,6 +36,7 @@ html.has-tasks .sidebar-tasks { display: block; margin-bottom: 8px; }
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--partial);
 }
+.app-mobile-header .sidebar-toggle[data-news] > .task-dot { top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--ground); }
 .sidebar-toggle[data-news="done"] > .task-dot { background: var(--agree); }
 
 /* --- A row of the list ------------------------------------------------------ */

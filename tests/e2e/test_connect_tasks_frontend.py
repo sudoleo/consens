@@ -109,6 +109,11 @@ def test_what_runs_and_what_waits_stands_above_the_dates(browser, phase4_server,
         expect(listed.locator('[data-state="failed"] .tasks-words')).to_contain_text("aufgebraucht")
         expect(listed.locator("#tasksPageLeft")).to_have_text(re.compile(r"Claude 39.% übrig · ChatGPT 39.% übrig"))
         assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+        # The hint of the Watches gives way: one point at the menu button.
+        toggle = page.locator("#toggleSidebarButton")
+        page.evaluate("() => document.body.classList.add('has-watch-hint')")
+        assert toggle.get_attribute("data-news") == "you"
+        assert toggle.evaluate("el => getComputedStyle(el, '::after').content") == "none"
         shot(page, f"aufgaben-{suffix(view)}")
         listed.get_by_role("button", name=re.compile("Bewerbung kürzen")).first.click()
         page.wait_for_url(re.compile(r"/app(#chat=.+)?$"))
