@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import path from "node:path";
 
 /** What the user reads in the terminal, German or English by the system's language. */
 export function language(env = process.env) {
@@ -16,6 +17,20 @@ function systemLanguage() {
   }
   return known;
 }
+
+/**
+ * How a file is called wherever a name of it is shown, written down or
+ * compared: relative to the chat's folder, with "/" on every system. One
+ * outside is never mistaken for a file in it, and where it lies stays here.
+ */
+export function shownPath(folder, file, paths = path) {
+  if (typeof file !== "string") return "";
+  const relative = slashed(paths.relative(folder, paths.resolve(folder, file)), paths);
+  return relative === ".." || relative.startsWith("../") || paths.isAbsolute(relative) ? `…/${paths.basename(file)}` : relative;
+}
+
+/** On a Mac a name can hold a backslash of its own. */
+export const slashed = (name, paths = path) => (paths.sep === "\\" ? name.replaceAll("\\", "/") : name);
 
 /** `m…k@g…l.com`: enough to recognise one's own account, too little for a log or a stranger. */
 export function maskAccount(address) {

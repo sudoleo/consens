@@ -12,6 +12,7 @@ import { lineDiff, places } from "./diff.mjs";
 import { TOOLS } from "./frames.mjs";
 import { onlyLooks } from "./quiet.mjs";
 import { holdsKeys, namesKeyFile, withoutSecrets } from "./secrets.mjs";
+import { shownPath, slashed } from "./text.mjs";
 
 const ENTRY_CHARS = 12_000;
 const LOG_CHARS = 300_000;
@@ -40,18 +41,33 @@ function changedLines({ was, text, hunks }) {
     const lines = typeof was === "string" && was.length + text.length < WHOLE_FILE ? lineDiff(was, text, { exact: true }) : null;
     return lines ? places(lines, ENTRY_CHARS * 2).lines.map(signed).join("\n") : TOO_MUCH;
   }
-  return text.slice(0, WHOLE_FILE).split("\n").map((line) => `+${line}`).join("\n");
+  return text.slice(0, WHOLE_FILE).split(/\r?\n/).map((line) => `+${line}`).join("\n");
 }
 
 const plain = (text) => String(text).replace(/\s+/g, " ").trim().toLowerCase();
 /** Whether `words` stand in `text`, however they are broken into lines. */
 export const says = (text, words) => Boolean(text) && Boolean(plain(words)) && plain(text).includes(plain(words));
 
+/**
+ * Finds a folder in any text. Windows does not care for the case, and the same
+ * place is written with either slash, doubled in JSON and as `/c/…` in the
+ * shell Claude Code uses there.
+ */
+function everywhere(folder, paths) {
+  const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (paths.sep !== "\\") return new RegExp(literal(folder), "g");
+  const [first, ...rest] = folder.split(/[\\/]+/).filter(Boolean);
+  const [, drive] = /^([a-z]):$/i.exec(first) || [];
+  return new RegExp([drive ? `(?:\\b${drive}:|(?<![\\w.])(?:/mnt|/cygdrive)?/${drive}(?=/))` : `[\\\\/]{2,}${literal(first)}`, ...rest.map(literal)].join("[\\\\/]+"), "gi");
+}
+
 export class WorkLog {
-  constructor({ folder, home = os.homedir() }) {
+  /** `paths`: how this system writes a path. */
+  constructor({ folder, home = os.homedir(), paths = path }) {
     this.folder = folder;
+    this.paths = paths;
     /** Where the person's things lie says who they are, and helps no check. */
-    this.hidden = [[folder, "."], [home, "~"]].filter(([from]) => from && from !== path.parse(from).root);
+    this.hidden = [[folder, "."], [home, "~"]].filter(([from]) => from && from !== paths.parse(from).root).map(([from, to]) => [everywhere(from, paths), to]);
     this.entries = [];
     this.tools = new Map();
     this.thoughts = new Map();
@@ -68,8 +84,7 @@ export class WorkLog {
   }
 
   name(file) {
-    const relative = path.relative(this.folder, path.resolve(this.folder, file));
-    return relative.startsWith("..") || path.isAbsolute(relative) ? path.basename(file) : relative || ".";
+    return shownPath(this.folder, file, this.paths) || ".";
   }
 
   push(entry) {
@@ -128,12 +143,13 @@ export class WorkLog {
 
   tool(tool) {
     const { helper } = tool;
+    const file = tool.path === undefined ? undefined : slashed(tool.path, this.paths);
     const key = `${helper || ""} ${tool.id}`;
     let entry = this.tools.get(key);
     if (!entry) {
       // A change may be told before the tool that made it.
       const last = this.entries.at(-1);
-      entry = last?.files && !last.what && last.of === tool.path && last.helper === helper ? last : this.push({ kind: "tool", of: tool.path, helper });
+      entry = last?.files && !last.what && last.of === file && last.helper === helper ? last : this.push({ kind: "tool", of: file, helper });
       Object.assign(entry, { what: tool.name, tool: TOOLS[tool.name] || "other" });
       this.tools.set(key, entry);
     }
@@ -145,7 +161,7 @@ export class WorkLog {
       if (Number.isInteger(tool.exit_code)) entry.exit_code = tool.exit_code;
     } else if (tool.name === "search") entry.search = this.clean(tool.query || "", 500);
     else if (tool.name === "fetch") entry.page = this.clean(tool.url || "", 500);
-    else if (tool.path !== undefined) entry.path = this.clean(tool.path, 500);
+    else if (file !== undefined) entry.path = this.clean(file, 500);
   }
 
   /** Cut at its beginning (answer.mjs), it may begin in the middle of a key that nothing would know as one any more. */
@@ -155,7 +171,8 @@ export class WorkLog {
 
   wrote({ steps, helper }) {
     if (!steps.length) return;
-    const of = steps.map(({ path: file }) => this.name(file)).join(", ");
+    // The tool names a file as it was before it moved.
+    const of = steps.map(({ path: file, from }) => this.name(from || file)).join(", ");
     const files = steps.map((step) => {
       const { path: file, from, text } = step;
       return {

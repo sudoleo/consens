@@ -209,7 +209,7 @@ export class Several {
     const chat = store.get(chatId);
     const child = store.get(id);
     const { provider } = this.answerOf(id);
-    const { id: session, home = id, origin, memory } = child.sessions[provider] || {};
+    const { id: session, home = id, origin, memory, who } = child.sessions[provider] || {};
     // Not whether its copy is still there: the turn says for good where the answer worked.
     const beside = entryOf(turn).helpers.find((helper) => helper.id === id).copy === true || Boolean(child.copy);
     store.save({
@@ -217,7 +217,7 @@ export class Several {
         position: turn.position, answer: id,
         ...(beside ? { folder: chat.folder, folder_at: chat.folder_at, proves: chat.proves, left: lying(child) } : { ...lying(child), left: lying(chat) }),
         // The provider's own record stays where it was written, and belongs to the folder it was written in.
-        sessions: session && !beside ? { [provider]: { id: session, ...(origin ? { origin } : {}), ...(memory === undefined ? {} : { memory }), seen: turn.position, home } } : {},
+        sessions: session && !beside ? { [provider]: { id: session, ...(origin ? { origin } : {}), ...(memory === undefined ? {} : { memory }), ...(who ? { who } : {}), seen: turn.position, home } } : {},
       },
     });
     return this.settle(chatId);

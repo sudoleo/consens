@@ -9,6 +9,7 @@ import { FINDINGS_OPEN } from "../corrections.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines } from "../process.mjs";
+import { shownPath } from "../text.mjs";
 import { VERSION } from "../version.mjs";
 import { typeOf } from "../workspace.mjs";
 import { codexWrote } from "../wrote.mjs";
@@ -60,11 +61,6 @@ export function chatgptFailure(error) {
   if (status === 403) return "not_eligible";
   return status === 429 || status >= 500 || info ? "provider_busy" : "provider_error";
 }
-
-const shownPath = (workspace, file) => {
-  const relative = path.relative(workspace, path.resolve(workspace, file || ""));
-  return relative.startsWith("..") || path.isAbsolute(relative) ? `…/${path.basename(file || "")}` : relative;
-};
 
 function describe(item, workspace) {
   const state = { inProgress: "running", completed: "succeeded", failed: "failed", declined: "failed" }[item.status] || "running";

@@ -661,6 +661,9 @@ export class Runs {
    */
   recalls(provider, session) { return provider === "chatgpt" && session.memory !== false; }
 
+  /** Another account cannot go on with it and would pay for a record that is not its own. One from before that was written down goes on. */
+  foreign(session, who) { return Boolean(session.who && who) && session.who !== who; }
+
   /** `words`: the same answer goes on after a pause (pause.mjs). */
   async ask(run, folder, words = "") {
     // Two programs must not write into one session.
@@ -671,10 +674,12 @@ export class Runs {
     run.origin = this.origin(provider, folder, commands);
     const chat = this.store.get(chatId);
     const before = chat.sessions[provider];
+    const who = this.gate.account(provider);
     // One without a place was made when every chat had only its own folder.
     const may = access === "own" && !keyed(chat);
-    const known = before && (before.origin ?? this.origin(provider, chat.folder, commands === "asks" ? "none" : commands)) === run.origin && (may || !this.recalls(provider, before)) ? before : null;
-    const home = this.store.path(known?.home || chatId);
+    const known = before && (before.origin ?? this.origin(provider, chat.folder, commands === "asks" ? "none" : commands)) === run.origin && (may || !this.recalls(provider, before)) && !this.foreign(before, who) ? before : null;
+    run.home = known?.home;
+    const home = this.store.path(run.home || chatId);
     // Without its record the work would begin again from the start, on files it has changed already.
     if (words && known?.begun !== turn.position) return { k: "failed", code: "interrupted" };
     const { missed, cut } = words ? { missed: [], cut: "" } : this.missed(run, known);
@@ -685,14 +690,14 @@ export class Runs {
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
     const hears = Boolean(run.check?.mend && run.check.depth === "along");
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, folder, reads, may, hears]);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, folder, reads, may, hears, who]);
     let entry = this.ready.get(chatId);
     if (entry?.key === key && entry.session.alive && sameFolder(entry.lies, run.lies)) {
       clearTimeout(entry.timer);
       this.ready.delete(chatId);
     } else {
       this.closeWarm(chatId);
-      entry = { key, chat: chatId, home, provider, place, folder, at: run.at, lies: run.lies, reading: reads, tmp: "", session: null, door: null };
+      entry = { key, who, chat: chatId, home, provider, place, folder, at: run.at, lies: run.lies, reading: reads, tmp: "", session: null, door: null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.parent ? null : this.helpers.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -787,7 +792,7 @@ export class Runs {
       this.began(chatId, provider, result.session, folder);
       // The person knows of their own Stop. Any other end is told with the next question (`missed`).
       const read = result.k === "done" || (result.code === "cancelled" && run.stopping === "cancelled");
-      this.remember(chatId, provider, { ...known?.home && { home: known.home }, id: result.session, origin: run.origin, memory: entry.memory, seen: run.seen, ...(run.begun ? { begun: turn.position } : {}) });
+      this.remember(chatId, provider, { ...this.belongs(run), id: result.session, origin: run.origin, memory: entry.memory, seen: run.seen, ...(run.begun ? { begun: turn.position } : {}) });
       run.read = read;
     }
     return result;
@@ -798,9 +803,16 @@ export class Runs {
     // The plan was used up meanwhile, so asking would be in vain. While the person decided over a pause it may be free again.
     if (!run.stopping && run.spent && !(run.spent.resets_at * 1000 <= Date.now())) return run.spent;
     const hindered = this.gate.refused({ to: run.provider, run, ground: run, who: words ? run.who : undefined });
-    if (!hindered) run.who = this.gate.account(run.provider);
-    return hindered;
+    if (hindered) return hindered;
+    const who = this.gate.account(run.provider);
+    // Somebody else signed in while the program opened: it is opened anew, with the chat as it stands here.
+    if (!run.begun && who && run.entry.who !== who) return { k: "failed", code: "session_lost" };
+    run.who = who;
+    return null;
   }
+
+  /** Where the record of this answer lies, if not with its chat, and whose account it is (a hash, no address). */
+  belongs({ home, who }) { return { ...(home && { home }), ...(who && { who }) }; }
 
   /** From its first sign of work on there is something to go on with, and the provider's own record has the question. Written down at once, for this program may die before the end. */
   underWay(run) {
@@ -809,8 +821,7 @@ export class Runs {
     run.turn.begun = true;
     this.saveNow(run);
     const { id } = run.entry.session;
-    const home = this.store.get(run.chat)?.sessions[run.provider]?.home;
-    if (id) this.remember(run.chat, run.provider, { ...home && { home }, id, origin: run.origin, memory: run.entry.memory, seen: run.seen, begun: run.turn.position });
+    if (id) this.remember(run.chat, run.provider, { ...this.belongs(run), id, origin: run.origin, memory: run.entry.memory, seen: run.seen, begun: run.turn.position });
   }
 
   /** What happened in the chat that the provider's own record does not have, and what to say of an answer that was cut off just before. */

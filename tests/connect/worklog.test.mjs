@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import test from "node:test";
 
 import { holdsKeys, namesKeyFile, withoutSecrets } from "../../connect/secrets.mjs";
 import { reviewMaterial } from "../../connect/review.mjs";
+import { shownPath } from "../../connect/text.mjs";
 import { WorkLog, shortened } from "../../connect/worklog.mjs";
-import { claudeWrote } from "../../connect/wrote.mjs";
+import { claudeWrote, codexWrote } from "../../connect/wrote.mjs";
 
 const log = () => new WorkLog({ folder: "/home/anna/shop", home: "/home/anna" });
 const ran = (work, id, command, output = "", exit = 0) => {
@@ -42,6 +44,46 @@ test("a change that is told before its tool is one entry, a deleted and a whole 
     { entry: 2, changed: [{ path: "b.txt", deleted: true }] },
     { entry: 3, changed: [{ path: "c.txt", lines: " one\n-two\n+2\n three" }] },
   ]);
+});
+
+test("a file has one name, whatever system it lies on and however it is written there", () => {
+  const folder = "C:\\Users\\Anna\\shop";
+  for (const [file, name] of [
+    ["C:\\Users\\Anna\\shop\\src\\price.js", "src/price.js"], ["c:\\users\\anna\\SHOP\\src\\price.js", "src/price.js"], ["C:/Users/Anna/shop/src/price.js", "src/price.js"], ["src\\price.js", "src/price.js"],
+    ["C:\\Users\\Anna\\other\\price.js", "…/price.js"], ["D:\\shop\\src\\price.js", "…/price.js"], ["C:\\Users\\Anna\\shop\\..notes\\a.txt", "..notes/a.txt"],
+  ]) assert.equal(shownPath(folder, file, path.win32), name, file);
+  assert.equal(shownPath("/w", "/w/a\\b.txt", path.posix), "a\\b.txt", "a name of its own there");
+
+  const work = new WorkLog({ folder, home: "C:\\Users\\Anna", paths: path.win32 });
+  // What the tool says and what its result says is one step, in whichever order they come.
+  const wrote = (file, more = {}) => work.add({ k: "wrote", steps: [{ path: file, hunks: [{ start: 1, marked: ["+x"] }], ...more }] });
+  work.add({ k: "tool", id: "1", name: "edit", state: "running", path: "src/price.js" });
+  wrote("c:\\users\\anna\\shop\\src\\price.js");
+  work.add({ k: "tool", id: "1", name: "edit", state: "succeeded", path: "src/price.js" });
+  wrote("C:\\Users\\Anna\\shop\\src\\tax.js");
+  work.add({ k: "tool", id: "2", name: "edit", state: "succeeded", path: "src\\tax.js" });
+  work.add({ k: "tool", id: "3", name: "edit", state: "running", path: "…/far.js" });
+  wrote("D:\\else\\far.js");
+  work.add({ k: "tool", id: "4", name: "read", state: "succeeded", path: "src\\old.js" });
+  assert.deepEqual(work.summary().map(({ entry, changed, read }) => [entry, read || changed.map(({ path: file, lines }) => [file, lines])]), [
+    [1, [["src/price.js", "@@ line 1\n+x"]]], [2, [["src/tax.js", "@@ line 1\n+x"]]], [3, [["…/far.js", "@@ line 1\n+x"]]], [4, "src/old.js"],
+  ]);
+});
+
+test("where the person's things lie is taken out in every way Windows writes it", () => {
+  const work = new WorkLog({ folder: "C:\\Users\\Anna\\my (shop)", home: "C:\\Users\\Anna", paths: path.win32 });
+  for (const [text, clean] of [
+    ["C:\\Users\\Anna\\my (shop)\\a.js", ".\\a.js"], ["c:/users/anna/my (shop)/a.js", "./a.js"], ['{"at":"C:\\\\Users\\\\Anna\\\\x"}', '{"at":"~\\\\x"}'],
+    ["cat /c/Users/Anna/x", "cat ~/x"], ["/mnt/c/Users/Anna/x", "~/x"], ["file:///C:/Users/Anna/x", "file:///~/x"], ["D:\\Users\\Anna\\x", "D:\\Users\\Anna\\x"],
+  ]) assert.equal(work.clean(text), clean);
+});
+
+test("a file that was moved is one step, and Windows line ends are no part of a line", () => {
+  const work = log();
+  work.add({ k: "tool", id: "1", name: "edit", state: "running", path: "a.txt" });
+  work.add({ k: "wrote", steps: codexWrote({ status: "completed", changes: [{ path: "/home/anna/shop/a.txt", kind: { type: "update", move_path: "/home/anna/shop/b.txt" }, diff: "@@ -1,1 +1,1 @@\r\n-one\r\n+two\r\n" }] }) });
+  work.add({ k: "wrote", steps: [{ path: "/home/anna/shop/c.txt", was: null, text: "one\r\ntwo" }] });
+  assert.deepEqual(work.summary().map(({ changed }) => changed), [[{ path: "b.txt", moved_from: "a.txt", lines: "@@ line 1\n-one\n+two" }], [{ path: "c.txt", lines: "+one\n+two" }]]);
 });
 
 test("only the computer counts as work: a search, a page or a plain answer costs no larger check", () => {

@@ -699,6 +699,13 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   409 `answer_unavailable`. Was geschehen soll, steht vorher als `picking` in `chat.json`: Nach
   einem Absturz dazwischen führt das Programm es beim Start zu Ende. Die Sitzung nennt mit
   `home`, in welchem Chat ihre Aufzeichnung liegt, denn Codex findet sie nur dort.
+- **Eine Sitzung gehört dem Konto, das sie begonnen hat** (`who` an der Sitzung in `chat.json`:
+  der Schlüssel aus `text.mjs accountKey`, keine Adresse; er bleibt auf dem Rechner). Ist beim
+  Anbieter inzwischen ein anderes Konto angemeldet, beginnt die nächste Nachricht eine neue
+  Sitzung und bekommt den Verlauf des Chats, wie wenn der Anbieter seine Aufzeichnung verloren
+  hat (`session_lost`). Auch ein bereitgehaltenes Programm zählt nur für sein Konto. Das gilt
+  ebenso für Helfer, für eine übernommene von mehreren Antworten und nach einem Abbruch. Ohne
+  Vermerk (Chats von früher) geht die Sitzung weiter, und das Konto steht ab dann dabei.
 - Wer nichts wählt und einfach weiterfragt, macht mit der Antwort des Modells weiter, an das die
   Frage geht. War es nicht dabei oder gehen wieder mehrere Fragen hinaus, gelten alle
   Antworten als Verlauf.
@@ -1110,6 +1117,8 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
   Arbeitsspeicher, solange Antwort, Prüfung und Verbesserung laufen, und geht nur an den gewählten
   Anbieter und bei einer neuen Sitzung zum Verbessern an den, der die Arbeit getan hat, nie an consens. Schlüssel, Passwörter und Inhalte von Dateien, die dafür da
   sind, kommen gar nicht erst hinein (`secrets.mjs`).
+- Eine Datei heißt überall gleich, auch unter Windows: relativ zum Ordner und mit „/“, außerhalb
+  nur `…/<Name>` (`text.mjs shownPath`, für Verlauf und Protokoll dieselbe Stelle).
 - Geänderte Zeilen stehen mit bis zu drei Zeilen darum herum. Ist eine Datei zu groß oder zu
   verschieden für einen Zeilenvergleich oder ihr alter Stand unbekannt, steht nur da, dass
   sie geändert wurde, nie ihr Inhalt als neu.

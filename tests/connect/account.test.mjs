@@ -1,0 +1,142 @@
+/** A provider's session belongs to the account it was begun with: nobody else goes on with it (connect/runs.mjs `foreign`). */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { computer, newChat, question, sleep, until } from "./helpers.mjs";
+
+const OPUS = "plan:claude:opus";
+const GPT = "plan:chatgpt:gpt-test";
+
+/** Whoever is signed in on this computer, by the key the real programs give (text.mjs accountKey). */
+async function signedIn({ app, drivers }, owner, provider = "claude") {
+  const driver = drivers[provider];
+  const { look } = Object.getPrototypeOf(driver);
+  driver.look = async () => ({ ...await look.call(driver), owner });
+  await app.providers.look(provider);
+  assert.equal(app.providers.who[provider], owner);
+}
+
+async function setUp(t, model_id = OPUS) {
+  const all = await computer(t);
+  await signedIn(all, "a");
+  await signedIn(all, "a", "chatgpt");
+  const chat = await newChat(all.server);
+  const { log } = all.drivers[model_id === OPUS ? "claude" : "chatgpt"];
+  const say = async (text, more = {}) => {
+    const { data } = (await all.server.ask("POST", "/agent", question(chat, text, { model_id, ...more }))).frames.at(-1);
+    return { data, asked: log.at(-1) };
+  };
+  return { ...all, chat, log, say, record: () => all.app.store.get(chat).sessions[model_id === OPUS ? "claude" : "chatgpt"] };
+}
+/** Whether this question began a session of its own that is told the chat. */
+const anew = ({ asked }, ...told) => {
+  assert.equal(asked.session, "");
+  for (const words of told) assert.ok(asked.text.includes(words), words);
+};
+
+for (const [name, model_id] of [["Claude", OPUS], ["ChatGPT", GPT]]) {
+  test(`${name}: from one account to another and back, each begins anew with the chat`, async (t) => {
+    const all = await setUp(t, model_id);
+    const provider = name.toLowerCase();
+    const { say, record } = all;
+    const first = await say("first");
+    assert.equal(record().who, "a");
+    assert.equal((await say("second")).asked.id, first.asked.id);
+    await signedIn(all, "b", provider);
+    const other = await say("third");
+    anew(other, "first", "second", "Hello from the fake plan.");
+    assert.notEqual(other.asked.id, first.asked.id);
+    assert.deepEqual([record().who, record().id, other.data.turn.status], ["b", other.asked.id, "completed"]);
+    assert.equal((await say("fourth")).asked.id, other.asked.id, "it goes on with its own");
+    await signedIn(all, "a", provider);
+    anew(await say("fifth"), "first", "third", "fourth");
+    // All of them go with the chat.
+    assert.ok([first.asked.id, other.asked.id].every((id) => all.app.store.get(all.chat).past.some((known) => known.id === id)));
+  });
+}
+
+test("a change nobody asked anything in between leaves the session as it is", async (t) => {
+  const all = await setUp(t);
+  const { asked } = await all.say("first");
+  await signedIn(all, "b");
+  await signedIn(all, "a");
+  assert.equal((await all.say("second")).asked.id, asked.id);
+});
+
+test("a chat from before that was written down goes on, and from then on it is", async (t) => {
+  const all = await setUp(t);
+  const { app, chat, say, record } = all;
+  const { asked } = await say("first");
+  app.runs.closeWarm();
+  const { who: _who, ...old } = record();
+  app.store.save({ ...app.store.get(chat), sessions: { claude: old } });
+  const next = await say("second");
+  assert.deepEqual([next.asked.session, next.asked.text, record().who], [asked.id, "second", "a"]);
+  await signedIn(all, "b");
+  anew(await say("third"), "first", "second");
+});
+
+test("a program that is kept ready is not used by another account", async (t) => {
+  const all = await setUp(t);
+  await all.say("first");
+  const { session } = all.app.runs.warm;
+  assert.ok(session.alive);
+  await signedIn(all, "b");
+  anew(await all.say("second"), "first");
+  assert.equal(session.alive, false);
+});
+
+test("somebody else signs in while the program opens: it is opened anew, and nothing went out before", async (t) => {
+  const all = await setUp(t);
+  await all.say("first");
+  all.app.runs.closeWarm();
+  let open;
+  all.drivers.claude.before = () => { all.drivers.claude.before = null; return new Promise((resolve) => { open = resolve; }); };
+  const asking = all.say("second");
+  await until(() => open);
+  await signedIn(all, "b");
+  open();
+  const second = await asking;
+  anew(second, "first");
+  assert.deepEqual([all.log.length, second.data.turn.status, all.record().who], [2, "completed", "b"]);
+});
+
+test("an answer that was cut off goes on in a new session, with what it had done", async (t) => {
+  const all = await setUp(t);
+  await all.say("command crash");
+  assert.equal(all.record().who, "a");
+  await signedIn(all, "b");
+  const next = await all.say("Go on.", { resume: true, turn: all.app.store.turn(all.chat, 1).id });
+  anew(next, "command crash", "python3 sum.py");
+  assert.equal(next.data.turn.status, "completed");
+});
+
+test("of several answers the one that is taken keeps whose session it is", async (t) => {
+  const all = await setUp(t);
+  const { app, server, chat, log } = all;
+  const models = [OPUS, GPT].map((model_id) => ({ model_id, reasoning_effort: "default" }));
+  const { turn } = (await server.ask("POST", "/agent", question(chat, "first", { models }))).frames.at(-1).data;
+  const taken = turn.agent_activity.find((item) => item.name === "ask_several").helpers.find(({ id }) => app.store.get(id).provider === "claude");
+  await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/pick`, { answer: taken.id });
+  assert.equal(all.record().who, "a");
+  assert.equal((await all.say("second")).asked.id, log[0].id);
+  await signedIn(all, "b");
+  anew(await all.say("third"), "first", "second");
+});
+
+test("a helper that is asked again begins anew for another account", async (t) => {
+  const all = await setUp(t);
+  const { app, chat, log, say } = all;
+  await say(`delegate ${JSON.stringify([{ title: "Part", task: "helper one" }])}`);
+  const [helper] = app.store.children(chat);
+  assert.equal(helper.sessions.claude.who, "a");
+  await signedIn(all, "b");
+  await app.runs.start(helper.id, {
+    request: "again", question: "helper two", provider: "claude", model: "opus", label: "Claude Opus", effort: "", files: [], modelId: OPUS, effortId: "default",
+    parent: null, place: { id: "", name: "", access: "own", path: "" },
+  });
+  await until(() => app.runs.idle);
+  await sleep(0);
+  anew({ asked: log.at(-1) }, "helper one", "helper two");
+  assert.equal(app.store.get(helper.id).sessions.claude.who, "b");
+});

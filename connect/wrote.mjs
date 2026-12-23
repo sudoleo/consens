@@ -26,7 +26,7 @@ export function codexWrote({ changes, status }) {
     if (kind?.type === "delete") return { path: file, was: diff, text: null };
     const to = kind?.move_path;
     const end = to ? `\n\nMoved to: ${to}` : "";
-    const marked = lines(end && diff.endsWith(end) ? diff.slice(0, -end.length) : diff).map((line) => line.replace(/\n$/, ""));
+    const marked = lines(end && diff.endsWith(end) ? diff.slice(0, -end.length) : diff).map((line) => line.replace(/\r?\n$/, ""));
     const hunks = [];
     for (const line of marked) {
       const [, start] = /^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@/.exec(line) || [];

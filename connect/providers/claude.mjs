@@ -12,7 +12,7 @@ import { privateDir, writePrivate } from "../paths.mjs";
 import { realFolder } from "../places.mjs";
 import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
-import { accountKey, maskAccount } from "../text.mjs";
+import { accountKey, maskAccount, shownPath } from "../text.mjs";
 import { claudeWrote } from "../wrote.mjs";
 
 /** Older ones silently ignore settings that keep file tools and commands inside the chat folder. */
@@ -96,17 +96,11 @@ export function claudeModels(entries) {
 const OWN_TOOL = /^mcp__consens__/;
 const TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 
-/** Paths leave this computer only relative to the chat's folder. One outside is never mistaken for a file in it. */
-function shownPath(workspace, file) {
-  if (typeof file !== "string") return "";
-  const relative = path.relative(workspace, path.resolve(workspace, file));
-  return relative.startsWith("..") || path.isAbsolute(relative) ? `…/${path.basename(file)}` : relative;
-}
-
 function toolInput(name, input, workspace) {
   if (name === "Bash") return { command: String(input.command || "") };
   if (name === "WebSearch") return { query: String(input.query || "") };
   if (name === "WebFetch") return { url: String(input.url || "") };
+  // Paths leave this computer only relative to the chat's folder.
   return { path: shownPath(workspace, input.file_path) };
 }
 
