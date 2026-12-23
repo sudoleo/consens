@@ -99,7 +99,7 @@ def test_changed_lines_are_commented_and_go_out_with_the_next_message(browser, p
             expect(panel).to_be_hidden()
 
         waiting = page.get_by_role("group", name="2 Kommentare zu geänderten Zeilen")
-        expect(waiting.locator(".composer-line-place")).to_have_text(["kontakt.html · Zeilen 13–15", "impressum.html · Entfernte Zeile 2"])
+        expect(waiting.locator(".composer-line-place")).to_have_text(["kontakt.html · Zeilen 13–15", "impressum.html · Entfernte Zeile 13"])
         assert waiting.locator(".composer-line-place").evaluate_all("nodes => nodes.every(node => node.scrollWidth <= node.clientWidth)"), "the numbers can be read"
         page.wait_for_timeout(300)
         shot(page, f"zeile-eingabefeld-{suffix(view)}")
@@ -119,10 +119,10 @@ def test_changed_lines_are_commented_and_go_out_with_the_next_message(browser, p
         question = sent(page)
         assert question == "\n".join(["Bau das noch um.", "", "Comments on changed lines:", "", "[1] src/pages/kontakt.html, lines 13-15",
                                       "| +  <h1>Schreib uns</h1>", '| +  <form id="kontakt" method="post">', '| +    <input name="mail" type="email" required>', "↳ Bitte ohne Pflichtfeld.", "",
-                                      "[2] impressum.html, line 2 before the change", "| -  <h1>Kontakt</h1>", "↳ Der alte Titel war besser. Er sagte sofort, worum es auf der Seite geht."])
+                                      "[2] impressum.html, line 13 before the change", "| -  <h1>Kontakt</h1>", "↳ Der alte Titel war besser. Er sagte sofort, worum es auf der Seite geht."])
         expect(page.locator("#composerLines")).to_be_hidden()
         bubble = page.locator("#threadAskText")
-        expect(bubble.locator(".thread-ask-note-place")).to_have_text(["kontakt.html · Zeilen 13–15", "impressum.html · Entfernte Zeile 2"])
+        expect(bubble.locator(".thread-ask-note-place")).to_have_text(["kontakt.html · Zeilen 13–15", "impressum.html · Entfernte Zeile 13"])
         expect(bubble).not_to_contain_text("Comments on changed lines")
         frame(page, "accepted", chat_id=page.evaluate("() => window.__asked.at(-1).body.chat_id"), turn_id="t9", status="accepted")
         page.wait_for_timeout(300)
