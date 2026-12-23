@@ -1271,9 +1271,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sessionStorage `consensio.draftFiles.v1`, dazu die Höhe der Dateizeile: `seed()`
   hält ihren Platz im ersten Bild frei. Verglichen wird bei
   `consensio:attachments-change` und mit jedem `composerDrafts.save()`, aber erst,
-  wenn der Wechsel fertig ist (Microtask), Entferntes und Gesendetes wird sofort
-  geschrieben. Der neue Stand ersetzt den alten in einer Transaktion, sein Name
-  steht erst danach in sessionStorage. Solange seine Seite lebt, hält ein Tab die
+  wenn der Wechsel fertig ist (Microtask), und dann sofort geschrieben. Eine Datei,
+  die erst nach einem Chatwechsel fertig gelesen ist, meldet `attachments.js`
+  selbst. Der neue Stand ersetzt den alten in einer Transaktion. Sein Name steht
+  gleich in sessionStorage, außer dort steht noch der Eintrag eines anderen Tabs:
+  dann erst danach. Geht nach dem Neuladen eine Nachricht hinaus, bevor die
+  Dateien zurück sind, verfallen nur die ihres Chats. Solange seine Seite lebt, hält ein Tab die
   Sperre seines Eintrags (`navigator.locks`, `consens-draft-<Tab>`): Ein
   duplizierter Tab bekommt sie nicht und übernimmt die Dateien in einen eigenen
   Eintrag. Nie gespeichert werden Dateien temporärer

@@ -25,7 +25,6 @@
   const TAB_KEY = "consensio.draftFiles.v1";
   // `most` counts tabs; the drafts of one are limited in composer-drafts.js.
   const store = App.deviceStore.area("drafts", { most: 5, days: 7 });
-  const SAVE_AFTER_MS = 250;
 
   const uidNow = () => {
     const session = App.expectedSession?.();
@@ -46,9 +45,9 @@
   let ready = !mine;
   let tab = mine?.tab || "";
   let written = "";
-  let timer = 0;
   let asked = false;
-  let sent = false;
+  // The chats a message went out of before their files were back.
+  const sent = new Set();
 
   // A tab holds the lock of its record for as long as its page lives. After a
   // reload the page before may take a moment to be gone. Without an answer the
@@ -78,14 +77,12 @@
     queueMicrotask(() => { asked = false; compare(); });
   }
   function compare() {
-    clearTimeout(timer);
     if (!ready) return;
     const drafts = (App.composerDrafts?.files() || []).map(([key, files]) => [key, files.filter(keepable)]).filter(([, files]) => files.length);
     const now = JSON.stringify(drafts.map(([key, files]) => [key, files.map(file => [file.name, file.size, file.data.length, file.data.slice(-24)])]));
-    // A removed or sent file goes at once.
     if (now === written || (!written && !drafts.length)) return;
-    if (drafts.length && now.length > written.length) timer = setTimeout(write, SAVE_AFTER_MS, drafts, now);
-    else write(drafts, now);
+    // At once: the page may be reloaded the moment the file stands there.
+    write(drafts, now);
   }
   function write(drafts, now) {
     const uid = uidNow();
@@ -101,13 +98,20 @@
       claim(tab);
     }
     const place = { uid, tab, height: bar()?.offsetHeight || 0, chat: App.composerDrafts.current() };
-    // Named only once it lies there: until then a reload finds the one before.
+    // A record of another tab stays named until this tab's own lies there: a
+    // reload before that finds the one before. Its own is named at once.
+    let named = null;
+    try { named = JSON.parse(sessionStorage.getItem(TAB_KEY) || "null"); } catch (_) { /* blocked or broken */ }
+    if (!named || named.tab === tab) mark(place);
     store.put(tab, drafts.map(([key, files]) => [key, files.map(({ name, mime, size, data }) => ({ name, mime, size, data }))]))
-      .then(kept => { if (kept && written === now) mark(place); });
+      .then(kept => {
+        if (written !== now) return;
+        if (kept) mark(place);
+        else if (!named) mark(null);
+      });
   }
 
   function forget() {
-    clearTimeout(timer);
     mark(null);
     ready = true;
     mine = null;
@@ -144,7 +148,7 @@
     if (uid === uidNow() && Array.isArray(drafts)) {
       for (const [key, files] of drafts) {
         // The message went out before its files were back.
-        if (sent && key === mine.chat) continue;
+        if (sent.has(key)) continue;
         App.composerDrafts.addFiles(key, files);
       }
     }
@@ -162,7 +166,8 @@
   if (mine) {
     // A run picked up again after the reload is no message of now.
     window.addEventListener("consensio:run-registry-change", event => {
-      if (event.detail?.type === "created" && event.detail.context?.metadata.unsent) sent = true;
+      const run = event.detail?.type === "created" && event.detail.context;
+      if (run?.metadata.unsent) sent.add(run.basis?.bookmarkId || "new");
     });
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", restore, { once: true });
     else restore();

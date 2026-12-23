@@ -1597,6 +1597,9 @@
             if (options && options.origin) attachment.origin = options.origin;
             list.push(attachment);
             if (own === tray) renderAttachmentChips();
+            // Read for a draft that is set aside by now: it is kept with it
+            // (draft-files.js), and the field shows nothing of it.
+            else window.App?.draftFiles?.save();
             trackAppEvent("app_attachment_added", {
               mime: shrunk ? shrunk.mime : mime,
               source: source,

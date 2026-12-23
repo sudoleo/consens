@@ -206,6 +206,40 @@ describe("the files of a draft", () => {
     expect(base.records.size).toBe(0);
   });
 
+  it("stay with their chat when a message goes out in another one before they were back", async () => {
+    const base = database();
+    const page = boot(base);
+    page.show("alpha");
+    page.attach();
+    page.show("beta");
+    page.show("alpha");
+    await page.settle();
+    gone(page);
+    const again = boot(base, { tab: page.tab(), chat: "alpha" });
+    again.show("beta");
+    again.show("beta", "created", { context: { basis: { bookmarkId: "beta" }, metadata: { unsent: true } } });
+    await again.settle();
+    expect(again.files()).toEqual([]);
+    again.show("alpha");
+    expect(again.files()).toEqual(["plan.txt"]);
+    expect(names(base)).toEqual(["alpha: plan.txt"]);
+  });
+
+  it("are stored and named at once, for a reload right after", async () => {
+    const base = database();
+    const page = boot(base);
+    page.attach();
+    await page.settle(0);
+    // The page goes on the next moment, before anything answered.
+    expect(JSON.parse(page.tab())).toMatchObject({ uid: "u1" });
+    page.window.dispatchEvent(new page.window.Event("pagehide"));
+    await page.settle(60);
+    expect(names(base)).toEqual(["new: plan.txt"]);
+    gone(page);
+    const again = boot(base, { tab: page.tab() });
+    await vi.waitFor(() => expect(again.files()).toEqual(["plan.txt"]));
+  });
+
   it("are back beside an answer that is picked up again after the reload", async () => {
     const base = database();
     const page = boot(base);
