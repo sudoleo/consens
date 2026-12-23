@@ -163,10 +163,11 @@
     made.body = element("div", "several-body consensus-answer-body markdown-content");
     made.files = element("div", "several-files");
     made.changes = element("div", "several-changes");
+    made.said = given(element("p", "several-said"));
     made.line = given(element("p", "several-line"));
     made.hold = element("div", "several-hold agent-hold");
     made.hold.hidden = true;
-    made.node = element("section", "several-answer", [element("header", "several-head", [made.name, made.time, made.take]), made.body, made.changes, made.files, made.line, made.hold]);
+    made.node = element("section", "several-answer", [element("header", "several-head", [made.name, made.time, made.take]), made.body, made.changes, made.files, made.said, made.line, made.hold]);
     made.node.id = id;
     made.node.setAttribute("aria-label", label);
     made.sign = element("span", "helper-sign");
@@ -213,6 +214,9 @@
     if (helper) App.connectHelpers.keepTime(one.time, helper, own.device);
     App.connectHelpers.sign(one.sign, own.turn && works(helper) ? "failed" : running && helper?.waiting ? "asking" : helper?.state || "queued");
     App.connectHold?.draw(one.hold, running ? reader : null, { provider: App.connect?.PROVIDERS?.[one.plan]?.name || one.label, focus: one.name });
+    // Its words between two steps leave the answer's place: the newest sentence stays over the line, as in a chat with one model.
+    say(one.said, running && !text ? App.agentActivity.newestSentence(reader?.events) : "");
+    one.said.hidden = !one.said.textContent;
     // Under the words, so that nothing moves up when it goes.
     // While it writes, the words say that it works.
     const step = !helper ? App.t("Thinking…") : !text || (running && helper.step) ? App.connectHelpers.line(helper, own.device) : "";

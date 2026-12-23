@@ -2493,7 +2493,7 @@ describe("single-model agent chat", () => {
       // The other tab sent the same words into this turn.
       handlers.activity.receive({ version: 1, step_id: "completion:2", id: "completion:2/note-000000000000",
         kind: "progress", text: "On Tuesday, please", from_user: true });
-      expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sends after this response");
+      expect(queue.querySelector(".agent-queue-state").textContent).toBe("Goes out as soon as the connection is back");
       read();
     }
     expect(queue.querySelector(".agent-queue-item")).toBeNull();

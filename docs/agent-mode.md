@@ -4118,7 +4118,7 @@ der VM) und, nur mit der VM, der Checkpoint:
   als Zeile in `#agentQueue` über dem Feld. Vor dem
   ersten Schritt des Laufs (Anfrage noch unterwegs) wartet sie
   und geht beim ersten Aktivitäts-Frame
-  hinein (`deliverQueued`, ein Versuch je Nachricht; `metadata.runActive`,
+  hinein (`deliverQueued`; `metadata.runActive`,
   denn schon gesendet heißt nicht laufend: bis zum ersten Schritt lehnt der
   Server mit 409 ab). Als „Sends after this response“ (mit ×) wartet sie
   über dem Feld, wenn Dateien an ihr hängen oder
@@ -4152,6 +4152,23 @@ der VM) und, nur mit der VM, der Checkpoint:
   Worte (`from_user`, nie übersetzt). Kommt sie erst nach der fertigen
   Antwort an, sagt die Aktivität das (`NOTES_UNREAD`), und die Seite schickt
   sie als nächste Nachricht.
+- *Was lange läuft, macht Platz.* Von selbst bricht nichts ab. Damit die
+  Nachricht trotzdem nicht auf das Ende eines langen Aufrufs wartet, laufen
+  Befehl, Paketinstallation, Helfer und Modellvergleich
+  (`CALLS_THAT_MAY_GO_ON`) hinter der Antwort weiter, sobald sie
+  `LEAVE_AFTER_SECONDS` (3 s) gelaufen sind: Der Aufruf bekommt vorerst
+  `CALL_GOES_ON` als Ergebnis, der nächste Schritt liest die Nachricht, und das
+  echte Ergebnis kommt als `RESULT_FROM_BEHIND` vor dem ersten Schritt nach seinem Ende.
+  Die Antwort wird erst fertig, wenn nichts mehr dahinter läuft, Stopp beendet
+  alles (`_end_behind`). Aufrufe desselben Batches, die nach ihm kämen, laufen
+  nicht (`CALL_AFTER_LEFT`). Das Werkzeugereignis trägt `behind`. Der erste
+  Schritt nach einer Nachricht zeigt seinen Text ab dem ersten Wort statt erst nach
+  `ANSWER_HOLD_CHARS` (`value.reply`); folgt ein Aufruf, wird er zur Notiz.
+- *Worauf sie wartet.* Wartet eine Nachricht länger als vier Sekunden, nennt die
+  Zeile den Grund (`waitsFor`: Datei, Befehl, Suche, andere Modelle, Schritt,
+  Schreiben, Nachdenken). War die Leitung weg, geht sie unter derselben ID von
+  selbst noch einmal hinaus (`redeliver`, bis zu fünfmal und mit der nächsten
+  Aktivität); bis dahin steht „Goes out as soon as the connection is back“.
 - *Sofort senden („Send now“, Claude Codes Interrupt).* „Send now“ in der
   Zeile einer noch ungelesenen Nachricht (`hurry`,
   `POST …/notes/{note_id}/now`, `AgentSessionStore.hurry_user_note` setzt

@@ -56,6 +56,9 @@
     return step;
   }
 
+  // The newest sentence the model said between its steps, as the chat shows it. An older program sends none.
+  const readSaid = raw => App.agentActivity?.sentenceOf?.(text(raw.said, 1000)) || "";
+
   function readTask(raw, device, offset) {
     const id = App.connect.chatId(device, raw?.id);
     if (!id || !STATES.has(raw.state)) return null;
@@ -63,7 +66,7 @@
     App.connect.setAuthor(id, plan);
     const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
     return { id, device, state: raw.waiting === true && raw.state === "running" ? "asking" : raw.state, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
-      since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), gist: text(raw.gist), code: text(raw.code, 40),
+      since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), said: readSaid(raw), gist: text(raw.gist), code: text(raw.code, 40),
       resets_at: text(raw.resets_at, 40), resumable: raw.resumable === true };
   }
 
@@ -97,7 +100,7 @@
       const id = App.connect.chatId(device, raw?.id);
       const task = line.tasks.get(id);
       if (!task) continue;
-      line.tasks.set(id, { ...task, step: readStep(raw.step, task.helpers) });
+      line.tasks.set(id, { ...task, step: readStep(raw.step, task.helpers), said: raw.said === undefined ? task.said : readSaid(raw) });
       steps.push(id);
     }
     if (only) { if (steps.length) changed(steps); return; }
@@ -229,7 +232,8 @@
     return { id: run.bookmark.id, run: run.runId, device: config.planDevice || "", state: hold ? "asking" : queued ? "queued" : "running",
       title: String(run.bookmark.title || run.question || ""), plan: App.connect?.planOf?.(config.agentSettings?.model_id) || "",
       label: metadata.agentSettings?.label || "", since: run.startedAt, ended: 0, code: "", gist: "", resets_at: "",
-      step: latest(events, item => item.kind === "tool" ? item.name !== "update_plan" : item.kind === "progress" && !item.from_user && !item.from_agent && item.text) };
+      step: latest(events, item => item.kind === "tool" ? item.name !== "update_plan" : item.kind === "progress" && !item.from_user && !item.from_agent && item.text),
+      said: App.agentActivity?.newestSentence?.(events) || "" };
   }
 
   // The tasks by chat. A run of this page comes before what its computer said
@@ -247,7 +251,7 @@
       const said = view.get(own.id);
       // Only the computer knows that one of the helpers waits for the person.
       if (said?.state === "asking" && own.state === "running") own.state = "asking";
-      view.set(own.id, said && EXECUTING.has(said.state) && !own.step ? { ...own, step: said.step } : own);
+      view.set(own.id, said && EXECUTING.has(said.state) && !own.step ? { ...own, step: said.step, said: said.said } : own);
     }
     return view;
   }
@@ -370,7 +374,7 @@
         { retry: false, device: task.device });
       return card ? App.t(task.code === "limit_reached" ? card.body : card.title) : App.t("The answer couldn’t be completed.");
     }
-    return say(App.agentActivity?.stepWords?.(task.step) || "Thinking…");
+    return task.said || say(App.agentActivity?.stepWords?.(task.step) || "Thinking…");
   }
 
   // Whole minutes gone by; none in the first, where the chat itself counts seconds.
