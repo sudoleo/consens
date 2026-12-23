@@ -373,6 +373,12 @@ export class Copies {
     return file?.bytes ? file : Object.hasOwn(copy.marks, name) ? "other" : null;
   }
 
+  /** A file of the project as it was when the copy was made, and as it is now, both without `bytes` where they are too large (`limit` for that of now). */
+  versions(id, name, limit) {
+    const copy = this.get(id);
+    return { base: this.base(copy, name), now: readPlain(copy.project, native(name), limit) };
+  }
+
   /** A file as it is now. Of a large one `print` stands for its content, so that it never has to be in memory. */
   async version(folder, name) {
     const file = readPlain(folder, native(name), MAX_TEXT);
@@ -537,6 +543,7 @@ export class Copies {
    * against the project's file as it is now, or against what both began with
    * where the two clash, for the first `most` files and in `room` characters
    * for all together. `were`: how the project's files are now, for `arrived`.
+   * `theirs`: those of them that have changes of their own (kept.mjs).
    * `state` and `now` as there; null where the project may not be looked at.
    */
   async missing(id, may = always, { most = Infinity, room = Infinity } = {}) {
@@ -558,7 +565,7 @@ export class Copies {
       }
       return { path: one.name, ...(one.was === one.name ? {} : { was: one.was }), kind: one.kind, why, program: Boolean(one.mine?.mode && runs(one.mine) && !(one.there?.mode && runs(one.there))), text };
     });
-    return { state: this.state({ found, past, left }), folder: copy.folder, files, left, now, were: new Map(found.map(({ name, there }) => [name, stateOf(there)])) };
+    return { state: this.state({ found, past, left }), folder: copy.folder, files, left, now, were: new Map(found.map(({ name, there }) => [name, stateOf(there)])), theirs: found.filter(({ base, there }) => there?.mode !== undefined && !same(base, there)).map(({ was }) => was) };
   }
 
   /**

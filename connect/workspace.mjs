@@ -300,6 +300,20 @@ export function openPlain(folder, name) {
   throw new Error("link");
 }
 
+/** Copies one plain file to the new file `to` and returns its size. Throws where it is no plain file, or larger than `most`. */
+export async function copyPlain(folder, name, to, most) {
+  const handle = openPlain(folder, name);
+  try {
+    const stat = fs.fstatSync(handle);
+    if (stat.size > most) throw Object.assign(new Error("large"), { code: "too_large" });
+    await fs.promises.copyFile(pathOf(handle, stat, path.join(folder, name)), to, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
+    await fs.promises.chmod(to, 0o600);
+    return fs.statSync(to).size;
+  } finally {
+    fs.closeSync(handle);
+  }
+}
+
 function readAll(handle, size) {
   const bytes = Buffer.alloc(size);
   let got = 0;

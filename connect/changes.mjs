@@ -379,6 +379,15 @@ export class Changes {
   /** The changed lines of one file of the list, or null. */
   lines(chat, turn, index) { return readJson(path.join(this.kept(chat), `${turn}.json`), null, { damaged: null })?.files?.[index] || null; }
 
+  /** Puts the lines of one file into it, also where there was no list. Returns whether they are there. */
+  put(chat, turn, index, lines) {
+    const shown = path.join(this.kept(chat), `${turn}.json`);
+    const files = readJson(shown, null, { damaged: null })?.files || [];
+    while (files.length < index) files.push(null);
+    files[index] = lines;
+    return write({ shown, log: (error) => this.log("changes_failed", { error: error.code || error.name }) }, files);
+  }
+
   used() { return [...this.jobs].map((job) => job.place); }
 
   /** The same without an answer, for a day may pass without one. Never throws. */

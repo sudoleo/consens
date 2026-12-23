@@ -22,6 +22,7 @@ import { instructions, projectRules, withHistory } from "./instructions.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { cutOff, resumable } from "./resume.mjs";
+import { Kept } from "./kept.mjs";
 import { Projects } from "./projects.mjs";
 import { Slots } from "./slots.mjs";
 import { Several, undecided } from "./several.mjs";
@@ -74,6 +75,7 @@ export class Runs {
     this.tasks = new Tasks({ store, running: this.running });
     this.news = new News({ store, running: this.running, send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
+    this.kept = new Kept({ store, projects: this.projects, changes, log });
     this.helpers = new Helpers(this, { offers, limited, label });
     this.consens = new ConsensHelpers(this, { send });
     this.several = new Several(this);
@@ -144,7 +146,10 @@ export class Runs {
         continue;
       }
       if (turn?.named) this.consens.over(turn.client_request_id);
-      if (turn?.status === "pending") this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
+      if (turn?.status === "pending") {
+        this.kept.after(chat.id, turn);
+        this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
+      }
       // The answer had ended, and only its chat was not written any more.
       else this.store.keep(turn ? this.ended(chat, turn) : { ...chat, running: 0 });
     }
@@ -354,6 +359,7 @@ export class Runs {
       this.intact(run);
       run.missing = await this.missing(run);
       run.reads = run.missing?.folders || [];
+      if (run.missing && !parent) await this.kept.before(run.chat, turn, run.missing);
       if (run.stopping || run.over) return this.end(run, { k: "failed", code: run.stopping || "interrupted" });
       this.intact(run);
       let result = await this.ask(run, folder);
@@ -1088,6 +1094,7 @@ export class Runs {
     const record = run.read && chat.sessions[run.provider];
     if (record) chat = { ...chat, sessions: { ...chat.sessions, [run.provider]: { ...record, seen: turn.position } } };
     let failure = result.k === "done" ? null : result;
+    if (run.missing) this.kept.after(run.chat, turn);
     let saved = this.close(chat, turn, failure);
     if (!failure) this.after?.concluding(run, turn);
     const error = this.store.keep(saved, turn);
