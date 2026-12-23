@@ -190,16 +190,24 @@ test("a command that cut itself loose is found by the session's folder", { skip:
   const quiet = { detached: true, stdio: "ignore" };
   const marked = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { ...quiet, cwd: "/", env });
   const others = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { ...quiet, cwd: workspace, env: { PATH: "/usr/bin:/bin" } });
+  t.after(() => marked.kill("SIGKILL"));
   t.after(() => others.kill("SIGKILL"));
   const wanted = [marked.pid];
   if (process.platform === "darwin") {
     const loose = `use POSIX; if (fork) { exit } setsid(); if (fork) { exit } print "$$\\n"; open(STDOUT, ">/dev/null"); sleep 30`;
     wanted.push(Number(spawnSync("/usr/bin/perl", ["-e", loose], { cwd: workspace, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).stdout));
   }
-  await sleep(100);
-  assert.deepEqual((await strays({ tmp, workspace, since })).sort(), wanted.sort());
-  await endStrays({ tmp, workspace, since });
-  assert.deepEqual(await strays({ tmp, workspace, since }), []);
+  const session = { tmp, workspace, since };
+  const found = await until(async () => {
+    const pids = await strays(session);
+    return wanted.every((pid) => pids.includes(pid)) && pids;
+  });
+  assert.deepEqual(found.sort(), wanted.sort());
+  await endStrays(session);
+  // Sending SIGKILL can return while Linux still exposes the process in /proc.
+  await until(() => marked.signalCode !== null || marked.exitCode !== null);
+  assert.equal(marked.signalCode, "SIGKILL");
+  await until(async () => (await strays(session)).length === 0);
   assert.equal(others.exitCode ?? others.signalCode, null);
 });
 
