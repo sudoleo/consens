@@ -146,7 +146,7 @@ def _opening(token):
     try:
         return agent_apps.read_open(token)
     except agent_apps.InvalidToken:
-        return connect_views.read_open(token), "/"
+        return connect_views.read_open(token)
 
 
 def _same(held, session):

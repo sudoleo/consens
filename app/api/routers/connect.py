@@ -24,7 +24,7 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import Response
 
 from app.api.routers import agent, chat
-from app.core import config as cfg
+from app.core import config as cfg, i18n
 from app.core.observability import safe_exception
 from app.core.rate_limit import (
     RATE_LIMITED_CODE, ApiUidRateLimitExceeded, api_uid_limiter, client_ip_key, limiter, rate_limit_message,
@@ -855,6 +855,8 @@ class ViewRequest(BaseModel):
     key: str = Field(max_length=16)
     # In the page's own frame, or else in a tab of its own.
     framed: bool = False
+    # Where in the project it goes on.
+    path: str = Field(default="/", max_length=agent_apps.PATH_CHARS)
 
 
 @router.post("/connect/views")
@@ -870,8 +872,9 @@ def open_view(request: Request, payload: ViewRequest):
     site = connect_views.site_of(request.headers.get("origin", ""), request.headers.get("host", "")) if payload.framed else ""
     if payload.framed and not site:
         raise _refused("not_found")
-    view = connect_views.View(uid, payload.device_id, payload.view, payload.key, site)
-    return {"url": agent_apps.open_url(connect_views.issue_open(view))}
+    language = i18n.chosen_language(request.cookies.get(i18n.LANGUAGE_COOKIE)) or ""
+    view = connect_views.View(uid, payload.device_id, payload.view, payload.key, site, language)
+    return {"url": agent_apps.open_url(connect_views.issue_open(view, payload.path))}
 
 
 # --- Passing through ----------------------------------------------------------

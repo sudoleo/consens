@@ -162,8 +162,8 @@ def seen(server, project, lines, monkeypatch):  # noqa: F811
     viewer.ports[VIEW] = project
     site = str(server.client.base_url).rstrip("/")
 
-    def opened(framed=True, view=VIEW, key=KEY):
-        body = {"device_id": computer.id, "view": view, "key": key, "framed": framed}
+    def opened(framed=True, view=VIEW, key=KEY, **more):
+        body = {"device_id": computer.id, "view": view, "key": key, "framed": framed, **more}
         return server.client.post("/connect/views", json=body, headers={**headers(), "Origin": site})
 
     def browser(framed=True, **more):
@@ -238,6 +238,15 @@ def test_a_page_that_leads_elsewhere_says_so_instead_of_going_there(seen):
     assert page.status_code == 200 and 'href="https://login.example/x?&lt;y&gt;" target="_blank"' in page.text
     assert "führt aus dem Projekt hinaus" in page.text and '"state": "away"' in page.text
     assert client.get("/home").headers["location"] == "/"
+    # A view that is locked in opens no window, so it offers none.
+    seen.viewer.limited = True
+    assert "<a " not in seen.browser().get("/away").text
+
+
+def test_the_pages_of_ours_speak_the_language_of_the_page_around_them(seen):
+    seen.server.client.cookies.set("consens_lang", "de")
+    page = seen.browser().get("/away", headers={"accept-language": "en"})
+    assert '<html lang="de"' in page.text and "führt aus dem Projekt hinaus" in page.text
 
 
 @pytest.mark.parametrize("reason,status", [("over", 410), ("ended", 503), ("starting", 503), ("refused", 502), ("made up", 502)])
@@ -336,6 +345,12 @@ def test_a_socket_of_the_project_goes_through_with_its_name(seen, project):
         assert page.recv(timeout=5) == "x" * 200_000
     until(lambda: seen.lines._streams == 0)
     web.shutdown()
+
+
+@pytest.mark.parametrize("path, goes", [("/cookie?tab=2#prices", "/cookie?tab=2#prices"), ("//other.example/x", "/"), ("https://other.example", "/"), ("/\\other.example", "/")])
+def test_a_page_opened_anew_goes_on_where_it_was_and_only_there(seen, path, goes):
+    client = seen.browser(path=path)
+    assert client.trail[1].headers["location"] == goes
 
 
 def test_the_app_page_may_hold_the_frame_and_no_other_page_may(monkeypatch):

@@ -66,14 +66,15 @@ SESSION_SECONDS = 12 * 60 * 60
 
 class View:
     """Whose computer, which view there, and the page of consens.io that shows
-    it (``site``), "" for a tab of its own. ``port`` and ``limited`` are what
-    the computer said of the connection at hand."""
+    it (``site``), "" for a tab of its own. ``language`` is that page's: the
+    browser alone would give its own. ``port`` and ``limited`` are what the
+    computer said of the connection at hand."""
 
-    __slots__ = ("uid", "device_id", "name", "key", "site", "port", "limited")
+    __slots__ = ("uid", "device_id", "name", "key", "site", "language", "port", "limited")
 
-    def __init__(self, uid: str, device_id: str, name: str, key: str, site: str = ""):
+    def __init__(self, uid: str, device_id: str, name: str, key: str, site: str = "", language: str = ""):
         self.uid, self.device_id, self.name, self.key, self.site = uid, device_id, name, key, site
-        self.port, self.limited = 0, False
+        self.language, self.port, self.limited = language, 0, False
 
     @property
     def store(self) -> tuple:
@@ -91,25 +92,26 @@ def site_of(origin: str, host: str) -> str:
     return origin if _SITE.fullmatch(origin) and origin.split("://", 1)[1] == host.strip().lower() else ""
 
 
-def _issue(purpose: bytes, view: View, now: float | None) -> str:
-    payload = json.dumps([view.uid, view.device_id, view.name, view.key, view.site], separators=(",", ":")).encode()
+def _issue(purpose: bytes, view: View, now: float | None, *more: str) -> str:
+    payload = json.dumps([view.uid, view.device_id, view.name, view.key, view.site, view.language, *more], separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     return agent_apps.cipher(purpose).encrypt_at_time(payload, int(time.time() if now is None else now)).decode("ascii")
 
 
-def _read(purpose: bytes, token: str, seconds: int, now: float | None) -> View:
+def _read(purpose: bytes, token: str, seconds: int, now: float | None) -> list:
     if not agent_apps.is_token(token):
         raise InvalidToken
     payload = agent_apps.cipher(purpose).decrypt_at_time(token.encode("ascii"), seconds, int(time.time() if now is None else now))
     # Only this server writes under this key, so the form is its own.
-    return View(*json.loads(payload))
+    return json.loads(payload)
 
 
-def issue_open(view: View, *, now: float | None = None) -> str:
-    return _issue(b"connect-view-open", view, now)
+def issue_open(view: View, path: str = "/", *, now: float | None = None) -> str:
+    return _issue(b"connect-view-open", view, now, agent_apps.start_path(path))
 
 
-def read_open(token: str, *, now: float | None = None) -> View:
-    return _read(b"connect-view-open", token, agent_apps.OPEN_SECONDS, now)
+def read_open(token: str, *, now: float | None = None) -> tuple[View, str]:
+    *view, path = _read(b"connect-view-open", token, agent_apps.OPEN_SECONDS, now)
+    return View(*view), path
 
 
 def issue_session(view: View, *, now: float | None = None) -> str:
@@ -117,7 +119,7 @@ def issue_session(view: View, *, now: float | None = None) -> str:
 
 
 def read_session(token: str, *, now: float | None = None) -> View:
-    return _read(b"connect-view-session", token, SESSION_SECONDS, now)
+    return View(*_read(b"connect-view-session", token, SESSION_SECONDS, now))
 
 
 class Stream:

@@ -115,11 +115,11 @@ export class Running extends EventEmitter {
    * be looked at. `access`, `place`, `device`, `at` and `lies` are the right it
    * began with (runs.mjs `lost`).
    */
-  start({ chat, command, folder, title, port = 0, locked = false, access = "own", ...right }) {
+  start({ id = randomBytes(8).toString("hex"), chat, command, folder, title, port = 0, locked = false, access = "own", ...right }) {
     const refused = this.shut ? "shut" : this.full(chat);
     if (refused) throw Object.assign(new Error(refused), { code: refused });
     const entry = {
-      id: randomBytes(8).toString("hex"), chat, command, folder, title: plainText(title, TITLE_CHARS) || "Project", wanted: port, locked, access, right,
+      id, chat, command, folder, title: plainText(title, TITLE_CHARS) || "Project", wanted: port, locked, access, right,
       port: 0, host: "", state: "starting", code: "", exit: null, since: this.clock(), ended: 0, log: "", mark: "", pid: 0, birth: "", watching: 0, unseen: 0, kb: 0,
     };
     this.entries.set(entry.id, entry);
@@ -132,14 +132,10 @@ export class Running extends EventEmitter {
     return this.shown(entry);
   }
 
-  /** The same once more, on somebody's click. `right` is the one that holds now. */
+  /** The same once more, on somebody's click, under its name from before: the answer that began it still leads to it. `right` is the one that holds now. */
   again(id, { locked, access, folder, ...right }) {
     const { chat, command, title, wanted } = this.entries.get(id);
-    const next = this.start({ chat, command, folder, title, port: wanted, locked, access, ...right });
-    this.entries.delete(id);
-    this.keep();
-    this.changed(chat);
-    return next;
+    return this.start({ id, chat, command, folder, title, port: wanted, locked, access, ...right });
   }
 
   async search() {

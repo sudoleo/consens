@@ -104,7 +104,7 @@ def _hash(text: str) -> str:
 
 
 async def refusal(scope, send, view: View, reason: str, language: str) -> None:
-    reason = reason if reason in _REASONS else "refused"
+    reason, language = reason if reason in _REASONS else "refused", view.language or language
     status, title, text = _REASONS[reason]
     headers, body = _own_page(view, _t(title, language), html.escape(_t(text, language)), language, {"state": reason})
     await _respond(send, status, headers, b"" if scope.get("method") == "HEAD" else body)
@@ -113,8 +113,10 @@ async def refusal(scope, send, view: View, reason: str, language: str) -> None:
 async def away(send, view: View, address: str, language: str) -> None:
     """The project leads to another address. The frame does not go there: what
     is shown in it would then no longer be the project."""
-    parts = urlsplit(address)
-    link = (f'<a href="{html.escape(address)}" target="_blank" rel="noopener noreferrer">{html.escape(parts.netloc)}</a>')
+    language, link = view.language or language, html.escape(urlsplit(address).netloc)
+    # A view that is locked in may not open windows either.
+    if not view.limited:
+        link = f'<a href="{html.escape(address)}" target="_blank" rel="noopener noreferrer">{link}</a>'
     text = html.escape(_t("This page leads to another address: {address}", language, {"address": "\0"})).replace("\0", link)
     headers, body = _own_page(view, _t("This leads out of the project", language), text, language, {"state": "away"})
     await _respond(send, 200, headers, body)
