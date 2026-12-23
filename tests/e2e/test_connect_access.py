@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from playwright.sync_api import expect
+from test_touch_targets import HIT_AREA
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, SOL, VIEWS, Computer, _iso, _json, ask, chat_row, device, frame, open_app, open_models,
     phase4_server, pick, settled, shot, suffix, turn)
@@ -917,5 +918,20 @@ def test_a_browser_without_storage_keeps_its_key_for_the_page(browser, phase4_se
         page.locator("#sendButton").click()
         page.wait_for_function("() => Boolean(window.__asked)")
         assert asked(page)[0]["project"]["access"] == "own"
+    finally:
+        context.close()
+
+
+def test_the_sign_of_the_level_takes_a_finger(browser, phase4_server):
+    context, page, _ = start(browser, phase4_server, PHONE)
+    try:
+        in_folder(page)
+        begin(page)
+        page.locator("#questionInput").click()
+        chip = page.locator("#composerAccess")
+        expect(chip).to_be_visible()
+        page.wait_for_function("() => !document.body.matches('.composer-animating, .composer-gliding')")
+        area = chip.evaluate(HIT_AREA)
+        assert min(area["hit"]) >= 43, area
     finally:
         context.close()

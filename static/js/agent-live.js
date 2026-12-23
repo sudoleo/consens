@@ -58,8 +58,12 @@
   // server's keepalive comes every 15 s, so longer silence means it is dead.
   const STREAM_QUIET_MS = 20000;
   const REQUEST_TIMEOUT_MS = 10000;
-  // Network errors back off up to this delay; `online` polls at once.
+  // Unreachable (no network, or the server answers for a computer that is
+  // away, 5xx): the pauses grow up to this. Someone looking at the page sees
+  // the run go on within seconds of the computer's return; `online` and a
+  // visible tab poll at once.
   const MAX_BACKOFF_MS = 10000;
+  const MAX_VISIBLE_BACKOFF_MS = 2500;
   // Another worker, a restart or an expired buffer: in buffering mode, stop
   // polling after this many consecutive "unknown" answers.
   const MAX_UNKNOWN = 4;
@@ -106,12 +110,19 @@
     const finished = new Promise(resolve => { resolveFinished = resolve; });
     let stopped = false, polling = false, engaged = false, bytesSeen = false, persistent = false, answered = false;
     let silenceTimer = null, pollTimer = null, controller = null;
-    let unknown = 0, gone = 0, goneSince = 0, failures = 0, cursor = 0, inFlight = false, offline = false;
+    let unknown = 0, gone = 0, goneSince = 0, failures = 0, cursor = 0, inFlight = false, offline = false, woken = false;
     let elsewhereDelay = elsewhereMs, followSince = 0, lastByte = 0;
 
     function clearTimers() {
       clearTimeout(silenceTimer); silenceTimer = null;
       clearTimeout(pollTimer); pollTimer = null;
+    }
+    // Only a real answer about the turn is a way back: a 5xx, or frames this
+    // server does not hold while the saved turn cannot be asked for, is none.
+    // Otherwise the live line changes its mind with every poll.
+    function reached() {
+      failures = 0;
+      setOffline(false);
     }
     function setOffline(value) {
       if (offline === value) return;
@@ -143,7 +154,14 @@
       stop();
     }
     function wake() {
-      if (stopped || !polling || inFlight || document.visibilityState === 'hidden') return;
+      if (stopped || !polling || document.visibilityState === 'hidden') return;
+      if (inFlight) {
+        // A request that left before the network came back may hang until
+        // its deadline. While the turn still counts as reachable it is kept.
+        woken = true;
+        if (offline) controller?.abort();
+        return;
+      }
       clearTimeout(pollTimer); pollTimer = null;
       poll();
     }
@@ -163,7 +181,8 @@
       pollTimer = setTimeout(() => { pollTimer = null; poll(); }, Math.max(ms, quiet));
     }
     function backoff() {
-      return Math.min(MAX_BACKOFF_MS, pollMs * 2 ** Math.min(failures - 1, 6));
+      const most = document.visibilityState === 'hidden' ? MAX_BACKOFF_MS : MAX_VISIBLE_BACKOFF_MS;
+      return Math.min(most, pollMs * 2 ** Math.min(failures - 1, 6));
     }
     async function savedState() {
       // The saved turn decides once this server holds no frames for it.
@@ -175,12 +194,13 @@
       if (stopped || !polling || inFlight) return;
       // One poll at a time, including its saved-state check: `online` and a
       // visible tab must not start a second one beside it.
-      inFlight = true;
+      inFlight = true; woken = false;
       try { await pollOnce(); } catch (_) {
         // A frame its handler could not apply never ends the following: the
         // next poll asks after it (the cursor passed it already).
         if (!stopped && polling) { failures += 1; schedule(backoff()); }
       } finally { inFlight = false; }
+      if (woken && failures) wake();
     }
     // Asked after a poll that brought no frame: nothing new for followMs,
     // neither polled nor streamed, and no pause waiting for the user.
@@ -197,6 +217,7 @@
       if (stopped || !polling) return;
       if (outcome?.data?.turn) { finish(outcome); return; }
       if (outcome === 'offline') { failures += 1; setOffline(true); schedule(backoff()); return; }
+      reached();
       if (expired()) { finish(null); return; }
       if (outcome === 'running') {
         gone = 0;
@@ -231,15 +252,15 @@
         schedule(backoff());
         return;
       }
-      failures = 0;
-      setOffline(false);
-      if (busy) { schedule(BUSY_POLL_MS); return; }
+      if (busy) { reached(); schedule(BUSY_POLL_MS); return; }
       if (!data || data.known !== true) {
         if (persistent) { await followSaved(); return; }
+        reached();
         if (++unknown >= MAX_UNKNOWN) { idle(); return; }
         schedule();
         return;
       }
+      reached();
       unknown = 0; gone = 0; elsewhereDelay = elsewhereMs;
       if (!engaged && !bytesSeen && !persistent) {
         engaged = true;

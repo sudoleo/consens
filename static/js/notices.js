@@ -277,6 +277,8 @@
     const region = ensureHost();
     App.toast.__adoptRegion?.();
     placeHost();
+    const section = document.querySelector(".input-section");
+    if (section) fieldSize?.observe(section);
     build(record);
     region.append(record.node);
     record.shownAt = Date.now();
@@ -380,8 +382,28 @@
   };
   App.toast = toast;
 
-  window.addEventListener("resize", () => { if (current) placeHost(); });
-  window.visualViewport?.addEventListener("resize", () => { if (current) placeHost(); });
+  // The field moves under a line that is up: with the keyboard, when it
+  // opens, when the iPhone app takes it over. The line goes along until the
+  // field stands.
+  const FOLLOW_MS = 500;
+  let followUntil = 0, followFrame = 0;
+  function followField() {
+    if (!current) return;
+    placeHost();
+    followUntil = performance.now() + FOLLOW_MS;
+    if (!followFrame) followFrame = requestAnimationFrame(function step() {
+      followFrame = 0;
+      if (!current) return;
+      placeHost();
+      if (performance.now() < followUntil) followFrame = requestAnimationFrame(step);
+    });
+  }
+  window.addEventListener("resize", followField);
+  window.visualViewport?.addEventListener("resize", followField);
+  window.addEventListener("consens-native:keyboard", followField);
+  window.addEventListener("consensio:field-room", followField);
+  // A card that asks opens over the field and lifts its upper edge.
+  const fieldSize = typeof ResizeObserver === "function" ? new ResizeObserver(followField) : null;
 
   // --- The thin forward of the first shared Undo line (chat deletion) ----
   // App.undoNotice.show({text, actionLabel, onAction, onExpire, duration})

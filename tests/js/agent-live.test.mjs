@@ -271,6 +271,66 @@ describe("agent live fallback", () => {
     dom.window.close();
   });
 
+  // The relay answers 503 for a computer that is away (connect_relay.py), and
+  // so does the question for the saved turn. That is no news of the turn.
+  it("says once that a computer is away, and once that it is back", async () => {
+    const { window: w, dom } = boot();
+    const final = { response: "Answer", turn: { id: "t" } };
+    let polls = 0;
+    w.fetch = vi.fn(async () => {
+      polls += 1;
+      if (polls <= 4) return reply({ code: "device_offline" }, 503);
+      return reply(polls === 5 ? { known: true, done: false, last_seq: 1, events: [] }
+        : { known: true, done: true, last_seq: 2, events: [{ seq: 2, type: "final", data: final }] });
+    });
+    const states = [];
+    const { live } = watcher(w, { recover: vi.fn(async () => "offline"), onState: state => states.push(state.offline) });
+    live.reconnect();
+    await expect(live.finished).resolves.toMatchObject({ data: final });
+    expect(states).toEqual([false, true, false, false]);
+    dom.window.close();
+  });
+
+  it("asks an absent computer less often, but within seconds while someone looks", async () => {
+    vi.useFakeTimers();
+    try {
+      const { window: w, dom } = boot();
+      w.setTimeout = setTimeout; w.clearTimeout = clearTimeout; w.Date = Date;
+      w.App.agentLive.POLL_MS = 1500;
+      const at = [];
+      w.fetch = vi.fn(async () => { at.push(Date.now()); return reply({ code: "device_offline" }, 503); });
+      const { live } = watcher(w, { recover: async () => "offline" });
+      live.reconnect();
+      await vi.advanceTimersByTimeAsync(12000);
+      const gaps = () => at.slice(1).map((time, index) => time - at[index]);
+      expect(gaps()[1]).toBeGreaterThan(gaps()[0]);
+      expect(Math.max(...gaps())).toBeLessThanOrEqual(3000);
+      Object.defineProperty(w.document, "visibilityState", { value: "hidden", configurable: true });
+      at.length = 0;
+      await vi.advanceTimersByTimeAsync(40000);
+      expect(Math.max(...gaps())).toBe(10000);
+      live.stop();
+      dom.window.close();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("does not wait for a request that hangs from before the network came back", async () => {
+    const { window: w, dom } = boot();
+    let calls = 0;
+    w.fetch = vi.fn((url, { signal }) => {
+      calls += 1;
+      if (calls === 1) return Promise.reject(new TypeError("Failed to fetch"));
+      return new Promise((resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
+    });
+    const { live } = watcher(w);
+    live.reconnect();
+    await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledTimes(2));
+    w.dispatchEvent(new w.Event("online"));
+    await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledTimes(3), { timeout: 500 });
+    live.stop();
+    dom.window.close();
+  });
+
   it("follows the saved turn when this server does not hold it", async () => {
     const { window: w, dom } = boot();
     w.fetch = vi.fn(async () => reply({ known: false, done: false, last_seq: 0, events: [] }));
