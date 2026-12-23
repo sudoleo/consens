@@ -16933,7 +16933,11 @@ zählen nicht):
   `connect-src`-Ziele, Frames) müssen explizit in die Policy. Sonst blockt der
   Browser still. jsDelivr steht seit 2026-10-15 nicht mehr darin (Marked,
   DOMPurify und KaTeX kommen überall aus `static/vendor`); dazu
-  `object-src 'none'` und `base-uri 'self'`. `img-src` ist `'self' data:` plus
+  `object-src 'none'`, `base-uri 'self'` und `form-action 'self'`.
+  `frame-ancestors 'none'` steht überall außer auf `/app` und `/app/*`: Dort zeigt die
+  Dateivorschau Rahmen aus eigenen Blobs, und Safari misst auch die daran. Den Rahmen um
+  `/app` selbst verbietet `X-Frame-Options: DENY`; `frame-ancestors 'self'` würde
+  diesen Header außer Kraft setzen. `img-src` ist `'self' data:` plus
   `lh3.googleusercontent.com`, ohne Wildcard `https:` (seit 2026-10-28,
   Sicherheitsaudit): Watch- und Topic-Bilder (`/api/watch|topics/…/image/…`)
   und alle Favicons (`/api/topics/favicon`) laufen über den Server, Bilder in
