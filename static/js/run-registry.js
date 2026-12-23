@@ -30,11 +30,14 @@
   // The one count of what the person wants to see. Every choice (a row, Back,
   // Forward, New chat, Send) raises it at once, before anything is asked, and
   // whoever answers later compares: a changed count means something else is
-  // wanted by now. What goes on by itself never raises it (create `unasked`).
+  // wanted by now. What goes on by itself never raises it (`unasked`). A
+  // choice that takes time goes through choose(), which also ends it.
   let intents = 0;
   // The count the view was last decided at. Behind `intents` while a choice
   // is on its way to the screen.
   let decided = 0;
+  // The count the chat that loads began at.
+  let openingAt = 0;
   let projector = null;
   let sequence = 0;
   let lastStartClaimAt = 0;
@@ -139,11 +142,46 @@
   function intend() { return ++intents; }
   const awaited = () => decided !== intents;
   // The view shows what was chosen, so what was asked for before it is late.
-  function decide() { decided = intend(); }
+  function decide() { decided = intend(); settleChoice(); }
+  // Resolves once no choice is on its way: what comes by itself waits for it,
+  // as a choice that comes to nothing leaves the chat before it standing.
+  let choiceWaiters = [];
+  function settleChoice() { choiceWaiters.splice(0).forEach(resolve => resolve()); }
+  async function whenDecided() {
+    while (awaited()) await new Promise(resolve => choiceWaiters.push(resolve));
+  }
   // Chosen is what is on screen already: a choice still on its way is dropped.
-  function stay() { if (awaited()) decide(); }
+  // A chat that loads already is such a choice no more: it goes on.
+  function stay() {
+    if (!seeking()) return;
+    decide();
+    settleOpening("");
+    emit("opening-failed", null);
+  }
+  // A choice is on its way that the page does not show yet (a computer is
+  // asked first): neither what is on screen nor what loads is what is wanted.
+  const seeking = () => awaited() && !(openingBookmarkId && openingAt === intents);
+
+  // Every choice that takes time is made in here, so that none stays open:
+  // whatever becomes of `work` (nothing, a refusal, an exception), a choice
+  // that did not reach the screen gives back the view before it. `wanted()`
+  // is asked after every wait: false once something else was chosen.
+  // `unasked`: nobody chose, so any choice comes first.
+  async function choose(bookmarkId, work, { unasked = false } = {}) {
+    if (unasked && (awaited() || (openingBookmarkId && openingBookmarkId !== cleanId(bookmarkId)))) return undefined;
+    const mine = unasked ? intents : intend();
+    const wanted = () => mine === intents;
+    let shown;
+    try {
+      shown = await work(wanted);
+      return shown;
+    } finally {
+      if (wanted() && (awaited() || (shown !== true && openingBookmarkId))) failOpening();
+    }
+  }
 
   function beginOpening(bookmarkId) {
+    openingAt = intents;
     // Announced before the first paint already (chat-address.js): who waits
     // for it goes on waiting.
     if (openingBookmarkId && openingBookmarkId === cleanId(bookmarkId)) return;
@@ -162,8 +200,9 @@
 
   // The choice came to nothing: the view before it stays.
   function failOpening() {
+    if (!awaited() && !openingBookmarkId) return;
     decided = intents;
-    if (!openingBookmarkId) return;
+    settleChoice();
     settleOpening("");
     emit("opening-failed", null);
   }
@@ -427,10 +466,10 @@
     return normalizeBasis(context.completedBasis);
   }
 
-  function show(runId, { selectConversation = true } = {}) {
+  function show(runId, { selectConversation = true, unasked = false } = {}) {
     const context = get(runId);
     if (!context) return false;
-    decide();
+    if (!unasked) decide();
     settleOpening(context.bookmark.id);
     visibleRunId = context.runId;
     visibleSavedView = null;
@@ -440,8 +479,8 @@
     return true;
   }
 
-  function showSavedView(view, basis = null) {
-    decide();
+  function showSavedView(view, basis = null, { unasked = false } = {}) {
+    if (!unasked) decide();
     settleOpening(cleanId(view?.bookmarkId));
     visibleRunId = null;
     visibleSavedView = cloneValue(view || null);
@@ -450,10 +489,13 @@
     renderVisible();
   }
 
-  // `unasked`: the chat on screen is gone, a choice on its way goes on.
+  // `unasked`: the chat on screen is gone, a choice on its way goes on, and
+  // so does the chat that loads for it.
   function clearVisible({ keepConversationBasis = false, unasked = false } = {}) {
-    if (!unasked) decide();
-    settleOpening("");
+    if (!unasked) {
+      decide();
+      settleOpening("");
+    }
     visibleRunId = null;
     visibleSavedView = null;
     if (!keepConversationBasis) selectedConversationBasis = null;
@@ -733,8 +775,10 @@
     isVisible,
     onScreen,
     intent: () => intents,
-    intend,
+    choose,
     awaited,
+    whenDecided,
+    seeking,
     stay,
     opening: () => openingBookmarkId,
     beginOpening,

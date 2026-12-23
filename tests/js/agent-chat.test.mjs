@@ -6312,6 +6312,65 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it("leaves a new chat alone that was chosen while the run before was asked after", async () => {
+    const asked = [];
+    const { window: w, dom } = bootFollow({
+      before: window => window.sessionStorage.setItem("agent_pending_runs_owner",
+        JSON.stringify([pendingOf("req-a", "b_a"), pendingOf("req-b", "b_b")])),
+      pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    w.streamSSERequest.mockImplementation(() => new Promise(resolve => { asked.push(resolve); }));
+    await selectAgent(w);
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    w.App.runRegistry.clearVisible();
+    asked[0](RUNNING);
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    asked[1](RUNNING);
+    await vi.waitFor(() => expect(w.App.runRegistry.list()).toHaveLength(2));
+    expect(w.App.runRegistry.visible()).toBeNull();
+    dom.window.close();
+  });
+
+  it("does not fold a draft away when a run is picked up after a reload", async () => {
+    const collapse = vi.fn();
+    const { window: w, dom } = bootFollow({
+      before: window => {
+        window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([pendingOf("req-a", "b_a")]));
+        window.App.composer = { ...window.App.composer, collapse };
+      },
+      pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    w.streamSSERequest.mockImplementation(async () => RUNNING);
+    await selectAgent(w);
+    await vi.waitFor(() => expect(w.App.runRegistry.visible()?.requestIdentity).toBe("req-a"));
+    // Without force it leaves a field with a draft or the focus as it is.
+    expect(collapse).toHaveBeenCalled();
+    expect(collapse.mock.calls.some(([options]) => options?.force)).toBe(false);
+    dom.window.close();
+  });
+
+  it("shows a saved answer that came while another chat was chosen, once that one does not open", async () => {
+    const { window: w, dom } = bootFollow({
+      before: window => {
+        window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([pendingOf("req-a", "b_a")]));
+        window.openBookmark = vi.fn(async () => true);
+      },
+      pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    let answer;
+    w.streamSSERequest.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+    const registry = w.App.runRegistry;
+    registry.beginOpening("b_a");
+    await selectAgent(w);
+    await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+    registry.showSavedView({ type: "bookmark", bookmarkId: "b_a" }, savedBasis("b_a"));
+    let fail;
+    registry.choose("b_away", () => new Promise(resolve => { fail = resolve; }));
+    answer({ ok: true, status: 200, data: { turn: { id: TURN, status: "completed", completed_at: new Date().toISOString() } } });
+    await vi.waitFor(() => expect(w.sessionStorage.getItem("agent_pending_runs_owner")).toBe(null));
+    expect(w.openBookmark).not.toHaveBeenCalled();
+    fail(false);
+    await vi.waitFor(() => expect(w.openBookmark.mock.calls).toEqual([["b_a", { unasked: true }]]));
+    dom.window.close();
+  });
+
   // Asked twice about the same turn (resumePending, followRunning): it ran
   // the first time and was over the second, and neither showed its answer.
   it("shows the saved answer of a turn that ends between the two questions about it", async () => {
@@ -6449,6 +6508,37 @@ describe("agent turns that outlive their connection", () => {
     w.dispatchEvent(new w.Event("online"));
     await vi.waitFor(() => expect(attempts).toBe(2));
     await vi.waitFor(() => expect(w.sessionStorage.getItem("agent_pending_runs_owner")).toBe(null));
+    dom.window.close();
+  });
+
+  it("leaves the chat on screen when a late Stop finds its turn already over", async () => {
+    let attempts = 0;
+    const { window: w, document: d, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+    await selectAgent(w);
+    const catalogFetch = w.fetch.getMockImplementation();
+    w.fetch.mockImplementation(async (url, init) => {
+      if (!String(url).endsWith("/stop")) return catalogFetch(url, init);
+      attempts += 1;
+      return attempts < 2 ? { ok: false, status: 503, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ status: "not_running" }) };
+    });
+    w.streamSSERequest.mockImplementationOnce((_url, _body, _signal, handlers) => {
+      handlers.accepted.receive({ chat_id: CHAT, turn_id: TURN }, "1");
+      return new Promise(() => {});
+    });
+    d.querySelector("#questionInput").value = "Question";
+    w.App.agentChat.send();
+    const registry = w.App.runRegistry;
+    await vi.waitFor(() => expect(registry.visible().metadata.agentTurnId).toBe(TURN));
+    const run = registry.visible();
+    registry.cancel(run.runId);
+    await vi.waitFor(() => expect(attempts).toBe(1));
+    registry.showSavedView({ type: "bookmark", bookmarkId: "b_other" }, savedBasis("b_other"));
+    w.streamSSERequest.mockImplementation(async () => ({ ok: true, status: 200, data: finalData("Answer after all") }));
+    w.dispatchEvent(new w.Event("online"));
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(run.metadata.recovering).toBe(false));
+    expect(registry.visible()).toBeNull();
+    expect(registry.getSelectedConversationIdentity().bookmarkId).toBe("b_other");
     dom.window.close();
   });
 

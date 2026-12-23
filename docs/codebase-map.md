@@ -1193,7 +1193,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Basis verhindert ein Lock zwei gleichzeitige Follow-ups; bei unklarer
   serverseitiger Turn-Disposition bleibt der Fence bis zum Session-Reset.
   Ein gewählter Chat, dessen Ansicht noch lädt, steht in `opening()`
-  (`beginOpening(id)`/`failOpening()` aus `firebase.js openBookmark`, Ereignisse
+  (`beginOpening(id)` aus `firebase.js openBookmark`, Ereignisse
   `opening`/`opening-failed`). `visible()` ist solange noch der Chat davor,
   den die Seite nur verdeckt: **Was auf den Schirm oder ins Eingabefeld wirkt,
   fragt deshalb `onScreen(runId)` oder `opening()`, nicht `isVisible`.**
@@ -1201,13 +1201,23 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `false`, wenn er nicht kommt oder ein anderer gewählt wurde.
   **Welcher Chat gewollt ist, entscheidet eine einzige Zählung:** Jede Absicht
   (Zeile, Zurück/Vor, neuer Chat, Senden) erhöht sie sofort, noch vor der
-  ersten Anfrage (`intend()`, und jeder Wechsel der Ansicht), und jede späte
-  Antwort vergleicht ihren Stand mit `intent()`. Was von selbst weitergeht,
-  erhöht sie nie: `create({background | unasked: true})`,
-  `clearVisible({unasked: true})`, `openBookmark(id, {unasked: true})`.
-  `awaited()` heißt, eine Wahl ist noch unterwegs; sie endet mit einer Ansicht,
-  mit `failOpening()` oder mit `stay()` (gewählt ist, was schon da steht, etwa
-  beim Senden). Ein zweiter Zähler daneben ist ein Fehler.
+  ersten Anfrage, und jede späte Antwort, die Ansicht, Feld oder Verlauf ändert,
+  vergleicht vorher ihren Stand mit `intent()`. Was von selbst weitergeht,
+  erhöht sie nie: `unasked: true` bei `create`, `show`, `showSavedView`,
+  `clearVisible` und `openBookmark`, dazu `create({background: true})`.
+  **Eine Wahl, die Zeit braucht, läuft nur in `choose(id, work, {unasked})`:**
+  `work(wanted)` fragt nach jedem Warten `wanted()`, und wie sie auch endet
+  (nichts, `false`, Ausnahme, abgewiesen), schließt `choose` sie genau einmal ab.
+  Kam nichts auf den Schirm, meldet die Registry `opening-failed`: `firebase.js
+  giveViewBack` stellt die Ansicht davor wieder hin, `chat-address.js` ihre
+  Adresse. `awaited()` heißt, eine Wahl ist noch unterwegs, `whenDecided()`
+  wartet ihr Ende ab, `seeking()` heißt, die Seite zeigt sie noch gar nicht (der
+  Computer wird erst gefragt). `stay()` lässt sie dann fallen, weil gewählt ist,
+  was schon da steht (Senden, Kopieren, Watches oder Aufgaben öffnen). Ein
+  zweiter Zähler daneben ist ein Fehler. `tests/js/chat-navigation-random.test.mjs`
+  spielt zufällige Folgen aus Öffnen, Zurück/Vor, Senden, Watches und
+  Hintergrundereignissen durch (fester Startwert, `helpers/navigation.mjs`);
+  schlägt es fehl, nennt es Startwert und Ablauf.
 - **`chat-address.js`** (Head-Bundle, nach `run-registry.js`, `App.chatAddress`) —
   ein Chat hat die Adresse `/app#chat=<id>`. Das Fragment ist Absicht: Es geht an
   keinen Server und steht in keinem Referrer, Umami lässt es weg
@@ -1221,8 +1231,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Umgekehrt gilt die Adresse beim Laden, bei Zurück/Vor (`popstate`) und wenn
   jemand sie eintippt: `openBookmark(id, {quiet: true})`, das bei 403/404 nichts
   sagt. Kommt ein Chat nicht, ersetzt die Adresse nur: Ein neuer Eintrag schnitte
-  ab, was hinter ihm noch per Vor erreichbar ist. Zurück während des Ladens
-  gilt sofort, der Chat des Ladens kommt dann nicht mehr. Liegt etwas über dem
+  ab, was hinter ihm noch per Vor erreichbar ist. Solange eine Wahl noch gesucht
+  wird (`seeking()`), schreibt nichts in den Verlauf. Zurück von Watches oder
+  Aufgaben auf den Eintrag darunter ist kein Wechsel des Chats. Zurück während des Ladens
+  gilt sofort, der Chat des Ladens kommt dann nicht mehr; ebenso, was schon vor
+  der Anmeldung gewählt wird. Liegt etwas über dem
   Chat, schließt Zurück erst das und nimmt den Schritt
   zurück (`history.state.chatStep` zählt die Schritte), auch die eigenen Fenster
   „Erinnerung bearbeiten“ und „Gmail & Kalender“ (`OWN_WINDOWS`, über deren Escape). Beim Laden meldet es den
@@ -1289,7 +1302,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   selbst. Der neue Stand ersetzt den alten in einer Transaktion. Sein Name steht
   gleich in sessionStorage, außer dort steht noch der Eintrag eines anderen Tabs:
   dann erst danach. Geht nach dem Neuladen eine Nachricht hinaus, bevor die
-  Dateien zurück sind, verfallen nur die ihres Chats. Solange seine Seite lebt, hält ein Tab die
+  Dateien zurück sind, verfallen nur die ihres Chats (`noteSent`, hört nur bis dahin zu). Solange seine Seite lebt, hält ein Tab die
   Sperre seines Eintrags (`navigator.locks`, `consens-draft-<Tab>`): Ein
   duplizierter Tab bekommt sie nicht und übernimmt die Dateien in einen eigenen
   Eintrag. Nie gespeichert werden Dateien temporärer
@@ -4857,7 +4870,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Änderungen über dem Leser aus. Bei einem anderen Chat, Lauf oder einer
   anderen Fensterbreite wird die gemerkte Höhe verworfen.
   `openBookmark()` ruft nach der Projektion `App.chatScroll.opened()` auf,
-  auch bei noch lokal vorhandenen Runs. Die Frage erscheint sofort an der
+  auch bei noch lokal vorhandenen Runs. Unter Watches oder Aufgaben und in einer
+  verdeckten Seite geschieht das erst, wenn der Chat wieder zu sehen ist
+  (`openWhenShown`, `consensio:view-changed`). Die Frage erscheint sofort an der
   erreichbaren Position. Für spätes Layout wird die Position bis zu 600 ms
   (`OPEN_SETTLE_MS`) nachgeführt. Jede Leseinteraktion beendet das. Beim
   Öffnen der nativen Eingabe meldet `composer-keyboard.js` über
@@ -7897,11 +7912,13 @@ vor höchstens 10 min endete (`RESUME_FRESH_MS`, gezählt ab `completed_at`/
 langer VM-Lauf, der kurz vor dem Reload endete, verworfen wurde), bekommt wieder einen
 Run-Context und wird ohne neuen Aufruf verfolgt; einen längst beendeten oder
 dem Server unbekannten Turn verwirft es (`dropPending`). Steht schon ein Lauf oder
-ein Chat auf dem Schirm, oder wurde inzwischen etwas anderes gewählt, läuft er
-im Hintergrund weiter. Für den Chat der Adresse fragen zwei nach demselben Turn,
+ein Chat auf dem Schirm, oder wurde seit der Ankunft des Kontos etwas anderes
+gewählt (`arrived`, ein Stand für alle Einträge), läuft er
+im Hintergrund weiter. Das Feld klappt dabei nur zu, wenn nichts darin steht. Für den Chat der Adresse fragen zwei nach demselben Turn,
 `resumePending` und `followRunning`: `resumePending` wartet auf dessen Ausgang
 (`takeovers`) und lässt erst los, wenn der Lauf übernommen ist. Endete der Turn
-zwischen beiden Fragen, lädt `showSaved` den Chat einmal nach. `queue` sind die
+zwischen beiden Fragen, lädt `showSaved` den Chat einmal nach (`bringSaved`: nach
+einer Wahl, die noch unterwegs ist, und nur, wenn der Chat dann noch dasteht). `queue` sind die
 wartenden Nachrichten (`#agentQueue`, `{text, state, noteId, files?}`, nach jeder
 Änderung geschrieben, `persistQueue`; seit 2026-10-29, A-B4): Ein Reload
 stellt sie wieder auf (`restoreQueue`), was der Lauf nicht gelesen hat, geht
@@ -9970,7 +9987,11 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Endet auf dem eigenen Computer eine Aufgabe in einem Chat, der nicht auf dem
   Schirm steht, holt `bookmarkUi.keepAhead` (aus `connect-tasks.js`) ihn in
   den Speicher. Was vor diesem Ende angefragt wurde, wird noch einmal geholt
-  (`bookmarkChanges`). Einen Chat auf einem Computer, der weg ist, fragt
+  (`loadCurrentBookmarkView` mit `bookmarkChanges`, für jeden Weg: Klick,
+  Vorladen und die Prüfung eines gemerkten Chats). Öffnet die Seite selbst
+  (`unasked`: nach dem Laden, wenn eine Antwort endet), schließt das weder Menü
+  noch Watches, Aufgaben oder eine Meldung am Feld. Der Chat, der schon dasteht,
+  bekommt seine neue Antwort dann ohne Skelett und ohne Bewegung. Einen Chat auf einem Computer, der weg ist, fragt
   `connectChats.reach` erst nach; wer inzwischen etwas anderes wählt, bekommt
   das. Gibt es einen gemerkten Chat nicht mehr (403/404 der Prüfung), nimmt
   `dropGoneBookmark` ihn aus Speicher und Liste, sagt es und geht zur

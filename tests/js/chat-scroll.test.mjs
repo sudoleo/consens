@@ -434,6 +434,48 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("does not move Tasks when the run behind it goes on writing", () => {
+    const app = boot({ askAt: 100, executing: true });
+    app.window.App.chatScroll.latest();
+    app.tick();
+    app.window.scrollTo.mockClear();
+    app.grow(300); app.tick();
+    expect(app.window.scrollTo).toHaveBeenCalled();
+    app.document.body.classList.add("is-watch-view");
+    app.window.scrollTo.mockClear();
+    app.grow(300); app.tick();
+    expect(app.window.scrollTo).not.toHaveBeenCalled();
+    app.dom.window.close();
+  });
+
+  // It got its answer by itself, or loaded on under the page opened after it.
+  it("opens a chat behind Watches or Tasks once it is shown, and leaves the page and the menu alone", () => {
+    const app = boot();
+    const { body } = app.document;
+    const shown = restored => app.window.dispatchEvent(new app.window.CustomEvent("consensio:view-changed", { detail: { page: "", restored } }));
+    body.insertAdjacentHTML("beforeend", '<aside class="sidebar active"></aside><button id="sidebarToggleInner"></button>');
+    const menu = vi.fn();
+    app.document.getElementById("sidebarToggleInner").addEventListener("click", menu);
+    app.window.innerWidth = 390;
+    body.classList.add("is-watch-view");
+    app.saved();
+    app.window.App.chatScroll.opened({ unasked: true });
+    app.tick();
+    expect(app.window.scrollTo).not.toHaveBeenCalled();
+    body.classList.remove("is-watch-view");
+    shown(true);
+    expect(app.window.scrollY).toBe(2000);
+    expect(menu).not.toHaveBeenCalled();
+    // Whoever left the page for another chat opens that one.
+    body.classList.add("is-watch-view");
+    app.saved("other"); app.window.App.chatScroll.opened({ unasked: true });
+    app.tick(); app.scroll(100);
+    body.classList.remove("is-watch-view");
+    shown(false); shown(true);
+    expect(app.window.scrollY).toBe(100);
+    app.dom.window.close();
+  });
+
   it("takes no text down when the line about the check goes from under a finished answer", () => {
     const app = boot();
     const answer = app.document.createElement("section");
