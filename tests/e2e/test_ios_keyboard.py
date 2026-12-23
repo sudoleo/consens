@@ -152,3 +152,27 @@ def test_the_keyboards_values_end_at_the_chat_and_reach_its_field(browser, phase
         room = """selector => getComputedStyle(document.querySelector(selector)).getPropertyValue('--keyboard-room').trim()"""
         assert page.evaluate(room, "body") == "328px"
         assert page.evaluate(room, ".container") == ""
+
+
+def test_a_long_question_of_the_agent_ends_under_the_header_with_the_keyboard_up(browser, phase4_server):
+    """In the app the keyboard covers the page, no viewport gets smaller for it."""
+    with phone(browser, phase4_server, native_chat=True) as page:
+        open_thread(page)
+        resting, lifted, down = page.evaluate("""async () => {
+            const host = document.getElementById('agentHold');
+            host.innerHTML = '<section class="agent-hold-card is-plain" style="animation: none"><h2 class="agent-hold-title">Which one?</h2>'
+                + '<p>One of many answers</p>'.repeat(40) + '</section>';
+            host.hidden = false;
+            const seen = [];
+            for (const height of [0, 328, 0]) {
+                dispatchEvent(new CustomEvent('consens-native:keyboard', {detail: {height, duration: 0, easing: 'linear'}}));
+                for (let i = 0; i < 4; i += 1) await new Promise(requestAnimationFrame);
+                const card = host.firstElementChild.getBoundingClientRect();
+                seen.push([card.top, card.bottom, card.height]);
+            }
+            return seen;
+        }""")
+        header = page.evaluate("Math.max(56, document.querySelector('.app-mobile-header').getBoundingClientRect().bottom)")
+        for top, bottom, height in (resting, lifted, down):
+            assert header <= top <= header + 60 and height > 160, (resting, lifted, down, header)
+        assert down == resting

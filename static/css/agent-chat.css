@@ -690,7 +690,7 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
    title under the header). The code field shows three lines there. */
 @media (max-width: 1099px) {
   .agent-hold-card {
-    max-height: var(--hold-room, calc(100dvh - var(--app-mobile-header-height, 56px) - 96px - env(safe-area-inset-bottom, 0px)));
+    box-sizing: border-box; max-height: var(--hold-room, calc(100dvh - var(--app-mobile-header-height, 56px) - 96px - env(safe-area-inset-bottom, 0px)));
     overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0;
   }
   .agent-hold-actions { position: sticky; bottom: 0; margin-top: 0; padding: var(--space-3) 0 var(--space-4); background: var(--raise); }

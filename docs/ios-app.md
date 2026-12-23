@@ -339,7 +339,7 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   ersten Bild (`html.native-tabs`). Erst eine bestätigte Nachricht
   (`html.native-tabs-ready`) ersetzt die Web-Navigation. Das Telefonlayout
   gilt bis 640 CSS-Pixel. Breitere Ansichten behalten ihre eigenen Schalter.
-- Die Schriftgröße der Fragen, Antworten, Einwände und Korrekturen folgt
+- Die Schriftgröße der Fragen (auch der nachgeschobenen), Antworten, Einwände und Korrekturen folgt
   über `-apple-system-body` der iOS-Einstellung. Die Tab-Leiste
   unterstützt Dynamic Type und die Vergrößerung bei langem Drücken.
 - Den Hinweis auf sensible Daten und mögliche KI-Fehler zeigt die App
@@ -661,7 +661,8 @@ verwerfen die lokale Aufnahme.
   `cubic-bezier(0.38, 0.7, 0.125, 1)` wie `--ease-keyboard`).
   `composer-keyboard.js` hebt damit den Composer in derselben Zeit und
   Kurve (`--keyboard-lift`), setzt `body.keyboard-open` und
-  `--keyboard-inset` genau so lange wie die Tastatur steht, gibt dem Thread
+  `--keyboard-inset` genau so lange wie die Tastatur steht (eine hohe Frage
+  des Agenten endet damit unter der Kopfzeile, `.agent-hold-card`), gibt dem Thread
   unten Platz (`body.keyboard-room`, `--keyboard-room`) und nimmt sein Ende
   über dem Feld mit hoch und wieder herunter. Pro Bewegung setzt die Seite
   die Scrollposition einmal. WebKit bewegt den Text mit der gemeldeten

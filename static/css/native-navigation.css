@@ -18,7 +18,7 @@ html.native-app {
 /* WebKit takes the reading size from Dynamic Type. Scope it to the
    conversation so a large text setting never pushes Send off the screen. */
 @supports (font: -apple-system-body) {
-  html.native-app :is(.thread-ask-text, .thread-history-question-text,
+  html.native-app :is(.thread-ask-text, .thread-history-question-text, .agent-user-message-text,
       .agent-answer > .consensus-answer-body, .agent-progress-update, .several-body, .consensus-main > .consensus-answer-body,
       .thread-history-answer-body, .model-answer-reader.is-direct .answer-reader-body,
       .cx-sheet-quote, .cx-sheet-note, .agent-audit-text, .agent-audit-quote) {
@@ -130,6 +130,11 @@ html.native-app {
   html.native-tabs body.keyboard-open:not(.is-hero) .input-section {
     bottom: calc(var(--keyboard-lift, 0px) - var(--dock-safe));
     transform: none;
+  }
+  /* The keyboard covers the page here, so agent-chat.js fitHold sees no
+     smaller screen: a tall question slid its title under the header. */
+  html.native-tabs body.keyboard-open .agent-hold-card {
+    max-height: max(120px, calc(var(--hold-room, 60dvh) - var(--keyboard-inset, 0px) + var(--dock-safe, 0px)));
   }
   /* The empty comparison uses the reader's centred column. Reserve space
      for its last model above the field and the bar until an answer arrives. */

@@ -91,6 +91,16 @@ describe("no browser tap flash, no text inflation (F3, F15)", () => {
   });
 });
 
+describe("the reading size of iOS in the app (docs/ios-app.md)", () => {
+  it("reaches every message of the user, not only the first of a turn", () => {
+    const sized = [...walkRules(parseCss(read("static/css/native-navigation.css")))]
+      .filter(rule => /font:\s*-apple-system-body/.test(rule.body)).map(rule => rule.selector).join();
+    for (const words of [".thread-ask-text", ".thread-history-question-text", ".agent-user-message-text"]) {
+      expect(sized).toContain(words);
+    }
+  });
+});
+
 describe("one scroll lock (F2)", () => {
   const foundation = read("static/css/foundation.css");
 
