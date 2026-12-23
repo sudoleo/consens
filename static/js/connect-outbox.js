@@ -16,7 +16,8 @@
 // It goes out with the same rules as any other: the user's consent, this
 // browser's signature, and never more access than the chat has by then.
 //
-// One message waits per chat; what is sent after it joins it.
+// One message waits per chat; what is sent after it joins it. One that no
+// longer goes by itself is not woken by that: its words return to the field.
 //
 // Exports: window.App.connectOutbox
 //   takes(pick, chatId)   whether a message would wait here
@@ -49,6 +50,8 @@
   const deviceOf = id => connect.devices().find(item => item.id === connect.chat(id)?.device) || null;
   const leased = item => item.lease > Date.now();
   const late = item => Date.now() - item.at >= FRESH_MS;
+  // On a switch the store knows the next account a moment before connect does.
+  const who = () => (connect.user() === App.deviceStore.account() ? connect.user() : "");
   const redraw = () => App.agentChat?.syncComposer?.();
 
   // The other tabs draw what this one did, and show the answer where the chat is open.
@@ -62,10 +65,10 @@
   const tell = (arrived = null) => channel?.postMessage({ uid: connect.user(), ...(arrived ? { arrived } : {}) });
 
   async function load() {
-    const uid = connect.user();
+    const uid = who();
     if (!uid || !connect.allowed().length) return;
     const all = await store.all();
-    if (uid !== connect.user()) return;
+    if (uid !== who()) return;
     rows = new Map(all.filter(([id]) => connect.chat(id)).map(([id, item]) => [id,
       { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, stopped: item.stopped || "",
         pick: { model_id: item.model_id, device_id: connect.chat(id).device } }]));
@@ -73,12 +76,13 @@
   }
 
   // One step in the store, then in every tab. `work` gets the item that waits;
-  // resolves to it, null if nothing changed.
+  // resolves to it, null if nothing changed or another account is signed in now.
   const there = work => old => (old ? work(old) : undefined);
   async function change(id, work) {
+    const uid = who();
     const done = await store.change(id, there(work));
     if (done) { await load(); tell(); }
-    return done?.before || null;
+    return uid && uid === who() ? done?.before || null : null;
   }
 
   // --- Writing one ------------------------------------------------------------------
@@ -92,8 +96,11 @@
   // `message`: {id?, text, files, model_id, reasoning_effort, project, timezone, tried?}
   async function put(chatId, message) {
     const fresh = { id: crypto.randomUUID(), at: Date.now(), tried: false, ...message, files: message.files || [] };
+    const uid = who();
+    let stale = null;
     const stored = await store.change(chatId, old => {
       if (!old) return fresh;
+      if (!old.tried && !leased(old) && (old.stopped || late(old))) { stale = old; return fresh; }
       // What may have arrived is asked for under its id and in its words.
       if (old.tried || leased(old) || fresh.tried) return undefined;
       const files = [...old.files, ...fresh.files];
@@ -106,6 +113,8 @@
     tell();
     if (fresh.tried) connect.load({ force: true });
     run();
+    // Once the field has let go of what was just sent.
+    if (stale) setTimeout(() => { if (uid === who()) giveBack(chatId, stale); });
     return true;
   }
 
@@ -118,14 +127,17 @@
       { text: named ? "" : text, quote, files: item.files.map(file => ({ ...file })) });
   }
 
-  async function edit(id) {
-    const item = await change(id, old => (old.tried || leased(old) ? undefined : null));
-    if (!item) return;
+  // `key`: the message the row showed. Another tab may have changed it since.
+  async function edit(id, key) {
+    const item = await change(id, old => (old.id !== key || old.tried || leased(old) ? undefined : null));
+    if (!item) { load(); return; }
     giveBack(id, item);
     if (!App.nativeChat?.focus()) document.getElementById("questionInput")?.focus({ preventScroll: true });
   }
 
-  const remove = id => change(id, old => (leased(old) ? undefined : null));
+  const remove = async (id, key) => {
+    if (!await change(id, old => (old.id !== key || leased(old) ? undefined : null))) load();
+  };
 
   // --- Sending ------------------------------------------------------------------------
 
@@ -159,19 +171,21 @@
   async function deliver(id) {
     const row = rows.get(id);
     const { device } = connect.chat(id);
-    const uid = connect.user();
-    const claimed = item => !leased(item) || item.by === tab;
+    const uid = who();
+    // Another tab may have taken it back and written a new one once the lease was over.
+    const claimed = item => item.id === row.id && (!leased(item) || item.by === tab);
     const hold = more => old => (claimed(old) ? { ...old, ...more, by: tab, lease: Date.now() + LEASE_MS } : undefined);
-    const item = await change(id, old => (old.id === row.id ? hold({})(old) : undefined));
+    const item = await change(id, hold({}));
     if (!item) return "";
-    const release = more => change(id, old => (old.by === tab ? { ...old, ...more, lease: 0 } : undefined));
-    const mine = async more => Boolean(uid === connect.user() && await store.change(id, there(hold(more))));
+    const release = more => change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined));
+    const mine = async more => Boolean(uid && uid === who() && await store.change(id, there(hold(more))));
     try {
       const user = window.auth?.currentUser;
       if (!user || user.uid !== uid) return "";
       const headers = { Authorization: `Bearer ${await user.getIdToken()}` };
       const message = { question: item.text, client_request_id: item.id };
       if (item.tried) {
+        if (!(await mine({}))) return "";
         const { ok, status, code } = await post(id, { ...message, recover_only: true }, headers);
         if (ok || ANSWER_IS_THERE.has(code)) return await arrived(id, item);
         if (code === "chat_not_found") return vanished(id);
@@ -207,7 +221,10 @@
       // From here on it may have arrived, whatever comes back.
       if (!(await mine({ tried: true, fileIds, meta }))) return "";
       let result = await post(id, listed && project ? { ...plain, project } : plain, headers);
-      if (result.code === "access_changed" && !listed) result = await post(id, body(), headers);
+      if (result.code === "access_changed" && !listed) {
+        if (!(await mine({}))) return "";
+        result = await post(id, body(), headers);
+      }
       if (result.ok || ANSWER_IS_THERE.has(result.code) || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta });
       if (result.code === "chat_not_found") return vanished(id);
       return await refused(result.status, result.code, release, item, device);
@@ -300,7 +317,7 @@
     return { key: row.id, chat: id, text: row.text, label, sending, editable: !sending && !row.tried };
   }
 
-  function draw({ chat, text, label, sending, editable }) {
+  function draw({ key, chat, text, label, sending, editable }) {
     const row = document.createElement("div");
     row.className = "agent-queue-item is-outbox";
     row.dataset.state = sending ? "sending" : "queued";
@@ -313,7 +330,7 @@
     state.textContent = label;
     row.append(words, state);
     // What may have arrived can still leave this page, but not change.
-    if (!sending) row.append(...App.agentActivity.changeButtons(back => (back ? edit(chat) : remove(chat)), { editable }));
+    if (!sending) row.append(...App.agentActivity.changeButtons(back => (back ? edit(chat, key) : remove(chat, key)), { editable }));
     return row;
   }
 

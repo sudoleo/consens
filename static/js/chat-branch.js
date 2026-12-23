@@ -67,9 +67,10 @@
     if (window.auth?.currentUser?.uid !== user.uid) return;
     App.bookmarkUi?.added?.(data.bookmark_meta);
     App.trackAppEvent?.("app_chat_branched", { kept });
-    // Another chat was opened while the server copied: the new one waits in the list.
-    if (visibleChat().chatId !== shown.chatId) return false;
-    await window.openBookmark?.(data.bookmark_meta.id);
+    // Another chat was opened or chosen while the server copied: the new one waits in the list.
+    const elsewhere = () => App.runRegistry?.awaited?.() === true || window.auth?.currentUser?.uid !== user.uid;
+    if (visibleChat().chatId !== shown.chatId || elsewhere()) return false;
+    if (!await window.openBookmark(data.bookmark_meta.id) || elsewhere() || visibleChat().bookmarkId !== data.bookmark_meta.id) return false;
     App.toast?.({ message: kept ? "Kept as its own chat" : own(chatId) ? FILES_STAY : "New chat from here. The other one stays as it was." });
     if (window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) App.quote?.focusComposer?.();
     return true;

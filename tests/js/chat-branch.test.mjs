@@ -13,7 +13,7 @@ function boot({ status = 201, native = false, own = false, knows = true, tempora
       window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
       const data = status < 300 ? { chat_id: "c2", bookmark_meta: { id: "b2", chat_id: "c2" } } : { error: "This message is still being answered." };
       window.fetch = vi.fn(async () => ({ ok: status < 300, status, json: async () => data, text: async () => JSON.stringify(data) }));
-      window.openBookmark = vi.fn(async () => {});
+      window.openBookmark = vi.fn(async id => { shown = { chatId: id === "b2" ? "c2" : id, bookmarkId: id }; return true; });
       window.App = {
         nativeChat: native ? {} : null,
         runRegistry: { visible: () => null, getSelectedConversationIdentity: () => shown },
@@ -112,6 +112,18 @@ describe("Continue in a new chat (chat-branch.js)", () => {
     expect(window.fetch).toHaveBeenCalledTimes(1);
     expect(fresh).toHaveBeenCalledTimes(1);
     expect(document.getElementById("questionInput").value).toBe("First?");
+  });
+
+  it.each(["while it is copied", "while it opens"])("leaves the draft of a chat alone that is chosen %s", async when => {
+    const { window, document, show } = boot();
+    document.body.insertAdjacentHTML("beforeend", `<textarea id="questionInput">draft</textarea>
+      <article class="thread-history-turn" data-turn-id="t1"></article>
+      <article class="thread-history-turn" data-turn-id="t2"><div class="thread-ask-bubble"><p data-question="Second?"></p></div></article>`);
+    if (when === "while it is copied") window.App.runRegistry.awaited = () => true;
+    else window.openBookmark = vi.fn(async () => { show({ chatId: "other", bookmarkId: "b9" }); });
+    await window.App.chatBranch.edit(document.querySelector(".thread-ask-bubble"));
+    expect(window.openBookmark).toHaveBeenCalledTimes(when === "while it opens" ? 1 : 0);
+    expect(document.getElementById("questionInput").value).toBe("draft");
   });
 
   it("leaves the field alone when the copy fails", async () => {

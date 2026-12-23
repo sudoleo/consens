@@ -12,6 +12,7 @@
 // Exports: window.App.connectKept
 //   view(id)         the kept chat as openBookmark shows it, or null
 //   keep(id, turns)  what the computer has just said of it
+//   update(id, turns)  the same of a chat nobody opened: only if it is kept
 //   renew(id)        its answer or the check of it has ended here: what the
 //                    computer says now is kept
 //   forget(id)
@@ -48,20 +49,29 @@
     return { bookmark, turns: saved.turns, conversationLoadFailed: false, running: null };
   }
 
-  function keep(id, turns) {
+  // On a switch the store knows the next account a moment before connect does.
+  const who = () => (connect.user() === App.deviceStore.account() ? connect.user() : "");
+
+  // `since`: when the computer was asked, as marked by now().
+  const now = () => `${who()} ${forgotten}`;
+  function keep(id, turns, { since = now(), known = false } = {}) {
     if (!deviceOf(id) || temporary(id) || !Array.isArray(turns) || !turns.length) return;
-    const before = forgotten;
     // After the chat stands on the page: a long one takes a moment to write.
     setTimeout(() => {
-      if (!connect.user() || before !== forgotten || temporary(id)) return;
+      if (!who() || since !== now() || temporary(id)) return;
       const meta = metaOf(id) || {};
-      store.put(id, JSON.stringify({ title: String(meta.title || meta.query || ""), time: meta.timestamp || null, project: connect.project(id), turns }));
+      const kept = JSON.stringify({ title: String(meta.title || meta.query || ""), time: meta.timestamp || null, project: connect.project(id), turns });
+      if (known) store.change(id, old => (old ? kept : undefined));
+      else store.put(id, kept);
     });
   }
+  const update = (id, turns) => keep(id, turns, { known: true });
 
   function forget(id) {
     if (!deviceOf(id)) return;
     forgotten += 1;
+    clearTimeout(timers.get(id));
+    timers.delete(id);
     store.remove(id);
   }
 
@@ -75,7 +85,8 @@
     timers.set(id, setTimeout(async () => {
       timers.delete(id);
       if (gone()) return;
-      try { keep(id, (await App.bookmarkUi.conversation(id)).turns); } catch (_) { /* the next opening keeps it */ }
+      const since = now();
+      try { keep(id, (await App.bookmarkUi.conversation(id)).turns, { since }); } catch (_) { /* the next opening keeps it */ }
     }, AFTER_RUN_MS));
   }
   window.addEventListener("consensio:run-registry-change", event => {
@@ -107,6 +118,7 @@
     if (connect.status() !== "ready") return;
     const known = connect.devices().map(device => device.id).sort();
     if (devices !== JSON.stringify(known)) {
+      if (devices) forgotten += 1;
       devices = JSON.stringify(known);
       store.remove(id => !known.includes(deviceOf(id)));
     }
@@ -120,5 +132,5 @@
     }
   });
 
-  App.connectKept = Object.freeze({ view, keep, renew, forget, unchecked });
+  App.connectKept = Object.freeze({ view, keep, update, renew, forget, unchecked });
 })();

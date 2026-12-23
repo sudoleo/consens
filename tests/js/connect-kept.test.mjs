@@ -119,6 +119,46 @@ describe("App.connectKept", () => {
     expect((await page.kept.view(CHAT)).turns.map(turn => turn.id)).toEqual(["t1", "t2"]);
   });
 
+  it("never keeps an account's chat under the next one", async () => {
+    const base = database(), page = boot(base);
+    page.kept.keep(CHAT, turns);
+    page.state.uid = "u2";
+    await settle();
+    expect(base.records.size).toBe(0);
+    // Between two accounts the page's parts learn of it one after the other.
+    page.window.App.connect.user = () => "u1";
+    page.kept.keep(CHAT, turns);
+    await settle();
+    expect(base.records.size).toBe(0);
+  });
+
+  it("does not bring back a chat that is deleted while its last words are asked for", async () => {
+    const base = database(), page = boot(base);
+    let said;
+    page.window.App.bookmarkUi.conversation = () => new Promise(resolve => { said = resolve; });
+    page.kept.renew(CHAT);
+    await settle(1550);
+    page.kept.forget(CHAT);
+    said({ turns });
+    await settle();
+    page.kept.renew(CHAT);
+    page.kept.forget(CHAT);
+    said = null;
+    await settle(1550);
+    expect([base.records.size, said]).toEqual([0, null]);
+  });
+
+  it("takes in a chat only once it was opened here", async () => {
+    const base = database(), page = boot(base);
+    page.kept.update(CHAT, turns);
+    await settle();
+    expect(base.records.size).toBe(0);
+    page.kept.keep(CHAT, turns);
+    page.kept.update(CHAT, [...turns, { id: "t2", consensus: "x" }]);
+    await settle();
+    expect((await page.kept.view(CHAT)).turns.map(turn => turn.id)).toEqual(["t1", "t2"]);
+  });
+
   it("keeps the refined answer once its check has ended", async () => {
     const page = boot(database());
     page.kept.keep(CHAT, turns);

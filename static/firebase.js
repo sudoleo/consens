@@ -3714,10 +3714,11 @@ function noteBookmarkChange(bookmarkId) {
   bookmarkChanges.set(bookmarkId, bookmarkChangesOf(bookmarkId) + 1);
   bookmarkDetailCache.delete(bookmarkId);
 }
-function rememberBookmarkView(bookmarkId, view) {
+// ``opened``: somebody has opened the chat here (connect-kept.js).
+function rememberBookmarkView(bookmarkId, view, { opened = true } = {}) {
   bookmarkViewCache.delete(bookmarkId);
   if (view.conversationLoadFailed) return;
-  window.App.connectKept?.keep(bookmarkId, view.turns);
+  window.App.connectKept?.[opened ? "keep" : "update"](bookmarkId, view.turns);
   bookmarkViewCache.set(bookmarkId, view);
   while (bookmarkViewCache.size > BOOKMARK_VIEW_CACHE_SIZE) {
     bookmarkViewCache.delete(bookmarkViewCache.keys().next().value);
@@ -3761,7 +3762,7 @@ async function keepBookmarkAhead(bookmarkId) {
   try {
     const view = await loadBookmarkView(bookmarkId);
     if (isCurrentAuthenticatedUser(uid, generation) && bookmarkWriteAllowed(uid, bookmarkId) && elsewhere()) {
-      rememberBookmarkView(bookmarkId, view);
+      rememberBookmarkView(bookmarkId, view, { opened: false });
     }
   } catch (_) { /* opening it asks again, and says what is wrong */ }
 }
@@ -3865,6 +3866,8 @@ window.openBookmark = async function (bookmarkId, { quiet = false, unasked = fal
   // A chat of the user's own plan: this browser may have it from last time.
   if (window.App.connect?.chat?.(bookmarkId) && window.App.connectKept && !known()) {
     const generation = authState.generation;
+    // The computer is asked meanwhile.
+    if (bookmarkAhead?.bookmarkId !== bookmarkId) loadBookmarkAhead(bookmarkId);
     const kept = await window.App.connectKept.view(bookmarkId);
     if (!wanted() || generation !== authState.generation) return undefined;
     if (kept && !known()) bookmarkViewCache.set(bookmarkId, kept);

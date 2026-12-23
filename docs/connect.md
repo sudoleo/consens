@@ -2222,13 +2222,15 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   (`connect-kept.js`, `App.deviceStore`, Bereich `planChats`: höchstens 30 Tage, zusammen
   10 Mio. Zeichen, die ältesten gehen zuerst). Beim Öffnen steht dieser Stand sofort da und
   wird still durch den des Rechners ersetzt, auch wenn der erst später wiederkommt. Einen
-  Chat, der hier nie offen war, kann man dann nicht öffnen; das sagt ein Hinweis. Nie
+  Chat, der hier nie offen war, kann man dann nicht öffnen; das sagt ein Hinweis. Auch das
+  Ende einer Aufgabe legt keinen neuen ab, es frischt nur auf. Nie
   behalten werden temporäre Chats und laufende Antworten. Weg ist ein Chat, sobald er hier
   oder am Rechner gelöscht ist, und alles beim Trennen, Abmelden und Kontowechsel.
 - **Rechner aus, schreiben:** Eine Nachricht an einen vorhandenen Chat wartet im Browser
   (`connect-outbox.js`, Bereich `outbox`) und steht als Zeile über dem Feld, mit
   Stift und Kreuz wie jede wartende Nachricht (`App.agentActivity.changeButtons`). Eine je Chat;
-  was danach kommt, hängt sich an; Kommentare zu geänderten Zeilen und zitierte Stellen beider
+  was danach kommt, hängt sich an (an eine abgelaufene oder abgelehnte nicht: deren Worte
+  gehen zurück ins Feld); Kommentare zu geänderten Zeilen und zitierte Stellen beider
   bleiben dabei ein Block (`App.quote.join`) und kommen beim Ändern als solche zurück
   (`App.quote.draft`). Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
   - Sie geht hinaus, sobald der Rechner da ist und die Seite offen ist. Wer sie hat, sagt

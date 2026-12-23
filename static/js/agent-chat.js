@@ -4318,7 +4318,7 @@
     const code = App.errorFields?.(error.failure)?.code || error.code;
     const chatId = context.metadata.chatId;
     if (code !== "device_offline" || !planRun(context) || !context.basis?.bookmarkId || context.config.temporary || context.config.several
-      || context.metadata.agentTurnId || context.consensus.streamText || files.some(file => file.origin)) return false;
+      || context.metadata.agentTurnId || context.consensus.streamText || files.some(file => file.origin) || !registry.isAuthCurrent(context)) return false;
     const { model_id, reasoning_effort } = context.config.agentSettings;
     // Its files are there already, or not one of them is known to be.
     const fileIds = context.metadata.fileIds || [], stored = fileIds.length > 0;

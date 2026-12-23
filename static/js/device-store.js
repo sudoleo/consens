@@ -24,6 +24,7 @@
 //                         tab. Resolves to {before, after}, null if nothing changed.
 //   }
 //   forget()
+//   account()  whose records these are right now, "" for nobody
 // =====================================================================
 (function () {
   "use strict";
@@ -166,7 +167,7 @@
             const record = all.get(found);
             record.onsuccess = () => take(record.result);
           })) ?? null;
-        }, null);
+        }, null).then(done => (account() === uid ? done : null));
       },
       remove(key) {
         const uid = account();
@@ -189,5 +190,5 @@
     else forget();
   });
 
-  App.deviceStore = Object.freeze({ area, forget });
+  App.deviceStore = Object.freeze({ area, forget, account });
 })();

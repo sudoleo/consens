@@ -203,6 +203,81 @@ describe("App.connectOutbox", () => {
     expect(page.seen.back[0].text).toBe("And in winter?");
   });
 
+  it.each(["a day old", "refused"])("does not wake a message that is %s with a new one: its words return to the field", async why => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    await page.outbox.put(CHAT, message("Old"));
+    if (why === "refused") {
+      mac.online = true;
+      mac.answer = () => ({ status: 409, code: "limit_reached" });
+      page.tell();
+      await settle();
+      mac.online = false;
+      mac.answer = null;
+    } else {
+      age(base, 25);
+      page.tell({ account: true });
+      await settle();
+    }
+    await page.outbox.put(CHAT, message("New"));
+    await settle();
+    expect(page.row()).toMatchObject({ text: "New", label: "Waits for your computer" });
+    expect(page.seen.back.map(one => one.text)).toEqual(["Old"]);
+    mac.asked.length = 0;
+    mac.online = true;
+    page.tell();
+    await settle(120);
+    expect(mac.begun.map(one => one.question)).toEqual(["New"]);
+  });
+
+  it("sends nothing that was taken back in another tab after its lease was over", async () => {
+    const base = database(), mac = computer(), bus = [];
+    const one = boot(base, mac, { bus }), two = boot(base, mac, { bus });
+    await one.outbox.put(CHAT, message("Old"));
+    await settle();
+    // The first page hangs while it asks the computer for its list.
+    let list;
+    const { chatPage } = one.window.App.connect;
+    one.window.App.connect.chatPage = async () => { await new Promise(resolve => { list = resolve; }); mac.online = true; return chatPage(); };
+    mac.online = true;
+    one.tell();
+    await settle();
+    mac.online = false;
+    for (const value of base.records.values()) value.lease = 0;
+    two.tell({ account: true });
+    await settle();
+    two.drawn().querySelector(".agent-queue-remove").click();
+    await settle();
+    await two.outbox.put(CHAT, message("New"));
+    list();
+    await settle(120);
+    expect(mac.begun.filter(sent => sent.question === "Old")).toEqual([]);
+    expect([...base.records.values()].every(value => value.text === "New" && !value.tried)).toBe(true);
+  });
+
+  it("leaves what another tab added to it when an old row is pressed", async () => {
+    const base = database(), mac = computer();
+    const one = boot(base, mac), two = boot(base, mac);
+    await one.outbox.put(CHAT, message("First"));
+    two.tell({ account: true });
+    await settle();
+    const [old, older] = [one.drawn(), one.drawn()];
+    await two.outbox.put(CHAT, message("Second"));
+    old.querySelector(".agent-queue-remove").click();
+    older.querySelector(".agent-queue-edit").click();
+    await settle();
+    expect(one.seen.back).toEqual([]);
+    expect(one.row().text).toBe("First\n\nSecond");
+  });
+
+  it("gives nothing back into another account", async () => {
+    const base = database(), page = boot(base, computer());
+    await page.outbox.put(CHAT, message("Mine"));
+    page.drawn().querySelector(".agent-queue-edit").click();
+    page.state.uid = "u2";
+    await settle();
+    expect(page.seen.back).toEqual([]);
+  });
+
   it("asks first for a message that may have arrived, and never sends an old one again", async () => {
     const base = database(), mac = computer(), page = boot(base, mac);
     await page.outbox.put(CHAT, message("Arrived", { id: "r1", tried: true }));
