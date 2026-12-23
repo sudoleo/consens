@@ -114,6 +114,7 @@
     if (!ok && read() === id) sync({ replace: true });
     return ok;
   }
+  const OWN_WINDOWS = ".memory-edit-backdrop:not([hidden]), .agent-google-overlay:not([hidden])";
 
   // What lies over the chat goes first, one step at a time.
   function closeTop() {
@@ -122,6 +123,13 @@
     if (dialog) {
       if (dialog.dispatchEvent(new Event("cancel", { cancelable: true }))) App.modalDialog?.close?.(dialog);
       return true;
+    // The app's own windows close as their Escape does: one that is saving
+    // stays, and so does the chat under it.
+    const own = [...document.querySelectorAll(OWN_WINDOWS)].pop();
+    if (own) {
+      (own.querySelector('[role="dialog"]') || own).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      return true;
+    }
     }
     if (document.querySelector(".sidebar.active")) { App.chatScroll?.closeMenu?.(); return true; }
     return false;

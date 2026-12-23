@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
@@ -193,6 +196,35 @@ describe("the address of a chat", () => {
     const ctx = load("/app#connect");
     await ctx.ready();
     await ctx.window.openBookmark("b1");
+  it("the app's own windows go first too, and one that is saving stays", async () => {
+    const ctx = load();
+    await ctx.ready();
+    const { window, document } = ctx;
+    window.eval(readFileSync(path.join(ROOT, "static/js/memory-edit.js"), "utf8"));
+    await ctx.window.openBookmark("b1");
+    await ctx.window.openBookmark("b2");
+    await later();
+    const memory = document.getElementById("memoryEditBackdrop");
+    memory.hidden = false;
+    await ctx.go(-1);
+    expect([memory.hidden, ctx.at(), ctx.shown()]).toEqual([true, "/app#chat=b2", "b2"]);
+
+    // Gmail & Calendar, as agent-google.js builds it.
+    const google = document.createElement("div");
+    google.className = "agent-google-overlay";
+    google.innerHTML = '<section role="dialog"></section>';
+    let saving = true;
+    google.addEventListener("keydown", event => { if (event.key === "Escape" && !saving) google.hidden = true; });
+    document.body.append(google);
+    await ctx.go(-1);
+    expect([google.hidden, ctx.shown()]).toEqual([false, "b2"]);
+    saving = false;
+    await ctx.go(-1);
+    expect([google.hidden, ctx.shown()]).toEqual([true, "b2"]);
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
+  });
+
     await later();
     expect(ctx.at()).toBe("/app#connect");
   });
