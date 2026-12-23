@@ -7857,7 +7857,7 @@ function memoryText(memory) {
   return entries2.map((entry) => typeof entry === "string" ? entry : entry?.text || "").filter(Boolean).map((entry) => entries2.length > 1 ? `- ${entry}` : entry).join("\n").slice(0, MEMORY_CHARS);
 }
 var HISTORY_CHARS = 2e5;
-var ADDED_CHARS = 2e4;
+var ADDED_CHARS = 5e4;
 var cutText = (text3, room) => text3.length > room ? `${text3.slice(0, room).toWellFormed()} […]` : text3;
 var endOf = (text3, room) => text3.length > room ? `[…] ${text3.slice(-room).toWellFormed()}` : text3;
 var byWhom = ({ label, several, picked } = {}) => several && !picked ? `${several.map((one) => one.label).join(", ")}, side by side` : label || "another model";
@@ -7873,9 +7873,10 @@ function told2(turns) {
   for (const turn of [...turns].reverse()) {
     const newest = !parts.length;
     const asked = newest ? cutText(turn.question, HISTORY_CHARS / 2) : turn.question;
-    const added = cutText((turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text: text3 }) => `
+    const notes = (turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text: text3 }) => `Person, while it was being answered: ${text3}`);
+    const added = notes.length ? `
 
-Person, while it was being answered: ${text3}`).join(""), ADDED_CHARS);
+${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
     const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2e3 - added.length) : turn.assistant_response) || "(no answer)";
     const files = (turn.attachments || []).map((file) => file.placed || file.name).join(", ");
     const part = `Person: ${asked}${files ? `
@@ -9871,7 +9872,7 @@ var Runs = class {
         // before the promise continuation keeps the session ready.
         onIdleLimits: (windows) => {
           const active = this.running.get(chatId);
-          if (this.ready.get(chatId) === entry || active?.entry === entry && !active.stopping) this.onLimits(provider, windows);
+          if (this.ready.get(chatId) === entry || active?.entry === entry && !active.stopping) this.ofPlan({ provider, who: entry.who }, { k: "limits", windows });
         }
       }).then((session) => {
         entry.session = session;
@@ -10090,15 +10091,26 @@ ${keptFiles(kept, path21.basename(folder), this.known.value.language)}`);
     return this.busy.filter((one) => one.provider === provider).length + (holds2 && !side ? 0 : 1);
   }
   /**
+   * Whether what a provider says of the plan while `run` is answered is about
+   * the plan that counts now. After somebody else signed in, a program that is
+   * still at work goes on with the account it began with.
+   */
+  current({ provider, who }) {
+    const now2 = this.gate.account(provider);
+    return !who || who === now2 || now2 === UNKNOWN;
+  }
+  /**
    * What a provider program says of its plan while it answers. Returns whether
    * that is all the event was about. A refusal counts at once, for its end can
    * take a while and the others would ask in vain until then.
    */
   ofPlan(run2, event) {
-    if (event.k === "limits") this.onLimits(run2.provider, event.windows);
-    else if (event.k === "spent") {
+    if (event.k === "limits") {
+      if (this.current(run2)) this.onLimits(run2.provider, event.windows);
+    } else if (event.k === "spent") {
       const said3 = { k: "failed", code: "limit_reached", resets_at: event.resets_at };
       run2.refused = true;
+      if (!this.current(run2)) return true;
       this.onOutcome(run2.provider, said3, run2.startedAt);
       this.giveUp(run2.provider, said3);
     } else return false;
@@ -10114,12 +10126,15 @@ ${keptFiles(kept, path21.basename(folder), this.known.value.language)}`);
     if (run2.said || said3 === run2.spent) return;
     run2.said = said3;
     this.slots.ended(run2.provider, said3.k === "done" ? "" : said3.code, alike);
+    if (!this.current(run2) && (said3.k === "done" || said3.code === "limit_reached")) return;
     this.onOutcome(run2.provider, said3, run2.refused ? Infinity : run2.askedAt || run2.startedAt);
     if (said3.code === "limit_reached") this.giveUp(run2.provider, said3);
   }
   /** For a question beside an answer that is no run of its own: it counts for its plan like one. `hindered` as above. */
   asking(provider, given2) {
-    const asker = { provider, startedAt: Date.now() };
+    const asker = { provider, startedAt: Date.now(), get who() {
+      return given2().who;
+    } };
     return {
       heard: (event) => this.ofPlan(asker, event),
       begin: () => this.gate.last(asker, given2),

@@ -777,7 +777,7 @@ export class Runs {
         // before the promise continuation keeps the session ready.
         onIdleLimits: (windows) => {
           const active = this.running.get(chatId);
-          if (this.ready.get(chatId) === entry || (active?.entry === entry && !active.stopping)) this.onLimits(provider, windows);
+          if (this.ready.get(chatId) === entry || (active?.entry === entry && !active.stopping)) this.ofPlan({ provider, who: entry.who }, { k: "limits", windows });
         },
       }).then((session) => { entry.session = session; });
       // Opening may mean downloading Codex or waiting for a sign-in. Stop does not wait for that.
@@ -1000,15 +1000,27 @@ export class Runs {
   alike({ provider, holds, side }) { return this.busy.filter((one) => one.provider === provider).length + (holds && !side ? 0 : 1); }
 
   /**
+   * Whether what a provider says of the plan while `run` is answered is about
+   * the plan that counts now. After somebody else signed in, a program that is
+   * still at work goes on with the account it began with.
+   */
+  current({ provider, who }) {
+    const now = this.gate.account(provider);
+    return !who || who === now || now === UNKNOWN;
+  }
+
+  /**
    * What a provider program says of its plan while it answers. Returns whether
    * that is all the event was about. A refusal counts at once, for its end can
    * take a while and the others would ask in vain until then.
    */
   ofPlan(run, event) {
-    if (event.k === "limits") this.onLimits(run.provider, event.windows);
-    else if (event.k === "spent") {
+    if (event.k === "limits") {
+      if (this.current(run)) this.onLimits(run.provider, event.windows);
+    } else if (event.k === "spent") {
       const said = { k: "failed", code: "limit_reached", resets_at: event.resets_at };
       run.refused = true;
+      if (!this.current(run)) return true;
       this.onOutcome(run.provider, said, run.startedAt);
       this.giveUp(run.provider, said);
     } else return false;
@@ -1025,6 +1037,7 @@ export class Runs {
     if (run.said || said === run.spent) return;
     run.said = said;
     this.slots.ended(run.provider, said.k === "done" ? "" : said.code, alike);
+    if (!this.current(run) && (said.k === "done" || said.code === "limit_reached")) return;
     // One that was refused and got its answer all the same shows that the plan is free.
     this.onOutcome(run.provider, said, run.refused ? Infinity : run.askedAt || run.startedAt);
     if (said.code === "limit_reached") this.giveUp(run.provider, said);
@@ -1032,7 +1045,7 @@ export class Runs {
 
   /** For a question beside an answer that is no run of its own: it counts for its plan like one. `hindered` as above. */
   asking(provider, given) {
-    const asker = { provider, startedAt: Date.now() };
+    const asker = { provider, startedAt: Date.now(), get who() { return given().who; } };
     return {
       heard: (event) => this.ofPlan(asker, event),
       begin: () => this.gate.last(asker, given),

@@ -417,9 +417,11 @@ test("every state of the line has its word", async (t) => {
   assert.equal(word("limited", "ready"), "ready");
   word("ready", "ready");
   one.server.greet = false;
+  const before = one.told.length;
   one.server.cut();
-  await one.is("connecting");
   await one.is("offline");
+  // It lasts so short a time here that a busy computer can miss it while looking.
+  assert.equal(one.told.slice(before).find(({ connection }) => connection !== "ready").connection, "connecting");
   one.server.greet = true;
   one.server.cut();
   await one.is("ready");

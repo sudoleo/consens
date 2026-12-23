@@ -2125,6 +2125,8 @@ seinem eigenen Ordner, nur mit `account/read` und `account/rateLimits/read`, ohn
 Kosten. Antworten laufen darüber nie. Ein anderes Konto oder ein API-Schlüssel zählt nicht. Ohne
 eigenes Codex bleibt der Verweis auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
 Auch nach dem Ende einer Antwort zählt eine Meldung des noch aktiven Programms.
+Hat sich inzwischen jemand anderes angemeldet, zählt nichts mehr, was eine Antwort des vorigen
+Kontos meldet, weder Fenster noch Limit (`Runs.current`).
 Leere Meldungen und Werte für einzelne Modelle aktualisieren den Zeitstempel
 des Abos nicht. Fehlen die Messwerte, verlinkt die Oberfläche die Verbrauchsseite.
 Aus der Anzahl der verwendeten Tokens lässt sich das Restkontingent nicht ableiten.

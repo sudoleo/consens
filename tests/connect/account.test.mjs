@@ -153,3 +153,22 @@ test("a note does not let an answer go on once somebody else is signed in", asyn
   await server.ask("POST", `/agent/chats/${chat}/requests/${run.request}/stop`, {});
   await answering;
 });
+
+test("what a program still says of the account it began with does not count for the one signed in since", async (t) => {
+  const all = await setUp(t);
+  const { app, server, chat, say } = all;
+  const answering = say("slow");
+  const run = await until(() => app.runs.running.get(chat)?.begun && app.runs.running.get(chat));
+  const limits = (used) => ({ k: "limits", windows: [{ window: "five_hour", used, resets_at: 1_900_000_000 }] });
+  app.runs.ofPlan(run, limits(0.4));
+  assert.equal(app.providers.states.claude.usage[0].used, 0.4);
+  await signedIn(all, "b");
+  app.runs.ofPlan(run, limits(1));
+  app.runs.ofPlan(run, { k: "spent", resets_at: 1_900_000_000 });
+  assert.ok(!app.providers.usedUp("claude") && app.providers.states.claude.usage[0].used < 0.4);
+  assert.equal(app.providers.states.claude.state, "ready");
+  await server.ask("POST", `/agent/chats/${chat}/requests/${run.request}/stop`, {});
+  await answering;
+  app.runs.ofPlan({ provider: "claude", who: "b" }, limits(1));
+  assert.ok(app.providers.usedUp("claude"));
+});

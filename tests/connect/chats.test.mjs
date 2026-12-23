@@ -274,6 +274,8 @@ test("a model that gets only the end of a long chat is told so", () => {
   const added = { ...turn("one", 300_000), agent_activity: [{ kind: "progress", from_user: true, text: "only in blue" }, { kind: "progress", text: "a thought" }] };
   assert.match(told(added), /Person: one\n\nPerson, while it was being answered: only in blue\n\nAnswer/);
   assert.ok(!told(added).includes("a thought"));
+  const many = { ...turn("one", 10), agent_activity: Array.from({ length: 20 }, (_, index) => ({ kind: "progress", from_user: true, text: `${"y".repeat(4000)} wish ${index}.` })) };
+  assert.ok(told(many).includes("wish 19.") && !told(many).includes("wish 0."));
 });
 
 test("too much stays too much: no second try without an earlier record, after words, or twice", async (t) => {

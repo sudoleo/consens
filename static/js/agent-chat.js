@@ -2316,7 +2316,8 @@
   // Its id is made here, before it is sent: what the run read is known by it,
   // however the answer to the POST fared, and the same one sent again counts once.
   const newNote = () => crypto.randomUUID().replaceAll("-", "").slice(-12);
-  const savedItem = item => ({ text: item.text, state: item.state, noteId: item.noteId, ...(item.files ? { files: true } : {}) });
+  const savedItem = item => ({ text: item.text, state: item.state, noteId: item.noteId,
+    ...(item.unsure || item.state === "sending" ? { unsure: true } : {}), ...(item.files ? { files: true } : {}) });
   function queueOf(context) {
     return context?.metadata ? (context.metadata.queue ||= []) : [];
   }
@@ -2343,6 +2344,7 @@
       .filter(item => item && typeof item.text === "string" && item.text.trim())
       .map(item => ({ key: ++queueSerial, text: item.text, state: ["waiting", "now"].includes(item.state) ? "waiting" : "queued",
         noteId: [item.noteId, item.id].find(id => typeof id === "string" && id) || newNote(),
+        ...(item.unsure === true ? { unsure: true } : {}),
         ...(item.files === true ? { files: true, tried: true, bare: true } : {}) }));
   }
   // Once the answer is fixed (a version under review) the run takes no more

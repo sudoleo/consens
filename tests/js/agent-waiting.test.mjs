@@ -181,6 +181,18 @@ describe("a message that waits for the end", () => {
     expect(words()).toEqual(["Did it arrive?"]);
   });
 
+  it("stays one that may have arrived for a page that is loaded anew, also while it is still on its way", async () => {
+    let answer;
+    const { say, w } = await boot({ own: true, knows: false, post: () => new Promise(resolve => { answer = resolve; }) });
+    const kept = () => JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0].queue[0];
+    const saying = say("Maybe there");
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    expect(kept()).toMatchObject({ text: "Maybe there", unsure: true });
+    answer(json(503, { code: "device_offline" }));
+    await saying;
+    expect(kept()).toMatchObject({ state: "queued", unsure: true });
+  });
+
   it("is asked for at the run when nobody knows whether it arrived", async () => {
     const { say, button, deletes, w, field } = await boot({ post: async () => { throw new TypeError("cut"); }, remove: async () => json(409, { code: "note_read" }) });
     await say("Did it arrive?");

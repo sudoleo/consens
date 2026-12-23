@@ -126,7 +126,7 @@ function memoryText(memory) {
 }
 
 const HISTORY_CHARS = 200_000;
-const ADDED_CHARS = 20_000;
+const ADDED_CHARS = 50_000;
 const cutText = (text, room) => (text.length > room ? `${text.slice(0, room).toWellFormed()} […]` : text);
 export const endOf = (text, room) => (text.length > room ? `[…] ${text.slice(-room).toWellFormed()}` : text);
 
@@ -151,8 +151,9 @@ export function told(turns) {
     // The last one is what this question is about, so of a very long one the end stays.
     const newest = !parts.length;
     const asked = newest ? cutText(turn.question, HISTORY_CHARS / 2) : turn.question;
-    // What the person added while it was being answered may have changed what they want.
-    const added = cutText((turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text }) => `\n\nPerson, while it was being answered: ${text}`).join(""), ADDED_CHARS);
+    // What the person added while it was being answered may have changed what they want, the last of it most of all.
+    const notes = (turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text }) => `Person, while it was being answered: ${text}`);
+    const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
     const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
     const files = (turn.attachments || []).map((file) => file.placed || file.name).join(", ");
     const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}`;
