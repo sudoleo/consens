@@ -9477,7 +9477,7 @@ var Kept = class {
     Object.assign(this, { store, projects, changes, log: log2, most });
   }
   of(chat, turn) {
-    return this.store.files(chat).filter((file) => isKept(file) && file.turn_id === turn.id && file.beside);
+    return this.store.files(chat).filter((file) => isKept(file) && file.turn_id === turn.id && file.beside).sort((a, b) => a.path < b.path ? -1 : 1);
   }
   /** Before an answer that is told of `missing` (projects.mjs). Never rejects: without it nothing is known of these files afterwards. */
   async before(chat, turn, { theirs }) {

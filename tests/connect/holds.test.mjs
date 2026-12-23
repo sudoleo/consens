@@ -397,7 +397,12 @@ test("Codex that does not go by the rules it was given is asked nothing", posix,
   await session.gone;
   fs.writeFileSync(path.join(fake.dir, "lenient"), "");
   const said = fs.statSync(path.join(fake.dir, "said.jsonl")).size;
-  for (const more of [{}, { session: "t-1" }]) assert.equal((await open(more).ask("run `x`", () => {}, { hold })).code, "sandbox_unavailable");
+  for (const more of [{}, { session: "t-1" }]) {
+    const lenient = open(more);
+    assert.equal((await lenient.ask("run `x`", () => {}, { hold })).code, "sandbox_unavailable");
+    // Whatever still runs in its temporary folder is ended after it: here the next one shares it.
+    await lenient.gone;
+  }
   assert.ok(!fs.readFileSync(path.join(fake.dir, "said.jsonl"), "utf8").slice(said).includes("turn/start"));
 });
 

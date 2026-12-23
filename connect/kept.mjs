@@ -36,7 +36,8 @@ export class Kept {
   }
 
   of(chat, turn) {
-    return this.store.files(chat).filter((file) => isKept(file) && file.turn_id === turn.id && file.beside);
+    // In the order of the list below the answer: those of one answer are kept within the same millisecond.
+    return this.store.files(chat).filter((file) => isKept(file) && file.turn_id === turn.id && file.beside).sort((a, b) => (a.path < b.path ? -1 : 1));
   }
 
   /** Before an answer that is told of `missing` (projects.mjs). Never rejects: without it nothing is known of these files afterwards. */
