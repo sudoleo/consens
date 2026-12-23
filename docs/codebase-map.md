@@ -1701,7 +1701,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     (SVG-X 16px, Strich 1,75, 32-px-Kreis, auf Touch 44 px Trefferfläche);
     nirgends mehr „×“/„✕“-Glyphen (Test).
 - **`motion.js`** (`window.App.motion`, `auth`-Gruppe, zuerst) — Bewegungs-
-  Tokens für Skript: `ms("layer")` (auch `"sheet"` 300, `"sheet-out"` 200,
+  Tokens für Skript, jedes einmal gelesen und gemerkt: `ms("layer")` (auch `"sheet"` 300, `"sheet-out"` 200,
   `"release"` 160), `ease("out")`, `reduced()`,
   `hold(el, {surface, done})` vor dem Verbergen und `resume(el)` vor dem
   Wiederöffnen. Während des Ausblendens bleibt das Original mit seiner
