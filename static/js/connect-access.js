@@ -605,7 +605,7 @@
   function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device }) {
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
-    given(title).append(...(access.kind === "network" ? around(access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
+    given(title).append(...(access.kind === "network" ? around(access.loads ? "May the page {provider} is trying out load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
       : [t(access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
     if (access.why) alert.append(given(el("p", "agent-ask-request", access.why)));
     if (access.command) {

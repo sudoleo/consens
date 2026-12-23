@@ -49,7 +49,7 @@
     if (raw?.kind === "progress") return { kind: "progress", text: text(raw.text) };
     if (raw?.kind !== "tool") return null;
     const step = { kind: "tool", name: text(raw.name, 60), status: text(raw.status, 20) };
-    for (const key of ["path", "command", "host"]) if (raw[key]) step[key] = text(raw[key]);
+    for (const key of ["path", "command", "host", "action"]) if (raw[key]) step[key] = text(raw[key]);
     // How many of its helpers a chat still waits for.
     if (helpers && ["delegate", "ask_several"].includes(raw.name)) step.waiting = Math.max(0, Number(helpers.total) - Number(helpers.done)) || 0;
     if (Array.isArray(raw.queries)) step.queries = raw.queries.slice(0, 1).map(query => text(query));

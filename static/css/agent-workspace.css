@@ -249,6 +249,8 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 @media (prefers-reduced-motion: reduce) {
   .agent-vm-picture.is-loading .agent-vm-picture-open::after { animation: none; background: none; }
 }
+/* The page as the AI saw it, under its step (agent-activity.js pageView). */
+.agent-vm-picture.is-step { --picture-max-height: 220px; margin-top: var(--space-2); }
 /* A picture whose size the store knows (agent_files.picture_size) keeps
    its own place from the first frame: as wide as it will
    be drawn (its own width, the answer's, or what the height limit allows)

@@ -849,7 +849,7 @@
   const calmFiles = { vm_read_file: 'Reading “{file}”…', vm_write_file: 'Writing “{file}”…',
     vm_edit_file: 'Editing “{file}”…', vm_share_file: 'Sharing “{file}”…' };
   const calmBrowser = { read: 'Reading the page…', text: 'Reading the page…', find: 'Reading the page…',
-    screenshot: 'Looking at the page…', download: 'Downloading a file…', upload: 'Uploading a file…' };
+    screenshot: 'Looking at the page…', look: 'Looking at the page…', use: 'Trying out the page…', download: 'Downloading a file…', upload: 'Uploading a file…' };
   const CALM_PACKAGES_CHARS = 40;
   // What a command is for, read off the program it starts and nothing else:
   // one that is not in here keeps the general words instead of a guess.
@@ -1363,7 +1363,14 @@
     back: ['Going back', 'Went back'], forward: ['Going forward', 'Went forward'],
     tabs: ['Listing the tabs', 'Listed the tabs'], tab: ['Switching the tab', 'Switched the tab'],
     screenshot: ['Taking a screenshot', 'Took a screenshot'], upload: ['Uploading', 'Uploaded'],
-    download: ['Downloading', 'Downloaded'], wait: ['Waiting for the page', 'Waited for the page'] };
+    download: ['Downloading', 'Downloaded'], wait: ['Waiting for the page', 'Waited for the page'],
+    // A project of a chat on the user's own computer (connect/looks.mjs).
+    look: ['Looking at the page', 'Looked at the page'], use: ['Trying out the page', 'Tried out the page'],
+    hover: ['Pointing at', 'Pointed at'], size: ['Changing the size to', 'Changed the size to'],
+    window: ['Switching the window', 'Switched the window'], accept: ['Answering the dialog', 'Answered the dialog'],
+    dismiss: ['Closing the dialog', 'Closed the dialog'] };
+  const pageEnds = { no_browser: 'No browser on this computer', no_memory: 'Too little free memory',
+    memory: 'Ended · too much memory', no_start: 'The browser didn’t start', hangs: 'The browser ended', gone: 'The browser ended' };
   // A page by its name: the host of its address, without "www.".
   function hostOf(address) {
     try {
@@ -1377,6 +1384,7 @@
   // hover).
   function vmTargetKind(item) {
     if (item.name !== 'browser') return 'code';
+    if (item.target || ['look', 'use'].includes(item.action)) return 'text';
     if (item.action === 'find' && item.query) return 'quote';
     if (item.action === 'open' && (item.title || hostOf(item.url))) return 'text';
     return 'code';
@@ -1387,6 +1395,7 @@
     if (item.name === 'request_domain') return item.domain;
     if (item.name === 'vm_show_app') return Number.isInteger(item.app_port) ? String(item.app_port) : item.process;
     if (item.name === 'browser') {
+      if (item.target) return item.target;
       if (item.action === 'open') return item.title || hostOf(item.url) || item.url;
       return item.action === 'download' ? item.url || item.downloads?.[0] || item.title
         : item.action === 'upload' ? item.file
@@ -1456,6 +1465,7 @@
   function vmMeta(item) {
     if (vmOutcomes[item.outcome]) return App.t(vmOutcomes[item.outcome]);
     if (item.status === 'running') return '';
+    if (item.name === 'browser' && Object.hasOwn(pageEnds, item.reason || '')) return App.t(pageEnds[item.reason]);
     // A background process that still runs once its call is done, with the
     // time it ends by itself (its max_seconds). Past that time it has ended,
     // whatever ended it; the row is the start's and hears of no later stop.
@@ -1476,7 +1486,7 @@
         : App.t('Exit {code}', { code: item.exit_code }));
     }
     // The opened page's host after its title (vmTarget).
-    if (vmTargetKind(item) === 'text' && item.title && hostOf(item.url)) parts.push(hostOf(item.url));
+    if (item.action === 'open' && !item.target && item.title && hostOf(item.url)) parts.push(hostOf(item.url));
     // A quick command needs no clock ("0s" says nothing).
     if (Number.isFinite(item.duration_ms) && item.duration_ms >= 1000) parts.push(App.format.duration(item.duration_ms));
     return parts.join(' · ');
@@ -1817,14 +1827,31 @@
     if (endsIn >= 0) {
       details._endTimer = setTimeout(() => writeMeta(meta, item), Math.min(endsIn + 500, 0x7fffffff));
     }
-    const output = details.lastElementChild;
+    const output = details.children[1];
     // A browser step shows the page as it read it; a command its output.
-    const text = String((item.name === 'browser' ? item.page : item.output) || '');
+    const seen = item.name === 'browser' && details.classList.contains('agent-activity-tool') ? pageView(details, item) : false;
+    // Beside a picture of the page its text would only repeat it.
+    const text = String((item.name !== 'browser' ? item.output : item.view ? '' : item.page) || '');
     output.textContent = text && item.output_truncated ? `…\n${text}` : text;
     output.hidden = !text;
-    details.classList.toggle('has-output', Boolean(text));
-    if (!('chosen' in details.dataset)) details.open = item.status === 'running' && Boolean(text);
+    details.classList.toggle('has-output', Boolean(text) || seen);
+    if (!('chosen' in details.dataset)) details.open = seen || (item.status === 'running' && Boolean(text));
     if (details.open) scrollToEnd(output);
+  }
+
+  // The picture of a page the AI looked at on the user's own computer
+  // (connect/looks.mjs): a file of the chat there, asked for once its place
+  // comes near the screen. Its size is known, so nothing moves when it comes.
+  function pageView(details, { view, title }) {
+    if (!/^[0-9a-f]{32}$/.test(view?.id || '')) return false;
+    if (details._view !== view.id) {
+      const figure = App.agentWorkspace?.pageView?.(view, title);
+      if (!figure) return false;
+      details.querySelector(':scope > .agent-vm-picture')?.remove();
+      details.append(figure);
+      details._view = view.id;
+    }
+    return true;
   }
 
   // Only the pinned plan gets a meter. The history keeps a compact summary.
