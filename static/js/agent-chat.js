@@ -4051,6 +4051,11 @@
         if (event.kind === "status" && event.clear_response) context.consensus.streamText = "";
         if (event.settings) context.metadata.agentSettings = event.settings;
         if (event.kind === "usage") context.metadata.agentUsage = event.usage;
+        // Its place above the answer is there before the picture (agent-workspace.js fillMade).
+        if (event.name === "create_image" && event.picture) {
+          context.metadata.resourcesSeen = true;
+          if (registry.isVisible(context.runId)) App.agentWorkspace?.refresh(context.metadata.chatId);
+        }
         scheduleFlush();
       } },
       // A reader behind the server's frame window: the answer text so far.

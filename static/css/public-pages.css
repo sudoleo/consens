@@ -1173,6 +1173,7 @@ canvas {
   :is(#differencesView, .diff-view) .share-note-source:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 }
 /* Under an answer nobody objected to: one quiet line, no box. */
+.share-made-note { margin: 0 0 14px; color: var(--ink-2); font-size: var(--font-size-sm); }
 .share-review-clean { margin: 14px 0 0; color: var(--ink-2); font-size: var(--font-size-sm); }
 
 :is(#differencesView, .diff-view) .diff-position {

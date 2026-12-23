@@ -538,7 +538,8 @@ class SettingsTools:
         read only when asked). Here, not in the system prompt that
         every turn pays for; the figures come from the code that enforces
         them, and the privacy policy stays the binding word on data."""
-        from app.services import agent_budget_config, agent_quota
+        from app.services import agent_budget_config, agent_quota, image_generation
+        from app.services.agent_images import IMAGES_PER_MESSAGE
         from app.services.agent_vm_time import BASE_DAILY_SECONDS, PRO_DAILY_SECONDS
         from app.services.chat_store import MAX_CHATS_PER_OWNER, MAX_TURNS_PER_CHAT, TEMPORARY_CHAT_DELETED_WITHIN
         from app.services.share_snapshots import REVOKED_RETENTION_DAYS
@@ -631,6 +632,13 @@ class SettingsTools:
                 "left_today": f"{percent(left, limit)} of today's allowance, "
                               "as the ring in the sidebar shows; calls still running hold part of it until they "
                               "finish"})
+        if image_generation.enabled():
+            about["pictures"] = (
+                "In a chat the Agent can make a picture from a description, and change one the user attached or it "
+                f"made before, up to {IMAGES_PER_MESSAGE} in a message. The description and the given picture go to "
+                "an image model through OpenRouter, each picture counts on the daily allowance, and it stays with "
+                "the chat's files. In a chat on the user's own AI plan the same happens when they name @Image in "
+                "the message.")
         if getattr(self.loop, "vm_tools", None) is not None:
             # Admins run it without a cap (agent_vm_time.daily_limit).
             about["workspace"] = (f"The workspace (the agent's own computer with a browser and files) runs commands, "

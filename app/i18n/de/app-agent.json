@@ -1684,5 +1684,19 @@
   "Loading something from the web…": "Lädt etwas aus dem Netz…",
   "Running a script…": "Führt ein Skript aus…",
   "Still writing…": "Schreibt weiter…",
-  "Working on your computer…": "Arbeitet auf deinem Computer…"
+  "Working on your computer…": "Arbeitet auf deinem Computer…",
+  "A picture made with AI belongs here. It is in the chat.": "Hier gehört ein mit KI erstelltes Bild hin. Es liegt im Chat.",
+  "Pictures made with AI belong here. They are in the chat.": "Hier gehören mit KI erstellte Bilder hin. Sie liegen im Chat.",
+  "Creating a picture…": "Bild wird erstellt…",
+  "Created a picture": "Bild erstellt",
+  "Couldn’t create the picture": "Das Bild konnte nicht erstellt werden",
+  "The image provider declined this picture": "Der Bildanbieter hat dieses Bild abgelehnt",
+  "The picture took too long": "Das Bild hat zu lange gedauert",
+  "The image provider had no room for the picture": "Der Bildanbieter hatte gerade keine Kapazität",
+  "Not enough of today’s allowance left for a picture": "Das heutige Kontingent reicht nicht mehr für ein Bild",
+  "No further picture in this message": "Kein weiteres Bild in dieser Nachricht",
+  "Creating the picture…": "Bild wird erstellt…",
+  "Made with AI": "Mit KI erstellt",
+  "Change": "Ändern",
+  "Share…": "Teilen…"
 }

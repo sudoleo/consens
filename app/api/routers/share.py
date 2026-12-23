@@ -942,6 +942,7 @@ def share_page(request: Request, slug_id: str):
         "is_private": is_private,
         "question": payload["question"],
         "consensus_html": consensus_html,
+        "made_images": payload.get("made_images", 0),
         # The language question and answer are in, for their containers.
         "content_lang": i18n.content_language(f'{payload["question"]}\n{payload["consensus_md"]}'),
         # Old judge texts say "Model C"; the page names the families.

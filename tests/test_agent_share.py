@@ -602,3 +602,16 @@ def test_a_note_links_only_a_public_page(url, kept):
         "notes": [{"sentence": "A.", "items": [{"provider": "OpenAI", "kind": "wrong", "note": "N.", "source": url}]}]})
 
     assert notes["notes"][0]["items"][0].get("source", "") == (url if kept else "")
+
+
+def test_a_shared_answer_says_that_its_made_picture_is_not_on_the_page(share_app):
+    payload = share_snapshots.build_agent_pending_result(UID, _agent_turn(made_images=2))
+    assert payload["made_images"] == 2
+    assert "made_images" not in share_snapshots.build_agent_pending_result(UID, _agent_turn())
+    # A count is all a snapshot takes from there.
+    for other in ("2", True, -1, 1000, None):
+        assert share_snapshots.made_images({"made_images": other}) == 0
+    client, database, store = share_app
+    _, shared = _share(client, *_saved_turn(database, store, made_images=1))
+    body = html.unescape(client.get(shared["path"]).text)
+    assert "A picture made with AI belongs to this answer. It isn’t part of this page." in body

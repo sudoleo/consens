@@ -15,6 +15,8 @@
     find_pictures: ['Pictures', 'Looking at pictures…', 'Looked at pictures'],
     search_pictures: ['Picture search', 'Searching for pictures…', 'Searched for pictures'],
     show_image: ['Picture', 'Getting a picture…', 'Showed a picture'],
+    // A picture the agent made or changed (agent_images.py; MADE_NOT).
+    create_image: ['Picture', 'Creating a picture…', 'Created a picture'],
     compare_models: ['Model comparison', 'Comparing perspectives…', 'Compared perspectives'],
     check_text: ['Text check', 'Checking your text against independent answers…', 'Checked your text against independent answers'],
     prepare_watch: ['Watch', 'Preparing a Watch…', 'Prepared a Watch for you to start'],
@@ -73,6 +75,15 @@
     // A program that goes on after the answer (connect/projects_tool.mjs).
     start_project: ['Project', 'Starting the project…', 'Started the project'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
+  };
+  // Why there is no picture, a fact about the call and never a reproach.
+  const MADE_NOT = {
+    refused: 'The image provider declined this picture',
+    timeout: 'The picture took too long',
+    busy: 'The image provider had no room for the picture',
+    allowance_reached: 'Not enough of today’s allowance left for a picture',
+    limit: 'No further picture in this message',
+    calls: 'No further picture in this message',
   };
   // A call the model has named and still writes (the "tool_call" status'
   // `tool`, AgentCompletion._named_call) shows as the step from then on.
@@ -224,6 +235,7 @@
     }
     if (item.name === 'read_source' && readSummary(item)) return readSummary(item);
     if (item.name === 'show_image' && pictureSummary(item)) return pictureSummary(item);
+    if (item.name === 'create_image' && item.outcome === 'failed') return MADE_NOT[item.code] || 'Couldn’t create the picture';
     if (item.name === 'find_pictures' && lookSummary(item)) return lookSummary(item);
     if (item.name === 'search_pictures' && foundSummary(item)) return foundSummary(item);
     if (item.name === 'open_workspace' && workspaceSummary(item)) return workspaceSummary(item);

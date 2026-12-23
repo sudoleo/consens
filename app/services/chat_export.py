@@ -18,6 +18,7 @@ from app.services.chat_store import TURN_PAGE_SIZE_MAX, turn_detail
 TURN_FIELDS = (
     "status", "question", "execution_mode", "assistant_response", "consensus", "sources", "attachments",
     "included_models", "consensus_model", "agent_settings", "agent_answer_fixed_at", "created_at", "completed_at",
+    "made_images",
 )
 # "![…](picture:p2)" names a file only the app can show (agent_web_images.py).
 _PICTURE_RE = re.compile(r"!\[[^\]\n]*\]\(\s*picture:[A-Za-z0-9_-]{1,64}\s*\)")
@@ -141,6 +142,11 @@ def document(title, turns, *, language=None, zone=None) -> str:
         # messages knows.
         answered = _time(turn.get("completed_at"), zone)
         text = _answer(turn.get("consensus"), sources)
+        made = share_snapshots.made_images(turn)
+        if made:
+            text = "\n\n".join(part for part in (_note(words(
+                "A picture made with AI belongs here. It is in the chat." if made == 1 else
+                "Pictures made with AI belong here. They are in the chat.")), text) if part)
         if text:
             blocks += [f"## {words('Answer')}", _note(_model(turn), answered), text]
         else:
