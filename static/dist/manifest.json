@@ -1,5 +1,5 @@
 {
-  "sources": "6769cf4113b1",
+  "sources": "ffcfcd59f88a",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -185,6 +185,7 @@
     "static/js/native-bridge.js",
     "static/js/native-chat.js",
     "static/js/native-entry.js",
+    "static/js/native-list-swipe.js",
     "static/js/native-navigation.js",
     "static/js/native-passages.js",
     "static/js/native-quote.js",
@@ -672,13 +673,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.d84657daf58f.js",
+      "src": "/static/dist/auth.2621b2b3518a.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.9500792a3404.js",
+      "src": "/static/dist/firebase.c727163b26ae.js",
       "module": true,
       "defer": false
     },
@@ -690,13 +691,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a60dade66e77.js",
+      "src": "/static/dist/app.ab558ea85564.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.22053bc3b42d.css",
+    "app": "/static/dist/app.4e05db220d22.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -704,7 +705,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "cd0e731e1026",
+      "hash": "8c8e0661a88b",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -817,16 +818,16 @@
     }
   },
   "previous_assets": [
+    "app.22053bc3b42d.css",
     "app.d69a07e0832d.css",
-    "app.f669759abd2d.css",
+    "app.a60dade66e77.js",
     "app.c1b26aa4dc08.js",
-    "app.00404604c294.js",
+    "auth.d84657daf58f.js",
     "auth.8c28b4b2e06c.js",
-    "auth.00ddbeb088bf.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
+    "firebase.9500792a3404.js",
     "firebase.262b8abef43d.js",
-    "firebase.2e96e55631cf.js",
     "head.8de17294bf79.js",
     "head.2344307415dc.js",
     "home.a7f7720c222c.css",
