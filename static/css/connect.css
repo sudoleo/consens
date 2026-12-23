@@ -394,8 +394,17 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 }
 .agent-model-controls .model-picker-rail .model-picker-side .model-picker-family-mark { width: 24px; height: 24px; margin: 0; filter: none; opacity: 1; }
 .model-picker-side .model-picker-family-mark > img { width: 21px; height: 21px; }
-.model-picker-side:last-child .model-picker-family-mark > img { border-radius: 6px; }
-.dark-mode .model-picker-side:last-child .model-picker-family-mark > img { box-shadow: 0 0 0 1px var(--line); }
+.model-picker-consens-mark {
+  flex: none;
+  width: 18px;
+  aspect-ratio: 279 / 200;
+  background: var(--ink);
+  -webkit-mask: url("/static/brand/mark.svg") center / contain no-repeat;
+  mask: url("/static/brand/mark.svg") center / contain no-repeat;
+  forced-color-adjust: none;
+}
+[data-popover][data-sheet] .model-picker-consens-mark { width: 24px; }
+.model-picker-side .model-picker-consens-mark { width: 25px; }
 .model-picker-side:last-child { margin-top: 13px; }
 .model-picker-side:last-child::before { content: ""; position: absolute; top: -9px; left: 8px; right: 8px; height: 1px; background: var(--line); }
 .model-picker-panel { box-sizing: border-box; min-width: 0; }
@@ -487,6 +496,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 [data-sheet].has-rail .model-picker-side[aria-selected="true"] { background: var(--selected); box-shadow: none; }
 [data-sheet].has-rail .model-picker-side .model-picker-family-mark { width: 28px; height: 28px; }
 [data-sheet].has-rail .model-picker-side .model-picker-family-mark > img { width: 26px; height: 26px; }
+[data-sheet].has-rail .model-picker-side .model-picker-consens-mark { width: 28px; }
 [data-sheet].has-rail > .model-picker-panel { min-height: calc(236px + var(--rail-rows, 3) * 48px); display: grid; }
 [data-sheet].has-rail .model-picker-list { gap: 0; }
 [data-popover][data-sheet].has-rail .model-picker-panel .model-picker-option { --sheet-text-edge: 10px; padding-left: 10px !important; }
@@ -682,5 +692,6 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   .connect-btn, .connect-round, .connect-wait { border: 1px solid ButtonText; }
   .connect-stage, .connect-logo { forced-color-adjust: none; }
   .model-picker-side[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .model-picker-consens-mark { background: CanvasText; }
   .plan-card, dialog.modal.connect-dialog > .modal-content.connect-sheet { border: 1px solid CanvasText; }
 }

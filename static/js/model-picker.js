@@ -683,7 +683,8 @@
     if (!state.menu.firstElementChild) return;
     // The setting is the account's: a change from Settings or another tab
     // reaches an open menu too.
-    state.menu.querySelectorAll(".model-picker-switch:not(.is-several)").forEach(syncReviewersSwitch);
+    state.menu.querySelectorAll("[data-focus-key=reviewers-switch]").forEach(syncReviewersSwitch);
+    state.menu.querySelectorAll("[data-focus-key=checker-switch]").forEach(syncCheckerSwitch);
     // A shared menu shows one picker's level at a time; only that picker may
     // mark its options.
     if (state.menu.dataset.owner && state.menu.dataset.owner !== select.id) return;
@@ -741,8 +742,10 @@
     return control;
   }
 
-  function syncReviewersSwitch(control) {
-    const on = window.App.words?.reviewerSetting?.() !== "off";
+  const syncReviewersSwitch = control => syncSwitch(control, window.App.words?.reviewerSetting?.() !== "off");
+  // Who checks an own plan's answers is a setting of its own (plan-checker.js).
+  const syncCheckerSwitch = control => syncSwitch(control, window.App.planChecker?.view?.()?.on === true);
+  function syncSwitch(control, on) {
     if (control.getAttribute("aria-checked") !== String(on)) control.setAttribute("aria-checked", String(on));
     // Only a change: i18n.js translates the title it is given.
     const title = on ? "Switch the reviewers off" : "Switch the reviewers on";
@@ -1041,11 +1044,12 @@
     return node;
   }
 
+  // The mark alone in the tone of the words (docs/brand.md), as the other
+  // makers' marks stand here; the tile is for an app icon.
   function consensMark() {
     const mark = el('span', 'model-picker-family-mark');
-    const image = el('img');
-    Object.assign(image, { src: '/static/brand/icon-192.png', alt: '' });
-    mark.append(image);
+    mark.setAttribute('aria-hidden', 'true');
+    mark.append(el('span', 'model-picker-consens-mark'));
     return mark;
   }
 
@@ -1244,11 +1248,18 @@
       control.dataset.focusKey = 'checker-switch';
       control.setAttribute('role', 'switch');
       control.setAttribute('aria-label', 'Reviewer');
-      control.setAttribute('aria-checked', String(checker.on));
+      syncCheckerSwitch(control);
       control.addEventListener('click', event => {
         event.preventDefault(); event.stopPropagation();
-        planChecker.turn(!checker.on);
+        const was = control.getAttribute('aria-checked');
+        planChecker.turn(was !== 'true');
         renderCustomModelPicker(select);
+        // Drawn anew with its level: the knob still slides from where it was.
+        const drawn = state.menu.querySelector('[data-focus-key=checker-switch]');
+        if (!drawn) return;
+        drawn.setAttribute('aria-checked', was);
+        void drawn.offsetWidth;
+        syncCheckerSwitch(drawn);
       });
       head.append(back, control);
     }
@@ -1929,6 +1940,8 @@
     const active = document.activeElement;
     const hadFocus = !!active && state.menu.contains(active);
     const focusKey = hadFocus ? active.dataset?.focusKey : null;
+    // The keyboard's ring comes back only where it stood: not after a click.
+    const ring = hadFocus && active.matches(":focus-visible");
     const level = `${select.id}:${state.view}`;
     const draw = () => drawModelPickerLevel(select, state);
     const moved = state.menu.__drawnLevel && state.menu.__drawnLevel !== level;
@@ -1948,7 +1961,7 @@
       const same = focusKey
         ? Array.from(state.menu.querySelectorAll("[data-focus-key]")).find(el => el.dataset.focusKey === focusKey && !el.disabled)
         : null;
-      if (same) same.focus({ preventScroll: true });
+      if (same) same.focus({ preventScroll: true, focusVisible: ring });
       else focusPickerMenu(state);
     }
   }

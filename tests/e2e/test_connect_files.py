@@ -152,6 +152,14 @@ def test_show_it_here_reuses_the_existing_picture_from_this_chat(browser, phase4
         page.wait_for_function("() => document.querySelector('#agentAnswer .agent-vm-picture img')?.naturalWidth > 0", timeout=7000)
         expect(page.locator("#agentAnswer .blocked-remote-image")).to_be_hidden()
         assert not any(name in url for url in requests)
+        # What follows a picture belongs to it: no more room than between any two parts of an answer.
+        gap = page.evaluate("""() => {
+          const bottom = [...document.querySelectorAll('#agentAnswer .agent-vm-picture-caption')].at(-1).getBoundingClientRect().bottom;
+          const next = document.querySelector('#agentAnswer .plan-check-press') || document.querySelector('#agentAnswer .agent-copy-pill');
+          return next.getBoundingClientRect().top - bottom;
+        }""")
+        shot(page, f"bild-abstand-{interrupted}")
+        assert 0 <= gap <= 12, gap
         picture.locator(".agent-vm-picture-open").click()
         expect(page.locator("#attachmentViewerBody .attachment-viewer-image")).to_be_visible()
     finally:
