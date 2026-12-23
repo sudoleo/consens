@@ -4,7 +4,7 @@ import path from "node:path";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 
-import { ROOT } from "./helpers/appWindow.mjs";
+import { ROOT, loadScripts } from "./helpers/appWindow.mjs";
 
 /**
  * A chat seen a moment ago is back at once and checked in the background
@@ -57,6 +57,35 @@ const full = { bookmark: { id: "a", chat_id: "c".repeat(32), title: "A", respons
                turns, conversationLoadFailed: false, running: null };
 const other = { bookmark: { id: "b", chat_id: "d".repeat(32), title: "B" }, turns: [], conversationLoadFailed: false, running: null };
 const failed = { ...full, turns: [], conversationLoadFailed: true };
+
+describe("a chat that is loading", () => {
+  // The listener that drops a pending answer, beside the real registry.
+  function epochs() {
+    const app = loadScripts(["static/js/run-registry.js"]);
+    const { window } = app;
+    const user = { uid: "owner" };
+    window.auth = { currentUser: user };
+    const read = Function("window", "hideChatOpening", "clearPreparedBookmarkShareResult",
+      `let bookmarkViewEpoch = 0; ${slice('window.addEventListener("consensio:run-registry-change", event => {', "function publishAuthState(")}
+       return () => bookmarkViewEpoch;`)(window, () => { app.hidden = (app.hidden || 0) + 1; }, () => {});
+    return { app, read, registry: window.App.runRegistry };
+  }
+
+  it("is not dropped by a run that starts in the background, only by another view", () => {
+    const { app, read, registry } = epochs();
+    registry.beginOpening("a");
+    const before = read();
+    const run = registry.create({ background: true, question: "Elsewhere", bookmarkId: "b", config: {} });
+    registry.setStatus(run.runId, "running");
+    expect([read(), app.hidden, registry.opening()]).toEqual([before, undefined, "a"]);
+    registry.show(run.runId);
+    expect(read()).toBe(before + 1);
+    registry.create({ question: "Here", bookmarkId: "c", config: {} });
+    expect(read()).toBe(before + 2);
+    registry.clearVisible();
+    expect(read()).toBe(before + 3);
+  });
+});
 
 describe("a chat back from the view cache", () => {
   // The allowance card (usage-limit.js) is about a question not sent in the

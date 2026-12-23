@@ -246,6 +246,8 @@ let accountMenuDocumentClickHandler = null;
 // a live run or returning to the empty composer invalidates that fetch so its
 // late response cannot replace the newer projection.
 window.addEventListener("consensio:run-registry-change", event => {
+  // A run picked up again in the background is on nobody's screen.
+  if (event.detail?.type === "created" && event.detail.runId !== event.detail.visibleRunId) return;
   if (["created", "visible", "visible-cleared", "saved-view", "cleared"].includes(event.detail?.type)) {
     bookmarkViewEpoch += 1;
     // Whatever the view shows now, it is no longer a chat still loading.
