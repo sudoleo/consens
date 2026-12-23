@@ -462,7 +462,7 @@ const claim = (anchor, extra = {}) => ({ anchor, agree: ['GPT'], dissent: [], co
 it('keeps the text, and a selection in it, while the marks arrive', () => {
   const text = 'The first paragraph stays plain.\n\nThe tower is 330 m tall. A ticket costs 29 euros.';
   const { window: w, document: d, dom } = loadScripts([
-    "static/vendor/marked/12.0.2/marked.min.js", "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+    "static/vendor/marked/12.0.2/marked.min.js", "static/vendor/dompurify/3.5.2/dist/purify.min.js",
     "static/js/markdown-stream.js", "static/js/agent-review.js"], { body: '<section><div id="answer"></div></section>', before(win) {
     win.App = { answerReader: { openContext: vi.fn(), refreshContext: vi.fn() } };
     win.renderStoredDifferenceCards = vi.fn();

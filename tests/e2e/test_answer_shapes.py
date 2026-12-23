@@ -13,7 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
-SCRIPTS = ('/static/vendor/marked/12.0.2/marked.min.js', '/static/vendor/dompurify/3.4.17/dist/purify.min.js',
+SCRIPTS = ('/static/vendor/marked/12.0.2/marked.min.js', '/static/vendor/dompurify/3.5.2/dist/purify.min.js',
            '/static/js/answer-shapes.js', '/static/js/markdown-stream.js')
 # The app's translator, which markdown-stream.js asks for a table's label.
 INIT = 'window.App = { t: (text, values = {}) => text.replace(/\\{(\\w+)\\}/g, (_, key) => values[key] ?? "") };'

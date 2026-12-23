@@ -14,7 +14,7 @@ function boot({ diagrams = true } = {}) {
   const calls = { warm: [] };
   const env = loadScripts([
     "static/vendor/marked/12.0.2/marked.min.js",
-    "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+    "static/vendor/dompurify/3.5.2/dist/purify.min.js",
     "static/js/markdown-stream.js",
   ], { before(window) {
     if (!diagrams) return;

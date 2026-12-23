@@ -7,7 +7,7 @@ const contexts = [];
 // diagram-render.js, as in tests/js/markdown-svg.test.mjs.
 const MARKDOWN_SCRIPTS = [
   "static/vendor/marked/12.0.2/marked.min.js",
-  "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+  "static/vendor/dompurify/3.5.2/dist/purify.min.js",
   "static/js/markdown-stream.js"
 ];
 function boot({ desktop = true, german = false, markdown = false, composer = "" } = {}) {

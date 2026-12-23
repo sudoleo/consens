@@ -24,7 +24,7 @@ const PAGE = `<!doctype html>
 function boot() {
   return loadScripts([
     "static/vendor/marked/12.0.2/marked.min.js",
-    "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+    "static/vendor/dompurify/3.5.2/dist/purify.min.js",
     "static/js/markdown-stream.js",
   ], { before(window) {
     // code-highlight.js names a finished block (data-code) by a hash of it;

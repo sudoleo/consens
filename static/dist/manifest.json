@@ -1,5 +1,5 @@
 {
-  "sources": "51a5d2f66ab6",
+  "sources": "4c352e445ab7",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -255,8 +255,8 @@
     "static/js/watch.js",
     "static/js/workspace-view.js",
     "static/style.css",
-    "static/vendor/dompurify/3.4.17/LICENSE",
-    "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+    "static/vendor/dompurify/3.5.2/LICENSE",
+    "static/vendor/dompurify/3.5.2/dist/purify.min.js",
     "static/vendor/highlightjs/11.12.0/LICENSE",
     "static/vendor/highlightjs/11.12.0/es/highlight.min.js",
     "static/vendor/katex/0.19.0/LICENSE",
@@ -687,7 +687,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.e1baa851a8e6.js",
+      "src": "/static/dist/head.8d500fbb2e56.js",
       "module": false,
       "defer": false
     },
@@ -849,8 +849,8 @@
     "demo.042e9c330d52.js",
     "firebase.1b9906b99d98.js",
     "firebase.e5c4618075f7.js",
+    "head.e1baa851a8e6.js",
     "head.5f52070c8027.js",
-    "head.f307224d7844.js",
     "home.21dfec0de07d.css",
     "home.387e9047b076.css",
     "landing.012784e6ac01.css",
