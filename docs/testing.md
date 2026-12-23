@@ -795,6 +795,12 @@ Nachgestellt sind nur die Programme der Anbieter (`tests/connect/fake_driver.mjs
 der Mensch am Computer (`tests/connect/person.mjs`). Er braucht kein Konto und läuft in
 der CI mit.
 
+### consens-Chat und Abo-Chat nebeneinander
+
+`tests/e2e/test_chat_seam_real.py` bedient beide Arten von Chats auf derselben Seite und
+wechselt zwischen ihnen. Der Agent von consens läuft ganz, nur sein Anbieter ist ersetzt
+(`tests/e2e/chat_seam_server.py`); auf dem Computer antwortet `tests/connect/fake_driver.mjs`.
+
 ### Eigene Abos: Prüfer
 
 `tests/e2e/test_connect_checks_real.py` geht den Weg eines gewählten Prüfers bis zur

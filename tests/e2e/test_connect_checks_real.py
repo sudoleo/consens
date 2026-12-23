@@ -94,10 +94,9 @@ class Computer:
                                                           "version": json.loads((ROOT / "static/connect/manifest.json").read_text())["version"]})
         assert paired.status_code in (200, 201), paired.text
         self.log = (self.home / "log.txt").open("w", encoding="utf-8")
-        self.process = subprocess.Popen(
-            [shutil.which("node"), "tests/connect/computer.mjs"], cwd=ROOT, stdout=self.log, stderr=self.log,
-            env={**os.environ, "CONSENS_TEST_BASE": base, "CONSENS_TEST_TOKEN": paired.json()["token"], "CONSENS_TEST_SCRIPT": str(self.folder),
-                 "CONSENS_HOME": str(self.home / "h")})
+        self.env = {**os.environ, "CONSENS_TEST_BASE": base, "CONSENS_TEST_TOKEN": paired.json()["token"], "CONSENS_TEST_SCRIPT": str(self.folder),
+                    "CONSENS_HOME": str(self.home / "h")}
+        self.process = subprocess.Popen([shutil.which("node"), "tests/connect/computer.mjs"], cwd=ROOT, stdout=self.log, stderr=self.log, env=self.env)
 
     def let(self, *steps):
         for step in steps:
