@@ -282,6 +282,8 @@ def pick(page, model_id):
 
 
 def ask(page, question):
+    # Two starts within 450 ms are one double click (run-registry.js claimStartAction); answers here come faster than that.
+    page.wait_for_function("() => { const last = App.runRegistry.visible(); return !last || Date.now() - last.startedAt >= 450; }")
     field = page.locator("#questionInput")
     field.click()
     field.fill(question)
