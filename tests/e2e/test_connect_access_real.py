@@ -129,7 +129,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         person = Person(server, tmp_path / "home", page.evaluate("() => App.connectSetup.newPairing()")["code"])
         for _ in range(100):
             page.evaluate("() => App.connect.load({ force: true })")
-            if page.evaluate("() => App.connect.devices()[0]?.access === 1 && App.connect.devices()[0].providers.claude?.state === 'ready'"):
+            if page.evaluate("() => App.connect.devices()[0]?.access >= 1 && App.connect.devices()[0].providers.claude?.state === 'ready'"):
                 break
             page.wait_for_timeout(200)
         choose = "id => App.agentChat.choosePlan(App.connect.entry('plan:claude:opus#' + id))"
