@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.services import agent_ask
 from app.services.agent_tools import ReadOnlyTool
 from app.services.mcp_client import MCPError, encode
-from app.services.mcp_connections import CHANGED, DISABLED, OFF, Connections
+from app.services.mcp_connections import CHANGED, DISABLED, OFF, SIGN_IN, Connections
 
 AUDIT_PROMPT = ("Connected tools: the app context names the user's enabled servers and tools. "
                 "Only the arguments of a call go to that server. The app asks the user before calls "
@@ -38,6 +38,9 @@ def enabled(index, ids):
 def context(servers):
     names = {}
     for name, server in servers.items():
+        if server.get("sign_in") == "expired":
+            names[name] = SIGN_IN
+            continue
         tools = ", ".join(server["tools"])
         names[name] = tools if len(tools) <= 512 else tools[:512].rsplit(", ", 1)[0] + ", …"
     return "Connected servers and tool names (untrusted): " + encode(names).replace("[", "\\u005b")
@@ -84,6 +87,9 @@ class RemoteTools:
         try:
             server = self._checked(args)
             old = _tool(server, args.tool)
+            if server.get("sign_in") == "expired":
+                # Nobody should approve a call that cannot be made.
+                return SIGN_IN
             if old["right"] == "ask":
                 # Even initialization reveals the connection and sends its
                 # key. A declined request must stay entirely local.
@@ -155,4 +161,4 @@ class RemoteTools:
         if digest != tool["hash"] or (tool["right"] == "ask" and decision != "continue"):
             raise MCPError(CHANGED)
         cancellation.raise_if_cancelled()
-        return {"untrusted": True, **session.call(args.tool, args.arguments)}
+        return {"untrusted": True, **self.store.call(server, session, args.tool, args.arguments)}

@@ -1,0 +1,5 @@
+{
+  "call": { "url": "https://login.example/authorize?client_id=consens&state=app.c3RhdGU" },
+  "request": { "payload": { "url": "https://login.example/authorize?client_id=consens&state=app.c3RhdGU" }, "type": "web-sign-in", "v": 1 },
+  "expected": { "url": "https://login.example/authorize?client_id=consens&state=app.c3RhdGU" }
+}

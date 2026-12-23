@@ -490,6 +490,10 @@
         },
         "static/js/agent-workspace.js",
         "static/js/agent-google.js",
+        {
+          "file": "static/js/agent-mcp-sign-in.js",
+          "note": "App.mcpSignIn: signing in to a server under Your tools, in a window, in this tab or in the app's sheet. Before agent-mcp.js, which starts it."
+        },
         "static/js/agent-mcp.js",
         {
           "file": "static/js/agent-drive.js",

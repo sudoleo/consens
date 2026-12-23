@@ -12666,8 +12666,22 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Frage gibt es keine Antwort zum Kopieren. Dann übernimmt `chat-branch.js`
   die IDs aus dem letzten `final` oder der Bookmark-Konversation über
   `App.agentMcp.forEdit`. Dafür ist kein weiterer Lesezugriff nötig.
+- `agent-mcp-sign-in.js` (`App.mcpSignIn`, vor `agent-mcp.js`) führt durch die
+  Anmeldung bei einem Dienst: eigenes Fenster ohne `opener`, sonst derselbe Tab,
+  in der iPhone-App das Safari-Sheet (`App.native.webSignIn`). Es hält auch die
+  kurze Auswahl gängiger Dienste. Belege, Ablauf und Schutz stehen in
+  [agent-integrations.md](agent-integrations.md), „Signing in“. Der Kanal
+  `consens-mcp` meldet dem Tab, dass das Fenster fertig ist;
+  `sessionStorage["consens.mcpSignIn"]` (UID) öffnet nach der Rückkehr im
+  selben Tab die Einstellungen.
 - `app/api/routers/agent_mcp.py` stellt unter `/agent/mcp` die Kontoliste
   (GET, optional `?chat=` für die Auswahl) und das Verbinden (POST) bereit.
+  Braucht der Server erst etwas, antwortet POST mit `{needs: "key"|"sign_in"}`
+  und speichert nichts. `/oauth/start`, `/oauth/callback`, `/oauth/finish` und
+  `/oauth/client.json` sind die Anmeldung (`mcp_oauth.py`: Suche nach dem
+  Anmeldedienst, Registrierung, Einlösen, Erneuern, Widerruf). `/oauth/finish`
+  weist sich allein mit dem versiegelten Cookie des Versuchs aus, denn die
+  Rückkehrseite kennt keine Firebase-Anmeldung.
   GET/PATCH/DELETE `/{id}` liest die Werkzeuge, setzt eine Vorgabe oder ein
   Recht bzw. trennt den Server. POST `/{id}/test` prüft und aktualisiert.
   PUT `/chats/{chat}` speichert die Auswahl. Alle nur für den Kontoinhaber.
@@ -12675,7 +12689,13 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Index `index` und je Server ein Dokument mit versiegelter Adresse und
   Anmeldung, Katalog als JSON-Text und bis zu 256 abgeschalteten Namen,
   die gerade im Katalog fehlen. Änderungen laufen gemeinsam in
-  einer Transaktion mit der Kontolöschsperre. `account_deletion.py` löscht beides.
+  einer Transaktion mit der Kontolöschsperre. Offene Anmeldungen liegen
+  versiegelt in `users/{uid}/mcp_oauth_states` (10 Minuten, einmal einlösbar).
+  Token erneuert immer nur ein Lauf (`lease_until` am Server-Dokument), weil
+  Dienste mit Rotation eine zweite Nutzung als Diebstahl werten. `sign_in`
+  (`expired`, `access`) steht auch im Index: Oberfläche und Agent bitten dann um
+  „Neu anmelden“. `account_deletion.py` widerruft alle Anmeldungen und löscht
+  beide Sammlungen.
 - `routers/agent.py` liest nur den Index neben den übrigen Turn-Daten.
   `agent_mcp.py` nennt die aktivierten Server und Werkzeugnamen im App-Kontext
   (ab hier `outside_in_view`) und registriert `list_mcp_tools` und
@@ -16234,7 +16254,8 @@ ein Wörterbuch `app/i18n/de/*.json` (Englisch → Deutsch, `page-*.json` und
   bzw. löscht das Cookie. `request.state.language` trägt die Sprache;
   `/api/`, `/static/`, `/__/`, `/admin`, `/health` und die OAuth-Callbacks
   (`site.OAUTH_CALLBACK_PATHS`) laufen unberührt durch. Die Callback-Seite
-  (`app/core/oauth_callback.page`, Google und GitHub) schreibt ihre Sätze selbst
+  (`app/core/oauth_callback`: `page` für Google und GitHub, `finishing_page` für
+  eigene Werkzeuge) schreibt ihre Sätze selbst
   in der Sprache von `request_language` (Kontext `oauth callback|…`), weil ihre
   Nonce-CSP kein Wörterbuch-Skript zulässt.
 - **Server:** jede deutsche HTML-Antwort durch `i18n.translate_html`
@@ -16570,8 +16591,9 @@ zählen nicht):
   zweite Kopie zu senden, und mehrere `Set-Cookie` einer Antwort bleiben alle
   erhalten. Eine eigene CSP (Nonce) und `Referrer-Policy: no-referrer`
   behalten nur die OAuth-Callbacks (`site.OAUTH_CALLBACK_PATHS`:
-  `/agent/google/callback`, `/agent/github/callback`); `OAuthAccessFilter`
-  schwärzt bei beiden die Query (Code, State) im Access-Log. Alles unter
+  `/agent/google/callback`, `/agent/github/callback`,
+  `/agent/mcp/oauth/callback`); `OAuthAccessFilter`
+  schwärzt bei allen die Query (Code, State) im Access-Log. Alles unter
   `/agent/pages/` (eine vom Agenten geteilte Seite, die im Chat läuft) bekommt
   statt der App-Richtlinie die Sandbox aus `html_page.HEADERS`, bei jedem
   Status, und `X-Frame-Options: SAMEORIGIN`, damit `/app` (`frame-src 'self'`)
