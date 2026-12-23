@@ -10,12 +10,13 @@ import { database } from "./helpers/indexedDb.mjs";
 const contexts = [];
 afterEach(() => contexts.splice(0).forEach(app => app.dom.window.close()));
 
-function boot(base, uid = "u1") {
-  const state = { known: false, uid };
+// `remembered`: whom the browser expects before Firebase has named anybody.
+function boot(base, uid = "u1", { remembered = uid, named = null } = {}) {
+  const state = { known: false, uid: named };
   const app = loadScripts(["static/js/device-store.js"], { before(window) {
     Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
     window.App = { authState: { get known() { return state.known; }, get uid() { return state.uid; } },
-      expectedSession: () => ({ verified: Boolean(uid), uid }) };
+      expectedSession: () => ({ verified: Boolean(remembered), uid: remembered }) };
   } });
   contexts.push(app);
   return {
@@ -40,6 +41,15 @@ describe("App.deviceStore", () => {
     await one.remove("a");
     expect(await one.get("a")).toBeNull();
     expect(await two.get("a")).toBe("other");
+  });
+
+  it("belongs to the account Firebase has named, also before the page announces it", async () => {
+    const base = database();
+    const rules = { most: 3, days: 1 };
+    await boot(base).store.area("one", rules).put("a", "mine");
+    expect(await boot(base, "", { named: "u1" }).store.area("one", rules).get("a")).toBe("mine");
+    expect(await boot(base, "u1", { named: "u2" }).store.area("one", rules).get("a")).toBeNull();
+    expect(await boot(base, "").store.area("one", rules).get("a")).toBeNull();
   });
 
   it("keeps the newest of an area and leaves the others alone", async () => {
@@ -86,9 +96,58 @@ describe("App.deviceStore", () => {
     expect(base.records.size).toBe(0);
   });
 
+  it("keeps an area below its size, the oldest go first, and never one that is larger alone", async () => {
+    const { store, keys, settle } = boot(database());
+    const one = store.area("one", { most: 9, days: 1, chars: 10 });
+    for (const key of ["a", "b", "c"]) { await one.put(key, "1234"); await settle(); }
+    expect(keys()).toEqual(["u1/one/b", "u1/one/c"]);
+    expect(await one.put("c", "12345678901")).toBe(false);
+    expect(keys()).toEqual(["u1/one/b"]);
+  });
+
+  it("lets nothing go for something new in a strict area", async () => {
+    const { store, keys } = boot(database());
+    const one = store.area("one", { most: 2, days: 1, chars: 10, strict: true });
+    expect([await one.put("a", "1234"), await one.put("b", "1234"), await one.put("c", "1")]).toEqual([true, true, false]);
+    expect(await one.put("b", "1234567")).toBe(false);
+    expect(await one.change("b", () => "1234567")).toBeNull();
+    expect(await one.change("c", () => "1")).toBeNull();
+    expect(await one.get("b")).toBe("1234");
+    expect(keys()).toEqual(["u1/one/a", "u1/one/b"]);
+  });
+
+  it("lists an area, and removes what a rule names", async () => {
+    const { store, settle } = boot(database());
+    const one = store.area("one", { most: 9, days: 1 });
+    for (const key of ["x1", "y1", "x2"]) { await one.put(key, key.toUpperCase()); await settle(); }
+    await store.area("two", { most: 9, days: 1 }).put("x3", 1);
+    expect(await one.all()).toEqual([["x1", "X1"], ["y1", "Y1"], ["x2", "X2"]]);
+    await one.remove(key => key.startsWith("x"));
+    expect(await one.all()).toEqual([["y1", "Y1"]]);
+    expect(await store.area("two", { most: 9, days: 1 }).get("x3")).toBe(1);
+  });
+
+  it("changes a record in one step and keeps its end; only one of two takes it", async () => {
+    const base = database();
+    const one = boot(base).store.area("one", { most: 9, days: 1 }), other = boot(base).store.area("one", { most: 9, days: 1 });
+    await one.put("a", { n: 1 });
+    const end = JSON.parse([...base.records.keys()][0])[3];
+    expect(await one.change("a", value => ({ n: value.n + 1 }))).toEqual({ before: { n: 1 }, after: { n: 2 } });
+    expect(await one.change("a", () => undefined)).toBeNull();
+    expect(await one.get("a")).toEqual({ n: 2 });
+    expect(JSON.parse([...base.records.keys()][0])[3]).toBe(end);
+    const taken = await Promise.all([one.change("a", () => null), other.change("a", () => null)]);
+    expect(taken.filter(Boolean)).toEqual([{ before: { n: 2 }, after: null }]);
+    expect(await one.change("a", () => null)).toBeNull();
+    // Two tabs begin the same record: the second one sees the first one's.
+    const add = value => old => [...(old || []), value];
+    await Promise.all([one.change("b", add(1)), other.change("b", add(2))]);
+    expect(await one.get("b")).toEqual([1, 2]);
+  });
+
   it("says so where the browser stores nothing", async () => {
     const { store } = boot({ open() { throw new Error("blocked"); } });
     const area = store.area("one", { most: 9, days: 1 });
-    expect([await area.put("a", 1), await area.get("a"), await area.remove("a")]).toEqual([false, null, false]);
+    expect([await area.put("a", 1), await area.get("a"), await area.remove("a"), await area.change("a", () => null), await area.all()]).toEqual([false, null, false, null, []]);
   });
 });

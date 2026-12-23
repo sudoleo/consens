@@ -565,6 +565,9 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
   .agent-queue-state { grid-row: 2; padding-right: 0; }
   .agent-queue-remove, .agent-queue-now { grid-column: 2; grid-row: 1 / span 2; margin-left: 0; }
   .agent-queue-now { min-height: 44px; padding-inline: var(--space-2); }
+  /* Waits for the user's computer (connect-outbox.js): both beside it. */
+  .agent-queue-item.is-outbox { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .is-outbox .agent-queue-remove { grid-column: 3; }
 }
 /* Every card above the field (agent-chat.js holdCard: a reviewer's pause, a
    domain the agent asks for, the agent's own questions) is one family: a

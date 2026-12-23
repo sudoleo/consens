@@ -294,6 +294,12 @@
     return { id: now.id, access: now.access };
   }
 
+  // The same as far as it is known without asking (connect-outbox.js).
+  function known(id, chat) {
+    const now = able(id) && (picks.get(chat) || connect.project(chat));
+    return now ? { id: now.id, access: now.access } : undefined;
+  }
+
   // On its way. Not taken, the message keeps its level for the next try: a
   // chat that has not begun yet knows none of its own.
   function going(id, chat, project) {
@@ -656,7 +662,7 @@
     if (here) refresh(here.device);
   });
 
-  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, forMessage, going, sent, settle,
+  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, unproven, forMessage, known, going, sent, settle,
     draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, without, keyed, holdsBack,
     // For a phone's start screen: "Claude plan · website".
     beside: () => (shown() ? nameOf(shown()) : ""),

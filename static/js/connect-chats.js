@@ -93,7 +93,11 @@
       own.status = "ready";
       // What the computer no longer has was deleted there or elsewhere. Only
       // a complete list can say so.
-      if (!more && !own.cursor) drop(item => deviceOf(item) === id && !rows.some(row => row.id === item));
+      if (!more && !own.cursor) {
+        const gone = item => deviceOf(item) === id && !rows.some(row => row.id === item);
+        entries().filter(item => gone(item.id)).forEach(item => App.connectKept?.forget(item.id));
+        drop(gone);
+      }
       App.bookmarkUi?.addListRows?.(rows);
     } catch (_) {
       if (account === uid) own.status = before === "ready" ? "ready" : "failed";
@@ -216,5 +220,5 @@
   begin();
   App.connect?.subscribe?.(refresh);
   App.connectChats = Object.freeze({ dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton,
-    forget(id) { drop(item => item === id); App.chatList?.sync?.(); } });
+    forget(id) { drop(item => item === id); App.connectKept?.forget(id); App.connectOutbox?.gone(id); App.chatList?.sync?.(); } });
 })();
