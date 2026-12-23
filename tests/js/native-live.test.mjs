@@ -3,7 +3,8 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 
 // static/js/native-live.js: which runs stand on the iPhone's Lock Screen,
 // and that none stays there which nobody can end.
-const settle = (ms = 5) => new Promise(resolve => setTimeout(resolve, ms));
+// In turns, not in time: on a busy machine five milliseconds may pass in one.
+const settle = async (turns = 12) => { for (let n = 0; n < turns; n += 1) await new Promise(resolve => setTimeout(resolve, 0)); };
 const agent = (more = {}) => ({ runId: "r1", status: "running", startedAt: 1000, bookmark: { id: "c1" }, metadata: {},
   config: { executionMode: "agent", agentSettings: { model_id: "sonnet" } }, ...more });
 

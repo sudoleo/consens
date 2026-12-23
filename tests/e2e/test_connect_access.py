@@ -231,9 +231,8 @@ def test_each_level_of_the_menu_says_what_it_holds(browser, phase4_server):
     try:
         pick(page, OPUS)
         page.wait_for_function("id => App.connectAccess.of(id)?.status === 'ready'", arg=MAC)
-        for level, choices in (("", 0), ("access", 3), ("effort", None), ("models", None)):
-            if not menu.is_visible():
-                open_models(page)
+        for level, choices in (("", 0), ("access", 3), ("secondary", None), ("models", None)):
+            open_models(page)
             settled(menu)
             if level:
                 menu.locator(f'[data-picker-level="{level}"]').click()
@@ -242,9 +241,11 @@ def test_each_level_of_the_menu_says_what_it_holds(browser, phase4_server):
             if choices is not None:
                 expect(menu.get_by_role("option")).to_have_count(choices)
             if choices:
-                expect(lists).to_have_accessible_name("Claude")
+                expect(lists).to_have_accessible_name("Claude, über dein Abo")
+            if level:
+                page.keyboard.press("Escape")
             page.keyboard.press("Escape")
-            page.keyboard.press("Escape")
+            expect(menu).to_be_hidden()
     finally:
         context.close()
 
