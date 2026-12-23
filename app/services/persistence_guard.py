@@ -275,6 +275,19 @@ def _effective_patch(current: dict, patch: dict) -> dict:
     return _reopen_settled(current, _keep_generated_title(current, patch))
 
 
+def _merged_bookmark(current: dict, patch: dict) -> tuple[dict, int, int]:
+    """``patch`` as one bookmark stores it, with the document's size before
+    and after it."""
+    effective = _with_list_summary(current, _effective_patch(current, patch))
+    old_size = int(current.get("_quota_bytes") or estimate_document_bytes(current)) if current else 0
+    merged = _deep_merge(current, effective)
+    merged.pop("_quota_bytes", None)
+    new_size = estimate_document_bytes(merged)
+    if new_size > MAX_BOOKMARK_DOCUMENT_BYTES:
+        raise PersistenceLimitError("bookmark_too_large", "Bookmark is too large.")
+    return {**effective, "_quota_bytes": new_size}, old_size, new_size
+
+
 def write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard=None, transaction_guard=None) -> dict:
     """Merge one bookmark while enforcing persistent count/byte quotas."""
     if not hasattr(db, "transaction") and not hasattr(db, "run_transaction"):
@@ -300,25 +313,17 @@ def write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard=None, tr
         current = current_snapshot.to_dict() or {} if current_snapshot.exists else {}
         if current_guard is not None and not current_guard(current):
             raise PersistenceConflictError("Bookmark changed during the operation.")
-        effective = _with_list_summary(current, _effective_patch(current, patch))
+        patch_with_size, old_size, new_size = _merged_bookmark(current, patch)
         usage_snapshot = _get(usage_ref, tx)
         usage = usage_snapshot.to_dict() or {} if usage_snapshot.exists else {}
         count = int(usage.get("bookmark_count") or bootstrap[0])
         total = int(usage.get("bookmark_bytes") or bootstrap[1])
-        old_size = int(current.get("_quota_bytes") or estimate_document_bytes(current)) if current else 0
-        merged = _deep_merge(current, effective)
-        merged.pop("_quota_bytes", None)
-        new_size = estimate_document_bytes(merged)
-        if new_size > MAX_BOOKMARK_DOCUMENT_BYTES:
-            raise PersistenceLimitError("bookmark_too_large", "Bookmark is too large.")
         new_count = count + (0 if current_snapshot.exists else 1)
         new_total = max(0, total - old_size + new_size)
         if new_count > MAX_BOOKMARKS_PER_USER:
             raise PersistenceLimitError("bookmark_count_limit", "Bookmark limit reached.")
         if new_total > MAX_BOOKMARK_BYTES_PER_USER:
             raise PersistenceLimitError("bookmark_storage_limit", "Bookmark storage limit reached.")
-        patch_with_size = dict(effective)
-        patch_with_size["_quota_bytes"] = new_size
         _set(tx, doc_ref, patch_with_size, merge=True)
         _set(tx, usage_ref, {
             "schema_version": 1,
@@ -338,6 +343,51 @@ def write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard=None, tr
     if not stored_snapshot.exists:
         raise RuntimeError("Bookmark disappeared after the transaction committed.")
     return stored_snapshot.to_dict() or {}
+
+
+# Whole bookmarks (up to MAX_BOOKMARK_DOCUMENT_BYTES each) are read for their
+# size: this many at once keep a transaction's memory and time small.
+BOOKMARKS_PER_TRANSACTION = 20
+
+
+def mark_bookmarks(*, uid: str, doc_refs: list, patch: dict, db, transaction_guard=None) -> set[str]:
+    """Merge one small ``patch`` (archived, a project) into up to
+    BOOKMARKS_PER_TRANSACTION bookmarks at once, by write_bookmark's rules.
+    Returns the ids it found; a bookmark deleted meanwhile is not made again."""
+    from app.services.chat_store import read_together
+    bookmarks = db.collection("users").document(uid).collection("bookmarks")
+    usage_ref = db.collection(USAGE_COLLECTION).document(_owner_key("bookmarks", uid))
+    bootstrap = _bookmark_bootstrap(bookmarks) if not _get(usage_ref).exists else (0, 0)
+
+    def persist(tx):
+        ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
+        if transaction_guard is not None:
+            transaction_guard(tx)
+        usage_snapshot, *snapshots = read_together([usage_ref, *doc_refs], tx)
+        usage = usage_snapshot.to_dict() or {} if usage_snapshot.exists else {}
+        found, grown, writes = set(), 0, []
+        for ref, snapshot in zip(doc_refs, snapshots):
+            if not snapshot.exists:
+                continue
+            stored, old_size, new_size = _merged_bookmark(snapshot.to_dict() or {}, patch)
+            grown += new_size - old_size
+            found.add(ref.id)
+            writes.append((ref, stored))
+        total = max(0, int(usage.get("bookmark_bytes") or bootstrap[1]) + grown)
+        if total > MAX_BOOKMARK_BYTES_PER_USER:
+            raise PersistenceLimitError("bookmark_storage_limit", "Bookmark storage limit reached.")
+        for ref, stored in writes:
+            _set(tx, ref, stored, merge=True)
+        if writes:
+            _set(tx, usage_ref, {
+                "schema_version": 1,
+                "bookmark_count": int(usage.get("bookmark_count") or bootstrap[0]),
+                "bookmark_bytes": total,
+                "updated_at": utcnow(),
+            })
+        return found
+
+    return _run_transaction(db, persist)
 
 
 def delete_bookmark(*, uid: str, doc_ref, db) -> dict | None:

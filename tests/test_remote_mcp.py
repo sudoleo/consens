@@ -272,13 +272,14 @@ def test_unknown_tool_does_not_even_send_the_server_its_key(store, monkeypatch, 
 
 
 def test_inventory_is_logged_as_external_separately_from_the_users_words(store, monkeypatch, peer):
-    loop, _, _ = mcp_loop(store, peer, monkeypatch)
+    loop, _, _ = mcp_loop(store, peer, monkeypatch, project_instructions="Dates in ISO format.")
     log = loop.work_log
     log.context("agent", loop.messages, loop.messages, own_from=loop.turn_start)
     log.close()
     entries = [(e["data"], text) for e, text in log.entries_after(0)]
     assert [origin for origin, text in entries if "Tasks" in text] == ["web"]
     assert [origin for origin, text in entries if "Eiffel Tower" in text] == ["user"]
+    assert [origin for origin, text in entries if "Dates in ISO format." in text] == ["app"]
     assert "Tasks" in loop.messages[-1]["content"]
 
 

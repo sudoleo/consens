@@ -1,11 +1,18 @@
 """Projects: named groups of chats in the sidebar.
 
 One document per account, ``users/{uid}/chat_state/projects``, holds the
-list (``{id, name, created_at}``, in the order they were made). A chat joins
+list (``{id, name, created_at, instructions}``, in the order they were
+made; ``instructions``: whether it has some). A chat joins
 a project through ``project_id`` on its bookmark (routers/bookmarks.py);
 every later save of the chat is a merge and keeps it, like a pin. The
 account's deletion sweeps ``chat_state`` (ChatStore.delete_all_chats), so
 the list leaves with the account.
+
+What the user wants the agent to know in every chat of a project is a text
+of its own document (``project_{id}`` beside the list, instructions_ref): the
+sidebar loads the list with every page view and 100 long texts would not fit
+in it. A run reads it by the chat's project (routers/agent.py
+_project_instructions).
 
 A deleted project takes none of its chats along: its removal from the list
 comes first, then its chats lose their ``project_id`` (clear_bookmarks). A
@@ -30,6 +37,7 @@ DOC = "projects"
 FIELD = "project_id"
 MAX_PROJECTS = 100
 MAX_NAME_CHARS = 80
+MAX_INSTRUCTIONS_CHARS = 8_000
 # Bookmarks a project lists and its deletion clears: the bookmark cap, so
 # no chat of a project is ever left out.
 MAX_PROJECT_BOOKMARKS = persistence_guard.MAX_BOOKMARKS_PER_USER
@@ -50,6 +58,22 @@ class ProjectLimitReached(RuntimeError):
 
 def ref(db, uid: str):
     return db.collection("users").document(uid).collection("chat_state").document(DOC)
+
+
+def instructions_ref(db, uid: str, project_id: str):
+    return db.collection("users").document(uid).collection("chat_state").document(f"project_{project_id}")
+
+
+def clean_instructions(raw) -> str:
+    """The text as stored: trimmed, "" for none. Raises ValueError for one
+    that is too long or cannot be sent as UTF-8 (a lone surrogate)."""
+    if not isinstance(raw, str):
+        raise ValueError("Project instructions must be text.")
+    text = raw.strip()
+    text.encode("utf-8")
+    if len(text) > MAX_INSTRUCTIONS_CHARS:
+        raise ValueError(f"Project instructions exceed {MAX_INSTRUCTIONS_CHARS} characters.")
+    return text
 
 
 def clean_name(raw) -> str:
@@ -75,7 +99,8 @@ def _entries(data) -> list[dict]:
         if not name:
             continue
         seen.add(entry["id"])
-        projects.append({"id": entry["id"], "name": name, "created_at": str(entry.get("created_at") or "")})
+        projects.append({"id": entry["id"], "name": name, "created_at": str(entry.get("created_at") or ""),
+                         "instructions": entry.get("instructions") is True})
     return projects[:MAX_PROJECTS]
 
 
@@ -96,16 +121,16 @@ def _now() -> str:
 
 
 def _change(db, uid: str, change):
-    """Runs ``change(projects) -> result`` on the account's list in one
-    transaction fenced against the account's deletion, and stores the list
-    ``change`` leaves."""
+    """Runs ``change(projects, transaction) -> result`` on the account's list
+    in one transaction fenced against the account's deletion, and stores the
+    list ``change`` leaves. ``change`` may write further documents."""
     doc = ref(db, uid)
 
     def operation(transaction):
         persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=transaction)
         snapshot = persistence_guard._get(doc, transaction)
         projects = _entries(snapshot.to_dict() if snapshot.exists else {})
-        result = change(projects)
+        result = change(projects, transaction)
         persistence_guard._set(transaction, doc, {"projects": projects, "updated_at": _now()})
         return result
 
@@ -117,9 +142,9 @@ def create(db, uid: str, name: str) -> dict:
     if not name:
         raise ValueError("A project needs a name.")
     project = {"id": "p_" + "".join(secrets.choice(_ID_ALPHABET) for _ in range(12)),
-               "name": name, "created_at": _now()}
+               "name": name, "created_at": _now(), "instructions": False}
 
-    def change(projects):
+    def change(projects, _):
         if len(projects) >= MAX_PROJECTS:
             raise ProjectLimitReached("Project limit reached.")
         projects.append(project)
@@ -133,27 +158,76 @@ def rename(db, uid: str, project_id: str, name: str) -> dict:
     if not name:
         raise ValueError("A project needs a name.")
 
-    def change(projects):
-        for entry in projects:
-            if entry["id"] == project_id:
-                entry["name"] = name
-                return dict(entry)
-        raise ProjectNotFound("Project not found")
+    def change(projects, _):
+        entry = _entry(projects, project_id)
+        entry["name"] = name
+        return dict(entry)
+
+    return _change(db, uid, change)
+
+
+def _entry(projects, project_id):
+    for entry in projects:
+        if entry["id"] == project_id:
+            return entry
+    raise ProjectNotFound("Project not found")
+
+
+def load_instructions(db, uid: str, project_id: str) -> str:
+    """"" for a project without any, also for one that is gone: its text
+    leaves in the same transaction."""
+    snapshot = instructions_ref(db, uid, project_id).get()
+    text = (snapshot.to_dict() or {}).get("instructions") if snapshot.exists else ""
+    return text if isinstance(text, str) else ""
+
+
+def save_instructions(db, uid: str, project_id: str, text: str) -> dict:
+    """Stores the project's text, or removes it when empty; returns the
+    project's entry."""
+    text = clean_instructions(text)
+    doc = instructions_ref(db, uid, project_id)
+
+    def change(projects, transaction):
+        entry = _entry(projects, project_id)
+        entry["instructions"] = bool(text)
+        if text:
+            persistence_guard._set(transaction, doc, {"instructions": text, "updated_at": _now()})
+        else:
+            persistence_guard._delete(transaction, doc)
+        return dict(entry)
 
     return _change(db, uid, change)
 
 
 def delete(db, uid: str, project_id: str) -> None:
-    """Removes the project from the list, then lets its chats go back to
-    the others (clear_bookmarks). Its chats stay."""
-    def change(projects):
-        kept = [entry for entry in projects if entry["id"] != project_id]
-        if len(kept) == len(projects):
-            raise ProjectNotFound("Project not found")
-        projects[:] = kept
+    """Removes the project and its instructions, then lets its chats go back
+    to the others (clear_bookmarks). Its chats stay."""
+    def change(projects, transaction):
+        projects.remove(_entry(projects, project_id))
+        persistence_guard._delete(transaction, instructions_ref(db, uid, project_id))
 
     _change(db, uid, change)
     clear_bookmarks(db, uid, project_id)
+
+
+def instructions_prompt(text: str | None) -> str:
+    """The block of a run's system prompt for load_instructions' ``text``;
+    None: they could not be read. "" leaves the prompt as it is without."""
+    from app.services.prompt_defaults import AGENT_PROJECT_PROMPT, AGENT_PROJECT_UNAVAILABLE_PROMPT
+    if text is None:
+        return AGENT_PROJECT_UNAVAILABLE_PROMPT
+    return AGENT_PROJECT_PROMPT.replace("{instructions}", text) if text else ""
+
+
+def of_chat(db, uid: str, chat_id: str) -> str | None:
+    """The project a chat sits in, by its id alone (a side question knows
+    the chat it is asked beside, not that chat's sidebar entry)."""
+    query = (db.collection("users").document(uid).collection("bookmarks")
+             .where(filter=FieldFilter("chat_id", "==", chat_id)).select([FIELD]).limit(1))
+    for snapshot in query.stream():
+        project_id = (snapshot.to_dict() or {}).get(FIELD)
+        return project_id if valid_id(project_id) else None
+    return None
 
 
 def bookmarks_query(db, uid: str, project_id: str):

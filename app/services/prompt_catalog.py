@@ -54,6 +54,11 @@ def _review_facts():
                          f"[always and workspace, without web_search] {AGENT_PROVIDER_SEARCH_FACT}"])
 
 
+def _project():
+    from app.services.prompt_defaults import AGENT_PROJECT_PROMPT
+    return AGENT_PROJECT_PROMPT
+
+
 def _temporary_chat():
     from app.services.prompt_defaults import AGENT_TEMPORARY_CHAT_PROMPT
     return AGENT_TEMPORARY_CHAT_PROMPT
@@ -157,6 +162,11 @@ _ENTRIES = (
      "Appended after \"Agent: plan\" with the VM (agent_github.py): github_import brings a repository the "
      "user connected through the GitHub app into the VM, prepare_pull_request proposes its changes on a card.",
      "prompt_defaults.py:AGENT_GITHUB_PROMPT", _github),
+    ("agent_project", "Agent: project instructions",
+     "Appended in front of the memory instructions in a chat of a project whose user wrote instructions "
+     "(chat_projects.py); helpers and the reviewers' brief get the same block. When they cannot be read, "
+     "AGENT_PROJECT_UNAVAILABLE_PROMPT stands here.",
+     "prompt_defaults.py:AGENT_PROJECT_PROMPT", _project),
     ("agent_workspace_closed", "Agent: workspace on demand",
      "In place of \"Agent: Linux VM\", \"Agent: plan\" and \"Agent: GitHub\" while a message has not opened the "
      "workspace (AGENT_WORKSPACE_ON_DEMAND): only open_workspace is offered, and opening puts those three blocks "
