@@ -420,6 +420,67 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("takes no text down when the line about the check goes from under a finished answer", () => {
+    const app = boot();
+    const answer = app.document.createElement("section");
+    answer.id = "agentAnswer";
+    answer.innerHTML = '<span class="agent-review-status" data-state="running"></span>';
+    app.document.querySelector(".container").prepend(answer);
+    app.grow(0);
+    app.scroll(2400); app.tick();
+    answer.firstChild.dataset.state = "completed";
+    app.grow(-29); app.tick();
+    expect(app.document.documentElement.scrollHeight).toBe(3200);
+    // Nobody who scrolls up finds it there again.
+    app.scroll(1000); app.tick();
+    expect(app.document.documentElement.scrollHeight).toBe(3171);
+    app.dom.window.close();
+  });
+
+  it("keeps Latest message off the header when a question fills the phone", () => {
+    const app = boot();
+    const header = app.document.createElement("header");
+    header.className = "app-mobile-header";
+    header.getClientRects = () => [{}];
+    header.getBoundingClientRect = () => ({ bottom: 56 });
+    app.document.body.prepend(header);
+    const composer = app.document.querySelector(".input-section"), button = app.document.querySelector(".chat-scroll-latest");
+    let top = 400;
+    composer.getBoundingClientRect = () => ({ top });
+    app.scroll(500); app.tick();
+    expect(button.hidden).toBe(false);
+    top = 76;
+    app.window.App.chatScroll.changed(); app.tick();
+    expect(button.hidden).toBe(true);
+    top = 400;
+    app.window.App.chatScroll.changed(); app.tick();
+    expect(button.hidden).toBe(false);
+    app.dom.window.close();
+  });
+
+  // The approval's card comes over a phone that is locked.
+  it("has the sent question where it belongs when the page is shown again, unless the reader left it", () => {
+    for (const [name, leave, back] of [["sent", () => {}, 2700], ["read on", app => app.wheel(), 2400]]) {
+      const app = boot({ askAt: 2700, executing: true });
+      let hidden = false;
+      Object.defineProperty(app.document, "hidden", { configurable: true, get: () => hidden });
+      const turn = value => { hidden = value; app.document.dispatchEvent(new app.window.Event("visibilitychange")); };
+      app.window.App.chatScroll.sent();
+      app.tick(60);
+      expect(app.window.scrollY, name).toBe(2400);
+      leave(app);
+      turn(true);
+      app.grow(500);
+      app.tick();
+      expect(app.window.scrollY, name).toBe(2400);
+      turn(false);
+      expect(app.window.scrollY, name).toBe(back);
+      app.tick();
+      expect(app.window.scrollY, name).toBe(back);
+      app.dom.window.close();
+    }
+  });
+
   it("does not carry a place it could not return to over to the next chat", () => {
     const app = boot();
     app.saved();
