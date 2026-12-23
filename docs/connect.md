@@ -1937,6 +1937,8 @@ Slash-Befehle bleiben immer aus. Gelesen wird nur, geändert nie etwas.
   Codex über `config.mcp_servers` in `thread/start` und `thread/resume`. Was in einer Konfiguration nur mit Namen steht
   (`${NAME}`, `env_vars`), kommt aus der Umgebung des Programms. Fenster und Terminal nennen jeden
   Namen, den ein Eintrag bekommt, auch den der Variable hinter `${NAME}` in einem Header, und nie einen Wert.
+  Ausgenommen sind Variablen, die bestimmen, was der Befehl ausführt oder woher er es holt (`STEERS`,
+  z. B. `PATH`, `NODE_OPTIONS`, `npm_config_registry`): Sie stehen mit Wert im Befehl, Zugangsdaten darin nicht.
   Im Fenster stehen sie unter dem Befehl in dem Feld, das bis zum Ende gelesen sein muss.
 - **Skills** sind für beide derselbe Text: Das Programm legt eine geprüfte Kopie unter
   `~/.consens/skills/<print>/<Name>` ab und nennt dem Modell Name, Beschreibung und Datei. So gilt auch während
