@@ -29,11 +29,11 @@ function computer() {
   return it;
 }
 
-function boot(base, mac, { bus = [], access = 1, uid = "u1" } = {}) {
+function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}) {
   const listeners = [];
   const state = { uid, known: null, needed: false };
   const seen = { back: [], popups: [], followed: [], refreshed: [], open: CHAT };
-  const app = loadScripts(["static/js/device-store.js", "static/js/agent-activity.js", "static/js/connect-outbox.js"], { before(window) {
+  const app = loadScripts([...scripts, "static/js/device-store.js", "static/js/agent-activity.js", "static/js/connect-outbox.js"], { before(window) {
     Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
     window.AbortController = AbortController;
     window.BroadcastChannel = class {
@@ -150,6 +150,30 @@ describe("App.connectOutbox", () => {
     page.tell();
     await settle();
     expect(mac.asked).toEqual([]);
+  });
+
+  it("takes comments on changed lines and paths along, whole and in one block", async () => {
+    const scripts = ["static/js/line-notes.js", "static/js/composer-quote.js"];
+    const base = database(), mac = computer();
+    const page = boot(base, mac, { scripts });
+    const note = (path, text) => ({ path, first: 3, last: 3, before: false, lines: [["+", "  two"]], text });
+    const write = (words, notes) => { page.window.App.lineNotes.set(notes); return page.window.App.quote.compose(words); };
+    const [one, two] = [note("src/a.js", "why?"), note("b.js", "and here?")];
+    await page.outbox.put(CHAT, message(write("Look at @src/a.js", [one])));
+    expect(page.drawn().querySelector(".agent-queue-text").textContent).toBe("Look at @src/a.js");
+    page.drawn().querySelector(".agent-queue-edit").click();
+    await settle();
+    expect(page.seen.back).toEqual([expect.objectContaining({ id: CHAT, text: "Look at @src/a.js", quote: { quote: "", lines: [one] } })]);
+    // Two that wait are one message, and after a reload it is still whole.
+    await page.outbox.put(CHAT, message(write("Look at @src/a.js", [one])));
+    await page.outbox.put(CHAT, message(write("", [two])));
+    const later = boot(base, mac, { scripts });
+    mac.online = true;
+    later.tell({ account: true });
+    await settle(120);
+    expect(mac.begun).toHaveLength(1);
+    expect(mac.begun[0].question).toBe("Look at @src/a.js\n\nComments on changed lines:\n\n[1] src/a.js, line 3\n| +  two\n↳ why?\n\n[2] b.js, line 3\n| +  two\n↳ and here?");
+    expect(later.seen.followed).toEqual([expect.objectContaining({ chatId: CHAT })]);
   });
 
   it("does not take a message it has no room for", async () => {

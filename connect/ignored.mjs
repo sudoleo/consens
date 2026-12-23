@@ -36,7 +36,7 @@ function rule(line) {
   }
 }
 
-/** `read(name)` gives the text of a .gitignore, or "". Names are relative, with "/". */
+/** `read(name)` gives the text of a .gitignore, or "". What comes back takes a name, relative and with "/", and whether it is a folder. */
 export function ignoring(read) {
   const known = new Map();
   const rulesOf = (dir) => {
@@ -59,5 +59,5 @@ export function ignoring(read) {
     seen.set(key, answer);
     return answer;
   };
-  return (name) => ignored(name, false);
+  return (name, folder = false) => ignored(name, folder);
 }

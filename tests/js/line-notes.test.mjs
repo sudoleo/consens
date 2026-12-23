@@ -1,0 +1,348 @@
+// App.lineNotes (static/js/line-notes.js): comments on changed lines, from the
+// line somebody clicks to the words the model reads and back again.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const LINES = [[" ", "function a() {"], ["-", "  return 1;"], ["+", "  return 2;"], ["+", "  // two"], [" ", "}"], ["@", "40 41"], ["-", "gone"], [" ", "end"]];
+let ctx;
+afterEach(() => { ctx?.window.close(); ctx = null; });
+
+async function boot({ desk = true, touch = false } = {}) {
+  ctx = loadScripts(["static/js/line-notes.js", "static/js/composer-quote.js", "static/js/app-core.js", "static/js/changed-files.js", "static/js/project-changes.js"], {
+    body: '<div id="answer"></div><div id="panel"></div><div class="chat-input-container"><textarea id="questionInput"></textarea></div>',
+    before(w) {
+      w.matchMedia = () => ({ matches: desk, addEventListener() {} });
+      w.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]), agentChat: { isSelected: () => true } };
+      w.updateQuestionInputAccess = vi.fn();
+    },
+  });
+  const { window: w, document: d } = ctx;
+  const { lineNotes: notes, quote } = w.App;
+  const view = { key: "chat:turn", files: [{ path: "src/app.js", kind: "changed", added: 2, removed: 2, lines: true }], more: 0, trouble: () => "", lines: async () => ({ from: "10 10", lines: LINES }) };
+  w.App.changedFiles.draw(d.getElementById("answer"), view);
+  const flip = async () => { d.querySelector(".changed-files-file").click(); await new Promise(done => setTimeout(done)); };
+  await flip();
+  const rows = () => [...d.querySelectorAll(".file-diff-line")];
+  const click = (index, more = {}) => rows()[index].querySelector("code")
+    .dispatchEvent(Object.assign(new w.MouseEvent("click", { bubbles: true, detail: 1, ...more }), { pointerType: touch ? "touch" : "mouse" }));
+  const editor = () => d.querySelector(".line-note-editor");
+  const write = (text, node = editor()) => {
+    const field = node.querySelector("textarea");
+    field.value = text;
+    field.dispatchEvent(new w.Event("input", { bubbles: true }));
+    return field;
+  };
+  const key = (node, name, more = {}) => node.dispatchEvent(new w.KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...more }));
+  const picked = () => rows().map((row, index) => row.classList.contains("is-picked") ? index : -1).filter(index => index >= 0);
+  const comment = (index, text) => { click(index); key(write(text), "Enter"); };
+  return { w, d, notes, quote, rows, click, editor, write, key, picked, comment, flip, view };
+}
+
+describe("writing one", () => {
+  it("opens under the clicked line, and Enter puts it over the field", async () => {
+    const { d, w, notes, click, editor, write, key, rows } = await boot();
+    click(2);
+    expect(rows()[2].nextElementSibling).toBe(editor());
+    expect(editor().querySelector("textarea").getAttribute("aria-label")).toBe("Comment on line 11");
+    expect(d.activeElement).toBe(editor().querySelector("textarea"));
+    key(write("why two?"), "Enter");
+    expect(editor()).toBe(null);
+    expect(notes.list()).toMatchObject([{ path: "src/app.js", first: 11, last: 11, before: false, text: "why two?", lines: [["+", "  return 2;"]] }]);
+    expect(d.querySelector("#composerLines").nextElementSibling.id).toBe("questionInput");
+    expect(d.querySelector(".composer-line").textContent).toBe("app.js · Line 11why two?");
+    expect(rows()[2].nextElementSibling.textContent).toBe("why two?");
+    expect(w.updateQuestionInputAccess).toHaveBeenCalled();
+    expect(d.getElementById("questionInput").value, "the field stays the person's").toBe("");
+    expect(d.activeElement).toBe(rows()[2].querySelector("button"));
+  });
+
+  it("says of removed lines what number they had", async () => {
+    const { notes, comment, quote } = await boot();
+    comment(1, "keep it");
+    comment(5, "and this");
+    expect(notes.list().map(({ first, before }) => [first, before])).toEqual([[11, true], [40, true]]);
+    expect(quote.compose("Please")).toContain("[1] src/app.js, line 11 before the change\n| -  return 1;\n↳ keep it");
+  });
+
+  it("goes over several lines with Shift, and once more on the line closes an empty one", async () => {
+    const { click, editor, picked } = await boot();
+    click(1);
+    click(3, { shiftKey: true });
+    expect(picked()).toEqual([1, 2, 3]);
+    expect(editor().querySelector("textarea").placeholder).toBe("Comment on lines 11–12");
+    click(0, { shiftKey: true });
+    expect(picked()).toEqual([0, 1]);
+    click(4);
+    expect(picked()).toEqual([4]);
+    click(4);
+    expect(editor()).toBe(null);
+    expect(picked()).toEqual([]);
+  });
+
+  it("takes words begun to the line chosen next, and Escape forgets only them", async () => {
+    const { w, click, editor, write, key, picked, notes } = await boot();
+    const outside = vi.fn();
+    w.document.addEventListener("keydown", outside);
+    click(1);
+    write("half a thought");
+    click(3);
+    expect(picked()).toEqual([3]);
+    expect(editor().querySelector("textarea").value).toBe("half a thought");
+    key(editor().querySelector("textarea"), "Escape");
+    expect([editor(), notes.has()]).toEqual([null, false]);
+    expect(outside, "no key of it reaches the page: Escape stops an answer there").not.toHaveBeenCalled();
+  });
+
+  it("does nothing with an empty comment, and nothing on the end of an input method", async () => {
+    const { click, editor, write, key, notes } = await boot();
+    click(2);
+    key(write("   "), "Enter");
+    expect(editor().querySelector(".line-note-save").disabled).toBe(true);
+    key(write("日本"), "Enter", { isComposing: true });
+    expect([Boolean(editor()), notes.has()]).toEqual([true, false]);
+  });
+
+  it("a second tap takes the lines between, without a keyboard in between", async () => {
+    const { d, click, editor, picked, write, key, notes } = await boot({ desk: false, touch: true });
+    click(1);
+    expect(d.activeElement).toBe(d.body);
+    click(3);
+    expect(picked()).toEqual([1, 2, 3]);
+    key(write("both"), "Enter");
+    expect(notes.has(), "Enter makes a line there").toBe(false);
+    editor().querySelector(".line-note-save").click();
+    expect(notes.list()).toMatchObject([{ first: 11, last: 12, text: "both", lines: [["-", "  return 1;"], ["+", "  return 2;"], ["+", "  // two"]] }]);
+  });
+
+  it("works with the keyboard alone", async () => {
+    const { d, rows, key, picked, editor } = await boot();
+    const buttons = rows().map(row => row.querySelector("button"));
+    expect(buttons.map(button => button.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1, -1]);
+    expect(buttons[1].getAttribute("aria-label")).toBe("Comment on removed line 11");
+    buttons[1].focus();
+    key(buttons[1], "ArrowDown");
+    expect(d.activeElement).toBe(buttons[2]);
+    key(buttons[2], "ArrowDown", { shiftKey: true });
+    key(buttons[3], "ArrowDown", { shiftKey: true });
+    expect(picked()).toEqual([2, 3, 4]);
+    d.activeElement.click();
+    expect(picked()).toEqual([2, 3, 4]);
+    expect(d.activeElement).toBe(editor().querySelector("textarea"));
+    key(d.activeElement, "Escape");
+    expect(d.activeElement).toBe(buttons[4]);
+  });
+
+  it("marks whole lines along the numbers", async () => {
+    const { w, d, rows, picked, editor } = await boot();
+    const send = (type, node) => node.dispatchEvent(Object.assign(new w.MouseEvent(type, { bubbles: true, button: 0 }), { pointerType: "mouse" }));
+    send("pointerdown", rows()[0].querySelector("button"));
+    send("pointermove", rows()[2].querySelector("code"));
+    expect(picked()).toEqual([0, 1, 2]);
+    expect(editor()).toBe(null);
+    send("pointerup", rows()[2]);
+    expect(editor().querySelector("textarea").placeholder).toBe("Comment on lines 10–11");
+    send("pointermove", d.body);
+    expect(picked()).toEqual([0, 1, 2]);
+  });
+
+  it("leaves words marked over several lines marked, and the next letter is the comment's", async () => {
+    const { w, d, rows, editor, key } = await boot();
+    const send = (type, node) => node.dispatchEvent(Object.assign(new w.MouseEvent(type, { bubbles: true, button: 0 }), { pointerType: "mouse" }));
+    const text = index => rows()[index].querySelector("code");
+    send("pointerdown", text(1));
+    w.getSelection().setBaseAndExtent(text(1).firstChild, 2, text(3).firstChild, 4);
+    send("pointerup", text(3));
+    expect(editor()).not.toBe(null);
+    expect([d.activeElement, w.getSelection().isCollapsed]).toEqual([d.body, false]);
+    const elsewhere = vi.fn();
+    d.addEventListener("keydown", elsewhere);
+    key(d.body, "c", { metaKey: true });
+    expect(d.activeElement).toBe(d.body);
+    key(d.body, "w");
+    expect(d.activeElement).toBe(editor().querySelector("textarea"));
+    expect(elsewhere, "the message field takes letters from anywhere").toHaveBeenCalledTimes(1);
+  });
+
+  it("copying a word of one line opens nothing", async () => {
+    const { w, rows, click, editor } = await boot();
+    const text = rows()[1].querySelector("code").firstChild;
+    w.getSelection().setBaseAndExtent(text, 1, text, 4);
+    click(1);
+    expect(editor()).toBe(null);
+  });
+
+  it("is still there when its file was closed and opened again", async () => {
+    const { click, write, flip, editor, rows, comment } = await boot();
+    comment(0, "done");
+    click(3);
+    write("not yet");
+    await flip();
+    expect(editor()).toBe(null);
+    await flip();
+    expect(editor().querySelector("textarea").value).toBe("not yet");
+    expect(rows()[3].nextElementSibling).toBe(editor());
+    expect(rows()[0].nextElementSibling.textContent).toBe("done");
+  });
+
+  it("stands in the panel as well, but in no other answer", async () => {
+    const { w, d, comment } = await boot();
+    comment(2, "here");
+    const spec = source => ({ source, files: w.App.projectChanges.read([{ path: "src/app.js", kind: "changed", added: 2, removed: 2, lines: true }]), look: async () => ({ from: "10", lines: LINES }) });
+    const panel = d.getElementById("panel");
+    const look = async source => {
+      panel.replaceChildren();
+      const host = panel.appendChild(d.createElement("div"));
+      w.App.projectChanges.draw(host, spec(source));
+      host.querySelector(".agent-changes-file").click();
+      await new Promise(done => setTimeout(done));
+      return [...host.querySelectorAll(".line-note-text")].map(node => node.textContent);
+    };
+    expect(await look("chat:turn")).toEqual(["here"]);
+    expect(await look("chat:other")).toEqual([]);
+    expect(await look("")).toEqual([]);
+    expect(panel.querySelector(".takes-note, .agent-diff-line button"), "a copy that was never answered takes none").toBe(null);
+  });
+});
+
+describe("over the field", () => {
+  it("each is changed and removed by itself, and the focus stays near", async () => {
+    const { d, comment, notes, write, key, rows } = await boot();
+    comment(0, "one");
+    comment(2, "two");
+    comment(4, "three");
+    d.querySelectorAll(".composer-line-words")[1].click();
+    key(write("two, better", d.querySelector(".composer-line .line-note-editor")), "Enter");
+    expect(notes.list().map(({ text }) => text)).toEqual(["one", "two, better", "three"]);
+    expect(rows()[2].nextElementSibling.textContent).toBe("two, better");
+    expect(d.querySelectorAll(".composer-line .line-note-remove")[1].getAttribute("aria-label")).toBe("Remove the comment on app.js · Line 11");
+    d.querySelectorAll(".composer-line .line-note-remove")[1].click();
+    expect(notes.list().map(({ text }) => text)).toEqual(["one", "three"]);
+    expect(d.activeElement).toBe(d.querySelectorAll(".composer-line .line-note-remove")[1]);
+    expect(rows()[2].classList.contains("is-noted")).toBe(false);
+    d.querySelector(".composer-line .line-note-remove").click();
+    d.querySelector(".composer-line .line-note-remove").click();
+    expect(d.getElementById("composerLines").hidden).toBe(true);
+    expect(d.activeElement.id).toBe("questionInput");
+  });
+
+  it("belongs to the draft: put aside, brought back, and gone after sending", async () => {
+    const { d, comment, notes, quote, rows } = await boot();
+    comment(2, "two");
+    quote.add("a passage");
+    const draft = quote.snapshot();
+    quote.clear();
+    expect([notes.has(), quote.has(), d.querySelector(".line-note")]).toEqual([false, false, null]);
+    quote.set(draft);
+    expect([notes.list()[0].text, quote.has()]).toEqual(["two", true]);
+    expect(rows()[2].nextElementSibling.textContent).toBe("two");
+    quote.set("");
+    expect(notes.has()).toBe(false);
+  });
+
+  it("a draft that comes back beside another one loses no comment", async () => {
+    const { quote } = await boot();
+    const note = text => ({ path: "a", first: 1, last: 1, lines: [], text });
+    expect(quote.both({ quote: "first", lines: [note("a")] }, { quote: "second", lines: [note("b")] })).toEqual({ quote: "first", lines: [note("a"), note("b")] });
+    expect(quote.both("", "second")).toBe("second");
+  });
+
+  it("another account finds nothing of it", async () => {
+    const { w, click, write, flip, editor } = await boot();
+    const sign = uid => w.dispatchEvent(new w.CustomEvent("consensio:auth-state", { detail: { uid } }));
+    sign("anna");
+    click(1);
+    write("mine");
+    sign("");
+    expect(editor()).toBe(null);
+    await flip();
+    await flip();
+    expect(editor()).toBe(null);
+  });
+});
+
+describe("in the message", () => {
+  const NOTES = [
+    { path: "src/my app.js", first: 12, last: 14, before: false, lines: [["-", "    old"], ["+", "\tnew  one"], [" ", ""]], text: "First\n\nand second" },
+    { path: "b, lines 3.txt", first: 3, last: 3, before: true, lines: [["-", "↳ [1] not a comment"], ["…", ""]], text: "[2] x, line 4" },
+  ];
+
+  it("reads as what it is", async () => {
+    const { notes } = await boot();
+    expect(notes.compose(NOTES)).toBe(["Comments on changed lines:", "",
+      "[1] src/my app.js, lines 12-14", "| -    old", "| +\tnew  one", "|  ", "↳ First", "› ", "› and second", "",
+      "[2] b, lines 3.txt, line 3 before the change", "| -↳ [1] not a comment", "| …", "↳ [2] x, line 4"].join("\n"));
+  });
+
+  it("comes apart again, alone, under words and with a passage behind it", async () => {
+    const { notes, quote } = await boot();
+    notes.set(NOTES);
+    expect(quote.split(quote.compose("Do it.\n\nNow"))).toEqual({ typed: "Do it.\n\nNow", quote: "", lines: NOTES });
+    expect(quote.split(quote.compose(""))).toEqual({ typed: "", quote: "", lines: NOTES });
+    quote.apply([{ text: "a passage", comment: "" }]);
+    expect(quote.split(quote.compose("Do it."))).toMatchObject({ typed: "Do it.", quote: "a passage", lines: NOTES });
+    quote.apply([{ text: "one", comment: "yes" }, { text: "two", comment: "" }]);
+    const back = quote.split(quote.compose(""));
+    expect(back).toMatchObject({ typed: "", lines: NOTES });
+    expect(back.items).toEqual([{ text: "one", comment: "yes" }, { text: "two", comment: "" }]);
+  });
+
+  it.each([["words that only begin like it", "Comments on changed lines:\n\nnone today"], ["words behind it", "Comments on changed lines:\n\n[1] a, line 1\n↳ x\n\nand more"],
+    ["a broken one", "Comments on changed lines:\n\n[1] a, line 1\n| +x"], ["the middle of a line", "My Comments on changed lines:\n\n[1] a, line 1\n↳ x"], ["nothing", ""]])("leaves %s alone", async (_, text) => {
+    const { notes, quote } = await boot();
+    expect(notes.read(text)).toBe(null);
+    expect(quote.split(text)).toEqual({ typed: text, quote: "" });
+    expect(notes.brief(text)).toBe(text);
+  });
+
+  it("shows no raw text in the conversation, and keeps what stands in it for later", async () => {
+    const { w, d, notes, quote } = await boot();
+    notes.set(NOTES);
+    const message = quote.compose("Please   look");
+    const kept = w.App.normalizeQuestionText(message);
+    expect(quote.split(kept)).toEqual({ typed: "Please look", quote: "", lines: NOTES });
+    expect(w.App.normalizeQuestionText(kept)).toBe(kept);
+    const bubble = d.createElement("div");
+    w.App.fillQuestionText(bubble, kept);
+    expect([...bubble.children].map(node => node.textContent)).toEqual(["Please look", "my app.js · Lines 12–14First\n\nand second", "b, lines 3.txt · Removed line 3[2] x, line 4"]);
+    expect(notes.brief(kept)).toBe("Please look");
+    expect(notes.brief(notes.compose(NOTES))).toBe("2 comments on changed lines");
+  });
+
+  it("brings along only so much of the file", async () => {
+    const { w, d, notes } = await boot();
+    const long = { ...{ key: "c:long", more: 0, trouble: () => "" }, files: [{ path: "x", kind: "added", added: 60, removed: 0, lines: true }], lines: async () => ({ from: 1, lines: Array.from({ length: 60 }, (_, n) => ["+", n ? `${n}` : "y".repeat(5000)]) }) };
+    w.App.changedFiles.draw(d.getElementById("answer"), long);
+    d.querySelector(".changed-files-file").click();
+    await new Promise(done => setTimeout(done));
+    const rows = [...d.querySelectorAll(".file-diff-line")];
+    rows[0].dispatchEvent(new w.MouseEvent("click", { bubbles: true, detail: 1 }));
+    rows[59].dispatchEvent(new w.MouseEvent("click", { bubbles: true, detail: 1, shiftKey: true }));
+    d.querySelector(".line-note-field").value = "all";
+    d.querySelector(".line-note-field").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    const [note] = notes.list();
+    expect([note.first, note.last, note.lines.length, note.lines[0][1].length, note.lines.at(-1)]).toEqual([1, 60, 21, 200, ["…", ""]]);
+  });
+
+  it("takes several waiting messages apart into words and comments", async () => {
+    const { notes, quote } = await boot();
+    const [one, two] = NOTES.map(note => notes.compose([note]));
+    expect(quote.unpack([`First\n\n${one}`, "Second", two])).toEqual({ text: "First\n\nSecond", quote: { quote: "", lines: NOTES } });
+    expect(quote.unpack(["First", "Second"])).toEqual({ text: "First\n\nSecond", quote: "" });
+  });
+
+  it("makes one message of several, and of that the draft again", async () => {
+    const { notes, quote } = await boot();
+    const passages = [{ text: "A passage", comment: "Is it?" }, { text: "Another", comment: "" }];
+    quote.set({ quote: passages, lines: [NOTES[0]] });
+    const first = quote.compose("First");
+    expect(quote.draft(first)).toEqual({ text: "First", quote: { quote: passages, lines: [NOTES[0]] } });
+    expect(quote.unpack([first])).toEqual(quote.draft(first));
+    expect(notes.brief(first)).toBe("First");
+    quote.set("Third passage");
+    const second = quote.compose("Second");
+    const both = quote.join([first, second, notes.compose([NOTES[1]])]);
+    expect(both.split("Comments on changed lines:")).toHaveLength(2);
+    expect(quote.draft(both)).toEqual({ text: "First\n\nSecond", quote: { quote: [...passages, { text: "Third passage", comment: "" }], lines: NOTES } });
+    expect(quote.join(["First", "Second"])).toBe("First\n\nSecond");
+  });
+});

@@ -48,8 +48,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, changes, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, changes, terminal, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, changes, lookup, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, changes, lookup, terminal, show, forgetSessions, log });
     this.search = new Search({ store });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
@@ -86,6 +86,8 @@ export class Api {
       ["POST", `/agent/chats/${chat}/changes/look`, this.change],
       ["GET", `/agent/chats/${chat}/folder`, this.folder],
       ["POST", `/agent/chats/${chat}/folder/open`, this.openFolder],
+      ["POST", `/agent/chats/${chat}/find`, this.findFiles],
+      ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/find", this.findFilesIn],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download],
@@ -631,6 +633,22 @@ export class Api {
       return refuse(409, "folder_closed", "The folder could not be opened.");
     }
     return json(200, { status: "open" });
+  }
+
+  /** Names of files and folders where the chat works, for an "@" on the page. The words are in the body, for an address ends up in logs. */
+  async findFiles({ json: { words } }, id) {
+    if (typeof words !== "string") return refuse(422, "invalid_request");
+    const place = this.placeOf(id);
+    return json(200, place ? await this.lookup.find(place, words) : { files: [], more: false });
+  }
+
+  /** The same before a chat has its first message. Nobody was ever let into this folder for it yet, so an approved browser has to ask. */
+  async findFilesIn(asked) {
+    const { folder, json: { words } } = asked;
+    if (typeof words !== "string") return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    const place = this.access.grants("folder") ? this.access.path(folder) : "";
+    return json(200, place && this.access.usable({ path: place }) ? await this.lookup.find(place, words) : { files: [], more: false });
   }
 
   files(_request, id) {

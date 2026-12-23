@@ -23,7 +23,7 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, access 
   const streams = [];
   const asked = vi.fn(async options => (agrees && await options.onAgree() ? {} : null));
   ctx = loadScripts(['user-settings', 'run-mode', 'run-registry', 'composer-drafts', 'token-budget', 'model-picker', 'request-deadline',
-    'ai-consent', 'connect', ...access, 'agent-activity', 'composer-quote', 'connect-mention', 'hold-guard', 'agent-chat'].map(name => `static/js/${name}.js`), {
+    'ai-consent', 'connect', ...access, 'agent-activity', 'composer-quote', 'line-notes', 'connect-mention', 'hold-guard', 'agent-chat'].map(name => `static/js/${name}.js`), {
     body: BODY,
     before(w) {
       w.localStorage.setItem('consensio.settingsReset', '2026-10-12');
@@ -221,6 +221,100 @@ describe('a message on the own plan', () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(field.value).toBe('And the rent?');
     expect(streams).toHaveLength(1);
+  });
+
+  describe('with comments on changed lines', () => {
+    const NOTE = { path: 'src/a.js', first: 3, last: 3, before: false, lines: [['+', '  two']], text: 'why?' };
+    const BLOCK = 'Comments on changed lines:\n\n[1] src/a.js, line 3\n| +  two\n↳ why?';
+    // An answer that is being written until `end`; `turn` is what is saved of it.
+    async function running(all, turn = {}) {
+      const { w, send } = all;
+      // As the page sends (query-send.js).
+      w.sendQuestion = () => w.App.agentChat.send();
+      const notes = [], stream = w.streamSSERequest.getMockImplementation(), fetched = w.fetch.getMockImplementation();
+      w.fetch.mockImplementation((url, options) => {
+        if (!String(url).endsWith('/notes')) return fetched(url, options);
+        notes.push(JSON.parse(options.body));
+        return Promise.resolve(new Response(JSON.stringify({ status: 'added' }), { status: turn.refused ? 409 : 200 }));
+      });
+      let end;
+      w.streamSSERequest.mockImplementationOnce(async (url, payload, signal, handlers) => {
+        handlers.activity.receive({ version: 1, step_id: 'completion:0', id: 'completion:0/status', kind: 'status', status: 'working', text: 'Working' });
+        await new Promise(resolve => { end = resolve; });
+        const result = await stream(url, payload);
+        if (!turn.refused) result.data.turn.unread_notes = notes.map(({ note_id, text }) => ({ id: note_id, text }));
+        return result;
+      });
+      const over = send('What does the lease say?');
+      await vi.waitFor(() => expect(end).toBeTypeOf('function'));
+      return { notes, async finish() { end(); await over; await new Promise(resolve => setTimeout(resolve, 30)); } };
+    }
+
+    it('takes them along, and brings them back when the message did not go out', async () => {
+      const all = await boot({ ok: false });
+      const { w, send, field } = all;
+      const said = [];
+      const stream = w.streamSSERequest.getMockImplementation();
+      w.streamSSERequest.mockImplementation((url, payload, ...more) => { said.push(payload.question); return stream(url, payload, ...more); });
+      w.App.lineNotes.set([NOTE]);
+      await send('Please fix');
+      expect(said).toEqual([`Please fix\n\n${BLOCK}`]);
+      // Refused before it began: the words and the comment, each in its own place.
+      if (field.value) expect([field.value, w.App.lineNotes.list()]).toEqual(['Please fix', [NOTE]]);
+      else expect(w.App.lineNotes.has()).toBe(false);
+    });
+
+    it('sends them alone as well', async () => {
+      const { w, send, streams } = await boot();
+      w.App.lineNotes.set([NOTE]);
+      await send('');
+      expect(streams).toHaveLength(1);
+      expect(w.streamSSERequest.mock.calls[0][1].question).toBe(BLOCK);
+      expect(w.App.lineNotes.has()).toBe(false);
+    });
+
+    it('go into the running answer with the words, and come back apart when it did not read them', async () => {
+      const all = await boot();
+      const { w, field, streams } = all;
+      const { notes, finish } = await running(all);
+      w.App.lineNotes.set([NOTE]);
+      field.value = '';
+      expect(w.App.agentChat.steering(), 'alone they wait: the button is Stop then').toBe(null);
+      field.value = 'Mind this';
+      w.App.agentChat.steer();
+      await vi.waitFor(() => expect(notes).toHaveLength(1));
+      expect(notes[0].text).toBe(`Mind this\n\n${BLOCK}`);
+      expect(w.App.lineNotes.has()).toBe(false);
+      await finish();
+      expect([field.value, w.App.lineNotes.list()]).toEqual(['Mind this', [NOTE]]);
+      expect(streams).toHaveLength(1);
+    });
+
+    it('hold back a waiting message rather than go out with it by themselves', async () => {
+      const all = await boot();
+      const { w, field, streams } = all;
+      const { finish } = await running(all, { refused: true });
+      field.value = 'Later please';
+      await w.App.agentChat.steer();
+      expect(field.value).toBe('');
+      w.App.lineNotes.set([NOTE]);
+      await finish();
+      expect(streams).toHaveLength(1);
+      expect([field.value, w.App.lineNotes.list()]).toEqual(['Later please', [NOTE]]);
+    });
+
+    it('a waiting message with its own goes out as it was written', async () => {
+      const all = await boot();
+      const { w, field, streams } = all;
+      const { finish } = await running(all, { refused: true });
+      w.App.lineNotes.set([NOTE]);
+      field.value = 'Later please';
+      await w.App.agentChat.steer();
+      await finish();
+      await vi.waitFor(() => expect(streams).toHaveLength(2));
+      expect(w.streamSSERequest.mock.calls[1][1].question).toBe(`Later please\n\n${BLOCK}`);
+      expect([field.value, w.App.lineNotes.has()]).toEqual(['', false]);
+    });
   });
 
   // The card of consens' own agent, but neither button is the filled one.

@@ -23,7 +23,7 @@ async function boot({ own = false, knows = 1, remove = async () => json(200, { s
   const calls = [];
   const run = {};
   ctx = loadScripts(["user-settings", "run-mode", "run-registry", "composer-drafts", "token-budget", "model-picker", "request-deadline", "connect",
-    "agent-activity", "composer-quote", "hold-guard", "agent-chat"].map(name => `static/js/${name}.js`), {
+    "agent-activity", "composer-quote", "line-notes", "hold-guard", "agent-chat"].map(name => `static/js/${name}.js`), {
     body: BODY,
     before(w) {
       w.localStorage.setItem("consensio.settingsReset", "2026-10-12");
@@ -90,6 +90,18 @@ describe.each([["at consens", false, CHAT], ["on the user's computer", true, CHA
     expect(JSON.parse(w.localStorage.getItem(SENT))).toContainEqual([id, "withdrawn"]);
     await ended();
     expect(w.sendQuestion).not.toHaveBeenCalled();
+  });
+
+  it("comes back with its comments on changed lines as comments", async () => {
+    const { w, calls, queue, say, button, field } = await boot({ own });
+    const note = { path: "src/a.js", first: 3, last: 3, before: false, lines: [["+", "x"]], text: "why?" };
+    w.App.lineNotes.set([note]);
+    await say("Look at @src/a.js");
+    expect(calls[0][2].text).toBe("Look at @src/a.js\n\nComments on changed lines:\n\n[1] src/a.js, line 3\n| +x\n↳ why?");
+    expect([queue.querySelector(".agent-queue-text").textContent, w.App.lineNotes.has()]).toEqual(["Look at @src/a.js", false]);
+    button("edit").click();
+    await vi.waitFor(() => expect(field.value).toBe("Look at @src/a.js"));
+    expect(w.App.lineNotes.list()).toEqual([note]);
   });
 
   it("comes back into the field to be changed, before what was typed there since", async () => {

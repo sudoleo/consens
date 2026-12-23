@@ -3,7 +3,7 @@
 // list gives it with the ways to more of it.
 //
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
-//   view: {key, files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?}], more,
+//   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?}], more,
 //          there(file) -> whether the answer itself shows this file (optional),
 //          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut}, or of null when
 //          there is no such view anymore: the file stays as its name,
@@ -75,28 +75,34 @@
 
   // The numbers are those of the file as it is now, so a removed line has
   // none; `from` and a gap ("@") say where both sides go on, old and new.
-  function diff(data) {
+  function diff(data, view, path) {
     const box = given(el("div", "file-diff"));
     box.tabIndex = 0;
     box.setAttribute("role", "region");
     const table = el("div", "file-diff-lines");
     const at = value => String(value ?? "").trim().split(/\s+/).map(Number).filter(Number.isFinite).at(-1);
-    let now = at(data.from) || 1;
+    let now = at(data.from) || 1, was = Number.parseInt(data.from, 10) || now;
+    const source = App.lineNotes ? view.key : "", rows = [];
     const lines = Array.isArray(data.lines) ? data.lines : [];
-    for (const line of lines.slice(0, MOST_LINES)) {
+    for (const [index, line] of lines.slice(0, MOST_LINES).entries()) {
       const kind = String(line?.[0] ?? " "), text = String(line?.[1] ?? "");
       if (kind === "@") {
         now = at(text) || now;
+        was = Number.parseInt(text, 10) || was;
         if (table.childElementCount) table.append(el("div", "file-diff-gap"));
         continue;
       }
       const row = el("div", `file-diff-line${kind === "+" ? " is-added" : kind === "-" ? " is-removed" : ""}`);
       const sign = el("span", "file-diff-sign", kind === "-" ? "\u2212" : kind === "+" ? "+" : "");
-      row.append(el("span", "file-diff-number", kind === "-" ? "" : String(now)), sign, el("code", "file-diff-text", text || " "));
+      const number = el(source ? "button" : "span", "file-diff-number", kind === "-" ? "" : String(now));
+      rows.push({ node: row, button: number, at: index, kind: kind === "+" || kind === "-" ? kind : " ", text, was, is: now });
+      row.append(number, sign, el("code", "file-diff-text", text || " "));
       if (kind !== "-") now += 1;
+      if (kind !== "+") was += 1;
       table.append(row);
     }
     box.append(table);
+    if (source) App.lineNotes.on(box, table, { source, path, rows });
     if (data.cut || lines.length > MOST_LINES) box.append(el("p", "file-diff-cut", t("The rest is not shown here.")));
     return box;
   }
@@ -122,7 +128,7 @@
     row.append(mark("more", "changed-files-more"));
     row.setAttribute("aria-expanded", "false");
     const show = data => {
-      const box = diff(data);
+      const box = diff(data, view, file.path);
       box.id = `file-diff-${++ids}`;
       box.setAttribute("aria-label", t("Changes in {file}", { file: file.path }));
       row.setAttribute("aria-controls", box.id);

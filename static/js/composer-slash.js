@@ -155,7 +155,8 @@
   function questions() {
     const seen = [];
     document.querySelectorAll("#threadHistory [data-question], #threadAskText[data-question]").forEach(node => {
-      const text = node.dataset.question;
+      // What was typed: a passage or a comment beside it is not brought back.
+      const text = App.quote?.split?.(node.dataset.question)?.lines ? App.quote.split(node.dataset.question).typed : node.dataset.question;
       if (text && node.closest("[hidden]") === null && text !== seen[seen.length - 1]) seen.push(text);
     });
     return seen;

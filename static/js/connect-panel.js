@@ -323,10 +323,10 @@
       const wanted = turns.map(turn => {
         const node = known.get(turn.id) || element("section", "connect-panel-turn", [given(element("p", "connect-panel-asked")), element("div", "")]);
         node.dataset.turn = turn.id;
-        say(node.firstChild, turn.question);
+        say(node.firstChild, App.lineNotes?.brief(turn.question) ?? turn.question);
         node.firstChild.hidden = turns.length < 2;
         const { files, more } = turn.changes;
-        App.projectChanges.draw(node.lastChild, { files: files.map(({ path, kind, added, removed, lines }) => ({ path, kind, added, removed, lines, open: "" })),
+        App.projectChanges.draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(({ path, kind, added, removed, lines }) => ({ path, kind, added, removed, lines, open: "" })),
           title: more ? App.t("{count} files changed", { count: files.length + more }) : "",
           look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${files.findIndex(({ path }) => path === file.path)}`) });
         return node;

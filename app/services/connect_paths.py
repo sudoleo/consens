@@ -90,6 +90,7 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/changes/look", body="json"),
     Route("GET", "agent/chats/{chat}/folder"),
     Route("POST", "agent/chats/{chat}/folder/open", body="json"),
+    Route("POST", "agent/chats/{chat}/find", body="json"),
     Route("POST", "usage", body="json"),
     # Working on real projects. None of these grants anything: that happens at
     # the computer, and it checks each signature itself (connect/access.mjs).
@@ -98,6 +99,7 @@ ROUTES = (
     Route("POST", "access/devices", body="json"),
     Route("DELETE", "access/devices/{key}"),
     Route("DELETE", "access/folders/{folder}"),
+    Route("POST", "access/folders/{folder}/find", body="json"),
     Route("DELETE", "access/tools/{tool}"),
     Route("PATCH", "chats/{chat}/access", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/hold", body="json"),

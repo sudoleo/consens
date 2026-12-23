@@ -605,7 +605,7 @@ def test_selecting_answer_text_offers_asking_about_it():
     # Bookmark, Chat-Kontext und die Modelle. Die getippte Frage steht
     # vorn: Thread-Kopf, Seitentitel und Bookmark-Name zeigen den Anfang
     # dieser Zeichenkette als reinen Text.
-    assert "`${typed}${FORMAT.typedMarker}${state.text}${FORMAT.close}`" in quote
+    assert "`${typed}${FORMAT.typedMarker}${items[0].text}${FORMAT.close}`" in quote
     assert 'typedMarker: "\\n\\nQuoted from the previous answer:\\n\\u201c"' in quote
     assert "> ${" not in quote
     assert "window.App.quote?.compose?.(draftQuestion) ?? draftQuestion" in query

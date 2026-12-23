@@ -123,7 +123,7 @@
 .mention-option { display: flex; align-items: center; gap: 11px; min-height: 38px; padding: 0 11px; box-sizing: border-box; border-radius: 14px; font-size: var(--font-size-sm); cursor: pointer; }
 .mention-option[aria-selected="true"] { background: var(--hover); }
 .mention-option > :first-child { flex: none; width: 17px; height: 17px; }
-.mention-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-name { flex: 1; min-width: 0; overflow: hidden; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .mention-plan { flex: none; color: var(--ink-3); }
 
 @media (max-width: 640px) {
@@ -134,3 +134,16 @@
   .mention-option[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   .helper-sign::before { background: CanvasText !important; forced-color-adjust: none; }
 }
+
+/* The files among them, and their paths in the field (connect-files.js). */
+.mention-file { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-3); }
+.mention-option:has(> .mention-folder) > .mention-name { flex: 0 1 auto; min-width: 40px; }
+.mention-folder { flex: 1 1000 0; min-width: 0; overflow: hidden; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.mention-list.is-waiting { opacity: .5; }
+.composer-paths { position: absolute; z-index: 0; overflow: hidden; pointer-events: none; }
+.composer-paths > div { box-sizing: border-box; color: transparent; white-space: pre-wrap; }
+/* Wider than its words without moving them. */
+.composer-paths span { margin: 0 -2px; padding: 0 2px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.composer-paths + .input-field { position: relative; z-index: 1; }
+@media (max-width: 640px) { .mention-menu { max-width: calc(100vw - 24px); } }
+@media (forced-colors: active) { .composer-paths { display: none; } }

@@ -26,7 +26,7 @@ const PROGRAMS = new Set(["library", "appdata", "application data", "application
 /** Where Go puts the programs it builds. The sources beside it are documents like any other. */
 const GO = ["go", "bin"];
 /** Whoever may write there decides what the user's own programs do, or reads their keys. */
-const KEYS = new Set([".ssh", ".aws", ".gnupg", ".consens", ".claude", ".codex", ".kube", ".docker", ".git"]);
+export const KEYS = new Set([".ssh", ".aws", ".gnupg", ".consens", ".claude", ".codex", ".kube", ".docker", ".git"]);
 const MARKS_OF_A_HOME = [".ssh", ".aws", ".gnupg", ".consens"];
 const CLOUD = /^(dropbox|onedrive|google ?drive|icloud ?drive)\b[^/\\]*$/i;
 const CLOUD_ROOTS = new Set(["my drive", "meine ablage", "shared drives", "geteilte ablagen"]);

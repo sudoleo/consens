@@ -50,7 +50,7 @@
   row-gap: var(--space-1);
 }
 
-.chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips) {
+.chat-input-container > :is(.attachment-bar, .composer-quote, .composer-lines, .agent-google-chips) {
   order: 0;
   flex: 1 1 100%;
   min-width: 0;

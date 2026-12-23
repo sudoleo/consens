@@ -1,6 +1,7 @@
 // App.connectMention: "@" in the field of a chat on the user's computer names
-// a model of their plans or, in a second group, one of consens (docs/connect.md,
-// "Helpers"). It writes the model's name into the message and nothing else. A
+// a file of the folder it works in (connect-files.js), a model of their plans
+// or, in a group of its own, one of consens (docs/connect.md, "Helpers"). It
+// writes the path or the model's name into the message and nothing else. A
 // plan's model the agent knows from its tool `delegate`; a model of consens may
 // help only because the message names it, so `named` reads them out of the words
 // that are sent, typed by hand or not. The focus stays in the field; the
@@ -10,18 +11,27 @@
   const App = window.App = window.App || {};
   // Behind a space or at the start: the "@" of an address opens nothing.
   const TYPED = /(?:^|[\s(„“"])@([^\s@][^@\n]{0,30})?$/u;
+  // A path has no blank in it, and may be longer than any model's name.
+  const PATH = /(?:^|[\s(„“"])@([^\s@]{0,120})$/u;
   const NAMED = /(?:^|[\s(„“"])@/gu;
-  // "@Gemini 3" is not named by "@Gemini 3.5" or "@Gemini 30".
-  const GOES_ON = /^(?:[\p{L}\p{N}]|[.-]\d)/u;
+  // "@Gemini 3" is not named by "@Gemini 3.5" or "@Gemini 30", nor by a file "gemini 3.md".
+  const GOES_ON = /^(?:[\p{L}\p{N}/]|[.-]\d|\.\p{Ll})/u;
   // As many as the server allows for one message (connect_helpers.py).
   const MOST_NAMED = 4;
   const EDGE = 12;
+  // Files beside the models, and once letters narrow them down.
+  const FILES_FIRST = 5;
+  const FILES_FOUND = 8;
+  // So long the first opening waits for the files: put in later, they would move the rows.
+  const HOLD_MS = 400;
 
   let menu = null;
   let list = null;
   let options = [];
-  // What stands behind the "@" at `at`: {at, end, found, index}
+  // What stands behind the "@" at `at`: {at, end, found, index, late}
   let open = null;
+  // The "@" whose files are still awaited: {at, until, timer}
+  let held = null;
   // The "@" the person closed the menu at.
   let left = -1;
 
@@ -78,7 +88,8 @@
     const input = field();
     if (!input || input.selectionStart !== input.selectionEnd) return null;
     const end = input.selectionStart;
-    const match = TYPED.exec(input.value.slice(Math.max(0, end - 40), end));
+    const before = input.value.slice(Math.max(0, end - 130), end);
+    const match = PATH.exec(before) || TYPED.exec(before);
     return match ? { at: end - (match[1] || "").length - 1, end, words: match[1] || "" } : null;
   }
 
@@ -153,6 +164,7 @@
     item.className = "mention-option";
     item.dataset.index = index;
     item.setAttribute("role", "option");
+    if (model.path) return fileRow(item, model);
     const provider = model.consens ? { family: model.family, short: "" } : App.connect.PROVIDERS[model.plan];
     const name = Object.assign(document.createElement("span"), { className: "mention-name", textContent: model.label });
     name.setAttribute("data-i18n-skip", "");
@@ -161,38 +173,92 @@
     return item;
   }
 
-  function consensGroup(rows) {
+  // Its name first, then the folder it lies in.
+  function fileRow(item, { path, folder }) {
+    const cut = path.lastIndexOf("/") + 1;
+    const NS = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(NS, "svg"), line = document.createElementNS(NS, "path");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("class", "mention-file");
+    icon.setAttribute("aria-hidden", "true");
+    line.setAttribute("d", folder ? "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" : "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5");
+    icon.append(line);
+    item.title = path;
+    item.setAttribute("data-i18n-skip", "");
+    item.append(icon, Object.assign(document.createElement("span"), { className: "mention-name", textContent: path.slice(cut) }));
+    if (cut) item.append(Object.assign(document.createElement("span"), { className: "mention-plan mention-folder", textContent: path.slice(0, cut - 1) }));
+    return item;
+  }
+
+  const HEADINGS = { files: "Files and folders", models: "Give a part to another model", consens: "Models from consens" };
+  function groupOf(kind, rows) {
     const group = document.createElement("li");
+    const id = `mention${kind[0].toUpperCase()}${kind.slice(1)}`;
     group.className = "mention-consens";
     group.setAttribute("role", "group");
-    group.setAttribute("aria-labelledby", "mentionConsens");
-    group.setAttribute("aria-describedby", "mentionConsensCost");
-    const heading = Object.assign(document.createElement("p"), { className: "mention-heading", id: "mentionConsens", textContent: "Models from consens" });
-    const cost = Object.assign(document.createElement("p"), { className: "mention-cost", id: "mentionConsensCost",
-      textContent: "What you give them goes to consens and uses your daily allowance." });
+    group.setAttribute("aria-labelledby", id);
+    group.append(Object.assign(document.createElement("p"), { className: "mention-heading", id, textContent: HEADINGS[kind] }));
+    if (kind === "consens") {
+      group.setAttribute("aria-describedby", "mentionConsensCost");
+      group.append(Object.assign(document.createElement("p"), { className: "mention-cost", id: "mentionConsensCost",
+        textContent: "What you give them goes to consens and uses your daily allowance." }));
+    }
     const inner = Object.assign(document.createElement("ul"), { className: "mention-list" });
     inner.setAttribute("role", "presentation");
     inner.append(...rows);
-    group.append(heading, cost, inner);
+    group.append(inner);
     return group;
   }
+  const kindOf = item => item.path ? "files" : item.consens ? "consens" : "models";
+
+  // The first group has the menu's own heading. The models of consens always
+  // stand under one of their own, for what they cost.
+  function fillList(found) {
+    const kinds = [...new Set(found.map(kindOf))];
+    const first = kinds[0] === "consens" ? "models" : kinds[0];
+    document.getElementById("mentionHeading").textContent = HEADINGS[first];
+    const of = kind => options.filter((_, index) => kindOf(found[index]) === kind);
+    list.replaceChildren(...of(first), ...kinds.filter(kind => kind !== first).map(kind => groupOf(kind, of(kind))));
+  }
+
+  // Which files fit, and whether the computer is still looking for better ones.
+  function files(now) {
+    const words = now && PATH.exec(`@${now.words}`) ? now.words : null;
+    const found = words === null || App.connectFiles?.known(words) ? null : App.connectFiles?.find(words.replace(/^"/, ""), look);
+    if (!found) return { found: [], waiting: false };
+    return { waiting: found.waiting, found: found.files.slice(0, words ? FILES_FOUND : FILES_FIRST).map(file => ({ ...file, id: `file:${file.path}` })) };
+  }
+  // The models lead where the letters begin a word of one of their names, and
+  // where the files came after the menu had opened without them.
+  const leads = (found, words) => Boolean(words) && found.some(model => new RegExp(`(?:^|[\\s(-])${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(wordOf(model)));
 
   function look() {
     const input = field();
     const now = document.activeElement === input ? typed() : null;
     if (!now) left = -1;
     const wanted = now && now.at !== left ? plain(now.words) : null;
-    const found = wanted === null ? [] : [...models(), ...offered(input)].filter(model => plain(wordOf(model)).includes(wanted));
+    const named = wanted === null ? [] : [...models(), ...offered(input)].filter(model => plain(wordOf(model)).includes(wanted));
     // Written out in full: the name stands, the menu has nothing to add.
-    if (!found.length || found.some(model => plain(wordOf(model)) === wanted && /\s$/.test(now.words))) { close(); return; }
+    const written = named.some(model => plain(wordOf(model)) === wanted && /\s$/.test(now.words));
+    const { found: paths, waiting } = files(wanted === null || written ? null : now);
+    const there = open?.at === now?.at ? open : null;
+    if (waiting && !there && hold(now.at)) return;
+    const late = there ? there.late : waiting;
+    const found = written ? [] : late || leads(named, now?.words) ? [...named, ...paths] : [...paths, ...named];
+    // Nothing of what is shown fits any more, and the answer is on its way:
+    // the rows stay for that moment, and none of them can be taken.
+    list?.classList.toggle("is-waiting", Boolean(waiting && !found.length && there));
+    if (waiting && !found.length && there) { Object.assign(there, now, { found: [], key: "" }); mark(-1); return; }
+    if (!found.length) { close(); return; }
     build();
     const key = found.map(model => model.id).join("\n");
     const same = open && open.at === now.at && open.key === key;
-    open = { ...now, key, found, index: same ? open.index : -1 };
+    const chosen = open?.at === now.at && open.moved ? found.findIndex(item => item.id === open.found[open.index]?.id) : -1;
+    open = { ...now, key, found, late, moved: chosen >= 0, index: same ? open.index : -1 };
+    release();
     if (!same) {
       options = found.map(row);
-      const own = options.filter((_, index) => !found[index].consens);
-      list.replaceChildren(...own, ...(own.length < options.length ? [consensGroup(options.slice(own.length))] : []));
+      fillList(found);
       if (menu.hidden) {
         App.popover.opened(menu, { trigger: input });
         menu.hidden = false;
@@ -200,11 +266,24 @@
         input.setAttribute("aria-autocomplete", "list");
       }
       place();
-      mark(0);
+      mark(Math.max(0, chosen));
     }
   }
 
+  function hold(at) {
+    if (held?.at !== at) {
+      release();
+      held = { at, until: Date.now() + HOLD_MS, timer: setTimeout(look, HOLD_MS + 10) };
+    }
+    return Date.now() < held.until;
+  }
+  function release() {
+    clearTimeout(held?.timer);
+    held = null;
+  }
+
   function close() {
+    release();
     if (!open) return;
     open = null;
     App.popover.closed(menu);
@@ -221,7 +300,9 @@
     input.focus({ preventScroll: true });
     input.setSelectionRange(at, end);
     // Through the browser's own editing, so that undo takes it back.
-    const words = `@${wordOf(model)}${/^\s/.test(input.value.slice(end)) ? "" : " "}`;
+    const word = model.path ? App.connectFiles.token(model) : `@${wordOf(model)}`;
+    if (model.path) App.connectFiles.add(word);
+    const words = `${word}${/^\s/.test(input.value.slice(end)) ? "" : " "}`;
     if (!document.execCommand?.("insertText", false, words)) {
       input.setRangeText(words, at, end, "end");
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -233,8 +314,9 @@
   function keys(event) {
     if (!open || event.target !== field() || event.isComposing) return;
     const count = open.found.length;
-    if (event.key === "ArrowDown") mark((open.index + 1) % count);
-    else if (event.key === "ArrowUp") mark((open.index + count - 1) % count);
+    const step = index => { if (!count) return; mark(index % count); open.moved = true; };
+    if (event.key === "ArrowDown") step(open.index + 1);
+    else if (event.key === "ArrowUp") step(open.index + count - 1);
     else if ((event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey) || (event.key === "Tab" && !event.shiftKey)) choose(open.index);
     else if (event.key === "Escape") { left = open.at; close(); }
     else return;
@@ -244,7 +326,7 @@
 
   document.addEventListener("input", event => { if (event.target === field()) look(); });
   document.addEventListener("selectionchange", () => { if (open) look(); });
-  document.addEventListener("focusout", event => { if (open && event.target === field()) close(); });
+  document.addEventListener("focusout", event => { if ((open || held) && event.target === field()) close(); });
   document.addEventListener("keydown", keys, true);
   window.addEventListener("resize", () => { if (open) place(); });
   App.connectMention = Object.freeze({ isOpen: () => Boolean(open), named });

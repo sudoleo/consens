@@ -102,7 +102,9 @@
         if (ids) App.composerDrafts.setMcp({ temporary: false, ids });
       } else if (!await start({ chatId, turnId: before.dataset.turnId })) return;
       const input = document.getElementById("questionInput");
-      input.value = question;
+      const { text, quote } = App.quote?.unpack?.([question]) || { text: question };
+      if (quote) App.quote.set(quote);
+      input.value = text;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       App.quote?.focusComposer?.();
       App.trackAppEvent?.("app_message_edit", { earlier: true });

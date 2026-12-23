@@ -53,7 +53,58 @@
     if (window.App.agentChat?.isSelected?.()) window.updateQuestionInputAccess?.();
   }
 
+  // Comments on changed lines (line-notes.js) belong to the same draft. With
+  // some the snapshot is {quote, lines}, else what it is without them.
+  const lineNotes = () => window.App.lineNotes;
+  const waiting = () => lineNotes()?.list() || [];
+
   function set(raw) {
+    const own = raw && !Array.isArray(raw) && typeof raw === "object" ? raw : { quote: raw };
+    lineNotes()?.set(own.lines);
+    return setPassages(own.quote ?? "");
+  }
+
+  // Two drafts of one chat: the passages of the first, the comments of both.
+  function both(first, second) {
+    const parts = [first, second].map(raw => raw && !Array.isArray(raw) && typeof raw === "object" ? raw : { quote: raw });
+    const lines = parts.flatMap(part => part.lines || []);
+    const quote = parts[0].quote || parts[1].quote || "";
+    return lines.length ? { quote, lines } : quote;
+  }
+
+  // Messages that were written one after the other, as one draft: the words of
+  // all, and their comments apart from them again.
+  function unpack(messages) {
+    let quote = "";
+    const text = messages.map(message => {
+      const back = draft(message);
+      if (!back.quote?.lines) return message;
+      quote = quote ? both(quote, back.quote) : back.quote;
+      return back.text;
+    }).filter(words => words?.trim()).join("\n\n");
+    return { text, quote };
+  }
+
+  // One message as the draft it was: what set() takes, and the typed words.
+  function draft(message) {
+    const { typed, quote, items = quote, lines } = split(message);
+    return { text: typed, quote: lines ? { quote: items, lines } : items };
+  }
+
+  // Several messages as one (connect-outbox.js). One after the other, only the
+  // passages and comments of the last could be told from the words around them.
+  function join(messages) {
+    const parts = messages.map(message => {
+      const { text, quote } = draft(message);
+      const passages = quote?.lines ? quote.quote : quote;
+      return { text: text.trim(), lines: quote?.lines || [], items: Array.isArray(passages) ? passages : passages ? [{ text: passages, comment: "" }] : [] };
+    });
+    const lines = parts.flatMap(part => part.lines), items = parts.flatMap(part => part.items);
+    const own = [...parts.map(part => part.text), lines.length ? lineNotes().compose(lines) : ""].filter(Boolean).join("\n\n");
+    return items.length ? framed(own, items) : own;
+  }
+
+  function setPassages(raw) {
     // On a failed send restore the words and notes without DOM ranges
     // from a previous rendering of the answer.
     const items = Array.isArray(raw) ? raw : [{ text: raw }];
@@ -65,7 +116,7 @@
   }
 
   function add(raw, range) {
-    if (!window.App.passages?.enabled()) return set(raw);
+    if (!window.App.passages?.enabled()) return setPassages(raw);
     const text = normalize(raw);
     if (!text) return;
     // Two paragraphs (or two separate words) may have identical content.
@@ -103,11 +154,16 @@
   }
 
   function snapshot() {
+    const lines = waiting();
+    return lines.length ? { quote: passages(), lines } : passages();
+  }
+  function passages() {
     if (state.items.length < 2 && !state.items[0]?.comment) return state.text;
     return state.items.map(({ text, comment }) => ({ text, comment }));
   }
 
   function clear() {
+    lineNotes()?.clear();
     if (!state.text) return;
     state.items = [];
     render();
@@ -143,19 +199,28 @@
     return "[" + number + "] " + text.trim().replace(/\r?\n/g, "\n› ");
   }
 
+  // The words with the comments under them, without the passages: what goes
+  // into an answer that is being written (agent-chat.js steer).
+  function withLines(question) {
+    const lines = waiting();
+    return lines.length ? [String(question ?? "").trim(), lineNotes().compose(lines)].filter(Boolean).join("\n\n") : String(question ?? "");
+  }
+
   function compose(question) {
-    const typed = String(question ?? "").trim();
-    if (!state.text) return String(question ?? "");
-    if (state.items.length > 1 || state.items[0].comment.trim()) {
-      const notes = state.items.map((item, i) => item.comment.trim() ? "↳ " + numbered(i + 1, item.comment) : "")
+    const own = withLines(question), typed = own.trim();
+    return state.text ? framed(typed, state.items) : own;
+  }
+  function framed(typed, items) {
+    if (items.length > 1 || items[0].comment.trim()) {
+      const notes = items.map((item, i) => item.comment.trim() ? "↳ " + numbered(i + 1, item.comment) : "")
         .filter(Boolean).join("\n");
-      const own = [typed, notes].filter(Boolean).join("\n\n");
-      const quotes = state.items.map((item, i) => numbered(i + 1, item.text)).join("\n");
-      return (own ? own + FORMAT.typedMarker : FORMAT.quoteOnlyPrefix) + quotes + FORMAT.close;
+      const words = [typed, notes].filter(Boolean).join("\n\n");
+      const quotes = items.map((item, i) => numbered(i + 1, item.text)).join("\n");
+      return (words ? words + FORMAT.typedMarker : FORMAT.quoteOnlyPrefix) + quotes + FORMAT.close;
     }
     return typed
-      ? `${typed}${FORMAT.typedMarker}${state.text}${FORMAT.close}`
-      : `${FORMAT.quoteOnlyPrefix}${state.text}${FORMAT.close}`;
+      ? `${typed}${FORMAT.typedMarker}${items[0].text}${FORMAT.close}`
+      : `${FORMAT.quoteOnlyPrefix}${items[0].text}${FORMAT.close}`;
   }
 
   // Die Umkehrung von compose() fuer die Anzeige einer gesendeten Nachricht:
@@ -186,7 +251,13 @@
     return { typed, quote, items };
   }
 
+  // `lines`: the comments on changed lines, where there are some.
   function split(message) {
+    const parts = unquoted(message), found = lineNotes()?.read(parts.typed);
+    return found ? { ...parts, typed: found.typed, lines: found.notes } : parts;
+  }
+
+  function unquoted(message) {
     const text = String(message ?? "");
     const unquote = (rest) => rest.endsWith(FORMAT.close) ? rest.slice(0, -FORMAT.close.length) : rest;
     if (text.startsWith(FORMAT.quoteOnlyPrefix)) {
@@ -214,8 +285,13 @@
     apply,
     snapshot,
     clear,
-    text: () => state.text,
-    has: () => !!state.text,
+    text: () => state.text || lineNotes()?.compose(waiting()) || "",
+    has: () => !!state.text || waiting().length > 0,
+    both,
+    unpack,
+    draft,
+    join,
+    withLines,
     compose,
     split,
     format: FORMAT,

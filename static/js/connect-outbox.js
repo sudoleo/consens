@@ -99,7 +99,7 @@
       const files = [...old.files, ...fresh.files];
       if (files.length > (App.attachments?.maxFiles || files.length)) return undefined;
       const { stopped, fileIds, meta, ...rest } = old;
-      return { ...rest, ...fresh, text: [old.text, fresh.text].join("\n\n"), files };
+      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
     });
     if (!stored) return false;
     await load();
@@ -111,11 +111,11 @@
 
   // Back into the field of its chat, or of a new one where the chat is gone.
   function giveBack(id, item, { lost = false } = {}) {
-    const { quote, typed } = App.quote?.split?.(item.text) || { quote: "", typed: item.text };
+    const { quote, text } = App.quote?.draft?.(item.text) || { quote: "", text: item.text };
     // A message of files alone went out under their names (attachments.js).
     const named = item.files.length && item.text === item.files.map(file => file.name).join(", ");
     App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id, released: lost } },
-      { text: named ? "" : typed, quote, files: item.files.map(file => ({ ...file })) });
+      { text: named ? "" : text, quote, files: item.files.map(file => ({ ...file })) });
   }
 
   async function edit(id) {
@@ -307,7 +307,7 @@
     const words = document.createElement("span");
     words.className = "agent-queue-text";
     words.dataset.i18nSkip = "";
-    words.textContent = text;
+    words.textContent = App.lineNotes?.brief(text) ?? text;
     const state = document.createElement("span");
     state.className = "agent-queue-state";
     state.textContent = label;

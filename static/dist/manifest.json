@@ -1,5 +1,5 @@
 {
-  "sources": "9be0a71f0234",
+  "sources": "0fc232b0bf3d",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -53,6 +53,7 @@
     "static/css/landing.css",
     "static/css/layout.css",
     "static/css/letter-clouds.css",
+    "static/css/line-notes.css",
     "static/css/math.css",
     "static/css/model-answer-reader.css",
     "static/css/model-pulse.css",
@@ -147,6 +148,7 @@
     "static/js/connect-chats.js",
     "static/js/connect-desktop.js",
     "static/js/connect-export.js",
+    "static/js/connect-files.js",
     "static/js/connect-folders.js",
     "static/js/connect-helpers.js",
     "static/js/connect-hold.js",
@@ -182,6 +184,7 @@
     "static/js/image-zoom.js",
     "static/js/letter-clouds.js",
     "static/js/limits.js",
+    "static/js/line-notes.js",
     "static/js/markdown-stream.js",
     "static/js/math-render.js",
     "static/js/memory-connections.js",
@@ -683,13 +686,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.ce563a7b47d4.js",
+      "src": "/static/dist/head.8f493683bd64.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.89f557c89908.js",
+      "src": "/static/dist/auth.ae3d6fc983dc.js",
       "module": false,
       "defer": true
     },
@@ -707,13 +710,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.5d8855fc6bbc.js",
+      "src": "/static/dist/app.32fa7d4fd402.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.30301eb4f90f.css",
+    "app": "/static/dist/app.ea24a8f1641f.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -721,7 +724,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "190fec9e5d93",
+      "hash": "518145c99749",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -759,6 +762,7 @@
         "static/css/helpers.css",
         "static/css/layout.css",
         "static/css/letter-clouds.css",
+        "static/css/line-notes.css",
         "static/css/math.css",
         "static/css/model-answer-reader.css",
         "static/css/motion.css",

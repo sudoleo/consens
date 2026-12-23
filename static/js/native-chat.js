@@ -266,7 +266,7 @@
   function trayHeight(latest) {
     // Both the jump button and an expanded draft need to clear WebKit's
     // attachments, quote and queued messages. Plain typing needs no layout.
-    if (!latest && !section.querySelector(":is(.composer-quote, .attachment-bar, .agent-google-chips, .agent-queue, .agent-hold):not([hidden])")) return 0;
+    if (!latest && !section.querySelector(":is(.composer-quote, .composer-lines, .attachment-bar, .agent-google-chips, .agent-queue, .agent-hold):not([hidden])")) return 0;
     return Math.max(0, Math.min(1200, Math.round(box.getBoundingClientRect().bottom
       - section.getBoundingClientRect().top - (parseFloat(box.style.getPropertyValue("--native-editor-height")) || 50))));
   }

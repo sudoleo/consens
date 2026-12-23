@@ -120,7 +120,7 @@
     if (attachments && !attachments.hidden) return true;
 
     const quote = document.getElementById("composerQuote");
-    if (quote && !quote.hidden) return true;
+    if (quote && !quote.hidden || window.App.lineNotes?.has()) return true;
 
     // The row's way out when the chat models did not load stays in reach.
     const retry = document.getElementById("agentModelsRetry");
@@ -391,7 +391,7 @@
   // WebKit can focus the picker's wrapper between tapping a choice and
   // delivering its click. That focus belongs to the sheet too.
   const OWN_TAPS = ".composer-mode-bar, .chat-scroll-latest, #attachTrigger, #attachMenu, #demoAnswerButton, #postDemoLoginPrompt, .agent-composer-notice, "
-    + ".agent-hold, .agent-queue, .composer-quote, #composerStarters, .app-footer, .model-picker-menu, .custom-model-picker.is-open";
+    + ".agent-hold, .agent-queue, .composer-quote, .composer-lines, #composerStarters, .app-footer, .model-picker-menu, .custom-model-picker.is-open";
 
   function releaseClickGuard() {
     if (!clickGuard) return;

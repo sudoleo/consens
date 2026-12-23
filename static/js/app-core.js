@@ -125,7 +125,14 @@
   // Absaetze der Nachricht bleiben stehen (die Blase setzt pre-wrap); nur
   // Leerzeichenfolgen und mehr als eine Leerzeile werden eingeebnet.
   function normalizeQuestionText(question) {
-    return String(question || "")
+    // Lines of a file (line-notes.js) keep their indentation.
+    const text = String(question || ""), kept = window.App.lineNotes?.span(text);
+    if (kept) return [text.slice(0, kept.start), text.slice(kept.start, kept.end), text.slice(kept.end)]
+      .map((part, index) => index === 1 ? part : flattened(part)).filter(Boolean).join("\n\n");
+    return flattened(text);
+  }
+  function flattened(text) {
+    return text
       .replace(/\r\n?/g, "\n")
       .replace(/[^\S\n]+/g, " ")
       .replace(/ ?\n ?/g, "\n")
@@ -144,7 +151,7 @@
       element.dataset.passageLabel = window.App.t("Show all {count} passages", { count: parts.items.length });
     } else delete element.dataset.passageLabel;
     const paragraphs = parts.typed.split(/\n\n+/).filter(Boolean);
-    if (!parts.quote && paragraphs.length <= 1) {
+    if (!parts.quote && !parts.lines && paragraphs.length <= 1) {
       element.textContent = normalized;
       return;
     }
@@ -155,6 +162,7 @@
       block.textContent = paragraph;
       element.append(block);
     }
+    if (parts.lines) window.App.lineNotes.fill(element, parts.lines);
     if (!parts.quote) return;
     if (parts.items) {
       // WebKit counts nested one-line excerpts independently of the
