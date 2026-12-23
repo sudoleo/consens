@@ -1,4 +1,6 @@
 {
+  "Couldn’t upload {name}. {reason}": "{name} ließ sich nicht hochladen. {reason}",
+  "Message not sent. Couldn’t upload {name}. {reason}": "Nachricht nicht gesendet. {name} ließ sich nicht hochladen. {reason}",
   "This model is busy at its provider right now. It is available again in about {seconds} seconds, or you can choose another model.": "Dieses Modell ist bei seinem Anbieter gerade überlastet. In etwa {seconds} Sekunden geht es wieder, oder du wählst ein anderes Modell.",
   "This question is already watched.": "Für diese Frage gibt es schon eine Watch.",
   "Enter a condition for this watch.": "Gib eine Bedingung für diese Watch ein.",

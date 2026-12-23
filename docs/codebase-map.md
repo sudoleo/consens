@@ -4124,7 +4124,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   leisen Ton. Das eine Wort unter den Zahlen („unbegrenzt“, „Total“) steht
   als `is-among-numbers` ebenfalls rechts, bleibt aber Text (darf umbrechen,
   keine Tabellenziffern).
-  Spaltenbreiten: `markShortTableCells` markiert jede Zelle bis zwölf
+  Spaltenbreiten: `AnswerShapes.markShortCells` markiert (auch auf
+  öffentlichen Seiten) jede Zelle bis zwölf
   Zeichen als `is-short`. Sie bleibt einzeilig und nimmt nur den Platz ihrer
   Wörter; die Mindestbreite für lesbaren Fließtext (7rem, am Handy 10rem,
   `components-consensus.css`) gilt nur für längere Textzellen. Zwölf Zeichen

@@ -482,6 +482,8 @@ describe("Public pages", () => {
     expect(root.querySelector("table.md-bar-rows tr.md-pick")).not.toBeNull();
     expect(root.querySelector("ol.md-steps")).not.toBeNull();
     expect(window.AnswerShapes.present(root)).toEqual(["figures", "bars", "pick", "steps"]);
+    // Short cells keep to one line, as in the app (public-pages.css).
+    expect(root.querySelectorAll("table.md-bar-rows td.is-short").length).toBeGreaterThan(0);
     // Drawing again changes nothing.
     window.AnswerShapes.draw(root);
     expect(root.querySelectorAll(".md-bar")).toHaveLength(3);

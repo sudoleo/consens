@@ -699,19 +699,6 @@ function markNumericTableColumns(table) {
   }
 }
 
-// A cell this short fits the narrowest column a table gives running text
-// (7rem, components-consensus.css). It stays on one line and needs no such
-// floor: with the floor on every cell, "Rang" and "93" each took the room of
-// a sentence, and six columns filled the answer before a word was set.
-const SHORT_TABLE_CELL = 12;
-
-function markShortTableCells(table) {
-  Array.from(table.rows || []).forEach(row => Array.from(row.cells).forEach(cell => {
-    const length = Array.from(cell.textContent.replace(/\s+/g, " ").trim()).length;
-    cell.classList.toggle("is-short", length <= SHORT_TABLE_CELL);
-  }));
-}
-
 // The side a table wider than the answer goes on to: there it runs out
 // softly instead of ending in half a word (as a panning diagram does,
 // diagram-render.js watchPan).
@@ -891,7 +878,7 @@ function enhanceMarkdownTables(root) {
     table.classList.add("markdown-table");
     markNumericTableColumns(table);
     shapes?.decorateTable(table);
-    markShortTableCells(table);
+    window.AnswerShapes?.markShortCells(table);
 
     const headings = Array.from(table.querySelectorAll("thead th"))
       .map(cell => cell.textContent.trim())

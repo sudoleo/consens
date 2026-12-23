@@ -407,7 +407,7 @@ body.agent-mode-transitioning:not(.agent-mode-enabled) .response-section > .resp
 }
 
 /* Running text keeps a column it can be read in. A short cell
-   (markdown-stream.js markShortTableCells) fits that width anyway: it stays
+   (answer-shapes.js markShortCells) fits that width anyway: it stays
    on one line and takes only the room of its words, so the columns of
    sentences get what "Rang" and "93" do not need. */
 .markdown-table td:not(.is-short, .is-numeric) {

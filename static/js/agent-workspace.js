@@ -182,7 +182,7 @@
   function size(bytes) {
     const value = Number(bytes) || 0;
     if (!value) return '';
-    if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+    if (value >= 1024 * 1024) return `${App.format.number(value / (1024 * 1024), { digits: 1 })} MB`;
     return `${Math.max(1, Math.round(value / 1024))} KB`;
   }
   function expiry(file) {

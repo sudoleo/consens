@@ -463,6 +463,19 @@
     return bars(table);
   }
 
+  // A cell this short fits the narrowest column a table gives running text
+  // (7rem, components-consensus.css). It stays on one line and needs no such
+  // floor: with the floor on every cell, "Rang" and "93" each took the room of
+  // a sentence, and six columns filled the answer before a word was set.
+  const SHORT_TABLE_CELL = 12;
+
+  function markShortCells(table) {
+    Array.from(table.rows || []).forEach(row => Array.from(row.cells).forEach(cell => {
+      const length = Array.from(cell.textContent.replace(/\s+/g, " ").trim()).length;
+      cell.classList.toggle("is-short", length <= SHORT_TABLE_CELL);
+    }));
+  }
+
   // Everything in `root` at once (public pages: the server rendered the
   // answer, the page draws it). Returns the names of the shapes drawn.
   function draw(root) {
@@ -472,6 +485,7 @@
       const replaced = replaceTable(table);
       if (replaced) return void drawn.add(replaced);
       table.classList.add("md-shaped");
+      markShortCells(table);
       const decorated = decorateTable(table);
       if (decorated) drawn.add(decorated);
     });
@@ -493,7 +507,7 @@
     return found;
   }
 
-  window.AnswerShapes = { parseAmount, replaceTable, decorateTable, steps, facingSections, draw, present, isFacing };
+  window.AnswerShapes = { parseAmount, replaceTable, decorateTable, steps, facingSections, markShortCells, draw, present, isFacing };
 
   // A public page names the answers it draws on its script tag
   // (partials/answer_blocks.html); in /app the renderer asks instead.
