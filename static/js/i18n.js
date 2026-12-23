@@ -225,27 +225,26 @@
     return holder ? holder.getAttribute("data-i18n-context") : "";
   }
 
-  function hasWords(node) {
-    if (node.nodeType === 3) return LETTER.test(node.data);
-    if (node.nodeType !== 1) return false;
-    for (const child of node.childNodes) {
-      if (child.nodeType === 1 && kind(child) === "opaque") continue;
-      if (hasWords(child)) return true;
-    }
-    return false;
-  }
-
   // "phrasing" (words of the sentence), "opaque" (a marker) or "block".
+  // One pass that asks each child once: a formula is a dozen nested spans, and
+  // every further question per level multiplies with the depth.
   function kind(element) {
     const tag = element.localName;
     if (OPAQUE.has(tag)) return "opaque";
     if (!PHRASING.has(tag)) return "block";
     if (skipped(element)) return "opaque";
+    let hasWords = false;
     for (const child of element.childNodes) {
       if (child.nodeType === 8) return "block";
-      if (child.nodeType === 1 && kind(child) === "block") return "block";
+      if (child.nodeType === 3) {
+        hasWords = hasWords || LETTER.test(child.data);
+      } else if (child.nodeType === 1) {
+        const inner = kind(child);
+        if (inner === "block") return "block";
+        if (inner === "phrasing") hasWords = true;
+      }
     }
-    return hasWords(element) ? "phrasing" : "opaque";
+    return hasWords ? "phrasing" : "opaque";
   }
 
   function words(node) {
@@ -491,8 +490,12 @@
         if (block) shallow.add(block);
         continue;
       }
-      let changed = record.removedNodes.length > 0;
+      // An answer that streams in changes with every word, and none of it is
+      // ours except the controls that say so.
+      const content = inSkipped(record.target);
+      let changed = !content && record.removedNodes.length > 0;
       for (const node of record.addedNodes) {
+        if (content && !(node.nodeType === 1 && node.matches(UI_SELECTOR))) continue;
         if (node.nodeType === 1 && kind(node) === "block") deep.add(node);
         else changed = true;
       }
