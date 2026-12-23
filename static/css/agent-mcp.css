@@ -33,6 +33,9 @@
 }
 .mcp-right { flex: none; max-width: 48%; cursor: pointer; }
 #mcpSettings .mcp-form input { width: 65%; }
+/* The row is the field: its line marks the place, not a box inside it. */
+#mcpSettings .mcp-form input:focus-visible { outline: none; }
+.mcp-form .mcp-row:has(input:focus-visible) { box-shadow: inset 0 -1px 0 var(--ink-2); }
 .mcp-note, #mcpStatus { color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .mcp-note:not(:empty), #mcpStatus:not(:empty) { padding-block: 6px; }
 .mcp-actions { margin-top: 6px; padding-block: 6px; }
