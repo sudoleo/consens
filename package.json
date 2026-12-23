@@ -26,6 +26,6 @@
     "marked": "12.0.2",
     "mermaid": "12.3.0",
     "pdfjs-dist": "6.4.299",
-    "vitest": "^1.6.0"
+    "vitest": "^5.1.2"
   }
 }

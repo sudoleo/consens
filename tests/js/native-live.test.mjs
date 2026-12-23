@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 // static/js/native-live.js: which runs stand on the iPhone's Lock Screen,
@@ -87,7 +87,7 @@ describe("a running answer on the Lock Screen", () => {
   it("waits for a server that has not heard of the run yet", async () => {
     const app = boot({ answers: [409, 409] });
     await app.emit(agent());
-    expect(app.requests).toHaveLength(3);
+    await vi.waitFor(() => expect(app.requests).toHaveLength(3));
     expect(app.state.waits).toEqual(expect.arrayContaining([1000, 3000]));
     expect(app.live).toEqual([["start", "c1", 1000]]);
   });
