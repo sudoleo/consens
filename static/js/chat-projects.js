@@ -17,10 +17,16 @@
 //                        once the open projects' chats are in, or soon after
 //   ordered()            the projects newest first, as chat-list.js places them
 //   known(id), nameOf(id), isOpen(id)
+//   hasInstructions(id), setInstructions(id, on), request(method, path, body),
+//   lost(id, error)      for project-instructions.js; lost: the server no
+//                        longer has the project, so it goes here too
 //   rowFor(project), emptyRowFor(project), heading(), syncToggle(node, state)
-//   showPicker({menu, button, row, meta, keyboard, close})
+//   showPicker({menu, button, row, ids, keyboard, close, onMove})
 //                        the chat menu's "Move to project" (firebase.js)
-//   move(bookmarkId, projectId, {keyboard})   in (an id) or out (null), with Undo
+//   pickFor(button, ids, {keyboard, onMove}), closePicker()
+//                        the same list in a menu of its own (chat-select.js)
+//   move(bookmarkIds, projectId, {keyboard})   one chat or several, in (an id)
+//                        or out (null), with Undo
 //   armed(), arm(id), disarm()   the project a new chat starts in
 //   glyph(), motion      the folder and the way rows open and close, for
 //                        the folders on the user's computers (connect-folders.js)
@@ -90,7 +96,8 @@
     const seen = new Set();
     return (Array.isArray(list) ? list : []).filter(project => project && typeof project.id === "string"
       && typeof project.name === "string" && project.name && !seen.has(project.id) && seen.add(project.id))
-      .map(project => ({ id: project.id, name: project.name, created_at: project.created_at || "" }));
+      .map(project => ({ id: project.id, name: project.name, created_at: project.created_at || "",
+        instructions: project.instructions === true }));
   }
 
   function find(id) {
@@ -104,6 +111,15 @@
   }
   function isOpen(id) {
     return open.has(id);
+  }
+  function hasInstructions(id) {
+    return find(id)?.instructions === true;
+  }
+  function setInstructions(id, on) {
+    const project = find(id);
+    if (!project || project.instructions === on) return;
+    project.instructions = on;
+    sync();
   }
   function ordered() {
     const list = projects.filter(project => !pendingDeletes.has(project.id)).reverse();
@@ -164,6 +180,12 @@
   }
   function gone(error) {
     return error?.status === 404 && error.code === "project_not_found";
+  }
+  function lost(id, error) {
+    if (!gone(error)) return false;
+    forget(id);
+    popup("That project no longer exists.");
+    return true;
   }
 
   // ---- Rows (chat-list.js places them) ---------------------------------------
@@ -313,7 +335,7 @@
       App.bookmarkUi?.addListRows?.(data.bookmarks || []);
     }).catch(error => {
       if (error.stale) return;
-      if (gone(error)) { forget(id); if (!quietly) popup("That project no longer exists."); return; }
+      if (gone(error)) { if (quietly) forget(id); else lost(id, error); return; }
       console.warn("Project chats failed:", error);
       if (!quietly) popup("This project’s chats couldn’t be loaded. Try again.");
     }).finally(() => loading.delete(id));
@@ -358,37 +380,61 @@
 
   // ---- Moving a chat ---------------------------------------------------------
 
-  async function move(bookmarkId, projectId, { keyboard = false, undo = true } = {}) {
-    const entry = metaOf(bookmarkId);
-    if (!entry || !window.auth?.currentUser) return false;
-    const before = known(entry.project_id) ? entry.project_id : null;
-    if (before === projectId) return true;
-    const apply = value => keepScroll(() => {
-      entry.project_id = value;
+  function placeOf(entry) {
+    return known(entry.project_id) ? entry.project_id : null;
+  }
+
+  // Resolves with the ids the server did not move.
+  async function sendMove(ids, projectId) {
+    if (ids.length > 1) return (await App.chatSelect.send("move", ids, projectId)).failed;
+    await call("PATCH", `/bookmarks/${encodeURIComponent(ids[0])}/project`, { project_id: projectId });
+    return new Set();
+  }
+
+  async function move(bookmarkIds, projectId, { keyboard = false, undo = true } = {}) {
+    const entries = [].concat(bookmarkIds).map(metaOf).filter(entry => entry && placeOf(entry) !== projectId);
+    if (!entries.length || !window.auth?.currentUser) return false;
+    const before = new Map(entries.map(entry => [entry.id, placeOf(entry)]));
+    const apply = (list, place) => keepScroll(() => {
+      list.forEach(entry => { entry.project_id = place(entry); });
       sync();
     });
-    apply(projectId);
-    const row = document.querySelector(`#bookmarksContainer .bookmark:not(.run-entry)[data-id="${cssValue(bookmarkId)}"]`);
-    if (row && !row.classList.contains("is-folded")) softly([row]);
+    apply(entries, () => projectId);
+    softly(entries.map(entry => document.querySelector(
+      `#bookmarksContainer .bookmark:not(.run-entry, .is-folded)[data-id="${cssValue(entry.id)}"]`)).filter(Boolean));
+    let failed;
     try {
-      const data = await call("PATCH", `/bookmarks/${encodeURIComponent(bookmarkId)}/project`, { project_id: projectId });
-      if (data.bookmark && "project_id" in data.bookmark) entry.project_id = data.bookmark.project_id ?? null;
+      failed = await sendMove(entries.map(entry => entry.id), projectId);
     } catch (error) {
       if (error.stale) return false;
-      apply(before);
-      if (projectId && gone(error)) { forget(projectId); popup("That project no longer exists."); }
-      else popup("This chat couldn’t be moved. Try again.");
-      return false;
+      failed = new Set(before.keys());
+      if (projectId && lost(projectId, error)) {
+        apply(entries, entry => before.get(entry.id));
+        return false;
+      }
     }
-    if (!undo || !App.undoNotice?.show) return true;
-    const text = projectId ? App.t("Moved to {name}", { name: nameOf(projectId) })
-      : App.t("Removed from {name}", { name: nameOf(before) });
+    const moved = entries.filter(entry => !failed.has(entry.id));
+    if (failed.size) {
+      apply(entries.filter(entry => failed.has(entry.id)), entry => before.get(entry.id));
+      popup(entries.length === 1 ? "This chat couldn’t be moved. Try again."
+        : moved.length ? "Some chats couldn’t be moved. Try again." : "These chats couldn’t be moved. Try again.");
+    }
+    if (!moved.length || failed.size || !undo || !App.undoNotice?.show) return moved.length > 0;
+    const sources = [...new Set(before.values())];
+    const text = moved.length > 1
+      ? (projectId ? App.t("{n} chats moved to {name}", { n: moved.length, name: nameOf(projectId) })
+        : App.t("{n} chats removed from their project", { n: moved.length }))
+      : projectId ? App.t("Moved to {name}", { name: nameOf(projectId) })
+        : App.t("Removed from {name}", { name: nameOf(sources[0]) });
+    const bookmarkId = moved[0].id;
     const notice = App.undoNotice.show({
       text,
       actionLabel: "Undo",
       duration: UNDO_MS,
       onAction() {
-        move(bookmarkId, before, { undo: false });
+        // Each chat back to where it was.
+        sources.forEach(source => move(moved.map(entry => entry.id).filter(id => before.get(id) === source),
+          source, { undo: false }));
         if (keyboard) {
           document.querySelector(`#bookmarksContainer .bookmark[data-id="${cssValue(bookmarkId)}"] .bookmark-menu-button`)
             ?.focus({ preventScroll: true });
@@ -448,9 +494,17 @@
     menu.classList.toggle("opens-up", !below);
   }
 
-  function showPicker({ menu, button, row, meta, keyboard = false, close }) {
-    if (!menu || !meta?.id) return;
-    const current = known(meta.project_id) ? meta.project_id : null;
+  function showPicker({ menu, button, row, ids, keyboard = false, close, onMove = null }) {
+    const metas = (ids || []).map(metaOf).filter(Boolean);
+    if (!menu || !metas.length) return;
+    const places = new Set(metas.map(placeOf));
+    // The project all of them stand in already.
+    const current = places.size === 1 ? [...places][0] : null;
+    const chosen = metas.map(meta => meta.id);
+    const moveTo = (projectId, options) => {
+      onMove?.();
+      return move(chosen, projectId, options);
+    };
     const choices = ordered().filter(project => !project.draft);
     menu.classList.add("is-project-picker");
     menu.setAttribute("aria-label", "Move to project");
@@ -463,7 +517,7 @@
         item.addEventListener("click", event => {
           event.stopPropagation();
           close({ focus: true });
-          if (project.id !== current) move(meta.id, project.id, { keyboard: keyboard || event.detail === 0 });
+          if (project.id !== current) moveTo(project.id, { keyboard: keyboard || event.detail === 0 });
         });
         list.append(item);
       }
@@ -478,6 +532,16 @@
       nameInMenu();
     });
     parts.push(fresh);
+    // One chat has this in its own menu.
+    if (metas.length > 1 && [...places].some(Boolean)) {
+      const out = menuItem(ICONS.remove, "Remove from project");
+      out.addEventListener("click", event => {
+        event.stopPropagation();
+        close({ focus: true });
+        moveTo(null, { keyboard: keyboard || event.detail === 0 });
+      });
+      parts.push(out);
+    }
     menu.replaceChildren(...parts);
 
     // "New project" becomes a field in its place: Enter makes the project
@@ -517,7 +581,7 @@
         close({ focus: true });
         const chatRow = row?.isConnected ? row : null;
         chatRow?.classList.add("is-loading");
-        create(name).then(project => move(meta.id, project.id, { keyboard })).catch(createFailed)
+        create(name).then(project => moveTo(project.id, { keyboard })).catch(createFailed)
           .finally(() => chatRow?.classList.remove("is-loading"));
       });
     }
@@ -545,6 +609,22 @@
     if (focus && button.isConnected) button.focus({ preventScroll: true });
   }
 
+  // The picker without a chat's menu around it.
+  function pickFor(button, ids, { keyboard = false, onMove = null } = {}) {
+    if (openMenu?.button === button) { closeMenu(); return; }
+    closeMenu();
+    const menu = document.createElement("div");
+    menu.className = "bookmark-menu";
+    menu.setAttribute("role", "menu");
+    App.popover?.register(menu, { close: () => closeMenu() });
+    App.popover?.opened(menu, { trigger: button });
+    App.popover?.menuKeys?.(menu, { close: options => closeMenu(options), opener: button });
+    document.body.append(menu);
+    button.setAttribute("aria-expanded", "true");
+    openMenu = { menu, button, node: button };
+    showPicker({ menu, button, ids, keyboard, close: options => closeMenu(options), onMove });
+  }
+
   function showMenu(button, { keyboard = false } = {}) {
     closeMenu();
     const node = button.closest(".chat-project");
@@ -554,7 +634,8 @@
     menu.className = "bookmark-menu";
     menu.setAttribute("role", "menu");
     menu.setAttribute("aria-label", App.t("Project options: {name}", { name: nameOf(id) }));
-    const entries = [["new", ICONS.newChat, "New chat"], ["rename", ICONS.rename, "Rename"], ["delete", ICONS.delete, "Delete project"]];
+    const entries = [["new", ICONS.newChat, "New chat"], ["instructions", App.projectInstructions?.icon, "Instructions"],
+      ["rename", ICONS.rename, "Rename"], ["delete", ICONS.delete, "Delete project"]];
     if (App.popover?.phone?.()) entries.splice(1, 0, ["create", ICONS.add, "New project"]);
     for (const [action, icon, label] of entries) {
       const item = menuItem(icon, label);
@@ -578,6 +659,7 @@
       closeMenu();
       if (item.dataset.action === "new") newChatIn(id);
       else if (item.dataset.action === "create") startDraft();
+      else if (item.dataset.action === "instructions") App.projectInstructions?.open(id, { opener: button });
       else if (item.dataset.action === "rename") startRename(id);
       else if (item.dataset.action === "delete") remove(id, { keyboard: fromKeys });
     });
@@ -651,7 +733,7 @@
         if (data.project?.name) project.name = data.project.name;
       } catch (error) {
         if (error.stale) return;
-        if (gone(error)) { forget(id); popup("That project no longer exists."); return; }
+        if (lost(id, error)) return;
         project.name = previous;
         popup("This project couldn’t be renamed. Try again.");
       }
@@ -848,10 +930,11 @@
     empties.clear();
     draft = null;
     disarm();
+    App.projectInstructions?.reset();
   }
 
   App.chatProjects = Object.freeze({
-    adopt, ordered, known, nameOf, isOpen, rowFor, emptyRowFor, heading, syncToggle,
-    showPicker, move, armed: () => armedId, glyph, motion: Object.freeze({ fold, softly }), arm, disarm, settle: settleDeletes, reset, icons: ICONS,
+    adopt, ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
+    showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, glyph, motion: Object.freeze({ fold, softly }), arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });
 })();

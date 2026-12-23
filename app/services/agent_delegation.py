@@ -443,8 +443,13 @@ class DelegationLoop(AgentLoop):
                  file_context=None, google_selection=None, google_data_consent=False,
                  agent_preferences=None, memory=None, google_data=None, chat_sources=None, workspace_closed=False,
                  reviewers="always", temporary=False, watch_run=None, history_summary=None,
-                 findings_to_agent=False, reviewer_instructions=None, side=False, **kwargs):
+                 findings_to_agent=False, reviewer_instructions=None, side=False, project_instructions="", **kwargs):
         super().__init__(**kwargs)
+        # What the user wrote for every chat of this chat's project
+        # (chat_projects.py), as the agent, its helpers and the reviewers
+        # read it; "" outside such a project.
+        from app.services.chat_projects import instructions_prompt
+        self.project_prompt = instructions_prompt(project_instructions)
         # A question beside a chat (chat_branches.py): it answers in words,
         # read in a narrow panel. What ends in a card or a file of its own
         # (settings, documents, pictures) belongs to that chat, and so does
@@ -842,6 +847,9 @@ class DelegationLoop(AgentLoop):
                     # time) and a checkpoint that stays, for a message that
                     # may not use it at all.
                     self.vm_tools.prewarm(bench=False)
+        # Before memory, which changes more often.
+        if self.project_prompt:
+            self.messages[0]["content"] += "\n\n" + self.project_prompt
         # Memory closes the system prompt: everything above is as stable across a
         # chat's messages as before, and a memory change re-caches only what follows.
         from app.services.agent_memory import orchestrator_prompt
@@ -1632,7 +1640,8 @@ class DelegationLoop(AgentLoop):
                 question = args.task + (f"\n\nContext from the agent:\n{args.context}" if args.context else "")
                 worker = Worker(uuid4().hex, self._helper_model(args.model), [
                     {"role": "system", "content": get_date_context(prompt_config.get_config()["reference_timezone"])
-                        + "\n\n" + self.config["worker_prompt"]},
+                        + "\n\n" + self.config["worker_prompt"]
+                        + ("\n\n" + self.project_prompt if self.project_prompt else "")},
                     {"role": "user", "content": question}])
                 title = " ".join(args.task.split())
                 self._publish(worker, patch={"title": title if len(title) <= 80 else title[:79].rstrip() + "…",

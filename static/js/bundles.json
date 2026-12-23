@@ -140,6 +140,18 @@
           "note": "App.chatProjects: the account's projects (rows, menu, Move to project, New chat in a project). chat-list.js places its rows; before firebase.js, which hands it the first page's projects and opens its picker from the chat menu."
         },
         {
+          "file": "static/js/project-instructions.js",
+          "note": "App.projectInstructions: the user's instructions for every chat of a project (dialog, glyph in the chat). chat-projects.js, chat-list.js and firebase.js call it at runtime; built on App.modalDialog."
+        },
+        {
+          "file": "static/js/chat-select.js",
+          "note": "App.chatSelect: several chats at once (Select, Cmd/Ctrl- and Shift-click, the bar over the sidebar's foot). After chat-projects.js, whose requests and picker it uses; App.bookmarkUi from firebase.js only when called."
+        },
+        {
+          "file": "static/js/chat-download.js",
+          "note": "App.chatDownload: a chat as a Markdown file, written by the server. Called from the chat menu in firebase.js; saves through App.saveFile (head group)."
+        },
+        {
           "file": "static/js/chat-archive.js",
           "note": "App.chatArchive: the settled chats (Archived chats in the account menu: search, open, unarchive, delete). Built on App.modalDialog and App.confirm; uses App.bookmarkUi from firebase.js only when called, and firebase.js opens and resets it."
         }
