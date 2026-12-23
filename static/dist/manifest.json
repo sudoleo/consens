@@ -1,5 +1,5 @@
 {
-  "sources": "e3cfc61f4cde",
+  "sources": "a4e905d76db4",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -160,6 +160,7 @@
     "static/js/consensus-anchor.js",
     "static/js/consensus-footer.js",
     "static/js/consensus-insights.js",
+    "static/js/device-store.js",
     "static/js/diagram-render.js",
     "static/js/dictation.js",
     "static/js/disclosure.js",
@@ -670,7 +671,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.a5a04948e21f.js",
+      "src": "/static/dist/head.f6fa6cceee29.js",
       "module": false,
       "defer": false
     },
@@ -831,8 +832,8 @@
     "demo.5c9a47c21662.js",
     "firebase.387f185d9588.js",
     "firebase.9500792a3404.js",
+    "head.a5a04948e21f.js",
     "head.62efabf6da68.js",
-    "head.ac2d26f39b9c.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",

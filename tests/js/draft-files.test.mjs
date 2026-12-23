@@ -1,43 +1,20 @@
 /**
  * The files of a draft across a reload (static/js/draft-files.js): kept in
- * this browser's IndexedDB for the tab and account that attached them, gone
- * once sent, removed, signed out or a week old.
+ * App.deviceStore for the tab that attached them, gone once sent, removed or
+ * signed out.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
+import { database } from "./helpers/indexedDb.mjs";
 
 const STORE = "consensio.draftFiles.v1";
 const FILE = { name: "plan.txt", mime: "text/plain", size: 4, data: "cGxhbg==" };
-const DAY = 864e5;
 const contexts = [];
 afterEach(() => contexts.splice(0).forEach(app => app.dom.window.close()));
 
-// The few calls the module makes, over a Map that outlives the page.
-function database() {
-  const records = new Map();
-  const later = value => { const asked = { result: value }; queueMicrotask(() => asked.onsuccess?.()); return asked; };
-  const all = {
-    getAllKeys: () => later([...records.keys()].map(key => JSON.parse(key))),
-    get: key => later(structuredClone(records.get(JSON.stringify(key)))),
-    put: (value, key) => { records.set(JSON.stringify(key), structuredClone(value)); },
-    delete: key => { records.delete(JSON.stringify(key)); },
-    clear: () => records.clear(),
-  };
-  const open = () => {
-    const opening = { result: { createObjectStore() {}, close() {}, transaction() {
-      const deal = { objectStore: () => all };
-      setTimeout(() => deal.oncomplete?.(), 1);
-      return deal;
-    } } };
-    queueMicrotask(() => opening.onsuccess());
-    return opening;
-  };
-  return { records, open, names: () => [...records.values()].map(drafts => drafts.map(([key, files]) => [key, files.map(file => file.name)])) };
-}
-
 function boot(base, { tab = null, uid = "u1", chat = "" } = {}) {
   const state = { uid, chat, run: null, temporary: false };
-  const app = loadScripts(["static/js/composer-drafts.js", "static/js/draft-files.js"], {
+  const app = loadScripts(["static/js/composer-drafts.js", "static/js/device-store.js", "static/js/draft-files.js"], {
     body: '<div id="attachmentBar" hidden></div><textarea id="questionInput"></textarea>',
     before(window) {
       if (tab) window.sessionStorage.setItem(STORE, tab);
@@ -104,7 +81,7 @@ describe("the files of a draft", () => {
     const page = boot(base);
     page.attach();
     await page.settle();
-    expect(base.names()).toEqual([[["new", ["plan.txt"]]]]);
+    expect([...base.records.values()].map(drafts => drafts.map(([key, files]) => [key, files.map(file => file.name)]))).toEqual([[["new", ["plan.txt"]]]]);
     page.window.pendingAttachments = [];
     page.window.renderAttachmentChips();
     await page.settle();
@@ -137,19 +114,6 @@ describe("the files of a draft", () => {
     await other.settle();
     expect(other.files()).toEqual([]);
     expect(base.records.size).toBe(0);
-  });
-
-  it("last a week, and tabs that are gone do not pile up", async () => {
-    const base = database();
-    const put = (tab, days) => base.records.set(JSON.stringify(["u1", tab, Date.now() - days * DAY]), [["new", [FILE]]]);
-    put("old", 8);
-    for (let n = 1; n <= 6; n++) put(`tab-${n}`, n / 2);
-    const page = boot(base, { tab: JSON.stringify({ uid: "u1", tab: "old", height: 58, chat: "new" }) });
-    await page.settle();
-    expect(page.files()).toEqual([]);
-    page.signedIn("u1");
-    await page.settle();
-    expect([...base.records.keys()].map(key => JSON.parse(key)[1])).toEqual(["tab-1", "tab-2", "tab-3", "tab-4"]);
   });
 
   it("of a temporary chat or from Google Drive are never stored", async () => {
