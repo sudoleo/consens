@@ -31,5 +31,14 @@
   {"why": "widget-access connecting with a token that is too short", "request": {"v": 1, "type": "widget-access", "payload": {"action": "connect", "token": "cns_ops_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh"}}, "failure": "invalid"},
   {"why": "widget-access connecting with another kind of token", "request": {"v": 1, "type": "widget-access", "payload": {"action": "connect", "token": "cns_api_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}}, "failure": "invalid"},
   {"why": "widget-access connecting with characters base64url does not have", "request": {"v": 1, "type": "widget-access", "payload": {"action": "connect", "token": "cns_ops_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh+"}}, "failure": "invalid"},
-  {"why": "widget-access asking the status with a token", "request": {"v": 1, "type": "widget-access", "payload": {"action": "status", "token": "cns_ops_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}}, "failure": "invalid"}
+  {"why": "widget-access asking the status with a token", "request": {"v": 1, "type": "widget-access", "payload": {"action": "status", "token": "cns_ops_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}}, "failure": "invalid"},
+  {"why": "shared-items without a payload", "request": {"v": 1, "type": "shared-items"}, "failure": "invalid"},
+  {"why": "shared-items with an action the app does not have", "request": {"v": 1, "type": "shared-items", "payload": {"action": "list"}}, "failure": "invalid"},
+  {"why": "shared-items done with nothing named", "request": {"v": 1, "type": "shared-items", "payload": {"action": "done"}}, "failure": "invalid"},
+  {"why": "shared-items clearing one drop only", "request": {"v": 1, "type": "shared-items", "payload": {"action": "clear", "id": "a"}}, "failure": "invalid"},
+  {"why": "push without a payload", "request": {"v": 1, "type": "push"}, "failure": "invalid"},
+  {"why": "push with an action the app does not have", "request": {"v": 1, "type": "push", "payload": {"action": "badge"}}, "failure": "invalid"},
+  {"why": "live-activity that says no start", "request": {"v": 1, "type": "live-activity", "payload": {"action": "start", "chat": "c"}}, "failure": "invalid"},
+  {"why": "live-activity for no chat", "request": {"v": 1, "type": "live-activity", "payload": {"action": "end", "chat": "a/b"}}, "failure": "invalid"},
+  {"why": "live-activity with an action the app does not have", "request": {"v": 1, "type": "live-activity", "payload": {"action": "pause", "chat": "c"}}, "failure": "invalid"}
 ]

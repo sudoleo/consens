@@ -1,0 +1,4 @@
+[
+  { "args": ["start", "chat_1-A", 1798000000000], "request": { "payload": { "action": "start", "chat": "chat_1-A", "since": 1798000000000 }, "type": "live-activity", "v": 1 } },
+  { "args": ["end", "chat_1-A"], "request": { "payload": { "action": "end", "chat": "chat_1-A" }, "type": "live-activity", "v": 1 } }
+]

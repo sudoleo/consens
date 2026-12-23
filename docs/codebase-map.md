@@ -489,7 +489,10 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   beim Kaltstart (`WidgetLinkTests`). Die Logik liegt in `ConsensKit`
   (`OpsSnapshot`, `OpsAccess`, `OpsStores`, `OpsWidgetState`,
   `WidgetAccess`, `AppLink`); Details in [ios-app.md](ios-app.md) „Das
-  Widget“.
+  Widget“. `ios/ConsensShare` ist „consens“ im Teilen-Menü anderer Apps: Die
+  Erweiterung kopiert Text, Links und Dateien in eine App-Gruppe und öffnet
+  die App (`ShareHandover`, `ShareInbox` in `ConsensKit`), das Web holt sie
+  über `native-shared.js`.
 - **Hosting**: Render. Der tägliche Render-Restart setzt weiterhin flüchtigen
   Prozess-State zurück; Retention/Cleanup läuft davon unabhängig periodisch
   im überwachten Background-Task (siehe §7).
@@ -1421,15 +1424,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `ChatMenuTests.swift`, `ChatComposerTests.swift` und `FirstInputTests.swift`.
 - **`native-entry.js`** (Gruppe `auth` nach `native-chat.js`, nur in der App)
   nimmt, was von außen in die iPhone-App kommt (Siri und Kurzbefehle, Menü des
-  App-Symbols, geöffnete Dateien; `Entrance.swift`, `Door.swift`): das
-  abbrechbare Ereignis `consens-native:enter` mit `{view, question?, files?}`.
+  App-Symbols, geöffnete Dateien, der Chat einer Mitteilung; `Entrance.swift`, `Door.swift`): das
+  abbrechbare Ereignis `consens-native:enter` mit `{view, question?, files?, chat?}`.
   Es wechselt über `App.nativeNavigation.reach(tab)` an Ort und Stelle, legt
   die Frage mit `App.composerInvite.ask` ins Feld (wie `#q=`, gesendet wird
   nie) und Dateien mit `App.attachments.add(files, "opened")` dazu, sobald der
   Kontostatus bekannt ist. Ohne `preventDefault()` lädt die App die Adresse.
   Tests: `tests/js/native-entry.test.mjs`, `EntranceTests.swift`,
   `DoorTests.swift`; das Ereignis steht in `Fixtures/bridge/entrance.json`.
-- **`native-list-swipe.js`** (Gruppe `auth` nach `native-entry.js`, wirkt nur
+- **`native-shared.js`** (Gruppe `auth` nach `native-entry.js`, nur in der App)
+  holt, was andere Apps mit consens geteilt haben, sobald ein Konto angemeldet
+  ist: `App.native.sharedItems("take")`, Übergabe an
+  `App.nativeEntry.newChat({question, files})` (Entwurf bleibt davor stehen,
+  gesendet wird nie), dann `"done"`. Abmelden und Kontowechsel leeren mit
+  `"clear"`. Anstoß ist `consens-native:enter` mit `{view: "shared"}`
+  (`App.nativeShared.arrived`). Tests in `tests/js/native-shared.test.mjs`,
+  `ShareInboxTests.swift`, `ShareHandoverTests.swift`,
+  `SharedItemsTests.swift`.
+- **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
   Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Die Aktionen liefert
   `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
@@ -13351,7 +13363,16 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   anmelden, Adresse holen, Server sagen; einmal je Woche erneut. Er schreibt die Titel der 300
   neuesten Chats in IndexedDB (`consens-push`). Ausschalten, Abmelden (`performLogout`) und
   Kontowechsel nehmen Adresse, Worker und Titel weg. Auf dem iPhone geht es nur vom
-  Home-Bildschirm; gefragt wird der Browser, nie sein Name. In der iPhone-App ist `App.push` aus.
+  Home-Bildschirm; gefragt wird der Browser, nie sein Name.
+- **iPhone-App.** `native-push.js` (nach `push.js`) ersetzt dort `App.push`: gleicher Schalter, gleiche
+  Route, aber der Token von Apple und die Frage von iOS über die Brücke (`App.native.push`). Ohne
+  Titel, ohne Service Worker. `run-notify.js` nimmt `App.push.permission`/`ask`, wo es sie gibt, und
+  hört auf `consensio:push-permission`. Der Schalter fehlt ohne `{{ push_app() }}`
+  (`data-push-app`, Apple-Schlüssel am Server).
+- **Live-Anzeige** der iPhone-App (`services/live_activity.py`, `PUT /api/my/push/live`,
+  `native-live.js`; [Ablauf](ios-app.md#live-anzeige)): `RunNews` hält ab dem ersten Frame einen
+  `live_activity.Run`, der den Anzeigen des Chats sagt, ob der Lauf arbeitet oder wartet, und sie mit
+  jedem Ende wegnimmt (`close()` im `finally` des Laufs). Adressen nur im Speicher, nie in Firestore.
 - **Service Worker** (`static/js/push-worker.js`, Scope `/app`, in keinem Bundle): nur Push, **kein
   `fetch`-Handler und kein Zwischenspeicher**. Seine Sätze setzt `web_app.push_worker()` aus den
   Wörterbüchern ein. Eine Mitteilung je Chat (`tag`), keine, solange ein Fenster von `/app` sichtbar
@@ -13364,7 +13385,9 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_TOPIC`. Die Seite bekommt den öffentlichen
   über `{{ push_key() }}` an `#runNotifySetting`.
 - Tests: `tests/test_push.py`, `tests/test_connect_line.py`, `tests/connect/news.test.mjs`,
-  `tests/js/push.test.mjs`, `tests/js/push-worker.test.mjs`, `tests/e2e/test_push_frontend.py`.
+  `tests/js/push.test.mjs`, `tests/js/push-worker.test.mjs`, `tests/js/native-push.test.mjs`,
+  `tests/js/native-live.test.mjs`,
+  `tests/e2e/test_push_frontend.py`, `NoticesTests.swift`.
 
 ### Das Widget des Inhabers (iPhone, seit 2026-12-21)
 - Wozu: Das Widget der iPhone-App auf Home- und Sperrbildschirm zeigt dem
@@ -14176,6 +14199,7 @@ app/services/
   push_devices.py            Angemeldete Geräte je Konto, höchstens 10; eine Adresse gehört einem Konto; delete_account
   web_push.py                Web Push nach RFC 8291/8292, Positivliste der Dienste
   apns.py                    Dieselbe Meldung an die iPhone-App über Apples Dienst (HTTP/2, ES256)
+  live_activity.py           Der laufende Lauf auf dem Sperrbildschirm des iPhones, Adressen nur im Speicher
   connect_state.py           Was ein Rechner über sich und seine Abos sagt, auf seine Form gekürzt; MINIMUM_VERSION
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen

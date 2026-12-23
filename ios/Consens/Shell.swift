@@ -26,6 +26,10 @@ final class Shell {
     let chat: ChatSession
     private let launchDictation: LaunchDictation
     private let widgetAccess: WidgetAccess
+    /// What other apps shared (nil without the App Group).
+    private let inbox: ShareInbox?
+    private let notices: Notices
+    private let live: LiveRuns
     private(set) var phase: Phase = .covered
     private(set) var retrying = false
     private(set) var navigation: AppNavigation?
@@ -80,13 +84,17 @@ final class Shell {
 
     init(
         config: AppConfig, google: GoogleSignIn, chat: ChatSession = ChatSession(),
-        store: any PreferenceStore = Defaults(), widgetCredentials: any OpsCredentialStore
+        store: any PreferenceStore = Defaults(), widgetCredentials: any OpsCredentialStore, inbox: ShareInbox? = nil,
+        notices: Notices = .shared, live: LiveRuns = .shared
     ) throws {
         self.config = config
         self.google = google
         self.chat = chat
         memory = AppearanceMemory(store: store)
         starts = StartMemory(store: store)
+        self.inbox = inbox
+        self.notices = notices
+        self.live = live
         entry = config.home
         widgetAccess = WidgetAccess(config: config, credentials: widgetCredentials)
         appearance = memory.remembered
@@ -142,7 +150,8 @@ final class Shell {
                 config: AppConfig.resolve(infoValue: info, override: override),
                 google: GoogleSignIn(clientID: clientID), chat: chat,
                 widgetCredentials: KeychainCredentialStore(
-                    accessGroup: OpsKeychainGroup.resolve(infoValue: keychainGroup)))
+                    accessGroup: OpsKeychainGroup.resolve(infoValue: keychainGroup)),
+                inbox: ShareInbox(group: Bundle.main.object(forInfoDictionaryKey: ShareInbox.infoKey)))
         } catch {
             fatalError(
                 "Config/Info.plist: ConsensBaseURL, ConsensGoogleClientID or ConsensKeychainGroup is not usable: \(error)"
@@ -160,6 +169,7 @@ final class Shell {
         open(entry)
         network.start { [weak self] in self?.networkReturned() }
         FilePicker.removeEarlierPicks()
+        live.tidy()
     }
 
     /// "Try again" in the offline view.
@@ -184,8 +194,28 @@ final class Shell {
         open(page)
     }
 
-    /// Siri, Shortcuts, the icon's menu or a file opened with the app. What
-    /// the app can show without the page stands there at once.
+    /// The share extension opened the app, or the app came to the front with
+    /// something in the inbox (the extension could not open it, or the page
+    /// went away before it had it).
+    func lookForShared() {
+        if inbox?.holdsSomething() == true { enter(.shared) }
+    }
+
+    func cameToFront() {
+        lookForShared()
+        chatSeen()
+        live.tidy()
+    }
+
+    private func chatSeen() {
+        guard phase == .ready, UIApplication.shared.applicationState != .background,
+            let chat = chat.controls?.chat, !chat.isEmpty
+        else { return }
+        notices.seen(chat)
+    }
+
+    /// Siri, Shortcuts, the icon's menu, a notification or a file opened with
+    /// the app. What the app can show without the page stands there at once.
     func enter(_ next: Entrance) {
         launchDictation.invalidate()
         Presenter.closeBrowser()
@@ -193,6 +223,12 @@ final class Shell {
         switch next {
         case .ask(let question) where chat.ask(question): return
         case .newChat where phase == .covered && start != nil: chat.focusStart(launching: true)
+        case .chat where phase == .covered:
+            // The page opens on the chat, instead of on the start first. A
+            // page that does not know its account yet drops the address, so
+            // it hears of the chat once more.
+            entrance = next
+            if let address = next.address(at: config) { go(home: address) }
         case .tab(let tab) where start != nil || (phase == .ready && navigation?.visible == true):
             Task.immediate { await select(tab) }
         default:
@@ -360,6 +396,8 @@ final class Shell {
                     if start == nil { landing = nil }
                     launchDictation.documentCommitted()
                     chat.committed()
+                    // Also after a sign-in that loaded the page anew.
+                    if entrance == nil, inbox?.holdsSomething() == true { entrance = .shared }
                 }
                 return
             } catch WebPage.NavigationError.webContentProcessTerminated {
@@ -499,6 +537,19 @@ final class Shell {
         }
     }
 
+    private func handle(_ request: SharedItemsRequest) async -> BridgeReply {
+        guard let inbox else { return .shared(nil) }
+        // Photos are decoded and files read as base64: not on the main thread.
+        return await Task.detached {
+            switch request {
+            case .take: return .shared(inbox.next())
+            case .done(let id): inbox.remove(id)
+            case .clear: inbox.clear()
+            }
+            return .done()
+        }.value
+    }
+
     func perform(_ command: BridgeCommand) async -> BridgeReply {
         switch command {
         case .launchDictation(let request):
@@ -543,8 +594,10 @@ final class Shell {
             if chat.controls == nil, let edge = keyboardEdge, edge.height > 0 {
                 tell(KeyboardMotion(height: edge.height, duration: 0, curve: edge.curve))
             }
-            if chat.controls?.chat != state.chat || state.surface != .thread { endFind() }
+            let another = chat.controls?.chat != state.chat
+            if another || state.surface != .thread { endFind() }
             chat.accept(state)
+            if another { chatSeen() }
             pageSpoke()
             return .done(completed: true)
         case .share(let content):
@@ -561,6 +614,12 @@ final class Shell {
             return .done()
         case .pickFiles(let request):
             return await FilePicker.pick(request)
+        case .sharedItems(let request):
+            return await handle(request)
+        case .push(let request):
+            return await notices.handle(request)
+        case .liveActivity(let request):
+            return await live.handle(request)
         case .widgetAccess(let request):
             // BridgeHandler answers only consens' own top frame: no other
             // site can hand the widget a token or learn which one it holds.

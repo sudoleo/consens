@@ -1,0 +1,14 @@
+PRODUCT_NAME = ConsensShare
+// ShareLink (ConsensKit) reads the app's bundle ID off this one.
+PRODUCT_BUNDLE_IDENTIFIER = $(CONSENS_BUNDLE_ID).share
+
+INFOPLIST_FILE = Config/ConsensShare-Info.plist
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = consens
+CODE_SIGN_ENTITLEMENTS = Config/ConsensShare.entitlements
+
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+
+APPLICATION_EXTENSION_API_ONLY = YES
+SKIP_INSTALL = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks

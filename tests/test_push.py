@@ -23,7 +23,7 @@ from app.core.rate_limit import api_uid_limiter, limiter
 from app.core.security import CustomSecurityMiddleware
 from app.core.site import SITE_URL
 from app.core.static_delivery import StaticDeliveryMiddleware
-from app.services import account_deletion, apns, push, web_push
+from app.services import account_deletion, apns, live_activity, push, web_push
 from app.services.push_devices import MAX_DEVICES, FirestorePushDevices, device_id
 from scripts.push_keys import key_pair
 from test_chat_history import FakeChatDatabase
@@ -412,3 +412,115 @@ def test_the_keys_script_makes_a_pair_that_works(monkeypatch):
     monkeypatch.setenv("WEB_PUSH_PUBLIC_KEY", public)
     monkeypatch.setenv("WEB_PUSH_PRIVATE_KEY", private)
     assert web_push.public_key() == public and len(base64.urlsafe_b64decode(private + "=")) == 32
+
+
+def test_the_page_offers_the_iphone_app_its_switch_only_with_apples_key(apple, monkeypatch):
+    page = lambda: TestClient(main.app).get("/app", headers={"host": "localhost"}).text
+    assert re.search(r'id="runNotifySetting"[^>]* data-push-app', page())
+    monkeypatch.delenv("APNS_KEY_ID")
+    assert "data-push-app" not in page()
+
+
+# --- the running answer on the Lock Screen (services/live_activity.py) -------------------------
+
+
+DISPLAY = {"token": "CD" * 80, "environment": "development", "chat": CHAT}
+
+
+@pytest.fixture
+def shown(client, db, apple, monkeypatch):
+    """A run of UID that is followed by one display, and what reaches it."""
+    monkeypatch.setattr(live_activity, "_pool", SimpleNamespace(submit=lambda work, *args: work(*args)))
+    monkeypatch.setattr(live_activity, "_runs", {})
+    monkeypatch.setattr(live_activity, "RETRY_SECONDS", 0)
+    service = Service(monkeypatch, 200)
+    news = push.RunNews(UID, CHAT)
+    news.frame("accepted", {"turn_id": "t"})
+    assert client.put("/api/my/push/live", json=DISPLAY, headers=headers()).status_code == 204
+    return news, service
+
+
+def said(service):
+    found = [json.loads(request.content)["aps"] for request in service.requests]
+    return [(aps["event"], aps["content-state"]["state"]) for aps in found]
+
+
+def test_a_display_hears_at_once_then_of_each_change_and_of_the_end(shown):
+    news, service = shown
+    news.frame("delta", {"text": "a"})
+    news.frame("hold", {"hold": {"id": "h1"}})
+    news.frame("hold", {"hold": {"id": "h1", "revision": 2}})
+    news.frame("hold", {"hold": None, "id": "h1"})
+    news.frame("handover", {})
+    news.frame("final", {})
+    news.close()
+    assert said(service) == [("update", "working"), ("update", "waiting"), ("update", "working"), ("end", "working")]
+    first, last = service.requests[0], service.requests[-1]
+    assert str(first.url) == "https://api.sandbox.push.apple.com/3/device/" + "cd" * 80
+    assert first.headers["apns-topic"] == "io.consens.app.push-type.liveactivity"
+    assert (first.headers["apns-push-type"], first.headers["apns-priority"]) == ("liveactivity", "10")
+    now = json.loads(first.content)["aps"]
+    assert now["stale-date"] - now["timestamp"] == live_activity.STALE_SECONDS
+    # Gone at once, not for the four hours iOS would keep it.
+    end = json.loads(last.content)["aps"]
+    assert end["dismissal-date"] == end["timestamp"]
+    assert all(CHAT not in request.content.decode() for request in service.requests)
+
+
+@pytest.mark.parametrize("over", [
+    lambda news: news.frame("error", {"error": "x", "code": "cancelled"}), lambda news: news.frame("error", {"error": "x"}),
+    lambda news: news.close()])
+def test_every_end_of_a_run_takes_the_display_away(shown, client, over):
+    news, service = shown
+    over(news)
+    assert said(service)[-1][0] == "end"
+    assert live_activity._runs == {}
+    assert client.put("/api/my/push/live", json=DISPLAY, headers=headers()).status_code == 409
+
+
+def test_a_long_run_repeats_itself_before_the_display_grows_old(shown, monkeypatch):
+    news, service = shown
+    assert live_activity.REPEAT_SECONDS < live_activity.STALE_SECONDS
+    news.live.said_at -= live_activity.REPEAT_SECONDS
+    news.frame("delta", {"text": "a"})
+    news.frame("delta", {"text": "b"})
+    assert said(service) == [("update", "working")] * 2
+    assert service.requests[-1].headers["apns-priority"] == "5"
+
+
+def test_only_a_run_of_this_account_can_be_followed(shown, client):
+    news, service = shown
+    assert client.put("/api/my/push/live", json=DISPLAY, headers=headers(OTHER)).status_code == 409
+    assert client.put("/api/my/push/live", json={**DISPLAY, "chat": "other"}, headers=headers()).status_code == 409
+    assert client.put("/api/my/push/live", json=DISPLAY).status_code == 401
+    assert client.put("/api/my/push/live", json={**DISPLAY, "token": "zz"}, headers=headers()).status_code == 422
+    assert len(service.requests) == 1
+
+
+def test_a_silent_run_and_a_repeated_request_have_no_display(shown):
+    news, _ = shown
+    push.RunNews(UID, CHAT).close()
+    push.RunNews(UID, "watch", silent=True).frame("accepted", {})
+    assert list(live_activity._runs.values()) == [news.live]
+
+
+def test_the_next_run_of_a_chat_is_not_ended_by_the_one_before(shown):
+    news, service = shown
+    news.frame("handover", {})
+    after = push.RunNews(UID, CHAT)
+    after.frame("accepted", {})
+    news.close()
+    assert live_activity._runs[(UID, CHAT)] is after.live
+
+
+def test_a_display_that_is_gone_is_told_nothing_more(shown, monkeypatch):
+    news, service = shown
+    service.statuses, service.body = [410], {"reason": "Unregistered"}
+    news.frame("hold", {"hold": {"id": "h1"}})
+    news.frame("handover", {})
+    assert len(service.requests) == 2
+
+
+def test_without_apples_key_nothing_is_followed(shown, client, monkeypatch):
+    monkeypatch.delenv("APNS_KEY_ID")
+    assert client.put("/api/my/push/live", json=DISPLAY, headers=headers()).status_code == 404

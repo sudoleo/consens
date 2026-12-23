@@ -1,8 +1,9 @@
 import ConsensKit
 import Observation
 import UIKit
+import UserNotifications
 
-/// Where Siri, Shortcuts, the icon's menu and opened files leave what they
+/// Where Siri, Shortcuts, the icon's menu, notifications and opened files leave what they
 /// want until the scene has a shell for it. They reach the app before,
 /// after or without a launch, and none of them knows the scene.
 @Observable
@@ -31,6 +32,23 @@ final class Door {
 /// row in the scene's connection options, a running app hears it from its
 /// scene delegate. SwiftUI keeps the window either way.
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    /// Before the launch is done, or the tap that launched the app is lost.
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        Notices.shared.arrived(token)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
+        Notices.shared.arrived(nil)
+    }
+
     func application(
         _ application: UIApplication, configurationForConnecting session: UISceneSession,
         options: UIScene.ConnectionOptions

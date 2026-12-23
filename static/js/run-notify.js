@@ -10,7 +10,8 @@
 // (App.push), the same switch signs it on, the tab hands what it sees to the
 // service worker, and each end is said once. That is all there is on a phone,
 // and on an iPhone only from the home screen; elsewhere there is nothing to
-// offer or switch.
+// offer or switch. In the iPhone app App.push is the app's (native-push.js),
+// permission and question included.
 // The switch is this device's (localStorage): the permission belongs to the
 // browser, not to the account. The states are tab-status.js's.
 (function () {
@@ -34,7 +35,7 @@
   const PERMISSION_NOTE = Object.freeze({
     granted: "Allowed in this browser.",
     default: "Your browser asks once when you switch it on.",
-    denied: "Blocked in this browser’s site settings.",
+    denied: App.native ? "Switched off in the iPhone’s Settings under Notifications." : "Blocked in this browser’s site settings.",
   });
 
   let constructorRefused = false;
@@ -63,7 +64,8 @@
     return tabMay() || Boolean(App.push?.supported());
   }
   function permission() {
-    return supported() ? window.Notification.permission : "unsupported";
+    if (!supported()) return "unsupported";
+    return App.push?.permission ? App.push.permission() : window.Notification.permission;
   }
   function enabled() {
     // A phone is told only after the switch (wanted), so without it nothing is on.
@@ -107,9 +109,9 @@
     if (result === "default") {
       try {
         // Older Safari answers through a callback and returns nothing.
-        result = await window.Notification.requestPermission();
+        result = await (App.push?.ask ? App.push.ask() : window.Notification.requestPermission());
       } catch (_) { /* answered below */ }
-      result = window.Notification.permission || result;
+      result = permission() || result;
     }
     if (result === "granted") {
       if (await switchOn()) {
@@ -352,6 +354,7 @@
   App.connectTasks?.subscribe?.(observeTasks);
   document.addEventListener("visibilitychange", backInFront);
   window.addEventListener("focus", renderSwitch);
+  window.addEventListener("consensio:push-permission", changed);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();
 

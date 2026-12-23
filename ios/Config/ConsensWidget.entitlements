@@ -3,8 +3,7 @@
 <plist version="1.0">
 <dict>
 	<!-- The one thing the app and its widget share: the Keychain group of
-	     the widget's token (Base.xcconfig, docs/ios-app.md "Das Widget").
-	     No App Group: nothing else is shared. -->
+	     the widget's token (Base.xcconfig, docs/ios-app.md "Das Widget"). -->
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(CONSENS_KEYCHAIN_GROUP)</string>

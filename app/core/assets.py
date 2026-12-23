@@ -313,6 +313,13 @@ def _push_key() -> str:
     return public_key()
 
 
+def _push_app() -> bool:
+    """Whether this server reaches the iPhone app with notifications."""
+    from app.services.apns import configured
+
+    return configured()
+
+
 def _own_plans() -> str:
     from app.services import connect_access
 
@@ -339,6 +346,7 @@ def register_asset_globals(templates) -> None:
     # The footer stands on every page and links the guide only while it is public.
     templates.env.globals["own_plans"] = _own_plans
     templates.env.globals["push_key"] = _push_key
+    templates.env.globals["push_app"] = _push_app
     templates.env.globals["app_downloads"] = _app_downloads
 
 

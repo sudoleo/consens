@@ -2962,7 +2962,7 @@
     hide(view.content, !progress.length && !reasoning.length && !tools.length && !holds.length);
     App.agentReview?.renderActivity(view.insights, review, answerText, { ended: reviewEnded });
     view.timeline.classList.toggle('has-insights', !view.insights.hidden);
-    const noteText = progress.length || !view.insights.hidden ? '' : reasoning.length ? (reasoning[0].summary_source === "excerpt" || reasoning[0].format === "text"
+    const noteText = progress.length || tools.length || !view.insights.hidden ? '' : reasoning.length ? (reasoning[0].summary_source === "excerpt" || reasoning[0].format === "text"
       ? "Short excerpts from the model’s reasoning." : "Model-provided reasoning summary.") : truncated ? "Reasoning highlights only."
       : !reasoning.length ? (running ? "Waiting for the model’s response."
         : "No detailed progress updates were saved for this response.") : "";

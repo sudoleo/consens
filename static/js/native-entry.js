@@ -1,6 +1,8 @@
 // Ways into the iPhone app from outside it: Siri and Shortcuts, the menu of
-// its icon, a file opened with it. The app names the place in an event
-// ({view: "new" | "history" | "watches", question, files}); preventDefault()
+// its icon, a file opened with it, a notification. The app names the place in
+// an event ({view: "new" | "history" | "watches" | "shared" | "chat",
+// question, files, chat});
+// native-shared.js goes and gets what was shared. preventDefault()
 // says that the page takes it. Otherwise the app loads the page's address.
 // Nothing is ever sent from here.
 (function () {
@@ -28,18 +30,35 @@
     else window.addEventListener("consensio:auth-state", () => setTimeout(run), { once: true });
   }
 
+  function openChat(chat) {
+    whenAccountIsKnown(() => {
+      const runs = App.runRegistry;
+      const there = runs?.opening?.() === chat || runs?.visible?.()?.bookmark?.id === chat;
+      if (App.authState?.uid && !there) window.openBookmark?.(chat);
+    });
+  }
+
   function enter(detail) {
-    const place = { view: detail?.view, question: String(detail?.question || ""), files: [].concat(detail?.files || []) };
-    if (!App.nativeNavigation || !["new", "history", "watches"].includes(place.view)) return false;
+    const place = { view: detail?.view, question: String(detail?.question || ""), files: [].concat(detail?.files || []),
+      chat: String(detail?.chat || "") };
+    const shared = place.view === "shared" && App.nativeShared;
+    const chat = place.view === "chat" && /^[\w-]{1,200}$/.test(place.chat);
+    if (!App.nativeNavigation || !shared && !chat && !["new", "history", "watches"].includes(place.view)) return false;
     if (!wired) {
       waiting = place;
       return true;
     }
+    if (shared) {
+      shared.arrived();
+      return true;
+    }
     if (!App.nativeNavigation.reach(place.view === "new" ? "chat" : place.view)) return false;
     if (place.view === "new") newChat(place);
+    if (chat) openChat(place.chat);
     return true;
   }
 
+  App.nativeEntry = Object.freeze({ newChat });
   document.addEventListener("DOMContentLoaded", () => {
     // After every other listener of this event: the controls are live then.
     setTimeout(() => {

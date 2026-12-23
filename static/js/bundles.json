@@ -124,6 +124,10 @@
           "note": "Siri, Shortcuts, the icon's menu and files opened with the iPhone app. After native-navigation.js and native-chat.js."
         },
         {
+          "file": "static/js/native-shared.js",
+          "note": "What other apps shared with the iPhone app, once an account can take it. After native-entry.js, whose new chat it goes into."
+        },
+        {
           "file": "static/js/native-list-swipe.js",
           "note": "App.nativeListSwipe: Pin and Delete beside a chat's row pulled to the left, only in the iPhone app. app-init.js asks it before the drawer follows a finger; the actions are firebase.js' App.chatRow at runtime."
         },
@@ -549,6 +553,14 @@
         {
           "file": "static/js/push.js",
           "note": "App.push: signs this browser on for notifications while consens.io is closed and keeps the chats' titles for the service worker (push-worker.js, which is no part of any bundle). Before run-notify.js, which holds the switch."
+        },
+        {
+          "file": "static/js/native-push.js",
+          "note": "App.push in the iPhone app: signs the phone on at the server and off again. After push.js, whose App.push it replaces there, and before run-notify.js."
+        },
+        {
+          "file": "static/js/native-live.js",
+          "note": "A running answer on the iPhone's Lock Screen and in its Dynamic Island. After tab-status.js, whose states it reads, and native-push.js, without which there is none."
         },
         {
           "file": "static/js/run-notify.js",

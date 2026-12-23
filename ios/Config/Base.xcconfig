@@ -18,6 +18,11 @@ CONSENS_BUNDLE_ID = io.consens.app
 // Info.plist alike.
 CONSENS_KEYCHAIN_GROUP = $(AppIdentifierPrefix)$(CONSENS_BUNDLE_ID).shared
 
+// The folder the share extension leaves things in for the app (docs/ios-app.md,
+// "Aus anderen Apps teilen"). Unlike the Keychain group it is registered with
+// the team, which Xcode does when it signs.
+CONSENS_APP_GROUP = group.$(CONSENS_BUNDLE_ID)
+
 MARKETING_VERSION = 1.0
 CURRENT_PROJECT_VERSION = 1
 

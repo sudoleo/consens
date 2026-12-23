@@ -6,7 +6,8 @@ zeigt den Verlauf, die Nachrichten, die Modellwahl und die Prüfung.
 iOS übernimmt außerdem Google-Anmeldung, Dateien und Fotos, externe Links
 in Safari, Teilen, Haptik, Tastatur und Erscheinungsbild. Von außen führen
 Siri, Kurzbefehle, das Menü des App-Symbols und geöffnete Dateien hinein.
-Später kommen Apple-Login, Universal Links und Push dazu.
+Geteiltes aus anderen Apps nimmt eine Erweiterung an. Später kommen
+Apple-Login und Universal Links dazu.
 
 Warum kein SwiftUI-Nachbau: Außer `/api/v1` hat keine Route einen festen
 Vertrag (SSE-Frames ohne Schema, Modelllisten nur im HTML von `/app`,
@@ -28,9 +29,10 @@ Hülle hat genau einen neuen Vertrag, die Brücke (unten).
 
 ```
 ios/Consens.xcodeproj     Projekt mit synchronisierten Ordnern: neue Dateien ändern die .pbxproj nicht
-ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client, Schlüsselbund-Gruppe), Entitlements
+ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client, Schlüsselbund- und App-Gruppe), Entitlements
 ios/Consens/              App: Hülle, Brücke, Dialoge, Dateiauswahl, Abdeckung und Offline-Bild, Tastatur, Texte, Assets
-ios/ConsensWidget/        Widget „Übersicht“ für Home- und Sperrbildschirm (unten, „Das Widget“)
+ios/ConsensWidget/        Widget „Übersicht“ für Home- und Sperrbildschirm (unten, „Das Widget“) und die Live-Anzeige
+ios/ConsensShare/         „consens“ im Teilen-Menü anderer Apps (unten, „Aus anderen Apps teilen“)
 ios/ConsensTests/         Tests in der App (Brücke gegen das echte native-bridge.js, Schlüsselbund des Widgets)
 ios/ConsensUITests/       XCUITest mit eigenem App-Start und lokalem Eingabefeld
 ios/ConsensKit/           Swift-Package mit der Logik, ohne Simulator testbar (swift test)
@@ -45,22 +47,27 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   `scripts/check_ios.py` fängt sie (unten).
 - **Eine Kennung** (`CONSENS_BUNDLE_ID` in `ios/Config/Base.xcconfig`,
   `io.consens.app`): Daraus folgen die Bundle-IDs von App (gleich), Widget
-  (`.widget`) und Tests (`.tests`, `.uitests`) und die Schlüsselbund-Gruppe
-  `CONSENS_KEYCHAIN_GROUP` = `$(AppIdentifierPrefix)$(CONSENS_BUNDLE_ID).shared`.
+  (`.widget`), Teilen-Erweiterung (`.share`) und Tests (`.tests`, `.uitests`),
+  die Schlüsselbund-Gruppe
+  `CONSENS_KEYCHAIN_GROUP` = `$(AppIdentifierPrefix)$(CONSENS_BUNDLE_ID).shared`
+  und die App-Gruppe `CONSENS_APP_GROUP` = `group.$(CONSENS_BUNDLE_ID)`.
   Ein anderer Wert auf der Kommandozeile baut eine zweite App, die nichts mit
   der ersten teilt („Veröffentlichen“).
 - **Entitlements** (`ios/Config/Consens.entitlements`,
-  `ios/Config/ConsensWidget.entitlements`): beide nur `keychain-access-groups`
+  `ios/Config/ConsensWidget.entitlements`): beide `keychain-access-groups`
   mit dieser einen Gruppe. Dort legt die App den Schlüssel des Widgets ab,
   dort liest ihn das Widget. Beide Info.plist nennen dieselbe Gruppe als
   `ConsensKeychainGroup`; App und Widget lesen sie beim Start
   (`OpsKeychainGroup`). Fehlt sie oder ist sie leer, bricht der Start ab wie
   ohne Herkunft, statt still im eigenen Schlüsselbund zu suchen.
-- **Keine App-Gruppe:** Sie müsste registriert werden, die
-  Schlüsselbund-Gruppe nicht. Mehr als den Schlüssel müssen
-  App und Widget nicht teilen: Die letzten Zahlen (`ops-snapshot.json`) und
-  eine Pause (`ops-pause.json`) schreibt und liest nur das Widget, im
-  Cache-Ordner seines eigenen Containers.
+- **App-Gruppe nur für Geteiltes:** App und Teilen-Erweiterung
+  (`ios/Config/ConsensShare.entitlements`) haben sie, das Widget nicht. Beide
+  Info.plist nennen sie als `ConsensAppGroup`. Anders als die
+  Schlüsselbund-Gruppe ist sie bei Apple registriert, das erledigt Xcode beim
+  Signieren („Veröffentlichen“). Fehlt sie, ist nur das Teilen aus. Das Widget
+  braucht sie nicht: Die letzten Zahlen (`ops-snapshot.json`) und eine Pause
+  (`ops-pause.json`) schreibt und liest nur es selbst, im Cache-Ordner seines
+  eigenen Containers.
 - **ConsensKit**: `AppConfig` (Herkunft prüfen: nur HTTPS, HTTP nur für
   `localhost`), `HostPolicy` (wohin eine Navigation geht), `Bridge` (Nachrichten
   lesen und beantworten, Dateinamen säubern), `GoogleSignIn` (Googles
@@ -340,8 +347,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 
 ## Von außen in die App
 
-`Entrance` (ConsensKit) nennt die vier Wege: neuer Chat, Frage, Dateien und
-ein Tab. **Gesendet wird dabei nie etwas**, die Frage steht im Feld.
+`Entrance` (ConsensKit) nennt die Wege: neuer Chat, Frage, Dateien, ein Tab,
+Geteiltes („Aus anderen Apps teilen“) und ein Chat („Mitteilungen“). **Gesendet wird dabei nie etwas**, die Frage steht im Feld.
 
 - **Siri, Kurzbefehle, Spotlight, Aktionstaste** (`Shortcuts.swift`):
   „Frag consens“ fragt nach der Frage und öffnet einen neuen Chat mit ihr,
@@ -365,6 +372,46 @@ abbrechbares Ereignis `consens-native:enter` mit `{view, question?, files?}`;
 Stelle und lädt nichts neu. Nimmt sie es nicht an (ein Dialog wartet auf
 Antwort, ein älteres Web), lädt die App die passende Adresse
 (`/app#q=…`, `/app/watches`). Dateien haben keine und verfallen dann.
+
+## Aus anderen Apps teilen
+
+„consens“ im Teilen-Menü (`ios/ConsensShare`) nimmt Text, Links, Bilder, PDF
+und die übrigen Dateiarten des Eingabefelds, bis zu zehn Dateien auf einmal.
+Danach öffnet sich consens, und das Geteilte liegt im Eingabefeld eines neuen
+Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
+
+- **Angeboten** wird consens, sobald eines der geteilten Dinge passt
+  (`NSExtensionActivationRule` in `ios/Config/ConsensShare-Info.plist`). Was
+  das Feld nicht nimmt, geht mit Name und Größe mit, und die Seite sagt es wie
+  bei jeder anderen Datei (`attachments.js`).
+- **Kopieren** (`ShareHandover`): iOS beendet eine Erweiterung bei rund
+  120 MB. Dateien werden deshalb nur auf der Platte kopiert, nie gelesen, eine
+  nach der anderen. Eine Datei über 15 MB (Bilder: 64 MB) wird nur genannt.
+  Bietet Fotos neben HEIC ein JPEG an, kommt das. Ein HEIC macht erst die App
+  zu einem kleineren JPEG. Text über 100.000 Zeichen kommt als `text.txt`. Von
+  einer Webseite kommt der Link, nicht ihr Titel.
+- **Ablage** (`ShareInbox`): je Teilen ein Ordner in der App-Gruppe. Er gilt
+  erst, wenn `drop.json` darin steht; ein abgebrochener wird nie angeboten.
+  Die Zeit steht im Ordnernamen. Er verschwindet, wenn die Seite ihn hat, beim
+  Abmelden oder Kontowechsel und nach einer Stunde (aufgeräumt beim nächsten
+  Blick der App und beim nächsten Teilen). Nichts davon kommt ins Backup.
+- **App öffnen:** Eine Erweiterung hat dafür keinen eigenen Aufruf; sie nimmt
+  die Anwendung am Ende ihrer Responder-Kette und die Adresse
+  `<Bundle-ID>.share://open` (`ShareLink`). Dieses Schema ist angemeldet und
+  sagt nur „sieh nach“, eine fremde App erreicht damit nichts. Lässt iOS das
+  nicht zu, bittet die Erweiterung, consens zu öffnen. Die App sieht bei jedem
+  Wechsel nach vorn und nach jedem Laden der Seite nach.
+- **Übernehmen:** Wartet etwas, sendet die App `consens-native:enter` mit
+  `{view: "shared"}`. `native-shared.js` holt es über `shared-items`, sobald
+  ein Konto angemeldet ist: `take` gibt das älteste, `done` löscht es, bis
+  nichts mehr da ist. Dazwischen kann die Seite neu laden, ohne dass etwas
+  verloren geht. Ein Gast sieht die Anmeldung mit dem Satz, wofür. Ein offener
+  Dialog geht vor.
+- Tests: `ShareInboxTests.swift`, `ShareHandoverTests.swift` (ConsensKit, mit
+  denselben `NSItemProvider` wie andere Apps), `SharedItemsTests.swift` (App,
+  echte App-Gruppe im Simulator), `tests/js/native-shared.test.mjs`. Das
+  Teilen-Menü selbst prüft man von Hand
+  ([smoke-checklist.md](smoke-checklist.md)).
 
 ## Native Chat-Bedienung
 
@@ -639,7 +686,7 @@ App-Version**.
   setAppearance('light'|'dark'), setNavigation({tab, visible, language}),
   signInWithGoogle(), webSignIn(url), haptic(kind),
   share(content), ready(), pickFiles({source, count, maxBytes}),
-  widgetAccess({action, token})}`. Jede Methode gibt ein Promise; eine Absage
+  sharedItems(action, id), widgetAccess({action, token})}`. Jede Methode gibt ein Promise; eine Absage
   wirft einen `Error` mit `.code`.
 - Steht die Brücke (`App.native` nicht `null`), trägt `<html>` die Klasse
   `native-app`. CSS lässt damit weg, was der Rahmen der App schon gibt: die
@@ -675,10 +722,13 @@ App-Version**.
 | `web-sign-in` | `{url}` (nur `https`) | `{callback}`: die Adresse `consens-sign-in://callback?…`, bei der die Anmeldung endete | `App.native.webSignIn(url)`: Anmeldung bei einem Dienst unter „Eigene Werkzeuge“ (`agent-mcp-sign-in.js`); unten |
 | `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
+| `shared-items` | `{action: "take"}`, `{action: "done", id}` oder `{action: "clear"}` | `take`: `{id, text?, files}` wie bei `pick-files`, ohne `id`, wenn nichts mehr wartet; sonst `{}` | `App.native.sharedItems(action, id)`; `native-shared.js` (oben, „Aus anderen Apps teilen“) |
 | `ready` | `{}` | `{}` | `native-bridge.js` sagt es selbst, sobald die Seite gemalt hat; die Abdeckung fällt |
 | `pick-files` | `{source, count, maxBytes}`: `source` `camera`, `photos` oder `files`, `count` 1–10, `maxBytes` bis 64 MB | `{files: [{name, mime, size, data?}]}`, leer, wenn die Person schließt; `data` Base64, fehlt über `maxBytes`; ohne Kamera `unsupported` | `App.native.pickFiles(...)` gibt `File`-Objekte; die Kacheln Kamera, Fotos und Dateien im (+)-Menü (unten, „Dateien auswählen“) |
 | `microphone` | keine Anfrage | keine | `NSMicrophoneUsageDescription` ist vorhanden. WebKit fragt beim Diktieren über `getUserMedia` nach der Freigabe. Alte Versionen ohne diese Fähigkeit zeigen kein Mikrofon. |
 | `keyboard` | keine Anfrage: die App sendet `consens-native:keyboard` | keine | `composer-keyboard.js` (oben, „Tastatur“); eine Anfrage ist `unsupported` |
+| `push` | `{action: "status"}`, `"ask"` (die Frage von iOS, nur nach einem Tipp), `"register"` oder `"unregister"` | `register`: `{token, environment}`, ohne Erlaubnis `failed`; sonst `{permission: "default" | "granted" | "denied", connected}` | `App.native.push(action)`, nur über `native-push.js` („Mitteilungen“) |
+| `live-activity` | `{action: "start", chat, since}` (`since` in ms) oder `{action: "end", chat}` | `start`: `{token, environment}`, sonst `{}`; `failed`, wo iOS keine erlaubt | `App.native.liveActivity(action, chat, since)`, nur über `native-live.js` („Live-Anzeige“) |
 | `widget-access` | `{action: "status"}`, `{action: "connect", token}` (`cns_ops_` und 43 Zeichen), `{action: "disconnect"}`; alles andere `invalid` | `{connected, tokenId?}`: `tokenId` ist der SHA-256 des Schlüssels, nie der Schlüssel; Schlüsselbund verweigert `failed` | `App.native.widgetAccess(...)` auf der Admin-Seite verbindet das Widget (unten, „Das Widget“) |
 
 Regeln:
@@ -901,25 +951,45 @@ mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
 
 ## Mitteilungen
 
-Der Server ist fertig (`app/services/apns.py`, `app/api/routers/push.py`), der
-Teil in der App fehlt noch. Diese Schnittstelle gilt:
+Ist eine Antwort fertig, scheitert sie oder wartet sie auf den Nutzer, meldet
+es das iPhone, auch wenn die App geschlossen ist. Die Mitteilung kommt immer
+vom Server (`app/services/apns.py`, `app/api/routers/push.py`); die App macht
+selbst keine, deshalb erscheint keine doppelt.
 
-**An- und abmelden.** Beides nur mit `Authorization: Bearer <Firebase-ID-Token>`.
+- **Schalter:** derselbe wie im Browser (**Profil › Agent ›
+  Benachrichtigungen**, dazu das Angebot in der Live-Zeile nach 20 Sekunden).
+  Erst der Tipp darauf löst die Frage von iOS aus (`push` mit `ask`). Hat der
+  Server keinen Apple-Schlüssel, fehlt beides (`data-push-app` in
+  `templates/index.html`). Hat iOS die Mitteilungen gesperrt, steht unter der
+  Gruppe, wo man sie wieder einschaltet.
+- **`native-push.js`** ersetzt in der App `App.push` (`push.js`) und meldet das
+  Gerät an und ab: nach dem Einschalten, bei einem neuen Token, einmal je Woche.
+  Ausschalten, Abmelden und Kontowechsel löschen den Eintrag am Server **bevor**
+  das ID-Token weg ist, melden das Gerät bei Apple ab und räumen den
+  Sperrbildschirm (`unregister`). Antwortet der Server dabei nicht, gilt der
+  Token trotzdem nicht mehr; der Server löscht ihn mit der nächsten Meldung.
+- **`Notices`** (`ios/Consens/Notices.swift`) spricht mit iOS. Ist die App
+  vorne, zeigt sie nichts. Steht der Chat auf dem Bildschirm, verschwindet
+  seine Mitteilung.
+- **Ein Tipp** wird zu `Entrance.chat` („Von außen in die App“). Eine offene
+  Seite wechselt an Ort und Stelle. Startet die App erst, lädt sie gleich
+  `/app#chat=<id>` und sagt es der Seite noch einmal, falls die ihr Konto beim
+  Laden nicht kannte.
+- **Kein Inhalt:** kein Titel, kein Text aus dem Chat, auch nicht vom Gerät
+  ergänzt. Eine Notification Service Extension gibt es deshalb nicht.
 
-- `PUT /api/my/push/devices` mit `{"transport": "apns", "token": "<Hex aus
-  didRegisterForRemoteNotifications>", "environment": "production" |
-  "development"}` → `{"id": "<64 hex>"}`. `development` ist ein Build aus
-  Xcode, `production` TestFlight und App Store (Entitlement `aps-environment`).
-  Beim ersten Einschalten, bei jedem neuen Token und etwa einmal je Woche;
-  derselbe Token noch einmal schadet nicht. 404: der Server hat keinen
-  Apple-Schlüssel, dann den Schalter weglassen. 403: Konto wird gelöscht. 429
-  und 503 mit `Retry-After`.
-- `DELETE /api/my/push/devices/{id}` → 204, beim Ausschalten und beim
-  Abmelden, **bevor** das ID-Token weg ist. Wechselt das Konto ohne Abmeldung,
-  genügt das `PUT` des neuen: Ein Token gehört immer dem zuletzt angemeldeten
-  Konto. Meldet Apple einen Token als tot, löscht ihn der Server.
+**Schnittstelle.** Beides nur mit `Authorization: Bearer <Firebase-ID-Token>`.
 
-**Was ankommt.** Dasselbe wie im Browser, kein Titel und kein Text:
+- `PUT /api/my/push/devices` mit `{"transport": "apns", "token": "<Hex>",
+  "environment": "production" | "development"}` → `{"id": "<64 hex>"}`.
+  Derselbe Token noch einmal schadet nicht. 404: der Server hat keinen
+  Apple-Schlüssel. 403: Konto wird gelöscht. 429 und 503 mit `Retry-After`.
+- `DELETE /api/my/push/devices/{id}` → 204. Ein Token gehört immer dem zuletzt
+  angemeldeten Konto. Meldet Apple einen Token als tot, löscht ihn der Server.
+- **Umgebung:** `PushEnvironment` liest sie aus dem Profil im Bundle. Ein Build
+  aus Xcode nennt dort `development`; TestFlight und App Store haben keines,
+  also `production`. Beim Export ersetzt Xcode das Entitlement
+  `aps-environment` selbst. Apple kennt einen Token nur in seiner Umgebung.
 
 ```json
 {"aps": {"alert": {"title": "consens.io", "loc-key": "push.done"},
@@ -927,29 +997,56 @@ Teil in der App fehlt noch. Diese Schnittstelle gilt:
  "kind": "done", "chat": "<chat>"}
 ```
 
-- `kind` ist `done`, `waiting` oder `failed`; die App braucht dafür
-  `push.done`, `push.waiting` und `push.failed` in ihren Texten (Deutsch und
-  Englisch, dieselben Sätze wie in `push_worker()`, `app/core/web_app.py`).
-- `apns-collapse-id` je Chat: Die nächste Mitteilung eines Chats ersetzt die
-  vorige.
-- Der Chattitel steht nur auf dem Gerät. Eine Notification Service Extension
-  setzt ihn ein (`mutable-content`), aus einem kleinen Speicher in der
-  App-Group, den die App aus ihrer Chatliste schreibt und beim Abmelden leert.
-  Fehlt er, bleibt der allgemeine Satz.
-- Der Tipp öffnet `/app#chat=<chat>`, dieselbe Adresse wie im Web
-  (`chat-address.js`). `chat` passt immer auf `[\w-]{1,200}`.
-- Ist die App vorne, zeigt sie nichts (`willPresent` ohne Optionen). Die Seite
-  in der App meldet sich nicht selbst als Browser an (`App.push` ist mit
-  `App.native` aus); braucht der Schalter in den Einstellungen die Brücke, ist
-  das eine neue Fähigkeit nach den Regeln oben.
-
-Mit dem Teil in der App kommt ihr Geräte-Token in die Datenschutzerklärung
-(gespeichert wie die Adresse eines Browsers; Apple stellt zu und kann Art und
-Kennung des Chats lesen, denn APNs verschlüsselt nur den Weg).
+`kind` ist `done`, `waiting` oder `failed`. Die Sätze `push.done`,
+`push.waiting` und `push.failed` stehen in `Localizable.xcstrings`, gleich wie
+im Browser (`push_worker()`, `app/core/web_app.py`; `test_ios_strings.py`
+vergleicht sie). `apns-collapse-id` je Chat: Die nächste Mitteilung eines Chats
+ersetzt die vorige.
 
 Der Server braucht `APNS_KEY_ID`, `APNS_TEAM_ID` und `APNS_PRIVATE_KEY` (Inhalt
 der `.p8`-Datei, Zeilenumbrüche auch als `\n`), dazu `APNS_TOPIC`, falls die
-Bundle-ID nicht `io.consens.app` ist. Tests: `tests/test_push.py`.
+Bundle-ID nicht `io.consens.app` ist.
+
+Tests: `tests/test_push.py`, `tests/js/native-push.test.mjs`,
+`PushTests.swift`, `NoticesTests.swift`. Im Simulator zeigt
+`xcrun simctl push booted io.consens.app <Datei>` eine Mitteilung ohne Server.
+
+## Live-Anzeige
+
+Während der Agent an einer Antwort arbeitet, stehen auf dem Sperrbildschirm und
+in der Dynamic Island das Zeichen, ein Wort (**Arbeitet** oder **Wartet**) und
+die Zeit seit dem Absenden. Ein Tipp öffnet den Chat (`consens://chat/<id>`,
+`AppLink.chat`). Mit der Antwort verschwindet sie; dass sie fertig ist, sagt die
+Mitteilung.
+
+**Nur mit Apple-Schlüssel am Server.** Eine verlassene App schläft nach
+Sekunden und erfährt das Ende nicht. Ohne Meldungen vom Server bliebe
+„Arbeitet“ stehen. Deshalb beginnt eine Anzeige nur, solange das iPhone für
+Mitteilungen angemeldet ist (`App.push.active()`); sie hat keinen eigenen
+Schalter, iOS hat einen (**Einstellungen › consens › Live-Aktivitäten**).
+
+- **Beginn:** `native-live.js` folgt der Lauf-Registry und schickt
+  `live-activity` mit `start`. `LiveRuns` zeigt sie und gibt ihre Adresse
+  zurück, eine eigene je Anzeige. Die geht an
+  `PUT /api/my/push/live` (`{token, environment, chat}` → 204; 404 ohne
+  Schlüssel; 409, wenn dort keine Antwort dieses Chats läuft). Nimmt der Server
+  sie nicht, verschwindet die Anzeige wieder.
+- **Danach** spricht nur der Server (`app/services/live_activity.py`): sofort
+  zur Bestätigung, bei jedem Wechsel und spätestens alle 10 Minuten. Die Adresse
+  liegt nur im Arbeitsspeicher neben dem Lauf. Jedes Ende des Laufs (Antwort,
+  Fehler, Stopp) nimmt die Anzeige weg; steht die App noch offen, tut es
+  zugleich die Seite.
+- **Feste Zeit:** Jede Meldung gilt 15 Minuten, der Stand vor der ersten nur
+  eine. Kommt nichts mehr nach (Server weg, iPhone lange ohne Netz), steht dort
+  **Zum Chat** ohne Zeit (iOS schaltet bis zu etwa einer Minute später um). Beim nächsten Öffnen räumt die App sie ab, iOS
+  spätestens nach acht Stunden.
+- **Nicht dabei:** Antworten über das eigene Abo (der Lauf gehört nicht zu
+  unserem Server), temporäre Chats, Vergleiche und Watches.
+- **Farben** kommen von iOS. Eigene passen nicht: Der Sperrbildschirm löst
+  Hintergrund und Schrift in verschiedenen Schemata auf.
+
+Tests: `tests/test_push.py`, `tests/js/native-live.test.mjs`,
+`RunActivityTests.swift`, `LiveRunsTests.swift`.
 
 ## Texte
 
@@ -959,7 +1056,8 @@ Sätze für Siri) und `ios/Consens/InfoPlist.xcstrings` (was iOS für die
 App zeigt, etwa die Kamera-Frage, das Menü des App-Symbols, und `CFBundleName` „consens“, mit dem iOS
 die App in eigenen Fragen nennt; ohne ihn hieße sie dort wie das Modul
 „Consens“). Das Widget hat eigene in `ios/ConsensWidget/` (Ansichten, Name
-und Beschreibung in der Galerie, der Knopf ↻; `CFBundleDisplayName`). Einzahl
+und Beschreibung in der Galerie, der Knopf ↻; `CFBundleDisplayName`), ebenso
+die Teilen-Erweiterung in `ios/ConsensShare/`. Einzahl
 und Mehrzahl sind ganze Sätze. Xcode trägt einen Text aus dem Code nur
 beim Öffnen in Xcode ein, nie in einer Build von der Kommandozeile:
 `tests/test_ios_strings.py` findet Texte ohne Eintrag und Einträge ohne
@@ -1031,11 +1129,12 @@ xcodebuild build -project ios/Consens.xcodeproj -scheme Consens -configuration R
 xcrun devicectl device install app --device <UDID> ios/build/device/Build/Products/Release-iphoneos/Consens.app
 ```
 
-- Registrieren muss man dafür nichts: Xcode signiert App und Widget mit dem
-  Sammelprofil des Teams (`*`, gilt ein Jahr), das auch jede
-  Schlüsselbund-Gruppe unter der Team-ID erlaubt. `io.consens.app` ist damit
-  noch nicht als App-ID angelegt; das brauchen erst Fähigkeiten wie Push
-  oder „Mit Apple anmelden“ und der App-Eintrag in App Store Connect.
+- Die App-Gruppe `group.io.consens.app` und Mitteilungen gehören zu einer
+  eigenen App-ID; das Sammelprofil des Teams (`*`) erlaubt sie nicht. Mit
+  `-allowProvisioningUpdates` legt Xcode beim ersten Mal die App-IDs
+  `io.consens.app` und `io.consens.app.share`, die Gruppe, die Fähigkeit
+  „Push Notifications“ und die Profile selbst an. Dafür muss das Team in Xcode angemeldet sein. Das Widget bleibt
+  beim Sammelprofil.
 - **Zweite App daneben:** `CONSENS_BUNDLE_ID=<andere Kennung>` am Ende des
   Build-Befehls gibt App, Widget und Schlüsselbund-Gruppe eigene Kennungen;
   ein `PRODUCT_BUNDLE_IDENTIFIER` auf der Kommandozeile gälte dagegen für
@@ -1047,7 +1146,8 @@ trotzdem (`WidgetStoreTests.swift`).
 
 Datenschutz-Manifeste: `ios/Consens/PrivacyInfo.xcprivacy` nennt UserDefaults
 mit Grund `CA92.1` (das letzte Theme, die Wahl zum Diktieren beim Start),
-`ios/ConsensWidget/PrivacyInfo.xcprivacy` nichts. Wer ein API mit
+`ios/ConsensWidget/PrivacyInfo.xcprivacy` und
+`ios/ConsensShare/PrivacyInfo.xcprivacy` nichts. Wer ein API mit
 Grundpflicht einführt (Dateidaten, Startzeit des Geräts, freier Speicher,
 UserDefaults), trägt es dort ein; deshalb liegt die UserDefaults-Anbindung
 der App in `Shell.swift` und nicht in ConsensKit, das auch das Widget
@@ -1057,6 +1157,5 @@ Offen, in dieser Reihenfolge:
 
 1. Mit Apple anmelden (Pflicht neben Google-Login), Universal Links
    (`/.well-known/apple-app-site-association`, Fähigkeit `universal-links`),
-   Push über APNs, TestFlight.
-2. Ein Eintrag im Teilen-Sheet, der Text und Links annimmt (eigene
-   Extension), und der App-Store-Eintrag.
+   TestFlight.
+2. Der App-Store-Eintrag.

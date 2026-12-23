@@ -1,5 +1,5 @@
 {
-  "sources": "fc6f759d6f7d",
+  "sources": "fd08b39e7ae3",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -194,9 +194,12 @@
     "static/js/native-chat.js",
     "static/js/native-entry.js",
     "static/js/native-list-swipe.js",
+    "static/js/native-live.js",
     "static/js/native-navigation.js",
     "static/js/native-passages.js",
+    "static/js/native-push.js",
     "static/js/native-quote.js",
+    "static/js/native-shared.js",
     "static/js/notices.js",
     "static/js/passage-check.js",
     "static/js/plan-checker.js",
@@ -677,13 +680,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.7091c46c1fbc.js",
+      "src": "/static/dist/head.ce563a7b47d4.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.d63735eaf3e3.js",
+      "src": "/static/dist/auth.5a77b9226ed2.js",
       "module": false,
       "defer": true
     },
@@ -701,7 +704,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.77846be38bf1.js",
+      "src": "/static/dist/app.712ccd97fbe8.js",
       "module": false,
       "defer": true
     }

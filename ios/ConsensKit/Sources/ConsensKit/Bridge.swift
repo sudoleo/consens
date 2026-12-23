@@ -50,6 +50,9 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     /// moves (`KeyboardMotion`), as a `consens-native:keyboard` event.
     case keyboard
     case launchDictation = "launch-dictation"
+    /// A running answer on the Lock Screen (`RunActivity`). Its address goes
+    /// to the server, which alone can end it while the app sleeps.
+    case liveActivity = "live-activity"
     /// The shell declares microphone use. WebKit handles capture and permission.
     case microphone
     case navigation
@@ -58,10 +61,16 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     /// them: WebKit tells the app neither an input's `accept` nor its
     /// `capture`, so an `<input type="file">` can only open the same choice.
     case pickFiles = "pick-files"
+    /// Notifications while the app is closed (`PushRequest`). The page signs
+    /// the phone on at the server with the address it gets here.
+    case push
     /// The page has painted its first finished frame; the app's cover goes.
     case ready
     case saveFile = "save-file"
     case share
+    /// What other apps shared waits in the app until an account can take it.
+    /// The app says so with `consens-native:enter` (`Entrance.shared`).
+    case sharedItems = "shared-items"
     case signInGoogle = "sign-in.google"
     /// The sign-in page of a service the person connects, in Safari's sheet.
     case webSignIn = "web-sign-in"
@@ -119,6 +128,17 @@ public enum BridgeCommand: Equatable, Sendable {
     /// One of the app's pickers at once, the files read for the page.
     case pickFiles(FilePick)
     case widgetAccess(WidgetAccessRequest)
+    case sharedItems(SharedItemsRequest)
+    case push(PushRequest)
+    case liveActivity(LiveActivityRequest)
+}
+
+/// `take` hands over the oldest drop and keeps it, so that a page that goes
+/// away in between loses nothing. `done` removes it, `clear` all of them.
+public enum SharedItemsRequest: Equatable, Sendable {
+    case take
+    case done(String)
+    case clear
 }
 
 /// What the admin page asks about the widget's access. The token goes one
@@ -355,6 +375,21 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return payload.command()
+        case Capability.sharedItems.rawValue:
+            guard let payload = try? decoder.decode(Body<SharedItemsPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return payload.command()
+        case Capability.push.rawValue:
+            guard let payload = try? decoder.decode(Body<PushPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return .success(.push(payload.action))
+        case Capability.liveActivity.rawValue:
+            guard let payload = try? decoder.decode(Body<LiveActivityPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return payload.command()
         default:
             // `keyboard` is the app's to send, never the page's to ask.
             return .failure(.unsupported)
@@ -431,6 +466,41 @@ public enum BridgeRequest {
         }
     }
 
+    private struct SharedItemsPayload: Decodable {
+        let action: String
+        let id: String?
+
+        func command() -> Result<BridgeCommand, BridgeFailure> {
+            switch (action, id) {
+            case ("take", nil): .success(.sharedItems(.take))
+            case ("done", let id?) where (1...100).contains(id.count): .success(.sharedItems(.done(id)))
+            case ("clear", nil): .success(.sharedItems(.clear))
+            default: .failure(.invalid)
+            }
+        }
+    }
+
+    private struct PushPayload: Decodable {
+        let action: PushRequest
+    }
+
+    private struct LiveActivityPayload: Decodable {
+        let action: String
+        let chat: String
+        let since: Double?
+
+        func command() -> Result<BridgeCommand, BridgeFailure> {
+            guard ChatID.isValid(chat) else { return .failure(.invalid) }
+            switch (action, since) {
+            case ("start", let since?) where since > 0:
+                let began = min(Date(timeIntervalSince1970: since / 1000), .now)
+                return .success(.liveActivity(.start(RunActivity(chat: chat, since: began))))
+            case ("end", nil): return .success(.liveActivity(.end(chat: chat)))
+            default: return .failure(.invalid)
+            }
+        }
+    }
+
     private struct SharePayload: Decodable {
         let title: String?
         let text: String?
@@ -475,7 +545,9 @@ enum WebAddress {
 /// in to Firebase with. `callback` is the address a `web-sign-in` ended at,
 /// for the page to redeem. `files` are a pick's, empty when the person closed
 /// the picker. `connected` and `tokenId` say whether the widget holds a
-/// token for this origin, and which.
+/// token for this origin, and which. `id`, `text` and `files` are a drop's.
+/// `permission`, `token` and `environment` are about notifications, where
+/// `connected` says whether this phone is signed on at Apple.
 public struct BridgeReply: Codable, Equatable, Sendable {
     public let ok: Bool
     public let completed: Bool?
@@ -484,11 +556,18 @@ public struct BridgeReply: Codable, Equatable, Sendable {
     public let files: [PickedFile]?
     public let connected: Bool?
     public let tokenId: String?
+    public let id: String?
+    public let text: String?
+    public let permission: PushPermission?
+    public let token: String?
+    public let environment: PushEnvironment?
     public let error: BridgeFailure?
 
     private init(
         ok: Bool, completed: Bool? = nil, idToken: String? = nil, callback: URL? = nil, files: [PickedFile]? = nil,
-        connected: Bool? = nil, tokenId: String? = nil, error: BridgeFailure? = nil
+        connected: Bool? = nil, tokenId: String? = nil, id: String? = nil, text: String? = nil,
+        permission: PushPermission? = nil, token: String? = nil, environment: PushEnvironment? = nil,
+        error: BridgeFailure? = nil
     ) {
         self.ok = ok
         self.completed = completed
@@ -497,6 +576,11 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         self.files = files
         self.connected = connected
         self.tokenId = tokenId
+        self.id = id
+        self.text = text
+        self.permission = permission
+        self.token = token
+        self.environment = environment
         self.error = error
     }
 
@@ -522,6 +606,20 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         BridgeReply(ok: true, connected: tokenId != nil, tokenId: tokenId)
     }
 
+    /// The oldest drop, or none.
+    public static func shared(_ items: SharedItems?) -> BridgeReply {
+        BridgeReply(ok: true, files: items?.files, id: items?.id, text: items?.text)
+    }
+
+    public static func push(_ permission: PushPermission, registered: Bool) -> BridgeReply {
+        BridgeReply(ok: true, connected: registered, permission: permission)
+    }
+
+    /// The phone's address at Apple, for the server.
+    public static func registered(token: String, environment: PushEnvironment) -> BridgeReply {
+        BridgeReply(ok: true, token: token, environment: environment)
+    }
+
     public static func refused(_ failure: BridgeFailure) -> BridgeReply {
         BridgeReply(ok: false, error: failure)
     }
@@ -535,6 +633,11 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         if let callback { result["callback"] = callback.absoluteString }
         if let connected { result["connected"] = connected }
         if let tokenId { result["tokenId"] = tokenId }
+        if let id { result["id"] = id }
+        if let text { result["text"] = text }
+        if let permission { result["permission"] = permission.rawValue }
+        if let token { result["token"] = token }
+        if let environment { result["environment"] = environment.rawValue }
         if let error { result["error"] = error.rawValue }
         if let files {
             result["files"] = files.map(\.webObject)

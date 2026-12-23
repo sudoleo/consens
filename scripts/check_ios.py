@@ -4,7 +4,7 @@ Three steps, stopping at the first that fails:
 
   1. swift format lint --strict over the app's Swift files (ios/.swift-format)
   2. swift test: ConsensKit, the app's logic, on the Mac without a simulator
-  3. xcodebuild test: the app, its widget and their tests in the iOS simulator
+  3. xcodebuild test: the app, its extensions and their tests in the iOS simulator
 
 Xcode 27.2 lets some warnings through -warnings-as-errors (a call into the
 main actor from a function nested in a closure was one), so steps 2 and 3
@@ -29,7 +29,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 IOS = ROOT / "ios"
 SOURCES = (
-    "Consens", "ConsensWidget", "ConsensTests", "ConsensUITests",
+    "Consens", "ConsensWidget", "ConsensShare", "ConsensTests", "ConsensUITests",
     "ConsensKit/Package.swift", "ConsensKit/Sources", "ConsensKit/Tests",
 )
 # The CI's macOS image has the same device (.github/workflows/tests.yml, job ios).

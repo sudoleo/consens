@@ -212,6 +212,38 @@ describe("native bridge", () => {
     await expect(window.App.native.pickFiles({ ...call, source: "camera" })).rejects.toMatchObject({ code: "unsupported" });
   });
 
+  it("takes what was shared as the app expects it", async () => {
+    const calls = fixture("shared-items");
+    const { window, postMessage } = inApp(replies.drop);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    for (const { call, id } of calls) await window.App.native.sharedItems(call, id);
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual(calls.map(({ request }) => request));
+    const { id, text, files } = replies.drop;
+    await expect(window.App.native.sharedItems("take")).resolves.toEqual({ id, text, files });
+    await expect(inApp(replies.done).window.App.native.sharedItems("take")).resolves.toEqual({ files: [] });
+  });
+
+  it("asks about notifications as the app expects it and hands back what it says", async () => {
+    const calls = fixture("push");
+    const { window, postMessage } = inApp(replies.pushAddress);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    for (const { call } of calls) await window.App.native.push(call);
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual(calls.map(({ request }) => request));
+    await expect(window.App.native.push("register")).resolves.toEqual(replies.pushAddress);
+    await expect(inApp(replies.failed).window.App.native.push("register")).rejects.toMatchObject({ code: "failed" });
+  });
+
+  it("starts and ends a running answer on the Lock Screen as the app expects it", async () => {
+    const calls = fixture("live-activity");
+    const { window, postMessage } = inApp(replies.pushAddress);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    for (const { args } of calls) await window.App.native.liveActivity(...args);
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual(calls.map(({ request }) => request));
+  });
+
   it("asks for the widget's access as the app expects it and hands back the app's reply", async () => {
     const { calls, tokenId } = fixture("widget-access");
     const { window, postMessage } = inApp(replies.connected);

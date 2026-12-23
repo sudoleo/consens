@@ -25,7 +25,7 @@ from cachetools import TTLCache
 
 from app.core.observability import safe_exception
 from app.core.security import db_firestore
-from app.services import apns, web_push
+from app.services import apns, live_activity, web_push
 from app.services.push_devices import APNS, WEB, FirestorePushDevices
 
 DONE, WAITING, FAILED = "done", "waiting", "failed"
@@ -130,12 +130,17 @@ class RunNews:
         self.began = time.monotonic()
         self.over = False
         self._asked: set = set()
+        # What a phone's Lock Screen shows of it, from the first frame on: a
+        # repeated request makes a RunNews as well, but never a run.
+        self.live = None
 
     def frame(self, kind: str, data) -> None:
         if self.silent or self.over or not isinstance(data, dict):
             return
+        self.live = self.live or live_activity.Run(self.uid, self.chat)
         if kind == "hold":
             hold = data.get("hold")
+            self.live.say(live_activity.WAITING if isinstance(hold, dict) else live_activity.WORKING)
             if isinstance(hold, dict) and hold.get("id") not in self._asked:
                 self._asked.add(hold.get("id"))
                 tell(self.uid, self.chat, WAITING)
@@ -144,8 +149,16 @@ class RunNews:
         elif kind == "error":
             # A Stop is no news to whoever pressed it.
             self._ended(None if data.get("code") == "cancelled" else FAILED)
+        else:
+            self.live.say()
+
+    def close(self) -> None:
+        """The run's thread is done, with or without a last frame."""
+        if self.live:
+            self.live.end()
 
     def _ended(self, news) -> None:
         self.over = True
+        self.live.end()
         if news and time.monotonic() - self.began >= SHORT_RUN_SECONDS:
             tell(self.uid, self.chat, news)

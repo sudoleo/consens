@@ -15,5 +15,13 @@
       { "mime": "image/jpeg", "name": "IMG_0001.jpeg", "size": 20971520 }
     ],
     "ok": true
-  }
+  },
+  "drop": {
+    "files": [{ "data": "UERG", "mime": "application/pdf", "name": "report.pdf", "size": 3 }],
+    "id": "001798000000000-5E9D3C1A-0000-4000-8000-000000000001",
+    "ok": true,
+    "text": "https://example.org/"
+  },
+  "pushState": { "connected": false, "ok": true, "permission": "default" },
+  "pushAddress": { "environment": "development", "ok": true, "token": "0a1b" }
 }
