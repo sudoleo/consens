@@ -13143,7 +13143,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Schirm (Turn oder Anfrage), meldet `look` sie als gesehen.
 - `chat-list.js` fragt `groupOf` nach den Gruppen über „Pinned“ und merkt sich die
   Gruppe an der Zeile (`data-place`); nur ein Wechsel bewegt Zeilen (FLIP). `dress`
-  schreibt `data-task`, `.task-time` und `.task-dot`.
+  schreibt `data-task`, `.task-time` (ganze Minuten, in der ersten nichts) und `.task-dot`.
   Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
   `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
   einmal an. Der Chat, der gerade offen ist, zählt nicht mit.

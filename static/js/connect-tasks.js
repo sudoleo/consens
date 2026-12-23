@@ -371,8 +371,11 @@
     return say(App.agentActivity?.stepWords?.(task.step) || "Thinking…");
   }
 
-  // Whole minutes gone by, one from the start.
-  const age = task => (task.since ? App.format.duration(Math.floor((Date.now() - task.since) / 60000) * 60000, { minutes: true }) : "");
+  // Whole minutes gone by; none in the first, where the chat itself counts seconds.
+  function age(task) {
+    const minutes = task.since ? Math.floor((Date.now() - task.since) / 60000) : 0;
+    return minutes > 0 ? App.format.duration(minutes * 60000, { minutes: true }) : "";
+  }
 
   // --- In the list (chat-list.js) ---------------------------------------------------
 

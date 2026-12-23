@@ -99,6 +99,13 @@ describe("App.connectTasks", () => {
     expect(button.hasAttribute("aria-description")).toBe(false);
   });
 
+  it("counts whole minutes, and nothing in the first one", async () => {
+    const { tasks, window } = boot();
+    window.App.format = { duration: ms => `${ms / 60000} min` };
+    const ran = seconds => tasks.age({ since: Date.now() - seconds * 1000 });
+    expect([ran(0), ran(59), ran(61), ran(200), tasks.age({ since: 0 })]).toEqual(["", "", "1 min", "3 min", ""]);
+  });
+
   it("puts a task that waits for the person where they look, also when one of its helpers asks", async () => {
     const { tasks, streams } = boot();
     await settle();

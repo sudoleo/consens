@@ -139,3 +139,45 @@ def test_typing_and_escape_need_no_click_into_the_field(desk):
     page.locator(FIELD).fill("")
     page.keyboard.press("Escape")
     page.wait_for_function("() => !window.isRunActive()")
+
+
+def test_the_list_is_walked_with_the_keyboard_and_never_marked(desk):
+    page = desk
+    row(page, "Bewerbung kürzen").dblclick()
+    expect(page.locator("#threadAskText")).to_have_text("Kürze die Bewerbung.")
+    assert not page.evaluate("() => String(getSelection()).trim()")
+    titles = page.locator("#bookmarksContainer .bookmark > p").all_text_contents()
+    page.locator("#bookmarksContainer .bookmark > p").first.focus()
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate("() => document.activeElement.textContent") == titles[1]
+    before = path(page)
+    page.keyboard.press("Alt+ArrowUp" if titles.index("Bewerbung kürzen") else "Alt+ArrowDown")
+    page.wait_for_function("before => location.pathname + location.hash !== before", arg=before)
+
+
+def test_a_file_dropped_beside_the_field_is_attached(desk):
+    page = desk
+    drop = """type => { const data = new DataTransfer(); data.items.add(new File(['Notizen'], 'Notizen.txt', { type: 'text/plain' }));
+      return document.querySelector('#appMain').dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data })); }"""
+    page.evaluate(drop, "dragenter")
+    expect(page.locator(".chat-input-container")).to_have_class(re.compile("is-image-dragover"))
+    assert page.evaluate(drop, "drop") is False
+    expect(page.locator("#attachmentBar")).to_contain_text("Notizen")
+
+
+def test_a_question_of_the_ai_is_answered_with_its_digit(desk):
+    page = desk
+    pick(page, OPUS)
+    ask(page, "Welche Farbe?")
+    page.wait_for_function("() => window.isRunActive()")
+    frame(page, "hold", hold={"id": "b00000000003", "timeout_seconds": 43200, "kind": "ask", "ask": "choice", "multiple": False,
+                              "request": "Welche Farbe?", "choices": ["Rot", "Blau"], "options": []})
+    answers = page.locator("#agentHold .agent-ask-choice")
+    expect(answers).to_have_count(2)
+    expect(answers.first).not_to_have_attribute("aria-disabled", "true")
+    expect(page.locator(FIELD)).to_be_focused()
+    with page.expect_request(lambda request: request.url.endswith("/hold")) as sent:
+        page.keyboard.press("2")
+    body = sent.value.post_data_json
+    assert (body["action"], body["choice"]) == ("choose", 1)
+    expect(page.locator(FIELD)).to_have_value("")
