@@ -59,5 +59,7 @@
   .agent-changes-name { flex-direction: column; gap: 0; }
   .agent-changes-name > span { max-width: 100%; }
   .agent-changes-file .agent-changes-stat { min-width: 0; }
-  .agent-changes-file:not(:disabled) > .agent-changes-kind { display: none; }
+  .agent-changes-file:not(:disabled, .is-told) > .agent-changes-kind { display: none; }
+  .agent-changes-file.is-told { flex-wrap: wrap; row-gap: 0; }
+  .agent-changes-file.is-told > .agent-changes-kind { order: 1; flex-basis: 100%; padding-left: var(--changes-name, 30px); }
 }

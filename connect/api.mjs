@@ -10,6 +10,7 @@ import { Branches } from "./branch.mjs";
 import { ownWords } from "./checks.mjs";
 import { branchOf, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
+import { isKept } from "./kept.mjs";
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { plainText, sumOf } from "./proof.mjs";
@@ -696,7 +697,8 @@ export class Api {
   }
 
   files(_request, id) {
-    return json(200, { files: this.store.files(id) });
+    // What was kept of the person's own is found at the change it belongs to.
+    return json(200, { files: this.store.files(id).filter((file) => !isKept(file)) });
   }
 
   /** The name comes as encodeURIComponent wrote it, because it travels in a header. */

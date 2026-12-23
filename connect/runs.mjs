@@ -22,6 +22,7 @@ import { instructions, projectRules, withHistory } from "./instructions.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { cutOff, resumable } from "./resume.mjs";
+import { Kept } from "./kept.mjs";
 import { Projects } from "./projects.mjs";
 import { Slots } from "./slots.mjs";
 import { Several, undecided } from "./several.mjs";
@@ -75,6 +76,7 @@ export class Runs {
     this.tasks = new Tasks({ store, running: this.running });
     this.news = new News({ store, running: this.running, send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
+    this.kept = new Kept({ store, projects: this.projects, changes, log });
     this.helpers = new Helpers(this, { offers, limited, label });
     this.consens = new ConsensHelpers(this, { send });
     this.several = new Several(this);
@@ -145,7 +147,10 @@ export class Runs {
         continue;
       }
       if (turn?.named) this.consens.over(turn.client_request_id);
-      if (turn?.status === "pending") this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
+      if (turn?.status === "pending") {
+        this.kept.after(chat.id, turn);
+        this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
+      }
       // The answer had ended, and only its chat was not written any more.
       else this.store.keep(turn ? this.ended(chat, turn) : { ...chat, running: 0 });
     }
@@ -355,6 +360,7 @@ export class Runs {
       this.intact(run);
       run.missing = await this.missing(run);
       run.reads = run.missing?.folders || [];
+      if (run.missing && !parent) await this.kept.before(run.chat, turn, run.missing);
       if (run.stopping || run.over) return this.end(run, { k: "failed", code: run.stopping || "interrupted" });
       this.intact(run);
       let result = await this.ask(run, folder);
@@ -395,7 +401,14 @@ export class Runs {
 
   /** What the answer changed in its folder, for the turn. */
   async compared(run) {
-    const changes = run.changing && !run.over && await this.changes.finish(run.changing);
+    if (!run.changing || run.over) return;
+    let edited = [];
+    try {
+      edited = [...this.edited(run)];
+    } catch (error) {
+      this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
+    }
+    const changes = await this.changes.finish(run.changing, edited);
     if (changes) run.turn.changes = changes;
   }
 
@@ -631,11 +644,16 @@ export class Runs {
   }
 
   /** Tells of a file whether the answer or a helper of it is known to have written it: an edit names it. What a command did with a file nobody can tell. */
-  worked({ chat, turn }) {
+  worked(run) {
+    const edits = this.edited(run);
+    return (name) => edits.has(name);
+  }
+
+  /** The files the answer and its helpers say they edited. */
+  edited({ chat, turn }) {
     const helpers = this.store.children(chat).filter(({ parent }) => parent.turn === turn.id).map(({ id, turn_count: last }) => this.store.shown(() => this.store.turn(id, last)));
     const steps = [turn, ...helpers].flatMap((one) => one?.agent_activity || []).filter(({ status }) => status === "succeeded");
-    const edits = new Set(steps.filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
-    return (name) => edits.has(name);
+    return new Set(steps.filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
   }
 
   /** Where the bytes of a question's file are: with the chat the person asked in. */
@@ -1077,6 +1095,7 @@ export class Runs {
     const record = run.read && chat.sessions[run.provider];
     if (record) chat = { ...chat, sessions: { ...chat.sessions, [run.provider]: { ...record, seen: turn.position } } };
     let failure = result.k === "done" ? null : result;
+    if (run.missing) this.kept.after(run.chat, turn);
     let saved = this.close(chat, turn, failure);
     if (!failure) this.after?.concluding(run, turn);
     const error = this.store.keep(saved, turn);

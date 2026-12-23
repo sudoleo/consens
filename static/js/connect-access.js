@@ -689,7 +689,9 @@
     App.changedFiles.draw(body, { key: `${turn.plan_chat}:${turn.id || turn.turn_id}`, ...turn.changes, there: handedOver(turn),
       lines: index => connect.ask(own.device, "GET", `${base}/changes/${index}`)
         .catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
-      trouble: error => (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(own.device) })
+      own: file => App.agentWorkspace.download(turn.plan_chat, { id: file.own, name: file.path.split("/").at(-1) }),
+      trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.")
+        : error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(own.device) })
         : t("That didn’t work. Try again.")) });
   }
 

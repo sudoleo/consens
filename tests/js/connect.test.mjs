@@ -193,6 +193,17 @@ describe('what comes back from a computer', () => {
     expect(data.events.map(event => event.seq)).toEqual(shape.events.map(event => event.seq));
   });
 
+  it('takes from the list of changed files only what it knows, and each keeps its place', async () => {
+    const own = 'f'.repeat(32);
+    const files = [{ path: 'a.js', kind: 'changed', added: 1, removed: 2, lines: true, replaced: true, own }, 'x', { path: 'b.js', kind: 'evil', replaced: 1, own }, { path: 'c.js', kind: 'deleted', replaced: true, own: '../c' }];
+    const turn = { id: 't'.repeat(32).replaceAll('t', '1'), question: 'Q', consensus: 'A', status: 'completed', agent_settings: {}, changes: { files, more: 0 } };
+    const { connect } = await boot(undefined, { answer: url => (url.includes('/conversation') ? new Response(JSON.stringify({ turns: [turn] }), { status: 200, headers: { 'Content-Type': 'application/json' } }) : null) });
+    const { turns } = await (await connect.fetch(`/bookmarks/${OWN}/conversation`)).json();
+    const plain = { added: 0, removed: 0, lines: false };
+    expect(turns[0].changes.files).toEqual([{ path: 'a.js', kind: 'changed', added: 1, removed: 2, lines: true, replaced: true, own }, { path: '', kind: 'changed', ...plain },
+      { path: 'b.js', kind: 'changed', ...plain }, { path: 'c.js', kind: 'deleted', ...plain, replaced: true }]);
+  });
+
   it('says its own words for a refusal, never the computer’s', async () => {
     const { connect } = await boot(undefined, { answer: url => (url.includes('/conversation')
       ? new Response(JSON.stringify({ error: '<b>pwned</b>', code: 'device_offline' }), { status: 503 }) : null) });

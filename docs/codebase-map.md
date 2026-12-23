@@ -13371,7 +13371,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `projects.mjs` gibt mehreren Modellen mit derselben Frage je eine Kopie des Projekts, sagt dem
   Agenten bei jeder Nachricht, was von der gewählten Antwort noch im Projekt fehlt (`missing`),
   und vergleicht nach seiner Antwort (`arrived`) ([Vertrag](connect.md#kopien-eines-projekts)).
-  Helfer arbeiten direkt im Projekt. **Ins Projekt schreibt nur das Programm des Anbieters, nie
+  `kept.mjs` (`Kept.before`/`after`, gerufen aus `Runs.drive`, `conclude` und `recover`) legt vorher
+  ab, was der Nutzer selbst an diesen Dateien geändert hatte, und trägt danach in `turn.changes`
+  ein, wovon etwas weg ist. Helfer arbeiten direkt im Projekt. **Ins Projekt schreibt nur das Programm des Anbieters, nie
   dieses.** Welcher Ordner das Projekt ist, sagt `Runs.projectOf` aus der Zugriffsstufe des Chats.
   Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,

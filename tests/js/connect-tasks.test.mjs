@@ -52,6 +52,16 @@ describe("App.connectTasks", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it("lets a question to several models wait as long as all of them do", async () => {
+    const asked = (...states) => [{ id: "several", kind: "tool", name: "ask_several", helpers: states.map((state) => ({ state })) }];
+    const run = { runId: "r", status: "running", bookmark: { id: chat(9), title: "Compare" }, startedAt: Date.now(), config: { executionMode: "agent", planDevice: MAC }, metadata: { agentActivity: asked("queued", "queued") } };
+    const { tasks, window } = boot({ runs: [run] });
+    const now = (events) => { run.metadata.agentActivity = events; window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change")); return tasks.get(chat(9)).state; };
+    expect(tasks.get(chat(9)).state).toBe("queued");
+    expect(now(asked("running", "queued"))).toBe("running");
+    expect(now(asked("queued", "done"))).toBe("running");
+  });
+
   it("groups what the computer says, and moves the list only for a chat that changes its group", async () => {
     const { tasks, streams, state } = boot();
     await settle();

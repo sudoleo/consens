@@ -330,6 +330,14 @@ describe('what an answer changed', () => {
     const error = await view.lines(2).catch(caught => caught);
     expect(view.trouble(error)).toBe('Mac isn’t reachable.');
   });
+
+  it('hands over the user’s own version of a replaced file, and says when it is gone', async () => {
+    const { App, view } = await drawn({ files: [file('src/a.js', { replaced: true, own: 'f'.repeat(32) })] });
+    App.agentWorkspace = { download: vi.fn(async () => {}) };
+    await view.own(view.files[0]);
+    expect(App.agentWorkspace.download).toHaveBeenCalledWith(OWN, { id: 'f'.repeat(32), name: 'a.js' });
+    expect(view.trouble(Object.assign(new Error(), { status: 404 }))).toBe('This version isn’t available anymore.');
+  });
 });
 
 describe('the card of a message that was not taken', () => {

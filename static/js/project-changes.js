@@ -24,6 +24,7 @@
 
   const words = (value, most) => (typeof value === "string" ? value.slice(0, most) : "");
   const number = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
+  const count = value => App.format?.number?.(value) ?? value;
   function element(tag, className, parts = []) {
     const node = Object.assign(document.createElement(tag), { className });
     node.append(...parts);
@@ -60,15 +61,15 @@
     for (const item of (Array.isArray(raw) ? raw : []).slice(0, MOST)) {
       const path = words(item?.path, PATH_CHARS);
       if (!path || !["added", "changed", "deleted"].includes(item.kind)) continue;
-      files.push({ path, kind: item.kind, added: number(item.added), removed: number(item.removed), lines: item.lines === true, open: Object.hasOwn(WHY, item.open) ? item.open : "", seen: words(item.seen, 64) });
+      files.push({ path, kind: item.kind, added: number(item.added), removed: number(item.removed), lines: item.lines === true, open: Object.hasOwn(WHY, item.open) ? item.open : "", ...(item.open === "clash" || item.clash === true ? { clash: true } : {}), seen: words(item.seen, 64) });
     }
     return files;
   }
 
   function stat({ added, removed }) {
     const box = given(element("span", "agent-changes-stat"));
-    if (added) box.append(element("span", "is-added", [`+${added}`]));
-    if (removed) box.append(element("span", "is-removed", [`\u2212${removed}`]));
+    if (added) box.append(element("span", "is-added", [`+${count(added)}`]));
+    if (removed) box.append(element("span", "is-removed", [`\u2212${count(removed)}`]));
     return box;
   }
 
@@ -103,15 +104,17 @@
     return cut ? [box, element("p", "agent-changes-why", [App.t("The rest is too long to show here.")])] : [box];
   }
 
-  // `spec`: files (as `read` gives them), title, action { label, run }, and
+  // `spec`: files (as `read` gives them, `word` says what its kind does not, `clash` that the
+  // user changed it as well, `told` that the word stands on a phone too), title,
+  // note (a line under them), action { label, run }, and
   // look(file) for a difference, whose lines take comments where `source` names
   // the chat and the answer it is of (line-notes.js). Drawn again with the same files the page stays
   // as it is, and what was open stays open.
   function draw(host, spec) {
     if (!host) return;
-    const { files = [], total: all = files.length, title = "", action = null, look = null, source = "" } = spec || {};
+    const { files = [], total: all = files.length, title = "", note = "", action = null, look = null, source = "" } = spec || {};
     if (!files.length) { host.replaceChildren(); host._changes = null; return; }
-    const key = JSON.stringify([files, all, title, action?.label]);
+    const key = JSON.stringify([files, all, title, note, action?.label]);
     const own = host._changes ||= { key: "", open: new Set(), found: new Map() };
     Object.assign(own, { look, action, source, count: all });
     if (own.key === key) return;
@@ -119,13 +122,15 @@
     const held = host.contains(document.activeElement) ? document.activeElement.dataset.focus : "";
     const total = files.reduce((sum, file) => ({ added: sum.added + file.added, removed: sum.removed + file.removed }), { added: 0, removed: 0 });
     const words = title || (all === 1 ? App.t("1 file changed") : App.t("{count} files changed", { count: all }));
-    const head = element("div", "agent-changes-head", [element("h4", "agent-changes-title", [words]), stat(total)]);
+    const head = element("div", "agent-changes-head", [element("h4", "agent-changes-title", [words])]);
+    // A sum over part of the files would be wrong.
+    if (all === files.length) head.append(stat(total));
     if (action) {
       const node = button("agent-changes-action", [App.t(action.label)], () => own.action?.run());
       node.dataset.focus = "action";
       head.append(node);
     }
-    host.replaceChildren(element("section", "agent-changes", [head, element("ul", "agent-changes-list", files.map(file => item(own, file)))]));
+    host.replaceChildren(element("section", "agent-changes", [head, element("ul", "agent-changes-list", files.map(file => item(own, file))), ...(note ? [element("p", "agent-changes-why", [App.t(note)])] : [])]));
     if (held) [...host.querySelectorAll("[data-focus]")].find(node => node.dataset.focus === held)?.focus({ preventScroll: true });
   }
 
@@ -136,7 +141,10 @@
     if (cut) name.append(element("span", "agent-changes-folder", [file.path.slice(0, cut - 1)]));
     const row = button("agent-changes-file", [mark(TYPES.find(([type]) => type.test(file.path))?.[1] || "page", "agent-changes-mark"), name], () => flip());
     row.dataset.focus = `file:${file.path}`;
-    if (KINDS[file.kind]) row.append(element("span", "agent-changes-kind", [App.t(KINDS[file.kind])]));
+    // Said before anybody opens it: the AI may leave only one of the two changes.
+    const word = file.clash ? "Also changed by you" : file.word || KINDS[file.kind];
+    row.classList.toggle("is-told", Boolean(file.clash || file.told));
+    if (word) row.append(element("span", "agent-changes-kind", [App.t(word)]));
     if (file.lines) row.append(stat(file));
     const opens = Boolean((file.lines && own.look) || file.open);
     row.disabled = !opens;

@@ -3,7 +3,10 @@
  * not by asking git: git runs what a repository's own settings name, and those
  * may have been written by an answer a moment ago.
  */
+import fs from "node:fs";
 import path from "node:path";
+
+const RULES_BYTES = 256 * 1024;
 
 /** One line as a rule, or null. Everything git knows except a backslash before a trailing space. */
 function rule(line) {
@@ -60,4 +63,30 @@ export function ignoring(read) {
     return answer;
   };
   return (name, folder = false) => ignored(name, folder);
+}
+
+function rulesIn(file) {
+  try {
+    const stat = fs.lstatSync(file);
+    return stat.isFile() && stat.size <= RULES_BYTES ? fs.readFileSync(file, "utf8") : "";
+  } catch {
+    return "";
+  }
+}
+
+/** The repository `folder` belongs to, up to the person's home, or `folder` itself. Its rules count in a folder further down as well. */
+function repositoryOf(folder, home) {
+  for (let at = folder; at !== home && path.dirname(at) !== at; at = path.dirname(at)) if (fs.lstatSync(path.join(at, ".git"), { throwIfNoEntry: false })) return at;
+  return folder;
+}
+
+/** Whether git leaves a name of `folder` out: `(name, isFolder)`. */
+export function ignoredIn(folder, home) {
+  const root = repositoryOf(folder, home);
+  const above = path.relative(root, folder).split(path.sep).filter(Boolean).join("/");
+  const own = [home && path.join(home, ".config", "git", "ignore"), path.join(root, ".git", "info", "exclude")].filter(Boolean).map(rulesIn).join("\n");
+  const ignored = ignoring((name) => `${name === ".gitignore" ? `${own}\n` : ""}${rulesIn(path.join(root, ...name.split("/")))}`);
+  // A folder that its own repository ignores was still given to the chat: then only what lies in it is asked about.
+  if (above && ignored(above, true)) return ignoring((name) => rulesIn(path.join(folder, ...name.split("/"))));
+  return (name, isFolder) => ignored(above ? `${above}/${name}` : name, isFolder);
 }

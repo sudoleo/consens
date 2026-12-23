@@ -51,6 +51,13 @@ describe("App.projectChanges", () => {
       "Your project has other changes at the same place. The AI has to combine them."]);
   });
 
+  it("says of a file before it is opened that the user changed the same place", () => {
+    const { changes, host, rows } = boot();
+    changes.draw(host, { files: changes.read([{ path: "a", kind: "changed", open: "clash" }, { path: "b", kind: "deleted", open: "clash" }, { path: "CLAUDE.md", kind: "added", open: "guarded", clash: true },
+      { path: "c", kind: "added", open: "guarded", clash: 1 }, { path: "d", kind: "changed" }]) });
+    expect(rows().map((row) => row.querySelector(".agent-changes-kind")?.textContent)).toEqual(["Also changed by you", "Also changed by you", "Also changed by you", "New", undefined]);
+  });
+
   it("lists the files and opens a difference with the numbers of its lines", async () => {
     const { changes, host, rows } = boot();
     const look = vi.fn(async () => DIFF);
@@ -118,6 +125,19 @@ describe("App.projectChanges", () => {
     expect(host.querySelector("h4").textContent).toBe("230 files not in your project yet");
     await changes.follow(host, { chat: "pc_x" });
     expect(host.querySelector("h4").textContent).toBe("230 files changed");
+  });
+
+  it("gives no sum for a list that is not whole, and says why a file has no lines", () => {
+    const { changes, host, rows, window } = boot();
+    window.App.format = { number: (value) => value.toLocaleString("de-DE") };
+    const files = [{ ...FILES[1], kind: "changed", word: "Line endings changed" }, { ...FILES[0], open: "", added: 1200 }];
+    changes.draw(host, { files });
+    expect(host.querySelector(".agent-changes-head .agent-changes-stat").textContent).toBe("+1.200\u22121");
+    expect(rows()[0].querySelector(".agent-changes-kind").textContent).toBe("Line endings changed");
+    changes.draw(host, { files, total: 9, note: "Not all." });
+    expect(host.querySelector(".agent-changes-head .agent-changes-stat")).toBeNull();
+    expect(host.querySelector("h4").textContent).toBe("9 files changed");
+    expect(host.querySelector(".agent-changes > .agent-changes-why").textContent).toBe("Not all.");
   });
 
   it("a computer that does not answer changes nothing on the page, and another account sees nothing", async () => {

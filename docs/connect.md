@@ -726,7 +726,8 @@ Programm, sind wartende Fragen `interrupted` und beginnen später nicht von selb
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
 label}`, dazu solange es läuft oder ansteht `{request, since, step}`, danach `{turn,
 request, gist, code, resets_at, resumable, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
-ihre Worte macht, `gist` ist die erste einfache Zeile der Antwort. Beginn und Ende gehen
+ihre Worte macht, `gist` ist die erste einfache Zeile der Antwort. Eine Frage an mehrere Modelle ist
+`queued`, solange alle auf Platz warten. Beginn und Ende gehen
 sofort hinaus, Schritte höchstens alle 400 ms. Der Text einer Antwort steht nie darin,
 temporäre Chats auch nicht. Wer neu verbindet, bekommt wieder alles.
 
@@ -852,6 +853,19 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   Haben zwei gewählte Antworten dieselbe Datei geändert, zählt nur gleicher Inhalt. Alles andere
   kann der Nutzer gewesen sein und bleibt offen. Steht eine Datei im Projekt wieder wie am Anfang,
   fehlt sie wieder.
+- **Was der Nutzer selbst an einer solchen Datei geändert hatte, prüft das Programm nach und glaubt
+  dafür nicht der KI** (`connect/kept.mjs`). Vor der Antwort legt es jede dieser Dateien ganz in
+  `chats/<chat>/files` ab (`kind: "kept"`, nicht in `GET /files/{chat}`), auch die, die sich
+  sauber zusammenführen ließen. Danach, auch nach Stopp und beim nächsten Start nach einem
+  Absturz, vergleicht es, ob seine Zeilen noch dastehen (`difference.mjs replaced`): Verschoben
+  zählt als da, umformuliert nicht, eine Löschung ist weg, wenn ihre Zeilen wieder da sind. Ohne
+  lesbare Zeilen (Bild, über 1 MB) zählt jeder andere Inhalt als ersetzt. Steht alles noch, geht
+  die Ablage wieder. Sonst heißt es in `turn.changes` `replaced: true`, und `own` ist die Kennung
+  der ganzen Fassung für `GET /files/{chat}/{file}`. Fehlt die Liste oder die Datei darin, kommt
+  sie dazu. Zurückgeschrieben wird nichts. Je Chat bleiben höchstens 100 MB, die ältesten gehen
+  zuerst; für eine größere Datei steht nur `replaced` da. Ablage und Hinweis gehen mit dem Chat
+  und kommen beim Abzweigen mit. Ist das Projekt danach nicht erreichbar, bleibt die Ablage
+  liegen, und die Liste sagt nichts.
 - **Die Kopie einer gewählten Antwort löscht das Programm nie von selbst.** Fehlt nichts mehr,
   wird sie nur nicht mehr verglichen (`settled`). Im Projekt kann das Ergebnis aus mehreren
   Fassungen zusammengesetzt sein, und nur in der Kopie steht diese eine noch ganz. Sie geht mit
@@ -918,7 +932,8 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
 Beide lesen nur. Der Pfad steht im Körper und nicht in der Adresse, denn Adressen landen in
 Protokollen. `seen` steht für beide Fassungen, wie die Seite sie zeigt. Der Vergleich zeigt immer,
 was im Projekt heute steht und was daraus würde. `clash: true` an einer geschützten Datei
-(`guarded`) heißt, dass der Nutzer sie auch selbst geändert hat.
+(`guarded`) heißt, dass der Nutzer sie auch selbst geändert hat. Bei `clash` steht schon in der
+geschlossenen Zeile „Auch von dir geändert“, bei sauber Zusammengeführtem nicht.
 
 `pick`, `resume` und Notizen an Helfer beginnen Arbeit oder sagen ihr etwas und brauchen deshalb
 die [Unterschrift](#unterschrift) wie `POST /agent`. Wo der Chat keine verlangt, geht es auch ohne;
@@ -2009,14 +2024,20 @@ eingeschaltet war.
 sich dort nichts geändert hat:
 
 ```
-{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"]}],
- more: 0}
+{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"], ends?: true, replaced?: true, own?: "<32 hex>"}],
+ more: 0, partial?: true}
 ```
 
 `path` ist relativ zum Ordner, mit `/`. Höchstens 200 Einträge, `more` zählt den Rest.
 `added`/`removed` sind Zeilen, `lines` sagt, ob es einen Unterschied zu zeigen gibt.
 `rights`: Die Rechte der Datei vorher und nachher, wenn sie andere sind; eine Datei, an
-der sich nur das geändert hat, steht mit 0 Zeilen da.
+der sich nur das geändert hat, steht mit 0 Zeilen da. `ends`: Nur die Zeilenenden sind andere.
+`replaced`: Was der Nutzer dort vor dieser Antwort geändert hatte, steht so nicht mehr in der Datei
+([wann das geprüft wird](#kopien-eines-projekts)). Die Seite zeigt solche Dateien zuerst und gibt
+mit `own` seine ganze Fassung, auch wo der Unterschied gekürzt ist oder keine Zeilen hat.
+Eine Verknüpfung steht als solche da, ohne Zeilen; wohin sie führt, sieht niemand nach.
+`partial`: Nicht jede Datei ließ sich ansehen, etwa weil es zu viele sind. Dann stehen auch die
+Dateien da, die die KI nach ihren Schritten bearbeitet hat, und die Seite sagt, dass etwas fehlen kann.
 
 **Die Liste zeigt, was sich im Ordner während der Antwort geändert hat**, gleich durch wen: auch,
 was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat. Sie ist nur zum Ansehen
@@ -2040,8 +2061,13 @@ keine Textdatei oder ein Hardlink ist oder nicht rechtzeitig kopiert war, steht
 mit `lines: false` da. Die gezeigten Zeilen (bis 1 MB je Antwort) liegen beim Chat und gehen mit ihm.
 
 Nicht in der Liste stehen Ordner für sich allein, `.git`, `node_modules`, `venv`, Zwischenspeicher,
-Bauordner und alles ab 20 000 Dateien. Was sich vor oder nach der Antwort nicht ansehen ließ
+Bauordner, Ordner, die `.gitignore` nennt, und, was ein Befehl jenseits von 20 000 Dateien geändert hat. Was sich vor oder nach der Antwort nicht ansehen ließ
 (Lesefehler), fehlt ebenfalls: Unbekannt heißt nicht, dass es die Datei nicht gab.
+In Bauordnern und den Ordnern aus `.gitignore` (gelesen wie bei `@`, nach dem Stand vor der Antwort) steht
+nur, was die KI nach ihren Schritten selbst bearbeitet hat: eine neue Datei mit Zeilen, eine vorhandene ohne,
+denn von ihr gibt es keine Kopie. So verdrängt kein Testbericht mit tausend Dateien die eigentliche Änderung.
+Einzelne Dateien, die `.gitignore` nennt, etwa `.env`, stehen in der Liste. Eine eingecheckte Datei in
+einem solchen Ordner, die nur ein Befehl geändert hat, fehlt.
 
 **Leere Ordner von Claude Code:** Mit dem ersten Befehl in seiner Sandbox legt Claude Code im
 Arbeitsordner `.claude/.cc-writes` an, in einem vorhandenen `.git` außerdem `branches`, `glab-cli`,
@@ -2055,7 +2081,7 @@ bleiben leer und stehen nicht in der Liste.
 job = changes.begin({chat, turn, folder})   // folder: echter Pfad; wirft nie
 await job.ready                             // bevor jemand dort schreiben darf
 … das Anbieterprogramm arbeiten lassen …
-turn.changes = await changes.finish(job)    // null, wenn alles beim Alten blieb oder es zu lange dauert
+turn.changes = await changes.finish(job, edited)    // `edited`: Dateien, die die KI bearbeitet hat; null, wenn alles beim Alten blieb oder es zu lange dauert
 changes.drop(job)                           // stattdessen, wenn niemand mehr warten kann
 ```
 
