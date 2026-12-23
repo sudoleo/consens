@@ -13,7 +13,7 @@
 //
 // Solange eine Tastatur offen ist, setzt dieses Modul body.keyboard-open
 // und schreibt, wie weit die Unterkante des sichtbaren Viewports ueber der
-// des Layout-Viewports liegt, als --keyboard-lift an den Composer selbst
+// eines unten fixierten Kastens liegt, als --keyboard-lift an den Composer selbst
 // (nicht an <html>: eine Variable am Wurzelelement liess bei jedem Scroll
 // die Styles der ganzen Seite neu rechnen). Die iPhone-Tabs verwenden
 // bottom fuer unverzerrte Bedienungshilfen-Rahmen, der Browser transform.
@@ -478,6 +478,21 @@
     return window;
   }
 
+  // Where a box fixed to the bottom ends. With its address bar slid away
+  // Safari fixes boxes to a taller viewport than the root's height and
+  // reports a third height as innerHeight, so only a box itself knows.
+  let foot = null;
+  function footEdge() {
+    if (!foot) {
+      foot = document.createElement("div");
+      foot.className = "keyboard-foot";
+      foot.setAttribute("aria-hidden", "true");
+      foot.style.cssText = "position:fixed;bottom:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none";
+    }
+    if (!foot.isConnected) document.body.append(foot);
+    return foot.getBoundingClientRect().bottom;
+  }
+
   function readViewport() {
     // Hineingezoomt schrumpft das sichtbare Viewport auch ohne Tastatur.
     const unzoomed = Math.abs((viewport.scale || 1) - 1) < 0.01;
@@ -510,7 +525,10 @@
     predictedUntil = 0;
     const edge = viewport.offsetTop + viewport.height;
     if (open) rememberLift(layoutHeight - viewport.height);
-    write(open, Math.max(0, layoutHeight - edge), edge, viewport.offsetTop, covered);
+    // Both in the coordinates boxes are measured in: panned, Safari moves
+    // these along with the visible part.
+    const lift = open ? footEdge() - (viewport.pageTop - window.scrollY + viewport.height) : 0;
+    write(open, Math.max(0, lift), edge, viewport.offsetTop, covered);
     // innerHeight, not the root's height: Safari's toolbars sliding away
     // change the visible part and innerHeight alike, the root's height not.
     panned(media.matches && unzoomed && !open && !typing());
@@ -536,7 +554,7 @@
       && root.clientHeight - viewport.height <= KEYBOARD_MIN_PX) {
       glide();
       predictedUntil = performance.now() + PREDICTION_MS;
-      write(true, lift, root.clientHeight - lift);
+      write(true, footEdge() - root.clientHeight + lift, root.clientHeight - lift, 0, lift);
       // No keyboard came (a hardware keyboard): the composer goes back down.
       window.setTimeout(schedule, PREDICTION_MS + 20);
     }

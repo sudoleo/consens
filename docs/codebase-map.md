@@ -5900,7 +5900,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Textfeld fokussiert ist und `visualViewport` mehr als 120 px kürzer als
   `documentElement.clientHeight` ist (ungezoomt), setzt das Modul
   `body.keyboard-open` und schreibt `--keyboard-lift` (Abstand der sichtbaren
-  Unterkante über der Layout-Unterkante) an `.input-section` und den
+  Unterkante über der eines unten fixierten Kastens, gemessen an einem
+  unsichtbaren `.keyboard-foot`: Bei eingefahrener Adressleiste fixiert Safari
+  tiefer, als `documentElement.clientHeight` und `innerHeight` sagen) an `.input-section` und den
   sichtbaren Bereich als `--keyboard-top` (Safaris Verschiebung) und
   `--keyboard-height` an jede offene Ebene mit Feldern (`dialog[open]`,
   Memory- und Gmail-&-Calendar-Sheet) — nie an `<html>` (Apple-Audit D9).
