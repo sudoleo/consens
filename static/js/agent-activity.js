@@ -228,7 +228,9 @@
     if (item.name === 'web_search' && searchingLabel(item)) return searchingLabel(item);
     if (item.status === 'running') return tools[item.name]?.[1] || 'Working on a step…';
     // No search of the call ran (the service did not answer, no time left).
-    if (item.status === 'succeeded' && item.name === 'web_search' && item.outcome === 'failed') return 'Couldn’t search the web';
+    if (item.name === 'web_search' && (item.status === 'failed' || (item.status === 'succeeded' && item.outcome === 'failed'))) {
+      return item.reason === 'refused' ? 'The provider refused the web search' : 'Couldn’t search the web';
+    }
     if (item.status === 'succeeded' && item.name === 'web_search') return searchSummary(item);
     if (item.status === 'succeeded') return tools[item.name]?.[2] || `${toolName(item.name)} · Completed`;
     // Translated part by part: "{tool} · {state}" has no entry of its own.

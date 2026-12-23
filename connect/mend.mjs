@@ -110,7 +110,8 @@ export class Mender {
   async mend(run, turn, review, { due, items }, material) {
     const answer = turn.assistant_response;
     run.mending = true;
-    const anew = turn.provider === "chatgpt" && turn.agent_usage?.input_tokens >= ANEW_FROM;
+    const { input_tokens = 0, context_tokens = input_tokens } = turn.agent_usage || {};
+    const anew = turn.provider === "chatgpt" && context_tokens >= ANEW_FROM;
     const said = await this.ask(run, turn, `${anew ? `${ANEW}${material()}\n\n` : ""}${correctionRequest(answer, due, items)}`, anew).catch((error) => ({ k: "failed", code: error?.code }));
     const code = run.stopping || (said.k === "done" ? "" : said.code || "failed");
     if (code) return { text: answer, review: closed(review, run.stopping || run.spent ? whyNot(code) : WHY[code] || "failed") };

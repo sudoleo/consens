@@ -48,6 +48,7 @@ const PROFILE_FRESH = 10 * 60_000;
 export const UNLINKED_LIMIT = 60 * 60_000;
 /** Without any sign of the provider program. Longer than its longest command (10 minutes) and than any known silent thinking. */
 const SILENCE = 30 * 60_000;
+const TOOLS_OF_CODEX = "search_web";
 /** An interrupted provider program is killed long before that. */
 export const STOP_LIMIT = 15_000;
 /** How long a program that was told to end may take before its folder is looked at anyway. */
@@ -669,9 +670,9 @@ export class Runs {
     return folder;
   }
 
-  /** Where a provider's record of a chat belongs to. Codex keeps the rules and tools a thread began with, and what it was told then of the person's skills (`taught`); Claude Code only the folder. */
+  /** Where a provider's record of a chat belongs to. Codex keeps the rules and tools a thread began with, and what it was told then of the person's skills (`taught`); Claude Code only the folder. `TOOLS_OF_CODEX` changes with the tools of this program: a thread that began without one never gets it. */
   origin(provider, folder, commands, taught = "") {
-    return provider === "chatgpt" ? `${folder} ${commands}${taught && ` ${taught}`}` : folder;
+    return provider === "chatgpt" ? `${folder} ${commands}${taught && ` ${taught}`} ${TOOLS_OF_CODEX}` : folder;
   }
 
   remember(chatId, provider, session) {
@@ -712,10 +713,10 @@ export class Runs {
     run.origin = this.origin(provider, folder, commands, extras.taught);
     const chat = this.store.get(chatId);
     const before = chat.sessions[provider];
-    // One without a place was made when every chat had only its own folder.
+    // One of Claude Code's without a place was made when every chat had only its own folder.
     const may = access === "own" && !keyed(chat);
     const beside = run.side ? this.beside.read(chatId) : null;
-    let known = before && (before.origin ?? this.origin(provider, chat.folder, commands === "asks" ? "none" : commands)) === run.origin && (may || !this.recalls(provider, before)) && !this.foreign(before, who) ? before : null;
+    let known = before && (before.origin ?? (provider === "claude" && chat.folder)) === run.origin && (may || !this.recalls(provider, before)) && !this.foreign(before, who) ? before : null;
     run.home = known?.home;
     const home = this.store.path(run.home || chatId);
     // Without its record the work would begin again from the start, on files it has changed already.
@@ -768,7 +769,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), copy: Boolean(chat.copy),
-          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills,
+          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider,
         }),
       };
       const opening = this.drivers[provider].open({

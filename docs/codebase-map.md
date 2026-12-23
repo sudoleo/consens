@@ -13343,6 +13343,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   [Vertrag](connect.md#suchen-archivieren-abzweigen). Tests: `tests/connect/search.test.mjs`,
   `beside.test.mjs`, `branch.test.mjs`, `withdraw.test.mjs`. Die Seite erkennt ein Programm,
   das sie kann, an `chats` in `GET /agent/connect`.
+- `websearch.mjs`: die Websuche der ChatGPT-Modelle ([Vertrag](connect.md#an-echten-projekten-arbeiten)):
+  das Werkzeug `search_web`, seine Anfrage an `/v1/responses` mit der eingebauten Suche und der
+  Bericht daraus. `chatgpt.mjs` bietet es Codex an und zeigt es (`ChatGPTTurn.search`).
+  Tests: `tests/connect/websearch.test.mjs` gegen `fake_openai.mjs`.
 - `news.mjs`: sagt consens Kennung und Art, wenn ein Lauf endet oder wartet, für die Mitteilungen.
 - `consens_helpers.mjs`: Helfer, die ein Modell von consens sind. Ihr Lauf hat den Anbieter
   `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`
