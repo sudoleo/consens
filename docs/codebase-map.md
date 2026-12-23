@@ -13227,7 +13227,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   und die Freigabe auf erreichbaren Computern (`connectAccess.leave`, in `firebase.js`
   vor `signOut`, höchstens 3 s).
 - `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
-  (`open(device)` → erlaubt oder nicht) und die Zeilen Ordner und Erlaubte Geräte in
+  (`open(device)` → erlaubt oder nicht) zeigt bei einer Terminal-Anfrage (`command`)
+  den zum Zielrechner passenden lokalen Aufruf von `consens-connect asks`. Den kopierbaren
+  Befehl erzeugt die Seite selbst. Sie zeigt den mitgeschickten Gerätenamen und den
+  Vergleichscode zusammen und erklärt, wie Enter andere Geräte überspringt.
+  Die Freigabe erfolgt am Rechner. Das Modul zeichnet auch die Zeilen Ordner und Erlaubte Geräte in
   Settings › Connections, dahinter die von `connect-tools.js` (`App.connectTools`): eigene Skills
   und Werkzeuge an diesem Computer (`row`) und die Skills für `/` im Eingabefeld (`skills`,
   gelesen von `composer-slash.js`). `connectSetup.newPairing` schickt den Schlüssel beim Verbinden

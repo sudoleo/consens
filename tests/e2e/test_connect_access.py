@@ -129,7 +129,10 @@ class Station(Computer):
             refused = self.check(line, body)
             if refused:
                 return _json(route, {"error": "x", **refused}, refused["status"])
-            return _json(route, {"id": body["proof"]["key"], "state": "waiting", "code": code_of(body["proof"]["key"])}, 202)
+            pending = {"id": body["proof"]["key"], "state": "waiting", "code": code_of(body["proof"]["key"])}
+            if self.command:
+                pending["command"] = self.command
+            return _json(route, pending, 202)
         if path.startswith("/access/folders/"):
             self.folders = [item for item in self.folders if item["id"] != path.rsplit("/", 1)[1]]
             return _json(route, {"status": "ok"})
@@ -402,6 +405,7 @@ def test_a_new_browser_is_allowed_at_the_computer(browser, phase4_server, view):
         dialog = page.locator("#approveDialog")
         expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
         assert dialog.locator(".approve-code").inner_text() == code_of(station.key)
+        expect(dialog.locator(".approve-steps")).to_be_hidden()
         picture(page, "4-geraet", view)
         station.known = "allowed"
         expect(dialog).to_be_hidden(timeout=6000)
@@ -410,6 +414,37 @@ def test_a_new_browser_is_allowed_at_the_computer(browser, phase4_server, view):
         body = page.evaluate("() => window.__asked[0].body")
         assert body["project"] == {"id": "", "access": "all"}
         assert station.check("POST /agent", body) is None
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view, platform, language", [
+    (DESKTOP, "mac", "en"), (PHONE, "mac", "de"), ((320, 568, "dark"), "windows", "de"), (DARK, "linux", "de"),
+])
+def test_terminal_approval(browser, phase4_server, view, platform, language):
+    pc = device(platform=platform, name="Mac mini von Max" if platform == "mac" else "Studio")
+    station = Station({**pc, "access": 2}, chats=CHATS, known="")
+    station.command = "consens-connect asks"
+    station.others.append({**station.others[0], "id": "d" * 32, "name": "iPhone, consens", "state": "waiting"})
+    context, page, _ = start(browser, phase4_server, view, station, language=language,
+                             before="Object.defineProperty(navigator, 'clipboard', {value: {writeText: async line => window.copied = line}})")
+    try:
+        page.evaluate("id => { App.connectApprove.open(id); }", MAC)
+        dialog = page.locator("#approveDialog")
+        steps = dialog.locator(".approve-steps")
+        expect(steps).to_be_visible()
+        expect(steps).to_contain_text("PowerShell" if platform == "windows" else "Terminal")
+        expect(steps.locator(".approve-browser")).to_have_text(station.name)
+        expect(steps.locator(".approve-code")).to_have_text(code_of(station.key))
+        expect(steps.locator(".approve-skip")).to_contain_text("Several devices" if language == "en" else "Mehrere Geräte")
+        command = r'& "$HOME\.consens\bin\consens-connect.cmd" asks' if platform == "windows" else "~/.consens/bin/consens-connect asks"
+        expect(steps.locator("code")).to_have_text(command)
+        assert steps.evaluate("el => el.scrollWidth <= el.clientWidth")
+        picture(page, "4-terminal-" + platform, view)
+        steps.get_by_role("button", name="Copy the command" if language == "en" else "Befehl kopieren").click()
+        assert page.evaluate("window.copied") == command
+        station.known = "allowed"
+        expect(dialog).to_be_hidden(timeout=6000)
     finally:
         context.close()
 
