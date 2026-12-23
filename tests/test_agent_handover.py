@@ -110,7 +110,6 @@ def test_the_reaper_keeps_an_answer_that_already_stood(store, monkeypatch):  # n
     """The process dies during the review (hard kill): the reaper ends the
     run as cancelled, the user already took the answer and may have gone on.
     The turn stays answered, with its sources; only its review is cut off."""
-    from app.services.llm.agent_client import AgentCompletion
     script = Audit()
     loop = audit_loop(store, script)
     handed_over = AgentRunStore.hand_over
@@ -120,14 +119,16 @@ def test_the_reaper_keeps_an_answer_that_already_stood(store, monkeypatch):  # n
         handed = handed_over(self, uid, chat_id, turn_id, **kwargs)
         self._turn_ref(uid, chat_id, turn_id).update({"sources": [{"url": "https://example.com/a", "title": "A"}]})
         seen["fixed"] = self._turn_ref(uid, chat_id, turn_id).get().to_dict()
-        root = self.receipt_ref(uid, chat_id, turn_id).get().to_dict()
-        reaped = AgentCompletion()
-        reaped.failure = {"code": "run_interrupted", "error": "The server connection ended."}
-        self.finish_run(uid, chat_id, turn_id, completion=reaped, status="cancelled", run_token=root["run_token"])
+        # The reaper itself: a reviewer's step may still be open here, and it
+        # settles that before it ends the run.
+        self.receipt_ref(uid, chat_id, turn_id).update({"lease_until": datetime.now(timezone.utc) - timedelta(seconds=1)})
+        self.reap_delegation(uid, chat_id, turn_id)
+        seen["run"] = self.receipt_ref(uid, chat_id, turn_id).get().to_dict()["run_status"]
         return handed
     monkeypatch.setattr(AgentRunStore, "hand_over", and_die)
     list(loop.run())
     turn = store._turn_ref(UID, loop.chat_id, loop.turn_id).get().to_dict()
+    assert seen["run"] == "cancelled"
     assert turn["status"] == "completed" and "agent_failure" not in turn and "error_code" not in turn
     assert turn["assistant_response"] == seen["fixed"]["assistant_response"] == ANSWER
     assert [source["url"] for source in turn["sources"]] == ["https://example.com/a"]
