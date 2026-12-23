@@ -2222,13 +2222,14 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   oder am Rechner gelöscht ist, und alles beim Trennen, Abmelden und Kontowechsel.
 - **Rechner aus, schreiben:** Eine Nachricht an einen vorhandenen Chat wartet im Browser
   (`connect-outbox.js`, Bereich `outbox`) und steht als Zeile über dem Feld, mit
-  „Bearbeiten“ und einem Kreuz. Eine je Chat; was danach kommt, hängt sich an.
+  Stift und Kreuz wie jede wartende Nachricht (`App.agentActivity.changeButtons`). Eine je Chat;
+  was danach kommt, hängt sich an. Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
   - Sie geht hinaus, sobald der Rechner da ist und die Seite offen ist. Wer sie hat, sagt
     eine Frist im Eintrag, die in einem Schritt für alle Tabs vergeben wird. Die
     `client_request_id` bleibt; war unklar, ob die Nachricht ankam (`tried`), fragt die Seite
     zuerst mit `recover_only`. Bearbeiten lässt sie sich dann nicht mehr.
   - Nach 24 Stunden geht nichts mehr von selbst: Die Zeile sagt „Nicht gesendet“, die Worte
-    gehen über „Bearbeiten“ zurück ins Feld. Nach 7 Tagen ist sie weg.
+    gehen über den Stift zurück ins Feld. Nach 7 Tagen ist sie weg.
   - Es gelten dieselben Regeln wie sonst: Einwilligung, Unterschrift, Zugriff. Die Stufe ist
     die niedrigere aus der beim Schreiben und der, die der Rechner jetzt nennt. Lehnt er ab,
     bleibt die Nachricht mit dem Grund stehen und versucht es nicht noch einmal.
