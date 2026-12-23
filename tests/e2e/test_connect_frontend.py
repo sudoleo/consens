@@ -1237,7 +1237,11 @@ def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_serv
         if view[0] < 700:
             page.locator("#toggleSidebarButton").click()
         row = page.locator(".sidebar .bookmark.run-entry")
-        expect(row.locator(".task-time")).to_be_visible()
+        # The chat itself counts seconds; the row speaks up after a minute.
+        expect(row.locator(".task-time")).to_have_text("")
+        page.evaluate("""() => { const now = Date.now; Date.now = () => now() + 125000;
+          App.connectTasks.dress(document.querySelector('.sidebar .bookmark.run-entry')); }""")
+        expect(row.locator(".task-time")).to_have_text("2 Min.")
         expect(row.locator(".run-entry-status")).to_be_hidden()
         # The name glides out of the way (layout.css), so its place counts once it stands.
         page.wait_for_function("el => el.querySelector('.task-time').getBoundingClientRect().left >= el.querySelector('p').getBoundingClientRect().right", arg=row.element_handle())

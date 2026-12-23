@@ -123,10 +123,11 @@ Laufen unverändert weiter, damit die Kurven seit Mai 2026 durchgehen:
   selbst geht nie mit (Fragment, `consensioBeforeSend` schneidet es ab).
   Was daraus wurde, zeigt `ask` mit `source: link`.
 - `app_run_notify` (seit 2026-11-16, `source`: offer, settings; `result`:
-  granted, denied, default, off): Systemmeldungen für fertige Läufe
+  granted, denied, default, off, unreachable): Systemmeldungen für fertige Läufe
   (`run-notify.js`). `offer` ist das Wort in der Live-Zeile eines Laufs über
   20 s, `settings` der Schalter; `default` heißt, die Frage des Browsers wurde
-  geschlossen, `off` der Schalter ausgeschaltet. Die Meldungen selbst zählt
+  geschlossen, `off` der Schalter ausgeschaltet, `unreachable` ein Handy, das
+  sich beim Push-Dienst nicht anmelden ließ. Die Meldungen selbst zählt
   nichts (sie entstehen, während niemand auf die Seite schaut).
 - `app_answer_copied` (seit 2026-11-16, ohne Daten): Klick auf „Copy“ unter
   einer Agent-Antwort, der die Zwischenablage erreichte (`answer-copy.js`).

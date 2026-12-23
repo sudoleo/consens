@@ -25,6 +25,7 @@ import { Projects } from "./projects.mjs";
 import { Slots } from "./slots.mjs";
 import { Several, undecided } from "./several.mjs";
 import { askedAt, deriveTitle, sessionsOf } from "./store.mjs";
+import { News } from "./news.mjs";
 import { Tasks, gistOf, helping, stepOf } from "./tasks.mjs";
 import { keptFiles } from "./text.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
@@ -60,13 +61,14 @@ export class Runs {
    * which models a helper can have (helpers.mjs). `access` says what a chat may do
    * on this computer, `changes` lists what an answer changed, `copies()` makes copies
    * of a project (projects.mjs).
-   * `send` reaches the server (consens_helpers.mjs).
+   * `send` reaches the server (consens_helpers.mjs, news.mjs).
    */
   constructor({ store, live, drivers, files, tmp, access, changes, profile = async () => ({}), commands = () => "", awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused = () => null, offers, limited, label, copies, send }) {
     Object.assign(this, { store, live, drivers, files, tmp, access, changes, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence, slots, refused });
     /** Chat to run, those in line (`queued`) included, in the order they came. */
     this.running = new Map();
     this.tasks = new Tasks({ store, running: this.running });
+    this.news = new News({ store, running: this.running, send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
     this.helpers = new Helpers(this, { offers, limited, label });
     this.consens = new ConsensHelpers(this, { send });
@@ -411,6 +413,7 @@ export class Runs {
     }
     this.keep(run);
     if (run.parent) this.helpers.asks(run);
+    this.news.asks(run);
     this.told(run);
     this.next();
   }
@@ -935,6 +938,7 @@ export class Runs {
     if (run.helpers.length) this.helpers.stop(run, resumable(run.turn) ? "interrupted" : "cancelled");
     if (run.named.length) this.consens.over(run.request);
     run.entry?.door?.forget();
+    this.news.ended(run);
     this.told(run);
     if (run.apart) this.next();
     // One that never left the line says nothing about its provider.

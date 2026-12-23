@@ -125,7 +125,7 @@ describe("App.runRegistry", () => {
       historyTurns: [{ question: "First" }],
     });
     expect(registry.getSelectedConversationIdentity()).toEqual({
-      chatId: "c1", bookmarkId: "b1", turnId: "t1", continuationUnavailable: true, executionMode: "agent", googleData: true,
+      temporary: false, chatId: "c1", bookmarkId: "b1", turnId: "t1", continuationUnavailable: true, executionMode: "agent", googleData: true,
     });
     registry.selectConversationBasis({ chatId: "c2" });
     expect(registry.getSelectedConversationIdentity()).toMatchObject({

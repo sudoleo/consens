@@ -1501,6 +1501,8 @@
   "Your answer is ready.": "Deine Antwort ist fertig.",
   "The Agent is waiting for you.": "Der Agent wartet auf dich.",
   "Waiting for your decision.": "Wartet auf deine Entscheidung.",
+  "This chat is waiting for you.": "Dieser Chat wartet auf dich.",
+  "Notifications couldn’t be switched on. Try again.": "Benachrichtigungen ließen sich nicht einschalten. Versuch es noch einmal.",
   "The answer couldn’t be completed.": "Die Antwort konnte nicht fertiggestellt werden.",
   "Allowed in this browser.": "In diesem Browser erlaubt.",
   "Your browser asks once when you switch it on.": "Dein Browser fragt einmal, wenn du es einschaltest.",

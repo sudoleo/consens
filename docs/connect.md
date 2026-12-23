@@ -347,10 +347,13 @@ Rechner → Server
 - `helper_start {id, run, model, task, timezone?, again?}`, `helper_stop {id}`,
   `helper_got {id}`, `helper_over {run}`, `helpers {ids}`:
   [Modelle von consens als Helfer](#modelle-von-consens-als-helfer)
+- `news {chat, kind}`: Eine Antwort ist zu Ende oder wartet, für die
+  [Mitteilungen](#mitteilungen)
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer))
+  checks, check_depths, consens_helpers: true, news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  `news`: Der Server will `news` hören)
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?}`, `helper_end {id, text, cut,
   sources: [{url, title}]}` oder `helper_end {id, code}`
 - `req {id, method, path, query, type, length}`, dann `chunk`/`end` für den Körper
@@ -2025,6 +2028,30 @@ läuft wieder die alte; ein neuer Versuch folgt frühestens nach einem Tag.
 Mindestfassung von Claude Code danach die Ausbruchsversuche wiederholen; auf dem Mac
 geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nicht.
 
+## Mitteilungen
+
+Ist eine Antwort fertig, fehlgeschlagen oder wartet sie auf den Nutzer, erfährt er es auf
+seinen Geräten auch bei geschlossener Seite (`docs/codebase-map.md`, „Mitteilungen“). Das
+Programm sagt dafür `news {chat, kind}`: die Kennung des Chats (32 hex) und `done`,
+`waiting` oder `failed`. Kein Titel, kein Wort aus dem Chat. Der Server macht daraus
+`pc_<device_id>_<chat>`, schickt es an die Geräte des Kontos und behält nichts, auch nicht
+im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
+
+- Nur wenn `welcome` `news: true` trägt. Es fehlt, wenn der Server keine Mitteilungen
+  verschicken kann, und bei älteren Servern. Ältere Programme sagen nichts: Dann gibt es für
+  diese Chats keine Mitteilung, sonst ändert sich nichts.
+- Je Rückfrage einmal `waiting`, am Ende einmal `done` oder `failed`. Ein Stop des Nutzers ist
+  keine Nachricht, ein Ende innerhalb von 10 s auch nicht: Wer gefragt hat, ist noch da.
+- Helfer und die Antworten mehrerer Modelle melden nichts Eigenes. Die Rückfrage eines Helfers
+  zählt für den Chat, dem er hilft. Temporäre Chats melden nichts.
+- Ist die Leitung gerade weg, merkt sich das Programm die Meldung im Speicher und schickt sie
+  nach dem nächsten `welcome`, höchstens 10 Minuten später und nur, wenn sie noch stimmt (die
+  Frage steht noch offen, die Antwort hat noch niemand gesehen). Ist der Computer aus, kommt
+  nichts.
+
+Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
+`tests/connect/news.test.mjs`, `tests/test_connect_line.py`.
+
 ## Oberfläche
 
 - Modellauswahl, sobald ein Abo verbunden ist: ein Fenster, zwei Spalten. Links
@@ -2256,5 +2283,8 @@ zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für Ch
   `templates/privacy.html`; ein neues Feld braucht dort einen Satz.
 - Gegenprüfung durch consens-Modelle: derselbe Umfang geht an consens und von dort an die
   Anbieter der Prüfer, auf Klick oder nach jeder Antwort, wenn der Nutzer das gewählt hat.
+- Mitteilungen: Endet oder wartet eine Antwort, sagt der Computer consens die Kennung des Chats
+  und eines von drei Worten. consens reicht es an die Geräte weiter, auf denen der Nutzer
+  Mitteilungen eingeschaltet hat, und speichert es nicht.
 - In Logs: Kennung des Rechners, Art der Anfrage, Status, Dauer.
 - „Trennen“ löscht den Datensatz und das Token sofort, die Kontolöschung alle.

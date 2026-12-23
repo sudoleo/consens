@@ -1,5 +1,5 @@
 {
-  "sources": "f8fdfcd94846",
+  "sources": "7bb226084f05",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -119,6 +119,7 @@
     "static/js/auth-session-state.js",
     "static/js/bundles.json",
     "static/js/changed-files.js",
+    "static/js/chat-address.js",
     "static/js/chat-archive.js",
     "static/js/chat-branch.js",
     "static/js/chat-download.js",
@@ -135,6 +136,7 @@
     "static/js/composer-drafts.js",
     "static/js/composer-invite.js",
     "static/js/composer-keyboard.js",
+    "static/js/composer-keys.js",
     "static/js/composer-quote.js",
     "static/js/composer-slash.js",
     "static/js/composer-starters.js",
@@ -159,9 +161,11 @@
     "static/js/consensus-anchor.js",
     "static/js/consensus-footer.js",
     "static/js/consensus-insights.js",
+    "static/js/device-store.js",
     "static/js/diagram-render.js",
     "static/js/dictation.js",
     "static/js/disclosure.js",
+    "static/js/draft-files.js",
     "static/js/email-verify.js",
     "static/js/error-reporter.js",
     "static/js/feature-access.js",
@@ -198,8 +202,10 @@
     "static/js/popover.js",
     "static/js/project-changes.js",
     "static/js/project-instructions.js",
+    "static/js/push.js",
     "static/js/query-send.js",
     "static/js/read-aloud.js",
+    "static/js/reading-place.js",
     "static/js/request-deadline.js",
     "static/js/reviewer-instructions.js",
     "static/js/run-mode.js",
@@ -668,19 +674,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.199f348dbc1e.js",
+      "src": "/static/dist/head.4b7e0d5dc01a.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.affb26a79776.js",
+      "src": "/static/dist/auth.54302227fcdc.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.c727163b26ae.js",
+      "src": "/static/dist/firebase.1c343325d447.js",
       "module": true,
       "defer": false
     },
@@ -692,13 +698,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a22d6c243214.js",
+      "src": "/static/dist/app.185fdb817001.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.568c33a9a098.css",
+    "app": "/static/dist/app.d8de5cc92b21.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -706,7 +712,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "56ce6eb049fb",
+      "hash": "493be097460c",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",

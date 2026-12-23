@@ -590,4 +590,47 @@ describe("composer attachment tray", () => {
     swipe(300, 100);
     expect(count.textContent).toBe("1 / 2");
   });
+
+  it("takes files dropped anywhere on the page, and never lets one replace it", async () => {
+    const { window, document } = boot();
+    const field = document.querySelector(".chat-input-container");
+    field.getClientRects = () => [{}];
+    let covered = false;
+    window.App.composerKeys = { coveredNow: () => covered };
+    window.auth = { currentUser: { uid: "u" } };
+    window.pendingAttachments = [];
+    const outside = document.getElementById("threadAskAttachments");
+    const drag = (type, target = outside) => {
+      const event = new window.Event(type, { bubbles: true, cancelable: true });
+      event.dataTransfer = { types: ["Files"], files: [new window.File(["words"], "Notes.txt", { type: "text/plain" })], dropEffect: "" };
+      target.dispatchEvent(event);
+      return event;
+    };
+    const shows = () => field.classList.contains("is-image-dragover");
+    drag("dragenter");
+    expect(shows()).toBe(true);
+    // From one element to the next the tone stays; out of the window it goes.
+    drag("dragenter", document.body); drag("dragleave");
+    expect(shows()).toBe(true);
+    drag("dragleave", document.body);
+    expect(shows()).toBe(false);
+
+    covered = true;
+    expect(drag("dragover").dataTransfer.dropEffect).toBe("none");
+    expect(drag("drop").defaultPrevented).toBe(true);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(window.pendingAttachments).toHaveLength(0);
+    covered = false;
+
+    // A picture of the page dragged by a slip is no attachment.
+    outside.dispatchEvent(new window.Event("dragstart", { bubbles: true }));
+    drag("dragover");
+    expect(shows()).toBe(false);
+    outside.dispatchEvent(new window.Event("dragend", { bubbles: true }));
+
+    drag("dragover");
+    expect(drag("drop").defaultPrevented).toBe(true);
+    expect(shows()).toBe(false);
+    await vi.waitFor(() => expect(window.pendingAttachments.map(file => file.name)).toEqual(["Notes.txt"]));
+  });
 });

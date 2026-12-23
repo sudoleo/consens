@@ -19,6 +19,7 @@ from app.services import (
     notification_outbox,
     ops_tokens,
     persistence_guard,
+    push,
     share_snapshots,
     sign_in_links,
     topics,
@@ -29,6 +30,7 @@ from app.services.api_account_cleanup import FirestoreApiAccountCleanup
 from app.services.chat_store import ChatStore
 from app.services.connect_hub import hub
 from app.services.connect_review import connect_reviews
+from app.services.push_devices import FirestorePushDevices
 
 
 ACCOUNT_DELETION_JOBS_COLLECTION = "account_deletion_jobs"
@@ -106,6 +108,8 @@ class FirestoreAccountDeletion:
             ("memory_connections", lambda: self._delete_memory_connections(uid)),
             # The user's computers (routers/connect.py): tokens, codes, open lines.
             ("connect_devices", lambda: self._delete_connect_devices(uid)),
+            # Browsers and phones that get its notifications (services/push.py).
+            ("push_devices", lambda: self._delete_push_devices(uid)),
             # Tokens with which an admin's iPhone widget reads the ops snapshot.
             ("ops_tokens", lambda: self._delete_ops_tokens(uid)),
             # The account's workspace VM (agent_workspace.py): every chat's
@@ -258,6 +262,10 @@ class FirestoreAccountDeletion:
         connect_devices.delete_for_account(self._db, uid)
         hub.drop_account(uid, "revoked")
         connect_reviews.drop_account(uid)
+
+    def _delete_push_devices(self, uid: str) -> None:
+        FirestorePushDevices(self._db).delete_account(uid)
+        push.known(uid)
 
     def _delete_ops_tokens(self, uid: str) -> None:
         ops_tokens.delete_for_account(self._db, uid)

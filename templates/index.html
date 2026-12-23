@@ -121,6 +121,7 @@
   <div class="app-nav-float">
     <button id="toggleSidebarButton" class="sidebar-toggle" type="button" aria-label="Open sidebar" aria-controls="appSidebar" aria-expanded="false" title="Open sidebar">
       {% include "partials/menu_icon.html" %}
+      <span class="task-dot" aria-hidden="true"></span>
     </button>
     <button type="button" id="watchBackToChat" class="watch-back-to-chat">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1338,9 +1339,10 @@
               </div>
               {#- This device's, not the account's: the permission belongs to
                   the browser. run-notify.js shows the row only where a page
-                  may notify (desktop browsers) and says what the browser
-                  allows under it. -#}
-              <div class="settings-section" id="runNotifySetting" hidden
+                  may notify or the browser can be reached while consens.io
+                  is closed (push.js, with this key), and says what the
+                  browser allows under it. -#}
+              <div class="settings-section" id="runNotifySetting" data-push-key="{{ push_key() }}" hidden
                 data-settings-keywords="benachrichtigung benachrichtigungen benachrichtigen mitteilung mitteilungen notification notifications notify bescheid fertig done ready hintergrund background tab browser glocke bell">
                 <label for="runNotifySwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
