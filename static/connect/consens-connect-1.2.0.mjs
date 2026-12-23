@@ -5393,6 +5393,8 @@ var Providers = class {
     this.sure = {};
     this.unsure = {};
     this.finding = {};
+    this.last = {};
+    this.turns = {};
     this.looks = 0;
     this.newest = {};
     this.timers = {};
@@ -5446,6 +5448,7 @@ var Providers = class {
       this.log("look_failed", { provider: id, error: error.code || error.name });
       found = { ...EMPTY2, state: "error", detail: "provider_error" };
     }
+    this.named(id, found);
     this.looked[id] = Date.now();
     if (["installing", "signing_in"].includes(this.states[id].state)) return;
     if (from.look < (this.newest[id] || 0)) {
@@ -5507,6 +5510,29 @@ var Providers = class {
     }
     if (open3()) this.unsure[id] = true;
   }
+  /**
+   * What is known of everybody signed in at the moment something is asked for
+   * that goes out only later, for `chosen`. Taken before anything waits.
+   */
+  now() {
+    return Object.fromEntries(PROVIDERS.map((id) => [id, { marks: this.drivers[id].marks(), turns: this.turns[id] || 0 }]));
+  }
+  /**
+   * Whom that was asked of. Did somebody else turn up since, and the marks
+   * moved as well, they may have signed in only after it, and nobody chose
+   * them. Marks that move while it is the same person all along say nothing.
+   */
+  async chosen(id, { [id]: then } = this.now()) {
+    await this.fresh(id);
+    return (this.turns[id] || 0) === then.turns || this.drivers[id].marks() === then.marks ? this.account(id) : UNKNOWN;
+  }
+  /** Counts how often the provider named somebody else than the time before, whatever becomes of that answer. */
+  named(id, { state, account, owner = account }) {
+    const who = GONE.includes(state) ? "" : owner;
+    if (!who && !GONE.includes(state) || who === this.last[id]) return;
+    this.last[id] = who;
+    this.turns[id] = (this.turns[id] || 0) + 1;
+  }
   async find(id) {
     const from = this.from(id);
     let found = {};
@@ -5515,6 +5541,7 @@ var Providers = class {
     } catch (error) {
       this.log("look_failed", { provider: id, error: error.code || error.name });
     }
+    this.named(id, found);
     const { state, account, owner = account } = found;
     if (from.look < (this.newest[id] || 0)) return;
     if (GONE.includes(state) || owner && owner !== this.who[id]) {
@@ -5709,6 +5736,10 @@ var Gate = class {
   async settled(provider) {
     await this.providers.fresh(provider);
     return this.account(provider);
+  }
+  /** Whom a check was asked of, by what was known `then` (`providers.now`): it keeps to that account until it is over. */
+  chosen(provider, then) {
+    return this.providers.chosen(provider, then);
   }
   /** `begin` of a request by `run`, whose plan can be used up meanwhile (`spent`). `given()` is what holds after the look. */
   async last(run2, given) {
@@ -8039,8 +8070,8 @@ var Runs = class {
     const full = key === chat ? [...this.running.values()].filter((run2) => !run2.parent && !run2.review).length >= MOST_TASKS : this.full;
     return this.running.has(key) || full ? "busy" : null;
   }
-  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer. `place`, `device` and `signed` come from access.mjs. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], place: place2 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, check = null }) {
+  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], place: place2 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn, check = null }) {
     const now2 = (/* @__PURE__ */ new Date()).toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -8119,7 +8150,7 @@ var Runs = class {
       live.record(type, data);
       if (type === "activity") this.step(run2, data);
     } });
-    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place: place2, device, reads: [], at: parent ? parent.run.at : place2.path ? identityOf(place2.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], known: [], waits: /* @__PURE__ */ new Set(), helping: 0, named, check: several ? null : check };
+    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place: place2, device, reads: [], at: parent ? parent.run.at : place2.path ? identityOf(place2.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], known: [], waits: /* @__PURE__ */ new Set(), helping: 0, named, check: several ? null : check, signedIn };
     run2.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run2.holds = new Holds({
       signed: proofs,
@@ -10167,10 +10198,10 @@ var Checks = class {
   }
   /** A new message: it never waits for the mending of the answer before it. */
   begun(run2) {
-    const { chat, check } = run2;
+    const { chat, check, signedIn } = run2;
     this.reviews.mender.forget(chat);
     for (const other of this.runs.of(chat)) if (other.mending) this.runs.stop(chat, other.request, "newer_message");
-    if (check?.source === "other") run2.reader = this.runs.gate.settled(check.provider);
+    if (check?.source === "other") run2.reader = this.runs.gate.chosen(check.provider, signedIn);
   }
   /**
    * The account a check that begins by itself was asked of, once for all it
@@ -10226,9 +10257,9 @@ var Checks = class {
    * The person took one of several answers (several.mjs), and only that one is
    * checked. Whoever wrote it is over by then, so of its work the reviewer gets
    * what the turn shows of it. `wishes`: the `check` for each plan, which the
-   * person asks for only now.
+   * person asks for only now, `signedIn` (providers.now) who was there then.
    */
-  picked(turn, answer, wishes, { device }) {
+  picked(turn, answer, wishes, { device, signedIn }) {
     this.reviews.mender.picked(turn, answer);
     const check = this.read(wishes?.[turn.provider], turn.provider);
     if (!this.fits(turn, check) || turn.agent_review) return;
@@ -10239,7 +10270,7 @@ var Checks = class {
     const wish = this.wish({ provider: turn.provider, check });
     if (gate.refused({ ground, wish })) return;
     const { who = UNKNOWN } = store.get(turn.chat_id).sessions[turn.provider] || {};
-    this.reviews.start(turn, { ...this.wanted(check), log: kept, ground, wish, whose: this.whose({ check, who, reader: gate.settled(check.provider) }) });
+    this.reviews.start(turn, { ...this.wanted(check), log: kept, ground, wish, whose: this.whose({ check, who, reader: gate.chosen(check.provider, signedIn) }) });
   }
   /** Where the answer of a turn was written. Of several answers each has its own copy of the project. */
   folder(turn) {
@@ -10515,6 +10546,7 @@ var Api = class {
     const ids = Array.isArray(body.file_ids) ? body.file_ids : [];
     const files = ids.map((file) => this.store.file(id, file));
     if (ids.length > FILES || new Set(ids).size !== ids.length || files.includes(null)) return refuse(422, "invalid_request", "Invalid file IDs");
+    const signedIn = this.providers.now();
     for (const { provider, model } of models) {
       if (this.providers.refusal(provider, model) !== "signed_out") continue;
       await this.providers.seen(provider);
@@ -10538,6 +10570,7 @@ var Api = class {
       place: place2,
       device,
       signed: signed2,
+      signedIn,
       timezone: typeof body.timezone === "string" ? body.timezone : "",
       resume: body.resume === true && models.length === 1,
       check: this.checks.read(body.check, models[0].provider)
@@ -10572,7 +10605,7 @@ var Api = class {
     const { several } = this.runs;
     const found = this.store.findTurn(id, turnId2);
     if (!found?.agent_settings.several || !several.offers(id, found, body.answer)) return gone();
-    const from = this.permit(asked, id);
+    const from = { ...this.permit(asked, id), signedIn: this.providers.now() };
     const run2 = this.runs.running.get(id);
     if (run2) {
       this.runs.stop(id, run2.request);
@@ -10663,6 +10696,7 @@ var Api = class {
   }
   /** A plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
   async review({ json: body }, id, turnId2) {
+    const signedIn = this.providers.now();
     const request = body.client_request_id;
     const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
     const effortId = body.reasoning_effort || "default";
@@ -10679,7 +10713,7 @@ var Api = class {
     if (refusal2) return refuse(409, refusal2);
     const live = this.reviews.start(turn, {
       // Whoever is signed in now is who the person asks, also where somebody else wrote the answer.
-      whose: this.runs.gate.settled(provider),
+      whose: this.runs.gate.chosen(provider, signedIn),
       ground: this.runs.groundOf(id),
       mend: body.findings_to_agent === true,
       own: ownWords2(body.reviewer_instructions),
