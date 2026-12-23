@@ -7886,7 +7886,12 @@ vor höchstens 10 min endete (`RESUME_FRESH_MS`, gezählt ab `completed_at`/
 `failed_at` des Turns; bis 2026-10-28 ab dem Absenden, sodass ein über 10 min
 langer VM-Lauf, der kurz vor dem Reload endete, verworfen wurde), bekommt wieder einen
 Run-Context und wird ohne neuen Aufruf verfolgt; einen längst beendeten oder
-dem Server unbekannten Turn verwirft es (`dropPending`). `queue` sind die
+dem Server unbekannten Turn verwirft es (`dropPending`). Steht schon ein Lauf oder
+ein Chat auf dem Schirm, oder wurde inzwischen etwas anderes gewählt, läuft er
+im Hintergrund weiter. Für den Chat der Adresse fragen zwei nach demselben Turn,
+`resumePending` und `followRunning`: `resumePending` wartet auf dessen Ausgang
+(`takeovers`) und lässt erst los, wenn der Lauf übernommen ist. Endete der Turn
+zwischen beiden Fragen, lädt `showSaved` den Chat einmal nach. `queue` sind die
 wartenden Nachrichten (`#agentQueue`, `{text, state, noteId, files?}`, nach jeder
 Änderung geschrieben, `persistQueue`; seit 2026-10-29, A-B4): Ein Reload
 stellt sie wieder auf (`restoreQueue`), was der Lauf nicht gelesen hat, geht
