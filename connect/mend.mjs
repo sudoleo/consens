@@ -78,7 +78,7 @@ export class Mender {
     if (!chat || runs.running.has(chat.id) || chat.turn_count !== turn.position) return "newer_message";
     const opened = this.opened.get(chat.id);
     if (opened?.turn !== turn.id) return "unavailable";
-    const refused = runs.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish });
+    const refused = runs.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish }, { soon: true });
     return refused ? whyNot(refused.code) : "";
   }
 
@@ -114,8 +114,8 @@ export class Mender {
     const said = await this.ask(run, turn, `${anew ? `${ANEW}${material()}\n\n` : ""}${correctionRequest(answer, due, items)}`, anew).catch((error) => ({ k: "failed", code: error?.code }));
     const code = run.stopping || (said.k === "done" ? "" : said.code || "failed");
     if (code) return { text: answer, review: closed(review, run.stopping || run.spent ? whyNot(code) : WHY[code] || "failed") };
-    // It took a while, and what no longer holds must not change the answer either.
-    const refused = this.runs.gate.refused({ to: run.provider, ...this.asked(run) }, { paying: false });
+    // It took a while, and what was stopped or taken away meanwhile must not change the answer either.
+    const refused = this.runs.gate.refused({ run, ground: run, wish: run.wish });
     if (refused) return { text: answer, review: closed(review, whyNot(refused.code)) };
     const results = readCorrections(said.text, answer, due, items);
     const { text, places } = correctedAnswer(answer, items, results);

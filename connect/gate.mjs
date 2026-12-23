@@ -5,7 +5,8 @@
  * halt (runs.mjs). A program can take long to open, and meanwhile the person
  * may have stopped it, lowered a right, put another folder there or signed in
  * as somebody else. So it is asked in `begin`, as the last thing before the
- * words go out, and once more before what came back replaces an answer.
+ * words go out, and once more, without the account, before what came back
+ * replaces an answer: by then the right one has made it and paid for it.
  */
 import { identityOf } from "./identity.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
@@ -52,13 +53,13 @@ export class Gate {
 
   /**
    * How it ends without being asked, or null. `to` and `who` are the plan and
-   * its account, and are missing where consens is asked. `run` is what is asked for,
+   * its account, and are missing where consens is asked or nobody any more. `run` is what is asked for,
    * `main` the answer a reviewer reads along with. `who` is missing only for the
    * person's own question: that one may be tried on a plan that looks used up,
-   * because only the provider knows. `paying: false` when nothing is asked any
-   * more: what is there may have cost the last of the plan.
+   * because only the provider knows. `soon` where `last` comes after it: that
+   * looks once more before it gives up because nobody can say who it is.
    */
-  refused({ to, run, main, ground, who, wish }, { paying = true } = {}) {
+  refused({ to, run, main, ground, who, wish }, { soon = false } = {}) {
     const { runs, providers } = this;
     const stopped = main?.stopping || run?.stopping;
     if (stopped) return no(stopped);
@@ -70,8 +71,9 @@ export class Gate {
     // A look that failed says nothing about the plan.
     const unready = providers.states[to].state === "error" ? null : providers.unready(to);
     if (unready) return no(unready);
-    if (who !== this.account(to) || who === UNKNOWN) return no("interrupted");
-    const until = paying && providers.spentUntil(to);
+    const now = this.account(to);
+    if (!(soon && now === UNKNOWN) && (who !== now || who === UNKNOWN)) return no("interrupted");
+    const until = providers.spentUntil(to);
     return until ? no("limit_reached", { resets_at: Math.ceil(until / 1000) }) : null;
   }
 }

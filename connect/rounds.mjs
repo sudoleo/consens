@@ -5,6 +5,7 @@
  * timer and no program here; watch.mjs has those.
  */
 import { readReply, readMarks } from "./marks.mjs";
+import { withoutSecrets } from "./secrets.mjs";
 import { acted } from "./worklog.mjs";
 
 export const MOST_ROUNDS = 12;
@@ -90,7 +91,7 @@ function readHalt(given, log) {
   const { entry, quote, reason } = given;
   const word = String(given.kind || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
   const kind = SAME_KIND[word] || word;
-  const why = typeof reason === "string" ? reason.replace(/\s+/g, " ").trim().slice(0, REASON).toWellFormed() : "";
+  const why = typeof reason === "string" ? withoutSecrets(reason).replace(/\s+/g, " ").trim().slice(0, REASON).toWellFormed() : "";
   if (!HALT_KINDS.includes(kind) || !why || !log.place(entry) || typeof quote !== "string" || !log.holds(entry, quote)) return null;
   return { kind, entry, reason: why, quote: quote.trim().slice(0, REASON).toWellFormed() };
 }

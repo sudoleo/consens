@@ -225,7 +225,7 @@ export async function measure({ tasks, out, drivers, paths, say = console.log, c
           if (state.over) break;
           state.check = step;
           app.checks.reviews.start({ ...plain, assistant_response: review?.first || turn.assistant_response }, {
-            ground: app.runs.groundOf(chat.id), request: randomUUID(), provider: checker.provider, model: checker.model, label: checker.model, effort: "", own: "", log: step === "work_check" ? state.log : null,
+            ground: app.runs.groundOf(chat.id), whose: app.runs.gate.settled(checker.provider), request: randomUUID(), provider: checker.provider, model: checker.model, label: checker.model, effort: "", own: "", log: step === "work_check" ? state.log : null,
           });
           await settled();
           results[step] = notesOf(app.store.turnsAfter(chat.id, 0)[0]);

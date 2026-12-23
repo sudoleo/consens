@@ -12818,12 +12818,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect/review.mjs` führt sie, `connect/mend.mjs` lässt das antwortende Abo einmal
   nachbessern, `connect/corrections.mjs` hält dafür die Regeln aus
   `agent_review_feedback.py` (gemeinsamer Maßstab `tests/fixtures/connect_corrections.json`).
-  Vor jeder Anfrage von Prüfung, Runde, Verbessern und Weitermachen und vor dem Ersetzen der
-  Antwort fragt `connect/gate.mjs` alles, was sich geändert haben kann (Stopp, Recht, Ordner,
-  Freigabe, Konto, Limit), auch bevor der Rechner etwas für consens herausgibt
-  (`api.mjs checked`, `Checks.atConsens`). `Gate.last` sieht davor nach, wer angemeldet ist
+  Vor jeder Anfrage von Prüfung, Runde, Verbessern und Weitermachen fragt `connect/gate.mjs`
+  alles, was sich geändert haben kann (Stopp, Recht, Ordner, Freigabe, Konto, Limit), vor dem
+  Ersetzen der Antwort dasselbe ohne Konto und Limit. Gefragt wird auch,
+  bevor der Rechner etwas für consens herausgibt (`api.mjs checked`, `Checks.atConsens`). `Gate.last` sieht davor nach, wer angemeldet ist
   (`Providers.fresh`, `whose()` jedes Treibers); `begin` in `connect/providers/` darf deshalb
-  warten. Tests: `tests/connect/gate.test.mjs`.
+  warten. Welches Konto für eine Prüfung gilt, steht mit der Nachricht oder dem Klick fest
+  (`Checks.whose`, `whose` in `Reviews.follow`). Tests: `tests/connect/gate.test.mjs` und als
+  Tabelle über Quelle, Tiefe, Auslöser und Zeitpunkt `tests/connect/same_account.test.mjs`.
   `connect_access.automatic_checks` (`CONNECT_CHECK_OFF`) sagt Rechner und Seite, was offen
   ist; `Line.checks` ist die Fähigkeit des Programms. Wer bei consens liest, sagt der Server
   (`reviewers` in `GET /agent/connect`), damit Zeichen und Anzahl am Feld stimmen
@@ -13071,7 +13073,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
   zieht `marks.mjs` nach: `tests/test_connect_marks.py` vergleicht über
   `tests/fixtures/connect_marks.json`. `foreign_review.mjs` kürzt, was die Seite vom Weg
-  über consens zurückbringt, auf die bekannten Felder.
+  über consens zurückbringt, auf die bekannten Felder. Beide nehmen aus dem, was ein Prüfer
+  schreibt, Anmeldedaten heraus (`secrets.mjs`).
 - `control.mjs`: Der Socket in `~/.consens` ist zugleich die Sperre gegen ein
   zweites Programm und der Weg für `status`, `login`, `logout`.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`

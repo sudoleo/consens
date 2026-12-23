@@ -6,6 +6,7 @@
  */
 import { TOOLS } from "./frames.mjs";
 import { groundOf } from "./gate.mjs";
+import { UNKNOWN } from "./providers/index.mjs";
 import { alongInstructions, reviewMaterial } from "./review.mjs";
 import { Watch } from "./watch.mjs";
 import { acted, says } from "./worklog.mjs";
@@ -78,10 +79,11 @@ export const spare = (windows, now = Date.now()) => windows.every(({ used, reset
 
 /**
  * The reviewer of `run`, which begins with the first round that is worth it.
+ * `whose()` resolves to the account it was asked of (checks.mjs `whose`).
  * `wish` is what the operator has to leave open for it, `room()` whether the
  * computer has the memory for a second program.
  */
-export function alongside(run, { runs, reviews, providers, room, wish }) {
+export function alongside(run, { runs, reviews, providers, room, wish, whose }) {
   const { check, turn, log } = run;
   const label = reviews.voice(check.provider);
   // On the card and in the activity it goes by its model, as every reviewer does.
@@ -97,7 +99,7 @@ export function alongside(run, { runs, reviews, providers, room, wish }) {
       return { earlier, question, ...(files.length ? { files } : {}) };
     },
     may: async () => {
-      watch.who ??= await gate.settled(check.provider);
+      watch.who ??= await whose() ?? UNKNOWN;
       return !runs.shut && gate.allows(wish) && !providers.unready(check.provider) && spare(providers.states[check.provider].usage) && room();
     },
     asks: () => runs.asking(check.provider, () => ({ main: run, run: watch.last, ground: groundOf(run, true), who: watch.who, wish })),

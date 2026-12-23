@@ -23,6 +23,12 @@ const USAGE_AGAIN = 60_000;
 const WINDOWS = ["five_hour", "seven_day"];
 const FULL_LOOK = 10 * 60_000;
 const LONGEST_TIMER = 2 ** 31 - 1;
+/** Before each time it is asked who is signed in, in ms. A program that is at work keeps touching the files looked at, so there has to be a moment between two of its writes. */
+const ASK_AGAIN = [0, 50, 200, 500];
+/** In ms. A provider that is slower than that is asked twice and not again. */
+const ASKED_ENOUGH = 3000;
+/** So often a look begins anew because somebody asked meanwhile who is signed in. */
+const LOOKS = 3;
 const GONE = ["signed_out", "absent"];
 /** Whose plan it is when nobody can say so. Nothing goes on with it, also not what began with it. */
 export const UNKNOWN = "?";
@@ -272,7 +278,7 @@ export class Providers {
     }));
   }
 
-  async look(id) {
+  async look(id, left = LOOKS) {
     const before = this.states[id];
     if (["installing", "signing_in"].includes(before.state)) return;
     const from = this.from(id);
@@ -287,11 +293,16 @@ export class Providers {
     this.looked[id] = Date.now();
     if (["installing", "signing_in"].includes(this.states[id].state)) return;
     if (from.look < (this.newest[id] || 0)) {
-      await this.look(id);
-      return;
+      if (left > 1) {
+        await this.look(id, left - 1);
+        return;
+      }
+      // Whoever asked last knows better who it is. The rest of this look is good for the same account only.
+      if (!found.owner || found.owner !== this.who[id]) return;
+    } else {
+      this.sameAccount(id, found);
+      this.told(id, found, from);
     }
-    this.sameAccount(id, found);
-    this.told(id, found, from);
     found = { ...found };
     delete found.owner;
     // Not by its state before: an answer may have used the plan up during the look, and one look that failed knows nothing of the limit.
@@ -324,13 +335,19 @@ export class Providers {
   /**
    * Right before something goes on with a session or goes out by itself: who is
    * signed in now, also after a change in a terminal that nobody told of. It
-   * costs something only where the provider's marks are others than then, and
-   * is asked twice at most, for they can change again meanwhile.
+   * costs something only where the provider's marks are others than then. An
+   * answer counts when they stood still while it was given, or somebody could
+   * have signed in behind it. Is there no such moment, nobody knows who it is.
    */
   async fresh(id) {
-    for (let left = 2; left && this.drivers[id].marks() !== this.sure[id]; left -= 1) {
+    const begun = Date.now();
+    const open = () => this.unsure[id] || this.drivers[id].marks() !== this.sure[id];
+    for (const [index, pause] of ASK_AGAIN.entries()) {
+      if (!open() || (index > 1 && Date.now() - begun > ASKED_ENOUGH)) break;
+      if (pause) await new Promise((resolve) => { setTimeout(resolve, pause); });
       await (this.finding[id] ||= this.find(id).finally(() => { this.finding[id] = null; }));
     }
+    if (open()) this.unsure[id] = true;
   }
 
   async find(id) {

@@ -224,7 +224,7 @@ export class Runs {
     if (resume) this.helpers.adopt(run);
     this.running.set(chatId, run);
     writer.accepted();
-    if (!parent) this.after?.begun(chatId);
+    if (!parent) this.after?.begun(run);
     if (run.apart) this.begin(run);
     this.next();
     this.told(run);
@@ -672,7 +672,7 @@ export class Runs {
     // Two programs must not write into one session.
     if (words) await run.entry.session.gone;
     const { chat: chatId, provider, model, effort, turn, place } = run;
-    const who = await this.gate.settled(provider);
+    const who = await Promise.race([this.gate.settled(provider), run.halted]);
     if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
     const { access } = place;
     const commands = this.commands(provider, access);

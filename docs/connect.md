@@ -714,6 +714,12 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   sich geändert haben, fragt das Programm nach: bei Claude `claude auth status`, bei ChatGPT die
   eigene Anmeldung. Kann es niemand sagen, geht nichts von selbst hinaus, und eine Nachricht des
   Nutzers beginnt eine neue Sitzung.
+  - Eine Auskunft zählt nur, wenn die Marken währenddessen stillstanden, denn sonst kann sich
+    dahinter jemand angemeldet haben. Claude Code schreibt bei der Arbeit oft in eine dieser
+    Dateien, die Auskunft selbst ließ sie unverändert und kam in unter 0,1 s (gemessen ohne
+    Anmeldung). Deshalb fragt das Programm bis zu viermal, mit Pausen von 50, 200 und 500 ms.
+    Findet sich kein ruhiger Moment, weiß es niemand.
+  - Ein Stopp wartet nicht darauf, und danach öffnet sich kein Programm mehr.
 - Wer nichts wählt und einfach weiterfragt, macht mit der Antwort des Modells weiter, an das die
   Frage geht. War es nicht dabei oder gehen wieder mehrere Fragen hinaus, gelten alle
   Antworten als Verlauf.
@@ -1086,12 +1092,20 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
   denn ein Programm braucht zum Öffnen Zeit. Sie fragt alles auf einmal: nichts gestoppt,
   das Recht am Rechner und das des Chats noch mindestens das der Antwort, der Ordner noch
   derselbe (sobald Protokoll oder Projekt im Spiel ist), Quelle und Tiefe laut `welcome` noch
-  offen, noch [das Konto](#mehrere-modelle-zugleich), mit dem geantwortet oder die Prüfung
-  begonnen wurde, und das Limit weder abgelehnt noch bei 100 % mit einem Ende in der Zukunft
-  (`providers.spentUntil`; eine Ablehnung gilt bis zu diesem Ende, auch wenn eine spätere
+  offen, noch dasselbe Konto und das Limit weder abgelehnt noch bei 100 % mit einem Ende in
+  der Zukunft (`providers.spentUntil`; eine Ablehnung gilt bis zu diesem Ende, auch wenn eine spätere
   Statusabfrage scheitert, und danach nicht mehr). Vor dem
-  Ersetzen der Antwort fragt das Programm noch einmal dasselbe, nur ohne das Limit: Das
-  Verbessern kann es selbst aufgebraucht haben.
+  Ersetzen der Antwort fragt das Programm noch einmal nach Stopp, Recht, Ordner und Freigabe,
+  nicht nach Konto und Limit: Das richtige Konto hat die Verbesserung da schon gemacht und
+  bezahlt.
+  - **[Das Konto](#mehrere-modelle-zugleich) steht einmal fest** und gilt für jede Runde, die
+    letzte und eine Prüfung danach (`Checks.whose`): bei `same` das, mit dem die Antwort
+    geschrieben wurde, bei `other` das, das beim anderen Anbieter angemeldet war, als der
+    Nutzer die Nachricht schickte oder eine von mehreren Antworten übernahm. Meldet sich
+    dazwischen jemand anderes an, endet die Prüfung mit `interrupted`, und nichts geht an das
+    neue Konto. Verbessert wird immer nur mit dem Konto der Antwort.
+  - Ein Klick auf „Prüfen“ fragt, wer beim Klick angemeldet ist, auch wenn die Antwort von
+    einem anderen Konto stammt. Verbessert wird sie dann nicht.
   - Der Ordner ist der, in dem die Antwort entstand (`Checks.ground`): Bei der gewählten von
     [mehreren Antworten](#mehrere-modelle-zugleich) ist das ihre Kopie des Projekts.
   - **Der Weg zu consens geht durch dieselbe Stelle:** Der Rechner gibt Frage und Antwort erst
@@ -1116,6 +1130,10 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
     `"`, `<`, `>` und Backtick; `?name=wert` dahinter zählt trotzdem.
   - Nicht erkannt wird ein Geheimnis, das allein im Pfad steht (`/teilen/<Kennung>`) oder
     unauffällig heißt. Frage, Antwort und früheres Gespräch gehen wörtlich hinaus.
+  - Dasselbe gilt für das, was ein Prüfer schreibt, bevor es zur KI, ins Protokoll oder auf die
+    Seite kommt: Quelle, Anmerkung, Grund eines Halts und ein Zitat, das nicht in der Antwort
+    steht (`marks.mjs readMarks`, `placeMarks`, `rounds.mjs`; für das Ergebnis von consens
+    `foreign_review.mjs`). Gesucht wird ein Zitat vorher so, wie der Prüfer es schrieb.
 - Eine Prüfung nimmt keiner Antwort den Platz und wartet auf keinen. Endet eine Antwort,
   beginnt zuerst, wer ansteht, dann ihre Prüfung. Laufen schon so viele Prüfungen, wie der
   Rechner Antworten fasst, bleibt sie ungeprüft. Ab der dritten Antwort zählt freier
@@ -1297,8 +1315,8 @@ Prüfung, wenn ein Prüfer gewählt ist (dort stand, wer zahlt); die Oberfläche
   läuft noch die Prüfung, entfällt er. Die Marken stehen dann an der Antwort, wie sie war.
 - **Scheitert er**, ist das Limit leer, dauert er über zwei Minuten oder stoppt ihn der
   Nutzer, bleiben Antwort und Marken. Nach einem Neustart des Programms ebenso, und wenn
-  inzwischen ein anderes Konto angemeldet ist: Dessen Limit und die Sitzung des vorigen
-  gehören nicht zusammen.
+  vor dem Absenden ein anderes Konto angemeldet ist: Dessen Limit und die Sitzung des vorigen
+  gehören nicht zusammen. Meldet es sich erst danach im Terminal an, zählt die Verbesserung.
 - **Ein Stopp gilt auch dazwischen:** Ist die Prüfung bei consens schon fertig, ihr Ergebnis
   aber noch nicht beim Chat, kommen die Anmerkungen noch, verbessert wird nicht. Dafür sagt die
   Seite den Stopp consens und dem Rechner (`Reviews.halted`) und mit dem Ergebnis noch einmal

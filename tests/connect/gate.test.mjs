@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { FAKE_MARKS } from "./fake_driver.mjs";
 import { ALL_CHECKS, computer, granted, newChat, question, sleep, until } from "./helpers.mjs";
 
 const OPUS = "plan:claude:opus";
@@ -175,7 +176,7 @@ test("a check goes to the account it began with", async (t) => {
   assert.deepEqual([asks(all, "chatgpt", "review"), review.status], [1, "failed"]);
 });
 
-test("what comes back does not replace the answer once somebody else is signed in", async (t) => {
+test("what comes back replaces the answer also when somebody else is signed in by then: the right account made it", async (t) => {
   const all = await computer(t);
   const chat = await newChat(all.server);
   all.drivers.claude.mends = "pause";
@@ -184,7 +185,24 @@ test("what comes back does not replace the answer once somebody else is signed i
   all.app.providers.who.claude = "another one";
   all.drivers.claude.mends = "";
   const { agent_review: review, assistant_response: text } = await settled(all, chat);
-  assert.deepEqual([text, review.answer_version, review.audit.feedback.skipped], ["Hello from the fake plan.", 1, "unavailable"]);
+  assert.deepEqual([text, review.answer_version, review.audit.feedback.skipped], ["Hello from the real plan.", 2, undefined]);
+});
+
+test("what was stopped or taken away meanwhile does not replace the answer", async (t) => {
+  for (const [change, skipped] of [
+    [CHANGES["the folder is another one"].change, "unavailable"],
+    [CHANGES["the operator closes the source"].change, "unavailable"],
+    [({ app, chat }) => app.runs.stop(chat, app.runs.of(chat).find((run) => run.mending).request), "stopped"],
+  ]) {
+    const all = await inFolder(t, "command", wish());
+    all.drivers.claude.mends = "pause";
+    await all.ask();
+    await until(() => asks(all, "claude", "mend"));
+    await change(all);
+    all.drivers.claude.mends = "";
+    const { agent_review: review, assistant_response: text } = await settled(all, all.chat);
+    assert.deepEqual([text, review.audit.feedback.skipped], ["Hello from the fake plan.", skipped]);
+  }
 });
 
 test("a mending may use up the plan and still counts", async (t) => {
@@ -387,6 +405,129 @@ for (const [name, { change, goes, looks }] of Object.entries(SIGN_INS)) {
   });
 }
 
+test("a program that keeps touching the marks keeps nobody from being checked and mended", async (t) => {
+  const all = await inFolder(t, "steps", wish({ depth: "along" }));
+  const [writer, reader] = [await inTerminal(all, "claude"), await inTerminal(all, "chatgpt")];
+  // As Claude Code does while it works, faster than the pause between two questions.
+  const works = setInterval(() => { for (const person of [writer, reader]) person.mark += 1; }, 40);
+  t.after(() => clearInterval(works));
+  await all.ask();
+  const { agent_review: review, assistant_response: text } = await settled(all, all.chat);
+  assert.deepEqual([asks(all, "chatgpt", "review"), asks(all, "claude", "mend"), text, review.status], [2, 1, "Hello from the real plan.", "succeeded"]);
+});
+
+test("whoever signs in while somebody is still being asked gets nothing of the answer", async (t) => {
+  // `turns` is the question in whose course it happens; every one before it was disturbed as well.
+  for (const turns of [1, 2, 3]) {
+    const all = await computer(t);
+    const chat = await newChat(all.server);
+    const person = await inTerminal(all, "claude");
+    const ready = held(all.drivers.chatgpt);
+    await all.server.ask("POST", "/agent", question(chat, "hi", wish()));
+    const open = await ready;
+    const { whose } = all.drivers.claude;
+    let asked = 0;
+    all.drivers.claude.whose = async () => {
+      const said = await whose();
+      asked += 1;
+      if (asked === turns) person.id = "b";
+      if (asked <= turns) person.mark += 1;
+      return said;
+    };
+    person.mark += 1;
+    open();
+    const { agent_review: review } = await settled(all, chat);
+    assert.deepEqual([asks(all, "claude", "mend"), review.audit.feedback.skipped, all.app.providers.account("claude")], [0, "unavailable", "b"]);
+  }
+});
+
+test("where no question about who it is finds a quiet moment, nothing goes out by itself", async (t) => {
+  const all = await computer(t);
+  const chat = await newChat(all.server);
+  const person = await inTerminal(all, "claude");
+  const ready = held(all.drivers.chatgpt);
+  await all.server.ask("POST", "/agent", question(chat, "hi", wish()));
+  const open = await ready;
+  const { whose } = all.drivers.claude;
+  all.drivers.claude.whose = async () => { const said = await whose(); person.mark += 1; return said; };
+  person.mark += 1;
+  person.looks = 0;
+  open();
+  const { agent_review: review } = await settled(all, chat);
+  assert.deepEqual([asks(all, "claude", "mend"), review.audit.feedback.skipped, person.looks], [0, "unavailable", 4]);
+});
+
+test("a look that failed in the background keeps nothing from being mended: it is asked once more before", async (t) => {
+  const all = await computer(t);
+  const chat = await newChat(all.server);
+  const person = await inTerminal(all, "claude");
+  const ready = held(all.drivers.chatgpt);
+  await all.server.ask("POST", "/agent", question(chat, "hi", wish()));
+  const open = await ready;
+  Object.assign(person, { mark: 1, away: true });
+  await all.app.providers.refresh("claude");
+  assert.equal(all.app.providers.account("claude"), "?");
+  person.away = false;
+  open();
+  assert.equal((await settled(all, chat)).assistant_response, "Hello from the real plan.");
+});
+
+test("a Stop counts at once, also while it is still asked who is signed in, and then no program is opened", async (t) => {
+  for (const [provider, kind] of [["chatgpt", "check"], ["claude", "answer"]]) {
+    const all = await computer(t);
+    const { server, app, drivers } = all;
+    const chat = await newChat(server);
+    const person = await inTerminal(all, provider);
+    const { whose, open } = drivers[provider];
+    let opened = 0;
+    drivers[provider].open = (options) => { opened += 1; return open.call(drivers[provider], options); };
+    let answer;
+    drivers[provider].whose = async () => { await new Promise((resolve) => { answer = resolve; }); return whose(); };
+    person.mark += 1;
+    const asked = server.ask("POST", "/agent", question(chat, "hi", kind === "check" ? wish({ depth: "answer" }) : {}));
+    await until(() => answer);
+    if (kind === "check") await asked;
+    const { request } = app.runs.of(chat)[0];
+    await server.ask("POST", `/agent/chats/${chat}/requests/${request}/stop`, {});
+    await until(() => app.runs.idle);
+    answer();
+    await sleep(20);
+    assert.deepEqual([opened, drivers[provider].log.length], [0, 0], kind);
+    await asked;
+  }
+});
+
+test("a round is not begun once the answer was stopped, however long it takes to know who is signed in", async (t) => {
+  const all = await inFolder(t, "steps", wish({ depth: "along" }));
+  const { app, server, drivers: { chatgpt, claude } } = all;
+  claude.pace = 60;
+  let answer;
+  app.checks.room = () => new Promise((resolve) => { answer = () => resolve(true); });
+  let opened = 0;
+  const { open } = chatgpt;
+  chatgpt.open = (options) => { opened += 1; return open.call(chatgpt, options); };
+  const asked = all.ask();
+  await until(() => answer);
+  await server.ask("POST", `/agent/chats/${all.chat}/requests/${app.runs.running.get(all.chat).request}/stop`, {});
+  answer();
+  await asked;
+  await until(() => app.runs.idle);
+  await sleep(20);
+  assert.equal(opened, 0);
+});
+
+test("a click asks whoever is signed in then, also where somebody else wrote the answer, and that one does not mend it", async (t) => {
+  const all = await computer(t);
+  const { server, drivers: { claude } } = all;
+  const chat = await newChat(server);
+  const person = await inTerminal(all, "claude");
+  const { turn } = (await server.ask("POST", "/agent", question(chat, "hi"))).frames.at(-1).data;
+  person.id = "b";
+  await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, { client_request_id: "click-1", model_id: OPUS, reasoning_effort: "default", findings_to_agent: true });
+  const { agent_review: review } = await settled(all, chat);
+  assert.deepEqual([asks(all, "claude", "review"), asks(all, "claude", "mend"), review.status, claude.log.length], [1, 0, "succeeded", 2]);
+});
+
 test("the next message of a chat goes to a session of whoever signed in in a terminal meanwhile", async (t) => {
   const all = await computer(t);
   const { server, drivers: { claude }, app } = all;
@@ -454,7 +595,7 @@ async function atConsens(t) {
     if (answer.status === 200) begun = answer;
     return answer;
   };
-  const finish = async (more = {}) => { await all.server.ask("PATCH", address, { request_id: "check-1", review: { ...begun.json.review, status: "succeeded", audit: FOUND }, ...more }); return settled(all, all.chat); };
+  const finish = async (more = {}, audit = FOUND) => { await all.server.ask("PATCH", address, { request_id: "check-1", review: { ...begun.json.review, status: "succeeded", audit }, ...more }); return settled(all, all.chat); };
   return { ...all, turn, begin, finish };
 }
 
@@ -516,6 +657,24 @@ test("a check at consens that nobody disturbs is mended like any other", async (
   assert.equal((await all.finish()).assistant_response, "Hello from the real plan.");
 });
 
+test("the source a reviewer names reaches the author without what signs in there, from a plan as from consens", async (t) => {
+  const keyed = "https://example.org/study?sig=sample1234567890";
+  const kept = FAKE_MARKS[0].source;
+  t.after(() => { FAKE_MARKS[0].source = kept; });
+  FAKE_MARKS[0].source = keyed;
+  const one = await computer(t);
+  const chat = await newChat(one.server);
+  await one.server.ask("POST", "/agent", question(chat, "hi", wish()));
+  await settled(one, chat);
+  const other = await atConsens(t);
+  await other.begin();
+  await other.finish({}, { ...FOUND, claims: [{ ...FOUND.claims[0], dissent: [{ ...FOUND.claims[0].dissent[0], source: keyed }] }] });
+  for (const { drivers } of [one, other]) {
+    const { text } = drivers.claude.log.find(({ mend }) => mend);
+    assert.deepEqual([text.includes("https://example.org/study?sig=[removed]"), text.includes("sample1234567890")], [true, false]);
+  }
+});
+
 test("the Stop also counts when it comes with the result", async (t) => {
   const all = await atConsens(t);
   await all.begin();
@@ -556,6 +715,23 @@ for (const depth of ["answer", "work"]) {
     }
   });
 }
+
+test("of several answers the taken one is checked by its own plan only as long as whoever wrote it is signed in", async (t) => {
+  for (const changed of [false, true]) {
+    const all = await granted(t);
+    const { app, server, drivers } = all;
+    const person = await inTerminal(all, "claude");
+    const chat = await newChat(server);
+    const models = [OPUS, GPT].map((model_id) => ({ model_id, reasoning_effort: "default" }));
+    const { turn } = (await server.ask("POST", "/agent", question(chat, "hi", { models }))).frames.at(-1).data;
+    const { id: answer } = turn.agent_activity.find((item) => item.name === "ask_several").helpers[0];
+    await until(() => app.runs.idle);
+    if (changed) person.id = "b";
+    await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/pick`, { answer, checks: { claude: wish({ source: "same", model_id: OPUS }).check } });
+    await settled(all, chat);
+    assert.equal(asks({ drivers }, "claude", "review"), changed ? 0 : 1);
+  }
+});
 
 test("of several answers the taken one goes to consens only from the copy it was made in", async (t) => {
   for (const exchanged of [false, true]) {

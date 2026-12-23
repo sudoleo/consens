@@ -7,6 +7,8 @@
  * tests/fixtures/connect_marks.json is written by the server's code and holds
  * this file to it (tests/test_connect_marks.py says how to renew it).
  */
+import { cleanUrl, withoutSecrets } from "./secrets.mjs";
+
 const MAX_MARKS = 20;
 const QUOTE_CHARS = 400;
 const NOTE_CHARS = 600;
@@ -142,9 +144,16 @@ export function sourceUrl(value) {
   }
 }
 
+/**
+ * The same as it is kept. A reviewer found it somewhere, and from here it goes
+ * to the author, to the other one's log and to the page: none of them needs
+ * what signs in there.
+ */
+export const keptSource = (value) => sourceUrl(cleanUrl(sourceUrl(value)));
+
 const line = (value, limit) => (typeof value === "string" ? shorten(value.split(/\s+/).filter(Boolean).join(" "), limit, "…") : "");
 
-/** The marks of a reply, or null when it holds no review. A "wrong" without a source counts as doubtful. */
+/** The marks of a reply, or null when it holds no review. A "wrong" without a source counts as doubtful. A quote stays as it was written, for the answer is searched for it (`placeMarks`). */
 export function readMarks(text, known = () => false) {
   const data = readReply(String(text || ""));
   const given = Array.isArray(data) ? data : data?.marks;
@@ -154,11 +163,11 @@ export function readMarks(text, known = () => false) {
   for (const item of given) {
     if (!item || typeof item !== "object") continue;
     const quote = line(item.quote, QUOTE_CHARS);
-    const note = line(item.note, NOTE_CHARS);
+    const note = line(typeof item.note === "string" ? withoutSecrets(item.note) : "", NOTE_CHARS);
     let kind = typeof item.kind === "string" ? KIND_OF.get(item.kind.trim().replace(/^["']+|["']+$/g, "").toLowerCase()) : "";
     const entry = known(item.entry) ? item.entry : 0;
     if (!(quote || entry) || !note || !kind) continue;
-    const source = sourceUrl(item.source);
+    const source = keptSource(item.source);
     if (kind === "wrong" && !source) kind = "doubtful";
     const key = JSON.stringify([quote, entry, kind, note, source]);
     if (seen.has(key)) continue;
@@ -503,8 +512,8 @@ export function placeMarks(answer, model, marks, work = null) {
     const hits = spans.flatMap(([from, to], index) => places.filter((place) => from < place[1] && place[0] < to).map((place) => ({ index, from, to, place })));
     const item = { model, kind: mark.kind, note: mark.note, ...(mark.source ? { source: mark.source } : {}), ...(mark.entry ? { entry: mark.entry } : {}), mark: at + 1 };
     if (!hits.length || hits.length > MAX_MARK_SENTENCES) {
-      if (mark.entry) process.push({ ...item, ...(mark.quote ? { quote: mark.quote } : {}), ...work(mark.entry) });
-      else unplaced.push({ ...item, quote: mark.quote });
+      if (mark.entry) process.push({ ...item, ...(mark.quote ? { quote: withoutSecrets(mark.quote) } : {}), ...work(mark.entry) });
+      else unplaced.push({ ...item, quote: withoutSecrets(mark.quote) });
       return;
     }
     for (const { index, from, to, place } of hits) {

@@ -13,6 +13,7 @@ import { placeMarks, readMarks } from "./marks.mjs";
 import { REVIEW_STATES, foreignReview } from "./foreign_review.mjs";
 import { closed, wanted, whyNot } from "./mend.mjs";
 import { noSpace, privateDir, sweep } from "./paths.mjs";
+import { UNKNOWN } from "./providers/index.mjs";
 import { STOP_LIMIT } from "./runs.mjs";
 import { cleanUrl, withoutSecrets } from "./secrets.mjs";
 
@@ -197,7 +198,7 @@ export class Reviews {
       return this.save({ ...turn, agent_review: { ...review, status: "failed", completed_at: new Date().toISOString(), audit: { reviewers: [reviewer] } } });
     }
     if (given.answer_hash !== review.answer_hash || !REVIEW_STATES.includes(given.status)) return null;
-    const audit = { ...foreignReview(given.audit), ...(review.audit.feedback ? { feedback: review.audit.feedback } : {}) };
+    const audit = { ...foreignReview(given.audit, turn.assistant_response), ...(review.audit.feedback ? { feedback: review.audit.feedback } : {}) };
     const { ground, wish, stopped } = this.sent(turn, review.request_id) || { stopped: "unavailable" };
     this.away.delete(`${turn.chat_id} ${review.request_id}`);
     const { review: ended, pass } = this.mender.prepare(turn, { ...review, status: given.status, completed_at: new Date().toISOString(), audit }, { wish, stopped });
@@ -224,7 +225,7 @@ export class Reviews {
     return this.launch(this.save({ ...turn, agent_review: this.running(check, turn) }), check);
   }
 
-  /** `turn` is saved with its running review. */
+  /** `turn` is saved with its running review. `whose` is the account it goes to, or a promise of it: a check never picks another one on its way. */
   launch(turn, check) {
     return this.follow(turn, check, async (run) => {
       let result = await this.drive(run).catch((error) => ({ k: "failed", code: noSpace(error) ? "disk_full" : error?.code }));
@@ -243,11 +244,11 @@ export class Reviews {
     });
   }
 
-  follow(turn, { request, provider, model, effort, own, log = null, watch = null, ground = null, who, wish = null }, work) {
+  follow(turn, { request, provider, model, effort, own, log = null, watch = null, ground = null, whose, wish = null }, work) {
     const { chat_id: chat } = turn;
     const run = {
       // Like an answer's: whatever takes a right or a folder away finds it by them (runs.mjs `lower`, `enforce`).
-      ...ground && groundOf(ground, Boolean(log)), who, wish, chat, request, turn, live: this.runs.live.open(chat, request), provider, model, effort, own, log, watch, review: true, session: null, stopping: "", startedAt: Date.now(),
+      ...ground && groundOf(ground, Boolean(log)), whose, who: undefined, wish, chat, request, turn, live: this.runs.live.open(chat, request), provider, model, effort, own, log, watch, review: true, session: null, stopping: "", startedAt: Date.now(),
     };
     run.halted = new Promise((resolve) => { run.halt = resolve; });
     run.halted.then(() => watch?.close());
@@ -320,7 +321,8 @@ export class Reviews {
     const timer = setTimeout(() => runs.stop(run.chat, run.request, "provider_error"), this.longest);
     let opening = null;
     try {
-      run.who ??= await runs.gate.settled(run.provider);
+      run.who = await Promise.race([run.whose, run.halted]) ?? UNKNOWN;
+      if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       if (run.watch) {
         const { answer, web_pages, files } = reviewMaterial(run.turn, []);
         run.watch.last = run;

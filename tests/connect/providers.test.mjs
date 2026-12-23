@@ -350,6 +350,32 @@ test("who is signed in is told without the rest of a look, and a look that began
   assert.equal(providers.account("claude"), "b");
 });
 
+test("a look that is overtaken again and again is made three times at most, and then says nothing against the later ones", async (t) => {
+  let mark = 0;
+  let looks = 0;
+  let providers;
+  const owned = (owner) => ({ state: "ready", detail: "", models: [], owner });
+  const driver = {
+    marks: () => mark, whose: async () => owned("a"),
+    async look() {
+      looks += 1;
+      if (looks === 1) return owned("a");
+      // Somebody asks meanwhile, every time.
+      mark += 1;
+      await providers.fresh("claude");
+      return owned(driver.late);
+    },
+  };
+  providers = new Providers({ drivers: { claude: driver, chatgpt: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  await providers.refresh("claude");
+  for (const late of ["a", "b"]) {
+    driver.late = late;
+    looks = 1;
+    await providers.refresh("claude");
+    assert.deepEqual([looks, providers.account("claude"), providers.states.claude.state], [4, "a", "ready"]);
+  }
+});
+
 test("Claude Code is found where people have it, and an old one is named as old", posix, async (t) => {
   assert.ok(newEnough("2.1.345") && newEnough("2.2.0") && newEnough("3.0.0") && !newEnough("2.1.99") && !newEnough("x"));
   const old = program(t, "claude", { version: "2.0.1" });

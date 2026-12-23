@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import { foreignReview } from "../../connect/foreign_review.mjs";
 import { placeMarks, readMarks } from "../../connect/marks.mjs";
+import { readRound } from "../../connect/rounds.mjs";
 
 const { answers, cases, model } = JSON.parse(fs.readFileSync("tests/fixtures/connect_marks.json", "utf8"));
 
@@ -11,4 +13,30 @@ test("a review is read and placed exactly as consens' own reviewers' (tests/test
     const marks = readMarks(reply);
     assert.deepEqual(marks ? { marks, ...placeMarks(answers[answer], model, marks) } : { marks }, expected, reply);
   }
+});
+
+const KEYED = "https://example.org/study?page=2&sig=sample1234567890";
+const OPEN = "https://example.org/study?page=2&sig=[removed]";
+
+test("what a reviewer writes is kept without what signs in somewhere, whichever way it comes", () => {
+  const answer = "The study is there. See https://example.org/mine?sig=sample0987654321 for more.";
+  const said = { kind: "wrong", note: `Shown at ${KEYED} password: hunter2hunter2`, source: KEYED };
+  const [placed, lost] = readMarks(JSON.stringify({ marks: [{ ...said, quote: "The study is there" }, { ...said, quote: `Not there, ${KEYED}` }] }));
+  assert.deepEqual([placed.source, placed.note], [OPEN, `Shown at ${OPEN} password: [removed]`]);
+  const { claims, unplaced } = placeMarks(answer, "OpenAI", [placed, lost]);
+  assert.deepEqual([claims.length, unplaced[0].quote], [1, `Not there, ${OPEN}`]);
+  // The answer's own words are found as they stand there.
+  assert.equal(placeMarks(answer, "OpenAI", readMarks(JSON.stringify({ marks: [{ ...said, quote: "https://example.org/mine?sig=sample0987654321" }] }))).claims.length, 1);
+
+  const log = { place: () => ({ step: "x" }), holds: () => true };
+  const round = readRound(JSON.stringify({ marks: [{ ...said, entry: 1 }], halt: { entry: 1, kind: "harm", quote: "x", reason: `It sends ${KEYED} away` } }), log);
+  assert.deepEqual([round.marks[0].source, round.halt.reason], [OPEN, `It sends ${OPEN} away`]);
+
+  const foreign = foreignReview({
+    reviewers: [{ provider: "gemini", status: "failed", failure: { code: "x", error: KEYED } }],
+    claims: [{ anchor: "The study is there.", kind: "wrong", dissent: [{ ...said, target: `Elsewhere ${KEYED}`, quote: KEYED, check_question: `Is ${KEYED} right?` }] }],
+    unplaced: [{ ...said, target: "https://example.org/mine?sig=sample0987654321", quote: KEYED }],
+  }, answer);
+  assert.ok(!JSON.stringify(foreign).includes("sample1234567890"), JSON.stringify(foreign));
+  assert.deepEqual([foreign.claims[0].dissent[0].source, foreign.unplaced[0].target], [OPEN, "https://example.org/mine?sig=sample0987654321"]);
 });

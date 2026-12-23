@@ -10,6 +10,7 @@ import { alongside } from "./along.mjs";
 import { publicProject } from "./access.mjs";
 import { groundNow, groundOf } from "./gate.mjs";
 import { validEffort, validModel } from "./policy.mjs";
+import { UNKNOWN } from "./providers/index.mjs";
 import { roomForSecond } from "./resources.mjs";
 import { REVIEWED_CHARS } from "./review.mjs";
 import { undecided } from "./several.mjs";
@@ -66,9 +67,20 @@ export class Checks {
   }
 
   /** A new message: it never waits for the mending of the answer before it. */
-  begun(chat) {
+  begun(run) {
+    const { chat, check } = run;
     this.reviews.mender.forget(chat);
-    for (const run of this.runs.of(chat)) if (run.mending) this.runs.stop(chat, run.request, "newer_message");
+    for (const other of this.runs.of(chat)) if (other.mending) this.runs.stop(chat, other.request, "newer_message");
+    if (check?.source === "other") run.reader = this.runs.gate.settled(check.provider);
+  }
+
+  /**
+   * The account a check that begins by itself was asked of, once for all it
+   * sends: of the same plan the one that wrote the answer, of the other one
+   * the one signed in there when the person sent the message.
+   */
+  whose({ check, who, reader }) {
+    return check.source === "same" ? who : reader;
   }
 
   /**
@@ -93,7 +105,7 @@ export class Checks {
     if (check.depth === "along") {
       if (!run.watch) {
         const { runs, reviews, providers, room } = this;
-        const watch = alongside(run, { runs, reviews, providers, room, wish: this.wish(run) });
+        const watch = alongside(run, { runs, reviews, providers, room, wish: this.wish(run), whose: () => this.whose(run) });
         run.watch = watch;
         // A round that is still being prepared must not go out after the Stop.
         run.halted.then(() => watch.close());
@@ -125,19 +137,21 @@ export class Checks {
   /**
    * The person took one of several answers (several.mjs), and only that one is
    * checked. Whoever wrote it is over by then, so of its work the reviewer gets
-   * what the turn shows of it. `wishes`: the `check` for each plan.
+   * what the turn shows of it. `wishes`: the `check` for each plan, which the
+   * person asks for only now.
    */
   picked(turn, answer, wishes, { device }) {
     this.reviews.mender.picked(turn, answer);
     const check = this.read(wishes?.[turn.provider], turn.provider);
     if (!this.fits(turn, check) || turn.agent_review) return;
-    const { gate } = this.runs;
+    const { gate, store } = this.runs;
     const log = check.depth === "answer" ? null : WorkLog.of(turn, this.folder(turn));
     const kept = log?.worked ? log : null;
     const ground = { ...this.ground(turn, Boolean(kept)), device };
     const wish = this.wish({ provider: turn.provider, check });
-    if (gate.refused({ to: check.provider, ground, who: gate.account(check.provider), wish })) return;
-    this.reviews.start(turn, { ...this.wanted(check), log: kept, ground, wish });
+    if (gate.refused({ ground, wish })) return;
+    const { who = UNKNOWN } = store.get(turn.chat_id).sessions[turn.provider] || {};
+    this.reviews.start(turn, { ...this.wanted(check), log: kept, ground, wish, whose: this.whose({ check, who, reader: gate.settled(check.provider) }) });
   }
 
   /** Where the answer of a turn was written. Of several answers each has its own copy of the project. */
@@ -172,7 +186,7 @@ export class Checks {
     if (status === "completed" && !run.several) this.reviews.mender.answered(run);
     if (status === "completed" && review?.status === "running") {
       const kept = log?.worked ? log : null;
-      this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: kept, watch, ground: groundOf(run, Boolean(kept)), who: watch?.who, wish: this.wish(run) });
+      this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: kept, watch, ground: groundOf(run, Boolean(kept)), whose: this.whose(run), wish: this.wish(run) });
     } else watch?.close();
     run.log = null;
     run.watch = null;

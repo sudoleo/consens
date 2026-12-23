@@ -53,8 +53,8 @@ export class Watch {
   }
 
   async round() {
-    // Looked at each time: another program may need the memory by now.
-    if (!await this.may()) {
+    // Looked at each time: another program may need the memory by now. That can take, and a Stop does not wait for it.
+    if (!await Promise.race([this.may(), this.closing()])) {
       this.stop("no_room");
       return;
     }
