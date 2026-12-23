@@ -121,10 +121,11 @@ describe("App.projectChanges", () => {
   });
 
   it("gives no sum for a list that is not whole, and says why a file has no lines", () => {
-    const { changes, host, rows } = boot();
-    const files = [{ ...FILES[1], kind: "changed", word: "Line endings changed" }, { ...FILES[0], open: "" }];
+    const { changes, host, rows, window } = boot();
+    window.App.format = { number: (value) => value.toLocaleString("de-DE") };
+    const files = [{ ...FILES[1], kind: "changed", word: "Line endings changed" }, { ...FILES[0], open: "", added: 1200 }];
     changes.draw(host, { files });
-    expect(host.querySelector(".agent-changes-head .agent-changes-stat").textContent).toBe("+2\u22121");
+    expect(host.querySelector(".agent-changes-head .agent-changes-stat").textContent).toBe("+1.200\u22121");
     expect(rows()[0].querySelector(".agent-changes-kind").textContent).toBe("Line endings changed");
     changes.draw(host, { files, total: 9, note: "Not all." });
     expect(host.querySelector(".agent-changes-head .agent-changes-stat")).toBeNull();

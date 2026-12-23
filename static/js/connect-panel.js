@@ -26,6 +26,7 @@
   const uid = () => window.auth?.currentUser?.uid || "";
   const wide = () => !wideQuery || wideQuery.matches;
   const works = helper => helper.state === "queued" || helper.state === "running";
+  const count = number => App.format?.number?.(number) ?? number;
   const element = (tag, className, parts = []) => {
     const node = Object.assign(document.createElement(tag), { className });
     node.append(...parts);
@@ -427,7 +428,7 @@
       // Of an answer with more files than its list has, nobody here knows the sum.
       const [added, removed] = ["added", "removed"].map(way => changes.some(({ more }) => more) ? 0 : changes.reduce((sum, { files }) => files.reduce((all, file) => all + file[way], sum), 0));
       list.push({ key: "changes", glyph: "changes", words: App.t("Changes"), arrow: true, run: showChanges,
-        tail: [...(added ? [{ kind: "is-added", words: `+${added}` }] : []), ...(removed ? [{ kind: "is-removed", words: `\u2212${removed}` }] : [])] });
+        tail: [...(added ? [{ kind: "is-added", words: `+${count(added)}` }] : []), ...(removed ? [{ kind: "is-removed", words: `\u2212${count(removed)}` }] : [])] });
     }
     return list;
   }

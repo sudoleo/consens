@@ -24,6 +24,7 @@
 
   const words = (value, most) => (typeof value === "string" ? value.slice(0, most) : "");
   const number = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
+  const count = value => App.format?.number?.(value) ?? value;
   function element(tag, className, parts = []) {
     const node = Object.assign(document.createElement(tag), { className });
     node.append(...parts);
@@ -67,8 +68,8 @@
 
   function stat({ added, removed }) {
     const box = given(element("span", "agent-changes-stat"));
-    if (added) box.append(element("span", "is-added", [`+${added}`]));
-    if (removed) box.append(element("span", "is-removed", [`\u2212${removed}`]));
+    if (added) box.append(element("span", "is-added", [`+${count(added)}`]));
+    if (removed) box.append(element("span", "is-removed", [`\u2212${count(removed)}`]));
     return box;
   }
 

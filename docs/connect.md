@@ -726,7 +726,8 @@ Programm, sind wartende Fragen `interrupted` und beginnen später nicht von selb
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
 label}`, dazu solange es läuft oder ansteht `{request, since, step}`, danach `{turn,
 request, gist, code, resets_at, resumable, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
-ihre Worte macht, `gist` ist die erste einfache Zeile der Antwort. Beginn und Ende gehen
+ihre Worte macht, `gist` ist die erste einfache Zeile der Antwort. Eine Frage an mehrere Modelle ist
+`queued`, solange alle auf Platz warten. Beginn und Ende gehen
 sofort hinaus, Schritte höchstens alle 400 ms. Der Text einer Antwort steht nie darin,
 temporäre Chats auch nicht. Wer neu verbindet, bekommt wieder alles.
 
