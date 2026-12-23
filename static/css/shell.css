@@ -5019,6 +5019,8 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     background: var(--button-bg); color: var(--button-text);
     font-size: var(--font-size-base); font-weight: var(--font-weight-medium);
   }
+  /* At 320px „Neuer Chat“ missed the line of its neighbours by a hair. */
+  @media (max-width: 340px) { #appSidebar .sidebar-footer-row #newRunButton { padding: 0 14px; } }
   #appSidebar .sidebar-footer-row #newRunButton:active { background: var(--button-bg-hover); }
   #appSidebar .sidebar-footer-row #newRunButton span { overflow: hidden; text-overflow: ellipsis; }
 
