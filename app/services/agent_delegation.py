@@ -12,6 +12,7 @@ import re
 import threading
 import time
 from itertools import chain, count
+from types import SimpleNamespace
 from typing import Literal
 from uuid import uuid4
 
@@ -182,6 +183,18 @@ HOLD_STEERED = "Not run: the user paused your work and wrote to you. Read their 
 # The same after the user's "Send now" (a note with ``now``): their message
 # broke off the step, its later calls wait for the agent's next step.
 CALL_AFTER_MESSAGE = "Not run: the user interrupted your work with a message. Read it first."
+# Calls that go on behind the agent's next step while a message of the user
+# waits (_leave): a command, helpers, a comparison. The agent would read the
+# message only once they are over. They keep running, their result follows
+# (_results_from_behind), and the answer ends only when none is left
+# (_await_behind). A command has LEAVE_AFTER_SECONDS to end by itself first,
+# as in T3 Code's steering of Claude Code.
+CALLS_THAT_MAY_GO_ON = frozenset({"vm_exec", "vm_install_packages", "delegate", "compare_models"})
+LEAVE_AFTER_SECONDS = 3
+CALL_GOES_ON = ("Still running. The user wrote to you meanwhile, so this call goes on in the background. Its result "
+                "reaches you in a message of its own; do not start it again.")
+CALL_AFTER_LEFT = "Not run: the user wrote to you meanwhile. Read their message first."
+RESULT_FROM_BEHIND = "{open} the {tool} call that went on in the background is over. Its result:]\n{result}"
 # The calls of one step run one after another, at most this many. What
 # a call that does not run reads instead, by why (the batch in run()): every
 # call of a step gets exactly one result, or the provider refuses the next
@@ -580,6 +593,11 @@ class DelegationLoop(AgentLoop):
         self.answer_fixed = False
         # The cancellation of the agent's step that streams now (_halt_scope).
         self.step_halt, self.step_hurriable = None, True
+        # Calls that go on behind the agent's steps (_leave): {call id:
+        # (started, call)}; and those left, for their last event.
+        self.behind, self.left_calls = {}, set()
+        # The step at hand is the agent's first after a message of the user's.
+        self.replying = False
         # Every hold of the turn as it ended, without its reasons (_end_hold).
         self.holds = []
         self.paused_seconds = 0.0
@@ -1787,6 +1805,8 @@ class DelegationLoop(AgentLoop):
                         extra.update(tool.activity(args, None if status == "running" else result) or {})
                     except Exception:
                         logging.warning("Agent tool activity fields failed tool=%s", tool.name)
+                if call["id"] in self.left_calls:
+                    extra["behind"] = status == "running"
                 if status != "running":
                     # How long the call took, for scripts/agent_speed.py: never
                     # shown (the timeline shows a tool's own duration_ms).
@@ -2143,6 +2163,7 @@ class DelegationLoop(AgentLoop):
             value.history_end = self.history_end
             value.parallel_tool_calls = self._parallel_calls()
         value.published = ""
+        value.reply = worker is None and self.replying
         value.tool_call_limit = TOOL_CALLS_PER_STEP
         if avoid_endpoint:
             value.avoid_endpoints = (avoid_endpoint,) if isinstance(avoid_endpoint, str) else tuple(avoid_endpoint)
@@ -2711,11 +2732,77 @@ class DelegationLoop(AgentLoop):
 
     def _execute_stream(self, value, call, registry=None):
         """Keep SSE live while a tool fans out or waits for the reviewers."""
-        return (yield from self._await_call(self._start_call(value, call, registry)))
+        return (yield from self._await_call(self._start_call(value, call, registry), value,
+                                            call if registry is None else None))
 
     def _start_call(self, value, call, registry=None):
-        """Run one call in a thread of its own: (thread, result queue)."""
-        return self._start_job(lambda: self._execute(registry or self.registry, value, self.cancellation, call))
+        """Run one call in a thread of its own: (thread, result queue). One
+        that may go on behind the next step can be stopped alone."""
+        stop = self.cancellation
+        if registry is None and (call.get("function") or {}).get("name") in CALLS_THAT_MAY_GO_ON:
+            stop = ProviderCancellation()
+            self.cancellation.register(stop)
+        worker, result = self._start_job(lambda: self._execute(registry or self.registry, value, stop, call))
+        worker.stop, worker.began = stop, time.monotonic()
+        return worker, result
+
+    def _may_leave(self, worker, name):
+        """Whether the agent leaves this running call for the user's message.
+        "Send now" waits for nothing, and ends a command itself (_hurry)."""
+        if name not in CALLS_THAT_MAY_GO_ON or self.answer_fixed:
+            return False
+        with self.condition:
+            if not self.notes or self.hold is not None:
+                return False
+            hurried = self.hurried
+        if hurried:
+            return name != "vm_exec"
+        return time.monotonic() - worker.began >= LEAVE_AFTER_SECONDS
+
+    def _leave(self, value, call, started):
+        """The call's result for now: it goes on in the background."""
+        name = call["function"]["name"]
+        self.behind[call["id"]] = (started, call)
+        self.left_calls.add(call["id"])
+        if name == "vm_exec" and self.vm_tools is not None:
+            self.vm_tools.leave()
+        self.outgoing.put_nowait(self.tool_event(f"{value.step_id}:{call['id']}", name, "running", behind=True))
+        return {"role": "tool", "tool_call_id": call["id"],
+                "content": json.dumps({"status": "running", "note": CALL_GOES_ON})}
+
+    def _results_from_behind(self):
+        """What ended behind the agent's steps joins the conversation."""
+        for call_id, ((worker, result), call) in list(self.behind.items()):
+            if worker.is_alive():
+                continue
+            del self.behind[call_id]
+            response, error = result.get()
+            if error:
+                raise error
+            self.messages.append({"role": "user", "content": RESULT_FROM_BEHIND.format(
+                open=PROGRESS_OPEN, tool=call["function"]["name"], result=response["content"])})
+            if self._brought_outside_content(SimpleNamespace(tool_calls=[call]), {call_id: response}):
+                self.outside_in_view = True
+
+    def _await_behind(self):
+        """The agent has said what it can say, and only its calls run on:
+        until one is over, the user writes, or no time is left."""
+        while all(worker.is_alive() for (worker, _), _ in self.behind.values()):
+            yield from self._events()
+            yield from self._take_decided_hold()
+            left = self.answer_time_left()
+            if self.notes or self.hold is not None or (left is not None and left <= 0):
+                return
+            time.sleep(.1)
+        yield from self._events()
+
+    def _end_behind(self):
+        """The answer is written now, without what still runs."""
+        for (worker, _), _ in self.behind.values():
+            worker.stop.cancel()
+        for (worker, _), _ in self.behind.values():
+            worker.join()
+        self.behind.clear()
 
     def _start_job(self, job):
         from contextvars import copy_context
@@ -2776,13 +2863,19 @@ class DelegationLoop(AgentLoop):
                 started[call["id"]] = self._start_call(value, call)
         return started
 
-    def _await_call(self, started):
-        """The result of a call _start_call started; events keep flowing."""
+    def _await_call(self, started, value=None, call=None):
+        """The result of a call _start_call started; events keep flowing.
+        With ``call``, one of the agent's own, it may go on without the agent
+        (_leave)."""
         worker, result = started
+        left = False
         try:
             while worker.is_alive():
                 yield from self._events()
                 yield from self._take_decided_hold()
+                if call is not None and self._may_leave(worker, (call.get("function") or {}).get("name")):
+                    left = True
+                    return self._leave(value, call, started)
                 worker.join(.1)
             yield from self._events()
             response, error = result.get()
@@ -2790,7 +2883,7 @@ class DelegationLoop(AgentLoop):
                 raise error
             return response
         finally:
-            if worker.is_alive():
+            if worker.is_alive() and not left:
                 self.cancellation.cancel()
                 worker.join()
 
@@ -3387,8 +3480,9 @@ class DelegationLoop(AgentLoop):
         Claude Code's interrupt does. The step that streams now breaks off
         (its text goes back, it runs again with the message: _past_halts), a
         running workspace command ends as if the user had stopped it, and the
-        batch's later calls do not run (CALL_AFTER_MESSAGE). A call already
-        running elsewhere (a page read, a comparison) ends first. Nothing once
+        batch's later calls do not run (CALL_AFTER_MESSAGE). Helpers and a
+        comparison go on without the agent (_may_leave), and so does a command
+        it left before; a page read ends first. Nothing once
         the answer is fixed: the page sends the message as the next one."""
         with self.condition:
             if self.closed.is_set() or self.cancellation.cancelled or self.answer_fixed:
@@ -3396,7 +3490,7 @@ class DelegationLoop(AgentLoop):
             streaming = self.step_halt if self.step_hurriable else None
             self.condition.notify_all()
         if self.vm_tools is not None:
-            self.vm_tools.interrupt()
+            self.vm_tools.interrupt(left=False)
         if streaming is not None:
             streaming.cancel()
 
@@ -3425,6 +3519,7 @@ class DelegationLoop(AgentLoop):
             self.answer_conversation.append({"role": "user", "content": note["text"]})
             self.outgoing.put_nowait(self.activity({"step_id": step, "id": f"note-{note.get('id')}",
                                                     "kind": "progress", "text": note["text"], "from_user": True}))
+        self.replying = self.replying or bool(notes)
         return bool(notes)
 
     def _routing_model(self):
@@ -3669,14 +3764,17 @@ class DelegationLoop(AgentLoop):
 
         Nothing once a tool call has started (the text is a preamble), and
         nothing below ANSWER_HOLD_CHARS: a short preamble never flashes up.
+        Only the first step after a message of the user's (``value.reply``)
+        shows from its first word: that is the reply they wait for.
         ``value.short_reply``: such a short text was held only for its length
         and would show if the step ended here (_answered_with_tools)."""
         from app.services.agent_answer_mode import ANSWER_HOLD_CHARS
         if value._tool_parts:
             return None
-        if not value.published and len(value.text) < ANSWER_HOLD_CHARS:
+        if len(value.text) < ANSWER_HOLD_CHARS:
             value.short_reply = True
-            return None
+            if not value.published and not getattr(value, "reply", False):
+                return None
         if not value.text.startswith(value.published):
             return None
         chunk = value.text[len(value.published):]
@@ -3744,10 +3842,12 @@ class DelegationLoop(AgentLoop):
         that in mind." with update_memory is the whole reply. A held text
         beside a Watch run's own tools (WATCH_RUN_TOOLS) is a preamble: the
         next step writes the answer and may end the Watch."""
-        from app.services.agent_answer_mode import SIDE_TOOLS, WATCH_RUN_TOOLS
+        from app.services.agent_answer_mode import ANSWER_HOLD_CHARS, SIDE_TOOLS, WATCH_RUN_TOOLS
         names = {(call.get("function") or {}).get("name") for call in value.tool_calls}
-        held = getattr(value, "short_reply", False) and not names & WATCH_RUN_TOOLS
-        shown = getattr(value, "published", "") or held
+        published = getattr(value, "published", "")
+        if names & WATCH_RUN_TOOLS and (not published or len(value.text) < ANSWER_HOLD_CHARS):
+            return False
+        shown = published or getattr(value, "short_reply", False)
         return bool(shown and value.text.strip() and names <= SIDE_TOOLS
                     and all(_plan_finished(call) for call in value.tool_calls)
                     and value.finish_reason not in {"length", "max_tokens"})
@@ -3795,7 +3895,7 @@ class DelegationLoop(AgentLoop):
         comparison = self.comparison
         return bool(comparison is not None and not comparison.text and not comparison.finalized
                     and value.text.strip() and getattr(value, "published", "") == value.text
-                    and not value._tool_parts and not value.tool_calls
+                    and not self.behind and not value._tool_parts and not value.tool_calls
                     and value.finish_reason not in {"length", "max_tokens"}
                     and not getattr(value, "output_limited", False))
 
@@ -4034,6 +4134,8 @@ class DelegationLoop(AgentLoop):
         logging.info("Agent turn limit reached reason=%s steps=%s", code, self.routing_steps)
         if self.work_log is not None:
             self.work_log.app("limit", {**self.completion.wrap_up, "text": reason})
+        self._results_from_behind()
+        self._end_behind()
         if self.merged:
             yield from self._merged_wrap_up(reason, steps, value)
             return
@@ -4067,6 +4169,7 @@ class DelegationLoop(AgentLoop):
                     # A reviewer's halt waits for the user here (request_hold).
                     yield from self._hold_wait()
                     self._check()
+                    self._results_from_behind()
                     # Before the limits: they measure what the next step sends.
                     self._compact()
                     # A turn that ends here at its time, step or allowance
@@ -4150,6 +4253,7 @@ class DelegationLoop(AgentLoop):
                         yield from self._wrap_up(TURN_ALLOWANCE_LIMIT, chain([closing], steps), value)
                         status = "succeeded"
                         break
+                    self.replying = False
                     step_message = value.assistant_message()
                     self.messages.append(step_message)
                     if _searched(value):
@@ -4199,7 +4303,7 @@ class DelegationLoop(AgentLoop):
                             # reads ran side by side, "Not run" (``text``) or
                             # nothing.
                             try:
-                                results[call["id"]] = yield from self._await_call(started)
+                                results[call["id"]] = yield from self._await_call(started, value, call)
                             except ProviderCancelled:
                                 raise
                             except Exception as exc:
@@ -4294,9 +4398,11 @@ class DelegationLoop(AgentLoop):
                                     not_run(call, stopped)
                                     continue
                             started = prefetched.pop(call["id"], None)
-                            result = yield from (self._await_call(started) if started is not None
+                            result = yield from (self._await_call(started, value, call) if started is not None
                                                  else self._execute_stream(value, call))
                             results[call["id"]] = result
+                            if call["id"] in self.behind:
+                                stopped = stopped or CALL_AFTER_LEFT
                             content = json.loads(result["content"])
                             last_accepted = "error" not in content
                             accepted_tool |= last_accepted
@@ -4382,6 +4488,14 @@ class DelegationLoop(AgentLoop):
                         if (not (self.comparison and (self.comparison.finalized or self.comparison.text))
                                 and not answered_with_tools):
                             continue
+                    if self.behind:
+                        # What still runs belongs to this answer: the text was
+                        # the agent's word meanwhile, and the next step has
+                        # the result.
+                        if self.merged:
+                            yield from self._retract(value, note=True)
+                        yield from self._await_behind()
+                        continue
                     if self.hold is not None:
                         # A reviewer's halt still open as the answer stands:
                         # it counts only once the user decided, and their
@@ -4431,7 +4545,7 @@ class DelegationLoop(AgentLoop):
                 self.condition.notify_all()
             for worker in self.workers.values():
                 worker.thread.join()
-            started = [thread for thread, _ in self.prefetched.values()]
+            started = [thread for thread, _ in [*self.prefetched.values(), *(call for call, _ in self.behind.values())]]
             if any(thread.is_alive() for thread in started):
                 # The batch broke off with calls it started beside its first
                 # (_prefetch) still running: they end as one does there
