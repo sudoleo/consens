@@ -27,6 +27,14 @@
   // it back. What is typed or sent meanwhile is meant for the chosen one.
   let openingBookmarkId = "";
   let openingWaiters = [];
+  // The one count of what the person wants to see. Every choice (a row, Back,
+  // Forward, New chat, Send) raises it at once, before anything is asked, and
+  // whoever answers later compares: a changed count means something else is
+  // wanted by now. What goes on by itself never raises it (create `unasked`).
+  let intents = 0;
+  // The count the view was last decided at. Behind `intents` while a choice
+  // is on its way to the screen.
+  let decided = 0;
   let projector = null;
   let sequence = 0;
   let lastStartClaimAt = 0;
@@ -128,6 +136,13 @@
     return count >= MAX_ACTIVE_RUNS;
   }
 
+  function intend() { return ++intents; }
+  const awaited = () => decided !== intents;
+  // The view shows what was chosen, so what was asked for before it is late.
+  function decide() { decided = intend(); }
+  // Chosen is what is on screen already: a choice still on its way is dropped.
+  function stay() { if (awaited()) decide(); }
+
   function beginOpening(bookmarkId) {
     // Announced before the first paint already (chat-address.js): who waits
     // for it goes on waiting.
@@ -145,7 +160,9 @@
     openingWaiters.splice(0).forEach(resolve => resolve(shown));
   }
 
+  // The choice came to nothing: the view before it stays.
   function failOpening() {
+    decided = intents;
     if (!openingBookmarkId) return;
     settleOpening("");
     emit("opening-failed", null);
@@ -335,8 +352,10 @@
     runs.set(runId, context);
     if (conversationLockKey) conversationLocks.set(conversationLockKey, runId);
     // `background`: a run picked up again after a reload, while the reader is
-    // in another chat (agent-chat.js resume).
+    // in another chat (agent-chat.js resume). `unasked`: it takes the view,
+    // but by itself, so a choice still on its way goes on.
     if (!spec.background) {
+      if (!spec.unasked) decide();
       settleOpening(context.bookmark.id);
       visibleRunId = runId;
       visibleSavedView = null;
@@ -411,6 +430,7 @@
   function show(runId, { selectConversation = true } = {}) {
     const context = get(runId);
     if (!context) return false;
+    decide();
     settleOpening(context.bookmark.id);
     visibleRunId = context.runId;
     visibleSavedView = null;
@@ -421,6 +441,7 @@
   }
 
   function showSavedView(view, basis = null) {
+    decide();
     settleOpening(cleanId(view?.bookmarkId));
     visibleRunId = null;
     visibleSavedView = cloneValue(view || null);
@@ -429,7 +450,9 @@
     renderVisible();
   }
 
-  function clearVisible({ keepConversationBasis = false } = {}) {
+  // `unasked`: the chat on screen is gone, a choice on its way goes on.
+  function clearVisible({ keepConversationBasis = false, unasked = false } = {}) {
+    if (!unasked) decide();
     settleOpening("");
     visibleRunId = null;
     visibleSavedView = null;
@@ -621,6 +644,7 @@
     runs.clear();
     conversationLocks.clear();
     blockedBookmarkIds.clear();
+    decide();
     settleOpening("");
     visibleRunId = null;
     selectedConversationBasis = null;
@@ -708,6 +732,10 @@
     isExecuting,
     isVisible,
     onScreen,
+    intent: () => intents,
+    intend,
+    awaited,
+    stay,
     opening: () => openingBookmarkId,
     beginOpening,
     failOpening,

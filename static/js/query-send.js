@@ -656,8 +656,12 @@
     }
   }
 
-  window.sendQuestion = async function () {
+  // `unasked`: a waiting message goes out by itself (agent-chat.js flushQueue).
+  window.sendQuestion = async function ({ unasked = false } = {}) {
     if (window.App.dictation?.busy()) return;
+    // Sent here, so here is where the reader stays: a chat clicked before and
+    // still asked for (openBookmark) no longer takes the screen.
+    if (!unasked && !registry.opening()) registry.stay();
     if (!(await chatOpened())) return;
     // Where the composer stands, read before the send writes anything
     // (app-core.js glideComposer).

@@ -1199,6 +1199,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   fragt deshalb `onScreen(runId)` oder `opening()`, nicht `isVisible`.**
   `whenOpened()` löst sich mit `true`, sobald der gewählte Chat steht, und mit
   `false`, wenn er nicht kommt oder ein anderer gewählt wurde.
+  **Welcher Chat gewollt ist, entscheidet eine einzige Zählung:** Jede Absicht
+  (Zeile, Zurück/Vor, neuer Chat, Senden) erhöht sie sofort, noch vor der
+  ersten Anfrage (`intend()`, und jeder Wechsel der Ansicht), und jede späte
+  Antwort vergleicht ihren Stand mit `intent()`. Was von selbst weitergeht,
+  erhöht sie nie: `create({background | unasked: true})`,
+  `clearVisible({unasked: true})`, `openBookmark(id, {unasked: true})`.
+  `awaited()` heißt, eine Wahl ist noch unterwegs; sie endet mit einer Ansicht,
+  mit `failOpening()` oder mit `stay()` (gewählt ist, was schon da steht, etwa
+  beim Senden). Ein zweiter Zähler daneben ist ein Fehler.
 - **`chat-address.js`** (Head-Bundle, nach `run-registry.js`, `App.chatAddress`) —
   ein Chat hat die Adresse `/app#chat=<id>`. Das Fragment ist Absicht: Es geht an
   keinen Server und steht in keinem Referrer, Umami lässt es weg
@@ -1211,8 +1220,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   temporäre Chats, die Startseite und eine Frage, die der Server noch nicht hat.
   Umgekehrt gilt die Adresse beim Laden, bei Zurück/Vor (`popstate`) und wenn
   jemand sie eintippt: `openBookmark(id, {quiet: true})`, das bei 403/404 nichts
-  sagt. Liegt etwas über dem Chat, schließt Zurück erst das und nimmt den Schritt
-  zurück (`history.state.chatStep` zählt die Schritte). Beim Laden meldet es den
+  sagt. Kommt ein Chat nicht, ersetzt die Adresse nur: Ein neuer Eintrag schnitte
+  ab, was hinter ihm noch per Vor erreichbar ist. Zurück während des Ladens
+  gilt sofort, der Chat des Ladens kommt dann nicht mehr. Liegt etwas über dem
+  Chat, schließt Zurück erst das und nimmt den Schritt
+  zurück (`history.state.chatStep` zählt die Schritte), auch die eigenen Fenster
+  „Erinnerung bearbeiten“ und „Gmail & Kalender“ (`OWN_WINDOWS`, über deren Escape). Beim Laden meldet es den
   Chat der Registry schon vor dem ersten Bild als „öffnend“; `app-bootstrap.js`
   malt dann den Thread mit Platzhaltern statt der Startseite, und das Feld bekommt
   den Entwurf dieses Chats. Klappt es nicht (abgemeldet, anderes Konto, Chat
@@ -9941,7 +9954,12 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   30 Abrufe je Minute, und nicht unter dem Finger, der vielleicht scrollt).
   Endet auf dem eigenen Computer eine Aufgabe in einem Chat, der nicht auf dem
   Schirm steht, holt `bookmarkUi.keepAhead` (aus `connect-tasks.js`) ihn in
-  den Speicher. Nur eine echte Änderung
+  den Speicher. Was vor diesem Ende angefragt wurde, wird noch einmal geholt
+  (`bookmarkChanges`). Einen Chat auf einem Computer, der weg ist, fragt
+  `connectChats.reach` erst nach; wer inzwischen etwas anderes wählt, bekommt
+  das. Gibt es einen gemerkten Chat nicht mehr (403/404 der Prüfung), nimmt
+  `dropGoneBookmark` ihn aus Speicher und Liste, sagt es und geht zur
+  Startseite. Nur eine echte Änderung
   (`bookmarkViewSignature`) rendert ihn neu, ohne die Leseposition zu bewegen.
   Eine Prüfung, deren Transkript nicht lädt, ändert seit 2026-11-04 nichts
   (vorher zeichnete sie den Rückfall ohne frühere Nachrichten darüber).

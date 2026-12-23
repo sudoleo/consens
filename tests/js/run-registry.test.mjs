@@ -95,6 +95,34 @@ describe("App.runRegistry", () => {
     dom.window.close();
   });
 
+  // One count for everything a person chooses; what goes on by itself leaves it.
+  it("counts what is wanted: every choice, and nothing that happens by itself", () => {
+    const { registry, dom } = bootRegistry();
+    const counted = work => { const before = registry.intent(); work(); return registry.intent() - before; };
+    expect(counted(() => registry.create(spec("Asked")))).toBe(1);
+    expect(counted(() => registry.showSavedView({ bookmarkId: "b1" }, { bookmarkId: "b1" }))).toBe(1);
+    expect(counted(() => registry.clearVisible())).toBe(1);
+    expect(counted(() => {
+      const run = registry.create(spec("Behind", { background: true, config: { planDevice: "d" } }));
+      registry.setStatus(run.runId, "running");
+      registry.create(spec("Back", { unasked: true, config: { planDevice: "d" } }));
+      registry.setStatus(run.runId, "succeeded");
+      registry.clearVisible({ unasked: true });
+    })).toBe(0);
+
+    // On its way until it is shown, came to nothing, or the reader stays.
+    expect(registry.awaited()).toBe(false);
+    registry.intend();
+    expect(registry.awaited()).toBe(true);
+    registry.failOpening();
+    expect(registry.awaited()).toBe(false);
+    const late = registry.intend();
+    registry.stay();
+    expect([registry.awaited(), registry.intent() === late]).toEqual([false, false]);
+    expect(counted(() => registry.stay())).toBe(0);
+    dom.window.close();
+  });
+
   it("projects only the selected run while background callbacks keep updating their owner", () => {
     const { registry, dom } = bootRegistry();
     const projections = [];

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadScripts } from "./helpers/appWindow.mjs";
+import { ROOT, loadScripts } from "./helpers/appWindow.mjs";
 
 // /app#chat=<id> (chat-address.js): a reload opens the chat that was read,
 // Back and Forward go from chat to chat, and nothing about it is painted
@@ -40,13 +40,17 @@ function load(address = "/app", { signedIn = true, chats = ["b1", "b2", "b3"], d
   document.documentElement.append(body);
   const registry = window.App.runRegistry;
   const opened = [];
-  // What firebase.js does: announce, load, show; a chat it cannot get is given back.
+  // What firebase.js does: announce, load, show; a chat it cannot get is
+  // given back. `slow` holds the answer for a chat until it resolves.
+  const slow = {};
   window.openBookmark = async (id, options) => {
     opened.push([id, options?.quiet === true]);
+    if (options?.unasked && registry.awaited()) return undefined;
+    const intent = options?.unasked ? registry.intent() : registry.intend();
     registry.beginOpening(id);
-    await later(1);
-    if (registry.opening() !== id) return undefined;
-    if (!chats.includes(id)) { registry.failOpening(); return undefined; }
+    await (slow[id] || later(1));
+    if (registry.intent() !== intent) return undefined;
+    if (!chats.includes(id)) { registry.failOpening(); return false; }
     document.body.classList.remove("is-hero", "chat-opening");
     document.querySelectorAll(".thread-opening").forEach(node => node.remove());
     registry.showSavedView({ bookmarkId: id }, { bookmarkId: id, chatId: `c-${id}` });
@@ -64,7 +68,7 @@ function load(address = "/app", { signedIn = true, chats = ["b1", "b2", "b3"], d
   const go = async step => { window.history.go(step); await later(40); };
   // The bundles of the page are there.
   const ready = async (uid = "u1") => { document.dispatchEvent(new window.Event("DOMContentLoaded")); auth(uid); await later(); };
-  return Object.assign(ctx, { registry, opened, auth, at, go, ready, shown: () => registry.getSelectedConversationIdentity()?.bookmarkId || "" });
+  return Object.assign(ctx, { registry, opened, slow, auth, at, go, ready, shown: () => registry.getSelectedConversationIdentity()?.bookmarkId || "" });
 }
 
 describe("the address of a chat", () => {
@@ -192,10 +196,6 @@ describe("the address of a chat", () => {
     expect(ctx.shown()).toBe("b1");
   });
 
-  it("leaves the other fragments to their owners", async () => {
-    const ctx = load("/app#connect");
-    await ctx.ready();
-    await ctx.window.openBookmark("b1");
   it("the app's own windows go first too, and one that is saving stays", async () => {
     const ctx = load();
     await ctx.ready();
@@ -225,6 +225,10 @@ describe("the address of a chat", () => {
     expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
   });
 
+  it("leaves the other fragments to their owners", async () => {
+    const ctx = load("/app#connect");
+    await ctx.ready();
+    await ctx.window.openBookmark("b1");
     await later();
     expect(ctx.at()).toBe("/app#connect");
   });
