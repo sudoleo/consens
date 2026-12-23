@@ -3,7 +3,7 @@
  * other plan. A helper is an answer like any other, in a chat of its own that
  * belongs to the turn it helps: same folder, same rules, same line of tasks
  * (runs.mjs), but in no list and without these tools, so there is one level only.
- * The tools reach the provider programs through tools.mjs.
+ * The tools reach the provider programs through toolbox.mjs.
  *
  * A provider program hands its model the person's words only between two steps,
  * and waiting for helpers is one step that can take an hour. So whatever the
@@ -18,7 +18,6 @@ import { validModel } from "./policy.mjs";
 import { resumable } from "./resume.mjs";
 import { deriveTitle } from "./store.mjs";
 import { gistOf } from "./tasks.mjs";
-import { ToolServer } from "./tools.mjs";
 
 /** In one answer, however many calls it makes. */
 export const MOST_HELPERS = 4;
@@ -39,27 +38,8 @@ const WHICH = { type: "integer", minimum: 1, maximum: MOST_HELPERS, description:
 
 export class Helpers {
   /** `offers()` lists the models the plans have right now: `{ id, label, limited }`. `limited(provider)` holds also for a plan whose models are not known. */
-  constructor(runs, { offers = () => [], limited = () => false, label = (_provider, model) => model, server = new ToolServer({ log: runs.log }), pace = PACE } = {}) {
-    Object.assign(this, { runs, offers, limited, label, server, pace });
-  }
-
-  /** What a provider program needs to reach the tools, or null: without them a chat works as before. */
-  async door(entry) {
-    try {
-      return await this.server.open({ tools: () => this.tools(entry), call: (name, input, gone) => this.call(entry, name, input || {}, gone) });
-    } catch (error) {
-      this.runs.log("tool_failed", { error: error.code || error.name });
-      return null;
-    }
-  }
-
-  /** The same tools for a session that may use none of them (mend.mjs), or null. */
-  async shown(entry) {
-    try {
-      return await this.server.open({ tools: () => this.tools(entry), call: () => refused("No tool can be used now.") });
-    } catch {
-      return null;
-    }
+  constructor(runs, { offers = () => [], limited = () => false, label = (_provider, model) => model, pace = PACE } = {}) {
+    Object.assign(this, { runs, offers, limited, label, pace });
   }
 
   /** Those of consens only where an answer may use them. */

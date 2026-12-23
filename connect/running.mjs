@@ -5,7 +5,7 @@
  * the chat or a right it needs is gone, with this program, or after a long time
  * in which nobody looked. Nothing in here starts one by itself, also not again.
  *
- * What a chat may do is decided elsewhere (projects_tool.mjs). Here it is only
+ * What a chat may do is decided elsewhere (projects_tool.mjs, hosting.mjs). Here it is only
  * whether the program is locked in (`locked`, contained.mjs) or not.
  */
 import fs from "node:fs";
