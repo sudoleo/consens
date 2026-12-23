@@ -62,8 +62,8 @@
     App.bookmarkUi?.added?.(data.bookmark_meta);
     App.trackAppEvent?.("app_chat_branched", { kept });
     // Something else was chosen while the server copied, or while the copy
-    // loaded: the new chat waits in the list.
-    if (chosen !== App.runRegistry.intent() || visibleChat().chatId !== shown.chatId) return false;
+    // loaded, or Watches or Tasks were opened: the new chat waits in the list.
+    if (document.body.classList.contains("is-watch-view") || chosen !== App.runRegistry.intent() || visibleChat().chatId !== shown.chatId) return false;
     if (await window.openBookmark(data.bookmark_meta.id) !== true || App.runRegistry.awaited()
       || visibleChat().bookmarkId !== data.bookmark_meta.id) return false;
     App.toast?.({ message: kept ? "Kept as its own chat" : "New chat from here. The other one stays as it was." });

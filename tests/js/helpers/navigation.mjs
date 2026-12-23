@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 
 import { ROOT, loadScripts } from "./appWindow.mjs";
 
@@ -18,7 +18,12 @@ function slice(source, start, end) {
   if (from < 0 || to < 0) throw new Error(`not found: ${start} … ${end}`);
   return source.slice(from, to);
 }
-export const later = (ms = 20) => new Promise(resolve => setTimeout(resolve, ms));
+// The clock is a double: jsdom takes a step in the history with two timers, one
+// started by the other, and on a busy computer any real wait may end before
+// the second.
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+export const later = (ms = 20) => vi.advanceTimersByTimeAsync(ms);
 export const chat = (id, turns = [{ id: "t1", question: "Q", status: "completed", consensus: `answer of ${id}` }]) =>
   ({ bookmark: { id, chat_id: `c-${id}`, title: id }, turns, conversationLoadFailed: false, running: null });
 
@@ -90,6 +95,8 @@ export function load(address = "/app", server = {}, { behind = "", before = null
     if (!view) throw new Error("500");
     return structuredClone(view);
   };
+  // Detail and transcript of a chat are one answer here.
+  let asking;
   const drawn = [];
   const draw = (bookmark, turns, { unasked = false } = {}) => {
     drawn.push([bookmark.id, turns.length]);
@@ -105,11 +112,15 @@ export function load(address = "/app", server = {}, { behind = "", before = null
     const BOOKMARK_AHEAD_MS = 5000, bookmarkChanges = new Map();
     ${slice(FIREBASE, 'window.addEventListener("consensio:run-registry-change", event => {', "function publishAuthState(")}
     ${slice(FIREBASE, "function activeBookmarkId(", "// Detail and transcript of one chat")}
-    const loadBookmarkView = loadBookmarkDetail;
+    let bookmarkAsks = 0;
+    ${slice(FIREBASE, "async function loadBookmarkView(", "function bookmarkChangesOf(")}
     ${slice(FIREBASE, "function bookmarkChangesOf(", "// A fully loaded list needs")}
     ${slice(FIREBASE, "function leaveDeletedChat(", "function deleteBookmarkWithUndo(")}
     return { leaveDeletedChat, press: loadBookmarkAhead, keepAhead: keepBookmarkAhead, forgetView: id => bookmarkViewCache.delete(id) };`)(
-    window, document, window.auth, { generation: 1 }, (_uid, id) => !deleted.has(id), () => true, () => {}, answer, null, draw,
+    window, document, window.auth, { generation: 1 }, (_uid, id) => !deleted.has(id), () => true, () => {}, async () => (await asking).bookmark, async id => {
+      const { bookmark, ...rest } = await (asking = answer(id));
+      return { chatId: bookmark.chat_id, ...rest };
+    }, draw,
     { escape: value => value }, { warn() {}, error() {} }, () => {});
   const settled = async () => { document.dispatchEvent(new window.Event("DOMContentLoaded"));
     window.__consensioAuthState = { known: true, uid: "u1" };

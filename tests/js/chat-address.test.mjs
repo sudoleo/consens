@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ROOT, loadScripts } from "./helpers/appWindow.mjs";
+import { later } from "./helpers/navigation.mjs";
 
 // /app#chat=<id> (chat-address.js): a reload opens the chat that was read,
 // Back and Forward go from chat to chat, and nothing about it is painted
@@ -17,7 +18,6 @@ const BODY = `
     <div id="bookmarksContainer"><div class="bookmark" data-id="b1"><p>One</p></div></div></aside>
   <main id="appMain" class="container"><div class="input-section"><textarea id="questionInput"></textarea></div></main>`;
 const token = uid => `x.${Buffer.from(JSON.stringify({ user_id: uid })).toString("base64url")}.y`;
-const later = (ms = 20) => new Promise(resolve => setTimeout(resolve, ms));
 
 function load(address = "/app", { signedIn = true, chats = ["b1", "b2", "b3"], drafts, native = false } = {}) {
   let body = null;
@@ -46,7 +46,7 @@ function load(address = "/app", { signedIn = true, chats = ["b1", "b2", "b3"], d
   window.openBookmark = (id, options) => registry.choose(id, async wanted => {
     opened.push([id, options?.quiet === true]);
     registry.beginOpening(id);
-    await (slow[id] || later(1));
+    await slow[id];
     if (!wanted()) return undefined;
     if (!chats.includes(id)) return false;
     document.body.classList.remove("is-hero", "chat-opening");

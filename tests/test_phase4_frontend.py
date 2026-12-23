@@ -51,9 +51,9 @@ def test_bookmark_writes_and_views_are_bound_to_auth_and_intent_generations():
     # Every opening is one choice there, which also ends it.
     assert "window.App.runRegistry.choose(" in open_bookmark
     # After the one (parallel) load; the background check of a remembered chat
-    # draws only over that very view.
+    # never draws over what a later request brought.
     assert open_bookmark.count("viewIsCurrent()") >= 2
-    assert "(bookmarkViewCache.get(bookmarkId) || cached) === cached" in open_bookmark
+    assert "!(latest.asked > fresh.asked)" in open_bookmark
     assert open_bookmark.count("isCurrentAuthenticatedUser(requestUid, requestGeneration)") >= 4
 
 

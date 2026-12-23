@@ -1217,7 +1217,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   zweiter Zähler daneben ist ein Fehler. `tests/js/chat-navigation-random.test.mjs`
   spielt zufällige Folgen aus Öffnen, Zurück/Vor, Senden, Watches und
   Hintergrundereignissen durch (fester Startwert, `helpers/navigation.mjs`);
-  schlägt es fehl, nennt es Startwert und Ablauf.
+  schlägt es fehl, nennt es Startwert und Ablauf. Mitgeführt wird auch der
+  Verlauf: Nur eine Wahl fügt einen Eintrag hinzu, ein Schritt oder etwas im
+  Hintergrund nie. Zwei Prüfungen desselben Chats können zugleich unterwegs
+  sein: `firebase.js` nummeriert jede Anfrage (`asked`), die spätere gilt, egal
+  welche Antwort zuerst kommt.
 - **`chat-address.js`** (Head-Bundle, nach `run-registry.js`, `App.chatAddress`) —
   ein Chat hat die Adresse `/app#chat=<id>`. Das Fragment ist Absicht: Es geht an
   keinen Server und steht in keinem Referrer, Umami lässt es weg
@@ -1233,7 +1237,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sagt. Kommt ein Chat nicht, ersetzt die Adresse nur: Ein neuer Eintrag schnitte
   ab, was hinter ihm noch per Vor erreichbar ist. Solange eine Wahl noch gesucht
   wird (`seeking()`), schreibt nichts in den Verlauf. Zurück von Watches oder
-  Aufgaben auf den Eintrag darunter ist kein Wechsel des Chats. Zurück während des Ladens
+  Aufgaben auf den Eintrag darunter ist kein Wechsel des Chats: Bekommt die erste
+  Nachricht dort erst jetzt ihre Adresse, ersetzt sie die des Eintrags, und Vor
+  führt weiter zu Watches (`stands`; ebenso nach einem Schritt zu einem Chat, der
+  nicht aufgeht). Eine von Hand eingegebene Adresse ist ein eigener Eintrag ohne
+  Schritt und bekommt seine Nummer im `popstate` (`count`). Zurück während des Ladens
   gilt sofort, der Chat des Ladens kommt dann nicht mehr; ebenso, was schon vor
   der Anmeldung gewählt wird. Liegt etwas über dem
   Chat, schließt Zurück erst das und nimmt den Schritt
