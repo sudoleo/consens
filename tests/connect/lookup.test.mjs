@@ -41,7 +41,9 @@ test("nothing that git ignores, that holds keys or that belongs to a program is 
     ".gitignore": "*.log\n/build/\n!keep.log\n", ".git/config": "x", ".git/info/exclude": "mine.txt\n",
     "a.js": "", "a.log": "", "keep.log": "", "build/out.js": "", "mine.txt": "", "sub/.gitignore": "tmp\n", "sub/tmp/x.js": "", "sub/build/y.js": "",
     ".env": "", ".env.example": "", "id_rsa": "", "certs/server.pem": "", "credentials.json": "", ".ssh/config": "", ".aws/config": "", ".claude/settings.json": "",
-    "node_modules/x/index.js": "", "venv/bin/x": "", "with \"quote.js": "",
+    "node_modules/x/index.js": "", "venv/bin/x": "",
+    // Windows knows no such name.
+    ...(process.platform === "win32" ? {} : { "with \"quote.js": "" }),
   });
   const found = names(folder, { home });
   assert.deepEqual(paths(found.names).sort(), [".env.example", ".gitignore", "a.js", "certs/", "keep.log", "sub/", "sub/.gitignore", "sub/build/", "sub/build/y.js"]);
