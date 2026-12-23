@@ -185,6 +185,8 @@ verloren oder doppelt, jeder Lauf endet, Seite und Speicher zeigen dasselbe, nic
 übrig. Wenige Startwerte laufen in den Suiten mit. Nach Änderungen an Leitung, Speicher oder
 Läufen lohnt mehr:
 - Programm: `node tests/connect/storm.mjs --from 1000 --seeds 200 --steps 50` (rund 2 min)
+- Programm hinter dem echten Router des Servers, die Leitung an beliebiger Stelle gekappt:
+  dasselbe mit `--real` (braucht `venv`, 40 Startwerte rund 2 min)
 - Server: `AGENT_STORM=100-160 AGENT_STORM_STEPS=40 venv/bin/python -m pytest -q
   tests/test_agent_storm.py` (rund 4 min)
 
