@@ -32,7 +32,9 @@
 //           deliver(type, data, seq), cursor() -> number,
 //           recover() -> Promise<result with data.turn | 'running' | 'offline' | null>,
 //           onEngage(), onState({ reconnecting, offline }),
-//           paused() -> boolean (a pause waits for the user: no follow limit) })
+//           paused() -> boolean (a pause waits for the user: no follow limit),
+//           unsent() -> boolean (the request may never have arrived: the first
+//           "no such turn" ends the wait) })
 //     -> { responded(), bytes(), stop(), reconnect(), finished: Promise<result|null> }
 // `finished` resolves when polling ended the run: with the terminal frame
 // (same shape as streamSSERequest's result) or recover()'s saved answer. After
@@ -102,6 +104,7 @@
     const headersOf = typeof options.headers === 'function' ? options.headers : async () => options.headers || {};
     const cursorOf = typeof options.cursor === 'function' ? options.cursor : () => 0;
     const pausedOf = typeof options.paused === 'function' ? options.paused : () => false;
+    const unsentOf = typeof options.unsent === 'function' ? options.unsent : () => false;
     // Read at watch time, so tests can shorten them on App.agentLive.
     const silenceMs = api.SILENCE_MS, unansweredMs = api.UNANSWERED_MS, pollMs = api.POLL_MS;
     const elsewhereMs = api.RUNNING_ELSEWHERE_MS;
@@ -229,6 +232,7 @@
         elsewhereDelay = Math.min(MAX_ELSEWHERE_MS, elsewhereDelay * 2);
         return;
       }
+      if (unsentOf()) { finish(null); return; }
       if (!gone) goneSince = Date.now();
       if (++gone >= MAX_GONE && Date.now() - goneSince >= goneMs) { finish(null); return; }
       schedule();

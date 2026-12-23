@@ -7911,7 +7911,13 @@ ohne Stream-Byte (`MAX_FOLLOW_MS`; seit 2026-10-29 erst nach einem leeren
 Poll geprüft und nie, solange eine Pause auf den Nutzer wartet, Option
 `paused`; ein bestätigtes `running` und die Rückkehr nach einer Zeit ohne
 Verbindung beginnen die Frist neu; vorher ab Beginn des Folgens gezählt, A-B1) geben auf, mit
-dem ursprünglichen Fehler. `app_stream_resumed` zählt nur einen wirklich
+dem ursprünglichen Fehler. Ausnahme (Option `unsent`): Hat der Server auf den
+POST gar nicht geantwortet (offline gesendet) und kennt den Turn nicht, endet
+das Folgen beim ersten Nein, `follow` wirft `undelivered`, und `send` schickt
+denselben Body einmal neu; `client_request_id` verhindert einen zweiten Turn.
+Geht auch das verloren, kehrt die Nachricht ins Feld zurück
+(`notDispatched`). Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
+und nicht beim Reload. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
 angewandte Nummern, `reset` setzt `streamText` (seit 2026-11-01 auch bei der
