@@ -30,17 +30,18 @@ function pageLoad(href, sessionStorage) {
   expect(end).toBeGreaterThan(start);
   const opened = [];
   const dialogs = [];
-  let listener = () => {};
+  let listener = () => {}, shown = null;
   const window = {
     location: { href },
     history: { state: null, replaceState(_state, _title, next) { window.location.href = new URL(next, href).href; } },
     openBookmark: id => { opened.push(id); },
+    App: { runRegistry: { awaited: () => false, visible: () => null, getSelectedConversationIdentity: () => shown } },
   };
   Function("window", "sessionStorage", "onAuthStateChanged", "auth", "showAuthModal", "loginNoticeEl",
     source.slice(start, end))(
     window, sessionStorage, (_auth, callback) => { listener = callback; }, {},
     mode => { dialogs.push(mode); }, { textContent: "" });
-  return { opened, dialogs, window, auth: user => listener(user) };
+  return { opened, dialogs, window, auth: user => listener(user), show: id => { shown = { bookmarkId: id }; } };
 }
 
 const KEY = "consensio:open-chat";
@@ -68,5 +69,12 @@ describe("a chat link from a Watch's mail", () => {
     expect(linked.opened).toEqual(["abc_123"]);
     expect(linked.dialogs).toEqual([]);
     expect(tab.getItem(KEY)).toBeNull();
+  });
+
+  it("leaves the chat that was opened while the sign-in was looked up", () => {
+    const linked = pageLoad("https://www.consens.io/app?chat=abc_123", storage());
+    linked.show("other");
+    linked.auth(user);
+    expect(linked.opened).toEqual([]);
   });
 });

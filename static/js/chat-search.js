@@ -200,10 +200,13 @@
       // A third down the window: what led to the words stands above them.
       return Math.max(0, box.top + window.scrollY - window.innerHeight * .3);
     });
-    // The chat on screen is not drawn again and would stay where it is.
+    // The chat on screen is not drawn again and would stay where it is; what
+    // was still asked for no longer comes over it.
     const row = document.querySelector(`#bookmarksContainer .bookmark[data-id="${CSS.escape(id)}"]`);
-    if (row?.classList.contains("is-active") && !document.body.classList.contains("is-watch-view")) App.chatScroll?.opened?.();
-    else window.openBookmark(id);
+    if (row?.classList.contains("is-active") && !document.body.classList.contains("is-watch-view") && !App.runRegistry?.opening?.()) {
+      App.runRegistry?.stay?.();
+      App.chatScroll?.opened?.();
+    } else window.openBookmark(id);
   }
 
   // The tint shows where to look; it ends with the reader's next step, not

@@ -444,6 +444,8 @@
   function setView(name, { animate = true, restoreScroll = true } = {}) {
     if (name && !pageEl(name)) return;
     if (viewHeading === name) return;
+    // A chat still asked for does not close the page chosen after it.
+    if (name) window.App.runRegistry?.stay?.();
     const token = ++viewToken;
     clearTimeout(viewTimer);
     viewHeading = null;
@@ -477,7 +479,7 @@
       } else if (!open && focused?.id === "watchBackToChat") {
         document.getElementById(before === "tasks" ? "sidebarTasks" : "viewSwitchWatches")?.focus({ preventScroll: true });
       }
-      window.dispatchEvent(new CustomEvent("consensio:view-changed", { detail: { page: name } }));
+      window.dispatchEvent(new CustomEvent("consensio:view-changed", { detail: { page: name, restored: restoreScroll } }));
     };
     body.classList.remove(...VIEW_CLASSES);
     // Behind the app's other tabs the chat never went anywhere: back on it,
@@ -626,7 +628,10 @@
     if (nativeTabs()) window.history.replaceState(null, "", path);
     // One page after the other is one step away from the chat, not two.
     else if (pageOfPath()) window.history.replaceState(window.history.state, "", path);
-    else window.history.pushState({ watchPage: true }, "", path);
+    else {
+      window.App.chatAddress?.returning(false);
+      window.history.pushState({ watchPage: true }, "", path);
+    }
   }
 
   function openTasks({ animate = true } = {}) {

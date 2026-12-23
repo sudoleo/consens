@@ -252,12 +252,13 @@ window.addEventListener("consensio:run-registry-change", event => {
   if (event.detail?.type === "created" && event.detail.runId !== event.detail.visibleRunId) return;
   if (["created", "visible", "visible-cleared", "saved-view", "cleared"].includes(event.detail?.type)) {
     // Whatever the view shows now, it is no longer a chat still loading.
-    hideChatOpening();
+    if (!window.App.runRegistry.opening()) hideChatOpening();
     // Share/Watch rehydration is view-owned just like bookmark detail loading.
     // A late result from saved view A must not replace the result id projected
     // by live run B.
     clearPreparedBookmarkShareResult();
   }
+  if (event.detail?.type === "opening-failed") giveViewBack();
 });
 
 function publishAuthState(uid) {
@@ -2050,6 +2051,9 @@ const SIGNED_IN_RETURN = (() => {
     if (!signedInHere) {
       try { sessionStorage.removeItem(KEY); } catch (_) { /* private mode */ }
     }
+    // The sign-in took its time: what was opened or sent meanwhile stays.
+    const registry = window.App.runRegistry;
+    if (registry.awaited() || registry.visible() || registry.getSelectedConversationIdentity()) return;
     window.openBookmark?.(bookmarkId);
   });
 })();
@@ -3281,7 +3285,8 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
         continuationUnavailable: !continuationTurn,
         title: bookmarkDisplayTitle(bookmark),
         bookmarkMeta: bookmarkMeta(sourceBookmark)
-      }
+      },
+      { unasked: options.unasked === true }
     );
     window.App?.setAppTitle?.(displayQuestion);
     // Its newest turn still runs, started in another tab or on another
@@ -3575,6 +3580,7 @@ async function loadBookmarkDetail(bookmarkId) {
   const requestUser = auth.currentUser;
   const requestUid = requestUser.uid;
   const requestGeneration = authState.generation;
+  const changes = bookmarkChangesOf(bookmarkId);
   const idToken = await requestUser.getIdToken(false);
   if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
     throw new Error("The account changed while this chat was loading.");
@@ -3595,8 +3601,11 @@ async function loadBookmarkDetail(bookmarkId) {
     throw Object.assign(new Error(data.detail || "This chat couldn’t be loaded."),
       { gone: response.status === 403 || response.status === 404 });
   }
-  bookmarkDetailCache.clear();
-  bookmarkDetailCache.set(bookmarkId, data.bookmark);
+  // Old already when it arrives: nobody else gets to see it.
+  if (bookmarkChangesOf(bookmarkId) === changes) {
+    bookmarkDetailCache.clear();
+    bookmarkDetailCache.set(bookmarkId, data.bookmark);
+  }
   return data.bookmark;
 }
 
@@ -3662,25 +3671,24 @@ function showChatOpening(bookmarkId) {
   column.prepend(block);
   window.exitHeroMode?.();
   document.body.classList.add("chat-opening");
-  window.scrollTo({ top: 0, left: window.scrollX, behavior: "instant" });
+  // Watches or Tasks opened over the chat scroll in the same window.
+  if (!document.body.classList.contains("is-watch-view")) window.scrollTo({ top: 0, left: window.scrollX, behavior: "instant" });
 }
 function hideChatOpening() {
   document.body.classList.remove("chat-opening");
   document.querySelectorAll(".container > .thread-opening").forEach(block => block.remove());
 }
-// The chosen chat does not come: the view before it stands again, the start
-// screen where there was none. Asked of the registry, as a second choice made
-// while the first still loads finds no start screen on the page any more.
+// The chosen chat does not come (run-registry.js "opening-failed"): the view
+// before it stands again, the start screen where there was none. A chat that
+// began to load took the start screen off the page.
 function giveViewBack() {
   const registry = window.App.runRegistry;
-  const loading = Boolean(registry?.opening?.());
+  const loading = document.body.classList.contains("chat-opening");
   hideChatOpening();
   if (loading && !registry.visible?.() && !registry.getSelectedConversationIdentity?.()) {
     document.body.classList.add("is-hero");
     window.syncHeroResponseAccess?.();
   }
-  registry?.failOpening?.();
-  syncActiveBookmark();
 }
 
 // Detail and transcript of one chat, requested side by side. A transcript
@@ -3707,14 +3715,31 @@ async function loadBookmarkView(bookmarkId) {
   }
   return { bookmark, turns, conversationLoadFailed, running };
 }
-const bookmarkChangesOf = bookmarkId => bookmarkChanges.get(bookmarkId) || 0;
+function bookmarkChangesOf(bookmarkId) { return bookmarkChanges.get(bookmarkId) || 0; }
 function noteBookmarkChange(bookmarkId) {
   bookmarkChanges.set(bookmarkId, bookmarkChangesOf(bookmarkId) + 1);
   bookmarkDetailCache.delete(bookmarkId);
 }
+// The chat as it is now: whoever asked before its last known change (its answer
+// ended while the view was on its way) asks once more. `outdated` where that
+// did not work: better than nothing, but never kept nor drawn over a newer one.
+async function loadCurrentBookmarkView(bookmarkId, { ahead = null, changes = bookmarkChangesOf(bookmarkId) } = {}) {
+  let view = await (ahead ? ahead.catch(() => loadBookmarkView(bookmarkId)) : loadBookmarkView(bookmarkId));
+  while (bookmarkChangesOf(bookmarkId) !== changes) {
+    changes = bookmarkChangesOf(bookmarkId);
+    bookmarkDetailCache.delete(bookmarkId);
+    try {
+      view = await loadBookmarkView(bookmarkId);
+    } catch (error) {
+      if (error.gone) throw error;
+      return { ...view, outdated: true };
+    }
+  }
+  return view;
+}
 function rememberBookmarkView(bookmarkId, view) {
   bookmarkViewCache.delete(bookmarkId);
-  if (view.conversationLoadFailed) return;
+  if (view.conversationLoadFailed || view.outdated) return;
   bookmarkViewCache.set(bookmarkId, view);
   while (bookmarkViewCache.size > BOOKMARK_VIEW_CACHE_SIZE) {
     bookmarkViewCache.delete(bookmarkViewCache.keys().next().value);
@@ -3737,15 +3762,7 @@ async function takeBookmarkView(bookmarkId) {
   const fresh = ahead?.uid === auth.currentUser?.uid && Date.now() - ahead.at < BOOKMARK_AHEAD_MS;
   // Pressed but not opened then: what it left behind may be old by now.
   if (ahead && !fresh) bookmarkDetailCache.delete(bookmarkId);
-  const changes = fresh ? ahead.changes : bookmarkChangesOf(bookmarkId);
-  const view = await (fresh ? ahead.view.catch(() => loadBookmarkView(bookmarkId)) : loadBookmarkView(bookmarkId));
-  if (bookmarkChangesOf(bookmarkId) === changes) return view;
-  // Its answer ended while it was on its way.
-  bookmarkDetailCache.delete(bookmarkId);
-  return loadBookmarkView(bookmarkId).catch(error => {
-    if (error.gone) throw error;
-    return view;
-  });
+  return loadCurrentBookmarkView(bookmarkId, fresh ? { ahead: ahead.view, changes: ahead.changes } : {});
 }
 // A task on the user's own computer has ended in a chat that is not on
 // screen (connect-tasks.js): its answer is there before the chat is opened.
@@ -3756,7 +3773,7 @@ async function keepBookmarkAhead(bookmarkId) {
   const elsewhere = () => activeBookmarkId() !== bookmarkId && !window.App.runRegistry?.findByBookmarkId?.(bookmarkId);
   if (!uid || !bookmarkWriteAllowed(uid, bookmarkId) || !elsewhere()) return;
   try {
-    const view = await loadBookmarkView(bookmarkId);
+    const view = await loadCurrentBookmarkView(bookmarkId);
     if (isCurrentAuthenticatedUser(uid, generation) && bookmarkWriteAllowed(uid, bookmarkId) && elsewhere()) {
       rememberBookmarkView(bookmarkId, view);
     }
@@ -3808,62 +3825,64 @@ function dropGoneBookmark(bookmarkId) {
 // ``quiet``: an address asks (chat-address.js), and a chat that is gone or
 // somebody else's needs no word. ``unasked``: the page itself asks (a
 // load, a turn that ended), nobody chose: any choice comes first.
-window.openBookmark = async function (bookmarkId, { quiet = false, unasked = false } = {}) {
+// Such an opening closes nothing that was opened by hand: no menu, no page
+// over the chat, no refusal under the field.
+window.openBookmark = (bookmarkId, options = {}) => window.App.runRegistry.choose(bookmarkId,
+  wanted => openChosenBookmark(bookmarkId, wanted, options), options);
+async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked = false }) {
   const registry = window.App.runRegistry;
   if (!bookmarkWriteAllowed(auth.currentUser?.uid, bookmarkId)) return false;
-  if (unasked && registry.awaited()) return undefined;
-  const intent = unasked ? registry.intent() : registry.intend();
-  const wanted = () => intent === registry.intent();
+  // The chat on screen gets its new answer by itself: no skeleton takes the
+  // place of what is being read, and a chat that stands there whole keeps
+  // the reader where they are.
+  const standing = unasked && activeBookmarkId() === bookmarkId;
   // A chat on a computer that is away says so and stays closed (connect-chats.js).
-  if (window.App.connectChats?.isAway?.(bookmarkId) && !registry.findByBookmarkId(bookmarkId)) {
+  if (!standing && window.App.connectChats?.isAway?.(bookmarkId) && !registry.findByBookmarkId(bookmarkId)) {
     const reached = await window.App.connectChats.reach(bookmarkId, wanted);
     if (!wanted()) return undefined;
-    // Also a chat that was still loading: it was left for this one.
-    if (!reached) { giveViewBack(); return false; }
+    if (!reached) return false;
   }
   const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
   // The tap is answered at once: the phone menu closes and the row is
   // marked before anything loads.
-  window.App.chatScroll?.closeMenu?.();
   const fromWatches = document.body.classList.contains("is-watch-view");
+  if (!unasked) window.App.chatScroll?.closeMenu?.();
   window.App.readingPlace?.leaving(bookmarkId);
-  window.App.watch?.leave?.();
+  if (!unasked) window.App.watch?.leave?.();
   syncActiveBookmark(bookmarkId);
   const liveContext = registry.findByBookmarkId(bookmarkId);
   if (liveContext) {
+    // Its run shows it already.
+    if (unasked && registry.isVisible(liveContext.runId)) return true;
     window.App.usageLimit?.hide?.();
-    registry.show(liveContext.runId);
-    window.App.chatScroll?.opened?.();
+    registry.show(liveContext.runId, { unasked });
+    window.App.chatScroll?.opened?.({ unasked });
     trackAppEvent("app_bookmark_opened", { source: "run_registry" });
     return true;
   }
   const requestUid = auth.currentUser?.uid || null;
   const requestGeneration = authState.generation;
-  const viewIsCurrent = () => wanted()
+  const shownRun = registry.visible();
+  const whole = standing && !shownRun;
+  // A run that took the standing chat over meanwhile shows more.
+  const viewIsCurrent = () => wanted() && (!standing || registry.visible() === shownRun)
     && isCurrentAuthenticatedUser(requestUid, requestGeneration)
     && bookmarkWriteAllowed(requestUid, bookmarkId);
   // The refusal of an unsent question (usage-limit.js) belongs to the view
   // it was refused in, not to the chat drawn in its place.
   const show = view => {
-    window.App.usageLimit?.hide?.();
+    if (!unasked) window.App.usageLimit?.hide?.();
     hideChatOpening();
     openedBookmarkId = bookmarkId;
-    loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running });
+    loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running, unasked });
     // One reads first: on a phone the field rests as the small line, unless
     // this chat's draft stands in it (composer-drafts.js).
-    window.App.composer?.collapse?.();
-    window.App.chatScroll?.opened?.();
-  };
-  // Every opening ends with its chat or gives the view back: what is sent
-  // meanwhile waits for that (App.runRegistry.whenOpened).
-  const giveBack = () => {
-    if (!wanted()) return undefined;
-    giveViewBack();
-    return false;
+    if (!standing) window.App.composer?.collapse?.();
+    if (!whole) window.App.chatScroll?.opened?.({ unasked });
   };
   // A chat seen a moment ago is there at once and checked in the background;
   // only a change since then redraws it, without moving the reader.
-  const cached = bookmarkViewCache.get(bookmarkId);
+  let cached = bookmarkViewCache.get(bookmarkId);
   if (cached) {
     bookmarkViewCache.delete(bookmarkId);
     bookmarkViewCache.set(bookmarkId, cached);
@@ -3879,51 +3898,64 @@ window.openBookmark = async function (bookmarkId, { quiet = false, unasked = fal
       registry.beginOpening(bookmarkId);
       showChatOpening(bookmarkId);
       await nextPaint();
-      if (!viewIsCurrent()) return giveBack();
+      if (!viewIsCurrent()) return undefined;
+      // Its answer may have come in that frame (keepBookmarkAhead).
+      cached = bookmarkViewCache.get(bookmarkId) || cached;
     }
     if (!onScreen) show(cached);
     else {
       registry.stay();
-      if (fromWatches) window.App.chatScroll?.opened?.();
+      if (fromWatches && !unasked) window.App.chatScroll?.opened?.();
     }
     trackAppEvent("app_bookmark_opened", { source: "cache" });
-    const shownAt = registry.intent(), shownRun = registry.visible();
+    const checkedRun = registry.visible();
     bookmarkDetailCache.delete(bookmarkId);
     try {
-      const fresh = await loadBookmarkView(bookmarkId);
-      // A run that took the chat over meanwhile shows more than the check found.
-      const stillShown = shownAt === registry.intent() && registry.visible() === shownRun && isCurrentAuthenticatedUser(requestUid, requestGeneration)
+      const fresh = await loadCurrentBookmarkView(bookmarkId);
+      // A chat chosen meanwhile may still fail and leave this one on screen.
+      await registry.whenDecided();
+      // Left, a run took it over, or a newer view of it is there already.
+      const stillShown = activeBookmarkId() === bookmarkId && registry.visible() === checkedRun
+        && (bookmarkViewCache.get(bookmarkId) || cached) === cached && isCurrentAuthenticatedUser(requestUid, requestGeneration)
         && bookmarkWriteAllowed(requestUid, bookmarkId);
       // A transcript that failed to load says nothing new: the full view on
       // screen stays, and so does its cache entry.
-      if (!stillShown || fresh.conversationLoadFailed) return true;
+      if (!stillShown || fresh.conversationLoadFailed || fresh.outdated) return true;
       if (bookmarkViewSignature(fresh) !== bookmarkViewSignature(cached)) {
         loadSingleBookmarkUI(fresh.bookmark, fresh.turns, { conversationLoadFailed: fresh.conversationLoadFailed,
-          running: fresh.running });
+          running: fresh.running, unasked: true });
       }
       rememberBookmarkView(bookmarkId, fresh);
     } catch (error) {
-      if (error.gone && isCurrentAuthenticatedUser(requestUid, requestGeneration)) dropGoneBookmark(bookmarkId);
-      else console.warn("Could not check the opened chat for changes.", error);
+      if (error.gone && isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
+        if (!dropGoneBookmark(bookmarkId) && registry.awaited()) {
+          await registry.whenDecided();
+          if (isCurrentAuthenticatedUser(requestUid, requestGeneration)) dropGoneBookmark(bookmarkId);
+        }
+      } else console.warn("Could not check the opened chat for changes.", error);
     }
     return true;
   }
   const row = document.querySelector(`.bookmark:not(.run-entry)[data-id="${bookmarkId}"]`);
-  row?.classList.add("is-loading");
   // From here on the field is this chat's; what is sent waits for it.
-  registry.beginOpening(bookmarkId);
-  showChatOpening(bookmarkId);
+  if (!whole) registry.beginOpening(bookmarkId);
+  if (!standing) {
+    row?.classList.add("is-loading");
+    showChatOpening(bookmarkId);
+  }
   try {
     const view = await takeBookmarkView(bookmarkId);
-    if (!viewIsCurrent()) return giveBack();
+    if (!viewIsCurrent()) return undefined;
     show(view);
     rememberBookmarkView(bookmarkId, view);
     trackAppEvent("app_bookmark_opened");
     return true;
   } catch (error) {
-    if (giveBack() === undefined || !isCurrentAuthenticatedUser(requestUid, requestGeneration)
-      || !bookmarkWriteAllowed(requestUid, bookmarkId)) return undefined;
+    if (!viewIsCurrent()) return undefined;
+    // The view before stands again before anything is said about this one.
+    registry.failOpening();
     if (error.gone && (dropGoneBookmark(bookmarkId) || quiet)) return false;
+    if (standing) { console.warn("Could not load the new answer of the chat on screen.", error); return false; }
     console.error("Error opening bookmark:", error);
     window.App?.showPopup?.(window.App?.connect?.chat?.(bookmarkId) ? error.message
       : error.gone ? "This chat no longer exists." : "This chat couldn’t be opened. Try again.");
@@ -4558,6 +4590,7 @@ async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
     else row.remove();
   });
   if (openId) leaveDeletedChat();
+  const left = window.App.runRegistry?.intent?.();
   window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "");
   let outcome = null;
   try {
@@ -4569,7 +4602,7 @@ async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
   }
   const settled = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
   if (outcome.failed.size) {
-    returnSettledBookmarks(entries.filter(item => outcome.failed.has(item.id)), { reopen: openId });
+    returnSettledBookmarks(entries.filter(item => outcome.failed.has(item.id)), { reopen: openId, since: left, unasked: true });
     window.App?.showPopup?.(ids.length === 1 ? "This chat couldn’t be settled. Try again."
       : settled.length ? "Some chats couldn’t be settled. Try again." : "These chats couldn’t be settled. Try again.");
     return;
@@ -4596,6 +4629,7 @@ async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
 }
 
 async function undoSettle(entries, options) {
+  const since = window.App.runRegistry?.intent?.();
   let outcome = null;
   try {
     outcome = await sendArchived(entries.map(item => item.id), false);
@@ -4603,7 +4637,7 @@ async function undoSettle(entries, options) {
     return;
   }
   const back = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
-  if (back.length) returnSettledBookmarks(back, options);
+  if (back.length) returnSettledBookmarks(back, { ...options, since });
   if (back.length < entries.length) {
     window.App?.showPopup?.(entries.length === 1 ? "This chat couldn’t be unarchived. Try again."
       : "Some chats couldn’t be unarchived. You’ll find them under Archived chats.");
@@ -4611,12 +4645,13 @@ async function undoSettle(entries, options) {
 }
 
 // Chats back in the list where their pin, project and date put them
-// (chat-list.js), and the one Settle had left (``reopen``) on screen again.
-function returnSettledBookmarks(metas, { reopen = "", keyboard = false } = {}) {
+// (chat-list.js), and the one Settle had left (``reopen``) on screen again,
+// unless something else was chosen since then.
+function returnSettledBookmarks(metas, { reopen = "", keyboard = false, since, unasked = false } = {}) {
   addListRows(metas);
-  if (metas.some(meta => meta.id === reopen) && !window.App.runRegistry?.visible?.()
-      && document.body.classList.contains("is-hero")) {
-    window.openBookmark(reopen);
+  if (metas.some(meta => meta.id === reopen) && since === window.App.runRegistry?.intent?.()
+      && !window.App.runRegistry?.visible?.() && document.body.classList.contains("is-hero")) {
+    window.openBookmark(reopen, { unasked });
   }
   if (keyboard) {
     document.querySelector(`#bookmarksContainer .bookmark[data-id="${metas[0].id}"] .bookmark-menu-button`)?.focus({ preventScroll: true });
@@ -4639,7 +4674,8 @@ async function unarchiveBookmark(bookmarkId) {
 // seen a moment ago), then the share dialog.
 async function shareBookmark(bookmarkId) {
   await window.openBookmark(bookmarkId);
-  if (activeBookmarkId() !== bookmarkId) return;
+  // Another chat was chosen while this one opened or was checked.
+  if (activeBookmarkId() !== bookmarkId || window.App.runRegistry?.awaited?.()) return;
   // A chat whose Agent run is on screen opens no saved view to prepare:
   // Share takes the answer of that run, by its turn (share-dialog.js).
   const run = window.App.runRegistry?.visible?.();

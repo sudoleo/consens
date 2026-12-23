@@ -24,7 +24,9 @@ function slice(start, end) {
 function registryDouble(extra = {}) {
   let intents = 0;
   return { findByBookmarkId: () => null, visible: () => null, opening: () => "", getSelectedConversationIdentity: () => null,
-    intent: () => intents, intend: () => ++intents, awaited: () => false, stay() {}, beginOpening() {}, failOpening() {},
+    intent: () => intents, awaited: () => false, whenDecided: async () => {}, stay() {}, beginOpening() {}, failOpening() {},
+    // As run-registry.js, without what it does to a choice that came to nothing.
+    choose(id, work, { unasked = false } = {}) { const mine = unasked ? intents : ++intents; return work(() => mine === intents); },
     clearVisible: vi.fn(() => { intents += 1; }), ...extra };
 }
 
@@ -48,7 +50,7 @@ function harness(views, { fetch = null } = {}) {
     "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "console", "fetch",
     "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges",
     `${slice("function giveViewBack(", "// Detail and transcript of one chat")}
-    ${slice("const bookmarkChangesOf",  "window.loadAllBookmarkMetadata")}
+    ${slice("function bookmarkChangesOf(",  "window.loadAllBookmarkMetadata")}
     ${slice("async function renameBookmark(", "// Pin moves the chat")}
     Object.assign(window, { renameBookmark, press: loadBookmarkAhead, keepAhead: keepBookmarkAhead });`)(
     win, document, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 }, () => true,
@@ -335,7 +337,7 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
       "undoableBookmarkDeletes", "collapseBookmarkRow", "expandBookmarkRow", "BOOKMARK_UNDO_MS", "deleteBookmark",
       "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges",
       `${slice("function giveViewBack(", "// Detail and transcript of one chat")}
-      ${slice("const bookmarkChangesOf", "window.loadAllBookmarkMetadata")}
+      ${slice("function bookmarkChangesOf(", "window.loadAllBookmarkMetadata")}
       ${slice("function leaveDeletedChat(", "// Settles every deletion")}
       window.deleteBookmarkWithUndo = deleteBookmarkWithUndo;`)(
       win, document, { currentUser: { uid: "owner" } }, { generation: 1 }, () => true, () => {},

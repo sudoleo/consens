@@ -40,22 +40,20 @@ function load(address = "/app", { signedIn = true, chats = ["b1", "b2", "b3"], d
   document.documentElement.append(body);
   const registry = window.App.runRegistry;
   const opened = [];
-  // What firebase.js does: announce, load, show; a chat it cannot get is
-  // given back. `slow` holds the answer for a chat until it resolves.
+  // What firebase.js does: announce, load, show; the registry gives back a
+  // chat it cannot get. `slow` holds the answer for a chat until it resolves.
   const slow = {};
-  window.openBookmark = async (id, options) => {
+  window.openBookmark = (id, options) => registry.choose(id, async wanted => {
     opened.push([id, options?.quiet === true]);
-    if (options?.unasked && registry.awaited()) return undefined;
-    const intent = options?.unasked ? registry.intent() : registry.intend();
     registry.beginOpening(id);
     await (slow[id] || later(1));
-    if (registry.intent() !== intent) return undefined;
-    if (!chats.includes(id)) { registry.failOpening(); return false; }
+    if (!wanted()) return undefined;
+    if (!chats.includes(id)) return false;
     document.body.classList.remove("is-hero", "chat-opening");
     document.querySelectorAll(".thread-opening").forEach(node => node.remove());
     registry.showSavedView({ bookmarkId: id }, { bookmarkId: id, chatId: `c-${id}` });
     return true;
-  };
+  }, options);
   document.getElementById("newRunButton").addEventListener("click", () => {
     registry.clearVisible();
     document.body.classList.add("is-hero");
@@ -287,6 +285,19 @@ describe("a load at a chat's address", () => {
     await later(0);
     expect(ctx.document.body.classList.contains("is-hero")).toBe(true);
     expect(ctx.at()).toBe("/app");
+  });
+
+  it("something chosen before it could open ends it for good", async () => {
+    const ctx = load("/app#chat=b1");
+    await later(0);
+    ctx.document.getElementById("newRunButton").click();
+    await later(1);
+    expect([ctx.at(), ctx.window.App.chatAddress.expected()]).toEqual(["/app", ""]);
+    // Watches and back, still before anybody is signed in.
+    ctx.window.history.pushState({ watchPage: true }, "", "/app/watches");
+    await ctx.go(-1);
+    await ctx.ready();
+    expect([ctx.at(), ctx.shown(), ctx.opened]).toEqual(["/app", "", []]);
   });
 
   it("a chat chosen before it could open wins", async () => {

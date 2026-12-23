@@ -23,7 +23,9 @@
 //   of(id)            its address
 //   sync({replace})   writes the address of what is on screen
 //   returning()       the app itself goes back from Watches or Tasks: what
-//                     is on screen counts, not the address it comes back to
+//                     is on screen counts, not the address it comes back to.
+//                     returning(false): a page was opened before that step
+//                     arrived, which a browser may drop for the new entry
 // =====================================================================
 (function () {
   "use strict";
@@ -87,7 +89,9 @@
   let here = Number(window.history.state?.chatStep) || 0;
 
   function sync({ replace = false } = {}) {
-    if (!settled || comesBack || !inChat()) return;
+    // While a choice is still asked for, neither the address it came from
+    // nor what is on screen says where the reader will be.
+    if (!settled || comesBack || !inChat() || registry().seeking()) return;
     const id = shown();
     const now = read();
     if (!registry().opening()) ahead = "";
@@ -107,11 +111,7 @@
 
   function toStart() {
     if (registry().opening() || registry().visible() || registry().getSelectedConversationIdentity()) document.getElementById("newRunButton")?.click();
-  }
-  async function open(id) {
-    const ok = await window.openBookmark?.(id, { quiet: true });
-    // Something else chosen meanwhile (undefined) writes its own address.
-    if (ok === false && read() === id) sync({ replace: true });
+    else registry().stay();
   }
 
   const OWN_WINDOWS = ".memory-edit-backdrop:not([hidden]), .agent-google-overlay:not([hidden])";
@@ -141,7 +141,10 @@
     const by = event.state?.chatStep === undefined ? 0 : step - here;
     if (comesBack) { comesBack = false; here = step; sync(); return; }
     const id = inChat() ? read() : null;
-    if (id === null) { here = step; return; }
+    if (id === null) {
+      if (event.state?.chatStep !== undefined) here = step;
+      return;
+    }
     if (!settled && !begun) {
       // The chat of the load is not asked for yet: this one takes its place.
       here = step;
@@ -156,17 +159,28 @@
       window.history.go(-by);
       return;
     }
+    // Back from Watches or Tasks to the entry it was opened from: what is on
+    // screen counts, which may have got its address only meanwhile.
+    if (!by && event.state?.chatStep !== undefined) { sync(); return; }
     here = step;
     ahead = "";
     if (id === known && shown() === id && !registry().opening()) { registry().stay(); return; }
     known = id;
-    registry().intend();
-    if (id) open(id);
-    else toStart();
+    if (!id) toStart();
+    // One that does not open gives its address back (opening-failed).
+    else if (window.openBookmark) window.openBookmark(id, { quiet: true });
+    else sync({ replace: true });
   });
 
   window.addEventListener("consensio:run-registry-change", event => {
     const type = event.detail?.type;
+    // Something chosen before the chat of the load was asked for: that one is
+    // over. A session that ends ("cleared") goes through giveUp().
+    if (!settled && !begun && ["opening", "visible-cleared", "created", "visible", "saved-view"].includes(type)
+      && registry().opening() !== expected) {
+      settled = true;
+      expected = "";
+    }
     if (type === "cleared") sync({ replace: true });
     // It could not be opened, and the chat before stands there again: its
     // entry is still the one before.
@@ -196,6 +210,8 @@
     registry().failOpening();
     sync({ replace: true });
   }
+  // Another chat, or a new one, was chosen before this one could open.
+  const left = id => registry().opening() ? registry().opening() !== id : shown() !== "" || document.body.classList.contains("is-hero");
   async function begin() {
     const state = window.__consensioAuthState;
     if (settled || begun || !loaded || !state?.known) return;
@@ -203,9 +219,7 @@
     if (!state.uid) { giveUp(); return; }
     const id = expected;
     expected = "";
-    // Another chat, or a new one, was chosen before this one could open.
-    const left = () => registry().opening() ? registry().opening() !== id : shown() !== "" || document.body.classList.contains("is-hero");
-    if (!left() && await window.openBookmark?.(id, { quiet: true, unasked: true }) === false && !left()) { giveUp(); return; }
+    if (!left(id) && await window.openBookmark?.(id, { quiet: true, unasked: true }) === false && shown() === "") { giveUp(); return; }
     settled = true;
     sync();
   }
@@ -234,5 +248,5 @@
   });
   function openTab(id) { window.open(of(id), "_blank", "noopener"); }
 
-  App.chatAddress = Object.freeze({ expected: () => expected, of, sync, openTab, returning: () => { comesBack = true; } });
+  App.chatAddress = Object.freeze({ expected: () => expected, of, sync, openTab, returning: (on = true) => { comesBack = on; } });
 })();

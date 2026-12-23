@@ -206,6 +206,18 @@ describe("The page: what wants the reader first, then what runs", () => {
     expect(document.querySelector('.aw-foot-link[data-key="ended"]').getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("ends a chat still asked for when a page is opened by hand, not when it closes", () => {
+    const { window, document } = boot({ path: "/app" });
+    const stay = vi.fn();
+    window.App.runRegistry = { stay, getSelectedConversationIdentity: () => null };
+    window.openWatchDashboard({ animate: false });
+    expect(document.getElementById("watchDashboard").hidden).toBe(false);
+    expect(stay).toHaveBeenCalledTimes(1);
+    window.App.watch.leave();
+    expect(document.getElementById("watchDashboard").hidden).toBe(true);
+    expect(stay).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps an unseen finding and question on their cards after a quiet look (bug hunt 2026-11-05)", async () => {
     // A quiet run moves last_run on but leaves the Watch unread
     // (agent_watches.turn_ended): the card still shows what it has not seen.
