@@ -7727,7 +7727,10 @@ zählte) und
 ohne Byte (`withRequestDeadline` `onIdle`, statt der früheren
 `checkStalledRun`-Prüfung), Tab nach ≥ 20 s Stille wieder sichtbar bzw.
 `online` (der Server schickt spätestens alle 15 s ein Keepalive), oder Reload.
-Dann Polling bis zum Turn-Ende: Netzfehler nur mit Backoff (bis 10 s),
+Dann Polling bis zum Turn-Ende: Netzfehler, 5xx und `device_offline` mit
+Backoff (sichtbar bis 2,5 s, verborgen bis 10 s). Als wieder erreicht gilt der
+Server oder Computer erst nach einer gültigen Antwort, sonst wechselte die Zeile
+bei jedem Versuch;
 `online` und sichtbarer Tab pollen sofort, jeder Poll mit frischem ID-Token und
 10-s-Timeout, nie zwei Polls gleichzeitig; Stream-Bytes halten Polls zurück,
 solange der Stream lebt (20 s). `known:false` fragt `recover_only`:
