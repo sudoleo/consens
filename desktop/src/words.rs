@@ -66,7 +66,7 @@ words! {
 
     skill_title: "Diesen Skill\neinschalten?", "Turn on\nthis skill?";
     skill_text: "Chats am ganzen Computer folgen dann seiner Anleitung, wo sie passt.", "Chats on the whole computer then follow its instructions where they fit.";
-    server_title: "Dieses Werkzeug\neinschalten?", "Turn on\nthis tool?";
+    server_title: "Dieses Tool\neinschalten?", "Turn on\nthis tool?";
     server_text: "Chats am ganzen Computer starten es dann und nutzen es, ohne zu fragen.", "Chats on the whole computer then start it and use it without asking.";
     turn_on: "Einschalten", "Turn on";
     to_the_end_on: "Scrolle bis zum Ende, um es einzuschalten.", "Scroll to the end to turn it on.";
