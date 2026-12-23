@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import time
 from urllib.parse import urlsplit
 import uuid
 
@@ -778,6 +779,14 @@ def _replayable(detail):
                 and not detail.get("signature"))
 
 
+# A file's text stands in the arguments as JSON: "\n" for a line break, "\\n"
+# for a backslash and an n. A path is read once its closing quote is there.
+WRITTEN_FILE_TOOLS = frozenset({"vm_write_file", "vm_edit_file"})
+WRITTEN_FILE_SECONDS = 0.9
+WRITTEN_PATH = re.compile(r'"path"\s*:\s*("(?:[^"\\]|\\.)*")')
+WRITTEN_LINE = re.compile(r"(?<!\\)(?:\\\\)*\\n")
+
+
 class AgentCompletion:
     """Mutable receipt survives cancellation/errors after any streamed event."""
     def __init__(self):
@@ -815,8 +824,11 @@ class AgentCompletion:
         # Set for a request that may call no tool and has a second try: it
         # keeps the tool_choice of the steps before it (closing_tool_choice).
         self.keeps_tool_choice = False
-        # The tool the "tool_call" status last named (_named_call).
+        # What the "tool_call" status last said of the step (_named_call,
+        # _written_file), and when.
         self._named = None
+        self._written = {}
+        self._written_at = 0.0
         self._raw_usage = {}
         self._final_usage_fields = set()
         self.tool_argument_limit = 2048
@@ -1060,6 +1072,26 @@ class AgentCompletion:
             function = self._tool_parts[index]["function"]
             return function["name"] if function["arguments"] and function["name"] in offered else None
         return None
+
+    def _written_file(self, named):
+        """The file a call still being written is for and how many of its lines
+        stand, for the live line: the text of a few hundred lines takes the
+        model a minute. Its text itself is not said."""
+        if named not in WRITTEN_FILE_TOOLS or time.monotonic() - self._written_at < WRITTEN_FILE_SECONDS:
+            return {}
+        arguments = next(part["function"]["arguments"] for index, part in sorted(self._tool_parts.items())
+                         if index not in self._over_limit)
+        # The path comes first; the search must not walk a long text with every piece.
+        found = WRITTEN_PATH.search(arguments, 0, 2000)
+        try:
+            path = json.loads(found[1]) if found else ""
+        except ValueError:
+            path = ""
+        if not path:
+            return {}
+        self._written_at = time.monotonic()
+        lines = len(WRITTEN_LINE.findall(arguments)) if named == "vm_write_file" else 0
+        return {"path": path, **({"lines": lines} if lines else {})}
 
     def _completed_tool_calls(self):
         """The step's calls in stream order, each with an id a provider takes
@@ -1412,13 +1444,14 @@ class AgentCompletion:
                                 calling = bool(self._tool_parts)
                                 self._tool_delta(delta["tool_calls"])
                                 named = self._named_call(offered)
-                                if (self._tool_parts and not calling) or named != self._named:
-                                    self._named = named
+                                written = self._written_file(named) or self._written
+                                if (self._tool_parts and not calling) or named != self._named or written != self._written:
+                                    self._named, self._written = named, written
                                     # Text before it is no answer: the loop
                                     # moves it into the timeline (_move_preamble).
                                     # ``tool``: the step the live line names from here on.
                                     yield self.event("status", "tool_call", status="working",
-                                                     **({"tool": named} if named else {}))
+                                                     **({"tool": named} if named else {}), **written)
                             else:
                                 # A step that may only write (tool_choice none) and
                                 # calls anyway: the call is not run; its text stands.

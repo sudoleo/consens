@@ -153,6 +153,8 @@ export class Writer {
     else if (event.k === "aside") this.aside(event.text);
     else if (event.k === "reasoning") this.reasoning(event);
     else if (event.k === "tool") this.tool(event);
+    else if (event.k === "drafting") this.drafting(event);
+    else if (event.k === "thinking") this.thinks();
     else if (event.k === "note") {
       this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true } : { from_user: true }) });
       this.acted = true;
@@ -205,6 +207,12 @@ export class Writer {
     this.activity(this.id, "thinking", "progress", { text: line, summary_source: "provider_summary" });
   }
 
+  /** The model has begun to think. Its thoughts follow only if the provider passes them on. Live only, like `drafting`. */
+  thinks() {
+    this.advance();
+    this.record("activity", { type: "activity", version: 1, step_id: this.id, kind: "status", id: `${this.id}/thinks`, status: "working", thinking: true, clear_response: false });
+  }
+
   closeThought() {
     if (!this.thought) return;
     const sections = reasoningSections(this.thought);
@@ -213,6 +221,16 @@ export class Writer {
     this.part = "";
     this.said = "";
     if (line) this.activity(this.id, "thinking", "progress", { text: line, sections, summary_source: "provider_summary" });
+  }
+
+  /** The step the model is still writing down. Only for whoever watches: the step itself says it once it runs. */
+  drafting({ id, name, path, lines }) {
+    this.closeThought();
+    const step = this.id;
+    this.record("activity", {
+      type: "activity", version: 1, step_id: step, kind: "status", id: `${step}/drafting-${id}`, status: "working", tool: TOOLS[name] || "other",
+      ...(path ? { path } : {}), ...(lines ? { lines } : {}), clear_response: false,
+    });
   }
 
   tool(tool) {

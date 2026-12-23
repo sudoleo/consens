@@ -154,7 +154,7 @@
     </button>
     <!-- The panel of a chat on the user's computer (connect-panel.js). -->
     <button type="button" id="connectPanelButton" class="temporary-chat-button connect-panel-button" aria-controls="connectPanel" aria-expanded="false"
-      aria-label="Project and helpers" title="Project and helpers" hidden>
+      aria-label="Chat details" title="Chat details" hidden>
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25"></rect><path d="M9.75 2.75v10.5"></path></svg>
     </button>
     <!-- Auth (nur ausgeloggt; firebase.js blendet um): Login + Registrieren
@@ -875,7 +875,7 @@
         <div id="agentAnswerActivity" class="agent-answer-activity"></div>
         <div id="agentAnswerBody" class="consensus-answer-body markdown-content"></div>
         <div id="agentAnswerResources"></div>
-        <div class="agent-answer-pending consensus-loader" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        <div class="agent-answer-pending" aria-hidden="true" hidden><div class="agent-current-status"></div></div>
         <div id="agentPlanCard" class="plan-card" role="status" hidden></div>
         <p id="agentAnswerError" class="agent-answer-error" role="alert" hidden></p>
         <div id="agentAnswerErrorActions" class="agent-answer-error-actions" hidden></div>

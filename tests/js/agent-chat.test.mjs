@@ -4156,7 +4156,7 @@ describe("single-model agent chat", () => {
     window.App.agentChat.project(run);
     const preview = document.querySelector(".agent-progress");
     expect(preview.querySelector(".agent-vm")).toBe(null);
-    expect(preview.querySelector(".agent-current-status").textContent).toBe("Working in the workspace…");
+    expect(preview.querySelector(".agent-current-status").textContent).toBe("Running the tests…");
     // A long command sends nothing new: the switch alone draws the lines again.
     window.App.userSettings.set("detailed_progress", true);
     expect(preview.querySelector(".agent-vm .agent-vm-target").textContent).toBe("npm test");
