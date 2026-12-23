@@ -1130,8 +1130,17 @@ Login-Dialog öffnet schon beim Auswerten von `firebase.js`), dann deferred
 `app-ui.js` und die Feature-Module unter `static/js/` in fester Reihenfolge,
 zuletzt `tooltip.js`, `app-init.js` und `app-dom-events.js`.
 
-In Produktion liefert `npm run build` daraus fünf inhaltsgehashte Bundles
-(419 KB statt 872 KB in 36 lokalen JS-Requests); ohne Build-Output oder mit
+Was wenige Besuche öffnen, gehört nicht zum Start: Die Gruppen unter `later` in
+`bundles.json` holt `later.js` (`App.later`, zu Beginn der Gruppe `app`) beim
+ersten Klick, nach dem Start schon im Voraus in den Zwischenspeicher. Ihre
+`App.*`-Namen gibt es trotzdem von Anfang an, mit den Funktionen und Antworten
+aus `provides`; `waits`-Funktionen liefern ein Promise. Settings öffnet man aus
+Skripten mit `await App.openSettings(section)`, nie per Klick auf den Knopf.
+Vertrag und Vorgehen: [`frontend-build.md`](frontend-build.md) „Was nicht zum
+Start gehört“.
+
+In Produktion liefert `npm run build` daraus fünf inhaltsgehashte Bundles für
+den Start und je eins pro `later`-Gruppe; ohne Build-Output oder mit
 `FRONTEND_DEV=1` gehen dieselben Dateien einzeln raus. Siehe
 `docs/frontend-build.md`. Das Build-Manifest inventarisiert alle Inputs
 einschließlich Konfiguration, Build-Skript und lokaler Modulabhängigkeiten, damit
@@ -5009,8 +5018,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `#modeExplainerTrigger` samt `#modeExplainer`-Section (Modi werden dort
   erklaert, wo man sie schaltet) und `#clearButton` (→ „New comparison").
   Alle betroffenen JS-Stellen waren bereits null-gesichert.
-- **`share-dialog.js`** — `window.openShareDialog`, Share-Liste und
-  `window.App.sharedModal.close()` (einziger innerer Scrollbereich,
+- **`answer-share.js`** — der Teilen-Knopf unter Antworten (`App.answerShare`)
+  und `window.openShareDialog`; beide rufen den Dialog über `App.sharedModal`.
+- **`share-dialog.js`** (`later`: `share`) — Dialog, Share-Liste und
+  `window.App.sharedModal{open,answer,close}` (einziger innerer Scrollbereich,
   Background-Scroll-Lock, Escape/Focus-Restore). Esc schließt nur diese
   Ebene (`preventDefault` + `stopPropagation`, nichts bei `isComposing`);
   die Watch-Seite darunter hat seit 2026-10-20 gar keinen Esc-Handler mehr
@@ -5060,8 +5071,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   An Veröffentlichung, Zustimmung und Sperren ändert das nichts.
 - **`chat-branch.js`** — `App.chatBranch`: „Continue in a new chat“, die
   letzte der Aktionen unter einer Agent-Antwort (nach `App.answerShare.button`
-  aufrufen), und **`side-chat.js`** — `App.sideChat`: der kleine Chat neben dem
-  Chat. Siehe §4 „Nebenbei fragen und In neuem Chat weitermachen“.
+  aufrufen), **`side-chat.js`** (`later`: `side-chat`) — `App.sideChat`: der kleine
+  Chat neben dem Chat, und **`side-button.js`** — `App.sideButton`: sein Knopf und
+  welcher Chat daneben gehört, schon ohne ihn. Siehe §4 „Nebenbei fragen und In neuem Chat weitermachen“.
 - **`commands.js`**, **`command-palette.js`**, **`composer-slash.js`**,
   **`saved-prompts.js`**, **`read-aloud.js`** — Befehle nach Namen, ⌘/Strg+K, `/` im Nachrichtenfeld und
   eigene Prompts, Vorlesen, siehe §4 „Befehle, Tastenkürzel und eigene Prompts“.
@@ -13229,8 +13241,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `chat-projects.js`. Die Zeile ist `.chat-project.connect-folder` ohne `data-project-id`:
   Die Klicks von `chat-projects.js` lassen sie aus. Zugeklapptes steht in
   `consensio.closedFolders.v1`.
-- `connect-setup.js` (`App.connectSetup`): Einrichten, neue Fassung, Settings ›
-  Connections; `connect-scene.js` zeichnet dazu. `connect-desktop.js` nimmt
+- `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
+  Fassung, Settings › Connections; `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
+  ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt; ohne
   `connectSetup.begun()` (gerade hier geladen) fragt `handOver(…, {ask: true})`, bevor es
   einen Code gibt.

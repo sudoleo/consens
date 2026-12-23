@@ -362,9 +362,19 @@
   // chat, the sheet (watch-sheet.js), which sends a guest into the sign-in
   // first.
   function startWatch(options = {}) {
-    if (!options.chatId && onWatchPagePath() && watchViewIsOpen()
-      && window.App.watchDashboard?.compose?.(options)) return;
-    window.App.watchSheet?.open(options);
+    const onPage = !options.chatId && onWatchPagePath() && watchViewIsOpen();
+    withWatches(() => {
+      if (onPage && window.App.watchDashboard?.compose?.(options)) return;
+      window.App.watchSheet?.open(options);
+    });
+  }
+
+  // The page and the sheet are not part of the start (later.js): at once when
+  // they are here, else as soon as they are.
+  function withWatches(run) {
+    const later = window.App.later;
+    if (!later || later.ready("watches")) run();
+    else later.load("watches").then(there => { if (there) run(); });
   }
 
   function resumePendingWatch() {
@@ -561,7 +571,10 @@
     // Browser-Navigation (Back/Forward) hält Seite und URL synchron.
     window.addEventListener("popstate", () => {
       const page = pageOfPath();
-      if (page === "watches") { showWatchPage(); return; }
+      if (page === "watches") {
+        withWatches(() => { if (onWatchPagePath()) showWatchPage(); });
+        return;
+      }
       window.App.watchDashboard?.commitPending?.();
       setView(page);
     });
@@ -616,8 +629,10 @@
   function openWatchDashboard(options = {}) {
     closeShareDialog();
     acknowledgeViewSwitchHint();
-    enterPath("watches");
-    showWatchPage(options);
+    withWatches(() => {
+      enterPath("watches");
+      showWatchPage(options);
+    });
   }
 
   function enterPath(name) {
@@ -680,9 +695,6 @@
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     }
     const startedAt = Date.now();
-    // watch-dashboard.js comes right after this file in the same bundle: the
-    // first look waits until it is there (a guest whose state is already
-    // known would otherwise keep the skeleton).
     const waitForAuth = function () {
       if (window.auth?.currentUser) {
         if (firstLook(window.auth.currentUser.uid)) window.App.watchDashboard?.render();
@@ -696,7 +708,8 @@
       }
       setTimeout(waitForAuth, 250);
     };
-    setTimeout(waitForAuth, 0);
+    // The files of the page come with it on this address (later.js "paths").
+    setTimeout(() => withWatches(waitForAuth), 0);
   }
 
   function renderWatchLoginHint(message) {

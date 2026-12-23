@@ -478,7 +478,7 @@
   // tell whether its window for that still stands open.
   const undecided = id => t(lane(id).asking === "access" ? "A question is waiting for you on {computer}." : "Choose on {computer} what the AI may work with.", { computer: computer(id) });
 
-  const handheld = () => App.connectSetup?.handheld?.() === true;
+  const handheld = () => connect.handheld();
 
   function draw(menu, { view, running, back, enter, close }) {
     const here = place();

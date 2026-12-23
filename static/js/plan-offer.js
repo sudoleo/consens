@@ -131,15 +131,21 @@
   // own values are known, so a second computer does not ask again.
   function openOnce() {
     const kept = wish();
-    if (!kept || kept.opened || !App.connectSetup || App.connectSetup.handheld() || !userSettings.status().loaded) return;
+    if (!kept || kept.opened || connect.handheld() || !userSettings.status().loaded) return;
     if (!connect.allowed().length || connect.status() !== "ready" || connect.inUse()) return;
     if (document.visibilityState === "hidden" || document.querySelector("dialog[open]") || window.location.hash === HASH) return;
     opened();
-    App.connectSetup.open();
+    App.connectSetup?.open();
+  }
+  // The set-up is not part of the start (later.js), but it has to look for the
+  // computer a phone waits for, and to answer the link a phone hands over.
+  function setUpAhead() {
+    if (connect.status() !== "ready" || !connect.allowed().length) return;
+    if (window.location.hash === HASH || (connect.handheld() && wish())) App.later?.load("connect-setup");
   }
 
   // --- /app#connect -----------------------------------------------------------------
-  // Signed in, connect-setup.js opens the set-up. A guest logs in first; the
+  // Signed in, connect-setup.js opens the set-up (setUpAhead). A guest logs in first; the
   // address stays, so it goes on after the reload that follows. A new account
   // confirms its email in between and comes back without it: for that the wish.
 
@@ -162,7 +168,7 @@
 
   const later = run => () => setTimeout(run, 0);
   window.addEventListener("consensio:auth-state", later(atTheDoor));
-  connect.subscribe(later(() => { atTheDoor(); openOnce(); }));
+  connect.subscribe(later(() => { atTheDoor(); openOnce(); setUpAhead(); }));
   userSettings.onChange(["plan_wish"], later(openOnce));
   setTimeout(atTheDoor, 0);
 

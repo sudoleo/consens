@@ -1,5 +1,5 @@
 {
-  "sources": "9b86ec6d26fa",
+  "sources": "dd534b0d9649",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -108,6 +108,7 @@
     "static/js/ai-consent.js",
     "static/js/answer-copy.js",
     "static/js/answer-shapes.js",
+    "static/js/answer-share.js",
     "static/js/app-bootstrap.js",
     "static/js/app-core.js",
     "static/js/app-dom-events.js",
@@ -184,6 +185,7 @@
     "static/js/first-run.js",
     "static/js/hold-guard.js",
     "static/js/image-zoom.js",
+    "static/js/later.js",
     "static/js/letter-clouds.js",
     "static/js/limits.js",
     "static/js/line-notes.js",
@@ -231,6 +233,7 @@
     "static/js/settings-phone.js",
     "static/js/settings-search.js",
     "static/js/share-dialog.js",
+    "static/js/side-button.js",
     "static/js/side-chat.js",
     "static/js/sidebar-quota.js",
     "static/js/sidebar-resize.js",
@@ -689,7 +692,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.e1baa851a8e6.js",
+      "src": "/static/dist/head.1d26d102d831.js",
       "module": false,
       "defer": false
     },
@@ -713,9 +716,31 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.80e62f190a76.js",
+      "src": "/static/dist/app.9edb83b0435e.js",
       "module": false,
       "defer": true
+    }
+  ],
+  "later": [
+    {
+      "name": "settings",
+      "src": "/static/dist/later-settings.d34eefb1c014.js"
+    },
+    {
+      "name": "connect-setup",
+      "src": "/static/dist/later-connect-setup.e81d630ba140.js"
+    },
+    {
+      "name": "watches",
+      "src": "/static/dist/later-watches.8dd5bb7a61e6.js"
+    },
+    {
+      "name": "share",
+      "src": "/static/dist/later-share.96a7a1675987.js"
+    },
+    {
+      "name": "side-chat",
+      "src": "/static/dist/later-side-chat.229ab4b8c44d.js"
     }
   ],
   "styles": {
@@ -851,8 +876,8 @@
     "demo.042e9c330d52.js",
     "firebase.1b9906b99d98.js",
     "firebase.e5c4618075f7.js",
+    "head.e1baa851a8e6.js",
     "head.5f52070c8027.js",
-    "head.f307224d7844.js",
     "home.21dfec0de07d.css",
     "home.387e9047b076.css",
     "landing.012784e6ac01.css",

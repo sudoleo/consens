@@ -418,7 +418,7 @@
     else list.push({ key: "folder", glyph: "folder", words: App.t(project.access === "all" ? "Whole computer" : "A folder of its own for this chat") });
     const here = App.connect.systemOf(navigator.userAgentData?.platform || navigator.platform || "");
     // The window opens on that computer: of use only to whoever sits at it.
-    const sits = device?.online && !App.connectSetup?.handheld?.() && App.connect.systemOf(device.platform) === here && lane?.key.state === "allowed";
+    const sits = device?.online && !App.connect.handheld() && App.connect.systemOf(device.platform) === here && lane?.key.state === "allowed";
     if (sits && placeOf(view.chat)?.here) list.push({ key: "open", glyph: "out", words: App.t(OPEN[here]), run: () => openFolder(view) });
     return list;
   }

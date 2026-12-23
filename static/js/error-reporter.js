@@ -24,7 +24,7 @@
       if (url.origin !== window.location.origin) return "";
       const relative = url.pathname.replace(/^\/static\//, "");
       if (STATIC_ASSETS.has(relative)) return relative;
-      if (/^dist\/(?:(?:head|auth|firebase|demo|app)\.[a-f0-9]{12}\.js|app\.[a-f0-9]{12}\.css)$/.test(relative)) return relative;
+      if (/^dist\/(?:(?:head|auth|firebase|demo|app|later-[a-z-]+)\.[a-f0-9]{12}\.js|(?:app|later-[a-z-]+)\.[a-f0-9]{12}\.css)$/.test(relative)) return relative;
     } catch (_) { /* Unknown resources retain only their coarse class. */ }
     return "";
   }
@@ -34,7 +34,7 @@
     "IndexSizeError", "QuotaExceededError", "NetworkError", "NotSupportedError"
   ]);
 
-  const BUNDLE_PATH = /^\/static\/dist\/((?:head|auth|firebase|demo|app)\.[a-f0-9]{12}\.js)$/;
+  const BUNDLE_PATH = /^\/static\/dist\/((?:head|auth|firebase|demo|app|later-[a-z-]+)\.[a-f0-9]{12}\.js)$/;
   const MAX_FRAMES = 5;
 
   function validCoordinate(number) {

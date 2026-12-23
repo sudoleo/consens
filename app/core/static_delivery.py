@@ -254,10 +254,13 @@ class CompressedFiles:
             self._made[key] = made
 
     def warm(self) -> None:
-        """What every visitor of /app loads, before the first one comes."""
+        """What every visitor of /app loads (the later groups when the page
+        rests), before the first one comes."""
         try:
             manifest = json.loads((self.root / "dist" / "manifest.json").read_text(encoding="utf-8"))
             paths = [item["src"] for item in manifest["scripts"]] + list(manifest["styles"].values())
+            for item in manifest.get("later", []):
+                paths += [item["src"], item["style"]] if item.get("style") else [item["src"]]
         except (OSError, ValueError, KeyError, TypeError):
             return
         for path in paths:

@@ -173,9 +173,9 @@
   // allowance page directly. On desktop the panel needs its ring visible.
   function openQuotaPanel() {
     if (window.App.popover?.phone?.() && window.App.settingsTabs) {
-      el("editSystemPromptBtn")?.click();
-      window.App.settingsTabs.activate("accountSettingsSection", { focus: true });
-      document.querySelector('[data-settings-open-page="settingsQuota"]')?.click();
+      window.App.openSettings("accountSettingsSection").then(function (open) {
+        if (open) document.querySelector('[data-settings-open-page="settingsQuota"]')?.click();
+      });
       return;
     }
     var sidebar = document.querySelector(".sidebar");

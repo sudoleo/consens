@@ -72,6 +72,11 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js">
   <link rel="stylesheet" href="{{ frontend.style }}" fetchpriority="high">
+  {% for group in frontend.later if request and request.url.path in group.paths %}
+  {% for style in group.styles %}
+  <link rel="stylesheet" data-later href="{{ style }}" fetchpriority="high">
+  {% endfor %}
+  {% endfor %}
   {% for script in frontend.scripts if script.group == "auth" %}
   <script defer fetchpriority="high" src="{{ script.src }}"></script>
   {% endfor %}
@@ -97,6 +102,8 @@
   {% for script in frontend.scripts if script.group not in ("head", "auth") %}
   <script src="{{ script.src }}"{% if script.module %} type="module"{% endif %}{% if script.defer %} defer{% endif %}></script>
   {% endfor %}
+  {# The groups that come when they are first wanted (static/js/later.js). #}
+  <meta id="laterGroups" data-groups="{{ frontend.later | tojson | forceescape }}">
   {% set content_hashed_app_assets = true %}
   {% include "partials/analytics.html" %}
 </head>

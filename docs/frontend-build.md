@@ -13,8 +13,9 @@ gepflegte `?v=`-Marke**. Vergaß man den Bump, bekamen wiederkehrende Nutzer
 altes JS/CSS. Automatische Frontend-Tests gab es keine; die Absicherung waren
 Python-Tests, die den JS-Quelltext nach Teilstrings durchsuchten.
 
-Jetzt: **5 gehashte Bundles (419 KB)**, Reihenfolge in einer Datei, Marke aus dem
-Inhalt, plus ein echter JS-Test-Runner.
+Jetzt: **5 gehashte Bundles** für den Start und je eins für das, was erst auf
+Wunsch kommt, Reihenfolge in einer Datei, Marke aus dem Inhalt, plus ein echter
+JS-Test-Runner.
 
 ## Befehle
 
@@ -66,7 +67,8 @@ static/js/bundles.json      Ladereihenfolge (die EINE Quelle der Wahrheit)
 ```
 
 **`static/js/bundles.json`** listet die Gruppen in Ladereihenfolge. Ein neues
-Skript wird **nur hier** eingetragen — nicht mehr in `index.html`. Notizen zu
+Skript wird **nur hier** eingetragen: in `groups`, wenn die Seite es beim Start
+braucht, sonst in `later` (siehe „Was nicht zum Start gehört“), nicht mehr in `index.html`. Notizen zu
 Reihenfolge-Zwängen stehen als `note` neben der Datei.
 
 **Der Build** hängt die Dateien jeder Klassik-Gruppe in genau dieser Reihenfolge
@@ -169,6 +171,48 @@ werden über `.gitattributes` mit `-text` ebenfalls bytegenau ein- und ausgechec
 Git darf ihre Zeilenenden auch bei `core.autocrlf=true` nicht verändern: Sonst
 weichen die ausgelieferten Bytes vom Dateinamen-Hash und vom Build-Abgleich ab.
 Bereits konvertierte lokale Artefakte lassen sich mit `npm run build` neu erzeugen.
+
+## Was nicht zum Start gehört: `later`
+
+Was nur wenige Besuche öffnen (Einstellungen, Einrichtung des Programms,
+Watches, Teilen, Chat an der Seite …), steht in `bundles.json` nicht in
+`groups`, sondern in `later`. Jede dieser Gruppen wird eine eigene Datei
+`later-<name>.<hash>.js`, mit `styles` dazu ein Blatt `later-<name>.<hash>.css`.
+`static/js/later.js` lädt sie, sobald sie gebraucht werden.
+
+**Der Vertrag steht neben den Dateien**, nicht verstreut bei den Aufrufern:
+
+| Feld | sagt |
+|---|---|
+| `opens` | Selektoren, deren Klick auf die Gruppe wartet. Der Klick wird gehalten und danach wiederholt; Zeigen, Berühren und Fokus laden schon vorher |
+| `paths` | Adressen, deren Seite sie ist: Dort steht ihr Blatt im `<head>`, und sie lädt sofort |
+| `provides` | ihre `App.*`-Namen. `waits` sind Funktionen, die erst laden und ein Promise liefern; `until` ist, was die übrigen bis dahin antworten |
+
+Regeln, die `tests/js/later.test.mjs` prüft:
+
+- Eine Datei steht in `groups` **oder** in `later`.
+- Dateien aus `later` laufen nach dem ganzen Start und dürfen ihn sofort
+  benutzen. Der Start darf ihre Namen erst zur Laufzeit rufen, nie beim
+  Auswerten, und nur die, die in `provides` stehen.
+- Wer eine `waits`-Funktion ruft, wartet auf sie oder braucht ihr Ergebnis nicht.
+
+**Eine Gruppe anlegen:** Dateien nach `later` verschieben, dann `npm test`: Der
+Vertragstest nennt jeden Aufruf aus dem Start, der noch keinen Eintrag in
+`provides` hat. Was der Start laufend braucht (ein Knopf unter jeder Antwort,
+ein Zähler in der Leiste), bleibt als kleine eigene Datei im Start
+(`answer-share.js`, `side-button.js`). Zeichnet die Oberfläche etwas aus einem
+Zustand, der vor ihr da war, zeichnet sie es beim Laden einmal selbst.
+
+**Netz weg, Deploy, offline.** Ist die Seite zur Ruhe gekommen, holt `later.js`
+alle Gruppen in den Zwischenspeicher des Browsers, ohne sie auszuführen (nicht
+bei „Datensparen“). Ihre Adressen sind unveränderlich, also geht der erste Klick
+danach ohne Netz, auch nach einem Deploy. Fehlt eine Datei trotzdem, gibt es
+einen zweiten Versuch, dann einen Satz mit dem Grund, und der nächste Klick
+versucht es neu. Einen eigenen Zwischenspeicher im Service Worker braucht das
+nicht. `previous_assets` hält die Vorgänger jeder Gruppe wie bei den übrigen.
+
+**Ohne Build** (`FRONTEND_DEV=1`) lädt `later.js` die Einzeldateien der Gruppe in
+derselben Reihenfolge; vorausgeholt wird dann nichts.
 
 ## Deploy
 

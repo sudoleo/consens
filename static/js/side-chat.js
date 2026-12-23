@@ -64,25 +64,7 @@
     return element;
   }
 
-  // ---- The chat it stands beside ------------------------------------------------
-  // The Agent chat on screen, once the server has it, or the user's computer
-  // where its program knows how.
-  function beside() {
-    if (!App.agentChat?.canUse?.() || document.body.classList.contains("is-watch-view")) return null;
-    const run = registry()?.visible?.();
-    const found = run
-      ? run.config?.executionMode === "agent" && { chatId: run.metadata?.chatId, bookmarkId: run.bookmark?.id,
-        settings: run.config.agentSettings, plan: Boolean(run.config.planDevice), temporary: run.config.temporary === true }
-      : (() => {
-        const basis = registry()?.getSelectedConversationIdentity?.();
-        return basis?.executionMode === "agent" && { chatId: basis.chatId, bookmarkId: basis.bookmarkId,
-          temporary: Boolean(basis.chatId) && App.temporaryChat?.current?.()?.chatId === basis.chatId };
-      })();
-    if (!found?.chatId) return null;
-    const own = App.connect?.chat?.(found.chatId);
-    if (!own) return found.plan || App.connect?.chat?.(found.bookmarkId) ? null : found;
-    return App.connect.knows(found.chatId) ? { ...found, device: own.device } : null;
-  }
+  const beside = () => App.sideButton.beside();
   const deviceOf = state => App.connect?.chat?.(state.mainId)?.device || "";
 
   function stateOf(mainId) {
@@ -766,18 +748,10 @@
   function sync() {
     if (!App.agentChat) return;
     const chat = beside();
-    if (view && chat?.chatId !== view.mainId) { close({ focus: false }); return; }
-    const button = document.getElementById("sideChatButton");
-    if (!button) return;
-    if (button.hidden !== !chat) button.hidden = !chat;
-    const pressed = String(Boolean(view));
-    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
-    button.classList.toggle("has-news", Boolean(chat && !view && chats.get(chat.chatId)?.news));
+    if (view && chat?.chatId !== view.mainId) close({ focus: false });
+    else App.sideButton.sync();
   }
 
-  document.getElementById("sideChatButton")?.addEventListener("click", event => {
-    if (view) close(); else open({ trigger: event.currentTarget });
-  });
   window.addEventListener("consensio:run-registry-change", sync);
   window.addEventListener("consensio:run-mode-change", sync);
   // Whether the chat's computer can do it is known only once it has answered.
@@ -798,6 +772,8 @@
     syncOwner();
     sync();
   });
+  // This file loads after the account is known.
+  if (window.__consensioAuthState?.known) syncOwner();
   window.addEventListener("resize", () => { if (view) layout(); });
   window.visualViewport?.addEventListener?.("resize", fitKeyboard);
   window.visualViewport?.addEventListener?.("scroll", fitKeyboard);
@@ -819,5 +795,6 @@
     if (sidebar) new MutationObserver(() => { if (view) requestAnimationFrame(layout); }).observe(sidebar, { attributes: true, attributeFilter: ["class"] });
   }
 
-  App.sideChat = { open, close, isOpen: () => Boolean(view), available: () => Boolean(beside()), sync };
+  App.sideChat = { open, close, toggle: options => (view ? close() : open(options)), isOpen: () => Boolean(view),
+    hasNews: chatId => Boolean(!view && chats.get(chatId)?.news), sync };
 })();

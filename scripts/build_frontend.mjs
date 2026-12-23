@@ -188,23 +188,28 @@ async function inlineCss(relative, seen = new Set()) {
   return out;
 }
 
-async function buildStyle(style) {
-  const seen = new Set();
-  const source = await inlineCss(style.entry, seen);
-  if (IMPORT_RE.test(source)) {
-    throw new Error(`unresolved @import left in ${style.entry}`);
-  }
+async function minifyCss(source) {
   const result = await esbuild.transform(source, {
     loader: "css",
     minify: true,
     target: TARGET,
     legalComments: "none",
   });
+  return result.code;
+}
+
+async function buildStyle(style) {
+  const seen = new Set();
+  const source = await inlineCss(style.entry, seen);
+  if (IMPORT_RE.test(source)) {
+    throw new Error(`unresolved @import left in ${style.entry}`);
+  }
+  const code = await minifyCss(source);
   // The sheets folded into this file. app/core/assets.py re-hashes exactly
   // these to tell whether the bundle still matches its sources; when it does
   // not (an edit without a rebuild), a public page falls back to the source
   // sheet instead of serving stale CSS.
-  return { code: result.code, inputs: [...seen].sort() };
+  return { code, inputs: [...seen].sort() };
 }
 
 /**
@@ -268,27 +273,43 @@ async function build() {
     sources: "",
     inputs: [],
     scripts: [],
+    later: [],
     styles: {},
     style_sources: {},
   };
   const sourceInputs = await vendorFrontend(ROOT, CHECK_ONLY);
+  const publishScript = (name, built) => {
+    sourceInputs.push(...built.inputs);
+    const filename = `${name}.${hash(built.code)}.js`;
+    outputs.set(filename, built.code);
+    outputs.set(`${filename}.map`, serializeMap(built.map(filename)));
+    return `/static/dist/${filename}`;
+  };
 
   for (const group of config.groups) {
     const built =
       group.kind === "module"
         ? await buildModuleGroup(group)
         : await buildClassicGroup(group);
-    const code = built.code;
-    sourceInputs.push(...built.inputs);
-    const filename = `${group.name}.${hash(code)}.js`;
-    outputs.set(filename, code);
-    outputs.set(`${filename}.map`, serializeMap(built.map(filename)));
     manifest.scripts.push({
       name: group.name,
-      src: `/static/dist/${filename}`,
+      src: publishScript(group.name, built),
       module: group.kind === "module",
       defer: group.kind === "module" ? false : Boolean(group.defer),
     });
+  }
+
+  // Groups the page loads when they are first wanted (static/js/later.js),
+  // each with the sheets that go with it.
+  for (const group of config.later || []) {
+    const entry = { name: group.name, src: publishScript(`later-${group.name}`, await buildClassicGroup(group)) };
+    if (group.styles?.length) {
+      const code = await minifyCss((await Promise.all(group.styles.map(read))).join("\n"));
+      const filename = `later-${group.name}.${hash(code)}.css`;
+      outputs.set(filename, code);
+      entry.style = `/static/dist/${filename}`;
+    }
+    manifest.later.push(entry);
   }
 
   manifest.style_sources = {};

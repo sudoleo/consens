@@ -68,7 +68,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
     hold: {}, fail: new Set() };
   const harness = loadScripts(
     [...(german ? GERMAN_SCRIPTS : []), "static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js",
-      "static/js/notices.js", "static/js/watch-state.js", "static/js/share-dialog.js", "static/js/watch-fields.js",
+      "static/js/notices.js", "static/js/watch-state.js", "static/js/answer-share.js", "static/js/share-dialog.js", "static/js/watch-fields.js",
       "static/js/watch-composer.js", "static/js/watch-sheet.js", "static/js/watch.js", "static/js/agent-watch.js",
       "static/js/watch-dashboard.js"],
     {

@@ -818,5 +818,7 @@
   "Move to": "Verschieben nach",
   "My memory on consens.io": "Mein Gedächtnis auf consens.io",
   "Exported {date}": "Exportiert am {date}",
-  "Share link": "Link teilen"
+  "Share link": "Link teilen",
+  "consens.io was updated. Reload the page to go on.": "consens.io wurde aktualisiert. Lade die Seite neu, um weiterzumachen.",
+  "This part couldn’t be loaded. Check your connection and try again.": "Dieser Teil konnte nicht geladen werden. Prüfe deine Verbindung und versuch es noch einmal."
 }

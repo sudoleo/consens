@@ -932,6 +932,7 @@
       if ((file.mime === "text/html" || /\.html?$/i.test(file.name)) && file.size <= 2 * 1024 * 1024) return { ...file, page: "html" };
       return file;
     });
+    if (raw.order === "newest") data.order = "newest";
     if (raw.chat_id) data.chat_id = chatId(device, raw.chat_id);
     if (record(raw.chat)) {
       data.chat = { id: chatId(device, raw.chat.id) };
@@ -1088,8 +1089,12 @@
   window.addEventListener("focus", comeBack);
   window.addEventListener("online", comeBack);
 
+  // A phone or a tablet, where the program cannot be installed.
+  const agent = navigator.userAgent || "";
+  const handheld = () => /iPhone|iPad|iPod|Android/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+
   App.connect = {
-    PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    handheld, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
     load, request, ask, inUse,

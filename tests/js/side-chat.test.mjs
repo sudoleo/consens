@@ -15,7 +15,7 @@ function boot({ side = null, plan = false, knows = true, signs = false, ready = 
   const calls = [], streams = [], watches = [], toasts = [], listeners = [];
   let shown = { chatId: "main1", bookmarkId: "b1", executionMode: "agent" };
   const replies = {};
-  const app = loadScripts(["static/js/side-chat.js"], {
+  const app = loadScripts(["static/js/side-button.js", "static/js/side-chat.js"], {
     body: `<main id="appMain"></main><button id="sideChatButton" hidden></button>`,
     before(window) {
       window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };

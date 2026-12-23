@@ -50,7 +50,7 @@ class Text:
 def app_scripts() -> list[str]:
     config = json.loads((ROOT / "static/js/bundles.json").read_text(encoding="utf-8"))
     files: list[str] = []
-    for group in config["groups"]:
+    for group in config["groups"] + config["later"]:
         if group.get("kind") == "module":
             files.append(group["entry"])
             continue

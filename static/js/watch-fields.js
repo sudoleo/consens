@@ -51,5 +51,11 @@
     return city === "UTC" ? text + " (UTC)" : App.t("{schedule} ({city} time)", { schedule: text, city }, "watch schedule");
   }
 
-  App.watchFields = { scheduleLabel };
+  // The short word for each interval (one "watch schedule" context: German
+  // "Täglich", not the preset's "Alltag").
+  const INTERVALS = { hourly: "Hourly", every_6_hours: "6 hours", daily: "Daily", weekly: "Weekly" };
+  const intervalLabel = value => (INTERVALS[value] ? App.t(INTERVALS[value], null, "watch schedule") : "");
+  const weekdayToday = (now = new Date()) => WEEKDAYS[(now.getDay() + 6) % 7];
+
+  App.watchFields = { scheduleLabel, intervalLabel, weekdayToday };
 })();

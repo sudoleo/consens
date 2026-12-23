@@ -34,6 +34,7 @@ export async function previousAssets(dist, outputs) {
   });
   const candidates = [
     ...(old.scripts || []).map(item => item.src),
+    ...(old.later || []).flatMap(item => [item.src, item.style]),
     ...Object.values(old.styles || {}),
     ...(old.previous_assets || []).map(name => `/static/dist/${name}`),
   ];

@@ -83,7 +83,7 @@ function dialogs({ phone = false } = {}) {
   const resolve = vi.fn(async () => null);
   const harness = loadScripts(
     ["static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js", "static/js/notices.js",
-      "static/js/share-dialog.js"],
+      "static/js/answer-share.js", "static/js/share-dialog.js"],
     {
       body: SHELL,
       before(window) {

@@ -101,7 +101,7 @@
     App.connectSetup.open({ device, fresh: true });
   }
 
-  function go() {
+  async function go() {
     if ((!call && !done) || running || !App.connect || !App.connectSetup) return;
     const user = window.auth?.currentUser;
     if (!user) {
@@ -120,6 +120,7 @@
       return;
     }
     running = true;
+    if (App.later && !await App.later.load("connect-setup")) { running = false; return; }
     if (call?.update) { call = null; keep(null); App.connect.load({ force: true }).then(() => App.connectSetup.update()).finally(() => { running = false; }); }
     else if (done) finish().finally(() => { running = false; });
     else connect().finally(() => { running = false; });
