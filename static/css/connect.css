@@ -256,10 +256,6 @@ dialog.modal.connect-dialog .connect-wait { display: flex; align-items: center; 
 dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-fact h3 { margin: 0 0 2px; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.45; letter-spacing: -0.011em; text-align: left; }
 dialog.modal.connect-dialog .connect-fact p { margin: 0; color: var(--ink-3); font-size: 14.5px; line-height: 1.45; letter-spacing: -0.006em; text-align: left; }
 
-/* A pointer opened it: the focus stands where the keyboard would go on, and
-   shows itself with the first key. */
-.connect-dialog[data-by-pointer] :focus-visible { outline: none; }
-
 .connect-platforms { margin: 20px 0 0; }
 .connect-address { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + .connect-lead { margin-top: 16px; }

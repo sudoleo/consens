@@ -440,8 +440,16 @@ def test_terminal_approval(browser, phase4_server, view, platform, language):
         command = r'& "$HOME\.consens\bin\consens-connect.cmd" asks' if platform == "windows" else "~/.consens/bin/consens-connect asks"
         expect(steps.locator("code")).to_have_text(command)
         assert steps.evaluate("el => el.scrollWidth <= el.clientWidth")
+        close = dialog.locator(".connect-close")
+        expect(close).to_be_focused()
+        expect(close).to_have_css("outline-style", "none")
         picture(page, "4-terminal-" + platform, view)
-        steps.get_by_role("button", name="Copy the command" if language == "en" else "Befehl kopieren").click()
+        copy = steps.get_by_role("button", name="Copy the command" if language == "en" else "Befehl kopieren")
+        page.keyboard.press("Tab")
+        expect(copy).to_be_focused()
+        expect(copy).to_have_css("outline-style", "solid")
+        copy.tap() if view[0] < 700 else copy.click()
+        expect(copy).to_have_css("outline-style", "none")
         assert page.evaluate("window.copied") == command
         station.known = "allowed"
         expect(dialog).to_be_hidden(timeout=6000)

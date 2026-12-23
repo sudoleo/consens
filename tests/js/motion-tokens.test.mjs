@@ -204,9 +204,9 @@ describe("focus ring and press (E4, E11)", () => {
     // field of a tool server's form that of its whole row (agent-mcp.css); a
     // memory's text draws its ring on its ::after, which spans the row, a
     // Watch's setting on a phone on its Change's ::before, which spans it too;
-    // the set-up of the own plans opened by a pointer shows it with the first key,
+    // a control focused by script after a click shows it with keyboard navigation,
     // and so does a helper's text that the page itself gave the keys to.
-    const keep = /auth-modal:focus|auth-success:focus|agent-action-title:focus|model-picker-wrapper select:focus|bookmark > p:focus-visible|bookmark-rename-input|chat-project-toggle:focus-visible|bookmark-menu-field input:focus|mcp-form input:focus-visible$|account-identity:focus-visible$|memory-row-text:focus-visible$|wd-setting > \.wd-pill:focus-visible$|connect-dialog\[data-by-pointer\] :focus-visible$|helper-body\[data-handed\]:focus-visible$/;
+    const keep = /auth-modal:focus|auth-success:focus|agent-action-title:focus|model-picker-wrapper select:focus|bookmark > p:focus-visible|bookmark-rename-input|chat-project-toggle:focus-visible|bookmark-menu-field input:focus|mcp-form input:focus-visible$|account-identity:focus-visible$|memory-row-text:focus-visible$|wd-setting > \.wd-pill:focus-visible$|html\[data-by-pointer\] :focus-visible:not\(:where\(input, textarea, select, \[contenteditable\]\)\)$|helper-body\[data-handed\]:focus-visible$/;
     for (const file of APP_CSS.filter(file => !file.endsWith("variables.css"))) {
       const css = read(file);
       for (const match of css.matchAll(/([^{}]*:focus(?:-visible)?[^{}]*)\{([^}]*)\}/g)) {

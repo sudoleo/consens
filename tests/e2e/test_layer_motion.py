@@ -44,6 +44,29 @@ def check_exit(surface, action, content):
     expect(surface).to_be_hidden()
 
 
+def test_keyboard_ring_follows_navigation_after_touch_and_mouse(phone):
+    field = phone.locator("#questionInput")
+    field.tap()
+    phone.keyboard.type("Hello")
+    phone.evaluate("() => { App.confirm({title: 'Keep this file?'}); }")
+    confirm = phone.locator("#appConfirmDialog")
+    accept = confirm.locator(".confirm-accept")
+    expect(accept).to_be_focused()
+    expect(accept).to_have_css("outline-style", "none")
+    phone.keyboard.press("Shift+Tab")
+    cancel = confirm.locator(".confirm-cancel")
+    expect(cancel).to_be_focused()
+    expect(cancel).to_have_css("outline-style", "solid")
+    cancel.click()
+    expect(confirm).to_be_hidden()
+    phone.evaluate("() => App.modalDialog.open(helpModal, {focus: closeHelpModal})")
+    close = phone.locator("#closeHelpModal")
+    expect(close).to_be_focused()
+    expect(close).to_have_css("outline-style", "none")
+    phone.keyboard.press("Escape")
+    expect(phone.locator("#helpModal")).to_be_hidden()
+
+
 def test_phone_dialog_stack_faq_and_fast_reopen(phone):
     phone.evaluate("App.modalDialog.open(systemPromptModal)")
     phone.evaluate("App.modalDialog.open(helpModal)")

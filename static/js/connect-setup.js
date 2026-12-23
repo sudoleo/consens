@@ -127,11 +127,6 @@
   };
   const planName = value => String(value || "").replace(/^\w/, letter => letter.toUpperCase());
 
-  // Until a key is used: also a window the program on the computer opened.
-  let byPointer = true;
-  document.addEventListener("pointerdown", () => { byPointer = true; }, { capture: true, passive: true });
-  document.addEventListener("keydown", () => { byPointer = false; }, { capture: true });
-
   const agent = navigator.userAgent || "";
   const handheld = () => /iPhone|iPad|iPod|Android/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
   const platformHere = () => (/Windows/i.test(agent) ? "windows" : /Linux|X11|CrOS/i.test(agent) ? "linux" : "mac");
@@ -201,8 +196,6 @@
     document.body.append(dialog);
     ui = { dialog, sheet, frame, back, close, live, view: null, key: "", name: "" };
     App.modalDialog.bind(dialog, { onClose: closed });
-    dialog.addEventListener("keydown", () => delete dialog.dataset.byPointer, { capture: true });
-    dialog.addEventListener("pointerdown", () => { dialog.dataset.byPointer = ""; }, { capture: true, passive: true });
   }
 
   function go(view) {
@@ -794,7 +787,6 @@
   }
 
   function appear(opener = null) {
-    ui.dialog.toggleAttribute("data-by-pointer", byPointer);
     adoptComputer();
     greet();
     draw();

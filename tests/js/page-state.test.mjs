@@ -85,6 +85,23 @@ describe("App.pageState", () => {
     expect(body.classList.contains("is-sidebar-over")).toBe(true);
   });
 
+  it("distinguishes typing in the composer from navigating by keyboard", () => {
+    const { window, document, root } = page('<textarea id="questionInput"></textarea>');
+    const field = document.getElementById("questionInput");
+    const press = key => field.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+    const byPointer = () => root.hasAttribute("data-by-pointer");
+    expect(byPointer()).toBe(true);
+    press("a");
+    press("Shift");
+    expect(byPointer()).toBe(true);
+    press("Tab");
+    expect(byPointer()).toBe(false);
+    field.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+    expect(byPointer()).toBe(true);
+    document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown" }));
+    expect(byPointer()).toBe(false);
+  });
+
   it("shows an answer's row to the keyboard, also when only a key turns the ring on", async () => {
     const { window, document } = page(`<div class="agent-answer"><button></button></div>`);
     const answer = document.querySelector(".agent-answer");

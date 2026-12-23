@@ -1158,6 +1158,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `is-sidebar-collapsed`, `is-sidebar-over` (Schublade offen),
   `is-sidebar-dragged`, `is-watch-page-empty`, `has-watch-hint`, `has-dialog`,
   `has-claim-sheet`, `is-writing` (Fokus in einem Feld mit eigenem „Fertig“).
+  `html[data-by-pointer]` hält den Tastaturrahmen beim Start und nach Klick oder
+  Tipp aus dem Bild, auch bei automatischem Fokus in Dialogen und Menüs.
+  Tastaturnavigation blendet ihn wieder ein. Schreiben im Textfeld schaltet
+  die Bedienart nicht um. Felder behalten ihre eigene Fokusmarkierung.
   Eine `.agent-answer` mit sichtbarem Tastaturfokus trägt `has-key-focus`. Die
   Klassen schreibt nur dieses Modul, jedes Mal neu aus dem Zustand der Teile
   (MutationObserver, vor dem nächsten Bild). Wer im selben Task misst, ruft
@@ -1610,7 +1614,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gibt den Fokus an den Menüknopf zurück, nicht ins Leere) und setzt den Fokus auf `focus` bzw. `[autofocus]`; Tab bleibt
   im Dialog (letztes → erstes Element, Shift umgekehrt); jedes Schließen
   (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück. Nach
-  einem Fingertipp geschieht beides mit `focusVisible: false` (außer in
+  einem Fingertipp oder Klick geschieht beides mit `focusVisible: false` (außer in
   Feldern), sonst malt Safari den Tastatur-Rahmen. Der
   Hintergrund schließt nur einen Klick, der auch dort begann (Audit F5),
   `keepOpen()` kann auch den verhindern (Login mit Getipptem, Watch-Dialog).
