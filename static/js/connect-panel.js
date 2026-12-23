@@ -250,6 +250,14 @@
     return true;
   }
 
+  // The browser's own step back, while the panel covers the chat (chat-address.js).
+  function stepBack() {
+    if (!opened || !now || wide()) return false;
+    if (below) back();
+    else shut({ back: true });
+    return true;
+  }
+
   function shut({ back: focus = false } = {}) {
     if (!opened) return;
     opened = false;
@@ -569,5 +577,5 @@
     for (const name of ["pointerup", "pointercancel"]) lower.addEventListener(name, over);
   }
 
-  App.connectPanel = Object.freeze({ follow, take, back, enter, rest, wake, refresh: () => { if (now) draw(); }, isOpen: () => opened && Boolean(now) });
+  App.connectPanel = Object.freeze({ follow, take, back, enter, rest, wake, stepBack, refresh: () => { if (now) draw(); }, isOpen: () => opened && Boolean(now) });
 })();

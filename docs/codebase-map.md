@@ -13481,12 +13481,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Zuständen und dem Zeigen (`lineNotes.pointed`). `project-point.js` läuft nur im Rahmen, der
   Server setzt es in dessen Seiten ein; es gehört zu keinem Bündel. Aussehen in `connect-projects.css`.
   Die Breite der Seitenleisten neben dem Chat ist `--agent-panel-width` (sonst 346 px).
-- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `enter`, `rest`, `wake`, `refresh`, `isOpen`): die
+- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `enter`, `rest`, `wake`, `stepBack`, `refresh`, `isOpen`): die
   Leiste am Chat (`#connectPanel`, Knopf `#connectPanelButton`,
   [Vertrag](connect.md#die-leiste-am-chat)). `agent-chat.js` meldet mit `follow`, welcher Chat
   zu sehen ist und was er tut; `null` für jeden anderen. Zwei Ebenen, die untere über `down`,
   von außen über `enter(from, spec)`; `rest` schließt am Handy, ohne die Ebene zu verlieren, `wake`
-  holt sie zurück.
+  holt sie zurück. `stepBack` ist der Schritt zurück des Browsers, solange sie den Chat verdeckt
+  (`chat-address.js`).
   Grund, Kopf und Bewegung kommen von der Aktivitätsleiste (`agent-sidebar`), den Platz neben
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Aussehen in `connect-panel.css`.
