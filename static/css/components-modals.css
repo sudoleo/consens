@@ -1270,6 +1270,10 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
   }
 }
 
+@media (pointer: coarse) {
+  .faq-question { min-height: 44px; }
+}
+
 .faq-number {
   color: var(--accent);
   font-weight: var(--font-weight-bold);

@@ -4675,7 +4675,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     padding: 0 44px 0 10px; border-radius: var(--radius-sm); font-size: var(--font-size-sm);
   }
   .chat-project-glyph { width: 18px; height: 18px; }
-  .connect-folder-new { right: 2px; width: 40px; height: 40px; margin-top: -20px; opacity: 1; }
+  .connect-folder-new { right: 0; width: 44px; height: 44px; margin-top: -22px; opacity: 1; }
   .connect-folder-new svg { width: 17px; height: 17px; }
   .sidebar .bookmark.in-project { padding-left: 42px; }
   .chat-project-empty {

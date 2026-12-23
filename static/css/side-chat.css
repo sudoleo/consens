@@ -153,6 +153,10 @@
 }
 .side-chat-input::placeholder { color: var(--ink-3); opacity: 1; }
 .side-chat-send { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; margin: 0; padding: 0; }
+@media (pointer: coarse) {
+  .side-chat-send { position: relative; }
+  .side-chat-send::after { content: ""; position: absolute; inset: var(--hit-slop); }
+}
 .side-chat-quote {
   grid-column: 1 / -1;
   display: flex;
