@@ -16,6 +16,8 @@ anyio==4.15.1
     #   starlette
 beautifulsoup4==4.15.0
     # via -r requirements.in
+brotli==1.2.1
+    # via -r requirements.in
 cachecontrol==0.14.2
     # via firebase-admin
 cachetools==5.5.2

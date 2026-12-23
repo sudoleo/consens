@@ -583,7 +583,12 @@ Beleg, und die ES-Module von Mermaid und pdf.js importieren einander ohne
 `?v=`-Marke (ein Diagramm fragte sonst bei jedem Seitenaufruf 28 Dateien neu
 an). Eine vendorte Datei wird deshalb nie an Ort und Stelle geändert. Jede andere
 `/static`-Antwort `no-cache` (ETag-Revalidierung), statische Textassets und
-HTML ab 1 KiB gzip bei passendem `Accept-Encoding`. API-JSON und
+HTML ab 1 KiB komprimiert bei passendem `Accept-Encoding`: Dateien mit
+unveränderlicher URL in ihrer kleinsten Form (Brotli 11, sonst gzip 9), die ein
+eigener Thread einmal je Prozess herstellt und im Speicher hält
+(`CompressedFiles`; die Startbundles gleich nach dem Start, jede andere Datei
+nach ihrer ersten Anfrage), alles Übrige und bis dahin schnelles gzip im
+Durchlauf. Die `.br`-Dateien werden bewusst nicht committet. API-JSON und
 `text/event-stream` laufen unverändert Frame für Frame durch (SSE wird nie
 komprimiert oder gepuffert); `tests/test_static_delivery.py` sichert beides ab.
 Seit 2026-10-08 tragen alle App-SSE-Antworten `Cache-Control: … no-transform`

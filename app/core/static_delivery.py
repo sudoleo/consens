@@ -17,6 +17,13 @@ Two narrow jobs, both applied as one ASGI middleware:
   for it. API payloads are left alone, and Server-Sent Events are never
   compressed or buffered: an SSE frame must reach the browser the moment the
   route yields it, and a compressor would hold it back until its window fills.
+* A file that never changes under its URL is compressed once per process, as
+  small as it gets (Brotli 11, gzip 9), in a thread of its own: at that level
+  the /app bundle takes seconds, far too long for a request. The page's own
+  bundles are done right after the start (``warm``), any other file after its
+  first request; until then a request gets the quick gzip as it is streamed.
+  The results are not committed: every build would add half a megabyte that git
+  cannot pack.
 
 * A font part asked for under its name from before the content hash
   (``InterVariable-latin.woff2``) gets its current hashed file. A tab opened
@@ -28,11 +35,22 @@ The middleware decides per response, from the request path and the response
 headers, before a single body byte is sent. Anything it does not explicitly
 recognise passes through unchanged, message by message.
 """
+import gzip
+import json
+import logging
 import mimetypes
+import os
 import re
+import threading
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
+
+try:
+    import brotli
+except ImportError:  # gzip alone then
+    brotli = None
 from starlette.datastructures import Headers, MutableHeaders
 
 from app.core.assets import asset_url
@@ -167,23 +185,108 @@ def _should_compress(path: str, status: int, headers: Headers) -> bool:
     return path.startswith("/static/") and media_type in _COMPRESSIBLE_STATIC
 
 
+def accepted_encodings(value: str) -> set[str]:
+    """The codings an Accept-Encoding header allows (``q=0`` forbids one)."""
+    accepted = set()
+    for part in value.lower().split(","):
+        name, _, parameters = part.partition(";")
+        if re.fullmatch(r"\s*q\s*=\s*0(?:\.0*)?\s*", parameters):
+            continue
+        accepted.add(name.strip())
+    return accepted
+
+
+class CompressedFiles:
+    """Every unchanging static file in its smallest form, made once."""
+
+    MAX_FILE = 8 * 1024 * 1024
+    MAX_BYTES = 32 * 1024 * 1024
+
+    def __init__(self, root: Path = STATIC_ROOT) -> None:
+        self.root = root
+        self._made: dict[tuple, dict[str, bytes]] = {}
+        self._asked: set[tuple] = set()
+        self._size = 0
+        self._lock = threading.Lock()
+        self._work = ThreadPoolExecutor(max_workers=1, thread_name_prefix="static-compress")
+
+    def _key(self, path: str) -> "tuple | None":
+        # A file edited under a running server is another file.
+        try:
+            stat = os.stat(self.root.parent / path.lstrip("/"))
+        except OSError:
+            return None
+        return (path, stat.st_mtime_ns, stat.st_size)
+
+    def get(self, path: str, accepted: set[str]) -> "tuple[str, bytes] | None":
+        """(coding, bytes) for a file StaticFiles has just found; without them
+        yet, it is queued."""
+        key = self._key(path)
+        if key is None:
+            return None
+        made = self._made.get(key)
+        if made is None:
+            self._queue(key)
+            return None
+        for coding in ("br", "gzip"):
+            if coding in accepted and coding in made:
+                return coding, made[coding]
+        return None
+
+    def _queue(self, key: tuple) -> None:
+        with self._lock:
+            if key in self._asked or key[2] > self.MAX_FILE or self._size >= self.MAX_BYTES:
+                return
+            self._asked.add(key)
+        self._work.submit(self._make, key)
+
+    def _make(self, key: tuple) -> None:
+        try:
+            content = (self.root.parent / key[0].lstrip("/")).read_bytes()
+            made = {"gzip": gzip.compress(content, 9, mtime=0)}
+            if brotli is not None:
+                made["br"] = brotli.compress(content, mode=brotli.MODE_TEXT, quality=11, lgwin=22)
+        except Exception:
+            logging.exception("static file not compressed: %s", key[0])
+            return
+        with self._lock:
+            self._size += sum(map(len, made.values()))
+            self._made[key] = made
+
+    def warm(self) -> None:
+        """What every visitor of /app loads, before the first one comes."""
+        try:
+            manifest = json.loads((self.root / "dist" / "manifest.json").read_text(encoding="utf-8"))
+            paths = [item["src"] for item in manifest["scripts"]] + list(manifest["styles"].values())
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        for path in paths:
+            key = self._key(path)
+            if key:
+                self._queue(key)
+
+
+compressed_files = CompressedFiles()
+
+
 class StaticDeliveryMiddleware:
-    def __init__(self, app, compresslevel: int = 6) -> None:
+    def __init__(self, app, compresslevel: int = 6, files: CompressedFiles = compressed_files) -> None:
         self.app = app
         self.compresslevel = compresslevel
+        self.files = files
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
         path = str(scope.get("path") or "")
-        accepts_gzip = "gzip" in Headers(scope=scope).get("accept-encoding", "").lower()
+        accepted = accepted_encodings(Headers(scope=scope).get("accept-encoding", ""))
         query = (scope.get("query_string") or b"").decode("latin-1")
         # Cache policy of the URL asked for: an old name is no content hash
         # and keeps revalidating.
         cache_control = static_cache_control(path, query)
         font = legacy_font_target(path)
-        state = {"mode": None, "start": None, "compressor": None}
+        state = {"mode": None, "start": None, "compressor": None, "made": b""}
 
         async def wrapped_send(message):
             kind = message["type"]
@@ -194,12 +297,29 @@ class StaticDeliveryMiddleware:
                     headers["Cache-Control"] = cache_control
                 if _should_compress(path, status, headers):
                     headers.add_vary_header("Accept-Encoding")
-                    if accepts_gzip:
+                    made = (self.files.get(font or path, accepted)
+                            if cache_control == IMMUTABLE_CACHE_CONTROL else None)
+                    if made:
+                        state["mode"], state["made"] = "made", made[1]
+                        headers["Content-Encoding"] = made[0]
+                        headers["Content-Length"] = str(len(made[1]))
+                        self._weaken_etag(headers)
+                        await send({**message, "headers": headers.raw})
+                        return
+                    if "gzip" in accepted:
                         state["mode"] = "gzip"
                         state["start"] = {**message, "headers": headers.raw}
                         return
                 state["mode"] = "pass"
                 await send({**message, "headers": headers.raw})
+                return
+            if state["mode"] == "made":
+                # The file as it was read stays here; its compressed form goes
+                # out whole with the first part of it.
+                if kind in ("http.response.body", "http.response.pathsend") and state["made"] is not None:
+                    body, state["made"] = state["made"], None
+                    await send({"type": "http.response.body",
+                                "body": b"" if scope["method"] == "HEAD" else body, "more_body": False})
                 return
             if state["mode"] == "gzip" and kind == "http.response.pathsend" and state["start"] is not None:
                 # Zero-copy file transfer cannot be re-encoded; send it as is.
@@ -214,6 +334,13 @@ class StaticDeliveryMiddleware:
             await call_on_path(self.app, scope, font, receive, wrapped_send)
         else:
             await self.app(scope, receive, wrapped_send)
+
+    @staticmethod
+    def _weaken_etag(headers: MutableHeaders) -> None:
+        etag = headers.get("etag")
+        if etag and not etag.startswith("W/"):
+            # The encoded bytes differ from the identity representation.
+            headers["ETag"] = f"W/{etag}"
 
     async def _send_compressed(self, state, message, send):
         body = message.get("body", b"")
@@ -232,10 +359,7 @@ class StaticDeliveryMiddleware:
             headers["Content-Encoding"] = "gzip"
             if "content-length" in headers:
                 del headers["content-length"]
-            etag = headers.get("etag")
-            if etag and not etag.startswith("W/"):
-                # The encoded bytes differ from the identity representation.
-                headers["ETag"] = f"W/{etag}"
+            self._weaken_etag(headers)
             await send({**start, "headers": headers.raw})
         compressor = state["compressor"]
         data = compressor.compress(body)
