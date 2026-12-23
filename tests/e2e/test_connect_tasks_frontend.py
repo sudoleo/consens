@@ -96,7 +96,19 @@ def test_what_runs_and_what_waits_stands_above_the_dates(browser, phase4_server,
         expect(row(page, "Steuerunterlagen").locator(".task-time")).to_have_text("wartet")
         expect(row(page, "Mietvertrag prüfen").get_by_role("img", name="Wartet auf dich")).to_be_visible()
         expect(row(page, "Bewerbung kürzen").get_by_role("img", name="Fertig, noch nicht geöffnet")).to_be_visible()
-        expect(page.locator("#sidebarTasksCount")).to_have_text("3")
+        entry = page.locator("#sidebarTasks")
+        expect(entry.locator("#sidebarTasksCount")).to_have_text("3")
+        expect(entry.locator(".sidebar-tasks-sign.spinner")).to_be_visible()
+        if view[0] >= 1100:
+            # The next row of the same list as New chat.
+            new_chat = page.locator("#newRunButton")
+            above, below = new_chat.bounding_box(), entry.bounding_box()
+            assert below["x"] == above["x"] and 0 <= below["y"] - above["y"] - above["height"] <= 4
+            for style in ("color", "fontSize", "fontWeight", "lineHeight", "minHeight"):
+                same = [part.evaluate("(el, style) => getComputedStyle(el)[style]", style) for part in (new_chat, entry)]
+                assert same[0] == same[1], (style, same)
+            words = [part.evaluate("el => el.getBoundingClientRect().x") for part in (new_chat.locator("span"), entry.locator("span").first)]
+            assert words[0] == words[1], words
         for title in ("Vier Tage Lissabon", "Steuerunterlagen sortieren"):
             time, mark = (row(page, title).locator(part).bounding_box() for part in (".task-time", ".plan-chat-mark"))
             assert time["x"] + time["width"] <= mark["x"], "the time keeps clear of the provider's mark"
@@ -152,6 +164,23 @@ def test_a_task_moves_on_as_the_computer_says_so_and_opening_it_is_told(browser,
         page.wait_for_function("() => window.__streams === 2")
         expect(page.locator("#bookmarksContainer .task-time")).to_have_count(0)
         assert "Läuft" not in groups(page)
+    finally:
+        context.close()
+
+
+def test_the_entry_shows_whether_something_works_or_only_waits(browser, phase4_server):
+    context, page = tasks_app(browser, phase4_server, tasks=[task(1, "Mietvertrag prüfen")])
+    sign, count = page.locator(".sidebar-tasks-sign"), page.locator("#sidebarTasksCount")
+    try:
+        expect(sign).to_have_class(re.compile("spinner"))
+        page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", waiting=True))
+        expect(sign).to_have_class(re.compile("is-waiting"))
+        expect(sign).not_to_have_class(re.compile("spinner"))
+        expect(page.locator("#sidebarTasks")).to_have_accessible_name("Aufgaben, wartet auf dich: 1")
+        shot(page, "aufgaben-leiste-wartet")
+        page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", "done", gist="Alles gut."))
+        expect(count).to_have_text("")
+        expect(sign).to_be_hidden()
     finally:
         context.close()
 

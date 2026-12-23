@@ -13382,7 +13382,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
   `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
   einmal an. Der Chat, der gerade offen ist, zählt nicht mit.
-- `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`.
+- `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`
+  unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,
+  oder ein Punkt, wenn alle auf den Menschen warten.
   `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten
   Bild an an seinem Platz. `watch.js` führt beide Seiten (`PAGES`, `openPage`,
   `App.watch.openTasks`, Ereignis `consensio:view-changed`): `body.is-watch-view` gilt

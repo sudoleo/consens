@@ -200,7 +200,8 @@
     for (const [row, by] of moves) row.animate?.([{ transform: `translateY(${by}px)` }, { transform: "none" }], options);
   }
 
-  // The way in (index.html #sidebarTasks) and how many run. This browser
+  // The way in (index.html #sidebarTasks), how many are open and whether any
+  // of them is at work or all wait for the person. This browser
   // remembers that there is one: it stands from the first frame then
   // (app-bootstrap.js), instead of pushing the list down once the computers
   // are known.
@@ -217,10 +218,16 @@
         else localStorage.removeItem(REMEMBERED);
       } catch (_) { /* no storage */ }
     }
-    const count = App.connectTasks.all().filter(task => ["running", "queued", "asking"].includes(task.state)).length;
+    const open = App.connectTasks.all().filter(task => ["running", "queued", "asking"].includes(task.state));
+    const count = open.length;
+    const works = open.some(task => task.state !== "asking");
+    const sign = button.querySelector(".sidebar-tasks-sign");
+    sign.classList.toggle("spinner", works);
+    sign.classList.toggle("is-waiting", count > 0 && !works);
     const number = document.getElementById("sidebarTasksCount");
     say(number, count ? App.format.number(count) : "");
-    const label = count ? App.t("Tasks, {count} running", { count }) : App.t("Tasks");
+    const label = !count ? App.t("Tasks")
+      : works ? App.t("Tasks, {count} running", { count }) : App.t("Tasks, waiting for you: {count}", { count });
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
     if (isOpen()) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");

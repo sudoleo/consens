@@ -6,24 +6,32 @@
    ========================================================================== */
 
 /* --- The way in ----------------------------------------------------------- */
+/* The row under New chat, on the same grid and in the same ink (shell.css). */
 .sidebar-tasks { display: none; }
-html.has-tasks .sidebar-tasks { display: block; margin-bottom: 8px; }
+html.has-tasks .sidebar-tasks { display: block; }
 .sidebar-tasks-open {
   display: flex; align-items: center; gap: 10px;
   width: 100%; min-height: 36px; padding: 0 10px;
   border: 0; border-radius: var(--radius-xs); background: transparent;
-  color: var(--sidebar-label, var(--ink)); cursor: pointer;
-  font: inherit; font-size: var(--font-size-sm); text-align: left;
+  color: var(--ink); cursor: pointer;
+  font: inherit; font-size: var(--font-size-sm); line-height: var(--line-height-tight); text-align: left;
 }
-.sidebar-tasks-open svg { width: 20px; height: 20px; flex: none; }
-.sidebar-tasks-count { margin-left: auto; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
-.sidebar-tasks-open[aria-current="page"] { background: var(--sidebar-active, var(--selected)); color: var(--ink); }
+.sidebar-tasks-open svg { width: 20px; height: 20px; flex: none; color: var(--sidebar-label, inherit); }
+.sidebar-tasks-sign { flex: none; margin-left: auto; }
+.sidebar-tasks-sign.spinner { width: 12px; height: 12px; color: var(--ink); }
+.sidebar-tasks-sign.is-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--partial); }
+/* Room for one digit: the sign stays put while the number changes. */
+.sidebar-tasks-count { min-width: 1ch; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.sidebar-tasks-open[aria-current="page"] { background: var(--sidebar-active, var(--selected)); }
 .sidebar-tasks-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
-  .sidebar-tasks-open:hover:not([aria-current="page"]) { background: var(--hover); color: var(--ink); }
+  .sidebar-tasks-open:hover:not([aria-current="page"]) { background: var(--hover); }
+}
+@media (max-width: 1099px) {
+  .sidebar-tasks-open { gap: 12px; min-height: 44px; border-radius: var(--radius-sm); }
 }
 @media (max-width: 640px) {
-  .sidebar-tasks-open { min-height: 44px; font-size: var(--font-size-base); }
+  .sidebar-tasks-open { font-size: var(--font-size-base); }
 }
 
 .task-time, .task-dot { display: none; }

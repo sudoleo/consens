@@ -52,7 +52,7 @@
       body: [
         foreign && App.t('You sign in at {at}, and {to} gets the access. Continue only if the two belong together.', {at, to}),
         unnamed && App.t('If another service’s sign-in page opens, close it: {to} would get the access there.', {to}),
-      ].filter(Boolean).join('\n'),
+      ].filter(Boolean).join('\n\n'),
       confirmLabel: 'Continue',
     });
   }

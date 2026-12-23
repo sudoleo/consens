@@ -243,6 +243,15 @@
          Usage lebt im Kontingent-Panel über dem Account-Footer und liest
          seine Zahlen von hier; vorgelesen wird sie nur dort. -->
     <div class="sidebar-pinned">
+      <!-- Tasks (tasks-page.js), for accounts with their own computer connected: the row under New chat. -->
+      <div class="sidebar-tasks">
+        <button type="button" id="sidebarTasks" class="sidebar-tasks-open">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5l1.6 1.6L8.5 5M12 6.5h8M4 17l1.6 1.6 2.9-3.1M12 17h8"/></svg>
+          <span>Tasks</span>
+          <span class="sidebar-tasks-sign" aria-hidden="true"></span>
+          <span id="sidebarTasksCount" class="sidebar-tasks-count" aria-hidden="true" data-i18n-skip></span>
+        </button>
+      </div>
       <div id="mobileSidebarViews" class="mobile-sidebar-views"></div>
 
       <div id="usageOptions" class="visually-hidden u-mt-0" aria-hidden="true">
@@ -289,14 +298,6 @@
 
     <!-- Watches scroll with the projects and chats, outside the chat search results. -->
     <div class="sidebar-content">
-      <!-- Tasks (tasks-page.js), for accounts with their own computer connected. -->
-      <div class="sidebar-tasks">
-        <button type="button" id="sidebarTasks" class="sidebar-tasks-open">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5l1.6 1.6L8.5 5M12 6.5h8M4 17l1.6 1.6 2.9-3.1M12 17h8"/></svg>
-          <span>Tasks</span>
-          <span id="sidebarTasksCount" class="sidebar-tasks-count" aria-hidden="true" data-i18n-skip></span>
-        </button>
-      </div>
       <section class="sidebar-watches" aria-labelledby="viewSwitchWatches">
         <div class="chat-list-heading sidebar-watch-heading">
           <div id="desktopSidebarViews"></div>
