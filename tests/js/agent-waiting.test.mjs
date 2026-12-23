@@ -164,6 +164,23 @@ describe("a message that waits for the end", () => {
     expect(deletes()).toEqual([]);
   });
 
+  it.each([["cut", async () => { throw new TypeError("cut"); }], ["away", async () => json(503, { code: "device_offline" })]])(
+    "is asked for at the user's computer when the line broke: %s", async (_, post) => {
+      const { say, button, deletes, w, field } = await boot({ own: true, post, remove: async () => json(409, { code: "note_read" }) });
+      await say("Did it arrive?");
+      button("edit").click();
+      await vi.waitFor(() => expect(w.App.toast).toHaveBeenCalledWith({ message: "The agent already has this message." }));
+      expect(deletes()).toHaveLength(1);
+      expect(field.value).toBe("");
+    });
+
+  it("cannot be taken back where the program is too old to say whether it was read", async () => {
+    const { say, button, words } = await boot({ own: true, knows: false, post: async () => json(503, { code: "device_offline" }) });
+    await say("Did it arrive?");
+    expect([button("edit"), button("remove")]).toEqual([null, null]);
+    expect(words()).toEqual(["Did it arrive?"]);
+  });
+
   it("is asked for at the run when nobody knows whether it arrived", async () => {
     const { say, button, deletes, w, field } = await boot({ post: async () => { throw new TypeError("cut"); }, remove: async () => json(409, { code: "note_read" }) });
     await say("Did it arrive?");

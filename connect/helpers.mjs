@@ -136,6 +136,7 @@ export class Helpers {
     }
     const one = run.helpers[input.helper - 1];
     if (!one) return refused(`There is no helper ${JSON.stringify(input.helper) ?? ""}. This answer has ${run.helpers.length}.`);
+    run.came = true;
     const text = typeof input.message === "string" ? input.message.trim().slice(0, TASK_CHARS) : "";
     if (name === "message_helper" && !text) return refused("`message` is empty.");
     if (!unfinished(one.helper)) return name === "message_helper" ? this.goAgain(run, one, text) : refused(`Helper ${one.number} is no longer at work.`);
@@ -185,6 +186,7 @@ export class Helpers {
     const wanted = this.read(run, input);
     if (typeof wanted === "string") return refused(`${wanted} Nothing was started.`);
 
+    run.came = true;
     run.calls += 1;
     const call = { run, id: `delegate-${run.calls}`, helpers: [], gone };
     const ours = wanted.map((one) => this.prepare(call, one));

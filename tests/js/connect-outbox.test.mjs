@@ -288,6 +288,8 @@ describe("App.connectOutbox", () => {
     page.tell();
     await settle();
     expect(mac.asked.map(body => body.recover_only)).toEqual([true]);
+    // The server passes nothing on that does not name its model.
+    expect(mac.asked[0].model_id).toMatch(/^plan:/);
     expect(page.row()).toBeNull();
 
     mac.online = false;

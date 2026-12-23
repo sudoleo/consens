@@ -271,6 +271,9 @@ test("a model that gets only the end of a long chat is told so", () => {
   const three = told(turn("one", 10), turn("two", 150_000), turn("three", 90_000));
   assert.match(three, /The first 2 messages and their answers are too long/);
   assert.ok(three.includes("Person: three") && !three.includes("Person: one"));
+  const added = { ...turn("one", 300_000), agent_activity: [{ kind: "progress", from_user: true, text: "only in blue" }, { kind: "progress", text: "a thought" }] };
+  assert.match(told(added), /Person: one\n\nPerson, while it was being answered: only in blue\n\nAnswer/);
+  assert.ok(!told(added).includes("a thought"));
 });
 
 test("too much stays too much: no second try without an earlier record, after words, or twice", async (t) => {

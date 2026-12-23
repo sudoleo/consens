@@ -7296,7 +7296,7 @@ var Providers = class {
   sameAccount(id, { state, account, owner = account }) {
     const gone = GONE.includes(state);
     const known3 = this.known[id];
-    const other = Boolean(owner) && (Boolean(this.who[id]) && owner !== this.who[id] || Boolean(known3) && account !== known3.account);
+    const other = Boolean(owner) && (Boolean(this.who[id]) && owner !== this.who[id] || Boolean(known3) && (account !== known3.account || owner !== known3.owner));
     if (gone || owner) this.who[id] = gone ? "" : owner;
     if (!gone && !other) return;
     this.begun.delete(id);
@@ -7319,7 +7319,7 @@ var Providers = class {
     });
     const change = { usage, usage_at: (/* @__PURE__ */ new Date()).toISOString() };
     this.set(id, change);
-    this.remember(id, { account, ...change });
+    this.remember(id, { account, owner: this.who[id], ...change });
   }
   /** Once after the start and after a sign-in, so that the overview is not empty. From then on only when somebody asks. */
   first(id) {
@@ -7857,6 +7857,7 @@ function memoryText(memory) {
   return entries2.map((entry) => typeof entry === "string" ? entry : entry?.text || "").filter(Boolean).map((entry) => entries2.length > 1 ? `- ${entry}` : entry).join("\n").slice(0, MEMORY_CHARS);
 }
 var HISTORY_CHARS = 2e5;
+var ADDED_CHARS = 2e4;
 var cutText = (text3, room) => text3.length > room ? `${text3.slice(0, room).toWellFormed()} […]` : text3;
 var endOf = (text3, room) => text3.length > room ? `[…] ${text3.slice(-room).toWellFormed()}` : text3;
 var byWhom = ({ label, several, picked } = {}) => several && !picked ? `${several.map((one) => one.label).join(", ")}, side by side` : label || "another model";
@@ -7872,10 +7873,13 @@ function told2(turns) {
   for (const turn of [...turns].reverse()) {
     const newest = !parts.length;
     const asked = newest ? cutText(turn.question, HISTORY_CHARS / 2) : turn.question;
-    const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2e3) : turn.assistant_response) || "(no answer)";
+    const added = cutText((turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text: text3 }) => `
+
+Person, while it was being answered: ${text3}`).join(""), ADDED_CHARS);
+    const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2e3 - added.length) : turn.assistant_response) || "(no answer)";
     const files = (turn.attachments || []).map((file) => file.placed || file.name).join(", ");
     const part = `Person: ${asked}${files ? `
-[attached: ${files}]` : ""}
+[attached: ${files}]` : ""}${added}
 
 Answer (${byWhom(turn.agent_settings)}): ${answer}`;
     if (part.length > room) break;
@@ -8347,6 +8351,7 @@ var Helpers = class {
     }
     const one = run2.helpers[input.helper - 1];
     if (!one) return refused(`There is no helper ${JSON.stringify(input.helper) ?? ""}. This answer has ${run2.helpers.length}.`);
+    run2.came = true;
     const text3 = typeof input.message === "string" ? input.message.trim().slice(0, TASK_CHARS) : "";
     if (name === "message_helper" && !text3) return refused("`message` is empty.");
     if (!unfinished(one.helper)) return name === "message_helper" ? this.goAgain(run2, one, text3) : refused(`Helper ${one.number} is no longer at work.`);
@@ -8391,6 +8396,7 @@ var Helpers = class {
   async delegate(run2, input, gone) {
     const wanted2 = this.read(run2, input);
     if (typeof wanted2 === "string") return refused(`${wanted2} Nothing was started.`);
+    run2.came = true;
     run2.calls += 1;
     const call = { run: run2, id: `delegate-${run2.calls}`, helpers: [], gone };
     const ours = wanted2.map((one) => this.prepare(call, one));
@@ -9921,7 +9927,10 @@ ${run2.missing.note}` : ""}`;
     }, { attachments: attached, begin: async () => {
       await this.gate.settled(provider);
       return this.hindered(run2, words4);
-    }, there: () => this.may(run2), hold: (request, withdrawn) => questioned(run2, request, withdrawn), hints: () => run2.hints?.() || null });
+    }, there: () => this.may(run2), hold: (request, withdrawn) => {
+      run2.came = true;
+      return questioned(run2, request, withdrawn);
+    }, hints: () => run2.hints?.() || null });
     const given2 = run2.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run2.stopping }), STOP_LIMIT).unref();
     }));

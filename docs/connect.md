@@ -2020,9 +2020,11 @@ Stand bleibt über einen Neustart erhalten, die Anweisungen von consens gehen da
 (gemessen mit 2.1.355 und 0.179.0 gegen eine örtliche Attrappe der beiden Schnittstellen).
 
 Scheitert auch das Zusammenfassen, endet die Antwort mit `too_large`, und jede weitere Frage
-liefe in denselben Fehler. Hat die Antwort noch nichts gesagt und nichts getan, beginnt das
+liefe in denselben Fehler. Hat die Antwort noch nichts gesagt, nichts getan, niemanden gefragt
+und keinen Helfer beauftragt, beginnt das
 Programm deshalb einmal eine neue Sitzung und gibt ihr den Chat aus dem eigenen Speicher mit
-(wie bei `session_lost`): die neuesten Nachrichten im Wortlaut, bis 200.000 Zeichen. Was davor
+(wie bei `session_lost`): die neuesten Nachrichten im Wortlaut samt dem, was der Mensch
+während einer Antwort ergänzt hat, bis 200.000 Zeichen. Was davor
 liegt, fehlt, und das steht dabei, damit das Modell den Rest nicht für den ganzen Chat hält.
 
 ### Was gerade geschieht

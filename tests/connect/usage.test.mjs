@@ -221,13 +221,25 @@ test("the state and its time survive a restart, but not another account or a sig
   await two.providers.refresh();
   assert.deepEqual([two.state().usage_at, two.count()], [at, 0]);
   const file = fs.readFileSync(locate({ CONSENS_HOME: one.home }).usage, "utf8");
-  assert.deepEqual(Object.keys(JSON.parse(file).claude).sort(), ["account", "usage", "usage_at"]);
+  assert.deepEqual(Object.keys(JSON.parse(file).claude).sort(), ["account", "owner", "usage", "usage_at"]);
 
   const other = plans(t, { home: one.home, account: "a…b@c…d.com" });
   other.claude.says = async () => null;
   await other.providers.refresh();
   await until(() => other.count() === 1);
   assert.deepEqual([other.state().usage, other.state().usage_at], [[], ""]);
+
+  // Changed while this program was closed, to an address that looks the same.
+  const alike = plans(t);
+  alike.found.owner = "one";
+  await alike.providers.refresh();
+  await until(() => alike.state().usage.length);
+  const after = plans(t, { home: alike.home });
+  Object.assign(after.found, { owner: "two" });
+  after.claude.says = async () => null;
+  await after.providers.refresh();
+  await until(() => after.count() === 1);
+  assert.deepEqual([after.state().usage, after.state().usage_at], [[], ""]);
 
   const three = plans(t);
   await three.providers.refresh();

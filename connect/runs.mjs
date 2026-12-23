@@ -55,7 +55,7 @@ const LAST_WORDS = 2000;
 /** The list searches in it and shows its beginning; the turn holds the whole question. */
 const LISTED_QUESTION = 500;
 
-/** Signs that an answer has said or done something, or read what the person added. Asked anew, it would do so twice or miss it. */
+/** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 
 export class Runs {
@@ -832,7 +832,7 @@ export class Runs {
       run.writer.handle(event.k === "note" ? { ...event, from_agent: this.delivered(run, event.id) } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
-    }, { attachments: attached, begin: async () => { await this.gate.settled(provider); return this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => questioned(run, request, withdrawn), hints: () => run.hints?.() || null });
+    }, { attachments: attached, begin: async () => { await this.gate.settled(provider); return this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();

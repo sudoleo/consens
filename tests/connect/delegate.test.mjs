@@ -66,6 +66,26 @@ test("two helpers of both plans work at once in the chat's folder, and the answe
   }
 });
 
+test("an answer that is too large after its helpers worked does not hand out the work twice", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "first"));
+  app.runs.closeWarm();
+  const { open } = drivers.claude;
+  let asked = 0;
+  drivers.claude.open = async (options) => {
+    const session = await open.call(drivers.claude, options);
+    if (!options.tools) return session;
+    return Object.assign(session, { ask: async () => {
+      asked += 1;
+      await callTool(options.tools, "tools/call", { name: "delegate", arguments: { tasks: [{ title: "One", task: "hi" }] } });
+      return { k: "failed", code: "too_large", session: session.id };
+    } });
+  };
+  assert.equal((await server.ask("POST", "/agent", question(chat, "second"))).frames.at(-1).data.code, "too_large");
+  assert.equal(asked, 1);
+});
+
 test("a Stop on one helper is its result, a Stop on the answer ends them all", async (t) => {
   const { server, app } = await computer(t);
   const chat = await newChat(server);

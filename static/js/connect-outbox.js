@@ -186,7 +186,7 @@
       const message = { question: item.text, client_request_id: item.id };
       if (item.tried) {
         if (!(await mine({}))) return "";
-        const { ok, status, code } = await post(id, { ...message, recover_only: true }, headers);
+        const { ok, status, code } = await post(id, { ...message, model_id: item.model_id, recover_only: true }, headers);
         if (ok || ANSWER_IS_THERE.has(code)) return await arrived(id, item);
         if (code === "chat_not_found") return vanished(id);
         if (status !== 404 && code !== "answer_unavailable") { await release({}); return "again"; }

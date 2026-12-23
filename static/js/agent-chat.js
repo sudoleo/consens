@@ -2453,6 +2453,8 @@
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
       // Taken, also when the answer that says so breaks off on its way.
       const data = response.ok ? await response.json().catch(() => null) || {} : null;
+      // The line to the user's computer broke behind the server: as below.
+      if (response.status >= 500) item.unsure = true;
       item.state = !data ? "queued" : item.now && data.now !== false && data.status !== "waiting" ? "now" : "waiting";
     } catch (_) {
       // Unreachable now: it goes out with the next message instead, unless
@@ -2501,7 +2503,7 @@
   // read. One that waits at the run is asked for there, and the run alone says
   // whether it still had it (routers/agent.py withdraw_agent_note).
   const askable = context => !planRun(context) || App.connect?.knows?.(context.metadata.chatId) === true;
-  const withdrawable = (context, item) => !item.read && (item.state === "queued" || (item.state === "waiting" && askable(context)));
+  const withdrawable = (context, item) => !item.read && ((item.state === "queued" && !item.unsure) || (["queued", "waiting"].includes(item.state) && askable(context)));
   async function withdraw(context, item, { edit = false } = {}) {
     if (item.leaving || !queueOf(context).includes(item) || !withdrawable(context, item)) return;
     const { state } = item;

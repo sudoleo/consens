@@ -424,9 +424,9 @@ export class Providers {
   sameAccount(id, { state, account, owner = account }) {
     const gone = GONE.includes(state);
     const known = this.known[id];
-    // The one seen last also counts where nothing is known of its windows.
+    // The one seen last also counts where nothing is known of its windows. Two addresses can look the same with their middle left out.
     const other = Boolean(owner) && ((Boolean(this.who[id]) && owner !== this.who[id])
-      || (Boolean(known) && account !== known.account));
+      || (Boolean(known) && (account !== known.account || owner !== known.owner)));
     if (gone || owner) this.who[id] = gone ? "" : owner;
     if (!gone && !other) return;
     this.begun.delete(id);
@@ -450,7 +450,7 @@ export class Providers {
     });
     const change = { usage, usage_at: new Date().toISOString() };
     this.set(id, change);
-    this.remember(id, { account, ...change });
+    this.remember(id, { account, owner: this.who[id], ...change });
   }
 
   /** Once after the start and after a sign-in, so that the overview is not empty. From then on only when somebody asks. */
