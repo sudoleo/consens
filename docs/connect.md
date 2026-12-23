@@ -1858,6 +1858,23 @@ changes.drop(job)                           // stattdessen, wenn niemand mehr wa
 Fasst das Anbieterprogramm Älteres zusammen, kommt eine Aktivität `{kind: "status",
 id: "…/compact", status: "compacting"}` und danach dieselbe mit `"compacted"`.
 
+### Was gerade geschieht
+
+Bis eine Datei von einigen hundert Zeilen geschrieben ist, vergeht eine Minute, und die
+Anbieterprogramme melden den Schritt erst danach. Bis dahin kommen drei Zeichen, nur für den, der
+zusieht (nicht im gespeicherten Turn):
+
+- `{kind: "status", id: "…/thinks", status: "working", thinking: true}`: Das Modell denkt. Claude Code
+  schreibt seine Gedanken nur mit `--thinking-display summarized` mit; Codex fasst sie nicht
+  bei jeder Antwort zusammen.
+- `{kind: "status", id: "…/drafting-<n>", status: "working", tool, path?, lines?}`: Es schreibt an
+  diesem Schritt (`connect/drafting.mjs`), höchstens alle 0,9 s, nie mit dem Text. Claude Code
+  schickt die Stücke eines Aufrufs mit, Codex 0.179.0 schreibt sie nur in sein Protokoll
+  (`RUST_LOG`, `codexPiece`); das Protokoll liest allein das Programm. Ändert Codex es, fehlen nur
+  Dateiname und Zeilenzahl.
+- Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
+  mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
+
 ## Das Programm im Einzelnen
 
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
@@ -2078,13 +2095,14 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 
 ### Die Leiste am Chat
 
-Rechts neben einem Abo-Chat, der in einem Ordner arbeitet oder Helfer hat. Sie öffnet nur
+Rechts neben jedem Abo-Chat. Sie öffnet nur
 auf ihren Knopf oben rechts; ein Punkt daran heißt, dass etwas auf den Nutzer wartet. Ab
 1200 px steht sie neben dem Chat und bleibt beim Wechsel zu einem anderen Chat offen,
 darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), Rechner und Ordner, Branch und Änderungen, die Helfer
+Antwort, die im Projekt noch fehlen), Rechner und Ordner, Branch und Änderungen, die
+Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste), die Helfer
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
 mit seiner Arbeit, dem Feld und Stopp, die geänderten Dateien je Antwort mit Unterschied.

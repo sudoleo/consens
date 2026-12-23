@@ -19,14 +19,14 @@ html.native-app {
    conversation so a large text setting never pushes Send off the screen. */
 @supports (font: -apple-system-body) {
   html.native-app :is(.thread-ask-text, .thread-history-question-text,
-      .agent-answer > .consensus-answer-body, .several-body, .consensus-main > .consensus-answer-body,
+      .agent-answer > .consensus-answer-body, .agent-progress-update, .several-body, .consensus-main > .consensus-answer-body,
       .thread-history-answer-body, .model-answer-reader.is-direct .answer-reader-body,
       .cx-sheet-quote, .cx-sheet-note, .agent-audit-text, .agent-audit-quote) {
     font: -apple-system-body;
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
-  html.native-app :is(.agent-answer > .consensus-answer-body, .several-body, .consensus-main > .consensus-answer-body,
+  html.native-app :is(.agent-answer > .consensus-answer-body, .agent-progress-update, .several-body, .consensus-main > .consensus-answer-body,
       .thread-history-answer-body, .model-answer-reader.is-direct .answer-reader-body) {
     line-height: 1.48;
   }
@@ -896,7 +896,7 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     & .agent-activity:not(.has-check-note) > summary .agent-model-stack .agent-inline-model:first-child { margin-left: 0; }
     & .agent-activity:not(.has-check-note) > summary .agent-inline-controls { margin-left: auto; }
     & .agent-activity > summary > .agent-history-models .agent-model-stack::after { inset: 0; }
-    & .agent-answer > .consensus-answer-body, & .several-body, & .thread-history-answer-body { line-height: 1.43; }
+    & .agent-answer > .consensus-answer-body, & .agent-progress-update, & .several-body, & .thread-history-answer-body { line-height: 1.43; }
     & :is(.agent-answer > .consensus-answer-body, .several-body, .thread-history-answer-body) > p:not(:last-child) {
       margin-bottom: .76em;
     }

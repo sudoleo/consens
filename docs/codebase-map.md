@@ -8026,7 +8026,9 @@ letzten Nutzernachricht oder Pause drei verschiedene Suchanfragen, zwei
 zum Lesen geöffnete Websites, ein Modellvergleich oder ein mehrteiliger
 Plan. Eine einfache Websuche bleibt bei der Statuszeile. Die Anzahl der
 Treffer spielt keine Rolle. Andere Arbeiten behalten sechs Sekunden Ruhe
-zu Beginn. `liveUpdate` wählt den Text aus. Die erste Zeile
+zu Beginn. **Was schon als Anfang der Antwort dastand** (`<Schritt>/retract` im
+selben Schritt), bleibt dagegen sofort und immer stehen: Es verschwände sonst
+beim Lesen. `liveUpdate` wählt den Text aus. Die erste Zeile
 darf bis zu 220 Zeichen haben, sonst kommt der erste vollständige Satz
 dieser Länge infrage. Die aufklappbare Aktivität enthält den ganzen Text.
 Nur wenn eine passende Notiz fehlt, kann `workSummary` ab zwölf Sekunden abgeschlossene Planschritte,
@@ -8041,8 +8043,9 @@ Pause beginnt die Wartezeit von vorn. Bei Verbindungsabbruch, Token-Wartezeit
 und Antwort übernimmt der jeweilige Status. Die Zwischenantwort übernimmt
 keine Gedanken, Befehle oder Ausgabetexte. In der Detailansicht
 steht die Notiz direkt beim Schritt. Der Status `calm-status` sagt, was der Agent
-gerade tut (`calmStep`: Arbeitsplatz-Befehle und Prozesse „Working in the
-workspace…“, Pakete bei ihrem Namen „Installing ffmpeg…“ (seit 2026-11-10;
+gerade tut (`calmStep`: Befehle nach ihrem Zweck, abgelesen am gestarteten
+Programm (`commandWords`: „Running the tests…“, „Working with Git…“), alles Unbekannte „Working in the
+workspace…“, auf dem eigenen Computer „Working on your computer…“, Pakete bei ihrem Namen „Installing ffmpeg…“ (seit 2026-11-10;
 vorher „Setting up the workspace…“, was sich wie ein langsamer Start las),
 Dateien mit Namen ohne Pfad
 „Writing “snake.js”…“, Browser nach Aktion ohne Ref/Koordinate, eine Seite mit
@@ -8056,12 +8059,12 @@ lässt den alten stehen). Sie behält Zeichen und Schimmer und blendet weich üb
 (`fade`). **Die ersten Sekunden:** Ab dem Klick heißt die Zeile „Analyzing your
 message…“, bis das Modell sein erstes eigenes Zeichen gibt (`opening`: kein
 Ereignis `reasoning`, `progress`, `tool` oder `hold`; die ersten Worte einer
-Antwort nehmen die Zeilen ohnehin weg). Bleibt danach Text stehen, etwa
-während ein verbundenes Modell eine Datei schreibt, zeigt `.is-answering`
-die vier Punkte `.agent-answer-pending` unter der Antwort, außerhalb des
-Markdown. Sie bleiben bei weiteren Textstücken im selben Element, bei
-reduzierter Bewegung oder erzwungenen Farben stehen sie still. Eine eigene
-Fortschrittszeile, Warten, Prüfen oder Laufende lösen sie ab.
+Antwort nehmen die Zeilen ohnehin weg), auch keinen Status mit `thinking: true`,
+mit dem ein Abo-Modell den Beginn seines Denkens meldet. Steht eine begonnene Antwort
+1,2 s still (`follow`, `STILL_MS`), sagt dieselbe Zeile unter ihr, was
+weitergeht: `.agent-answer-pending`, außerhalb des Markdown und ohne die Seite
+zu verlängern. Das nächste Textstück nimmt sie weg, ebenso eine eigene
+Fortschrittszeile, Warten oder Prüfen.
 „Thinking…“ steht erst in den Pausen
 danach. Max 2026-11-11: „‚Denkt nach‘ ist kein Feedback, jeder User weiß, dass
 dann nichts passiert“; ein Balken und live einlaufende Gedanken waren
@@ -8079,7 +8082,10 @@ Schritt des Modells. **Der Schritt steht, sobald das Modell ihn benennt**
 schickt; nur ein Werkzeug, das die Anfrage anbot). `renderActivity` zeigt ihn
 wie einen laufenden Schritt (`written`, in den Worten von
 `calmStep`/`stepLabel`), bis dessen eigener Eintrag kommt: dieselbe Zeile, kein
-zweites Erscheinen. Vorher stand „Analyzing“ bzw. „Thinking…“, bis der Aufruf
+zweites Erscheinen. Bei einer Datei trägt der Status auch `path` und `lines`,
+höchstens alle 0,9 s (`_written_file`; bei Abo-Chats `connect/drafting.mjs`), nie
+ihren Text: „Writing “game.html” · 121 lines“. Die Zahl läuft an ihrer Stelle weiter, ohne
+Überblendung und für Vorleseprogramme verborgen (`sameStep`, `write`). Vorher stand „Analyzing“ bzw. „Thinking…“, bis der Aufruf
 fertig geschrieben war (Prod, erster Schritt: erstes Token → Ende des Aufrufs
 p50 1,0 s bei GPT-6.1 Terra, 0,3 s bei Muse Ember; beim Text einer Datei die
 ganze Schreibzeit). Nicht `ask_user` und `delegate` (`WRITTEN_UNNAMED`): Ihre

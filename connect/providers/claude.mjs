@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { claudePermission } from "../asking.mjs";
 import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
+import { Drafts } from "../drafting.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { realFolder } from "../places.mjs";
@@ -145,6 +146,7 @@ export class ClaudeTurn {
     this.emit = emit;
     this.finish = finish;
     this.answer = new Answer(emit);
+    this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
     this.waiting = new Map();
     this.model = "";
     this.session = "";
@@ -180,14 +182,21 @@ export class ClaudeTurn {
   stream(event) {
     if (event.type === "content_block_start") {
       if (event.content_block?.type === "text") this.answer.paragraph();
-      if (event.content_block?.type === "tool_use") this.answer.setAside();
-      if (event.content_block?.type === "thinking") this.thinking += 1;
+      if (event.content_block?.type === "tool_use") {
+        this.answer.setAside();
+        if (!OWN_TOOL.test(event.content_block.name)) this.drafts.begin(event.index, "json", TOOL_NAMES[event.content_block.name] || "");
+      }
+      if (event.content_block?.type === "thinking") {
+        this.thinking += 1;
+        this.emit({ k: "thinking" });
+      }
     } else if (event.type === "content_block_delta") {
       if (event.delta?.type === "text_delta") this.answer.add(event.delta.text);
       if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
         this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
       }
-    }
+      if (event.delta?.type === "input_json_delta") this.drafts.add(event.index, event.delta.partial_json);
+    } else if (event.type === "content_block_stop") this.drafts.end(event.index);
   }
 
   assistant(event) {
