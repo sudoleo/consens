@@ -95,19 +95,20 @@ describe("one scroll lock (F2)", () => {
   const foundation = read("static/css/foundation.css");
 
   it("holds the page under every covering layer, keyed on the layer's own state", () => {
-    const lock = foundation.slice(foundation.indexOf("html:has(:is("), foundation.indexOf("overscroll-behavior: none;"));
-    for (const layer of ["dialog:modal", ".sidebar.active", "body.agent-sidebar-sheet", ".claim-sheet-backdrop:not([hidden])",
+    const state = read("static/js/page-state.js");
+    const lock = state.slice(state.indexOf("const HOLDS"), state.indexOf("const LAYERS"));
+    for (const layer of ["dialog:modal", "#appSidebar.active", "body.agent-sidebar-sheet", ".claim-sheet-backdrop:not([hidden])",
       ".memory-edit-backdrop:not([hidden])", ".agent-google-overlay:not([hidden])"]) {
       expect(lock).toContain(layer);
     }
-    expect(lock).toMatch(/\)\)\) \{\s*overflow: hidden;/);
+    expect(foundation).toMatch(/\nhtml\.is-held \{\s*overflow: hidden;/);
   });
 
   it("holds only the root: a locked body would be a scroll box and move the sticky composer (review point 4)", () => {
     const rules = [...walkRules(parseCss(foundation))]
-      .filter(rule => rule.selector.includes("html:has(") && declaredProperties(rule.body).includes("overflow"));
+      .filter(rule => rule.selector.includes("is-held") && declaredProperties(rule.body).includes("overflow"));
     expect(rules.length).toBe(1);
-    for (const selector of splitSelectors(rules[0].selector)) expect(selector).toMatch(/^html:has\(.*\)$/s);
+    for (const selector of splitSelectors(rules[0].selector)) expect(selector).toBe("html.is-held");
   });
 
   it("has no second lock beside it", () => {

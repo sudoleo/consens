@@ -1106,7 +1106,8 @@ Policy während der weiteren Style-Migration.
 Geladen werden (Reihenfolge ist Vertrag, steht in `static/js/bundles.json`,
 siehe §8): zuerst die synchronen `app-text.js` (Formatierer, Fehlertexte,
 Glossar; seit 2026-10-20), `native-bridge.js` (`App.native`, die Brücke zur
-iPhone-App, und `App.saveFile`; seit 2026-12-10), `app-bootstrap.js`, `app-state.js`,
+iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
+`app-bootstrap.js`), `app-bootstrap.js`, `app-state.js`,
 `auth-session-state.js`, `run-registry.js`, `composer-drafts.js`,
 `watch-state.js` und `error-reporter.js` (Gruppe
 `head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
@@ -1145,6 +1146,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 
 **Modul-Verantwortlichkeiten** (alle in `static/js/` außer markiert):
 
+- **`page-state.js`** (`window.App.pageState.sync()`) — spiegelt, was ein Teil
+  der Seite ist, als Klasse an `<html>` und `<body>`, damit deren CSS nie per
+  `:has()` fragt (Kosten und Regel: `docs/frontend-build.md`, „`:has()` ist
+  teuer“). `html`: `is-held` (Scroll-Sperre), `is-dimmed` (`dialog.modal`
+  offen), `is-dark`, `is-start-at-rest`. `body`: `is-sidebar-open`,
+  `is-sidebar-collapsed`, `is-sidebar-over` (Schublade offen),
+  `is-sidebar-dragged`, `is-watch-page-empty`, `has-watch-hint`, `has-dialog`,
+  `has-claim-sheet`, `is-writing` (Fokus in einem Feld mit eigenem „Fertig“).
+  Eine `.agent-answer` mit sichtbarem Tastaturfokus trägt `has-key-focus`. Die
+  Klassen schreibt nur dieses Modul, jedes Mal neu aus dem Zustand der Teile
+  (MutationObserver, vor dem nächsten Bild). Wer im selben Task misst, ruft
+  erst `sync()` (`app-init.js` beim Klappen der Leiste). Die Demo setzt
+  `has-demo-decision`/`has-demo-finding` selbst (`static/demo.js`).
 - **`app-bootstrap.js`** — liest die escaped Jinja-Konfiguration aus
   `#appBootstrapConfig`, initialisiert die bisherigen read-only `window.*`-
   Configwerte sowie den sicheren Umami-Wrapper (bis zu 20 Ereignisse warten auf
@@ -1603,7 +1617,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     öffnete; danach bekommt dieses seine eigenen Werte zurück). Entscheidung in einem Microtask nach `opened()`/`closed()`:
     Schließen + Öffnen im selben Task ist *ein* Blatt, das weiterblättert ((+) →
     Nachdenken), nie ein zweites Blatt. Immer nur eines; die Seite dahinter ist
-    `inert` und gesperrt (`html:has([data-popover][data-sheet="in"])` in
+    `inert` und gesperrt (`html.is-held`, `page-state.js` und
     `foundation.css`), Tab bleibt im Blatt, Fokus kommt beim Schließen an den
     Auslöser zurück; ein Feld im Blatt (`data-sheet-typing`) macht es so hoch
     wie erlaubt, es endet an der Tastatur (`--keyboard-inset` aus Paket 1, sonst
@@ -2186,8 +2200,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`.nav-menu-icon`) mit zwei linksbündigen Strichen und runden Enden.
   Am Desktop sind beide 20 px groß. Am Handy liegt das 26-px-Symbol
   in einer 44-px-Tippfläche, im offenen Tablet-Menü erscheint ein X.
-  `shell.css` blendet den schwebenden per `body:not(:has(.sidebar.collapsed))`
-  (Overlay ≤1099px: `body:has(.sidebar.active)`) aus. **Ein- und Ausklappen ab
+  `shell.css` blendet den schwebenden per `body:not(.is-sidebar-collapsed)`
+  (Overlay ≤1099px: `body.is-sidebar-over`, beide aus `page-state.js`) aus. **Ein- und Ausklappen ab
   1100 px (seit 2026-10-20, Apple-Audit C3):** es gibt nie zwei
   Menüsymbole. Der schwebende Toggle liegt bei offener Leiste genau auf
   `#sidebarToggleInner` (`left: sidebar-width - 46px`) und ist dort
@@ -16712,10 +16726,10 @@ zählen nicht):
   sticky Composer am Desktop klebte hinter dem Dialog am Threadende statt am
   Fensterrand (Nachprüfung Punkt 4, `test_touch_layers.py` misst ihn). Die
   Sperre gilt, solange eine deckende Ebene
-  offen ist – erkannt am Zustand der Ebene selbst, per
-  `html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet,
-  .claim-sheet-backdrop:not([hidden]), .memory-edit-backdrop:not([hidden]),
-  .agent-google-overlay:not([hidden]), …))`; es gibt nichts zu halten oder zu
+  offen ist – erkannt am Zustand der Ebene selbst:
+  `page-state.js` sucht sie (`HOLDS`: `dialog:modal, #appSidebar.active,
+  body.agent-sidebar-sheet, .claim-sheet-backdrop:not([hidden]), …`) und setzt
+  `html.is-held`; es gibt nichts zu halten oder zu
   vergessen. Die früheren Einzelsperren (`html.share-modal-open`,
   `html.memory-edit-open`, `body.agent-google-sheet-open`) sind entfallen. Eine
   neue deckende Ebene kommt in diese eine Liste. Scrollende Ebenen enden an

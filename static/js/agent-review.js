@@ -1772,6 +1772,7 @@
     host.dataset.signature = signature; host._hasReview = true;
     host.hidden = !(view || exact || notesOnly || adviceOnly);
     host.classList.add('is-audit');
+    host.classList.remove('has-agreement');
     // The check line of agent-chat.js gives its place to the row.
     if (pending) { body._checkStatus?.remove(); body._checkStatus = null; }
     // One live region for the review, kept across renders: the change from
@@ -1951,6 +1952,7 @@
       });
       nav.append(button);
       // The answer's actions stay behind the links (renderAudit).
+      host.classList.remove('has-agreement');
       host.replaceChildren(nav, ...[...host.children].filter(child => child.matches('.consensus-share-pill')));
       App.answerReader?.refreshContext(context); return;
     }
@@ -1967,6 +1969,7 @@
     }
     host.dataset.signature = signature;
     host._hasReview = true;
+    host.classList.remove('has-agreement');
     host.replaceChildren();
     const issues = review.comparisons.flatMap(c => checkIssues(c, boundCheck(c)));
     const state = ['succeeded', 'partial'].includes(review.status) && !review.comparisons.every(boundCheck) ? 'required'
@@ -2095,6 +2098,7 @@
       // The score belongs to the comparison the row shows.
       host.querySelector(':scope > .agent-agreement')?.remove();
       const agreement = agreementNode(context.check, context.modelCount);
+      host.classList.toggle('has-agreement', Boolean(agreement));
       if (agreement) host.append(agreement);
       for (const [section, label, count] of context.links()) {
         const button = section === 'sources' ? sourceAction(turnSources) : evidenceButton(section, label, count);

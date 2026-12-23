@@ -222,7 +222,7 @@ body.workspace-view-open .agent-workspace-toggle { color: var(--ink); background
 /* While a step runs in the workspace, its icon breathes like a reviewer at
    work (agent-model-wait, below); still otherwise. */
 @media (prefers-reduced-motion: no-preference) {
-  .agent-answer-activity:has(.agent-vm[data-status="running"]) .agent-inline-models .agent-workspace-toggle svg {
+  .agent-answer-activity:has(.agent-vm[data-status="running"]) .agent-inline-models .agent-workspace-glyph {
     animation: agent-model-wait var(--dur-beat) var(--ease-standard) infinite;
   }
 }
@@ -963,7 +963,7 @@ body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="c
 /* Leave room for Undo even before the first change. The web sidebar and
    workspace can each have a separate target beside the activity. */
 @container agent-head (max-width: 380px) {
-  .agent-corrections:has(.agent-corrections-apply:not([hidden])) > [role="status"] {
+  .agent-corrections.has-update > [role="status"] {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
   .agent-corrections-apply > :first-child { display: none; }
@@ -1012,10 +1012,10 @@ body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="c
 @container agent-review (min-width: 700px) and (max-width: 720px) {
   body:not(.agreement-score-hidden) .agent-review > .agent-agreement { flex: 0 0 auto; }
   body:not(.agreement-score-hidden) .agent-review > .agent-agreement::after { content: ""; }
-  body:not(.agreement-score-hidden, .agreement-verdict-hidden) .agent-review:has(> .agent-agreement) > .consensus-share-pill {
+  body:not(.agreement-score-hidden, .agreement-verdict-hidden) .agent-review.has-agreement > .consensus-share-pill {
     position: relative; justify-content: center; min-width: 36px; padding-inline: 8px; margin-right: 0;
   }
-  body:not(.agreement-score-hidden, .agreement-verdict-hidden) .agent-review:has(> .agent-agreement) > .consensus-share-pill > span {
+  body:not(.agreement-score-hidden, .agreement-verdict-hidden) .agent-review.has-agreement > .consensus-share-pill > span {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
 }
@@ -1499,7 +1499,7 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-activity-thought > p + p { margin-top: var(--space-2); }
 .agent-activity-thought > p + .agent-thought-title { margin-top: var(--space-3); }
 .agent-activity-thought > .agent-thought-title + p { margin-top: var(--space-1); }
-.agent-activity-thought:has(> .agent-thought-title) > p:not(.agent-thought-title) { color: var(--ink-3); }
+.agent-activity-thought.has-titles > p:not(.agent-thought-title) { color: var(--ink-3); }
 .agent-progress-step { margin: 0 0 var(--trace-gap); color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); }
 .agent-current-status { font-weight: 500; }
 /* The offer to say when the run is done (run-notify.js): a quiet word at the
@@ -2573,7 +2573,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
     position: absolute; inset: 0; width: auto; min-height: 0; border-radius: var(--radius-pill);
   }
   .agent-answer-activity:not(.has-vm-steps) .agent-activity:not(.has-check-note) .agent-inline-models:has(> .agent-model-stack > .agent-inline-model):has(.agent-sidebar-toggle) .agent-sidebar-toggle::after { content: ""; position: absolute; inset: -10px -4px; }
-  .agent-answer-activity:not(.has-vm-steps) .agent-activity:not(.has-check-note) .agent-inline-models:has(> .agent-model-stack > .agent-inline-model):has(.agent-sidebar-toggle) .agent-sidebar-toggle > svg { display: none; }
+  .agent-answer-activity:not(.has-vm-steps) .agent-activity:not(.has-check-note) .agent-inline-models:has(> .agent-model-stack > .agent-inline-model):has(.agent-sidebar-toggle) .agent-sidebar-glyph { display: none; }
   .agent-answer-activity:not(.has-vm-steps) .agent-activity:not(.has-check-note) .agent-inline-models:has(> .agent-model-stack > .agent-inline-model):has(.agent-sidebar-toggle) .agent-sidebar-toggle:active { background: var(--hover); }
   /* The native panel link is inside the disclosure. Keep the whole stack a
      single tap while its individual buttons stay reachable by keyboard. */

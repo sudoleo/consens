@@ -131,7 +131,7 @@
 .agent-google-switch .agent-google-source-icon { margin-top: 1px; color: var(--ink-2); }
 .agent-google-switch input { order: 3; }
 .agent-google-switch:has(input:disabled) { cursor: default; }
-.agent-google-switch:has(input:disabled) > span { color: var(--ink-2); }
+.agent-google-switch > input:disabled ~ span { color: var(--ink-2); }
 .google-calendar-list { margin: 6px 0 4px 26px; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; }
 .google-calendar-list[hidden] { display: none; }
 .google-calendar-list .agent-google-check { min-height: 40px; padding: 6px 0; }

@@ -2274,7 +2274,7 @@ class WatchFrontendContractTests(unittest.TestCase):
         self.assertIn("max-height: calc(100dvh - 32px)", modal_css)
         # The page behind stays still through the one scroll lock.
         foundation_css = Path("static/css/foundation.css").read_text(encoding="utf-8")
-        self.assertIn("html:has(:is(dialog:modal,", foundation_css)
+        self.assertIn("html.is-held {", foundation_css)
         self.assertIn("#shareModalBody", modal_css)
         self.assertIn("overflow-y: auto", modal_css)
         self.assertIn("height: 100dvh", modal_css)

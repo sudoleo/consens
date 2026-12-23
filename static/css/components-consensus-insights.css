@@ -637,7 +637,7 @@ button.cx-card-logo:focus-visible {
 
 /* Kein Schleier: die Stelle im Text steht frei ueber dem Blatt und traegt
    die Flaeche ihrer Stufe; ein Tippen daneben schliesst trotzdem. */
-body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
+body.has-claim-sheet > .sheet-scrim {
   background: transparent;
 }
 

@@ -509,6 +509,7 @@
           if (sidebar.classList.contains("collapsed") === collapsed) return;
           document.body.classList.add("is-sidebar-settling");
           sidebar.classList.toggle("collapsed", collapsed);
+          window.App.pageState?.sync();
           void sidebar.offsetWidth;
           document.body.classList.remove("is-sidebar-settling");
         }
@@ -1163,6 +1164,8 @@
         function updateToggleButton() {
           const sidebar = document.querySelector(".sidebar");
           if (!sidebar) return;
+          // The page beside it reads its state in this same task.
+          window.App.pageState?.sync();
           const isOpen = usesOverlaySidebar()
             ? sidebar.classList.contains("active")
             : !sidebar.classList.contains("collapsed");

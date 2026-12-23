@@ -752,6 +752,7 @@ function showDemoDecision(body, review, fix, live) {
     checked = current;
     chart.hidden = !checked;
     note.hidden = checked;
+    document.body.classList.toggle("has-demo-finding", !checked);
     hint.textContent = checked
       ? t("{model} corrected the tax rate from 3.5% to 5.5%. The extra €6,200 increases the loan and its interest.",
           attribution)
@@ -762,6 +763,7 @@ function showDemoDecision(body, review, fix, live) {
       agentWorkspace?.demo(null);
     }
     body.after(panel);
+    document.body.classList.add("has-demo-decision");
     // A short phone can hide the entire next action behind the guest
     // button. Keep the verdict in view and never take over a reader's scroll.
     requestAnimationFrame(() => {
@@ -780,6 +782,7 @@ function showDemoDecision(body, review, fix, live) {
   function dispose() {
     observer.disconnect();
     panel.remove();
+    document.body.classList.remove("has-demo-decision", "has-demo-finding");
     if (prompt) prompt.hidden = true;
     releaseDemoDecision = null;
   }
