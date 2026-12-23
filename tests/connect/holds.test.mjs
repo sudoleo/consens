@@ -126,6 +126,7 @@ test("one that waits takes no place, ends with Stop and lets the computer sleep"
   assert.equal(held, 0);
   assert.equal((await server.ask("POST", "/agent", question(await newChat(server), "hi"))).status, 200);
   app.downSince = 1;
+  app.unreached = 24 * 3600_000;
   app.checkLink();
   assert.equal(app.runs.running.size, 2, "an hour without a line does not end a question either");
   app.downSince = 0;

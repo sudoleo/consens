@@ -288,7 +288,8 @@ export class ChatGPTSession {
     if (access !== "all") writePrivate(path.join(tmp, GIT_CONFIG), gitConfig(access));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
-      env: childEnv(env, { CODEX_HOME: codexHome, ...(review || mend ? {} : { RUST_LOG: CODEX_LOG }), ...(tools ? besideProxy(env) : {}), ...overrides }),
+      // Nothing Codex reads: it is how the next start of this program knows it after a crash (process.mjs, strays).
+      env: childEnv(env, { CODEX_HOME: codexHome, CONSENS_SESSION: tmp, ...(review || mend ? {} : { RUST_LOG: CODEX_LOG }), ...(tools ? besideProxy(env) : {}), ...overrides }),
       tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (message) => this.message(message),
       onLog: review || mend ? null : (line) => {

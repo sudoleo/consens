@@ -95,10 +95,10 @@ test("silence, bad messages and requests before the greeting end the line, and i
   await until(() => app.link.up);
 });
 
-test("a computer that slept connects anew at once", async (t) => {
+for (const [what, ms] of [["that slept", 60_000], ["whose clock was set back", -3600_000]]) test(`a computer ${what} connects anew at once`, async (t) => {
   const { server, app } = await computer(t, { times: { tick: 20, silence: 60_000, longestWait: 60_000 } });
   const { lines } = server;
-  app.link.beat -= 60_000;
+  app.link.beat -= ms;
   await until(() => server.lines > lines && app.link.up, 1000);
 });
 

@@ -171,10 +171,10 @@ export class Link {
     this.drop("stopped");
   }
 
-  /** A computer that slept notices it by the clock: the old line is dead even where the system has not said so yet. */
+  /** A computer that slept notices it by the clock: the old line is dead even where the system has not said so yet. One whose clock was set back would not notice a silent line until it has caught up. */
   tick() {
     const now = Date.now();
-    const slept = now - this.beat > this.times.tick * 3 + 1000;
+    const slept = Math.abs(now - this.beat) > this.times.tick * 3 + 1000;
     this.beat = now;
     if (this.stopped) return;
     if (slept) {

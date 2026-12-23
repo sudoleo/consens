@@ -1,0 +1,573 @@
+/**
+ * What goes wrong between the page and a provider, by chance but repeatable:
+ * a seed gives the same row of messages, stops, second tabs, cut lines, hard
+ * deaths, full disks and jumping clocks. After each row everything calms down
+ * and `check` holds what is left against what must always be true.
+ *
+ * storm.test.mjs runs a few seeds. The long run is started by hand:
+ *
+ *   node tests/connect/storm.mjs [--from 1] [--seeds 50] [--steps 40] [--at 4] [--keep]
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fork, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { FakeServer, frames, sleep, tempDir, until } from "./helpers.mjs";
+
+const HOUR = 3_600_000;
+const PROGRAM = fileURLToPath(new URL("./storm_program.mjs", import.meta.url));
+
+/** mulberry32: small, and the same everywhere. */
+export function chance(seed) {
+  let state = seed >>> 0;
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const below = (n) => Math.floor(next() * n);
+  return { next, below, one: (list) => list[below(list.length)], hex: (n) => Array.from({ length: n }, () => below(16).toString(16)).join("") };
+}
+
+/** A server whose line can be cut after any message, in the middle of one, or be slow. */
+class RoughServer extends FakeServer {
+  constructor(options) {
+    super(options);
+    Object.assign(this, { cutIn: Infinity, half: false, lag: 0 });
+  }
+
+  /** `count` more messages in either direction pass, then the line is gone. */
+  cutAfter(count, half = false) { Object.assign(this, { cutIn: count, half }); }
+
+  passes(socket) {
+    this.cutIn -= 1;
+    if (this.cutIn > 0) return true;
+    this.cutIn = Infinity;
+    // The first bytes of a message whose rest never comes.
+    if (this.half) socket._socket?.write(Buffer.from([0x81, 0x7e, 0x10, 0x00, 0x7b]));
+    socket.terminate();
+    socket.gone = true;
+    this.welcomed = null;
+    return false;
+  }
+
+  tell(message) {
+    const { socket } = this;
+    if (socket?.readyState !== 1 || socket.gone || !this.passes(socket)) return;
+    const send = () => { if (socket.readyState === 1) socket.send(JSON.stringify(message)); };
+    if (message.t === "welcome") this.welcomed = socket;
+    if (this.lag) this.queue = (this.queue || Promise.resolve()).then(() => sleep(this.lag)).then(send);
+    else (this.queue || Promise.resolve()).then(send);
+  }
+
+  receive(socket, message) {
+    this.said.length = 0;
+    if (!socket.gone && this.passes(socket)) super.receive(socket, message);
+  }
+
+  get up() { return Boolean(this.welcomed) && this.welcomed === this.socket && this.socket.readyState === 1; }
+}
+
+const JSON_OF = (answer) => { try { return JSON.parse(answer.text); } catch { return null; } };
+export const wordOf = (text) => /\bq\d+-\d+\b/.exec(text)?.[0] || "";
+
+export class Storm {
+  constructor(seed, { steps = 30, log = () => {} } = {}) {
+    Object.assign(this, { seed, steps, log, luck: chance(seed), row: [], chats: [], messages: [], branches: [], open: new Set(), deaths: 0, count: 0 });
+    this.home = tempDir();
+  }
+
+  // --- The program -----------------------------------------------------------------
+
+  async begin(more = {}) {
+    this.server = new RoughServer();
+    await once(this.server.http, "listening");
+    await this.launch(more);
+  }
+
+  async launch({ kill = "" } = {}) {
+    const child = fork(PROGRAM, { env: { ...process.env, STORM_BASE: this.server.base, CONSENS_HOME: this.home, STORM_KILL: String(kill) }, stdio: ["ignore", "pipe", "pipe", "ipc"], execArgv: ["--expose-gc"] });
+    this.child = child;
+    this.words = "";
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (part) => { this.words = (this.words + part).slice(-4000); });
+    child.gone = new Promise((resolve) => { child.once("exit", (code, signal) => resolve({ code, signal })); });
+    child.gone.then(({ code, signal }) => {
+      child.over = true;
+      this.deaths += 1;
+      // The supervisor starts it again (cli.mjs); here at once.
+      if (!["SIGKILL", "SIGTERM"].includes(signal) && code !== 0) this.crash = this.words || `exit ${code}`;
+      if (this.child === child && !this.ended) this.back = this.launch();
+    });
+    child.on("message", (message) => { if (message.state) child.emit("state", message); });
+  }
+
+  tell(message) { try { if (this.child.connected) this.child.send(message, () => {}); } catch { /* it has just died */ } }
+
+  async state() {
+    const { child } = this;
+    this.asked = (this.asked || 0) + 1;
+    const n = this.asked;
+    return new Promise((resolve) => {
+      const hear = (message) => { if (message.n === n) { child.off("state", hear); resolve(message.state); } };
+      child.on("state", hear);
+      child.gone.then(() => resolve(null));
+      this.tell({ state: n });
+    });
+  }
+
+  async ask(method, target, body, options) {
+    await until(() => this.server.up, 15_000);
+    const answer = await this.server.ask(method, target, body, options);
+    return { ...answer, body: JSON_OF(answer) };
+  }
+
+  /** As the page does it: asked again until something certain comes back. */
+  async sure(method, target, body) {
+    for (let i = 0; i < 60; i += 1) {
+      const answer = await this.ask(method, target, body);
+      if (answer.status && answer.status < 500 && answer.body) return answer;
+      await sleep(20);
+    }
+    throw new Error(`no certain answer to ${method} ${target}`);
+  }
+
+  // --- The page --------------------------------------------------------------------
+
+  async newChat() {
+    const answer = await this.ask("POST", "/chats", { title: `chat ${this.chats.length}` });
+    if (answer.status !== 201 || !answer.body) return null;
+    const chat = { id: answer.body.chat.id, deleted: false };
+    this.chats.push(chat);
+    return chat;
+  }
+
+  message(chat, words) {
+    this.count += 1;
+    const word = `q${this.seed}-${this.count}`;
+    const message = { chat, word, text: `${words} ${word}`, request: `r-${this.seed}-${this.count}`, model: this.luck.one(["plan:claude:opus", "plan:chatgpt:gpt-test"]), state: "new", notes: [], tabs: [], stopped: false };
+    this.messages.push(message);
+    return message;
+  }
+
+  body(message, more = {}) {
+    return { chat_id: message.chat.id, bookmark_id: message.chat.id, client_request_id: message.request, question: message.text, stream: true, model_id: message.model, reasoning_effort: "default", file_ids: [], ...(message.models ? { models: message.models } : {}), ...more };
+  }
+
+  /** One tab sends it and reads along. What it saw is kept for `check`. */
+  async send(message, more) {
+    const tab = { at: Date.now() };
+    message.tabs.push(tab);
+    const answer = await this.ask("POST", "/agent", this.body(message, more));
+    Object.assign(tab, { status: answer.status, done: answer.error === undefined && Boolean(answer.status), code: answer.body?.code, frames: frames(answer.text) });
+    const { type } = answer;
+    if (type === "text/event-stream" && tab.frames.length) message.state = "arrived";
+    else if (["request_running", "request_conflict", "answer_unavailable"].includes(tab.code) && !more?.recover_only) message.state = "arrived";
+    else if (answer.status === 200 && answer.body?.turn) { message.state = "arrived"; tab.saved = answer.body.turn; }
+    return tab;
+  }
+
+  /** As the outbox does it: what may have arrived is asked for, and only what did not is sent once more. */
+  async settle(message) {
+    for (let i = 0; message.state !== "arrived" && message.state !== "refused"; i += 1) {
+      if (i > 80) throw new Error(`never settled: ${message.word} ${JSON.stringify(message.tabs.at(-1))}`);
+      const tried = message.tabs.length > 0;
+      const tab = await this.send(message, tried ? { recover_only: true } : {});
+      if (message.state === "arrived" || message.chat.deleted) break;
+      if (tab.code === "chat_not_found") message.state = "refused";
+      else if (tried && tab.code === "answer_unavailable") {
+        const next = await this.send(message);
+        if (next.code && next.status < 500 && message.state !== "arrived") message.state = "refused";
+      } else if (!tried && tab.code && tab.status < 500) message.state = "refused";
+      await sleep(15);
+    }
+  }
+
+  /** Nobody waits for it here; what is still open at the end is waited for there. */
+  later(work) {
+    const doing = Promise.resolve().then(work).catch((error) => { this.failure ||= error; }).finally(() => this.open.delete(doing));
+    this.open.add(doing);
+  }
+
+  get running() { return this.messages.filter((one) => one.state !== "refused" && !one.chat.deleted).slice(-4); }
+
+  // --- One step ----------------------------------------------------------------------
+
+  step() {
+    const { luck } = this;
+    const here = () => luck.one(this.chats.filter((chat) => !chat.deleted));
+    const kinds = {
+      chat: 1, send: 8, double: 2, note: 4, stop: 2, decide: 3, second: 2, rename: 1, upload: 1, remove: 1, resume: 3, review: 2, side: 1, branch: 1, several: 1,
+      cut: 4, half: 1, lag: 1, kill: 2, killAt: 4, close: 1, freeze: 1, full: 1, clock: 1,
+    };
+    const all = Object.entries(kinds).flatMap(([name, times]) => Array(times).fill(name));
+    const kind = luck.one(all);
+    const act = {
+      chat: () => this.later(() => this.newChat()),
+      send: () => {
+        const chat = here();
+        if (!chat) return;
+        // On the side nobody can be asked anything and there are no helpers.
+        const words = chat.side ? luck.one(["hi", "think", "slow", "crash", "search slow", "a busy slow"]) : luck.one(["hi", "think", "slow", "slow think", "command", "steps", "slow deaf", "crash", "limited no", "choose", "edit", "file", "search slow", "slow", "a busy slow",
+          `delegate`]);
+        const message = this.message(chat, words);
+        if (words === "delegate") message.text = `delegate ${JSON.stringify([{ title: message.word, task: `slow h${message.word}a` }, { title: "b", task: `think h${message.word}b` }])}`;
+        this.later(() => this.settle(message));
+      },
+      // The same click twice, or a second tab that sends what waited.
+      double: () => {
+        const chat = here();
+        if (!chat) return;
+        const message = this.message(chat, "slow");
+        for (let i = 0; i < 2; i += 1) this.later(() => this.settle(message));
+      },
+      note: () => {
+        const message = luck.one(this.running);
+        if (!message) return;
+        const note = { id: luck.hex(12), text: `n${luck.hex(10)}`, state: "sent" };
+        message.notes.push(note);
+        this.later(async () => {
+          const answer = await this.sure("POST", `/agent/chats/${message.chat.id}/requests/${message.request}/notes`, { text: note.text, note_id: note.id });
+          // What a full disk did not take, a crash takes along.
+          note.state = answer.status !== 200 ? "not taken" : this.wasFull ? "perhaps" : "taken";
+        });
+      },
+      stop: () => {
+        const message = luck.one(this.running);
+        if (!message) return;
+        this.later(async () => {
+          const answer = await this.sure("POST", `/agent/chats/${message.chat.id}/requests/${message.request}/stop`, {});
+          if (answer.body.status === "stopping") message.stopped = true;
+        });
+      },
+      decide: () => {
+        const message = luck.one(this.running);
+        if (message) this.later(() => this.decide(message.chat));
+      },
+      second: () => {
+        const message = luck.one(this.running);
+        if (message) this.later(() => this.watch(message));
+      },
+      rename: () => {
+        const chat = here();
+        if (!chat) return;
+        const title = `title ${luck.hex(6)}`;
+        // One after the other: of two at once nobody can say which one counts.
+        const before = chat.naming;
+        this.later(() => (chat.naming = Promise.resolve(before).then(async () => { if ((await this.sure("PATCH", `/bookmarks/${chat.id}/title`, { title })).status === 200) chat.title = title; })));
+      },
+      upload: () => {
+        const chat = here();
+        if (!chat) return;
+        const id = luck.hex(32);
+        const bytes = Buffer.from(luck.hex(luck.one([10, 1000, 150_000])));
+        this.later(async () => {
+          for (let i = 0; i < 40; i += 1) {
+            const answer = await this.ask("PUT", `/files/${chat.id}/${id}?name=a.txt`, bytes);
+            if (answer.status === 200) { (chat.files ||= new Map()).set(id, bytes); return; }
+            if (answer.status === 404) return;
+            await sleep(20);
+          }
+        });
+      },
+      remove: () => {
+        const chat = here();
+        if (!chat || this.chats.length < 2) return;
+        chat.deleted = true;
+        this.later(async () => { await this.sure("DELETE", `/chats/${chat.id}`); chat.gone = true; });
+      },
+      // Two pages let the same cut-off answer go on.
+      resume: () => {
+        const chat = here();
+        if (!chat) return;
+        const messages = [0, 1].map(() => Object.assign(this.message(chat, "slow resumed"), { state: "asked" }));
+        this.later(async () => {
+          const last = await this.last(chat);
+          if (!last?.agent_failure?.resumable) { messages.forEach((one) => { one.state = "refused"; }); return; }
+          await Promise.all(messages.map(async (message) => {
+            const answer = await this.sure("POST", `/agent/chats/${chat.id}/resume`, { client_request_id: message.request, question: message.text, turn: last.id });
+            message.state = answer.status === 200 ? "arrived" : "refused";
+          }));
+          if (!chat.deleted && messages.every((one) => one.state === "arrived")) throw new Error("one answer went on twice");
+        });
+      },
+      review: () => {
+        const chat = here();
+        const request = `v-${this.seed}-${luck.hex(6)}`;
+        const mend = luck.below(2) === 1;
+        const model = luck.one(["plan:claude:opus", "plan:chatgpt:gpt-test"]);
+        if (chat) this.later(async () => {
+          const last = await this.last(chat);
+          if (last?.status !== "completed") return;
+          for (let i = 0; i < 2; i += 1) await this.ask("POST", `/agent/chats/${chat.id}/turns/${last.id}/review`, { client_request_id: request, model_id: model, findings_to_agent: mend });
+        });
+      },
+      side: () => {
+        const chat = here();
+        const message = chat && this.message(chat, "slow");
+        if (message) this.later(async () => {
+          const answer = await this.sure("POST", `/agent/chats/${chat.id}/side`, {});
+          if (answer.status !== 201) { message.state = "refused"; return; }
+          const side = this.chats.find(({ id }) => id === answer.body.chat_id) || { id: answer.body.chat_id, side: chat };
+          if (!this.chats.includes(side)) this.chats.push(side);
+          message.chat = side;
+          await this.settle(message);
+        });
+      },
+      branch: () => {
+        const chat = here();
+        if (chat) this.later(async () => { const { body } = await this.ask("POST", `/agent/chats/${chat.id}/branch`, {}); if (body?.chat_id) this.branches.push(body.chat_id); });
+      },
+      several: () => {
+        const chat = here();
+        if (!chat) return;
+        const message = this.message(chat, "slow");
+        message.models = [{ model_id: "plan:claude:opus" }, { model_id: "plan:chatgpt:gpt-test" }];
+        this.later(() => this.settle(message));
+      },
+      cut: () => this.server.cutAfter(luck.below(25) + 1),
+      half: () => this.server.cutAfter(luck.below(10) + 1, true),
+      lag: () => { this.server.lag = luck.one([0, 0, 2, 10]); },
+      kill: () => this.child.kill("SIGKILL"),
+      killAt: () => this.tell({ arm: luck.below(40) + 1 }),
+      close: () => this.child.kill("SIGTERM"),
+      freeze: () => {
+        const { child } = this;
+        child.kill("SIGSTOP");
+        setTimeout(() => child.kill("SIGCONT"), luck.one([50, 300, 1500]));
+      },
+      full: () => {
+        this.tell({ full: true });
+        this.wasFull = true;
+        setTimeout(() => this.tell({ full: false }), luck.one([30, 200, 600]));
+      },
+      clock: () => this.tell({ clock: luck.one([-HOUR, -60_000, 60_000, HOUR / 2, 3 * HOUR]) }),
+    }[kind];
+    this.row.push(kind);
+    this.log(kind);
+    act();
+  }
+
+  async last(chat) {
+    const { body } = await this.ask("GET", `/bookmarks/${chat.id}/conversation?limit=100`);
+    return body?.turns?.at(-1);
+  }
+
+  async decide(chat) {
+    const { body } = await this.ask("GET", `/bookmarks/${chat.id}/conversation`);
+    const { running } = body || {};
+    if (!running?.hold) return;
+    const choose = this.luck.below(2);
+    await this.ask("POST", `/agent/chats/${chat.id}/requests/${running.client_request_id}/hold`, choose ? { id: running.hold.id, action: "choose", choice: 0 } : { id: running.hold.id, action: "deny" });
+  }
+
+  /** A page that polls: what it puts together must be what is saved in the end. */
+  async watch(message) {
+    let after = 0;
+    let text = "";
+    const seen = [];
+    for (let i = 0; i < 400; i += 1) {
+      const { status, body } = await this.ask("GET", `/agent/chats/${message.chat.id}/live?request_id=${message.request}&after=${after}`);
+      if (status !== 200 || !body) { if (message.chat.deleted) return; await sleep(10); continue; }
+      if (!body.known) return;
+      if (body.reset) {
+        text = body.reset.text;
+        seen.splice(0, Infinity, body.reset.seq);
+      }
+      for (const event of body.events) {
+        assert.equal(event.seq, (seen.at(-1) ?? event.seq - 1) + 1, "a frame is missing or came twice");
+        seen.push(event.seq);
+        if (event.type === "delta") text += event.data.text;
+        if (event.type === "activity" && event.data.clear_response) text = "";
+        if (["final", "error"].includes(event.type)) {
+          const turn = event.data.turn || event.data.saved_answer?.turn;
+          if (turn) message.tabs.push({ status: 200, done: true, polled: text, frames: [event] });
+        }
+      }
+      after = body.last_seq;
+      if (body.done) return;
+      await sleep(8);
+    }
+  }
+
+  // --- Calm, and what must be true then ----------------------------------------------------
+
+  async calm() {
+    Object.assign(this.server, { cutIn: Infinity, lag: 0 });
+    this.tell({ arm: 1e12, full: false });
+    await sleep(20);
+    const until_ = Date.now() + 40_000;
+    for (;;) {
+      this.tell({ arm: 1e12, full: false, guard: true });
+      for (const chat of this.chats) if (!chat.deleted) await this.decide(chat);
+      const state = await this.state();
+      if (this.failure) throw this.failure;
+      if (state && !state.running && !this.open.size) break;
+      if (Date.now() > until_) assert.fail(`never calm: ${JSON.stringify(state && { ...state, memory: 0 })}, ${this.open.size} open`);
+      await sleep(15);
+    }
+    this.tell({ guard: true });
+  }
+
+  everyAsked() {
+    const file = path.join(this.home, "asked.jsonl");
+    if (!fs.existsSync(file)) return [];
+    // What stands before the question is the conversation so far. A check quotes the question as JSON.
+    return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).text)
+      .filter((text) => !text.startsWith('{"earlier":'))
+      .map((text) => text.split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1));
+  }
+
+  /** The processes of provider programs that are still there. Each names its home, for the system gives numbers out again. */
+  orphans() {
+    const file = path.join(this.home, "own.pids");
+    const pids = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+    return pids.filter((pid) => spawnSync("ps", ["-o", "command=", "-p", pid], { encoding: "utf8" }).stdout.includes(this.home)).map(Number);
+  }
+
+  /** Throws what is not as it must always be. */
+  async check() {
+    if (this.crash) assert.fail(`the program died by itself: ${this.crash}`);
+    const asked = this.everyAsked();
+    const times = (word) => asked.filter((text) => new RegExp(`(?<![\\w-])${word}(?!\\w)`).test(text)).length;
+    // One told to close just before may still have been on its way out.
+    const state = await until(() => this.state());
+    assert.equal(state.running, 0);
+    assert.equal(state.late, 0, "something is still to be written");
+    assert.ok(state.exchanges <= 1, `${state.exchanges} open exchanges`);
+    for (const chat of this.chats) {
+      const found = await this.ask("GET", `/bookmarks/${chat.id}/conversation?limit=100`);
+      if (chat.side && found.status === 404) continue;
+      if (chat.deleted) {
+        assert.equal(found.status, 404, "a deleted chat is there");
+        assert.ok(!fs.existsSync(this.folder(chat.id)), "something of a deleted chat is still on the disk");
+        continue;
+      }
+      assert.equal(found.status, 200, `the chat ${chat.id} is gone: ${found.text.slice(0, 200)}`);
+      const { turns, running } = found.body;
+      assert.equal(running, null, "a turn runs for ever");
+      const mine = this.messages.filter((one) => one.chat === chat);
+      for (const message of mine) {
+        const turn = turns.filter((one) => one.client_request_id === message.request);
+        const label = `${message.word} (${message.text.slice(0, 40)}, ${message.state}, ${JSON.stringify(message.tabs.map(({ status, code, done }) => [status, code, done]))})`;
+        assert.equal(turn.length, message.state === "arrived" ? 1 : 0, `${label} is there ${turn.length} times`);
+        const count = times(message.word);
+        assert.ok(count <= (message.models?.length || 1), `${label} went out ${count} times`);
+        if (message.state !== "arrived") assert.equal(count, 0, `${label} was refused and went out all the same`);
+        for (const helper of [`h${message.word}a`, `h${message.word}b`]) assert.ok(asked.filter((text) => !text.startsWith("delegate") && text.includes(helper)).length <= 1, `${label}: a helper worked twice`);
+        if (!turn.length) continue;
+        this.checkTurn(message, turn[0], label, count);
+      }
+      assert.equal(turns.length, mine.filter((one) => one.state === "arrived").length, "a turn nobody sent");
+      if (chat.title) assert.equal(JSON.parse(fs.readFileSync(path.join(this.folder(chat.id), "chat.json"), "utf8")).title, chat.title);
+      for (const [id, bytes] of chat.files || []) assert.ok((await this.ask("GET", `/files/${chat.id}/${id}`)).bytes.equals(bytes), "a file is not what was sent");
+    }
+    if (this.failure) throw this.failure;
+    return state;
+  }
+
+  checkTurn(message, turn, label, count) {
+    assert.ok(["completed", "failed"].includes(turn.status), `${label} is ${turn.status}`);
+    if (turn.agent_review) assert.notEqual(turn.agent_review.status, "running", `${label}: a review runs for ever`);
+    if (turn.status === "completed" && !message.models) assert.equal(count, 1, `${label} has an answer nobody gave`);
+    if (message.stopped) assert.ok(turn.status === "completed" || ["cancelled", "interrupted"].includes(turn.error_code) || turn.error_code, label);
+    for (const item of turn.agent_activity) assert.ok(!["running", "waiting"].includes(item.status) && item.state !== "waiting", `${label}: ${item.id} still runs`);
+    for (const note of message.notes) {
+      const read = turn.agent_activity.filter((item) => item.from_user && item.text === note.text).length;
+      const unread = (turn.unread_notes || []).filter(({ id }) => id === note.id).length;
+      assert.ok(read + unread <= 1, `${label}: the note ${note.text} is there twice`);
+      if (note.state === "taken") assert.equal(read + unread, 1, `${label}: the note ${note.text} is lost`);
+    }
+    for (const tab of message.tabs) {
+      const last = tab.frames?.at(-1);
+      if (!tab.done || !["final", "error"].includes(last?.type)) continue;
+      const shown = last.data.turn || last.data.saved_answer?.turn;
+      // A chat that branched off goes on with one of several answers, and so does this one. A check may have mended the words since.
+      if (!shown || turn.agent_settings.picked || (this.wasFull && [shown, turn].some((one) => ["disk_full", "interrupted"].includes(one.agent_failure?.code)))) continue;
+      const plain = ({ status, assistant_response: text, agent_review: review, agent_activity: activity, unread_notes: notes }) => ({ status, text: review?.first ?? text, activity, notes });
+      assert.deepEqual(plain(shown), plain(turn), `${label}: the page saw another end than the disk has`);
+      if (tab.polled !== undefined && !message.models) assert.equal(tab.polled, turn.agent_review?.first ?? turn.assistant_response, `${label}: a page that polled has other words`);
+    }
+  }
+
+  folder(id) { return path.join(this.home, "accounts", "a".repeat(24), "chats", id); }
+
+  /** Closes the program and looks at what is left on the disk. */
+  async end() {
+    this.ended = true;
+    const { child } = this;
+    if (child && !child.over) {
+      child.kill("SIGCONT");
+      child.kill("SIGTERM");
+      const killed = setTimeout(() => child.kill("SIGKILL"), 8000);
+      const { code } = await child.gone;
+      clearTimeout(killed);
+      this.closed = code;
+    }
+    this.server?.close();
+  }
+
+  /** What only a crash can leave and nobody clears away. */
+  leftovers() {
+    const all = fs.readdirSync(this.home, { recursive: true }).map(String);
+    const known = new Set(this.chats.filter((chat) => !chat.deleted).map((chat) => chat.id));
+    return all.filter((name) => /\.\d+\.[0-9a-f]{8}$/.test(name))
+      .concat(all.filter((name) => /chats\/[0-9a-f]{32}$/.test(name) && !known.has(name.slice(-32)) && !fs.existsSync(path.join(this.home, name, "chat.json"))));
+  }
+
+  async run() {
+    await this.begin();
+    await until(() => this.server.up, 10_000);
+    for (let i = 0; i < 2; i += 1) await this.newChat();
+    for (let i = 0; i < this.steps; i += 1) {
+      this.step();
+      await sleep(this.luck.one([0, 0, 5, 20, 60, 150]));
+    }
+    await this.calm();
+    return this.check();
+  }
+}
+
+/** Runs one seed. Resolves to {seed, row, deaths, leftovers, error?}. */
+export async function weather(seed, options) {
+  const storm = new Storm(seed, options);
+  let error = null;
+  let state = null;
+  try {
+    state = await storm.run();
+  } catch (caught) {
+    error = caught;
+  }
+  await storm.end();
+  const orphans = storm.orphans();
+  for (const pid of orphans) process.kill(pid, "SIGKILL");
+  if (!error && orphans.length) error = new Error(`${orphans.length} processes of a provider outlived the program`);
+  if (!error && storm.closed !== 0) error = new Error("the program did not close when told to");
+  return { seed, row: storm.row, deaths: storm.deaths, home: storm.home, leftovers: storm.leftovers(), state, error };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+  const given = (name, standard) => { const at = process.argv.indexOf(`--${name}`); return at < 0 ? standard : Number(process.argv[at + 1]); };
+  const from = given("from", 1);
+  const list = Array.from({ length: given("seeds", 20) }, (_, i) => from + i);
+  const failed = [];
+  const left = {};
+  const keep = process.argv.includes("--keep");
+  const work = async () => {
+    for (let seed = list.shift(); seed !== undefined; seed = list.shift()) {
+      const found = await weather(seed, { steps: given("steps", 40) });
+      for (const name of found.leftovers) { const kind = name.replace(/[0-9a-f]{32}/g, "*").replace(/\d+\.[0-9a-f]{8}$/, "#").replace(/\d{6}/, "N"); left[kind] = (left[kind] || 0) + 1; }
+      if (!found.error) { process.stdout.write("."); continue; }
+      failed.push(seed);
+      console.log(`\nseed ${seed}: ${found.error.message}${found.error instanceof assert.AssertionError ? "" : `\n${found.error.stack}`}\n  ${found.row.join(" ")}`);
+      if (keep) fs.cpSync(found.home, path.join(os.tmpdir(), `storm-${seed}`), { recursive: true, verbatimSymlinks: true });
+    }
+  };
+  await Promise.all(Array.from({ length: given("at", 4) }, work));
+  console.log(`\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
+  process.exit(failed.length ? 1 : 0);
+}
