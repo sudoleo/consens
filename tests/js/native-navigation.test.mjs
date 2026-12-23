@@ -174,6 +174,27 @@ describe("a tap on the iPhone tab bar", () => {
     expect(p.haptic.mock.calls).toEqual([["selection"]]);
   });
 
+  it("is taken while the tab's files are on their way, with one message, and given back when they fail", async () => {
+    for (const there of [true, false]) {
+      const p = bar();
+      await p.settle();
+      const button = p.document.getElementById("editSystemPromptBtn");
+      let arrive;
+      const files = new Promise(resolve => { arrive = resolve; });
+      const hold = event => { event.stopImmediatePropagation(); files.then(ok => { p.window.removeEventListener("click", hold, true); if (ok) button.click(); }); };
+      p.window.addEventListener("click", hold, true);
+      p.window.App.later = { before: element => (element === button ? files : null) };
+      p.setNavigation.mockClear();
+      expect(p.tap("profile")).toBe(true);
+      await p.settle();
+      expect(p.setNavigation.mock.calls.map(([state]) => state.tab)).toEqual(["profile"]);
+      arrive(there);
+      await p.settle();
+      await p.settle();
+      expect(p.setNavigation.mock.calls.map(([state]) => state.tab)).toEqual(there ? ["profile"] : ["profile", "chat"]);
+    }
+  });
+
   it("waits for the scripts and then follows the last tap without ticking again", async () => {
     const p = bar({ state: "interactive" });
     await p.settle();

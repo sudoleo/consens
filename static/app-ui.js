@@ -151,8 +151,9 @@ function openSettingsModal(event) {
 // Settings from anywhere else, on a section. A script that clicked the button
 // itself would go on before the files of Settings are there (later.js).
 window.App.openSettings = async function (section) {
-  if (window.App.later && !await window.App.later.load("settings")) return false;
-  document.getElementById("editSystemPromptBtn")?.click();
+  const button = document.getElementById("editSystemPromptBtn");
+  if (await window.App.later?.before(button) === false) return false;
+  button?.click();
   if (section) settingsTabs.activate(section, { focus: true });
   return true;
 };

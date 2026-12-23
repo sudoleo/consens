@@ -1144,6 +1144,8 @@ ersten Klick, nach dem Start schon im Voraus in den Zwischenspeicher. Ihre
 `App.*`-Namen gibt es trotzdem von Anfang an, mit den Funktionen und Antworten
 aus `provides`; `waits`-Funktionen liefern ein Promise. Settings öffnet man aus
 Skripten mit `await App.openSettings(section)`, nie per Klick auf den Knopf.
+Klickt ein Skript doch einen Knopf aus `opens` und macht danach weiter, fragt es
+vorher `App.later.before(knopf)`: Auf einen Knopf können mehrere Gruppen warten.
 Vertrag und Vorgehen: [`frontend-build.md`](frontend-build.md) „Was nicht zum
 Start gehört“.
 

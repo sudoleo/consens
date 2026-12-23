@@ -150,6 +150,20 @@ describe("a surface that is not there yet", () => {
     document.getElementById("other").click();
   });
 
+  it("opens Settings on the section asked for, although several groups wait for the button", async () => {
+    const button = '<button id="editSystemPromptBtn"></button>';
+    const group = name => ({ name, scripts: [`/${name}.js`], styles: [], opens: ["#editSystemPromptBtn"], paths: [] });
+    const { window, document, App } = boot({ body: button, groups: [group("settings"), group("connect-setup")] });
+    const steps = [];
+    document.getElementById("editSystemPromptBtn").addEventListener("click", () => steps.push("overview"));
+    window.settingsTabs = { activate: section => steps.push(section) };
+    window.eval(read("static/app-ui.js").match(/window\.App\.openSettings = async[\s\S]*?\n\};/)[0]);
+    expect(await App.openSettings("accountSettingsSection")).toBe(true);
+    await flush();
+    await flush();
+    expect(steps).toEqual(["overview", "accountSettingsSection"]);
+  });
+
   it("starts loading when it is pointed at", async () => {
     const { document, window, asked } = boot();
     document.getElementById("other").dispatchEvent(new window.Event("pointerover", { bubbles: true }));

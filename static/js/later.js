@@ -28,6 +28,10 @@
 //                saying why it is not. It never rejects. `quiet` says nothing:
 //                nobody asked for it. `shown`: its place already shows that it
 //                is on its way.
+//   before(element)
+//                null, or while a click on it would be held: load() for all
+//                it waits for. A script that clicks and goes on asks first,
+//                or the click arrives after what the script did next.
 //   ready(name)  whether it is there (also when the page has no such group)
 // =====================================================================
 (function () {
@@ -132,22 +136,27 @@
   }
 
   // --- A click that has to wait ---------------------------------------------
-  // { opener, names }: what the click is on and the groups it waits for.
-  const wanted = event => {
-    if (!(event.target instanceof Element)) return null;
+  // { opener, names }: what a click on `target` is on and the groups it waits for.
+  const wanted = target => {
+    if (!(target instanceof Element)) return null;
     let opener = null;
     const names = [];
     for (const group of groups.values()) {
-      const found = !group.ready && group.opens?.length && event.target.closest(group.opens.join(","));
+      const found = !group.ready && group.opens?.length && target.closest(group.opens.join(","));
       if (!found) continue;
       opener ||= found;
       names.push(group.name);
     }
     return opener && { opener, names };
   };
+  const loadAll = names => Promise.all(names.map(name => load(name))).then(there => there.every(Boolean));
+  const before = element => {
+    const found = wanted(element);
+    return found && loadAll(found.names);
+  };
   const held = new Set();
   window.addEventListener("click", event => {
-    const found = wanted(event);
+    const found = wanted(event.target);
     if (!found) return;
     const { names, opener } = found;
     event.preventDefault();
@@ -157,13 +166,13 @@
     const target = event.target;
     const again = new MouseEvent("click", { bubbles: true, cancelable: true, view: window, detail: event.detail,
       clientX: event.clientX, clientY: event.clientY, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey });
-    Promise.all(names.map(name => load(name))).then(there => {
+    loadAll(names).then(there => {
       held.delete(opener);
-      if (there.every(Boolean) && target.isConnected) target.dispatchEvent(again);
+      if (there && target.isConnected) target.dispatchEvent(again);
     });
   }, true);
   const ahead = event => {
-    const found = wanted(event);
+    const found = wanted(event.target);
     if (found) for (const name of found.names) start(groups.get(name));
   };
   for (const type of ["pointerover", "pointerdown", "focusin"]) document.addEventListener(type, ahead, { capture: true, passive: true });
@@ -188,5 +197,5 @@
     else window.addEventListener("load", rest, { once: true });
   }
 
-  App.later = Object.freeze({ load, ready: name => !groups.has(name) || groups.get(name).ready });
+  App.later = Object.freeze({ load, before, ready: name => !groups.has(name) || groups.get(name).ready });
 })();
