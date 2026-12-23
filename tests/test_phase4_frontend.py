@@ -50,7 +50,10 @@ def test_bookmark_writes_and_views_are_bound_to_auth_and_intent_generations():
     # After the one (parallel) load and in its failure path; the background
     # check of a remembered chat has its own epoch.
     assert open_bookmark.count("viewIsCurrent()") >= 2
-    assert "shownEpoch === bookmarkViewEpoch && isCurrentAuthenticatedUser(requestUid, requestGeneration)" in open_bookmark
+    assert "await checkShownBookmark(bookmarkId, cached)" in open_bookmark
+    shown_check = section(firebase, "async function checkShownBookmark(", "function planChatGone(")
+    assert "epoch === bookmarkViewEpoch && isCurrentAuthenticatedUser(uid, generation)" in shown_check
+    assert "if (!stillShown() || fresh.conversationLoadFailed) return;" in shown_check
 
 
 def test_bookmark_save_failures_are_visible_and_deduplicated():
