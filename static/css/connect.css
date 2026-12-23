@@ -42,7 +42,7 @@
 /* ---- The one button ----
    Large in the set-up, small in Settings, in the card of a stopped message,
    in the model menu and beside the usage. Dark is the one main way, light
-   everything else. */
+   everything else, quiet what a row or a list of the page itself offers. */
 .connect-btn {
   flex: none;
   display: flex;
@@ -75,6 +75,7 @@
 .connect-btn :is(.connect-icon, .connect-mark, svg, img) { flex: none; width: 20px; height: 20px; }
 .connect-btn :is(.connect-icon, .connect-mark) { display: grid; place-items: center; }
 .connect-btn.is-light { background: var(--connect-light); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.connect-btn.is-quiet { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
 .connect-btn.is-small { width: auto; height: 34px; padding: 0 14px; gap: 7px; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
 .connect-btn.is-small :is(.connect-mark, img) { width: 16px; height: 16px; }
 /* OpenAI's mark is black: white on the dark button of either theme. */
@@ -84,6 +85,7 @@
 @media (hover: hover) and (pointer: fine) {
   .connect-btn:hover:not(:disabled) { background: var(--button-bg-hover); }
   .connect-btn.is-light:hover:not(:disabled) { background: var(--selected); }
+  .connect-btn.is-quiet:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 }
 @media (pointer: coarse) {
   .connect-btn.is-small { position: relative; height: 40px; padding: 0 16px; font-size: 0.9375rem; }

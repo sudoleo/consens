@@ -612,8 +612,8 @@
   // program saves it as soon as there is room again.
   function diskFull(id) {
     const device = state.devices.find(item => item.id === id);
-    return { mac: "There is no storage space left on your Mac.", windows: "There is no storage space left on your PC." }[device && systemOf(device.platform)]
-      || "There is no storage space left on your computer.";
+    return { mac: "There is no storage space left on your Mac", windows: "There is no storage space left on your PC" }[device && systemOf(device.platform)]
+      || "There is no storage space left on your computer";
   }
 
   // What a message can go on with once a plan is used up. The other plan

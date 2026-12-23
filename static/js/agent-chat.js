@@ -868,7 +868,8 @@
     if (!card) { host.replaceChildren(); return; }
     const title = document.createElement("h3");
     title.className = "plan-card-title";
-    App.connect.title(title, card.title);
+    // One box for all of its words: the title is a row of the dot and them.
+    title.append(App.connect.title(document.createElement("span"), card.title));
     const actions = document.createElement("div");
     actions.className = "plan-card-actions";
     card.actions.forEach((action, index) => {

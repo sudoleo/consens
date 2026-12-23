@@ -3,14 +3,7 @@
 .agent-changes { container: changes / inline-size; min-width: 0; margin: 26px 0 10px; font-size: var(--font-size-sm); line-height: 1.45; }
 .agent-changes-head { display: flex; align-items: center; gap: 10px; min-height: 32px; padding-bottom: 8px; }
 .agent-changes-title { min-width: 0; margin: 0; color: var(--ink); font-size: inherit; font-weight: 600; letter-spacing: -0.006em; }
-.agent-changes-stat { display: inline-flex; gap: 7px; flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; font-weight: 500; }
-.agent-changes-stat .is-added { color: var(--agree); }
-.agent-changes-stat .is-removed { color: var(--dispute); }
-.agent-changes-action {
-  flex: none; min-height: 32px; margin: 0 0 0 auto; padding: 0 14px; border: 0; border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer;
-  transition: background-color var(--dur-press) var(--ease-standard);
-}
+.agent-changes-head > .agent-changes-action { margin: 0 0 0 auto; }
 :is(.agent-changes-mark, .agent-changes-more) { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .agent-changes-list { margin: 0; padding: 0; border-bottom: 1px solid var(--line-soft); list-style: none; }
 .agent-changes-item { margin: 0; border-top: 1px solid var(--line-soft); }
@@ -28,30 +21,15 @@
 .is-open > .agent-changes-file > .agent-changes-more { transform: rotate(90deg); }
 .is-gone .agent-changes-base { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
 .agent-changes-file:disabled { opacity: 1; cursor: default; }
-.agent-changes button:focus-visible, .agent-diff:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.agent-changes button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .agent-changes-why { min-width: 0; margin: 0 0 12px; color: var(--ink-2); text-wrap: pretty; }
 
-.agent-diff { margin: 0 0 14px; overflow-x: auto; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line-soft); }
-.agent-diff-lines { min-width: max-content; padding: 8px 0; font: 12.5px/1.65 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
-.agent-diff-line { display: flex; padding-right: 16px; color: var(--ink-3); }
-.agent-diff-number { flex: none; width: 44px; padding-right: 12px; color: var(--ink-rest); text-align: right; user-select: none; font-variant-numeric: tabular-nums; }
-.agent-diff-sign { flex: none; width: 18px; user-select: none; }
-.agent-diff-text { padding: 0; background: none; color: inherit; font: inherit; white-space: pre; }
-.agent-diff-line:is(.is-added, .is-removed) { color: var(--ink); }
-.agent-diff-line.is-added { background: color-mix(in srgb, var(--agree-bg) 62%, transparent); }
-.agent-diff-line.is-removed { background: color-mix(in srgb, var(--dispute-bg) 62%, transparent); }
-.is-added > .agent-diff-sign { color: var(--agree); }
-.is-removed > .agent-diff-sign { color: var(--dispute); }
-.agent-diff-gap { width: 44px; padding-right: 12px; box-sizing: border-box; color: var(--ink-rest); text-align: right; user-select: none; }
-
 @media (hover: hover) and (pointer: fine) {
-  .agent-changes-action:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
   .agent-changes-file:hover:not(:disabled) :is(.agent-changes-mark, .agent-changes-more) { color: var(--ink); }
 }
 @media (max-width: 640px) {
   .agent-changes { font-size: 0.9375rem; }
   .agent-changes-file { min-height: 52px; }
-  .agent-changes-action { min-height: 44px; }
 }
 @container changes (max-width: 460px) {
   .agent-changes-head:has(> .agent-changes-action) > .agent-changes-stat { display: none; }

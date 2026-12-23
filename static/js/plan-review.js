@@ -215,7 +215,7 @@
       case "device_offline": return t("{computer} isn’t reachable.", vars);
       case "busy": case "provider_busy": return t("There is too much going on right now. Try again in a moment.");
       case "too_large": return t("This answer is too long to be checked.");
-      case "disk_full": return t(App.connect.card({ code: "disk_full", plan: check.writer }, { device: check.device }).title);
+      case "disk_full": return `${t(App.connect.card({ code: "disk_full", plan: check.writer }, { device: check.device }).title)}.`;
       case "interrupted": return t("The check was interrupted.");
       case "disabled": case "model_unavailable": return t("No other AI can check this answer right now.");
       default: return t("The check didn’t work.");

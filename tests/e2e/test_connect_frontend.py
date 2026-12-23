@@ -599,7 +599,7 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
             download.click()
         expect(dialog.get_by_role("heading")).to_have_text(
             "Öffne consens in deinen Downloads" if system == "mac" else "Installiere consens aus dem Microsoft Store")
-        expect(dialog.locator(".connect-wait")).to_have_text(f"Warte auf deinen {own}")
+        expect(dialog.locator(".connect-wait")).to_have_text(f"Wartet auf deinen {own}")
         places["wait"] = place(page)
         shot(page, f"einrichtung-2-{tag}{suffix(view)}")
         assert not [path for _, path in computer.calls if path.endswith("/pairings")], "the program fetches the code, not this page"
@@ -745,10 +745,10 @@ def test_a_phone_mails_the_link_and_waits(browser, phase4_server, view):
         dialog = open_setup(page)
         expect(dialog.get_by_role("heading")).to_have_text("Nutze dein ChatGPT-Abo in consens")
         shot(page, f"einstieg-handy-einladung-{suffix(view)}")
-        dialog.get_by_role("button", name="Link per Mail schicken").click()
-        expect(dialog.get_by_role("heading")).to_have_text("Öffne die Mail an deinem Computer")
+        dialog.get_by_role("button", name="Link per E-Mail schicken").click()
+        expect(dialog.get_by_role("heading")).to_have_text("Öffne die E-Mail an deinem Computer")
         assert computer.calls.count(("POST", "/agent/connect/setup-mail")) == 1
-        expect(dialog.locator(".connect-wait")).to_have_text("Warte auf deinen Computer")
+        expect(dialog.locator(".connect-wait")).to_have_text("Wartet auf deinen Computer")
         shot(page, f"einstieg-handy-mail-{suffix(view)}")
         page.wait_for_function("() => App.userSettings.get('plan_wish')?.opened === false")
         computer.devices.append(device())
@@ -1307,8 +1307,8 @@ def test_what_the_answer_did_not_read_comes_back_once(browser, phase4_server):
         context.close()
 
 
-@pytest.mark.parametrize("platform, words", [("mac", "Auf deinem Mac ist kein Speicherplatz mehr frei."),
-                                             ("windows", "Auf deinem PC ist kein Speicherplatz mehr frei.")])
+@pytest.mark.parametrize("platform, words", [("mac", "Auf deinem Mac ist kein Speicherplatz mehr frei"),
+                                             ("windows", "Auf deinem PC ist kein Speicherplatz mehr frei")])
 def test_a_full_disk_keeps_the_answer(browser, phase4_server, platform, words):
     computer = Computer(device(platform=platform), chats=CHATS)
     context, page = open_app(browser, phase4_server, computer)
@@ -1389,7 +1389,7 @@ CARDS = {
     "not_eligible": ("Dieses ChatGPT-Abo lässt sich hier nicht nutzen", ["Anderes Modell wählen"]),
     "sandbox_unavailable": ("Die Antwort konnte nicht beginnen", ["Anderes Modell wählen"]),
     "update_required": ("Das consens-Programm ist veraltet", None),
-    "disk_full": ("Auf deinem Mac ist kein Speicherplatz mehr frei.", ["Noch einmal versuchen"]),
+    "disk_full": ("Auf deinem Mac ist kein Speicherplatz mehr frei", ["Noch einmal versuchen"]),
     "interrupted": ("Die Antwort wurde unterbrochen", ["Weitermachen", "Anderes Modell wählen"]),
 }
 
@@ -1409,6 +1409,8 @@ def test_a_message_that_stopped_says_why(browser, phase4_server, code):
             page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
             card = page.locator("#agentPlanCard")
             expect(card.locator(".plan-card-title")).to_have_text(title)
+            # The dot keeps its distance from the words, the words keep none from each other.
+            assert card.locator(".plan-card-title").evaluate("node => node.childNodes.length") == 1
             if actions:
                 expect(card.locator(".connect-btn")).to_have_text(actions)
             assert "from the computer" not in card.inner_text()
@@ -1609,7 +1611,7 @@ def test_search_and_the_side_chat_know_what_lives_on_the_computer(browser, phase
         field, empty = page.locator("#chatSearch"), page.locator("#bookmarksSearchEmpty")
         field.fill("kaution")
         expect(empty).to_have_text("Keine Chats zu „kaution“")
-        expect(page.locator("#bookmarksSearchNote")).to_have_text("Chats auf MacBook Pro findest du nur über ihren Namen, bis die consens-App dort ein Update hat.")
+        expect(page.locator("#bookmarksSearchNote")).to_have_text("Chats auf MacBook Pro findest du nur über ihren Namen, bis das consens-Programm dort ein Update hat.")
         page.wait_for_timeout(300)
         shot(page, f"suche-{suffix(view)}")
         field.fill("mietvertrag")
@@ -1751,7 +1753,7 @@ def test_the_ring_follows_the_model_of_the_next_message(browser, phase4_server):
     context, page = open_app(browser, phase4_server, Computer(device(chatgpt=provider("chatgpt", used=(0.2, 0.9)))))
     ring = page.locator("#quotaTrigger")
     try:
-        expect(ring).to_have_accessible_name(re.compile("^61 % des heutigen Kontingents übrig, wieder voll um "))
+        expect(ring).to_have_accessible_name(re.compile("^61 % des Tageskontingents übrig, wieder voll um "))
         pick(page, SOL)
         expect(ring).to_have_accessible_name("Dein ChatGPT-Abo hat noch 10 % vom Wochenlimit übrig.")
         expect(ring).to_have_attribute("data-state", "low")

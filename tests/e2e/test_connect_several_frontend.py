@@ -236,7 +236,7 @@ def test_each_answer_shows_what_it_changed_in_the_project(browser, phase4_server
         expect(columns.nth(0).locator(".agent-changes-title")).to_have_text("2 Dateien geändert")
         expect(columns.nth(1).locator(".agent-changes-title")).to_have_text("1 Datei geändert")
         columns.nth(0).locator(".agent-changes-file").first.click()
-        expect(columns.nth(0).locator(".agent-diff-line.is-added")).to_contain_text("const preis = 140;")
+        expect(columns.nth(0).locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
         expect(columns.get_by_role("button", name="übernehmen")).to_have_count(0)
         assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
         page.wait_for_timeout(400)
@@ -278,7 +278,7 @@ def test_what_the_taken_answer_changed_waits_for_the_agent(browser, phase4_serve
         missing = page.locator(".several-missing")
         expect(missing.locator(".agent-changes-title")).to_have_text("2 Dateien noch nicht im Projekt")
         missing.locator(".agent-changes-file").first.click()
-        expect(missing.locator(".agent-diff-line.is-added")).to_contain_text("const preis = 140;")
+        expect(missing.locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
         assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
         missing.scroll_into_view_if_needed()
         page.wait_for_timeout(400)
@@ -288,7 +288,7 @@ def test_what_the_taken_answer_changed_waits_for_the_agent(browser, phase4_serve
         page.get_by_role("button", name="2 Dateien noch nicht im Projekt").click()
         panel = page.locator("#connectPanel")
         panel.locator(".agent-changes-file").first.click()
-        expect(panel.locator(".agent-diff-line.is-added")).to_contain_text("const preis = 140;")
+        expect(panel.locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
         expect(panel.get_by_role("button", name="Ins Projekt übernehmen")).to_be_visible()
         page.wait_for_timeout(400)
         shot(page, f"leiste-fehlt-{suffix(view)}")

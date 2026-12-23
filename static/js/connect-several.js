@@ -156,7 +156,7 @@
     made.name.title = App.t("Open this answer on its own");
     made.name.addEventListener("click", () => { if (made.helper) App.connectHelpers.open(made.helper, own.device, made.name); });
     made.time = given(element("span", "helper-time"));
-    made.take = element("button", "several-take", [App.t("Go on with this")]);
+    made.take = element("button", "connect-btn is-quiet is-small several-take", [App.t("Go on with this")]);
     made.take.type = "button";
     made.take.setAttribute("aria-label", App.t("Go on with the answer from {model}", { model: label }));
     made.take.addEventListener("click", () => { if (made.helper && !own.picking) own.pick?.(made.helper.id); });

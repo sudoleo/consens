@@ -119,7 +119,7 @@ def test_where_the_chat_works_and_what_it_changed(browser, phase4_server, view):
         expect(files.locator("h2")).to_have_text("Änderungen")
         expect(files.locator(".connect-panel-asked")).to_have_text(["Und das Impressum?", QUESTION])
         files.locator(".agent-changes-file").nth(1).click()
-        expect(files.locator(".agent-diff-line.is-added").first).to_contain_text("Schreib uns")
+        expect(files.locator(".file-diff-line.is-added").first).to_contain_text("Schreib uns")
         assert fits(page)
         shot(page, f"leiste-aenderungen-{suffix(view)}")
         files.get_by_role("button", name="Zurück").click()

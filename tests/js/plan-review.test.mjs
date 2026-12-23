@@ -416,7 +416,7 @@ it.each([
 
 it('says at once that the disk is full, and lets a new click go past a result that could not be kept', async () => {
   const full = await boot({ answer: () => [500, { code: 'disk_full', error: 'x' }] });
-  full.w.App.connect.card = () => ({ title: 'No room.' });
+  full.w.App.connect.card = () => ({ title: 'No room' });
   full.button().click();
   await vi.waitFor(() => expect(full.words()).toBe('No room.'));
   expect(full.calls).toHaveLength(1);

@@ -88,7 +88,7 @@ def test_changed_lines_are_commented_and_go_out_with_the_next_message(browser, p
         level(panel).get_by_role("button", name=re.compile("^Änderungen")).click()
         files = level(panel)
         files.locator(".agent-changes-file").first.click()
-        press(files.locator(".agent-diff-line.is-removed").first)
+        press(files.locator(".file-diff-line.is-removed").first)
         files.locator(".line-note-field").fill("Der alte Titel war besser. Er sagte sofort, worum es auf der Seite geht.")
         shot(page, f"zeile-leiste-{suffix(view)}")
         press(files.get_by_role("button", name="Hinzufügen"))
