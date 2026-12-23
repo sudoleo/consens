@@ -116,6 +116,21 @@ it("runs a shortcut through its button, and only while the button is there", () 
   expect(ctx.press("O", { metaKey: true, shiftKey: true })).toBe(false);
 });
 
+it("offers the skills of a chat on the user's computer and writes their name into the field", () => {
+  const ctx = boot();
+  ctx.type("/lett");
+  expect(slash(ctx)).toEqual([]);
+  ctx.App.connectTools = { skills: () => ["letters"] };
+  ctx.type("");
+  ctx.type("/lett");
+  expect(slash(ctx)).toEqual(["/letters"]);
+  ctx.press("Enter");
+  expect(ctx.field.value).toBe("/letters ");
+  // The name stands there now: the list stays away and Enter sends again.
+  expect(slash(ctx)).toEqual([]);
+  expect(ctx.press("Enter")).toBe(false);
+});
+
 it("offers prompts and commands after a slash and leaves every other message alone", () => {
   const ctx = boot();
   const started = ctx.clicked("#newRunButton");

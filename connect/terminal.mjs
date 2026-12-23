@@ -1,4 +1,4 @@
-/** The commands `access`, `folder`, `asks` and `devices`: everything the window of the desktop app asks, for whoever has only a terminal. */
+/** The commands `access`, `folder`, `tools`, `asks` and `devices`: everything the window of the desktop app asks, for whoever has only a terminal. */
 import os from "node:os";
 import path from "node:path";
 
@@ -6,7 +6,7 @@ import { accessOf } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
 import { NAMES } from "./doctor.mjs";
 import { readDevice } from "./pair.mjs";
-import { decideHere, onlyLess } from "./person.mjs";
+import { besides, decideHere, onlyLess } from "./person.mjs";
 import { say } from "./text.mjs";
 
 const LEVELS = { 1: "all", 2: "folder", 3: "own" };
@@ -53,7 +53,7 @@ export class Terminal {
     }
     const access = accessOf(this.paths, device, { home: this.home });
     const error = appSetUp(this.paths) && (request.do === "ask" || !onlyLess(request, access.most)) ? "window" : await decideHere({ access, paths: this.paths }, request);
-    return { ...access.local(), holds: [], error };
+    return { ...access.local(), ...besides({ access, paths: this.paths }, request), holds: [], error };
   }
 
   /** Says why something did not work. Returns whether it did. */
@@ -109,6 +109,64 @@ export class Terminal {
     return 0;
   }
 
+  /** The person's own skills and servers. A number is the place in the list, a yes always for one of them. */
+  async tools([what, number]) {
+    if (what !== undefined && !["on", "off"].includes(what)) {
+      this.say("tools.usage");
+      return 2;
+    }
+    const now = await this.tell({ do: "tools" });
+    if (!now) return 1;
+    if (!now.tools) {
+      this.say("access.old");
+      return 1;
+    }
+    if (!what) {
+      if (!now.tools.length) this.say("tools.none");
+      now.tools.forEach((tool, index) => this.print(`  ${String(index + 1).padStart(3)}  ${this.text(tool.on ? "tools.on" : tool.changed ? "tools.changed" : "tools.off")}  ${tool.name}  (${this.origin(tool)})`));
+      if (now.tools.length) this.say("tools.usage");
+      if (now.most !== "all") this.say("tools.level");
+      return 0;
+    }
+    const tool = now.tools[Number(number) - 1];
+    if (!tool) {
+      this.say("tools.usage");
+      return 2;
+    }
+    if (what === "off") return this.settle({ do: "disable", id: tool.id }, "tools.is_off", tool);
+    if (now.most !== "all") {
+      this.say("tools.level");
+      return 1;
+    }
+    // With the desktop app the yes is given in its window.
+    if (now.window || appSetUp(this.paths)) return this.settle({ do: "ask", what: "tool", ids: [tool.id] }, "tools.window", tool);
+    return await this.putTool(tool) === null ? 1 : 0;
+  }
+
+  async settle(request, key, { name }) {
+    const done = await this.tell(request);
+    if (!done || !this.well(done)) return 1;
+    this.say(key, { name });
+    return 0;
+  }
+
+  origin({ kind, source, place, only }) {
+    return [this.text(`tools.${kind}`), { claude: "Claude Code", codex: "Codex" }[source], place, only && this.text("tools.only", { name: NAMES[only] })].filter(Boolean).join(", ");
+  }
+
+  /** What a yes lets happen, and the yes. Resolves to null where nobody can answer. */
+  async putTool(tool) {
+    this.say(`tools.ask_${tool.kind}`, { name: tool.name, origin: this.origin(tool), text: tool.text.split("\n").map((line) => `    ${line}`).join("\n") });
+    if (tool.given.length) this.say("tools.given", { names: tool.given.join(", ") });
+    const answer = await this.ask(this.text("tools.yes"));
+    if (answer === null) return null;
+    if (!YES.test(answer)) {
+      this.say("cancelled");
+      return false;
+    }
+    return await this.settle({ do: "enable", id: tool.id, print: tool.print }, "tools.is_on", tool) === 0;
+  }
+
   async devices([first, number]) {
     if (first === "remove") return this.remove("devices", "forget", number);
     const now = await this.tell({ do: "show" });
@@ -155,6 +213,12 @@ export class Terminal {
       put.add(question || device?.id || open.hold.id);
       if (question === "commands") {
         this.say("commands.window");
+        continue;
+      }
+      if (question === "tool") {
+        const said = now.window ? this.say("tools.window", now.tool) : await this.putTool(now.tool);
+        if (said === null) return 1;
+        if (said === false) await this.tell({ do: "decline" });
         continue;
       }
       if (question) {

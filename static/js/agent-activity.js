@@ -68,6 +68,8 @@
     // The user's turn (agent_ask.py): the card above the field says what for.
     list_mcp_tools: ['Your tools', 'Checking your tools…', 'Checked your tools'],
     call_mcp_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
+    // The same of a chat on the user's own computer (connect/servers.mjs).
+    own_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
   };
   // A call the model has named and still writes (the "tool_call" status'
@@ -178,6 +180,13 @@
   function waitingForHelpers(count) {
     return count > 1 ? App.t('Waiting for {count} helpers…', { count }) : 'Waiting for a helper…';
   }
+  // "Used docs · search"; without a tool the server itself did not start.
+  function ownToolSummary(item) {
+    if (!item.server) return null;
+    if (!item.tool) return item.status === 'failed' ? App.t('{tool} didn’t start', { tool: item.server }) : null;
+    const tool = `${item.server} · ${item.tool}`;
+    return { running: App.t('Using {tool}…', { tool }), succeeded: App.t('Used {tool}', { tool }), failed: App.t('Couldn’t use {tool}', { tool }) }[item.status] || null;
+  }
   const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
   function stepLabel(item, textOnly = false, review = null) {
     if (item.name === 'ask_several') {
@@ -207,6 +216,7 @@
       if (item.status === 'succeeded') return App.t('Used {tool}', {tool: action});
       if (item.status === 'failed') return App.t('Couldn’t use {tool}', {tool: action});
     }
+    if (item.name === 'own_tool' && ownToolSummary(item)) return ownToolSummary(item);
     if (item.name === 'read_source' && readSummary(item)) return readSummary(item);
     if (item.name === 'show_image' && pictureSummary(item)) return pictureSummary(item);
     if (item.name === 'find_pictures' && lookSummary(item)) return lookSummary(item);
@@ -1236,7 +1246,7 @@
       if (item.name === 'web_search') return tools.web_search[2];
       if (item.name === 'read_source' && item.read === 'completed') return tools.read_source[2];
     }
-    if (failedSteps[item.status] && !(item.name === 'read_source' && readSummary(item))) {
+    if (failedSteps[item.status] && !(item.name === 'read_source' && readSummary(item)) && !(item.name === 'own_tool' && ownToolSummary(item))) {
       const count = Number.isInteger(item.count) && item.count > 0 ? ` · ${item.count} ${item.count === 1 ? "search" : "searches"}` : "";
       return `${toolName(item.name)} · ${failedSteps[item.status]}${count}`;
     }

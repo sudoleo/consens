@@ -38,8 +38,29 @@ pub struct Person {
     pub question: String,
     /// Whose commands `question` is about when it is "commands".
     pub commands: Vec<String>,
+    /// The skill or server it is about when it is "tool".
+    pub tool: Option<Tool>,
     pub waiting: Vec<Device>,
     pub holds: Vec<Asked>,
+}
+
+/// One of the person's own skills or servers. Whoever wrote it, or a project, chose every word in it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Tool {
+    pub id: String,
+    /// Stands for all of it as it was read: the yes holds for this and nothing later.
+    pub print: String,
+    /// "skill" or "server".
+    pub kind: String,
+    pub name: String,
+    /// Whose it is, "claude" or "codex", and the project's folder when it comes from one.
+    pub source: String,
+    pub place: String,
+    /// What a skill says about itself, or the command or address of a server.
+    pub text: String,
+    /// Names of the variables and headers a server gets, never their values.
+    pub given: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -134,6 +155,11 @@ impl State {
     /// The person began in this app, which opened the browser. Otherwise somebody runs a line in a terminal, also while an account is connected.
     pub fn begun_here(&self) -> bool {
         self.account.is_empty() && self.pairing.as_ref().is_some_and(|pairing| !pairing.browser.is_empty())
+    }
+
+    /// Which skill or server the open question is about, empty for any other question.
+    pub fn tool(&self) -> &str {
+        self.person.as_ref().filter(|person| person.question == "tool").and_then(|person| person.tool.as_ref()).map_or("", |tool| &tool.id)
     }
 
     pub fn count(&self) -> u64 {

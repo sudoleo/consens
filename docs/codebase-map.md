@@ -12403,8 +12403,9 @@ kommen darunter nach, die markierte Zeile bleibt. Ein Treffer öffnet per
 `App.chatSearch.openAt(id, hit)` an der Stelle.
 
 **Nachrichtenfeld** (`composer-slash.js`): `/` als erstes Zeichen öffnet
-`#slashMenu` mit eigenen Prompts und Befehlen. Passt nichts, ist das Menü weg und der Text
-eine normale Nachricht („/etc/hosts …“). Sein `keydown` läuft in der Capture-Phase
+`#slashMenu` mit eigenen Prompts, den eingeschalteten Skills eines Abo-Chats
+(`App.connectTools.skills`) und Befehlen. Passt nichts, ist das Menü weg und der Text
+eine normale Nachricht („/etc/hosts …“). Ein Skill schreibt nur `/name ` ins Feld. Sein `keydown` läuft in der Capture-Phase
 vor dem Enter von `app-init.js`. Pfeil hoch im leeren Feld holt frühere Fragen
 des Chats zurück (`[data-question]`).
 
@@ -12862,7 +12863,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Der SSE-Weg ist die asynchrone Fassung von `iter_sse_with_keepalive` (Polster,
   Kopfzeilen, Lebenszeichen), schreibt aber nur zwischen ganzen Frames.
 - Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“): Der Server reicht
-  `access…`, `…/hold` und `…/changes` nur durch. Erteilen kann er
+  `access…` (auch `access/tools/…`), `…/hold` und `…/changes` nur durch. Erteilen kann er
   nichts, dafür gibt es keine Route; Stufe, Ordner und Unterschriften prüft der Rechner
   (`connect/access.mjs`). Läuft die
   App, kommen ein Ja und jedes Erteilen nur aus ihrem Fenster, der Socket nimmt nur
@@ -13006,7 +13007,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   vor `signOut`, höchstens 3 s).
 - `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
   (`open(device)` → erlaubt oder nicht) und die Zeilen Ordner und Erlaubte Geräte in
-  Settings › Connections. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
+  Settings › Connections, dahinter die von `connect-tools.js` (`App.connectTools`): eigene Skills
+  und Werkzeuge an diesem Computer (`row`) und die Skills für `/` im Eingabefeld (`skills`,
+  gelesen von `composer-slash.js`). `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
   mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
   haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
   Neben der Zeile steht die Zahl aus Code und Schlüssel (`connectKey.number`), die auch
@@ -13132,6 +13135,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
   `tests/connect/{access,changes,holds,levels,terminal}.test.mjs`.
+- `extras.mjs`: Skills und MCP-Server, die der Nutzer für Claude Code oder Codex eingerichtet
+  hat, einzeln eingeschaltet und nur auf `all` ([Vertrag](connect.md#eigene-skills-und-werkzeuge)).
+  `skills.mjs` liest und kopiert Skills, `servers.mjs` liest beide Konfigurationen, übersetzt sie
+  für das andere Programm und hält je Sitzung fest, welcher Server nicht startete (`OwnServers`), `toml.mjs`
+  liest TOML. `runs.mjs` fragt mit `chosen` und `ready`; `access.mjs` hält die Ja (`tools`: id und
+  `print`) und beendet mit `still`, was sein Ja verloren hat. Tests: `tests/connect/extras.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,

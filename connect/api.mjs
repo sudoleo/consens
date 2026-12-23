@@ -22,6 +22,7 @@ import { MAX_FILE, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
 
 export const JSON_LIMIT = 1024 * 1024;
 const KEY = /^[0-9a-f]{32}$/;
+const TOOL = /^[0-9a-f]{12}$/;
 const ACTIONS = ["continue", "always", "deny", "choose", "steer"];
 const REQUEST = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const NOTE = /^[0-9a-f]{12,32}$/;
@@ -45,8 +46,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, changes, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, changes, terminal, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, changes, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, changes, terminal, show, forgetSessions, log });
     const chat = "([0-9a-f]{32})";
     const part = "([^/]{1,200})";
     this.routes = [
@@ -80,6 +81,7 @@ export class Api {
       ["POST", "/access/devices", this.askDevice],
       ["DELETE", "/access/devices/(?<key>[0-9a-f]{32})", this.removeDevice],
       ["DELETE", "/access/folders/(?<folder>[0-9a-f]{12})", this.removeFolder],
+      ["DELETE", "/access/tools/(?<tool>[0-9a-f]{12})", this.removeTool],
       ["PATCH", `/chats/${chat}/access`, this.lower],
       ["POST", `/agent/chats/${chat}/requests/${part}/hold`, this.decide],
       ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
@@ -451,7 +453,7 @@ export class Api {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }));
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }), tools: this.extras.shown() });
   }
 
   /** What a person at the computer has to type where no window opens. */
@@ -459,7 +461,11 @@ export class Api {
     return this.terminal ? { command: `consens-connect ${command}` } : {};
   }
 
-  askAccess({ json: { what } }) {
+  askAccess({ json: { what, tool } }) {
+    if (what === "tool") {
+      this.extras.ask(TOOL.test(tool) ? tool : "");
+      return json(202, { asking: what, ...this.typed("asks") });
+    }
     return json(202, { asking: this.access.ask(what), ...this.typed(what) });
   }
 
@@ -474,6 +480,11 @@ export class Api {
 
   removeFolder({ folder }) {
     this.access.removeFolder(folder);
+    return success({});
+  }
+
+  removeTool({ tool }) {
+    this.access.dropTool(tool);
     return success({});
   }
 

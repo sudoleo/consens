@@ -59,12 +59,12 @@ export class Answer {
     if (text) this.emit({ k: "aside", text });
   }
 
-  /** `name` is one of ours: command, read, write, edit, search, fetch, view, other. */
+  /** `name` is one of ours: command, read, write, edit, search, fetch, view, own, other. `own` is a tool of a server of the person's, with `server` and `tool` as its names. */
   tool(id, change) {
     const before = this.tools.get(id);
     if (!before) this.setAside();
     const tool = { id: clip(String(id), 100), name: "other", state: "running", ...before, ...change };
-    for (const key of ["command", "path", "query", "url"]) if (tool[key] !== undefined) tool[key] = clip(tool[key], 2000);
+    for (const key of ["command", "path", "query", "url", "server", "tool", "input"]) if (tool[key] !== undefined) tool[key] = clip(tool[key], 2000);
     if (tool.output !== undefined) tool.output = tail(tool.output);
     this.tools.set(id, tool);
     this.emit({ k: "tool", ...tool });
