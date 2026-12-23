@@ -11,8 +11,8 @@ const AT_CONSENS = [["gemini-3-pro", "Gemini 3 Pro", "gemini"], ["gemini-3", "Ge
 let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
-function boot({ able = true, several = [], steering = null } = {}) {
-  const device = { id: MAC, consensHelpers: able };
+function boot({ able = true, images = false, several = [], steering = null } = {}) {
+  const device = { id: MAC, consensHelpers: able, consensImages: images };
   const model = (plan, id, label) => ({ id: `plan:${plan}:${id}#${MAC}`, model_id: `plan:${plan}:${id}`, device_id: MAC, device, plan, label, available: true });
   ctx = loadScripts(["static/js/connect-mention.js"], {
     body: '<textarea id="questionInput"></textarea>',
@@ -80,6 +80,19 @@ describe("the menu behind an @", () => {
       expect(d.querySelector("[role=group]")).toBe(null);
     });
 
+  it("has pictures beside those models, in the words of the page, until the message has them", () => {
+    const { w, d, field, type, press } = boot({ images: true });
+    w.App.t = words => ({ Image: "Bild" })[words] || words;
+    expect(type("@")).toEqual(["GPT-5.6 Sol", "Bild", ...LABELS]);
+    expect(d.querySelector("#mentionList [role=group] [role=option]").textContent).toBe("Bildcreate or change");
+    type("Mach ein @bi");
+    press("Enter");
+    expect(field.value).toBe("Mach ein @Bild ");
+    expect(type("@Bild von einem Boot, @")).not.toContain("Bild");
+    expect(boot({ images: true, able: false }).type("@")).toEqual(["GPT-5.6 Sol", "Image"]);
+    expect(boot({ images: true, steering: {} }).type("@")).toEqual(["GPT-5.6 Sol"]);
+  });
+
   it("offers no fifth, and none twice", () => {
     const { type } = boot();
     expect(type("@Gemini 3, @")).not.toContain("Gemini 3");
@@ -97,6 +110,25 @@ describe("whom a message names", () => {
     ["@Grok 5 und noch einmal @Grok 5", ["consens:grok"]],
     ["@Grok 5 @Kimi K3 @Gemini 3 @Gemini 3 Pro @DeepSeek V4.1", ["consens:grok", "consens:kimi", "consens:gemini-3", "consens:gemini-3-pro"]],
   ])("%s", (words, ids) => { expect(boot().named(words)).toEqual(ids); });
+
+  it.each([["@Bild ein Boot", true], ["Mal mir ein Boot (@image)", true], ["@Image, bitte", true], ["@Bilder", false], ["@bild.png", false], ["@Bild/a.png", false],
+    ["ein Bild", false], ["max@image", false], [undefined, false]])("allows pictures: %s", (words, allowed) => {
+    expect(boot({ images: true }).w.App.connectMention.images(words, MAC)).toBe(allowed);
+    expect(boot().w.App.connectMention.images(words, MAC)).toBe(false);
+  });
+
+  it("puts the word before what is written when a picture is to be changed, once", () => {
+    const { w, d, field } = boot({ images: true });
+    w.App.connect.chat = id => id === "pc" ? { device: MAC } : null;
+    field.value = "mit Abendlicht";
+    w.App.connectMention.picture("consens-chat");
+    expect(field.value).toBe("mit Abendlicht");
+    field.focus();
+    w.App.connectMention.picture("pc");
+    w.App.connectMention.picture("pc");
+    expect(field.value).toBe("@Image mit Abendlicht");
+    expect(d.getElementById("mentionMenu")?.hidden ?? true).toBe(true);
+  });
 
   it("names nobody where the computer cannot do it", () => { expect(boot({ able: false }).named("@Grok 5")).toEqual([]); });
 });

@@ -1693,10 +1693,12 @@
   "The image provider declined this picture": "Der Bildanbieter hat dieses Bild abgelehnt",
   "The picture took too long": "Das Bild hat zu lange gedauert",
   "The image provider had no room for the picture": "Der Bildanbieter hatte gerade keine Kapazität",
-  "Not enough of today’s allowance left for a picture": "Das heutige Kontingent reicht nicht mehr für ein Bild",
+  "Not enough of today’s allowance left for a picture": "Dein Tageskontingent reicht nicht mehr für ein Bild",
   "No further picture in this message": "Kein weiteres Bild in dieser Nachricht",
   "Creating the picture…": "Bild wird erstellt…",
   "Made with AI": "Mit KI erstellt",
   "Change": "Ändern",
-  "Share…": "Teilen…"
+  "Share…": "Teilen…",
+  "The picture couldn’t be saved": "Das Bild konnte nicht gespeichert werden",
+  "Picture stopped": "Bild gestoppt"
 }

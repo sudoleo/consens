@@ -12,6 +12,7 @@ most IMAGES_PER_MESSAGE of them.
 """
 from __future__ import annotations
 
+import itertools
 import logging
 import re
 import threading
@@ -111,18 +112,18 @@ class ImageMaker:
         return "allowance_reached" if remaining < needed else None
 
     def _templates(self, ids):
-        """The bytes of the files of this chat named by ``ids``; ``files.download``
-        looks nowhere but in this user's chat."""
-        files, found = self._files(), []
+        """The files of this chat named by ``ids`` as they go out, one after the
+        other: of an original only one is in memory at a time.
+        ``files.download`` looks nowhere but in this user's chat."""
+        files = self._files()
         for file_id in dict.fromkeys(ids):
             try:
                 data = files.get(self.loop.uid, self.loop.chat_id, file_id)
                 if data.get("mime") not in image_generation.TEMPLATE_MIMES:
                     raise image_generation.ImageError("template")
-                found.append(files.download(self.loop.uid, self.loop.chat_id, file_id, data)[1])
+                yield image_generation.template(files.download(self.loop.uid, self.loop.chat_id, file_id, data)[1])
             except FileUnavailable:
                 raise ValueError(f"pictures: no readable file {file_id} in this chat.") from None
-        return found
 
     def create(self, args, *, cancellation, report):
         # Taken before anything else, so that no two calls share a place.
@@ -146,15 +147,12 @@ class ImageMaker:
         if not prompt:
             raise ValueError("description: say what the picture shows.")
         try:
-            originals = self._templates(args.pictures)
-        except image_generation.ImageError as exc:
-            return self._failed(exc.code)
-        shape = image_generation.shape_of(args.shape, originals)
-        width, height = image_generation.SHAPES[shape]
-        report({"picture": ref, "width": width, "height": height})
-        try:
-            templates = [image_generation.template(raw) for raw in originals]
-            del originals
+            given, templates = self._templates(args.pictures), []
+            templates.extend(itertools.islice(given, 1))
+            shape = image_generation.shape_of(args.shape, templates)
+            width, height = image_generation.SHAPES[shape]
+            report({"picture": ref, "width": width, "height": height})
+            templates.extend(given)
             picture = image_generation.create(prompt, shape=shape, templates=templates, api_key=loop.api_key,
                                               cancellation=cancellation)
         except image_generation.ImageError as exc:

@@ -13,6 +13,7 @@ import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.
 import { OWN, above, keyed, publicProject } from "./access.mjs";
 import { Beside } from "./beside.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
+import { picturesNote } from "./pictures.mjs";
 import { followUp } from "./corrections.mjs";
 import { groundNow } from "./gate.mjs";
 import { Helpers } from "./helpers.mjs";
@@ -177,8 +178,8 @@ export class Runs {
     return this.running.has(key) || full ? "busy" : null;
   }
 
-  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null }) {
+  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, place = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed = false, signedIn, check = null }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -211,7 +212,7 @@ export class Runs {
       // From the first moment on the disk: cut off again while it still waits in line, it is still the work of the one before.
       ...(resume ? { resumed: true } : {}),
       // Ends with the answer. If this program dies first, the next one tells consens that it is over.
-      ...(named.length ? { named: true } : {}),
+      ...(named.length || images ? { named: true } : {}),
       ...(files.length ? { attachments: files.map(({ id, name, mime, size }) => ({ name, mime, size, id })) } : {}),
     };
     this.store.saveTurn(turn);
@@ -222,7 +223,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => { live.record(type, data); if (type === "activity") this.step(run, data); } });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], known: [], waits: new Set(), helping: 0, named, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], known: [], waits: new Set(), helping: 0, named, images, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run.holds = new Holds({
@@ -836,7 +837,7 @@ export class Runs {
     const asked = own.length ? `${turn.question}\n\n[Attached files in ${where}: ${own.map((file) => file.placed).join(", ")}]` : turn.question;
     const last = turn.position > 1 && !words && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
     const question = [followUp(last, (known?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
-    const notes = `${namedNote(run.named)}${run.missing ? `\n\n${run.missing.note}` : ""}`;
+    const notes = `${namedNote(run.named)}${picturesNote(run.images)}${run.missing ? `\n\n${run.missing.note}` : ""}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     const carried = new Map([...missed.flatMap((one) => one.attachments || []), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
@@ -1004,7 +1005,7 @@ export class Runs {
     if (run.parent) this.helpers.ended(run);
     // However it ended, nobody waits for them any more.
     if (run.helpers.length) this.helpers.stop(run, resumable(run.turn) ? "interrupted" : "cancelled");
-    if (run.named.length) this.consens.over(run.request);
+    if (run.named.length || run.images) this.consens.over(run.request);
     run.entry?.door?.forget();
     this.news.ended(run);
     this.told(run);

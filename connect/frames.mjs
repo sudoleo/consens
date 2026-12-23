@@ -282,6 +282,18 @@ export class Writer {
     });
   }
 
+  /** A picture that is being made (pictures.mjs). `width` and `height` hold its place on the page before it is there. */
+  picture(id, status, { width, height, outcome, code }) {
+    this.closeThought();
+    this.acted = true;
+    const place = this.tools.get(id) || { step: `${this.id}:${id}`, at: this.clock() };
+    this.tools.set(id, place);
+    this.activity(place.step, "tool", "tool", {
+      name: "create_image", status, started_at: new Date(place.at).toISOString(), picture: id, ...(width ? { width, height } : {}),
+      ...(outcome ? { outcome, code } : {}), ...(status === "running" ? {} : { duration_ms: this.clock() - place.at }),
+    });
+  }
+
   /** What the answer waits for, and later how that ended (holds.mjs). */
   hold(id, data) {
     this.activity("hold", `hold-${id}`, "hold", data);

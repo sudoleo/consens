@@ -4,7 +4,9 @@
 // writes the path or the model's name into the message and nothing else. A
 // plan's model the agent knows from its tool `delegate`; a model of consens may
 // help only because the message names it, so `named` reads them out of the words
-// that are sent, typed by hand or not. The focus stays in the field; the
+// that are sent, typed by hand or not. "@Image" stands beside those models and
+// allows, for the answer to one message, pictures made at consens (docs/connect.md
+// "Bilder"). The focus stays in the field; the
 // arrows, Enter, Tab and Escape work the menu from there.
 (function () {
   "use strict";
@@ -59,6 +61,19 @@
       word: same.has(plain(model.label)) ? `${model.label} (consens)` : model.label, family: model.provider, consens: true })) };
   }
 
+  // One word for it, in the language of the page; read back in both, for a
+  // message can be sent again after the language changed.
+  const t = words => App.t?.(words) ?? words;
+  const paints = device => App.connect.groups().some(group => group.models[0].device_id === device && group.models[0].device?.consensImages);
+  const imageOf = () => ({ id: "consens:image", label: t("Image"), consens: true, image: true });
+  function images(words, device) {
+    if (!paints(device)) return false;
+    return [...String(words || "").matchAll(NAMED)].some(match => {
+      const rest = words.slice(match.index + match[0].length).toLowerCase();
+      return [t("Image"), "Image", "Bild"].some(word => rest.startsWith(word.toLowerCase()) && !GOES_ON.test(rest.slice(word.length)));
+    });
+  }
+
   // The models of consens these words name, as the message to `device` carries them.
   function named(words, device) {
     const { plans, models: offered } = atConsens(device);
@@ -79,7 +94,8 @@
     if (!pick?.device_id || !App.connect?.owns?.(pick.model_id) || !App.agentChat.looksAgent()) return [];
     if (App.agentChat.steering?.() || App.connectSeveral?.chosen?.().length) return [];
     const taken = named(input.value, pick.device_id);
-    return taken.length < MOST_NAMED ? atConsens(pick.device_id).models.filter(model => !taken.some(one => one.model_id === model.id)) : [];
+    return [...(paints(pick.device_id) && !images(input.value, pick.device_id) ? [imageOf()] : []),
+      ...(taken.length < MOST_NAMED ? atConsens(pick.device_id).models.filter(model => !taken.some(one => one.model_id === model.id)) : [])];
   }
 
   const wordOf = model => model.word || model.label;
@@ -165,6 +181,7 @@
     item.dataset.index = index;
     item.setAttribute("role", "option");
     if (model.path) return fileRow(item, model);
+    if (model.image) return imageRow(item, model);
     const provider = model.consens ? { family: model.family, short: "" } : App.connect.PROVIDERS[model.plan];
     const name = Object.assign(document.createElement("span"), { className: "mention-name", textContent: model.label });
     name.setAttribute("data-i18n-skip", "");
@@ -173,16 +190,29 @@
     return item;
   }
 
-  // Its name first, then the folder it lies in.
-  function fileRow(item, { path, folder }) {
-    const cut = path.lastIndexOf("/") + 1;
+  function iconOf(path) {
     const NS = "http://www.w3.org/2000/svg";
     const icon = document.createElementNS(NS, "svg"), line = document.createElementNS(NS, "path");
     icon.setAttribute("viewBox", "0 0 24 24");
     icon.setAttribute("class", "mention-file");
     icon.setAttribute("aria-hidden", "true");
-    line.setAttribute("d", folder ? "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" : "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5");
+    line.setAttribute("d", path);
     icon.append(line);
+    return icon;
+  }
+
+  function imageRow(item, { label }) {
+    const name = Object.assign(document.createElement("span"), { className: "mention-name", textContent: label });
+    name.setAttribute("data-i18n-skip", "");
+    item.append(iconOf("M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 17l5-5 4 4 2.5-2.5L20 18M15.5 9h.01"), name,
+      Object.assign(document.createElement("span"), { className: "mention-plan", textContent: "create or change" }));
+    return item;
+  }
+
+  // Its name first, then the folder it lies in.
+  function fileRow(item, { path, folder }) {
+    const cut = path.lastIndexOf("/") + 1;
+    const icon = iconOf(folder ? "M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" : "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5");
     item.title = path;
     item.setAttribute("data-i18n-skip", "");
     item.append(icon, Object.assign(document.createElement("span"), { className: "mention-name", textContent: path.slice(cut) }));
@@ -310,6 +340,16 @@
     }
   }
 
+  // "Change" at a picture of this chat (agent-workspace.js): the message it
+  // begins needs the word, or the answer to it could make none.
+  function picture(chatId) {
+    const input = field(), device = App.connect?.chat?.(chatId)?.device;
+    if (!input || !device || !paints(device) || images(input.value, device)) return;
+    input.setRangeText(`@${t("Image")} `, 0, 0, "end");
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   // Before the field's own keys (app-init.js): with the menu open, Enter
   // takes the model and sends nothing.
   function keys(event) {
@@ -330,5 +370,5 @@
   document.addEventListener("focusout", event => { if ((open || held) && event.target === field()) close(); });
   document.addEventListener("keydown", keys, true);
   window.addEventListener("resize", () => { if (open) place(); });
-  App.connectMention = Object.freeze({ isOpen: () => Boolean(open), named });
+  App.connectMention = Object.freeze({ isOpen: () => Boolean(open), named, images, picture });
 })();

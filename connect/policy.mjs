@@ -79,8 +79,10 @@ const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_he
 const PROJECT_TOOLS = ["start_project", "running_project"];
 /** And with the page of such a program (looks.mjs). */
 const PAGE_TOOLS = ["look_at_page", "act_on_page"];
+/** And with the image model of consens (pictures.mjs). */
+const PICTURE_TOOLS = ["create_image"];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
-export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS];
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...PICTURE_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by

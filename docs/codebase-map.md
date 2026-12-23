@@ -680,6 +680,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `firebase_auth_proxy.py` | Same-Origin-Proxy für Firebases Sign-in-Helfer: `GET/HEAD/POST /__/auth/*` und `GET /__/firebase/init.json` werden transparent an `https://<FIREBASE_PROJECT_ID>.firebaseapp.com` (überschreibbar per `FIREBASE_AUTH_PROXY_UPSTREAM`) weitergereicht (Firebase „redirect best practices“, Proxy-Option). Weitergereicht werden nur Request-Zeile, Content-Negotiation-Header und der Handler-Body, nie Cookies/Authorization; zurück nur Inhalts-/Cache-Header, kein `Set-Cookie`. `CustomSecurityMiddleware` lässt auf diesen Pfaden die App-CSP weg und setzt `X-Frame-Options: SAMEORIGIN` (das `/__/auth/iframe` rahmt die App selbst). Wirksam erst, wenn `FIREBASE_AUTH_DOMAIN` den App-Host nennt (siehe §7). Ohne Projekt-ID 404, Upstream-Fehler neutral 502. Unter `/__/auth/` nur schlichte Helfernamen (Segmente aus `[A-Za-z0-9_.-]`, kein `.`/`..`), sonst 404: Der Server dekodiert `%2F`, httpx löst Punkt-Segmente auf, `..%2F` holte sonst jede Seite der Hosting-Site ohne CSP. |
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
 | `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
+| `connect_images.py` | `/connect/images`: Bilder, die ein verbundener Rechner für einen Chat machen lässt, mit dessen Token ([`docs/connect.md`](connect.md#bilder)). |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
 | `push.py` | Mitteilungen bei geschlossener App: `PUT /api/my/push/devices` (Browser oder iPhone-App), `DELETE /api/my/push/devices/{id}`, nur mit `Authorization`; `GET /push-worker.js` (Service Worker, `no-cache`, CSP `default-src 'none'`). Siehe §4 „Mitteilungen“ |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -13248,6 +13249,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   alles über `drop`. Ob das Programm es kann, steht in `Line.helpers` (`hello`). Vertrag:
   [`docs/connect.md`](connect.md#modelle-von-consens-als-helfer). Je Konto höchstens
   `MOST_AT_ONCE` zugleich. Tests: `tests/test_connect_helpers.py`, ohne Modellaufruf.
+- Bilder für Chats auf dem Rechner (`connect_images.py`, eine Instanz `connect_images`; Routen
+  in `routers/connect_images.py`, `/connect/images…`): `routers/connect.py _allow_images` liest
+  `consens_images` aus `POST /agent`, `_allow` und `_withdraw` führen beide Erlaubnisse
+  zusammen. Ein Bild läuft in `agent_background` über `image_generation.create`, gebucht mit
+  `connect_review.book` unter `connect-image:<Rechner>:<Bild>`; Inhalt nur im Prozessspeicher,
+  begrenzt durch `MOST_HELD` und `TEMPLATE_BYTES`. `helper_over` beendet auch diese Erlaubnis.
+  Vertrag: [`docs/connect.md`](connect.md#bilder). Tests: `tests/test_connect_images.py`.
 - Laufende Projekte ([Vertrag](connect.md#laufende-projekte)): `WS /connect/view` ist die zweite,
   binäre Leitung eines Rechners, nur solange jemand ein Projekt ansieht (`connect_views.py`:
   `ViewLines`, `serve`, `issue_open`/`read_session`). `POST /connect/views` macht aus der Freigabe
@@ -13467,6 +13475,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`
   (`run.apart`); nach jedem `welcome` fragt `linked` nach, was inzwischen geschah, und nennt
   Antworten, die vorbei sind (`ended`).
+- `pictures.mjs`: das Werkzeug `create_image` (Teil der `Toolbox`). Holt das Bild bei consens
+  neben der Leitung (`/connect/images`), legt es als Datei des Chats ab und schreibt den Schritt
+  über `Writer.picture`. Arbeitet nur, wenn die Nachricht es erlaubt (`run.images`). Tests:
+  `tests/connect/pictures.test.mjs` gegen den `Painter` in `helpers.mjs`.
 - `several.mjs` stellt eine Frage mehreren Modellen zugleich und lässt den Chat mit einer der
   Antworten weitergehen ([Vertrag](connect.md#mehrere-modelle-zugleich)); jede ist ein Lauf wie
   der eines Helfers, mit eigener Kopie des Ordners (`workspace.mjs copyWorkspace`).
@@ -13626,13 +13638,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`, von
   `App.answerTail` beachtet) und sieht nach jeder späteren Antwort des Chats neu nach;
   `App.agentChat.bringOver` schickt die Nachricht. Aussehen in `project-changes.css`.
-- `connect-mention.js` (`App.connectMention.isOpen`, `named`): `@` in `#questionInput` öffnet
+- `connect-mention.js` (`App.connectMention.isOpen`, `named`, `images`, `picture`): `@` in `#questionInput` öffnet
   `#mentionMenu`, solange der Chat auf dem Rechner des Nutzers liegt. Der Fokus bleibt im
   Feld; Enter, Tab, Pfeile und Escape gehen dem Menü vor (Capture auf `document`), sonst
   schickte Enter die Nachricht ab. Die zweite Gruppe sind die nutzbaren Modelle des
   Katalogs (`App.agentChat.consensModels`), wenn der Rechner sie als Helfer nehmen kann
   (`device.consensHelpers`). `named(text, device)` liest die genannten aus der Nachricht;
   `agent-chat.js send` macht daraus `consens_models`, auch beim Wiederholen.
+  `images(text, device)` sagt, ob die Nachricht mit `@Bild`/`@Image` Bilder erlaubt
+  (`consens_images`), `picture(chatId)` setzt das Wort vor den Text („Ändern“ an einem Bild).
   Die Dateien davor kommen aus `connect-files.js` (`App.connectFiles`): `find(words, changed)`
   fragt den Rechner (`device.files`) und zeigt bis zur Antwort, was von der vorigen noch passt.
   Die erste Öffnung wartet höchstens 400 ms auf sie, danach stehen sie unter den Modellen,

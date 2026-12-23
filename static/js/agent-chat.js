@@ -4638,7 +4638,9 @@
       context.consensus.status = "streaming";
       registry.update(context.runId, () => {});
       // What a quote says names nobody.
-      const named = own && !context.config.several && !retry?.resume && App.connectMention?.named(App.quote?.split?.(question).typed ?? question, own.device_id) || [];
+      const mentions = own && !context.config.several && !retry?.resume && App.connectMention;
+      const typed = App.quote?.split?.(question).typed ?? question;
+      const named = mentions ? mentions.named(typed, own.device_id) : [];
       const body = {
         chat_id: chatId, question, client_request_id: context.requestIdentity,
         bookmark_id: context.bookmark.id,
@@ -4647,6 +4649,7 @@
         reasoning_effort: settings.reasoning_effort || "default",
         ...(context.config.several ? { models: context.config.several.map(({ model_id, reasoning_effort }) => ({ model_id, reasoning_effort })) } : {}),
         ...(named.length ? { consens_models: named } : {}),
+        ...(mentions && mentions.images(typed, own.device_id) ? { consens_images: true } : {}),
         comparison_models: context.config.comparisonModels,
         file_ids: context.metadata.fileIds || [],
         google_selection: context.config.googleSelection || null,

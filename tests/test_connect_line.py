@@ -182,7 +182,7 @@ def server(monkeypatch):
         return pool.submit(client.request, method, f"/connect/d/{computer.id}/{path}", headers={
             **headers(who), **options.pop("headers", {})}, **options)
 
-    served = SimpleNamespace(ws=f"ws://127.0.0.1:{port}", port=port, client=client, db=db, hub=hub, repo=repo, mails=mails,
+    served = SimpleNamespace(app=app, ws=f"ws://127.0.0.1:{port}", port=port, client=client, db=db, hub=hub, repo=repo, mails=mails,
                              inactive=inactive, admins=admins, testers=testers, connected=connected, ask=ask)
     yield served
     for computer in computers:

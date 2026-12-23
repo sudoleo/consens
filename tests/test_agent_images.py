@@ -117,8 +117,8 @@ def test_an_attached_photo_and_a_made_picture_are_templates(store, model):
         assert max(image.size) <= image_generation.TEMPLATE_SIDE
     [result] = results(loop)
     maker = loop.image_maker
-    made = maker._templates([result["file"]])
-    assert Image.open(io.BytesIO(made[0])).size == (1024, 1024)
+    [made] = maker._templates([result["file"]])
+    assert Image.open(io.BytesIO(made)).size == (1024, 1024)
 
 
 def test_only_a_picture_of_this_chat_is_a_template(store, model):

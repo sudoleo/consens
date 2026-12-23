@@ -83,7 +83,7 @@ export class FakeSession {
     const [question, missing = ""] = text.split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
     const hands = /^(?:delegate|use|save) /.test(question);
     // A reviewer goes by the question alone: the log of the work has words like these as well.
-    const about = this.options.review && !this.options.side && text.startsWith("{") ? JSON.parse(text).question ?? "" : question;
+    const about = this.options.review && !this.options.side && text.startsWith("{") ? JSON.parse(text).question ?? "" : question.split("\n\n[Named with @: the person")[0];
     const wants = (word) => !hands && about.includes(word);
     const failed = (code, more = {}) => ({ k: "failed", code, session: this.id, ...more });
     const limits = (used) => emit({ k: "limits", windows: [{ window: "five_hour", used, resets_at: 1_900_000_000 }] });
@@ -202,7 +202,7 @@ export class FakeSession {
     }
     if (hands && !question.startsWith("save ")) {
       this.leaving = new AbortController();
-      const list = JSON.parse(question.slice(question.indexOf(" ")).split("\n\n[Named with @")[0]);
+      const list = JSON.parse(question.slice(question.indexOf(" ")).split(/\n\n\[(?:Named with @|Attached files in )/)[0]);
       try {
         for (const [name, input] of question.startsWith("use ") ? list : [["delegate", { tasks: list }]]) {
           const { message } = await callTool(this.options.tools, "tools/call", { name, arguments: input }, { signal: this.leaving.signal });

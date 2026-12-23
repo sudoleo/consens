@@ -84,6 +84,8 @@
     allowance_reached: 'Not enough of today’s allowance left for a picture',
     limit: 'No further picture in this message',
     calls: 'No further picture in this message',
+    storage: 'The picture couldn’t be saved',
+    cancelled: 'Picture stopped',
   };
   // A call the model has named and still writes (the "tool_call" status'
   // `tool`, AgentCompletion._named_call) shows as the step from then on.

@@ -575,5 +575,8 @@
   "Waits for your computer, with {count} files": "Wartet auf deinen Computer, mit {count} Dateien",
   "Not sent": "Nicht gesendet",
   "This computer is no longer connected. Your waiting message is in a new chat.": "Dieser Computer ist nicht mehr verbunden. Deine wartende Nachricht steht in einem neuen Chat.",
-  "This chat is no longer on your computer. Your waiting message is in a new chat.": "Diesen Chat gibt es auf deinem Computer nicht mehr. Deine wartende Nachricht steht in einem neuen Chat."
+  "This chat is no longer on your computer. Your waiting message is in a new chat.": "Diesen Chat gibt es auf deinem Computer nicht mehr. Deine wartende Nachricht steht in einem neuen Chat.",
+  "Pictures can’t be made right now": "Bilder gehen gerade nicht",
+  "Pictures cannot be made right now. Your message was not sent.": "Bilder gehen gerade nicht. Deine Nachricht wurde nicht gesendet.",
+  "create or change": "erstellen oder ändern"
 }
