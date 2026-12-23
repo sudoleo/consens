@@ -53,8 +53,9 @@
   .connect-panel { transition: opacity var(--dur-state) var(--ease-out), translate var(--dur-state) var(--ease-out), width var(--dur-layer) var(--ease-standard); }
   .project-resizer { position: absolute; z-index: 2; top: -60px; bottom: 0; left: 0; display: block; width: 8px; cursor: col-resize; touch-action: none; }
   .project-resizer::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: transparent; transition: background-color var(--dur-press) var(--ease-standard); }
-  .project-resizer:is(:hover, :focus-visible)::before, .is-resizing-project .project-resizer::before { background: color-mix(in srgb, var(--ink) 30%, transparent); }
-  .project-resizer:focus-visible { outline: 0; }
+  .project-resizer:focus-visible::before, .is-resizing-project .project-resizer::before { background: color-mix(in srgb, var(--ink) 30%, transparent); }
+  .project-resizer:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
+  @media (hover: hover) and (pointer: fine) { .project-resizer:hover::before { background: color-mix(in srgb, var(--ink) 30%, transparent); } }
   body.is-resizing-project { cursor: col-resize; user-select: none; }
   body.is-resizing-project :is(.connect-panel, .container) { transition: none !important; }
 }
