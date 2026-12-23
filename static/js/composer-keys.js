@@ -14,6 +14,7 @@
 //   covered()      the same, as it was when the key of this event went down:
 //                  a menu that closed on it counts
 //   free(target)   a key pressed there belongs to nobody
+//   stops(event)   Escape there means the answer that is being written
 //   arrive()       the caret goes into the field, unless something has it
 // =====================================================================
 (function () {
@@ -22,7 +23,7 @@
   const desk = window.matchMedia?.("(hover: hover) and (pointer: fine)");
   const EDITABLE = "input, select, textarea, iframe, [contenteditable]:not([contenteditable='false'])";
   const OVER = "dialog[open]:not(.is-docked), [data-sheet]:not([data-sheet=ghost]), [role=menu], [role=listbox], [role=dialog]:not(.is-docked)";
-  const OVER_BODY = ".file-viewer-open, .side-chat-covers, .workspace-view-open, .agent-sidebar-sheet, .answer-reader-modal";
+  const OVER_BODY = ".file-viewer-covers, .side-chat-covers, .workspace-view-open:not(.workspace-view-docked), .agent-sidebar-sheet, .answer-reader-modal";
 
   const field = () => document.getElementById("questionInput");
   const shown = node => node.checkVisibility ? node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
@@ -62,6 +63,15 @@
     if (!input || active === input || coveredNow() || marked() || !free(active)) return false;
     enter(input);
     return true;
+  }
+
+  // Escape in a draft would lose the answer over a slip; from an empty field
+  // or from outside it nothing else can be meant.
+  function stops(event) {
+    if (covered || App.isComposingKey?.(event) || event.shiftKey || marked() || App.dictation?.busy?.() || App.chatSelect?.active?.()) return false;
+    const input = field();
+    if (event.target === input) return !input.value.trim() && !App.quote?.has?.() && !window.pendingAttachments?.length;
+    return free(event.target);
   }
 
   window.addEventListener("keydown", event => {
@@ -104,5 +114,5 @@
     setTimeout(() => { if (!App.chatSelect?.active?.()) arrive(); }, 0);
   });
 
-  App.composerKeys = Object.freeze({ coveredNow, covered: () => covered, free, arrive });
+  App.composerKeys = Object.freeze({ coveredNow, covered: () => covered, free, stops, arrive });
 })();

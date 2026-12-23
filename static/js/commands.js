@@ -14,6 +14,7 @@
 //     words   more words it is found by
 //     slash   its name in the "/" menu
 //     keys    { key, shift }: with Cmd on a Mac, Ctrl elsewhere
+//     only    says per key press whether the shortcut is meant
 //     listed  false: a shortcut only
 //     target  selector of the control, the last usable one counts. It may
 //             stand in a closed menu, unless `shown` asks for it on screen
@@ -41,10 +42,18 @@
     App.settingsTabs?.activate(section, { focus: true });
   }
 
+  // What Stop does (query-send.js sendQuestion), also with words in the field,
+  // which turn that button into Send.
+  function stopAnswer() {
+    const run = App.runRegistry.visible();
+    if (run && App.runRegistry.cancel(run.runId, "user")) App.trackAppEvent?.("app_query_canceled");
+  }
+
   const LAST_ANSWER = ":is(.thread-history, #agentAnswer)";
   const list = [
     { id: "palette", title: "Search and commands", group: "App", keys: { key: "k" }, listed: false, run: () => App.commandPalette.open() },
     { id: "new-chat", title: "New chat", group: "Chat", words: "start neu", slash: "new", keys: { key: "o", shift: true }, target: "#newRunButton" },
+    { id: "stop", title: "Stop the answer", group: "Chat", words: "cancel halt abbrechen anhalten", keys: { key: "Escape", plain: true }, only: event => Boolean(App.composerKeys?.stops(event)), when: () => Boolean(window.isRunActive?.()), run: stopAnswer },
     { id: "temporary", title: "Temporary chat", group: "Chat", words: "private incognito privat", slash: "temporary", target: "#temporaryChatButton" },
     { id: "side", title: "Ask on the side", group: "Chat", words: "side chat", slash: "side", target: "#sideChatButton" },
     { id: "branch", title: "Continue in a new chat", group: "Chat", words: "branch fork copy kopie", slash: "branch", target: `${LAST_ANSWER} .agent-branch-pill`, shown: true },
@@ -128,7 +137,7 @@
     if (event.defaultPrevented || event.isComposing || event.altKey || event.repeat) return;
     const command = list.find(item => item.keys && pressed(event, item.keys));
     // An open dialog keeps its keys: what the command would change is behind it.
-    if (!command || document.querySelector("dialog[open]") || !can(command)) return;
+    if (!command || document.querySelector("dialog[open]") || !can(command) || command.only?.(event) === false) return;
     event.preventDefault();
     run(command.id);
   });

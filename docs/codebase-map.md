@@ -12344,8 +12344,10 @@ angeboten wird er nur, solange das Element nutzbar ist. Rechte, Gäste, Handy un
 Compare brauchen deshalb hier keine eigene Regel. Ein neues Feature trägt sich
 mit `App.commands.add({...})` ein und steht damit in Palette, `/`-Menü und
 Kürzelübersicht. Tasten: ⌘/Strg+K Palette, ⇧⌘O neuer Chat, ⇧⌘S Seitenleiste,
-⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`), ⇧Esc Nachrichtenfeld. Bei
-offenem Dialog gelten sie nicht.
+⌘, Einstellungen, ⌘/ Übersicht (`#shortcutsDialog`), ⇧Esc Nachrichtenfeld, Esc hält
+die laufende Antwort an. Bei offenem Dialog gelten sie nicht; `only(event)` schränkt
+ein Kürzel weiter ein: Esc zählt nur aus dem leeren Feld oder von außerhalb eines
+Felds, wenn es sonst nichts schließt (`App.composerKeys.stops`).
 
 **Palette** (`command-palette.js`, `#commandPalette`): Befehle, Chatmodelle, eigene
 Prompts und Chats nach Namen aus dem, was die Seite schon hat, im selben Frame;
