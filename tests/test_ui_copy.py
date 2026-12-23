@@ -73,6 +73,8 @@ SIGN_IN_ELSEWHERE = {
     "Opening the sign-in page…", "This server wants you to sign in.",
     "A tool needs more access. Sign in again to allow it.",
     "Update the app to sign in here, or do it in your browser.",
+    "You sign in at {at}, and {to} gets the access. Continue only if the two belong together.",
+    "If another service’s sign-in page opens, close it: {to} would get the access there.",
 }
 
 
