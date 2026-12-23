@@ -400,6 +400,11 @@
   // At rest the field already clears the home indicator.
   const travel = (was, safe) => Math.max(appCover, safe) - Math.max(was, safe);
 
+  function selecting() {
+    const selection = document.getSelection();
+    return Boolean(selection && !selection.isCollapsed);
+  }
+
   // Where the thread goes as the keyboard sinks; null while it rises.
   function returnTop(was, { safe }, top) {
     // A downward swipe scrolls the page before UIKit reports dismissal.
@@ -409,7 +414,11 @@
     if (delta > 0) return null;
     // A follow-up near the bottom can only stay as high as the content allows.
     const last = root.scrollHeight - window.innerHeight - (room - appCover);
-    return Math.max(0, Math.min(top - Math.min(carried, -delta), last));
+    // Selecting text takes the keyboard away while the finger still holds the
+    // word. The text stays under it: gone back, the selection grew over
+    // everything that passed.
+    const back = selecting() ? 0 : Math.min(carried, -delta);
+    return Math.max(0, Math.min(top - back, last));
   }
 
   // The end of the thread up with the field, only as far as it needs.

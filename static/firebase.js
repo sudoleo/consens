@@ -3765,8 +3765,9 @@ window.openBookmark = async function (bookmarkId, { quiet = false } = {}) {
     hideChatOpening();
     openedBookmarkId = bookmarkId;
     loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running });
-    // A saved chat opens with its field unfolded, also with an empty draft.
-    window.App.composer?.expand?.();
+    // One reads first: on a phone the field rests as the small line, unless
+    // this chat's draft stands in it (composer-drafts.js).
+    window.App.composer?.collapse?.();
     window.App.chatScroll?.opened?.();
   };
   // Every opening ends with its chat or gives the view back: what is sent
@@ -4239,8 +4240,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     else if (item.dataset.action === "select") window.App.chatSelect?.start(bookmarkId);
     else if (item.dataset.action === "settle") settleBookmarks([bookmarkId], { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.
-    else if (item.dataset.action === "delete" && window.App?.connect?.chat?.(bookmarkId)) deletePlanChat(bookmarkId, button);
-    else if (item.dataset.action === "delete") deleteBookmarkWithUndo(bookmarkId, { keyboard: event.detail === 0 });
+    else if (item.dataset.action === "delete") deleteBookmarkRow(bookmarkId, { trigger: button, keyboard: event.detail === 0 });
   });
   // Keyboard users land on the first item; after a pointer press the menu
   // itself holds focus, so the arrow keys still reach the items.
@@ -4248,6 +4248,24 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   if (keyboard) focusItem(0);
   else menu.focus({ preventScroll: true });
 }
+function deleteBookmarkRow(bookmarkId, { trigger = null, keyboard = false } = {}) {
+  if (window.App?.connect?.chat?.(bookmarkId)) deletePlanChat(bookmarkId, trigger);
+  else deleteBookmarkWithUndo(bookmarkId, { keyboard });
+}
+// The two of a row's menu that native-list-swipe.js shows beside it.
+window.App.chatRow = Object.freeze({
+  actions(bookmarkId, trigger = null) {
+    const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
+    if (!meta) return [];
+    const pinned = meta.pinned === true;
+    const inProject = window.App.chatProjects?.known?.(meta.project_id) === true;
+    const glyph = Object.fromEntries(BOOKMARK_MENU_ITEMS.map(([action, , path]) => [action, path]));
+    return [
+      ...(inProject ? [] : [{ action: "pin", label: pinned ? "Unpin" : "Pin", path: glyph.pin, run: () => pinBookmark(bookmarkId, !pinned) }]),
+      { action: "delete", label: "Delete", path: glyph.delete, run: () => deleteBookmarkRow(bookmarkId, { trigger }) },
+    ];
+  },
+});
 function closeBookmarkMenu({ focus = false } = {}) {
   if (!openBookmarkMenu) return;
   const { menu, button, row } = openBookmarkMenu;
