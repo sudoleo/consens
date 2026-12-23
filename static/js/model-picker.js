@@ -1720,8 +1720,10 @@
           return { title: t(side.connect ? side.connect.label : side.title), detail: side.connect?.hint || "", disabled: !side.connect,
             run: () => side.connect?.run(state.displayButton) };
         }
-        return { title: t(side.title), detail: side.parts[0].words, children: [...note("plans"), ...side.parts.map(part => ({
-          section: true, title: part.words, children: [
+        // One computer stands under the plan's name, several over their models.
+        const one = side.parts.length === 1;
+        return { title: t(side.title), detail: one ? side.parts[0].words : "", children: [...note("plans"), ...side.parts.map(part => ({
+          section: true, ...(one ? {} : { title: part.words }), children: [
             ...(part.help ? [{ title: t("Show how"), run: () => part.help(state.displayButton) }] : []),
             ...(group(part) ? options(select, group(part)) : [])] }))] };
       }) : [];
@@ -1763,7 +1765,7 @@
     const planned = !state.presets && window.App.connect?.composer?.();
     if (planned) {
       const lines = window.App.connect.usageLines();
-      result.reviewers = { title: planned.words, symbol: "gauge", detail: lines[0] || "",
+      result.reviewers = { title: planned.words, symbol: "gauge", detail: window.App.connect.pickedLeft(),
         children: [...lines.map(title => ({ title, disabled: true })),
           { title: t("Limits"), symbol: "gauge", run: openLimits }] };
       return result;

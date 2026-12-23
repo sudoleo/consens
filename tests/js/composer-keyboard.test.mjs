@@ -196,6 +196,19 @@ describe("composer keyboard in the iPhone app", () => {
     expect(animations[0].frames[0].translate).toBe("0 -94px");
   });
 
+  it("keeps the text under the finger when selecting it takes the keyboard away", () => {
+    const { window, document, tell, answer, body, animations } = longThread();
+    tell({ ...comes.detail, duration: 0 });
+    const top = window.scrollY;
+    expect(top).toBeGreaterThan(500);
+    answer.textContent = "A word to hold.";
+    document.getSelection().selectAllChildren(answer);
+    tell(goes.detail);
+    expect(window.scrollY).toBe(top);
+    expect(animations).toHaveLength(0);
+    expect(body.classList.contains("keyboard-open")).toBe(false);
+  });
+
   it("does not flash a full lift when dismissal precedes the first frame", () => {
     const { window, tell, animations } = longThread();
     tell(comes.detail);

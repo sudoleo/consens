@@ -16,9 +16,10 @@
   // model registry (marks); names of products are not translated.
   const PROVIDERS = Object.freeze({
     claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", usage: "https://claude.ai/settings/usage",
-      title: "Claude, through your plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", join: "Connect a Claude plan" }),
+      title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", join: "Connect a Claude plan" }),
     chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", usage: "https://chatgpt.com/settings/usage",
-      // The words OpenAI asks for wherever its models answer on a plan.
+      // `using`: the words OpenAI asks for wherever its models answer on a
+      // plan. Claude's say the same in the same shape.
       title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", join: "Connect a ChatGPT plan" }),
   });
   const ORDER = Object.keys(PROVIDERS);
@@ -449,6 +450,12 @@
   function leftOf(device, plan) {
     const tightest = usage(device, plan).filter(item => !item.over).sort((a, b) => a.share - b.share)[0];
     return tightest ? { words: t("{share} left", { share: tightest.left }), full: tightest.full } : null;
+  }
+
+  // The same for the plan in the picker, in a word: "62% left".
+  function pickedLeft() {
+    const pick = entry(App.agentChat?.pick?.());
+    return (pick && leftOf(pick.device, pick.plan)?.words) || "";
   }
 
   // The menu's height, in rows: what an answering plan sums up. Longer lists
@@ -1047,7 +1054,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", owns, entry, remember, groups, rows, help, blocked, usage, usageLines, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
+    planOf: id => parse(id)?.plan || "", owns, entry, remember, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
     // The first model of a plan that can answer now, its own default first.
     firstReady(plans = state.allowed, wanted = "") {
       for (const plan of plans) {

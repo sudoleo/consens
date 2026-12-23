@@ -175,7 +175,8 @@ pre.has-copy { padding-right: 44px; }
 }
 @media (pointer: coarse) {
   .md-block-tools, .md-block-tool { min-height: 36px; }
-  .md-block-tool { padding-inline: 10px; }
+  .md-block-tool { position: relative; min-width: 44px; padding-inline: 10px; }
+  .md-block-tool::before { content: ""; position: absolute; inset: -4px 0; }
 }
 @media print {
   .md-block-tools { display: none; }

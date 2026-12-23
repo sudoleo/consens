@@ -279,6 +279,35 @@ html.native-app {
   html.native-tabs-ready .sidebar-search-box input { background: var(--raise); }
   html.native-tabs-ready .sidebar-search-box input:focus { background: var(--raise); }
   html.native-tabs-ready body.keyboard-open #appSidebar { padding-bottom: 0; }
+  /* A chat's row pulled to the left (native-list-swipe.js). */
+  html.native-tabs-ready #appSidebar .bookmark.is-swiped {
+    translate: var(--row-swipe, 0) 0;
+    transition: translate var(--dur-state) var(--ease-out);
+    &.is-swiping { transition: none; }
+  }
+  .bookmark-swipe {
+    position: absolute;
+    left: 100%;
+    inset-block: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 8px;
+    & > button {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: var(--raise);
+      color: var(--ink);
+      &:active { opacity: .6; }
+    }
+    & > [data-action="delete"] { color: var(--dispute); }
+    & svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  }
   html.native-tabs-ready #appSidebar:has(.sidebar-head.is-searching) .native-history-header { display: none; }
   html.native-tabs-ready .sidebar:has(.sidebar-head.is-searching) .sidebar-search-box { margin-top: 8px; }
   html.native-tabs-ready body.is-guest .sidebar-footer-row {
@@ -828,6 +857,11 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
       overflow: visible;
       &::before { display: none; }
     }
+    /* The app's row of reviewers lies over the page right above the field
+       (native-chat.js, aboveField). A notice there ends above that row. */
+    & body.is-hero:not(.direct-comparison-active) .input-section:has(> .agent-composer-notice:not([hidden])) > .chat-input-container {
+      margin-top: var(--native-above-field, 0px);
+    }
     & .chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips, .attach-menu),
     & .chat-input-container [data-sheet] { pointer-events: auto; }
     & .chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips):not([hidden]) {
@@ -904,8 +938,9 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
        still belong beside the answer. */
     & .agent-review > .agent-review-status[data-state="off"] { display: none; }
     /* The menu lists actions hidden by CSS. With reviewers off and
-       no evidence, keep the direct action buttons instead of a lone … */
-    & :is(.agent-watch-pill-row,
+       no evidence, or with nothing but Copy, keep the direct action
+       buttons instead of a lone … */
+    & :is(.agent-watch-pill-row:has(> .consensus-share-pill:not(.agent-copy-pill, .agent-more-pill, :disabled, [hidden])),
           .agent-review:not(:has(> .agent-review-status[data-state="off"])),
           .agent-review:has(> .agent-evidence-grid > .agent-evidence-link:not([hidden]))):has(> .agent-more-pill) {
       margin-top: 6px;

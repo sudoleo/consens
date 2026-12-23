@@ -748,6 +748,8 @@
             if (!onDim && !sidebar.contains(event.target)) return;
             // A field keeps its own drag (selecting text), a chat being renamed too.
             if (event.target.closest?.("input, textarea, select, [contenteditable='true'], .bookmark.is-renaming")) return;
+            // In the iPhone app a chat's row has its own actions under this finger.
+            if (window.App.nativeListSwipe?.takes(event.target)) return;
             drag = { ...start, opening: "", onDim };
           }, true);
           document.addEventListener("pointermove", function (event) {

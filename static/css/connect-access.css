@@ -27,6 +27,10 @@
 .composer-access-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-access:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .composer-access:hover { background: var(--hover); } }
+@media (pointer: coarse) {
+  .composer-access { position: relative; z-index: 1; }
+  .composer-access::before { content: ""; position: absolute; inset: -4px -8px; }
+}
 @media (max-width: 700px) {
   .composer-access { max-width: 152px; padding-inline: 6px; }
   /* The start screen says it over the field; in a chat only the sign fits. */
