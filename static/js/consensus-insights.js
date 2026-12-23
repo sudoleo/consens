@@ -1048,9 +1048,14 @@
           function markList(body, details, current) {
             const rows = markGroups(body).filter(function (group) { return group.listing; })
               .sort(function (a, b) { return LIST_RANK[a.listing.claim.kind] - LIST_RANK[b.listing.claim.kind]; });
-            const { total = 0, work = 0, corrections } = body._cxNotes || {};
+            const { total = 0, work = 0, corrected = 0, corrections } = body._cxNotes || {};
             const parts = [cardNode("h2", "cx-sheet-title", corrections?.only ? corrections.label : "Notes")];
-            if (work && total > work) {
+            // The button that opened this counts every note; without the changes
+            // below, the list shows only the open ones.
+            if (corrected && !corrections && total > corrected) {
+              parts.push(cardNode("p", "cx-sheet-summary", window.App.t("{open} open · {corrected} corrected by the agent",
+                { open: total - corrected, corrected: corrected })));
+            } else if (work && total > work) {
               parts.push(cardNode("p", "cx-sheet-summary", window.App.t("{answer} on the answer · {work} on the work",
                 { answer: total - work, work: work })));
             }

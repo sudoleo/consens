@@ -101,6 +101,20 @@
 .helper-send::after { content: ''; position: absolute; inset: -6px; }
 .helper-send svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
+/* The decision never leaves the window: the card gets the room the field
+   leaves, and what gives way first is the command (agent-chat.css). */
+@media (max-width: 1099px) {
+  .helper-foot:has(> .agent-hold:not([hidden])) { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; }
+  .helper-foot:has(> .agent-hold:not([hidden])) > .helper-write { flex: none; }
+  .helper-foot > .agent-hold:not([hidden]) { display: flex; flex-direction: column; min-height: 0; max-height: max(44dvh, 340px); overflow: hidden; }
+  .helper-foot > .agent-hold > .agent-hold-card { min-height: 0; max-height: none; grid-template-rows: minmax(0, 1fr); }
+  .helper-foot > .agent-hold .agent-hold-body { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
+  .helper-foot > .agent-hold .agent-hold-body > * { flex: none; }
+  .helper-foot > .agent-hold .agent-hold-body > .agent-hold-evidence { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 58px; }
+  .helper-foot > .agent-hold .agent-hold-evidence > * { flex: none; }
+  .helper-foot > .agent-hold .agent-hold-evidence > .agent-hold-evidence-text { flex: 0 1 auto; min-height: 0; }
+  :is(#helperDialog, #connectPanel) .helper-foot > .agent-hold .agent-ask-request { margin: 0; }
+}
 @media (max-width: 640px) {
   .helper-row { grid-template-columns: 18px minmax(0, 1fr) auto 16px; column-gap: 10px; }
   .helper-name { font-size: var(--font-size-base); }
@@ -110,6 +124,20 @@
   .helper-body { margin: 0 -20px; padding: 4px 20px 0; }
   .helper-body::after { height: 16px; }
   .helper-foot { padding: 10px 0 0; }
+}
+
+/* A small phone, or one on its side: the window takes the screen, and while
+   the helper asks, the question alone. A line of its work cut in half stood
+   over the card. */
+@media (max-width: 1099px) and (max-height: 600px) {
+  dialog#helperDialog > .helper-window { height: calc(100dvh - 24px); max-height: none; }
+  .helper-window:has(> .helper-foot > .agent-hold:not([hidden])) > .helper-body { padding-block: 0; overflow: hidden; visibility: hidden; }
+  .helper-window > .helper-foot > .agent-hold:not([hidden]) { max-height: none; }
+  .helper-foot > .agent-hold .agent-hold-body > .agent-hold-evidence { min-height: 40px; }
+}
+
+@media (min-width: 641px) and (max-width: 1099px) and (max-height: 600px) {
+  dialog#helperDialog > .helper-window { margin-block: 12px; }
 }
 
 /* "@" in the field: the models that can take a part. */

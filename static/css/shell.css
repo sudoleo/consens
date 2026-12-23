@@ -2075,6 +2075,17 @@ body:not(.is-hero) .input-section::before {
     display: none;
   }
 
+  /* Safari floats its address and the keyboard's bar over the page, and the
+     thread ran on in the gaps below the field. The ground goes on under the
+     keyboard instead: a shadow, as the box clips its own content while it
+     opens, that begins beside the field (60px down), not over the fade. */
+  html:not(.native-app) body:is(.keyboard-open, .keyboard-moving):not(.is-hero) .input-section {
+    box-shadow: 0 calc(50vh + 60px) 0 50vh var(--composer-halo);
+  }
+  /* Where Safari paints nothing fixed any more (composer-keyboard.js). */
+  .keyboard-ground { position: absolute; left: calc(50% - 50vw); z-index: 4; width: 100vw; background: var(--ground); pointer-events: none; }
+  .keyboard-ground[hidden] { display: none; }
+
   /* Without a keyboard, Safari can leave the visible part below the layout
      viewport this box hangs on (after another app's keyboard over the
      page): composer-keyboard.js writes the gap as --viewport-drop, and

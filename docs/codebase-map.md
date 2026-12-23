@@ -1701,7 +1701,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Hinweise (`notices.js`):** `App.toast({message, tone, action, undo,
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
-    auf dem angedockten Start am Handy das Feld selbst, Tastatur, Safe
+    auf dem angedockten Start am Handy das Feld selbst, bei offener Tastatur
+    über Begrüßung und Prüferzeile, wenn die direkt darüber stehen, Tastatur, Safe
     Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
     Bild für Bild nach `resize`, `consens-native:keyboard` und
     `consensio:field-room` und wenn sich die Größe des Felds ändert), immer nur eine, weitere warten (eine mit Aktion
@@ -5453,8 +5454,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dreht das Blatt zu ihrer Karte, „All details“ öffnet den Leser (Anmerkungen
   zum Ablauf, korrigierte Sätze); hat die Prüfung mehr Anmerkungen als
   Stellen, heißt der Knopf „All N notes“. `agent-review.js` gibt dem Blatt
-  `body._cxNotes` mit `total`, `work` (Anteil zum Ablauf) und optional
-  `corrections`. Auf dem iPhone erscheinen Korrekturen zur angezeigten
+  `body._cxNotes` mit `total`, `work` (Anteil zum Ablauf), `corrected` und optional
+  `corrections`. Der Knopf unter der Antwort zählt alle Anmerkungen, das Blatt zeigt
+  im Web nur die offenen: Eine Zeile unter dem Titel nennt deshalb beide
+  Teile („1 offen · 2 vom Agenten korrigiert“). Auf dem iPhone erscheinen Korrekturen zur angezeigten
   Antwort getrennt von offenen Einwänden. `correctedPassage` zeichnet
   dieselbe Änderung samt Begründung wie im Leser. Bei ausschließlich
   korrigierten Stellen öffnet sich die Änderung direkt.
@@ -6004,6 +6007,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   mit beiden Größen (docs/analytics.md). Auch `visibilitychange`/`pageshow`
   messen neu. Nicht am Gerät belegt, nur mit nachgestelltem
   `visualViewport` (`test_mobile_navigation.py`).
+  Unter dem Feld liegt in Safari bis hinter die Tastatur der Seitengrund, sonst
+  schien der Thread um Safaris Adresse und Tastaturleiste durch: im
+  Layout-Viewport als Schatten des Composers (`shell.css`), darunter als
+  `.keyboard-ground` auf der Seite selbst. Safari schiebt beim Öffnen meist bis an
+  den unteren Rand des Layout-Viewports und malt dort nichts Fixiertes mehr
+  (am Simulator gemessen). Die Fläche folgt jedem Scrollen und endet mit der
+  Seite, damit diese nicht wächst; in der iPhone-App gibt es sie nicht.
   Für jedes Layout gilt (Vertrag, §8): `body.keyboard-open` solange eine
   Tastatur die Seite deckt, und `--keyboard-inset` an `<body>` (px, wie weit
   sie von der Layout-Unterkante hinaufreicht, `0px` ohne). Die Werte enden an
@@ -13258,7 +13268,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   geht mit derselben Kennung noch einmal raus. Kommt sie, während der Helfer schon
   antwortet, steht sie bis zum Lesen unter seinem Text, fest über dem Feld
   (`.helper-waiting`, `steering.under`). Was der Helfer vor seinem Ende nicht mehr
-  las, steht im Fenster unter seiner Antwort. Aussehen in `helpers.css`. Der Inhalt
+  las, steht im Fenster unter seiner Antwort. Fragt er etwas, bleiben bis 1099 px die
+  Knöpfe der Karte immer im Fenster: Zuerst gibt der Befehlstext nach, dann die Karte
+  selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Aussehen in `helpers.css`. Der Inhalt
   (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
   `connectPanel.take` dorthin um, sonst liegt er im Dialog.
 - `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `refresh`, `isOpen`): die

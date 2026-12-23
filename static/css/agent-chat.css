@@ -720,6 +720,12 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 @media (pointer: coarse) {
   .agent-composer-notice button, .agent-evidence-links .agent-evidence-link { min-height: 44px; }
 }
+/* On a phone the way on follows the last word, so it never stands alone on a
+   line; its touch height (--hit-slop) reaches past the line, not into it. */
+@media (max-width: 640px) {
+  #agentComposerNotice:not([hidden]) { display: block; text-wrap: balance; }
+  #agentComposerAction { min-height: 0; margin-left: 6px; padding: 0; white-space: nowrap; }
+}
 body.single-agent-active :is(#consensusOutput, .response-section,
   #runProvenance, .consensus-footer-actions,
   .models-section, .models-section + .sidebar-separator) { display: none !important; }

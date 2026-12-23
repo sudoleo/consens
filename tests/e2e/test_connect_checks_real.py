@@ -256,6 +256,9 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
     answer.locator(".agent-evidence-link").first.click()
     page.wait_for_timeout(700)
     snap(page, f"5-anmerkungen-{tag}")
+    if view[0] < 700:
+        # The button said 3 and the list shows the one still open.
+        expect(page.locator(".cx-sheet-summary")).to_have_text("1 offen · 2 vom Agenten korrigiert")
     page.keyboard.press("Escape")
 
     # The page as anybody opens it later.
@@ -335,6 +338,7 @@ def test_consens_checks_and_the_answer_is_refined(browser, served, view):
     page.wait_for_timeout(700)
     snap(page, f"consens-5-anmerkungen-{tag}")
     if view[0] < 700:
+        expect(page.locator(".cx-sheet-summary")).to_have_text("1 offen · 3 vom Agenten korrigiert")
         page.get_by_role("button", name=re.compile("^Alle ")).click()
         page.wait_for_timeout(700)
         snap(page, f"consens-5b-alle-anmerkungen-{tag}")

@@ -1844,7 +1844,7 @@
       only: corrected === count,
       passages: () => fixed.map(finding => correctedPassage(finding, review.audit, corrected <= 2)),
     } : null;
-    body._cxNotes = { total: count, work, corrections };
+    body._cxNotes = { total: count, work, corrected, corrections };
     // The answers the agent asked for (compare_models), read in their own
     // reader context; the first comparison with an answer opens, the others
     // in its picker.

@@ -493,6 +493,32 @@
     return foot.getBoundingClientRect().bottom;
   }
 
+  // Opening the keyboard, Safari pans until the composer stands on the layout
+  // viewport's bottom, and below that it paints nothing that is fixed: the
+  // composer's own ground (shell.css) ends there, and the thread ran on in
+  // the gaps around the keyboard's bar. So a piece of ground lies on the page
+  // itself there. It never reaches past the page's end, or the page would
+  // grow with it.
+  let ground = null;
+  const GROUND_UNDER_PX = 40;   // behind the composer, for a scroll that is ahead of us
+  function layGround(open) {
+    const section = open && !document.body.classList.contains("is-hero") ? composer() : null;
+    if (!section || getComputedStyle(section).position !== "fixed") { if (ground) ground.hidden = true; return; }
+    if (!ground) {
+      ground = document.createElement("div");
+      ground.className = "keyboard-ground";
+      ground.setAttribute("aria-hidden", "true");
+    }
+    // Beside the composer: over the thread, under the field.
+    const column = section.parentElement;
+    if (ground.parentElement !== column) column.append(ground);
+    const top = Math.round(viewport.pageTop + viewport.height) - GROUND_UNDER_PX;
+    const end = Math.floor(document.body.getBoundingClientRect().bottom + window.scrollY);
+    ground.hidden = false;
+    ground.style.top = `${Math.round(top - window.scrollY - column.getBoundingClientRect().top)}px`;
+    ground.style.height = `${Math.max(0, Math.min(window.innerHeight, end - top))}px`;
+  }
+
   function readViewport() {
     // Hineingezoomt schrumpft das sichtbare Viewport auch ohne Tastatur.
     const unzoomed = Math.abs((viewport.scale || 1) - 1) < 0.01;
@@ -529,6 +555,7 @@
     // these along with the visible part.
     const lift = open ? footEdge() - (viewport.pageTop - window.scrollY + viewport.height) : 0;
     write(open, Math.max(0, lift), edge, viewport.offsetTop, covered);
+    if (!appKeyboard) layGround(open);
     // innerHeight, not the root's height: Safari's toolbars sliding away
     // change the visible part and innerHeight alike, the root's height not.
     panned(media.matches && unzoomed && !open && !typing());
@@ -568,6 +595,7 @@
       if (!appKeyboard && document.body.classList.contains(OPEN_CLASS) && !typing()) {
         glide();
         write(false, 0, 0);
+        layGround(false);
       }
       schedule();
     }, 0);
@@ -577,6 +605,13 @@
   // Viewports ueber scroll; der Fokuswechsel entscheidet, ob getippt wird.
   viewport.addEventListener("resize", schedule);
   viewport.addEventListener("scroll", schedule);
+  // The ground lies on the page, so it follows every scroll and an answer
+  // that grows while somebody types.
+  if (!appKeyboard) {
+    const follow = () => { if (ground && !ground.hidden) schedule(); };
+    window.addEventListener("scroll", follow, { passive: true });
+    if (typeof ResizeObserver === "function") new ResizeObserver(follow).observe(document.body);
+  }
   if (appKeyboard) window.addEventListener(APP_EVENT, onAppKeyboard);
   document.addEventListener("focusin", onFocusIn);
   document.addEventListener("focusout", onFocusOut);
