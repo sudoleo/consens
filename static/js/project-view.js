@@ -18,7 +18,7 @@
   const WIDTH_KEY = "consensio.projectWidth.v1";
   // What the chat keeps: at least, and as long as nobody has drawn the edge.
   const LEAST = 346, CHAT = 420, CHAT_AT_EASE = 480;
-  const SLOW_MS = 600;
+  const SLOW_MS = 600, STUCK_MS = 15000;
   const SILENT_MS = 4000;
   // A view that ended by itself comes back by itself, but never in a circle.
   const AGAIN_MS = 20000;
@@ -203,9 +203,10 @@
     const { state } = event.data;
     if (state === "away") { hang(); view.away = true; point(false); tell(""); return; }
     view.loaded = false;
-    if (state === "over") {
+    if (state === "over" || state === "cookie") {
+      // A cookie that is missing right after it was set: this browser keeps none in a frame.
       if (Date.now() - view.retried > AGAIN_MS) { view.retried = Date.now(); begin(); }
-      else tell("failed");
+      else tell(state === "cookie" ? "apart" : "failed");
     } else if (state === "offline") tell("offline");
     else if (state === "much") tell("much");
     else if (view.tries < TRIES) {
@@ -255,7 +256,13 @@
     tools();
     clearTimeout(view.waiting);
     const own = view;
-    own.waiting = setTimeout(() => { if (view === own && own.state === "wait") card({ title: t("Loading…"), quiet: true }); }, SLOW_MS);
+    // A frame that gets no answer says nothing about it, so the way out comes with time.
+    const later = (ms, next, more) => setTimeout(() => {
+      if (view !== own || own.state !== "wait") return;
+      card({ title: t("Loading…"), quiet: true, ...more });
+      next?.();
+    }, ms);
+    own.waiting = later(SLOW_MS, () => { own.waiting = later(STUCK_MS, null, { text: t("This is taking longer than usual."), action: [t("Try again"), () => begin()] }); });
   }
 
   // `state` "" for the project itself.
@@ -275,6 +282,7 @@
       unapproved: () => ({ title: t("Allow this device on {computer} once", where), text: t("Then you can look at your projects from here."), action: [t("Allow"), () => begin()] }),
       elsewhere: () => ({ title: t("Another project is open in another window"), text: t("One can be shown at a time."), action: [t("Show here"), () => begin()] }),
       much: () => ({ title: t("Too much was loaded"), text: t("This project has loaded more than fits in an hour. Try again later."), action: retry }),
+      apart: () => ({ title: t("This browser doesn’t show the project here"), text: t("It opens in a tab of its own."), action: [t("Open"), () => openTab(view.ui.tab)] }),
       failed: () => ({ title: t("The project does not answer"), text: why, action: retry }),
     };
     // A page that stands there already stays readable while the computer is away.

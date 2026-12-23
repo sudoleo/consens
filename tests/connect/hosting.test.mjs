@@ -170,6 +170,18 @@ test("the line comes back while somebody looks, and a project that ends takes it
   assert.equal(app.running.active.length, 0);
 });
 
+test("a line that only looks open after the computer slept is given up, and a new one takes its place", posix, async (t) => {
+  const { server, app, chat, ask, browser } = await hosted(t);
+  await ask(use(start()));
+  const [{ id }] = await list(server, chat);
+  const { json: { view } } = await browser.send(server, `POST /agent/chats/${chat}/projects/${id}/open`, {});
+  const first = server.viewer;
+  app.views.line.heard -= 3600_000;
+  app.views.line.look();
+  await until(() => server.viewer !== first);
+  assert.match((await server.viewer.get(view)).text, /hello/);
+});
+
 test("an ended project says why with its last words, and only a signed click starts it again", posix, async (t) => {
   const { server, app, chat, ask, browser, project } = await hosted(t);
   await ask(use(start()));

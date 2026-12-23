@@ -56,7 +56,7 @@ export async function callTool({ url, token }, method, params, { id = (calls += 
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
   });
   const text = await response.text();
-  const events = response.headers.get("content-type") === "text/event-stream" ? text.split("\n\n").filter((part) => part.includes("data: ")).map((part) => JSON.parse(part.split("data: ")[1])) : [];
+  const events = response.headers.get("content-type") === "text/event-stream" ? text.split("\n\n").filter((part) => part.includes("data: ")).map((part) => JSON.parse(part.slice(part.indexOf("data: ") + 6))) : [];
   return { status: response.status, text, events, message: events.length ? events.at(-1) : text ? JSON.parse(text) : null };
 }
 

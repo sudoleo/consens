@@ -2185,7 +2185,8 @@ in `tests/e2e/test_connect_projects_real.py`.
   führt zurück.
 - **Was dazwischenkommt**, steht dort mit dem nächsten Schritt: startet noch, beendet (Grund,
   letzte Zeilen, „Neu starten“ samt Befehl), nicht mehr da, Computer nicht erreichbar, Gerät
-  noch nicht erlaubt, in einem anderen Fenster offen, zu viel geladen. Eine stehende Seite
+  noch nicht erlaubt, lädt ungewöhnlich lange, in einem anderen Fenster offen, zu viel geladen,
+  Browser ohne Cookie im Rahmen (dann der eigene Tab). Eine stehende Seite
   bleibt lesbar, während der Computer weg ist. Läuft die Freigabe ab, holt die Seite einmal
   eine neue; ein Entwicklungsserver, der gerade neu beginnt, wird viermal abgewartet.
 - `GET /agent/connect` sagt über einen Rechner ohne Verbindung nicht, ob er Projekte zeigen kann;

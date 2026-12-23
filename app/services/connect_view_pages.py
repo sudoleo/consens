@@ -110,6 +110,14 @@ async def refusal(scope, send, view: View, reason: str, language: str) -> None:
     await _respond(send, status, headers, b"" if scope.get("method") == "HEAD" else body)
 
 
+async def without_cookie(scope, send, language: str) -> None:
+    """A frame whose browser did not keep the session, or no longer has it.
+    Whose it was is unknown, so the page around it hears just that, whoever it is."""
+    title, text = _N("This link is no longer valid"), _N("Open the project again from its chat.")
+    headers, body = _own_page(View("", "", "", "", "*"), _t(title, language), html.escape(_t(text, language)), language, {"state": "cookie"})
+    await _respond(send, 403, headers, b"" if scope.get("method") == "HEAD" else body)
+
+
 async def away(send, view: View, address: str, language: str) -> None:
     """The project leads to another address. The frame does not go there: what
     is shown in it would then no longer be the project."""

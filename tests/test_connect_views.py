@@ -276,6 +276,15 @@ def test_who_may_not_look_gets_nowhere(seen):
     assert httpx.get(f"{seen.site}/", headers={"host": HOST}).status_code == 403
 
 
+def test_a_frame_without_its_cookie_says_so_and_a_tab_gets_the_usual_page(seen):
+    client = httpx.Client(base_url=seen.site, headers={"host": HOST, "accept": "text/html"})
+    framed = client.get("/", headers={"sec-fetch-dest": "iframe"})
+    assert framed.status_code == 403 and '"state": "cookie"' in framed.text
+    assert "frame-ancestors 'self' *" in framed.headers["content-security-policy"]
+    plain = client.get("/")
+    assert plain.status_code == 403 and "postMessage" not in plain.text and "frame-ancestors 'none'" in plain.headers["content-security-policy"]
+
+
 def test_the_view_ends_with_the_computer(seen, monkeypatch):
     client = seen.browser()
     seen.server.client.delete(f"/agent/connect/devices/{seen.computer.id}", headers=headers())
@@ -296,6 +305,19 @@ def test_a_cut_line_that_comes_back_is_not_noticed(seen):
         seen.viewer.ports[VIEW] = seen.port
     threading.Thread(target=back).start()
     assert "hello" in client.get("/").text
+
+
+def test_a_line_that_breaks_while_a_file_loads_ends_that_file_and_leaves_nothing(seen):
+    client = seen.browser()
+    with client.stream("GET", "/big") as answer:
+        assert answer.status_code == 200
+        seen.viewer.socket.socket.shutdown(socket.SHUT_RDWR)
+        with pytest.raises(httpx.RemoteProtocolError):
+            answer.read()
+    until(lambda: seen.lines._streams == 0)
+    second = Viewer(seen.server, seen.computer.token)
+    second.ports[VIEW] = seen.port
+    assert len(client.get("/big").text) == 3_000_000
 
 
 def test_more_requests_than_places_wait_their_turn(seen, monkeypatch):

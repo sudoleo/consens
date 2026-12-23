@@ -211,6 +211,30 @@ describe("the view", () => {
     expect(say()).toContain("does not answer");
   });
 
+  it("offers a tab of its own where the browser keeps no cookie in a frame", async () => {
+    const { view, hears, state, say } = boot();
+    await view();
+    hears({ consens: "project", state: "cookie" });
+    await settle(5);
+    expect(opens(state)).toBe(2);
+    hears({ consens: "project", state: "cookie" });
+    await settle(5);
+    expect(opens(state)).toBe(2);
+    expect(say()).toContain("tab of its own");
+  });
+
+  it("offers another try when nothing comes at all", async () => {
+    const { view, state, say } = boot();
+    const real = env.window.setTimeout;
+    env.window.setTimeout = (run, ms) => real(run, ms === 15000 ? 0 : ms);
+    await view();
+    await settle(700);
+    expect(say()).toContain("longer than usual");
+    env.document.querySelector(".project-say .btn").click();
+    await settle(5);
+    expect(opens(state)).toBe(2);
+  });
+
   it("says why it ended, with its last words, and starts again under the same name", async () => {
     const { view, say, d, frame, state } = boot({ projects: [project({ state: "ended", code: "port_taken", output: "EADDRINUSE :::5173" })] });
     await view();

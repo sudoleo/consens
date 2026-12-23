@@ -31,16 +31,23 @@ WAS = os.environ.get("CONNECT_PROJECT_WAS", "Frisch gerösteter Kaffee")
 SERVER = r"""
 const fs = require("node:fs"), http = require("node:http"), listeners = new Set();
 http.createServer((request, response) => {
-  if (request.url === "/news") { response.writeHead(200, { "content-type": "text/event-stream" }); listeners.add(response); return; }
+  const stand = String(fs.statSync("page.html").mtimeMs);
+  if (request.url.startsWith("/news")) {
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    listeners.add(response);
+    // Changed between the page and this line, as every real one makes good.
+    if (request.url !== "/news?" + stand) response.write("data: new\n\n");
+    return;
+  }
   if (request.url === "/away") { response.writeHead(302, { location: "https://elsewhere.example/" }); response.end(); return; }
   if (request.url === "/crash") process.exit(3);
   response.setHeader("content-type", "text/html; charset=utf-8");
-  response.end(fs.readFileSync("page.html", "utf8"));
+  response.end(fs.readFileSync("page.html", "utf8").replace("STAND", stand));
 }).listen(0, "127.0.0.1", function () { console.log("ready on http://localhost:" + this.address().port); });
 fs.watch(".", () => { for (const one of listeners) one.write("data: new\n\n"); });
 """
 PAGE = """<!doctype html><html lang="de"><head><title>Rösterei</title><meta name="viewport" content="width=device-width">
-<script>new EventSource("/news").onmessage = () => location.reload();</script></head>
+<script>new EventSource("/news?STAND").onmessage = () => location.reload();</script></head>
 <body style="font:18px system-ui;margin:40px"><h1>Frisch gerösteter Kaffee</h1><p><a href="/away">Partner</a> <a href="/crash">Ende</a></p></body></html>"""
 
 

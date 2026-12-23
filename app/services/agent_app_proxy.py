@@ -518,6 +518,9 @@ async def app(scope, receive, send):
         return
     session = session_of(scope)
     if session is None:
+        if _header(scope, b"sec-fetch-dest") == "iframe":
+            await connect_view_pages.without_cookie(scope, send, _language(scope))
+            return
         await _page(scope, send, 403, _t("An app from a consens.io workspace", _language(scope)),
                     _t("Open it from its card in your chat on consens.io.", _language(scope)))
         return
