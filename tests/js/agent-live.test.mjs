@@ -470,6 +470,48 @@ describe("agent live fallback", () => {
     dom.window.close();
   });
 
+  // The computer asleep, a night without network: that time is no silence of
+  // the run, and a server that says "running" has news of it.
+  it.each([["the saved turn says it runs", { known: false }], ["its frames are held, with nothing new", { known: true, done: false, last_seq: 0, events: [] }]])(
+    "goes on following after 41 minutes out of reach when %s", async (_, page) => {
+      const { window: w, dom } = boot();
+      let now = Date.now(), reachable = false;
+      w.Date.now = () => now;
+      w.fetch = vi.fn(async () => { if (!reachable) throw new Error("offline"); return reply(page); });
+      const recover = vi.fn(async () => "running");
+      const { live } = watcher(w, { recover });
+      live.reconnect();
+      await vi.waitFor(() => expect(w.fetch).toHaveBeenCalled());
+      now += 41 * 60000;
+      reachable = true;
+      const calls = w.fetch.mock.calls.length;
+      w.dispatchEvent(new w.Event("online"));
+      await vi.waitFor(() => expect(w.fetch.mock.calls.length).toBeGreaterThan(calls + 2));
+      expect(live.reconnecting).toBe(true);
+      live.stop();
+      dom.window.close();
+    });
+
+  it("goes on following a turn that another server confirms for more than 40 minutes", async () => {
+    const { window: w, dom } = boot();
+    let now = Date.now();
+    w.Date.now = () => now;
+    w.fetch = vi.fn(async () => reply({ known: false }));
+    const recover = vi.fn(async () => "running");
+    const { live } = watcher(w, { recover });
+    live.reconnect();
+    for (let round = 0; round < 3; round += 1) {
+      const asked = recover.mock.calls.length;
+      await vi.waitFor(() => expect(recover.mock.calls.length).toBeGreaterThan(asked));
+      now += 25 * 60000;
+    }
+    const asked = recover.mock.calls.length;
+    await vi.waitFor(() => expect(recover.mock.calls.length).toBeGreaterThan(asked), { timeout: 2000 });
+    expect(live.reconnecting).toBe(true);
+    live.stop();
+    dom.window.close();
+  });
+
   it("delivers lasting frames from the dropped window before the reset", async () => {
     const { window: w, dom } = boot();
     w.fetch = vi.fn(async () => reply({ known: true, done: false, last_seq: 7,
