@@ -182,6 +182,36 @@ test("what a provider program still does after a hard end is over before the nex
   assert.deepEqual(storm.orphans(), []);
 });
 
+test("whichever file is cut in half, the program starts and answers in every other chat", async (t) => {
+  const { app, server, home } = await computer(t);
+  const [half, whole, busy] = [await newChat(server, { title: "one" }), await newChat(server, { title: "two" }), await newChat(server, { title: "three" })];
+  for (const chat of [half, whole]) await server.ask("POST", "/agent", question(chat, "think"));
+  const running = server.request("POST", "/agent", question(busy, "hush"));
+  await until(() => running.text().includes("event: delta"));
+  app.runs.keep(app.runs.running.get(busy));
+  const at = tempDir();
+  fs.cpSync(home, path.join(at, "0"), { recursive: true, filter: (file) => path.basename(file) !== "tmp" });
+  await app.stop();
+  const files = everything(path.join(at, "0")).filter((name) => name.endsWith(".json") && name !== "device.json" && !name.includes(whole));
+  assert.ok(files.length > 5, files.join(" "));
+  for (const [index, name] of files.entries()) {
+    const dir = path.join(at, String(index + 1));
+    fs.cpSync(path.join(at, "0"), dir, { recursive: true });
+    fs.truncateSync(path.join(dir, name), fs.statSync(path.join(dir, name)).size >> 1);
+    const { app: next, server: line } = await computer(t, { home: dir });
+    const { status, json } = await line.ask("GET", `/bookmarks/${whole}/conversation`);
+    assert.deepEqual([status, json?.turns.length], [200, 1], name);
+    assert.equal((await line.ask("POST", "/agent", question(whole, "hi"))).frames.at(-1).type, "final", name);
+    const list = await line.ask("GET", "/bookmarks");
+    assert.equal(list.status, 200, name);
+    if (!name.includes(busy)) assert.equal((await line.ask("GET", `/bookmarks/${busy}/conversation`)).json.turns[0].status, "failed", name);
+    // Its one answer cannot be read any more. That locks the chat no longer than a chat that cannot be read is locked itself.
+    else if (!name.endsWith("chat.json")) assert.equal((await line.ask("POST", "/agent", question(busy, "think"))).frames.at(-1)?.type, "final", name);
+    await next.stop();
+    line.close();
+  }
+});
+
 test("an hour asleep is no hour without a line", { timeout: 30_000 }, async (t) => {
   const { app, server } = await computer(t);
   const chat = await newChat(server);

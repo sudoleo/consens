@@ -399,9 +399,9 @@ export class Api {
   /** The overview lets a cut-off answer go on without opening the chat: with the model it had, and with what the page says in the person's language. */
   async resume(asked, id) {
     const { json: body } = asked;
+    // The same click again, because its answer got lost on the way. The chat may have gone on since.
+    if (this.store.findTurn(id, turnId(id, body.client_request_id))) return success({});
     const last = this.store.turn(id, this.store.get(id).turn_count);
-    // The same click twice: the first one's answer is the last by now.
-    if (last?.client_request_id === body.client_request_id) return success({});
     if (!last || !this.goesOn(id, body.turn)) return stale();
     const { selection } = last.agent_settings;
     const { id: folder, access } = publicProject(this.store.get(id));

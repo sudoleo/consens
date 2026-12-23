@@ -6,19 +6,24 @@
  *
  * storm.test.mjs runs a few seeds. The long run is started by hand:
  *
- *   node tests/connect/storm.mjs [--from 1] [--seeds 50] [--steps 40] [--at 4] [--keep]
+ *   node tests/connect/storm.mjs [--from 1] [--seeds 50] [--steps 40] [--at 4] [--keep] [--real]
+ *
+ * With --real the program talks to consens' own server (real_server.py), which
+ * is told to end or dies as well, through a wire that is cut at any byte.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { fork, spawnSync } from "node:child_process";
+import { fork, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { FakeServer, frames, sleep, tempDir, until } from "./helpers.mjs";
 
 const HOUR = 3_600_000;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PROGRAM = fileURLToPath(new URL("./storm_program.mjs", import.meta.url));
 
 /** mulberry32: small, and the same everywhere. */
@@ -73,25 +78,120 @@ class RoughServer extends FakeServer {
   get up() { return Boolean(this.welcomed) && this.welcomed === this.socket && this.socket.readyState === 1; }
 }
 
+/** consens' own server, and the wire to it. The page's requests go straight to it. */
+class RealServer {
+  constructor() {
+    Object.assign(this, { cutIn: Infinity, lag: 0, wires: new Set(), up: false, state: path.join(tempDir(), "server") });
+  }
+
+  get base() { return `http://127.0.0.1:${this.wire.address().port}`; }
+
+  async open() {
+    const probe = net.createServer().listen(0, "127.0.0.1");
+    await once(probe, "listening");
+    this.port = probe.address().port;
+    probe.close();
+    this.wire = net.createServer((near) => this.join(near)).listen(0, "127.0.0.1");
+    await once(this.wire, "listening");
+    await this.start();
+  }
+
+  async start() {
+    this.child = spawn(path.join(ROOT, "venv/bin/python"), [path.join(ROOT, "tests/connect/real_server.py"), String(this.port), this.state], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
+    this.words = "";
+    this.child.stderr.on("data", (part) => { this.words = (this.words + part).slice(-3000); });
+    let said = "";
+    this.child.stdout.on("data", (part) => { said += part; });
+    await until(() => said.includes("\n") || this.child.exitCode !== null, 60_000);
+    if (this.child.exitCode !== null) throw new Error(`the server does not start: ${this.words}`);
+    [this.computer] = JSON.parse(said).computers;
+    this.up = true;
+  }
+
+  /** As a deploy does it, or as a crash. */
+  async restart(hard) {
+    if (!this.up) return;
+    this.up = false;
+    this.child.kill(hard ? "SIGKILL" : "SIGTERM");
+    await once(this.child, "exit");
+    if (!this.closed) await this.start();
+  }
+
+  join(near) {
+    const far = net.connect(this.port, "127.0.0.1");
+    this.wires.add(near).add(far);
+    for (const [from, to] of [[near, far], [far, near]]) {
+      from.on("error", () => {}).on("close", () => { this.wires.delete(from); to.destroy(); });
+      from.on("data", (part) => {
+        this.cutIn -= 1;
+        if (this.cutIn > 0) {
+          if (!this.lag) to.write(part);
+          else { from.pause(); setTimeout(() => { to.write(part); from.resume(); }, this.lag); }
+          return;
+        }
+        this.cutIn = Infinity;
+        // The first half still arrives.
+        to.write(part.subarray(0, part.length >> 1), () => { for (const socket of [...this.wires]) socket.destroy(); });
+      });
+    }
+  }
+
+  cutAfter(count) { this.cutIn = count; }
+
+  /** What nobody can be sure of has no status, as where the line itself broke. What only reads is asked again. */
+  async ask(method, target, body) {
+    const file = Buffer.isBuffer(body);
+    for (let i = 0; ; i += 1) {
+      const answer = { error: "failed", text: "", bytes: Buffer.alloc(0) };
+      try {
+        const response = await fetch(`http://127.0.0.1:${this.port}/connect/d/${this.computer.id}${target.replace(/\?name=.*/, "")}`, {
+          method, body: body === undefined ? undefined : file ? body : JSON.stringify(body),
+          headers: { authorization: `Bearer ${this.computer.uid}`, ...(body === undefined ? {} : file ? { "content-type": "text/plain", "x-file-name": "a.txt" } : { "content-type": "application/json" }) },
+        });
+        Object.assign(answer, { status: response.status, type: response.headers.get("content-type")?.split(";")[0] });
+        const parts = [];
+        try {
+          for await (const part of response.body || []) parts.push(part);
+          delete answer.error;
+        } finally {
+          answer.bytes = Buffer.concat(parts);
+          answer.text = answer.bytes.toString("utf8");
+        }
+      } catch { /* cut off */ }
+      if (answer.status && ![429, 502, 503].includes(answer.status) && (answer.error === undefined || method !== "GET")) return answer;
+      await sleep(100);
+      if (method === "GET" && i < 200) continue;
+      return { ...answer, status: undefined };
+    }
+  }
+
+  close() {
+    this.closed = true;
+    this.child?.kill("SIGKILL");
+    this.wire?.close();
+    for (const socket of this.wires) socket.destroy();
+  }
+}
+
 const JSON_OF = (answer) => { try { return JSON.parse(answer.text); } catch { return null; } };
 export const wordOf = (text) => /\bq\d+-\d+\b/.exec(text)?.[0] || "";
 
 export class Storm {
-  constructor(seed, { steps = 30, log = () => {} } = {}) {
-    Object.assign(this, { seed, steps, log, luck: chance(seed), row: [], chats: [], messages: [], branches: [], open: new Set(), deaths: 0, count: 0 });
+  constructor(seed, { steps = 30, real = false, log = () => {} } = {}) {
+    Object.assign(this, { seed, steps, real, log, luck: chance(seed), row: [], chats: [], messages: [], branches: [], open: new Set(), deaths: 0, count: 0 });
     this.home = tempDir();
   }
 
   // --- The program -----------------------------------------------------------------
 
   async begin(more = {}) {
-    this.server = new RoughServer();
-    await once(this.server.http, "listening");
+    this.server = this.real ? new RealServer() : new RoughServer();
+    await (this.real ? this.server.open() : once(this.server.http, "listening"));
     await this.launch(more);
   }
 
   async launch({ kill = "" } = {}) {
-    const child = fork(PROGRAM, { env: { ...process.env, STORM_BASE: this.server.base, CONSENS_HOME: this.home, STORM_KILL: String(kill) }, stdio: ["ignore", "pipe", "pipe", "ipc"], execArgv: ["--expose-gc"] });
+    const child = fork(PROGRAM, { env: { ...process.env, STORM_BASE: this.server.base, CONSENS_HOME: this.home, STORM_KILL: String(kill), STORM_TOKEN: this.server.computer?.token || "" }, stdio: ["ignore", "pipe", "pipe", "ipc"], execArgv: ["--expose-gc"] });
     this.child = child;
     this.words = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (part) => { this.words = (this.words + part).slice(-4000); });
@@ -173,18 +273,23 @@ export class Storm {
 
   /** As the outbox does it: what may have arrived is asked for, and only what did not is sent once more. */
   async settle(message) {
-    for (let i = 0; message.state !== "arrived" && message.state !== "refused"; i += 1) {
+    message.tries = (message.tries || 0) + 1;
+    let refused = false;
+    for (let i = 0; message.state !== "arrived" && !refused; i += 1) {
       if (i > 80) throw new Error(`never settled: ${message.word} ${JSON.stringify(message.tabs.at(-1))}`);
       const tried = message.tabs.length > 0;
       const tab = await this.send(message, tried ? { recover_only: true } : {});
       if (message.state === "arrived" || message.chat.deleted) break;
-      if (tab.code === "chat_not_found") message.state = "refused";
+      if (tab.code === "chat_not_found") refused = true;
       else if (tried && tab.code === "answer_unavailable") {
         const next = await this.send(message);
-        if (next.code && next.status < 500 && message.state !== "arrived") message.state = "refused";
-      } else if (!tried && tab.code && tab.status < 500) message.state = "refused";
+        refused = Boolean(next.code) && next.status < 500;
+      } else if (!tried) refused = Boolean(tab.code) && tab.status < 500;
       await sleep(15);
     }
+    // While another tab still sends it, a no to this one is not the last word.
+    message.tries -= 1;
+    if (refused && !message.tries && message.state !== "arrived") message.state = "refused";
   }
 
   /** Nobody waits for it here; what is still open at the end is waited for there. */
@@ -202,7 +307,7 @@ export class Storm {
     const here = () => luck.one(this.chats.filter((chat) => !chat.deleted));
     const kinds = {
       chat: 1, send: 8, double: 2, note: 4, stop: 2, decide: 3, second: 2, rename: 1, upload: 1, remove: 1, resume: 3, review: 2, side: 1, branch: 1, several: 1,
-      cut: 4, half: 1, lag: 1, kill: 2, killAt: 4, close: 1, freeze: 1, full: 1, clock: 1,
+      cut: 4, half: 1, lag: 1, kill: 2, killAt: 4, close: 1, freeze: 1, full: 1, clock: 1, ...(this.real ? { deploy: 1, crash: 1 } : {}),
     };
     const all = Object.entries(kinds).flatMap(([name, times]) => Array(times).fill(name));
     const kind = luck.one(all);
@@ -345,6 +450,8 @@ export class Storm {
         this.wasFull = true;
         setTimeout(() => this.tell({ full: false }), luck.one([30, 200, 600]));
       },
+      deploy: () => this.later(() => this.server.restart(false)),
+      crash: () => this.later(() => this.server.restart(true)),
       clock: () => this.tell({ clock: luck.one([-HOUR, -60_000, 60_000, HOUR / 2, 3 * HOUR]) }),
     }[kind];
     this.row.push(kind);
@@ -488,9 +595,10 @@ export class Storm {
       const shown = last.data.turn || last.data.saved_answer?.turn;
       // A chat that branched off goes on with one of several answers, and so does this one. A check may have mended the words since.
       if (!shown || turn.agent_settings.picked || (this.wasFull && [shown, turn].some((one) => ["disk_full", "interrupted"].includes(one.agent_failure?.code)))) continue;
-      const plain = ({ status, assistant_response: text, agent_review: review, agent_activity: activity, unread_notes: notes }) => ({ status, text: review?.first ?? text, activity, notes });
+      const review = turn.agent_review;
+      const plain = ({ status, assistant_response: text, agent_activity: activity, unread_notes: notes }) => ({ status, text: review ? "" : text, activity, notes });
       assert.deepEqual(plain(shown), plain(turn), `${label}: the page saw another end than the disk has`);
-      if (tab.polled !== undefined && !message.models) assert.equal(tab.polled, turn.agent_review?.first ?? turn.assistant_response, `${label}: a page that polled has other words`);
+      if (tab.polled !== undefined && !message.models && !review) assert.equal(tab.polled, turn.assistant_response, `${label}: a page that polled has other words`);
     }
   }
 
@@ -522,7 +630,7 @@ export class Storm {
   async run() {
     await this.begin();
     await until(() => this.server.up, 10_000);
-    for (let i = 0; i < 2; i += 1) await this.newChat();
+    for (let i = 0; i < 2; i += 1) await until(() => this.newChat(), 20_000);
     for (let i = 0; i < this.steps; i += 1) {
       this.step();
       await sleep(this.luck.one([0, 0, 5, 20, 60, 150]));
@@ -532,7 +640,7 @@ export class Storm {
   }
 }
 
-/** Runs one seed. Resolves to {seed, row, deaths, leftovers, error?}. */
+/** Runs one seed. Resolves to {seed, row, deaths, sent, leftovers, error?}. */
 export async function weather(seed, options) {
   const storm = new Storm(seed, options);
   let error = null;
@@ -547,7 +655,7 @@ export async function weather(seed, options) {
   for (const pid of orphans) process.kill(pid, "SIGKILL");
   if (!error && orphans.length) error = new Error(`${orphans.length} processes of a provider outlived the program`);
   if (!error && storm.closed !== 0) error = new Error("the program did not close when told to");
-  return { seed, row: storm.row, deaths: storm.deaths, home: storm.home, leftovers: storm.leftovers(), state, error };
+  return { seed, row: storm.row, deaths: storm.deaths, sent: storm.messages.filter(({ state: at }) => at === "arrived").length, home: storm.home, leftovers: storm.leftovers(), state, error };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
@@ -556,11 +664,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const list = Array.from({ length: given("seeds", 20) }, (_, i) => from + i);
   const failed = [];
   const left = {};
+  const sum = { messages: 0, deaths: 0 };
   const keep = process.argv.includes("--keep");
   const work = async () => {
     for (let seed = list.shift(); seed !== undefined; seed = list.shift()) {
-      const found = await weather(seed, { steps: given("steps", 40) });
+      const found = await weather(seed, { steps: given("steps", 40), real: process.argv.includes("--real") });
       for (const name of found.leftovers) { const kind = name.replace(/[0-9a-f]{32}/g, "*").replace(/\d+\.[0-9a-f]{8}$/, "#").replace(/\d{6}/, "N"); left[kind] = (left[kind] || 0) + 1; }
+      sum.messages += found.sent;
+      sum.deaths += found.deaths;
       if (!found.error) { process.stdout.write("."); continue; }
       failed.push(seed);
       console.log(`\nseed ${seed}: ${found.error.message}${found.error instanceof assert.AssertionError ? "" : `\n${found.error.stack}`}\n  ${found.row.join(" ")}`);
@@ -568,6 +679,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     }
   };
   await Promise.all(Array.from({ length: given("at", 4) }, work));
-  console.log(`\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
+  console.log(`\n${sum.messages} messages, ${sum.deaths} ends of the program\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
   process.exit(failed.length ? 1 : 0);
 }

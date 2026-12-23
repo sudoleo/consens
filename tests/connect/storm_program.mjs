@@ -14,7 +14,7 @@ import { locate, writeJson } from "../../connect/paths.mjs";
 import { Slots } from "../../connect/slots.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 
-const { STORM_BASE: base, CONSENS_HOME: home, STORM_PACE: pace = "4", STORM_SLOTS: slots = "4", STORM_KILL: kill = "" } = process.env;
+const { STORM_BASE: base, CONSENS_HOME: home, STORM_PACE: pace = "4", STORM_SLOTS: slots = "4", STORM_KILL: kill = "", STORM_TOKEN: token = "" } = process.env;
 const real = { ...fs };
 let left = kill ? Number(kill) : Infinity;
 let full = false;
@@ -57,7 +57,7 @@ const [asked, events, own] = ["asked.jsonl", "events.log", "own.pids"].map(write
 const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
 const person = path.join(home, "person");
 real.mkdirSync(person, { recursive: true });
-if (!readDevice(paths)) writeJson(paths.device, { id: "0011223344556677", token: "cns_dev_test", account: "a@example.com", key: "a".repeat(24), base, name: "Test" });
+if (!readDevice(paths)) writeJson(paths.device, { id: "0011223344556677", token: token || "cns_dev_test", account: "a@example.com", key: "a".repeat(24), base, name: "Test" });
 const device = { ...readDevice(paths), base };
 
 const drivers = Object.fromEntries(["claude", "chatgpt"].map((id) => {
