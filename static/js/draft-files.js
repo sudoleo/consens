@@ -9,11 +9,14 @@
 //
 // sessionStorage holds which record is this tab's, and how much room its
 // files took over the field: that room is there in the first frame, so
-// the field does not grow under the reader when they arrive.
+// the field does not grow under the reader when they arrive. A duplicated tab
+// copies sessionStorage and with it the name of a record that another tab
+// still uses: it takes the files over into a record of its own.
 //
 // Exports: window.App.draftFiles
 //   seed()     the room, before the first paint (app-bootstrap.js)
-//   save()     something about the drafts changed (composer-drafts.js)
+//   save()     something about the drafts changed (composer-drafts.js); looked
+//              at once the running change is complete
 //   forget()   the drafts are gone, and their account with them
 // =====================================================================
 (function () {
@@ -44,11 +47,37 @@
   let tab = mine?.tab || "";
   let written = "";
   let timer = 0;
+  let asked = false;
   let sent = false;
+
+  // A tab holds the lock of its record for as long as its page lives. After a
+  // reload the page before may take a moment to be gone. Without an answer the
+  // record counts as somebody else's: a copy too many expires, a deleted one
+  // of another tab would be lost.
+  const CLAIM_MS = 300;
+  function claim(name) {
+    return new Promise(resolve => {
+      const until = new AbortController();
+      setTimeout(() => until.abort(), CLAIM_MS);
+      try {
+        navigator.locks.request(`consens-draft-${name}`, { signal: until.signal }, () => {
+          resolve(true);
+          return new Promise(() => {});
+        }).catch(() => resolve(false));
+      } catch (_) { resolve(false); }
+    });
+  }
 
   const keepable = file => Boolean(file?.data) && !file.loading && !file.previewOnly && !file.origin;
 
+  // Looked at once the change is complete: while one chat's draft gives way to
+  // another's, its files are for a moment in neither place.
   function save() {
+    if (asked) return;
+    asked = true;
+    queueMicrotask(() => { asked = false; compare(); });
+  }
+  function compare() {
     clearTimeout(timer);
     if (!ready) return;
     const drafts = (App.composerDrafts?.files() || []).map(([key, files]) => [key, files.filter(keepable)]).filter(([, files]) => files.length);
@@ -62,10 +91,19 @@
     const uid = uidNow();
     if (!uid) return;
     written = drafts.length ? now : "";
-    tab ||= crypto.randomUUID?.() || String(Date.now()) + Math.random();
-    mark(drafts.length ? { uid, tab, height: bar()?.offsetHeight || 0, chat: App.composerDrafts.current() } : null);
-    if (!drafts.length) { store.remove(tab); return; }
-    store.put(tab, drafts.map(([key, files]) => [key, files.map(({ name, mime, size, data }) => ({ name, mime, size, data }))]));
+    if (!drafts.length) {
+      mark(null);
+      if (tab) store.remove(tab);
+      return;
+    }
+    if (!tab) {
+      tab = crypto.randomUUID?.() || String(Date.now()) + Math.random();
+      claim(tab);
+    }
+    const place = { uid, tab, height: bar()?.offsetHeight || 0, chat: App.composerDrafts.current() };
+    // Named only once it lies there: until then a reload finds the one before.
+    store.put(tab, drafts.map(([key, files]) => [key, files.map(({ name, mime, size, data }) => ({ name, mime, size, data }))]))
+      .then(kept => { if (kept && written === now) mark(place); });
   }
 
   function forget() {
@@ -102,7 +140,6 @@
     const drafts = await found;
     // Signed out, or somebody else, while it was read.
     if (ready) return;
-    ready = true;
     const uid = mine.uid;
     if (uid === uidNow() && Array.isArray(drafts)) {
       for (const [key, files] of drafts) {
@@ -112,6 +149,12 @@
       }
     }
     release();
+    const before = tab;
+    tab = "";
+    const own = await claim(before);
+    if (ready) return;
+    ready = true;
+    if (own) tab = before;
     // An empty record is one to clear away.
     written = "?";
     save();

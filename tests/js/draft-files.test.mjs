@@ -10,9 +10,22 @@ import { database } from "./helpers/indexedDb.mjs";
 const STORE = "consensio.draftFiles.v1";
 const FILE = { name: "plan.txt", mime: "text/plain", size: 4, data: "cGxhbg==" };
 const contexts = [];
-afterEach(() => contexts.splice(0).forEach(app => app.dom.window.close()));
+// One browser: its tabs share the locks, and a page that goes gives its own up.
+let held = new Map();
+afterEach(() => { held = new Map(); contexts.splice(0).forEach(app => app.dom.window.close()); });
+function locksOf(page) {
+  return { request: (name, { signal }, work) => new Promise((resolve, reject) => {
+    if (!held.has(name)) {
+      held.set(name, page);
+      resolve(Promise.resolve({ name }).then(work));
+    } else signal.addEventListener("abort", () => reject(new Error("AbortError")));
+  }) };
+}
+// The page is gone, as for a reload; what it kept lies in `tab`.
+function gone(page) { for (const [name, owner] of held) if (owner === page.page) held.delete(name); }
 
 function boot(base, { tab = null, uid = "u1", chat = "" } = {}) {
+  const page = {};
   const state = { uid, chat, run: null, temporary: false };
   const app = loadScripts(["static/js/composer-drafts.js", "static/js/device-store.js", "static/js/draft-files.js"], {
     body: '<div id="attachmentBar" hidden></div><textarea id="questionInput"></textarea>',
@@ -20,6 +33,7 @@ function boot(base, { tab = null, uid = "u1", chat = "" } = {}) {
       if (tab) window.sessionStorage.setItem(STORE, tab);
       Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
       window.crypto.randomUUID ||= () => "tab-" + Math.random();
+      Object.defineProperty(window.navigator, "locks", { configurable: true, value: locksOf(page) });
       window.pendingAttachments = [];
       const bar = () => window.document.getElementById("attachmentBar");
       window.renderAttachmentChips = () => {
@@ -44,17 +58,63 @@ function boot(base, { tab = null, uid = "u1", chat = "" } = {}) {
   const { window, document } = app;
   Object.defineProperty(document.getElementById("attachmentBar"), "offsetHeight", { configurable: true, get: () => 58 });
   return {
-    ...app, state,
+    ...app, state, page,
     attach(file = FILE) { window.pendingAttachments.push({ ...file }); window.renderAttachmentChips(); },
     show(chat, type = "saved-view", detail = {}) { state.chat = chat; window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change", { detail: { type, ...detail } })); },
     signedIn: next => { state.uid = next; window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { known: true, uid: next || null } })); },
     files: () => window.pendingAttachments.map(file => file.name),
     tab: () => window.sessionStorage.getItem(STORE),
-    settle: () => new Promise(resolve => setTimeout(resolve, 330)),
+    settle: (ms = 330) => new Promise(resolve => setTimeout(resolve, ms)),
   };
 }
 
+const names = base => [...base.records.values()].map(drafts => drafts.map(([key, files]) => `${key}: ${files.map(file => file.name)}`).join("; ")).sort();
+
 describe("the files of a draft", () => {
+  it("are each tab's own once a tab was duplicated, and still come back to both", async () => {
+    const base = database();
+    const first = boot(base);
+    first.attach();
+    await first.settle();
+    // Duplicating copies sessionStorage while the first tab stays open.
+    const second = boot(base, { tab: first.tab() });
+    await second.settle(700);
+    expect(second.files()).toEqual(["plan.txt"]);
+
+    second.window.pendingAttachments = [];
+    second.window.renderAttachmentChips();
+    await second.settle();
+    expect(names(base)).toEqual(["new: plan.txt"]);
+    second.attach({ ...FILE, name: "other.txt" });
+    await second.settle();
+    expect(names(base)).toEqual(["new: other.txt", "new: plan.txt"]);
+
+    for (const [page, file] of [[first, "plan.txt"], [second, "other.txt"]]) {
+      const tab = page.tab();
+      gone(page);
+      const again = boot(base, { tab });
+      await again.settle();
+      expect(again.files()).toEqual([file]);
+    }
+    expect(base.records.size).toBe(2);
+  });
+
+  it("stay stored through every moment of a change of chat", async () => {
+    const base = database();
+    const page = boot(base);
+    page.show("alpha");
+    page.attach();
+    await page.settle();
+    const tab = page.tab();
+    const seen = [];
+    const look = () => seen.push(`${names(base)} ${page.tab() === null ? "lost" : "marked"}`);
+    page.show("beta");
+    look();
+    for (let step = 0; step < 40; step += 1) { await new Promise(resolve => setTimeout(resolve, 10)); look(); }
+    expect(new Set(seen)).toEqual(new Set(["alpha: plan.txt marked"]));
+    expect(JSON.parse(page.tab()).tab).toBe(JSON.parse(tab).tab);
+  });
+
   it("are there again after a reload, each with its chat, and their room from the first frame", async () => {
     const base = database();
     const page = boot(base);
@@ -64,6 +124,8 @@ describe("the files of a draft", () => {
     page.show("beta");
     page.show("");
     await page.settle();
+
+    gone(page);
 
     const again = boot(base, { tab: page.tab() });
     again.window.App.draftFiles.seed();
@@ -136,6 +198,7 @@ describe("the files of a draft", () => {
     const page = boot(base);
     page.attach();
     await page.settle();
+    gone(page);
     const again = boot(base, { tab: page.tab() });
     again.show("", "created", { context: { metadata: { unsent: true } } });
     await again.settle();
@@ -148,6 +211,7 @@ describe("the files of a draft", () => {
     const page = boot(base);
     page.attach();
     await page.settle();
+    gone(page);
     const again = boot(base, { tab: page.tab() });
     again.show("", "created", { context: { metadata: { resumed: true } } });
     await vi.waitFor(() => expect(again.files()).toEqual(["plan.txt"]));

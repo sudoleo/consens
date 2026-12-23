@@ -1253,9 +1253,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Entwürfe überstehen das Neuladen im Bereich `drafts` (je Tab ein Eintrag,
   höchstens 5, 7 Tage). Welcher Eintrag zum Tab gehört, steht in
   sessionStorage `consensio.draftFiles.v1`, dazu die Höhe der Dateizeile: `seed()`
-  hält ihren Platz im ersten Bild frei. Geschrieben wird bei
-  `consensio:attachments-change` und mit jedem `composerDrafts.save()`, Entferntes
-  und Gesendetes sofort. Nie gespeichert werden Dateien temporärer
+  hält ihren Platz im ersten Bild frei. Verglichen wird bei
+  `consensio:attachments-change` und mit jedem `composerDrafts.save()`, aber erst,
+  wenn der Wechsel fertig ist (Microtask), Entferntes und Gesendetes wird sofort
+  geschrieben. Der neue Stand ersetzt den alten in einer Transaktion, sein Name
+  steht erst danach in sessionStorage. Solange seine Seite lebt, hält ein Tab die
+  Sperre seines Eintrags (`navigator.locks`, `consens-draft-<Tab>`): Ein
+  duplizierter Tab bekommt sie nicht und übernimmt die Dateien in einen eigenen
+  Eintrag. Nie gespeichert werden Dateien temporärer
   Chats und aus Google Drive. Tests: `tests/js/draft-files.test.mjs`.
 - **`watch-state.js`** — besitzt Telegram-, Limit-, Request- und Session-Epoch-
   State des Watch-Frontends. `watch.js` hält nur Seite, Pille und Anmeldung.
