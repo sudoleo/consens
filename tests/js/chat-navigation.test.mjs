@@ -195,8 +195,93 @@ describe("Watches, opened by hand", () => {
     await later();
     ctx.App.watch.open();
     ctx.registry.update(run.runId, context => { context.metadata.unsent = false; });
+    const length = ctx.window.history.length;
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.window.history.length]).toEqual([["n", "", "#chat=n"], length]);
+    await ctx.go(1);
+    expect(ctx.watching()).toBe(true);
+  });
+
+  it("is still reached with Forward when that chat gets its address only after Back", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    const run = ctx.registry.create({ question: "Q", bookmarkId: "n", config: { executionMode: "agent" }, metadata: { unsent: true } });
+    await later();
+    ctx.App.watch.open();
+    await ctx.go(-1);
+    ctx.registry.update(run.runId, context => { context.metadata.unsent = false; });
+    await later();
+    expect(ctx.at()).toEqual(["n", "", "#chat=n"]);
+    await ctx.go(1);
+    expect(ctx.watching()).toBe(true);
+    // A chat chosen after that is a step again.
+    await ctx.go(-1);
+    await ctx.open("a");
+    await later();
     await ctx.go(-1);
     expect(ctx.at()).toEqual(["n", "", "#chat=n"]);
+  });
+});
+
+describe("a step to a chat that is gone, from a first message still on its way", () => {
+  it("leaves that message's address in the entry, and what Forward leads to", async () => {
+    const ctx = load("/app", { ...all(), a: chat("a") });
+    await ctx.settled();
+    for (const id of ["a", "b"]) { await ctx.open(id); await later(); }
+    await ctx.go(-1);
+    ctx.forgetView("a");
+    ctx.forgetView("b");
+    ctx.document.getElementById("newRunButton").click();
+    await later();
+    const run = ctx.registry.create({ question: "Q", bookmarkId: "n", config: { executionMode: "agent" }, metadata: { unsent: true } });
+    await later();
+    ctx.server.a = "gone";
+    const length = ctx.window.history.length;
+    await ctx.go(-1);
+    ctx.registry.update(run.runId, context => { context.metadata.unsent = false; });
+    await later();
+    expect([ctx.at(), ctx.window.history.length]).toEqual([["n", "", "#chat=n"], length]);
+    await ctx.go(1);
+    expect(ctx.at()).toEqual(["", "", ""]);
+  });
+});
+
+describe("an address typed by hand", () => {
+  const typeIn = async (ctx, id) => { ctx.window.location.hash = `#chat=${id}`; await later(); };
+
+  it("is a step of its own: Back leads to where it was typed", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await typeIn(ctx, "a");
+    expect(ctx.at()).toEqual(["a", "", "#chat=a"]);
+    await ctx.go(-1);
+    expect(ctx.at()).toEqual(["", "", ""]);
+    await ctx.go(1);
+    expect(ctx.at()).toEqual(["a", "", "#chat=a"]);
+    await typeIn(ctx, "b");
+    await ctx.open("c");
+    await later();
+    await ctx.go(-1);
+    expect(ctx.at()).toEqual(["b", "", "#chat=b"]);
+    await ctx.go(-2);
+    expect(ctx.at()).toEqual(["", "", ""]);
+  });
+
+  it("is told from the chat behind a page that was loaded at its own address", async () => {
+    const ctx = load("/app/watches", all());
+    await ctx.settled();
+    // As watch.js closes such a page.
+    ctx.document.body.classList.remove("is-watch-view");
+    ctx.window.history.replaceState(null, "", "/app");
+    ctx.App.chatAddress.sync();
+    await ctx.open("a");
+    await later();
+    // Over the chat lies the menu: Back closes it and takes its step back.
+    ctx.document.querySelector(".sidebar").classList.add("active");
+    await ctx.go(-1);
+    expect(ctx.at()).toEqual(["a", "", "#chat=a"]);
+    await ctx.go(-1);
+    expect(ctx.at()).toEqual(["", "", ""]);
   });
 });
 
@@ -219,6 +304,17 @@ describe("Back while the chat of the load is on its way", () => {
     await page.settled();
     expect(page.at()).toEqual(["a", "", "#chat=a"]);
     expect(page.asked).toEqual(["a"]);
+  });
+
+  it("also when its row was clicked before that", async () => {
+    const slow = held();
+    const page = load("/app#chat=b", { ...all(), b: slow }, { behind: "/app#chat=a" });
+    page.open("b");
+    await page.go(-1);
+    slow.give(chat("b"));
+    await page.settled();
+    expect(page.at()).toEqual(["a", "", "#chat=a"]);
+    expect(page.drawn.map(([id]) => id)).toEqual(["a"]);
   });
 
   it("goes to the start screen when that is what the address says", async () => {
@@ -372,6 +468,27 @@ describe("a chat on screen whose new answer comes by itself", () => {
     await check;
     expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
   });
+
+  it.each([["the older one first", ["old", "fresh"]], ["the newer one first", ["fresh", "old"]]])(
+    "gets the newer of two checks on their way at once, %s", async (_, order) => {
+      const ctx = load("/app", all());
+      await ctx.settled();
+      await ctx.open("a");
+      const checks = { old: held(), fresh: held() }, views = { old: chat("a"), fresh: longer };
+      ctx.server.a = checks.old;
+      ctx.open("a");
+      await later();
+      ctx.server.a = checks.fresh;
+      ctx.open("a");
+      await later();
+      for (const check of order) { checks[check].give(views[check]); await later(); }
+      expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+      // It is also what is kept of the chat.
+      await ctx.open("b");
+      ctx.server.a = held();
+      ctx.open("a");
+      expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
+    });
 
   it("is built with the answer that comes while the phone menu closes", async () => {
     const ctx = load("/app", all());

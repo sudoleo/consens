@@ -233,6 +233,10 @@ let bookmarksLoading = false;
 let bookmarksLoadRequestId = 0;
 let openedBookmarkId = null;
 const bookmarkDetailCache = new Map();
+// Every request for a chat gets the next number. Two for the same chat can be
+// on their way at once: the answer to the later one counts, whichever comes last.
+let bookmarkAsks = 0;
+let bookmarkDetailAsked = 0;
 // The chats opened last, as they were shown (detail plus transcript), newest
 // last: switching back shows one at once and checks it in the background
 // (openBookmark). Every save of a chat drops its entry.
@@ -3581,6 +3585,7 @@ async function loadBookmarkDetail(bookmarkId) {
   const requestUid = requestUser.uid;
   const requestGeneration = authState.generation;
   const changes = bookmarkChangesOf(bookmarkId);
+  const asked = ++bookmarkAsks;
   const idToken = await requestUser.getIdToken(false);
   if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
     throw new Error("The account changed while this chat was loading.");
@@ -3602,7 +3607,8 @@ async function loadBookmarkDetail(bookmarkId) {
       { gone: response.status === 403 || response.status === 404 });
   }
   // Old already when it arrives: nobody else gets to see it.
-  if (bookmarkChangesOf(bookmarkId) === changes) {
+  if (bookmarkChangesOf(bookmarkId) === changes && !(bookmarkDetailCache.has(bookmarkId) && bookmarkDetailAsked > asked)) {
+    bookmarkDetailAsked = asked;
     bookmarkDetailCache.clear();
     bookmarkDetailCache.set(bookmarkId, data.bookmark);
   }
@@ -3695,6 +3701,7 @@ function giveViewBack() {
 // that is missing, broken or belongs to another chat falls back to the saved
 // continuation data.
 async function loadBookmarkView(bookmarkId) {
+  const asked = ++bookmarkAsks;
   const conversation = loadBookmarkConversation(bookmarkId).catch(error => ({ error }));
   const bookmark = await loadBookmarkDetail(bookmarkId);
   const result = await conversation;
@@ -3713,7 +3720,7 @@ async function loadBookmarkView(bookmarkId) {
       running = result.running || null;
     }
   }
-  return { bookmark, turns, conversationLoadFailed, running };
+  return { bookmark, turns, conversationLoadFailed, running, asked };
 }
 function bookmarkChangesOf(bookmarkId) { return bookmarkChanges.get(bookmarkId) || 0; }
 function noteBookmarkChange(bookmarkId) {
@@ -3914,14 +3921,16 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
       const fresh = await loadCurrentBookmarkView(bookmarkId);
       // A chat chosen meanwhile may still fail and leave this one on screen.
       await registry.whenDecided();
+      // Another check of it may have ended meanwhile.
+      const latest = bookmarkViewCache.get(bookmarkId) || cached;
       // Left, a run took it over, or a newer view of it is there already.
       const stillShown = activeBookmarkId() === bookmarkId && registry.visible() === checkedRun
-        && (bookmarkViewCache.get(bookmarkId) || cached) === cached && isCurrentAuthenticatedUser(requestUid, requestGeneration)
+        && !(latest.asked > fresh.asked) && isCurrentAuthenticatedUser(requestUid, requestGeneration)
         && bookmarkWriteAllowed(requestUid, bookmarkId);
       // A transcript that failed to load says nothing new: the full view on
       // screen stays, and so does its cache entry.
       if (!stillShown || fresh.conversationLoadFailed || fresh.outdated) return true;
-      if (bookmarkViewSignature(fresh) !== bookmarkViewSignature(cached)) {
+      if (bookmarkViewSignature(fresh) !== bookmarkViewSignature(latest)) {
         loadSingleBookmarkUI(fresh.bookmark, fresh.turns, { conversationLoadFailed: fresh.conversationLoadFailed,
           running: fresh.running, unasked: true });
       }

@@ -137,6 +137,16 @@ describe("Continue in a new chat (chat-branch.js)", () => {
     expect(document.getElementById("questionInput").value).toBe("draft");
   });
 
+  it("leaves Watches open when they were opened while the server copied", async () => {
+    const { window, document } = boot();
+    document.body.insertAdjacentHTML("beforeend", EARLIER);
+    const editing = window.App.chatBranch.edit(document.querySelector(".thread-ask-bubble"));
+    document.body.classList.add("is-watch-view");
+    await editing;
+    expect(window.openBookmark).not.toHaveBeenCalled();
+    expect(document.getElementById("questionInput").value).toBe("draft");
+  });
+
   it("leaves the field alone when the copy cannot be opened", async () => {
     const { window, document } = boot();
     document.body.insertAdjacentHTML("beforeend", EARLIER);

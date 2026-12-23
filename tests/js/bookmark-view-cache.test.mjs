@@ -364,3 +364,21 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
     expect(deleteBookmark).not.toHaveBeenCalled();
   });
 });
+
+describe("the detail of a chat asked for twice", () => {
+  it.each([["the older answer first", [0, 1]], ["the newer answer first", [1, 0]]])("is kept as the later request saw it, %s", async (_, order) => {
+    const answers = [];
+    const cache = new Map();
+    const load = Function("window", "auth", "authState", "isCurrentAuthenticatedUser", "bookmarkChangesOf", "bookmarkDetailCache", "fetch",
+      `let bookmarkAsks = 0, bookmarkDetailAsked = 0; ${slice("async function loadBookmarkDetail(", "// The chat on screen is marked in the list")} return loadBookmarkDetail;`)(
+      { App: {} }, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 }, () => true, () => 0, cache,
+      () => new Promise(resolve => answers.push(title => resolve({ ok: true, json: async () => ({ bookmark: { title } }) }))));
+    const both = [load("a"), load("a")];
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    for (const which of order) {
+      answers[which](["old", "new"][which]);
+      await both[which];
+    }
+    expect(cache.get("a")).toEqual({ title: "new" });
+  });
+});

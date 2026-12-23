@@ -29,11 +29,15 @@ async function play(seed) {
   const pass = ms => vi.advanceTimersByTimeAsync(ms);
   const wait = most => new Promise(resolve => setTimeout(resolve, below(most)));
   const log = [], errors = [];
+  let choices = 0;
 
   // The entries of the tab, and whose step each popstate answers.
   // `chat`: the entry of the last chat, which Watches may stand over.
-  const tab = { index: 0, length: 1, pending: [], chat: 0 };
+  // `came`: the choices made when a step by hand last ended. Only a choice
+  // after it adds an entry: any other would cut off what Forward leads to.
+  const tab = { index: 0, length: 1, pending: [], chat: 0, came: -1 };
   let byHand = () => {};
+  const problem = what => errors.push(`${what} after ${log.length} entries`);
   const start = pick(["/app", "/app#chat=a"]);
   const ctx = load(start, {}, { files: ["static/js/query-send.js", "static/js/chat-branch.js"], before(window) {
     window.innerWidth = pick([1400, 390]);
@@ -42,6 +46,7 @@ async function play(seed) {
     const go = history.go.bind(history), push = history.pushState.bind(history);
     history.pushState = (...args) => {
       push(...args);
+      if (tab.came === choices && window.location.pathname === "/app") problem(`${window.location.hash || "/app"} added without a choice`);
       tab.length = (tab.index += 1) + 1;
       // A new entry drops the steps not taken yet.
       tab.pending = [];
@@ -52,13 +57,23 @@ async function play(seed) {
     history.go = step => { tab.pending.unshift([step, false]); go(step); };
     history.back = () => history.go(-1);
     tab.go = step => { tab.pending.push([step, true]); go(step); };
+    // An address typed by hand: a new entry, unless it is the one that stands there.
+    tab.enter = id => {
+      if (window.location.hash === `#chat=${id}`) return;
+      tab.length = tab.index + 2;
+      tab.pending.push([1, true]);
+      window.location.hash = `#chat=${id}`;
+    };
     // Before the page's own listeners: what it does with the step comes after.
     window.addEventListener("popstate", () => {
       const [step, hand] = tab.pending.shift();
       tab.index += step;
       const covered = window.location.pathname !== "/app", uncovered = tab.index === tab.chat;
       if (!covered) tab.chat = tab.index;
-      if (hand) byHand({ covered, uncovered, id: window.location.hash.replace("#chat=", "") });
+      if (!hand) return;
+      byHand({ covered, uncovered, id: window.location.hash.replace("#chat=", "") });
+      // Uncovered while a choice is on its way: that one is still to come.
+      if (!(uncovered && registry.awaited())) tab.came = choices;
     });
   } });
   const { window, document, registry, App, server } = ctx;
@@ -82,19 +97,34 @@ async function play(seed) {
   serve("broken", null);
 
   // ---- What is wanted ----
-  let wanted = start === "/app" ? "" : "a", choices = 0, made = 0, asks = 0, editing = false;
+  let wanted = start === "/app" ? "" : "a", made = 0, asks = 0, editing = false, over = false;
   const drafts = new Map();
-  // A chat that does not open leaves the view that stands there now.
-  const choose = (id, opens = !id || Boolean(known[id]) && !gone.has(id)) => { choices += 1; wanted = opens ? id : screen(); };
-  const letGo = () => { if (registry.seeking()) wanted = screen(); };
+  // A chat that does not open leaves the view that stands there now. The page
+  // over the chat stays until the computer has answered (`opens` is given),
+  // and for a chat deleted here.
+  const choose = (id, opens) => {
+    choices += 1;
+    if (opens === undefined && !gone.has(id)) over = false;
+    wanted = (opens ?? (!id || Boolean(known[id]) && !gone.has(id))) ? id : screen();
+  };
+  const letGo = () => {
+    if (!registry.seeking()) return;
+    asks += 1;
+    wanted = screen();
+  };
   // The computer of d is asked: it is there after all, or stays away.
   const asked = id => {
     if (!ctx.away.has(id) || registry.findByBookmarkId(id) || gone.has(id)) return undefined;
-    const comes = next() < .5, ask = (asks += 1);
-    App.connect.load = () => wait(80).then(() => { if (comes && ask === asks) ctx.away.delete("d"); });
+    const comes = next() < .5, ask = (asks += 1), choice = choices + 1;
+    App.connect.load = () => wait(80).then(() => {
+      if (!comes || ask !== asks) return;
+      ctx.away.delete("d");
+      if (choice === choices && wanted === id) over = false;
+    });
     return comes;
   };
   byHand = ({ covered, uncovered, id }) => {
+    over = covered;
     if (covered) letGo();
     // Two entries of one chat side by side: nothing changes on screen.
     else if (!uncovered && (id !== screen() || registry.awaited())) choose(id, asked(id));
@@ -102,7 +132,7 @@ async function play(seed) {
 
   App.connect = { load: async () => {}, chatComputer: () => "Mac" };
   App.bookmarkUi = { added({ id }) {
-    if (editing === choices) { choices += 1; wanted = id; }
+    if (editing === choices && !over) choose(id, true);
   } };
   App.withRequestDeadline = run => run(new window.AbortController().signal);
   App.toast = () => {};
@@ -154,7 +184,11 @@ async function play(seed) {
       return id;
     },
     step() {
-      const steps = [-2, -1, -1, -1, 1, 1, 2].filter(step => tab.index + step >= 0 && tab.index + step < tab.length);
+      // The page may take back the entry of a chat that does not open at the
+      // same moment. Two steps of one entry each add up; a longer one by hand
+      // cannot be told from the page's own.
+      const first = registry.opening() && (registry.seeking() || !known[registry.opening()]) ? Math.max(1, tab.index - 1) : 0;
+      const steps = [-2, -1, -1, -1, 1, 1, 2].filter(step => tab.index + step >= first && tab.index + step < tab.length);
       if (!steps.length || tab.pending.length) return "";
       const step = pick(steps);
       tab.go(step);
@@ -173,7 +207,18 @@ async function play(seed) {
       ctx.type(text);
       return text;
     },
-    watches() { letGo(); App.watch.open(); },
+    watches() {
+      letGo();
+      over = true;
+      App.watch.open();
+    },
+    // An address typed over the one that stands there.
+    enter() {
+      if (ctx.watching() || tab.pending.length) return "";
+      const id = pick([...GOOD, "gone", "broken"]);
+      tab.enter(id);
+      return id;
+    },
     // An earlier question again, in a copy of the chat.
     edit() {
       if (ctx.watching() || registry.opening() || !screen() || editing !== false) return;
@@ -198,6 +243,17 @@ async function play(seed) {
       if (screen() === id) ctx.open(id, { unasked: true });
       return id;
     },
+    // The row of the chat on screen twice, and between the two its answer ends
+    // where this page does not hear of it.
+    again() {
+      const id = screen();
+      if (!GOOD.includes(id) || gone.has(id) || ctx.away.has(id) || registry.awaited() || registry.visible() || registry.findByBookmarkId(id)) return "";
+      choose(id);
+      ctx.open(id);
+      grow(id);
+      ctx.open(id);
+      return id;
+    },
     // A turn of another tab is followed here.
     follow() {
       const id = pick(GOOD);
@@ -212,17 +268,19 @@ async function play(seed) {
       if (gone.size || next() < .8) return "";
       const id = pick(["b", "c"]);
       gone.add(id);
-      if (registry.opening() === id || screen() === id) choose("");
+      // Its row's menu leaves the page over the chat open.
+      if (registry.opening() === id || screen() === id) { choices += 1; wanted = ""; }
       else if (wanted === id) wanted = screen();
       ctx.remove(id);
       return id;
     },
   };
-  const names = ["open", "open", "open", "step", "step", "step", "fresh", "send", "send", "type", "type", "type", "watches", "edit",
-    "answer", "answer", "follow", "away", "remove"];
+  const names = ["open", "open", "open", "step", "step", "step", "fresh", "send", "send", "type", "type", "type", "watches", "enter", "edit",
+    "again", "answer", "answer", "follow", "away", "remove"];
 
   const check = async () => {
     await pass(1500);
+    expect([ctx.watching(), window.history.length], `start value ${seed}: ${log.join(", ")}`).toEqual([over, tab.length]);
     if (ctx.watching()) { tab.go(-1); await pass(1500); }
     const shown = screen();
     const state = { shown, address: window.location.hash, draft: ctx.typed(), start: ctx.hero(), loading: registry.opening(),
@@ -254,7 +312,9 @@ async function play(seed) {
 }
 
 describe("any order of choices, answers and background events", () => {
+  // Three seconds; the limit only ends a game that hangs, as a busy computer
+  // needs ten times as long.
   it("ends with the chat wanted last, its draft and nothing loading", async () => {
     for (let game = 1; game <= GAMES; game += 1) await play(game);
-  }, 30000);
+  }, 180000);
 });
