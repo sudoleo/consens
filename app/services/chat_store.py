@@ -234,6 +234,10 @@ class TurnStatusConflict(ChatStoreError):
     pass
 
 
+class AnswerStillRunning(TurnStatusConflict):
+    """The next question of a chat whose answer is still being written."""
+
+
 class ChatQuotaExceeded(ChatStoreError):
     """Ein Eigentuemer-Limit (Chats pro Konto, Turns pro Chat) ist erreicht."""
 
@@ -259,6 +263,10 @@ def normalize_title(value: object) -> str:
 
 
 def derive_title(question: object) -> str:
+    """The first words of a message, or of the passage it consists of."""
+    from app.services.agent_memory import QUOTE_ONLY_PREFIX, user_words
+    if isinstance(question, str):
+        question = user_words(question).strip() or question.removeprefix(QUOTE_ONLY_PREFIX)
     return _collapse_whitespace(question)[:CHAT_TITLE_MAX_LENGTH]
 
 
@@ -1004,7 +1012,7 @@ class ChatStore:
             if execution_mode == "agent":
                 lock_until = chat_data.get("agent_lock_until")
                 if isinstance(lock_until, datetime) and lock_until > datetime.now(timezone.utc):
-                    raise TurnStatusConflict("An agent turn is already running in this conversation")
+                    raise AnswerStillRunning("An agent turn is already running in this conversation")
             position = _safe_non_negative_int(chat_data.get("turn_count")) + 1
             # In der Transaktion, damit parallele Anlagen das Limit nicht
             # gemeinsam ueberschiessen koennen. turn_count liegt hier ohnehin
