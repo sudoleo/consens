@@ -377,7 +377,6 @@
       button = document.createElement("button");
       button.type = "button"; button.className = "chat-scroll-latest";
       button.innerHTML = '<svg class="chat-scroll-latest-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 4v12m-4.5-4.5L10 16l4.5-4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Latest message</span>';
-      button.setAttribute("aria-label", "Scroll to the latest message");
       button.hidden = true;
       button.addEventListener("click", event => {
         start("latest");

@@ -287,7 +287,6 @@
   "Too many requests in a short time. {0}": "Zu viele Anfragen in kurzer Zeit. {0}",
   "Logging in isn’t possible right now. Check your connection and try again.": "Anmelden ist gerade nicht möglich. Prüf deine Verbindung und versuch es noch einmal.",
   "Latest message": "Neueste Nachricht",
-  "Scroll to the latest message": "Zur neuesten Nachricht scrollen",
   "You’ve reached the maximum number of saved chats. Delete an old chat to start a new one.": "Du hast die maximale Zahl gespeicherter Chats erreicht. Lösche einen alten Chat, um einen neuen zu beginnen.",
   "This chat has reached its maximum length. Start a new chat to continue.": "Dieser Chat hat seine maximale Länge erreicht. Starte einen neuen Chat, um weiterzumachen.",
   "Too many new chats in a short time. Wait a moment and try again.": "Zu viele neue Chats in kurzer Zeit. Warte kurz und versuch es noch einmal.",

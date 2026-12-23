@@ -868,7 +868,7 @@ onIdTokenChanged(auth, async (user) => {
       // Vollstaendig steht sie im Tooltip und oben im Menue.
       accountIdentity.textContent = displayName || user.email.split("@")[0];
       accountIdentity.title = user.email;
-      accountIdentity.setAttribute("aria-label", `Account menu for ${user.email}`);
+      accountIdentity.setAttribute("aria-label", window.App.t("Account menu for {email}", { email: user.email }));
       accountIdentity.setAttribute("aria-expanded", "false");
       accountIdentity.hidden = false;
       accountIdentity.onclick = e => { e.stopPropagation(); toggleAccountMenu(accountIdentity); };
@@ -4393,20 +4393,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   openBookmarkMenu = { menu, button, row };
   // Read at every key: "Move to project" fills the menu anew (chat-projects.js).
   const menuItems = () => [...menu.querySelectorAll(".bookmark-menu-item")];
-  const focusItem = index => {
-    const items = menuItems();
-    items[(index + items.length) % items.length]?.focus({ preventScroll: true });
-  };
-  menu.addEventListener("keydown", event => {
-    const items = menuItems();
-    const index = items.indexOf(document.activeElement);
-    if (event.key === "ArrowDown") { event.preventDefault(); focusItem(index + 1); }
-    else if (event.key === "ArrowUp") { event.preventDefault(); focusItem(index - 1); }
-    else if (event.key === "Home") { event.preventDefault(); focusItem(0); }
-    else if (event.key === "End") { event.preventDefault(); focusItem(items.length - 1); }
-    else if (event.key === "Escape") { event.preventDefault(); closeBookmarkMenu({ focus: true }); }
-    else if (event.key === "Tab") closeBookmarkMenu();
-  });
+  window.App.popover?.menuKeys?.(menu, { items: menuItems, close: options => closeBookmarkMenu(options), opener: button });
   menu.addEventListener("click", event => {
     const item = event.target.closest(".bookmark-menu-item");
     if (!item) return;
@@ -4435,7 +4422,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   // Keyboard users land on the first item; after a pointer press the menu
   // itself holds focus, so the arrow keys still reach the items.
   menu.tabIndex = -1;
-  if (keyboard) focusItem(0);
+  if (keyboard) menuItems()[0]?.focus({ preventScroll: true });
   else menu.focus({ preventScroll: true });
 }
 function deleteBookmarkRow(bookmarkId, { trigger = null, keyboard = false } = {}) {

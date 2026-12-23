@@ -1800,10 +1800,13 @@ def test_states_stay_readable_with_forced_colours(browser, phase4_server):
         assert all(bar.evaluate(seen) for bar in page.locator(LIMITS).locator(".limit-bar > i, .limits-mark.is-consens").all())
         shot(page, "limits-kontrast")
         page.keyboard.press("Escape")
+        assert page.locator("#questionInput").evaluate("el => getComputedStyle(el).borderTopColor === getComputedStyle(document.body).backgroundColor")
         open_setup(page)
         assert page.evaluate("""() => document.querySelector('#connectDialog').getAnimations({ subtree: true })
           .every(animation => animation.effect.getComputedTiming().iterations !== Infinity)"""), "nothing keeps moving"
         shot(page, "einrichtung-kontrast")
+        page.evaluate("() => document.body.insertAdjacentHTML('beforeend', '<div class=\"memory-segmented\"><span class=\"memory-segmented-thumb\"></span></div>')")
+        assert page.locator("body > .memory-segmented > span").evaluate("el => getComputedStyle(el).borderTopWidth") == "2px"
     finally:
         context.close()
 

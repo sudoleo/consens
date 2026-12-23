@@ -221,6 +221,34 @@ def test_the_level_in_the_menu(browser, phase4_server, view):
         context.close()
 
 
+def test_each_level_of_the_menu_says_what_it_holds(browser, phase4_server):
+    """A list holds choices only: "Back" stands beside it, and rows that lead on are buttons."""
+    station = Station(chats=CHATS)
+    context, page = open_app(browser, phase4_server, station, DESKTOP)
+    menu, lists = page.locator(MENU), page.locator(MENU).get_by_role("listbox")
+    strays = """n => [...n.querySelectorAll('[role="listbox"], [role="menu"]')].flatMap(list => [...list.querySelectorAll('button')]
+      .filter(row => row.getAttribute('role') !== (list.getAttribute('role') === 'menu' ? 'menuitem' : 'option')).map(row => row.textContent))"""
+    try:
+        pick(page, OPUS)
+        page.wait_for_function("id => App.connectAccess.of(id)?.status === 'ready'", arg=MAC)
+        for level, choices in (("", 0), ("access", 3), ("effort", None), ("models", None)):
+            if not menu.is_visible():
+                open_models(page)
+            settled(menu)
+            if level:
+                menu.locator(f'[data-picker-level="{level}"]').click()
+                settled(menu)
+            assert menu.evaluate(strays) == [], level or "overview"
+            if choices is not None:
+                expect(menu.get_by_role("option")).to_have_count(choices)
+            if choices:
+                expect(lists).to_have_accessible_name("Claude")
+            page.keyboard.press("Escape")
+            page.keyboard.press("Escape")
+    finally:
+        context.close()
+
+
 @VIEWS
 @pytest.mark.parametrize("hold, name", [(COMMAND, "2-befehl"), (NETWORK, "2b-adresse"), (PAGE, "2g-seite"), (PLAIN, "2c-frage"), (ROWS, "2d-frage-mehrere")],
                          ids=["command", "network", "page", "plain", "rows"])
@@ -252,6 +280,10 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         else:
             card.locator(".agent-ask-row").nth(2).click()
             card.locator(".agent-ask-row").nth(0).click()
+            page.emulate_media(forced_colors="active")
+            signs = card.locator(".agent-ask-row-check svg")
+            assert [signs.nth(n).is_visible() for n in range(3)] == [True, False, True], "a contrast mode shows what is chosen"
+            page.emulate_media(forced_colors="none")
             picture(page, "2e-frage-gewaehlt", view)
             card.locator(".agent-hold-continue").click()
         expect(card).to_have_count(0)

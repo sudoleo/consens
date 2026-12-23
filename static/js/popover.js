@@ -174,7 +174,7 @@
 
   // The account menu's keyboard, for every menu: the arrows wrap, Home/End
   // jump, Escape closes and hands focus back to the opener, Tab leaves the
-  // menu (and closes it) in the page's own order. A sheet keeps Tab inside
+  // menu (and closes it) for what follows its opener. A sheet keeps Tab inside
   // (onSheetKey).
   function menuKeys(container, { items = null, close, opener = null } = {}) {
     if (!container || container.__popoverKeys) return;
@@ -200,6 +200,10 @@
         const back = typeof opener === "function" ? opener() : opener;
         if (back?.isConnected && !container.contains(back)) back.focus({ preventScroll: true });
       } else if (event.key === "Tab") {
+        // The key goes on from the opener: a menu drawn at the end of the
+        // page would send it to the page's start.
+        const back = typeof opener === "function" ? opener() : opener;
+        if (back?.isConnected && !container.contains(back)) back.focus({ preventScroll: true });
         close?.({ reason: "tab", focus: false });
       }
     });

@@ -227,7 +227,7 @@
     const number = document.getElementById("sidebarTasksCount");
     say(number, count ? App.format.number(count) : "");
     const label = !count ? App.t("Tasks")
-      : works ? App.t("Tasks, {count} running", { count }) : App.t("Tasks, waiting for you: {count}", { count });
+      : works ? count === 1 ? App.t("Tasks, 1 running") : App.t("Tasks, {count} running", { count }) : count === 1 ? App.t("Tasks, 1 waiting for you") : App.t("Tasks, {count} waiting for you", { count });
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
     if (isOpen()) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
