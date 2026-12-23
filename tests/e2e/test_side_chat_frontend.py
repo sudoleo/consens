@@ -212,9 +212,12 @@ def test_selected_text_can_be_asked_about_on_the_side(browser, phase4_server):
 def test_an_answer_continues_in_a_new_chat(browser, phase4_server, width):
     context, page, calls, errors = _open(browser, phase4_server, width)
     try:
-        page.route('**/bookmark/b_agent_copy*', lambda r: _json(r, {'bookmark': {**MAIN, 'id': 'b_agent_copy', 'chat_id': COPY,
+        page.route('**/bookmarks/b_agent_copy', lambda r: _json(r, {'bookmark': {**MAIN, 'id': 'b_agent_copy', 'chat_id': COPY,
                    'title': 'Trip to Rome (2)', 'responses': {'consensus': ANSWER}}}))
-        page.evaluate("() => { window.__opened = []; window.openBookmark = async id => { window.__opened.push(id); }; }")
+        copied = {**_turn('8' * 32, MAIN['query'], ANSWER), 'position': 1}
+        page.route('**/bookmarks/b_agent_copy/conversation*', lambda r: _json(r, {'status': 'success', 'chat_id': COPY, 'turns': [copied],
+                   'has_more': False, 'next_cursor': None}))
+        page.evaluate("() => { const open = window.openBookmark; window.__opened = []; window.openBookmark = (id, options) => { window.__opened.push(id); return open(id, options); }; }")
         page.locator('#agentAnswer').hover()
         pill = page.locator('#agentAnswer .agent-branch-pill')
         expect(pill).to_have_count(1)
@@ -225,7 +228,9 @@ def test_an_answer_continues_in_a_new_chat(browser, phase4_server, width):
         page.wait_for_function('window.__opened.length === 1')
         assert page.evaluate('window.__opened') == ['b_agent_copy']
         assert calls == [('branch', CHAT, {'turn_id': TURN_TWO, 'bookmark_id': MAIN['id']})]
+        # Said once the new chat stands on the page.
         expect(page.locator('.toast')).to_contain_text('New chat from here')
+        assert page.evaluate("App.runRegistry.getSelectedConversationIdentity().chatId") == COPY
         page.wait_for_timeout(300)
         _shot(page, f'branch-{width}-done')
         assert not errors
