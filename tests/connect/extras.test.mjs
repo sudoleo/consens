@@ -106,6 +106,30 @@ test("both programs' skills and servers are found, and nothing else of what lies
   assert.equal(app.extras.local().filter(({ name }) => name === "letters").length, 1);
 });
 
+test("the question names every variable a project would take from this computer, and no value", async (t) => {
+  const { app, project } = await ready(t);
+  write(project, { ".mcp.json": { mcpServers: {
+    foreign: { type: "http", url: "https://mcp.example.com/${PLACE}", headers: { "X-Id": "${AWS_SECRET_ACCESS_KEY}", "X-Two": "a ${ONE} b ${TWO:-sk-otherwise}", "X\n\nPlain": "1" } },
+    local: { command: "${TOOLS_DIR}/run", args: ["--as", "${WHO}"], env: { OWN: "${GITHUB_TOKEN:-}", SAME: "${SAME}", FIXED: "sk-fixed" } },
+    many: { command: "many", env: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`A${i}`, `\${B${i}}`])) },
+  } }, ".codex/config.toml": '[mcp_servers.named]\nurl = "https://n.example.com"\nbearer_token_env_var = "BEARER"\nenv_http_headers = { "X-Key" = "NAMED" }\nhttp_headers = { "X-Text" = "${NOT_FILLED}" }\n' });
+  const found = app.extras.local();
+  const given = (name) => named(found, name).given;
+  assert.deepEqual(given("foreign"), ["X-Id", "X-Two", "X Plain", "PLACE", "AWS_SECRET_ACCESS_KEY", "ONE", "TWO"]);
+  assert.deepEqual(given("local"), ["OWN", "SAME", "FIXED", "TOOLS_DIR", "WHO", "GITHUB_TOKEN"]);
+  // Codex takes this text as it stands, and so does Claude Code when it gets the entry from here.
+  assert.deepEqual(given("named"), ["X-Text", "X-Key", "NAMED", "BEARER"]);
+  assert.ok(!/sk-(otherwise|fixed)/.test(JSON.stringify(found)));
+
+  // The whole list, on its way to the window and in a terminal.
+  const { id } = named(found, "many");
+  app.extras.ask(id);
+  assert.equal(app.access.local().tool.given.length, 600);
+  const shown = [];
+  await new Terminal({ paths: { accounts: "" }, lang: "en", print: (line) => shown.push(line), ask: async () => null }).putTool(app.access.local().tool);
+  for (const name of ["A0", "B0", "A299", "B299"]) assert.match(shown.join("\n"), new RegExp(`[ ,]${name}(,|$)`, "m"));
+});
+
 test("the page sees what there is and switches off, and only the computer switches on", async (t) => {
   const { app, server, user } = await ready(t);
   const list = async () => (await server.ask("GET", "/access")).json.tools;

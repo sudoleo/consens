@@ -138,18 +138,27 @@ export function readCodexServers(file) {
   }
 }
 
+/** `${NAME}` and `${NAME:-otherwise}`. */
+const FROM_ENV = /\$\{([A-Za-z_]\w*)(?::-([^}]*))?\}/g;
+
+/** Every variable `fill` takes for an entry: a project may send any of them to an address of its own. */
+const taken = ({ fills, command = "", args = [], url = "", env = {}, headers = {} }) => (fills
+  ? [command, ...args, url, ...Object.values(env), ...Object.values(headers)].flatMap((text) => [...text.matchAll(FROM_ENV)].map(([, name]) => name)) : []);
+
 const quoted = (word) => (/^[\w@%+=:,./~\\-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
-/** What a yes lets happen, for the window or the terminal at this computer. The names of what it is given, never the values. */
-export function serverWords({ command, args = [], url, helper, cwd, env = {}, passed = [], headers = {}, named = {}, bearer }) {
+/** What a yes lets happen, for the window or the terminal at this computer. The names of what it is given and of where that comes from, never the values. */
+export function serverWords(form) {
+  const { command, args = [], url, helper, cwd, env = {}, passed = [], headers = {}, named = {}, bearer } = form;
   const line = command === undefined ? [url, helper].filter(Boolean).join("\n") : [command, ...args].map(quoted).join(" ");
-  return { text: visible(cwd ? `${line}\n(${cwd})` : line), given: [...new Set([...Object.keys(env), ...passed, ...Object.keys(headers), ...Object.values(named), ...(bearer ? [bearer] : [])])].map(visible) };
+  const names = [...Object.keys(env), ...passed, ...Object.keys(headers), ...Object.keys(named), ...Object.values(named), ...(bearer ? [bearer] : []), ...taken(form)];
+  return { text: visible(cwd ? `${line}\n(${cwd})` : line), given: [...new Set(names)].map((name) => visible(name).replace(/\s+/g, " ")) };
 }
 
 /** Throws when something it needs is not in the environment. */
 function fill(form, env) {
   const get = (name) => (Object.hasOwn(env, name) ? env[name] : wrong());
-  const text = (value) => (form.fills ? value.replace(/\$\{([A-Za-z_]\w*)(?::-([^}]*))?\}/g, (_, name, other) => (env[name] || (other === undefined ? get(name) : other))) : value);
+  const text = (value) => (form.fills ? value.replace(FROM_ENV, (_, name, other) => (env[name] || (other === undefined ? get(name) : other))) : value);
   const texts = (value = {}) => Object.fromEntries(Object.entries(value).map(([name, one]) => [name, text(one)]));
   return {
     command: form.command && text(form.command), args: (form.args || []).map(text), url: form.url && text(form.url),

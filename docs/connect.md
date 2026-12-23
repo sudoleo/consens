@@ -1838,8 +1838,9 @@ Slash-Befehle bleiben immer aus. Gelesen wird nur, geändert nie etwas.
 - **Schlüssel stehen in keinem Argument, keiner Datei und keinem Protokoll.** Beide Programme
   bekommen die Server durch ihre Leitung: Claude Code über die Steuernachricht `mcp_set_servers`,
   Codex über `config.mcp_servers` in `thread/start` und `thread/resume`. Was in einer Konfiguration nur mit Namen steht
-  (`${NAME}`, `env_vars`), kommt aus der Umgebung des Programms. Das Fenster nennt solche
-  Namen, nie einen Wert.
+  (`${NAME}`, `env_vars`), kommt aus der Umgebung des Programms. Fenster und Terminal nennen jeden
+  Namen, den ein Eintrag bekommt, auch den der Variable hinter `${NAME}` in einem Header, und nie einen Wert.
+  Im Fenster stehen sie unter dem Befehl in dem Feld, das bis zum Ende gelesen sein muss.
 - **Skills** sind für beide derselbe Text: Das Programm legt eine geprüfte Kopie unter
   `~/.consens/skills/<print>/<Name>` ab und nennt dem Modell Name, Beschreibung und Datei. So gilt auch während
   der Antwort, was eingeschaltet wurde. Kopien von Ausgeschaltetem gehen mit dem nächsten Start.
