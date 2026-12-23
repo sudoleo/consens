@@ -4796,8 +4796,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Frage. Gemerkt wird beim Wechsel der Registry, vor dem Zeichnen eines
   gespeicherten Chats (`openBookmark` → `leaving(id)`), unter Watches/Aufgaben
   (`watch.js` → `aside()`) und bei `pagehide` in `sessionStorage`
-  (`consens.readingPlaces`, höchstens 40, nur für dasselbe Konto, nie temporäre
-  Chats, keine Texte). Ein Suchtreffer (`returnTo`) geht vor.
+  (`consens.readingPlaces`, höchstens 40, nur für dasselbe Konto, beim Abmelden
+  gelöscht, nie temporäre Chats, keine Texte). Ein Suchtreffer (`returnTo`) geht vor.
   `App.chatScroll` (`chat-scroll.js`, nach `app-core.js` in `bundles.json`) steuert
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
   `App.revealSentMessage()` → `sent()` die neue Frage (`#threadPendingAsk`
