@@ -2818,8 +2818,6 @@
         view.previewMotion = null;
         view.previewExit = false;
       }
-      // A hidden or still empty preview is 0 tall without asking the layout (a
-      // new run's first render happens inside the click on Send).
       const appearing = view.preview.hidden || !view.preview.childElementCount;
       view.preview.hidden = false;
       view.preview.removeAttribute('aria-hidden');
@@ -2827,7 +2825,9 @@
       if (!appearing) settle(view, update);
       else {
         update();
-        if (previewChanged && !view.details.open && !nativeChat() && !(view.seen && lines.some(item => item.id === 'live-update'))) {
+        // Only words already under it have to make way. Without any there is
+        // nothing to move, and a click on Send must not wait for the layout.
+        if (previewChanged && String(answerText || '').trim() && !view.details.open && !nativeChat() && !(view.seen && lines.some(item => item.id === 'live-update'))) {
           cancelMotion(view.previewMotion);
           const height = view.preview.getBoundingClientRect().height;
           const overflow = view.flying ? 'visible' : 'clip';

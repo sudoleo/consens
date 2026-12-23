@@ -1395,6 +1395,23 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  // A new run's first render happens inside the click on Send.
+  it('shows the first live line without asking for the layout', () => {
+    const { window, document, dom } = boot();
+    const motions = [];
+    window.Element.prototype.animate = function (frames) {
+      motions.push(frames);
+      return { effect: { target: this, getKeyframes: () => frames }, playState: 'running', cancel() {}, finish() {} };
+    };
+    const measured = vi.spyOn(window.Element.prototype, 'getBoundingClientRect');
+    const host = document.getElementById('agentAnswerActivity');
+    window.App.agentActivity.render(host, {events: [], running: true, elapsedMs: 0});
+    expect(host.querySelector('.agent-progress').textContent).toContain('Analyzing your message');
+    expect(measured).not.toHaveBeenCalled();
+    expect(motions.some(frames => frames[0]?.height === '0px')).toBe(false);
+    dom.window.close();
+  });
+
   it('lets the live lines take their place again when a step follows the first words', () => {
     const { window, document, dom } = boot();
     window.Element.prototype.animate = function (frames) {
