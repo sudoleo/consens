@@ -13142,7 +13142,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
 - `connect-kept.js` (`App.connectKept`): der Inhalt der zuletzt geöffneten Abo-Chats in diesem
   Browser. `openBookmark` legt ihn als bekannte Ansicht hin und prüft danach im Hintergrund;
-  jede frische Ansicht (`rememberBookmarkView`) und jede hier beendete Antwort schreibt ihn neu.
+  jede frische Ansicht (`rememberBookmarkView`), jede hier beendete Antwort und das Ende ihrer
+  Prüfung (`plan-review.js` → `renew`) schreiben ihn neu.
   Tests: `tests/js/connect-kept.test.mjs`, `tests/e2e/test_connect_offline_frontend.py`.
 - `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner wartet.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in

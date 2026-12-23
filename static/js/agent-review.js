@@ -936,6 +936,11 @@
     body._corrections = body._corrected = body._feedbackSeen = body._heldCorrection = null;
     keepChecking(body);
   }
+  // The stored copy of a chat gives way to its newest state right after the
+  // opening: nobody has read it yet, so no correction waits for a tap.
+  function unread(body) {
+    if (body) resetCorrections(body);
+  }
   function shownText(body, text, owner, review) {
     if (owner && owner !== body._correctionOwner) {
       resetCorrections(body);
@@ -2160,6 +2165,6 @@
     // review object; the last built context of the comparison still opens.
     return (review && activityContexts.get(review) || []).find(c => c.key === key) || contextsByKey.get(key) || null;
   }
-  App.agentReview = { render, renderActivity, failureNote, wrapUpNote, failureReason, contextFor, shownText,
+  App.agentReview = { render, renderActivity, failureNote, wrapUpNote, failureReason, contextFor, shownText, unread,
     correctionUnchecked, headNote, liveProgress, refiningProgress, unreviewedBySetting };
 })();

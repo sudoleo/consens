@@ -3814,7 +3814,10 @@ function dropGoneBookmark(bookmarkId, { quiet = false } = {}) {
 }
 // The chat on screen, asked for once more: only a change since ``shown`` draws
 // it again, without moving the reader.
-async function checkShownBookmark(bookmarkId, shown) {
+// ``opened``: its copy was drawn just now, for this opening.
+const UNREAD_MS = 1500;
+async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
+  const openedAt = performance.now();
   // Its computer is away, and what this browser kept of it stays.
   if (window.App.connectChats?.isAway?.(bookmarkId)) { window.App.connectKept?.unchecked(bookmarkId); return; }
   const registry = window.App.runRegistry;
@@ -3832,6 +3835,7 @@ async function checkShownBookmark(bookmarkId, shown) {
     // screen stays, and so does its cache entry.
     if (!stillShown() || fresh.conversationLoadFailed) return;
     if (!shown || bookmarkViewSignature(fresh) !== bookmarkViewSignature(shown)) {
+      if (opened && performance.now() - openedAt < UNREAD_MS) window.App.agentReview?.unread(document.getElementById("agentAnswerBody"));
       loadSingleBookmarkUI(fresh.bookmark, fresh.turns, { conversationLoadFailed: fresh.conversationLoadFailed,
         running: fresh.running });
     }
@@ -3938,7 +3942,7 @@ window.openBookmark = async function (bookmarkId, { quiet = false, unasked = fal
       if (fromWatches) window.App.chatScroll?.opened?.();
     }
     trackAppEvent("app_bookmark_opened", { source: "cache" });
-    await checkShownBookmark(bookmarkId, cached);
+    await checkShownBookmark(bookmarkId, cached, { opened: !onScreen });
     return true;
   }
   const row = document.querySelector(`.bookmark:not(.run-entry)[data-id="${bookmarkId}"]`);

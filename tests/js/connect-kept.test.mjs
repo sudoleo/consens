@@ -119,6 +119,15 @@ describe("App.connectKept", () => {
     expect((await page.kept.view(CHAT)).turns.map(turn => turn.id)).toEqual(["t1", "t2"]);
   });
 
+  it("keeps the refined answer once its check has ended", async () => {
+    const page = boot(database());
+    page.kept.keep(CHAT, turns);
+    page.kept.renew(CHAT);
+    page.kept.renew("a".repeat(32));
+    await settle(1650);
+    expect((await page.kept.view(CHAT)).turns.map(turn => turn.id)).toEqual(["t1", "t2"]);
+  });
+
   it("asks for the open chat again once its computer is back", () => {
     const page = boot(database());
     page.state.open = CHAT;

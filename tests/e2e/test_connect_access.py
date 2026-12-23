@@ -343,7 +343,7 @@ def test_the_changed_files_open(browser, phase4_server, view):
         expect(box.locator(".file-diff")).to_be_visible()
         assert box.locator(".file-diff-number").all_inner_texts() == ["12", "", "13", "14", "15", "16", "42", "", "43", "44"]
         picture(page, "3b-datei-offen", view)
-        expect(box.locator("button:not(.changed-files-file)")).to_have_count(0)
+        expect(box.locator("button:not(.changed-files-file, .file-diff-number)")).to_have_count(0)
     finally:
         context.close()
 

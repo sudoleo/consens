@@ -8,7 +8,7 @@ from native_support import native_db, tree
 from test_file_storage_transactions import cloud_files, save
 
 
-AREAS = {"api_access", "memory_connections", "connect_devices", "ops_tokens", "agent_workspace", "user_subcollections", "chats", "waitlist_feedback", "tier_audit", "owned_shares", "pending_results",
+AREAS = {"api_access", "memory_connections", "connect_devices", "push_devices", "ops_tokens", "agent_workspace", "user_subcollections", "chats", "waitlist_feedback", "tier_audit", "owned_shares", "pending_results",
     "answer_receipts", "orphan_watches", "agent_watches", "watch_indexes", "watch_brief", "memory_review", "notification_outbox",
     "persistence_guards", "email_follows", "sign_in_links", "profile", "firebase_auth"}
 
@@ -18,7 +18,7 @@ def seed(db, uid):
     user.set({"email": uid + "@example.invalid"})
     refs = [user]
     for collection in ("bookmarks", "counters", "memory", "settings", "usage_days", "usage_runs", "llm_calls", "google_connections",
-                       "google_oauth_states", "google_write_intents", "watch_state", "watch_uniques", "api_consensus_idempotency"):
+                       "google_oauth_states", "google_write_intents", "mcp_connections", "mcp_oauth_states", "watch_state", "watch_uniques", "api_consensus_idempotency"):
         ref = user.collection(collection).document(uuid.uuid4().hex)
         ref.set({"fixture": uid})
         refs.append(ref)
@@ -48,6 +48,12 @@ def seed(db, uid):
     device_slots = db.tracked("connect_device_slots", uid)
     device_slots.set({"uid": uid, "devices": {}, "pairings": {}})
     refs.append(device_slots)
+    phone = uuid.uuid4().hex * 2
+    push = db.tracked("push_devices", uid)
+    push.set({"devices": {phone: {"kind": "apns", "seen_at": "2026-12-01"}}})
+    push_owner = db.tracked("push_owners", phone)
+    push_owner.set({"uid": uid})
+    refs += [push, push_owner]
     ops_slots = db.tracked("ops_token_slots", uid)
     ops_slots.set({"uid": uid, "tokens": []})
     refs.append(ops_slots)

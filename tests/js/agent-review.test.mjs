@@ -1827,6 +1827,16 @@ it('ends a pass it sees no end of also when no sentence on screen carries a note
   vi.useRealTimers();
 });
 
+it('takes the refined answer at once where a stored draft was only just opened', () => {
+  const { window: w, body } = feedbackSetup({ automatic: false });
+  const review = w.App.agentReview, done = feedbackReview('done');
+  review.shownText(body, ORIGINAL, 'turn');
+  review.render(body, feedbackReview('checking'), { key: 't1', ended: false });
+  expect(review.shownText(body, CORRECTED, 'turn', done)).toBe(ORIGINAL);
+  review.unread(body);
+  expect(review.shownText(body, CORRECTED, 'turn', done)).toBe(CORRECTED);
+});
+
 it('holds a painted draft across final snapshots, applies on demand and scopes undo to the turn', () => {
   const { window: w, document: d, body } = feedbackSetup({ automatic: false });
   const review = w.App.agentReview, done = feedbackReview('done');

@@ -12,6 +12,8 @@
 // Exports: window.App.connectKept
 //   view(id)         the kept chat as openBookmark shows it, or null
 //   keep(id, turns)  what the computer has just said of it
+//   renew(id)        its answer or the check of it has ended here: what the
+//                    computer says now is kept
 //   forget(id)
 //   unchecked(id)    it is on the page, and its computer could not be asked
 // =====================================================================
@@ -67,6 +69,15 @@
   // Its chat is not opened again, so it is asked for once more.
   const ended = new WeakMap();
   const timers = new Map();
+  function renew(id, gone = () => false) {
+    if (!deviceOf(id) || temporary(id)) return;
+    clearTimeout(timers.get(id));
+    timers.set(id, setTimeout(async () => {
+      timers.delete(id);
+      if (gone()) return;
+      try { keep(id, (await App.bookmarkUi.conversation(id)).turns); } catch (_) { /* the next opening keeps it */ }
+    }, AFTER_RUN_MS));
+  }
   window.addEventListener("consensio:run-registry-change", event => {
     const run = event.detail?.context;
     if (!run?.config?.planDevice || run.config.temporary || EXECUTING.has(run.status) || !run.metadata?.requestSent) return;
@@ -75,12 +86,7 @@
     const now = `${run.status} ${run.metadata.agentReview?.status || ""}`;
     if (!deviceOf(id) || ended.get(run) === now) return;
     ended.set(run, now);
-    clearTimeout(timers.get(id));
-    timers.set(id, setTimeout(async () => {
-      timers.delete(id);
-      if (run.bookmark.deleted) return;
-      try { keep(id, (await App.bookmarkUi.conversation(id)).turns); } catch (_) { /* the next opening keeps it */ }
-    }, AFTER_RUN_MS));
+    renew(id, () => run.bookmark.deleted);
   });
 
   // --- Computers that leave or come back -----------------------------------------
@@ -114,5 +120,5 @@
     }
   });
 
-  App.connectKept = Object.freeze({ view, keep, forget, unchecked });
+  App.connectKept = Object.freeze({ view, keep, renew, forget, unchecked });
 })();

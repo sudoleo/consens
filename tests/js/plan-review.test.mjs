@@ -40,7 +40,7 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
         aiConsent: { ensure: vi.fn(async () => consent), refused: data => data?.error_code === 'ai_consent_required' },
         userSettings: { get: name => settings.get(name), set: vi.fn((name, value) => { settings.set(name, value); }), onChange() {} },
         tokenBudget: { view: () => ({ state: budget }), resetInfo: () => ({ clock: '01:00', ms: 60e3 }), fromResponse: vi.fn() },
-        agentReview: { render: vi.fn() }, answerCopy: { button: vi.fn() }, agentChat: { render: vi.fn(), pick: () => null, refreshBudget: vi.fn() },
+        agentReview: { render: vi.fn() }, connectKept: { renew: vi.fn() }, answerCopy: { button: vi.fn() }, agentChat: { render: vi.fn(), pick: () => null, refreshBudget: vi.fn() },
       };
       w.fetch = async (url, options = {}) => {
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
@@ -153,6 +153,7 @@ it('writes a check by consens down first, keeps the result with the chat and the
   expect(w.App.agentReview.render).toHaveBeenLastCalledWith(d.getElementById('body'), turn.agent_review, expect.objectContaining({ reveal: true }));
   expect([running(), hint(), settings.get('plan_check_explained')]).toEqual([false, '', true]);
   expect(sent(calls, 'POST', '/agent/connect/reviews')).toHaveLength(1);
+  await vi.waitFor(() => expect(w.App.connectKept.renew.mock.calls).toEqual([[turn.plan_chat]]));
 }, 10000);
 
 it.each([

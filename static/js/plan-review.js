@@ -493,6 +493,7 @@
         else redraw(check);
         if (going(check) || check.unsaved) follow(check);
         else if (!check.review) announce(wordsFor(check));
+        else ended(check);
       }
     }
   }
@@ -621,10 +622,14 @@
           wait = RETRY_MS;
         }
       }
+      ended(check);
     } finally {
       check.following = false;
     }
   }
+
+  // What this browser keeps of the chat gets its marks and the refined answer.
+  const ended = check => App.connectKept?.renew(check.key.split(" ")[0]);
 
   function over(review) {
     const { going: _going, ...rest } = review;
