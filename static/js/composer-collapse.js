@@ -27,7 +27,7 @@
 // bewegt den Block im Browser per Transform, in der App mit Tabs per bottom.
 // Die Begruessung ist unabhaengig von der Feldhoehe am Fenster verankert.
 // app-bootstrap.js setzt die Pille schon vor dem ersten Bild.
-// Exporte: window.App.composer.{collapse,expand,isCollapsed,isStartScreen}
+// Exporte: window.App.composer.{collapse,expand,isCollapsed,isCollapsible,isStartScreen}
 // =====================================================================
 
 (function () {
@@ -702,6 +702,7 @@
     collapse: collapse,
     expand: expand,
     isCollapsed: isCollapsed,
+    isCollapsible: isCollapsible,
     isStartScreen: isStartScreen
   };
 

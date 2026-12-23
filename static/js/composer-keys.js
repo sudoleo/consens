@@ -67,6 +67,8 @@
     input.setSelectionRange(input.value.length, input.value.length);
   }
   function arrive() {
+    // In a narrow window the field is one small line until somebody writes.
+    if (App.composer?.isCollapsible?.()) return false;
     const input = ready();
     const active = document.activeElement;
     if (!input || active === input || coveredNow() || marked() || !free(active)) return false;

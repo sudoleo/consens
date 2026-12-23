@@ -111,7 +111,7 @@ def test_what_runs_and_what_waits_stands_above_the_dates(browser, phase4_server,
         assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
         shot(page, f"aufgaben-{suffix(view)}")
         listed.get_by_role("button", name=re.compile("Bewerbung kürzen")).first.click()
-        page.wait_for_url("**/app")
+        page.wait_for_url(re.compile(r"/app(#chat=.+)?$"))
         expect(listed).to_be_hidden()
     finally:
         context.close()

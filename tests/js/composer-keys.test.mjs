@@ -115,6 +115,16 @@ describe("typing with the caret elsewhere", () => {
     expect(blocked()).toBe(false);
   });
 
+  it("leaves the small line of a narrow window alone until somebody writes", () => {
+    const ctx = boot();
+    ctx.window.App.composer = { isCollapsible: () => true, expand: vi.fn() };
+    expect(ctx.window.App.composerKeys.arrive()).toBe(false);
+    expect(ctx.inField()).toBe(false);
+    ctx.press("a", {}, ctx.document.body);
+    expect(ctx.inField()).toBe(true);
+    expect(ctx.window.App.composer.expand).toHaveBeenCalled();
+  });
+
   it("never opens a phone's keyboard", () => {
     const ctx = boot({ mouse: false });
     ctx.press("a");

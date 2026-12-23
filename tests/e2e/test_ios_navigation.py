@@ -1510,7 +1510,8 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         page.locator(".sidebar-content").evaluate("el => { el.scrollTop = 0; }")
 
         swipe(cdp, page, (x, y), (x - 150, y + 6))
-        assert row.bounding_box()["x"] < box["x"] - 80
+        # The row follows the finger with the next frames.
+        page.wait_for_function("([el, x]) => el.getBoundingClientRect().x < x", arg=[row.element_handle(), box["x"] - 80])
         lift(cdp)
         settle(page)
         expect(tray).to_be_visible()
