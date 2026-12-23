@@ -45,7 +45,7 @@ html.native-chat {
 .passage-count[hidden], .passage-pin[hidden],
 html:not(.native-chat) .passage-pin,
 body:is(.is-watch-view, .is-hero, .answer-reader-modal, .agent-sidebar-sheet) .passage-pin,
-body:has(.sidebar.active, dialog[open]) .passage-pin { display: none; }
+body:is(.is-sidebar-over, .has-dialog) .passage-pin { display: none; }
 
 ::highlight(draft-passages) {
   background-color: color-mix(in srgb, currentColor 6%, transparent);

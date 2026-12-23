@@ -165,7 +165,7 @@
   // Every text color in the answer gets its own rules per light, so a link
   // or a muted word comes into its own color, not into the body's ink. Step
   // 0 is a letter not yet in view.
-  function highlightFor(color, step, light) {
+  function rulesFor(color, light) {
     const name = `${light}-light`;
     let index = colorIndex.get(`${name} ${color}`);
     if (index === undefined) {
@@ -177,7 +177,31 @@
         sheetFor().insertRule(`::highlight(${name}-${index}-${at}) { ${lightRule(t, color, light)} }`);
       }
     }
-    const key = `${name}-${index}-${step}`;
+    return `${name}-${index}`;
+  }
+  // A new rule styles the whole page again: in a long chat the first word of
+  // an answer waited for that. The text and the source labels of an answer
+  // have their rules before the first question; a color met later still
+  // brings its own.
+  function prepare() {
+    const body = document.getElementById("agentAnswerBody");
+    if (!body || !canDraw || reducedMotion?.matches) return;
+    rulesFor(getComputedStyle(body).color, "stream");
+    const label = document.createElement("span");
+    label.hidden = true;
+    label.style.color = "var(--ink-3)";
+    body.after(label);
+    const muted = getComputedStyle(label).color;
+    label.remove();
+    if (muted) rulesFor(muted, "stream");
+  }
+  window.addEventListener("load", () => {
+    if (window.requestIdleCallback) window.requestIdleCallback(prepare, { timeout: 4000 });
+    else setTimeout(prepare, 1500);
+  }, { once: true });
+
+  function highlightFor(color, step, light) {
+    const key = `${rulesFor(color, light)}-${step}`;
     let highlight = highlights.get(key);
     if (!highlight) {
       highlight = new Highlight();
@@ -677,5 +701,5 @@
     return result;
   }
 
-  App.streamReveal = { active, stream, settle, pending, rewrite };
+  App.streamReveal = { active, stream, settle, pending, rewrite, prepare };
 })();

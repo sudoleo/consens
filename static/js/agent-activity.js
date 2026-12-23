@@ -1954,6 +1954,7 @@
       p.textContent = String(text).slice(0, 4000);
       return p;
     };
+    node.classList.toggle('has-titles', sections.some(section => section.title));
     node.replaceChildren(...(sections.length ? sections.flatMap(section => [
       ...(section.title ? [paragraph(section.title, 'agent-thought-title')] : []),
       ...String(section.text || '').split(/\n{2,}/).filter(text => text.trim()).map(text => paragraph(text)),

@@ -1106,7 +1106,8 @@ Policy während der weiteren Style-Migration.
 Geladen werden (Reihenfolge ist Vertrag, steht in `static/js/bundles.json`,
 siehe §8): zuerst die synchronen `app-text.js` (Formatierer, Fehlertexte,
 Glossar; seit 2026-10-20), `native-bridge.js` (`App.native`, die Brücke zur
-iPhone-App, und `App.saveFile`; seit 2026-12-10), `app-bootstrap.js`, `app-state.js`,
+iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
+`app-bootstrap.js`), `app-bootstrap.js`, `app-state.js`,
 `auth-session-state.js`, `run-registry.js`, `composer-drafts.js`,
 `watch-state.js` und `error-reporter.js` (Gruppe
 `head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
@@ -1145,6 +1146,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 
 **Modul-Verantwortlichkeiten** (alle in `static/js/` außer markiert):
 
+- **`page-state.js`** (`window.App.pageState.sync()`) — spiegelt, was ein Teil
+  der Seite ist, als Klasse an `<html>` und `<body>`, damit deren CSS nie per
+  `:has()` fragt (Kosten und Regel: `docs/frontend-build.md`, „`:has()` ist
+  teuer“). `html`: `is-held` (Scroll-Sperre), `is-dimmed` (`dialog.modal`
+  offen), `is-dark`, `is-start-at-rest`. `body`: `is-sidebar-open`,
+  `is-sidebar-collapsed`, `is-sidebar-over` (Schublade offen),
+  `is-sidebar-dragged`, `is-watch-page-empty`, `has-watch-hint`, `has-dialog`,
+  `has-claim-sheet`, `is-writing` (Fokus in einem Feld mit eigenem „Fertig“).
+  Eine `.agent-answer` mit sichtbarem Tastaturfokus trägt `has-key-focus`. Die
+  Klassen schreibt nur dieses Modul, jedes Mal neu aus dem Zustand der Teile
+  (MutationObserver, vor dem nächsten Bild). Wer im selben Task misst, ruft
+  erst `sync()` (`app-init.js` beim Klappen der Leiste). Die Demo setzt
+  `has-demo-decision`/`has-demo-finding` selbst (`static/demo.js`).
 - **`app-bootstrap.js`** — liest die escaped Jinja-Konfiguration aus
   `#appBootstrapConfig`, initialisiert die bisherigen read-only `window.*`-
   Configwerte sowie den sicheren Umami-Wrapper (bis zu 20 Ereignisse warten auf
@@ -1543,7 +1557,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Popover geschlossen, ist es dessen Auslöser — ein Dialog aus einem Menü
   gibt den Fokus an den Menüknopf zurück, nicht ins Leere) und setzt den Fokus auf `focus` bzw. `[autofocus]`; Tab bleibt
   im Dialog (letztes → erstes Element, Shift umgekehrt); jedes Schließen
-  (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück. Der
+  (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück. Nach
+  einem Fingertipp geschieht beides mit `focusVisible: false` (außer in
+  Feldern), sonst malt Safari den Tastatur-Rahmen. Der
   Hintergrund schließt nur einen Klick, der auch dort begann (Audit F5),
   `keepOpen()` kann auch den verhindern (Login mit Getipptem, Watch-Dialog).
   Escape im Dialog stoppt die Weitergabe an Escape-Handler dahinter; ohne
@@ -1648,7 +1664,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     öffnete; danach bekommt dieses seine eigenen Werte zurück). Entscheidung in einem Microtask nach `opened()`/`closed()`:
     Schließen + Öffnen im selben Task ist *ein* Blatt, das weiterblättert ((+) →
     Nachdenken), nie ein zweites Blatt. Immer nur eines; die Seite dahinter ist
-    `inert` und gesperrt (`html:has([data-popover][data-sheet="in"])` in
+    `inert` und gesperrt (`html.is-held`, `page-state.js` und
     `foundation.css`), Tab bleibt im Blatt, Fokus kommt beim Schließen an den
     Auslöser zurück; ein Feld im Blatt (`data-sheet-typing`) macht es so hoch
     wie erlaubt, es endet an der Tastatur (`--keyboard-inset` aus Paket 1, sonst
@@ -1732,7 +1748,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     (SVG-X 16px, Strich 1,75, 32-px-Kreis, auf Touch 44 px Trefferfläche);
     nirgends mehr „×“/„✕“-Glyphen (Test).
 - **`motion.js`** (`window.App.motion`, `auth`-Gruppe, zuerst) — Bewegungs-
-  Tokens für Skript: `ms("layer")` (auch `"sheet"` 300, `"sheet-out"` 200,
+  Tokens für Skript, jedes einmal gelesen und gemerkt: `ms("layer")` (auch `"sheet"` 300, `"sheet-out"` 200,
   `"release"` 160), `ease("out")`, `reduced()`,
   `hold(el, {surface, done})` vor dem Verbergen und `resume(el)` vor dem
   Wiederöffnen. Während des Ausblendens bleibt das Original mit seiner
@@ -2231,8 +2247,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`.nav-menu-icon`) mit zwei linksbündigen Strichen und runden Enden.
   Am Desktop sind beide 20 px groß. Am Handy liegt das 26-px-Symbol
   in einer 44-px-Tippfläche, im offenen Tablet-Menü erscheint ein X.
-  `shell.css` blendet den schwebenden per `body:not(:has(.sidebar.collapsed))`
-  (Overlay ≤1099px: `body:has(.sidebar.active)`) aus. **Ein- und Ausklappen ab
+  `shell.css` blendet den schwebenden per `body:not(.is-sidebar-collapsed)`
+  (Overlay ≤1099px: `body.is-sidebar-over`, beide aus `page-state.js`) aus. **Ein- und Ausklappen ab
   1100 px (seit 2026-10-20, Apple-Audit C3):** es gibt nie zwei
   Menüsymbole. Der schwebende Toggle liegt bei offener Leiste genau auf
   `#sidebarToggleInner` (`left: sidebar-width - 46px`) und ist dort
@@ -4136,7 +4152,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gleichzeitig, Wiederholung nach 2 s/8 s bei Netz/401/408/429/5xx, beim
   Verstecken des Tabs `keepalive`).
 - **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `settle`,
-  `pending`, seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
+  `pending`, `prepare` (legt die Regeln für Antworttext und Quellen nach dem
+  Laden im Leerlauf an, weil jede neue Regel die ganze Seite neu stylt), seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
   unter „Agent-Laufoberfläche“. `measure` behält Textknoten und Zeichenpositionen
   der abgeschlossenen Markdown-Blöcke und liest ab dem offenen Ende neu.
   Bei neuem Stream oder Vollrender verfällt der Index. Für große Textpakete
@@ -4808,12 +4825,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Solange die Frage unterhalb ihrer oberen Position steht, folgt `attach("head")`
   dem wachsenden Inhalt bis dorthin. Danach bleibt die Leseposition stehen.
   Die erste Frage steht schon oben. Tippen, Markieren und Scrollen nach oben
-  beenden das Mitlaufen. Klemmt der Browser die Position nach dem Einklappen
+  beenden das Mitlaufen. Wird die Seite dabei verdeckt (Bildschirm gesperrt),
+  steht die Frage bei der Rückkehr sofort dort, wohin das Senden sie gebracht
+  hätte (`sentRun`), sonst läge sie unter einer inzwischen gekommenen Rückfrage. Klemmt der Browser die Position nach dem Einklappen
   einer langen Ausgabe auf das kürzere Seitenende, bleibt das Mitlaufen aktiv.
   `updateReserve()` setzt die Mindesthöhe der Spalte auf die Fensterhöhe
   abzüglich Außenabstand und Tastaturplatz. Zusätzlich fängt `peak` beim
   Einklappen von Statuszeilen höchstens 64 px über der Inhaltshöhe ab
-  (`MAX_RESERVE`). Die Flexbox `.chat-scroll-reserve` vor dem Composer nimmt
+  (`MAX_RESERVE`), ebenso wenn unter der fertigen Antwort „Antwort wird geprüft…“
+  geht (`checking()`). Die Flexbox `.chat-scroll-reserve` vor dem Composer nimmt
   diesen Platz im selben Layout auf. Der ResizeObserver beobachtet Spalte
   und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
@@ -4834,7 +4854,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   2026-10-28), und geht sofort; so blinkt er nicht, wenn Reasoning-Zeilen die
   Höhe kurz springen lassen. Steht das Ende nur 81–160 px entfernt, endet das
   Warten (seit 2026-10-31); der nächste Scroll oder Layoutwechsel startet es
-  neu, statt im Leerlauf jeden Frame zu prüfen.
+  neu, statt im Leerlauf jeden Frame zu prüfen. Reicht eine Rückfrage auf einem
+  kleinen Handy fast bis zum Kopf, bleibt der Knopf weg (`crowded()`).
   „Latest message“ (`latest()`) springt einmal zu dem Inhaltsende, das
   beim Drücken bestand (gemessen an der Reserve-Unterkante); Text, der während
   des Sprungs ankommt, verlängert ihn nicht, ein wachsender Composer schon.
@@ -5952,7 +5973,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Textfeld fokussiert ist und `visualViewport` mehr als 120 px kürzer als
   `documentElement.clientHeight` ist (ungezoomt), setzt das Modul
   `body.keyboard-open` und schreibt `--keyboard-lift` (Abstand der sichtbaren
-  Unterkante über der Layout-Unterkante) an `.input-section` und den
+  Unterkante über der eines unten fixierten Kastens, gemessen an einem
+  unsichtbaren `.keyboard-foot`: Bei eingefahrener Adressleiste fixiert Safari
+  tiefer, als `documentElement.clientHeight` und `innerHeight` sagen) an `.input-section` und den
   sichtbaren Bereich als `--keyboard-top` (Safaris Verschiebung) und
   `--keyboard-height` an jede offene Ebene mit Feldern (`dialog[open]`,
   Memory- und Gmail-&-Calendar-Sheet) — nie an `<html>` (Apple-Audit D9).
@@ -9908,7 +9931,13 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   bei jedem Registry-Ereignis und neuen Zeilen). Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
   `upsertBookmarkMeta`, Löschen und `bookmarkUi.invalidate` werfen ihn raus)
-  steht sofort da und wird im Hintergrund geprüft; nur eine echte Änderung
+  steht sofort da und wird im Hintergrund geprüft. Ein anderer ist schon
+  unterwegs, wenn der Klick ankommt: `pointerdown` der Maus auf seiner Zeile
+  fragt ihn an (`loadBookmarkAhead`; nicht beim Überfahren, der Server erlaubt
+  30 Abrufe je Minute, und nicht unter dem Finger, der vielleicht scrollt).
+  Endet auf dem eigenen Computer eine Aufgabe in einem Chat, der nicht auf dem
+  Schirm steht, holt `bookmarkUi.keepAhead` (aus `connect-tasks.js`) ihn in
+  den Speicher. Nur eine echte Änderung
   (`bookmarkViewSignature`) rendert ihn neu, ohne die Leseposition zu bewegen.
   Eine Prüfung, deren Transkript nicht lädt, ändert seit 2026-11-04 nichts
   (vorher zeichnete sie den Rückfall ohne frühere Nachrichten darüber).
@@ -12437,7 +12466,9 @@ des Chats zurück (`[data-question]`).
 **Tippen von überall** (`composer-keys.js`, `App.composerKeys`): am Computer
 (feiner Zeiger) landen Buchstaben und Einfügen im Nachrichtenfeld, auch wenn der
 Fokus auf der Seite oder in der Seitenleiste liegt; nach dem Laden (`app-init.js`)
-und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort. Das `keydown`
+und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort, außer im
+schmalen Fenster (`App.composer.isNarrow()`, bis 1099 px), wo das Feld bis zum
+Schreiben eine kleine Zeile bleibt. Das `keydown`
 setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
 (Akzente, IME, Rückgängig). Ausgenommen: markierter Text, offene Menüs, Fenster
 und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere
@@ -16788,10 +16819,10 @@ zählen nicht):
   sticky Composer am Desktop klebte hinter dem Dialog am Threadende statt am
   Fensterrand (Nachprüfung Punkt 4, `test_touch_layers.py` misst ihn). Die
   Sperre gilt, solange eine deckende Ebene
-  offen ist – erkannt am Zustand der Ebene selbst, per
-  `html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet,
-  .claim-sheet-backdrop:not([hidden]), .memory-edit-backdrop:not([hidden]),
-  .agent-google-overlay:not([hidden]), …))`; es gibt nichts zu halten oder zu
+  offen ist – erkannt am Zustand der Ebene selbst:
+  `page-state.js` sucht sie (`HOLDS`: `dialog:modal, #appSidebar.active,
+  body.agent-sidebar-sheet, .claim-sheet-backdrop:not([hidden]), …`) und setzt
+  `html.is-held`; es gibt nichts zu halten oder zu
   vergessen. Die früheren Einzelsperren (`html.share-modal-open`,
   `html.memory-edit-open`, `body.agent-google-sheet-open`) sind entfallen. Eine
   neue deckende Ebene kommt in diese eine Liste. Scrollende Ebenen enden an

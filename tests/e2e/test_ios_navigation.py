@@ -1085,13 +1085,18 @@ def test_native_activity_keeps_the_update_above_the_step_and_review_in_one_line(
           getComputedStyle(el).overflow === 'visible' && !el.getAnimations().some(animation =>
             animation.effect.getKeyframes().some(frame => 'height' in frame))""")
         _snapshot(page, "native-progress")
-        for review, words in [(early_review(), "1 von 2 Prüfungen fertig"), (feedback_review("checking"), "Prüft 2 Anmerkungen…")]:
+        # How many reviewers are through is said by the review alone (agent-review.js
+        # `liveProgress`); the head speaks up once the agent has their notes.
+        for review, words, progress in [
+                (early_review(), "Antwort in 14 Sek.", "1 von 2 Prüfungen fertig"),
+                (feedback_review("checking"), "Antwort in 14 Sek. · Prüft 2 Anmerkungen…", "Prüft 2 Anmerkungen…")]:
             host.evaluate("""(host, review) => App.agentActivity.render(host, {
               events:[], running:true, elapsedMs:14300, review, refines:true, answerText:review.versions[0].text
             })""", review)
             expect(update).to_have_count(0)
             title = host.locator(".agent-activity-title")
-            expect(title).to_contain_text(words)
+            expect(title).to_have_text(words)
+            assert page.evaluate("review => App.agentReview.liveProgress(review)", review) == progress
             title.evaluate("el => Promise.allSettled(el.getAnimations().map(animation => animation.finished))")
             assert title.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             _snapshot(page, f"native-review-{review['status']}")
@@ -1505,7 +1510,8 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         page.locator(".sidebar-content").evaluate("el => { el.scrollTop = 0; }")
 
         swipe(cdp, page, (x, y), (x - 150, y + 6))
-        assert row.bounding_box()["x"] < box["x"] - 80
+        # The row follows the finger with the next frames.
+        page.wait_for_function("([el, x]) => el.getBoundingClientRect().x < x", arg=[row.element_handle(), box["x"] - 80])
         lift(cdp)
         settle(page)
         expect(tray).to_be_visible()
@@ -1523,7 +1529,7 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         page.locator('.bookmark[data-id="chat5"]').tap()
         expect(tray).to_have_count(0)
         settle(page)
-        assert abs(row.bounding_box()["x"] - box["x"]) < 1
+        page.wait_for_function("([el, x]) => Math.abs(el.getBoundingClientRect().x - x) < 1", arg=[row.element_handle(), box["x"]])
         state(page, "history")
 
         swipe(cdp, page, (x, y), (x - 150, y))

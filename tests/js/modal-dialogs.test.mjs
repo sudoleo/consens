@@ -147,6 +147,28 @@ describe("Settings and Help", () => {
     window.close();
   });
 
+  // Safari, after typing: the ring stood around the close button of a dialog a finger opened.
+  it("asks for no keyboard ring where a finger opened it, except in a field", async () => {
+    const { document, window } = await boot();
+    const dialog = document.createElement("dialog");
+    dialog.innerHTML = '<div class="modal-content"><button type="button"></button><input></div>';
+    document.body.append(dialog);
+    const shown = (target, event) => {
+      const element = dialog.querySelector(target);
+      let how = null;
+      element.focus = given => { how = given; };
+      window.dispatchEvent(event);
+      window.App.modalDialog.open(dialog, { focus: element });
+      window.App.modalDialog.close(dialog);
+      return how.focusVisible;
+    };
+    const touch = Object.assign(new window.Event("pointerdown"), { pointerType: "touch" });
+    expect(shown("button", touch)).toBe(false);
+    expect(shown("input", touch)).toBeUndefined();
+    expect(shown("button", new window.KeyboardEvent("keydown", { key: "Enter" }))).toBeUndefined();
+    window.close();
+  });
+
   it("does not close when a text selection ends over the backdrop (F5)", async () => {
     const { document, window } = await boot();
     const settings = document.getElementById("systemPromptModal");

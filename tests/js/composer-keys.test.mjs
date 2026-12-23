@@ -115,6 +115,30 @@ describe("typing with the caret elsewhere", () => {
     expect(blocked()).toBe(false);
   });
 
+  it("leaves the small line of a narrow window alone until somebody writes", () => {
+    const ctx = boot();
+    ctx.window.App.composer = { isNarrow: () => true, expand: vi.fn() };
+    expect(ctx.window.App.composerKeys.arrive()).toBe(false);
+    expect(ctx.inField()).toBe(false);
+    ctx.press("a", {}, ctx.document.body);
+    expect(ctx.inField()).toBe(true);
+    expect(ctx.window.App.composer.expand).toHaveBeenCalled();
+  });
+
+  it("takes back its own caret when the window gets narrow, never one in use", () => {
+    const ctx = boot();
+    let narrow = false;
+    ctx.window.App.composer = { isNarrow: () => narrow, expand: vi.fn() };
+    const shrink = () => { narrow = true; ctx.window.dispatchEvent(new ctx.window.Event("resize")); narrow = false; };
+    expect(ctx.window.App.composerKeys.arrive()).toBe(true);
+    shrink();
+    expect(ctx.inField()).toBe(false);
+    ctx.window.App.composerKeys.arrive();
+    ctx.field.dispatchEvent(new ctx.window.Event("pointerdown", { bubbles: true }));
+    shrink();
+    expect(ctx.inField()).toBe(true);
+  });
+
   it("never opens a phone's keyboard", () => {
     const ctx = boot({ mouse: false });
     ctx.press("a");

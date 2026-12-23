@@ -15,7 +15,7 @@ const chat = (number, device = MAC) => `pc_${device}_${HEX(number)}`;
 
 function boot({ devices = [{ id: MAC, online: true }], runs = [], shown = "" } = {}) {
   const streams = [];
-  const state = { devices, runs, shown, status: "ready", listener: null, sync: vi.fn(), addRows: vi.fn(), request: vi.fn(async () => ({})), ask: vi.fn(async () => ({})), forget: vi.fn(), turn: "old", load: vi.fn(), answer: 200 };
+  const state = { devices, runs, shown, status: "ready", listener: null, sync: vi.fn(), addRows: vi.fn(), keepAhead: vi.fn(), request: vi.fn(async () => ({})), ask: vi.fn(async () => ({})), forget: vi.fn(), turn: "old", load: vi.fn(), answer: 200 };
   const { window, document } = loadScripts(["static/js/connect-tasks.js"], {
     body: '<button id="toggleSidebarButton"></button><p id="answerStatus"></p><div id="bookmarksContainer"></div>',
     before(win) {
@@ -31,7 +31,7 @@ function boot({ devices = [{ id: MAC, online: true }], runs = [], shown = "" } =
           setAuthor() {}, gist: () => "", planOf: () => "claude", deviceName: () => "Mac", card: () => null, freeAgain: (at) => Date.parse(at) <= Date.now(),
           subscribe(listener) { state.listener = listener; },
         },
-        chatList: { sync: state.sync }, bookmarkUi: { addListRows: state.addRows },
+        chatList: { sync: state.sync }, bookmarkUi: { addListRows: state.addRows, keepAhead: state.keepAhead },
         runRegistry: { list: () => state.runs, visible: () => null, cancel: vi.fn(),
           getSelectedConversationIdentity: () => (state.shown ? { bookmarkId: state.shown, turnId: state.turn } : null) },
         connectChats: { forget: state.forget },
@@ -71,6 +71,17 @@ describe("App.connectTasks", () => {
     expect(state.sync.mock.calls.length).toBe(synced + 1);
     streams[0].say({ gone: [HEX(1)] });
     expect(tasks.get(chat(1))).toBeNull();
+  });
+
+  it("fetches the answer of a task that ends while the page is there, not of those that ended before", async () => {
+    const { streams, state } = boot();
+    await settle();
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "running"), said(2, "done"), said(3, "running")] });
+    streams[0].say({ tasks: [said(1, "running"), said(2, "done"), said(3, "failed")] });
+    expect(state.keepAhead).not.toHaveBeenCalled();
+    streams[0].say({ tasks: [said(1, "done")] });
+    streams[0].say({ tasks: [said(1, "done")] });
+    expect(state.keepAhead.mock.calls).toEqual([[chat(1)]]);
   });
 
   it("says at the button of the closed list that another chat is done or waits, never the one in front", async () => {

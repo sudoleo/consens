@@ -45,12 +45,20 @@
     ? window.matchMedia("(prefers-reduced-motion: reduce)")
     : null;
 
+  // Asked in the middle of a tap, the first read makes the browser style all
+  // that the tap has written so far. The values differ only between the app on
+  // a phone and everything else (foundation.css), so each is read once.
+  const phone = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 640px)") : null;
+  const read = new Map();
   function token(name) {
-    try {
-      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    } catch (_) {
-      return "";
-    }
+    const root = document.documentElement;
+    const key = `${name}|${Boolean(phone?.matches) && root.classList.contains("native-tabs")}`;
+    if (read.has(key)) return read.get(key);
+    let value = "";
+    try { value = getComputedStyle(root).getPropertyValue(name).trim(); } catch (_) { /* no styles here */ }
+    // Empty before the stylesheet is there.
+    if (value) read.set(key, value);
+    return value;
   }
 
   function ms(name = "state") {

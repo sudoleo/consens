@@ -334,6 +334,7 @@
       views.delete(body);
       view = null;
     }
+    clearSoon();
     if (!check) return;
     if (!view) {
       const hint = node("p", "plan-check-hint", HINT);
@@ -342,6 +343,16 @@
     }
     view.turn = turn;
     place(view);
+  }
+
+  // The page lets go of an answer with its chat. A saved chat is built before
+  // it stands in the page, so the look comes one task later.
+  let clearing = 0;
+  function clearSoon() {
+    clearing ||= setTimeout(() => {
+      clearing = 0;
+      for (const body of [...views.keys()]) if (!body.isConnected) views.delete(body);
+    }, 0);
   }
 
   function each(draw) {
@@ -712,5 +723,5 @@
   window.addEventListener("consensio:token-budget", () => each(place));
   App.userSettings?.onChange?.(EXPLAINED, () => each(place));
 
-  App.planReview = { read, sync, attach, finished };
+  App.planReview = { read, sync, attach, finished, get held() { return views.size; } };
 })();

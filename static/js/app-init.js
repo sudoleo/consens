@@ -514,6 +514,7 @@
           if (sidebar.classList.contains("collapsed") === collapsed) return;
           document.body.classList.add("is-sidebar-settling");
           sidebar.classList.toggle("collapsed", collapsed);
+          window.App.pageState?.sync();
           void sidebar.offsetWidth;
           document.body.classList.remove("is-sidebar-settling");
         }
@@ -585,6 +586,11 @@
         const DRAWER_BACKDROP = [".container", ".app-mobile-header", ".app-nav-float", ".app-top-actions",
           "#viewSwitch", "#mobileConversationActions", ".app-bottom-edge"];
         let drawerOpen = false;
+        // A swipe is no click: Safari drew the keyboard's ring around what
+        // got the focus with it, and brought out the close button that only a
+        // keyboard sees (shell.css).
+        let byFinger = false;
+        const drawerFocus = () => (byFinger ? { preventScroll: true, focusVisible: false } : { preventScroll: true });
         function syncDrawerFocus(sidebar, open) {
           if (open === drawerOpen) return;
           drawerOpen = open;
@@ -600,10 +606,10 @@
           if (open) {
             const target = sidebar.querySelector("#nativeHistoryHeader:has(#newRunButton) h2")
               || sidebar.querySelector("#sidebarToggleInner") || sidebar.querySelector("button:not([disabled])");
-            if (target && !sidebar.contains(active)) target.focus({ preventScroll: true });
+            if (target && !sidebar.contains(active)) target.focus(drawerFocus());
           } else if (!active || active === document.body || sidebar.contains(active)) {
             // The menu button was inert a moment ago; now it takes focus back.
-            document.getElementById("toggleSidebarButton")?.focus({ preventScroll: true });
+            document.getElementById("toggleSidebarButton")?.focus(drawerFocus());
           }
         }
         // Capture: a menu or dialog open above the drawer takes its Escape
@@ -825,8 +831,10 @@
             const velocity = ended.opening ? ended.velocity : -ended.velocity;
             const flick = event.timeStamp - ended.lastT < 100 && velocity > 0.5 && travelled > 0.05;
             if (travelled <= 1 / 3 && !flick) return;
+            byFinger = true;
             if (ended.opening) openOverlaySidebar();
             else closeOverlaySidebar();
+            byFinger = false;
             snapped();
           }
           document.addEventListener("pointerup", release, true);
@@ -1168,6 +1176,8 @@
         function updateToggleButton() {
           const sidebar = document.querySelector(".sidebar");
           if (!sidebar) return;
+          // The page beside it reads its state in this same task.
+          window.App.pageState?.sync();
           const isOpen = usesOverlaySidebar()
             ? sidebar.classList.contains("active")
             : !sidebar.classList.contains("collapsed");

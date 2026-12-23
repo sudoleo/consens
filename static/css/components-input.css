@@ -149,7 +149,7 @@ textarea:focus {
    up it may: in the iPhone app the pull down that takes the keyboard away is
    that overshoot (WebKit gives the app's scroll view no other). */
 body.is-hero { min-height: 100svh; }
-html:has(> body.is-hero:not(.keyboard-open)) { overscroll-behavior-y: none; }
+html.is-start-at-rest { overscroll-behavior-y: none; }
 
 /* The field, not the block under it, is what stands still: with a shift of
    half the block's own height, every notice, file, new example or line of
@@ -177,7 +177,7 @@ body.is-hero .container {
   }
 }
 @media (min-width: 641px) and (max-width: 1099px) and (min-height: 501px) {
-  body.is-hero:not(.direct-comparison-active):has(.app-mobile-header) .container {
+  body.is-hero:not(.direct-comparison-active) .container {
     --hero-top: calc(var(--app-mobile-header-height) + 32px);
   }
 }

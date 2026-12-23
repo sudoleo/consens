@@ -548,7 +548,7 @@ def test_toggle_and_switch_move_with_the_sidebar():
     desktop = layout.split("@media (min-width: 1100px)", 1)[1]
     assert "left var(--dur-layer) var(--ease-standard)" in rule_body(desktop, ".container")
     shell = strip_comments(read("shell.css"))
-    handover = [b for s, b in rules(shell) if s == "body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle"]
+    handover = [b for s, b in rules(shell) if s == "body:not(.is-sidebar-collapsed) .app-nav-float .sidebar-toggle"]
     assert any("visibility 0s var(--ease-linear) var(--dur-layer)" in body for body in handover)
 
 

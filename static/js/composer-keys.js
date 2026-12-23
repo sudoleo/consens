@@ -66,13 +66,27 @@
     input.focus({ preventScroll: true });
     input.setSelectionRange(input.value.length, input.value.length);
   }
+  // The caret stands in the field because of arrive(), nobody has used it yet.
+  let placed = false;
   function arrive() {
+    // In a narrow window the field is one small line until somebody writes.
+    if (App.composer?.isNarrow?.()) return false;
     const input = ready();
     const active = document.activeElement;
     if (!input || active === input || coveredNow() || marked() || !free(active)) return false;
     enter(input);
+    placed = true;
     return true;
   }
+  for (const used of ["pointerdown", "keydown", "input"]) {
+    document.addEventListener(used, event => { if (event.target === field()) placed = false; }, true);
+  }
+  window.addEventListener("resize", () => {
+    if (!placed || !App.composer?.isNarrow?.()) return;
+    placed = false;
+    const input = field();
+    if (input && document.activeElement === input && !input.value) input.blur();
+  }, { passive: true });
 
   // Escape in a draft would lose the answer over a slip; from an empty field
   // or from outside it nothing else can be meant.

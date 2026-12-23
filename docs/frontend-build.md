@@ -193,6 +193,27 @@ Textdatei dient als CRLF-Gegenkontrolle; globale Git-Einstellungen bleiben unber
 Alternative, falls das Diff-Rauschen stört: `static/dist/` ignorieren und im
 Render-Build-Command `npm ci && npm run build` ergänzen.
 
+## `:has()` ist teuer
+
+Nach jeder Änderung in der Seite geht Chromium vom geänderten Element die
+Vorfahren hoch. Fragt eine Regel einen davon mit `:has()`, stylt der Browser
+alles darunter neu, was **irgendeine** `:has()`-Regel treffen könnte: Er führt
+dafür eine gemeinsame Liste über alle Stylesheets. Eine einzige Regel, die
+`span` oder `*` trifft, macht so aus jedem Wort einer laufenden Antwort eine
+Neuberechnung des ganzen Chats. Gemessen: 10,5 ms je Änderung bei 20 Runden,
+ohne jedes `:has()` unter 0,1 ms. Deshalb:
+
+- `<html>` und `<body>` werden nie mit `:has()` gefragt; ihre Klassen setzt
+  `static/js/page-state.js`.
+- Kennt ein Skript den Zustand, setzt es eine Klasse. `:has()` bleibt für
+  Zustände, die nur im Markup stehen, möglichst nah am Element.
+- Steht `:has()` weiter vorn im Selektor, trägt das getroffene Element eine
+  eigene Klasse, keine nackte Tag-Angabe (`> span`, `svg`).
+
+`tests/js/css-has.test.mjs` prüft alle drei und deckelt die Zahl der Regeln.
+Dort steht auch die Obergrenze für `app.js` und `app.css`: Was sie sprengt,
+lädt mit seiner Oberfläche nach, oder die Grenze wird bewusst angehoben.
+
 ## Browser-Untergrenze
 
 esbuild übersetzt Syntax auf `es2020`, aber weder Regex-Features noch
