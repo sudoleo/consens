@@ -460,6 +460,19 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("waits for the model in the opened steps only while no step stands there", () => {
+    const { activity, events, render, host } = setup();
+    render();
+    const note = host.querySelector(".agent-activity-note");
+    expect(note.textContent).toBe("Waiting for the model’s response.");
+    activity.receive(events, { version: 1, kind: "tool", name: "read_source", id: "s1/tool", step_id: "s1", status: "running" });
+    render();
+    expect(note.hidden).toBe(true);
+    render({ running: false, status: "succeeded" });
+    expect(note.hidden).toBe(true);
+    activity.dispose(host);
+  });
+
   it("says what goes on under an answer that stands still, and leaves as soon as it goes on", () => {
     const { app, activity, events, render, wait, host } = setup();
     const row = app.document.createElement("div");
