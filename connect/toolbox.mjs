@@ -1,0 +1,37 @@
+/**
+ * All tools this program adds to a provider program, behind one door
+ * (tools.mjs). Each part, such as helpers.mjs or projects_tool.mjs, has
+ * `tools(entry)`, which describes those that an answer has right now, and
+ * `call(entry, name, input, gone)`. `entry` is the open provider program
+ * (runs.mjs). The names stand in policy.mjs as well.
+ */
+import { ToolServer } from "./tools.mjs";
+
+export class Toolbox {
+  constructor(parts, { log = () => {}, server = new ToolServer({ log }) } = {}) {
+    Object.assign(this, { parts, log, server });
+  }
+
+  tools(entry) { return this.parts.flatMap((part) => part.tools(entry)); }
+
+  /** What a provider program needs to reach the tools, or null: without them a chat works as before. */
+  door(entry) {
+    return this.open(entry, (name, input, gone) => this.parts.find((part) => part.tools(entry).some((tool) => tool.name === name)).call(entry, name, input || {}, gone));
+  }
+
+  /** The same tools for a session that may use none of them (mend.mjs), or null. */
+  shown(entry) {
+    return this.open(entry, () => ({ parts: ["No tool can be used now."], failed: true }));
+  }
+
+  async open(entry, call) {
+    try {
+      return await this.server.open({ tools: () => this.tools(entry), call });
+    } catch (error) {
+      this.log("tool_failed", { error: error.code || error.name });
+      return null;
+    }
+  }
+
+  close() { return this.server.close(); }
+}

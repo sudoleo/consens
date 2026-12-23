@@ -1,5 +1,5 @@
 {
-  "sources": "3591c47ea591",
+  "sources": "70df630d6ecb",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -39,6 +39,7 @@
     "static/css/connect-access.css",
     "static/css/connect-guide.css",
     "static/css/connect-panel.css",
+    "static/css/connect-projects.css",
     "static/css/connect.css",
     "static/css/consensus-engine.css",
     "static/css/demo-action.css",
@@ -158,6 +159,7 @@
     "static/js/connect-mention.js",
     "static/js/connect-outbox.js",
     "static/js/connect-panel.js",
+    "static/js/connect-projects.js",
     "static/js/connect-reader.js",
     "static/js/connect-scene.js",
     "static/js/connect-search.js",
@@ -217,6 +219,7 @@
     "static/js/popover.js",
     "static/js/project-changes.js",
     "static/js/project-instructions.js",
+    "static/js/project-view.js",
     "static/js/push.js",
     "static/js/query-send.js",
     "static/js/read-aloud.js",
@@ -689,7 +692,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.d7c9e92359d4.js",
+      "src": "/static/dist/head.3e83c0aad4c3.js",
       "module": false,
       "defer": false
     },
@@ -713,13 +716,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.cddc887a2e37.js",
+      "src": "/static/dist/app.67594b6ed4d0.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.f222b83b9733.css",
+    "app": "/static/dist/app.f1f6684a51ed.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
     "public": "/static/dist/public.8a3314620f7d.css"
@@ -727,7 +730,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "93a243099f50",
+      "hash": "4e68599cf711",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -756,6 +759,7 @@
         "static/css/composer.css",
         "static/css/connect-access.css",
         "static/css/connect-panel.css",
+        "static/css/connect-projects.css",
         "static/css/connect.css",
         "static/css/demo-action.css",
         "static/css/diagram.css",

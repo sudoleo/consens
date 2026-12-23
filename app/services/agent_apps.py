@@ -28,8 +28,8 @@ import time
 
 from cryptography.fernet import Fernet, InvalidToken
 
-__all__ = ["InvalidToken", "COOKIE", "OPEN_PATH", "OPEN_SECONDS", "SESSION_SECONDS", "Session", "app_key", "host",
-           "issue_open", "issue_session", "open_url", "read_open", "read_session", "start_path"]
+__all__ = ["InvalidToken", "COOKIE", "OPEN_PATH", "OPEN_SECONDS", "SESSION_SECONDS", "Session", "app_key", "cipher",
+           "host", "is_token", "issue_open", "issue_session", "open_url", "origin", "read_open", "read_session", "start_path"]
 
 # Long enough for a new tab to load the address; the cookie it leaves holds
 # as long as a background process may run (agent_vm_processes.MAX_SECONDS).
@@ -61,13 +61,17 @@ def host() -> str:
     return value if _HOST.fullmatch(value) else ""
 
 
-def _cipher(purpose: bytes) -> Fernet:
+def cipher(purpose: bytes) -> Fernet:
     secret = (os.environ.get("CHAT_CURSOR_SECRET", "").strip()
               or os.environ.get("WATCH_UNSUBSCRIBE_SECRET", "").strip()).encode("utf-8")
     material = secret if len(secret) >= 16 else _PROCESS_SECRET
     # A key per purpose: a token to open is no session, and neither reads as
     # any other signed value of the server.
     return Fernet(base64.urlsafe_b64encode(hashlib.sha256(purpose + b"\0" + material).digest()))
+
+
+def is_token(value) -> bool:
+    return bool(_TOKEN.fullmatch(str(value or "")))
 
 
 def app_key(uid: str, chat_id: str, port: int) -> str:
@@ -114,15 +118,15 @@ class Session:
 def issue_open(uid: str, port: int, path: str, key: str, *, now: float | None = None) -> str:
     # As UTF-8, not as \u escapes: an "ü" then costs two bytes, not six.
     payload = json.dumps([uid, port, start_path(path), key], separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    return _cipher(b"agent-app-open").encrypt_at_time(payload, int(time.time() if now is None else now)).decode("ascii")
+    return cipher(b"agent-app-open").encrypt_at_time(payload, int(time.time() if now is None else now)).decode("ascii")
 
 
 def read_open(token: str, *, now: float | None = None) -> tuple[Session, str]:
     """``(session, path)`` of an address this server issued within
     OPEN_SECONDS; InvalidToken for anything else."""
-    if not _TOKEN.fullmatch(str(token or "")):
+    if not is_token(token):
         raise InvalidToken
-    payload = _cipher(b"agent-app-open").decrypt_at_time(token.encode("ascii"), OPEN_SECONDS,
+    payload = cipher(b"agent-app-open").decrypt_at_time(token.encode("ascii"), OPEN_SECONDS,
                                                          int(time.time() if now is None else now))
     try:
         uid, port, path, key = json.loads(payload)
@@ -136,14 +140,14 @@ def read_open(token: str, *, now: float | None = None) -> tuple[Session, str]:
 
 def issue_session(session: Session, *, now: float | None = None) -> str:
     payload = json.dumps([session.uid, session.port, session.key], separators=(",", ":")).encode("utf-8")
-    return _cipher(b"agent-app-session").encrypt_at_time(
+    return cipher(b"agent-app-session").encrypt_at_time(
         payload, int(time.time() if now is None else now)).decode("ascii")
 
 
 def read_session(value: str, *, now: float | None = None) -> Session:
-    if not _TOKEN.fullmatch(str(value or "")):
+    if not is_token(value):
         raise InvalidToken
-    payload = _cipher(b"agent-app-session").decrypt_at_time(value.encode("ascii"), SESSION_SECONDS,
+    payload = cipher(b"agent-app-session").decrypt_at_time(value.encode("ascii"), SESSION_SECONDS,
                                                             int(time.time() if now is None else now))
     try:
         uid, port, key = json.loads(payload)
@@ -154,10 +158,15 @@ def read_session(value: str, *, now: float | None = None) -> Session:
     return Session(uid, port, key)
 
 
-def open_url(token: str) -> str:
-    """The address the new tab loads. Plain http only for a host on this
+def origin() -> str:
+    """The app host's origin, or "". Plain http only for a host on this
     machine (a developer's server); everywhere else the cookie needs HTTPS."""
     name = host()
     bare = name.split(":", 1)[0]
     local = bare in {"localhost", "127.0.0.1"} or bare.endswith(".localhost")
-    return f"{'http' if local else 'https'}://{name}{OPEN_PATH}?t={token}"
+    return f"{'http' if local else 'https'}://{name}" if name else ""
+
+
+def open_url(token: str) -> str:
+    """The address the new tab, or the frame, loads."""
+    return f"{origin()}{OPEN_PATH}?t={token}"

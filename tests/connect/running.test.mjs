@@ -1,0 +1,331 @@
+/** Programs that keep running for a chat: how they begin, what is seen of them, and that nothing of them is ever left. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
+import path from "node:path";
+import test from "node:test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+
+import { lockable } from "../../connect/contained.mjs";
+import { listeners, processes, reach, readLsof, readNetstat, readProc, treeOf } from "../../connect/listening.mjs";
+import { MOST_PER_CHAT, Running, shellPath } from "../../connect/running.mjs";
+import { sleep, tempDir, until } from "./helpers.mjs";
+
+const NODE = JSON.stringify(process.execPath);
+const TIMES = { tick: 60, soon: 40, fresh: 20, grace: 1500 };
+const lives = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+/** `folder` holds server.mjs, which listens where PORT_FILE says and writes down who it is. */
+function setup(t, options = {}) {
+  const home = tempDir(t);
+  const folder = path.join(home, "project");
+  const tmp = path.join(home, "tmp");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(tmp);
+  const file = path.join(home, "running.json");
+  const said = [];
+  const make = (more = {}) => {
+    const running = new Running({ file, tmp: () => tmp, times: TIMES, log: (event, fields) => said.push([event, fields]), free: async () => Infinity, mains: async () => true, ...options, ...more });
+    // The person's own shell takes its time and is no part of this.
+    running.found = { at: Infinity, path: Promise.resolve(process.env.PATH) };
+    t.after(() => running.shutdown());
+    return running;
+  };
+  const write = (name, text) => fs.writeFileSync(path.join(folder, name), text);
+  write("server.cjs", `const http = require("node:http"); const fs = require("node:fs");
+    http.createServer((q, r) => r.end("hello " + q.url)).listen(Number(process.argv[2] || 0), process.argv[3] || "127.0.0.1", function () { fs.writeFileSync("pid-" + (process.argv[4] || "a"), String(process.pid)); console.log("ready on http://localhost:" + this.address().port); });`);
+  const pid = (name = "a") => Number(fs.readFileSync(path.join(folder, `pid-${name}`), "utf8"));
+  return { home, folder, tmp, file, said, make, write, pid, running: make() };
+}
+
+const get = async ({ host, port }, target = "/") => (await fetch(`http://${host.includes(":") ? `[${host}]` : host}:${port}${target}`)).text();
+
+test("a program starts, is found on its port, outlives whoever asked and ends with all it started", async (t) => {
+  const { folder, running, pid, tmp } = setup(t);
+  const changes = [];
+  running.on("change", (chat) => changes.push([chat, running.of(chat)[0]?.state]));
+  // Two layers, as `npm run dev` has them.
+  const { id, state, title } = running.start({ chat: "c1", command: `${NODE} -e 'require("child_process").spawn(process.execPath, ["server.cjs"], { stdio: "inherit" })'`, folder, title: "My\u202e page" });
+  assert.deepEqual([state, title], ["starting", "My page"]);
+  const up = await running.ready(id);
+  assert.equal(up.state, "up");
+  assert.equal(up.origin, `http://localhost:${up.port}`);
+  assert.equal(await get(await running.address(id), "/x"), "hello /x");
+  assert.match(running.log(id), /ready on/);
+  assert.deepEqual(running.of("c2"), []);
+  const child = pid();
+  assert.ok(lives(child));
+  await running.stop(id, "stopped");
+  assert.ok(!lives(child), "the server under it is gone as well");
+  assert.deepEqual([running.of("c1")[0].state, running.of("c1")[0].code], ["ended", "stopped"]);
+  assert.equal(await running.address(id), null);
+  assert.deepEqual(fs.readdirSync(tmp), []);
+  assert.deepEqual([...new Set(changes.map(([, now]) => now))], ["starting", "up", "ended"]);
+});
+
+test("the end of the first program ends what it left in the background, and says how it went", async (t) => {
+  const { folder, running, pid, write } = setup(t);
+  const { id } = running.start({ chat: "c1", command: `${NODE} server.cjs 0 127.0.0.1 b & while [ ! -f pid-b ]; do sleep 0.05; done; echo broken >&2; exit 3`, folder, title: "a" });
+  const over = await running.ready(id).then((one) => (one.state === "ended" ? one : until(() => running.of("c1").find(({ state }) => state === "ended"))));
+  assert.equal(over.exit, 3);
+  assert.match(running.log(id), /broken/);
+  await running.stop(id);
+  assert.ok(!lives(pid("b")));
+  write("fails.cjs", "throw new Error('no config')");
+  const failed = await running.ready(running.start({ chat: "c1", command: `${NODE} fails.cjs`, folder, title: "b" }).id);
+  assert.deepEqual([failed.state, failed.code, failed.exit], ["ended", "failed", 1]);
+});
+
+test("a server that lets go of its parents ends as well", { skip: process.platform === "win32" }, async (t) => {
+  const { folder, running, pid } = setup(t);
+  const { id } = running.start({ chat: "c1", folder, title: "a", command: `${NODE} -e 'require("child_process").spawn(process.execPath, ["server.cjs", "0", "127.0.0.1", "loose"], { detached: true, stdio: "ignore" }).unref()'; ${NODE} server.cjs` });
+  await running.ready(id);
+  await until(() => fs.existsSync(path.join(folder, "pid-loose")));
+  assert.ok(lives(pid("loose")));
+  await running.stop(id);
+  assert.ok(!lives(pid("loose")));
+});
+
+test("only a port that a program of this start listens on is ever given out", async (t) => {
+  const { folder, running } = setup(t);
+  const other = http.createServer((_q, r) => r.end("somebody else's")).listen(0, "127.0.0.1");
+  await once(other, "listening");
+  t.after(() => other.close());
+  const { port } = other.address();
+  // It names the port of another program and never gets one of its own.
+  const { id } = running.start({ chat: "c1", command: `echo http://localhost:${port}; sleep 30`, folder, title: "a", port });
+  assert.equal((await running.ready(id, { limit: 400 })).state, "starting");
+  assert.equal(await running.address(id), null);
+  await running.stop(id);
+  // The port was its own and is somebody else's by now.
+  const second = await running.ready(running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "b" }).id);
+  assert.ok(await running.address(second.id));
+  const entry = running.get(second.id);
+  running.look = async () => ({ rows: [{ pid: entry.pid, parent: 1, group: entry.pid, kb: 1 }], open: [{ pid: 4, host: "127.0.0.1", port: entry.port, v6: false }] });
+  assert.equal(await running.address(second.id), null);
+});
+
+test("a port that is taken is named as the reason", async (t) => {
+  const { folder, running } = setup(t);
+  const other = net.createServer().listen(0, "127.0.0.1");
+  await once(other, "listening");
+  t.after(() => other.close());
+  const { code } = await running.ready(running.start({ chat: "c1", command: `${NODE} server.cjs ${other.address().port}`, folder, title: "a" }).id);
+  assert.equal(code, "port_taken");
+});
+
+test("there is a limit for a chat and one for the computer", async (t) => {
+  const { folder, running } = setup(t);
+  for (let i = 0; i < MOST_PER_CHAT; i += 1) running.start({ chat: "c1", command: "sleep 30", folder, title: String(i) });
+  assert.equal(running.full("c1"), "many_here");
+  assert.throws(() => running.start({ chat: "c1", command: "sleep 30", folder, title: "x" }), { code: "many_here" });
+  for (let i = 0; i < MOST_PER_CHAT; i += 1) running.start({ chat: "c2", command: "sleep 30", folder, title: String(i) });
+  assert.equal(running.full("c3"), "many");
+  await running.forget("c1");
+  assert.deepEqual(running.of("c1"), []);
+  assert.equal(running.full("c3"), "");
+});
+
+test("one that takes too much memory ends, and so does the largest when the computer has none left", async (t) => {
+  const { folder, running } = setup(t);
+  running.largest = 1;
+  const { id } = running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "a" });
+  await until(() => running.of("c1")[0].code === "memory");
+  await running.stop(id);
+  running.largest = Infinity;
+  running.free = async () => 0;
+  const small = running.start({ chat: "c1", command: "sleep 30", folder, title: "small" });
+  const large = running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "large" });
+  await until(() => running.of("c1").find((one) => one.id === large.id).code === "memory");
+  running.free = async () => Infinity;
+  assert.equal(running.of("c1").find((one) => one.id === small.id).state, "starting");
+});
+
+test("nobody looks for long: it ends, sooner on battery, and never while an answer works or somebody looks", async (t) => {
+  let mains = true;
+  let busy = true;
+  const { folder, running } = setup(t, { mains: async () => mains, busy: () => busy, });
+  Object.assign(running.times, { unseen: 100_000, unseenOnBattery: 300 });
+  const { id } = running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "a" });
+  await running.ready(id);
+  mains = false;
+  await sleep(500);
+  assert.equal(running.of("c1")[0].state, "up", "an answer is at work");
+  const leave = running.viewed(id);
+  busy = false;
+  await sleep(500);
+  assert.equal(running.of("c1")[0].state, "up", "somebody looks");
+  mains = true;
+  leave();
+  leave();
+  await sleep(500);
+  assert.equal(running.of("c1")[0].state, "up", "plugged in it has longer");
+  mains = false;
+  await until(() => running.of("c1")[0].code === "unseen");
+});
+
+test("a right that is gone ends it", async (t) => {
+  const { folder, running } = setup(t);
+  running.start({ chat: "c1", command: "sleep 30", folder, title: "a", device: "k1" });
+  running.start({ chat: "c2", command: "sleep 30", folder, title: "b", device: "k2" });
+  running.enforce(({ right }) => (right.device === "k1" ? "cancelled" : ""));
+  assert.deepEqual([running.of("c1")[0].code, running.of("c2")[0].state], ["access", "starting"]);
+});
+
+test("after a crash what is left ends, nothing begins again, and nobody else's program is touched", async (t) => {
+  const { folder, running, make, pid, file } = setup(t);
+  const { id } = running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "a" });
+  await running.ready(id);
+  const left = pid();
+  // As a crash leaves it: the file says that it runs, and nobody has ended it.
+  const saved = fs.readFileSync(file, "utf8");
+  // The system says to the second when a program began.
+  await sleep(1100);
+  const stranger = spawn("sleep", ["30"], { stdio: "ignore" });
+  t.after(() => stranger.kill());
+  const [entry] = JSON.parse(saved).entries;
+  assert.ok(entry.birth && entry.mark);
+  // The number of one of them has been given to another program since.
+  fs.writeFileSync(file, JSON.stringify({ version: 1, entries: [entry, { ...entry, id: "f".repeat(16), chat: "gone", pid: stranger.pid, mark: "/tmp/none-of-this" }] }));
+  const next = make();
+  await next.recover((chat) => chat === "c1");
+  await until(() => !lives(left));
+  assert.ok(lives(stranger.pid));
+  assert.deepEqual(next.of("c1").map(({ state, code }) => [state, code]), [["ended", "restart"]]);
+  assert.deepEqual(next.of("gone"), []);
+  assert.equal(next.active.length, 0);
+  // A click starts it once more, in place of the old line.
+  const again = await next.ready(next.again(id, { folder, locked: false, access: "own" }).id);
+  assert.equal(again.state, "up");
+  assert.equal(next.of("c1").length, 1);
+});
+
+test("the program is ended the hard way: its projects end too, without waiting for its next start", { skip: process.platform === "win32" }, async (t) => {
+  const { folder, tmp, file, pid } = setup(t);
+  const script = `import { Running } from ${JSON.stringify(new URL("../../connect/running.mjs", import.meta.url).href)};
+    const running = new Running({ file: ${JSON.stringify(file)}, tmp: () => ${JSON.stringify(tmp)} });
+    running.found = { at: Infinity, path: Promise.resolve(process.env.PATH) };
+    await running.ready(running.start({ chat: "c1", command: ${JSON.stringify(`cd . && ${NODE} server.cjs`)}, folder: ${JSON.stringify(folder)}, title: "a" }).id);
+    console.log("up");`;
+  const program = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "inherit"] });
+  await once(program.stdout, "data");
+  const left = pid();
+  assert.ok(lives(left));
+  program.kill("SIGKILL");
+  await until(() => !lives(left));
+});
+
+test("a file that is damaged, and one that cannot be written, stop nothing", async (t) => {
+  const { folder, running, file, said } = setup(t);
+  fs.writeFileSync(file, "{ half");
+  await running.recover();
+  assert.deepEqual(running.of("c1"), []);
+  fs.rmSync(file, { force: true });
+  fs.mkdirSync(file);
+  assert.equal((await running.ready(running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "a" }).id)).state, "up");
+  assert.ok(said.some(([event]) => event === "save_failed"));
+});
+
+test("the program ends: everything ends with it, and nothing starts any more", async (t) => {
+  const { folder, running, pid } = setup(t);
+  await running.ready(running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "a" }).id);
+  await running.shutdown();
+  assert.ok(!lives(pid()));
+  assert.throws(() => running.start({ chat: "c1", command: "sleep 1", folder, title: "b" }), { code: "shut" });
+});
+
+test("the output stays small, without colours and without every step of a progress bar", async (t) => {
+  const { folder, running } = setup(t);
+  const { id } = running.start({ chat: "c1", folder, title: "a", command: `${NODE} -e 'for (let i = 0; i < 20000; i++) console.log("line " + i); process.stdout.write("10%\\r50%\\r"); console.log("\\x1b[31mred\\x1b[0m"); setTimeout(() => {}, 30000)'` });
+  await until(() => /red/.test(running.log(id)));
+  assert.equal(running.log(id, { tail: 2 }), "line 19999\nred");
+  assert.ok(running.get(id).log.length <= 64 * 1024);
+});
+
+test("the shell's own PATH is found, also with a greeting around it", { skip: process.platform === "win32" }, async (t) => {
+  const home = tempDir(t);
+  const shell = path.join(home, "shell");
+  fs.writeFileSync(shell, "#!/bin/sh\necho welcome\nPATH=/somewhere/bin:$PATH\neval \"$2\"\necho bye\n", { mode: 0o755 });
+  const found = await shellPath({ env: { SHELL: shell, PATH: "/usr/bin:/bin" }, home });
+  assert.equal(found.split(":")[0], "/somewhere/bin");
+  assert.ok(found.split(":").includes("/usr/local/bin"));
+  assert.match(await shellPath({ env: { SHELL: "/nowhere", PATH: "/usr/bin" }, home }), /^\/usr\/bin:/);
+});
+
+// Who listens where -------------------------------------------------------------
+
+test("programs and ports are read as each system tells them", async (t) => {
+  assert.deepEqual(readLsof("p12\nf3\ntIPv6\nn[::1]:5173\nf4\ntIPv4\nn127.0.0.1:9\np13\nf1\ntIPv6\nn*:3000\n"), [
+    { pid: 12, host: "::1", port: 5173, v6: true }, { pid: 12, host: "127.0.0.1", port: 9, v6: false }, { pid: 13, host: "*", port: 3000, v6: true }]);
+  assert.deepEqual(readNetstat("  Proto  Lokale Adresse  Remoteadresse  Status  PID\r\n  TCP    127.0.0.1:5173   0.0.0.0:0   ABHÖREN   77\r\n  TCP    [::]:3000   [::]:0   ABHÖREN   78\r\n  TCP    10.0.0.2:51000   1.1.1.1:443   HERGESTELLT   79\r\n".replaceAll("\r", "")), [
+    { pid: 77, host: "127.0.0.1", port: 5173, v6: false }, { pid: 78, host: "*", port: 3000, v6: true }]);
+  const root = tempDir(t);
+  fs.mkdirSync(path.join(root, "net"));
+  fs.mkdirSync(path.join(root, "7", "fd"), { recursive: true });
+  const head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
+  fs.writeFileSync(path.join(root, "net", "tcp"), `${head}   0: 0100007F:1435 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 111 1\n   1: 0100007F:1436 00000000:0000 01 0:0 0:0 0 1000 0 112 1\n`);
+  fs.writeFileSync(path.join(root, "net", "tcp6"), `${head}   0: 00000000000000000000000001000000:0BB8 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 113 1\n`);
+  fs.symlinkSync("socket:[111]", path.join(root, "7", "fd", "3"));
+  fs.symlinkSync("socket:[112]", path.join(root, "7", "fd", "4"));
+  fs.symlinkSync("socket:[113]", path.join(root, "7", "fd", "5"));
+  assert.deepEqual(readProc([7, 8], root), [{ pid: 7, host: "127.0.0.1", port: 5173, v6: false }, { pid: 7, host: "::1", port: 3000, v6: true }]);
+});
+
+test("an address that another program holds is never the way to ours", () => {
+  const ours = new Set([1]);
+  const all = [{ pid: 1, host: "*", port: 3000, v6: true }, { pid: 9, host: "127.0.0.1", port: 3000, v6: false }];
+  assert.equal(reach(all, ours, 3000), "::1");
+  assert.equal(reach([...all, { pid: 9, host: "::1", port: 3000, v6: true }], ours, 3000), "");
+  assert.equal(reach([{ pid: 1, host: "*", port: 3000, v6: false }, all[1]], ours, 3000), "");
+  assert.equal(reach([{ pid: 1, host: "192.168.1.5", port: 3000, v6: false }], ours, 3000), "");
+  assert.equal(reach([all[1]], ours, 3000), "");
+});
+
+test("a tree has what lost its parent and nothing of others", () => {
+  const rows = [[10, 1, 10], [11, 10, 10], [12, 11, 12], [13, 1, 10], [20, 1, 20]].map(([pid, parent, group]) => ({ pid, parent, group, kb: 1 }));
+  assert.deepEqual(treeOf(rows, 10).map(({ pid }) => pid), [10, 11, 12, 13]);
+  assert.deepEqual(treeOf(rows, 99), []);
+});
+
+test("this computer's own list has this very program", async (t) => {
+  const server = net.createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const rows = await processes();
+  assert.ok(rows.find(({ pid }) => pid === process.pid).kb > 1000);
+  assert.ok((await listeners({ rows })).some(({ pid, port, host }) => pid === process.pid && port === server.address().port && host === "127.0.0.1"));
+});
+
+// The lock ------------------------------------------------------------------------
+
+test("in the lock a project runs, and reaches nothing outside its folder", { skip: !lockable() }, async (t) => {
+  const { folder, home, running, write } = setup(t, { home: tempDir(t) });
+  fs.writeFileSync(path.join(home, "secret"), "x");
+  const other = net.createServer().listen(0, "127.0.0.1");
+  await once(other, "listening");
+  t.after(() => other.close());
+  write("probe.cjs", `const fs = require("fs"), net = require("net"), os = require("os"), dns = require("dns"), { spawnSync } = require("child_process");
+    const said = {}; const may = (name, work) => { try { work(); said[name] = true; } catch { said[name] = false; } };
+    may("own", () => fs.writeFileSync("w", "1")); may("network interfaces", () => os.networkInterfaces());
+    may("outside", () => fs.readFileSync("../secret")); may("beside", () => fs.writeFileSync("../w", "1")); may("home", () => fs.readdirSync(${JSON.stringify(path.dirname(process.env.HOME || "/Users/x"))}));
+    may("git", () => fs.mkdirSync(".git")); may("GIT", () => fs.mkdirSync(".GIT")); may("deep", () => fs.mkdirSync("a/.git", { recursive: true })); may("rules", () => fs.writeFileSync("CLAUDE.md", ""));
+    may("other programs", () => { process.kill(${process.pid}, 0); }); may("open", () => { if (spawnSync("/usr/bin/open", ["-g", "/System/Applications/Calculator.app"]).status) throw 0; });
+    const dial = (name, port, host) => new Promise((done) => net.connect(port, host).on("connect", () => { said[name] = true; done(); }).on("error", () => { said[name] = false; done(); }));
+    Promise.all([dial("web", 80, "1.1.1.1"), dial("neighbour", ${other.address().port}, "127.0.0.1"), new Promise((done) => dns.lookup("example.com", (error) => { said.names = !error; done(); }))])
+      .then(() => { fs.writeFileSync("said.json", JSON.stringify(said)); require("http").createServer((q, r) => r.end("ok")).listen(0); });`);
+  const up = await running.ready(running.start({ chat: "c1", command: `${NODE} probe.cjs`, folder, title: "a", locked: true, access: "folder" }).id);
+  assert.equal(up.state, "up", running.log(running.of("c1")[0].id));
+  // Nobody named an address, and it is still on this computer only.
+  assert.equal(up.host, "127.0.0.1");
+  const said = JSON.parse(fs.readFileSync(path.join(folder, "said.json"), "utf8"));
+  assert.deepEqual(Object.keys(said).filter((name) => said[name]).sort(), ["network interfaces", "own"]);
+  assert.equal(await get(await running.address(up.id)), "ok");
+});
+
+test("in the lock a server that the whole network could read ends", { skip: !lockable() }, async (t) => {
+  const { folder, running } = setup(t);
+  running.start({ chat: "c1", command: `/usr/bin/perl -MIO::Socket::INET -e 'my $s = IO::Socket::INET->new(Listen => 5, LocalAddr => "0.0.0.0", LocalPort => 0); print $s->sockport, "\\n"; sleep 30'`, folder, title: "a", locked: true });
+  await until(() => running.of("c1")[0].code === "exposed");
+});

@@ -58,11 +58,11 @@
 @media (min-width: 1200px) {
   body.single-agent-active.agent-sidebar-open.workspace-view-docked:not(.answer-reader-docked) .container {
     --agent-chat-width: min(var(--app-container-width),
-      calc(100vw - var(--app-sidebar-offset) - var(--workspace-width) - 346px - 48px));
+      calc(100vw - var(--app-sidebar-offset) - var(--workspace-width) - var(--agent-panel-width, 346px) - 48px));
   }
 
   body.agent-sidebar-open.workspace-view-docked .app-top-actions {
-    right: calc(346px + var(--workspace-width) + 16px);
+    right: calc(var(--agent-panel-width, 346px) + var(--workspace-width) + 16px);
   }
 
   body.agent-sidebar-open.workspace-view-docked .view-switch {

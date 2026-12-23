@@ -13184,6 +13184,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   alles über `drop`. Ob das Programm es kann, steht in `Line.helpers` (`hello`). Vertrag:
   [`docs/connect.md`](connect.md#modelle-von-consens-als-helfer). Je Konto höchstens
   `MOST_AT_ONCE` zugleich. Tests: `tests/test_connect_helpers.py`, ohne Modellaufruf.
+- Laufende Projekte ([Vertrag](connect.md#laufende-projekte)): `WS /connect/view` ist die zweite,
+  binäre Leitung eines Rechners, nur solange jemand ein Projekt ansieht (`connect_views.py`:
+  `ViewLines`, `serve`, `issue_open`/`read_session`). `POST /connect/views` macht aus der Freigabe
+  des Rechners eine Adresse auf dem App-Host; `agent_app_proxy.py` holt das Ziel dort aus dem
+  Cookie, entweder eine App im Arbeitsplatz oder eine `View`. Was im Rahmen anders ist, steht in
+  `connect_view_pages.py` (Kopfzeilen, Cookies, eigene Seiten, `static/js/project-point.js`).
+  Nichts davon wird gespeichert. `hub.on_drop` und das Abschalten beenden auch diese Leitungen.
+  Die CSP von `/app` erlaubt dafür als einzige Seite den App-Host in `frame-src`.
 - Gegenprüfung auf der Seite: `App.planReview` (`static/js/plan-review.js`,
   `static/css/plan-review.css`). `connect.js` liest `agent_review` eines Turns mit
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
@@ -13298,7 +13306,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
   (`there`), entfällt die Liste.
 - `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
-  ([Vertrag](connect.md#geänderte-zeilen-kommentieren)). `file-diff.js` gibt ihm
+  ([Vertrag](connect.md#geänderte-zeilen-kommentieren)) und Stellen eines laufenden Projekts
+  (`pointed`, [Vertrag](connect.md#draufzeigen)). `file-diff.js` gibt ihm
   mit `on(box, lines, {source, path, rows})` seine Zeilen;
   `source` ist `<Chat>:<Antwort>`, ohne sie (Kopien, Helfer) nehmen die Zeilen nichts an. Die
   wartenden (`#composerLines`, über `#questionInput` eingesetzt) gehören zum Entwurf:
@@ -13520,10 +13529,22 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Aussehen in `helpers.css`. Der Inhalt
   (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
   `connectPanel.take` dorthin um, sonst liegt er im Dialog.
-- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `refresh`, `isOpen`): die
+- `connect-projects.js` (`App.connectProjects`): laufende Projekte auf dem Rechner des Nutzers
+  ([Vertrag](connect.md#laufende-projekte)). `heard` bekommt ihren Stand aus `connect-tasks.js`
+  (`/tasks`), `under(body, turn)` setzt die Zeile unter die Antwort (`body._projects`, von
+  `App.answerTail` beachtet; aufgerufen in `connectAccess.changes`), `look`, `stop`, `again` und
+  `ask` reden mit dem Rechner. `project-view.js` (`App.projectView`: `open`, `showing`) ist die Ansicht
+  darin, eine Ebene der Leiste (`connectPanel.enter`), mit dem Rahmen auf dem App-Host, seinen
+  Zuständen und dem Zeigen (`lineNotes.pointed`). `project-point.js` läuft nur im Rahmen, der
+  Server setzt es in dessen Seiten ein; es gehört zu keinem Bündel. Aussehen in `connect-projects.css`.
+  Die Breite der Seitenleisten neben dem Chat ist `--agent-panel-width` (sonst 346 px).
+- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `enter`, `rest`, `wake`, `stepBack`, `refresh`, `isOpen`): die
   Leiste am Chat (`#connectPanel`, Knopf `#connectPanelButton`,
   [Vertrag](connect.md#die-leiste-am-chat)). `agent-chat.js` meldet mit `follow`, welcher Chat
-  zu sehen ist und was er tut; `null` für jeden anderen. Zwei Ebenen, die untere über `down`.
+  zu sehen ist und was er tut; `null` für jeden anderen. Zwei Ebenen, die untere über `down`,
+  von außen über `enter(from, spec)`; `rest` schließt am Handy, ohne die Ebene zu verlieren, `wake`
+  holt sie zurück. `stepBack` ist der Schritt zurück des Browsers, solange sie den Chat verdeckt
+  (`chat-address.js`).
   Grund, Kopf und Bewegung kommen von der Aktivitätsleiste (`agent-sidebar`), den Platz neben
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Aussehen in `connect-panel.css`.
@@ -14436,6 +14457,8 @@ app/services/
   live_activity.py           Der laufende Lauf auf dem Sperrbildschirm des iPhones, Adressen nur im Speicher
   connect_state.py           Was ein Rechner über sich und seine Abos sagt, auf seine Form gekürzt; MINIMUM_VERSION
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
+  connect_views.py           Laufende Projekte auf dem Rechner des Nutzers: zweite Leitung (ViewLines, Stream), Freigabe als Cookie (View), Grenzen
+  connect_view_pages.py      Was ein solches Projekt im Rahmen der Seite anders hat: Kopfzeilen, Cookies, eigene Seiten, das Skript zum Draufzeigen
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen
   connect_relay.py           Antworten des Rechners an den Browser: JSON, Dateien, Live-Frames; Ablehnungen (REFUSALS)
   connect_review.py          Gegenprüfung durch consens-Modelle: Besetzung ohne Familie der Antwort, Lauf, Buchung, Ergebnis nur im Speicher

@@ -335,9 +335,9 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, projects?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
-  [Dateien mit `@`](#dateien-mit-))
+  [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -464,6 +464,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   `GET /agent/chats/{chat}/files`: Anhänge und Ergebnisse, älteste zuerst
 - `GET /agent/chats/{chat}/folder`, `POST /agent/chats/{chat}/folder/open`:
   [Die Leiste am Chat](#die-leiste-am-chat)
+- `GET /agent/chats/{chat}/projects`, `POST …/projects/{id}/open|close|again|stop`:
+  [Laufende Projekte](#laufende-projekte)
 - `POST /agent/chats/{chat}/find`, `POST /access/folders/{folder}/find`:
   [Dateien mit `@`](#dateien-mit-)
 - `PUT /files/{chat}/{file}` (Name in `query.name`), `GET /files/{chat}/{file}`.
@@ -2139,6 +2141,166 @@ zusieht (nicht im gespeicherten Turn):
 - Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
   mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
 
+## Laufende Projekte
+
+Ein Programm, das nach der Antwort weiterläuft, meist der Entwicklungsserver eines
+Webprojekts: Die KI startet es, der Nutzer sieht es an, auch am Handy. Es gehört dem
+Programm und dem Chat (`connect/running.mjs`), nicht der Antwort.
+
+### Starten
+
+Zwei Werkzeuge, gleich für Claude und ChatGPT (`connect/projects_tool.mjs`), in jedem Chat,
+der Befehle ausführen darf:
+
+- `start_project {command, title, port?, unrestricted?}` kommt zurück, sobald ein Port auf
+  localhost antwortet, nach dem Ende oder nach 60 s mit der letzten Ausgabe. Derselbe
+  Befehl, der schon läuft, wird nicht noch einmal gestartet.
+- `running_project {project?, stop?}`: Stand, Adresse und letzte Ausgabe, oder beenden.
+
+**Nie mehr Rechte als ein Befehl in diesem Chat.** „Ganzer Computer“: wie jeder Befehl dort.
+Sonst auf dem Mac hinter einer eigenen Sperre (`connect/contained.mjs`, `sandbox-exec`):
+Arbeitsordner lesen und schreiben, auf localhost horchen, kein Netz, kein anderes
+Programm des Computers, keine anderen Dateien des Nutzers; was die KI steuert (`.git`, Regeldateien),
+ist nur lesbar. Die Sperre der Anbieter endet mit der Antwort und taugt dafür nicht. Eine
+Sperre für Linux und Windows gibt es nicht; dort fragt jeder Start den Nutzer mit dem ganzen
+Befehl ([Rückfragen](#rückfragen), `access.stays: true`). Dasselbe geschieht auf dem Mac mit
+`unrestricted`. Ein solches Ja gilt einmal, „Immer“ gibt es dafür nicht.
+
+**Enden.** Durch Nutzer oder KI, mit dem Chat, wenn Ordner, Stufe oder Verbindung wegfallen,
+mit dem Programm, und nach 2 Stunden ohne Zuschauer und ohne Antwort im Chat (im Akkubetrieb
+20 Minuten). Auch wenn das Programm hart beendet wird: Ein kleiner Wächter merkt es daran,
+dass seine Eingabe sich schließt (macOS, Linux). Nach einem Neustart des Programms beginnt nichts
+von selbst; was ein Absturz übrig ließ, wird an seiner Kennung und Geburtszeit erkannt und
+beendet, nie etwas Fremdes.
+
+**Grenzen.** 3 je Chat, 6 je Computer, 200 Prozesse, ein Viertel des Speichers und nie über
+6 GB, 64.000 Zeichen Ausgabe. Wird der Speicher des ganzen Computers knapp, endet das größte
+Projekt. Ein abgestürztes startet nie von selbst neu. Der Computer schläft wie sonst ein, außer
+am Netzteil, solange jemand hinsieht.
+
+Die Schnittstelle für andere Teile des Programms: `running.start({chat, command, folder, title,
+port?, …}) → {id, title, port, origin, state}`, `running.stop(id, why)`, `running.of(chat)`,
+`running.log(id, {tail})`, `running.on("change", chat => …)`.
+
+### Routen
+
+`hello` trägt `projects: 1`, `GET /agent/connect` je Rechner `projects: true`, solange er
+verbunden ist und der Server einen App-Host hat (`AGENT_APP_HOST`). Ohne das bietet die Seite
+nichts davon an.
+
+- `GET /agent/chats/{chat}/projects` → `{projects: [{id, title, state: starting|up|ended, port,
+  since, code?, ended?, command, output, limited, outside?}]}`. `output`: die letzten Zeilen,
+  außer es läuft. `code`: `stopped | ended | access | restart | memory | exposed | unseen |
+  port_taken | crashed | finished | failed`
+- `POST …/projects/{id}/open {outside?}` → `{view, key, limited}`,
+  `POST …/projects/{id}/again` → `{id, projects}`: beide immer mit
+  [Unterschrift](#unterschrift), auf jeder Stufe. Das eine zeigt, was in Dateien des Nutzers
+  steht, das andere führt einen Befehl aus. `again` nimmt die Rechte, die der Chat jetzt hat.
+- `POST …/projects/{id}/close {view}`, `POST …/projects/{id}/stop` → `{projects}`
+- `GET /tasks` trägt `projects: {chat: [...]}`: im ersten Frame alle Chats mit Projekten,
+  danach nur geänderte, ohne Befehl und Ausgabe. Temporäre Chats stehen nie darin.
+- In der Antwort steht ein Schritt `{name: "start_project", project: {id, title}, command}`.
+- Ablehnungen: 404 `project_gone`, 409 `project_over`, `many_here`, `many`, `not_allowed`,
+  `folder_gone`, 503 `view_unavailable`, `shut`
+
+### Ansehen
+
+```
+Seite     POST …/projects/{id}/open, unterschrieben    → Computer: {view, key}
+Seite     POST /connect/views {device_id, view, key, framed, path?} → Server: {url}
+Rahmen    GET <url>  (App-Host, /__consens/open)       → Cookie, dann das Projekt
+Computer  WS /connect/view  (eigene Leitung, nur solange jemand hinsieht)
+```
+
+- **Der Computer entscheidet.** `view` (64 Hex-Zeichen) ist eine Freigabe für genau ein Projekt;
+  nur er kennt sie und fragt sie bei jeder Verbindung ab, samt der Frage, ob auf dem Port gerade ein Prozess
+  dieses Starts horcht. Der Server gibt sie verschlüsselt als Cookie des App-Hosts an den Browser
+  zurück und merkt sich nichts. Unbenutzt endet sie nach 30 Minuten, sonst nach 12 Stunden,
+  dazu mit dem Gerät, dem Projekt und seinen Rechten.
+- **Nur auf dem App-Host**, nie unter der Adresse von consens.io, und nur consens.io darf ihn
+  einrahmen (`frame-ancestors`). Das Cookie im Rahmen ist `Partitioned`; Cookies des Projekts
+  bekommen dieselbe Marke. Ein Browser hat dort eine Ansicht zugleich, eine andere löst sie ab.
+- **HTTP und WebSocket**, auch die Verbindung, über die ein Entwicklungsserver Änderungen
+  meldet. Das Projekt sieht Anfragen wie von einem Browser auf demselben Computer. Weiterleitungen
+  auf eine eigene Adresse bleiben auf dem App-Host; führt eine woanders hin, steht im Rahmen eine
+  Seite mit dem Link statt des Ziels.
+- **Hinter der Sperre** (Stufe „Ordner“) lädt die Ansicht auch im Browser nichts von anderen Adressen, sonst könnte eine Seite
+  hinaustragen, was ihr Server gelesen hat. `open {outside: true}` hebt das für dieses Projekt auf,
+  wenn der Nutzer es will.
+- **Die Leitung.** `WS /connect/view` mit dem Token des Rechners, aufgebaut vom Computer mit der
+  ersten Ansicht, abgebaut mit der letzten; der Server sagt `ready`. Binär, je Nachricht ein
+  Rahmen: Art (1 Byte), Verbindung (4 Byte, big-endian), Inhalt bis 32 KiB.
+
+  | Server → Rechner | Rechner → Server |
+  | --- | --- |
+  | 1 `OPEN` (`view`), 2 `DATA`, 3 `END`, 4 `CLOSE`, 5 `ALLOW` (Bytes), 6 `PING` | 16 `OPENED` `{port, limited, packed}`, 17 `REFUSED` (Grund), 2–5 ebenso, 20 `PONG` |
+
+  Jede Seite schickt je Verbindung nur, was die andere mit `ALLOW` freigegeben hat; langsames Lesen
+  hält so den Entwicklungsserver auf statt Speicher zu füllen. Was das Projekt sagt, kommt gepackt
+  (`packed`: ein Deflate-Strom je Verbindung, nach jedem Stück geleert), weil ein Heimanschluss
+  hinauf viel enger ist als herunter. Eine eigene Leitung, damit eine
+  große Seite keinen Chat aufhält.
+- **Grenzen** je Rechner 48 Anfragen und 16 WebSockets, je Prozess des Servers 320
+  Verbindungen und 60 Leitungen, je Konto 3 GB in der Stunde. Reißt die Leitung, wartet eine
+  Anfrage 4 s auf die neue.
+
+Server: `app/services/connect_views.py` (Leitung, Freigabe), `connect_view_pages.py` (was im
+Rahmen anders ist und die eigenen Seiten darin, in der Sprache der App), `agent_app_proxy.py` (HTTP und WebSocket, geteilt mit den Apps der
+Arbeitsplätze). Programm: `connect/view.mjs`, `connect/hosting.mjs`. Tests:
+`tests/connect/running.test.mjs`, `tests/connect/hosting.test.mjs`, `tests/test_connect_views.py`,
+`tests/js/connect-projects.test.mjs`, `tests/js/project-point.test.mjs`,
+`tests/e2e/test_connect_projects_frontend.py` und der ganze Weg mit Server, Programm und Browser
+in `tests/e2e/test_connect_projects_real.py`.
+
+### Auf der Seite
+
+- **Unter der Antwort**, die das Projekt gestartet hat, steht eine Zeile mit Name, Stand und
+  „Ansehen“ (`static/js/connect-projects.js`, `App.connectProjects`). In
+  [der Leiste](#die-leiste-am-chat) steht je Projekt eine Zeile. Von selbst öffnet sich nichts.
+- **Die Ansicht** ist eine Ebene der Leiste (`static/js/project-view.js`, `App.projectView`): die Seite
+  im Rahmen, dazu zurück, neu laden, zeigen, Handybreite (am Handy: Desktopbreite), eigener Tab und beenden. Neben dem
+  Chat wird die Leiste dafür breiter (`--agent-panel-width`), am Rand ziehbar; der Chat behält
+  mindestens 420 px, die Breite merkt sich der Browser. Schmaler als 1100 px zeigt sie die Seite
+  verkleinert, nicht umgebrochen. Am Handy füllt sie den Bildschirm, ein Wischen vom linken Rand
+  führt zurück.
+- **Was dazwischenkommt**, steht dort mit dem nächsten Schritt: startet noch, beendet (Grund,
+  letzte Zeilen, „Neu starten“ samt Befehl), nicht mehr da, Computer nicht erreichbar, Gerät
+  noch nicht erlaubt, lädt ungewöhnlich lange, in einem anderen Fenster offen, zu viel geladen,
+  Browser ohne Cookie im Rahmen (dann der eigene Tab). Eine stehende Seite
+  bleibt lesbar, während der Computer weg ist. Läuft die Freigabe ab, holt die Seite einmal
+  eine neue; ein Entwicklungsserver, der gerade neu beginnt, wird viermal abgewartet.
+- `GET /agent/connect` sagt über einen Rechner ohne Verbindung nicht, ob er Projekte zeigen kann;
+  die Seite merkt sich, was er zuletzt konnte.
+
+### Draufzeigen
+
+„Auf etwas zeigen“ umrandet, was unter der Maus liegt; ein Klick legt die Stelle über das
+Eingabefeld. Am Handy wählt ein Tippen und „Kommentar“ bestätigt. Die Stelle verhält sich wie eine
+[Anmerkung zu geänderten Zeilen](#geänderte-zeilen-kommentieren), nur dass sie ohne eigene Worte
+mitgehen kann, und geht ebenso erst mit der nächsten Nachricht hinaus, also mit deren Unterschrift.
+
+```
+Parts of the running project, as its page shows them:
+
+[1] "In den Warenkorb", on the page /sorten of “Kaffee-Shop”
+|  element: <button>, role button
+|  selector: #buy
+|  size: 180 × 48, at 32, 290 of a view of 1280 × 800
+|  source: src/components/Buy.vue, line 12, component Buy
+↳ Anmerkung
+```
+
+- Stehen Zeilen und Stellen zusammen, heißt die erste Zeile `Comments on changed lines and parts
+  of the running project:`.
+- `static/js/project-point.js` steht als erstes Skript in jeder HTML-Seite im Rahmen, nie in einem
+  eigenen Tab. Es redet nur mit der Seite von consens.io, die den Rahmen hält, über einen Kanal
+  je Seite, und lässt nichts in der Seite zurück. Die eigenen Regeln der Seite (CSP) bleiben, wie sie
+  sind: Hat sie eine Nonce, trägt das Skript sie, und wo kein Skript laufen darf, geht das Zeigen nicht.
+- Was in einem Feld steht, liest es nie; es nennt nur dessen Beschriftung.
+- `source` kommt aus dem, was Entwicklungsstände von React, Vue, Svelte und Astro am Element
+  hinterlassen. React 19 kennt nur die Datei, die Zeile fehlt dann. Vom Pfad geht nur der Teil im Projekt mit.
+- Alles ist Text einer fremden Seite: gekürzt, ohne Steuerzeichen, jede Zeile mit `|` davor.
+
 ## Das Programm im Einzelnen
 
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
@@ -2511,11 +2673,11 @@ auf ihren Knopf oben rechts; ein Punkt daran heißt, dass etwas auf den Nutzer w
 darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), Rechner und Ordner, Branch und Änderungen, die
+Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, Branch und Änderungen, die
 Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste), die Helfer
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
-mit seiner Arbeit, dem Feld und Stopp, die geänderten Dateien je Antwort mit Unterschied.
+mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
 Solange die Leiste offen ist, öffnet auch ein Klick auf einen Helfer im Chat hier, sonst in
 seinem Fenster.
 

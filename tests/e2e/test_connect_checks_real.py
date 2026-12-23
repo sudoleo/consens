@@ -96,7 +96,7 @@ class Computer:
         self.log = (self.home / "log.txt").open("w", encoding="utf-8")
         self.process = subprocess.Popen(
             [shutil.which("node"), "tests/connect/computer.mjs"], cwd=ROOT, stdout=self.log, stderr=self.log,
-            env={**os.environ, "CONSENS_TEST_BASE": base, "CONSENS_TEST_TOKEN": paired.json()["token"], "CONSENS_TEST_SCRIPT": str(self.folder),
+            env={**os.environ, "CONSENS_TEST_BASE": base, "CONSENS_TEST_TOKEN": paired.json()["token"], "CONSENS_TEST_DEVICE": paired.json()["device_id"], "CONSENS_TEST_SCRIPT": str(self.folder),
                  "CONSENS_HOME": str(self.home / "h")})
 
     def let(self, *steps):

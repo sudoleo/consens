@@ -39,6 +39,7 @@
   let stood = new Map();
 
   const text = (value, most = 200) => (typeof value === "string" ? value.slice(0, most) : "");
+  const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
   const connected = () => Boolean(App.connect) && App.connect.status() === "ready" && App.connect.devices().length > 0;
 
   // --- What a computer says -----------------------------------------------------
@@ -71,6 +72,7 @@
   }
 
   function take(device, line, data) {
+    if (record(data.projects)) App.connectProjects?.heard(device, data.projects, data.all === true);
     // By far the most of what is said: nothing begins, ends or moves with it.
     const some = name => Array.isArray(data[name]) && data[name].length > 0;
     const only = data.all !== true && !["gone", "deleted", "tasks"].some(some);

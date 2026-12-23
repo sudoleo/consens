@@ -205,6 +205,40 @@ describe("App.connectPanel", () => {
     }
   });
 
+  it("a running project has its row first and opens one level down, from the chat as well", async () => {
+    const { follow, button, window, words, panel } = boot();
+    const listeners = [];
+    const projects = [{ id: "p1", title: "Shop", state: "up" }, { id: "p2", title: "Api", state: "ended" }];
+    window.App.connectProjects = { able: () => true, of: () => projects, words: (chat, project) => (project.state === "ended" ? "Crashed" : ""), subscribe: (listener) => listeners.push(listener) };
+    window.App.projectView = { open: vi.fn() };
+    follow();
+    await settle();
+    button.click();
+    expect(words().slice(0, 2)).toEqual(["Shop", "Api"]);
+    expect(panel().textContent).toContain("Crashed");
+    [...panel().querySelectorAll("button")].find((node) => node.textContent.includes("Shop")).click();
+    expect(window.App.projectView.open).toHaveBeenCalledWith(CHAT, "p1", expect.anything());
+    const leave = vi.fn();
+    expect(window.App.connectPanel.enter(null, { kind: "project", title: "Shop", leave })).not.toBe(null);
+    expect(panel().dataset.level).toBe("project");
+    window.App.connectPanel.back();
+    expect([leave.mock.calls.length, panel().dataset.level]).toEqual([1, undefined]);
+  });
+
+  it("over the chat it makes room and comes back as it was, and the browser's step back closes it", () => {
+    const { follow, window } = boot({ wide: false });
+    follow();
+    const { connectPanel: panel } = window.App, leave = vi.fn();
+    expect(panel.stepBack()).toBe(false);
+    panel.enter(null, { kind: "project", title: "Shop", leave });
+    panel.rest();
+    expect([panel.isOpen(), leave.mock.calls.length]).toEqual([false, 0]);
+    expect([panel.wake(null), panel.isOpen()]).toEqual([true, true]);
+    expect([panel.stepBack(), leave.mock.calls.length, panel.isOpen()]).toEqual([true, 1, true]);
+    expect([panel.stepBack(), panel.isOpen(), panel.stepBack()]).toEqual([true, false, false]);
+    expect(panel.wake(null), "nothing is left to come back to").toBe(false);
+  });
+
   it("forgets everything with the account", async () => {
     const { follow, button, window, panel } = boot();
     follow();

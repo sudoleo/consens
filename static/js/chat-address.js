@@ -142,6 +142,7 @@
       (own.querySelector('[role="dialog"]') || own).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       return true;
     }
+    if (App.connectPanel?.stepBack?.()) return true;
     if (document.querySelector(".sidebar.active")) { App.chatScroll?.closeMenu?.(); return true; }
     return false;
   }

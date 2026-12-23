@@ -13,6 +13,10 @@ domain) is turned back to the app's host. The app learns nothing of the
 user beyond what their browser sends an app: no address, nothing the
 service's own front adds, and never the session's cookie.
 
+A project on the user's own computer comes the same way, over a line of that
+computer (connect_views.py). It can also stand in a frame of consens.io's
+page. What is different for it is in connect_view_pages.py.
+
 The pages this module writes itself (no session, the app ended, the
 workspace out of reach) carry their sentences through ``_t``.
 """
@@ -27,7 +31,8 @@ import h11
 
 from app.core import i18n
 from app.core.observability import safe_exception
-from app.services import agent_app_tunnel, agent_apps
+from app.services import agent_app_tunnel, agent_apps, connect_view_pages, connect_views
+from app.services.connect_views import View
 
 # Headers of one connection, never carried on (RFC 9110 7.6.1).
 HOP = frozenset({b"connection", b"keep-alive", b"proxy-authenticate", b"proxy-authorization", b"proxy-connection",
@@ -80,10 +85,20 @@ def session_of(scope):
     value = _cookies(scope).get(agent_apps.COOKIE)
     if not value:
         return None
-    try:
-        return agent_apps.read_session(value)
-    except agent_apps.InvalidToken:
-        return None
+    for read in (agent_apps.read_session, connect_views.read_session):
+        try:
+            return read(value)
+        except agent_apps.InvalidToken:
+            continue
+    return None
+
+
+async def _stream(session, *, lasting=False):
+    """A connection to what this session shows."""
+    if isinstance(session, View):
+        return await connect_view_pages.stream(session, lasting=lasting)
+    tunnel = await agent_app_tunnel.tunnel_for(session.uid)
+    return await tunnel.open(session.port)
 
 
 async def _respond(send, status, headers, body=b""):
@@ -105,6 +120,9 @@ async def _refusal(scope, send, session, exc):
     """Why the app does not show, as a page in the reader's language."""
     language = _language(scope)
     reason = getattr(exc, "reason", "")
+    if isinstance(session, View):
+        await connect_view_pages.refusal(scope, send, session, reason, language)
+        return
     if reason == "idle":
         await _page(scope, send, 503, _t("The app is not running", language),
                     _t("It ended in the workspace. Ask the agent in your chat to start it again.", language))
@@ -123,6 +141,21 @@ async def _refusal(scope, send, session, exc):
 # --- Opening ----------------------------------------------------------------
 
 
+def _opening(token):
+    """``(session, path)`` of an opening address; InvalidToken for anything else."""
+    try:
+        return agent_apps.read_open(token)
+    except agent_apps.InvalidToken:
+        return connect_views.read_open(token)
+
+
+def _same(held, session):
+    """Whether the browser may keep what the app it had open here stored."""
+    if isinstance(held, View) or isinstance(session, View):
+        return isinstance(held, View) and isinstance(session, View) and held.store == session.store
+    return held is not None and held.uid == session.uid and held.key == session.key
+
+
 async def open_session(scope, send):
     """The opening address: its token becomes the session's cookie, and the
     tab goes on to the app. A browser that had another app open here (or
@@ -134,21 +167,25 @@ async def open_session(scope, send):
     token = (query.get("t") or [""])[0]
     language = _language(scope)
     try:
-        session, path = agent_apps.read_open(token)
+        session, path = _opening(token)
     except agent_apps.InvalidToken:
         await _page(scope, send, 403, _t("This link is no longer valid", language),
                     _t("Open the app again from its card in your chat.", language))
         return
     held = session_of(scope)
-    same = held is not None and held.uid == session.uid and held.key == session.key
+    same = _same(held, session)
     if not same and (query.get("s") or [""])[0] != "1":
         await _respond(send, 303, [
             (b"location", f"{agent_apps.OPEN_PATH}?t={token}&s=1".encode("ascii")), *OWN_HEADERS,
             (b"clear-site-data", b'"cache", "cookies", "storage"'),
         ])
         return
-    cookie = (f"{agent_apps.COOKIE}={agent_apps.issue_session(session)}; Path=/; Max-Age={agent_apps.SESSION_SECONDS}; "
-              "HttpOnly; Secure; SameSite=Lax")
+    view = isinstance(session, View)
+    framed = view and bool(session.site)
+    value, seconds = ((connect_views.issue_session(session), connect_views.SESSION_SECONDS) if view
+                      else (agent_apps.issue_session(session), agent_apps.SESSION_SECONDS))
+    cookie = (f"{agent_apps.COOKIE}={value}; Path=/; Max-Age={seconds}; HttpOnly; Secure; "
+              + (connect_view_pages.IN_A_FRAME if framed else "SameSite=Lax"))
     left = []
     if held is not None and not same:
         # The first answer cleared nothing (a browser that ignores it, or an
@@ -160,7 +197,7 @@ async def open_session(scope, send):
     await _respond(send, 303, [
         (b"location", path.encode("utf-8")), *OWN_HEADERS, *left, (b"set-cookie", cookie.encode("ascii")),
         # The tab that opened this one (consens.io) is out of the app's reach.
-        (b"cross-origin-opener-policy", b"same-origin"),
+        *(() if framed else ((b"cross-origin-opener-policy", b"same-origin"),)),
     ])
 
 
@@ -190,7 +227,8 @@ def _to_local(value, host, port):
     return value
 
 
-def request_headers(scope, session, host):
+def request_headers(scope, session, host, *, plain=False):
+    """``plain``: a page that something is added to, so it has to come uncompressed."""
     headers = [(b"host", f"localhost:{session.port}".encode("ascii"))]
     chunked = False
     for name, value in scope.get("headers") or ():
@@ -206,6 +244,8 @@ def request_headers(scope, session, host):
                 continue
         elif lower in (b"origin", b"referer"):
             value = _to_local(value, host, session.port)
+        elif lower == b"accept-encoding" and plain:
+            continue
         headers.append((lower, value))
     if chunked:
         headers.append((b"transfer-encoding", b"chunked"))
@@ -244,7 +284,7 @@ def response_headers(headers, session):
             value = _cookie_here(value)
         kept.append((name, value))
     kept.append((b"x-robots-tag", b"noindex, nofollow"))
-    return kept
+    return connect_view_pages.response_headers(kept, session) if isinstance(session, View) else kept
 
 
 def _target(scope):
@@ -258,17 +298,18 @@ def _target(scope):
 
 async def _http(scope, receive, send, session, host):
     try:
-        tunnel = await agent_app_tunnel.tunnel_for(session.uid)
-        stream = await tunnel.open(session.port)
+        stream = await _stream(session)
     except (agent_app_tunnel.Refused, agent_app_tunnel.Unavailable) as exc:
         await _refusal(scope, send, session, exc)
         return
+    page = connect_view_pages.Page(session, scope) if isinstance(session, View) else None
     connection = h11.Connection(h11.CLIENT)
     started = False
     try:
         try:
             await stream.write(connection.send(h11.Request(method=scope["method"], target=_target(scope),
-                                                           headers=request_headers(scope, session, host))))
+                                                           headers=request_headers(
+                                                               scope, session, host, plain=page is not None and page.whole))))
         except h11.LocalProtocolError:
             await _page(scope, send, 400, _t("The app does not answer", _language(scope)),
                         _t("The request could not be passed on to the app.", _language(scope)))
@@ -306,20 +347,30 @@ async def _http(scope, receive, send, session, host):
                     connection.receive_data(reading.result())
                 elif isinstance(event, h11.Response):
                     started = True
-                    await send({"type": "http.response.start", "status": event.status_code,
-                                "headers": response_headers(event.headers, session)})
+                    headers = response_headers(event.headers, session)
+                    if page is not None:
+                        away = page.leads_away(event.status_code, headers)
+                        if away:
+                            await connect_view_pages.away(send, session, away, _language(scope))
+                            return
+                        headers = page.begin(event.status_code, headers)
+                    await send({"type": "http.response.start", "status": event.status_code, "headers": headers})
                 elif isinstance(event, h11.Data):
-                    await send({"type": "http.response.body", "body": bytes(event.data), "more_body": True})
+                    data = bytes(event.data) if page is None else page.add(bytes(event.data))
+                    if data:
+                        await send({"type": "http.response.body", "body": data, "more_body": True})
                 elif isinstance(event, (h11.EndOfMessage, h11.ConnectionClosed)):
                     if not started:
                         raise ConnectionError("The app closed the connection without an answer.")
-                    await send({"type": "http.response.body", "body": b""})
+                    await send({"type": "http.response.body", "body": b"" if page is None else page.rest()})
                     return
         finally:
             browser.cancel()
     except (ConnectionError, h11.RemoteProtocolError, h11.LocalProtocolError) as exc:
         logging.info("Agent app request ended early category=%s", safe_exception(exc))
-        if not started:
+        if not started and page is not None:
+            await connect_view_pages.refusal(scope, send, session, "refused", _language(scope))
+        elif not started:
             await _page(scope, send, 502, _t("The app does not answer", _language(scope)),
                         _t("The app closed the connection without an answer. Reload in a moment.", _language(scope)))
     finally:
@@ -338,8 +389,7 @@ async def _websocket(scope, receive, send, session, host):
     if (await receive()).get("type") != "websocket.connect":
         return
     try:
-        tunnel = await agent_app_tunnel.tunnel_for(session.uid)
-        stream = await tunnel.open(session.port)
+        stream = await _stream(session, lasting=True)
     except (agent_app_tunnel.Refused, agent_app_tunnel.Unavailable):
         await send({"type": "websocket.close", "code": 1013})
         return
@@ -468,8 +518,14 @@ async def app(scope, receive, send):
         return
     session = session_of(scope)
     if session is None:
+        if _header(scope, b"sec-fetch-dest") == "iframe":
+            await connect_view_pages.without_cookie(scope, send, _language(scope))
+            return
         await _page(scope, send, 403, _t("An app from a consens.io workspace", _language(scope)),
                     _t("Open it from its card in your chat on consens.io.", _language(scope)))
+        return
+    if isinstance(session, View) and scope.get("path") == connect_view_pages.SCRIPT_PATH:
+        await connect_view_pages.script(send, session)
         return
     if _header(scope, b"service-worker") == "script":
         # Registered under this one host, it would answer for every later

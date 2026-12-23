@@ -1,0 +1,540 @@
+// App.projectView: a running project of the user's computer as it looks,
+// one level down in the panel beside its chat (docs/connect.md, "Laufende
+// Projekte"). The computer grants a view to this approved browser, consens
+// passes it through on a host of its own, and here it stands in a frame.
+//
+// The page in the frame is the person's, not ours: it is told nothing, and
+// what it says (project-point.js) is read as little trusted text.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const { connect, connectProjects: projects, connectPanel: panel } = App;
+  if (!connect || !projects || !panel) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const t = (words, vars) => App.t(words, vars);
+  const PHONE = 390;
+  // A narrower panel shows the page of a desktop smaller instead of folding it up.
+  const DESKTOP = 1100;
+  const WIDTH_KEY = "consensio.projectWidth.v1";
+  // What the chat keeps: at least, and as long as nobody has drawn the edge.
+  const LEAST = 346, CHAT = 420, CHAT_AT_EASE = 480;
+  const SLOW_MS = 600, STUCK_MS = 15000;
+  const SILENT_MS = 4000;
+  // A view that ended by itself comes back by itself, but never in a circle.
+  const AGAIN_MS = 20000;
+  const TRIES = 4, TRY_MS = 1500;
+  const LOOK_MS = 2000;
+  const handheld = window.matchMedia?.("(max-width: 640px)");
+  const docked = window.matchMedia?.("(min-width: 1200px)");
+  const GLYPHS = {
+    back: "M19 12H5M11 6l-6 6 6 6", reload: "M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15",
+    point: "M5 4.5l5.6 14 2.1-5.7 5.8-2.1zM13.4 13.4l5.1 5.1", phone: "M8.5 3h7A1.5 1.5 0 0 1 17 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5v-15A1.5 1.5 0 0 1 8.5 3zM10.7 18h2.6",
+    desktop: "M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5zM9 19.5h6M12 16v3.5",
+    tab: "M13 5h6v6M19 5l-8 8M10 6H6.5a2 2 0 0 0-2 2v9.5a2 2 0 0 0 2 2H16a2 2 0 0 0 2-2V14", stop: "M7.6 6h8.8A1.6 1.6 0 0 1 18 7.6v8.8a1.6 1.6 0 0 1-1.6 1.6H7.6A1.6 1.6 0 0 1 6 16.4V7.6A1.6 1.6 0 0 1 7.6 6z",
+  };
+
+  function el(tag, className, ...parts) {
+    const node = Object.assign(document.createElement(tag), { className });
+    node.append(...parts);
+    return node;
+  }
+  // Names, paths and output of the person's own: never looked up as page text.
+  function given(node) {
+    node.translate = false;
+    node.dataset.i18nSkip = "";
+    return node;
+  }
+  function button(className, words, run) {
+    const node = el("button", className, words);
+    node.type = "button";
+    node.addEventListener("click", run);
+    return node;
+  }
+  function tool(name, label, run, glyph = name) {
+    const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    path.setAttribute("d", GLYPHS[glyph]);
+    svg.append(path);
+    const node = button("project-tool", "", run);
+    node.append(svg);
+    node.dataset.tool = name;
+    node.setAttribute("aria-label", t(label));
+    node.title = t(label);
+    return node;
+  }
+
+  // The one project on show: {chat, id, ui, turn (counts what was begun), grant,
+  // origin, frame, line, at: {path, title, back}, limited, state, phone, pointing, picked}
+  let view = null;
+  const computer = () => connect.deviceName(connect.chat(view.chat).device);
+  const device = chat => connect.devices().find(one => one.id === connect.chat(chat)?.device);
+  const project = () => projects.find(view.chat, view.id);
+
+  // --- Beginning and ending ---------------------------------------------------------
+
+  function open(chat, id, from = null) {
+    if (view?.chat === chat && view.id === id && panel.wake(from)) return;
+    const found = projects.find(chat, id);
+    const body = panel.enter(from, { kind: "project", title: found?.title || t("Project"), leave });
+    if (!body) return;
+    view = { chat, id, ui: build(), turn: 0, at: { path: "/", title: "", back: false }, phone: false, state: "", retried: 0, tries: 0, news: Date.now() };
+    body.append(view.ui.root);
+    watcher?.observe(view.ui.stage);
+    widen();
+    begin();
+  }
+
+  // The level closes: the panel went back, another chat came, the account changed.
+  function leave() {
+    const old = view;
+    if (!old) return;
+    letGo();
+    clearTimeout(old.looking);
+    watcher?.disconnect();
+    old.ui.root.remove();
+    view = null;
+    widen();
+  }
+  // The frame and its grant. What the page in it was doing ends with it.
+  function letGo() {
+    clearTimeout(view.waiting);
+    clearTimeout(view.silent);
+    hang();
+    view.frame?.remove();
+    const { grant } = view;
+    Object.assign(view, { frame: null, grant: null, loaded: false, blocked: false });
+    point(false);
+    if (grant) projects.ask(view.chat, "POST", `/${view.id}/close`, { view: grant.view }).catch(() => {});
+  }
+
+  // Shows the project as it stands now. `path`: where in it to go on.
+  async function begin({ path = view.at.path, outside = false } = {}) {
+    const own = view, turn = ++own.turn;
+    const on = () => view === own && own.turn === turn;
+    clearTimeout(own.looking);
+    if (!device(own.chat)?.online) { if (!own.loaded) letGo(); tell("offline"); return; }
+    letGo();
+    if (own.state !== "starting") wait();
+    try {
+      if (project()?.state !== "up") {
+        await projects.look(own.chat);
+        if (!on()) return;
+      }
+      const now = project();
+      if (!now) { tell("gone"); return; }
+      if (now.state === "ended") { tell("ended"); return; }
+      if (now.state === "starting") {
+        tell("starting");
+        own.looking = setTimeout(() => { if (on()) begin({ path, outside }); }, LOOK_MS);
+        return;
+      }
+      if (!(await App.connectAccess.ready(connect.chat(own.chat).device))) { if (on()) tell("unapproved"); return; }
+      if (!on()) return;
+      const grant = await projects.ask(own.chat, "POST", `/${own.id}/open`, outside ? { outside: true } : {}, true);
+      if (!on()) { projects.ask(own.chat, "POST", `/${own.id}/close`, { view: grant.view }).catch(() => {}); return; }
+      own.grant = grant;
+      own.limited = grant.limited === true;
+      const url = await address(own, grant, { framed: true, path });
+      if (!on()) return;
+      claim();
+      mount(url);
+    } catch (error) {
+      if (!on() || error?.name === "AbortError") return;
+      if (error?.code === "project_over" && !own.retried) { own.retried = Date.now(); begin({ path, outside }); return; }
+      tell(error?.code === "device_offline" ? "offline" : ["device_unknown", "proof_required"].includes(error?.code) ? "unapproved" : error?.code === "project_gone" ? "gone" : "failed",
+        App.connectAccess.unproven(connect.chat(own.chat).device, error?.code));
+    }
+  }
+
+  async function address(own, grant, more) {
+    const { url } = await connect.request("POST", "/connect/views", { device_id: connect.chat(own.chat).device, view: grant.view, key: grant.key, ...more });
+    return url;
+  }
+
+  function mount(url) {
+    const frame = el("iframe", "project-frame");
+    // Not `title`: the app shows that as a tip over the tools.
+    frame.setAttribute("aria-label", view.ui.title());
+    // Its own host, so nothing of consens.io is in its reach. Only one that may
+    // reach the network may open windows: a new one is out of the view's rules.
+    frame.setAttribute("sandbox", `allow-scripts allow-same-origin allow-forms allow-modals allow-downloads${view.limited ? "" : " allow-popups allow-popups-to-escape-sandbox"}`);
+    frame.referrerPolicy = "no-referrer";
+    frame.allow = "clipboard-write; fullscreen"; // i18n-ignore
+    frame.src = url;
+    view.origin = new URL(url).origin;
+    view.frame = frame;
+    frame.addEventListener("load", () => {
+      if (view?.frame !== frame) return;
+      // A page that said nothing until it was loaded has no script of ours in it,
+      // and the line still leads to the one before.
+      if (!view.fresh) hang();
+      view.fresh = false;
+      shown();
+    });
+    view.ui.fit.append(frame);
+    measure();
+  }
+
+  function hang() {
+    view.line?.close();
+    Object.assign(view, { line: null, away: false });
+  }
+
+  // Something of the project stands there.
+  function shown() {
+    if (["wait", "starting"].includes(view.state)) tell("");
+    clearTimeout(view.silent);
+    view.silent = setTimeout(() => { if (view && !view.line) tools(); }, SILENT_MS);
+  }
+
+  function hear(event) {
+    if (!view?.frame || event.source !== view.frame.contentWindow || event.origin !== view.origin || event.data?.consens !== "project") return;
+    if (event.data.hello && event.ports[0]) {
+      hang();
+      Object.assign(view, { line: event.ports[0], loaded: true, fresh: true, tries: 0 });
+      view.line.onmessage = ({ data }) => { if (view?.line) said(data || {}); };
+      if (view.pointing) view.line.postMessage({ point: true });
+      clearTimeout(view.waiting);
+      tell(view.state === "offline" ? "offline" : "");
+      return;
+    }
+    // One of our own pages stands there instead (connect_view_pages.py).
+    const { state } = event.data;
+    if (state === "away") { hang(); view.away = true; point(false); tell(""); return; }
+    view.loaded = false;
+    if (state === "over" || state === "cookie") {
+      // A cookie that is missing right after it was set: this browser keeps none in a frame.
+      if (Date.now() - view.retried > AGAIN_MS) { view.retried = Date.now(); begin(); }
+      else tell(state === "cookie" ? "apart" : "failed");
+    } else if (state === "offline") tell("offline");
+    else if (state === "much") tell("much");
+    else if (view.tries < TRIES) {
+      // It has just begun, or begins anew after a change.
+      view.tries += 1;
+      const own = view, { turn } = own;
+      wait();
+      own.looking = setTimeout(() => { if (view === own && own.turn === turn) begin(); }, TRY_MS);
+    } else tell("failed");
+  }
+
+  const words = (value, most) => String(value ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, most);
+  function said({ at, picked, sure, pointing, blocked }) {
+    if (at) {
+      view.at = { path: /^\/(?!\/)/.test(at.path) ? words(at.path, 2000) : "/", title: words(at.title, 200), back: at.back === true };
+      tools();
+    }
+    if (blocked && view.limited && !view.blocked) { view.blocked = true; strip(); }
+    if (pointing === false) point(false);
+    if (picked && view.pointing) { view.picked = picked; if (sure) add(); else picking(); }
+  }
+
+  // One project at a time in a browser: they all live on one host, and opening
+  // another one takes the place of this one.
+  const others = typeof BroadcastChannel === "function" ? new BroadcastChannel("consens-project") : null;
+  const claim = () => others?.postMessage({ project: view.id });
+  others?.addEventListener("message", ({ data }) => {
+    if (!view?.frame || typeof data?.project !== "string" || data.project === view.id) return;
+    view.turn += 1;
+    letGo();
+    tell("elsewhere");
+  });
+
+  // --- What stands there instead of the project ---------------------------------------
+
+  const ENDS = {
+    unseen: "Nobody looked at it for a long time, so it was stopped.", restart: "It ended with the consens app on {computer}.", access: "This chat no longer has the access it needs.",
+    memory: "It needed too much memory and was stopped to protect {computer}.", exposed: "Others in the network could have reached it, so it was stopped. It has to listen on localhost only.",
+    port_taken: "Another program is using its port.", crashed: "It crashed.", finished: "Its command came to an end.", failed: "It could not start.",
+  };
+
+  // The frame stays white and silent for a moment on most ways. Only a longer wait is worth words.
+  function wait() {
+    view.state = "wait";
+    view.ui.say.hidden = true;
+    strip();
+    tools();
+    clearTimeout(view.waiting);
+    const own = view;
+    // A frame that gets no answer says nothing about it, so the way out comes with time.
+    const later = (ms, next, more) => setTimeout(() => {
+      if (view !== own || own.state !== "wait") return;
+      card({ title: t("Loading…"), quiet: true, ...more });
+      next?.();
+    }, ms);
+    own.waiting = later(SLOW_MS, () => { own.waiting = later(STUCK_MS, null, { text: t("This is taking longer than usual."), action: [t("Try again"), () => begin()] }); });
+  }
+
+  // `state` "" for the project itself.
+  function tell(state, why = "") {
+    clearTimeout(view.waiting);
+    view.state = state;
+    if (["ended", "gone"].includes(state)) letGo();
+    if (state && state !== "starting") point(false);
+    const where = { computer: computer() }, name = { name: view.ui.title() };
+    const now = project();
+    const retry = [t("Try again"), () => begin()];
+    const cards = {
+      starting: () => ({ title: t("{name} is starting…", name), log: now?.output, quiet: true }),
+      ended: () => ({ title: t("{name} is not running", name), text: ENDS[now?.code] ? t(ENDS[now.code], where) : "", log: ["stopped", "ended", "unseen", "restart"].includes(now?.code) ? "" : now?.output, command: now?.command, action: [t("Start again"), startAgain] }),
+      gone: () => ({ title: t("This project is no longer there"), text: t("Ask in the chat to start it again.") }),
+      offline: () => ({ title: t("{computer} isn’t reachable.", where), text: t("It may be asleep or switched off. The project comes back here by itself.") }),
+      unapproved: () => ({ title: t("Allow this device on {computer} once", where), text: t("Then you can look at your projects from here."), action: [t("Allow"), () => begin()] }),
+      elsewhere: () => ({ title: t("Another project is open in another window"), text: t("One can be shown at a time."), action: [t("Show here"), () => begin()] }),
+      much: () => ({ title: t("Too much was loaded"), text: t("This project has loaded more than fits in an hour. Try again later."), action: retry }),
+      apart: () => ({ title: t("This browser doesn’t show the project here"), text: t("It opens in a tab of its own."), action: [t("Open"), () => openTab(view.ui.tab)] }),
+      failed: () => ({ title: t("The project does not answer"), text: why, action: retry }),
+    };
+    // A page that stands there already stays readable while the computer is away.
+    if (!state || (state === "offline" && view.loaded)) view.ui.say.hidden = true;
+    else card(cards[state]());
+    strip();
+    tools();
+  }
+
+  function card({ title, text = "", log = "", command = "", action = null, quiet = false }) {
+    const { say } = view.ui;
+    const signature = JSON.stringify([title, text, log, command, action?.[0]]);
+    say.hidden = false;
+    if (say._said === signature) return;
+    const held = say.contains(document.activeElement);
+    say._said = signature;
+    say.classList.toggle("is-quiet", quiet);
+    const parts = [el("p", "project-say-title", title)];
+    if (text) parts.push(el("p", "project-say-text", text));
+    if (log) parts.push(Object.assign(el("pre", "project-say-log", log), { tabIndex: 0 }));
+    if (action) {
+      const press = button("btn project-say-action", action[0], async () => {
+        press.disabled = true;
+        try { await action[1](); } finally { press.disabled = false; }
+      });
+      parts.push(press);
+      if (command) parts.push(el("code", "project-say-command", command));
+    }
+    say.replaceChildren(el("div", "project-say-body", ...parts));
+    if (held) say.querySelector("button")?.focus({ preventScroll: true });
+  }
+
+  async function startAgain() {
+    const own = view, id = connect.chat(own.chat).device;
+    try {
+      if (!(await App.connectAccess.ready(id))) return;
+      own.retried = own.tries = 0;
+      await projects.again(own.chat, own.id);
+      // Where it is up at once, the news of it has begun already.
+      if (view === own && own.state === "ended") await begin();
+    } catch (error) {
+      if (view !== own) return;
+      const why = { many_here: "Three projects are running in this chat already. Stop one first.", many: "This computer runs as many projects as it can take. Stop one first.",
+        not_allowed: "This chat may not run commands.", folder_gone: "Its folder is no longer there." }[error?.code];
+      App.toast?.({ message: why ? t(why) : App.connectAccess.unproven(id, error?.code) || t("That didn’t work. Try again.") });
+    }
+  }
+
+  // A line over the lower edge of the page, for what does not stand in its way.
+  function strip() {
+    const { strip: host } = view.ui;
+    const away = view.state === "offline" && view.loaded, off = !view.state && view.blocked;
+    host.hidden = !away && !off;
+    if (host.hidden) return;
+    if (away) host.replaceChildren(el("span", "", t("{computer} isn’t reachable.", { computer: computer() })));
+    else host.replaceChildren(el("span", "", t("Content from other addresses is off.")), button("project-strip-action", t("Allow"), () => begin({ outside: true })));
+  }
+
+  // --- The tools -------------------------------------------------------------------------
+
+  function build() {
+    const where = given(el("span", "project-where"));
+    const back = tool("back", "Go back in the page", () => { if (view.line) view.line.postMessage({ go: "back" }); else begin(); });
+    const reload = tool("reload", "Reload the page", () => { if (view.line && !view.state) view.line.postMessage({ go: "reload" }); else begin(); });
+    const other = handheld?.matches ? "desktop" : "phone";
+    const phone = tool("phone", other === "phone" ? "Phone width" : "Desktop width", () => { view.phone = !view.phone; phone.setAttribute("aria-pressed", String(view.phone)); measure(); }, other);
+    phone.setAttribute("aria-pressed", "false");
+    const pointer = tool("point", "Point at something", () => point(!view.pointing));
+    pointer.setAttribute("aria-pressed", "false");
+    const tab = tool("tab", "Open in a tab of its own", () => openTab(tab));
+    const stop = tool("stop", "Stop the project", async () => {
+      stop.disabled = true;
+      await projects.stop(view.chat, view.id).catch(() => App.toast?.({ message: t("That didn’t work. Try again.") }));
+      if (view) tools();
+    });
+    const bar = el("div", "project-bar", back, reload, where, pointer, phone, tab, stop);
+    const fit = el("div", "project-fit"), say = given(el("div", "project-say")), line = given(el("div", "project-strip")), pick = given(el("div", "project-pick"));
+    for (const node of [say, line, pick]) { node.hidden = true; node.setAttribute("role", "status"); }
+    const stage = el("div", "project-stage", fit, say, line, pick);
+    const edge = el("div", "project-edge");
+    edge.setAttribute("aria-hidden", "true");
+    const root = el("div", "project-view", bar, stage, edge, handle());
+    root.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || !view?.pointing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      point(false);
+    });
+    return { root, stage, fit, say, strip: line, pick, where, back, reload, phone, pointer, tab, stop, title: () => project()?.title || t("Project") };
+  }
+
+  function tools() {
+    const { ui, at, line, state } = view;
+    const live = !state && Boolean(view.frame);
+    ui.where.textContent = live ? at.title || at.path : "";
+    ui.where.title = live ? at.path : "";
+    ui.back.disabled = !live || !(view.away || (line && at.back));
+    ui.pointer.disabled = !live || !line;
+    // The page's own rules can keep the script out, and with it the pointing.
+    ui.pointer.title = t(live && !line ? "This page doesn’t allow pointing" : "Point at something");
+    ui.reload.disabled = ["ended", "gone"].includes(state);
+    ui.phone.disabled = ui.tab.disabled = !live;
+    ui.stop.disabled = !["up", "starting"].includes(project()?.state) || !device(view.chat)?.online;
+  }
+
+  // The tab opens within the click: one opened after an answer is a pop-up the
+  // browser blocks. It has a grant of its own, so it outlives this panel.
+  async function openTab(from) {
+    const own = view, native = App.native?.can("open-external");
+    const tab = native ? null : window.open("about:blank", "_blank");
+    from.disabled = true;
+    try {
+      if (!native && !tab) throw new Error("blocked");
+      const grant = await projects.ask(own.chat, "POST", `/${own.id}/open`, {}, true);
+      const url = await address(own, grant, { framed: false, path: own.at.path });
+      if (native) await App.native.openExternal(url);
+      else { tab.opener = null; tab.location.replace(url); }
+    } catch (error) {
+      tab?.close();
+      App.toast?.({ message: t(error?.message === "blocked" ? "Your browser blocked the new tab. Allow pop-ups for consens.io and try again." : "That didn’t work. Try again.") });
+    }
+    if (view === own) tools();
+  }
+
+  // --- Pointing (project-point.js, line-notes.js) -------------------------------------------
+
+  function point(on) {
+    if (Boolean(view.pointing) === on) return;
+    view.pointing = on;
+    view.picked = null;
+    view.line?.postMessage({ point: on });
+    view.ui.pointer.setAttribute("aria-pressed", String(on));
+    picking();
+  }
+  const labelOf = ({ role, tag, text }) => (text ? `"${words(text, 80)}"` : words(role, 40) || words(tag, 40));
+
+  function picking() {
+    const { pick } = view.ui;
+    pick.hidden = !view.pointing;
+    if (!view.pointing) return;
+    const cancel = button("project-strip-action", t("Cancel"), () => { point(false); view.ui.pointer.focus({ preventScroll: true }); });
+    if (!view.picked) { pick.replaceChildren(el("span", "", t(handheld?.matches ? "Tap a part of the page." : "Click a part of the page.")), cancel); return; }
+    // Another tap picks another part, and the tool itself ends it.
+    pick.replaceChildren(el("span", "", labelOf(view.picked)), button("project-strip-action is-main", t("Comment"), add));
+  }
+
+  const number = value => (Number.isFinite(value) ? Math.round(value) : 0);
+  function add() {
+    const { picked } = view;
+    if (!picked) return;
+    const { tag, role, selector, box = [], view: size = [], path, source } = picked;
+    const [left, top, width, height] = [0, 1, 2, 3].map(index => number(box[index]));
+    const facts = [`element: <${words(tag, 40)}>${role ? `, role ${words(role, 40)}` : ""}`, `selector: ${words(selector, 300)}`,
+      `size: ${width} × ${height}, at ${left}, ${top} of a view of ${number(size[0])} × ${number(size[1])}`]; // i18n-ignore
+    const file = words(source?.file, 160), component = words(source?.component, 60);
+    if (file || component) facts.push(`source: ${[file && `${file}${number(source.line) > 0 ? `, line ${number(source.line)}` : ""}`, component && `component ${component}`].filter(Boolean).join(", ")}`);
+    App.lineNotes.pointed({ name: labelOf(picked) || "element", page: words(path, 300) || "/", project: view.ui.title(), facts });
+    point(false);
+    // On a phone the chat lies under this page; the project waits as it is.
+    panel.rest();
+    App.quote.focusComposer();
+  }
+
+  // --- Its size ---------------------------------------------------------------------------------
+
+  const watcher = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (view) measure(); }) : null;
+  function measure() {
+    const { stage, fit } = view.ui;
+    const width = stage.clientWidth, height = stage.clientHeight;
+    if (!width || !height) return;
+    // On a phone the page has the phone's own width, and the button shows it as on a desktop.
+    const small = Boolean(handheld?.matches) !== view.phone;
+    const own = small ? Math.min(PHONE, width) : Math.max(DESKTOP, width);
+    const page = handheld?.matches && small ? width : own;
+    const scale = Math.min(1, width / page);
+    Object.assign(fit.style, { width: `${page}px`, height: `${height / scale}px`, transform: scale < 1 ? `scale(${scale})` : "", left: `${Math.max(0, (width - page) / 2)}px` });
+    stage.classList.toggle("is-phone", page < width);
+  }
+
+  const across = () => document.documentElement.clientWidth;
+  const room = () => {
+    const side = document.getElementById("appSidebar")?.getBoundingClientRect();
+    return across() - Math.max(0, side?.right || 0);
+  };
+  const wanted = () => { try { return Number(localStorage.getItem(WIDTH_KEY)) || 0; } catch (_) { return 0; } };
+  const clamp = width => Math.round(Math.max(LEAST, Math.min(room() - CHAT, width)));
+  const ease = () => Math.min(room() - CHAT_AT_EASE, across() * 0.46);
+  function widen(width = wanted() || ease()) {
+    const root = document.documentElement;
+    if (view && docked?.matches) root.style.setProperty("--agent-panel-width", `${clamp(width)}px`);
+    else root.style.removeProperty("--agent-panel-width");
+    if (view) view.ui.root.querySelector(".project-resizer").setAttribute("aria-valuenow", String(clamp(width)));
+  }
+  const keep = width => { try { localStorage.setItem(WIDTH_KEY, String(clamp(width))); } catch (_) { /* for this page then */ } widen(width); };
+
+  function handle() {
+    const node = el("div", "project-resizer");
+    node.tabIndex = 0;
+    node.setAttribute("role", "separator");
+    node.setAttribute("aria-orientation", "vertical");
+    node.setAttribute("aria-label", t("Resize the view"));
+    let drag = null;
+    const finish = event => {
+      if (!drag || event.pointerId !== drag) return;
+      drag = null;
+      document.body.classList.remove("is-resizing-project");
+      keep(across() - event.clientX);
+    };
+    node.addEventListener("pointerdown", event => {
+      if (event.button) return;
+      event.preventDefault();
+      drag = event.pointerId;
+      try { node.setPointerCapture(drag); } catch (_) { /* a made-up event */ }
+      document.body.classList.add("is-resizing-project");
+    });
+    node.addEventListener("pointermove", event => { if (event.pointerId === drag) widen(across() - event.clientX); });
+    for (const name of ["pointerup", "pointercancel"]) node.addEventListener(name, finish);
+    node.addEventListener("dblclick", () => { try { localStorage.removeItem(WIDTH_KEY); } catch (_) { /* no storage */ } widen(); });
+    node.addEventListener("keydown", event => {
+      const step = { ArrowLeft: 40, ArrowRight: -40 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      keep((wanted() || ease()) + step);
+    });
+    return node;
+  }
+  window.addEventListener("resize", () => { if (view) widen(); });
+  docked?.addEventListener?.("change", () => { if (view) widen(); });
+
+  // --- News --------------------------------------------------------------------------------------
+
+  window.addEventListener("message", hear);
+  projects.subscribe(chat => {
+    if (view?.chat !== chat) return;
+    const state = project()?.state;
+    if (state === view.stood) { if (view) tools(); return; }
+    view.stood = state;
+    if (state === "ended" && view.state !== "ended") {
+      view.turn += 1;
+      const own = view;
+      tell("ended");
+      // Its last words are not in the stream.
+      projects.look(chat).then(() => { if (view === own && own.state === "ended") tell("ended"); }).catch(() => {});
+    } else if (state === "up" && ["ended", "starting"].includes(view.state)) begin();
+    else tools();
+  });
+  connect.subscribe(() => setTimeout(() => {
+    if (!window.document || !view) return;
+    const online = device(view.chat)?.online === true;
+    if (!online && view.state !== "offline") tell("offline");
+    else if (online && view.state === "offline") { if (view.loaded) tell(""); else begin(); }
+  }));
+
+  App.projectView = Object.freeze({ open, showing: () => (view ? { chat: view.chat, id: view.id } : null) });
+})();

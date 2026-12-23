@@ -1,11 +1,14 @@
-// App.lineNotes: comments on lines an answer changed (docs/connect.md,
-// "Geänderte Dateien"). They are written in a difference, wait over the
-// message field and go out with the next message, never by themselves.
+// App.lineNotes: comments on lines an answer changed and on parts of a running
+// project (docs/connect.md, "Geänderte Zeilen kommentieren" and "Draufzeigen").
+// They wait over the message field and go out with the next message, never by
+// themselves.
 //
 //   on(box, lines, {source, path, rows})  makes the lines of a difference take
 //        comments. `source`: the chat and the answer the difference is of,
 //        rows: [{node, button, at, kind, text, was, is}], `at` its place in the
 //        computer's list, was/is its number before and after the change
+//   pointed(spot)  a part of a running project (project-view.js): {name, page,
+//        project, facts: [line, …]}. It may wait without words of its own
 //   set(notes), list(), has(), clear()    what waits over the field
 //   compose(notes), read(text), span(text) the block in a message and back
 //   place(note), fill(element, notes), brief(text)   how it is shown
@@ -21,6 +24,8 @@
   // line of an excerpt and of a comment has its own sign in front, so nothing
   // in a file or a comment can end the block or begin another one.
   const MARKER = "Comments on changed lines:"; // i18n-ignore
+  const MARKERS = [MARKER, "Parts of the running project, as its page shows them:", "Comments on changed lines and parts of the running project:"]; // i18n-ignore
+  const SPOT = /^\[(\d+)\] (.+), on the page (\S+) of “([^“”]*)”$/;
   const HEAD = /^\[(\d+)\] (.+), lines? (\d+)(?:-(\d+))?( before the change)?$/;
   const EXCERPT = /^\|(?: ([-+ …]?)(.*))?$/;
   const MOST_LINES = 20;
@@ -43,10 +48,12 @@
 
   function compose(notes) {
     if (!notes?.length) return "";
-    return [MARKER, ...notes.map(({ path, first, last, before, lines, text }, index) => [
-      `[${index + 1}] ${oneLine(path)}, ${first === last ? `line ${first}` : `lines ${first}-${last}`}${before ? " before the change" : ""}`, // i18n-ignore
+    const marker = MARKERS[!notes.some(({ spot }) => spot) ? 0 : notes.every(({ spot }) => spot) ? 1 : 2];
+    return [marker, ...notes.map(({ path, first, last, before, lines, text, spot }, index) => [
+      spot ? `[${index + 1}] ${oneLine(path)}, on the page ${spot.page} of “${spot.project}”` // i18n-ignore
+        : `[${index + 1}] ${oneLine(path)}, ${first === last ? `line ${first}` : `lines ${first}-${last}`}${before ? " before the change" : ""}`, // i18n-ignore
       ...lines.map(([sign, words]) => `| ${sign}${words}`),
-      `↳ ${text.trim().replace(/\r?\n/g, "\n› ")}`].join("\n"))].join("\n\n");
+      ...(text.trim() ? [`↳ ${text.trim().replace(/\r?\n/g, "\n› ")}`] : [])].join("\n"))].join("\n\n");
   }
 
   // The notes that begin at `at`, and where they end.
@@ -55,16 +62,18 @@
     const notes = [];
     let line = 0, end = at;
     for (;;) {
-      const head = HEAD.exec(lines[line] ?? "");
+      const spot = SPOT.exec(lines[line] ?? ""), head = spot || HEAD.exec(lines[line] ?? "");
       if (!head || Number(head[1]) !== notes.length + 1) break;
       let ahead = line + 1;
       const found = [];
       for (let match; (match = EXCERPT.exec(lines[ahead] ?? "")); ahead += 1) found.push([match[1] || " ", match[2] || ""]);
-      if (!lines[ahead]?.startsWith("↳ ")) break;
-      const words = [lines[ahead].slice(2)];
-      for (ahead += 1; lines[ahead]?.startsWith("›"); ahead += 1) words.push(lines[ahead].slice(2));
+      const said = lines[ahead]?.startsWith("↳ ");
+      if (!said && !spot) break;
+      const words = said ? [lines[ahead].slice(2)] : [];
+      if (said) for (ahead += 1; lines[ahead]?.startsWith("›"); ahead += 1) words.push(lines[ahead].slice(2));
       const [, , path, first, last, before] = head;
-      notes.push({ path, first: Number(first), last: Number(last || first), before: Boolean(before), lines: found, text: words.join("\n") });
+      if (spot) notes.push({ path, spot: { page: first, project: last }, lines: found, text: words.join("\n") });
+      else notes.push({ path, first: Number(first), last: Number(last || first), before: Boolean(before), lines: found, text: words.join("\n") });
       end = at + lines.slice(0, ahead).join("\n").length;
       if (lines[ahead] !== "") break;
       line = ahead + 1;
@@ -75,13 +84,16 @@
   // Where the block stands in a message: {start, end, notes}, or null.
   function span(message) {
     const text = String(message ?? "");
-    for (let at = text.lastIndexOf(MARKER); at >= 0; at = at ? text.lastIndexOf(MARKER, at - 1) : -1) {
-      const from = at + MARKER.length + 2;
-      if ((at && text.slice(at - 2, at) !== "\n\n") || text.slice(from - 2, from) !== "\n\n") continue;
-      const { notes, end } = parse(text, from);
-      if (notes.length) return { start: at, end, notes };
-    }
-    return null;
+    const all = MARKERS.map(marker => {
+      for (let at = text.lastIndexOf(marker); at >= 0; at = at ? text.lastIndexOf(marker, at - 1) : -1) {
+        const from = at + marker.length + 2;
+        if ((at && text.slice(at - 2, at) !== "\n\n") || text.slice(from - 2, from) !== "\n\n") continue;
+        const { notes, end } = parse(text, from);
+        if (notes.length) return { start: at, end, notes };
+      }
+      return null;
+    }).filter(Boolean);
+    return all.sort((one, other) => other.start - one.start)[0] || null;
   }
 
   // A message that ends with comments: {typed, notes}, or null.
@@ -106,25 +118,30 @@
   const nameOf = path => path.slice(path.lastIndexOf("/") + 1);
   const linesOf = ({ first, last, before }) => first === last ? t(before ? "Removed line {line}" : "Line {line}", { line: first })
     : t(before ? "Removed lines {first}–{last}" : "Lines {first}–{last}", { first, last });
-  const place = note => `${nameOf(note.path)} · ${linesOf(note)}`;
-  const counted = count => count === 1 ? t("1 comment on changed lines") : t("{count} comments on changed lines", { count });
+  const place = note => note.spot ? `${note.path} · ${note.spot.page === "/" ? note.spot.project || "/" : note.spot.page}` : `${nameOf(note.path)} · ${linesOf(note)}`;
+  function counted(notes) {
+    const count = notes.length;
+    if (notes.some(({ spot }) => spot)) return count === 1 ? t("1 part of the running project") : t("{count} comments on the project", { count });
+    return count === 1 ? t("1 comment on changed lines") : t("{count} comments on changed lines", { count });
+  }
 
   function placeNode(note, className) {
     const node = given(el("span", className, place(note)));
-    node.title = note.path;
+    // Of a part of the page all that goes along with it.
+    node.title = note.spot ? note.lines.map(([, words]) => words).join("\n") : note.path;
     return node;
   }
   function fill(element, notes) {
     for (const note of notes) {
       const box = el("span", "thread-ask-note");
-      box.append(placeNode(note, "thread-ask-note-place"), given(el("span", "thread-ask-note-text", note.text)));
+      box.append(placeNode(note, "thread-ask-note-place"), ...(note.text ? [given(el("span", "thread-ask-note-text", note.text))] : []));
       element.append(box);
     }
   }
   // One line for a place that has only one: the typed words, else how many comments.
   function brief(message) {
     const text = String(message ?? ""), found = read(App.quote?.split(text).lines ? text.slice(0, span(text).end) : text);
-    return found ? found.typed || counted(found.notes.length) : text;
+    return found ? found.typed || counted(found.notes) : text;
   }
 
   // --- The one open editor ----------------------------------------------------------------
@@ -141,7 +158,8 @@
   }
 
   // `done(text)` gets the words, "" takes a note away; `cancel()` leaves it as it was.
-  function editor({ label, text = "", done, cancel }) {
+  // `free`: it may stay without words.
+  function editor({ label, text = "", free = false, done, cancel }) {
     const node = el("div", "line-note-editor");
     const field = given(el("textarea", "line-note-field"));
     field.rows = 1;
@@ -156,11 +174,11 @@
       return made;
     };
     const save = button("line-note-save", t(text ? "Save" : "Add"), () => finish());
-    const usable = () => { save.disabled = !field.value.trim() && !text; };
+    const usable = () => { save.disabled = !field.value.trim() && !text && !free; };
     const grow = () => { field.style.height = "auto"; if (field.scrollHeight) field.style.height = `${field.scrollHeight}px`; };
     function finish() {
       const words = field.value.trim();
-      if (words || text) done(words);
+      if (words || text || free) done(words);
     }
     field.addEventListener("input", () => { usable(); grow(); });
     field.addEventListener("focus", grow);
@@ -190,7 +208,7 @@
   const list = () => notes.map(note => ({ ...note }));
 
   function set(next) {
-    notes = (Array.isArray(next) ? next : []).filter(note => note?.path && note.text).map(note => ({ ...note }));
+    notes = (Array.isArray(next) ? next : []).filter(note => note?.path && (note.text || note.spot)).map(note => ({ ...note }));
     changing = null;
     changed();
   }
@@ -204,9 +222,22 @@
   function change(note, words) {
     const at = notes.indexOf(note);
     if (at < 0) return;
-    if (words) note.text = words;
+    if (words || note.spot) note.text = words;
     else notes.splice(at, 1);
     changed();
+  }
+  function remove(note) {
+    notes = notes.filter(one => one !== note);
+    changed();
+  }
+
+  // Foreign words: each fact is one line behind its sign, like a line of a file.
+  function pointed({ name, page, project, facts }) {
+    const short = (value, most) => oneLine(value).replace(/[“”]/g, '"').slice(0, most).trim();
+    notes.push({ path: short(name, 120) || "…", spot: { page: short(page, 300).replace(/\s/g, "%20") || "/", project: short(project, 60) },
+      lines: facts.slice(0, MOST_LINES).map(fact => [" ", oneLine(fact).slice(0, 2 * LINE_CHARS)]), text: "" });
+    changed();
+    return notes.at(-1);
   }
 
   function draw() {
@@ -219,12 +250,12 @@
     }
     if (box.nextElementSibling !== input) input.before(box);
     box.hidden = !notes.length;
-    box.setAttribute("aria-label", counted(notes.length));
+    box.setAttribute("aria-label", counted(notes));
     box.replaceChildren(...notes.map(note => {
       const row = el("div", "composer-line");
       if (changing === note) {
         const close = () => { changing = null; draw(); };
-        const own = editor({ label: t("Comment"), text: note.text, cancel() { close(); field().focus({ preventScroll: true }); },
+        const own = editor({ label: t("Comment"), text: note.text, free: Boolean(note.spot), cancel() { close(); field().focus({ preventScroll: true }); },
           done(words) { changing = null; change(note, words); field().focus({ preventScroll: true }); } });
         row.classList.add("is-open");
         row.append(placeNode(note, "composer-line-place"), own.node);
@@ -238,7 +269,7 @@
       words.addEventListener("click", () => { changing = note; draw(); });
       row.append(words, cross(t("Remove the comment on {place}", { place: place(note) }), () => {
         const at = notes.indexOf(note);
-        change(note, "");
+        remove(note);
         (box.querySelectorAll(".line-note-remove")[Math.min(at, notes.length - 1)] || field()).focus({ preventScroll: true });
       }));
       return row;
@@ -483,5 +514,5 @@
     account = uid;
   });
 
-  App.lineNotes = Object.freeze({ on, set, list, has, clear, compose, read, span, place, fill, brief, writing: () => Boolean(open?.edit.words().trim()) });
+  App.lineNotes = Object.freeze({ on, pointed, set, list, has, clear, compose, read, span, place, fill, brief, writing: () => Boolean(open?.edit.words().trim()) });
 })();

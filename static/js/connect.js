@@ -65,6 +65,11 @@
     if (raw.online === true) newer.set(raw.id, Number.isInteger(raw.chats) ? raw.chats : 0);
     return newer.get(raw.id) || 0;
   }
+  const shows = new Set();
+  function showsProjects(raw) {
+    if (raw.online === true) shows[raw.projects === true ? "add" : "delete"](raw.id);
+    return shows.has(raw.id);
+  }
   function readDevice(raw) {
     if (!text(raw?.id)) return null;
     const providers = {};
@@ -75,6 +80,9 @@
       consensHelpers: raw.consens_helpers === true,
       // Whether it finds files of a chat's folder by their name (connect-files.js).
       files: raw.files === true,
+      // Whether its running projects can be looked at from here (connect-projects.js). The server says it
+      // while the computer is there; this page remembers it.
+      projects: showsProjects(raw),
       // Whether its program knows levels of access (connect-access.js).
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
@@ -877,7 +885,7 @@
     const access = record(raw.access) ? raw.access : {};
     if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true } };
     if (access.kind === "command" && typeof access.command === "string") {
-      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true } };
+      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true, ...(access.stays === true ? { stays: true } : {}) } };
     }
     return null;
   }

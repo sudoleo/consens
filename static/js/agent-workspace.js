@@ -542,7 +542,7 @@
     return wrap;
   }
   function answerTail(body) {
-    for (const slot of [body?._missing?.host, body?._changedFiles?.box, body?._documents, body?._pages, body?._pictures]) {
+    for (const slot of [body?._missing?.host, body?._changedFiles?.box, body?._projects, body?._documents, body?._pages, body?._pictures]) {
       if (slot?.isConnected && slot.parentNode === body.parentNode && !slot.hidden) return slot;
     }
     return body;
