@@ -8,7 +8,7 @@ import { shownPath } from "../../connect/text.mjs";
 import { WorkLog, shortened } from "../../connect/worklog.mjs";
 import { claudeWrote, codexWrote } from "../../connect/wrote.mjs";
 
-const log = () => new WorkLog({ folder: "/home/anna/shop", home: "/home/anna" });
+const log = () => new WorkLog({ folder: "/home/anna/shop", home: "/home/anna", paths: path.posix });
 const ran = (work, id, command, output = "", exit = 0) => {
   work.add({ k: "tool", id, name: "command", state: "running", command });
   work.add({ k: "tool", id, name: "command", state: "succeeded", command, output, exit_code: exit });

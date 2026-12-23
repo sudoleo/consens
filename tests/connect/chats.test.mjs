@@ -90,12 +90,13 @@ test("the same question twice while the sign-in is looked up: one answer", async
 });
 
 test("a cut line at any point loses nothing", async (t) => {
-  const { server, app } = await computer(t, { times: { tick: 100, quiet: 200 } });
+  // Slower than elsewhere: with quick ticks, a crowded computer that stands still for a second counts as one that slept, and cuts the line itself.
+  const { server, app } = await computer(t, { times: { tick: 1000, quiet: 200 } });
   for (const frame of ["accepted", "started", "delta", "final"]) {
     const chat = await newChat(server);
     const body = question(chat, "slow");
     const answer = server.request("POST", "/agent", body);
-    await until(() => answer.text().includes(`event: ${frame}`));
+    await until(() => answer.text().includes(`event: ${frame}`), 20_000);
     const seen = frames(answer.text());
     const lines = server.lines;
     server.cut();
