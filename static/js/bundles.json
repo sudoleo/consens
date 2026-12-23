@@ -38,6 +38,10 @@
           "file": "static/js/composer-autosize.js",
           "note": "App.sizeQuestionInput / App.initComposerAutosize. Head bundle so app-bootstrap.js can size a question waiting in the field before the first paint; composer-invite.js installs the listeners before sign-in."
         },
+        {
+          "file": "static/js/page-state.js",
+          "note": "App.pageState: mirrors the state of the sidebar, dialogs and sheets as classes on <html> and <body>, which never ask with :has(). Before app-bootstrap.js, so the first frame has them."
+        },
         "static/js/app-bootstrap.js",
         "static/js/app-state.js",
         {

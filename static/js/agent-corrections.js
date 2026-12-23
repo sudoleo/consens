@@ -176,6 +176,7 @@
         compact.textContent = left ? App.t('Update ({count})', { count: left }) : '';
       }
       update.hidden = !left;
+      bar.classList.toggle('has-update', Boolean(left));
       undo.hidden = !history.length;
       undoLabel.hidden = Boolean(left);
       // Share the line, but keep the actions outside the disclosure so

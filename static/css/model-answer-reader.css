@@ -220,7 +220,7 @@ body.answer-reader-modal { overflow: hidden; }
        reserved scrollbar gutter (shell.css) 100vw overstated the canvas. */
     --reader-chat-width: min(900px, calc(100% + 20px - var(--reader-left-rail) - var(--reader-dock-width) - 64px));
   }
-  body.answer-reader-docked:has(.sidebar.collapsed) { --reader-left-rail: 0px; }
+  body.answer-reader-docked.is-sidebar-collapsed { --reader-left-rail: 0px; }
   body.answer-reader-docked .container {
     transition: none;
     left: 0;
@@ -229,7 +229,7 @@ body.answer-reader-modal { overflow: hidden; }
     margin-left: calc((var(--reader-left-rail) + 100% - var(--reader-dock-width) - var(--reader-chat-width)) / 2);
     margin-right: 0;
   }
-  body.answer-reader-docked:has(.sidebar.collapsed) .container { width: var(--reader-chat-width); }
+  body.answer-reader-docked.is-sidebar-collapsed .container { width: var(--reader-chat-width); }
 }
 /* A tablet gets the complete reader, never a narrow drawer over the chat. */
 @media (max-width: 1099px) {

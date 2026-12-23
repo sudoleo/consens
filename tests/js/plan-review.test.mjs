@@ -457,3 +457,23 @@ it('never writes a check down again that another device took back', async () => 
   expect(calls.every(([method]) => method === 'GET')).toBe(true);
   expect([button().textContent, words()]).toEqual(['Have other AIs check this', '']);
 });
+
+it('lets go of the answers of a chat that left the page', async () => {
+  const { w, d, body, turn, draw } = await boot();
+  const old = [1, 2, 3].map(n => {
+    const node = d.createElement('div');
+    node._copyPill = d.createElement('button');
+    d.createElement('div').append(node._copyPill);
+    w.App.planReview.attach(node, { ...turn, id: String(n).repeat(32) }, { eligible: true });
+    return node;
+  });
+  // Built before they stand in the page, as a saved chat is.
+  d.body.append(...old);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  expect(w.App.planReview.held).toBe(4);
+  old.forEach(node => node.remove());
+  draw();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  expect(w.App.planReview.held).toBe(1);
+  expect(body.isConnected).toBe(true);
+});

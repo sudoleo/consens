@@ -360,7 +360,8 @@ a.text-link {
    sources sheet on a phone, any popover shown as a sheet on a phone
    (popover.js), the Memory and Gmail & Calendar sheets - the page
    behind it does not move along with a finger or the wheel. The layers' own
-   state is the switch, so there is nothing to hold or to forget to release.
+   state is the switch (page-state.js reads it and sets the class), so there
+   is nothing to hold or to forget to release.
    Scrolling inside a layer stays its own (overscroll-behavior: contain
    there); a dim with nothing to scroll takes no pan at all (touch-action).
    Only the root holds still: its overflow is the viewport's, so neither a
@@ -369,8 +370,7 @@ a.text-link {
    and the desktop's sticky composer would stick to the end of the thread
    behind the dialog instead of the bottom of the window, and come back
    when it closes. */
-html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet, .claim-sheet-backdrop:not([hidden]),
-  [data-popover][data-sheet="in"], .memory-edit-backdrop:not([hidden]), .agent-google-overlay:not([hidden]))) {
+html.is-held {
   overflow: hidden;
   overscroll-behavior: none;
 }

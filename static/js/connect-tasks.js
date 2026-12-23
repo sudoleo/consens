@@ -86,8 +86,10 @@
     for (const raw of Array.isArray(data.tasks) ? data.tasks : []) {
       const task = readTask(raw, device, line.offset);
       if (!task) continue;
+      const before = line.tasks.get(task.id)?.state;
       line.tasks.set(task.id, task);
       gists.set(task.id, task.gist);
+      if (task.state === "done" && ["running", "queued", "asking"].includes(before)) App.bookmarkUi?.keepAhead?.(task.id);
     }
     // Only what a task is doing changed.
     const steps = [];

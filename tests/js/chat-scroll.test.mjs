@@ -499,11 +499,11 @@ describe("conversation scroll", () => {
     const app = boot();
     app.saved();
     app.window.App.chatScroll.returnTo(() => 1234);
-    // A dialog holds the page (overflow hidden): this opening writes nothing.
-    app.document.body.style.overflowY = "hidden";
+    // The reader covers the page: this opening writes nothing.
+    app.document.body.classList.add("answer-reader-modal");
     app.window.App.chatScroll.opened(); app.tick();
     expect(app.window.scrollTo).not.toHaveBeenCalled();
-    app.document.body.style.overflowY = "";
+    app.document.body.classList.remove("answer-reader-modal");
     app.saved("other"); app.window.App.chatScroll.opened(); app.tick();
     expect(app.window.scrollY).toBe(2000);
     app.dom.window.close();

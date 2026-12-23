@@ -221,7 +221,7 @@ sucht sie im Fenster):
   WebKit es hat: WebKit setzt `bouncesHorizontally`/`Vertically` bei jeder
   Aktualisierung aus der `overscroll-behavior` der Seite, die Seite sagt
   also selbst, wo sie nachfedert. Der leere Startbildschirm federt nicht
-  (`html:has(> body.is-hero:not(.keyboard-open))`, components-input.css),
+  (`html.is-start-at-rest`, components-input.css),
   mit offener Tastatur schon: Erst dieses Nachfedern lässt die Scroll-View
   dem Finger folgen, und nur dann nimmt ein Zug nach unten die Tastatur mit
   (`keyboardDismissMode`). Hinter der Seite liegt `Ground`

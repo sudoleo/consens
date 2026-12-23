@@ -448,8 +448,8 @@ describe("App.popover on a phone: one sheet", () => {
   });
 
   it("locks the page behind an open sheet and gives the sheet its shape in CSS", () => {
-    const foundation = read("static/css/foundation.css");
-    expect(foundation).toMatch(/html:has\(:is\([^{]*\[data-popover\]\[data-sheet="in"\][^{]*\{\s*overflow: hidden;/);
+    expect(read("static/js/page-state.js")).toContain('[data-popover][data-sheet=\\"in\\"], .memory-edit-backdrop');
+    expect(read("static/css/foundation.css")).toMatch(/\nhtml\.is-held \{\s*overflow: hidden;/);
     const overlays = read("static/css/overlays.css");
     expect(overlays).toMatch(/\[data-popover\]\[data-sheet\] \{[^}]*border-radius: 28px 28px 0 0 !important;/);
     expect(overlays).toMatch(/\.sheet-grip::before \{[^}]*width: 36px;[^}]*height: 5px;/);

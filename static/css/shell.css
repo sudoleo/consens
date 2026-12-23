@@ -78,7 +78,7 @@ body:not(.dark-mode) {
    has nothing left to say and is removed — not dimmed, removed, so it cannot
    be tabbed to either.
    -------------------------------------------------------------------------- */
-body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
+body:not(.is-sidebar-collapsed) .app-nav-float .sidebar-toggle {
   display: none;
 }
 
@@ -95,13 +95,13 @@ body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
   .app-nav-float { pointer-events: none; }
   .app-nav-float > * { pointer-events: auto; }
 
-  body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
+  body:not(.is-sidebar-collapsed) .app-nav-float .sidebar-toggle {
     display: flex;
     visibility: hidden;
     transition: visibility 0s var(--ease-linear) var(--dur-layer);
   }
 
-  body:has(.sidebar.collapsed) .app-nav-float .sidebar-toggle {
+  body.is-sidebar-collapsed .app-nav-float .sidebar-toggle {
     visibility: visible;
     transition: visibility 0s var(--ease-linear) 0s;
   }
@@ -123,11 +123,11 @@ body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
 
 /* Overlay widths use .active rather than the absence of .collapsed. */
 @media (max-width: 1099px) {
-  body:has(.sidebar.active) .app-nav-float .sidebar-toggle {
+  body.is-sidebar-over .app-nav-float .sidebar-toggle {
     display: none;
   }
 
-  body:has(.sidebar.collapsed) .app-nav-float .sidebar-toggle {
+  body.is-sidebar-collapsed .app-nav-float .sidebar-toggle {
     display: flex;
   }
 }
@@ -584,10 +584,10 @@ body.is-guest .sidebar-search-box {
    the title itself leave its full width available. Touch reserves padding. */
 @media (min-width: 1100px) {
   @media (hover: hover) and (pointer: fine) {
-    .sidebar .bookmark:not(.run-entry, .is-pending):is(:hover, .has-menu, :has(> .bookmark-menu-button:focus-visible)) > p {
-      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
-      mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
+    .sidebar .bookmark:not(.run-entry, .is-pending):is(:hover, .has-menu, :has(> .bookmark-menu-button:focus-visible)) {
+      --row-fade: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
     }
+    .sidebar .bookmark > p { -webkit-mask-image: var(--row-fade, none); mask-image: var(--row-fade, none); }
   }
 }
 
@@ -3865,7 +3865,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
    the composer's halo does at the bottom: tone, no blur.
    The existing scroll controller hides/reveals the entire header together. */
 @media (max-width: 1099px) {
-  body:has(.app-mobile-header) { --app-mobile-header-height: calc(56px + env(safe-area-inset-top, 0px)); }
+  body { --app-mobile-header-height: calc(56px + env(safe-area-inset-top, 0px)); }
 
   .app-mobile-header {
     position: fixed;
@@ -3931,7 +3931,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   body:not(.is-hero) .app-bottom-edge { display: none; }
   body.is-watch-view .app-bottom-edge { display: block; z-index: 1401; }
   /* Safari samples the bottom strip. End it where the sticky field starts. */
-  body.is-watch-view:has(> .watch-page.is-empty) .app-bottom-edge {
+  body.is-watch-view.is-watch-page-empty .app-bottom-edge {
     height: calc(8px + env(safe-area-inset-bottom, 0px));
   }
 
@@ -3970,7 +3970,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   .app-mobile-header .app-nav-float,
-  body:has(.sidebar.collapsed) .app-mobile-header .app-nav-float {
+  body.is-sidebar-collapsed .app-mobile-header .app-nav-float {
     position: static;
     flex: 0 0 auto;
     gap: 8px;
@@ -4007,7 +4007,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 
   /* Watches lives in the menu on a phone. Until it has been opened once, the
      same point marks the menu and the Watches button inside it. */
-  body:has(#viewSwitchWatches.has-watch-pulse) .app-mobile-header .sidebar-toggle::after {
+  body.has-watch-hint .app-mobile-header .sidebar-toggle::after {
     content: "";
     position: absolute;
     top: 8px;
@@ -4124,7 +4124,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
      open sidebar covers the islands, so their popovers leave with them
      (the sidebar shares the header's layer and must not end up beneath). */
   .consensus-actions-menu { z-index: calc(var(--z-header) + 1); }
-  body:has(.sidebar.active) .consensus-actions-menu { visibility: hidden; }
+  body.is-sidebar-over .consensus-actions-menu { visibility: hidden; }
 
   .sidebar-pinned { margin-top: 0; }
   .mobile-sidebar-views { display: block; margin-bottom: 8px; }
@@ -4160,7 +4160,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
      on the menu island points to, and it leaves once Watches is opened. */
   #mobileSidebarViews .view-switch-btn.has-watch-pulse::after { animation: none; }
 
-  body:has(.app-mobile-header) .container {
+  :root body .container {
     padding-top: calc(var(--app-mobile-header-height) + 12px);
   }
 
@@ -4169,7 +4169,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .sidebar { z-index: calc(var(--z-header) + 2); }
 
   body.is-reading-chrome-hidden .app-mobile-header,
-  body:has(.sidebar.active) .app-mobile-header {
+  body.is-sidebar-over .app-mobile-header {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -4219,13 +4219,13 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     pointer-events: none;
     transition: opacity var(--dur-sheet-out) var(--ease-out), visibility 0s var(--ease-linear) var(--dur-sheet-out);
   }
-  body:has(.sidebar.active)::after {
+  body.is-sidebar-over::after {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
     transition: opacity var(--dur-sheet-out) var(--ease-out), visibility 0s;
   }
-  body:has(.sidebar.is-dragging)::after {
+  body.is-sidebar-dragged::after {
     --drawer-progress: inherit;
     opacity: var(--drawer-progress);
     visibility: visible;
@@ -4235,7 +4235,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
      the menu (app-init.js). The dim is body's ::after, and a pseudo
      element's own touch-action is not asked, so the body carries it; the
      menu and every dialog are scroll containers with their own. */
-  body:has(.sidebar.active) { touch-action: pinch-zoom; }
+  body.is-sidebar-over { touch-action: pinch-zoom; }
   /* The menu follows a finger to the left (app-init.js);
      up and down stay the list's own scroll, a pinch still zooms. While the
      finger holds it, it moves with the finger and nothing else. */
@@ -4396,7 +4396,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   /* Reserve the row before mobile-header.js places the shared switch. */
-  body:has(.sidebar:not(.collapsed)) .app-mobile-header > #viewSwitch,
+  body.is-sidebar-open .app-mobile-header > #viewSwitch,
   body.is-watch-view .app-mobile-header > #viewSwitch { display: none; }
 
   /* Keep the same way back on the page even when the sidebar is collapsed. */

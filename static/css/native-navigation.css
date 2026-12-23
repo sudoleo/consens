@@ -165,7 +165,7 @@ html.native-app {
 
   /* The primary fields use Return for submission. Keep a separate way
      to close the keyboard without sending a question or starting a Watch. */
-  html.native-tabs-ready body.keyboard-open:has(#questionInput:focus, .watch-page .wc :is(input, textarea):focus) {
+  html.native-tabs-ready body.keyboard-open.is-writing {
     &.is-reading-chrome-hidden .app-mobile-header {
       visibility: visible;
       opacity: 1;
@@ -411,7 +411,6 @@ html.native-app {
     }
   }
   html.native-tabs-ready body.keyboard-open.is-watch-view {
-    & #nativeKeyboardDone { top: calc(13px + env(safe-area-inset-top, 0px)); }
     & .aw-hero-compose { margin-top: auto; }
     & #watchDashLimit { visibility: hidden; }
   }
@@ -586,7 +585,7 @@ html.native-app {
     transform: rotate(-90deg);
     transition: transform var(--dur-state) var(--ease-out);
   }
-  html.native-tabs body:is(.is-hero, .direct-comparison-preview, .is-watch-view, :has(.sidebar.active)) > .toast-region {
+  html.native-tabs body:is(.is-hero, .direct-comparison-preview, .is-watch-view, .is-sidebar-over) > .toast-region {
     bottom: max(calc(var(--toast-lift, 0px) + 8px), calc(var(--native-foot) + 16px));
   }
 }
