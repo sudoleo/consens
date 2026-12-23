@@ -174,6 +174,10 @@ def test_a_draft_keeps_its_file_over_a_reload(desk):
     expect(page.locator("#attachmentBar")).to_contain_text("Mietvertrag")
     page.locator(FIELD).fill("Was steht darin?")
     page.wait_for_timeout(700)
+    # Firebase itself keeps this; its stand-in here does not, and files are
+    # handed only to the account the page knows.
+    page.evaluate("""uid => localStorage.setItem(`firebase:authUser:${document.querySelector('[data-firebase-api-key]').dataset.firebaseApiKey}:[DEFAULT]`,
+      JSON.stringify({ uid, emailVerified: true }))""", page.evaluate("() => App.authState.uid"))
     page.reload()
     expect(page.locator("#attachmentBar")).to_contain_text("Mietvertrag")
     expect(page.locator(FIELD)).to_have_value("Was steht darin?")
