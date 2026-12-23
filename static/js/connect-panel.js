@@ -327,7 +327,7 @@
         say(node.firstChild, App.lineNotes?.brief(turn.question) ?? turn.question);
         node.firstChild.hidden = turns.length < 2;
         const { files, more, partial } = turn.changes;
-        App.projectChanges.draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(file => ({ path: file.path, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", word: App.changedFiles?.why(file) })),
+        App.projectChanges.draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(file => ({ path: file.path, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", word: App.changedFiles?.why(file), told: file.replaced === true })),
           total: files.length + more, note: partial ? App.changedFiles?.PARTIAL : "",
           look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${files.findIndex(({ path }) => path === file.path)}`) });
         return node;

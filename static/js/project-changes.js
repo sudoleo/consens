@@ -61,7 +61,7 @@
     for (const item of (Array.isArray(raw) ? raw : []).slice(0, MOST)) {
       const path = words(item?.path, PATH_CHARS);
       if (!path || !["added", "changed", "deleted"].includes(item.kind)) continue;
-      files.push({ path, kind: item.kind, added: number(item.added), removed: number(item.removed), lines: item.lines === true, open: Object.hasOwn(WHY, item.open) ? item.open : "", seen: words(item.seen, 64) });
+      files.push({ path, kind: item.kind, added: number(item.added), removed: number(item.removed), lines: item.lines === true, open: Object.hasOwn(WHY, item.open) ? item.open : "", ...(item.open === "clash" || item.clash === true ? { clash: true } : {}), seen: words(item.seen, 64) });
     }
     return files;
   }
@@ -104,7 +104,8 @@
     return cut ? [box, element("p", "agent-changes-why", [App.t("The rest is too long to show here.")])] : [box];
   }
 
-  // `spec`: files (as `read` gives them, `word` says why one has no lines), title,
+  // `spec`: files (as `read` gives them, `word` says what its kind does not, `clash` that the
+  // user changed it as well, `told` that the word stands on a phone too), title,
   // note (a line under them), action { label, run }, and
   // look(file) for a difference, whose lines take comments where `source` names
   // the chat and the answer it is of (line-notes.js). Drawn again with the same files the page stays
@@ -140,7 +141,9 @@
     if (cut) name.append(element("span", "agent-changes-folder", [file.path.slice(0, cut - 1)]));
     const row = button("agent-changes-file", [mark(TYPES.find(([type]) => type.test(file.path))?.[1] || "page", "agent-changes-mark"), name], () => flip());
     row.dataset.focus = `file:${file.path}`;
-    const word = KINDS[file.kind] || file.word;
+    // Said before anybody opens it: the AI may leave only one of the two changes.
+    const word = file.clash ? "Also changed by you" : file.word || KINDS[file.kind];
+    row.classList.toggle("is-told", Boolean(file.clash || file.told));
     if (word) row.append(element("span", "agent-changes-kind", [App.t(word)]));
     if (file.lines) row.append(stat(file));
     const opens = Boolean((file.lines && own.look) || file.open);

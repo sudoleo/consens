@@ -3,10 +3,12 @@
 // list gives it with the ways to more of it.
 //
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
-//   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?, ends?}], more, partial?,
+//   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?, ends?,
+//          replaced? (what the user had changed there is gone), own? (their whole version can be had)}], more, partial?,
 //          there(file) -> whether the answer itself shows this file (optional),
 //          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut}, or of null when
 //          there is no such view anymore: the file stays as its name,
+//          own(file) -> Promise, gives the user their version of a replaced file,
 //          trouble(error) -> why it did not work, in the user's language}
 //
 // Paths and lines are the user's files: only ever text, never translated.
@@ -114,19 +116,22 @@
     return !after ? "" : runs(after) && !runs(before) ? "Can be run now" : runs(before) && !runs(after) ? "Can’t be run anymore" : "Permissions changed";
   }
 
-  // Why a row stands there that has no lines to show, "" where they or its kind say it.
+  // What a row says that neither its kind nor its lines do, "" for nothing.
   function why(file) {
+    if (file.replaced) return "Your change was replaced";
     if (file.kind !== "changed" || file.added || file.removed) return "";
     return file.ends ? "Line endings changed" : rights(file.rights);
   }
 
   function item(view, state, file, index) {
     const node = el("li", `changed-files-item is-${file.kind}`);
-    const opens = file.lines && state.lines.get(index) !== null; // null: asked for, and gone
+    const shows = file.lines && state.lines.get(index) !== null; // null: asked for, and gone
+    const opens = shows || Boolean(file.own);
     const row = el(opens ? "button" : "div", "changed-files-file");
     row.append(mark(TYPES.find(([type]) => type.test(file.path))?.[1] || "page", "changed-files-mark"), nameOf(file));
     const counts = file.added || file.removed;
-    const word = file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : why(file);
+    const word = why(file) || (file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : "");
+    row.classList.toggle("is-told", file.replaced === true);
     if (word) row.append(el("span", "changed-files-kind", word));
     if (counts) row.append(stat(file.added, file.removed));
     node.append(row);
@@ -135,20 +140,21 @@
     row.append(mark("more", "changed-files-more"));
     row.setAttribute("aria-expanded", "false");
     const show = data => {
+      row.setAttribute("aria-expanded", "true");
+      node.classList.add("is-open");
+      if (file.replaced) node.append(own(view, file));
+      if (!data) return;
       const box = diff(data, view, file.path);
       box.id = `file-diff-${++ids}`;
       box.setAttribute("aria-label", t("Changes in {file}", { file: file.path }));
       row.setAttribute("aria-controls", box.id);
-      row.setAttribute("aria-expanded", "true");
-      node.classList.add("is-open");
       node.append(box);
     };
     const shut = () => {
       node.classList.remove("is-open");
       row.setAttribute("aria-expanded", "false");
       row.removeAttribute("aria-controls");
-      node.querySelector(".file-diff")?.remove();
-      node.querySelector(".changed-files-words")?.remove();
+      node.querySelectorAll(".file-diff, .changed-files-words, .changed-files-own").forEach(part => part.remove());
     };
     row.addEventListener("click", async () => {
       if (node.classList.contains("is-open")) { shut(); state.open.delete(index); return; }
@@ -156,7 +162,7 @@
       shut();
       // The row opens once, at its full height, when the lines are here.
       let data = state.lines.get(index);
-      if (!data) {
+      if (!data && shows) {
         row.setAttribute("aria-busy", "true");
         try {
           data = await view.lines(index);
@@ -166,7 +172,7 @@
           return;
         } finally { row.removeAttribute("aria-busy"); }
       }
-      if (!data) {
+      if (!data && !file.own) {
         const held = row === document.activeElement;
         const plain = item(view, state, file, index);
         node.replaceWith(plain);
@@ -177,8 +183,25 @@
       state.open.add(index);
       show(data);
     });
-    if (state.open.has(index) && state.lines.has(index)) show(state.lines.get(index));
+    if (state.open.has(index) && (state.lines.has(index) || !shows)) show(state.lines.get(index));
     return node;
+  }
+
+  // The lines below may be cut off; the version itself is whole.
+  function own(view, file) {
+    const line = given(el("p", "changed-files-own", ""));
+    line.append(el("span", "", t("What you had changed is no longer in the file like that.")));
+    if (!file.own) return line;
+    const get = el("button", "text-link", t("Download your version"));
+    get.type = "button";
+    get.addEventListener("click", async () => {
+      if (line.nextElementSibling?.matches(".changed-files-words")) line.nextElementSibling.remove();
+      get.disabled = true;
+      try { await view.own(file); } catch (error) { if (error?.name !== "AbortError") line.after(words(view.trouble(error))); }
+      finally { get.disabled = false; }
+    });
+    line.append(get);
+    return line;
   }
 
   function words(text) {
@@ -203,15 +226,17 @@
     const list = el("ul", "changed-files-list");
     list.setAttribute("role", "list");
     const whole = state.whole || files.length <= FIRST + 1;
-    const rows = (whole ? files : files.slice(0, FIRST)).map((file, index) => item(view, state, file, index));
-    list.append(...rows);
+    // What the user would miss comes first, or it could stand among those nobody opens.
+    const order = [...files.keys()].sort((a, b) => Number(files[b].replaced === true) - Number(files[a].replaced === true));
+    const rows = from => order.slice(from, whole || from ? undefined : FIRST).map(index => item(view, state, files[index], index));
+    list.append(...rows(0));
     const rest = [];
     if (!whole) {
       const all = given(el("button", "changed-files-all", t("Show all {count} files", { count: files.length })));
       all.type = "button";
       all.addEventListener("click", () => {
         state.whole = true;
-        list.append(...files.slice(FIRST).map((file, index) => item(view, state, file, index + FIRST)));
+        list.append(...rows(FIRST));
         const next = list.children[FIRST];
         all.remove();
         const target = next.querySelector("button") || next;

@@ -60,6 +60,53 @@ describe('the list', () => {
   });
 });
 
+describe('a file in which something of the user is gone', () => {
+  const own = 'f'.repeat(32);
+  const words = row => row.querySelector('.changed-files-kind')?.textContent;
+
+  it('comes first with its own lines, also from behind the button', async () => {
+    const files = [...Array.from({ length: 30 }, (_, n) => file(`${n}`)), file('mine.js', { replaced: true, own })];
+    const { box, given } = boot({ files });
+    const rows = () => [...box().querySelectorAll('.changed-files-item')];
+    expect(rows()).toHaveLength(6);
+    expect(rows().slice(0, 2).map(row => [row.querySelector('.changed-files-base').textContent, words(row)])).toEqual([['mine.js', 'Your change was replaced'], ['0', undefined]]);
+    rows()[0].querySelector('button').click();
+    await settle();
+    expect(given.lines).toHaveBeenCalledWith(30);
+    expect([...rows()[0].children].map(part => part.className)).toEqual(['changed-files-file is-told', 'changed-files-own', 'file-diff']);
+    box().querySelector('.changed-files-all').click();
+    expect(rows().map(row => row.querySelector('.changed-files-base').textContent)).toEqual(['mine.js', ...Array.from({ length: 30 }, (_, n) => `${n}`)]);
+    expect(rows()[0].classList.contains('is-open')).toBe(true);
+  });
+
+  it('gives the version back whole, also where there are no lines, and says when that fails', async () => {
+    const give = vi.fn().mockResolvedValueOnce().mockRejectedValue(new Error('x'));
+    const { box, given } = boot({ files: [file('bild.png', { added: 0, removed: 0, lines: false, replaced: true, own })], own: give });
+    const row = box().querySelector('button.changed-files-file');
+    row.click();
+    await settle();
+    expect(given.lines).not.toHaveBeenCalled();
+    const line = box().querySelector('.changed-files-own'), get = line.querySelector('button');
+    expect(line.textContent).toBe('What you had changed is no longer in the file like that.Download your version');
+    get.click();
+    await settle();
+    expect(give).toHaveBeenCalledWith(given.files[0]);
+    expect(box().querySelector('.changed-files-words')).toBe(null);
+    for (let i = 0; i < 2; i += 1) { get.click(); await settle(); }
+    expect(box().querySelectorAll('.changed-files-words')).toHaveLength(1);
+    row.click();
+    expect(box().querySelector('.changed-files-item').children).toHaveLength(1);
+  });
+
+  it('still says so once the computer has no lines of it anymore', async () => {
+    const { box } = boot({ files: [file('a.js', { replaced: true, own }), file('b.js', { replaced: true })], lines: vi.fn(async () => null) });
+    for (const row of box().querySelectorAll('button.changed-files-file')) { row.click(); await settle(); }
+    const [a, b] = box().querySelectorAll('.changed-files-item');
+    expect([words(a), Boolean(a.querySelector('.changed-files-own button')), a.classList.contains('is-open')]).toEqual(['Your change was replaced', true, true]);
+    expect([words(b), b.querySelector('button')]).toEqual(['Your change was replaced', null]);
+  });
+});
+
 describe('new files the answer shows itself', () => {
   const made = (path, more) => file(path, { kind: 'added', removed: 0, ...more });
   const there = () => true;
