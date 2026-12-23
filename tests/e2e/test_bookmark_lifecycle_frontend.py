@@ -403,7 +403,8 @@ def test_open_bookmark_stands_at_its_newest_question_without_a_ride(browser, pha
 def test_the_field_belongs_to_the_chosen_chat(browser, phase4_server, width):
     """From the click on, the field is the chosen chat's: a message sent while
     it still loads goes out there, and the draft of the chat before waits in
-    its own (composer-drafts.js). A one-line draft moves nothing."""
+    its own (composer-drafts.js). A one-line draft moves nothing on a wide
+    screen; on a phone it keeps open the field that is one small line without."""
     held, sent, errors = [], [], []
 
     def setup(page):
@@ -472,7 +473,13 @@ def test_the_field_belongs_to_the_chosen_chat(browser, phase4_server, width):
         page.evaluate("() => { window.openBookmark('alpha'); }")
         expect(field).to_have_value('Half a thought about alpha')
         page.wait_for_timeout(500)
-        assert page.evaluate(box) == empty
+        top, height = page.evaluate(box)
+        if width > 1099:
+            assert [top, height] == empty
+        else:
+            assert empty[1] < 60 < height
+            assert abs(top + height - sum(empty)) <= 60, "it grows upwards from the same edge"
+            assert page.evaluate("() => !App.composer.isCollapsed()")
         assert errors == []
     finally:
         context.close()

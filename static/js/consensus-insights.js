@@ -733,7 +733,7 @@
             }
 
             const asModal = isMobileViewport();
-            if (!asModal) pop.appendChild(cardPin(true, function () { closeClaimPopover(); }));
+            if (!asModal) addCardPin(pop, true, function () { closeClaimPopover(); });
             pop.classList.toggle("is-modal", asModal);
             pop.classList.toggle("is-instant", previewed && !asModal);
             window.App?.popover?.opened(pop, { trigger: asModal ? null : anchorEl });
@@ -1048,9 +1048,14 @@
           function markList(body, details, current) {
             const rows = markGroups(body).filter(function (group) { return group.listing; })
               .sort(function (a, b) { return LIST_RANK[a.listing.claim.kind] - LIST_RANK[b.listing.claim.kind]; });
-            const { total = 0, work = 0, corrections } = body._cxNotes || {};
+            const { total = 0, work = 0, corrected = 0, corrections } = body._cxNotes || {};
             const parts = [cardNode("h2", "cx-sheet-title", corrections?.only ? corrections.label : "Notes")];
-            if (work && total > work) {
+            // The button that opened this counts every note; without the changes
+            // below, the list shows only the open ones.
+            if (corrected && !corrections && total > corrected) {
+              parts.push(cardNode("p", "cx-sheet-summary", window.App.t("{open} open · {corrected} corrected by the agent",
+                { open: total - corrected, corrected: corrected })));
+            } else if (work && total > work) {
               parts.push(cardNode("p", "cx-sheet-summary", window.App.t("{answer} on the answer · {work} on the work",
                 { answer: total - work, work: work })));
             }
@@ -2237,14 +2242,14 @@
             card.classList.remove("is-instant");
             card.replaceChildren(build.preview({ interactive: true, close: function () { leavePreviewFor(group); } }));
             if (build.pinnable !== false) {
-              card.appendChild(cardPin(false, function () {
+              addCardPin(card, false, function () {
                 // Der Zeiger kam aus der Karte (holdHoverPreview), nicht vom
                 // Satz: kein mouseleave naehme dessen Anstrich spaeter weg.
                 group.hover = false;
                 const target = activeControl(group);
                 if (target?.isPassage) (group.spans[0] || target.el).click();
                 else target?.activate();
-              }));
+              });
             }
             // Nur fuer den Zeiger: der Tabulator erreicht dieselben Wege in
             // der festgehaltenen Karte.
@@ -2347,7 +2352,9 @@
             + '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>'
             + '</svg>';
 
-          function cardPin(pinned, act) {
+          // Die Karte selbst traegt has-pin: ihr Titel macht dem Pin Platz, und
+          // eine Regel mit :has(> .cx-card-pin) rechnete dafuer den ganzen Chat neu.
+          function addCardPin(container, pinned, act) {
             const pin = document.createElement("button");
             pin.type = "button";
             pin.className = "cx-card-pin";
@@ -2360,7 +2367,8 @@
               event.stopPropagation();
               act();
             });
-            return pin;
+            container.appendChild(pin);
+            container.querySelector(":scope > .cx-card")?.classList.add("has-pin");
           }
 
           // Eine lange Karte scrollt in sich (.cx-card); ihre Scrollleiste lief

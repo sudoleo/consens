@@ -1,5 +1,5 @@
 {
-  "sources": "0fc232b0bf3d",
+  "sources": "63dbbd519678",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -207,6 +207,7 @@
     "static/js/native-quote.js",
     "static/js/native-shared.js",
     "static/js/notices.js",
+    "static/js/page-state.js",
     "static/js/passage-check.js",
     "static/js/plan-checker.js",
     "static/js/plan-offer.js",
@@ -686,45 +687,45 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.8f493683bd64.js",
+      "src": "/static/dist/head.43d8d0ad11ff.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.ae3d6fc983dc.js",
+      "src": "/static/dist/auth.0f1fea9c2cef.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.f63ab45c38ff.js",
+      "src": "/static/dist/firebase.5c349bc4976a.js",
       "module": true,
       "defer": false
     },
     {
       "name": "demo",
-      "src": "/static/dist/demo.e49145651503.js",
+      "src": "/static/dist/demo.e637a2ee71e7.js",
       "module": true,
       "defer": false
     },
     {
       "name": "app",
-      "src": "/static/dist/app.32fa7d4fd402.js",
+      "src": "/static/dist/app.b2be1d5a615b.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.ea24a8f1641f.css",
-    "home": "/static/dist/home.387e9047b076.css",
-    "landing": "/static/dist/landing.9de411c0a92d.css",
-    "public": "/static/dist/public.d792af7c50b8.css"
+    "app": "/static/dist/app.77aa0cfa698d.css",
+    "home": "/static/dist/home.21dfec0de07d.css",
+    "landing": "/static/dist/landing.012784e6ac01.css",
+    "public": "/static/dist/public.1bb4b4459a38.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "518145c99749",
+      "hash": "65d16e1695c2",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -791,7 +792,7 @@
     },
     "home": {
       "entry": "static/css/landing-chat.css",
-      "hash": "4b064d7c3db7",
+      "hash": "4760639e0d20",
       "inputs": [
         "static/css/foundation.css",
         "static/css/landing-chat.css",
@@ -807,7 +808,7 @@
     },
     "landing": {
       "entry": "static/css/landing.css",
-      "hash": "20bfb57bddc5",
+      "hash": "efad9121c4c4",
       "inputs": [
         "static/css/components-consensus-visuals.css",
         "static/css/foundation.css",
@@ -821,7 +822,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "78ae25f806c9",
+      "hash": "f79632c15588",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -844,17 +845,17 @@
     "app.c1b26aa4dc08.js",
     "auth.d84657daf58f.js",
     "auth.8c28b4b2e06c.js",
+    "demo.e49145651503.js",
     "demo.042e9c330d52.js",
-    "demo.5c9a47c21662.js",
     "firebase.9500792a3404.js",
     "firebase.262b8abef43d.js",
     "head.f307224d7844.js",
     "head.8de17294bf79.js",
+    "home.387e9047b076.css",
     "home.a7f7720c222c.css",
-    "home.d5181af61759.css",
+    "landing.9de411c0a92d.css",
     "landing.d4f6c0d074a8.css",
-    "landing.b6f879720ff3.css",
-    "public.3fce4dc7957f.css",
-    "public.7865cabe56d5.css"
+    "public.d792af7c50b8.css",
+    "public.3fce4dc7957f.css"
   ]
 }

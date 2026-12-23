@@ -530,7 +530,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   /* The word stays its name for VoiceOver; the eye gets the glyph for
      keeping a file. */
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-actions > button:only-child,
-  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(:has(.attachment-viewer-confirm)) > button {
+  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(:has(.attachment-viewer-confirm)) > .attachment-viewer-action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -545,7 +545,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
     box-shadow: none;
   }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-actions > button:only-child::before,
-  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(:has(.attachment-viewer-confirm)) > button::before {
+  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(:has(.attachment-viewer-confirm)) > .attachment-viewer-action::before {
     content: "";
     display: block;
     flex: none;

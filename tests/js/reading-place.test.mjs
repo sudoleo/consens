@@ -130,11 +130,27 @@ describe("the place a chat was read at", () => {
     expect(other.place().take()).toBeNull();
   });
 
+  it("goes with the account: nothing of it is left after signing out", () => {
+    const { show, state, window, place } = boot();
+    const auth = uid => { state.uid = uid; window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { known: true, uid } })); };
+    show("a", ["a1", "a2"], 1300);
+    auth("u1");
+    show("b", ["b1"], 200);
+    state.uid = "";
+    show("", []);
+    auth("");
+    window.dispatchEvent(new window.Event("pagehide"));
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+    auth("u1");
+    show("a", ["a1", "a2"]);
+    expect(place().take()).toBeNull();
+  });
+
   it("is not kept for a temporary chat", () => {
     const { show, state, window } = boot();
     state.temporary = true;
     show("t", ["t1"], 400);
     window.dispatchEvent(new window.Event("pagehide"));
-    expect(window.sessionStorage.getItem(KEY)).toBe("[]");
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
   });
 });

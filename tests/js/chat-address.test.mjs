@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadScripts } from "./helpers/appWindow.mjs";
+import { ROOT, loadScripts } from "./helpers/appWindow.mjs";
 
 // /app#chat=<id> (chat-address.js): a reload opens the chat that was read,
 // Back and Forward go from chat to chat, and nothing about it is painted
@@ -37,13 +40,17 @@ function load(address = "/app", { signedIn = true, chats = ["b1", "b2", "b3"], d
   document.documentElement.append(body);
   const registry = window.App.runRegistry;
   const opened = [];
-  // What firebase.js does: announce, load, show; a chat it cannot get is given back.
+  // What firebase.js does: announce, load, show; a chat it cannot get is
+  // given back. `slow` holds the answer for a chat until it resolves.
+  const slow = {};
   window.openBookmark = async (id, options) => {
     opened.push([id, options?.quiet === true]);
+    if (options?.unasked && registry.awaited()) return undefined;
+    const intent = options?.unasked ? registry.intent() : registry.intend();
     registry.beginOpening(id);
-    await later(1);
-    if (registry.opening() !== id) return undefined;
-    if (!chats.includes(id)) { registry.failOpening(); return undefined; }
+    await (slow[id] || later(1));
+    if (registry.intent() !== intent) return undefined;
+    if (!chats.includes(id)) { registry.failOpening(); return false; }
     document.body.classList.remove("is-hero", "chat-opening");
     document.querySelectorAll(".thread-opening").forEach(node => node.remove());
     registry.showSavedView({ bookmarkId: id }, { bookmarkId: id, chatId: `c-${id}` });
@@ -61,7 +68,7 @@ function load(address = "/app", { signedIn = true, chats = ["b1", "b2", "b3"], d
   const go = async step => { window.history.go(step); await later(40); };
   // The bundles of the page are there.
   const ready = async (uid = "u1") => { document.dispatchEvent(new window.Event("DOMContentLoaded")); auth(uid); await later(); };
-  return Object.assign(ctx, { registry, opened, auth, at, go, ready, shown: () => registry.getSelectedConversationIdentity()?.bookmarkId || "" });
+  return Object.assign(ctx, { registry, opened, slow, auth, at, go, ready, shown: () => registry.getSelectedConversationIdentity()?.bookmarkId || "" });
 }
 
 describe("the address of a chat", () => {
@@ -82,6 +89,69 @@ describe("the address of a chat", () => {
     // Going back wrote no entry of its own.
     await ctx.go(2);
     expect(ctx.shown()).toBe("b2");
+  });
+
+  it("Back leaves a chat that still loads for the one before it", async () => {
+    const ctx = load();
+    await ctx.ready();
+    await ctx.window.openBookmark("b1");
+    await later();
+    let answer;
+    const quick = ctx.window.openBookmark;
+    // As firebase.js: a load that is over by then draws nothing.
+    ctx.window.openBookmark = async (id, options) => {
+      if (id !== "b2") return quick(id, options);
+      ctx.registry.beginOpening(id);
+      await new Promise(resolve => { answer = resolve; });
+      if (ctx.registry.opening() !== id) return undefined;
+      ctx.registry.showSavedView({ bookmarkId: id }, { bookmarkId: id, chatId: id });
+      return true;
+    };
+    ctx.window.openBookmark("b2");
+    await later();
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
+    answer();
+    await later();
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
+
+    // Forward to it and back to the start screen before it is there.
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app", ""]);
+    await ctx.go(2);
+    expect(ctx.registry.opening()).toBe("b2");
+    await ctx.go(-2);
+    answer();
+    await later();
+    expect([ctx.at(), ctx.shown(), ctx.registry.opening()]).toEqual(["/app", "", ""]);
+  });
+
+  it("goes back to the chat on screen when the next one cannot be opened, without a step", async () => {
+    const ctx = load();
+    await ctx.ready();
+    await ctx.window.openBookmark("b1");
+    await later();
+    await ctx.window.openBookmark("gone");
+    await later(60);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
+    // Nor is the open chat left when it fails to load again.
+    ctx.registry.beginOpening("b1");
+    ctx.registry.failOpening();
+    await later(60);
+    expect(ctx.at()).toBe("/app#chat=b1");
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app", ""]);
+  });
+
+  it("three chats chosen in a row leave the last one, with its address and its draft", async () => {
+    const ctx = load("/app", { drafts: [["b1", "one"], ["b3", "three"]] });
+    await ctx.ready();
+    const all = ["b1", "b2", "b3"].map(id => ctx.window.openBookmark(id));
+    await Promise.all(all);
+    await later();
+    expect([ctx.at(), ctx.shown(), ctx.document.getElementById("questionInput").value]).toEqual(["/app#chat=b3", "b3", "three"]);
+    await ctx.window.openBookmark("b1");
+    expect(ctx.document.getElementById("questionInput").value).toBe("one");
   });
 
   it("only replaces in the iPhone app, whose back gesture is its own", async () => {
@@ -124,6 +194,35 @@ describe("the address of a chat", () => {
     expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b2", "b2"]);
     await ctx.go(-1);
     expect(ctx.shown()).toBe("b1");
+  });
+
+  it("the app's own windows go first too, and one that is saving stays", async () => {
+    const ctx = load();
+    await ctx.ready();
+    const { window, document } = ctx;
+    window.eval(readFileSync(path.join(ROOT, "static/js/memory-edit.js"), "utf8"));
+    await ctx.window.openBookmark("b1");
+    await ctx.window.openBookmark("b2");
+    await later();
+    const memory = document.getElementById("memoryEditBackdrop");
+    memory.hidden = false;
+    await ctx.go(-1);
+    expect([memory.hidden, ctx.at(), ctx.shown()]).toEqual([true, "/app#chat=b2", "b2"]);
+
+    // Gmail & Calendar, as agent-google.js builds it.
+    const google = document.createElement("div");
+    google.className = "agent-google-overlay";
+    google.innerHTML = '<section role="dialog"></section>';
+    let saving = true;
+    google.addEventListener("keydown", event => { if (event.key === "Escape" && !saving) google.hidden = true; });
+    document.body.append(google);
+    await ctx.go(-1);
+    expect([google.hidden, ctx.shown()]).toEqual([false, "b2"]);
+    saving = false;
+    await ctx.go(-1);
+    expect([google.hidden, ctx.shown()]).toEqual([true, "b2"]);
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
   });
 
   it("leaves the other fragments to their owners", async () => {

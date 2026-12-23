@@ -48,7 +48,7 @@ body.is-hero:not(.direct-comparison-active) {
    sidebar. Relative positioning keeps sticky children working; a transform
    here would also change the containing block of fixed overlays. */
 @media (min-width: 1100px) {
-  body:has(.sidebar:not(.collapsed)) {
+  body.is-sidebar-open {
     --app-sidebar-offset: var(--sidebar-width);
   }
 
@@ -108,7 +108,7 @@ body.is-hero:not(.direct-comparison-active) {
     visibility 0s var(--ease-linear) 0s;
 }
 
-body:has(.sidebar.collapsed) .app-nav-float {
+body.is-sidebar-collapsed .app-nav-float {
   left: 12px;
 }
 
@@ -117,7 +117,7 @@ body:has(.sidebar.collapsed) .app-nav-float {
    Darüber schiebt die Sidebar den Inhalt (Push statt Overlay). */
 @media (max-width: 1099px) {
   .app-nav-float,
-  body:has(.sidebar.collapsed) .app-nav-float {
+  body.is-sidebar-collapsed .app-nav-float {
     left: 12px;
   }
 }
@@ -131,7 +131,7 @@ body:has(.sidebar.collapsed) .app-nav-float {
    controls. Under the side panels (agent sidebar, docked workspace: z 120),
    so it never veils them; nothing to see before anything scrolls. */
 @media (min-width: 1100px) {
-  body:is(.is-watch-view, :has(.sidebar.collapsed)) .app-mobile-header > .app-mobile-header-edge {
+  body:is(.is-watch-view, .is-sidebar-collapsed) .app-mobile-header > .app-mobile-header-edge {
     display: block;
     position: fixed;
     inset: 0 0 auto var(--app-sidebar-offset);
@@ -145,7 +145,7 @@ body:has(.sidebar.collapsed) .app-nav-float {
     transition: opacity var(--dur-state) var(--ease-standard);
   }
 
-  body:is(.is-watch-view, :has(.sidebar.collapsed)):not(.is-reading-chrome-hidden) .app-mobile-header.is-scrolled > .app-mobile-header-edge {
+  body:is(.is-watch-view, .is-sidebar-collapsed):not(.is-reading-chrome-hidden) .app-mobile-header.is-scrolled > .app-mobile-header-edge {
     opacity: 1;
   }
 }
@@ -524,7 +524,7 @@ body.is-watch-view .temporary-chat-button,
 }
 
 @media (min-width: 1100px) {
-  body:has(.sidebar:not(.collapsed)) .sidebar-resizer {
+  body.is-sidebar-open .sidebar-resizer {
     display: block;
     position: fixed;
     top: 0;
@@ -1478,8 +1478,8 @@ body.is-watch-view .temporary-chat-button,
   /* Während das mobile Navigationspanel offen ist, gehören die fixierten
      View-/Auth-Aktionen zur verdeckten Seite und dürfen den Sidebar-Kopf
      nicht überlagern. Der Burger bleibt als Close-Aktion sichtbar. */
-  body:has(.sidebar.active) .view-switch,
-  body:has(.sidebar.active) .app-top-actions {
+  body.is-sidebar-over .view-switch,
+  body.is-sidebar-over .app-top-actions {
     visibility: hidden;
     opacity: 0;
     pointer-events: none;

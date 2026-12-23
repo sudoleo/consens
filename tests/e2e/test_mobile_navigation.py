@@ -1,7 +1,9 @@
 """Mobile reading navigation in the real shell, using isolated fixture answers."""
+import io
 import re
 
 import pytest
+from PIL import Image
 from playwright.sync_api import expect
 
 from test_phase4_frontend import _json, _real_firebase_page, phase4_server  # noqa: F401
@@ -941,6 +943,73 @@ def test_mobile_composer_hangs_from_the_keyboard_edge(browser, phase4_server):
         page.wait_for_function(settle)
         page.wait_for_function("() => Math.abs(document.querySelector('.input-section').getBoundingClientRect().bottom - 820) <= 1")
         assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--keyboard-edge')") == ''
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_no_text_shows_between_the_field_and_the_keyboard(browser, phase4_server, theme):
+    """Safari's address pill and its bar over the keyboard float on the page:
+    below the raised composer the page is plain ground, and nothing of that
+    is left once the keyboard is gone."""
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=True, init_script=FAKE_VISUAL_VIEWPORT)
+    def contrast(top):
+        """The widest step between two tones there: the field's shadow is a few, words are many."""
+        clip = {"x": 0, "y": top, "width": 390, "height": 820 - top}
+        low, high = Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("L").getextrema()
+        return high - low
+
+    try:
+        page.set_viewport_size({"width": 390, "height": 820})
+        seed_long_answer(page)
+        page.evaluate("dark => { document.body.classList.toggle('dark-mode', dark); window.scrollTo(0, 300); }", theme == "dark")
+        settle = "() => !document.body.matches('.composer-animating, .composer-gliding, .keyboard-moving')"
+        page.wait_for_function(settle)
+        page.locator("#questionInput").tap()
+        page.evaluate("() => window.__keyboard(420)")
+        page.wait_for_function(settle)
+        page.wait_for_function("() => Math.abs(document.querySelector('.input-section').getBoundingClientRect().bottom - 420) <= 1")
+        reader_screenshot(page, f"mobile-keyboard-ground-{theme}")
+        assert contrast(421) <= 12
+        # Where Safari has panned to the layout viewport's foot it paints
+        # nothing fixed any more: the ground on the page alone covers there.
+        tall = page.evaluate("document.documentElement.scrollHeight")
+        page.add_style_tag(content=".input-section { box-shadow: none !important; }")
+        page.evaluate("() => window.__keyboard(420, 1, 'scroll')")
+        page.wait_for_timeout(100)
+        assert contrast(422) <= 12
+        page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.wait_for_timeout(100)
+        assert page.evaluate("document.documentElement.scrollHeight") == tall
+        page.evaluate("() => { document.activeElement.blur(); window.__keyboard(820); }")
+        page.wait_for_function(settle)
+        expect(page.locator(".keyboard-ground")).to_be_hidden()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("visible", [492, 440])
+def test_a_line_at_the_start_covers_neither_the_field_nor_the_reviewers(browser, phase4_server, visible):
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=True, before_goto=with_agent_access,
+                                        init_script=FAKE_VISUAL_VIEWPORT)
+    try:
+        page.set_viewport_size({"width": 390, "height": 820})
+        expect(page.locator("#composerModelPicker")).to_be_visible()
+        page.locator("#questionInput").tap()
+        page.evaluate("""visible => { window.__keyboard(visible);
+            window.App.toast({ message: 'This device is allowed on MacBook Pro.', duration: Infinity }); }""", visible)
+        page.wait_for_timeout(900)
+        reader_screenshot(page, f"mobile-start-toast-{visible}")
+        line, field, header, *words = page.evaluate("""() => ['.toast.is-shown', '.chat-input-container', '.app-mobile-header', '.hero-greeting-main > span', '#composerModelPicker']
+            .map(name => document.querySelector(name)).filter(node => node.checkVisibility({ visibilityProperty: true }))
+            .map(node => { const box = node.getBoundingClientRect(); return [box.top, box.bottom]; })""")
+        assert words, "the start's words stand here"
+        for other in (field, header, *words):
+            assert line[1] <= other[0] or line[0] >= other[1], (line, other)
+        page.evaluate("() => { document.activeElement.blur(); window.__keyboard(820); }")
+        page.wait_for_timeout(900)
+        gap = page.evaluate("() => document.querySelector('.chat-input-container').getBoundingClientRect().top - document.querySelector('.toast').getBoundingClientRect().bottom")
+        assert 0 <= gap <= 16, gap
     finally:
         context.close()
 

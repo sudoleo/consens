@@ -87,7 +87,22 @@
     // sits just above the field, over the examples, not on it.
     const field = rect && document.body.classList.contains("is-hero") && getComputedStyle(composer).position === "fixed"
       ? composer.querySelector(".chat-input-container")?.getBoundingClientRect() : null;
-    if (field?.height && field.top < bottomEdge) lift = Math.max(lift, window.innerHeight - field.top + 4);
+    if (field?.height && field.top < bottomEdge) {
+      lift = Math.max(lift, window.innerHeight - field.top + 4);
+      // With the keyboard up the start's words and the reviewers under them
+      // stand there too: then above them, or above the reviewers alone where
+      // the header leaves no more room.
+      const greeting = [...document.querySelectorAll(".hero-greeting")].find(one => one.checkVisibility?.({ visibilityProperty: true }));
+      const words = greeting?.getBoundingClientRect();
+      const height = 12 + (region.offsetHeight || 48);
+      if (words?.height && words.bottom > field.top - height) {
+        const header = document.querySelector(".app-mobile-header")?.getBoundingClientRect().bottom || 0;
+        const free = words.top - height >= Math.max(header, viewport?.offsetTop || 0);
+        const row = greeting.querySelector("#composerModelPicker:not([hidden])")?.getBoundingClientRect();
+        const top = free ? words.top : row?.height ? row.top : field.top;
+        lift = Math.max(lift, window.innerHeight - top + 4);
+      }
+    }
     lift += window.App.nativeChat?.aboveField?.() || 0;
     region.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
   }
@@ -276,11 +291,11 @@
     record.parked = false;
     const region = ensureHost();
     App.toast.__adoptRegion?.();
-    placeHost();
     const section = document.querySelector(".input-section");
     if (section) fieldSize?.observe(section);
     build(record);
     region.append(record.node);
+    placeHost();
     record.shownAt = Date.now();
     // The next frame, so the entry transition runs from its start.
     void record.node.offsetWidth;

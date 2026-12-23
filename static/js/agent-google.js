@@ -1209,10 +1209,11 @@
   document.addEventListener('click', event => {
     if (connections.status === 'idle' && event.target.closest?.('#attachTrigger') && agentActive()) loadConnections();
   }, true);
-  // Without a cached hint (first visit in this tab session), the first focus
+  // Without a cached hint (first visit in this tab session), the first letter
   // in the Agent composer learns whether Google is configured at all, so an
-  // installation without Google never shows the entry for long.
-  document.addEventListener('focusin', event => {
+  // installation without Google never shows the entry for long. Not the focus:
+  // at a computer the field has it as soon as the page is there.
+  document.addEventListener('input', event => {
     if (connections.status === 'idle' && !hint() && event.target.id === 'questionInput' && agentActive()) loadConnections();
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => ensureDom());

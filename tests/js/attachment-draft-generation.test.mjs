@@ -72,6 +72,17 @@ describe("attachment import generation", () => {
     expect(attachments.isImporting()).toBe(false);
   });
 
+  it("has a late import kept with its draft for a reload, though the field shows nothing of it", async () => {
+    const ctx = boot();
+    const { attachments } = ctx.window.App;
+    await pick(ctx, "draft-a.txt");
+    const put = attachments.exchange(null);
+    const saved = [];
+    ctx.window.App.draftFiles = { save: () => saved.push(put.files.map(file => file.name)) };
+    await finish(ctx, ctx.readers[0]);
+    expect(saved).toEqual([["draft-a.txt"]]);
+  });
+
   it("still waits for a file that is being read when its draft comes back", async () => {
     const ctx = boot();
     const { attachments } = ctx.window.App;

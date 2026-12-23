@@ -52,7 +52,7 @@
   }
 
   function save() {
-    if (!current || covered || document.body.classList.contains("is-hero")) return;
+    if (!current || !uid() || covered || document.body.classList.contains("is-hero")) return;
     const top = document.querySelector(".app-mobile-header")?.getBoundingClientRect().bottom || 0;
     const place = { uid: uid(), newest: newest(), y: Math.round(window.scrollY) };
     for (const turn of document.querySelectorAll(TURNS)) {
@@ -109,7 +109,11 @@
   });
   window.addEventListener("pagehide", () => {
     save();
+    if (!places.size) return;
     try { sessionStorage.setItem(KEY, JSON.stringify([...places])); } catch (_) { /* as above */ }
+  });
+  window.addEventListener("consensio:auth-state", () => {
+    for (const [id, place] of places) if (!place.uid || place.uid !== uid()) places.delete(id);
   });
 
   App.readingPlace = Object.freeze({ leaving, aside, take });

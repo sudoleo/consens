@@ -418,6 +418,29 @@ SMALL = (320, 640, "light")
 NARROW = pytest.mark.parametrize("view", [DESKTOP, SMALL], ids=["desktop", "320"])
 
 
+@pytest.mark.parametrize("width", [320, 390])
+def test_the_way_to_allow_a_phone_follows_the_last_word(browser, phase4_server, width):
+    context, page, _ = start(browser, phase4_server, (width, 568, "light"), Station(chats=CHATS, known=""))
+    try:
+        page.locator("#questionInput").click()
+        page.locator("#questionInput").fill("Räum meinen Schreibtisch auf.")
+        allow = page.get_by_role("button", name="Erlauben", exact=True)
+        expect(allow).to_be_visible()
+        picture(page, "4a-hinweis-schmal", (width, 568, "light"))
+        words, link, reach = page.evaluate("""() => {
+            const range = document.createRange(), text = document.getElementById('agentComposerMessage').firstChild;
+            range.setStart(text, text.length - 4); range.setEnd(text, text.length);
+            const button = document.getElementById('agentComposerAction'), box = button.getBoundingClientRect(), last = range.getBoundingClientRect();
+            const hit = y => document.elementFromPoint(box.left + box.width / 2, y) === button;
+            const middle = (box.top + box.bottom) / 2;
+            return [[last.top, last.bottom, last.right], [box.top, box.bottom, box.left], hit(middle - 20) && hit(middle + 8)];
+        }""")
+        assert abs((words[0] + words[1]) - (link[0] + link[1])) <= 6 and 0 < link[2] - words[2] <= 12, (words, link)
+        assert reach
+    finally:
+        context.close()
+
+
 def fits(page):
     return page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
 

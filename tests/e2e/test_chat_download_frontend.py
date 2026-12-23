@@ -29,7 +29,9 @@ def test_a_chat_is_saved_as_markdown_from_its_menu(journey):
     assert f'What does a new clutch cost? {j.uid}' in text and text.count('\n## ') == 3
     expect(page.locator('.bookmark.is-loading')).to_have_count(0)
 
-    # The open chat, by name.
+    # The open chat, by name; a new chat has nothing to save.
+    page.locator('#newRunButton').click()
+    page.wait_for_function("() => !App.chatDownload.openChat()")
     assert not page.evaluate("() => App.commands.run('download')")
     row.locator('> p').click()
     page.wait_for_function("() => App.chatDownload.openChat()")

@@ -1498,6 +1498,9 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         settle(page)
         cdp = page.context.new_cdp_session(page)
         row, tray = page.locator('.bookmark[data-id="chat3"]'), page.locator(".bookmark-swipe")
+        # Measured where it stays, not on the way in.
+        page.wait_for_function("""el => { const x = el.getBoundingClientRect().x, still = window.__x === x;
+          window.__x = x; return still && document.getElementById('appSidebar').getBoundingClientRect().x === 0; }""", arg=row.element_handle())
         box = row.bounding_box()
         x, y = box["x"] + box["width"] - 60, box["y"] + box["height"] / 2
         drawer = page.locator("#appSidebar")
@@ -1510,7 +1513,8 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         page.locator(".sidebar-content").evaluate("el => { el.scrollTop = 0; }")
 
         swipe(cdp, page, (x, y), (x - 150, y + 6))
-        assert row.bounding_box()["x"] < box["x"] - 80
+        # The row follows the finger with the next frames.
+        page.wait_for_function("([el, x]) => el.getBoundingClientRect().x < x", arg=[row.element_handle(), box["x"] - 80])
         lift(cdp)
         settle(page)
         expect(tray).to_be_visible()
@@ -1528,7 +1532,7 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         page.locator('.bookmark[data-id="chat5"]').tap()
         expect(tray).to_have_count(0)
         settle(page)
-        assert abs(row.bounding_box()["x"] - box["x"]) < 1
+        page.wait_for_function("([el, x]) => Math.abs(el.getBoundingClientRect().x - x) < 1", arg=[row.element_handle(), box["x"]])
         state(page, "history")
 
         swipe(cdp, page, (x, y), (x - 150, y))

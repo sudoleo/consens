@@ -135,7 +135,7 @@
         && !App.runRegistry?.getSelectedConversationIdentity?.()
         && App.composerDrafts.untouched();
       if (state.uid !== record.uid || !untouchedStart) return;
-      window.openBookmark?.(record.bookmarkId);
+      window.openBookmark?.(record.bookmarkId, { unasked: true });
     }
     window.addEventListener("consensio:auth-state", onAuth);
     // The Firebase module may publish a restored sign-in before this deferred

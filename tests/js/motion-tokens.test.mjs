@@ -142,6 +142,25 @@ describe("motion tokens (C14)", () => {
     expect(slow.map(rule => rule.split("{")[0].trim().split("\n").at(-1).trim())).toEqual([".toast"]);
   });
 
+  // A read in the middle of a tap styles the page again: once is enough, but
+  // the app on a phone has its own values.
+  it("reads each value once, and the app's own ones apart", () => {
+    const foundation = read("static/css/foundation.css");
+    let narrow = false;
+    const { window } = loadScripts(["static/js/motion.js"], { before(window) {
+      window.matchMedia = query => ({ get matches() { return narrow && query.includes("max-width"); }, addEventListener() {} });
+      const style = window.document.createElement("style");
+      style.textContent = `:root { --dur-layer: 320ms; } :root.native-tabs { ${/--dur-layer: 240ms;/.exec(foundation)[0]} }`;
+      window.document.head.append(style);
+    } });
+    const styles = vi.spyOn(window, "getComputedStyle");
+    expect([window.App.motion.ms("layer"), window.App.motion.ms("layer")]).toEqual([320, 320]);
+    expect(styles).toHaveBeenCalledTimes(1);
+    narrow = true;
+    window.document.documentElement.classList.add("native-tabs");
+    expect(window.App.motion.ms("layer")).toBe(240);
+  });
+
   it("keeps the fallbacks of App.motion equal to foundation.css", () => {
     const foundation = read("static/css/foundation.css");
     const motion = read("static/js/motion.js");

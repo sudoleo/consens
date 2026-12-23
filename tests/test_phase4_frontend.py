@@ -46,13 +46,16 @@ def test_bookmark_writes_and_views_are_bound_to_auth_and_intent_generations():
     assert "saveBookmarkConsensus" not in firebase
     assert "requestUid" in model_save and "requestGeneration" in model_save
     assert model_save.count("isCurrentAuthenticatedUser(requestUid, requestGeneration)") >= 3
-    assert "const requestEpoch = ++bookmarkViewEpoch" in open_bookmark
-    # After the one (parallel) load and in its failure path; the background
-    # check of a remembered chat has its own epoch.
+    # The one count of what is wanted lives in run-registry.js.
+    assert "bookmarkViewEpoch" not in firebase
+    assert "registry.intend()" in open_bookmark
+    # After the one (parallel) load; the background check of a remembered chat
+    # compares with the count it was shown at.
     assert open_bookmark.count("viewIsCurrent()") >= 2
     assert "await checkShownBookmark(bookmarkId, cached)" in open_bookmark
-    shown_check = section(firebase, "async function checkShownBookmark(", "function planChatGone(")
-    assert "epoch === bookmarkViewEpoch && isCurrentAuthenticatedUser(uid, generation)" in shown_check
+    shown_check = section(firebase, "async function checkShownBookmark(", "window.openBookmark =")
+    assert "shownAt === registry.intent()" in shown_check
+    assert "isCurrentAuthenticatedUser(uid, generation)" in shown_check
     assert "if (!stillShown() || fresh.conversationLoadFailed) return;" in shown_check
 
 

@@ -193,12 +193,13 @@
   }
 
   // Before a chat is opened (firebase.js openBookmark): a computer that just
-  // woke up is asked once more, then its absence is said.
-  async function reach(id) {
+  // woke up is asked once more, then its absence is said, unless another chat
+  // was chosen meanwhile (`wanted`).
+  async function reach(id, wanted = () => true) {
     if (!isAway(id)) return true;
     await App.connect.load({ force: true });
     if (!isAway(id)) return true;
-    App.showPopup?.(App.t("This chat is on {computer}. The computer isn’t reachable right now.",
+    if (wanted()) App.showPopup?.(App.t("This chat is on {computer}. The computer isn’t reachable right now.",
       { computer: App.connect.chatComputer(id) }));
     return false;
   }

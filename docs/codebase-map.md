@@ -1110,7 +1110,8 @@ Policy während der weiteren Style-Migration.
 Geladen werden (Reihenfolge ist Vertrag, steht in `static/js/bundles.json`,
 siehe §8): zuerst die synchronen `app-text.js` (Formatierer, Fehlertexte,
 Glossar; seit 2026-10-20), `native-bridge.js` (`App.native`, die Brücke zur
-iPhone-App, und `App.saveFile`; seit 2026-12-10), `app-bootstrap.js`, `app-state.js`,
+iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
+`app-bootstrap.js`), `app-bootstrap.js`, `app-state.js`,
 `auth-session-state.js`, `run-registry.js`, `composer-drafts.js`,
 `watch-state.js` und `error-reporter.js` (Gruppe
 `head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
@@ -1149,6 +1150,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 
 **Modul-Verantwortlichkeiten** (alle in `static/js/` außer markiert):
 
+- **`page-state.js`** (`window.App.pageState.sync()`) — spiegelt, was ein Teil
+  der Seite ist, als Klasse an `<html>` und `<body>`, damit deren CSS nie per
+  `:has()` fragt (Kosten und Regel: `docs/frontend-build.md`, „`:has()` ist
+  teuer“). `html`: `is-held` (Scroll-Sperre), `is-dimmed` (`dialog.modal`
+  offen), `is-dark`, `is-start-at-rest`. `body`: `is-sidebar-open`,
+  `is-sidebar-collapsed`, `is-sidebar-over` (Schublade offen),
+  `is-sidebar-dragged`, `is-watch-page-empty`, `has-watch-hint`, `has-dialog`,
+  `has-claim-sheet`, `is-writing` (Fokus in einem Feld mit eigenem „Fertig“).
+  Eine `.agent-answer` mit sichtbarem Tastaturfokus trägt `has-key-focus`. Die
+  Klassen schreibt nur dieses Modul, jedes Mal neu aus dem Zustand der Teile
+  (MutationObserver, vor dem nächsten Bild). Wer im selben Task misst, ruft
+  erst `sync()` (`app-init.js` beim Klappen der Leiste). Die Demo setzt
+  `has-demo-decision`/`has-demo-finding` selbst (`static/demo.js`).
 - **`app-bootstrap.js`** — liest die escaped Jinja-Konfiguration aus
   `#appBootstrapConfig`, initialisiert die bisherigen read-only `window.*`-
   Configwerte sowie den sicheren Umami-Wrapper (bis zu 20 Ereignisse warten auf
@@ -1189,18 +1203,33 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   fragt deshalb `onScreen(runId)` oder `opening()`, nicht `isVisible`.**
   `whenOpened()` löst sich mit `true`, sobald der gewählte Chat steht, und mit
   `false`, wenn er nicht kommt oder ein anderer gewählt wurde.
+  **Welcher Chat gewollt ist, entscheidet eine einzige Zählung:** Jede Absicht
+  (Zeile, Zurück/Vor, neuer Chat, Senden) erhöht sie sofort, noch vor der
+  ersten Anfrage (`intend()`, und jeder Wechsel der Ansicht), und jede späte
+  Antwort vergleicht ihren Stand mit `intent()`. Was von selbst weitergeht,
+  erhöht sie nie: `create({background | unasked: true})`,
+  `clearVisible({unasked: true})`, `openBookmark(id, {unasked: true})`.
+  `awaited()` heißt, eine Wahl ist noch unterwegs; sie endet mit einer Ansicht,
+  mit `failOpening()` oder mit `stay()` (gewählt ist, was schon da steht, etwa
+  beim Senden). Ein zweiter Zähler daneben ist ein Fehler.
 - **`chat-address.js`** (Head-Bundle, nach `run-registry.js`, `App.chatAddress`) —
   ein Chat hat die Adresse `/app#chat=<id>`. Das Fragment ist Absicht: Es geht an
   keinen Server und steht in keinem Referrer, Umami lässt es weg
   (`data-exclude-hash`, `consensioBeforeSend`; ein Wechsel nur im Fragment zählt
   dort auch nicht als Seitenaufruf). Führend ist die Registry: Was sie zeigt,
-  wird geschrieben, ein anderer Chat als neuer Schritt, derselbe Chat, ein
+  wird geschrieben, auch schon ein Chat, der noch lädt (Zurück verlässt ihn zum
+  Chat davor; kommt er nicht, nimmt das Modul den Schritt zurück), ein anderer
+  Chat als neuer Schritt, derselbe Chat, ein
   gelöschter und in der iPhone-App immer per `replaceState`. Ohne Adresse bleiben
   temporäre Chats, die Startseite und eine Frage, die der Server noch nicht hat.
   Umgekehrt gilt die Adresse beim Laden, bei Zurück/Vor (`popstate`) und wenn
   jemand sie eintippt: `openBookmark(id, {quiet: true})`, das bei 403/404 nichts
-  sagt. Liegt etwas über dem Chat, schließt Zurück erst das und nimmt den Schritt
-  zurück (`history.state.chatStep` zählt die Schritte). Beim Laden meldet es den
+  sagt. Kommt ein Chat nicht, ersetzt die Adresse nur: Ein neuer Eintrag schnitte
+  ab, was hinter ihm noch per Vor erreichbar ist. Zurück während des Ladens
+  gilt sofort, der Chat des Ladens kommt dann nicht mehr. Liegt etwas über dem
+  Chat, schließt Zurück erst das und nimmt den Schritt
+  zurück (`history.state.chatStep` zählt die Schritte), auch die eigenen Fenster
+  „Erinnerung bearbeiten“ und „Gmail & Kalender“ (`OWN_WINDOWS`, über deren Escape). Beim Laden meldet es den
   Chat der Registry schon vor dem ersten Bild als „öffnend“; `app-bootstrap.js`
   malt dann den Thread mit Platzhaltern statt der Startseite, und das Feld bekommt
   den Entwurf dieses Chats. Klappt es nicht (abgemeldet, anderes Konto, Chat
@@ -1259,9 +1288,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Entwürfe überstehen das Neuladen im Bereich `drafts` (je Tab ein Eintrag,
   höchstens 5, 7 Tage). Welcher Eintrag zum Tab gehört, steht in
   sessionStorage `consensio.draftFiles.v1`, dazu die Höhe der Dateizeile: `seed()`
-  hält ihren Platz im ersten Bild frei. Geschrieben wird bei
-  `consensio:attachments-change` und mit jedem `composerDrafts.save()`, Entferntes
-  und Gesendetes sofort. Nie gespeichert werden Dateien temporärer
+  hält ihren Platz im ersten Bild frei. Verglichen wird bei
+  `consensio:attachments-change` und mit jedem `composerDrafts.save()`, aber erst,
+  wenn der Wechsel fertig ist (Microtask), und dann sofort geschrieben. Eine Datei,
+  die erst nach einem Chatwechsel fertig gelesen ist, meldet `attachments.js`
+  selbst. Der neue Stand ersetzt den alten in einer Transaktion. Sein Name steht
+  gleich in sessionStorage, außer dort steht noch der Eintrag eines anderen Tabs:
+  dann erst danach. Geht nach dem Neuladen eine Nachricht hinaus, bevor die
+  Dateien zurück sind, verfallen nur die ihres Chats. Solange seine Seite lebt, hält ein Tab die
+  Sperre seines Eintrags (`navigator.locks`, `consens-draft-<Tab>`): Ein
+  duplizierter Tab bekommt sie nicht und übernimmt die Dateien in einen eigenen
+  Eintrag. Nie gespeichert werden Dateien temporärer
   Chats und aus Google Drive. Tests: `tests/js/draft-files.test.mjs`.
 - **`watch-state.js`** — besitzt Telegram-, Limit-, Request- und Session-Epoch-
   State des Watch-Frontends. `watch.js` hält nur Seite, Pille und Anmeldung.
@@ -1658,7 +1695,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     öffnete; danach bekommt dieses seine eigenen Werte zurück). Entscheidung in einem Microtask nach `opened()`/`closed()`:
     Schließen + Öffnen im selben Task ist *ein* Blatt, das weiterblättert ((+) →
     Nachdenken), nie ein zweites Blatt. Immer nur eines; die Seite dahinter ist
-    `inert` und gesperrt (`html:has([data-popover][data-sheet="in"])` in
+    `inert` und gesperrt (`html.is-held`, `page-state.js` und
     `foundation.css`), Tab bleibt im Blatt, Fokus kommt beim Schließen an den
     Auslöser zurück; ein Feld im Blatt (`data-sheet-typing`) macht es so hoch
     wie erlaubt, es endet an der Tastatur (`--keyboard-inset` aus Paket 1, sonst
@@ -1695,7 +1732,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Hinweise (`notices.js`):** `App.toast({message, tone, action, undo,
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
-    auf dem angedockten Start am Handy das Feld selbst, Tastatur, Safe
+    auf dem angedockten Start am Handy das Feld selbst, bei offener Tastatur
+    über Begrüßung und Prüferzeile, wenn die direkt darüber stehen, Tastatur, Safe
     Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
     Bild für Bild nach `resize`, `consens-native:keyboard` und
     `consensio:field-room` und wenn sich die Größe des Felds ändert), immer nur eine, weitere warten (eine mit Aktion
@@ -1742,7 +1780,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     (SVG-X 16px, Strich 1,75, 32-px-Kreis, auf Touch 44 px Trefferfläche);
     nirgends mehr „×“/„✕“-Glyphen (Test).
 - **`motion.js`** (`window.App.motion`, `auth`-Gruppe, zuerst) — Bewegungs-
-  Tokens für Skript: `ms("layer")` (auch `"sheet"` 300, `"sheet-out"` 200,
+  Tokens für Skript, jedes einmal gelesen und gemerkt: `ms("layer")` (auch `"sheet"` 300, `"sheet-out"` 200,
   `"release"` 160), `ease("out")`, `reduced()`,
   `hold(el, {surface, done})` vor dem Verbergen und `resume(el)` vor dem
   Wiederöffnen. Während des Ausblendens bleibt das Original mit seiner
@@ -2241,8 +2279,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`.nav-menu-icon`) mit zwei linksbündigen Strichen und runden Enden.
   Am Desktop sind beide 20 px groß. Am Handy liegt das 26-px-Symbol
   in einer 44-px-Tippfläche, im offenen Tablet-Menü erscheint ein X.
-  `shell.css` blendet den schwebenden per `body:not(:has(.sidebar.collapsed))`
-  (Overlay ≤1099px: `body:has(.sidebar.active)`) aus. **Ein- und Ausklappen ab
+  `shell.css` blendet den schwebenden per `body:not(.is-sidebar-collapsed)`
+  (Overlay ≤1099px: `body.is-sidebar-over`, beide aus `page-state.js`) aus. **Ein- und Ausklappen ab
   1100 px (seit 2026-10-20, Apple-Audit C3):** es gibt nie zwei
   Menüsymbole. Der schwebende Toggle liegt bei offener Leiste genau auf
   `#sidebarToggleInner` (`left: sidebar-width - 46px`) und ist dort
@@ -4146,7 +4184,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gleichzeitig, Wiederholung nach 2 s/8 s bei Netz/401/408/429/5xx, beim
   Verstecken des Tabs `keepalive`).
 - **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `settle`,
-  `pending`, seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
+  `pending`, `prepare` (legt die Regeln für Antworttext und Quellen nach dem
+  Laden im Leerlauf an, weil jede neue Regel die ganze Seite neu stylt), seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
   unter „Agent-Laufoberfläche“. `measure` behält Textknoten und Zeichenpositionen
   der abgeschlossenen Markdown-Blöcke und liest ab dem offenen Ende neu.
   Bei neuem Stream oder Vollrender verfällt der Index. Für große Textpakete
@@ -4806,8 +4845,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Frage. Gemerkt wird beim Wechsel der Registry, vor dem Zeichnen eines
   gespeicherten Chats (`openBookmark` → `leaving(id)`), unter Watches/Aufgaben
   (`watch.js` → `aside()`) und bei `pagehide` in `sessionStorage`
-  (`consens.readingPlaces`, höchstens 40, nur für dasselbe Konto, nie temporäre
-  Chats, keine Texte). Ein Suchtreffer (`returnTo`) geht vor.
+  (`consens.readingPlaces`, höchstens 40, nur für dasselbe Konto, beim Abmelden
+  gelöscht, nie temporäre Chats, keine Texte). Ein Suchtreffer (`returnTo`) geht vor.
   `App.chatScroll` (`chat-scroll.js`, nach `app-core.js` in `bundles.json`) steuert
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
   `App.revealSentMessage()` → `sent()` die neue Frage (`#threadPendingAsk`
@@ -5451,8 +5490,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dreht das Blatt zu ihrer Karte, „All details“ öffnet den Leser (Anmerkungen
   zum Ablauf, korrigierte Sätze); hat die Prüfung mehr Anmerkungen als
   Stellen, heißt der Knopf „All N notes“. `agent-review.js` gibt dem Blatt
-  `body._cxNotes` mit `total`, `work` (Anteil zum Ablauf) und optional
-  `corrections`. Auf dem iPhone erscheinen Korrekturen zur angezeigten
+  `body._cxNotes` mit `total`, `work` (Anteil zum Ablauf), `corrected` und optional
+  `corrections`. Der Knopf unter der Antwort zählt alle Anmerkungen, das Blatt zeigt
+  im Web nur die offenen: Eine Zeile unter dem Titel nennt deshalb beide
+  Teile („1 offen · 2 vom Agenten korrigiert“). Auf dem iPhone erscheinen Korrekturen zur angezeigten
   Antwort getrennt von offenen Einwänden. `correctedPassage` zeichnet
   dieselbe Änderung samt Begründung wie im Leser. Bei ausschließlich
   korrigierten Stellen öffnet sich die Änderung direkt.
@@ -6005,6 +6046,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   mit beiden Größen (docs/analytics.md). Auch `visibilitychange`/`pageshow`
   messen neu. Nicht am Gerät belegt, nur mit nachgestelltem
   `visualViewport` (`test_mobile_navigation.py`).
+  Unter dem Feld liegt in Safari bis hinter die Tastatur der Seitengrund, sonst
+  schien der Thread um Safaris Adresse und Tastaturleiste durch: im
+  Layout-Viewport als Schatten des Composers (`shell.css`), darunter als
+  `.keyboard-ground` auf der Seite selbst. Safari schiebt beim Öffnen meist bis an
+  den unteren Rand des Layout-Viewports und malt dort nichts Fixiertes mehr
+  (am Simulator gemessen). Die Fläche folgt jedem Scrollen und endet mit der
+  Seite, damit diese nicht wächst; in der iPhone-App gibt es sie nicht.
   Für jedes Layout gilt (Vertrag, §8): `body.keyboard-open` solange eine
   Tastatur die Seite deckt, und `--keyboard-inset` an `<body>` (px, wie weit
   sie von der Layout-Unterkante hinaufreicht, `0px` ohne). Die Werte enden an
@@ -7832,7 +7880,8 @@ gespeicherter Turn beendet, `running` (z. B. alter Server im Deploy) prüft nach
 (ein Turn kann noch in Vorbereitung sein) oder 40 min ohne neues Frame und
 ohne Stream-Byte (`MAX_FOLLOW_MS`; seit 2026-10-29 erst nach einem leeren
 Poll geprüft und nie, solange eine Pause auf den Nutzer wartet, Option
-`paused`; vorher ab Beginn des Folgens gezählt, A-B1) geben auf, mit
+`paused`; ein bestätigtes `running` und die Rückkehr nach einer Zeit ohne
+Verbindung beginnen die Frist neu; vorher ab Beginn des Folgens gezählt, A-B1) geben auf, mit
 dem ursprünglichen Fehler. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
@@ -7871,7 +7920,12 @@ vor höchstens 10 min endete (`RESUME_FRESH_MS`, gezählt ab `completed_at`/
 `failed_at` des Turns; bis 2026-10-28 ab dem Absenden, sodass ein über 10 min
 langer VM-Lauf, der kurz vor dem Reload endete, verworfen wurde), bekommt wieder einen
 Run-Context und wird ohne neuen Aufruf verfolgt; einen längst beendeten oder
-dem Server unbekannten Turn verwirft es (`dropPending`). `queue` sind die
+dem Server unbekannten Turn verwirft es (`dropPending`). Steht schon ein Lauf oder
+ein Chat auf dem Schirm, oder wurde inzwischen etwas anderes gewählt, läuft er
+im Hintergrund weiter. Für den Chat der Adresse fragen zwei nach demselben Turn,
+`resumePending` und `followRunning`: `resumePending` wartet auf dessen Ausgang
+(`takeovers`) und lässt erst los, wenn der Lauf übernommen ist. Endete der Turn
+zwischen beiden Fragen, lädt `showSaved` den Chat einmal nach. `queue` sind die
 wartenden Nachrichten (`#agentQueue`, `{text, state, noteId, files?}`, nach jeder
 Änderung geschrieben, `persistQueue`; seit 2026-10-29, A-B4): Ein Reload
 stellt sie wieder auf (`restoreQueue`), was der Lauf nicht gelesen hat, geht
@@ -9950,7 +10004,18 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   bei jedem Registry-Ereignis und neuen Zeilen). Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
   `upsertBookmarkMeta`, Löschen und `bookmarkUi.invalidate` werfen ihn raus)
-  steht sofort da und wird im Hintergrund geprüft; nur eine echte Änderung
+  steht sofort da und wird im Hintergrund geprüft. Ein anderer ist schon
+  unterwegs, wenn der Klick ankommt: `pointerdown` der Maus auf seiner Zeile
+  fragt ihn an (`loadBookmarkAhead`; nicht beim Überfahren, der Server erlaubt
+  30 Abrufe je Minute, und nicht unter dem Finger, der vielleicht scrollt).
+  Endet auf dem eigenen Computer eine Aufgabe in einem Chat, der nicht auf dem
+  Schirm steht, holt `bookmarkUi.keepAhead` (aus `connect-tasks.js`) ihn in
+  den Speicher. Was vor diesem Ende angefragt wurde, wird noch einmal geholt
+  (`bookmarkChanges`). Einen Chat auf einem Computer, der weg ist, fragt
+  `connectChats.reach` erst nach; wer inzwischen etwas anderes wählt, bekommt
+  das. Gibt es einen gemerkten Chat nicht mehr (403/404 der Prüfung), nimmt
+  `dropGoneBookmark` ihn aus Speicher und Liste, sagt es und geht zur
+  Startseite. Nur eine echte Änderung
   (`bookmarkViewSignature`) rendert ihn neu, ohne die Leseposition zu bewegen.
   Eine Prüfung, deren Transkript nicht lädt, ändert seit 2026-11-04 nichts
   (vorher zeichnete sie den Rückfall ohne frühere Nachrichten darüber).
@@ -12497,7 +12562,9 @@ des Chats zurück (`[data-question]`).
 **Tippen von überall** (`composer-keys.js`, `App.composerKeys`): am Computer
 (feiner Zeiger) landen Buchstaben und Einfügen im Nachrichtenfeld, auch wenn der
 Fokus auf der Seite oder in der Seitenleiste liegt; nach dem Laden (`app-init.js`)
-und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort. Das `keydown`
+und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort, außer im
+schmalen Fenster (`App.composer.isNarrow()`, bis 1099 px), wo das Feld bis zum
+Schreiben eine kleine Zeile bleibt. Das `keydown`
 setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
 (Akzente, IME, Rückgängig). Ausgenommen: markierter Text, offene Menüs, Fenster
 und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere
@@ -12506,7 +12573,9 @@ Das Einfügen selbst entscheidet `App.attachments.paste(clipboard)`.
 Eine Rückfrage der KI (`.agent-ask-card.is-choice`/`.is-question` in `#agentHold`)
 beantworten die Ziffern 1 bis 9, solange das Feld leer ist, mehrere Antworten
 schickt Enter ab. `number(card)` schreibt die Ziffer als `data-key` an die Antwort
-(sichtbar nur bei feinem Zeiger). Freigaben, Bestätigungen und Pausen reagieren nie
+(sichtbar nur bei feinem Zeiger). Die Ziffer gilt nur, solange die Antwort zu
+sehen ist und nichts darüber liegt (`elementFromPoint`), und nie, während ein
+anderer Chat lädt. Freigaben, Bestätigungen und Pausen reagieren nie
 auf eine einzelne Taste; die Schutzzeit von `hold-guard.js` gilt auch hier.
 
 **Eigene Prompts** (`saved-prompts.js`, `#savedPromptsDialog`): Router
@@ -13346,7 +13415,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   geht mit derselben Kennung noch einmal raus. Kommt sie, während der Helfer schon
   antwortet, steht sie bis zum Lesen unter seinem Text, fest über dem Feld
   (`.helper-waiting`, `steering.under`). Was der Helfer vor seinem Ende nicht mehr
-  las, steht im Fenster unter seiner Antwort. Aussehen in `helpers.css`. Der Inhalt
+  las, steht im Fenster unter seiner Antwort. Fragt er etwas, bleiben bis 1099 px die
+  Knöpfe der Karte immer im Fenster: Zuerst gibt der Befehlstext nach, dann die Karte
+  selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Aussehen in `helpers.css`. Der Inhalt
   (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
   `connectPanel.take` dorthin um, sonst liegt er im Dialog.
 - `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `refresh`, `isOpen`): die
@@ -16975,10 +17046,10 @@ zählen nicht):
   sticky Composer am Desktop klebte hinter dem Dialog am Threadende statt am
   Fensterrand (Nachprüfung Punkt 4, `test_touch_layers.py` misst ihn). Die
   Sperre gilt, solange eine deckende Ebene
-  offen ist – erkannt am Zustand der Ebene selbst, per
-  `html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet,
-  .claim-sheet-backdrop:not([hidden]), .memory-edit-backdrop:not([hidden]),
-  .agent-google-overlay:not([hidden]), …))`; es gibt nichts zu halten oder zu
+  offen ist – erkannt am Zustand der Ebene selbst:
+  `page-state.js` sucht sie (`HOLDS`: `dialog:modal, #appSidebar.active,
+  body.agent-sidebar-sheet, .claim-sheet-backdrop:not([hidden]), …`) und setzt
+  `html.is-held`; es gibt nichts zu halten oder zu
   vergessen. Die früheren Einzelsperren (`html.share-modal-open`,
   `html.memory-edit-open`, `body.agent-google-sheet-open`) sind entfallen. Eine
   neue deckende Ebene kommt in diese eine Liste. Scrollende Ebenen enden an

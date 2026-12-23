@@ -40,6 +40,40 @@ def opened(page, title, question):
     expect(page.locator("#threadAskText")).to_have_text(question)
 
 
+def remember_account(page):
+    # Firebase itself keeps this; its stand-in here does not, and files are
+    # handed only to the account the page knows.
+    page.evaluate("""uid => localStorage.setItem(`firebase:authUser:${document.querySelector('[data-firebase-api-key]').dataset.firebaseApiKey}:[DEFAULT]`,
+      JSON.stringify({ uid, emailVerified: true }))""", page.evaluate("() => App.authState.uid"))
+
+
+def attach(page, name):
+    page.locator("#attachFileInput").set_input_files({"name": name, "mimeType": "text/plain", "buffer": b"Drei Monate"})
+    expect(page.locator("#attachmentBar")).to_contain_text(name.split(".")[0])
+
+
+KEPT = """async () => {
+  const db = await new Promise(resolve => { const asked = indexedDB.open('consens-device'); asked.onsuccess = () => resolve(asked.result); });
+  const all = db.transaction('records').objectStore('records').getAllKeys();
+  const keys = await new Promise(resolve => { all.onsuccess = () => resolve(all.result); });
+  db.close();
+  return { records: keys.map(key => key.slice(0, 2).join('/')), session: { ...sessionStorage }, local: { ...localStorage } };
+}"""
+
+
+def slow(page, chat):
+    """The chat's answers wait until they are let go."""
+    held = []
+    page.route(f"**/connect/d/*/bookmarks/{chat}**", lambda route: held.append(route))
+
+    def let_go():
+        page.unroute(f"**/connect/d/*/bookmarks/{chat}**")
+        for route in held:
+            route.fallback()
+        held.clear()
+    return let_go
+
+
 def path(page):
     return page.evaluate("() => location.pathname + location.hash")
 
@@ -67,7 +101,7 @@ def test_back_and_forward_go_from_chat_to_chat(desk):
     expect(page.locator("#threadAskText")).to_have_text("Und die Kaution?")
     page.go_forward()
     expect(page.locator("#threadAskText")).to_have_text("Kürze die Bewerbung.")
-    page.keyboard.press("ControlOrMeta+k")
+    page.keyboard.press("Meta+k")
     expect(page.locator("#commandPalette")).to_be_visible()
     page.go_back()
     expect(page.locator("#commandPalette")).to_be_hidden()
@@ -174,10 +208,7 @@ def test_a_draft_keeps_its_file_over_a_reload(desk):
     expect(page.locator("#attachmentBar")).to_contain_text("Mietvertrag")
     page.locator(FIELD).fill("Was steht darin?")
     page.wait_for_timeout(700)
-    # Firebase itself keeps this; its stand-in here does not, and files are
-    # handed only to the account the page knows.
-    page.evaluate("""uid => localStorage.setItem(`firebase:authUser:${document.querySelector('[data-firebase-api-key]').dataset.firebaseApiKey}:[DEFAULT]`,
-      JSON.stringify({ uid, emailVerified: true }))""", page.evaluate("() => App.authState.uid"))
+    remember_account(page)
     page.reload()
     expect(page.locator("#attachmentBar")).to_contain_text("Mietvertrag")
     expect(page.locator(FIELD)).to_have_value("Was steht darin?")
@@ -204,3 +235,159 @@ def test_a_question_of_the_ai_is_answered_with_its_digit(desk):
     body = sent.value.post_data_json
     assert (body["action"], body["choice"]) == ("choose", 1)
     expect(page.locator(FIELD)).to_have_value("")
+
+
+def test_a_digit_answers_only_the_question_on_screen(desk):
+    page = desk
+    pick(page, OPUS)
+    ask(page, "Welche Farbe?")
+    page.wait_for_function("() => window.isRunActive()")
+    frame(page, "hold", hold={"id": "b00000000003", "timeout_seconds": 43200, "kind": "ask", "ask": "choice", "multiple": False,
+                              "request": "Welche Farbe?", "choices": ["Rot", "Blau"], "options": []})
+    first = page.locator("#agentHold .agent-ask-choice").first
+    expect(first).to_be_visible()
+    expect(first).not_to_have_attribute("aria-disabled", "true")
+    answered = []
+    page.on("request", lambda request: request.url.endswith("/hold") and answered.append(request.url))
+    page.keyboard.press("Meta+k")
+    expect(page.locator("#commandPalette")).to_be_visible()
+    page.keyboard.press("1")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator("#commandPalette")).to_be_hidden()
+    # Something lies over the answers, of no kind the page knows by name.
+    page.evaluate("() => { const over = document.createElement('div'); over.id = 'over'; over.style.cssText = 'position:fixed;inset:0;z-index:99999'; document.body.append(over); }")
+    page.keyboard.press("1")
+    page.evaluate("() => { document.getElementById('over').remove(); document.getElementById('questionInput').value = ''; }")
+    let_go = slow(page, SECOND)
+    row(page, "Bewerbung kürzen").click()
+    page.wait_for_function("() => App.runRegistry.opening()")
+    page.keyboard.press("1")
+    let_go()
+    expect(page.locator("#threadAskText")).to_have_text("Kürze die Bewerbung.")
+    page.wait_for_timeout(300)
+    assert answered == []
+
+
+def test_back_while_a_chat_loads_and_three_chats_in_a_row(desk):
+    page = desk
+    opened(page, "Mietvertrag prüfen", "Und die Kaution?")
+    heading = "() => Math.round([...document.querySelectorAll('.container h2')].find(node => node.textContent === 'Abschnitt 9').getBoundingClientRect().top)"
+    page.mouse.move(700, 450)
+    page.mouse.wheel(0, -2000)
+    page.wait_for_timeout(500)
+    stood = page.evaluate(heading)
+    page.locator(FIELD).fill("Entwurf zum Mietvertrag")
+    first = path(page)
+
+    let_go = slow(page, SECOND)
+    row(page, "Bewerbung kürzen").click()
+    page.wait_for_function("() => App.runRegistry.opening()")
+    page.go_back()
+    expect(page.locator("#threadAskText")).to_have_text("Und die Kaution?")
+    let_go()
+    page.wait_for_timeout(600)
+    expect(page.locator("#threadAskText")).to_have_text("Und die Kaution?")
+    expect(page.locator(FIELD)).to_have_value("Entwurf zum Mietvertrag")
+    assert path(page) == first
+    assert abs(page.evaluate(heading) - stood) <= 2
+
+    # Each click before the chat of the one before is there.
+    page.evaluate("""ids => ids.map(id => document.querySelector(`#bookmarksContainer .bookmark[data-id$="${id}"]`).dataset.id)
+      .forEach(id => window.openBookmark(id))""", [CHATS[1]["id"], FIRST, SECOND])
+    expect(page.locator("#threadAskText")).to_have_text("Kürze die Bewerbung.")
+    page.wait_for_timeout(600)
+    expect(page.locator("#threadAskText")).to_have_text("Kürze die Bewerbung.")
+    expect(page.locator(FIELD)).to_have_value("")
+    assert path(page).endswith(SECOND)
+    opened(page, "Mietvertrag prüfen", "Und die Kaution?")
+    expect(page.locator(FIELD)).to_have_value("Entwurf zum Mietvertrag")
+    assert abs(page.evaluate(heading) - stood) <= 2
+
+
+def second_tab(page, server):
+    """A duplicate: it starts with a copy of sessionStorage, the first tab stays open."""
+    copy = page.evaluate("() => JSON.stringify({ ...sessionStorage })")
+    tab = page.context.new_page()
+    for pattern, handler in page.computer.routes().items():
+        tab.route(pattern, handler)
+    tab.add_init_script("if (!sessionStorage.copied) { Object.assign(sessionStorage, %s); sessionStorage.copied = '1'; }" % copy)
+    tab.goto(server + path(page), wait_until="domcontentloaded")
+    return tab
+
+
+def test_a_duplicated_tab_has_files_of_its_own(desk, phase4_server):
+    page = desk
+    remember_account(page)
+    attach(page, "Mietvertrag.txt")
+    page.wait_for_function("() => sessionStorage.getItem('consensio.draftFiles.v1')")
+    tab = second_tab(page, phase4_server)
+    expect(tab.locator("#attachmentBar")).to_contain_text("Mietvertrag")
+    tab.wait_for_timeout(1000)
+    tab.locator("#attachmentBar .attachment-chip-remove").click()
+    tab.wait_for_timeout(400)
+    page.reload()
+    expect(page.locator("#attachmentBar")).to_contain_text("Mietvertrag")
+    tab.reload()
+    tab.wait_for_timeout(1000)
+    expect(tab.locator("#attachmentBar")).to_be_hidden()
+    # A reload goes on with its own record and leaves none behind.
+    page.wait_for_timeout(600)
+    assert page.evaluate(KEPT)["records"] == ["account-a/drafts"]
+
+
+def test_nothing_of_the_account_is_left_after_signing_out(desk, phase4_server):
+    page = desk
+    remember_account(page)
+    opened(page, "Mietvertrag prüfen", "Und die Kaution?")
+    opened(page, "Bewerbung kürzen", "Kürze die Bewerbung.")
+    attach(page, "Geheim.txt")
+    page.locator(FIELD).fill("Geheimer Entwurf")
+    page.wait_for_function("() => sessionStorage.getItem('consensio.draftFiles.v1')")
+    tab = second_tab(page, phase4_server)
+    expect(tab.locator("#attachmentBar")).to_contain_text("Geheim")
+    leave = """() => { localStorage.removeItem(Object.keys(localStorage).find(key => key.startsWith('firebase:authUser')) || '');
+      return window.__switchE2EUser(null); }"""
+    page.evaluate(leave)
+    page.wait_for_function("() => App.authState.known && !App.authState.uid")
+    # The other tab does not know yet and still writes.
+    attach(tab, "Zuletzt.txt")
+    tab.wait_for_timeout(500)
+    tab.evaluate(leave)
+    tab.wait_for_timeout(500)
+    for one in (page, tab):
+        one.evaluate("() => window.dispatchEvent(new Event('pagehide'))")
+        one.wait_for_timeout(400)
+        kept = one.evaluate(KEPT)
+        assert kept["records"] == []
+        # Only whether Google is set up at all (agent-google.js).
+        kept["session"].pop("consens.googleHint.account-a", None)
+        rest = repr({**kept["session"], **kept["local"]})
+        for word in ("Geheim", "Zuletzt", "account-a", FIRST, SECOND):
+            assert word not in rest, (word, kept)
+        assert path(one) == "/app"
+    page.go_back()
+    page.wait_for_timeout(500)
+    assert path(page) == "/app"
+    expect(page.locator("body")).to_have_class(HERO)
+
+
+def test_a_temporary_chat_leaves_nothing_in_the_browser(desk):
+    page = desk
+    remember_account(page)
+    pick(page, OPUS)
+    page.evaluate("() => App.temporaryChat.arm(true)")
+    assert page.evaluate("() => App.temporaryChat.armed()")
+    attach(page, "Geheim.txt")
+    page.locator(FIELD).fill("Geheimer Entwurf")
+    page.wait_for_timeout(700)
+    kept = page.evaluate(KEPT)
+    assert kept["records"] == [] and "Geheim" not in repr(kept)
+    page.locator("#attachmentBar .attachment-chip-remove").click()
+    ask(page, "Geheime Frage")
+    page.wait_for_function("() => window.isRunActive()")
+    page.wait_for_timeout(500)
+    page.evaluate("() => window.dispatchEvent(new Event('pagehide'))")
+    kept = page.evaluate(KEPT)
+    assert kept["records"] == [] and "Geheim" not in repr(kept), kept
+    assert path(page) == "/app"

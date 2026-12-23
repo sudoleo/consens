@@ -1252,7 +1252,7 @@ def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_serv
         expect(row.locator(".run-entry-status")).to_be_hidden()
         # The name glides out of the way (layout.css), so its place counts once it stands.
         page.wait_for_function("el => el.querySelector('.task-time').getBoundingClientRect().left >= el.querySelector('p').getBoundingClientRect().right", arg=row.element_handle())
-        # All in one moment: on a phone the drawer may still be sliding in.
+        # In one look: on a phone the list may still be sliding in.
         name, time, mark = row.evaluate("""el => ['p', '.task-time', '.plan-chat-mark'].map(part => {
           const { x, width } = el.querySelector(part).getBoundingClientRect(); return { x, width }; })""")
         assert name["x"] + name["width"] <= time["x"]

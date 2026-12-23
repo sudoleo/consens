@@ -856,7 +856,7 @@
         } else {
           toggle.append(svg([["rect", { x: "1.75", y: "2.75", width: "12.5", height: "10.5", rx: "2.25" }],
             ["path", { d: "M9.75 2.75v10.5" }], ["rect", { class: "agent-glyph-fill", x: "9.75", y: "2.75", width: "4.5",
-              height: "10.5" }]]));
+              height: "10.5" }]], "agent-sidebar-glyph"));
         }
         toggle.addEventListener("click", () => view.closed ? show(null, toggle) : hide(true));
         inline._toggle = toggle;
@@ -868,7 +868,7 @@
         workspace.setAttribute("aria-label", "Open the workspace");
         workspace.title = "Workspace";
         workspace.append(svg([["rect", { x: "1.75", y: "2.25", width: "12.5", height: "8.75", rx: "1.75" }],
-          ["path", { d: "M5.75 13.75h4.5M8 11v2.75" }]]));
+          ["path", { d: "M5.75 13.75h4.5M8 11v2.75" }]], "agent-workspace-glyph"));
         workspace.addEventListener("click", () => App.workspaceView?.open());
         inline._workspace = workspace;
         controls.append(workspace);

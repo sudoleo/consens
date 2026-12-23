@@ -2681,7 +2681,7 @@
         if (notes) App.quote.set(App.quote.both(App.quote.snapshot(), notes));
         input.dispatchEvent(new Event("input", { bubbles: true }));
         following = { text: words, id: followUpId(left), notes: left.map(item => item.noteId) };
-        window.sendQuestion?.();
+        window.sendQuestion?.({ unasked: true });
       }, 0);
       return;
     }
@@ -3582,21 +3582,34 @@
             metadata: { requestSent: true, chatId: record.body.chat_id } });
           continue;
         }
+        const chat = record.body.bookmark_id, request = record.body.client_request_id;
+        const followed = () => registry.list().some(run => run.requestIdentity === request);
+        const intent = registry.intent();
         let state = await resumeState(record);
         if (!current()) return;
         // The chat this page opens at its address (chat-address.js) follows
         // its own running turn, with the messages before it (followRunning).
-        if (registry.opening() === record.body.bookmark_id && await registry.whenOpened()) {
-          if (state === "running") continue;
+        if (registry.opening() === chat) await registry.whenOpened();
+        if (savedOnScreen(chat)) {
+          if (state === "running") {
+            await takeovers.get(request);
+            if (!current()) return;
+            // Not taken over: the turn ended between the two questions, or
+            // the chat was read before the server named it as running.
+            if (!followed() && savedOnScreen(chat)) {
+              state = await resumeState(record);
+              if (state === "long over") state = "ended";
+            }
+          }
           // Its answer is part of the chat; one saved while it loaded comes now.
-          if (state === "ended") {
+          if (state === "ended" && !followed()) {
             state = "long over";
-            window.openBookmark?.(record.body.bookmark_id);
+            showSaved(chat, request);
           }
         }
         if (!current()) return;
         // Followed meanwhile: the chat was opened while its turn runs (followRunning).
-        if (registry.list().some(run => run.requestIdentity === record.body.client_request_id)) continue;
+        if (followed()) continue;
         // A message that waited for the response was dropped with the record
         // when the page came back after it (a phone that discarded the tab):
         // a saved turn is shown, and the message goes
@@ -3609,9 +3622,24 @@
             waiting, App.t("Not sent: “{text}”. The response it waited for is no longer there.", { text: queueStart(waiting) }));
           continue;
         }
-        resume(record, uid);
+        // Its chat stands there without a run: the run goes on in it.
+        const basis = state === "running" && savedOnScreen(chat) ? registry.getSelectedConversationBasis() : null;
+        // A new chat, or one that is still on its way, was chosen meanwhile.
+        const away = registry.awaited() || (intent !== registry.intent() && !registry.visible() && !savedOnScreen(chat));
+        resume(record, uid, { basis: basis?.chatId === record.body.chat_id ? basis : null, away });
       }
     }, 0);
+  }
+  // The saved chat is what the page shows, with no run of its own over it.
+  const savedOnScreen = id => !registry.opening() && !registry.visible()
+    && registry.getSelectedConversationIdentity()?.bookmarkId === id;
+  // The turn is over and its answer saved: the chat on screen gets it, once
+  // for each turn, whoever of the two that ask about it finds out first.
+  const shownSaved = new Set();
+  function showSaved(id, request) {
+    if (shownSaved.has(request) || !savedOnScreen(id) || registry.awaited()) return;
+    shownSaved.add(request);
+    window.openBookmark?.(id, { unasked: true });
   }
   // A record says only that this page did not see its turn end. Asked
   // first, quietly (recover_only starts nothing): only a turn still running,
@@ -3652,19 +3680,26 @@
   // its pause card shows here too, instead of running into its timeout unseen.
   // Asked quietly first: only a turn still running takes the screen, and
   // only while its chat is still the one on screen.
-  const followingElsewhere = new Set();
+  // request id -> the promise of what followRunning made of it.
+  const takeovers = new Map();
   // Opened before the account's Agent access was known (a chat restored at
   // load): tried again once it is (renderShellNow).
   let deferredFollow = null;
-  async function followRunning({ chatId, bookmarkId, turn, after = false } = {}) {
+  function followRunning(chat = {}) {
+    const requestId = typeof chat.turn?.client_request_id === "string" ? chat.turn.client_request_id : "";
+    if (takeovers.has(requestId)) return Promise.resolve(false);
+    const taken = takeRunning(chat, requestId).finally(() => { takeovers.delete(requestId); });
+    takeovers.set(requestId, taken);
+    return taken;
+  }
+  async function takeRunning({ chatId, bookmarkId, turn, after = false }, requestId) {
     const uid = window.auth?.currentUser?.uid;
-    const requestId = typeof turn?.client_request_id === "string" ? turn.client_request_id : "";
     if (!uid || !chatId || !bookmarkId || !requestId || !turn.question) return false;
     if (!canUse()) {
       deferredFollow = accessPending() ? { chatId, bookmarkId, turn, user: window.auth.currentUser } : null;
       return false;
     }
-    if (followingElsewhere.has(requestId) || registry.list().some(run => run.requestIdentity === requestId)) return false;
+    if (registry.list().some(run => run.requestIdentity === requestId)) return false;
     const settings = turn.agent_settings && typeof turn.agent_settings === "object" ? turn.agent_settings : {};
     const selection = settings.selection || {};
     const record = { at: Date.now(), title: "", followup: false, attachmentMeta: Array.isArray(turn.attachments) ? turn.attachments : [],
@@ -3675,29 +3710,30 @@
         comparison_models: settings.comparison_selection ?? null,
         file_ids: settings.file_ids || [], google_selection: settings.google_selection || null,
         google_data_consent: settings.google_data_consent === true } };
-    followingElsewhere.add(requestId);
-    try {
-      if (await resumeState(record) !== "running") return false;
-      const basis = registry.getSelectedConversationBasis();
-      // ``after``: the chat's last answer may be a run of this page.
-      const shown = registry.visible();
-      if ((shown && (!after || registry.isExecuting(shown.runId))) || registry.opening() || basis?.bookmarkId !== bookmarkId || window.auth?.currentUser?.uid !== uid) return false;
-      if (registry.list().some(run => run.requestIdentity === requestId)) return false;
-      record.title = basis.title || turn.question;
-      // A chat with earlier turns: a reload resumes it as the follow-up it
-      // is, and its chat opens whole once the answer is saved.
-      record.followup = Boolean(basis.currentTurn || basis.historyTurns?.length);
-      // Kept for a reload of this tab, like a run sent here.
-      const kept = readPending(uid).find(item => item.body.client_request_id === requestId);
-      // Stopped before a reload: resumePending still has to say so to the run.
-      if (kept?.stop) return false;
-      if (kept?.queue) record.queue = kept.queue;
-      writePending(uid, newestPending([...readPending(uid).filter(item => item.body.client_request_id !== requestId), record]));
-      resume(record, uid, { basis: basis.chatId === chatId ? basis : null, hold: turn.hold });
-      return true;
-    } finally {
-      followingElsewhere.delete(requestId);
-    }
+    const state = await resumeState(record);
+    // ``after``: the chat's last answer may be a run of this page.
+    const last = registry.visible();
+    const onScreen = savedOnScreen(bookmarkId) || (after && last && !registry.isExecuting(last.runId) && !registry.opening()
+      && registry.getSelectedConversationIdentity()?.bookmarkId === bookmarkId);
+    if (!onScreen || window.auth?.currentUser?.uid !== uid) return false;
+    // The chat was read while the turn still ran: its answer came since. Who
+    // asked with ``after`` draws it (connect-outbox.js show).
+    if (!after && (state === "ended" || state === "long over")) showSaved(bookmarkId, requestId);
+    if (state !== "running") return false;
+    const basis = registry.getSelectedConversationBasis();
+    if (registry.list().some(run => run.requestIdentity === requestId)) return false;
+    record.title = basis.title || turn.question;
+    // A chat with earlier turns: a reload resumes it as the follow-up it
+    // is, and its chat opens whole once the answer is saved.
+    record.followup = Boolean(basis.currentTurn || basis.historyTurns?.length);
+    // Kept for a reload of this tab, like a run sent here.
+    const kept = readPending(uid).find(item => item.body.client_request_id === requestId);
+    // Stopped before a reload: resumePending still has to say so to the run.
+    if (kept?.stop) return false;
+    if (kept?.queue) record.queue = kept.queue;
+    writePending(uid, newestPending([...readPending(uid).filter(item => item.body.client_request_id !== requestId), record]));
+    resume(record, uid, { basis: basis.chatId === chatId ? basis : null, hold: turn.hold });
+    return true;
   }
   // `basis`: the saved chat on screen whose newest turn runs elsewhere
   // (followRunning): the run continues it, with its history above.
@@ -3705,16 +3741,19 @@
   // the reviewers check every answer and their notes reach the agent. With
   // reviewers only for the workspace it is not known before the answer.
   const refinesAnswer = body => body.findings_to_agent === true && body.reviewers === "always";
-  // Beside a chat that is open or opening, it runs on in the background.
-  async function resume(record, uid, { basis = null, hold = null } = {}) {
+  // Beside a chat that is open or opening it runs on in the background, and
+  // so it does when the reader chose something else meanwhile (`away`).
+  async function resume(record, uid, { basis = null, hold = null, away = false } = {}) {
     if (!canUse() || window.auth.currentUser.uid !== uid) return;
     const body = { ...record.body, recover_only: false };
     const settings = record.settings || { model_id: body.model_id, reasoning_effort: body.reasoning_effort };
-    const elsewhere = registry.opening() || registry.getSelectedConversationIdentity()?.bookmarkId;
-    const background = !basis && Boolean(elsewhere) && elsewhere !== body.bookmark_id;
+    // A run on screen has no saved chat of its own to go by.
+    const shown = registry.visible();
+    const elsewhere = registry.opening() || (shown ? shown.bookmark.id || shown.runId : registry.getSelectedConversationIdentity()?.bookmarkId);
+    const background = !basis && (elsewhere ? elsewhere !== body.bookmark_id : away);
     let context;
     try {
-      context = registry.create({ background,
+      context = registry.create({ background, unasked: true,
         question: body.question, mode: "Agent", basis, followup: Boolean(basis),
         ...(basis ? { historyTurns: [...(basis.historyTurns || []), ...(basis.currentTurn ? [basis.currentTurn] : [])] } : {}),
         attachments: [], attachmentMeta: record.attachmentMeta || [],
@@ -3753,7 +3792,7 @@
       adopt(context, result);
       // The resumed view shows only this message; a follow-up's chat opens
       // whole once its answer is saved (with a basis it stands whole already).
-      if (record.followup && !basis && registry.onScreen(context.runId)) window.openBookmark?.(body.bookmark_id);
+      if (record.followup && !basis && registry.onScreen(context.runId)) window.openBookmark?.(body.bookmark_id, { unasked: true });
     } catch (error) {
       if (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context)) return;
       failRun(context, error);
@@ -4410,7 +4449,8 @@
     const begin = () => {
       try {
         context = registry.create({
-          question, mode: "Agent", basis, followup: Boolean(basis),
+          // A message that waited goes out by itself.
+          question, mode: "Agent", basis, followup: Boolean(basis), unasked: Boolean(waited),
           historyTurns: [...(basis?.historyTurns || []), ...(basis?.currentTurn ? [basis.currentTurn] : [])],
           attachments: retry ? [] : window.getAttachmentsPayload?.() || [],
           attachmentMeta: retry ? retry.attachmentMeta : App.attachments?.messageMeta?.() || [],
