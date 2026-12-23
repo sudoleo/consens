@@ -1,12 +1,13 @@
 /**
  * One page the AI looks at and uses, with the windows it opens: what is on it,
  * what went wrong on it, and clicks and keys as a person's. It shows the
- * projects this chat has started and nothing else; what they load from elsewhere
- * goes by the rules of the chat (`outside`). Whatever a page does, a call comes
- * to an end: a dialog, a script without an end and a crash each have an answer.
+ * projects this chat has started and public web pages. These, and what either
+ * loads from elsewhere, go by the rules of the chat (`outside`). Whatever a page
+ * does, a call comes to an end: a dialog, a script without an end and a crash
+ * each have an answer.
  */
 import { outline, shortUrl } from "./outline.mjs";
-import { Way, portHere } from "./way.mjs";
+import { HERE, Way, portHere } from "./way.mjs";
 
 const START = { width: 1280, height: 800 };
 const SIZES = [240, 2560];
@@ -15,6 +16,8 @@ const PHONE = 600;
 const QUIET = 300;
 /** `hangs`: no sign from the page for so long, as when a script does not end. `settle`: some pages never stop loading. */
 const TIMES = { load: 20_000, hangs: 8000, settle: 5000 };
+/** A person who is asked may be away for hours. */
+const LONGEST = 24 * 3600_000;
 const MOST_WINDOWS = 5;
 const MOST_NOTES = 20;
 const NOTE = 400;
@@ -97,12 +100,62 @@ const FILL = `function (text) {
   return "Nothing can be typed into it.";
 }`;
 
+/** Schemes that stay in the browser. All others lead to a program of the person's, their mail for instance. */
+const STAYS = "^(https?|about|blob|data|javascript):";
+/** A world of our own in each frame, which the page cannot reach into. */
+const WORLD = "consens";
+const TELL = "consensLeaves";
+/** In the frame, before anything of the page: what would leave the browser does not. */
+const KEEPS_IN = `(() => {
+  const leaves = (url) => { if (!url || new RegExp(${JSON.stringify(STAYS)}, "i").test(url)) return false; try { ${TELL}(String(url).slice(0, 300)); } catch {} return true; };
+  globalThis.navigation?.addEventListener("navigate", (event) => { if (leaves(event.destination.url)) event.preventDefault(); });
+  addEventListener("click", (event) => { const link = event.composedPath().find((one) => one.matches?.("a[href], area[href]")); if (link && leaves(link.href)) event.preventDefault(); }, true);
+})()`;
+/** On an element: whether it takes a password, a code or how somebody pays. */
+const SECRET = `(one) => Boolean(one) && (one.type === "password" || /(^|\\s)(cc-[a-z-]+|current-password|new-password|one-time-code)(\\s|$)/i.test((one.getAttribute && one.getAttribute("autocomplete")) || ""))`;
+/** In the frame: whether keys go into such a field now. */
+const SECRET_NOW = `(() => { let one = document.activeElement; while (one && one.shadowRoot && one.shadowRoot.activeElement) one = one.shadowRoot.activeElement; return (${SECRET})(one); })()`;
+const NOT_TYPED = "Passwords, codes and payment details of a website are typed by the person alone, in their own browser. They need the address of the page.";
+
+/**
+ * The projects and the public pages each have a part of the browser of their
+ * own, with a way out of its own (way.mjs). They share nothing, and neither
+ * reaches the other, whatever a page tries.
+ */
+class Area {
+  constructor(viewer, web) {
+    Object.assign(this, { viewer, web });
+    this.way = new Way({
+      web, inside: (port) => viewer.inside(port), outside: (place) => viewer.lets(place),
+      closed: (place) => viewer.note("refused", `Not reached: ${cut(place, 200)} (there is no public address of this name)`), ...viewer.gate,
+    });
+  }
+
+  async open() {
+    const { viewer } = this;
+    this.seat = await viewer.engine.context({
+      proxy: await this.way.open(), attached: (params) => viewer.attached(params, this), ended: (why) => viewer.gone(why),
+      // The browser tells every chat of it.
+      downloads: ({ url, suggestedFilename, frameId }) => { if (viewer.windows.some((one) => one.frames.has(frameId))) viewer.note("refused", `Not downloaded: ${cut(suggestedFilename || url, 200)}`); },
+    });
+    return this;
+  }
+
+  async close() {
+    await this.seat?.close();
+    await this.way.close();
+  }
+}
+
 class Window {
-  constructor(viewer, { sessionId, targetInfo: { targetId, url } }) {
-    Object.assign(this, { viewer, session: sessionId, target: targetId, url, title: "", dialog: null, moving: false, heard: Date.now(), asking: 0 });
+  constructor(viewer, area, { sessionId, targetInfo: { targetId, url } }) {
+    Object.assign(this, { viewer, area, session: sessionId, target: targetId, url, title: "", dialog: null, moving: false, heard: Date.now(), asking: 0 });
     this.requests = new Map();
     this.open = new Set();
     this.dialogs = new Set();
+    this.frames = new Set([targetId]);
+    /** Of our own world, one in each frame. */
+    this.worlds = new Set();
     /** Element to its mark. Numbers of elements count within one window only. */
     this.marks = new Map();
   }
@@ -123,6 +176,7 @@ class Window {
       this.send("Page.enable"), this.send("Runtime.enable"), this.send("Network.enable", { maxTotalBufferSize: 1024 * 1024, maxResourceBufferSize: 1024 * 1024 }), this.send("Log.enable"), this.send("Inspector.enable"), this.send("DOM.enable"),
       this.send("Page.setInterceptFileChooserDialog", { enabled: true }), this.send("Network.setBypassServiceWorker", { bypass: true }),
       this.send("Fetch.enable", { patterns: [{ urlPattern: "*" }], handleAuthRequests: true }), this.size(viewer.dimensions),
+      this.send("Runtime.addBinding", { name: TELL, executionContextName: WORLD }), this.send("Page.addScriptToEvaluateOnNewDocument", { source: KEEPS_IN, worldName: WORLD, runImmediately: true }),
       this.send("Runtime.runIfWaitingForDebugger"),
     ]);
   }
@@ -132,24 +186,33 @@ class Window {
   }
 
   hear(method, params) {
-    const { viewer } = this;
+    const { viewer, area: { web } } = this;
     this.heard = Date.now();
     if (method === "Fetch.requestPaused") this.request(params).catch(() => {});
-    else if (method === "Fetch.authRequired") this.send("Fetch.continueWithAuth", { requestId: params.requestId, authChallengeResponse: params.authChallenge.source === "Proxy" ? { response: "ProvideCredentials", username: "consens", password: viewer.way.secret } : { response: "CancelAuth" } }).catch(() => {});
+    else if (method === "Fetch.authRequired") this.send("Fetch.continueWithAuth", { requestId: params.requestId, authChallengeResponse: params.authChallenge.source === "Proxy" ? { response: "ProvideCredentials", username: "consens", password: this.area.way.secret } : { response: "CancelAuth" } }).catch(() => {});
     else if (method === "Network.requestWillBeSent") {
       this.requests.set(params.requestId, `${params.request.method} ${params.request.url}`);
       // Without a loader it is a worker's, and only the worker hears of its end.
       if (params.loaderId && !["WebSocket", "EventSource", "Ping", "Media"].includes(params.type)) this.open.add(params.requestId);
     } else if (method === "Network.responseReceived") {
+      if (params.type === "Document" && params.frameId === this.main) this.status = params.response.status;
       // Every browser asks for this one by itself.
-      if (params.response.status >= 400 && new URL(params.response.url).pathname !== "/favicon.ico") viewer.note("network", `${this.name(params.requestId)} → ${params.response.status}`);
+      if (!web && params.response.status >= 400 && new URL(params.response.url).pathname !== "/favicon.ico") viewer.note("network", `${this.name(params.requestId)} → ${params.response.status}`);
       if (/^text\/event-stream/.test(params.response.mimeType)) this.open.delete(params.requestId);
     } else if (method === "Network.loadingFinished") this.finished(params.requestId);
     else if (method === "Network.loadingFailed") {
       // What the page itself gave up, and what was refused here, which is said in other words.
-      if (!params.canceled && !params.blockedReason && !viewer.refused.has(this.requests.get(params.requestId)?.split(" ")[1])) viewer.note("network", `${this.name(params.requestId)} → ${params.errorText}`);
+      if (!web && !params.canceled && !params.blockedReason && !viewer.refused.has(this.requests.get(params.requestId)?.split(" ")[1])) viewer.note("network", `${this.name(params.requestId)} → ${params.errorText}`);
       this.finished(params.requestId);
-    } else if (method === "Runtime.exceptionThrown") {
+    } else if (method === "Runtime.executionContextCreated") {
+      if (params.context.name === WORLD) this.worlds.add(params.context.id);
+    } else if (method === "Runtime.executionContextDestroyed") this.worlds.delete(params.executionContextId);
+    else if (method === "Runtime.executionContextsCleared") this.worlds.clear();
+    else if (method === "Runtime.bindingCalled" && params.name === TELL) viewer.note("refused", `Not opened: ${cut(params.payload, 200)} (it leads to another program of this computer)`);
+    else if (method === "Network.webSocketCreated") this.line(params.url).catch(() => {});
+    // The faults of a website are for its makers.
+    else if (web && ["Runtime.exceptionThrown", "Runtime.consoleAPICalled", "Log.entryAdded"].includes(method)) return;
+    else if (method === "Runtime.exceptionThrown") {
       const { exception, text, url, lineNumber } = params.exceptionDetails;
       viewer.note("console", `${exception?.description?.split("\n")[0] || text}${url ? ` (${shortUrl(url, this.url)}:${lineNumber + 1})` : ""}`);
     } else if (method === "Runtime.consoleAPICalled" && ["error", "warning", "assert"].includes(params.type)) {
@@ -162,7 +225,7 @@ class Window {
       this.url = params.frame.url + (params.frame.urlFragment || "");
       this.open.clear();
       this.requests.clear();
-      this.shown ||= viewer.ours(this.url);
+      this.shown ||= /^https?:/.test(this.url);
       this.marks.clear();
     } else if (method === "Page.navigatedWithinDocument" && params.frameId === this.main) this.url = params.url;
     else if (method === "Page.javascriptDialogOpening") this.ask(params);
@@ -184,28 +247,57 @@ class Window {
 
   /** Where every request of the page comes by before it leaves the browser, each step of a redirect as well. */
   async request({ requestId, request: { url }, frameId, resourceType, responseStatusCode, responseErrorReason }) {
-    const { viewer } = this;
+    const { viewer, area: { web } } = this;
+    this.frames.add(frameId);
     if (responseStatusCode || responseErrorReason) return this.send("Fetch.continueRequest", { requestId });
     const page = resourceType === "Document" && frameId === this.main;
     let reason = "";
-    if (viewer.ours(url) || /^(data|blob|about):/.test(url)) reason = "";
-    else if (page) reason = "the page itself only shows projects of this chat that are running";
-    else if (portHere(url)) reason = "no running project of this chat has this address";
-    else if (!/^https:/.test(url)) reason = "only https is loaded from elsewhere";
-    else {
-      this.asking += 1;
-      try {
-        reason = await viewer.may(new URL(url).hostname);
-      } finally {
-        this.asking -= 1;
-        this.heard = Date.now();
-      }
-    }
+    if (/^(data|blob|about):/.test(url) || (!web && viewer.ours(url))) reason = "";
+    else if (web && viewer.here(url)) reason = "a website does not reach what runs on this computer";
+    else if (viewer.here(url)) reason = "no running project of this chat has this address";
+    else if (page && !web) reason = "this window shows only projects of this chat; `open` with the address shows it in another one";
+    else if (!/^https:/.test(url) && !(web && /^http:/.test(url))) reason = "only https is loaded from elsewhere";
+    // What only reports to somebody is not worth a question.
+    else reason = await this.may(url, { page, quiet: ["Ping", "CSPViolationReport"].includes(resourceType) });
     if (!reason) return this.send("Fetch.continueRequest", { requestId });
-    viewer.refuse(url, reason);
+    viewer.refuse(url, reason, web);
     // A new window that may not show what it was opened for has nothing to show.
     if (page && !this.shown && viewer.windows.some((one) => one !== this)) return viewer.shut(this);
     return this.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+  }
+
+  /** While the person is asked, nobody loses time over it. */
+  async may(url, how) {
+    this.asking += 1;
+    try {
+      return await this.viewer.may(new URL(url).host, how);
+    } finally {
+      this.asking -= 1;
+      this.heard = Date.now();
+    }
+  }
+
+  async patient(work, limit) {
+    let over = false;
+    const end = () => { over = true; };
+    work.then(end, end);
+    for (let left = limit; !over && left > 0; left -= this.asking ? 0 : 50) await sleep(50);
+    if (!over) throw Object.assign(new Error("late"), { code: "late" });
+    return work;
+  }
+
+  /** A line that stays open is not held like a request, only its way out is. */
+  async line(url) {
+    const { viewer, area: { web } } = this;
+    if (viewer.here(url)) return;
+    const reason = await this.may(url);
+    if (reason) viewer.refuse(url, reason, web);
+  }
+
+  /** Whether what is typed now would go into a field for a secret, in whichever frame that is. */
+  async secret() {
+    const said = await Promise.all([...this.worlds].map((contextId) => this.send("Runtime.evaluate", { expression: SECRET_NOW, contextId, returnByValue: true }).catch(() => null)));
+    return said.some((one) => one?.result?.value === true);
   }
 
   /** The page stands still until it is answered. A notice has only one answer, and leaving is what was asked for. */
@@ -240,7 +332,6 @@ class Window {
     let quiet = 0;
     while (left > 0 && quiet < QUIET && !this.dialog && !this.over) {
       await sleep(50);
-      // While the person is asked, nobody loses time over it.
       if (this.asking) continue;
       left -= 50;
       quiet = this.open.size || this.moving ? 0 : quiet + 50;
@@ -291,16 +382,25 @@ export class Page {
   /**
    * `projects()` lists what this chat has running now (running.mjs `of`), and
    * `address(id)` resolves to where one listens at this very moment, or null.
-   * `outside(host)` resolves to "" when the page may load from there, else to
-   * the reason why not. `gate` is for tests of the addresses (guard.mjs).
+   * `outside(place, how)` resolves to "" when that public address may be reached,
+   * else to the reason why not. `how`: `page` for a page itself, not something it
+   * loads; `chosen` when the AI named it; `quiet` when nobody is to be asked.
+   * `gate` is for tests of the addresses (guard.mjs).
    */
   constructor({ projects, address, outside, gate = {}, times = {} }) {
-    Object.assign(this, { projects, locate: address, outside, dimensions: { ...START }, windows: [], now: null, notes: [], times: { ...TIMES, ...times }, last: 0, address: "", ended: "" });
-    /** Hosts the chat may reach, asked once each, and what was refused. */
+    Object.assign(this, { projects, locate: address, outside, gate, areas: new Map(), dimensions: { ...START }, windows: [], now: null, notes: [], times: { ...TIMES, ...times }, last: 0, address: "", ended: "" });
+    /** Public addresses, asked once each, and what was refused. */
     this.asked = new Map();
-    this.free = new Set();
     this.refused = new Set();
-    this.way = new Way({ inside: (port) => this.inside(port), outside: (host) => this.free.has(host), ...gate });
+  }
+
+  /** On this computer, whether something of this chat runs there or not. */
+  here(url) {
+    try {
+      return HERE.includes(new URL(url).hostname.replace(/^\[|\]$/g, ""));
+    } catch {
+      return false;
+    }
   }
 
   ours(url) {
@@ -316,19 +416,29 @@ export class Page {
     return "";
   }
 
-  may(host) {
-    if (!this.asked.has(host)) {
-      this.asked.set(host, this.outside(host).then((reason) => {
-        if (!reason) this.free.add(host);
-        return reason;
-      }));
-    }
-    return this.asked.get(host);
+  /** "" when `place` may be reached, else why not. Named by the AI, it is asked for once more: what the page wanted before was not the person's answer to that. */
+  may(place, how = {}) {
+    const known = this.asked.get(place);
+    if (known && !how.chosen) return known;
+    const said = this.outside(place, how);
+    if (!how.quiet) this.asked.set(place, said);
+    return said;
   }
 
-  refuse(url, reason) {
+  /**
+   * For the way out itself: only what a page has asked for and may have. The
+   * browser has addresses of its own as well, and nobody asked for those. A line
+   * that stays open can be here before the page's word of it.
+   */
+  async lets(place) {
+    for (let tries = 0; tries < 10 && !this.asked.has(place); tries += 1) await sleep(30);
+    return this.asked.has(place) && !await this.asked.get(place);
+  }
+
+  refuse(url, reason, web) {
     this.refused.add(url);
-    this.note("refused", `Not loaded: ${cut(url, 200)} (${reason})`);
+    // Of a website it is enough to know from where.
+    this.note("refused", `Not loaded: ${web ? `from ${new URL(url).host}` : cut(url, 200)} (${reason})`);
   }
 
   /** The same thing over and over is one line with a number. */
@@ -353,17 +463,27 @@ export class Page {
     return { notes, left };
   }
 
-  async open(browser) {
-    const proxy = await this.way.open();
-    this.seat = await browser.context({
-      proxy, attached: (params) => this.attached(params), ended: (why) => this.gone(why),
-      downloads: ({ url, suggestedFilename }) => { if ([...this.windows].length) this.note("refused", `Not downloaded: ${cut(suggestedFilename || url, 200)}`); },
-    });
-    this.browser = this.seat.browser;
+  /** Begins with the part for `web` pages or the one for projects. The other one opens when it is needed. */
+  async open(browser, web = false) {
+    this.engine = browser;
+    await this.area(web);
   }
 
-  attached(params) {
-    const one = new Window(this, params);
+  area(web) {
+    if (!this.areas.has(web)) {
+      const area = new Area(this, web);
+      this.areas.set(web, area.open().then(() => {
+        this.browser = area.seat.browser;
+        return area;
+      }));
+      // Its way out is open already, and goes with the page.
+      this.areas.get(web).catch(() => area.close());
+    }
+    return this.areas.get(web);
+  }
+
+  attached(params, area) {
+    const one = new Window(this, area, params);
     // It has to run before it can close: the page that opened it waits for that.
     one.ready = one.begin().then(() => {
       if (one.over) return undefined;
@@ -415,37 +535,53 @@ export class Page {
     }
   }
 
-  /** Where `address` leads, among the running projects. */
+  /** `{ url, web }`: where `address` leads, among the running projects or on the web. */
   resolve(address) {
     const projects = this.projects();
-    if (!projects.length) throw told("No project of this chat is running, so there is no page to open.", "nothing_running");
-    const here = this.now && this.ours(this.now.url) ? this.now.url : projects[0].origin;
+    const here = this.now && /^http/.test(this.now.url) ? this.now.url : projects[0]?.origin;
     let url;
     try {
       url = new URL(address || "/", here);
     } catch {
-      throw told(`${JSON.stringify(cut(address, 200))} is no address.`);
+      throw told(here || !address ? `${JSON.stringify(cut(address, 200))} is no address.` : `${JSON.stringify(cut(address, 200))} is no whole address, and no project of this chat is running.`);
     }
-    if (!this.ours(url.href)) throw told(`${cut(url.href, 200)} is not one of the running projects of this chat: ${projects.map(({ origin }) => origin).join(", ")}.`, "elsewhere");
-    return url.href;
+    if (this.ours(url.href)) return { url: url.href, web: false };
+    if (this.here(url.href)) throw told(`${cut(url.href, 200)} is not one of the running projects of this chat${projects.length ? `: ${projects.map(({ origin }) => origin).join(", ")}` : ", there is none"}.`, "elsewhere");
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw told(`${JSON.stringify(cut(address, 200))} is no address of a web page.`);
+    return { url: url.href, web: true };
   }
 
   async go(address) {
-    const url = this.resolve(address);
-    if (!this.now) {
-      await this.browser.send("Target.createTarget", { url: "about:blank", browserContextId: this.seat.id });
-      await sleep(0);
-      await this.coming;
-      if (!this.now) throw told("No page could be opened.");
+    const { url, web } = this.resolve(address);
+    if (web) {
+      const { host } = new URL(url);
+      const reason = await this.may(host, { page: true, chosen: true });
+      if (reason) throw told(`${host} was not opened: ${reason}.`, "elsewhere");
+    }
+    if (this.now?.area.web !== web) {
+      const other = this.windows.findLast((one) => one.area.web === web);
+      if (other) {
+        this.now = other;
+        await other.send("Page.bringToFront");
+      } else {
+        const { seat } = await this.area(web);
+        await this.browser.send("Target.createTarget", { url: "about:blank", browserContextId: seat.id });
+        await sleep(0);
+        await this.coming;
+        if (this.now?.area.web !== web) throw told("No page could be opened.");
+      }
     }
     const { now } = this;
-    const { errorText } = await now.until(now.send("Page.navigate", { url }, this.times.load)).catch((error) => {
+    const { errorText } = await now.until(now.patient(now.send("Page.navigate", { url }, LONGEST), this.times.load)).catch((error) => {
       if (error.code === "late") return { errorText: `no answer within ${this.times.load / 1000} seconds` };
       throw error;
     }) || {};
     if (errorText && errorText !== "net::ERR_ABORTED") {
       this.address = url;
-      throw told(`${url} could not be loaded: ${errorText}`, "not_loaded");
+      // 502 is also what the way out says itself when nobody is there.
+      const why = /TUNNEL_CONNECTION_FAILED/.test(errorText) || (/RESPONSE_CODE_FAILURE/.test(errorText) && now.status === 502) ? "nothing answers there"
+        : /RESPONSE_CODE_FAILURE/.test(errorText) ? `it answered with ${now.status} and an empty page` : errorText;
+      throw told(`${cut(url, 200)} could not be loaded: ${why}`, "not_loaded");
     }
     await now.settle(this.times.settle * 2);
   }
@@ -518,13 +654,18 @@ export class Page {
       const text = String(step.text ?? "");
       if (step.ref !== undefined) {
         const { node } = await this.place(step.ref);
+        if (now.area.web && await now.on(node, `function () { return (${SECRET})(this); }`)) throw told(NOT_TYPED);
         const how = await now.until(now.on(node, FILL, { value: text }));
         if (how && !["typed", "done"].includes(how)) throw told(`Nothing was typed into ${step.ref}. ${how}`);
         if (how === "typed") await now.until(text ? now.send("Input.insertText", { text }) : this.press(keyOf("Delete")));
-      } else await now.until(now.send("Input.insertText", { text }));
+      } else {
+        if (now.area.web && await now.secret()) throw told(NOT_TYPED);
+        await now.until(now.send("Input.insertText", { text }));
+      }
     } else if (what === "key") {
       const key = keyOf(step.key);
       if (!key) throw told(`${JSON.stringify(cut(step.key, 40))} is no key. Keys are single characters and Enter, Tab, Escape, Backspace, Delete, Space, ArrowLeft, ArrowUp, ArrowRight, ArrowDown, Home, End, PageUp, PageDown and F1 to F12, with Control+, Shift+, Alt+ or Meta+ in front.`);
+      if (now.area.web && key.text && !["Enter", " "].includes(key.key) && await now.secret()) throw told(NOT_TYPED);
       await now.until(this.press(key));
     } else if (what === "scroll") {
       const at = step.ref === undefined ? { x: this.dimensions.width / 2, y: this.dimensions.height / 2 } : await this.place(step.ref);
@@ -577,7 +718,7 @@ export class Page {
         await this.step(step);
       } catch (error) {
         if (error.told) return { done, error: error.message, code: error.code };
-        if (this.ended) throw error;
+        if (this.ended || ["no_browser", "no_memory", "no_start"].includes(error.code)) throw error;
         if (error.code === "late" && now && !now.over) await this.hangs(now);
         // The click that closes a window or ends the page did what it should.
         else if (error.code !== "page_gone") return { done, error: "The page did not take it." };
@@ -602,7 +743,7 @@ export class Page {
       const lines = await now.read((node) => this.mark(now, node));
       const picture = await now.picture();
       this.address = now.url;
-      return { url: now.url, title: now.title, scrolled, lines, picture, windows, size: { ...this.dimensions }, loading: now.open.size };
+      return { url: now.url, title: now.title, scrolled, lines, picture, windows, size: { ...this.dimensions }, loading: now.open.size, web: now.area.web, status: now.status };
     } catch (error) {
       if (this.ended) throw told("The browser ended.", this.ended);
       if (now.dialog) return this.look();
@@ -617,7 +758,6 @@ export class Page {
 
   async close() {
     this.ended ||= "closed";
-    await this.seat?.close();
-    await this.way.close();
+    await Promise.all([...this.areas.values()].map((opening) => opening.then((area) => area.close(), () => {})));
   }
 }

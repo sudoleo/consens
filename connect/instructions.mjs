@@ -16,6 +16,9 @@ const WHERE = {
   all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder; the app cannot take changes back.",
 };
 
+/** What it reaches and what not is said by the tools (looks.mjs). A program may keep their descriptions from its model until it looks for one. */
+const BROWSER = "You have a browser on the person's computer: `act_on_page` opens public web pages, also those that show nothing without a real browser, and projects running in this chat; `look_at_page` shows how they look.";
+
 /** Both come over the line, so only what is one gets into the instructions. */
 const LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/i;
 function zoneOf(timezone) {
@@ -91,10 +94,11 @@ export function projectRules(folder) {
  * agent there. `reads`: where what the person attached lies, beside the folder.
  * `copies`: the question names folders that may be read for it. `skills`: those
  * of the person's own they switched on (extras.mjs). Each is a file to read, for
- * neither program can be told to load only some of them. A question on the `side`
- * has no folder at all (beside.mjs).
+ * neither program can be told to load only some of them. `browser`: the tools of
+ * looks.mjs are there, and a browser for them. A question on the `side` has no
+ * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = false, reads = [], copies = false, skills = [], date = new Date() }) {
+export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = false, reads = [], copies = false, skills = [], browser = false, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -107,6 +111,7 @@ export function instructions({ profile = {}, commands, model, label, access = "o
     ...(side ? [SIDE] : [whereOf({ access, helper, project, copy }), runs(access, commands)]),
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
+    browser ? BROWSER : "",
     "Cite the web pages you used as Markdown links.",
     skillsText(skills),
     ...rules.map(({ name, text }) => `\nThe rules of this project, from its ${name}. What the person asks for comes first:\n<project_rules>\n${text}\n</project_rules>`),

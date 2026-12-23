@@ -783,7 +783,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), copy: Boolean(chat.copy),
-          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills,
+          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, browser: Boolean(door && this.looks?.there),
         }),
       };
       const opening = this.drivers[provider].open({

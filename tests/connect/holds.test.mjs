@@ -213,6 +213,40 @@ test("a page is opened where the person's files are only after a yes for its hos
   await response(command.answer);
 });
 
+test("the browser asks for a website where the person's files are, with both plans, and a yes for what it loads is one for the chat", async (t) => {
+  const { server, browser, folder, app } = await granted(t);
+  const url = "https://books.example/item";
+  // What a page does with its addresses is in browser.test.mjs.
+  app.looks.make = ({ outside }) => ({
+    now: null, ended: "", ours: () => false, open: async () => {}, close: async () => {}, news: () => ({ notes: [], left: {} }),
+    look: async () => ({ url, title: "Item", web: true, picture: "", lines: ["In stock"], windows: [{}], size: { width: 1, height: 1 }, loading: 0 }),
+    async act() {
+      const why = [await outside("books.example", { page: true, chosen: true }), await outside("cdn.example")].find(Boolean) || "";
+      this.now = { url };
+      return { done: why ? 0 : 1, error: why };
+    },
+  });
+  const opens = `use ${JSON.stringify([["act_on_page", { steps: [{ do: "open", address: url }] }]])}`;
+  for (const model_id of ["plan:claude:opus", "plan:chatgpt:gpt-test"]) {
+    const chat = await newChat(server);
+    const body = { ...question(chat, opens, { model_id }), project: { id: folder, access: "folder" } };
+    const answer = server.request("POST", "/agent", await browser.sign("POST /agent", body));
+    const hold = (id) => until(async () => { const one = (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.running?.hold; return one && one.id !== id && one; });
+    const address = `/agent/chats/${chat}/requests/${body.client_request_id}/hold`;
+    const first = await hold();
+    assert.deepEqual(first.access, { kind: "network", host: "books.example", page: true });
+    assert.equal((await browser.send(server, `POST ${address}`, { id: first.id, action: "continue" })).status, 200);
+    const second = await hold(first.id);
+    assert.deepEqual(second.access, { kind: "network", host: "cdn.example", page: true, loads: true });
+    assert.deepEqual(shownHold(second).access, second.access);
+    assert.equal((await browser.send(server, `POST ${address}`, { id: second.id, action: "always" })).status, 200);
+    const { response: text, turn } = await response(answer);
+    assert.match(text, /content of a website:\nIn stock/);
+    assert.deepEqual(turn.agent_activity.find(({ name }) => name === "browser").sources, [{ url, title: "Item" }]);
+    assert.ok(app.store.get(chat).allowed.pages.includes("cdn.example"));
+  }
+});
+
 test("no other spelling of a name and no link leads to what steers later answers or git", async () => {
   const folder = tempDir();
   for (const dir of [".husky", ".git/hooks", "src"]) fs.mkdirSync(path.join(folder, dir), { recursive: true });

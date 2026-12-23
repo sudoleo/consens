@@ -1965,32 +1965,42 @@ eingeschaltet war.
 
 ### Der Browser der KI
 
-Die KI eines Chats sieht sich an, was sie gebaut hat, und probiert es aus (`connect/looks.mjs`).
-Zwei Werkzeuge, wo der Chat Befehle ausführen darf oder schon ein Projekt hat:
+Die KI eines Chats sieht sich an, was sie gebaut hat, probiert es aus und öffnet öffentliche Webseiten
+(`connect/looks.mjs`). Zwei Werkzeuge, auf jeder Stufe:
 
 - `look_at_page {line?}`: Bild (JPEG, als Bild im Ergebnis), Text der Seite in der Reihenfolge
-  eines Vorleseprogramms mit Marken wie `[e5]` an allem Bedienbaren, Fehler aus Konsole und Netz
-  seit dem letzten Mal. Ein langer Text geht mit `line` weiter.
+  eines Vorleseprogramms mit Marken wie `[e5]` an allem Bedienbaren, bei einem Projekt auch Fehler aus
+  Konsole und Netz seit dem letzten Mal. Ein langer Text geht mit `line` weiter.
 - `act_on_page {steps}`: bis zu 20 Schritte (`click`, `hover`, `type`, `key`, `scroll`, `open`, `back`, `size`,
   `wait`, `accept`, `dismiss`, `window`) bis zum ersten, der nicht geht; zurück kommt dasselbe.
 
-Für einen Klick wird niemand gefragt. Helfer, Prüfer und Nebenfragen haben die Werkzeuge nicht.
+Für einen Klick wird niemand gefragt. Helfer, Prüfer, Verbesserer und Nebenfragen haben die Werkzeuge nicht. Ist ein
+Browser da, steht das auch in den Anweisungen (`instructions.mjs`, `browser`), denn ein Anbieterprogramm kann die
+Beschreibungen der Werkzeuge zurückhalten, bis das Modell danach sucht.
 
 - **Welcher Browser** (`browser.mjs`): das installierte Chrome, Edge, Brave oder Chromium, ohne Fenster, mit
   leerem eigenem Profil im temporären Ordner des Programms, nie mit dem des Nutzers. Gesteuert wird er
   über zwei Pipes, ein Port ist nicht offen. **Höchstens einer je Computer**; jeder Chat hat darin einen
   eigenen Bereich, der mit den anderen nichts teilt. Fehlt er, sagt das Werkzeug das der KI und die
   Zeile im Chat dem Nutzer; heruntergeladen wird nichts.
-- **Was die Seite zeigt:** nur Projekte dieses Chats, die gerade laufen (`Running.of`), auch bei Links, Skripten,
-  neuen Fenstern und jedem Schritt einer Weiterleitung. Vor jeder Verbindung fragt `Running.address`, ob dort noch
-  ein Programm dieses Starts lauscht.
-- **Was sie nachlädt** (`outside`): nie etwas aus dem eigenen Netz, von außen nur über https. Auf `folder` braucht
-  jede Adresse das Ja des Nutzers (Rückfrage mit `page` und `loads`, gilt für den Chat, höchstens fünf Fragen
-  je Antwort), sonst sind öffentliche frei.
+- **Was sie erreicht**, bei jedem Link, Skript, neuen Fenster und Schritt einer Weiterleitung:
+  - Projekte dieses Chats, die gerade laufen (`Running.of`). Vor jeder Verbindung fragt `Running.address`, ob dort noch
+    ein Programm dieses Starts lauscht.
+  - Öffentliche Adressen nach den Regeln der Stufe, an einer Stelle (`Looks.outside`): auf `own` und `all` frei, auf
+    `folder` braucht jede Adresse ein Ja, auch bei ChatGPT. Die Rückfrage ist die für das Lesen von Seiten
+    (`{kind: "network", host, page: true}`), mit `loads: true` für das, was eine Seite nachlädt; das Ja gilt für den Chat.
+    Was die KI selbst nennt, wird immer gefragt, was eine Seite von sich aus will, höchstens fünfmal je Antwort.
+  - Sonst nichts: weder das eigene Netz noch andere Dienste des Rechners. Hat der Rechner einen eigenen Proxy
+    (`ownProxy`), öffnet er keine Webseiten.
+- **Projekte und Webseiten sind getrennt** (`page.mjs Area`): eigener Bereich, eigener Weg nach draußen. Eine Webseite
+  erreicht kein Projekt, auch nicht als Rahmen in dessen Seite. Ein Projekt lädt von außen nur über https.
 - **Zwei Stellen setzen das durch.** Die Seite selbst wird bei jeder Anfrage angehalten (`page.mjs`); der einzige Weg aus
   dem Browser ist ein Proxy im Programm (`way.mjs`, auf `guard.mjs`), der den Namen auflöst, die Adresse
   prüft und genau sie anwählt. Der Browser löst selbst keine Namen auf.
-- Keine Downloads, keine Dateien, Kamera, Ortung oder Mitteilungen.
+- **Auf Webseiten** tippt die KI nichts in Felder für Passwörter, Codes und Karten (`type`, `autocomplete`); das macht
+  der Nutzer im eigenen Browser. Dass Verbindliches ein Ja im Chat braucht, steht in der Beschreibung des Werkzeugs.
+  Der Browser gibt sich als das aus, was er ist. Weist eine Seite ihn ab, steht der Status im Ergebnis.
+- Keine Downloads, keine Dateien, Kamera, Ortung oder Mitteilungen. Links in andere Programme (`mailto:`) gehen nicht auf.
 - **Ein Aufruf endet immer:** `confirm` und `prompt` zeigt das Ergebnis, der nächste Schritt beantwortet sie. Eine Seite,
   die 8 s nicht reagiert oder abstürzt, wird geschlossen, und die KI erfährt es. Höchstens fünf Fenster.
 - **Ende:** mit der Antwort, nach 3 Minuten ohne Aufruf, mit dem Programm, auch wenn es abstürzt (die Pipes
@@ -2000,7 +2010,7 @@ Für einen Klick wird niemand gefragt. Helfer, Prüfer und Nebenfragen haben die
   zusammen 3 GB, sonst endet der Browser (`reason: "memory"`).
 
 Im Verlauf steht je Aufruf ein Eintrag `{kind: "tool", name: "browser", status, action, target?, url, title, page,
-view: {id, width, height}, reason?}`. `action` ist `look`, der einzelne Schritt oder `use` für mehrere; was getippt
+view: {id, width, height}, sources?, reason?}`. `sources` hat die Adresse einer Webseite. `action` ist `look`, der einzelne Schritt oder `use` für mehrere; was getippt
 wurde, steht nicht darin. `view.id` ist eine Datei des Chats mit `kind: "page_view"`, die in keiner Liste von
 Dateien erscheint: Das Bild bleibt auf dem Computer und geht mit dem Chat. `reason`: `no_browser`, `no_memory`,
 `no_start`, `memory`, `hangs`, `gone`.

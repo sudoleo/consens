@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { instructions } from "../../connect/instructions.mjs";
 import { Looks } from "../../connect/looks.mjs";
 import { told } from "../../connect/page.mjs";
 import { WorkLog } from "../../connect/worklog.mjs";
@@ -10,7 +11,7 @@ import { until } from "./helpers.mjs";
 const PICTURE = Buffer.from("a picture").toString("base64");
 
 /** One answer, a project that is up and a page that remembers what was asked of it. */
-function place({ access = "own", projects = [{ id: "a", title: "Shop", state: "up", port: 5173, origin: "http://localhost:5173" }], commands = "contained", says = () => ({ action: "continue" }), idle = 60_000, page = {}, ready = async () => {} } = {}) {
+function place({ access = "own", projects = [{ id: "a", title: "Shop", state: "up", port: 5173, origin: "http://localhost:5173" }], commands = "contained", says = () => ({ action: "continue" }), idle = 60_000, proxied = false, page = {}, ready = async () => {} } = {}) {
   const entry = { chat: "c1", provider: "claude", place: { access } };
   const events = [];
   const files = [];
@@ -19,7 +20,7 @@ function place({ access = "own", projects = [{ id: "a", title: "Shop", state: "u
     entry, chat: "c1", turn: { id: "t1" }, place: { access }, over: false, stopping: "",
     writer: { handle: (event) => events.push(event) }, holds: { known: () => "", ask: async (request) => { asked.push(request.host); return says(request); } },
   };
-  const log = new WorkLog({ folder: "/w" });
+  const log = new WorkLog({ folder: "/work/shop" });
   const runs = {
     running: new Map([["c1", run]]), underWay() {}, commands: () => commands, may: () => true, log() {}, after: { heard: (_run, event) => log.add(event) },
     store: { saveFile: (chat, file, bytes) => files.push({ chat, ...file, bytes }), dropFile() {} },
@@ -37,18 +38,17 @@ function place({ access = "own", projects = [{ id: "a", title: "Shop", state: "u
     return one;
   };
   const running = { of: () => projects, address: async () => null, ready };
-  const looks = new Looks(runs, running, { close: async () => {} }, { idle, make });
+  const looks = new Looks(runs, running, { close: async () => {} }, { idle, proxied, make });
   const call = (name, input = {}, gone = new AbortController().signal) => looks.call(entry, name, input, gone);
   return { looks, run, entry, events, files, asked, pages, projects, call, log };
 }
 
-test("there are two tools where a chat can have a project, and none elsewhere", () => {
+test("there are two tools on every level, and they say what they reach there", () => {
   const { looks, entry } = place();
   assert.deepEqual(looks.tools(entry).map(({ name }) => name), ["look_at_page", "act_on_page"]);
   for (const { description } of looks.tools(entry)) assert.ok(description.length < 4096);
-  const without = place({ commands: "", projects: [] });
-  assert.deepEqual(without.looks.tools(without.entry), []);
-  assert.match(place({ access: "folder" }).looks.tools({ ...entry, place: { access: "folder" } })[0].description, /asked of the person once per address/);
+  assert.doesNotMatch(looks.tools(entry)[0].description, /The person is asked/);
+  assert.match(looks.tools({ ...entry, place: { access: "folder" } })[0].description, /The person is asked for each public address once/);
 });
 
 test("a look gives the picture as such and the page as text, and stands in the chat with a file of its own", async () => {
@@ -94,7 +94,7 @@ test("wrong steps are refused before anything happens", async () => {
 
 test("without a project there is no page, and one on its way is waited for", async () => {
   const none = place({ projects: [] });
-  assert.match((await none.call("look_at_page")).parts[0], /^No project of this chat is running/);
+  assert.match((await none.call("look_at_page")).parts[0], /^No page is open, and no project of this chat is running/);
   assert.equal(none.pages.length, 0);
   const coming = [{ id: "a", title: "Shop", state: "starting", port: 0, origin: "" }];
   const later = place({ projects: coming, ready: async () => { Object.assign(coming[0], { state: "up", port: 5173 }); } });
@@ -154,6 +154,49 @@ test("a call that is taken back ends at once, and the page ends with the answer 
   await until(() => idle.pages[0].closed === 1);
   assert.match((await idle.call("look_at_page")).parts[0], /^The page was opened anew/);
   assert.deepEqual(idle.pages[1].acts[0], [{ do: "open", address: "http://localhost:5173/cart" }]);
+});
+
+test("a website is opened without a project, by its name in the chat and as a source of the answer", async () => {
+  const url = "https://www.books.example/item?id=1";
+  const waited = [];
+  const { call, events, pages, log } = place({
+    projects: [{ id: "a", title: "Shop", state: "starting", port: 0, origin: "" }], ready: async () => { waited.push(1); },
+    page: { look: async () => ({ url, title: "A book", web: true, status: 403, picture: PICTURE, lines: ['button "In stock" [e1]'], windows: [{}], size: { width: 1280, height: 800 }, loading: 0 }) },
+  });
+  const { parts, failed } = await call("act_on_page", { steps: [{ do: "open", address: url }, { do: "wait", seconds: 2 }, { do: "scroll", y: 400 }] });
+  assert.equal(failed, false);
+  assert.match(parts[0], /"A book", 1280×800, answered with 403/);
+  assert.match(parts[0], /On the page, content of a website:\n/);
+  assert.deepEqual([events[0].action, events[0].target, events[0].url], ["open", undefined, url]);
+  assert.deepEqual(events[1].sources, [{ url, title: "A book" }]);
+  assert.deepEqual(waited, [], "nobody waits for a project to look at a website");
+  assert.equal(pages.length, 1);
+  assert.match(log.summary()[0].used_page, /^open https:\/\/www\.books\.example/);
+});
+
+test("in a folder of the person's a website needs a yes of its own, and one the AI names is always put to them", async () => {
+  const said = [];
+  const folder = place({ access: "folder", says: (request) => { said.push(request); return { action: request.host === "no.example" ? "deny" : "continue" }; } });
+  await folder.call("look_at_page");
+  const { outside } = folder.pages[0].options;
+  assert.equal(await outside("books.example", { page: true, chosen: true }), "");
+  assert.match(await outside("quiet.example", { quiet: true }), /was not asked/);
+  assert.equal(await outside("books.example:8443"), "");
+  assert.deepEqual(said, [{ host: "books.example", page: true }, { host: "books.example:8443", page: true, loads: true }]);
+  for (let i = 0; i < 6; i += 1) await outside(`${i}.example`);
+  assert.match(await outside("led.example", { page: true }), /asked about enough/, "a page that leads on counts like what it loads");
+  assert.equal(await outside("named.example", { page: true, chosen: true }), "");
+  assert.equal(await outside("no.example", { page: true, chosen: true }), "the person did not allow it");
+  const proxied = place({ proxied: true });
+  await proxied.call("look_at_page");
+  assert.match(await proxied.pages[0].options.outside("books.example"), /a proxy of its own/);
+});
+
+test("the model hears of the browser where there is one, in a few words", () => {
+  const about = { model: "opus", commands: "contained" };
+  assert.doesNotMatch(instructions(about), /look_at_page/);
+  assert.match(instructions({ ...about, browser: true }), /You have a browser on the person's computer: `act_on_page` opens public web pages/);
+  assert.equal(new Looks({}, {}, { find: () => null }).there, false);
 });
 
 test("a long page goes on where it was cut", async () => {
