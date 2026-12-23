@@ -80,6 +80,21 @@ describe('what a message carries', () => {
     expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ id: '', access: expected });
   });
 
+  it('begins a chat that takes up another one\'s question with that one\'s level, once', async () => {
+    const { App } = await boot();
+    App.connect.learn(OWN, { ...project('folder'), name: 'website' });
+    App.connectAccess.like(OWN);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('folder'));
+    const next = `pc_${DEVICE}_${'d'.repeat(32)}`;
+    await App.connect.fetch('/agent', message({ chat_id: next, project: project('folder') }));
+    // What other new chats begin with was not touched.
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ id: '', access: 'all' });
+    App.connectAccess.like(`pc_${DEVICE}_${'e'.repeat(32)}`);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
+    await App.connectAccess.choose('all');
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ id: '', access: 'all' });
+  });
+
   it('keeps the last pick for the next chat, and forgets it with the folder', async () => {
     const { App, shown } = await boot();
     await App.connectAccess.choose('folder', FOLDER);

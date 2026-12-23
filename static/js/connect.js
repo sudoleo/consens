@@ -60,6 +60,11 @@
       account: text(raw?.account), usageAt: text(raw?.usage_at), plan: text(raw?.plan, 40), models, usage };
   }
 
+  const newer = new Map();
+  function chatsOf(raw) {
+    if (raw.online === true) newer.set(raw.id, Number.isInteger(raw.chats) ? raw.chats : 0);
+    return newer.get(raw.id) || 0;
+  }
   function readDevice(raw) {
     if (!text(raw?.id)) return null;
     const providers = {};
@@ -72,7 +77,10 @@
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
-      check: Number.isInteger(raw.check) ? raw.check : 0, providers };
+      check: Number.isInteger(raw.check) ? raw.check : 0,
+      // Whether its chats can be searched, archived, continued in a new chat and asked on the side (docs/connect.md
+      // "Suchen, archivieren, abzweigen"). The server says it while the computer is there; this page remembers it.
+      chats: chatsOf(raw), providers };
   }
 
   function user() {
@@ -196,6 +204,8 @@
     loading = null;
     Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 });
     projects.clear();
+    elsewhere.clear();
+    newer.clear();
     for (const listener of Array.from(listeners)) listener({ account: true });
     schedule();
     if (allowed.length) load();
@@ -653,6 +663,9 @@
   const gists = new Map();
   // Temporary chats: nothing of them is written down in this browser.
   const temporaryChats = new Set();
+  const asides = new Set();
+  // Entries that are in no list of this page: archived ones, and what a search found.
+  const elsewhere = new Map();
   // Which level of access a chat has, as its computer said last.
   const projects = new Map();
   const LEVELS = ["own", "folder", "all"];
@@ -676,7 +689,11 @@
     { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, to: id => `/bookmarks/${id}/conversation`, query: true },
     { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/title$/, to: id => `/bookmarks/${id}/title`, body: ["title"] },
     { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/pin$/, to: id => `/bookmarks/${id}/pin`, body: ["pinned"] },
+    { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/archive$/, to: id => `/bookmarks/${id}/archive`, body: ["archived"] },
     { method: "DELETE", path: /^\/chats\/([^/]+)$/, to: id => `/chats/${id}` },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/branch$/, to: id => `/agent/chats/${id}/branch`, body: ["turn_id"] },
+    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/side$/, to: id => `/agent/chats/${id}/side` },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/side$/, to: id => `/agent/chats/${id}/side`, body: ["fresh"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/live$/, to: id => `/agent/chats/${id}/live`, query: true },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/turns\/([^/]+)\/pick$/, to: (id, turn) => `/agent/chats/${id}/turns/${turn}/pick`, body: ["answer", "checks"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/, to: (id, run) => `/agent/chats/${id}/requests/${run}/stop` },
@@ -684,6 +701,8 @@
       to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "now", "note_id"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/,
       to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}/now` },
+    { method: "DELETE", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)$/,
+      to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}` },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/changes$/, to: id => `/agent/chats/${id}/changes` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/changes\/look$/, to: id => `/agent/chats/${id}/changes/look`, body: ["path"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/hold$/,
@@ -740,7 +759,7 @@
       parts[0] = own.chat;
       const body = entry.body && only(bodyOf(options), entry.body);
       return { device: own.device, chat: segment, files: entry.files === true, url: base(own.device) + entry.to(...parts) + (entry.query && query ? `?${query}` : ""),
-        ...(/\/(?:notes|hold|pick)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? signs(own.device, projects.get(segment)) } : {}),
+        ...(method === "POST" && /\/(?:notes|hold|pick)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? signs(own.device, projects.get(segment)) } : {}),
         options: { ...options, ...(body ? { body: JSON.stringify(body) } : {}) } };
     }
     return { answer: refusal(404, "not_available") };
@@ -749,7 +768,7 @@
   // The saved chat as the page opens it: the computer keeps one entry a chat,
   // which came with the list, and its turns are read beside it.
   function detail(id) {
-    const meta = (window.bookmarksData || []).find(item => item?.id === id) || {};
+    const meta = (window.bookmarksData || []).find(item => item?.id === id) || elsewhere.get(id) || {};
     const bookmark = { id, chat_id: id, query: meta.query || meta.title || "", title: meta.title || "",
       title_source: "user", timestamp: meta.timestamp || null, mode: "Agent", execution_mode: "agent", responses: {} };
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ bookmark }), text: async () => JSON.stringify({ bookmark }) };
@@ -886,7 +905,16 @@
     learn(id, raw.project);
     return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300), title_source: "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
-      pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null };
+      pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null,
+      ...(raw.archived === true ? { archived: true, archived_at: raw.archived_at || null } : {}) };
+  }
+
+  // Where the words of a search stand in a chat (chat-search.js), with the entry of that chat.
+  function readHit(raw, device, entries) {
+    const id = chatId(device, raw?.chat_id);
+    if (!id || typeof raw.match !== "string" || !["question", "answer"].includes(raw.place)) return null;
+    return { bookmark_id: id, chat_id: id, turn_id: text(raw.turn_id, 64), place: raw.place, title: entries.get(id)?.title || "",
+      ...Object.fromEntries(["before", "match", "after"].map(part => [part, typeof raw[part] === "string" ? raw[part].slice(0, 400) : ""])) };
   }
 
   function readData(raw, device) {
@@ -910,6 +938,16 @@
     for (const name of ["bookmark", "bookmark_meta"]) if (record(raw[name])) data[name] = readEntry(raw[name], device);
     for (const name of ["bookmarks", "pinned"]) {
       if (Array.isArray(raw[name])) data[name] = raw[name].map(item => readEntry(item, device)).filter(Boolean);
+    }
+    if (Array.isArray(raw.results)) {
+      const entries = new Map((data.bookmarks || []).map(entry => [entry.id, entry]));
+      data.results = raw.results.map(hit => readHit(hit, device, entries)).filter(Boolean);
+    }
+    for (const entry of data.bookmarks || []) if (raw.results || entry.archived) elsewhere.set(entry.id, entry);
+    if (raw.side === null) data.side = null;
+    if (record(raw.side)) {
+      const id = chatId(device, raw.side.chat_id);
+      data.side = { chat_id: id, turns: (Array.isArray(raw.side.turns) ? raw.side.turns : []).map(turn => readTurn(turn, device, id)).filter(Boolean) };
     }
     if (record(raw.turn)) data.turn = readTurn(raw.turn, device, data.chat_id);
     if (record(raw.running)) data.running = readTurn(raw.running, device, data.chat_id);
@@ -997,6 +1035,32 @@
     return readData(response, device);
   }
 
+  // The chats on it whose messages hold the words, a part at a time.
+  async function findIn(device, body, { signal } = {}) {
+    const token = await user()?.getIdToken();
+    const response = await fetch(`/connect/d/${encodeURIComponent(device)}/bookmarks/search`, { method: "POST", signal,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await App.readJson(response);
+    if (!response.ok) throw App.httpError(response, data);
+    return readData(data, device);
+  }
+  // Its archive, the last settled first.
+  async function archivePage(device, cursor = "") {
+    return readData(await request("GET", `/connect/d/${encodeURIComponent(device)}/bookmarks/archived?limit=100`
+      + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "")), device);
+  }
+
+  // Whether the program where this chat lives (or this computer's) knows the
+  // newer ways with chats. One that is away keeps what it said last.
+  const knows = id => (newer.get(chat(id)?.device || id) || 0) > 0;
+  // A question on the side of a chat is signed as one in the chat itself: it
+  // reads what stands there. Its own chat stays out of everything this browser keeps.
+  function aside(main, id) {
+    temporaryChats.add(id);
+    asides.add(id);
+    projects.set(id, { id: "", name: "", access: "own", ...(signs(chat(main).device, projects.get(main)) ? { keyed: true } : {}) });
+  }
+
   function deviceName(id) {
     return state.devices.find(device => device.id === id)?.name || t("your computer");
   }
@@ -1024,7 +1088,7 @@
 
   App.connect = {
     PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
-    isTemporary: id => temporaryChats.has(id),
+    isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
     load, request, ask, inUse,
     // Who may check the answers of this plan by itself, as the operator says.
@@ -1045,6 +1109,7 @@
     deviceName, version: () => version,
     // Whether the state is recent enough to act on without asking again.
     fresh: () => state.status === "ready" && Date.now() - state.loadedAt < 5000,
+    findIn, archivePage, knows, aside,
     // Any model of a computer, whether it can answer now or not: what a chat
     // that lives there goes on with.
     firstKnown(id) {

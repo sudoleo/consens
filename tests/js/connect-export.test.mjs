@@ -1,0 +1,44 @@
+/**
+ * A chat on the user's computer as a Markdown file (static/js/connect-export.js):
+ * the same document chat_export.py writes, whose test reads the same fixture
+ * (tests/test_chat_export.py).
+ */
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const read = name => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
+const { title, turns } = JSON.parse(read("chat_export.json"));
+// The reader's own time is the file's: written so that this machine's zone reads as UTC.
+const here = value => value && new Date(Date.parse(value) + new Date(value).getTimezoneOffset() * 60000).toISOString();
+const local = turns.map(turn => ({ ...turn, created_at: here(turn.created_at), completed_at: here(turn.completed_at) }));
+
+function boot(fetch) {
+  const { window } = loadScripts(["static/js/connect-several.js", "static/js/connect-export.js"], { before(win) {
+    win.auth = { currentUser: { uid: "u", getIdToken: async () => "token" } };
+    win.App = { t: text => text, connect: { chat: () => null, subscribe() {}, fetch } };
+  } });
+  return window.App.connectExport;
+}
+
+describe("a chat on the user's computer as a file", () => {
+  it("is the document the server writes", () => {
+    expect(boot().write(title, local)).toBe(read("chat_export.md"));
+  });
+
+  it("reads every page of the chat, and rejects when the computer is away", async () => {
+    const fetch = vi.fn(async url => ({ ok: true, status: 200, json: async () => (url.includes("cursor=n1") ? { turns: [local[1]] }
+      : { turns: [local[0]], has_more: true, next_cursor: "n1" }) }));
+    const file = await boot(fetch).file("pc_mac_a", title);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/bookmarks/pc_mac_a/conversation?limit=100", "/bookmarks/pc_mac_a/conversation?limit=100&cursor=n1"]);
+    expect(file.type).toContain("text/markdown");
+    await expect(boot(async () => ({ ok: false, status: 503 })).file("pc_mac_a", title)).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("gives each answer its name while none of several is chosen", () => {
+    const text = boot().write("", [{ question: "Which?", status: "completed", sources: [], consensus: "A says.\n\nB says.",
+      agent_settings: { several: [{ label: "Opus 5.6", at: [0, 7] }, { label: "GPT", at: [9, 16] }] } }]);
+    expect(text).toContain("## Opus 5.6\n\nA says.");
+    expect(text).toContain("## GPT\n\nB says.");
+  });
+});

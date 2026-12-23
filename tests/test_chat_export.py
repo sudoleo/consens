@@ -1,6 +1,8 @@
 """GET /bookmarks/{id}/markdown (chat_export.py): the whole chat as one
 Markdown document. No model calls."""
 from datetime import datetime, timezone
+import json
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from app.services import chat_export
@@ -70,6 +72,16 @@ Not `[S1]` and [S9].
 
 And back?
 """
+
+
+def test_a_chat_on_the_readers_computer_is_written_alike():
+    """The browser writes that file (connect-export.js); its test compares
+    the same turns with the same text."""
+    fixtures = Path(__file__).parent / "fixtures"
+    chat = json.loads((fixtures / "chat_export.json").read_text(encoding="utf-8"))
+    turns = [{**turn, **{name: datetime.fromisoformat(turn[name]) for name in ("created_at", "completed_at")
+                         if name in turn}} for turn in chat["turns"]]
+    assert chat_export.document(chat["title"], turns) == (fixtures / "chat_export.md").read_text(encoding="utf-8")
 
 
 def test_every_page_of_a_long_chat_is_in_it_but_not_the_running_message(store, monkeypatch):  # noqa: F811

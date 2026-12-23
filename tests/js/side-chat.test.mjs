@@ -10,8 +10,9 @@ const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise(re
 const turnOf = (question, answer, more = {}) => ({ id: "t".repeat(32), question, consensus: answer, status: "completed",
   execution_mode: "agent", client_request_id: "r1", created_at: "2026-12-22T10:00:00Z", sources: [], ...more });
 
-function boot({ side = null, plan = false } = {}) {
-  const calls = [], streams = [], watches = [], toasts = [];
+// `plan`: the chat lives on the user's computer; `knows`: its program answers beside it; `signs`: only signed messages.
+function boot({ side = null, plan = false, knows = true, signs = false, ready = true, pick = { model_id: "m1", reasoning_effort: "high" } } = {}) {
+  const calls = [], streams = [], watches = [], toasts = [], listeners = [];
   let shown = { chatId: "main1", bookmarkId: "b1", executionMode: "agent" };
   const replies = {};
   const app = loadScripts(["static/js/side-chat.js"], {
@@ -32,10 +33,12 @@ function boot({ side = null, plan = false } = {}) {
       }));
       window.App = {
         t: (text, params) => String(text).replace(/\{(\w+)\}/g, (all, name) => params?.[name] ?? all),
-        agentChat: { canUse: () => true, pick: () => ({ model_id: "m1", reasoning_effort: "high" }), receiveBudget: vi.fn() },
+        agentChat: { canUse: () => true, pick: () => pick, receiveBudget: vi.fn() },
         runRegistry: { visible: () => null, getSelectedConversationIdentity: () => shown,
           getSelectedConversationBasis: () => ({ currentTurn: { agent_settings: { model_id: "m0" } } }) },
-        connect: { chat: () => plan },
+        connect: { chat: () => (plan ? { device: "mac" } : null), knows: () => knows, signs: () => signs, aside: vi.fn(),
+          fetch: (...request) => (plan ? window.fetch(...request) : null), subscribe: listener => { listeners.push(listener); } },
+        connectAccess: { ready: vi.fn(async () => ready) },
         withRequestDeadline: (operation, { signal } = {}) => operation(signal || new window.AbortController().signal, () => {}),
         agentLive: { sequence: () => ({ accept: () => true, last: 0 }), watch: options => {
           let end;
@@ -68,7 +71,7 @@ function boot({ side = null, plan = false } = {}) {
     document.querySelector(".side-chat-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
     await settle();
   };
-  return { ...app, calls, streams, watches, toasts, replies, change, ask, show: next => { shown = next; change(); },
+  return { ...app, calls, streams, watches, toasts, replies, change, ask, told: () => listeners.forEach(listener => listener()), learn: value => { knows = value; }, show: next => { shown = next; change(); },
     open: async options => { const opened = window.App.sideChat.open(options); await settle(); return opened; } };
 }
 
@@ -82,8 +85,41 @@ describe("side chat (side-chat.js)", () => {
     expect(window.App.sideChat.open()).toBe(false);
     show({ chatId: "c", bookmarkId: "b", executionMode: "consensus" });
     expect(button.hidden).toBe(true);
-    // A chat of the user's own plan lives on their computer.
-    expect(boot({ plan: true }).document.getElementById("sideChatButton").hidden).toBe(true);
+  });
+
+  it("stands beside a chat on the user's computer once its program can answer there", () => {
+    const { document, learn, told } = boot({ plan: true, knows: false });
+    const button = document.getElementById("sideChatButton");
+    expect(button.hidden).toBe(true);
+    learn(true);
+    told();
+    expect(button.hidden).toBe(false);
+  });
+
+  it("asks the plan on that computer, and nobody at consens reads or checks it", async () => {
+    const { window, calls, streams, ask, open } = boot({ plan: true, pick: { model_id: "plan:claude:m1", device_id: "mac", reasoning_effort: "low" } });
+    await open();
+    await ask("Why?");
+    expect(calls).toEqual([["GET", "/agent/chats/main1/side", null], ["POST", "/agent/chats/main1/side", {}]]);
+    expect(window.App.connect.aside).toHaveBeenCalledWith("main1", "side1");
+    expect(Object.keys(streams[0].body).sort()).toEqual(["chat_id", "client_request_id", "model_id", "question", "reasoning_effort", "recover_only", "timezone"]);
+    expect(streams[0].body).toMatchObject({ chat_id: "side1", model_id: "plan:claude:m1", reasoning_effort: "low" });
+    expect(window.App.connectAccess.ready).not.toHaveBeenCalled();
+  });
+
+  it("goes on with the chat's own model when the pick lives elsewhere", async () => {
+    const { streams, ask, open } = boot({ plan: true });
+    await open();
+    await ask("Why?");
+    expect(streams[0].body.model_id).toBe("m0");
+  });
+
+  it.each([[true, 1], [false, 0]])("sends beside a chat that takes only signed messages when this browser is allowed there (%s)", async (ready, sent) => {
+    const { document, streams, ask, open } = boot({ plan: true, signs: true, ready });
+    await open();
+    await ask("Why?");
+    expect(streams).toHaveLength(sent);
+    if (!sent) expect(document.querySelector(".side-chat-problem").textContent).toContain("Stopped.");
   });
 
   it("creates its chat with the first question and draws the answer, then its review", async () => {

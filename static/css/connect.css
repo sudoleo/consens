@@ -635,7 +635,8 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 .sidebar .bookmark.is-away > p { color: var(--ink-3); }
 .sidebar .bookmark.is-away > .plan-chat-mark { opacity: 0.45; filter: grayscale(1); }
 .sidebar .bookmark:has(> .bookmark-menu-button:focus-visible) > .plan-chat-mark,
-.sidebar .bookmark:is(.has-menu, .is-renaming) > .plan-chat-mark { opacity: 0; }
+.sidebar .bookmark:is(.has-menu, .is-renaming) > .plan-chat-mark,
+.sidebar .is-selecting .bookmark > .plan-chat-mark { opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
   .sidebar .bookmark:hover > .plan-chat-mark { opacity: 0; }
 }

@@ -11,12 +11,12 @@ const CAR = "p_aaaaaaaaaaaa";
 const TAX = "p_bbbbbbbbbbbb";
 const IDS = ["a", "b", "c", "d"];
 
-async function boot({ agreed = true, places = {}, plan = "" } = {}) {
+async function boot({ agreed = true, places = {}, plan = "", knows = true } = {}) {
   const requests = [];
   const server = { answer: (body) => ({ done: body.ids, missing: [], failed: [] }), status: 200 };
   const opened = vi.fn();
   const { window, document } = loadScripts([
-    "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/chat-select.js",
+    "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/connect-archive.js", "static/js/chat-select.js",
   ], {
     body: `<div class="sidebar active"><div id="bookmarksContainer">${IDS.map((id) =>
       `<div class="bookmark" data-id="${id}"><p role="button" tabindex="0">${id}</p><button class="bookmark-menu-button"></button></div>`).join("")}
@@ -31,7 +31,11 @@ async function boot({ agreed = true, places = {}, plan = "" } = {}) {
         showPopup: vi.fn(), authState: { generation: 1 }, confirm: vi.fn(async () => agreed),
         bookmarkUi: { settleChats: vi.fn(), deleteChats: vi.fn() },
         undoNotice: { show: vi.fn(() => ({ settle() {}, focusAction() {} })) },
-        connect: { chat: (id) => id === plan },
+        connect: { chat: (id) => (id === plan ? { device: "mac" } : null), knows: () => knows, devices: () => [{ id: "mac", name: "Mac", online: true }],
+          fetch: vi.fn(async (path, options) => {
+            requests.push([options.method, `mac:${path}`, options.body ? JSON.parse(options.body) : null]);
+            return { ok: server.mac !== 503, status: server.mac || 200, json: async () => ({}) };
+          }) },
       };
       win.fetch = vi.fn(async (path, options) => {
         const body = options.body ? JSON.parse(options.body) : null;
@@ -103,12 +107,42 @@ describe("selecting chats", () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
-  it("leaves chats on the user's own computer out", async () => {
-    const { app, press, picked } = await boot({ plan: "b" });
+  it("takes chats on the user's own computer along, which move into no project", async () => {
+    const { app, press, picked, document } = await boot({ plan: "b" });
+    const move = () => document.querySelector('.chat-select-action[data-action="move"]');
     app.chatSelect.start("a");
-    press("b");
+    expect(move().disabled).toBe(false);
     press("c", { shiftKey: true });
-    expect(picked()).toEqual(["a", "c"]);
+    expect(picked()).toEqual(["a", "b", "c"]);
+    expect([move().disabled, move().title]).toEqual([true, "Chats on your computer can’t be moved to a project"]);
+    press("b");
+    expect([move().disabled, move().title]).toEqual([false, "Move to project"]);
+  });
+
+  it("sends each chat to where it lives and joins what both say", async () => {
+    const { app, requests, server } = await boot({ plan: "b" });
+    const outcome = await app.chatSelect.send("archive", ["a", "b", "c"]);
+    expect(requests).toEqual([["PATCH", "mac:/bookmarks/b/archive", { archived: true }], ["POST", "/bookmarks/bulk", { action: "archive", ids: ["a", "c"] }]]);
+    expect([...outcome.done].sort()).toEqual(["a", "b", "c"]);
+    server.mac = 503;
+    const second = await app.chatSelect.send("delete", ["a", "b"]);
+    expect([[...second.done], [...second.failed]]).toEqual([["a"], ["b"]]);
+  });
+
+  it("settles nothing on a computer whose program does not know how", async () => {
+    const { app, press, document } = await boot({ plan: "b", knows: false });
+    const settled = () => document.querySelector('.chat-select-action[data-action="settle"]').disabled;
+    app.chatSelect.start("b");
+    expect(settled()).toBe(true);
+    press("a");
+    expect(settled()).toBe(false);
+  });
+
+  it("says before deleting what stays on the computer", async () => {
+    const { app, act } = await boot({ plan: "b", agreed: false });
+    app.chatSelect.start("b");
+    act("delete");
+    expect(app.confirm).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("stay in their folders") }));
   });
 
   it("starts by name with nothing picked, and only when there is something to pick", async () => {

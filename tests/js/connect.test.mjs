@@ -71,6 +71,11 @@ describe('where a request goes', () => {
     ['POST', `/agent/chats/${OWN}/requests/${RUN}/stop`, `/agent/chats/${CHAT}/requests/${RUN}/stop`],
     ['POST', `/agent/chats/${OWN}/requests/${RUN}/notes`, `/agent/chats/${CHAT}/requests/${RUN}/notes`],
     ['GET', `/agent/chats/${OWN}/files/f1`, `/files/${CHAT}/f1`],
+    ['PATCH', `/bookmarks/${OWN}/archive`, `/bookmarks/${CHAT}/archive`],
+    ['POST', `/agent/chats/${OWN}/branch`, `/agent/chats/${CHAT}/branch`],
+    ['GET', `/agent/chats/${OWN}/side`, `/agent/chats/${CHAT}/side`],
+    ['POST', `/agent/chats/${OWN}/side`, `/agent/chats/${CHAT}/side`],
+    ['DELETE', `/agent/chats/${OWN}/requests/${RUN}/notes/n1`, `/agent/chats/${CHAT}/requests/${RUN}/notes/n1`],
   ])('a plan chat goes to its computer: %s %s', async (method, url, there) => {
     const { connect, calls } = await boot();
     await connect.fetch(url, { method });
@@ -88,6 +93,44 @@ describe('where a request goes', () => {
     const { connect, calls } = await boot();
     expect((await connect.fetch(url, { method, body: '{}' })).status).toBe(404);
     expect(calls).toEqual([]);
+  });
+
+  it('takes along of a branch and a side chat only what the computer needs', async () => {
+    const { connect, calls } = await boot();
+    await connect.fetch(`/agent/chats/${OWN}/branch`, { method: 'POST', body: JSON.stringify({ turn_id: 't1', bookmark_id: 'b1' }) });
+    await connect.fetch(`/agent/chats/${OWN}/side`, { method: 'POST', body: JSON.stringify({ fresh: true, extra: 1 }) });
+    expect(calls.map(call => JSON.parse(call.options.body))).toEqual([{ turn_id: 't1' }, { fresh: true }]);
+  });
+
+  it('knows which program has the newer ways, also while its computer is away, and forgets it with the account', async () => {
+    const { w, connect } = await boot([computer({ chats: 1 }), computer({ id: 'dev_2' })]);
+    expect([connect.knows(DEVICE), connect.knows(OWN), connect.knows('dev_2'), connect.knows('b1')]).toEqual([true, true, false, false]);
+    w.fetch.mockImplementation(async () => new Response(JSON.stringify({ enabled: true, providers: ['claude'], devices: [computer({ online: false })] })));
+    await connect.load({ force: true });
+    expect(connect.knows(OWN)).toBe(true);
+    connect.setAccess('u2', { claude: true });
+    expect(connect.knows(OWN)).toBe(false);
+  });
+
+  it('reads what a search on the computer found as chats of this page', async () => {
+    const { connect, calls } = await boot([computer({ chats: 1 })], { answer: url => url.endsWith('/bookmarks/search') && new Response(JSON.stringify({
+      results: [{ chat_id: CHAT, turn_id: 't1', place: 'answer', before: 'Eat in ', match: 'Rome', after: '' }, { chat_id: CHAT, place: 'elsewhere', match: 'x' }],
+      bookmarks: [{ id: CHAT, title: 'Trip', provider: 'claude' }], next_cursor: 'n' })) });
+    const found = await connect.findIn(DEVICE, { query: 'rome' });
+    expect(calls.map(call => [call.method, call.url])).toEqual([['POST', `/connect/d/${DEVICE}/bookmarks/search`]]);
+    expect(found.results).toEqual([{ bookmark_id: OWN, chat_id: OWN, turn_id: 't1', place: 'answer', title: 'Trip', before: 'Eat in ', match: 'Rome', after: '' }]);
+    expect([found.bookmarks[0].id, found.next_cursor]).toEqual([OWN, 'n']);
+    // One the list does not have yet opens under its name.
+    expect((await (await connect.fetch(`/bookmarks/${OWN}`)).json()).bookmark.title).toBe('Trip');
+  });
+
+  it('reads the chat beside a chat, and keeps it out of this browser', async () => {
+    const side = 'd'.repeat(32);
+    const { connect } = await boot([computer()], { answer: url => url.endsWith('/side') && new Response(JSON.stringify({ side: { chat_id: side, turns: [{ id: 't1', question: 'Why?' }] } })) });
+    const { side: read } = await (await connect.fetch(`/agent/chats/${OWN}/side`)).json();
+    expect(read).toMatchObject({ chat_id: `pc_${DEVICE}_${side}`, turns: [{ question: 'Why?', plan_chat: `pc_${DEVICE}_${side}` }] });
+    connect.aside(OWN, read.chat_id);
+    expect(connect.isTemporary(read.chat_id)).toBe(true);
   });
 
   it('the saved chat opens without a request', async () => {

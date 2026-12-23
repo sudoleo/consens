@@ -2039,7 +2039,8 @@
   // activity shows each at its place among the steps instead ("You",
   // userNote), and these give way (agent-chat.css).
   // `steering`: { items: [{ key, text, row, sent }] sent and not read yet (row: the
-  // line above the field already shows it; sent: when, Date.now()), keys: event id -> key of the one
+  // line above the field already shows it; sent: when, Date.now(); change(edit): back into the field or
+  // gone, null where nobody could do that any more), keys: event id -> key of the one
   // it read, label: what happens to them, hurry: "Send now" or null }.
   function messagesOf(events, steering) {
     const found = new Map();
@@ -2049,10 +2050,35 @@
       if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent) });
     });
     const waiting = (steering?.items || []).filter(item => !found.has(String(item.key)));
-    waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, row: item.row, sent: item.sent,
+    waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, row: item.row, sent: item.sent, change: item.change,
       // One line speaks for all that wait, under the last.
       ...(index === waiting.length - 1 ? { label: steering.label, hurry: steering.hurry } : {}) }));
     return [...found.values()];
+  }
+  // The pencil and the cross of a message nobody has read yet, beside it in
+  // the turn and at the end of its line above the field (agent-chat.js renderQueue).
+  function changeButtons(change) {
+    return [['Edit waiting message', 'agent-queue-edit', '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.2 4.8a2.1 2.1 0 0 1 3 3L8.4 18.6 4 20l1.4-4.4ZM14.4 6.6l3 3"></path></svg>', true],
+      ['Remove waiting message', 'agent-queue-remove', App.closeIcon?.() || '', false]].map(([name, className, icon, edit]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `close-button ${className}`;
+      button.title = name;
+      button.setAttribute('aria-label', name);
+      button.innerHTML = icon;
+      button.addEventListener('click', () => change(edit));
+      return button;
+    });
+  }
+  function changeView(node, change) {
+    let buttons = node.querySelector('.agent-user-message-change');
+    node._change = change || null;
+    if (!change) { buttons?.remove(); return; }
+    if (buttons) return;
+    buttons = document.createElement('span');
+    buttons.className = 'agent-user-message-change';
+    buttons.append(...changeButtons(edit => node._change?.(edit)));
+    node.append(buttons);
   }
   function messageView(view, message) {
     let node = view.messages.get(message.id);
@@ -2075,6 +2101,7 @@
       view.messages.set(message.id, node);
     }
     node.classList.toggle('is-waiting', Boolean(message.waits));
+    changeView(node, message.change);
     let state = node.querySelector('.agent-user-message-state');
     if (!message.label) { state?.remove(); return node; }
     if (!state) {
@@ -2920,5 +2947,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, showsMessage, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
 })();

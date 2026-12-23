@@ -417,6 +417,10 @@
           "note": "App.connectFolders: the folders on the user's computers in the sidebar, each with its chats. chat-list.js places the rows, connect-chats.js keeps the folders for the next visit; asks connect.js, chat-projects.js and connect-access.js at runtime."
         },
         {
+          "file": "static/js/connect-search.js",
+          "note": "App.connectSearch: the words of the chats on the user's computers, for every field that searches chats. Before chat-search.js, which makes its finder at load; asks connect.js and connect-chats.js at runtime."
+        },
+        {
           "file": "static/js/chat-search.js",
           "note": "App.chatSearch: the sidebar search through the words of the chats, their excerpt under a row and the way to that place. app-init.js (filterBookmarks) and firebase.js ask it at runtime."
         },
@@ -443,6 +447,14 @@
         {
           "file": "static/js/connect-chats.js",
           "note": "App.connectChats: the chats on the user's computers in the sidebar: their mark and state, and the newest ones kept in this browser. chat-list.js and firebase.js ask it at runtime."
+        },
+        {
+          "file": "static/js/connect-archive.js",
+          "note": "App.connectArchive: settling, bringing back and deleting chats, wherever they live, and the archives of the user's computers. chat-select.js, chat-archive.js and firebase.js ask it at runtime."
+        },
+        {
+          "file": "static/js/connect-export.js",
+          "note": "App.connectExport: a chat on the user's computer as a Markdown file, written in the browser as chat_export.py writes the others. chat-download.js asks it at runtime."
         },
         {
           "file": "static/js/connect-tasks.js",

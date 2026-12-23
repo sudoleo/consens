@@ -2111,6 +2111,14 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
   von zwei gleichzeitigen Läufen gilt nur für Antworten, die consens bezahlt.
 - Claude nicht angemeldet: „Melde dich in Claude Code an“ mit dem Befehl
   `claude auth login` zum Kopieren; der Stand springt danach von selbst um.
+- Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer
+  früheren Frage und „Nebenbei fragen“ gehen in Abo-Chats wie in allen anderen, auch gemischt
+  ausgewählt. Was ein älteres Programm nicht kann, bietet die Seite dort nicht an
+  (`App.connect.knows`) oder sagt es in einem Satz. Umbenennen, Anheften, Löschen und
+  Download gehen mit jedem Programm.
+- Eine Nachricht, die noch niemand gelesen hat, trägt einen Stift und ein Kreuz: Sie kommt
+  zurück ins Feld, vor das, was dort schon steht, oder verschwindet. Der Rechner entscheidet, ob
+  sie noch zu haben war; war sie gelesen, bleibt sie stehen und die Seite sagt es.
 - Teilen, Watches, die Projekte von consens und Google-Daten gibt es für Abo-Chats nicht.
 - Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
   Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen

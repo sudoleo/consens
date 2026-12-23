@@ -1582,8 +1582,8 @@ def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_serve
 
 @VIEWS
 def test_search_and_the_side_chat_know_what_lives_on_the_computer(browser, phase4_server, view):
-    """The server has no text of these chats: the search says so where it finds
-    nothing, and nothing of consens' own chats is offered beside them."""
+    """A program that does not know the newer ways (`chats`, test_connect_chats_frontend.py):
+    the search says so in one line, and nothing of consens' own chats is offered in its place."""
     row = CHATS[0]
     turns = [turn(1, "Was steht in Paragraf 3?", "Die Kaution beträgt drei Monatsmieten.", "claude"),
              turn(2, "Und in Paragraf 4?", "Die Miete ist am dritten Werktag fällig.", "claude")]
@@ -1597,7 +1597,8 @@ def test_search_and_the_side_chat_know_what_lives_on_the_computer(browser, phase
             page.locator("#bookmarkSearchTrigger").click()
         field, empty = page.locator("#chatSearch"), page.locator("#bookmarksSearchEmpty")
         field.fill("kaution")
-        expect(empty).to_have_text("Keine Chats zu „kaution“Chats auf deinem Computer findest du nur über ihren Namen.")
+        expect(empty).to_have_text("Keine Chats zu „kaution“")
+        expect(page.locator("#bookmarksSearchNote")).to_have_text("Chats auf MacBook Pro findest du nur über ihren Namen, bis die consens-App dort ein Update hat.")
         page.wait_for_timeout(300)
         shot(page, f"suche-{suffix(view)}")
         field.fill("mietvertrag")

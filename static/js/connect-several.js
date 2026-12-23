@@ -329,5 +329,5 @@
     .map(list => ({ answer: list.answer, files: list.host._changes.count, bring: () => App.agentChat.bringOver(list.name, list.turn) }));
 
   window.addEventListener("consensio:auth-state", () => { ids = null; lists.forEach(drop); });
-  App.connectSeveral = Object.freeze({ STEP, on, offered, set, again, together, marked, blocked, flip, chosen, read, helpersIn, undecided, fitting, taken, render, renderTurn, missing, waiting });
+  App.connectSeveral = Object.freeze({ STEP, on, offered, set, again, together, marked, blocked, flip, chosen, read, helpersIn, undecided, wordsOf, fitting, taken, render, renderTurn, missing, waiting });
 })();

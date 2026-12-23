@@ -457,3 +457,12 @@ it('never writes a check down again that another device took back', async () => 
   expect(calls.every(([method]) => method === 'GET')).toBe(true);
   expect([button().textContent, words()]).toEqual(['Have other AIs check this', '']);
 });
+
+it('offers no check of an answer on the side', async () => {
+  const { w, turn, draw, body, button } = await boot();
+  expect(button()).not.toBeNull();
+  w.App.connect.aside(`pc_${DEVICE}_${'2'.repeat(32)}`, turn.plan_chat);
+  w.App.planReview.attach(body, null);
+  draw();
+  expect(button()).toBeNull();
+});

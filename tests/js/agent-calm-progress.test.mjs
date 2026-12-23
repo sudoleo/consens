@@ -648,6 +648,25 @@ describe("the calm live view", () => {
       activity.dispose(host);
     });
 
+    it("has its pencil and cross while nobody has read it, one pair for each message", () => {
+      const { activity, events, render, preview, host } = working();
+      const asked = [];
+      const items = [{ key: 1, text: "One", change: edit => asked.push(["One", edit]) }, { key: 2, text: "Two", change: edit => asked.push(["Two", edit]) }];
+      render({ steering: waiting({ items }) });
+      render({ steering: waiting({ items }) });
+      const [one, two] = preview().querySelectorAll(".agent-user-message");
+      expect(preview().querySelectorAll(".agent-user-message-change button")).toHaveLength(4);
+      one.querySelector(".agent-queue-edit").click();
+      two.querySelector(".agent-queue-remove").click();
+      expect(asked).toEqual([["One", true], ["Two", false]]);
+      // Read, it is the user's message like every other.
+      activity.receive(events, read("completion:1", "One"));
+      render({ steering: { ...waiting({ items: items.slice(1) }), keys: { "completion:1/note-abc": 1 } } });
+      expect(one.querySelector(".agent-user-message-change")).toBeNull();
+      expect(two.querySelector(".agent-user-message-change")).not.toBeNull();
+      activity.dispose(host);
+    });
+
     it("goes with the words that were taken back, and is not drawn where the line above the field shows it", () => {
       const { activity, render, preview, host } = working();
       render({ steering: waiting() });

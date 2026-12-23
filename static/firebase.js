@@ -4025,8 +4025,10 @@ function deleteBookmarks(bookmarkIds) {
       });
     }
     waiting.ids.push(bookmarkId);
-    // A refusal may have come after the deletion: as uncertain as a 5xx.
-    return waiting.outcome.then(outcome => (outcome.done.has(bookmarkId) ? { ok: true, status: 200 } : { ok: false, status: 500 }));
+    // A refusal may have come after the deletion: as uncertain as a 5xx. Only
+    // of a computer that cannot be reached is it certain that nothing happened.
+    return waiting.outcome.then(outcome => (outcome.done.has(bookmarkId) ? { ok: true, status: 200 }
+      : { ok: false, status: window.App.connectArchive?.why([bookmarkId]) ? 409 : 500 }));
   };
   const running = new Set((window.App.runRegistry?.list?.() || []).map(context => context.bookmark?.id));
   if (bookmarkIds.includes(activeBookmarkId())) leaveDeletedChat();
@@ -4166,7 +4168,8 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const projects = window.App.chatProjects;
   const inProject = projects?.known?.(meta?.project_id) === true;
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
-    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "delete"].includes(action)) continue;
+    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "download", "select", "delete"].includes(action)
+        && !(action === "settle" && window.App.connectArchive?.can(row.dataset.id))) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
     if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
@@ -4408,11 +4411,12 @@ async function sendBookmarkArchived(bookmarkId, archived) {
   const requestUid = user.uid, generation = authState.generation;
   const idToken = await user.getIdToken(false);
   if (!isCurrentAuthenticatedUser(requestUid, generation)) throw Object.assign(new Error("Account changed"), { stale: true });
-  const response = await fetch("/bookmarks/" + encodeURIComponent(bookmarkId) + "/archive", {
+  const request = ["/bookmarks/" + encodeURIComponent(bookmarkId) + "/archive", {
     method: "PATCH",
     headers: { "Authorization": "Bearer " + idToken, "Content-Type": "application/json" },
     body: JSON.stringify({ archived })
-  });
+  }];
+  const response = await (window.App?.connect?.fetch?.(...request) ?? fetch(...request));
   const data = await response.json().catch(() => ({}));
   if (!isCurrentAuthenticatedUser(requestUid, generation)) throw Object.assign(new Error("Account changed"), { stale: true });
   if (!response.ok || !data.bookmark) {
@@ -4477,8 +4481,8 @@ async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
   const settled = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
   if (outcome.failed.size) {
     returnSettledBookmarks(entries.filter(item => outcome.failed.has(item.id)), { reopen: openId });
-    window.App?.showPopup?.(ids.length === 1 ? "This chat couldn’t be settled. Try again."
-      : settled.length ? "Some chats couldn’t be settled. Try again." : "These chats couldn’t be settled. Try again.");
+    window.App?.showPopup?.(window.App.connectArchive?.why([...outcome.failed]) || (ids.length === 1 ? "This chat couldn’t be settled. Try again."
+      : settled.length ? "Some chats couldn’t be settled. Try again." : "These chats couldn’t be settled. Try again."));
     return;
   }
   if (!settled.length) {
@@ -4512,8 +4516,8 @@ async function undoSettle(entries, options) {
   const back = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
   if (back.length) returnSettledBookmarks(back, options);
   if (back.length < entries.length) {
-    window.App?.showPopup?.(entries.length === 1 ? "This chat couldn’t be unarchived. Try again."
-      : "Some chats couldn’t be unarchived. You’ll find them under Archived chats.");
+    window.App?.showPopup?.(window.App.connectArchive?.why([...outcome.failed]) || (entries.length === 1 ? "This chat couldn’t be unarchived. Try again."
+      : "Some chats couldn’t be unarchived. You’ll find them under Archived chats."));
   }
 }
 
