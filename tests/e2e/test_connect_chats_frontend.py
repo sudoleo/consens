@@ -107,7 +107,7 @@ class Both(Able, Away):
 GAPS = """root => { const row = [...root.querySelectorAll('.agent-copy-pill')].at(-1).parentElement;
   const seen = [...row.querySelectorAll('.consensus-share-pill, .plan-check-press')].filter(node => node.getClientRects().length).map(node => {
     const box = (node.matches('.plan-check-press') ? node : node.querySelector('svg')).getBoundingClientRect(); return [box.left, box.right, Math.round((box.top + box.bottom) / 2)]; });
-  seen.sort((a, b) => a[0] - b[0]);
+  seen.sort((a, b) => (Math.abs(a[2] - b[2]) < 4 ? a[0] - b[0] : a[2] - b[2]));
   return { gaps: seen.slice(1).flatMap((box, at) => (Math.abs(box[2] - seen[at][2]) < 4 ? [Math.round(box[0] - seen[at][1])] : [])), count: seen.length, right: Math.max(...seen.map(box => box[1])) }; }"""
 
 
@@ -116,6 +116,18 @@ def even(root, page):
     found = root.evaluate(GAPS)
     assert found["count"] >= 2 and found["gaps"] and found["right"] <= page.viewport_size["width"], found
     assert max(found["gaps"]) - min(found["gaps"]) <= 1 and min(found["gaps"]) >= 20, found
+
+
+# The chat's name in the phone's bar and the glyphs around it.
+BAR = """() => { const bar = document.querySelector('.app-mobile-header'); const name = bar.querySelector('.app-mobile-title-text').getBoundingClientRect();
+  const glyphs = [...bar.querySelectorAll('button:not(#mobileChatTitle)')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible').map(node => node.getBoundingClientRect());
+  return { name: [name.left, name.right], glyphs: glyphs.map(box => [box.left, box.right]), over: glyphs.some(box => box.left < name.right && box.right > name.left) }; }"""
+
+
+def named(page):
+    """The three glyphs of a chat on the computer leave its name alone."""
+    found = page.evaluate(BAR)
+    assert len(found["glyphs"]) == 4 and found["name"][1] - found["name"][0] > 80 and not found["over"], found
 
 
 def row(page, id):
@@ -148,7 +160,7 @@ def test_the_search_finds_words_on_the_computer(browser, phase4_server, view):
         expect(row(page, SAVED[0]["id"])).to_contain_text("Kaution")
         expect(page.locator("#bookmarksSearchNote")).to_have_count(0)
         page.wait_for_timeout(300)
-        shot(page, f"suche-{suffix(view)}")
+        shot(page, f"suche-fund-{suffix(view)}")
         assert computer.asked[-1] == ("search", {"query": "kaution"})
         row(page, on(LEASE)).locator("> p").click()
         expect(page.locator("#agentAnswerBody")).to_contain_text("dritten Werktag")
@@ -245,6 +257,7 @@ def test_an_answer_goes_on_in_a_chat_of_its_own(browser, phase4_server, view):
                 page.wait_for_timeout(200)
                 expect(page.locator("#agentAnswer .plan-check-press")).to_be_visible()
                 even(page.locator("#agentAnswer"), page)
+                named(page)
             shot(page, f"neuer-chat-320-{view[2]}")
         assert page.evaluate("() => (window.__asked || []).length") == 0, "nothing begins by itself"
         assert not [path for _, path, _ in seen if (LEASE in path or COPY in path) and not path.startswith("/connect/")]

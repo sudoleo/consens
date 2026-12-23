@@ -2481,7 +2481,7 @@
   // read. One that waits at the run is asked for there, and the run alone says
   // whether it still had it (routers/agent.py withdraw_agent_note).
   const askable = context => !planRun(context) || App.connect?.knows?.(context.metadata.chatId) === true;
-  const withdrawable = (context, item) => item.state === "queued" || (item.state === "waiting" && askable(context));
+  const withdrawable = (context, item) => !item.read && (item.state === "queued" || (item.state === "waiting" && askable(context)));
   async function withdraw(context, item, { edit = false } = {}) {
     if (item.leaving || !queueOf(context).includes(item) || !withdrawable(context, item)) return;
     const { state } = item;

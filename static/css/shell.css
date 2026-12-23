@@ -4841,6 +4841,9 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     transition: opacity var(--dur-state) var(--ease-out), transform var(--dur-state) var(--ease-out),
       visibility 0s var(--ease-linear) var(--dur-state);
   }
+  /* A third glyph on the right (Chat details beside Ask on the side): the
+     words move by one glyph, still clear of both sides. */
+  .app-mobile-header:has(.temporary-chat-button:not([hidden]) ~ .temporary-chat-button:not([hidden])) .app-mobile-title { left: calc(50% - 44px); }
   .app-mobile-header .app-mobile-title.is-shown {
     opacity: 1;
     visibility: visible;

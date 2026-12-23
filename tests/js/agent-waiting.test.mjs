@@ -107,6 +107,8 @@ describe.each([["at consens", false, CHAT], ["on the user's computer", true, CHA
     button("edit").click();
     await vi.waitFor(() => expect(w.App.toast).toHaveBeenCalledWith({ message: "The agent already has this message." }));
     expect(field.value).toBe("");
+    // Nothing left to press on a message that is the agent's.
+    expect([button("edit"), button("remove")]).toEqual([null, null]);
     read(calls[0][2].note_id, "Also the prices");
     expect(words()).toEqual([]);
     await ended();
