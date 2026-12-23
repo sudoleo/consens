@@ -321,6 +321,8 @@ it('adds no note under a checked answer and one calm sentence otherwise', () => 
   expect(note(failure, {...review, status: 'failed'}, 'Checked answer.')).toMatch(/^This answer may be incomplete/);
   expect(note(failure, review, 'Another text.')).toMatch(/^This answer may be incomplete/);
   expect(note(failure, null, '')).toBe(failure.error);
+  // Stopped by the reader: the head over it says so, live and after a reload.
+  expect(note({code: 'cancelled', error: 'Response stopped.'}, null, 'Half an')).toBe('');
   dom.window.close();
 });
 
@@ -1425,6 +1427,8 @@ it('offers the notes of a run stopped before it wrote any answer', () => {
   expect(w.App.agentReview.failureNote({ error: 'Response stopped.' }, stopped, '')).toBe('Response stopped.');
   expect(w.App.agentReview.failureNote({ code: 'cancelled', error: 'Response stopped.' }, stopped, ''))
     .toBe('Stopped. The reviewers had 1 note by then.');
+  // Without any the head over it has said it already ("Stopped after 3s").
+  expect(w.App.agentReview.failureNote({ code: 'cancelled', error: 'Response stopped.' }, null, '')).toBe('');
   const details = d.createElement('div');
   w.App.agentReview.renderActivity(details, stopped, '');
   expect(details.textContent).toContain('Review stopped');

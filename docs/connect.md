@@ -2564,7 +2564,8 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   „Damit weiter“. Der Klick wirkt sofort und nimmt sich zurück, wenn der Rechner ablehnt.
 - `model_id` = `plan:<provider>:<model>`. **Ein Chat bleibt, wo er begonnen hat:**
   Abo-Chats auf dem Rechner, alle anderen bei consens. Wer in einem Chat zur
-  anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher.
+  anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher. Was im Feld
+  steht, geht mit: Text, Dateien, Zitate und Anmerkungen (`agent-chat.js startElsewhere`).
 - Im Browser heißt ein Abo-Chat `pc_<device_id>_<chat>`. Eine einzige Stelle in
   `connect.js` macht daraus die Adresse über `/connect/d/…`; kein anderer Code
   baut sie selbst.

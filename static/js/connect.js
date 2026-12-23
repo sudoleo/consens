@@ -589,7 +589,7 @@
       provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
       provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
       not_resumable: ["This answer has gone on already", []],
-      busy: [t("{computer} is busy right now", vars), again],
+      busy: [failure.same_chat ? "An answer is already running in this chat" : t("{computer} is busy right now", vars), again],
       disabled: ["Your own plans aren’t available right now", [other]],
       not_found: ["This computer is no longer connected", [other]],
       helper_unavailable: ["A model you named with @ isn’t available right now", again],

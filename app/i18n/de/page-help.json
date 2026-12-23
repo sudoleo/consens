@@ -54,7 +54,7 @@
   "Usage limit reached": "Nutzungslimit erreicht",
   "Your ChatGPT plan is used up for now. The message says when it’s full again. Until then you can ask a consens model.": "Dein ChatGPT-Abo ist im Moment aufgebraucht. In der Meldung steht, wann es wieder voll ist. Bis dahin kannst du ein consens-Modell fragen.",
   "The answer was interrupted": "Die Antwort wurde unterbrochen",
-  "Your computer is busy right now": "Dein Computer ist gerade beschäftigt",
+  "Your computer is busy right now": "Dein Computer ist gerade ausgelastet",
   "Two answers can run at the same time. Wait until one is finished.": "Zwei Antworten können gleichzeitig laufen. Warte, bis eine fertig ist.",
   "ChatGPT is busy or couldn’t finish the answer": "ChatGPT ist überlastet oder wurde nicht fertig",
   "This model isn’t available in your plan": "Dieses Modell gibt es in deinem Abo nicht",

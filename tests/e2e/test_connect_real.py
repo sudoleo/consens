@@ -210,7 +210,7 @@ def stamp(text):
 
 
 @contextmanager
-def serving(tmp_path, port=PORT, **switches):
+def serving(tmp_path, port=PORT, app="connect_real_server", **switches):
     env = {**os.environ, "E2E_TEST_MODE": "1", "FIRESTORE_EMULATOR_HOST": os.environ.get("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8085"),
            "GOOGLE_CLOUD_PROJECT": E2E_PROJECT_ID, "GCLOUD_PROJECT": E2E_PROJECT_ID, "FIREBASE_PROJECT_ID": E2E_PROJECT_ID,
            "MOCK_LLM": "1", "MOCK_AUTH": "0", "MOCK_LLM_DELAY_MS": "0", "OPENROUTER_API_KEY": "e2e-dummy-key", "CONNECT_ACCESS": "all", "CONNECT_CLAUDE": "all",
@@ -220,7 +220,7 @@ def serving(tmp_path, port=PORT, **switches):
     assert_safe_e2e_environment(env)
     base, log = f"http://127.0.0.1:{port}", tmp_path / "server.txt"
     with log.open("w", encoding="utf-8") as out:
-        process = subprocess.Popen([sys.executable, "-m", "uvicorn", "tests.e2e.connect_real_server:app", "--port", str(port), "--log-level", "warning"],
+        process = subprocess.Popen([sys.executable, "-m", "uvicorn", f"tests.e2e.{app}:app", "--port", str(port), "--log-level", "warning"],
                                    cwd=ROOT, env=env, stdout=out, stderr=out)
         try:
             for _ in range(600):

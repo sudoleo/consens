@@ -440,26 +440,17 @@
     render();
   }
   // A model of the other side was picked in an open chat. That chat stays
-  // where it is, and a new one begins with the pick; what stands in the field
-  // (or the question a card hands over) goes along.
+  // where it is, and a new one begins with the pick; what stands in the field,
+  // its files and passages too (or the question a card hands over), goes along.
   function startElsewhere(value, words = null) {
     const input = document.getElementById("questionInput");
-    // Comments on changed lines are part of the message and go along.
-    const lines = words === null ? App.lineNotes?.list() || [] : [];
-    const { text, quote } = words === null ? { text: input?.value || "", quote: lines.length ? { quote: "", lines } : "" }
-      : App.quote?.unpack?.([words]) || { text: words };
-    if (words === null && input) input.value = "";
-    if (lines.length) App.lineNotes.clear();
+    const message = words === null ? App.composerDrafts.lift() : App.quote?.draft?.(words) || { text: words };
     document.getElementById("newRunButton")?.click();
-    if (quote) App.quote.set(App.quote.both(App.quote.snapshot(), quote));
     selections.delete(selectionKey());
     rememberSelection(value);
     render();
-    if (!input || !text.trim()) return;
-    if (!input.value.includes(text)) input.value = [text, input.value].filter(part => part.trim()).join("\n\n");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    App.composer?.expand?.();
-    input.focus();
+    App.composerDrafts.land(message);
+    if (message.text?.trim()) input?.focus();
   }
   function activityHost(key) {
     const host = document.getElementById("agentAnswerActivity");
@@ -1382,7 +1373,9 @@
       events: state.completedTurn?.agent_activity || context.metadata.agentActivity || [],
       usage: state.completedTurn?.agent_usage || context.metadata.agentUsage, running: registry.isExecuting(context.runId),
       responding: Boolean(state.text || state.streamText),
-      status: context.status, truncated: state.completedTurn?.agent_reasoning_truncated,
+      // A failed run whose turn was saved has ended well for the registry.
+      status: !running && state.completedTurn?.status === 'failed' ? App.agentActivity.endOf(state.completedTurn) : context.status,
+      truncated: state.completedTurn?.agent_reasoning_truncated,
       finishReason: state.completedTurn?.agent_finish_reason,
       review: state.completedTurn?.agent_review || context.metadata.agentReview,
       answerText: state.text || state.streamText || '',
@@ -2743,7 +2736,7 @@
     const items = queueOf(context).filter(inTurn);
     if (!items.length) return { keys: context.metadata.noteKeys };
     const states = items.map(item => item.state);
-    const label = labelOf(context, ["now", "sending", "waiting"].reduce((found, state) => found || items.find(item => item.state === state), null) || items.find(item => item.again) || items[0]);
+    const label = labelOf(context, ["now", "sending", "waiting"].reduce((found, state) => found || items.find(item => item.state === state), null) || items.find(item => item.again) || items.find(item => item.state === "queued") || items[0]);
     const hurry = !states.includes("now") && states.includes("waiting")
       ? { title: hurryTitle, keys: hurryKeys, run() { hurryWaiting(context); focusField(); } } : null;
     return { items: items.map(item => ({ ...item, change: withdrawable(context, item) ? edit => withdraw(context, item, { edit }) : null })),
@@ -3643,6 +3636,12 @@
         // The chat this page opens at its address (chat-address.js) follows
         // its own running turn, with the messages before it (followRunning).
         if (registry.opening() === chat) await registry.whenOpened();
+        // Its computer is away, for who knows how long: the message does not
+        // stand alone until then, what this browser kept of its chat comes with it.
+        else if (state === "unknown" && record.followup && planComputer(record.body.chat_id) && intent === registry.intent()
+          && !registry.awaited() && !registry.opening() && !registry.visible() && !registry.getSelectedConversationIdentity()?.bookmarkId) {
+          await window.openBookmark?.(chat, { quiet: true, unasked: true });
+        }
         if (savedOnScreen(chat)) {
           if (state === "running") {
             await takeovers.get(request);
@@ -3675,8 +3674,11 @@
             waiting, App.t("Not sent: “{text}”. The response it waited for is no longer there.", { text: queueStart(waiting) }));
           continue;
         }
-        // Its chat stands there without a run: the run goes on in it.
-        const basis = state === "running" && savedOnScreen(chat) ? registry.getSelectedConversationBasis() : null;
+        // Its chat stands there without a run: the run goes on in it. Also
+        // while nobody can say whether it still runs (the chat's computer is
+        // away): what this browser kept of it stays above.
+        const stood = ["running", "unknown"].includes(state) && savedOnScreen(chat) ? registry.getSelectedConversationBasis() : null;
+        const basis = [stood?.currentTurn, ...(stood?.historyTurns || [])].some(turn => turn?.client_request_id === request) ? null : stood;
         // A new chat, or one that is still on its way, was chosen meanwhile.
         const away = registry.awaited() || (intent !== registry.intent() && !registry.visible() && !savedOnScreen(chat));
         resume(record, uid, { basis: basis?.chatId === record.body.chat_id ? basis : null, away });
@@ -4342,7 +4344,8 @@
     context.consensus.status = "error";
     context.consensus.error = { message: reason, code,
       ...(planRun(context) ? { plan: App.connect?.planOf?.(context.config.agentSettings?.model_id),
-        device_name: App.connect?.deviceName?.(planRun(context)), resets_at: failure.resets_at } : {}),
+        device_name: App.connect?.deviceName?.(planRun(context)), resets_at: failure.resets_at,
+        ...(code === "busy" && App.connectTasks?.another?.(context.bookmark.id, context.requestIdentity) ? { same_chat: true } : {}) } : {}),
       required_tokens: failure.required_tokens, available_tokens: failure.available_tokens,
       ...(failure.unattended ? { unattended: true } : {}) };
     // "ask" went out with the POST; a refusal still ends that run as
@@ -4519,6 +4522,8 @@
     // once (run-registry.js batch). Two projections in this click read each
     // other's half-written layout and held the first frame back.
     const waited = !retry && following?.text === draft ? following : null;
+    // A new chat is called by its first words, not by how a passage is sent.
+    const title = (App.lineNotes?.brief(question) ?? question).slice(0, 120);
     const begin = () => {
       try {
         context = registry.create({
@@ -4529,7 +4534,7 @@
           attachmentMeta: retry ? retry.attachmentMeta : App.attachments?.messageMeta?.() || [],
           requestIdentity: waited?.id,
           bookmarkId: retry?.bookmarkId || basis?.bookmarkId || `b_agent_${crypto.randomUUID().replaceAll("-", "")}`,
-          bookmarkTitle: basis?.title || question,
+          bookmarkTitle: basis?.title || title,
           config: { executionMode: "agent", agentMode: true, autoConsensus: false,
             deepSearch: false, useOwnKeys: false, providers: [], agentSettings: settings,
             comparisonModels: own ? {} : comparisonModels,
@@ -4591,12 +4596,12 @@
       if (!chatId) {
         const { response, data } = await App.withRequestDeadline(async requestSignal => {
           if (own) {
-            const response = await App.connect.startChat(own.device_id, { title: question.slice(0, 120), temporary, headers, signal: requestSignal });
+            const response = await App.connect.startChat(own.device_id, { title, temporary, headers, signal: requestSignal });
             return { response, data: await response.json() };
           }
           const response = await fetch("/chats", {
             method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: requestSignal,
-            body: JSON.stringify({ title: question.slice(0, 120), execution_mode: "agent",
+            body: JSON.stringify({ title, execution_mode: "agent",
               ...(context.config.mcpServers ? { mcp_servers: context.config.mcpServers } : {}),
               ...(temporary ? { temporary: true } : {}) }),
           });

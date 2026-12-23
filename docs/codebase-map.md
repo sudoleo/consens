@@ -1291,10 +1291,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, files, addFiles, current, save, forget, drop, waiting, mcp, setMcp}`:
+  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, lift, land, files, addFiles, current, save, forget, drop, waiting, mcp, setMcp}`:
   `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
-  steht, sonst in seinen Entwurf, immer vor neuerem Text), `drop(id)` gehört
+  steht, sonst in seinen Entwurf, immer vor neuerem Text), `lift()` nimmt alles
+  aus dem Feld und `land(message)` setzt es in den Chat, der dann auf dem
+  Schirm steht (Wechsel zwischen consens-Modell und eigenem Abo), `drop(id)` gehört
   zum gelöschten Chat, `waiting()` hält das automatische Neuladen auf, solange
   es etwas verlöre, und `untouched()` sagt ihm danach, dass seit dem Laden
   nichts getippt wurde (`app-update.js`).

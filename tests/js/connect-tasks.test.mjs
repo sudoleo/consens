@@ -184,6 +184,16 @@ describe("App.connectTasks", () => {
     expect(window.fetch.mock.calls.length).toBe(asked);
   });
 
+  it("knows an answer of a chat begun elsewhere from the one that was asked for here", async () => {
+    const { tasks, streams } = boot();
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "running", { request: "theirs" }), said(2, "done", { request: "theirs" })] });
+    expect(tasks.another(chat(1), "mine")).toBe(true);
+    expect(tasks.another(chat(1), "theirs")).toBe(false);
+    expect(tasks.another(chat(2), "mine")).toBe(false);
+    expect(tasks.another(chat(3), "mine")).toBe(false);
+  });
+
   it("ends the lines of the account before and forgets what they said", async () => {
     const { tasks, streams, state } = boot();
     await settle();

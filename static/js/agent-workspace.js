@@ -1327,7 +1327,7 @@
         // Offline or unreachable is the message's problem, not the file's:
         // the run says so and puts the message back (agent-chat.js failRun).
         if (['offline', 'unreachable', 'timeout'].includes(App.userError.kind(failure))) throw failure;
-        throw new Error(`Couldn’t upload ${file.name}. ${fileError(failure, 'upload')}`);
+        throw new Error(App.t('Couldn’t upload {name}. {reason}', { name: file.name, reason: App.t(fileError(failure, 'upload')) }));
       }
       if (!App.runRegistry.isAuthCurrent(context) || signal.aborted) { stopped(); throw new DOMException('Stopped', 'AbortError'); }
       result.push(data.file); waiting(index + 1);

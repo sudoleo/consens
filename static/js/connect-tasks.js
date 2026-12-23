@@ -489,7 +489,13 @@
   window.addEventListener("focus", wake);
   window.addEventListener("online", wake);
   window.addEventListener("consensio:run-registry-change", runsChanged);
-  App.connectTasks = Object.freeze({ all: () => [...all().values()], get: id => all().get(id) || null, groupOf, dress, line, age, look, stop, resume, canResume, freeAt, connected,
+  App.connectTasks = Object.freeze({ all: () => [...all().values()], get: id => all().get(id) || null, groupOf,
+    // An answer of this chat that is not the one to `request`: begun in another tab or on another device.
+    another: (id, request) => [...lines.values()].some(({ tasks }) => {
+      const task = tasks.get(id);
+      return Boolean(task) && ["running", "queued", "asking"].includes(task.state) && task.request !== request;
+    }),
+    dress, line, age, look, stop, resume, canResume, freeAt, connected,
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
     gist: id => gists.get(id) ?? App.connect.gist(id),

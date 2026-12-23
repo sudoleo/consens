@@ -193,6 +193,17 @@ describe("a message that waits for the end", () => {
     expect(kept()).toMatchObject({ state: "queued", unsure: true });
   });
 
+  it("says after a reload that it waits, not that the user takes it back", async () => {
+    const { w, d, context } = await boot({ own: true });
+    // As restoreQueue brings it back, before it is sent into the run once more.
+    context.metadata.queue = [{ key: 9, text: "Later", state: "queued", noteId: "note-9", unsure: true }];
+    w.App.agentChat.project(context);
+    const shown = d.getElementById("agentAnswerActivity").textContent;
+    expect(shown).toContain("Later");
+    expect(shown).toContain("Sends after this response");
+    expect(shown).not.toContain("Taking it back");
+  });
+
   it("is asked for at the run when nobody knows whether it arrived", async () => {
     const { say, button, deletes, w, field } = await boot({ post: async () => { throw new TypeError("cut"); }, remove: async () => json(409, { code: "note_read" }) });
     await say("Did it arrive?");

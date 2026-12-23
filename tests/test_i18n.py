@@ -669,3 +669,14 @@ def test_the_app_shell_marks_what_scripts_fill_with_content():
     shell = (ROOT / "templates/index.html").read_text(encoding="utf-8")
     assert "<title data-i18n-skip>" in shell
     assert re.search(r'<blockquote id="composerQuoteText"[^>]*data-i18n-skip', shell)
+
+
+def test_what_a_failed_model_says_in_the_chat_has_german():
+    # Composed on the server and saved with the turn: "{why} The comparison
+    # uses the other answers.", so no literal of a script or template.
+    from app.services.agent_comparison import COMPARISON_FAILURES
+    texts = [*COMPARISON_FAILURES.values(), "No complete answer arrived.", "No complete review arrived."]
+    for end in ("The comparison uses the other answers.", "Its marks are missing; the other reviews stand."):
+        for text in texts:
+            german = i18n.t(f"{text} {end}", "de")
+            assert not re.search(r"\b(The|It|No complete|marks|answers)\b", german), german

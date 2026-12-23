@@ -54,6 +54,7 @@
   "{provider} is busy right now": "{provider} ist gerade ausgelastet",
   "{provider} couldn’t finish this answer": "{provider} konnte diese Antwort nicht fertigstellen",
   "{computer} is busy right now": "{computer} ist gerade ausgelastet",
+  "An answer is already running in this chat": "In diesem Chat läuft schon eine Antwort",
   "Your own plans aren’t available right now": "Deine eigenen Abos sind gerade nicht verfügbar",
   "This message is too large for {provider}": "Diese Nachricht ist zu groß für {provider}",
   "Continue with {provider}": "Mit {provider} weitermachen",

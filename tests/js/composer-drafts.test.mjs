@@ -350,6 +350,54 @@ describe("the draft of a chat", () => {
   });
 });
 
+describe("a message that moves on into another chat", () => {
+  const move = async (app, words) => {
+    const { composerDrafts } = app.window.App;
+    const message = words || composerDrafts.lift();
+    app.registry.clearVisible();
+    composerDrafts.land(message);
+    await app.settle();
+  };
+
+  it("takes its files and passages along and leaves nothing behind", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("Make it a task");
+    app.window.App.quote.set("From alpha");
+    app.attach();
+    await move(app);
+    expect([app.input.value, app.window.App.quote.snapshot(), app.files()]).toEqual(["Make it a task", "From alpha", ["plan.txt"]]);
+    app.show("alpha");
+    expect([app.input.value, app.window.App.quote.snapshot(), app.files()]).toEqual(["", "", []]);
+  });
+
+  it("stands before what waited for a new chat, and never twice", async () => {
+    const app = await boot();
+    app.type("Started before");
+    app.attach({ ...FILE, name: "before.txt" });
+    app.show("alpha");
+    app.type("Goes along");
+    app.attach();
+    await move(app);
+    expect([app.input.value, app.files()]).toEqual(["Goes along\n\nStarted before", ["plan.txt", "before.txt"]]);
+    await move(app, { text: "Goes along" });
+    expect(app.input.value).toBe("Goes along\n\nStarted before");
+  });
+
+  it("gets a file that is still being read once it is there", async () => {
+    const app = await boot();
+    app.type("Started before");
+    app.attach({ ...FILE, name: "before.txt" });
+    app.show("alpha");
+    let read;
+    app.window.App.attachments.addRemote({ name: "late.txt", mime: "text/plain", size: 4 }, () => new Promise(resolve => { read = resolve; }));
+    await app.settle();
+    await move(app);
+    read(new app.window.File(["plan"], "late.txt", { type: "text/plain" }));
+    await vi.waitFor(() => expect(app.window.pendingAttachments.map(file => [file.name, Boolean(file.loading)])).toEqual([["before.txt", false], ["late.txt", false]]));
+  });
+});
+
 describe("a message that fails while another chat is open", () => {
   it("waits in its saved chat with its file, and the chat's row is the saved one again", async () => {
     const app = await boot();
