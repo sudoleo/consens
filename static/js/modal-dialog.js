@@ -68,13 +68,23 @@
     return Boolean(element?.isConnected && !element.disabled && !element.closest("[hidden], [inert]"));
   }
 
+  // After typing, Safari takes a dialog that a finger opened for the
+  // keyboard's and drew its ring around the close button. A field keeps its own.
+  let byFinger = false;
+  window.addEventListener("pointerdown", event => { byFinger = event.pointerType === "touch"; }, true);
+  window.addEventListener("keydown", () => { byFinger = false; }, true);
+  function give(element, how = {}) {
+    const quiet = byFinger && !element.matches("input, textarea, select, [contenteditable]");
+    element.focus(quiet ? { ...how, focusVisible: false } : how);
+  }
+
   function focusInside(dialog, target) {
     const chosen = (typeof target === "function" ? target() : target)
       || dialog.querySelector("[autofocus]");
     // Plain focus(): the dialog is fixed, so this only scrolls its own
     // containers (a tab strip, a long body) to the control, never the page.
     if (chosen && dialog.contains(chosen)) {
-      chosen.focus();
+      give(chosen);
       return;
     }
     // showModal() already ran the dialog focusing steps; only the fallback
@@ -108,7 +118,7 @@
     openers.delete(dialog);
     const active = document.activeElement;
     const focusLeftWithDialog = !active || active === document.body || dialog.contains(active);
-    if (focusLeftWithDialog && focusable(opener)) opener.focus({ preventScroll: true });
+    if (focusLeftWithDialog && focusable(opener)) give(opener, { preventScroll: true });
   }
 
   function presentation(dialog) {
