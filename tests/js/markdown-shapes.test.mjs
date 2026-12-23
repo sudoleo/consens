@@ -146,7 +146,7 @@ describe("Two sections side by side", () => {
     expect(facing(`${buy}${section("Renting", ["Move"])}`)).toBeNull();
     expect(facing(`${buy}<h2>Renting</h2><ul><li>Move<ul><li>far</li></ul></li><li>Repairs</li></ul>`)).toBeNull();
     expect(facing(`${buy}<h2>Steps</h2><ol><li>One</li><li>Two</li></ol>`)).toBeNull();
-    expect(facing(`${buy}<h2>Check</h2><ul class="md-task-list"><li>One</li><li>Two</li></ul>`)).toBeNull();
+    expect(facing(`${buy}<h2>Check</h2><ul><li><span class="md-task"></span>One</li><li><span class="md-task"></span>Two</li></ul>`)).toBeNull();
   });
 });
 

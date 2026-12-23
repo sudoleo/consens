@@ -454,7 +454,9 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   u. a. verboten), und ihr `style`-Attribut darf nur setzen, wie Worte und
   Kästen an ihrem Platz aussehen (`keepAnswerStyle` liest die Deklarationen
   über `element.style`; Position, Abstände, Größen, Transformationen und
-  `z-index` fallen weg). Tests: `tests/js/markdown-answer-isolation.test.mjs`,
+  `z-index` fallen weg). Von `class` bleiben nur die Namen, die der Renderer
+  selbst schreibt (`ANSWER_CLASS`): Wer dort eine neue Klasse ins Markup
+  setzt, trägt sie ein. Tests: `tests/js/markdown-answer-isolation.test.mjs`,
   `tests/e2e/test_answer_html_isolation.py`.
 - **CI**: `.github/workflows/tests.yml` (Backend/Frontend bei jedem Push,
   `dependency-audit` mit pip-audit, nachts zusätzlich Browser/Emulator/Rules,
