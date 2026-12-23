@@ -1574,4 +1574,5 @@
     returnToHolder();
   });
   if (window.__consensioAuthState?.known) returnToHolder();
+  syncSettings();
 })();

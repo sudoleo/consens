@@ -30,7 +30,7 @@ function boot({ allowed = true, catalog = CATALOG, body = BODY, setup: prepare, 
       window.auth = { currentUser: { uid: "owner", getIdToken: async () => "verified" } };
       window.App = {
         agentAccess: { uid: "owner", allowed }, showPopup: vi.fn(),
-        followup: { renderStoredTurns: vi.fn() },
+        followup: { renderStoredTurns: vi.fn(), before: async () => null },
         modelPrefs: [{provider:'openai',checkId:'compareOpenAI',selectId:'compareOpenAIModel'},
           {provider:'anthropic',checkId:'compareClaude',selectId:'compareClaudeModel'}],
         getModelOptionLabel: option => option?.dataset.modelLabel || option?.textContent || "",

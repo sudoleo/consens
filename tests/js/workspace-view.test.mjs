@@ -1197,8 +1197,9 @@ describe("the workspace before it is opened, and one that does not start", () =>
     .map(([, options]) => JSON.parse(options.body).intent);
   const status = env => env.document.querySelector(".workspace-view-status");
   // An account with the workspace (firebase.js, /user_status vm_time), in a browser that opened its view before or not.
-  function account({ openedBefore = true } = {}) {
+  function account({ openedBefore = true, signedIn = true } = {}) {
     return setup({ prepare(window) {
+      if (!signedIn) window.auth.currentUser = null;
       window.document.body.classList.add("viewer-has-workspace");
       window.App.vmTime = { used_seconds: 0, limit_seconds: null };
       if (openedBefore) window.localStorage.setItem("consens.workspaceOpened", "1");
@@ -1208,10 +1209,11 @@ describe("the workspace before it is opened, and one that does not start", () =>
   it("asks the server to wake the workspace when the app loads and while the user is active, at a pace", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
+      // The account's status arrived and brought the view's file with it
+      // (firebase.js): it asks by itself, and not again for the same status.
       const env = account();
-      let now = Date.parse("2026-11-20T20:13:00Z");
+      let now = Date.now();
       env.window.Date.now = () => now;
-      // The account's status arrived (firebase.js).
       env.workspace.syncSettings();
       await vi.waitFor(() => expect(warms(env.window)).toEqual([false]));
       // Every key and click asks; the server hears it every few minutes.
@@ -1261,8 +1263,7 @@ describe("the workspace before it is opened, and one that does not start", () =>
     const env = setup({ prepare(window) { window.localStorage.setItem("consens.workspaceOpened", "1"); } });
     env.workspace.syncSettings();
     env.document.getElementById("composerWorkspaceButton").dispatchEvent(new env.window.Event("pointerenter"));
-    const signedOut = account();
-    signedOut.window.auth.currentUser = null;
+    const signedOut = account({ signedIn: false });
     signedOut.workspace.syncSettings();
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(warms(env.window)).toEqual([]);

@@ -40,7 +40,7 @@
       const now = new Date();
       const [hour, minute] = (time || DEFAULT_TIME).split(':').map(Number);
       if (hour * 60 + minute <= now.getHours() * 60 + now.getMinutes()) now.setDate(now.getDate() + 1);
-      weekday = WEEKDAYS.includes(proposal.run_weekday) ? proposal.run_weekday : App.watchComposer.weekdayToday(now);
+      weekday = WEEKDAYS.includes(proposal.run_weekday) ? proposal.run_weekday : App.watchFields.weekdayToday(now);
     }
     return { task, goal: line(proposal.goal), interval, run_time: TIMED.has(interval) ? time || DEFAULT_TIME : '', run_weekday: weekday };
   }
@@ -155,7 +155,7 @@
         list.append(row);
       }
       const task = line(watch.task);
-      const schedule = watch.status === 'paused' ? App.t('Paused') : App.watchComposer.intervalLabel(watch.interval);
+      const schedule = watch.status === 'paused' ? App.t('Paused') : App.watchFields.intervalLabel(watch.interval);
       if (row.title !== task) row.title = row.firstElementChild.textContent = task;
       if (row.lastElementChild.textContent !== schedule) row.lastElementChild.textContent = schedule;
     }

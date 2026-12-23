@@ -128,7 +128,277 @@
     return ms === null ? "" : window.App.format?.time?.(ms) || "";
   }
 
+  // --- Only a window of a long chat ----------------------------------------
+  // A chat stands with its last turns; the ones before are built when the
+  // window comes near, and loaded when this page does not have them yet
+  // (chat-pages.js). Until then an empty stretch above them (.thread-earlier)
+  // has about their height: a turn that is built takes its place out of that
+  // stretch, so the text being read stays without the page being scrolled,
+  // also under a finger and in a browser that follows scrollTo() late.
+  const LAST_TURNS = 10;
+  // Two to three windows: a flick of the wheel or a finger does not outrun it.
+  const NEAR_PX = 2500;
+  // The next page is asked for this far ahead of the first turn there is.
+  const LOAD_PX = 6000;
+  const FRAME_MS = 8;
+  // While the window shows nothing but the empty stretch.
+  const EMPTY_FRAME_MS = 40;
+  const STILL_MS = 200;
+  // {history, stretch, turns: known but not built, oldest first, chat: more on
+  //  its server, before: how many turns those are, failed}
+  let rest = null;
+  let frame = 0, stillTimer = 0;
+  let touching = false, movedAt = -Infinity;
+
+  const turnNodes = history => Array.from(history.children).filter(node => node.classList.contains("thread-history-turn"));
+  // How many turns the server has before this one, about.
+  const beforeOf = turn => Math.max(1, (Number(turn.position) || 2) - 1);
+  const waiting = () => rest.turns.length + (rest.chat ? rest.before : 0);
+
+  function stretchOf() {
+    const stretch = document.createElement("div");
+    stretch.className = "thread-earlier";
+    const note = document.createElement("p");
+    note.className = "thread-earlier-note";
+    stretch.append(note);
+    return stretch;
+  }
+  function setNote({ paper = false } = {}) {
+    const note = rest.stretch.firstElementChild;
+    const state = !rest.chat ? "" : paper ? "missing" : rest.failed ? "failed" : "loading";
+    if (note.dataset.state === state) return;
+    note.dataset.state = state;
+    // Only what needs a hand is said aloud: a long chat always has more above.
+    note.toggleAttribute("role", false);
+    if (state !== "failed") {
+      note.textContent = !state ? "" : paper ? "Earlier messages are missing here." : "Loading earlier messages…";
+      return;
+    }
+    note.setAttribute("role", "status");
+    const again = document.createElement("button");
+    again.type = "button";
+    again.textContent = "Try again";
+    again.addEventListener("click", () => { rest.failed = false; setNote(); load(); });
+    note.replaceChildren("Earlier messages couldn’t be loaded.", " ", again);
+  }
+  const heightOf = stretch => parseFloat(stretch.style.height) || 0;
+  function average() {
+    const nodes = turnNodes(rest.history);
+    const height = rest.history.getBoundingClientRect().bottom - rest.stretch.getBoundingClientRect().bottom;
+    return nodes.length && height > 0 ? height / nodes.length : 0;
+  }
+
+  // Stands before the first turn, or goes with the last one that waited.
+  function begin(history, turns, mark) {
+    const chat = mark?.chat || "";
+    rest = { history, stretch: stretchOf(), turns, chat, before: mark ? beforeOf(mark.turn) : 0, failed: false };
+    history.prepend(rest.stretch);
+    setNote();
+    rest.stretch.style.height = `${Math.round(waiting() * average())}px`;
+    // The row tapped to come here may have gone without its touchend.
+    touching = false;
+    soon();
+  }
+  function drop() {
+    if (!rest) return;
+    rest.stretch.remove();
+    rest = null;
+  }
+  // Emptied by someone else, or on another page's place.
+  const stands = () => rest.stretch.parentNode === rest.history;
+
+  // `count` turns more, above the ones that stand.
+  function build(count, until = Infinity) {
+    const { history, stretch } = rest;
+    // In the page's coordinates, and at the end: a browser that holds the
+    // text by itself (overflow-anchor) has nothing added to it.
+    const end = () => history.getBoundingClientRect().bottom + window.scrollY;
+    const before = end(), y = window.scrollY;
+    const built = [];
+    while (rest.turns.length && built.length < count && (!built.length || performance.now() < until)) {
+      built.unshift(followup.buildHistoryTurn(rest.turns.pop()));
+    }
+    if (!built.length) return;
+    stretch.after(...built.map(item => item.node));
+    built.forEach(item => item.attached());
+    // The observer folds a long question only after this frame's layout.
+    built.forEach(item => item.fold());
+    if (history.querySelector(".is-watch-run")) {
+      followup.foldQuietRuns(history);
+      followup.syncThread();
+    }
+    window.App.farTurns?.watch(history);
+    const grown = end() - before, room = heightOf(stretch);
+    stretch.style.height = `${Math.max(0, room - grown)}px`;
+    // Taller than all that was left: the page itself gives way.
+    if (grown - room > .5) {
+      const shift = end() - before;
+      if (Math.abs(shift) > .5) window.scrollTo({ top: y + shift, left: window.scrollX, behavior: "instant" });
+    }
+    if (!waiting()) setNote();
+    settleLater();
+  }
+
+  // What is left of the stretch once nothing waits, or what it lacked: only
+  // this moves the page, so only while it rests.
+  function settle() {
+    if (!rest || !stands()) return;
+    const { history, stretch } = rest;
+    const wanted = Math.round(waiting() * average());
+    const height = heightOf(stretch);
+    if (waiting() && height > 1) return;
+    const top = history.getBoundingClientRect().bottom + window.scrollY, y = window.scrollY;
+    if (waiting()) stretch.style.height = `${wanted}px`;
+    else {
+      drop();
+      // First and last of a Watch's days are only known now.
+      followup.foldQuietRuns(history);
+      followup.syncThread();
+    }
+    const shift = history.getBoundingClientRect().bottom + window.scrollY - top;
+    if (Math.abs(shift) > .5) {
+      window.scrollTo({ top: Math.max(0, y + shift), left: window.scrollX, behavior: "instant" });
+    }
+    if (rest) soon();
+  }
+  function settleLater() {
+    if (!rest || stillTimer || (waiting() && heightOf(rest.stretch) > 1)) return;
+    stillTimer = window.setTimeout(() => {
+      stillTimer = 0;
+      if (touching || performance.now() - movedAt < STILL_MS || document.body.classList.contains("chat-scroll-following")) settleLater();
+      else settle();
+    }, STILL_MS);
+  }
+
+  // Every scroll and every change asks; the work is done once in a frame.
+  function soon() {
+    if (rest && !frame) frame = window.requestAnimationFrame(() => { frame = 0; fill(); });
+  }
+  function fill() {
+    if (!rest) return;
+    if (!stands()) { rest = null; return; }
+    // Under a page of its own (Watches) or behind a chat that loads.
+    if (!rest.history.getClientRects().length) return;
+    const edge = rest.stretch.getBoundingClientRect().bottom;
+    if (rest.turns.length && edge > -NEAR_PX) {
+      // No height to take from yet (it was hidden when it was drawn).
+      if (heightOf(rest.stretch) <= 1) { settleLater(); return; }
+      build(Infinity, performance.now() + (edge > window.innerHeight ? EMPTY_FRAME_MS : FRAME_MS));
+      if (rest?.turns.length) { soon(); return; }
+    }
+    if (rest && rest.chat && rest.turns.length < LAST_TURNS && rest.stretch.getBoundingClientRect().bottom > -LOAD_PX) load();
+  }
+  async function load() {
+    const mine = rest;
+    if (!mine?.chat || mine.loading || mine.failed) return;
+    mine.loading = true;
+    try {
+      await window.App.chatPages.older(mine.chat);
+    } catch (_) {
+      if (rest === mine) { mine.failed = true; setNote(); }
+      return;
+    } finally {
+      mine.loading = false;
+    }
+    if (rest === mine) take();
+  }
+  // What the page has of the chat by now, before the turns that stand.
+  function take() {
+    if (!stands()) { rest = null; return; }
+    const { chat } = rest;
+    const nodes = turnNodes(rest.history);
+    const known = window.App.chatPages.turns(chat);
+    const at = known.findIndex(turn => String(turn.turn_id || "") === nodes[0]?.dataset.turnId);
+    if (at < 0) return;
+    rest.turns = known.slice(0, at).filter(turn => followup.isStorableTurn(turn));
+    rest.chat = known[0].earlier?.chat || "";
+    rest.before = rest.chat ? beforeOf(known[0]) : 0;
+    setNote();
+    settleLater();
+    soon();
+  }
+
+  // Every turn this page has, at once: whoever counts them or takes them along.
+  function whole() {
+    if (rest && !stands()) rest = null;
+    if (rest?.turns.length) build(Infinity);
+  }
+  // The turn with this id and the ones after it. False where it is not here.
+  function stand(turnId) {
+    if (rest && !stands()) rest = null;
+    const at = rest ? rest.turns.findIndex(turn => String(turn.turn_id || "") === turnId) : -1;
+    // With one before it, for whoever asks what led to it.
+    if (at >= 0) build(rest.turns.length - Math.max(0, at - 1));
+    return Boolean(document.querySelector(`#threadHistory > [data-turn-id="${CSS.escape(turnId)}"]`));
+  }
+  // The same for a turn that may have to be loaded; every one without an id.
+  // Rejects when that failed.
+  async function reach(turnId = "") {
+    if (turnId && stand(turnId)) return true;
+    const mine = rest;
+    if (mine?.chat) {
+      await window.App.chatPages.until(mine.chat, turnId);
+      if (rest !== mine) return false;
+      take();
+    }
+    if (turnId) return stand(turnId);
+    whole();
+    return !rest?.chat;
+  }
+  // The turn that stands before this one, once it is there; null for the first.
+  async function before(node) {
+    const id = node.dataset.turnId;
+    const previous = () => {
+      const nodes = turnNodes(node.parentNode);
+      return nodes[nodes.indexOf(node) - 1] || null;
+    };
+    if (!previous() && rest?.history === node.parentNode) {
+      whole();
+      if (!previous() && rest?.chat) {
+        await window.App.chatPages.older(rest.chat);
+        take();
+        whole();
+      }
+      // Still more, and none of it came.
+      if (!previous() && rest?.chat) throw new Error(`Nothing before ${id}`);
+    }
+    return previous();
+  }
+
+  window.addEventListener("scroll", () => { movedAt = performance.now(); soon(); }, { passive: true });
+  window.addEventListener("resize", soon, { passive: true });
+  for (const [type, on] of [["touchstart", true], ["touchend", false], ["touchcancel", false]]) {
+    window.addEventListener(type, () => { touching = on; }, { passive: true, capture: true });
+  }
+  // Shown again after Watches, or after a chat that could not be opened.
+  for (const type of ["consensio:view-changed", "consensio:run-registry-change"]) window.addEventListener(type, soon);
+  // The browser's find, its select all and its print see what is in the page.
+  window.addEventListener("beforeprint", () => {
+    whole();
+    if (rest) setNote({ paper: true });
+  });
+  window.addEventListener("afterprint", () => {
+    if (!rest) return;
+    setNote();
+    // The next print has them.
+    reach().catch(() => {});
+  });
+  window.addEventListener("keydown", event => {
+    if (!rest || !(event.metaKey || event.ctrlKey) || !/^[afgps]$/i.test(event.key)) return;
+    if (event.key.toLowerCase() === "p" && rest.chat && !event.shiftKey && !event.altKey && !event.repeat) {
+      // Paper cannot wait for what is not here yet.
+      event.preventDefault();
+      reach().catch(() => {}).finally(() => window.print());
+      return;
+    }
+    whole();
+    reach().catch(() => {});
+  }, true);
+
   const followup = {
+    whole, stand, reach, before,
+    // The questions of the turns that are not built, oldest first.
+    waitingQuestions: () => (rest && stands() ? rest.turns : []).map(turn => window.App.normalizeQuestionText?.(turn.question) ?? turn.question),
     lastExchange: null, // {question, consensus, turn} der Antwort auf dem Schirm
 
     buildStoredAgreement(differencesData) {
@@ -546,7 +816,8 @@
           // Erst im DOM laesst sich messen, ob der Clamp ueberhaupt greift; nur
           // dann bekommt der Turn seinen Aufklapp-Link.
           window.App.observeQuestionFold?.(question, questionText);
-        }
+        },
+        fold: () => window.App.syncQuestionFold?.(question, questionText)
       };
     },
 
@@ -688,7 +959,8 @@
       for (const node of [...history.children]) {
         if (!node.classList?.contains("thread-history-turn")) continue;
         const text = node.querySelector(":scope > .thread-history-question [data-question]")?.dataset.question || "";
-        const first = Boolean(text) && !seen.has(text);
+        // Not while earlier turns wait: one of them may have brought it.
+        const first = !rest && Boolean(text) && !seen.has(text);
         if (text) seen.add(text);
         if (!node.classList.contains("is-watch-quiet") || first) {
           node.classList.remove("is-watch-folded");
@@ -721,33 +993,54 @@
     renderStoredTurns(turns, options = {}) {
       const history = document.getElementById("threadHistory");
       if (!history) return 0;
-      const wanted = (Array.isArray(turns) ? turns : []).filter(turn => this.isStorableTurn(turn));
-      const shown = Array.from(history.children).filter(node => node.classList?.contains("thread-history-turn"));
+      const all = window.App.chatPages?.join(Array.isArray(turns) ? turns : []) || (Array.isArray(turns) ? turns : []);
+      const mark = all[0]?.earlier ? { chat: all[0].earlier.chat, turn: all[0] } : null;
+      const wanted = all.filter(turn => this.isStorableTurn(turn));
+      if (rest && !(stands() && rest.history === history)) rest = null;
+      const shown = turnNodes(history);
+      // Where the turns that stand begin among the wanted ones: the same chat
+      // again, from the server after the saved copy or with a new message.
+      const start = shown.length ? wanted.findIndex(turn => shown[0].dataset.turnId
+        ? String(turn.turn_id || "").trim() === shown[0].dataset.turnId
+        : this.turnKey(turn) === shown[0].dataset.turnKey) : -1;
+      const same = start >= 0;
+      const adopts = wanted.some(turn => options.adopt?.owns?.(turn));
+      const from = same ? start : adopts ? 0 : Math.max(0, wanted.length - LAST_TURNS);
       let kept = 0;
-      while (kept < shown.length && kept < wanted.length
-          && shown[kept].dataset.turnKey === this.turnKey(wanted[kept])) kept += 1;
-      const plan = wanted.slice(kept).map(turnData => options.adopt?.owns?.(turnData)
+      while (same && kept < shown.length && from + kept < wanted.length
+          && shown[kept].dataset.turnKey === this.turnKey(wanted[from + kept])) kept += 1;
+      const plan = wanted.slice(from + kept).map(turnData => options.adopt?.owns?.(turnData)
         ? { turnData, adopt: true } : { turnData, built: this.buildHistoryTurn(turnData) });
       const nodes = plan.map(item => item.adopt ? options.adopt.take(item.turnData) : item.built.node);
       const hooks = plan.filter(item => item.built).map(item => item.built.attached);
-      if (kept || !shown.length) {
+      if (same || !shown.length) {
         // Same conversation: drop only what no longer belongs (a turn that
         // went back to the live answer), append the rest.
         shown.slice(kept).forEach(node => node.remove());
         history.append(...nodes);
       } else {
+        drop();
         history.replaceChildren(...nodes);
       }
-      history.hidden = !history.children.length;
+      history.hidden = !nodes.length && !kept;
       hooks.forEach(attached => attached());
+      if (rest) {
+        rest.turns = wanted.slice(0, from);
+        rest.chat = mark?.chat || "";
+        rest.before = mark ? beforeOf(mark.turn) : 0;
+        setNote();
+      } else if (!history.hidden && (from || mark)) begin(history, wanted.slice(0, from), mark);
       this.foldQuietRuns(history);
       this.syncThread();
+      window.App.farTurns?.watch(history);
+      soon();
       return nodes.length;
     },
 
     clearHistory() {
       const history = document.getElementById("threadHistory");
       if (!history) return;
+      drop();
       history.replaceChildren();
       history.hidden = true;
       this.syncThread();

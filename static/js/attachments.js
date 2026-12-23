@@ -783,8 +783,8 @@
     // (Compare) from its bytes; a Word file there keeps the note below.
     function openInFileViewer(att) {
       const viewer = window.App?.fileViewer;
-      if (!viewer || !att || String(att.mime || "").indexOf("image/") === 0 || !viewer.previews(att)) return false;
-      const type = viewer.describe(att);
+      if (!viewer || !att || String(att.mime || "").indexOf("image/") === 0 || !window.App.fileKinds.previews(att)) return false;
+      const type = window.App.fileKinds.describe(att);
       const label = (String(att.name || "").match(/\.([a-z0-9]{1,5})$/i)?.[1] || type.label).toUpperCase();
       if (att.fileId && window.App?.agentWorkspace?.openPreview) {
         viewer.open({

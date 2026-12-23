@@ -693,6 +693,7 @@
     normalizeQuestionText,
     fillQuestionText,
     observeQuestionFold,
+    syncQuestionFold,
     setThreadQuestionAttachments,
     setPendingThreadQuestion,
     clearPendingThreadQuestion,

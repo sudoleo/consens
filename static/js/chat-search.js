@@ -135,6 +135,7 @@
   // --- The place in the opened chat -------------------------------------
 
   function surfaces(hit) {
+    App.followup?.stand?.(hit.turn_id);
     const turn = document.querySelector(`.thread-history-turn[data-turn-id="${CSS.escape(hit.turn_id)}"]`);
     const question = hit.place === "question";
     // Not in the history: the chat's newest message, on the live surface.
@@ -199,10 +200,10 @@
   }
 
   // Opens a chat at a hit.
-  function openAt(id, hit) {
+  async function openAt(id, hit) {
     untint();
     let range = null;
-    App.chatScroll?.returnTo?.(() => {
+    const place = () => {
       // A redraw leaves the old range empty, not off the page.
       if (!range || range.collapsed || !range.startContainer.isConnected) {
         range = rangeOf(hit);
@@ -212,14 +213,20 @@
       if (!box?.height) return null;
       // A third down the window: what led to the words stands above them.
       return Math.max(0, box.top + window.scrollY - window.innerHeight * .3);
-    });
+    };
+    App.chatScroll?.returnTo?.(place);
     // The chat on screen is not drawn again and would stay where it is; what
     // was still asked for no longer comes over it.
     const row = document.querySelector(`#bookmarksContainer .bookmark[data-id="${CSS.escape(id)}"]`);
     if (row?.classList.contains("is-active") && !document.body.classList.contains("is-watch-view") && !App.runRegistry?.opening?.()) {
       App.runRegistry?.stay?.();
+      // The message can be further up than this page has the chat.
+      const intent = App.runRegistry?.intent?.();
+      await App.followup?.reach?.(hit.turn_id).catch(() => {});
+      if (intent !== App.runRegistry?.intent?.()) return;
+      App.chatScroll?.returnTo?.(place);
       App.chatScroll?.opened?.();
-    } else window.openBookmark(id);
+    } else window.openBookmark(id, { turnId: hit.turn_id });
   }
 
   // The tint shows where to look; it ends with the reader's next step, not

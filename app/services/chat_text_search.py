@@ -159,6 +159,41 @@ def later(db, uid, chat_id, bookmark_id, turns, *, whole=None):
     _writes.submit(run)
 
 
+_indexing: set[str] = set()
+
+
+def later_whole(db, uid, chat_id, bookmark_id, entry_ref):
+    """Read and index every message of a chat beside the request, once at a
+    time: whoever opens it has only its last page read."""
+    from app.services.chat_store import ChatStore, turn_detail
+    with _lock:
+        if chat_id in _indexing:
+            return
+        _indexing.add(chat_id)
+
+    def run():
+        try:
+            store, cursor = ChatStore(db), ""
+            while True:
+                page = store._list_turn_snapshots(
+                    uid, chat_id, limit=TURNS_PER_PART * 2, cursor=cursor,
+                    fields=("question", "consensus", "assistant_response", "execution_mode", "status"))
+                turns = [turn_detail(snapshot.id, snapshot.to_dict(), {}) for snapshot in page["snapshots"]]
+                turns = [turn for turn in turns if turn.get("status") in {"completed", "failed"}]
+                if turns and not index_turns(db, uid, chat_id, bookmark_id, turns):
+                    break
+                cursor = page["next_cursor"] or ""
+                if not cursor:
+                    break
+            entry_ref.update({INDEXED_FIELD: INDEX_VERSION})
+        except Exception as exc:
+            logging.warning("Chat text not indexed category=%s", safe_exception(exc))
+        finally:
+            with _lock:
+                _indexing.discard(chat_id)
+    _writes.submit(run)
+
+
 def remove_on_google_mark(db, uid, chat_id, tx, turn_count):
     # The marker can outlive a failed request that never saves an answer.
     # Part ids follow the chat's turn count, read in the same transaction.

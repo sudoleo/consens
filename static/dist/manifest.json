@@ -1,11 +1,12 @@
 {
-  "sources": "349777f9efd3",
+  "sources": "7ebc0808fbd2",
   "inputs": [
     "package-lock.json",
     "package.json",
     "scripts/build_frontend.mjs",
     "scripts/frontend-output.mjs",
     "scripts/frontend-sourcemaps.mjs",
+    "scripts/frontend-styles.mjs",
     "scripts/vendor_frontend.mjs",
     "static/app-ui.js",
     "static/css/admin-benchmark.css",
@@ -89,6 +90,8 @@
     "static/css/workspace-view.css",
     "static/demo.js",
     "static/firebase.js",
+    "static/js/admin-benchmark.js",
+    "static/js/admin.js",
     "static/js/agent-activity.js",
     "static/js/agent-chat.js",
     "static/js/agent-corrections.js",
@@ -110,6 +113,7 @@
     "static/js/ai-consent.js",
     "static/js/answer-copy.js",
     "static/js/answer-shapes.js",
+    "static/js/answer-share.js",
     "static/js/app-bootstrap.js",
     "static/js/app-core.js",
     "static/js/app-dom-events.js",
@@ -127,6 +131,7 @@
     "static/js/chat-branch.js",
     "static/js/chat-download.js",
     "static/js/chat-list.js",
+    "static/js/chat-pages.js",
     "static/js/chat-projects.js",
     "static/js/chat-scroll.js",
     "static/js/chat-search.js",
@@ -179,13 +184,17 @@
     "static/js/draft-files.js",
     "static/js/email-verify.js",
     "static/js/error-reporter.js",
+    "static/js/far-turns.js",
     "static/js/feature-access.js",
     "static/js/feedback-dialog.js",
     "static/js/file-diff.js",
+    "static/js/file-kinds.js",
     "static/js/file-viewer.js",
     "static/js/first-run.js",
+    "static/js/google-gate.js",
     "static/js/hold-guard.js",
     "static/js/image-zoom.js",
+    "static/js/later.js",
     "static/js/letter-clouds.js",
     "static/js/limits.js",
     "static/js/line-notes.js",
@@ -234,6 +243,7 @@
     "static/js/settings-phone.js",
     "static/js/settings-search.js",
     "static/js/share-dialog.js",
+    "static/js/side-button.js",
     "static/js/side-chat.js",
     "static/js/sidebar-quota.js",
     "static/js/sidebar-resize.js",
@@ -687,24 +697,27 @@
     "static/vendor/silvero-vad-js/0.1.0/src/silero_vad.js",
     "static/vendor/silvero-vad-js/0.1.0/src/weights_loader.js",
     "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.bin",
-    "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.manifest.json"
+    "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.manifest.json",
+    "templates/admin.html",
+    "templates/admin_benchmark.html",
+    "templates/index.html"
   ],
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.e8593230af4e.js",
+      "src": "/static/dist/head.44635c62728e.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.7ca7419f6395.js",
+      "src": "/static/dist/auth.1761f1ca620f.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.6b0723c1d4f2.js",
+      "src": "/static/dist/firebase.779943f054cc.js",
       "module": true,
       "defer": false
     },
@@ -716,13 +729,59 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.cbc256a1c77c.js",
+      "src": "/static/dist/app.3b8cc98dee42.js",
       "module": false,
       "defer": true
     }
   ],
+  "later": [
+    {
+      "name": "settings",
+      "src": "/static/dist/later-settings.d34eefb1c014.js",
+      "style": "/static/dist/later-settings.ab17f00a10b1.css"
+    },
+    {
+      "name": "connect-setup",
+      "src": "/static/dist/later-connect-setup.e7f0f5d7e5b8.js",
+      "style": "/static/dist/later-connect-setup.5b1fb3b5af5c.css"
+    },
+    {
+      "name": "watches",
+      "src": "/static/dist/later-watches.8dd5bb7a61e6.js",
+      "style": "/static/dist/later-watches.1d12c341e8f9.css"
+    },
+    {
+      "name": "google",
+      "src": "/static/dist/later-google.70442cb2dbee.js",
+      "style": "/static/dist/later-google.a1b694828cab.css"
+    },
+    {
+      "name": "workspace-view",
+      "src": "/static/dist/later-workspace-view.afa8fefe28ea.js",
+      "style": "/static/dist/later-workspace-view.04f968ad1541.css"
+    },
+    {
+      "name": "file-viewer",
+      "src": "/static/dist/later-file-viewer.6be400482d2b.js",
+      "style": "/static/dist/later-file-viewer.1db431a27c34.css"
+    },
+    {
+      "name": "project-view",
+      "src": "/static/dist/later-project-view.746d1529511c.js",
+      "style": "/static/dist/later-project-view.c65c01ef7323.css"
+    },
+    {
+      "name": "share",
+      "src": "/static/dist/later-share.96a7a1675987.js",
+      "style": "/static/dist/later-share.4e5470fcb659.css"
+    },
+    {
+      "name": "side-chat",
+      "src": "/static/dist/later-side-chat.229ab4b8c44d.js"
+    }
+  ],
   "styles": {
-    "app": "/static/dist/app.3f40bde52f5d.css",
+    "app": "/static/dist/app.a3c61c22b582.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
     "public": "/static/dist/public.8a3314620f7d.css"
@@ -730,7 +789,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "c2842fc43b1f",
+      "hash": "021aa661ec83",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",

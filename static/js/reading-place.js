@@ -12,6 +12,7 @@
 // Exports: window.App.readingPlace
 //   leaving(id)   another chat (id) is about to be drawn over this one
 //   aside(on)     Watches or Tasks cover the chat (on), or give it back
+//   turnOf(id, last)  the turn the chat was left at, if `last` is still its newest
 //   take()        where the chat on screen stood, once: a function giving
 //                 the scroll offset, or null
 // =====================================================================
@@ -68,7 +69,15 @@
     if (places.size > KEEP) places.delete(places.keys().next().value);
   }
 
+  // Where the chat was left, if it still opens there: with nothing newer than
+  // `last`, the newest of its turns that are kept.
+  function turnOf(id, last) {
+    const place = places.get(id);
+    return place?.turn && place.uid === uid() && place.newest === `${last?.turn_id || last?.id || ""}|` ? place.turn : "";
+  }
+
   function topOf(place) {
+    if (place.turn) App.followup?.stand?.(place.turn);
     const turn = place.turn && [...document.querySelectorAll(TURNS)].find(node => idOf(node) === place.turn);
     if (turn && turn.getClientRects().length) return window.scrollY + turn.getBoundingClientRect().top - place.offset;
     return place.y;
@@ -116,5 +125,5 @@
     for (const [id, place] of places) if (!place.uid || place.uid !== uid()) places.delete(id);
   });
 
-  App.readingPlace = Object.freeze({ leaving, aside, take });
+  App.readingPlace = Object.freeze({ leaving, aside, take, turnOf });
 })();

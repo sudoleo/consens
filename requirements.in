@@ -7,6 +7,7 @@
 fastapi
 starlette  # imported directly (middleware, responses); upgrade together with fastapi
 uvicorn  # Render start command and the E2E app server
+brotli  # static files for the browser (static_delivery.py); without it they go out as gzip
 anyio
 Jinja2  # starlette.templating
 pydantic

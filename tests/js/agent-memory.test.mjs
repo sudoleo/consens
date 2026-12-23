@@ -462,7 +462,7 @@ describe("Memory updated under an answer", () => {
   });
 
   // Settings always open on their first tab (app-ui.js), which is Agent.
-  it("Manage memory opens Settings on the Memory tab with the saved list in view", () => {
+  it("Manage memory opens Settings on the Memory tab with the saved list in view", async () => {
     const scrolled = [];
     const { window: w, document: d, dom } = loadScripts(["static/js/modal-dialog.js", "static/app-ui.js", "static/js/agent-memory.js"], {
       body: `
@@ -490,12 +490,12 @@ describe("Memory updated under an answer", () => {
     w.App.agentMemory.render(body, { key: "turn", running: true, changes: [
       { change_id: CHANGE, op: "add", item_id: "m1a2b3c", text: "Likes tea.", undone: false }] });
     [...body.nextElementSibling.querySelectorAll("button")].find(button => button.textContent === "Manage memory").click();
+    await vi.waitFor(() => expect(scrolled).toContain("memoryItemsSection"));
     expect(d.getElementById("systemPromptModal").open).toBe(true);
     expect(d.getElementById("settingsTabMemory").getAttribute("aria-selected")).toBe("true");
     expect(d.getElementById("memorySettingsSection").hidden).toBe(false);
     expect(d.getElementById("agentSettingsSection").hidden).toBe(true);
     expect(d.activeElement.id).toBe("settingsTabMemory");
-    expect(scrolled).toContain("memoryItemsSection");
     dom.window.close();
   });
 });

@@ -4277,6 +4277,7 @@
     }
     if (registry.isVisible(context.runId)) { registry.update(context.runId, () => {}); return; }
     // The next message took the live surface: the turn stands in the history.
+    App.chatPages?.changed(saved);
     const node = id && document.querySelector(`.thread-history-turn[data-turn-id="${cssId(id)}"]`);
     const body = node?.querySelector(".consensus-answer-body");
     if (!body) return;
@@ -4743,6 +4744,8 @@
   // The user took the workspace's browser over or handed it back (workspace-view.js):
   // the agent's browser card offers the other way.
   window.addEventListener("consensio:workspace-holder", () => renderHold());
+  // The view learns what the agent waits for there once it has loaded.
+  window.addEventListener("consensio:later-ready", event => { if (event.detail.name === "workspace-view") renderHold(); });
   window.addEventListener("consensio:workspace-handback", continueAfterHandback);
   window.addEventListener("consensio:app-restart", restartApp);
   window.addEventListener("consensio:run-registry-change", settleHandback);

@@ -5,7 +5,7 @@ import { loadScripts } from './helpers/appWindow.mjs';
 const MARKDOWN = ['static/vendor/marked/12.0.2/marked.min.js', 'static/vendor/dompurify/3.5.2/dist/purify.min.js',
   'static/js/markdown-stream.js'];
 function boot({ before } = {}) {
-  return loadScripts([...MARKDOWN, 'static/js/file-viewer.js'], { body: '<main><button id="card">card</button></main>', before(window) {
+  return loadScripts([...MARKDOWN, 'static/js/file-kinds.js', 'static/js/file-viewer.js'], { body: '<main><button id="card">card</button></main>', before(window) {
     // App.t as in English (app-text.js): the values go into the sentence.
     window.App = { t: (text, params) => String(text).replace(/\{(\w+)\}/g, (all, name) => (params && name in params ? String(params[name]) : all)),
       showPopup: vi.fn() };
@@ -20,24 +20,24 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 describe('file preview (file-viewer.js)', () => {
   it('knows how each file shows and what it is called', () => {
     const { window, dom } = boot();
-    const viewer = window.App.fileViewer;
-    expect(viewer.describe({ name: 'Der_Weg_zur_AGI.pptx' })).toEqual({ view: 'pdf', family: 'presentation', label: 'PowerPoint' });
-    expect(viewer.describe({ name: 'plan.xlsx' })).toMatchObject({ view: 'pdf', family: 'spreadsheet', label: 'Excel' });
-    expect(viewer.describe({ name: 'scan', mime: 'application/pdf' })).toMatchObject({ view: 'pdf', label: 'PDF' });
-    expect(viewer.describe({ name: 'analysis.py', mime: 'application/octet-stream' })).toMatchObject({ view: 'code', label: 'Python' });
-    expect(viewer.describe({ name: 'Dockerfile' })).toMatchObject({ view: 'code', label: 'Dockerfile' });
-    expect(viewer.describe({ name: 'notes.md' })).toMatchObject({ view: 'markdown' });
-    expect(viewer.describe({ name: 'data.csv' })).toMatchObject({ view: 'table', label: 'CSV' });
-    expect(viewer.describe({ name: 'chart.png', mime: 'image/png' }).view).toBe('image');
+    const kinds = window.App.fileKinds;
+    expect(kinds.describe({ name: 'Der_Weg_zur_AGI.pptx' })).toEqual({ view: 'pdf', family: 'presentation', label: 'PowerPoint' });
+    expect(kinds.describe({ name: 'plan.xlsx' })).toMatchObject({ view: 'pdf', family: 'spreadsheet', label: 'Excel' });
+    expect(kinds.describe({ name: 'scan', mime: 'application/pdf' })).toMatchObject({ view: 'pdf', label: 'PDF' });
+    expect(kinds.describe({ name: 'analysis.py', mime: 'application/octet-stream' })).toMatchObject({ view: 'code', label: 'Python' });
+    expect(kinds.describe({ name: 'Dockerfile' })).toMatchObject({ view: 'code', label: 'Dockerfile' });
+    expect(kinds.describe({ name: 'notes.md' })).toMatchObject({ view: 'markdown' });
+    expect(kinds.describe({ name: 'data.csv' })).toMatchObject({ view: 'table', label: 'CSV' });
+    expect(kinds.describe({ name: 'chart.png', mime: 'image/png' }).view).toBe('image');
     // An Office file only with the PDF made of it; a Word file the user sent as its text.
-    expect(viewer.previews({ name: 'deck.pptx', kind: 'vm_file' })).toBe(false);
-    expect(viewer.previews({ name: 'deck.pptx', kind: 'vm_file', preview: { mime: 'application/pdf' } })).toBe(true);
-    expect(viewer.previews({ name: 'offer.docx' })).toBe(true);
-    expect(viewer.previews({ name: 'brief.docx', kind: 'vm_file' })).toBe(false);
-    expect(viewer.previews({ name: 'archive.zip' })).toBe(false);
-    expect(viewer.previews({ name: 'chart.png', mime: 'image/png' })).toBe(false);
-    expect(viewer.countText('presentation', 1)).toBe('1 slide');
-    expect(viewer.countText('page', 12)).toBe('12 pages');
+    expect(kinds.previews({ name: 'deck.pptx', kind: 'vm_file' })).toBe(false);
+    expect(kinds.previews({ name: 'deck.pptx', kind: 'vm_file', preview: { mime: 'application/pdf' } })).toBe(true);
+    expect(kinds.previews({ name: 'offer.docx' })).toBe(true);
+    expect(kinds.previews({ name: 'brief.docx', kind: 'vm_file' })).toBe(false);
+    expect(kinds.previews({ name: 'archive.zip' })).toBe(false);
+    expect(kinds.previews({ name: 'chart.png', mime: 'image/png' })).toBe(false);
+    expect(kinds.countText('presentation', 1)).toBe('1 slide');
+    expect(kinds.countText('page', 12)).toBe('12 pages');
     dom.window.close();
   });
 

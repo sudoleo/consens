@@ -253,7 +253,7 @@
     // Auswahl, sondern eine Werbeflaeche.
     const askable = canAskAbout(selection);
     const rememberable = !!user();
-    const beside = askable && !selection.side && window.App?.sideChat?.available?.() === true;
+    const beside = askable && !selection.side && Boolean(window.App?.sideButton?.beside());
     return askable || rememberable ? { selection, askable, beside, rememberable, readerDialog } : null;
   }
 

@@ -38,8 +38,7 @@
   // The page of Settings a command leads to. Settings opens itself first: a
   // guest gets the login there.
   function settings(section) {
-    byId("editSystemPromptBtn")?.click();
-    App.settingsTabs?.activate(section, { focus: true });
+    App.openSettings(section);
   }
 
   // What Stop does (query-send.js sendQuestion), also with words in the field,

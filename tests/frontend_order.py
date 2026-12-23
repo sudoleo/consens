@@ -16,7 +16,8 @@ BUNDLES = ROOT / "static" / "js" / "bundles.json"
 
 
 def script_order() -> list[str]:
-    """Every local script of /app, in the order the browser executes it."""
+    """Every local script of /app, in the order the browser executes it: the
+    start, then the later groups."""
 
     config = json.loads(BUNDLES.read_text(encoding="utf-8"))
     order: list[str] = []
@@ -26,6 +27,8 @@ def script_order() -> list[str]:
             continue
         for entry in group["files"]:
             order.append(entry if isinstance(entry, str) else entry["file"])
+    for group in config["later"]:
+        order.extend(entry if isinstance(entry, str) else entry["file"] for entry in group["files"])
     return order
 
 
@@ -45,7 +48,7 @@ def loads_before(first: str, second: str) -> bool:
 
 def group_of(script: str) -> str:
     config = json.loads(BUNDLES.read_text(encoding="utf-8"))
-    for group in config["groups"]:
+    for group in config["groups"] + config["later"]:
         if group.get("kind") == "module":
             if Path(group["entry"]).name == script or group["entry"] == script:
                 return group["name"]

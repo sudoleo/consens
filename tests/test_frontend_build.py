@@ -64,7 +64,8 @@ def test_manifest_records_every_input_needed_for_python_only_staleness_checks():
     config = json.loads(assets.BUNDLES_FILE.read_text(encoding="utf-8"))
 
     declared = {"static/js/bundles.json", "scripts/build_frontend.mjs", "scripts/frontend-output.mjs", "package-lock.json"}
-    for group in config["groups"]:
+    for group in config["groups"] + config["later"]:
+        declared.update(group.get("styles", []))
         if group.get("kind") == "module":
             declared.add(group["entry"])
         else:
@@ -83,6 +84,7 @@ def test_manifest_records_every_input_needed_for_python_only_staleness_checks():
 def test_every_file_the_manifest_points_at_exists():
     manifest = json.loads(assets.MANIFEST_FILE.read_text(encoding="utf-8"))
     urls = [item["src"] for item in manifest["scripts"]] + list(manifest["styles"].values())
+    urls += [url for item in manifest["later"] for url in (item["src"], item.get("style")) if url]
 
     for url in urls:
         assert (assets.ROOT / url.lstrip("/")).is_file(), url

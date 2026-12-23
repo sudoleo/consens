@@ -204,6 +204,15 @@ describe('what comes back from a computer', () => {
       { path: 'b.js', kind: 'changed', ...plain }, { path: 'c.js', kind: 'deleted', ...plain, replaced: true }]);
   });
 
+  it('says which end of a chat its page is from', async () => {
+    const answers = [{ order: 'newest' }, { order: '<b>' }, {}];
+    const { connect } = await boot(undefined, { answer: url => (url.includes('/conversation')
+      ? new Response(JSON.stringify({ status: 'success', chat_id: CHAT, turns: [], has_more: false, next_cursor: null, ...answers.shift() })) : null) });
+    const orders = [];
+    for (let i = 0; i < 3; i++) orders.push((await (await connect.fetch(`/bookmarks/${OWN}/conversation?order=newest&limit=20`)).json()).order);
+    expect(orders).toEqual(['newest', undefined, undefined]);
+  });
+
   it('says its own words for a refusal, never the computer’s', async () => {
     const { connect } = await boot(undefined, { answer: url => (url.includes('/conversation')
       ? new Response(JSON.stringify({ error: '<b>pwned</b>', code: 'device_offline' }), { status: 503 }) : null) });

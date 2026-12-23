@@ -124,6 +124,25 @@ describe("Google Drive file source", () => {
     expect(ctx.calls.tokenRequests).toHaveLength(1);
   });
 
+  it("waits a moment for Google's scripts when the click comes before them, and says so when they stay away", async () => {
+    for (const comes of [true, false]) {
+      const ctx = boot();
+      const { window, calls } = ctx;
+      const { picker } = window.google;
+      let arrive;
+      delete window.google.picker;
+      window.gapi.load = (_, options) => { arrive = () => { window.google.picker = picker; options.callback(); }; };
+      await openMenu(ctx);
+      const option = ctx.document.getElementById("attachDriveOption");
+      option.click();
+      option.click();
+      if (comes) arrive();
+      await vi.waitFor(() => expect(calls.tokenRequests.length + window.App.showPopup.mock.calls.length).toBe(1), { timeout: 3000 });
+      expect(calls.tokenRequests).toHaveLength(comes ? 1 : 0);
+      expect(window.App.showPopup.mock.calls).toEqual(comes ? [] : [["Google Drive is still loading. Try again in a moment."]]);
+    }
+  });
+
   it("turns a picked Google Doc into a Word attachment that names its Drive origin", async () => {
     const ctx = boot();
     await openMenu(ctx);

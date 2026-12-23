@@ -67,7 +67,7 @@ ROUTES = (
     Route("GET", "bookmarks", _PAGE),
     Route("POST", "bookmarks/search", body="json"),
     Route("GET", "bookmarks/archived", _PAGE),
-    Route("GET", "bookmarks/{chat}/conversation", _PAGE),
+    Route("GET", "bookmarks/{chat}/conversation", {**_PAGE, "order": re.compile("newest")}),
     Route("PATCH", "bookmarks/{chat}/title", body="json"),
     Route("PATCH", "bookmarks/{chat}/pin", body="json"),
     Route("PATCH", "bookmarks/{chat}/archive", body="json"),

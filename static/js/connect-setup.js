@@ -128,7 +128,7 @@
   const planName = value => String(value || "").replace(/^\w/, letter => letter.toUpperCase());
 
   const agent = navigator.userAgent || "";
-  const handheld = () => /iPhone|iPad|iPod|Android/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+  const { handheld } = connect;
   const platformHere = () => (/Windows/i.test(agent) ? "windows" : /Linux|X11|CrOS/i.test(agent) ? "linux" : "mac");
   const site = () => String(window.APP_SITE_URL || window.location.origin).replace(/\/+$/, "");
 
@@ -1198,5 +1198,11 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, update, handOver, begun, handheld, newPairing });
+  App.connectSetup = Object.freeze({ open, update, handOver, begun, newPairing });
+  // What the computers said before this file was here.
+  if (connect.status() === "ready") {
+    renderSettings();
+    waitHere();
+    openFromAddress();
+  }
 })();

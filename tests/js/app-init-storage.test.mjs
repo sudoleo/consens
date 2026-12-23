@@ -281,3 +281,22 @@ describe("Das Feld, waehrend die Anmeldung wiederhergestellt wird", () => {
     window.close();
   });
 });
+
+describe("Send in the composer", () => {
+  it("is offered for a file without words, and gone with it", async () => {
+    const { window, document } = await bootApp();
+    window.userCanAskQuestions = () => true;
+    Object.assign(window.App, { agentChat: { isSelected: () => true, sendBlocker: () => null, syncComposer() {}, modeState: () => ({ family: "agent" }) } });
+    let files = "";
+    window.App.attachments = { messageText: () => files };
+    const change = name => { files = name; window.dispatchEvent(new window.CustomEvent("consensio:attachments-change")); };
+    const send = document.getElementById("sendButton");
+    window.updateQuestionInputAccess();
+    expect(send.disabled).toBe(true);
+    change("offer.txt");
+    expect(send.disabled).toBe(false);
+    change("");
+    expect(send.disabled).toBe(true);
+    window.close();
+  });
+});

@@ -22,7 +22,7 @@ function boot({ project = { access: "folder", id: "1".repeat(12), name: "website
       win.auth = { currentUser: { uid: "one" } };
       win.App = {
         t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]), sideLane: vi.fn(),
-        connect: { chat: (id) => { const [, device, chat] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return chat ? { device, chat } : null; },
+        connect: { handheld: () => false, chat: (id) => { const [, device, chat] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return chat ? { device, chat } : null; },
           chatId: (device, id) => `pc_${device}_${id}`, project: () => state.project, deviceName: () => "Mac", systemOf: () => "mac",
           devices: () => [{ id: MAC, online: state.online, platform: "darwin" }], subscribe: (listener) => { state.listener = listener; },
           ask: vi.fn(async (device, method, path, body, options) => { state.asked.push([method, path, options?.sign === true]); if (!state.place) throw new Error("not_found"); return state.place; }) },

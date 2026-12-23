@@ -87,20 +87,72 @@ describe("the chat list", () => {
 });
 
 describe("an opened chat's messages", () => {
-  function conversation(responses) {
+  function conversation(responses, { missing = () => "" } = {}) {
     const { window } = loadScripts([]);
     const remember = vi.fn();
     window.App.agentMcp = { remember };
     const fetch = vi.fn(async () => responses.shift());
-    const load = Function("window", "fetch", `
+    const load = Function("window", "fetch", "turnMissing", `
       const auth = {currentUser: {uid: 'user', getIdToken: async () => 'token'}};
       const authState = {generation: 1};
       const isCurrentAuthenticatedUser = () => true;
-      ${slice("async function loadBookmarkConversationOnce", "const isChatId =")}
+      ${slice("function normalizeConversationTurn(turn) {", "function bookmarkFallbackTurn(")}
+      ${slice("async function loadConversationPage", "const isChatId =")}
       return loadBookmarkConversation;
-    `)(window, fetch);
+    `)(window, fetch, missing);
     return { load, fetch, remember };
   }
+  const CHAT = "a".repeat(32);
+  const turns = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => ({ id: `t${from + i}`, status: "completed", question: "Q", consensus: "A", position: from + i }));
+  const asked = fetch => fetch.mock.calls.map(([url]) => new URL(url, "https://x").searchParams).map(query => [query.get("order"), query.get("limit"), query.get("cursor")]);
+
+  it("come with the newest page alone, which says where the ones before it are", async () => {
+    const { load, fetch } = conversation([json(200, { order: "newest", chat_id: CHAT, turns: turns(31, 50), has_more: true, next_cursor: "c31", running: { id: "r" } })]);
+    const loaded = await load("b1");
+    expect(asked(fetch)).toEqual([["newest", "20", null]]);
+    expect(loaded.turns.map(turn => turn.id)).toEqual(turns(31, 50).map(turn => turn.id));
+    expect(loaded.turns[0].earlier).toEqual({ chat: "b1", cursor: "c31" });
+    expect(loaded.running).toEqual({ id: "r" });
+  });
+
+  it("go back at once as far as the message the chat opens at", async () => {
+    const { load, fetch } = conversation([
+      json(200, { order: "newest", chat_id: CHAT, turns: turns(101, 120), has_more: true, next_cursor: "c101", running: null }),
+      json(200, { order: "newest", chat_id: CHAT, turns: turns(51, 100), has_more: true, next_cursor: "c51", running: { id: "stale" } }),
+      json(200, { order: "newest", chat_id: CHAT, turns: turns(1, 50), has_more: false, next_cursor: null }),
+    ], { missing: (id, list) => (list.some(turn => turn.id === "t60") ? "" : "t60") });
+    const loaded = await load("b1");
+    expect(asked(fetch)).toEqual([["newest", "20", null], ["newest", "50", "c101"]]);
+    expect(loaded.turns.map(turn => turn.position)).toEqual(turns(51, 120).map(turn => turn.position));
+    expect(loaded.turns[0].earlier.cursor).toBe("c51");
+    // Only the newest page knows what runs.
+    expect(loaded.running).toBeNull();
+  });
+
+  it("are more than one page where hardly any of the first is shown", async () => {
+    const hidden = turns(11, 30).map((turn, i) => (i < 18 ? { ...turn, consensus: "" } : turn));
+    const { load, fetch } = conversation([
+      json(200, { order: "newest", chat_id: CHAT, turns: hidden, has_more: true, next_cursor: "c11" }),
+      json(200, { order: "newest", chat_id: CHAT, turns: turns(1, 10), has_more: false }),
+    ]);
+    const loaded = await load("b1");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(loaded.turns).toHaveLength(30);
+    expect(loaded.turns[0].earlier).toBeUndefined();
+  });
+
+  it("are read whole, from the start, where the computer's program is from before that order", async () => {
+    const { load, fetch } = conversation([
+      json(200, { chat_id: "pc_1", turns: turns(1, 20), has_more: true, next_cursor: "n20" }),
+      json(200, { chat_id: "pc_1", turns: turns(21, 70), has_more: true, next_cursor: "n70" }),
+      json(200, { chat_id: "pc_1", turns: turns(71, 72), has_more: false, running: { id: "now" } }),
+    ]);
+    const loaded = await load("pc_1");
+    expect(asked(fetch).map(([, , cursor]) => cursor)).toEqual([null, "n20", "n70"]);
+    expect(loaded.turns.map(turn => turn.position)).toEqual(turns(1, 72).map(turn => turn.position));
+    expect(loaded.turns[0].earlier).toBeUndefined();
+    expect(loaded.running).toEqual({ id: "now" });
+  });
 
   it("include the server selection for editing the first question, only for chats saved here", async () => {
     const chat = "a".repeat(32), ids = ["b".repeat(32)];

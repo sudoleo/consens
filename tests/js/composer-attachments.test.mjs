@@ -404,7 +404,8 @@ describe("composer attachment tray", () => {
     const { window, document } = boot();
     const page = { fileId: "e".repeat(32), name: "benchmark.html", mime: "text/html", size: 4200, title: "benchmark.html", htmlPage: true };
     const file = new window.Blob(["<p>page</p>"], { type: "application/octet-stream" });
-    window.App.fileViewer = { previews: () => true, describe: () => ({ label: "HTML" }), open: vi.fn() };
+    window.App.fileViewer = { open: vi.fn() };
+    window.App.fileKinds = { previews: () => true, describe: () => ({ label: "HTML" }) };
     window.App.agentWorkspace = {
       pageAddress: vi.fn(async () => ({ url: "/agent/pages/address-1", until: Date.now() + 290000 })),
       pageFrame: (name, className) => {
@@ -451,7 +452,8 @@ describe("composer attachment tray", () => {
 
   it("runs a page written in an answer on the stage, handing its code to the sandboxed document", () => {
     const { window, document } = boot();
-    window.App.fileViewer = { previews: () => true, describe: () => ({ label: "HTML" }), open: vi.fn() };
+    window.App.fileViewer = { open: vi.fn() };
+    window.App.fileKinds = { previews: () => true, describe: () => ({ label: "HTML" }) };
     window.App.agentWorkspace = { pageFrame: pageFrame(document) };
     const saved = [];
     window.HTMLAnchorElement.prototype.click = function () { saved.push([this.download, this.href]); };

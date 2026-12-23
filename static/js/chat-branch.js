@@ -90,11 +90,15 @@
     const turn = bubble?.closest(".thread-history-turn");
     const question = bubble?.querySelector("[data-question]")?.dataset.question || "";
     if (!turn || !question.trim() || editing) return;
-    let before = turn.previousElementSibling;
-    while (before && !before.matches(".thread-history-turn[data-turn-id]")) before = before.previousElementSibling;
     editing = true;
     const { chatId } = visibleChat();
     try {
+      // Without what came before it, a question would look like the first.
+      // It may still have to load; what is chosen meanwhile wins.
+      App.runRegistry.stay();
+      const chosen = App.runRegistry.intent();
+      const before = await App.followup.before(turn);
+      if (chosen !== App.runRegistry.intent() || document.body.classList.contains("is-watch-view")) return;
       if (!before && own(chatId)) {
         App.agentChat.anotherChat(question);
         App.connectAccess?.like(chatId);

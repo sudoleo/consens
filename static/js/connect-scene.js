@@ -48,11 +48,13 @@
 <path d="M12 122.5h228v4.2c0 4.6-5.6 7.3-13 7.3H25c-7.4 0-13-2.7-13-7.3z" fill="url(#connectMetal)"/><path class="connect-metal-light" d="M12 122.5h228v.9H12z"/>
 <path d="M106 122.5h40c0 2.7-1.7 4-4.2 4h-31.6c-2.5 0-4.2-1.3-4.2-4z" fill="#000" opacity=".16"/></svg>`;
 
-  // The logos stand on white tiles in both themes, as they do on a desktop.
+  // The logos stand on white tiles in both themes, as they do on a desktop. Their
+  // address is the one the rest of the page uses, so nothing is fetched twice.
   function logo(plan) {
     const tile = drawn("connect-logo", "");
     const image = document.createElement("img");
-    Object.assign(image, { src: `/static/icons/chat_icons/${plan}.png`, alt: "" });
+    const family = (window.MODEL_FAMILIES || []).find(item => item.icon?.includes(`/${plan}.png`));
+    Object.assign(image, { src: family?.icon || `/static/icons/chat_icons/${plan}.png`, alt: "" });
     tile.append(image);
     return tile;
   }

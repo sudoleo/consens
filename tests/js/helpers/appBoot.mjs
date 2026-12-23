@@ -20,7 +20,9 @@ export const APP_SCRIPTS = bundles.groups
   .flatMap((group) => group.files.map((entry) => (typeof entry === "string" ? entry : entry.file)))
   // The overlay modules of the auth group (dialogs, popovers, notices) are
   // part of the app; the auth watchdog needs the Firebase module it watches.
-  .filter((file) => !file.endsWith("auth-bootstrap.js"));
+  .filter((file) => !file.endsWith("auth-bootstrap.js"))
+  // The later groups run after the whole start, here at once.
+  .concat(bundles.later.flatMap((group) => group.files.map((entry) => (typeof entry === "string" ? entry : entry.file))));
 
 // Normalized: a Windows checkout has CRLF, the markers below use LF.
 const TEMPLATE = readFileSync(path.join(ROOT, "templates/index.html"), "utf8").replace(/\r\n/g, "\n");

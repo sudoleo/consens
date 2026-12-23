@@ -434,6 +434,7 @@
   }
   function turns() {
     if (selected?.contextGroup) return selected.contextGroup();
+    App.followup?.whole?.();
     const result = Array.from(document.querySelectorAll(".thread-history-turn"))
       .map(node => stored.get(node)).filter(Boolean).map(fromStored);
     if (live?.answers.length) result.push(live);

@@ -20,6 +20,7 @@ import threading
 import time
 import unicodedata
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Sequence, TypeVar
 
@@ -58,6 +59,8 @@ PROVIDER_DOCUMENT_IDS = {
     label: provider for provider, label in cfg.PROVIDER_LABEL_BY_ID.items()
 }
 MAX_MODEL_ANSWERS = cfg.MAX_RUN_FAMILIES
+# The turns of an opened chat, read beside the check of the chat itself.
+_PAGE_READS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="chat-page-read")
 # Neue Anlaeufe einer Transaktion, deren Lesen Firestore abbricht (_transaction).
 TRANSACTION_READ_ATTEMPTS = 4
 FAILED_TURN_ERROR_CODES = frozenset({
@@ -1173,8 +1176,9 @@ class ChatStore:
         *,
         limit: int = TURN_PAGE_SIZE,
         cursor: str = "",
+        newest: bool = False,
     ) -> dict:
-        page = self._list_turn_snapshots(uid, chat_id, limit=limit, cursor=cursor)
+        page = self._list_turn_snapshots(uid, chat_id, limit=limit, cursor=cursor, newest=newest)
         return {
             "turns": [
                 turn_metadata(snapshot.id, snapshot.to_dict() or {})
@@ -1192,11 +1196,16 @@ class ChatStore:
         limit: int = TURN_PAGE_SIZE,
         cursor: str = "",
         status: str | None = None,
+        newest: bool = False,
     ) -> dict:
         """One page of turns including consensus, sources and model answers.
 
+        ``newest``: the pages go from the chat's end to its start (the turns
+        of each one still in order), and ``has_more`` speaks of earlier turns.
+
         The chat is verified once for the whole page instead of once per turn,
-        so a page needs two SDK calls plus the batched gets of its model
+        and its turns are read meanwhile (nothing of them leaves before the
+        check), so a page needs two SDK calls plus the batched gets of its model
         answers (_page_model_answers). Billable document reads still include
         the chat, every queried turn (including the pagination sentinel), and
         each returned model answer; empty queries also have a minimum charge.
@@ -1205,10 +1214,12 @@ class ChatStore:
         page so the cursor stays stable.
         """
         ref = self._chat_ref(uid, chat_id)
+        reading = _PAGE_READS.submit(self._list_turn_snapshots,
+            uid, chat_id, limit=limit, cursor=cursor, checked=True, newest=newest)
         chat = ref.get()
         if not _is_live_chat(chat):
             raise ChatNotFound("Chat not found")
-        page = self._list_turn_snapshots(uid, chat_id, limit=limit, cursor=cursor, checked=True)
+        page = reading.result()
         turns_ref = ref.collection("turns")
         visible = []
         for snapshot in page["snapshots"]:
@@ -1238,21 +1249,22 @@ class ChatStore:
         fields: tuple[str, ...] | None = None,
         checked: bool = False,
         after: int = 0,
+        newest: bool = False,
     ) -> dict:
         """``fields``: only these (and ``position``, the cursor's), not whole
         turns: an Agent turn keeps its activity next to its answer, up to
         about a megabyte. ``checked``: the caller saw the chat live itself.
-        ``after``: only the turns past this position."""
+        ``after``: only the turns past this position. ``newest``: from the
+        chat's end; a cursor goes on in the direction it is given back in."""
         chat_ref = self._chat_ref(uid, chat_id)
         if not checked and not _is_live_chat(chat_ref.get()):
             raise ChatNotFound("Chat not found")
         turns_ref = chat_ref.collection("turns")
         if after:
             turns_ref = turns_ref.where(filter=FieldFilter("position", ">=", after + 1))
-        query = turns_ref.order_by(
-            "position", direction=firestore.Query.ASCENDING
-        ).order_by(
-            FieldPath.document_id(), direction=firestore.Query.ASCENDING
+        direction = firestore.Query.DESCENDING if newest else firestore.Query.ASCENDING
+        query = turns_ref.order_by("position", direction=direction).order_by(
+            FieldPath.document_id(), direction=direction
         )
         if cursor:
             cursor_position, cursor_id = _decode_turn_cursor(
@@ -1275,6 +1287,8 @@ class ChatStore:
                 boundary.id,
                 owner_scope=f"{uid}:{chat_id}",
             )
+        if newest:
+            page.reverse()
         return {
             "snapshots": page,
             "next_cursor": next_cursor,
