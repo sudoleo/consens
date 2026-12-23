@@ -924,6 +924,58 @@ mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
   `native-bridge.js`), `WidgetLinkTests.swift` (Link gleich nach dem Start,
   gegen einen Server auf dem Mac).
 
+## Mitteilungen
+
+Der Server ist fertig (`app/services/apns.py`, `app/api/routers/push.py`), der
+Teil in der App fehlt noch. Diese Schnittstelle gilt:
+
+**An- und abmelden.** Beides nur mit `Authorization: Bearer <Firebase-ID-Token>`.
+
+- `PUT /api/my/push/devices` mit `{"transport": "apns", "token": "<Hex aus
+  didRegisterForRemoteNotifications>", "environment": "production" |
+  "development"}` → `{"id": "<64 hex>"}`. `development` ist ein Build aus
+  Xcode, `production` TestFlight und App Store (Entitlement `aps-environment`).
+  Beim ersten Einschalten, bei jedem neuen Token und etwa einmal je Woche;
+  derselbe Token noch einmal schadet nicht. 404: der Server hat keinen
+  Apple-Schlüssel, dann den Schalter weglassen. 403: Konto wird gelöscht. 429
+  und 503 mit `Retry-After`.
+- `DELETE /api/my/push/devices/{id}` → 204, beim Ausschalten und beim
+  Abmelden, **bevor** das ID-Token weg ist. Wechselt das Konto ohne Abmeldung,
+  genügt das `PUT` des neuen: Ein Token gehört immer dem zuletzt angemeldeten
+  Konto. Meldet Apple einen Token als tot, löscht ihn der Server.
+
+**Was ankommt.** Dasselbe wie im Browser, kein Titel und kein Text:
+
+```json
+{"aps": {"alert": {"title": "consens.io", "loc-key": "push.done"},
+         "sound": "default", "thread-id": "<chat>", "mutable-content": 1},
+ "kind": "done", "chat": "<chat>"}
+```
+
+- `kind` ist `done`, `waiting` oder `failed`; die App braucht dafür
+  `push.done`, `push.waiting` und `push.failed` in ihren Texten (Deutsch und
+  Englisch, dieselben Sätze wie in `push_worker()`, `app/core/web_app.py`).
+- `apns-collapse-id` je Chat: Die nächste Mitteilung eines Chats ersetzt die
+  vorige.
+- Der Chattitel steht nur auf dem Gerät. Eine Notification Service Extension
+  setzt ihn ein (`mutable-content`), aus einem kleinen Speicher in der
+  App-Group, den die App aus ihrer Chatliste schreibt und beim Abmelden leert.
+  Fehlt er, bleibt der allgemeine Satz.
+- Der Tipp öffnet `/app#chat=<chat>`, dieselbe Adresse wie im Web
+  (`chat-address.js`). `chat` passt immer auf `[\w-]{1,200}`.
+- Ist die App vorne, zeigt sie nichts (`willPresent` ohne Optionen). Die Seite
+  in der App meldet sich nicht selbst als Browser an (`App.push` ist mit
+  `App.native` aus); braucht der Schalter in den Einstellungen die Brücke, ist
+  das eine neue Fähigkeit nach den Regeln oben.
+
+Mit dem Teil in der App kommt ihr Geräte-Token in die Datenschutzerklärung
+(gespeichert wie die Adresse eines Browsers; Apple stellt zu und kann Art und
+Kennung des Chats lesen, denn APNs verschlüsselt nur den Weg).
+
+Der Server braucht `APNS_KEY_ID`, `APNS_TEAM_ID` und `APNS_PRIVATE_KEY` (Inhalt
+der `.p8`-Datei, Zeilenumbrüche auch als `\n`), dazu `APNS_TOPIC`, falls die
+Bundle-ID nicht `io.consens.app` ist. Tests: `tests/test_push.py`.
+
 ## Texte
 
 Jeder sichtbare Text hat Deutsch: `ios/Consens/Localizable.xcstrings`

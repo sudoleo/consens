@@ -34,7 +34,7 @@ from app.core.security import (
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
-from app.services import account_language, connect_access, connect_paths, connect_state, mailer, persistence_guard
+from app.services import account_language, connect_access, connect_paths, connect_state, mailer, persistence_guard, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAccountCleanup
 from app.services.connect_devices import (
@@ -84,6 +84,9 @@ _background = ThreadPoolExecutor(max_workers=4, thread_name_prefix="connect-back
 _checks = ThreadPoolExecutor(max_workers=8, thread_name_prefix="connect-checks")
 # The operator hears of a full server, once an hour.
 _full_told = TTLCache(maxsize=1, ttl=3600)
+# Up to 50 tasks can end in one minute, each after a question or two.
+NEWS_PER_MINUTE = 120
+_CHAT = re.compile(r"[0-9a-f]{32}")
 _PLAN_MODEL = re.compile(r"plan:(claude|chatgpt):[^\s]{1,140}")
 
 
@@ -618,7 +621,24 @@ async def _welcome(line: Line, providers) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
                      "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True,
                      "checks": connect_access.automatic_checks(providers),
-                     "check_depths": connect_access.check_depths()})
+                     "check_depths": connect_access.check_depths(),
+                     # Nothing is said that nobody would get.
+                     **({"news": True} if push.enabled() else {})})
+
+
+def _news(line: Line, message: dict) -> None:
+    """An answer on the computer ended or waits for its user: handed on to
+    their devices (services/push.py), kept nowhere. What it cannot read it
+    leaves out, for programs newer than this server."""
+    chat, kind = message.get("chat"), message.get("kind")
+    if not isinstance(chat, str) or not _CHAT.fullmatch(chat) or not isinstance(kind, str) or kind not in push.KINDS:
+        return
+    try:
+        api_uid_limiter.check(line.device.uid, "connect_news", NEWS_PER_MINUTE)
+    except ApiUidRateLimitExceeded:
+        return
+    # The chat's id as the page has it (static/js/connect.js chatId).
+    push.tell(line.device.uid, f"pc_{line.device.device_id}_{chat}", kind)
 
 
 async def _until_over(line: Line, beside: list) -> None:
@@ -659,6 +679,8 @@ async def _listen(line: Line) -> None:
         elif kind in HELPER_KINDS and not connect_helpers.receive(line.device.uid, line.device.device_id, message):
             await line.end("protocol")
             return
+        elif kind == "news":
+            _news(line, message)
         await pace.wait()
 
 

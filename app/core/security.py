@@ -210,6 +210,9 @@ class CustomSecurityMiddleware:
                     # the app page that hands the result back.
                     headers.remove(b"content-security-policy")
                     headers.set(b"x-frame-options", b"SAMEORIGIN")
+                if path == "/push-worker.js":
+                    # The service worker loads nothing and calls nobody.
+                    headers.set(b"content-security-policy", b"default-src 'none'")
                 if path in OAUTH_CALLBACK_PATHS:
                     headers.set(b"content-security-policy", route_csp or b"default-src 'none'; frame-ancestors 'none'")
                     headers.set(b"referrer-policy", b"no-referrer")

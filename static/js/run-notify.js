@@ -5,10 +5,12 @@
 //
 // Never asked for unprompted. The live line offers it once a run takes a
 // while (agent-activity.js renders the offer), Settings has the switch.
-// Only where a page may show one with `new Notification()`: desktop
-// browsers. Android's Chrome wants a service worker for it, an iPhone or
-// iPad allows it only to an app on the home screen, through one too; there
-// is nothing to offer or switch (the iOS app brings push).
+// An open tab says it itself with `new Notification()`, which only desktop
+// browsers allow. Where the browser can be reached while consens.io is closed
+// (App.push), the same switch signs it on, the tab hands what it sees to the
+// service worker, and each end is said once. That is all there is on a phone,
+// and on an iPhone only from the home screen; elsewhere there is nothing to
+// offer or switch.
 // The switch is this device's (localStorage): the permission belongs to the
 // browser, not to the account. The states are tab-status.js's.
 (function () {
@@ -48,7 +50,8 @@
   }
   function track(name, data) { App.trackAppEvent?.(name, data); }
 
-  function supported() {
+  // Whether an open tab may show one itself.
+  function tabMay() {
     if (constructorRefused || !window.isSecureContext || typeof window.Notification !== "function"
       || typeof window.Notification.requestPermission !== "function") return false;
     const agent = navigator.userAgent || "";
@@ -56,11 +59,21 @@
     // iPadOS names itself a Mac.
     return !(/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
   }
+  function supported() {
+    return tabMay() || Boolean(App.push?.supported());
+  }
   function permission() {
     return supported() ? window.Notification.permission : "unsupported";
   }
   function enabled() {
-    return permission() === "granted" && read(PREF_KEY) !== "off";
+    // A phone is told only after the switch (wanted), so without it nothing is on.
+    return permission() === "granted" && (tabMay() ? read(PREF_KEY) !== "off" : read(PREF_KEY) === "on");
+  }
+
+  // Said yes to on this device: what a server is told of needs more than a
+  // permission the browser has from somewhere else.
+  function wanted() {
+    return enabled() && read(PREF_KEY) === "on";
   }
 
   // ---- The offer in the live line --------------------------------------
@@ -99,12 +112,24 @@
       result = window.Notification.permission || result;
     }
     if (result === "granted") {
-      write(PREF_KEY, "on");
-      if (runId) confirmed.add(runId);
+      if (await switchOn()) {
+        if (runId) confirmed.add(runId);
+      } else result = "unreachable";
     } else if (runId) declined.add(runId);
     track("app_run_notify", { source, result });
     changed();
     return result;
+  }
+
+  // A tab goes on by itself where its browser cannot be reached just now
+  // (sync tries again with the next page); a phone has nothing else.
+  async function switchOn() {
+    write(PREF_KEY, "on");
+    const reached = await App.push?.sync();
+    if (reached || tabMay()) return true;
+    write(PREF_KEY, "off");
+    App.toast?.({ message: "Notifications couldn’t be switched on. Try again.", tone: "error" });
+    return false;
   }
 
   // ---- The notifications -------------------------------------------------
@@ -179,7 +204,13 @@
     });
   }
 
+  const KIND = { ready: "done", failed: "failed", asking: "waiting", paused: "waiting" };
   function show(run, state) {
+    if (App.push?.active() && run.bookmark?.id && !temporary(run)) {
+      App.push.tell(run.bookmark.id, KIND[state]);
+      return;
+    }
+    if (!tabMay()) return;
     // A temporary chat's title is its question: the notification only says
     // what happened.
     const title = temporary(run) ? App.t("Temporary chat") : chatTitle(run) || "consens.io";
@@ -299,13 +330,8 @@
     const input = event.target;
     if (!input.checked) {
       write(PREF_KEY, "off");
+      App.push?.sync();
       track("app_run_notify", { source: "settings", result: "off" });
-      changed();
-      return;
-    }
-    if (permission() === "granted") {
-      write(PREF_KEY, "on");
-      track("app_run_notify", { source: "settings", result: "granted" });
       changed();
       return;
     }
@@ -329,5 +355,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();
 
-  App.runNotify = Object.freeze({ supported, permission, enabled, offer, ask });
+  App.runNotify = Object.freeze({ supported, permission, enabled, wanted, offer, ask });
 })();

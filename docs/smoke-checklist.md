@@ -39,11 +39,21 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Rückfrage des Agenten im Hintergrund → „Waiting for your decision.“ bzw.
       „The Agent is waiting for you.“. Einstellungen › Agent: Schalter zeigt
       den Stand des Browsers (erlaubt / fragt / blockiert, dann gesperrt);
-      Aus hält auf diesem Gerät. Android und iPhone: kein Angebot, kein
-      Schalter. Lauf starten und sofort den Tab wechseln: das Angebot kommt
+      Aus hält auf diesem Gerät. Android und iPhone ohne Push-Schlüssel auf dem
+      Server: kein Angebot, kein Schalter. Lauf starten und sofort den Tab wechseln: das Angebot kommt
       beim Zurückkehren und zählt erst dann. Derselbe Chat in zwei Tabs, einer
       vorne: keine Meldung; beide verborgen: eine. Automatisiert: `run-notify.test.mjs`,
       `agent-calm-progress.test.mjs`, `tests/e2e/test_run_notify_frontend.py`.
+- [ ] Mitteilungen bei geschlossener App (braucht `WEB_PUSH_*` auf dem Server und
+      echte Geräte): Schalter in Chrome auf Android und am Desktop an, lange
+      Antwort starten, App schließen → eine Mitteilung mit dem Chattitel, der
+      Tipp öffnet genau diesen Chat; mit offener App vorne keine. iPhone: in
+      Safari kein Schalter, als Seite auf dem Home-Bildschirm schon; dort auch
+      den Tipp bei ganz geschlossener App prüfen. Antwort über das eigene Abo:
+      dasselbe. Rückfrage: eine Mitteilung, nach der Antwort die nächste an
+      ihrer Stelle. Abmelden → keine mehr, auch nicht nach dem Anmelden mit
+      einem zweiten Konto für Chats des ersten. Automatisiert: `test_push.py`,
+      `push.test.mjs`, `push-worker.test.mjs`, `tests/e2e/test_push_frontend.py`.
 - [ ] Sidebar-Breite (2026-10-08, Desktop ≥1100px): rechte Sidebar-Kante
       greifen (Cursor wird zum Doppelpfeil, dünne Linie erscheint) und ziehen →
       Sidebar, Zahnrad-Fußzeile und Toggle folgen, die Lesespalte bleibt mittig;

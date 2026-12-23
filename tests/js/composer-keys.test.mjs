@@ -81,6 +81,22 @@ describe("typing with the caret elsewhere", () => {
     }
   });
 
+  it("leaves a button reached with Tab its keys, not one that was clicked", () => {
+    const ctx = boot();
+    const copy = ctx.at("copy");
+    const matches = copy.matches.bind(copy);
+    let ring = false;
+    copy.matches = selector => (selector === ":focus-visible" ? ring : matches(selector));
+    copy.focus();
+    // The browser shows the ring with the first key after the click.
+    ring = true;
+    ctx.press("H");
+    expect(ctx.inField()).toBe(true);
+    copy.focus();
+    ctx.press("H");
+    expect(ctx.document.activeElement).toBe(copy);
+  });
+
   it("waits behind a menu, a window and an open drawer", () => {
     const ctx = boot();
     const blocked = () => { ctx.press("a", {}, ctx.document.body); return !ctx.inField(); };

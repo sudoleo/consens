@@ -156,8 +156,9 @@ async function performLogout() {
     await settingsSent;
     await deletesSent;
     await temporaryLeft;
-    // This browser is no longer allowed on the user's computers.
-    await Promise.race([window.App?.connectAccess?.leave?.(), new Promise(resolve => setTimeout(resolve, 3000))]);
+    // This browser is no longer allowed on the user's computers and gets no
+    // more of the account's notifications.
+    await Promise.race([Promise.allSettled([window.App?.connectAccess?.leave?.(), window.App?.push?.leave?.()]), new Promise(resolve => setTimeout(resolve, 3000))]);
     await signOut(auth);
     setActiveAuthIdentity(null);
     resetLoadedRunAfterLogout();

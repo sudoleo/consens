@@ -31,7 +31,8 @@ def test_a_cut_line_moves_nothing_and_says_one_thing(browser, phase4_server):
         expect(page.locator("#agentAnswerBody")).to_contain_text("drei Monate")
         page.wait_for_timeout(1200)
         computer.devices[0]["online"] = False
-        page.evaluate("() => window.__end()")
+        # Asking for the turn again finds the computer away as well.
+        page.evaluate("() => { window.__refuse = { status: 503, error: 'x', code: 'device_offline' }; window.__end(); }")
         expect(page.locator("#agentAnswer")).to_contain_text("Warte auf MacBook Pro")
         # The line may arrive with its own motion; after that it stays.
         page.wait_for_timeout(500)

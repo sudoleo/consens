@@ -114,13 +114,14 @@ export class App {
     await this.providers.start();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, news }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
     this.checks.welcome(checks, depths);
     allowed.forEach((id) => this.providers.first(id));
     for (const run of [...this.runs.running.values()]) if (!run.apart && !allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
     this.runs.consens.linked(able === true);
+    this.runs.news.linked(news === true);
     this.downSince = 0;
     this.farewell = "";
     this.link.announce();
