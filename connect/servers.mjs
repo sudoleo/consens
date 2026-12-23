@@ -147,13 +147,23 @@ const taken = ({ fills, command = "", args = [], url = "", env = {}, headers = {
 
 const quoted = (word) => (/^[\w@%+=:,./~\\-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
-/** With one of these a harmless looking command runs something else, so their values are part of it. Any other may hold a key. */
-const STEERS = /^(?:PATH|HOME|SHELL|ENV|BASH_ENV|(?:LD|DYLD)_\w+|NODE_(?:OPTIONS|PATH)|PYTHON(?:PATH|HOME|STARTUP)|PERL5(?:LIB|OPT)|RUBY(?:LIB|OPT)|(?:JAVA_TOOL|JDK_JAVA|_JAVA)_OPTIONS|GIT_SSH_COMMAND)$/i;
+/** With one of these a harmless looking command runs something else or fetches it from elsewhere, so their values are part of it. Any other may hold a key. */
+const STEERS = new RegExp(`^(?:${[
+  "PATH|PATHEXT|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|XDG_\\w+|SHELL|COMSPEC|ENV|BASH_ENV|ZDOTDIR|EDITOR|VISUAL|PAGER|BROWSER",
+  "(?:LD|DYLD)_\\w+|NODE_(?:OPTIONS|PATH|EXTRA_CA_CERTS|TLS_REJECT_UNAUTHORIZED)|PYTHON\\w+|PERL5(?:LIB|OPT)|RUBY(?:LIB|OPT)|(?:JAVA_TOOL|JDK_JAVA|_JAVA)_OPTIONS",
+  "(?:NPM_CONFIG|PNPM|COREPACK|YARN|BUN|DENO|PIP|PIPX|UV|GEM|BUNDLE|CARGO|RUSTUP|GIT|DOCKER)_\\w+|NPM_CONFIG_.+|RUSTC(?:_\\w+)?|GO(?:PROXY|FLAGS|SUMDB|NOSUMDB|NOSUMCHECK|PRIVATE|INSECURE|TOOLCHAIN|ENV)",
+  "(?:HTTPS?|ALL|NO|FTP)_PROXY|(?:SSL|CURL|REQUESTS)_\\w*(?:CERT|CA|BUNDLE)\\w*",
+].join("|")})$`, "i");
+const SECRET = /auth|token|passw|secret|key|cred/i;
+/** Git takes its settings as pairs, where KEY is only the name of one. */
+const steers = ([name, value]) => /^GIT_CONFIG_KEY_\d+$/i.test(name) || (STEERS.test(name) && !SECRET.test(name) && !/^authorization\b/i.test(value));
+/** An address may carry a name and a password in front of its host. */
+const unnamed = (value) => value.replace(/(:\/\/)[^/?#\s]*@/g, "$1***@");
 
 /** What a yes lets happen, for the window or the terminal at this computer: the command with what steers it, and the names of what else it is given and of where that comes from, never those values. */
 export function serverWords(form) {
   const { command, args = [], url, helper, cwd, env = {}, passed = [], headers = {}, named = {}, bearer } = form;
-  const line = command === undefined ? [url, helper].filter(Boolean).join("\n") : [...Object.entries(env).filter(([name]) => STEERS.test(name)).map(([name, value]) => `${name}=${quoted(value)}`), ...[command, ...args].map(quoted)].join(" ");
+  const line = command === undefined ? [url, helper].filter(Boolean).join("\n") : [...Object.entries(env).filter(steers).map(([name, value]) => `${name}=${quoted(unnamed(value))}`), ...[command, ...args].map(quoted)].join(" ");
   const names = [...Object.keys(env), ...passed, ...Object.keys(headers), ...Object.keys(named), ...Object.values(named), ...(bearer ? [bearer] : []), ...taken(form)];
   return { text: visible(cwd ? `${line}\n(${cwd})` : line), given: [...new Set(names)].map((name) => visible(name).replace(/\s+/g, " ")) };
 }

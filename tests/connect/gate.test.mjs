@@ -591,11 +591,11 @@ async function atConsens(t) {
   const address = `/agent/chats/${all.chat}/turns/${turn.id}/review`;
   let begun;
   const begin = async (more = { automatic: true }) => {
-    const answer = await all.server.ask("PATCH", address, { request_id: "check-1", findings_to_agent: true, ...more });
+    const answer = await all.browser.send(all.server, `PATCH ${address}`, { request_id: "check-1", findings_to_agent: true, ...more });
     if (answer.status === 200) begun = answer;
     return answer;
   };
-  const finish = async (more = {}, audit = FOUND) => { await all.server.ask("PATCH", address, { request_id: "check-1", review: { ...begun.json.review, status: "succeeded", audit }, ...more }); return settled(all, all.chat); };
+  const finish = async (more = {}, audit = FOUND) => { await all.browser.send(all.server, `PATCH ${address}`, { request_id: "check-1", review: { ...begun.json.review, status: "succeeded", audit }, ...more }); return settled(all, all.chat); };
   return { ...all, turn, begin, finish };
 }
 

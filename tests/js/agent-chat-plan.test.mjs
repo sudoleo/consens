@@ -366,6 +366,36 @@ describe('a message on the own plan', () => {
       await running;
     });
 
+  // Being allowed at the computer takes a moment, and the answer is still for the question that stood there.
+  it.each([['Allow once', 'continue'], ['Don’t allow', 'deny']])('takes the answer to a question of the own computer: %s', async (label, action) => {
+    const { w, d, send } = await boot({ access: ['connect-key', 'connect-access'] });
+    const host = d.createElement('div'); host.id = 'agentHold'; host.hidden = true;
+    d.getElementById('questionInput').before(host);
+    const said = [];
+    w.App.connectAccess = { ...w.App.connectAccess, ready: async () => true };
+    w.App.connectKey = { ...w.App.connectKey, sum: async text => `sum of ${text}`,
+      sent: async ({ body, sign }) => { said.push([sign, body]); return new Response('{"status":"decided"}'); } };
+    const hold = { id: 'b00000000001', at: new Date().toISOString(), timeout_seconds: 43200, kind: 'access', proof: true,
+      access: { kind: 'command', command: 'npm install', why: '', folder: '' } };
+    let end;
+    const stream = w.streamSSERequest.getMockImplementation();
+    w.streamSSERequest.mockImplementation(async (url, payload, signal, handlers) => {
+      handlers.hold.receive(w.App.connect.stream(url, payload).frame('hold', { hold }));
+      await new Promise(resolve => { end = resolve; });
+      return stream(url, payload);
+    });
+    const running = send('Set it up');
+    await vi.waitFor(() => expect(host.querySelector('.agent-hold-card')).not.toBeNull());
+    await vi.waitFor(() => expect(host.querySelector('[data-settling]')).toBeNull());
+    [...host.querySelectorAll('button')].find(button => button.textContent === label).click();
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    expect(said[0][0]).toBe(action !== 'deny');
+    expect(said[0][1]).toMatchObject({ id: hold.id, action });
+    expect(said[0][1].shown).toBe(action === 'deny' ? undefined : `sum of ${JSON.stringify(hold)}`);
+    end();
+    await running;
+  });
+
   it('keeps unread notes out of the next account when the login changes during rendering', async () => {
     const { w } = await boot();
     const id = `pc_${DEVICE}_${CHAT}`;

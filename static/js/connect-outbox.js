@@ -95,7 +95,8 @@
 
   // `message`: {id?, text, files, model_id, reasoning_effort, project, timezone, tried?}
   async function put(chatId, message) {
-    const fresh = { id: crypto.randomUUID(), at: Date.now(), tried: false, ...message, files: message.files || [] };
+    const fresh = { id: crypto.randomUUID(), at: Date.now(), tried: false, ...message, files: message.files || [],
+      ...(message.fileIds ? { sums: await connect.sums(message.fileIds) } : {}) };
     const uid = who();
     let stale = null;
     const stored = await store.change(chatId, old => {
@@ -105,7 +106,7 @@
       if (old.tried || leased(old) || fresh.tried) return undefined;
       const files = [...old.files, ...fresh.files];
       if (files.length > (App.attachments?.maxFiles || files.length)) return undefined;
-      const { stopped, fileIds, meta, ...rest } = old;
+      const { stopped, fileIds, meta, sums, ...rest } = old;
       return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
     });
     if (!stored) return false;
@@ -209,6 +210,9 @@
         fileIds.push(data.file.id);
         meta.push(data.file);
       }
+      // Another page may have sent them, and they belong under the signature of this message.
+      fileIds.forEach((file, index) => connect.attached(file, item.sums?.[file] || item.files[index] || {}));
+      const sums = await connect.sums(fileIds);
       const plan = connect.planOf(item.model_id);
       const named = App.connectMention?.named(App.quote?.split?.(item.text).typed ?? item.text, device) || [];
       const check = App.planChecker?.wish?.(plan, device);
@@ -219,7 +223,7 @@
       };
       const { project, ...plain } = body();
       // From here on it may have arrived, whatever comes back.
-      if (!(await mine({ tried: true, fileIds, meta }))) return "";
+      if (!(await mine({ tried: true, fileIds, meta, sums }))) return "";
       let result = await post(id, listed && project ? { ...plain, project } : plain, headers);
       if (result.code === "access_changed" && !listed) {
         if (!(await mine({}))) return "";

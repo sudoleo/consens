@@ -6,7 +6,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 // Markdown (markdown-stream.js addTableTools). It copies the cells the model
 // wrote, also where a shape was drawn from them (answer-shapes.js), and it
 // adds no text to the answer.
-const VENDOR = ["static/vendor/marked/12.0.2/marked.min.js", "static/vendor/dompurify/3.4.17/dist/purify.min.js"];
+const VENDOR = ["static/vendor/marked/12.0.2/marked.min.js", "static/vendor/dompurify/3.5.2/dist/purify.min.js"];
 
 function boot({ rich = false, clipboard } = {}) {
   const writeText = vi.fn(async () => {});

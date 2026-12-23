@@ -467,7 +467,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /agent/chats/{chat}/find`, `POST /access/folders/{folder}/find`:
   [Dateien mit `@`](#dateien-mit-)
 - `PUT /files/{chat}/{file}` (Name in `query.name`), `GET /files/{chat}/{file}`.
-  `{file}`: 32 Hex-Zeichen
+  `{file}`: 32 Hex-Zeichen. Welche Bytes gemeint sind, sagt die Nachricht: [`attached`](#unterschrift)
 
 `accepted` kommt erst, wenn die Nachricht auf der Platte liegt. Dieselbe
 `client_request_id` startet nie ein zweites Mal, eine wiederholte Notiz mit
@@ -1359,7 +1359,9 @@ der Kontoeinstellung `findings_to_agent` gehen alle Anmerkungen zur Antwort in *
 Durchgang an die Sitzung, die geantwortet hat. Sie schreibt den Satz neu oder sagt in
 einem Satz, warum er stehen bleibt. Gilt für alle drei Quellen und für eine angeklickte
 Prüfung, wenn ein Prüfer gewählt ist (dort stand, wer zahlt); die Oberfläche schickt dafür
-`findings_to_agent: true` mit `POST` oder dem ersten `PATCH …/review`.
+`findings_to_agent: true` mit `POST` oder dem ersten `PATCH …/review`. Damit sagt die Prüfung der KI
+etwas: Wo der Chat für eine Nachricht eine [Unterschrift](#unterschrift) verlangt, brauchen `POST`, das
+erste `PATCH` und das mit dem Ergebnis sie auch. Ohne sie stehen die Anmerkungen nur bei der Antwort.
 
 - **Es zahlt das antwortende Abo**, eine Anfrage je Antwort. Ohne Anmerkungen gibt es
   keine, eine zweite nach einer unbrauchbaren Ausgabe auch nicht.
@@ -1699,6 +1701,23 @@ Kennung der Rückfrage verhindern weiter, dass etwas doppelt geschieht.
 | 403 `device_unknown` | dieser Browser ist am Computer nicht freigegeben |
 | 403 `proof_expired`, dazu `now` | Uhr daneben oder `nonce` schon benutzt: einmal mit `now` neu unterschreiben |
 
+**Was der Mensch gesehen hat, steht mit im Körper** und ist damit unterschrieben. Das
+Programm vergleicht es mit dem, was es hat, und nimmt die Anfrage sonst nicht:
+
+| Feld | Bei | Inhalt | Passt es nicht |
+|---|---|---|---|
+| `shown` | `…/hold`, alles außer `deny` | `hex(SHA-256(JSON.stringify(hold)))` über die Rückfrage, wie sie ankam | 409 `hold_changed`, sie wartet weiter |
+| `attached` | `POST /agent` mit `file_ids` | `{Datei-ID: {name, sum}}`, `sum = hex(SHA-256(Bytes))`, für jede Datei, die dieser Browser geschickt hat | 409 `file_changed`, nichts beginnt |
+
+Eine Datei, die `attached` nicht nennt, muss schon zu einer Nachricht dieses Chats gehören
+(noch einmal gefragt nach dem Neuladen) oder von der KI stammen. Die Seite schickt beide
+Felder immer, auch an ein Programm, das sie überliest. Eine Meldung im `hello` gibt es dafür
+nicht: Sie käme über dieselbe Leitung, vor der die Unterschrift schützt. Fehlt ein Feld ganz,
+gilt die Anfrage: So bleiben offene Tabs mit älterer Seite benutzbar, und wegnehmen kann es
+unterwegs niemand, weil der ganze Körper unterschrieben ist. Eine geänderte Berechnung
+bekommt ein neues Feld neben dem alten. Nachrichten im Postausgang behalten ihre
+Prüfsummen (`sums`) im Browser.
+
 **Ein Gerät freigeben.** `POST /access/devices {spki, name, proof}` (`spki` in Base64,
 `name` wie „iPhone, Safari“, mit dem neuen Schlüssel unterschrieben) → 202 `{id,
 state, code}`. Am Computer erscheint die Frage mit Name und `code` (acht Ziffern,
@@ -1741,7 +1760,8 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
   auf jeder Stufe: Die nächste Antwort liest sie alle. Sonst 409 `chat_unsigned`, und die
   Seite bietet einen neuen Chat an. Auch deshalb unterschreibt sie immer, sobald sie kann.
   Chats aus der Zeit davor gelten als nicht unterschrieben. Ein abgezweigter Chat gilt nur
-  dann als unterschrieben, wenn jeder Chat es ist, aus dem seine Nachrichten stammen.
+  dann als unterschrieben, wenn jeder Chat es ist, aus dem seine Nachrichten stammen. Wird aus einer
+  Nebenfrage ohne Unterschrift ein eigener Chat, beginnt er auf `own`.
 - Über dem Erteilten: 409 `access_denied`. Unbekannter Ordner: 409 `folder_unknown`.
   Verschoben, gelöscht oder inzwischen gesperrt: 409 `folder_gone`. Nie wird still
   etwas anderes genommen.
@@ -1753,7 +1773,8 @@ Auf `folder` und `all` brauchen auch Notizen (`…/notes`) eine Unterschrift. **
 aufrufen. Helfer erben die Stufe ihres Chats und bekommen nie mehr. Zwei Routen kommen
 auf jeder Stufe ohne aus:
 - `…/review`: Der Prüfer bekommt nur den Text des Chats, in einem leeren Ordner ohne
-  Dateien und Befehle, und nichts aus dieser Anfrage außer Modell und Nachdenken.
+  Dateien und Befehle, und aus dieser Anfrage nur Modell, Nachdenken und die Worte des Nutzers an seine
+  Prüfer. Was er findet, erfährt die KI des Chats nur mit Unterschrift ([Verfeinern](#verfeinern)).
 - `…/notes/{note}/now`: Sie trägt keinen Text und kennt nur Notizen, die mit Unterschrift
   angekommen sind.
 
@@ -1784,8 +1805,9 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
   jede bleibt als Aktivität `{kind: "hold", id: "hold/hold-<id>", state: "waiting" |
   "continue" | "always" | "deny" | "choose" | "steer" | "timeout" | "over", …}` im Turn.
 
-`POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, proof?}`
-→ 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`. Dieselbe Antwort noch
+`POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, shown?, proof?}`
+→ 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`, 409 `hold_changed`
+([`shown`](#unterschrift)). Dieselbe Antwort noch
 einmal ist wieder 200; hat ein anderes Fenster anders entschieden, auch nur mit einer
 anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`:
 
@@ -1933,6 +1955,8 @@ Slash-Befehle bleiben immer aus. Gelesen wird nur, geändert nie etwas.
   Codex über `config.mcp_servers` in `thread/start` und `thread/resume`. Was in einer Konfiguration nur mit Namen steht
   (`${NAME}`, `env_vars`), kommt aus der Umgebung des Programms. Fenster und Terminal nennen jeden
   Namen, den ein Eintrag bekommt, auch den der Variable hinter `${NAME}` in einem Header, und nie einen Wert.
+  Ausgenommen sind Variablen, die bestimmen, was der Befehl ausführt oder woher er es holt (`STEERS`,
+  z. B. `PATH`, `NODE_OPTIONS`, `npm_config_registry`): Sie stehen mit Wert im Befehl, Zugangsdaten darin nicht.
   Im Fenster stehen sie unter dem Befehl in dem Feld, das bis zum Ende gelesen sein muss.
 - **Skills** sind für beide derselbe Text: Das Programm legt eine geprüfte Kopie unter
   `~/.consens/skills/<print>/<Name>` ab und nennt dem Modell Name, Beschreibung und Datei. So gilt auch während

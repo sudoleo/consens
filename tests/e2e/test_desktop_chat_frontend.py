@@ -347,6 +347,8 @@ def test_nothing_of_the_account_is_left_after_signing_out(desk, phase4_server):
     page.wait_for_function("() => sessionStorage.getItem('consensio.draftFiles.v1')")
     tab = second_tab(page, phase4_server)
     expect(tab.locator("#attachmentBar")).to_contain_text("Geheim")
+    address = page.evaluate("() => window.auth.currentUser.email")
+    assert address in page.locator("#accountIdentity").get_attribute("title")
     leave = """() => { localStorage.removeItem(Object.keys(localStorage).find(key => key.startsWith('firebase:authUser')) || '');
       return window.__switchE2EUser(null); }"""
     page.evaluate(leave)
@@ -366,6 +368,10 @@ def test_nothing_of_the_account_is_left_after_signing_out(desk, phase4_server):
         rest = repr({**kept["session"], **kept["local"]})
         for word in ("Geheim", "Zuletzt", "account-a", FIRST, SECOND):
             assert word not in rest, (word, kept)
+        # Also not where only a pointer or a screen reader finds it.
+        shown = one.evaluate("() => document.body.outerHTML")
+        for word in (address, "Mietvertrag prüfen", "Geheim"):
+            assert word not in shown, word
         assert path(one) == "/app"
     page.go_back()
     page.wait_for_timeout(500)

@@ -14,7 +14,7 @@ import { chatMeta } from "../../connect/frames.mjs";
 import { forgetToken, readDevice } from "../../connect/pair.mjs";
 import { locate, locked, writeJson } from "../../connect/paths.mjs";
 import { blocked } from "../../connect/places.mjs";
-import { plainText, visible } from "../../connect/proof.mjs";
+import { plainText, sumOf, visible } from "../../connect/proof.mjs";
 import { Browser } from "./browser.mjs";
 import { setCommands } from "../../connect/providers/index.mjs";
 import { computer, connected, granted, newChat, question, settled, tempDir, until } from "./helpers.mjs";
@@ -322,6 +322,28 @@ test("a lock somebody left behind holds nobody up", () => {
   }
 });
 
+test("a message takes along the files its author attached, and no others", async (t) => {
+  const { server, browser, folder, drivers } = await granted(t);
+  const chat = await newChat(server);
+  const [file, other] = ["ab".repeat(16), "cd".repeat(16)];
+  const put = (id, name, words) => server.ask("PUT", `/files/${chat}/${id}?name=${encodeURIComponent(encodeURIComponent(name))}`, Buffer.from(words));
+  await put(file, "notes/plan ü.txt", "hello");
+  await put(other, "b.txt", "hello");
+  const ask = (file_ids, attached) => browser.send(server, "POST /agent", inFolder(chat, "read it", folder, { file_ids, ...(attached === undefined ? {} : { attached }) }));
+  const good = { name: "notes/plan ü.txt", sum: sumOf("hello") };
+  for (const attached of [{ [file]: { ...good, sum: sumOf("hello!") } }, { [file]: { ...good, name: "b.txt" } }, { [file]: null }, {}, { [other]: good }, null, "x"]) {
+    const said = await ask([file], attached);
+    assert.deepEqual([said.status, said.json.code], [409, "file_changed"], JSON.stringify(attached));
+  }
+  assert.equal(drivers.claude.log.length, 0);
+  assert.equal((await ask([file], { [file]: good })).frames.at(-1).type, "final");
+  // Asked with again by a page that never had the file: the chat knows it already. The other one it does not.
+  assert.equal((await ask([file], {})).frames.at(-1).type, "final");
+  assert.equal((await ask([file, other], { [file]: good })).json.code, "file_changed");
+  // Pages that do not know the field yet go on working.
+  assert.equal((await ask([other])).frames.at(-1).type, "final");
+});
+
 test("a chat works in the very folder it was asked for, not in another one of that name", async (t) => {
   const { server, app, browser, folder, project, drivers } = await granted(t);
   const swap = () => { fs.renameSync(project, `${project}-old`); fs.mkdirSync(project); };
@@ -548,6 +570,72 @@ test("a review needs no signature because it gets the text and nothing of the co
     assert.deepEqual([asked.review, asked.commands, asked.access, asked.session, asked.attachments], [true, false, undefined, "", []]);
     assert.ok(!asked.workspace.startsWith(project) && asked.workspace.endsWith("empty"), asked.workspace);
     assert.ok(!asked.text.includes("run something") && !asked.text.includes(project));
+  }
+});
+
+test("the notes of a check reach the AI of a chat with the user's files only from an approved browser", async (t) => {
+  const { server, app, browser, folder } = await granted(t);
+  const project = { id: folder, access: "all" };
+  const claims = [{ anchor: "Hello from the fake plan.", kind: "wrong", sentence_id: 1, anchor_occurrence: 0, dissent: [{ model: "Gemini", kind: "wrong", note: "NOTED", mark: 1 }] }];
+  const told = async (chat) => {
+    await until(() => app.runs.idle);
+    await browser.send(server, "POST /agent", question(chat, "go on", { project }));
+    return app.runs.drivers.claude.log.at(-1).text;
+  };
+  const answered = async () => {
+    const chat = await newChat(server);
+    const { turn } = (await browser.send(server, "POST /agent", question(chat, "hi", { project }))).frames.at(-1).data;
+    return { chat, address: `/agent/chats/${chat}/turns/${turn.id}/review` };
+  };
+  const byConsens = async (begins, ends) => {
+    const { chat, address } = await answered();
+    const { json: { review } } = await begins(`PATCH ${address}`, { request_id: "c1", findings_to_agent: true, automatic: false });
+    const { json } = await ends(`PATCH ${address}`, { request_id: "c1", stopped: true, review: { status: "succeeded", answer_hash: review.answer_hash, audit: { reviewers: [], claims, unplaced: [] } } });
+    assert.equal(json.review.audit.claims[0].dissent[0].note, "NOTED", "it is shown either way");
+    return told(chat);
+  };
+  const signed = (action, body) => browser.send(server, action, body);
+  const plain = (action, body) => server.ask(...action.split(" "), body);
+  assert.match(await byConsens(signed, signed), /NOTED/);
+  for (const [begins, ends] of [[plain, plain], [signed, plain], [plain, signed]]) assert.equal(await byConsens(begins, ends), "go on");
+
+  for (const [send, mended] of [[signed, true], [plain, false]]) {
+    const { chat, address } = await answered();
+    const { review } = (await send(`POST ${address}`, { model_id: "plan:chatgpt:gpt-test", client_request_id: "c2", findings_to_agent: true })).frames.at(-1).data;
+    assert.deepEqual([review.status, Boolean(review.audit.feedback)], ["succeeded", mended]);
+    assert.equal(await told(chat) !== "go on", mended);
+  }
+});
+
+test("a check without a signature in a chat of its own leaves that chat where it is", async (t) => {
+  const { server, app, browser } = await granted(t);
+  const ask = async (send, more) => {
+    const chat = await newChat(server);
+    const { turn } = (await browser.send(server, "POST /agent", question(chat, "hi"))).frames.at(-1).data;
+    await send(`PATCH /agent/chats/${chat}/turns/${turn.id}/review`, { request_id: "c1", ...more });
+    return app.store.get(chat).signed;
+  };
+  const plain = (action, body) => server.ask(...action.split(" "), body);
+  assert.equal(await ask(plain, {}), true, "notes that are only shown say nothing to the AI");
+  assert.equal(await ask(plain, { findings_to_agent: true }), false);
+  assert.equal(await ask((action, body) => browser.send(server, action, body), { findings_to_agent: true }), true);
+});
+
+test("a chat made from a question on the side goes as far as what was said there was signed", async (t) => {
+  const { server, app, browser } = await granted(t);
+  const all = { project: { id: "", access: "all" } };
+  for (const [how, access] of [["signed", "all"], ["plain", "own"]]) {
+    const chat = await newChat(server);
+    await browser.send(server, "POST /agent", question(chat, "hi"));
+    const side = (await server.ask("POST", `/agent/chats/${chat}/side`, {})).json.chat_id;
+    const body = question(side, "and this?");
+    assert.equal((await (how === "signed" ? browser.send(server, "POST /agent", body) : server.ask("POST", "/agent", body))).status, 200);
+    assert.equal((await browser.send(server, "POST /agent", question(chat, "now more", all))).status, 200);
+    const { chat_id: made } = (await server.ask("POST", `/agent/chats/${side}/branch`, {})).json;
+    const { project, keyed } = app.store.get(made);
+    assert.deepEqual([project.access, keyed], [access, true], how);
+    const next = await browser.send(server, "POST /agent", question(made, "go on", all));
+    assert.deepEqual(codeOf(next), how === "signed" ? [200, undefined] : [409, "chat_unsigned"]);
   }
 });
 

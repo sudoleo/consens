@@ -49,6 +49,26 @@ class SecurityHeadersTests(unittest.TestCase):
         self.assertEqual(len(self._raw("/two-cookies", b"content-security-policy")), 1)
         self.assertEqual(self._raw("/two-cookies", b"x-frame-options"), [b"DENY"])
 
+    def _policy(self, path):
+        [value] = self._raw(path, b"content-security-policy")
+        return dict(part.strip().partition(" ")[::2] for part in value.decode().split(";") if part.strip())
+
+    def test_forms_stay_here_and_no_page_is_framed(self):
+        for path in ("/", "/topics/x", "/s/abc", "/admin", "/no-such-page"):
+            policy = self._policy(path)
+            self.assertEqual((policy["form-action"], policy["frame-ancestors"]), ("'self'", "'none'"), path)
+            self.assertEqual(self._raw(path, b"x-frame-options"), [b"DENY"])
+
+    def test_the_app_may_show_its_own_blobs(self):
+        # Safari holds frame-ancestors of a page against the blobs it frames,
+        # and next to frame-ancestors a browser no longer reads the header.
+        for path in ("/app", "/app/tasks"):
+            policy = self._policy(path)
+            self.assertNotIn("frame-ancestors", policy)
+            self.assertEqual(policy["form-action"], "'self'")
+            self.assertIn("blob:", policy["frame-src"])
+            self.assertEqual(self._raw(path, b"x-frame-options"), [b"DENY"])
+
     def test_oauth_callback_keeps_its_own_policy(self):
         self.assertEqual(
             self._raw("/agent/google/callback", b"content-security-policy"),

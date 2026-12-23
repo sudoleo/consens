@@ -11,7 +11,7 @@ function boot({ highlights = true, reduced = false, streaming, visibility } = {}
     // Settings > Display > Streaming animation, when the test sets it.
     ...(streaming === undefined ? [] : ["static/js/user-settings.js"]),
     "static/vendor/marked/12.0.2/marked.min.js",
-    "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+    "static/vendor/dompurify/3.5.2/dist/purify.min.js",
     "static/js/markdown-stream.js",
     "static/js/stream-reveal.js",
   ], {

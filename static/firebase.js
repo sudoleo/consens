@@ -993,7 +993,12 @@ onIdTokenChanged(auth, async (user) => {
         const upgradeLinkOff = document.getElementById("upgradeLink");
         if (upgradeLinkOff) upgradeLinkOff.style.display = "none";
         const accountIdentityOff = document.getElementById("accountIdentity");
-        if (accountIdentityOff) { accountIdentityOff.hidden = true; accountIdentityOff.textContent = ""; accountIdentityOff.onclick = null; }
+        if (accountIdentityOff) {
+          accountIdentityOff.hidden = true;
+          accountIdentityOff.textContent = "";
+          accountIdentityOff.onclick = null;
+          for (const name of ["title", "aria-label"]) accountIdentityOff.removeAttribute(name);
+        }
         const accountPlanLineOff = document.getElementById("accountPlanLine");
         if (accountPlanLineOff) accountPlanLineOff.hidden = true;
 

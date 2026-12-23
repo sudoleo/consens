@@ -454,7 +454,9 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   u. a. verboten), und ihr `style`-Attribut darf nur setzen, wie Worte und
   Kästen an ihrem Platz aussehen (`keepAnswerStyle` liest die Deklarationen
   über `element.style`; Position, Abstände, Größen, Transformationen und
-  `z-index` fallen weg). Tests: `tests/js/markdown-answer-isolation.test.mjs`,
+  `z-index` fallen weg). Von `class` bleiben nur die Namen, die der Renderer
+  selbst schreibt (`ANSWER_CLASS`): Wer dort eine neue Klasse ins Markup
+  setzt, trägt sie ein. Tests: `tests/js/markdown-answer-isolation.test.mjs`,
   `tests/e2e/test_answer_html_isolation.py`.
 - **CI**: `.github/workflows/tests.yml` (Backend/Frontend bei jedem Push,
   `dependency-audit` mit pip-audit, nachts zusätzlich Browser/Emulator/Rules,
@@ -12926,6 +12928,7 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   GET/PATCH/DELETE `/{id}` liest die Werkzeuge, setzt eine Vorgabe oder ein
   Recht bzw. trennt den Server. POST `/{id}/test` prüft und aktualisiert.
   PUT `/chats/{chat}` speichert die Auswahl. Alle nur für den Kontoinhaber.
+  Von den gemeinsamen Plätzen für fremde Server hält ein Konto höchstens die Hälfte (`SHARE`).
   `mcp_connections.py` schreibt in `users/{uid}/mcp_connections` den kleinen
   Index `index` und je Server ein Dokument mit versiegelter Adresse und
   Anmeldung, Katalog als JSON-Text und bis zu 256 abgeschalteten Namen,
@@ -16938,7 +16941,11 @@ zählen nicht):
   `connect-src`-Ziele, Frames) müssen explizit in die Policy. Sonst blockt der
   Browser still. jsDelivr steht seit 2026-10-15 nicht mehr darin (Marked,
   DOMPurify und KaTeX kommen überall aus `static/vendor`); dazu
-  `object-src 'none'` und `base-uri 'self'`. `img-src` ist `'self' data:` plus
+  `object-src 'none'`, `base-uri 'self'` und `form-action 'self'`.
+  `frame-ancestors 'none'` steht überall außer auf `/app` und `/app/*`: Dort zeigt die
+  Dateivorschau Rahmen aus eigenen Blobs, und Safari misst auch die daran. Den Rahmen um
+  `/app` selbst verbietet `X-Frame-Options: DENY`; `frame-ancestors 'self'` würde
+  diesen Header außer Kraft setzen. `img-src` ist `'self' data:` plus
   `lh3.googleusercontent.com`, ohne Wildcard `https:` (seit 2026-10-28,
   Sicherheitsaudit): Watch- und Topic-Bilder (`/api/watch|topics/…/image/…`)
   und alle Favicons (`/api/topics/favicon`) laufen über den Server, Bilder in

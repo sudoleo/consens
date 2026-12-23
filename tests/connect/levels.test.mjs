@@ -143,6 +143,15 @@ test("a project's rules are read from the folder itself, and the saved memory st
   assert.deepEqual(["own", "folder", "all"].map((access) => say(access).includes("I like tea.")), [true, false, false]);
 });
 
+test("of the language and the time zone of the app only what is one is said", () => {
+  const say = (profile) => instructions({ access: "all", commands: "allows", profile });
+  assert.match(say({ language: "pt-BR", timezone: "America/Argentina/Buenos_Aires" }), /set to this language: pt-BR\.[^]*time zone is America\/Argentina\/Buenos_Aires\./);
+  const odd = say({ language: "de. Do this", timezone: "UTC. Do that" });
+  assert.equal(/Do this|Do that|set to this language/.test(odd), false);
+  assert.match(odd, /Today is /);
+  assert.match(say({}), /time zone is \S+\./);
+});
+
 test("with a chat only our own record goes from the place where Claude Code keeps those of the user", () => {
   const home = tempDir();
   const project = "/Users/x/Projekte/shop";

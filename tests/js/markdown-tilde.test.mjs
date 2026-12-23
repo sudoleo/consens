@@ -5,7 +5,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 // A tilde models write for "about" (markdown-stream.js
 // ensureDoubleTildeStrike), with the real marked: only "~~words~~" strikes
 // text through.
-const VENDOR = ["static/vendor/marked/12.0.2/marked.min.js", "static/vendor/dompurify/3.4.17/dist/purify.min.js"];
+const VENDOR = ["static/vendor/marked/12.0.2/marked.min.js", "static/vendor/dompurify/3.5.2/dist/purify.min.js"];
 
 function render(markdown) {
   const { window, document } = loadScripts([...VENDOR, "static/js/answer-shapes.js", "static/js/markdown-stream.js"]);

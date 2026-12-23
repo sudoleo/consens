@@ -27,7 +27,7 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
   const calls = [];
   const state = { answer, providers, online };
   const settings = new Map([['plan_check_explained', explained]]);
-  ctx = loadScripts(['static/js/connect.js', 'static/js/plan-review.js'], {
+  ctx = loadScripts(['static/js/connect.js', 'static/js/connect-key.js', 'static/js/plan-review.js'], {
     body: `<p id="answerStatus"></p><div class="agent-answer"><div id="body" class="${history ? 'thread-history-answer-body' : ''}"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
     before(w) {
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
@@ -188,6 +188,28 @@ it('lets go of the answer to the click and follows the other plan like any page'
   await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
   expect(cancel).toHaveBeenCalled();
   expect(sent(calls, 'POST', REVIEW)[0][2]).toEqual({ model_id: 'plan:claude:m', reasoning_effort: 'default', client_request_id: id });
+});
+
+it.each([
+  ['the other plan', {}, ['POST']],
+  ['consens', { plans: { chatgpt: true } }, ['PATCH', 'PATCH']],
+])('signs what it asks of the computer where a message is signed: %s', async (_, options, methods) => {
+  for (const state of ['allowed', 'unknown']) {
+    const { w, button, turn, calls } = await boot({ ...options, answer: (method, path, body) => {
+      if (path === REVIEW && method === 'PATCH') return [200, { review: body.review || review(), ...(body.review ? {} : { request: {} }) }];
+      if (path.includes('/live')) return [200, { known: true, done: true, events: [{ seq: 1, type: 'final', data: { review: review({ source: 'plan', status: 'succeeded', audit: found }) } }] }];
+      return [200, { review: review({ status: 'succeeded', audit: found }) }];
+    } });
+    const lines = [];
+    const { connectKey } = w.App;
+    w.App.connectKey = { ...connectKey, sent: (asked, send) => { if (asked.sign) lines.push([asked.uid, asked.device, asked.line]); return send(JSON.stringify(asked.body)); } };
+    w.App.connectAccess = { of: () => ({ key: { state } }) };
+    button().click();
+    await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
+    await vi.waitFor(() => expect(calls.filter(([, path]) => path === REVIEW).map(([method]) => method)).toEqual(methods));
+    expect(lines).toEqual(state === 'allowed' ? methods.map(method => ['u1', DEVICE, `${method} /agent/chats/${CHAT}/turns/${TURN}/review`]) : []);
+    ctx.dom.window.close();
+  }
 });
 
 it('never clicks for the user: a check the program no longer knows is read from the chat', async () => {

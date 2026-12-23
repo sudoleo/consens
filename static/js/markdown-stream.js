@@ -73,6 +73,18 @@ function keepAnswerStyle(el) {
   if (kept) el.setAttribute("style", kept); else el.removeAttribute("style");
 }
 
+// The same for classes: the app's stylesheets stand in this document, and one
+// of their names lays a box over the page as well as a style of its own does.
+// What stays are the names the renderer below writes itself.
+const ANSWER_CLASS = /^(?:language-.+|md-(?:task|picture|diagram|footnote(?:-label|-ref)?))$/;
+
+function keepAnswerClasses(el) {
+  const names = (el.getAttribute("class") || "").split(/\s+/).filter(Boolean);
+  const kept = names.filter(name => ANSWER_CLASS.test(name));
+  if (kept.length === names.length) return;
+  if (kept.length) el.setAttribute("class", kept.join(" ")); else el.removeAttribute("class");
+}
+
 // The browser's own URL parser decides: it drops tabs and newlines and reads
 // "\" as "/", so "/<tab>/host" or "/\host" would leave the site, and it
 // resolves "..", so "/static/../api/x" is no file. Of this site only its
@@ -93,6 +105,7 @@ function isInlineImageSource(src) {
 // starts loading as soon as it is adopted into the page, even detached.
 function neutralizeRemoteMedia(root) {
   const doc = root.ownerDocument || document;
+  root.querySelectorAll("[class]").forEach(keepAnswerClasses);
   root.querySelectorAll("img").forEach(img => {
     const src = (img.getAttribute("src") || "").trim();
     if (isInlineImageSource(src)) return;

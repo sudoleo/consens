@@ -190,7 +190,13 @@ class CustomSecurityMiddleware:
                     "https://firebasestorage.googleapis.com; "
                     "object-src 'none'; "
                     "base-uri 'self'; "
-                    "frame-src 'self' blob: https://accounts.google.com https://*.google.com https://*.gstatic.com https://*.firebaseapp.com https://*.web.app;"
+                    "form-action 'self'; "
+                    # The app shows PDFs in frames of its own blobs, and Safari
+                    # measures those by this policy, too: there X-Frame-Options
+                    # alone keeps every page from framing it. 'self' would
+                    # switch that header off.
+                    + ("" if path == "/app" or path.startswith("/app/") else "frame-ancestors 'none'; ")
+                    + "frame-src 'self' blob: https://accounts.google.com https://*.google.com https://*.gstatic.com https://*.firebaseapp.com https://*.web.app;"
                 )
                 # The OAuth callback renders its own nonce-based policy.
                 route_csp = headers.get(b"content-security-policy")

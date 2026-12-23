@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { loadScripts } from './helpers/appWindow.mjs';
 
 // The app's sanitizer and Markdown renderer, as on the page (markdown-stream.js).
-const MARKDOWN = ['static/vendor/marked/12.0.2/marked.min.js', 'static/vendor/dompurify/3.4.17/dist/purify.min.js',
+const MARKDOWN = ['static/vendor/marked/12.0.2/marked.min.js', 'static/vendor/dompurify/3.5.2/dist/purify.min.js',
   'static/js/markdown-stream.js'];
 function boot({ before } = {}) {
   return loadScripts([...MARKDOWN, 'static/js/file-viewer.js'], { body: '<main><button id="card">card</button></main>', before(window) {

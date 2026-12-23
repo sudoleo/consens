@@ -1,5 +1,5 @@
 {
-  "sources": "7868df4ee486",
+  "sources": "84fb14ab609a",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -255,8 +255,8 @@
     "static/js/watch.js",
     "static/js/workspace-view.js",
     "static/style.css",
-    "static/vendor/dompurify/3.4.17/LICENSE",
-    "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+    "static/vendor/dompurify/3.5.2/LICENSE",
+    "static/vendor/dompurify/3.5.2/dist/purify.min.js",
     "static/vendor/highlightjs/11.12.0/LICENSE",
     "static/vendor/highlightjs/11.12.0/es/highlight.min.js",
     "static/vendor/katex/0.19.0/LICENSE",
@@ -687,7 +687,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.c999577cde4d.js",
+      "src": "/static/dist/head.91cd6d4d1ef9.js",
       "module": false,
       "defer": false
     },
@@ -699,7 +699,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.1b9906b99d98.js",
+      "src": "/static/dist/firebase.b4b9a4a12483.js",
       "module": true,
       "defer": false
     },
@@ -711,7 +711,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.b7f9916b801d.js",
+      "src": "/static/dist/app.6ba88b67a4ff.js",
       "module": false,
       "defer": true
     }
@@ -841,16 +841,16 @@
   "previous_assets": [
     "app.7fa20872ce27.css",
     "app.1f425247a9c3.css",
+    "app.b7f9916b801d.js",
     "app.b1ee3a3c6bf6.js",
-    "app.a9ea4aa6229b.js",
     "auth.274581eb7f5c.js",
     "auth.5a023540db48.js",
     "demo.e49145651503.js",
     "demo.042e9c330d52.js",
+    "firebase.1b9906b99d98.js",
     "firebase.e5c4618075f7.js",
-    "firebase.9500792a3404.js",
+    "head.c999577cde4d.js",
     "head.e1baa851a8e6.js",
-    "head.5f52070c8027.js",
     "home.21dfec0de07d.css",
     "home.387e9047b076.css",
     "landing.012784e6ac01.css",

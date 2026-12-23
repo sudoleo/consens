@@ -1,8 +1,10 @@
 """Remote MCP connections belong to the signed-in user, never to an agent tool."""
 import asyncio
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from contextvars import copy_context
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from typing import Literal
 from urllib.parse import urlencode
 
@@ -30,6 +32,10 @@ COOKIE_PATH = "/agent/mcp/oauth"
 APP_SCHEME = "consens-sign-in"
 _workers = ThreadPoolExecutor(max_workers=CAPACITY, thread_name_prefix="mcp-api")
 _slots = BoundedSemaphore(CAPACITY)
+# Of these one account holds at most so many: its own server may be slow.
+SHARE = CAPACITY // 2
+_held = Counter()
+_held_lock = Lock()
 
 
 class Strict(BaseModel):
@@ -81,19 +87,40 @@ def invoke(request, action, *, manage=False, uid=None):
             raise MCPError(OFF)
         result = action(Connections(db_firestore, uid))
         return JSONResponse(result, headers={"Cache-Control": "private, no-store"})
+    except HTTPException:
+        raise
     except MCPError as exc:
         raise HTTPException(422, str(exc)) from None
     except Exception:
         raise HTTPException(503, OFF) from None
 
 
+@contextmanager
+def share(uid):
+    with _held_lock:
+        if _held[uid] >= SHARE:
+            raise HTTPException(429, BUSY)
+        _held[uid] += 1
+    try:
+        yield
+    finally:
+        with _held_lock:
+            _held[uid] -= 1
+            if not _held[uid]:
+                del _held[uid]
+
+
 async def remote(request, action, **options):
     # Keep slow servers out of FastAPI's shared worker pool. No queue, and
     # even if the request is cancelled the worker owns its slot until done.
+    def within_share(store):
+        with share(store.uid):
+            return action(store)
+
     if not _slots.acquire(blocking=False):
         raise HTTPException(429, BUSY)
     try:
-        work = _workers.submit(copy_context().run, lambda: invoke(request, action, **options))
+        work = _workers.submit(copy_context().run, lambda: invoke(request, within_share, **options))
     except Exception:
         _slots.release()
         raise

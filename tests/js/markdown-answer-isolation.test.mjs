@@ -8,7 +8,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 function boot(body = "") {
   return loadScripts([
     "static/vendor/marked/12.0.2/marked.min.js",
-    "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+    "static/vendor/dompurify/3.5.2/dist/purify.min.js",
     "static/js/markdown-stream.js",
   ], { body });
 }
@@ -92,5 +92,23 @@ describe("an answer is never a part of the app", () => {
     const kept = output.querySelector("span").style;
     expect([kept.color, kept.fontWeight]).toEqual(["red", "bold"]);
     expect(output.querySelector("span").getAttribute("style")).toContain("underline");
+  });
+
+  it("takes no look from the app's own classes, and keeps those the renderer writes", () => {
+    const { output } = render([
+      '<div class="workspace-view md-picture-line">Sign in again</div>',
+      '<span class="toast-region">note</span>',
+      "- [x] done",
+      "```js\nlet a;\n```",
+      "```mermaid\ngraph TD\n```",
+      "![plot](https://example.test/a.png)",
+      "Said so[^1].\n\n[^1]: Here.",
+    ].join("\n\n"));
+    const box = [...output.querySelectorAll("div")].find(div => div.textContent === "Sign in again");
+    expect(box.hasAttribute("class")).toBe(false);
+    expect(output.querySelector(".toast-region, .workspace-view")).toBeNull();
+    for (const kept of [".md-task-box", "code.language-js", ".blocked-remote-image", ".md-footnote-ref", ".md-footnote-label"]) {
+      expect(output.querySelector(kept), kept).not.toBeNull();
+    }
   });
 });
