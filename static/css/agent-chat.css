@@ -2194,10 +2194,27 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 }
 .agent-workspace-status:empty { display: none; }
 .agent-github-status, .agent-github-repos { margin: 8px 0 0; font-size: var(--font-size-xs); color: var(--ink-2); }
+.agent-github-status:empty { display: none; }
 .agent-github-repos { color: var(--ink-3); font-family: var(--font-mono); overflow-wrap: anywhere; }
 .agent-github-repos[hidden], .agent-github-actions [hidden] { display: none; }
 .agent-github-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; }
 .agent-github-actions .agent-github-link { font-size: var(--font-size-sm); }
+/* Nothing connected: one row like every other setting, its one action at the
+   end as a button instead of a link under the words. */
+@media (min-width: 641px) {
+  .agent-github-settings:not([data-connected="true"]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 18px; }
+  .agent-github-settings:not([data-connected="true"]) > :not(.agent-github-actions) { grid-column: 1; }
+  .agent-github-settings:not([data-connected="true"]) > .agent-github-actions { grid-area: 1 / 2 / span 3; align-self: center; margin: 0; }
+  .agent-github-settings:not([data-connected="true"]) .agent-github-link {
+    min-height: 34px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--hover); color: var(--ink);
+    font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); text-decoration: none; transition: background-color var(--dur-press) var(--ease-standard);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  @media (min-width: 641px) {
+    .agent-github-settings:not([data-connected="true"]) .agent-github-link:hover { background: var(--selected); }
+  }
+}
 /* Where the workspace's browser is logged in (agent-sign-ins.js): one site a
    line, its host name and day quieter, Remove as a quiet link at the end. */
 .agent-sign-ins-list { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
