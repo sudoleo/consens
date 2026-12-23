@@ -17,6 +17,7 @@
     out: "M13 5h6v6M19 5l-8 8M10 6H6.5a2 2 0 0 0-2 2v9.5a2 2 0 0 0 2 2H16a2 2 0 0 0 2-2V14",
     branch: "M7 8v8M17 10c0 4-10 2-10 6M9 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM19 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
     changes: "M6 4h8l4 4v12H6zM12 9v5M9.5 11.5h5M9.5 16.5h5",
+    project: "M4.8 5h14.4A1.3 1.3 0 0 1 20.5 6.3v11.4a1.3 1.3 0 0 1-1.3 1.3H4.8a1.3 1.3 0 0 1-1.3-1.3V6.3A1.3 1.3 0 0 1 4.8 5zM3.5 9h17",
     more: "m9 6 6 6-6 6",
     back: "m15 6-6 6 6 6",
     close: "M6 6l12 12M18 6L6 18",
@@ -154,7 +155,7 @@
     title.id = "connectPanelTitle";
     const turnBack = button("connect-panel-back", [glyph("back")], () => back());
     turnBack.setAttribute("aria-label", "Back");
-    const waits = element("div", "connect-panel-block"), where = element("div", "connect-panel-block"), work = element("div", "connect-panel-block");
+    const waits = element("div", "connect-panel-block"), running = element("div", "connect-panel-block"), where = element("div", "connect-panel-block"), work = element("div", "connect-panel-block");
     const said = element("span", "connect-panel-done"), segments = element("div", "agent-sidebar-segments");
     segments.setAttribute("aria-hidden", "true");
     const list = App.connectHelpers.create(), old = App.connectHelpers.create();
@@ -163,7 +164,7 @@
     const files = element("div", ""), made = element("section", "connect-panel-made", [element("div", "connect-panel-count", [element("h3", "", ["Files"])]), files]);
     made.hidden = true;
     const team = element("section", "connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said]), segments, list, earlier]);
-    const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, where, work, made, team])]);
+    const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, running, where, work, made, team])]);
     const second = header(under);
     second.prepend(turnBack);
     const body = element("div", "connect-panel-scroll");
@@ -176,8 +177,9 @@
     scrim.hidden = true;
     scrim.setAttribute("aria-hidden", "true");
     scrim.addEventListener("click", () => shut({ back: true }));
-    parts = { panel, scrim, top, lower, title, under, turnBack, waits, where, work, made, files, team, said, segments, list, old, earlier, body };
+    parts = { panel, scrim, top, lower, title, under, turnBack, waits, running, where, work, made, files, team, said, segments, list, old, earlier, body };
     panel.addEventListener("keydown", keys);
+    swipe();
     // What had the focus can go while it covers the page: Escape still leads out.
     document.addEventListener("keydown", event => {
       if (event.key === "Escape" && event.target === document.body && covering === "sheet" && !event.defaultPrevented) keys(event);
@@ -227,7 +229,25 @@
     returnTo = from || null;
     draw();
     showFiles();
-    parts.top.querySelector(".agent-sidebar-close").focus({ preventScroll: true });
+    (below ? parts.turnBack : parts.top.querySelector(".agent-sidebar-close")).focus({ preventScroll: true });
+  }
+
+  // A running project is opened from the chat or from here (project-view.js).
+  function enter(from, spec) {
+    if (!now) return null;
+    if (!opened) open(from);
+    return down({ ...spec, from });
+  }
+  // Over the chat the panel makes room for a moment and keeps its level as it is.
+  function rest() {
+    if (!opened || wide()) return;
+    opened = false;
+    draw();
+  }
+  function wake(from) {
+    if (!below || !now) return false;
+    if (!opened) open(from);
+    return true;
   }
 
   function shut({ back: focus = false } = {}) {
@@ -274,7 +294,7 @@
     if (below) finish();
     below = { kind, leave, from: from?.isConnected && parts.top.contains(from) ? from : null };
     parts.body.replaceChildren();
-    parts.body.dataset.kind = kind;
+    parts.body.dataset.kind = parts.panel.dataset.level = kind;
     parts.body.scrollTop = 0;
     say(parts.under, title);
     turn(true);
@@ -292,6 +312,7 @@
   function finish() {
     const { leave } = below;
     below = null;
+    delete parts.panel.dataset.level;
     leave();
   }
 
@@ -396,6 +417,12 @@
     return found;
   }
 
+  function projectsOf(view) {
+    if (!App.connectProjects?.able(view.chat)) return [];
+    return App.connectProjects.of(view.chat).map(project => ({ key: project.id, glyph: "project", words: project.title, own: true, arrow: true,
+      tail: project.state === "up" ? "" : App.connectProjects.words(view.chat, project), run: node => App.projectView.open(view.chat, project.id, node) }));
+  }
+
   function whereabouts(view, project) {
     const device = App.connect.devices().find(item => item.id === view.device);
     const lane = App.connectAccess?.of(view.device);
@@ -483,6 +510,7 @@
       const project = projectOf(now.chat);
       say(parts.title, inProject(project) ? project.name : App.t("This chat"));
       rows(parts.waits, waiting(now));
+      rows(parts.running, projectsOf(now));
       rows(parts.where, whereabouts(now, project));
       rows(parts.work, workOf(now));
       drawTeam(now);
@@ -508,5 +536,38 @@
     draw();
   }));
 
-  App.connectPanel = Object.freeze({ follow, take, back, refresh: () => { if (now) draw(); }, isOpen: () => opened && Boolean(now) });
+  App.connectProjects?.subscribe(chat => { if (now?.chat === chat) draw(); });
+
+  // As the phone's other pages: a finger from the left edge takes the level away.
+  const EDGE = 24;
+  function swipe() {
+    const { lower } = parts;
+    let drag = null;
+    lower.addEventListener("pointerdown", event => {
+      if (event.pointerType !== "touch" || !event.isPrimary || !below || !pageQuery?.matches || event.clientX > EDGE) return;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, by: 0 };
+    });
+    lower.addEventListener("pointermove", event => {
+      if (event.pointerId !== drag?.id) return;
+      const by = event.clientX - drag.x;
+      if (!drag.on && (Math.abs(event.clientY - drag.y) > Math.abs(by) || by < 0)) { drag = null; return; }
+      if (!drag.on && by < 6) return;
+      if (!drag.on) { drag.on = true; try { lower.setPointerCapture(drag.id); } catch (_) { /* a made-up event */ } lower.style.transition = "none"; }
+      drag.by = Math.max(0, by);
+      lower.style.translate = `${drag.by}px 0`;
+    });
+    const over = event => {
+      if (event.pointerId !== drag?.id) return;
+      const { on, by, at } = drag;
+      drag = null;
+      if (!on) return;
+      lower.style.removeProperty("transition");
+      void lower.offsetWidth;
+      lower.style.removeProperty("translate");
+      if (event.type === "pointerup" && (by > lower.clientWidth / 3 || by / Math.max(1, event.timeStamp - at) > 0.5)) back();
+    };
+    for (const name of ["pointerup", "pointercancel"]) lower.addEventListener(name, over);
+  }
+
+  App.connectPanel = Object.freeze({ follow, take, back, enter, rest, wake, refresh: () => { if (now) draw(); }, isOpen: () => opened && Boolean(now) });
 })();

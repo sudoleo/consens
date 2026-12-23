@@ -509,8 +509,16 @@
           "note": "App.connectSeveral: one question to several plan models at once, the choice for the model menu and the answers side by side. Asks connect.js, connect-reader.js and connect-helpers.js at runtime."
         },
         {
+          "file": "static/js/connect-projects.js",
+          "note": "App.connectProjects: the running projects of the user's computer, how each stands (connect-tasks.js hands it the news), and their line under the answer (called by connect-access.js). Subscribes to App.connect at load; before connect-panel.js, which subscribes to it."
+        },
+        {
           "file": "static/js/connect-panel.js",
           "note": "App.connectPanel: the panel beside a chat on the user's computer: what waits, the folder, the changes, the helpers. agent-chat.js tells it the chat on the page; connect-helpers.js opens a helper in it. Uses App.sideLane (agent-delegation.js), connect-access.js, connect-several.js and project-changes.js at runtime; subscribes to App.connect at load."
+        },
+        {
+          "file": "static/js/project-view.js",
+          "note": "App.projectView: one running project in its frame, one level down in the panel, and pointing at a part of it (static/js/project-point.js runs in that page and is no part of a bundle). After connect.js, connect-projects.js and connect-panel.js, which it needs at load; connect-access.js and line-notes.js at runtime."
         },
         {
           "file": "static/js/connect-files.js",

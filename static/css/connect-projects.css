@@ -1,0 +1,80 @@
+/* ==========================================================================
+   Running projects of the user's computer: the line under the answer that
+   started one (connect-projects.js, in the anatomy of an app's card), and the
+   project itself one level down in the panel (project-view.js). The page in
+   the frame brings its own look; around it there is one quiet row of tools.
+   ========================================================================== */
+.project-lines { display: grid; gap: 8px; margin: 18px 0 10px; }
+.project-lines > .project-line { margin: 0; }
+.project-line .agent-page-info { padding-inline: 0; }
+
+.connect-panel-scroll[data-kind="project"] { display: flex; padding: 0; overflow: hidden; }
+.project-view { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.project-bar { display: flex; flex: none; align-items: center; gap: 2px; box-sizing: border-box; min-height: 40px; padding: 0 12px 6px 10px; }
+.connect-panel .project-tool { display: grid; flex: none; place-items: center; width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: var(--radius-xs); color: var(--ink-3); }
+.project-tool > svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.connect-panel .project-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.connect-panel .project-tool:disabled { opacity: .38; cursor: default; }
+.project-where { flex: 1; min-width: 0; margin: 0 8px; overflow: hidden; color: var(--ink-3); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
+
+.project-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--well); }
+.project-fit { position: absolute; top: 0; transform-origin: 0 0; }
+/* A page without a colour of its own expects a white sheet, in a dark window too. */
+.project-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; color-scheme: light; }
+.is-resizing-project .project-frame { pointer-events: none; }
+
+.project-say { position: absolute; inset: 0; display: grid; place-items: center; box-sizing: border-box; padding: 24px; overflow: auto; background: var(--agent-panel-bg); }
+.project-say[hidden], .project-strip[hidden], .project-pick[hidden] { display: none; }
+.project-say-body { display: grid; justify-items: start; gap: 8px; box-sizing: border-box; width: min(100%, 400px); }
+.project-say.is-quiet .project-say-body { justify-items: center; }
+.project-say p { margin: 0; text-wrap: pretty; }
+.project-say-title { color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.project-say.is-quiet .project-say-title { color: var(--ink-3); font-weight: 400; }
+.project-say-text { color: var(--ink-3); }
+.project-say-log {
+  box-sizing: border-box; width: 100%; max-height: 220px; margin: 6px 0 0; padding: 10px 12px; overflow: auto; border: 0; border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink-3); font: 12px/1.6 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.connect-panel .project-say-action { min-height: 34px; margin-top: 8px; padding: 0 16px; border-radius: var(--radius-pill); background: var(--ink); color: var(--raise); font-size: var(--font-size-ui); }
+.project-say-command { max-width: 100%; padding: 0; background: none; color: var(--ink-3); font: 12px/1.6 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); overflow-wrap: anywhere; }
+
+/* What concerns the page without taking its place lies over its lower edge. */
+:is(.project-strip, .project-pick) {
+  position: absolute; right: 12px; bottom: 12px; left: 12px; display: flex; align-items: center; gap: 4px; box-sizing: border-box; width: fit-content; max-width: calc(100% - 24px); min-height: 40px; margin: 0 auto;
+  padding: 3px 4px 3px 14px; border-radius: var(--radius-pill); background: var(--raise); box-shadow: var(--lift); color: var(--ink); font-size: var(--font-size-ui);
+}
+:is(.project-strip, .project-pick) > span { flex: 1; min-width: 0; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-panel .project-strip-action { flex: none; min-height: 34px; padding: 0 12px; border-radius: var(--radius-pill); color: var(--ink); font-weight: var(--font-weight-medium); }
+.connect-panel .project-strip-action.is-main { background: var(--ink); color: var(--raise); }
+
+/* Beside the chat it takes the room it was given; the handle is the panel's own edge. */
+.project-resizer, .project-edge { display: none; }
+@media (min-width: 1200px) {
+  .connect-panel { transition: opacity var(--dur-state) var(--ease-out), translate var(--dur-state) var(--ease-out), width var(--dur-layer) var(--ease-standard); }
+  .project-resizer { position: absolute; z-index: 2; top: -60px; bottom: 0; left: 0; display: block; width: 8px; cursor: col-resize; touch-action: none; }
+  .project-resizer::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: transparent; transition: background-color var(--dur-press) var(--ease-standard); }
+  .project-resizer:is(:hover, :focus-visible)::before, .is-resizing-project .project-resizer::before { background: color-mix(in srgb, var(--ink) 30%, transparent); }
+  .project-resizer:focus-visible { outline: 0; }
+  body.is-resizing-project { cursor: col-resize; user-select: none; }
+  body.is-resizing-project :is(.connect-panel, .container) { transition: none !important; }
+}
+@media (min-width: 700px) and (max-width: 1199px) {
+  .connect-panel[data-level="project"] { width: min(760px, calc(100vw - 2 * var(--space-3))); }
+}
+@media (max-width: 640px) {
+  .connect-panel-level.is-below { touch-action: pan-y; }
+  /* The page first, its tools under the thumb. */
+  .project-view { flex-direction: column-reverse; }
+  .project-bar { justify-content: space-between; min-height: 48px; padding: 0 8px env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--line-soft); }
+  .project-where { display: none; }
+  .connect-panel .project-tool { width: 48px; height: 48px; min-height: 48px; }
+  .project-tool > svg { width: 21px; height: 21px; }
+  .project-edge { position: absolute; z-index: 1; top: 0; bottom: 60px; left: 0; display: block; width: 18px; touch-action: none; }
+  .project-say { padding: 24px 28px; }
+  .project-say-title { font-size: 17px; }
+  .project-say-text { font-size: 15px; }
+  .connect-panel .project-say-action { min-height: 44px; font-size: 15px; }
+  :is(.project-strip, .project-pick) { min-height: 48px; font-size: 15px; }
+  .connect-panel .project-strip-action { min-height: 42px; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .connect-panel { transition: none; } }

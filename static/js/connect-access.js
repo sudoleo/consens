@@ -606,7 +606,7 @@
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
     given(title).append(...(access.kind === "network" ? around(access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
-      : [t(access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
+      : [t(access.stays ? "May {provider} start this and leave it running?" : access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
     if (access.why) alert.append(given(el("p", "agent-ask-request", access.why)));
     if (access.command) {
       const box = el("figure", "agent-hold-evidence");
@@ -620,7 +620,9 @@
     }
     const no = button("Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
     const yes = button(access.kind === "network" ? "Allow for this chat" : "Allow once", "btn agent-hold-continue", () => decide("continue"));
-    const always = access.kind === "command"
+    // What goes on after the answer is asked about each time.
+    if (access.stays) body.append(el("p", "agent-ask-request", "It runs without the usual limits until you stop it."));
+    const always = access.kind === "command" && !access.stays
       ? button("Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
     if (hold.proof && device) body.append(unprovenNote(device));
     body.append(status(), actions(no, always, yes));
@@ -680,6 +682,7 @@
 
   // `turn`: a saved answer of a chat on the user's computer, else nothing is drawn.
   function changes(body, turn) {
+    App.connectProjects?.under(body, turn);
     if (!body || !App.changedFiles) return;
     const own = turn?.changes && turn.status !== "pending" ? connect.chat(turn.plan_chat) : null;
     if (!own) { App.changedFiles.draw(body, null); return; }

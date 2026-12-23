@@ -292,6 +292,10 @@
               <p id="folder_gone">It was moved, renamed or deleted on your computer. Click “Choose a folder” and pick another one. A new chat begins with it.</p>
             </details>
             <details>
+              <summary>The project is not running</summary>
+              <p id="project_over">The reason and its last output are shown there. Click “Start again”, or ask in the chat what went wrong. A project also ends when nobody has looked at it for a long time or when your computer restarts.</p>
+            </details>
+            <details>
               <summary>The answer couldn’t start</summary>
               <p id="sandbox_unavailable">consens couldn’t make sure that the AI stays within this chat’s access, so nothing was run. Ask a consens model instead.</p>
             </details>
@@ -316,6 +320,10 @@
         <details>
           <summary>What does it cost?</summary>
           <p id="cost">{% if plans == "both" %}Nothing at consens. Your messages count towards the limits of your Claude or ChatGPT plan.{% elif plans == "claude" %}Nothing at consens. Your messages count towards the limits of your Claude plan.{% else %}Nothing at consens. Your messages count towards the limits of your ChatGPT plan.{% endif %}</p>
+        </details>
+        <details>
+          <summary>Can I look at a website while it’s being built?</summary>
+          <p id="projects">Yes, also on your phone. Ask for it to be started. “View” then stands under the answer. With the arrow symbol you point at a part of the page and write what should change. The website runs on your computer, so that has to be on, and nobody else can open it.</p>
         </details>
         <details>
           <summary>Does consens see my password?</summary>

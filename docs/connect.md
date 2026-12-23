@@ -2125,7 +2125,7 @@ nichts davon an.
 
 ```
 Seite     POST …/projects/{id}/open, unterschrieben    → Computer: {view, key}
-Seite     POST /connect/views {device_id, view, key, framed} → Server: {url}
+Seite     POST /connect/views {device_id, view, key, framed, path?} → Server: {url}
 Rahmen    GET <url>  (App-Host, /__consens/open)       → Cookie, dann das Projekt
 Computer  WS /connect/view  (eigene Leitung, nur solange jemand hinsieht)
 ```
@@ -2161,9 +2161,60 @@ Computer  WS /connect/view  (eigene Leitung, nur solange jemand hinsieht)
   Anfrage 4 s auf die neue.
 
 Server: `app/services/connect_views.py` (Leitung, Freigabe), `connect_view_pages.py` (was im
-Rahmen anders ist), `agent_app_proxy.py` (HTTP und WebSocket, geteilt mit den Apps der
+Rahmen anders ist und die eigenen Seiten darin, in der Sprache der App), `agent_app_proxy.py` (HTTP und WebSocket, geteilt mit den Apps der
 Arbeitsplätze). Programm: `connect/view.mjs`, `connect/hosting.mjs`. Tests:
-`tests/connect/running.test.mjs`, `tests/connect/hosting.test.mjs`, `tests/test_connect_views.py`.
+`tests/connect/running.test.mjs`, `tests/connect/hosting.test.mjs`, `tests/test_connect_views.py`,
+`tests/js/connect-projects.test.mjs`, `tests/js/project-point.test.mjs`,
+`tests/e2e/test_connect_projects_frontend.py` und der ganze Weg mit Server, Programm und Browser
+in `tests/e2e/test_connect_projects_real.py`.
+
+### Auf der Seite
+
+- **Unter der Antwort**, die das Projekt gestartet hat, steht eine Zeile mit Name, Stand und
+  „Ansehen“ (`static/js/connect-projects.js`, `App.connectProjects`). In
+  [der Leiste](#die-leiste-am-chat) steht je Projekt eine Zeile. Von selbst öffnet sich nichts.
+- **Die Ansicht** ist eine Ebene der Leiste (`static/js/project-view.js`, `App.projectView`): die Seite
+  im Rahmen, dazu zurück, neu laden, zeigen, Handybreite, eigener Tab und beenden. Neben dem
+  Chat wird die Leiste dafür breiter (`--agent-panel-width`), am Rand ziehbar; der Chat behält
+  mindestens 420 px, die Breite merkt sich der Browser. Schmaler als 1100 px zeigt sie die Seite
+  verkleinert, nicht umgebrochen. Am Handy füllt sie den Bildschirm, ein Wischen vom linken Rand
+  führt zurück.
+- **Was dazwischenkommt**, steht dort mit dem nächsten Schritt: startet noch, beendet (Grund,
+  letzte Zeilen, „Neu starten“ samt Befehl), nicht mehr da, Computer nicht erreichbar, Gerät
+  noch nicht erlaubt, in einem anderen Fenster offen, zu viel geladen. Eine stehende Seite
+  bleibt lesbar, während der Computer weg ist. Läuft die Freigabe ab, holt die Seite einmal
+  eine neue; ein Entwicklungsserver, der gerade neu beginnt, wird viermal abgewartet.
+- `GET /agent/connect` sagt über einen Rechner ohne Verbindung nicht, ob er Projekte zeigen kann;
+  die Seite merkt sich, was er zuletzt konnte.
+
+### Draufzeigen
+
+„Auf etwas zeigen“ umrandet, was unter der Maus liegt; ein Klick legt die Stelle über das
+Eingabefeld. Am Handy wählt ein Tippen und „Kommentar“ bestätigt. Die Stelle verhält sich wie eine
+[Anmerkung zu geänderten Zeilen](#geänderte-zeilen-kommentieren), nur dass sie ohne eigene Worte
+mitgehen kann, und geht ebenso erst mit der nächsten Nachricht hinaus, also mit deren Unterschrift.
+
+```
+Parts of the running project, as its page shows them:
+
+[1] "In den Warenkorb", on the page /sorten of “Kaffee-Shop”
+|  element: <button>, role button
+|  selector: #buy
+|  size: 180 × 48, at 32, 290 of a view of 1280 × 800
+|  source: src/components/Buy.vue, line 12, component Buy
+↳ Anmerkung
+```
+
+- Stehen Zeilen und Stellen zusammen, heißt die erste Zeile `Comments on changed lines and parts
+  of the running project:`.
+- `static/js/project-point.js` steht als erstes Skript in jeder HTML-Seite im Rahmen, nie in einem
+  eigenen Tab. Es redet nur mit der Seite von consens.io, die den Rahmen hält, über einen Kanal
+  je Seite, und lässt nichts in der Seite zurück. Die eigenen Regeln der Seite (CSP) bleiben, wie sie
+  sind: Hat sie eine Nonce, trägt das Skript sie, und wo kein Skript laufen darf, geht das Zeigen nicht.
+- Was in einem Feld steht, liest es nie; es nennt nur dessen Beschriftung.
+- `source` kommt aus dem, was Entwicklungsstände von React, Vue, Svelte und Astro am Element
+  hinterlassen. React 19 kennt nur die Datei, die Zeile fehlt dann. Vom Pfad geht nur der Teil im Projekt mit.
+- Alles ist Text einer fremden Seite: gekürzt, ohne Steuerzeichen, jede Zeile mit `|` davor.
 
 ## Das Programm im Einzelnen
 
@@ -2524,11 +2575,11 @@ auf ihren Knopf oben rechts; ein Punkt daran heißt, dass etwas auf den Nutzer w
 darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), Rechner und Ordner, Branch und Änderungen, die
+Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, Branch und Änderungen, die
 Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste), die Helfer
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
-mit seiner Arbeit, dem Feld und Stopp, die geänderten Dateien je Antwort mit Unterschied.
+mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
 Solange die Leiste offen ist, öffnet auch ein Klick auf einen Helfer im Chat hier, sonst in
 seinem Fenster.
 

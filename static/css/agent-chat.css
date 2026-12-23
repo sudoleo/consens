@@ -5,7 +5,7 @@
    No card, no shadow; only the narrow-screen sheet floats (below). */
 .agent-sidebar {
   --agent-enter-x: 12px; --agent-enter-y: 0px; --agent-panel-bg: var(--ground);
-  position: fixed; z-index: 120; top: 0; right: 0; bottom: 0; width: 346px;
+  position: fixed; z-index: 120; top: 0; right: 0; bottom: 0; width: var(--agent-panel-width, 346px);
   display: flex; flex-direction: column;
   box-sizing: border-box; padding: 12px 12px 8px 16px; overflow: hidden;
   border: 0; border-left: 1px solid var(--line-soft); border-radius: 0; background: var(--agent-panel-bg);
@@ -14,7 +14,7 @@
 /* The top right (Temporary chat; a guest's Log in / Sign up) stays at the
    column's top right, not over the panel. */
 @media (min-width: 1200px) {
-  body.agent-sidebar-open .app-top-actions { right: calc(346px + 16px); }
+  body.agent-sidebar-open .app-top-actions { right: calc(var(--agent-panel-width, 346px) + 16px); }
 }
 /* It leaves the way it came (agent-delegation.js setPanelVisible): the same
    distance and direction. Transitions, not keyframes: closed while it still
@@ -317,8 +317,8 @@ body.workspace-view-open .agent-workspace-toggle { color: var(--ink); background
   /* The open panel takes its own lane: the column narrows and re-centres in
      the space left of it instead of running underneath. */
   body.single-agent-active.agent-sidebar-open:not(.answer-reader-docked) .container {
-    --agent-chat-width: min(var(--app-container-width), calc(100vw - var(--app-sidebar-offset) - 346px - 48px));
-    margin-left: calc((var(--app-sidebar-offset) + 100% - 346px - var(--agent-chat-width)) / 2);
+    --agent-chat-width: min(var(--app-container-width), calc(100vw - var(--app-sidebar-offset) - var(--agent-panel-width, 346px) - 48px));
+    margin-left: calc((var(--app-sidebar-offset) + 100% - var(--agent-panel-width, 346px) - var(--agent-chat-width)) / 2);
   }
 }
 /* The one scrim (foundation.css). An --ink tint dimmed in light mode but
@@ -340,7 +340,7 @@ body.workspace-view-open .agent-workspace-toggle { color: var(--ink); background
    from the right like the desktop panel. */
 @media (min-width: 700px) and (max-width: 1199px) {
   .agent-sidebar { --agent-enter-x: var(--space-4); --agent-enter-y: 0px; top: var(--space-3); left: auto;
-    width: min(346px, calc(100vw - 2 * var(--space-3))); max-height: none; }
+    width: min(var(--agent-panel-width, 346px), calc(100vw - 2 * var(--space-3))); max-height: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .agent-sidebar-scrim { opacity: 1; transition: opacity var(--dur-state) var(--ease-standard); }

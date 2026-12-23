@@ -1,5 +1,5 @@
 {
-  "sources": "4dec680e9c17",
+  "sources": "13727db04581",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -39,6 +39,7 @@
     "static/css/connect-access.css",
     "static/css/connect-guide.css",
     "static/css/connect-panel.css",
+    "static/css/connect-projects.css",
     "static/css/connect.css",
     "static/css/consensus-engine.css",
     "static/css/demo-action.css",
@@ -157,6 +158,7 @@
     "static/js/connect-mention.js",
     "static/js/connect-outbox.js",
     "static/js/connect-panel.js",
+    "static/js/connect-projects.js",
     "static/js/connect-reader.js",
     "static/js/connect-scene.js",
     "static/js/connect-search.js",
@@ -215,6 +217,7 @@
     "static/js/popover.js",
     "static/js/project-changes.js",
     "static/js/project-instructions.js",
+    "static/js/project-view.js",
     "static/js/push.js",
     "static/js/query-send.js",
     "static/js/read-aloud.js",
@@ -711,13 +714,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.45beca05426c.js",
+      "src": "/static/dist/app.5fd94f65195b.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.7fa20872ce27.css",
+    "app": "/static/dist/app.ae32d9ad5000.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
     "public": "/static/dist/public.0ace56a3c866.css"
@@ -725,7 +728,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "d63dd21e4a11",
+      "hash": "3b6ca78924eb",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -754,6 +757,7 @@
         "static/css/composer.css",
         "static/css/connect-access.css",
         "static/css/connect-panel.css",
+        "static/css/connect-projects.css",
         "static/css/connect.css",
         "static/css/demo-action.css",
         "static/css/diagram.css",
@@ -839,10 +843,10 @@
     }
   },
   "previous_assets": [
+    "app.7fa20872ce27.css",
     "app.1f425247a9c3.css",
-    "app.22053bc3b42d.css",
+    "app.45beca05426c.js",
     "app.c0ce675e03f7.js",
-    "app.b1ee3a3c6bf6.js",
     "auth.5a023540db48.js",
     "auth.d84657daf58f.js",
     "demo.e49145651503.js",

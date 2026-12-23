@@ -101,6 +101,8 @@ def phase4_server(request):
         "MOCK_LLM": "1",
         "MOCK_AUTH": "1",
         "DISABLE_RATE_LIMIT": "1",
+        # The page may hold a frame of this host; tests answer for it themselves.
+        "AGENT_APP_HOST": f"apps.localhost:{port}",
     })
     env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
     proc = subprocess.Popen(

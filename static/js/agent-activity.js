@@ -70,6 +70,8 @@
     call_mcp_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
     // The same of a chat on the user's own computer (connect/servers.mjs).
     own_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
+    // A program that goes on after the answer (connect/projects_tool.mjs).
+    start_project: ['Project', 'Starting the project…', 'Started the project'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
   };
   // A call the model has named and still writes (the "tool_call" status'
@@ -217,6 +219,9 @@
       if (item.status === 'failed') return App.t('Couldn’t use {tool}', {tool: action});
     }
     if (item.name === 'own_tool' && ownToolSummary(item)) return ownToolSummary(item);
+    if (item.name === 'start_project' && item.project?.title && ['running', 'succeeded'].includes(item.status)) {
+      return App.t(item.status === 'running' ? 'Starting “{name}”…' : 'Started “{name}”', { name: String(item.project.title).slice(0, 60) });
+    }
     if (item.name === 'read_source' && readSummary(item)) return readSummary(item);
     if (item.name === 'show_image' && pictureSummary(item)) return pictureSummary(item);
     if (item.name === 'find_pictures' && lookSummary(item)) return lookSummary(item);

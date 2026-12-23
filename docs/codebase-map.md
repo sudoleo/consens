@@ -13257,7 +13257,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
   (`there`), entfällt die Liste.
 - `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
-  ([Vertrag](connect.md#geänderte-zeilen-kommentieren)). `changed-files.js` und
+  ([Vertrag](connect.md#geänderte-zeilen-kommentieren)) und Stellen eines laufenden Projekts
+  (`pointed`, [Vertrag](connect.md#draufzeigen)). `changed-files.js` und
   `project-changes.js` geben ihm mit `on(box, lines, {source, path, rows})` ihre Zeilen;
   `source` ist `<Chat>:<Antwort>`, ohne sie (Kopien, Helfer) nehmen die Zeilen nichts an. Die
   wartenden (`#composerLines`, über `#questionInput` eingesetzt) gehören zum Entwurf:
@@ -13471,10 +13472,21 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Aussehen in `helpers.css`. Der Inhalt
   (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
   `connectPanel.take` dorthin um, sonst liegt er im Dialog.
-- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `refresh`, `isOpen`): die
+- `connect-projects.js` (`App.connectProjects`): laufende Projekte auf dem Rechner des Nutzers
+  ([Vertrag](connect.md#laufende-projekte)). `heard` bekommt ihren Stand aus `connect-tasks.js`
+  (`/tasks`), `under(body, turn)` setzt die Zeile unter die Antwort (`body._projects`, von
+  `App.answerTail` beachtet; aufgerufen in `connectAccess.changes`), `look`, `stop`, `again` und
+  `ask` reden mit dem Rechner. `project-view.js` (`App.projectView`: `open`, `showing`) ist die Ansicht
+  darin, eine Ebene der Leiste (`connectPanel.enter`), mit dem Rahmen auf dem App-Host, seinen
+  Zuständen und dem Zeigen (`lineNotes.pointed`). `project-point.js` läuft nur im Rahmen, der
+  Server setzt es in dessen Seiten ein; es gehört zu keinem Bündel. Aussehen in `connect-projects.css`.
+  Die Breite der Seitenleisten neben dem Chat ist `--agent-panel-width` (sonst 346 px).
+- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `enter`, `rest`, `wake`, `refresh`, `isOpen`): die
   Leiste am Chat (`#connectPanel`, Knopf `#connectPanelButton`,
   [Vertrag](connect.md#die-leiste-am-chat)). `agent-chat.js` meldet mit `follow`, welcher Chat
-  zu sehen ist und was er tut; `null` für jeden anderen. Zwei Ebenen, die untere über `down`.
+  zu sehen ist und was er tut; `null` für jeden anderen. Zwei Ebenen, die untere über `down`,
+  von außen über `enter(from, spec)`; `rest` schließt am Handy, ohne die Ebene zu verlieren, `wake`
+  holt sie zurück.
   Grund, Kopf und Bewegung kommen von der Aktivitätsleiste (`agent-sidebar`), den Platz neben
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Aussehen in `connect-panel.css`.
