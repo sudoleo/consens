@@ -4,11 +4,11 @@
 //
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
 //   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?, ends?,
-//          replaced? (what the user had changed there is gone), own? (their whole version can be had)}], more, partial?,
+//          replaced? (what somebody else had changed there is gone), own? (the whole version before can be had)}], more, partial?,
 //          there(file) -> whether the answer itself shows this file (optional),
 //          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut}, or of null when
 //          there is no such view anymore: the file stays as its name,
-//          own(file) -> Promise, gives the user their version of a replaced file,
+//          own(file) -> Promise, gives the user the version before of a replaced file,
 //          trouble(error) -> why it did not work, in the user's language}
 //
 // Paths and lines are the user's files: only ever text, never translated.
@@ -49,7 +49,7 @@
 
   // What a row says that neither its kind nor its lines do, "" for nothing.
   function why(file) {
-    if (file.replaced) return "Your change was replaced";
+    if (file.replaced) return "Another change was replaced";
     if (file.kind !== "changed" || file.added || file.removed) return "";
     return file.ends ? "Line endings changed" : rights(file.rights);
   }
@@ -119,9 +119,9 @@
   // The lines below may be cut off; the version itself is whole.
   function own(view, file) {
     const line = given(el("p", "changed-files-own", ""));
-    line.append(el("span", "", t("What you had changed is no longer in the file like that.")));
+    line.append(el("span", "", t("What had been changed there meanwhile is no longer in the file like that.")));
     if (!file.own) return line;
-    const get = el("button", "text-link", t("Download your version"));
+    const get = el("button", "text-link", t("Download the earlier version"));
     get.type = "button";
     get.addEventListener("click", async () => {
       if (line.nextElementSibling?.matches(".changed-files-words")) line.nextElementSibling.remove();

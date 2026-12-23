@@ -932,8 +932,8 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
 Beide lesen nur. Der Pfad steht im Körper und nicht in der Adresse, denn Adressen landen in
 Protokollen. `seen` steht für beide Fassungen, wie die Seite sie zeigt. Der Vergleich zeigt immer,
 was im Projekt heute steht und was daraus würde. `clash: true` an einer geschützten Datei
-(`guarded`) heißt, dass der Nutzer sie auch selbst geändert hat. Bei `clash` steht schon in der
-geschlossenen Zeile „Auch von dir geändert“, bei sauber Zusammengeführtem nicht.
+(`guarded`) heißt, dass sie auch im Projekt geändert wurde, vom Nutzer oder von einem anderen Chat. Bei `clash` steht schon in der
+geschlossenen Zeile „Auch im Projekt geändert“, bei sauber Zusammengeführtem nicht.
 
 `pick`, `resume` und Notizen an Helfer beginnen Arbeit oder sagen ihr etwas und brauchen deshalb
 die [Unterschrift](#unterschrift) wie `POST /agent`. Wo der Chat keine verlangt, geht es auch ohne;

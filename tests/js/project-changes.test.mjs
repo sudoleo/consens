@@ -55,7 +55,7 @@ describe("App.projectChanges", () => {
     const { changes, host, rows } = boot();
     changes.draw(host, { files: changes.read([{ path: "a", kind: "changed", open: "clash" }, { path: "b", kind: "deleted", open: "clash" }, { path: "CLAUDE.md", kind: "added", open: "guarded", clash: true },
       { path: "c", kind: "added", open: "guarded", clash: 1 }, { path: "d", kind: "changed" }]) });
-    expect(rows().map((row) => row.querySelector(".agent-changes-kind")?.textContent)).toEqual(["Also changed by you", "Also changed by you", "Also changed by you", "New", undefined]);
+    expect(rows().map((row) => row.querySelector(".agent-changes-kind")?.textContent)).toEqual(["Also changed in the project", "Also changed in the project", "Also changed in the project", "New", undefined]);
   });
 
   it("lists the files and opens a difference with the numbers of its lines", async () => {

@@ -69,7 +69,7 @@ describe('a file in which something of the user is gone', () => {
     const { box, given } = boot({ files });
     const rows = () => [...box().querySelectorAll('.changed-files-item')];
     expect(rows()).toHaveLength(6);
-    expect(rows().slice(0, 2).map(row => [row.querySelector('.changed-files-base').textContent, words(row)])).toEqual([['mine.js', 'Your change was replaced'], ['0', undefined]]);
+    expect(rows().slice(0, 2).map(row => [row.querySelector('.changed-files-base').textContent, words(row)])).toEqual([['mine.js', 'Another change was replaced'], ['0', undefined]]);
     rows()[0].querySelector('button').click();
     await settle();
     expect(given.lines).toHaveBeenCalledWith(30);
@@ -87,7 +87,7 @@ describe('a file in which something of the user is gone', () => {
     await settle();
     expect(given.lines).not.toHaveBeenCalled();
     const line = box().querySelector('.changed-files-own'), get = line.querySelector('button');
-    expect(line.textContent).toBe('What you had changed is no longer in the file like that.Download your version');
+    expect(line.textContent).toBe('What had been changed there meanwhile is no longer in the file like that.Download the earlier version');
     get.click();
     await settle();
     expect(give).toHaveBeenCalledWith(given.files[0]);
@@ -102,8 +102,8 @@ describe('a file in which something of the user is gone', () => {
     const { box } = boot({ files: [file('a.js', { replaced: true, own }), file('b.js', { replaced: true })], lines: vi.fn(async () => null) });
     for (const row of box().querySelectorAll('button.changed-files-file')) { row.click(); await settle(); }
     const [a, b] = box().querySelectorAll('.changed-files-item');
-    expect([words(a), Boolean(a.querySelector('.changed-files-own button')), a.classList.contains('is-open')]).toEqual(['Your change was replaced', true, true]);
-    expect([words(b), b.querySelector('button')]).toEqual(['Your change was replaced', null]);
+    expect([words(a), Boolean(a.querySelector('.changed-files-own button')), a.classList.contains('is-open')]).toEqual(['Another change was replaced', true, true]);
+    expect([words(b), b.querySelector('button')]).toEqual(['Another change was replaced', null]);
   });
 });
 

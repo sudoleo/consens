@@ -271,7 +271,7 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
         page.locator(".several-take:visible").first.click()
         rows = page.locator(".several-missing .agent-changes-file")
         expect(rows).to_have_count(2, timeout=15000)
-        expect(rows.nth(0).locator(".agent-changes-kind")).to_have_text("Auch von dir geändert")
+        expect(rows.nth(0).locator(".agent-changes-kind")).to_have_text("Auch im Projekt geändert")
         expect(rows.nth(1).locator(".agent-changes-kind")).to_have_count(0)
         shots("vorher", page.locator(".several-missing"))
         page.set_viewport_size({"width": 320, "height": 568})
@@ -282,11 +282,11 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
         sends(page, "carry")
         box = page.locator(".changed-files:visible").last
         row = box.locator(".changed-files-item", has_text="preis.txt")
-        expect(row.locator(".changed-files-kind")).to_have_text("Deine Änderung ersetzt", timeout=20000)
+        expect(row.locator(".changed-files-kind")).to_have_text("Andere Änderung ersetzt", timeout=20000)
         row.locator(".changed-files-file").click()
         expect(row.locator(".file-diff-line.is-removed")).to_contain_text("zeile 20, von mir")
         with page.expect_download() as given:
-            row.get_by_role("button", name="Deine Fassung herunterladen").click()
+            row.get_by_role("button", name="Vorherige Fassung herunterladen").click()
         assert given.value.suggested_filename == "preis.txt"
         assert Path(given.value.path()).read_text(encoding="utf-8") == theirs
         shots("nachher", box)
@@ -297,7 +297,7 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
         page.reload()
         desk.ready()
         page.locator(".sidebar .bookmark").first.click()
-        expect(row.locator(".changed-files-kind")).to_have_text("Deine Änderung ersetzt", timeout=20000)
+        expect(row.locator(".changed-files-kind")).to_have_text("Andere Änderung ersetzt", timeout=20000)
         assert not desk.errors
     finally:
         if person:

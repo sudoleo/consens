@@ -58,8 +58,8 @@
     return App.fileDiff.draw({ ...found, lines }, { source: own.source, path });
   }
 
-  // `spec`: files (as `read` gives them, `word` says what its kind does not, `clash` that the
-  // user changed it as well, `told` that the word stands on a phone too), title,
+  // `spec`: files (as `read` gives them, `word` says what its kind does not, `clash` that somebody else
+  // changed it as well, `told` that the word stands on a phone too), title,
   // note (a line under them), action { label, run }, and
   // look(file) for a difference, whose lines take comments where `source` names
   // the chat and the answer it is of (line-notes.js). Drawn again with the same files the page stays
@@ -96,7 +96,7 @@
     const row = button("agent-changes-file", [App.fileDiff.mark(App.fileDiff.typeOf(file.path), "agent-changes-mark"), name], () => flip());
     row.dataset.focus = `file:${file.path}`;
     // Said before anybody opens it: the AI may leave only one of the two changes.
-    const word = file.clash ? "Also changed by you" : file.word || KINDS[file.kind];
+    const word = file.clash ? "Also changed in the project" : file.word || KINDS[file.kind];
     row.classList.toggle("is-told", Boolean(file.clash || file.told));
     if (word) row.append(element("span", "agent-changes-kind", [App.t(word)]));
     if (file.lines) row.append(stat(file));

@@ -1,5 +1,5 @@
 {
-  "sources": "7c283ead1023",
+  "sources": "b2b9b89daa0d",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -713,7 +713,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.f1d46a5714d9.js",
+      "src": "/static/dist/app.4ef5527dc6ba.js",
       "module": false,
       "defer": true
     }
