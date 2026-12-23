@@ -1190,7 +1190,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   keinen Server und steht in keinem Referrer, Umami lässt es weg
   (`data-exclude-hash`, `consensioBeforeSend`; ein Wechsel nur im Fragment zählt
   dort auch nicht als Seitenaufruf). Führend ist die Registry: Was sie zeigt,
-  wird geschrieben, ein anderer Chat als neuer Schritt, derselbe Chat, ein
+  wird geschrieben, auch schon ein Chat, der noch lädt (Zurück verlässt ihn zum
+  Chat davor; kommt er nicht, nimmt das Modul den Schritt zurück), ein anderer
+  Chat als neuer Schritt, derselbe Chat, ein
   gelöschter und in der iPhone-App immer per `replaceState`. Ohne Adresse bleiben
   temporäre Chats, die Startseite und eine Frage, die der Server noch nicht hat.
   Umgekehrt gilt die Adresse beim Laden, bei Zurück/Vor (`popstate`) und wenn

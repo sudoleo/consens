@@ -84,6 +84,69 @@ describe("the address of a chat", () => {
     expect(ctx.shown()).toBe("b2");
   });
 
+  it("Back leaves a chat that still loads for the one before it", async () => {
+    const ctx = load();
+    await ctx.ready();
+    await ctx.window.openBookmark("b1");
+    await later();
+    let answer;
+    const quick = ctx.window.openBookmark;
+    // As firebase.js: a load that is over by then draws nothing.
+    ctx.window.openBookmark = async (id, options) => {
+      if (id !== "b2") return quick(id, options);
+      ctx.registry.beginOpening(id);
+      await new Promise(resolve => { answer = resolve; });
+      if (ctx.registry.opening() !== id) return undefined;
+      ctx.registry.showSavedView({ bookmarkId: id }, { bookmarkId: id, chatId: id });
+      return true;
+    };
+    ctx.window.openBookmark("b2");
+    await later();
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
+    answer();
+    await later();
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
+
+    // Forward to it and back to the start screen before it is there.
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app", ""]);
+    await ctx.go(2);
+    expect(ctx.registry.opening()).toBe("b2");
+    await ctx.go(-2);
+    answer();
+    await later();
+    expect([ctx.at(), ctx.shown(), ctx.registry.opening()]).toEqual(["/app", "", ""]);
+  });
+
+  it("goes back to the chat on screen when the next one cannot be opened, without a step", async () => {
+    const ctx = load();
+    await ctx.ready();
+    await ctx.window.openBookmark("b1");
+    await later();
+    await ctx.window.openBookmark("gone");
+    await later(60);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app#chat=b1", "b1"]);
+    // Nor is the open chat left when it fails to load again.
+    ctx.registry.beginOpening("b1");
+    ctx.registry.failOpening();
+    await later(60);
+    expect(ctx.at()).toBe("/app#chat=b1");
+    await ctx.go(-1);
+    expect([ctx.at(), ctx.shown()]).toEqual(["/app", ""]);
+  });
+
+  it("three chats chosen in a row leave the last one, with its address and its draft", async () => {
+    const ctx = load("/app", { drafts: [["b1", "one"], ["b3", "three"]] });
+    await ctx.ready();
+    const all = ["b1", "b2", "b3"].map(id => ctx.window.openBookmark(id));
+    await Promise.all(all);
+    await later();
+    expect([ctx.at(), ctx.shown(), ctx.document.getElementById("questionInput").value]).toEqual(["/app#chat=b3", "b3", "three"]);
+    await ctx.window.openBookmark("b1");
+    expect(ctx.document.getElementById("questionInput").value).toBe("one");
+  });
+
   it("only replaces in the iPhone app, whose back gesture is its own", async () => {
     const ctx = load("/app", { native: true });
     await ctx.ready();

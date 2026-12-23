@@ -43,11 +43,13 @@
   const of = id => PATH + (ID.test(id || "") ? PREFIX + id : "");
   const inChat = () => window.location.pathname === PATH;
 
-  // Undefined while it is not decided: a chat loads, or a first message is
-  // still on its way to the server.
+  // The chat that loads counts already, so that Back leaves it for the one
+  // before. Undefined while it is not decided: a first message is still on
+  // its way to the server.
   function shown() {
     const runs = registry();
-    if (!runs || runs.opening()) return undefined;
+    if (!runs) return undefined;
+    if (runs.opening()) return runs.opening();
     const run = runs.visible();
     if (!run) {
       const chosen = runs.getSelectedConversationIdentity();
@@ -70,6 +72,8 @@
   let settled = !expected;
   let undone = false;
   let comesBack = false;
+  // The chat whose address was added while it still loads.
+  let ahead = "";
 
   function write(id, replace) {
     const url = PATH + window.location.search + (id ? PREFIX + id : "");
@@ -86,6 +90,7 @@
     if (!settled || comesBack || !inChat()) return;
     const id = shown();
     const now = read();
+    if (!registry().opening()) ahead = "";
     if (id === undefined || now === null) return;
     const left = known;
     known = id;
@@ -93,13 +98,15 @@
     const native = document.documentElement.matches(".native-chat, .native-tabs-ready");
     // The same chat again (its address was lost under Watches), or one that
     // is gone: no step to go back to.
-    write(id, replace || native || left === id || registry().isBlocked(left));
+    const replaces = replace || native || left === id || registry().isBlocked(left);
+    write(id, replaces);
+    ahead = !replaces && registry().opening() === id ? id : "";
   }
 
   // ---- The address decides: a load, Back, Forward ---------------------------
 
   function toStart() {
-    if (registry().visible() || registry().getSelectedConversationIdentity()) document.getElementById("newRunButton")?.click();
+    if (registry().opening() || registry().visible() || registry().getSelectedConversationIdentity()) document.getElementById("newRunButton")?.click();
   }
   async function open(id) {
     const ok = await window.openBookmark?.(id, { quiet: true });
@@ -134,6 +141,7 @@
       return;
     }
     here = step;
+    ahead = "";
     if (id === known && shown() === id) return;
     known = id;
     if (id) open(id);
@@ -141,7 +149,15 @@
   });
 
   window.addEventListener("consensio:run-registry-change", event => {
-    if (event.detail?.type === "cleared") sync({ replace: true });
+    const type = event.detail?.type;
+    if (type === "cleared") sync({ replace: true });
+    // It could not be opened, and the chat before stands there again: its
+    // entry is still the one before.
+    else if (type === "opening-failed" && ahead && ahead === read()) {
+      ahead = "";
+      comesBack = true;
+      window.history.back();
+    }
     // Several changes made together are one step.
     else queueMicrotask(() => sync());
   });
