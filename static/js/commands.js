@@ -50,6 +50,8 @@
     { id: "branch", title: "Continue in a new chat", group: "Chat", words: "branch fork copy kopie", slash: "branch", target: `${LAST_ANSWER} .agent-branch-pill`, shown: true },
     { id: "copy-answer", title: "Copy the last answer", group: "Chat", words: "clipboard zwischenablage", slash: "copy", target: `${LAST_ANSWER} .agent-copy-pill`, shown: true },
     { id: "share", title: "Share the last answer", group: "Chat", words: "link public", slash: "share", target: `${LAST_ANSWER} .agent-share-pill`, shown: true },
+    { id: "download", title: "Download as Markdown", group: "Chat", words: "export file save datei exportieren", slash: "download", when: () => Boolean(App.chatDownload?.openChat()), run: () => App.chatDownload.save(App.chatDownload.openChat()) },
+    { id: "project-instructions", title: "Project instructions", group: "Chat", words: "rules context regeln", when: () => Boolean(App.projectInstructions?.current()), run: () => App.projectInstructions.open(App.projectInstructions.current()) },
     { id: "model", title: "Choose a model", group: "Chat", words: "switch llm", slash: "model", target: "#composerModelPicker" },
     { id: "reviewers", title: "Reviewers", group: "Chat", words: "check cross-check", slash: "reviewers", target: "#composerReviewers" },
     { id: "files", title: "Add files", group: "Chat", words: "attach upload pdf anhang", slash: "files", target: "#attachUploadOption" },
@@ -58,6 +60,7 @@
 
     { id: "sidebar", title: "Show or hide the sidebar", group: "App", words: "toggle menu leiste", keys: { key: "s", shift: true }, target: ".sidebar-toggle" },
     { id: "watches", title: "Watches", group: "App", words: "monitor schedule", target: "#viewSwitchWatches" },
+    { id: "select-chats", title: "Select chats", group: "App", words: "multiple bulk delete move mehrere löschen", when: () => Boolean(App.chatSelect?.possible()), run: () => App.chatSelect.start() },
     { id: "archive", title: "Archived chats", group: "App", words: "settled archiv", when: signedIn, run: () => App.chatArchive.open({ opener: byId("accountIdentity") }) },
     { id: "theme", title: "Switch between light and dark", group: "App", words: "theme mode design hell dunkel", target: ".theme-toggle" },
     { id: "settings", title: "Settings", group: "App", words: "preferences options einstellungen", keys: { key: "," }, target: "#editSystemPromptBtn" },

@@ -273,7 +273,7 @@ html.native-app {
     overflow: hidden;
     clip-path: inset(50%);
   }
-  html.native-tabs-ready #appSidebar :is(#mobileSidebarViews, #editSystemPromptBtn),
+  html.native-tabs-ready #appSidebar :is(#mobileSidebarViews, #editSystemPromptBtn, #sidebarToggleInner),
   html.native-tabs-ready body:not(.is-guest) #appSidebar .sidebar-settings { display: none; }
   html.native-tabs-ready .sidebar-search-box { margin-inline: 8px; }
   html.native-tabs-ready .sidebar-search-box input { background: var(--raise); }

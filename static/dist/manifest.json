@@ -1,5 +1,5 @@
 {
-  "sources": "960fca17097b",
+  "sources": "011c155c3b9d",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -118,10 +118,12 @@
     "static/js/changed-files.js",
     "static/js/chat-archive.js",
     "static/js/chat-branch.js",
+    "static/js/chat-download.js",
     "static/js/chat-list.js",
     "static/js/chat-projects.js",
     "static/js/chat-scroll.js",
     "static/js/chat-search.js",
+    "static/js/chat-select.js",
     "static/js/code-highlight.js",
     "static/js/command-palette.js",
     "static/js/commands.js",
@@ -191,6 +193,7 @@
     "static/js/plan-review.js",
     "static/js/popover.js",
     "static/js/project-changes.js",
+    "static/js/project-instructions.js",
     "static/js/query-send.js",
     "static/js/read-aloud.js",
     "static/js/request-deadline.js",
@@ -667,13 +670,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.0161efc6a299.js",
+      "src": "/static/dist/auth.df46ed7cf39c.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.21693709af06.js",
+      "src": "/static/dist/firebase.7dc0d725a2c5.js",
       "module": true,
       "defer": false
     },
@@ -685,13 +688,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.f82dcdd89916.js",
+      "src": "/static/dist/app.61eafdc41b32.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.c0e05a775343.css",
+    "app": "/static/dist/app.fccf52406439.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -699,7 +702,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "4baee38fb1f5",
+      "hash": "bd2aa45891f0",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -811,16 +814,16 @@
     }
   },
   "previous_assets": [
-    "app.4e35d2a16c03.css",
+    "app.fc341ae02a85.css",
     "app.f684d00a8516.css",
-    "app.ae6a69a4b789.js",
-    "app.1e345e2d7dc8.js",
+    "app.dc9338d5b7ac.js",
+    "app.5fdc55cf5094.js",
+    "auth.189c21b4f3a6.js",
     "auth.4d13b12d42b3.js",
-    "auth.f8f571fc89e4.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
+    "firebase.21693709af06.js",
     "firebase.518378cb93d5.js",
-    "firebase.8e95099e7fc2.js",
     "head.0cb2beb6fc88.js",
     "head.d108a3aa85c4.js",
     "home.a7f7720c222c.css",

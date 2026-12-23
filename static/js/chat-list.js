@@ -196,6 +196,7 @@
     const openRow = rows.find(row => row.classList.contains("is-active"));
     const activeProject = openRow ? projectOf(openRow, metas.get(openRow.dataset.id), known) : null;
     const armed = App.chatProjects?.armed?.() || null;
+    App.projectInstructions?.show(armed || activeProject);
     const projectNodes = [];
     for (const project of projects) {
       const chats = projectChats.get(project.id).sort(byTime);

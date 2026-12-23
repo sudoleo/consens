@@ -220,7 +220,16 @@ function packMac(app, arch) {
   run("/usr/bin/ditto", [app, path.join(content, "consens.app")]);
   fs.symlinkSync("/Applications", path.join(content, "Applications"));
   const dmg = path.join(pack, `consens-${VERSION}-mac-${arch}.dmg`);
-  run("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-volname", "consens", "-srcfolder", content, "-format", "ULMO", dmg]);
+  // The Mac's own indexing may hold the image that was just mounted for this: "Resource busy", and gone a moment later.
+  for (let tries = 3; ; tries -= 1) {
+    try {
+      run("/usr/bin/hdiutil", ["create", "-ov", "-volname", "consens", "-srcfolder", content, "-format", "ULMO", dmg]);
+      break;
+    } catch (error) {
+      if (tries === 1) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000);
+    }
+  }
   fs.rmSync(content, { recursive: true });
   if (IDENTITY) run("/usr/bin/codesign", ["--sign", IDENTITY, "--timestamp", dmg]);
   if (NOTARY) {
