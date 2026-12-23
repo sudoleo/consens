@@ -195,6 +195,7 @@ class Line:
         self.helpers = False
         self.access = 0
         self.checks = 0
+        self.chats = 0
         # What the computer said and Firestore does not know yet.
         self.unsaved: dict = {}
         self.heard = self.checked = time.monotonic()

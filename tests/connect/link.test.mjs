@@ -11,6 +11,7 @@ test("the greeting carries the token in a header and no origin", async (t) => {
   const { server } = await computer(t);
   const [hello] = server.hellos;
   assert.deepEqual([hello.protocol, hello.version, hello.name], [2, VERSION, "Test"]);
+  assert.equal(hello.chats, 1, "the page offers search, archive, branch and the side chat by this");
   assert.equal(server.headers[0].authorization, "Bearer cns_dev_test");
   assert.equal(server.headers[0].origin, undefined);
   await until(() => server.said.some((message) => message.t === "providers" && message.providers.claude.state === "ready"));

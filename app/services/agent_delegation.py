@@ -3356,7 +3356,12 @@ class DelegationLoop(AgentLoop):
         not read yet breaks off what runs now (_hurry), once."""
         hurry = False
         for note in (root or {}).get("user_notes") or []:
-            if not isinstance(note, dict) or not isinstance(note.get("text"), str):
+            if not isinstance(note, dict):
+                continue
+            if note.get("withdrawn"):
+                self._drop_note(note.get("id"))
+                continue
+            if not isinstance(note.get("text"), str):
                 continue
             with self.condition:
                 if note.get("id") not in self.notes_seen:
@@ -3369,6 +3374,13 @@ class DelegationLoop(AgentLoop):
                         self.hurried = hurry = True
         if hurry:
             self._hurry()
+
+    def _drop_note(self, note_id):
+        """A message its sender took back (withdraw_user_note)."""
+        with self.condition:
+            self.notes_seen.add(note_id)
+            self.notes = deque(note for note in self.notes if note.get("id") != note_id)
+            self.hurried = self.hurried and any(note.get("id") in self.notes_hurried for note in self.notes)
 
     def _hurry(self):
         """The user's "Send now": their message goes to the agent at once, as
@@ -3394,6 +3406,17 @@ class DelegationLoop(AgentLoop):
         with self.condition:
             notes, self.notes = list(self.notes), deque()
             self.hurried = False
+        if notes:
+            try:
+                withdrawn = self.store.claim_user_notes(self.uid, self.chat_id, self.turn_id,
+                                                        {note.get("id") for note in notes}, run_token=self.run_token)
+            except Exception as exc:
+                # Not known whether one was taken back: they wait for the next step.
+                logging.warning("Agent notes not claimed category=%s", safe_exception(exc))
+                with self.condition:
+                    self.notes.extendleft(reversed(notes))
+                return False
+            notes = [note for note in notes if note.get("id") not in withdrawn]
         for note in notes:
             self.messages.append({"role": "user", "content": f"{USER_NOTE_OPEN}\n{note['text']}"})
             # The user's own words, like their message: a settings change

@@ -104,6 +104,7 @@ export class App {
   async start() {
     this.runs.recover();
     if (fs.existsSync(this.copies)) this.runs.projects.tidy();
+    this.api.branches.tidy();
     this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
     this.clean();
     this.changes.clean();

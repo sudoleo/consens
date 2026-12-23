@@ -9318,7 +9318,13 @@ bei anderem Text antwortet die Route mit 409.
 
 `DelegationLoop._receive_notes` nimmt sie (sofort über `receive`, sonst über
 den Wächter), `_take_notes` hängt sie vor dem nächsten Modellaufruf an: Die
-Aufrufe des laufenden Batches enden zuerst. **Sofort senden** („Send now“ in
+Aufrufe des laufenden Batches enden zuerst. **Zurücknehmen** (`DELETE
+…/notes/{note_id}` → `withdrawn` oder 409 `note_read`): `withdraw_user_note`
+lässt am Root-Beleg nur `{id, withdrawn}` stehen, `claim_user_notes` markiert vor
+dem Lesen `read`. Beides sind Transaktionen auf demselben Dokument, also gewinnt
+genau eine. Der Rest der ID lehnt auch einen POST ab, der erst danach ankommt.
+Antwortet die Datenbank beim Markieren nicht, wartet die Nachricht auf den
+nächsten Schritt. **Sofort senden** („Send now“ in
 der Zeile, `hurry` → `POST …/notes/{note_id}/now`,
 `AgentSessionStore.hurry_user_note`; ein eigener Rechner antwortet ehrlich mit
 `waiting`, wenn er nicht abbrechen kann; oder Strg/⌘+Enter, `steer({ now })` →
@@ -13025,6 +13031,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
   auf `127.0.0.1` mit einem Token je Sitzung.
+- `search.mjs` (Text der Chats durchsuchen, Zwischenspeicher im Arbeitsspeicher),
+  `beside.mjs` (Nebenfrage: Chat mit `side_of`, Lauf mit `run.side`, ohne Werkzeuge und
+  ohne Platz in `slots.mjs`), `branch.mjs` (neuer Chat ab einer Antwort) und
+  `Runs.withdraw` (wartende Notiz zurücknehmen, je Anbieter `withdraw(id)`):
+  [Vertrag](connect.md#suchen-archivieren-abzweigen). Tests: `tests/connect/search.test.mjs`,
+  `beside.test.mjs`, `branch.test.mjs`, `withdraw.test.mjs`. Die Seite erkennt ein Programm,
+  das sie kann, an `chats` in `GET /agent/connect`.
 - `consens_helpers.mjs`: Helfer, die ein Modell von consens sind. Ihr Lauf hat den Anbieter
   `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`
   (`run.apart`); nach jedem `welcome` fragt `linked` nach, was inzwischen geschah, und nennt

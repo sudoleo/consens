@@ -52,6 +52,13 @@ def checks_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
+def chats_of(value: object) -> int:
+    """Which form of "the plans' chats can do what consens' own can" the program
+    knows: search, archive, a branch, a side question and a message taken back
+    (docs/connect.md). 0: none of it."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
 def outdated(version: object) -> bool:
     match = _VERSION.fullmatch(version) if isinstance(version, str) else None
     minimum = _VERSION.fullmatch(MINIMUM_VERSION)

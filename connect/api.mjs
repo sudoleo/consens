@@ -5,7 +5,8 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 
-import { LEVELS, Refusal, above, keyed, publicProject } from "./access.mjs";
+import { LEVELS, OWN, Refusal, above, keyed, publicProject } from "./access.mjs";
+import { Branches } from "./branch.mjs";
 import { ownWords } from "./checks.mjs";
 import { branchOf, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
@@ -16,6 +17,7 @@ import { namedModels } from "./consens_helpers.mjs";
 import { resumable } from "./resume.mjs";
 import { MOST_ANSWERS, undecided } from "./several.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
+import { Search } from "./search.mjs";
 import { ID, deriveTitle, sessionsOf } from "./store.mjs";
 import { newsOf } from "./tasks.mjs";
 import { MAX_FILE, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
@@ -47,13 +49,20 @@ export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
   constructor({ store, live, runs, reviews, checks, providers, access, changes, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
     Object.assign(this, { store, live, runs, reviews, checks, providers, access, changes, terminal, show, forgetSessions, log });
+    this.search = new Search({ store });
+    this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
+    /** When it took back a message that had not arrived yet: it may still come. */
+    this.takenBack = new Map();
     const chat = "([0-9a-f]{32})";
     const part = "([^/]{1,200})";
     this.routes = [
       ["GET", "/bookmarks", this.list],
+      ["POST", "/bookmarks/search", this.find],
+      ["GET", "/bookmarks/archived", this.archived],
       ["GET", `/bookmarks/${chat}/conversation`, this.conversation],
       ["PATCH", `/bookmarks/${chat}/title`, this.rename],
       ["PATCH", `/bookmarks/${chat}/pin`, this.pin],
+      ["PATCH", `/bookmarks/${chat}/archive`, this.archive],
       ["POST", "/chats", this.create],
       ["DELETE", `/chats/${chat}`, this.remove],
       ["POST", `/chats/${chat}/seen`, this.seen],
@@ -65,6 +74,10 @@ export class Api {
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes/${part}/now`, this.hurry],
+      ["DELETE", `/agent/chats/${chat}/requests/${part}/notes/${part}`, this.withdraw],
+      ["POST", `/agent/chats/${chat}/branch`, this.branch],
+      ["GET", `/agent/chats/${chat}/side`, this.shownSide],
+      ["POST", `/agent/chats/${chat}/side`, this.openSide],
       ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/pick`, this.pick],
       ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.review],
       ["PATCH", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.checked],
@@ -85,7 +98,9 @@ export class Api {
       ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
     ].map(([method, path, handler]) => ({ method, path: new RegExp(`^${path}$`), pattern: path, handler }));
     /** A helper's chat is read and stopped like any other, and the person can write to it while it works. The rest is up to the chat it belongs to. */
-    this.closed = new Set([this.rename, this.pin, this.remove, this.upload, this.lower]);
+    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.branch, this.shownSide, this.openSide]);
+    /** A chat on the side (beside.mjs) can do this and nothing else. */
+    this.aside = new Set([this.conversation, this.ask, this.follow, this.stop, this.remove, this.seen, this.branch]);
   }
 
   /** The route for a request, or null. `bytes` is how much of a body it takes. */
@@ -110,6 +125,7 @@ export class Api {
     try {
       if (chat && !this.store.get(chat)) return missing();
       if (chat && this.closed.has(route.handler) && this.store.get(chat).parent) return belongs();
+      if (chat && this.store.get(chat).side_of && !this.aside.has(route.handler)) return belongs();
       return await route.handler.call(this, request, ...(chat ? [chat, ...rest] : []));
     } catch (error) {
       if (error instanceof Refusal) return refuse(error.status, error.code, error.words, { recoverable: false, ...error.extra });
@@ -122,6 +138,30 @@ export class Api {
   list({ query }) {
     const { page: rows, pinned, ...more } = this.store.list(page(query, 35, 100));
     return success({ bookmarks: rows.map(bookmarkMeta), ...more, pinned: pinned.map(bookmarkMeta) });
+  }
+
+  /**
+   * Only one place of each chat, as consens' own search answers it, and beside
+   * them the chats themselves: the page may not have loaded one that old.
+   */
+  async find({ json: body }) {
+    if (typeof body.query !== "string" || !(body.cursor === undefined || (typeof body.cursor === "string" && body.cursor.length <= 512))) return refuse(422, "invalid_request");
+    const found = await this.search.find(body.query, body.cursor);
+    const chats = found.results.map((hit) => this.store.get(hit.chat_id)).filter(Boolean);
+    return success({ ...found, bookmarks: chats.map((chat) => ({ ...bookmarkMeta(chat), query: String(chat.query || "").slice(0, 120) })) });
+  }
+
+  archived({ query }) {
+    const { page: rows, has_more: more, next_cursor: next } = this.store.list({ ...page(query, 100, 100), archived: true });
+    return success({ bookmarks: rows.map(bookmarkMeta), has_more: more, next_cursor: next });
+  }
+
+  /** Out of the list, and back with the next message or answer (runs.mjs). */
+  archive({ json: body }, id) {
+    if (typeof body.archived !== "boolean") return refuse(422, "invalid_request");
+    const chat = this.store.get(id);
+    if (Boolean(chat.archived_at) !== body.archived) this.store.save({ ...chat, archived_at: body.archived ? new Date().toISOString() : null });
+    return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
 
   conversation({ query }, id) {
@@ -188,17 +228,17 @@ export class Api {
   async dropChat(id) {
     await this.runs.release(id);
     let kept = false;
-    for (const child of this.store.children(id)) kept = await this.deleteChat(child.id) || kept;
+    for (const child of [...this.store.children(id), ...this.store.sides(id)]) kept = await this.deleteChat(child.id) || kept;
     const open = await this.runs.projects.leave(id);
     const chat = this.store.get(id) || {};
-    const { folder, copy, parent, temporary } = chat;
+    const { folder, copy, parent, temporary, side_of: side } = chat;
     // A helper works in the folder of its chat, one of several answers has its own.
     const shared = parent && this.store.get(parent.chat)?.folder === folder;
     const at = this.runs.made(folder) ? this.store.get(id).folder_at : "";
     // While the chat is still there: cut off in between, it is deleted once more and nothing is left behind.
     this.forgetSessions(shared ? "" : folder, sessionsOf(chat));
     this.store.delete(id);
-    if (shared) return kept;
+    if (shared || side) return kept;
     if (!parent && !temporary) this.runs.tasks.changed(id);
     return copy ? open || kept : !removeEmptyWorkspace(this.runs.files, folder, at) || kept;
   }
@@ -248,15 +288,49 @@ export class Api {
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
     // Another page let it go on already, perhaps while this one asked: never twice.
     if (body.resume === true && !this.goesOn(id, body.turn)) return stale();
+    const side = Boolean(chat.side_of);
+    if (side && (models.length > 1 || files.length || body.resume === true || !this.runs.beside.ready(this.store.get(id)))) return refuse(422, "invalid_request");
     // Nothing waits between here and the start, so what is checked is what begins.
-    const place = this.access.place(this.store.get(id), body.project);
+    const place = side ? { ...OWN, path: "" } : this.access.place(this.store.get(id), body.project);
     const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: namedModels(body.consens_models) }), place, device, signed, signedIn,
-      timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: this.checks.read(body.check, models[0].provider),
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models) }), place, device, signed, signedIn,
+      timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
+  }
+
+  /** The conversation up to an answer in a chat of its own (branch.mjs). It begins no work and may do no more than this one, so it needs no signature. */
+  async branch({ json: body }, id) {
+    if (body.turn_id !== undefined && !ID.test(body.turn_id)) return refuse(422, "invalid_request");
+    try {
+      const chat = await this.branches.make(id, body.turn_id);
+      return json(201, { status: "success", chat_id: chat.id, bookmark_meta: bookmarkMeta(chat) });
+    } catch (error) {
+      if (error.code === "chat_not_found") return missing();
+      if (error.code === "temporary_chat") return refuse(409, "temporary_chat", "A temporary chat is not kept.");
+      if (error.code === "answer_unavailable") return refuse(409, "answer_unavailable", "This answer is still being written.");
+      if (error.code === "folder_gone") return refuse(409, "folder_gone");
+      throw error;
+    }
+  }
+
+  shownSide(_request, id) {
+    const shown = this.runs.beside.shown(id);
+    return success({ side: shown && { chat_id: shown.side.id, turns: shown.turns.map((turn) => publicTurn(turn)) } });
+  }
+
+  /** `fresh`: a new one in place of the one there is. */
+  async openSide({ json: body }, id) {
+    const { beside } = this.runs;
+    let side = beside.of(id);
+    if (!side || body.fresh === true) {
+      const before = this.store.sides(id);
+      side = beside.open(id);
+      for (const old of before) this.deleteChat(old.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
+    }
+    return json(201, { status: "success", chat_id: side.id });
   }
 
   /** The chat goes on with the rights it has, or a refusal as in access.mjs. Returns where and for whom. */
@@ -426,6 +500,7 @@ export class Api {
     if (!REQUEST.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse(422, "invalid_request");
     if (text.length > NOTE_CHARS) return refuse(413, "too_large");
     const gone = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
+    if (this.takenBack.has(`${id} ${request} ${note}`)) return gone();
     if (this.runs.running.get(id)?.provider === "consens") return refuse(409, "not_possible", "This helper cannot be told anything while it is at work.");
     if (this.runs.running.get(id)?.notes.size >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
     const run = this.runs.of(id).find((one) => one.request === request);
@@ -440,6 +515,20 @@ export class Api {
     const turn = this.store.findTurn(id, turnId(id, request));
     const read = turn?.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${note}`) && item.text === text);
     return read ? json(200, { status: "added", id: note }) : gone();
+  }
+
+  /**
+   * The person takes a message back that the answer has not read. Either that or
+   * it was read, never both. Asked again it says the same, and one that comes
+   * only after this counts as taken back.
+   */
+  async withdraw(_request, id, request, note) {
+    if (!REQUEST.test(request) || !NOTE.test(note)) return refuse(422, "invalid_request");
+    if (!await this.runs.withdraw(id, request, note)) return refuse(409, "note_read", "The model already has this message.");
+    const key = `${id} ${request} ${note}`;
+    this.takenBack.set(key, true);
+    setTimeout(() => this.takenBack.delete(key), 60_000).unref();
+    return json(200, { status: "withdrawn" });
   }
 
   /** `waiting`: it cannot be read sooner than at the next step, for example because the answer has not begun. */

@@ -248,8 +248,9 @@ export function claudeReviewSettings() {
   };
 }
 
-export const claudeReviewArgs = ({ settingsFile, promptFile, model, effort }) => [
-  "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages",
+/** `side`: a question on the side (beside.mjs) can do as little, but the person reads along while it is written. */
+export const claudeReviewArgs = ({ settingsFile, promptFile, model, effort, side = false }) => [
+  "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages", ...(side ? ["--include-partial-messages"] : []),
   "--restricted", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome", "--no-session-persistence",
   "--permission-mode", "dontAsk", "--permission-prompts", "none",
   "--tools", "WebSearch",

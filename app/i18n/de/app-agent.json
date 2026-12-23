@@ -1602,5 +1602,7 @@
   "This couldn’t be loaded.": "Das konnte nicht geladen werden.",
   "The chat couldn’t be kept. Try again.": "Der Chat konnte nicht behalten werden. Versuch es noch mal.",
   "Files can only be added in the chat itself.": "Dateien gehen nur im Chat selbst.",
-  "Your saved chats are full. Delete an old chat, then try again.": "Dein Speicher für Chats ist voll. Lösch einen alten Chat und versuch es noch mal."
+  "Your saved chats are full. Delete an old chat, then try again.": "Dein Speicher für Chats ist voll. Lösch einen alten Chat und versuch es noch mal.",
+  "The agent already has this message.": "Der Agent hat diese Nachricht schon.",
+  "This message was taken back.": "Diese Nachricht wurde zurückgenommen."
 }

@@ -282,6 +282,20 @@ def test_the_list_says_whether_a_program_can_work_on_projects(server):
         older.close()
 
 
+def test_the_list_says_whether_a_program_knows_the_newer_ways_with_chats(server):
+    """Search, archive, branch, side chat, taking a message back: the page offers none of it without."""
+    listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
+    computer = server.connected(hello={"chats": 1})
+    assert listed()["chats"] == 1
+    computer.close()
+    until(lambda: not listed()["online"])
+    for said in (None, "1", True, -1):
+        older = Computer(server, computer.token, hello={} if said is None else {"chats": said})
+        older.next("welcome")
+        assert "chats" not in listed()
+        older.close()
+
+
 def test_guessing_codes_stops_after_ten_tries_over_both_routes(server):
     body = {"code": "ZZZZZ-ZZZZZ", "platform": "mac", "version": "1.0.0"}
     tries = [server.client.post("/connect/pair" + ("/inspect" if index % 2 else ""), json=body).status_code
