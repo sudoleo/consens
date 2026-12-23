@@ -1728,8 +1728,8 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-activity-steps > .agent-vm-fold-list > * + * { margin-top: var(--space-3); }
 .agent-activity-steps > .agent-vm-fold-list > .agent-vm { margin-bottom: 0; }
 p.agent-activity-update { color: var(--ink); }
-/* Opened, the running step says itself what it does. */
-.agent-activity-content:has(> .agent-activity-steps[open] [data-status="running"]) ~ .agent-activity-current { display: none; }
+/* agent-activity.js ownStep */
+.agent-activity-timeline.shows-step > .agent-activity-current { display: none; }
 .agent-vm-output[hidden] { display: none; }
 /* Restore the workspace to before this message (agent-activity.js, admins): a quiet
    text action under the usage line, no frame. */

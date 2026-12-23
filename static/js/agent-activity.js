@@ -2402,6 +2402,10 @@
     else say(rest.length, '1 step', '{count} steps');
     return parts.join(', ');
   }
+  // An opened line whose step runs says itself what the run does now.
+  function ownStep(view) {
+    view.timeline.classList.toggle('shows-step', [...(view.folds?.values() || [])].some(fold => fold.open && fold.querySelector('[data-status="running"]')));
+  }
   // Puts the entries where they belong and says which of them stand behind a line.
   function chapters(view, entries) {
     const found = [];
@@ -2417,6 +2421,7 @@
       if (!steps.some(item => vmTools.has(item.name)) && steps.length <= FEW_STEPS) continue;
       const { id } = items[0];
       const fold = folds.get(id) || foldView();
+      if (!folds.has(id)) fold.addEventListener('toggle', () => ownStep(view));
       folds.set(id, fold);
       used.add(id);
       fold.classList.add('agent-activity-steps');
@@ -3047,6 +3052,7 @@
     }
     for (const [id, node] of view.nodes) if (!ids.has(id)) { node.remove(); view.nodes.delete(id); }
     const inside = chapters(view, entries);
+    ownStep(view);
     const currentStep = standingStep || (running && !saving && (!activeTool || inside.has(activeTool.id) || waiting || reconnecting || held) ? heading : '');
     if (currentStep) {
       const label = view.current.firstElementChild;

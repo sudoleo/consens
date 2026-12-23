@@ -87,6 +87,12 @@ it("shows every step of the opened history with Detailed progress, and folds the
   expect(fold.querySelector("summary").textContent).toBe("1 file changed, 1 command");
   // What runs behind the closed line stands in the open history all the same.
   expect(host.querySelector(".agent-activity-current").textContent).toBe("Running the tests…");
+  // Opened, the step says it itself.
+  const timeline = host.querySelector(".agent-activity-timeline"), toggle = open => { fold.open = open; fold.dispatchEvent(new window.Event("toggle")); };
+  toggle(true);
+  expect(timeline.classList.contains("shows-step")).toBe(true);
+  toggle(false);
+  expect(timeline.classList.contains("shows-step")).toBe(false);
   userSettings.set("detailed_progress", true);
   render(true);
   expect(host.querySelector(".agent-activity-steps")).toBeNull();
