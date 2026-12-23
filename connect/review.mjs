@@ -11,10 +11,10 @@ import { groundOf } from "./gate.mjs";
 import { FAILURES, hashOf, iso, publicReview } from "./frames.mjs";
 import { placeMarks, readMarks } from "./marks.mjs";
 import { REVIEW_STATES, foreignReview } from "./foreign_review.mjs";
-import { closed, wanted } from "./mend.mjs";
+import { closed, wanted, whyNot } from "./mend.mjs";
 import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { STOP_LIMIT } from "./runs.mjs";
-import { withoutSecrets } from "./secrets.mjs";
+import { cleanUrl, withoutSecrets } from "./secrets.mjs";
 
 export const REVIEWED_CHARS = 100_000;
 const EARLIER_CHARS = 60_000;
@@ -102,7 +102,7 @@ export function reviewMaterial(turn, before) {
   }
   const pages = new Map(turn.agent_activity.flatMap((item) => item.sources || []).map(({ url, title }) => {
     // Whoever reads it is a second provider or consens, and an address can hold the key to its page.
-    const clean = withoutSecrets(String(url ?? ""));
+    const clean = cleanUrl(url);
     return [clean, { title: withoutSecrets(String(title ?? "")), url: clean }];
   }));
   const files = [...turn.attachments || [], ...turn.agent_activity.filter((item) => item.name === "vm_share_file").map(({ path: name }) => ({ name }))];
@@ -118,7 +118,7 @@ export class Reviews {
   /** Reviews stand beside the answers in `runs.running`, so that the rules for those hold: Stop, a closed provider, sleep, updates. */
   constructor(runs, mender, { longest = LONGEST } = {}) {
     Object.assign(this, { runs, mender, longest });
-    /** The checks at consens that began here, and whether the person stopped them. In memory only, as what mending needs. */
+    /** The checks at consens that began here, each with what it went out under (gate.mjs) and why nothing is mended after it any more (`stopped`). In memory only, as what mending needs. */
     this.away = new Map();
   }
 
@@ -149,8 +149,8 @@ export class Reviews {
   }
 
   /** Written down before anything goes to consens: any device then finds a check that is already paid for. */
-  begin(turn, request, { mend = false } = {}) {
-    this.away.set(`${turn.chat_id} ${request}`, false);
+  begin(turn, request, { mend = false, ground, wish = null }) {
+    this.away.set(`${turn.chat_id} ${request}`, { ground, wish, stopped: "" });
     if (this.away.size > KEPT) this.away.delete(this.away.keys().next().value);
     const review = {
       version: 1, mode: "audit", status: "running", source: "consens", request_id: request, created_at: new Date().toISOString(),
@@ -164,26 +164,45 @@ export class Reviews {
     return review.status === "running" || review.audit.reviewers[0]?.provider === LOST;
   }
 
-  /** The person stopped a check at consens that is over there but not yet here. Its notes still come, and nothing is mended for them. */
+  /** What a check at consens went out under, or undefined. */
+  sent({ chat_id: chat }, request) {
+    return this.away.get(`${chat} ${request}`);
+  }
+
+  /** The person stopped a check whose result is not here yet, wherever it is by now. Its notes still come, and nothing is mended for them. Returns whether there is one. */
   halted(chat, request) {
-    const key = `${chat} ${request}`;
-    if (this.away.has(key)) this.away.set(key, true);
+    const sent = this.sent({ chat_id: chat }, request);
+    if (sent) sent.stopped ||= "stopped";
+    return Boolean(sent);
+  }
+
+  /** What was taken away while a check is at consens stays so for it, also when it is given back before the result comes. */
+  enforce() {
+    for (const sent of this.away.values()) {
+      const refused = !sent.stopped && this.runs.gate.refused(sent);
+      if (refused) sent.stopped = whyNot(refused.code);
+    }
   }
 
   /** The end of a check at consens: what was found, or why there is nothing. Null when it is not one of this answer. */
   finish(turn, given, code) {
     const { agent_review: review, ...rest } = turn;
     // consens refused it: nothing ran, nothing was paid.
-    if (code === "not_started") return this.save(rest);
+    if (code === "not_started") {
+      this.away.delete(`${turn.chat_id} ${review.request_id}`);
+      return this.save(rest);
+    }
     if (code) {
       const reviewer = { provider: LOST, provider_label: "consens", model: { model: "", label: "" }, status: "failed", failure: failure("interrupted") };
       return this.save({ ...turn, agent_review: { ...review, status: "failed", completed_at: new Date().toISOString(), audit: { reviewers: [reviewer] } } });
     }
     if (given.answer_hash !== review.answer_hash || !REVIEW_STATES.includes(given.status)) return null;
     const audit = { ...foreignReview(given.audit), ...(review.audit.feedback ? { feedback: review.audit.feedback } : {}) };
-    const { review: ended, pass } = this.mender.prepare(turn, { ...review, status: given.status, completed_at: new Date().toISOString(), audit }, { stopped: this.away.get(`${turn.chat_id} ${review.request_id}`) });
+    const { ground, wish, stopped } = this.sent(turn, review.request_id) || { stopped: "unavailable" };
+    this.away.delete(`${turn.chat_id} ${review.request_id}`);
+    const { review: ended, pass } = this.mender.prepare(turn, { ...review, status: given.status, completed_at: new Date().toISOString(), audit }, { wish, stopped });
     const saved = this.save({ ...turn, agent_review: ended });
-    if (pass) this.follow(saved, { request: review.request_id, provider: turn.provider, model: "", effort: "" }, (run) => this.mended(run, pass));
+    if (pass) this.follow(saved, { request: review.request_id, provider: turn.provider, model: "", effort: "", ground, wish }, (run) => this.mended(run, pass));
     return saved;
   }
 
@@ -224,7 +243,7 @@ export class Reviews {
     });
   }
 
-  follow(turn, { request, provider, model, effort, own, log = null, watch = null, ground = null, who = this.runs.gate.account(provider), wish = null }, work) {
+  follow(turn, { request, provider, model, effort, own, log = null, watch = null, ground = null, who, wish = null }, work) {
     const { chat_id: chat } = turn;
     const run = {
       // Like an answer's: whatever takes a right or a folder away finds it by them (runs.mjs `lower`, `enforce`).
@@ -301,6 +320,7 @@ export class Reviews {
     const timer = setTimeout(() => runs.stop(run.chat, run.request, "provider_error"), this.longest);
     let opening = null;
     try {
+      run.who ??= await runs.gate.settled(run.provider);
       if (run.watch) {
         const { answer, web_pages, files } = reviewMaterial(run.turn, []);
         run.watch.last = run;
@@ -317,7 +337,7 @@ export class Reviews {
       if (run.spent) return run.spent;
       const given = run.halted.then(() => new Promise((resolve) => { setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref(); }));
       const result = await Promise.race([
-        run.session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => { run.spent ||= runs.gate.refused({ to: run.provider, run, ground: run, who: run.who, wish: run.wish }); return run.spent; } }), given,
+        run.session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => runs.gate.last(run, () => ({ run, ground: run, who: run.who, wish: run.wish })) }), given,
       ]);
       runs.heard(run, result);
       return result;

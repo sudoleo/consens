@@ -11,7 +11,7 @@ import path from "node:path";
 import { lineDiff, places } from "./diff.mjs";
 import { TOOLS } from "./frames.mjs";
 import { onlyLooks } from "./quiet.mjs";
-import { holdsKeys, namesKeyFile, withoutSecrets } from "./secrets.mjs";
+import { cleanUrl, holdsKeys, namesKeyFile, withoutSecrets } from "./secrets.mjs";
 import { shownPath, slashed } from "./text.mjs";
 
 const ENTRY_CHARS = 12_000;
@@ -127,10 +127,19 @@ export class WorkLog {
   thought({ id, text }) {
     let entry = this.thoughts.get(id);
     if (!entry) {
-      entry = this.push({ kind: "step", thought: "" });
+      entry = this.push({ kind: "step", thought: "", raw: "" });
       this.thoughts.set(id, entry);
     }
-    if (entry.thought.length < ENTRY_CHARS) entry.thought += text;
+    if (entry.raw.length < ENTRY_CHARS) entry.raw += text;
+    // Only its size counts until somebody reads it (`think`).
+    entry.thought = entry.raw;
+  }
+
+  /** It comes in pieces, and what has to go may be spread over several: so it is cleaned as a whole, right before it is read. */
+  think(entry) {
+    // Cut off in the middle, a path or a key would not be known as one.
+    const whole = entry.raw.length < ENTRY_CHARS ? entry.raw : entry.raw.replace(/\S*$/, "");
+    entry.thought = this.clean(whole);
   }
 
   /** What a helper was told, or what the agent got back from it. */
@@ -160,7 +169,7 @@ export class WorkLog {
       if (!entry.running && tool.output !== undefined) entry.output = namesKeyFile(tool.command) ? KEPT_BACK : this.output(tool.output);
       if (Number.isInteger(tool.exit_code)) entry.exit_code = tool.exit_code;
     } else if (tool.name === "search") entry.search = this.clean(tool.query || "", 500);
-    else if (tool.name === "fetch") entry.page = this.clean(tool.url || "", 500);
+    else if (tool.name === "fetch") entry.page = this.clean(cleanUrl(tool.url), 500);
     else if (file !== undefined) entry.path = this.clean(file, 500);
   }
 
@@ -204,7 +213,10 @@ export class WorkLog {
 
   take(limit = AT_THE_END) {
     const { fresh } = this;
-    for (const entry of fresh) entry.told = entry.running ? "running" : "whole";
+    for (const entry of fresh) {
+      entry.told = entry.running ? "running" : "whole";
+      if (entry.raw !== undefined) this.think(entry);
+    }
     return fitted(fresh, limit);
   }
 
@@ -256,7 +268,7 @@ export function shownEntry(entry, limit = ENTRY_CHARS) {
   const shown = { entry: number, ...(helper ? { helper } : {}) };
   if (kind === "app") return { ...shown, app_note: entry.app };
   if (kind === "user") return { ...shown, user_added: cut(entry.user_added) };
-  if (entry.thought !== undefined) return { ...shown, thought: cut(withoutSecrets(entry.thought)) };
+  if (entry.thought !== undefined) return { ...shown, thought: cut(entry.thought) };
   if (entry.said !== undefined) return { ...shown, said: cut(entry.said) };
   if (task !== undefined) shown.told_helper = cut(task);
   else if (result !== undefined) shown.helper_returned = cut(result);

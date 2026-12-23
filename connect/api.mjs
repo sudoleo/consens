@@ -350,9 +350,14 @@ export class Api {
     return turn.assistant_response.length > REVIEWED_CHARS ? refuse(413, "too_large") : null;
   }
 
-  /** consens' models read over an answer: the page sends them what this gives it, and brings back what they found. */
+  /**
+   * consens' models read over an answer: the page sends them what this gives it,
+   * and brings back what they found. So this is where it goes out, and nothing
+   * is handed over before the same question as for a plan (gate.mjs).
+   */
   checked({ json: body }, id, turnId) {
-    const { request_id: request, review: given, code } = body;
+    // A page that does not say whether somebody clicked: the answer knows whether it was to be checked by itself.
+    const { request_id: request, review: given, code, automatic } = body;
     const ends = given !== undefined || code !== undefined;
     if (!REQUEST.test(request || "") || (given !== undefined && (!given || typeof given !== "object")) || ![undefined, "interrupted", "not_started"].includes(code)) return refuse(422, "invalid_request");
     const found = this.store.findTurn(id, turnId);
@@ -361,13 +366,17 @@ export class Api {
     const ours = turn.agent_review?.request_id === request && turn.agent_review.source === "consens";
     if (ours && !(given && this.reviews.open(turn)) && turn.agent_review.status !== "running") return reviewed(turn);
     if (ends) {
+      // Its own Stop may not have come through, or only after this.
+      if (ours && body.stopped === true) this.reviews.halted(id, request);
       const ended = ours && this.reviews.finish(turn, given, code);
       return ended ? reviewed(ended) : refuse(409, "answer_unavailable", "This check does not belong to the answer.");
     }
     if (!ours && this.reviews.stands(turn, request)) return reviewed(turn);
     const closed = this.unreviewable(turn);
     if (closed) return closed;
-    return reviewed(ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true }), { request: reviewMaterial(turn, this.reviews.before(turn)) });
+    const asked = (ours && this.reviews.sent(turn, request)) || this.checks.atConsens(turn, typeof automatic === "boolean" ? automatic : turn.agent_settings.check === "consens");
+    if (asked.stopped || this.runs.gate.refused(asked)) return refuse(409, this.runs.shut ? "device_offline" : "cancelled");
+    return reviewed(ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true, ...asked }), { request: reviewMaterial(turn, this.reviews.before(turn)) });
   }
 
   /** A plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
@@ -402,8 +411,7 @@ export class Api {
   stop(_request, id, request) {
     if (!REQUEST.test(request)) return refuse(404, "not_running", "Request not found");
     if (this.runs.stop(id, request)) return json(200, { status: "stopping" });
-    this.reviews.halted(id, request);
-    if (!this.store.findTurn(id, turnId(id, request))) this.runs.stopEarly(id, request);
+    if (!this.reviews.halted(id, request) && !this.store.findTurn(id, turnId(id, request))) this.runs.stopEarly(id, request);
     return json(200, { status: "not_running" });
   }
 

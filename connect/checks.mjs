@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 
 import { alongside } from "./along.mjs";
+import { publicProject } from "./access.mjs";
 import { groundNow, groundOf } from "./gate.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { roomForSecond } from "./resources.mjs";
@@ -36,6 +37,12 @@ export class Checks {
   welcome(checks, depths) {
     this.open = checks && typeof checks === "object" ? checks : {};
     this.depths = Array.isArray(depths) ? depths : [];
+    this.enforce();
+  }
+
+  /** Something may have been taken away. The checks by a plan stand in `runs.running` and are ended there. */
+  enforce() {
+    this.reviews.enforce();
   }
 
   /** The `check` of a message, or null: a wish that does not fit never keeps the answer from coming. */
@@ -53,8 +60,8 @@ export class Checks {
     return Array.isArray(this.open[provider]) && this.open[provider].includes(source);
   }
 
-  /** The same for a check that has been wished for: `depth` can be closed on its own. */
-  allows({ provider, source, depth }) {
+  /** The same for a check that has been wished for: `depth` can be closed on its own. consens' models have none, they read the answer. */
+  allows({ provider, source, depth = "answer" }) {
     return this.may(provider, source) && (depth === "answer" || this.depths.includes(depth));
   }
 
@@ -120,21 +127,43 @@ export class Checks {
    * checked. Whoever wrote it is over by then, so of its work the reviewer gets
    * what the turn shows of it. `wishes`: the `check` for each plan.
    */
-  picked(turn, answer, wishes, { place, device }) {
+  picked(turn, answer, wishes, { device }) {
     this.reviews.mender.picked(turn, answer);
     const check = this.read(wishes?.[turn.provider], turn.provider);
     if (!this.fits(turn, check) || turn.agent_review) return;
-    const { store, gate } = this.runs;
-    const wrote = store.get(answer);
-    const { folder } = wrote?.copy ? wrote : store.get(turn.chat_id);
-    const log = check.depth === "answer" ? null : WorkLog.of(turn, folder || "");
+    const { gate } = this.runs;
+    const log = check.depth === "answer" ? null : WorkLog.of(turn, this.folder(turn));
     const kept = log?.worked ? log : null;
-    // What was done with more than the chat has by now is nobody's to pass on.
-    const { access } = turn.agent_settings.project || place;
-    const ground = groundNow({ chat: turn.chat_id, place: { ...place, access }, device, folder: kept && !place.path ? folder : "" });
+    const ground = { ...this.ground(turn, Boolean(kept)), device };
     const wish = this.wish({ provider: turn.provider, check });
     if (gate.refused({ to: check.provider, ground, who: gate.account(check.provider), wish })) return;
     this.reviews.start(turn, { ...this.wanted(check), log: kept, ground, wish });
+  }
+
+  /** Where the answer of a turn was written. Of several answers each has its own copy of the project. */
+  folder(turn) {
+    const { store, projects } = this.runs;
+    const chat = store.get(turn.chat_id);
+    const wrote = store.get(turn.agent_settings.picked);
+    return (wrote?.copy ? wrote.folder : projects.where(chat) || chat.folder) || "";
+  }
+
+  /**
+   * Where that was and by which rights, for a check that begins after the run is
+   * over. What was done with more than the chat has by now is nobody's to pass on.
+   */
+  ground(turn, work = false) {
+    const { store, access } = this.runs;
+    const known = this.reviews.mender.opened.get(turn.chat_id);
+    if (known?.turn === turn.id) return groundOf(known.ground, work);
+    const project = turn.agent_settings.project || publicProject(store.get(turn.chat_id));
+    const place = { ...project, path: project.access === "own" ? "" : access.path(project.id) };
+    return groundNow({ chat: turn.chat_id, place, folder: work || place.path ? this.folder(turn) : "" });
+  }
+
+  /** Under what a check at consens goes out: one that begins by itself like a plan's, a click with what the chat may do now. */
+  atConsens(turn, automatic) {
+    return automatic ? { ground: this.ground(turn), wish: { provider: turn.provider, source: "consens" } } : { ground: this.runs.groundOf(turn.chat_id), wish: null };
   }
 
   ended(run) {

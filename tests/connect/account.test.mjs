@@ -140,3 +140,16 @@ test("a helper that is asked again begins anew for another account", async (t) =
   anew({ asked: log.at(-1) }, "helper one", "helper two");
   assert.equal(app.store.get(helper.id).sessions.claude.who, "b");
 });
+
+test("a note does not let an answer go on once somebody else is signed in", async (t) => {
+  const all = await setUp(t);
+  const { app, server, chat, say } = all;
+  const answering = say("slow");
+  const run = await until(() => app.runs.running.get(chat)?.begun && app.runs.running.get(chat));
+  assert.equal(app.runs.hindered(run), null);
+  await signedIn(all, "b");
+  assert.equal(app.runs.hindered(run).code, "interrupted");
+  assert.equal(run.who, "a");
+  await server.ask("POST", `/agent/chats/${chat}/requests/${run.request}/stop`, {});
+  await answering;
+});

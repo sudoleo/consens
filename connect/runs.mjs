@@ -19,6 +19,7 @@ import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
+import { UNKNOWN } from "./providers/index.mjs";
 import { cutOff, resumable } from "./resume.mjs";
 import { Projects } from "./projects.mjs";
 import { Slots } from "./slots.mjs";
@@ -479,6 +480,7 @@ export class Runs {
       if (lost) this.stop(run.chat, run.request, lost);
     }
     for (const entry of [...this.ready.values()]) if (this.lost(entry)) this.closeWarm(entry.chat);
+    this.after?.enforce();
   }
 
   /** What this chat was allowed for good. It holds for the connection it was said under and for no other. */
@@ -543,6 +545,7 @@ export class Runs {
     for (const run of this.of(chatId)) if (run.place && above(run.place.access, access)) this.stop(chatId, run.request);
     const kept = this.ready.get(chatId);
     if (kept && above(kept.place.access, access)) this.closeWarm(chatId);
+    this.after?.enforce();
   }
 
   /**
@@ -662,19 +665,20 @@ export class Runs {
   recalls(provider, session) { return provider === "chatgpt" && session.memory !== false; }
 
   /** Another account cannot go on with it and would pay for a record that is not its own. One from before that was written down goes on. */
-  foreign(session, who) { return Boolean(session.who && who) && session.who !== who; }
+  foreign(session, who) { return Boolean(session.who && who) && (session.who !== who || who === UNKNOWN); }
 
   /** `words`: the same answer goes on after a pause (pause.mjs). */
   async ask(run, folder, words = "") {
     // Two programs must not write into one session.
     if (words) await run.entry.session.gone;
     const { chat: chatId, provider, model, effort, turn, place } = run;
+    const who = await this.gate.settled(provider);
+    if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
     const { access } = place;
     const commands = this.commands(provider, access);
     run.origin = this.origin(provider, folder, commands);
     const chat = this.store.get(chatId);
     const before = chat.sessions[provider];
-    const who = this.gate.account(provider);
     // One without a place was made when every chat had only its own folder.
     const may = access === "own" && !keyed(chat);
     const known = before && (before.origin ?? this.origin(provider, chat.folder, commands === "asks" ? "none" : commands)) === run.origin && (may || !this.recalls(provider, before)) && !this.foreign(before, who) ? before : null;
@@ -692,7 +696,7 @@ export class Runs {
     const hears = Boolean(run.check?.mend && run.check.depth === "along");
     const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, folder, reads, may, hears, who]);
     let entry = this.ready.get(chatId);
-    if (entry?.key === key && entry.session.alive && sameFolder(entry.lies, run.lies)) {
+    if (entry?.key === key && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies)) {
       clearTimeout(entry.timer);
       this.ready.delete(chatId);
     } else {
@@ -781,7 +785,7 @@ export class Runs {
       run.writer.handle(event.k === "note" ? { ...event, from_agent: this.delivered(run, event.id) } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (event.k !== "status") this.passOnEarly(run);
-    }, { attachments: attached, begin: () => this.hindered(run, words), there: () => this.may(run), hold: (request, withdrawn) => questioned(run, request, withdrawn), hints: () => run.hints?.() || null });
+    }, { attachments: attached, begin: async () => { await this.gate.settled(provider); return this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => questioned(run, request, withdrawn), hints: () => run.hints?.() || null });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -805,7 +809,9 @@ export class Runs {
     const hindered = this.gate.refused({ to: run.provider, run, ground: run, who: words ? run.who : undefined });
     if (hindered) return hindered;
     const who = this.gate.account(run.provider);
-    // Somebody else signed in while the program opened: it is opened anew, with the chat as it stands here.
+    // Somebody else signed in in the middle of the answer, which goes on with a note: what it has done is in the other one's session.
+    if (run.begun && who !== run.who) return { k: "failed", code: who ? "interrupted" : "signed_out" };
+    // While the program opened: it is opened anew, with the chat as it stands here.
     if (!run.begun && who && run.entry.who !== who) return { k: "failed", code: "session_lost" };
     run.who = who;
     return null;
@@ -977,11 +983,11 @@ export class Runs {
   }
 
   /** For a question beside an answer that is no run of its own: it counts for its plan like one. `hindered` as above. */
-  asking(provider, hindered) {
+  asking(provider, given) {
     const asker = { provider, startedAt: Date.now() };
     return {
       heard: (event) => this.ofPlan(asker, event),
-      begin: () => { asker.spent = hindered(); return asker.spent; },
+      begin: () => this.gate.last(asker, given),
       ended: (result) => this.heard(asker, result),
     };
   }

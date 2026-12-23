@@ -517,11 +517,16 @@
       .map(pref => [pref.provider, document.getElementById(pref.selectId)?.value]).filter(([, model]) => model)) };
   }
 
+  // Whether one of them may check it: never the maker of the answer.
+  const somebody = ({ comparison_models: models }, writer) => !models || Object.keys(models).some(family => family !== App.connect.PROVIDERS[writer].family);
+
   async function startConsens(check, id, automatic) {
-    if (nobody(check.writer)) throw Object.assign(new Error("Nobody to ask"), { refused: true, code: "nobody" });
+    // Held on to: what is asked is what was chosen as it began, whatever is chosen while the computer answers.
+    const asked = reviewers();
+    if (!somebody(asked, check.writer)) throw Object.assign(new Error("Nobody to ask"), { refused: true, code: "nobody" });
     let kept;
     try {
-      kept = await mark(check, id, wishes(check));
+      kept = await mark(check, id, { ...wishes(check), automatic });
     } catch (error) {
       // Nothing went to consens. Whether the computer wrote it down is open.
       if (!refused(error) || error.status >= 500) mark(check, id, { code: "not_started" }).catch(() => {});
@@ -538,7 +543,7 @@
     try {
       if (check.stopping) throw Object.assign(new Error("Stopped"), { status: 409, code: "cancelled" });
       const { review } = await App.connect.request("POST", "/agent/connect/reviews", { review_id: id, written_by: check.writer, request: kept.request,
-        ...reviewers(), ...ownWords(), ...(automatic ? { automatic: true } : {}),
+        ...asked, ...ownWords(), ...(automatic ? { automatic: true } : {}),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       return arrived(check, review) || undefined;
     } catch (error) {
@@ -551,13 +556,19 @@
     if (!going(check) || check.stopping) return;
     const { request_id: id } = check.review;
     check.stopping = true;
+    // Goes along with a result that is on its way (store).
+    check.halted = id;
     redraw(check);
     // One that overtook the start would find nothing to stop.
     await Promise.resolve(check.begun).catch(() => {});
     if (!going(check) || check.review.request_id !== id) return;
+    const atComputer = App.connect.request("POST", `${base(check)}/agent/chats/${check.chat}/requests/${encodeURIComponent(id)}/stop`, {});
     try {
-      await (check.review.source === "consens" && running(check) ? App.connect.request("POST", `${atConsens(id)}/stop`)
-        : App.connect.request("POST", `${base(check)}/agent/chats/${check.chat}/requests/${encodeURIComponent(id)}/stop`, {}));
+      if (check.review.source === "consens" && running(check)) {
+        // It may be over there already: then its notes still come, and the computer has to know that nothing is refined for them.
+        atComputer.catch(() => {});
+        await App.connect.request("POST", `${atConsens(id)}/stop`);
+      } else await atComputer;
     } catch (_) {
       check.stopping = false;
       redraw(check);
@@ -684,7 +695,7 @@
   // once it lies there.
   async function store(check) {
     const review = check.unsaved;
-    const { review: kept } = await mark(check, review.request_id, { review });
+    const { review: kept } = await mark(check, review.request_id, { review, ...(check.halted === review.request_id ? { stopped: true } : {}) });
     if (check.unsaved === review) check.unsaved = null;
     App.connect.request("DELETE", atConsens(review.request_id)).catch(() => {});
     return check.review?.audit.feedback ? read(kept, check.answer) : undefined;

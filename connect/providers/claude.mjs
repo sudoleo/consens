@@ -383,7 +383,7 @@ export class ClaudeSession {
   /**
    * Resolves with the closing event, `done` or `failed`. Everything before goes
    * to `emit`. `begin` is asked at the last moment before the provider is; an
-   * event it returns is the end instead. `there` as in asking.mjs.
+   * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
   ask(text, emit, { hold, begin = () => null, there = () => true, hints } = {}) {
     return new Promise((resolve) => {
@@ -396,10 +396,12 @@ export class ClaudeSession {
       Object.assign(turn, { hold, there, hints });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
-      this.checked.then(() => {
+      this.checked.then(async () => {
         if (turn.stopping) return turn.fail("cancelled");
-        const end = this.turn === turn && begin();
+        const end = this.turn === turn && await begin();
+        if (this.turn !== turn) return undefined;
         if (end) return finish(end);
+        if (turn.stopping) return turn.fail("cancelled");
         return this.write(text) || turn.fail("provider_error");
       });
       if (this.refused) turn.fail("signed_out");

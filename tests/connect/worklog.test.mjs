@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 
-import { holdsKeys, namesKeyFile, withoutSecrets } from "../../connect/secrets.mjs";
+import { cleanUrl, holdsKeys, namesKeyFile, withoutSecrets } from "../../connect/secrets.mjs";
 import { reviewMaterial } from "../../connect/review.mjs";
 import { shownPath } from "../../connect/text.mjs";
 import { WorkLog, shortened } from "../../connect/worklog.mjs";
@@ -144,6 +144,7 @@ test("what a key looks like", () => {
   }
 });
 
+const KEY = "sample1234567890";
 /** Every kind of address with something to sign in with, and what of it must be gone. */
 const SIGNED_IN = [
   ["https://example.org/a?token=sample1234567890&page=2", "sample1234567890", "https://example.org/a?token=[removed]&page=2"],
@@ -152,6 +153,11 @@ const SIGNED_IN = [
   ["https://b.example/f?sv=2024&sig=ab%2Bcd", "ab%2Bcd", "https://b.example/f?sv=2024&sig=[removed]"], ["https://b.example/back?code=4%2F0AX4XfWjabc", "0AX4XfWj", "https://b.example/back?code=[removed]"],
   ["https://b.example/#access_token=abc123&type=x", "abc123", "https://b.example/#access_token=[removed]&type=x"], ["https://b.example/go?to=https%3A%2F%2Fc.example%2F%3Ftoken%3Dabcdef1", "abcdef1", "https://b.example/go?to=[removed]"],
   ["https://b.example/d?share=0123456789abcdef0123456789abcdef", "0123456789abcdef", "https://b.example/d?share=[removed]"], ["https://b.example/d?%74oken=xyz9", "xyz9", "https://b.example/d?%74oken=[removed]"],
+  [`https://b.example/O'Brien.pdf?sig=${KEY}`, KEY, "https://b.example/O'Brien.pdf?sig=[removed]"], [`https://b.example/a?sig=x'${KEY}&page=2`, KEY, "https://b.example/a?sig=[removed]&page=2"],
+  [`https://b.example/#/auth?code=${KEY}&page=2`, KEY, "https://b.example/#/auth?code=[removed]&page=2"], [`https://b.example/?page=2#!/in/code=${KEY}`, KEY, "https://b.example/?page=2#!/in/code=[removed]"],
+  [`https://b.example/#%2Fauth%3Fcode%3D${KEY}`, KEY, "https://b.example/#[removed]"], [`https://b.example/in?next=%2Fback%3Fcode%3D${KEY}`, KEY, "https://b.example/in?next=[removed]"],
+  [`https://b.example/shop;jsessionid=${KEY}?page=2`, KEY, "https://b.example/shop;jsessionid=[removed]?page=2"], [`https://b.example/a?user%5Btoken%5D=${KEY}`, KEY, "https://b.example/a?user%5Btoken%5D=[removed]"],
+  [`/download?sig=${KEY}`, KEY, "/download?sig=[removed]"],
 ];
 
 test("an address keeps what a page is about and loses what signs somebody in", () => {
@@ -159,8 +165,53 @@ test("an address keeps what a page is about and loses what signs somebody in", (
   for (const address of [
     "https://example.org/a?q=connection+pool&page=2#results", "https://de.wikipedia.org/w/index.php?title=Primzahl&oldid=123456789", "https://example.org/?code=404&country_code=DE&sort_key=date",
     "ssh://git@github.com/a/b", "https://example.org/a#:~:text=prime%20numbers", "https://example.org/wiki/The_long_title_of_a_page_that_goes_on?id=The_long_title_of_a_page_that_goes_on",
-  ]) assert.equal(withoutSecrets(address), address);
+    "https://en.example/wiki/O'Brien?a=b;c=d#The_life_of_O'Brien", "https://example.org/#/search?q=code&page=2",
+  ]) assert.deepEqual([withoutSecrets(address), cleanUrl(address)], [address, address]);
 });
+
+test("what is known to be one address is cleaned as one, whatever stands in it", () => {
+  for (const [url, clean] of [
+    [`https://b.example/a "b" <c>?sig=${KEY}`, 'https://b.example/a "b" <c>?sig=[removed]'], [`https://b.example/a?si\ng=${KEY}`, "https://b.example/a?sig=[removed]"],
+    [`https://b.example/a?q=one two&sig=x ${KEY}`, "https://b.example/a?q=one two&sig=[removed]"], [undefined, ""],
+  ]) {
+    assert.equal(cleanUrl(url), clean);
+    assert.equal(reviewMaterial({ question: "q", assistant_response: "a", agent_activity: [{ sources: [{ url }] }] }, []).web_pages[0].url, clean);
+    const work = log();
+    if (url) work.add({ k: "tool", id: "1", name: "fetch", state: "succeeded", url });
+    assert.equal(work.entries[0]?.page ?? "", clean);
+  }
+});
+
+test("an address in quotes ends with them, and a text full of addresses takes no time", () => {
+  assert.equal(withoutSecrets(`get('https://b.example/?token=${KEY}', 'second')`), "get('https://b.example/?token=[removed]', 'second')");
+  assert.equal(withoutSecrets(`curl 'https://b.example/?sig=${KEY}' -H 'a: b'`), "curl 'https://b.example/?sig=[removed]' -H 'a: b'");
+  const began = Date.now();
+  let nested = "x";
+  while (nested.length < 100_000) nested = `https://b.example/?a=${encodeURIComponent(nested)}`;
+  for (const text of [nested, "https://b.example/?a=b".repeat(10_000), "?a=x".repeat(50_000), `?${"a-".repeat(50_000)}`]) withoutSecrets(text);
+  assert.ok(Date.now() - began < 5000);
+});
+
+for (const [system, folder, home, paths] of [["posix", "/home/anna/shop", "/home/anna", path.posix], ["win32", "C:\\Users\\anna\\shop", "C:\\Users\\anna", path.win32]]) {
+  test(`a thought says no more of where the person's things lie than a command (${system})`, () => {
+    const work = new WorkLog({ folder, home, paths });
+    const text = `Found ${folder}${paths.sep}a.txt and ${home}${paths.sep}.zshrc with TOKEN=${KEY} in it.`;
+    // It comes in pieces, wherever they are cut.
+    for (const piece of text.match(/.{1,7}/g)) work.add({ k: "reasoning", id: "r", text: piece });
+    work.add({ k: "aside", text: "Next" });
+    const [{ thought }] = work.take();
+    assert.equal(thought, `Found .${paths.sep}a.txt and ~${paths.sep}.zshrc with TOKEN=[removed] in it.`);
+    assert.equal(work.holds(1, "anna"), false);
+    work.retell();
+    assert.equal(work.take()[0].thought, thought);
+    // One that is cut off for its length ends before the word it is cut in.
+    const long = new WorkLog({ folder, home, paths });
+    long.add({ k: "reasoning", id: "r", text: `${"word ".repeat(2399)}${home.slice(0, -1)}` });
+    long.add({ k: "reasoning", id: "r", text: "more" });
+    long.add({ k: "aside", text: "Next" });
+    assert.ok(!JSON.stringify(long.take()).includes("ann"));
+  });
+}
 
 test("the pages an answer used come without keys, in every depth and to consens", () => {
   for (const [url, gone, clean] of SIGNED_IN) {

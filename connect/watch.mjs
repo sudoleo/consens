@@ -99,7 +99,7 @@ export class Watch {
       }
       const { session } = this;
       const text = JSON.stringify({ ...(fresh ? { ...this.first(), ...(this.marks.length ? { your_earlier_marks: this.marks } : {}) } : {}), ...material });
-      const result = await Promise.race([session.ask(text, heard, { begin: () => (this.session === session ? begin?.() : { k: "failed", code: "cancelled" }) }), late, this.closing()]) || { k: "failed", code: "cancelled" };
+      const result = await Promise.race([session.ask(text, heard, { begin: async () => await begin?.() || (this.session === session ? null : { k: "failed", code: "cancelled" }) }), late, this.closing()]) || { k: "failed", code: "cancelled" };
       ended(result);
       return result;
     } finally {

@@ -12820,13 +12820,16 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `agent_review_feedback.py` (gemeinsamer Maßstab `tests/fixtures/connect_corrections.json`).
   Vor jeder Anfrage von Prüfung, Runde, Verbessern und Weitermachen und vor dem Ersetzen der
   Antwort fragt `connect/gate.mjs` alles, was sich geändert haben kann (Stopp, Recht, Ordner,
-  Freigabe, Konto, Limit); Tests: `tests/connect/gate.test.mjs`.
+  Freigabe, Konto, Limit), auch bevor der Rechner etwas für consens herausgibt
+  (`api.mjs checked`, `Checks.atConsens`). `Gate.last` sieht davor nach, wer angemeldet ist
+  (`Providers.fresh`, `whose()` jedes Treibers); `begin` in `connect/providers/` darf deshalb
+  warten. Tests: `tests/connect/gate.test.mjs`.
   `connect_access.automatic_checks` (`CONNECT_CHECK_OFF`) sagt Rechner und Seite, was offen
   ist; `Line.checks` ist die Fähigkeit des Programms. Wer bei consens liest, sagt der Server
   (`reviewers` in `GET /agent/connect`), damit Zeichen und Anzahl am Feld stimmen
   (`planChecker.consensFamilies`). Was die Prüfer der eigenen Abos von der Arbeit sehen
   („Tiefe“, `plan_checker_depth`), schreibt `connect/worklog.mjs` mit (geänderte Zeilen aus den Dateiwerkzeugen, `connect/wrote.mjs`); `connect/secrets.mjs`
-  nimmt Schlüssel vorher heraus. Bei „Gründlich“ liest ein Prüfer in Runden mit
+  nimmt Schlüssel vorher heraus (`cleanUrl` für eine ganze Adresse, `withoutSecrets` für Text). Bei „Gründlich“ liest ein Prüfer in Runden mit
   (`connect/watch.mjs`, `connect/rounds.mjs`), `connect/along.mjs` bindet ihn an die Antwort,
   und `connect/pause.mjs` hält sie an (`run.pause`/`run.resume`), bis der Nutzer entschieden
   hat; die Karte ist die des Agenten (`agent-chat.js holdCard`, `hold.halt`). Die Helfer
@@ -12866,7 +12869,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `attach(body, turn, {eligible})`. `sync` setzt `turn.agent_review` nur, wenn es etwas
   zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
   Zeile der Antwort. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
-  zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt), und
+  zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt),
+  `startConsens` hält die Auswahl vor dem Warten fest, und
   ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
   Gegenprüfung nutzt den Abstand der neuesten Antwort zum Eingabefeld. Wenn
   der Hinweis verschwindet, behält die Antwort seinen Platz unsichtbar und

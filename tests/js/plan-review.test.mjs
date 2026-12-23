@@ -33,7 +33,9 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       w.crypto.randomUUID ??= () => 'r1';
       w.Response = Response;
+      w.DEFAULT_CONSENSUS_PRESET = 'fast';
       w.App = {
+        activeConsensusPresetId: () => 'fast',
         withRequestDeadline: run => run(new AbortController().signal),
         aiConsent: { ensure: vi.fn(async () => consent), refused: data => data?.error_code === 'ai_consent_required' },
         userSettings: { get: name => settings.get(name), set: vi.fn((name, value) => { settings.set(name, value); }), onChange() {} },
@@ -240,13 +242,76 @@ it.each([
   const { w, d, button, state, calls } = await boot({ plans: { chatgpt: true } });
   d.body.insertAdjacentHTML('beforeend', '<input type="checkbox" id="c1" checked><select id="s1"><option>g1</option></select><input type="checkbox" id="c2"><select id="s2"><option>q1</option></select>');
   w.App.modelPrefs = [{ provider: 'gemini', checkId: 'c1', selectId: 's1' }, { provider: 'qwen', checkId: 'c2', selectId: 's2' }];
-  w.DEFAULT_CONSENSUS_PRESET = 'fast';
   w.App.activeConsensusPresetId = () => preset;
   state.answer = (method, path, body) => (method === 'POST' ? [429, { code: 'busy' }]
     : [200, body.code ? { review: null } : { review: review({ request_id: body.request_id }), request: { answer: ANSWER } }]);
   button().click();
   await vi.waitFor(() => expect(sent(calls, 'POST', '/agent/connect/reviews')).toHaveLength(1));
   expect(sent(calls, 'POST', '/agent/connect/reviews')[0][2].comparison_models).toEqual(expected);
+});
+
+/** A lineup of the person's own over `families`; the first one can be taken out. */
+function lineup({ w, d }, families) {
+  d.body.insertAdjacentHTML('beforeend', families.map(family => `<input type="checkbox" id="c-${family}" checked><select id="s-${family}"><option>${family}-1</option></select>`).join(''));
+  w.App.modelPrefs = families.map(provider => ({ provider, checkId: `c-${provider}`, selectId: `s-${provider}` }));
+  w.App.activeConsensusPresetId = () => 'custom';
+  return d.getElementById(`c-${families[0]}`);
+}
+
+it('asks whom the lineup had when the check began, whatever is chosen while the computer answers', async () => {
+  const page = await boot({ plans: { chatgpt: true } });
+  const { state, calls, button } = page;
+  const chosen = lineup(page, ['gemini']);
+  let go;
+  state.answer = async (method, path, body) => {
+    if (method === 'PATCH' && !body.code) await new Promise(resolve => { go = resolve; });
+    return method === 'POST' ? [429, { code: 'busy' }] : [200, body.code ? { review: null } : { review: review({ request_id: body.request_id }), request: { answer: ANSWER } }];
+  };
+  button().click();
+  await vi.waitFor(() => expect(go).toBeDefined());
+  expect(calls[0][2]).toMatchObject({ automatic: false });
+  chosen.checked = false;
+  go();
+  await vi.waitFor(() => expect(sent(calls, 'POST', '/agent/connect/reviews')).toHaveLength(1));
+  expect(sent(calls, 'POST', '/agent/connect/reviews')[0][2].comparison_models).toEqual({ gemini: 'gemini-1' });
+});
+
+it('says to the computer whether somebody clicked', async () => {
+  const { w, turn, calls } = await boot({ plans: { chatgpt: true }, answer: () => [409, { code: 'cancelled' }] });
+  Object.assign(w.App, { planChecker: { source: () => 'consens', nobody: () => false } });
+  w.App.connect.checks = () => ['consens'];
+  w.App.aiConsent.needed = () => false;
+  w.App.planReview.finished(turn, { chosen: true });
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]).toEqual(['PATCH', REVIEW, expect.objectContaining({ automatic: true })]);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  // Refused there, nothing goes to consens and nothing is said.
+  expect([calls.length, turn.agent_review, w.document.querySelector('.plan-check-words')]).toEqual([1, undefined, null]);
+});
+
+it.each([
+  ['nobody', ['gemini'], (chosen) => { chosen.checked = false; }],
+  ['a family without a model', ['gemini'], (chosen, d) => d.getElementById('s-gemini').replaceChildren()],
+  ['only the maker of the answer', ['openai'], () => {}],
+])('sends nothing and stands still with a lineup of %s', async (_, families, change) => {
+  const page = await boot({ plans: { chatgpt: true } });
+  change(lineup(page, families), page.d);
+  page.button().click();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  expect([page.calls, page.running(), page.turn.agent_review]).toEqual([[], false, undefined]);
+  expect(page.button()).toBeTruthy();
+});
+
+it('tells the computer of a stop as well, for a result that is on its way already', async () => {
+  const done = review({ status: 'succeeded', audit: { ...found, feedback: { status: 'live' } } });
+  const { row, calls, turn } = await boot({ saved: review({ audit: { reviewers: [], feedback: { status: 'live' } } }), answer: (method, path) => (method === 'POST' ? [200, {}]
+    : method === 'DELETE' ? [204] : [200, { review: method === 'GET' && !sent(calls, 'POST', '/agent/connect/reviews/r1/stop').length ? review({ audit: { reviewers: [], feedback: { status: 'live' } } })
+      : method === 'GET' ? done : review({ status: 'succeeded', audit: { ...found, feedback: { status: 'done', skipped: 'stopped' } } }) }]) });
+  row.querySelector('.plan-check-stop').click();
+  await vi.waitFor(() => expect(sent(calls, 'POST', `/connect/d/${DEVICE}/agent/chats/${CHAT}/requests/r1/stop`)).toHaveLength(1));
+  await vi.waitFor(() => expect(sent(calls, 'PATCH', REVIEW)).toHaveLength(1), { timeout: 4000 });
+  expect(sent(calls, 'PATCH', REVIEW)[0][2]).toMatchObject({ review: { status: 'succeeded' }, stopped: true });
+  await vi.waitFor(() => expect(turn.agent_review).toMatchObject({ status: 'succeeded', audit: { feedback: { skipped: 'stopped' } } }));
 });
 
 it('shows and keeps what one reviewer found when the other failed', async () => {

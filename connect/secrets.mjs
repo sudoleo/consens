@@ -20,14 +20,20 @@ const SHAPES = [
 ];
 /** Also where only one end of the key is in the text. */
 const KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY-----[^]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)|^[^]*?-----END [A-Z ]*PRIVATE KEY-----/g;
-const IN_ADDRESS = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@:"']*:[^\s/@"']+@/gi;
-const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'`<>]+/gi;
+const IN_ADDRESS = /\b([a-z][a-z0-9+.-]{0,30}:\/\/)[^\s/@:"']*:[^\s/@"']+@/gi;
+/** In a text. An apostrophe belongs to it unless the address ends there, as in `'https://…', 'next'`. */
+const ADDRESS = /\b[a-z][a-z0-9+.-]{0,30}:\/\/(?:[^\s"'`<>]|'(?=[^\s"'`<>,;)\]}+\\]))+/gi;
+/** `?name=value` without an address in front of it, or behind a character that ended one. */
+const PARAMETERS = /[?&#][\w.[\]%-]+=(?:[^\s"'`<>]|'(?=\w))+/g;
+/** So deep an address is looked for in an address. What lies deeper goes unseen. */
+const DEEPEST = 3;
 /** What signs somebody in or signs an address, by the names it has in a query. */
 const SIGNS_IN = /^(?:.*[-_.])?(?:token|secret|password|passwd|passwort|pwd|pass|passcode|passphrase|signature|sig|sign|hmac|credentials?|authorization|auth|jwt|otp|ticket|assertion|policy|api[-_]?key|access[-_]?key|private[-_]?key|session[-_]?id)$|(?:token|secret|password|apikey|accesskey|accesskeyid|accessid|sessionid|sessid|keypairid)$/i;
 /** Names that often mean something harmless: only what is long enough to be a key counts. */
 const MAY_SIGN_IN = /^(?:key|code|session|sid|k|t|s|sk|pk)$/i;
 const HEADER = /\b(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token)\s+|bearer\s+)[A-Za-z0-9+/_.=-]{8,}/gi;
-const NAME = "[\\w-]*(?:password|passwd|passwort|kennwort|passphrase|passcode|secret|token(?!s)|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credentials?)[\\w-]*";
+/** No name is longer, as no scheme of an address is: without an end to look for, a long word with many dashes would take minutes. */
+const NAME = "[\\w-]{0,80}(?:password|passwd|passwort|kennwort|passphrase|passcode|secret|token(?!s)|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credentials?)[\\w-]{0,80}";
 /** `name = "value"`, also as JSON. */
 const QUOTED = new RegExp(`(\\b${NAME}["']?\\s*(?::=|=>|=|:)\\s*)(["'\`])(?:(?!\\2)[^\\n\\\\]|\\\\.){4,}\\2`, "gi");
 /** `NAME=value` and `name: value`. In code the right side is a call, a type or another name, and that stays. */
@@ -52,25 +58,55 @@ const opaque = (value) => /^[\w+/=.~-]{32,}$/.test(value) && (/^[0-9a-f-]+$/i.te
 
 function cleanPart(part) {
   const at = part.indexOf("=");
-  const [name, value] = [decoded(part.slice(0, at < 0 ? 0 : at)), decoded(part.slice(at + 1))];
+  const [before, value] = [decoded(part.slice(0, at < 0 ? 0 : at)), decoded(part.slice(at + 1))];
+  // `#/auth/code=…`, `user[token]=…`
+  const [name] = /[\w.-]+(?=\W*$)/.exec(before) || [""];
   const signsIn = at > 0 && ((SIGNS_IN.test(name) && value) || (MAY_SIGN_IN.test(name) && value.length >= 12));
-  // It can hold a whole address of its own.
-  return signsIn || opaque(value) || withoutSecrets(value) !== value ? `${part.slice(0, at + 1)}${REMOVED}` : part;
+  return signsIn || opaque(value) || holdsMore(value) ? `${part.slice(0, at + 1)}${REMOVED}` : part;
 }
 
-/** An address without what is in it to sign in with. What a page is about stays, also in its query. */
+let depth = 0;
+/** It can hold a whole address of its own, also one without the site. */
+function holdsMore(value) {
+  if (depth >= DEEPEST) return /[=:]/.test(value);
+  depth += 1;
+  try {
+    return withoutSecrets(value) !== value;
+  } finally {
+    depth -= 1;
+  }
+}
+
+/** `a=1&b=2`, also behind a path as in `/auth?code=…`: what has no name behind a value that went still belongs to it. */
+function cleanParts(text) {
+  let went = false;
+  return text.split(/([?&;#])/).map((part, index) => {
+    if (index % 2 || !part || part === REMOVED) return part;
+    const clean = went && !part.includes("=") ? REMOVED : cleanPart(part);
+    went = clean !== part;
+    return clean;
+  }).join("");
+}
+
+/**
+ * An address without what is in it to sign in with: its user, its parameters
+ * and those of its path and its fragment. What a page is about stays, also in
+ * its query, and so does the path itself.
+ */
 export function cleanAddress(address) {
-  const [, scheme, authority, path, query = "", fragment = ""] = /^([^:]*:\/\/)([^/?#]*)([^?#]*)(\?[^#]*)?(#[^]*)?$/.exec(address) || [];
-  if (scheme === undefined) return address;
+  const [, scheme = "", authority = "", path, query = "", fragment = ""] = /^([^:/?#]*:\/\/|\/\/)?((?<=\/\/)[^/?#]*)?([^?#]*)(\?[^#]*)?(#[^]*)?$/.exec(address);
   const user = authority.lastIndexOf("@") + 1;
   // `ssh://git@host` names nobody.
   const named = user && (/^https?:/i.test(scheme) || authority.slice(0, user).includes(":"));
-  const parts = (text) => text.slice(0, 1) + text.slice(1).split(/([&;])/).map((part, index) => (index % 2 || !part ? part : cleanPart(part))).join("");
-  return scheme + (named ? `${REMOVED}@${authority.slice(user)}` : authority) + path + parts(query) + parts(fragment);
+  const [place, ...matrix] = path.split(/(?=;)/);
+  return scheme + (named ? `${REMOVED}@${authority.slice(user)}` : authority) + place + [matrix.join(""), query, fragment].map(cleanParts).join("");
 }
 
+/** What is known to be one address, whatever stands in it: a browser drops the breaks in it as well. */
+export const cleanUrl = (url) => withoutSecrets(cleanAddress(String(url ?? "").replace(/[\t\r\n]/g, "").trim()));
+
 export function withoutSecrets(text) {
-  let clean = text.replace(KEY_BLOCK, REMOVED).replace(ADDRESS, cleanAddress).replace(IN_ADDRESS, `$1${REMOVED}@`).replace(HEADER, `$1${REMOVED}`);
+  let clean = text.replace(KEY_BLOCK, REMOVED).replace(ADDRESS, cleanAddress).replace(PARAMETERS, cleanParts).replace(IN_ADDRESS, `$1${REMOVED}@`).replace(HEADER, `$1${REMOVED}`);
   for (const shape of SHAPES) clean = clean.replace(shape, REMOVED);
   return clean.replace(QUOTED, `$1$2${REMOVED}$2`).replace(OPTION, `$1${REMOVED}`).replace(SPOKEN, `$1${REMOVED}`)
     .replace(BARE, (all, name, value) => (A_WORD.test(value) || (/^[a-z_]+$/i.test(value) && !NAMED_IN_CAPITALS.test(name)) ? all : name + REMOVED));

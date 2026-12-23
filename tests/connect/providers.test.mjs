@@ -266,7 +266,7 @@ test("a used-up plan is not asked once more for a note", posix, async (t) => {
     const emit = collect();
     // Another answer of the same plan heard it, or this one did.
     let spent = null;
-    const answer = session.ask("hang", emit, { begin: () => spent });
+    const answer = session.ask("hang", emit, { begin: async () => { await sleep(1); return spent; } });
     await until(() => emit.text());
     await session.note("n1", words);
     if (index === 1) spent = { k: "failed", code: "limit_reached" };
@@ -316,6 +316,38 @@ test("only a paid Claude plan counts as signed in", posix, async (t) => {
   assert.deepEqual(await readClaudeModels({ command: fake.command }), [
     { id: "opus", label: "Claude Opus", efforts: ["low", "high"], default: true }, { id: "sonnet[1m]", label: "Claude Sonnet 1M", efforts: [], default: false },
   ]);
+});
+
+test("who is signed in is told without the rest of a look, and a look that began before says nothing against it", posix, async (t) => {
+  const fake = program(t, "claude");
+  const claudeCode = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  claudeCode.program = { command: fake.command };
+  assert.equal((await claudeCode.whose()).owner, accountKey("someone@example.com"));
+  let mark = 1;
+  let owner = "a";
+  let finish;
+  const driver = { marks: () => mark, whose: async () => ({ state: "ready", owner }), look: () => new Promise((resolve) => { const seen = owner; finish = () => resolve({ state: "ready", detail: "", models: [], owner: seen }); }) };
+  const providers = new Providers({ drivers: { claude: driver, chatgpt: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  const first = providers.refresh("claude");
+  finish();
+  await first;
+  assert.equal(providers.account("claude"), "a");
+  const slow = providers.refresh("claude");
+  const early = finish;
+  // The same person, and nothing waits for the look that is still under way.
+  mark = 2;
+  await providers.fresh("claude");
+  owner = "b";
+  mark = 3;
+  const fresh = providers.fresh("claude");
+  early();
+  await until(() => finish !== early);
+  finish();
+  // The slow one is made anew, and so is the one for the other person.
+  const again = setInterval(() => finish(), 1);
+  await Promise.all([slow, fresh]);
+  clearInterval(again);
+  assert.equal(providers.account("claude"), "b");
 });
 
 test("Claude Code is found where people have it, and an old one is named as old", posix, async (t) => {

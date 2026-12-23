@@ -8,6 +8,7 @@
  * words go out, and once more before what came back replaces an answer.
  */
 import { identityOf } from "./identity.mjs";
+import { UNKNOWN } from "./providers/index.mjs";
 
 const no = (code, more = {}) => ({ k: "failed", code, ...more });
 
@@ -33,11 +34,25 @@ export class Gate {
 
   /** Whose plan it is right now. Kept as `who` when something begins. */
   account(provider) {
-    return this.providers.who[provider] || "";
+    return this.providers.account(provider);
+  }
+
+  /** The same after a look, where something may have changed: for what begins or goes out next. */
+  async settled(provider) {
+    await this.providers.fresh(provider);
+    return this.account(provider);
+  }
+
+  /** `begin` of a request by `run`, whose plan can be used up meanwhile (`spent`). `given()` is what holds after the look. */
+  async last(run, given) {
+    await this.settled(run.provider);
+    run.spent ||= this.refused({ to: run.provider, ...given() });
+    return run.spent;
   }
 
   /**
-   * How it ends without being asked, or null. `run` is what is asked for,
+   * How it ends without being asked, or null. `to` and `who` are the plan and
+   * its account, and are missing where consens is asked. `run` is what is asked for,
    * `main` the answer a reviewer reads along with. `who` is missing only for the
    * person's own question: that one may be tried on a plan that looks used up,
    * because only the provider knows. `paying: false` when nothing is asked any
@@ -55,7 +70,7 @@ export class Gate {
     // A look that failed says nothing about the plan.
     const unready = providers.states[to].state === "error" ? null : providers.unready(to);
     if (unready) return no(unready);
-    if (who !== this.account(to)) return no("interrupted");
+    if (who !== this.account(to) || who === UNKNOWN) return no("interrupted");
     const until = paying && providers.spentUntil(to);
     return until ? no("limit_reached", { resets_at: Math.ceil(until / 1000) }) : null;
   }

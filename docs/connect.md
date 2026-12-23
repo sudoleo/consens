@@ -706,6 +706,14 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   hat (`session_lost`). Auch ein bereitgehaltenes Programm zählt nur für sein Konto. Das gilt
   ebenso für Helfer, für eine übernommene von mehreren Antworten und nach einem Abbruch. Ohne
   Vermerk (Chats von früher) geht die Sitzung weiter, und das Konto steht ab dann dabei.
+- **Wer angemeldet ist, wird direkt vor dem Absenden festgestellt** (`Providers.fresh`), denn ein
+  Wechsel im Terminal meldet sich nicht: vor jeder Nachricht, beim Weitermachen nach einem Halt
+  und vor allem, was von selbst hinausgeht. Eine Notiz geht in die laufende Antwort, ohne dass
+  jemand nachsieht, es sei denn, Codex beginnt für sie einen neuen Schritt. Verglichen werden die Marken des
+  Anbieters (Zeitpunkt der letzten Änderung seiner Anmeldedateien, nie ihr Inhalt). Nur wenn sie
+  sich geändert haben, fragt das Programm nach: bei Claude `claude auth status`, bei ChatGPT die
+  eigene Anmeldung. Kann es niemand sagen, geht nichts von selbst hinaus, und eine Nachricht des
+  Nutzers beginnt eine neue Sitzung.
 - Wer nichts wählt und einfach weiterfragt, macht mit der Antwort des Modells weiter, an das die
   Frage geht. War es nicht dabei oder gehen wieder mehrere Fragen hinaus, gelten alle
   Antworten als Verlauf.
@@ -974,8 +982,11 @@ Konto (`plan_check_explained`). Ist das
 Kontingent leer, steht statt des Knopfs „Ab {time} kannst du diese Antwort von anderen
 KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.“).
 
-1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id}`
-   → `{chat_id, turn_id, review, request}`. Der Rechner legt die Prüfung als `running`
+1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id,
+   automatic, findings_to_agent?}` → `{chat_id, turn_id, review, request}`. `automatic` sagt,
+   ob die Prüfung von selbst beginnt oder jemand geklickt hat; fehlt es, gilt eine Antwort mit
+   dem Prüfer `consens` als von selbst geprüft. Danach richtet sich, [was offen sein
+   muss](#prüfer). Der Rechner legt die Prüfung als `running`
    mit `source: "consens"` ab und baut `request` = `{earlier, question, answer,
    web_pages, files}`, gekürzt wie für das eigene Abo. Scheitert das, geht nichts an
    consens. So findet jedes Gerät eine Prüfung wieder, die schon gebucht ist. Läuft
@@ -990,10 +1001,13 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
    Der Körper hat höchstens 1 MiB, die Antwort höchstens 100.000 Zeichen.
 3. **Abholen:** `GET /agent/connect/reviews/{review_id}` → `{review}`: der Stand, mit
    den Marken der Prüfer, die schon fertig sind. `POST …/{review_id}/stop` bricht ab.
-4. **Ablegen:** dasselbe `PATCH` mit `{request_id, review}`, auch wenn schon Schritt 2
+4. **Ablegen:** dasselbe `PATCH` mit `{request_id, review, stopped?}`, auch wenn schon Schritt 2
    das fertige Ergebnis brachte. Danach räumt
    `DELETE /agent/connect/reviews/{review_id}` den Server sofort auf.
 
+- **Gefragt wird die Auswahl, die beim Beginn galt.** Die Seite hält sie vor Schritt 1 fest
+  und sendet genau sie, was der Nutzer in der Zwischenzeit auch wählt. Darf davon niemand
+  prüfen, beginnt Schritt 1 gar nicht erst.
 - **Besetzung:** nie die Familie der Antwort: Eine Antwort von ChatGPT prüft kein Modell
   von OpenAI, eine von Claude keines von Anthropic, sonst stimmt „andere KIs“ nicht.
   - Ohne eigene Auswahl (Standard-Preset; `comparison_models` fehlt) prüfen mindestens
@@ -1072,20 +1086,36 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
   denn ein Programm braucht zum Öffnen Zeit. Sie fragt alles auf einmal: nichts gestoppt,
   das Recht am Rechner und das des Chats noch mindestens das der Antwort, der Ordner noch
   derselbe (sobald Protokoll oder Projekt im Spiel ist), Quelle und Tiefe laut `welcome` noch
-  offen, noch das Konto, mit dem geantwortet oder die Prüfung begonnen wurde, und das Limit
-  weder abgelehnt noch bei 100 % mit einem Ende in der Zukunft (`providers.spentUntil`). Vor dem
+  offen, noch [das Konto](#mehrere-modelle-zugleich), mit dem geantwortet oder die Prüfung
+  begonnen wurde, und das Limit weder abgelehnt noch bei 100 % mit einem Ende in der Zukunft
+  (`providers.spentUntil`; eine Ablehnung gilt bis zu diesem Ende, auch wenn eine spätere
+  Statusabfrage scheitert, und danach nicht mehr). Vor dem
   Ersetzen der Antwort fragt das Programm noch einmal dasselbe, nur ohne das Limit: Das
   Verbessern kann es selbst aufgebraucht haben.
+  - Der Ordner ist der, in dem die Antwort entstand (`Checks.ground`): Bei der gewählten von
+    [mehreren Antworten](#mehrere-modelle-zugleich) ist das ihre Kopie des Projekts.
+  - **Der Weg zu consens geht durch dieselbe Stelle:** Der Rechner gibt Frage und Antwort erst
+    danach heraus, sonst kommt 409 `cancelled`, und nichts ist vorgemerkt. Wozu die Prüfung
+    hinausging, gehört zu ihr, bis verbessert ist (`Reviews.sent`): Schließt der Betreiber
+    `consens` oder verliert der Chat das Recht, solange sie bei consens ist, kommen die
+    Anmerkungen noch, verbessert wird nicht, auch wenn beides vor dem Ergebnis zurück ist.
   - Bei einer angeklickten Prüfung zählt das Recht, das der Chat beim Klick hat.
   - Eine eigene Nachricht des Nutzers darf es bei leerem Limit versuchen, denn nur der
     Anbieter weiß, ob es wieder frei ist.
 - **Weniger Rechte wirken sofort:** Senkt der Nutzer das Recht des Chats, nimmt er den Ordner
   oder das Gerät weg oder liegt dort ein anderer Ordner, enden auch laufende Prüfung und
   Verbesserung (`runs.lower`, `runs.enforce`). Ein Stopp der Antwort beendet den, der mitliest.
-- **Adressen** gehen ohne das hinaus, womit man sich anmeldet (`secrets.mjs` `cleanAddress`):
-  Zugangsdaten vor dem Rechnernamen sowie Schlüssel, Codes und Signaturen im Abfrageteil und
-  hinter `#`. Das gilt im Protokoll und in `web_pages`, bei jeder Tiefe, beim Klick und für
-  consens.
+- **Adressen** gehen ohne das hinaus, womit man sich anmeldet (`secrets.mjs`): Zugangsdaten vor
+  dem Rechnernamen sowie Schlüssel, Codes und Signaturen, die als `Name=Wert` im Abfrageteil,
+  hinter `#` (auch `#/auth?code=…`) oder hinter `;` im Pfad stehen, dazu solche in einer
+  Adresse, die selbst ein Wert ist. Bekannt sind sie an ihrem Namen oder an ihrem Aussehen.
+  - Was als Adresse bekannt ist (die Quellen in `web_pages`, eine geöffnete Seite), wird als
+    Ganzes zerlegt (`cleanUrl`), welche Zeichen auch darin stehen. Das gilt bei jeder Tiefe,
+    beim Klick und für consens.
+  - In freiem Text (Titel, Befehle, Ausgaben, Gedanken) endet eine Adresse an Leerzeichen,
+    `"`, `<`, `>` und Backtick; `?name=wert` dahinter zählt trotzdem.
+  - Nicht erkannt wird ein Geheimnis, das allein im Pfad steht (`/teilen/<Kennung>`) oder
+    unauffällig heißt. Frage, Antwort und früheres Gespräch gehen wörtlich hinaus.
 - Eine Prüfung nimmt keiner Antwort den Platz und wartet auf keinen. Endet eine Antwort,
   beginnt zuerst, wer ansteht, dann ihre Prüfung. Laufen schon so viele Prüfungen, wie der
   Rechner Antworten fasst, bleibt sie ungeprüft. Ab der dritten Antwort zählt freier
@@ -1270,8 +1300,9 @@ Prüfung, wenn ein Prüfer gewählt ist (dort stand, wer zahlt); die Oberfläche
   inzwischen ein anderes Konto angemeldet ist: Dessen Limit und die Sitzung des vorigen
   gehören nicht zusammen.
 - **Ein Stopp gilt auch dazwischen:** Ist die Prüfung bei consens schon fertig, ihr Ergebnis
-  aber noch nicht beim Chat, merkt sich das Programm den Stopp (`Reviews.halted`). Die
-  Anmerkungen kommen noch, verbessert wird nicht.
+  aber noch nicht beim Chat, kommen die Anmerkungen noch, verbessert wird nicht. Dafür sagt die
+  Seite den Stopp consens und dem Rechner (`Reviews.halted`) und mit dem Ergebnis noch einmal
+  (`stopped: true`), falls der Rechner gerade nicht erreichbar war.
 - Die nächste Nachricht an dasselbe Abo sagt der Sitzung als Daten, welche Sätze ersetzt
   wurden, und welche Anmerkungen offen sind (`open_findings_context`).
 

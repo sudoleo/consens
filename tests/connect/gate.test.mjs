@@ -323,3 +323,246 @@ test("a mending that cannot even begin leaves nothing behind", async (t) => {
   await until(() => app.runs.leaving.size === 0, 2000);
   assert.equal(review.audit.feedback.skipped, "failed");
 });
+
+// --- Who is signed in, right before something goes out ----------------------
+
+/** Somebody signs in in a terminal: only the marks tell, until this program looks. `person.id` is who it is, `person.away` that nobody can say. */
+async function inTerminal({ app, drivers }, provider) {
+  const driver = drivers[provider];
+  const person = { id: "a", mark: 0, looks: 0 };
+  driver.marks = () => `${person.id} ${person.mark}`;
+  driver.whose = driver.look = async () => {
+    person.looks += 1;
+    if (person.away) throw new Error("offline");
+    return { ...await Object.getPrototypeOf(driver).look.call(driver), owner: person.id };
+  };
+  await app.providers.look(provider);
+  person.looks = 0;
+  return person;
+}
+
+const SIGN_INS = {
+  "somebody else": { change: (person) => { person.id = "b"; }, goes: false },
+  "nobody can say who": { change: (person) => { person.mark += 1; person.away = true; }, goes: false },
+  "the same person, only the marks moved": { change: (person) => { person.mark += 1; }, goes: true },
+  "nothing": { change: () => {}, goes: true, looks: 0 },
+};
+for (const [name, { change, goes, looks }] of Object.entries(SIGN_INS)) {
+  test(`signed in in a terminal while a check runs, ${name}: the mending`, async (t) => {
+    const all = await computer(t);
+    const chat = await newChat(all.server);
+    const person = await inTerminal(all, "claude");
+    const ready = held(all.drivers.chatgpt);
+    await all.server.ask("POST", "/agent", question(chat, "hi", wish()));
+    const open = await ready;
+    person.looks = 0;
+    change(person);
+    open();
+    const { agent_review: review, assistant_response: text } = await settled(all, chat);
+    assert.deepEqual([asks(all, "claude", "mend"), text, review.audit.feedback.skipped], goes ? [1, "Hello from the real plan.", undefined] : [0, "Hello from the fake plan.", "unavailable"]);
+    if (looks !== undefined) assert.equal(person.looks, looks);
+  });
+
+  test(`signed in in a terminal while the program opens, ${name}: a check, a round and the last word`, async (t) => {
+    for (const [depth, before] of [["work", 0], ["along", 0], ["along", 1]]) {
+      const all = await inFolder(t, "steps", wish({ depth }));
+      all.drivers.claude.pace = 60;
+      const person = await inTerminal(all, "chatgpt");
+      let ready = before ? null : held(all.drivers.chatgpt);
+      const answered = all.ask();
+      if (before) {
+        await until(() => asks(all, "chatgpt", "review") === before);
+        const watch = await until(() => { const { watch: one } = all.app.runs.running.get(all.chat); return !one.busy && one; });
+        watch.rest(true);
+        ready = held(all.drivers.chatgpt);
+      }
+      const open = await ready;
+      change(person);
+      open();
+      await answered;
+      await settled(all, all.chat);
+      if (goes) assert.ok(asks(all, "chatgpt", "review") > before, depth);
+      else assert.equal(asks(all, "chatgpt", "review"), before, depth);
+    }
+  });
+}
+
+test("the next message of a chat goes to a session of whoever signed in in a terminal meanwhile", async (t) => {
+  const all = await computer(t);
+  const { server, drivers: { claude }, app } = all;
+  const chat = await newChat(server);
+  const person = await inTerminal(all, "claude");
+  const say = async (text) => { await server.ask("POST", "/agent", question(chat, text)); return claude.log.at(-1); };
+  const first = await say("first");
+  assert.equal((await say("second")).id, first.id);
+  person.id = "b";
+  const third = await say("third");
+  assert.deepEqual([third.session, third.text.includes("first"), app.store.get(chat).sessions.claude.who], ["", true, "b"]);
+  // While its program opens, which is another moment.
+  app.runs.closeWarm();
+  const ready = held(claude);
+  const asking = say("fourth");
+  const open = await ready;
+  person.id = "a";
+  open();
+  const fourth = await asking;
+  assert.deepEqual([fourth.session, fourth.text.includes("third"), app.store.get(chat).sessions.claude.who], ["", true, "a"]);
+  // Nobody can say who it is: the answer comes, but in no session of anybody's.
+  Object.assign(person, { mark: 1, away: true });
+  assert.equal((await say("fifth")).session, "");
+  Object.assign(person, { mark: 2, away: false });
+  assert.equal((await say("sixth")).session, "");
+});
+
+// --- The limit ---------------------------------------------------------------
+
+test("a refusal with a time counts until then, also while a look at the plan fails, and not any longer", async (t) => {
+  const all = await computer(t);
+  const { server, app, drivers } = all;
+  const chat = await newChat(server);
+  const ready = held(drivers.chatgpt);
+  await server.ask("POST", "/agent", question(chat, "hi", wish()));
+  const open = await ready;
+  app.providers.outcome("claude", { k: "failed", code: "limit_reached", resets_at: 1_900_000_000 });
+  drivers.claude.look = async () => { throw new Error("offline"); };
+  await app.providers.look("claude");
+  assert.equal(app.providers.states.claude.state, "error");
+  open();
+  const { agent_review: review } = await settled(all, chat);
+  assert.deepEqual([asks(all, "claude", "mend"), review.audit.feedback.skipped], [0, "limit_reached"]);
+  app.providers.freeAt.claude = Date.now() - 1;
+  assert.equal(app.providers.usedUp("claude"), false);
+});
+
+// --- consens' models ask the same question -----------------------------------
+
+const AT_CONSENS = { source: "consens", model_id: undefined, depth: undefined };
+const FOUND = {
+  reviewers: [{ provider: "gemini", provider_label: "gemini", model: {}, status: "completed" }], unplaced: [],
+  claims: [{ anchor: "Hello from the fake plan.", kind: "doubtful", sentence_id: 1, anchor_occurrence: 0, dissent: [{ model: "gemini", kind: "doubtful", note: "It is real.", mark: 1, target: "the fake plan." }] }],
+};
+
+/** An answer in the person's folder that consens is to check. `begin` is what the page does then, `finish` that it brings the result back. */
+async function atConsens(t) {
+  const all = await inFolder(t, "command hi", wish(AT_CONSENS));
+  const { turn } = (await all.ask()).frames.at(-1).data;
+  await until(() => all.app.runs.idle);
+  const address = `/agent/chats/${all.chat}/turns/${turn.id}/review`;
+  let begun;
+  const begin = async (more = { automatic: true }) => {
+    const answer = await all.server.ask("PATCH", address, { request_id: "check-1", findings_to_agent: true, ...more });
+    if (answer.status === 200) begun = answer;
+    return answer;
+  };
+  const finish = async (more = {}) => { await all.server.ask("PATCH", address, { request_id: "check-1", review: { ...begun.json.review, status: "succeeded", audit: FOUND }, ...more }); return settled(all, all.chat); };
+  return { ...all, turn, begin, finish };
+}
+
+for (const name of ["the right of the chat is lowered", "the folder is another one", "the operator closes the source"]) {
+  const { change } = CHANGES[name];
+  test(`before consens gets anything: ${name}`, async (t) => {
+    const all = await atConsens(t);
+    await change(all);
+    for (const more of [{ automatic: true }, {}]) {
+      const { status, json } = await all.begin(more);
+      assert.deepEqual([status, json.code, json.request], [409, "cancelled", undefined]);
+    }
+    assert.equal((await turnsOf(all.server, all.chat))[0].agent_review, undefined, "nothing began, so nothing is written down");
+    // A click of the person's takes the words alone, with what the chat may do now.
+    const { status, json } = await all.begin({ automatic: false });
+    assert.deepEqual([status, json.request.answer], [200, "Hello from the fake plan."]);
+  });
+
+  test(`while the check is at consens: ${name}, and is given back before the result comes`, async (t) => {
+    const all = await atConsens(t);
+    assert.ok((await all.begin()).json.request);
+    await change(all);
+    all.app.runs.enforce();
+    all.app.checks.welcome(ALL_CHECKS, ["work", "along"]);
+    if (fs.existsSync(`${all.project}-old`)) {
+      fs.rmdirSync(all.project);
+      fs.renameSync(`${all.project}-old`, all.project);
+    }
+    all.app.store.save({ ...all.app.store.get(all.chat), project: all.app.store.findTurn(all.chat, all.turn.id).agent_settings.project });
+    assert.equal((await all.begin()).status, 409, "asked for once more it hands out nothing either");
+    const { assistant_response: text, agent_review: review } = await all.finish();
+    assert.deepEqual([asks(all, "claude", "mend"), text, review.status, review.audit.claims.length], [0, "Hello from the fake plan.", "succeeded", 1]);
+    assert.ok(["stopped", "unavailable"].includes(review.audit.feedback.skipped));
+  });
+}
+
+test("a source that is closed ends the mending of a check that began by itself, not one of a click", async (t) => {
+  for (const [automatic, mended] of [[true, 0], [false, 1]]) {
+    const all = await atConsens(t);
+    await all.begin({ automatic });
+    all.app.checks.welcome({ claude: ["other"] }, ["work"]);
+    await all.finish();
+    assert.equal(asks(all, "claude", "mend"), mended);
+    const next = await atConsens(t);
+    await next.begin({ automatic });
+    const ready = held(next.drivers.claude);
+    const over = next.finish();
+    const open = await ready;
+    next.app.checks.welcome({ claude: ["other"] }, ["work"]);
+    open();
+    await over;
+    assert.equal(asks(next, "claude", "mend"), mended, "also while its program opens");
+  }
+});
+
+test("a check at consens that nobody disturbs is mended like any other", async (t) => {
+  const all = await atConsens(t);
+  assert.equal((await all.begin()).json.request.answer, "Hello from the fake plan.");
+  assert.equal((await all.finish()).assistant_response, "Hello from the real plan.");
+});
+
+test("the Stop also counts when it comes with the result", async (t) => {
+  const all = await atConsens(t);
+  await all.begin();
+  const { assistant_response: text, agent_review: review } = await all.finish({ stopped: true });
+  assert.deepEqual([asks(all, "claude", "mend"), text, review.audit.feedback.skipped], [0, "Hello from the fake plan.", "stopped"]);
+});
+
+// --- One of several answers ---------------------------------------------------
+
+/** Two answers in the person's folder, each in a copy of its own. The first one is taken, and `check` is what is wished for it. */
+async function several(t, check) {
+  const all = await granted(t);
+  const { app, browser, folder } = all;
+  app.checks.room = async () => true;
+  const server = browser.at(all.server, { id: folder, access: "folder" });
+  const chat = await newChat(server);
+  const models = [OPUS, GPT].map((model_id) => ({ model_id, reasoning_effort: "default" }));
+  const { turn } = (await server.ask("POST", "/agent", question(chat, "command", { models }))).frames.at(-1).data;
+  const { id: answer } = turn.agent_activity.find((item) => item.name === "ask_several").helpers[0];
+  const { folder: copy } = app.store.get(answer);
+  assert.notEqual(copy, all.project);
+  const pick = () => server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/pick`, { answer, checks: { claude: check } });
+  return { ...all, chat, turn, pick, exchange: () => { fs.renameSync(copy, `${copy}-old`); fs.mkdirSync(copy); } };
+}
+
+for (const depth of ["answer", "work"]) {
+  test(`of several answers the copy of the taken one has to be the very same (${depth})`, async (t) => {
+    for (const exchanged of [false, true]) {
+      const all = await several(t, wish({ depth }).check);
+      const ready = held(all.drivers.chatgpt);
+      assert.equal((await all.pick()).status, 200);
+      const open = await ready;
+      if (exchanged) all.exchange();
+      open();
+      const { agent_review: review, assistant_response: text } = await settled(all, all.chat);
+      assert.deepEqual([asks(all, "chatgpt", "review"), text], exchanged ? [0, "Hello from the fake plan."] : [1, "Hello from the real plan."]);
+      if (exchanged) assert.equal(review.audit.reviewers[0].failure.code, "folder_gone");
+    }
+  });
+}
+
+test("of several answers the taken one goes to consens only from the copy it was made in", async (t) => {
+  for (const exchanged of [false, true]) {
+    const all = await several(t, wish(AT_CONSENS).check);
+    await all.pick();
+    if (exchanged) all.exchange();
+    const { status } = await all.server.ask("PATCH", `/agent/chats/${all.chat}/turns/${all.turn.id}/review`, { request_id: "check-1", automatic: true });
+    assert.equal(status, exchanged ? 409 : 200);
+  }
+});

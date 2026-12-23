@@ -89,7 +89,6 @@ export function alongside(run, { runs, reviews, providers, room, wish }) {
   const halted = new Set();
   const findings = new Findings();
   const { gate } = runs;
-  const who = gate.account(check.provider);
   const watch = new Watch({
     log,
     open: () => reviews.reader(run.chat, check, alongInstructions(new Date(), check.own)),
@@ -97,8 +96,11 @@ export function alongside(run, { runs, reviews, providers, room, wish }) {
       const { earlier, question, files } = reviewMaterial(turn, reviews.before(turn));
       return { earlier, question, ...(files.length ? { files } : {}) };
     },
-    may: async () => !runs.shut && gate.allows(wish) && !providers.unready(check.provider) && spare(providers.states[check.provider].usage) && room(),
-    asks: () => runs.asking(check.provider, () => gate.refused({ to: check.provider, main: run, run: watch.last, ground: groundOf(run, true), who, wish })),
+    may: async () => {
+      watch.who ??= await gate.settled(check.provider);
+      return !runs.shut && gate.allows(wish) && !providers.unready(check.provider) && spare(providers.states[check.provider].usage) && room();
+    },
+    asks: () => runs.asking(check.provider, () => ({ main: run, run: watch.last, ground: groundOf(run, true), who: watch.who, wish })),
     found: (marks) => { if (check.mend) findings.heard(label, marks); },
     halt: ({ kind, entry, reason, quote }) => {
       if (halted.has(entry) || !run.pause({ kind, reason, reviewer: name, ...shownStep(log, { entry, quote }) })) return;
@@ -106,7 +108,7 @@ export function alongside(run, { runs, reviews, providers, room, wish }) {
       log.app(`You paused the work at step ${entry} (${kind}). The user decides whether it goes on.`);
     },
   });
-  Object.assign(watch, { findings, who });
+  watch.findings = findings;
   if (check.mend) {
     run.hints = () => {
       const due = findings.take();

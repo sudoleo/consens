@@ -360,15 +360,17 @@ export class ChatGPTSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => this.goOn(turn, begin), thread: this.thread, model: this.model, limits: this.limits });
+      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, goOn: () => { this.goOn(turn, begin).catch((error) => turn.fail(error.code || chatgptFailure(error.detail))); }, thread: this.thread, model: this.model, limits: this.limits });
       Object.assign(turn, { hold, there, hints });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {
         if (turn.stopping) return turn.fail("cancelled");
         turn.thread = this.thread;
-        const end = this.turn === turn && begin();
+        const end = this.turn === turn && await begin();
+        if (this.turn !== turn) return undefined;
         if (end) return finish(end);
+        if (turn.stopping) return turn.fail("cancelled");
         return this.start(turn, { input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))] });
       }).catch((error) => turn.fail(error.code || chatgptFailure(error.detail)));
     });
@@ -382,18 +384,24 @@ export class ChatGPTSession {
     if (turn.stopping) this.interrupt(turn);
   }
 
-  goOn(turn, begin) {
-    const end = begin();
+  async goOn(turn, begin) {
+    // The step is over, so nothing can be added to it.
+    turn.id = "";
+    const end = await begin();
+    if (this.turn !== turn) return;
     if (end) {
       turn.finish(end);
+      return;
+    }
+    if (turn.stopping) {
+      turn.fail("cancelled");
       return;
     }
     // The model may have got to see it a moment before the step was broken off. It must not hear it twice then, and Codex begins only with words.
     const notes = turn.notes.size ? [...turn.notes.values()] : [{ id: randomUUID(), text: GO_ON }];
     for (const note of notes) note.as = notes[0].id;
     Object.assign(turn, { hurried: null, breaking: null, id: "", open: "" });
-    this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text }) => ({ type: "text", text })) })
-      .catch((error) => turn.fail(chatgptFailure(error.detail)));
+    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text }) => ({ type: "text", text })) });
   }
 
   async note(id, text) {

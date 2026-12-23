@@ -23,6 +23,9 @@ const USAGE_AGAIN = 60_000;
 const WINDOWS = ["five_hour", "seven_day"];
 const FULL_LOOK = 10 * 60_000;
 const LONGEST_TIMER = 2 ** 31 - 1;
+const GONE = ["signed_out", "absent"];
+/** Whose plan it is when nobody can say so. Nothing goes on with it, also not what began with it. */
+export const UNKNOWN = "?";
 
 /** Linux has a sandbox only where bubblewrap may make one, which some distributions forbid. */
 export async function sandboxReady() {
@@ -63,6 +66,11 @@ export class RealClaude {
 
   marks() {
     return claudeMarks();
+  }
+
+  /** Who is signed in, without the rest of a look. */
+  whose() {
+    return this.program && !this.program.outdated ? claudeStatus(this.program.command) : this.look();
   }
 
   /** A Claude Code that is running anyway answers for free; another one is started only for this and ends at once. */
@@ -152,6 +160,11 @@ export class RealChatGPT {
     }
   }
 
+  whose() {
+    const { state, email } = this.account.status();
+    return { state, account: maskAccount(email), owner: accountKey(email) };
+  }
+
   marks() {
     try {
       return String(fs.statSync(path.join(this.paths.chatgpt, "active.json")).mtimeMs);
@@ -209,6 +222,13 @@ export class Providers {
     this.freeAt = {};
     this.usedUpAt = {};
     this.who = {};
+    /** The marks under which it was last known who is signed in, and whether they have changed since without anybody saying who. */
+    this.sure = {};
+    this.unsure = {};
+    this.finding = {};
+    /** Counts the looks: one that began earlier says nothing against a later one. */
+    this.looks = 0;
+    this.newest = {};
     this.timers = {};
     this.sandbox = false;
   }
@@ -255,7 +275,8 @@ export class Providers {
   async look(id) {
     const before = this.states[id];
     if (["installing", "signing_in"].includes(before.state)) return;
-    this.marks[id] = this.drivers[id].marks();
+    const from = this.from(id);
+    this.marks[id] = from.marks;
     let found;
     try {
       found = await this.drivers[id].look();
@@ -265,7 +286,12 @@ export class Providers {
     }
     this.looked[id] = Date.now();
     if (["installing", "signing_in"].includes(this.states[id].state)) return;
+    if (from.look < (this.newest[id] || 0)) {
+      await this.look(id);
+      return;
+    }
     this.sameAccount(id, found);
+    this.told(id, found, from);
     found = { ...found };
     delete found.owner;
     // Not by its state before: an answer may have used the plan up during the look, and one look that failed knows nothing of the limit.
@@ -295,9 +321,56 @@ export class Providers {
     }
   }
 
+  /**
+   * Right before something goes on with a session or goes out by itself: who is
+   * signed in now, also after a change in a terminal that nobody told of. It
+   * costs something only where the provider's marks are others than then, and
+   * is asked twice at most, for they can change again meanwhile.
+   */
+  async fresh(id) {
+    for (let left = 2; left && this.drivers[id].marks() !== this.sure[id]; left -= 1) {
+      await (this.finding[id] ||= this.find(id).finally(() => { this.finding[id] = null; }));
+    }
+  }
+
+  async find(id) {
+    const from = this.from(id);
+    let found = {};
+    try {
+      found = await this.drivers[id].whose();
+    } catch (error) {
+      this.log("look_failed", { provider: id, error: error.code || error.name });
+    }
+    const { state, account, owner = account } = found;
+    if (from.look < (this.newest[id] || 0)) return;
+    if (GONE.includes(state) || (owner && owner !== this.who[id])) {
+      // Its models and its windows are others as well.
+      await this.looking[id];
+      await this.refresh(id);
+    } else this.told(id, found, from);
+  }
+
+  from(id) {
+    this.looks += 1;
+    return { look: this.looks, marks: this.drivers[id].marks() };
+  }
+
+  told(id, { state, account, owner = account }, { look, marks }) {
+    const said = GONE.includes(state) || Boolean(owner);
+    this.unsure[id] = !said && marks !== this.sure[id];
+    if (!said) return;
+    this.sure[id] = marks;
+    this.newest[id] = look;
+  }
+
+  /** Whose plan it is, "" when nobody is signed in. */
+  account(id) {
+    return this.unsure[id] ? UNKNOWN : this.who[id] || "";
+  }
+
   /** What one account has used says nothing about another one. */
   sameAccount(id, { state, account, owner = account }) {
-    const gone = ["signed_out", "absent"].includes(state);
+    const gone = GONE.includes(state);
     const known = this.known[id];
     // The one seen last also counts where nothing is known of its windows.
     const other = Boolean(owner) && ((Boolean(this.who[id]) && owner !== this.who[id])
@@ -395,11 +468,14 @@ export class Providers {
     return ["ready", "limited"].includes(state) ? null : "signed_out";
   }
 
-  /** Until when this plan is known to be used up, because it refused or because a window is full. 0: it is not. */
+  /**
+   * Until when this plan is known to be used up, because it refused or because a
+   * window is full. 0: it is not. The state does not count: a look that failed
+   * hides a limit and ends none.
+   */
   spentUntil(id) {
-    const { state, usage } = this.states[id];
-    const full = usage.filter(({ used }) => used >= 1).map(({ resets_at: at }) => Date.parse(at) || 0);
-    const until = Math.max(state === "limited" ? this.freeAt[id] || 0 : 0, ...full);
+    const full = this.states[id].usage.filter(({ used }) => used >= 1).map(({ resets_at: at }) => Date.parse(at) || 0);
+    const until = Math.max(this.freeAt[id] || 0, ...full);
     return until > Date.now() ? until : 0;
   }
 
@@ -449,6 +525,7 @@ export class Providers {
   async logout() {
     const revoked = await this.drivers.chatgpt.logout();
     this.sameAccount("chatgpt", { state: "signed_out" });
+    this.told("chatgpt", { state: "signed_out" }, this.from("chatgpt"));
     this.set("chatgpt", { ...EMPTY, state: "signed_out" });
     return revoked !== false;
   }

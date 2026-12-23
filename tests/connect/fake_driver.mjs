@@ -69,7 +69,7 @@ export class FakeSession {
 
   async ask(text, emit, { attachments = [], hold, begin = () => null, there, hints } = {}) {
     await this.options.before?.();
-    const end = begin();
+    const end = await begin();
     if (end) return end;
     // As Codex does: the record of a conversation lies in the folder it was begun with, and nowhere else.
     if (this.options.records) {
@@ -273,6 +273,8 @@ export class FakeDriver {
   }
 
   marks() { return String(this.signedIn); }
+
+  whose() { return this.look(); }
 
   /** As the real ones: Claude Code says it when asked, Codex does not. */
   get usage() {

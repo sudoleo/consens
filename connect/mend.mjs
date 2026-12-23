@@ -39,7 +39,7 @@ export function closed(review, skipped = "") {
 
 const WHY = { cancelled: "stopped", newer_message: "newer_message", limit_reached: "limit_reached", late: "no_time" };
 /** Not a failure of the author's plan: the pass was not to be, or not any more. */
-const whyNot = (code) => WHY[code] || "unavailable";
+export const whyNot = (code) => WHY[code] || "unavailable";
 
 export class Mender {
   constructor(runs, { longest = LONGEST } = {}) {
@@ -86,9 +86,9 @@ export class Mender {
    * The finished review as it stands before the pass: with `pass`, what the
    * author gets, or closed because there is nothing to mend or no way to.
    * `live` is what it heard of while it worked (along.mjs), `wish` the one of
-   * a check that began by itself, `stopped`: the person wants none any more.
+   * a check that began by itself, `stopped` why there is to be none any more.
    */
-  prepare(turn, given, { live = null, wish = null, stopped = false } = {}) {
+  prepare(turn, given, { live = null, wish = null, stopped = "" } = {}) {
     const heard = live?.delivered || [];
     const { feedback: before } = given.audit;
     const review = before && live ? { ...given, audit: { ...given.audit, feedback: { ...before, findings: heard, counts: { ...before.counts, delivered: heard.length, cut: live.cut } } } } : given;
@@ -97,7 +97,7 @@ export class Mender {
     const { findings, claims, unplaced } = register({ claims: review.audit.claims || [], unplaced: review.audit.unplaced || [] });
     const { due, cut, items } = correctable(turn.assistant_response, findings);
     const named = { ...review, audit: { ...review.audit, claims, unplaced, feedback: { ...review.audit.feedback, findings: [...heard, ...findings.map(publicFinding)] } } };
-    const refusal = due.length ? (stopped && "stopped") || this.refusal(turn, wish) : "";
+    const refusal = due.length ? stopped || this.refusal(turn, wish) : "";
     if (!due.length || refusal) return { review: closed(named, refusal) };
     due.forEach((finding) => Object.assign(finding, { state: "checking", delivered: "final" }));
     cut.forEach((finding) => { finding.delivered = "cut"; });
@@ -115,7 +115,7 @@ export class Mender {
     const code = run.stopping || (said.k === "done" ? "" : said.code || "failed");
     if (code) return { text: answer, review: closed(review, run.stopping || run.spent ? whyNot(code) : WHY[code] || "failed") };
     // It took a while, and what no longer holds must not change the answer either.
-    const refused = this.refused(run, { paying: false });
+    const refused = this.runs.gate.refused({ to: run.provider, ...this.asked(run) }, { paying: false });
     if (refused) return { text: answer, review: closed(review, whyNot(refused.code)) };
     const results = readCorrections(said.text, answer, due, items);
     const { text, places } = correctedAnswer(answer, items, results);
@@ -136,8 +136,8 @@ export class Mender {
     };
   }
 
-  refused(run, how) {
-    return this.runs.gate.refused({ to: run.provider, run, ground: run, who: run.who, wish: run.wish }, how);
+  asked(run) {
+    return { run, ground: run, who: run.who, wish: run.wish };
   }
 
   async ask(run, turn, request, anew) {
@@ -166,7 +166,7 @@ export class Mender {
       const session = await Promise.race([opening, halted, late]);
       if (session.k) return session;
       run.session = session;
-      const result = await Promise.race([session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => { run.spent ||= this.refused(run); return run.spent; } }), halted, late]);
+      const result = await Promise.race([session.ask(request, (event) => runs.ofPlan(run, event), { begin: () => runs.gate.last(run, () => this.asked(run)) }), halted, late]);
       runs.heard(run, result);
       return result;
     } finally {
