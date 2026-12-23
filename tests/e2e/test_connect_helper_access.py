@@ -74,3 +74,36 @@ def test_a_helper_asks_in_its_window(browser, phase4_server, view, hold, press, 
         expect(window.get_by_role("button", name="Helfer stoppen")).to_be_visible()
     finally:
         context.close()
+
+
+LONG = {**COMMAND, "id": "b00000000009", "access": {**COMMAND["access"], "command": " && ".join(["npm install --save-dev vite"] * 12)}}
+
+
+@pytest.mark.parametrize("hold", [COMMAND, LONG], ids=["kurz", "lang"])
+@pytest.mark.parametrize("view", [(320, 568, "light"), (320, 568, "dark"), PHONE, (844, 390, "light")], ids=["320", "320-dunkel", "390", "quer"])
+def test_the_decision_is_in_sight_without_scrolling(browser, phase4_server, view, hold):
+    shop = Shop()
+    shop.hold = {**hold, "at": _iso()}
+    context, page, rows = begin(browser, phase4_server, view, shop)
+    try:
+        rows.nth(1).click()
+        window = page.get_by_role("dialog", name="Übersicht bauen")
+        card = window.locator(".agent-hold-card")
+        expect(card).to_be_visible()
+        window.locator(".helper-window").evaluate("node => Promise.all(node.getAnimations().map(motion => motion.finished))")
+        page.wait_for_timeout(300)
+        shot(page, f"helfer-knoepfe-{view[0]}-{view[2]}-{hold['id'][-1]}")
+        seen = card.locator(".agent-hold-actions > *").evaluate_all("""buttons => buttons.map(button => {
+            const box = button.getBoundingClientRect();
+            const at = y => { const hit = document.elementFromPoint(box.left + box.width / 2, y); return hit === button || button.contains(hit); };
+            return [button.textContent, at(box.top + 2) && at(box.bottom - 2)];
+        })""")
+        assert len(seen) == 3 and all(whole for _, whole in seen), seen
+        assert card.evaluate("node => node.scrollTop") == 0
+        if view[0] == 320:
+            # Only the command scrolls: title, reason and buttons all stand whole.
+            assert card.evaluate("node => node.scrollHeight - node.clientHeight") <= 1
+            assert card.locator(".agent-hold-evidence-text").bounding_box()["height"] >= 36
+        expect(window.locator(".helper-write")).to_be_in_viewport(ratio=1)
+    finally:
+        context.close()

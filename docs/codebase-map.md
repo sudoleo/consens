@@ -13234,7 +13234,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   geht mit derselben Kennung noch einmal raus. Kommt sie, während der Helfer schon
   antwortet, steht sie bis zum Lesen unter seinem Text, fest über dem Feld
   (`.helper-waiting`, `steering.under`). Was der Helfer vor seinem Ende nicht mehr
-  las, steht im Fenster unter seiner Antwort. Aussehen in `helpers.css`. Der Inhalt
+  las, steht im Fenster unter seiner Antwort. Fragt er etwas, bleiben bis 1099 px die
+  Knöpfe der Karte immer im Fenster: Zuerst gibt der Befehlstext nach, dann die Karte
+  selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Aussehen in `helpers.css`. Der Inhalt
   (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
   `connectPanel.take` dorthin um, sonst liegt er im Dialog.
 - `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `refresh`, `isOpen`): die
