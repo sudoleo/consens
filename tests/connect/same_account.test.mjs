@@ -210,13 +210,17 @@ test("one of several answers counts from when it was taken, also while the other
     const written = server.request("POST", "/agent", question(chat, "slow", { ...models[0], models }));
     const list = () => frames(written.text()).findLast(({ type, data }) => type === "activity" && data.name === "ask_several")?.data.helpers || [];
     const quick = await until(() => list().find(({ state }) => state === "done"));
-    const run = app.runs.running.get(chat);
     const [turn] = app.store.get(chat).turns;
-    const picking = server.ask("POST", `/agent/chats/${chat}/turns/${turn}/pick`, { answer: quick.id, checks: { chatgpt: check } });
-    await until(() => run.stopping);
-    assert.ok(app.runs.running.has(chat), "the other one is still being stopped");
-    meanwhile();
-    assert.equal((await picking).status, 200);
+    const { stop } = app.runs;
+    let stopped = false;
+    app.runs.stop = (...given) => {
+      app.runs.stop = stop;
+      stopped = true;
+      meanwhile();
+      return stop.apply(app.runs, given);
+    };
+    assert.equal((await server.ask("POST", `/agent/chats/${chat}/turns/${turn}/pick`, { answer: quick.id, checks: { chatgpt: check } })).status, 200);
+    assert.ok(stopped, "the other one was still at work");
   };
   assert.deepEqual(await waited(t, (all) => taken(() => all.signIn("b"))(all)), []);
   assert.deepEqual(await waited(t, taken(() => {})), ["check by a"], "whoever was there all along");
