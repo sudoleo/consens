@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from app.core import i18n
 from app.core.i18n_middleware import I18nMiddleware
 from app.core.observability import CORRELATION_SCOPE_KEY, CorrelationMiddleware
+from app.core.static_delivery import compressed_files
 from scripts import i18n as i18n_tool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -256,6 +257,25 @@ def test_dynamic_pages_keep_the_dictionary_as_the_first_script(client):
     assert b"window.__consensI18n=" in body and b"Neuer Chat" in body
     assert client.get("/i18n/de.000000000000.js").headers["cache-control"] == "no-cache"
     assert client.get("/i18n/fr.000000000000.js").status_code == 404
+
+
+def test_the_dictionary_goes_out_in_its_smallest_form_once_that_is_made(client):
+    brotli = pytest.importorskip("brotli")
+    bundle = i18n.client_bundle("de")
+    asked = {"Accept-Encoding": "gzip, br"}
+    # The first one does not wait for it.
+    assert client.get(bundle.url, headers=asked).content == bundle.body
+    for _ in range(400):
+        if compressed_files.text(bundle.url, bundle.body, {"br"}):
+            break
+        time.sleep(0.02)
+    with client.stream("GET", bundle.url, headers=asked) as response:
+        raw = b"".join(response.iter_raw())
+    assert response.headers["content-encoding"] == "br" and brotli.decompress(raw) == bundle.body
+    assert response.headers["content-length"] == str(len(raw))
+    assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+    # An older page names an older hash: it gets today's words, never cached.
+    assert client.get("/i18n/de.000000000000.js", headers=asked).headers["cache-control"] == "no-cache"
 
 
 def test_other_pages_follow_the_choice_on_one_address(client):

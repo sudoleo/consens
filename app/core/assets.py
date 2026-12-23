@@ -148,7 +148,7 @@ def _source_assets() -> FrontendAssets:
 
     later = _later(lambda group: (
         [asset_url(f"/{relative}") for relative in _group_files(group)],
-        [asset_url(f"/{relative}") for relative in group.get("styles", [])],
+        [],  # style.css has every rule; only the build tells the groups' apart.
     ))
     return FrontendAssets(scripts=tuple(scripts), style=_source_style_url(), built=False, later=later)
 

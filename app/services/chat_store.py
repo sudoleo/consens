@@ -20,6 +20,7 @@ import threading
 import time
 import unicodedata
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Sequence, TypeVar
 
@@ -58,6 +59,8 @@ PROVIDER_DOCUMENT_IDS = {
     label: provider for provider, label in cfg.PROVIDER_LABEL_BY_ID.items()
 }
 MAX_MODEL_ANSWERS = cfg.MAX_RUN_FAMILIES
+# The turns of an opened chat, read beside the check of the chat itself.
+_PAGE_READS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="chat-page-read")
 # Neue Anlaeufe einer Transaktion, deren Lesen Firestore abbricht (_transaction).
 TRANSACTION_READ_ATTEMPTS = 4
 FAILED_TURN_ERROR_CODES = frozenset({
@@ -1193,7 +1196,8 @@ class ChatStore:
         of each one still in order), and ``has_more`` speaks of earlier turns.
 
         The chat is verified once for the whole page instead of once per turn,
-        so a page needs two SDK calls plus the batched gets of its model
+        and its turns are read meanwhile (nothing of them leaves before the
+        check), so a page needs two SDK calls plus the batched gets of its model
         answers (_page_model_answers). Billable document reads still include
         the chat, every queried turn (including the pagination sentinel), and
         each returned model answer; empty queries also have a minimum charge.
@@ -1202,11 +1206,12 @@ class ChatStore:
         page so the cursor stays stable.
         """
         ref = self._chat_ref(uid, chat_id)
+        reading = _PAGE_READS.submit(self._list_turn_snapshots,
+            uid, chat_id, limit=limit, cursor=cursor, checked=True, newest=newest)
         chat = ref.get()
         if not _is_live_chat(chat):
             raise ChatNotFound("Chat not found")
-        page = self._list_turn_snapshots(
-            uid, chat_id, limit=limit, cursor=cursor, checked=True, newest=newest)
+        page = reading.result()
         turns_ref = ref.collection("turns")
         visible = []
         for snapshot in page["snapshots"]:

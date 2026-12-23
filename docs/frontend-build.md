@@ -177,7 +177,7 @@ Bereits konvertierte lokale Artefakte lassen sich mit `npm run build` neu erzeug
 Was nur wenige Besuche öffnen (Einstellungen, Einrichtung des Programms,
 Watches, Teilen, Chat an der Seite …), steht in `bundles.json` nicht in
 `groups`, sondern in `later`. Jede dieser Gruppen wird eine eigene Datei
-`later-<name>.<hash>.js`, mit `styles` dazu ein Blatt `later-<name>.<hash>.css`.
+`later-<name>.<hash>.js`, dazu meist ein Blatt `later-<name>.<hash>.css`.
 `static/js/later.js` lädt sie, sobald sie gebraucht werden.
 
 **Der Vertrag steht neben den Dateien**, nicht verstreut bei den Aufrufern:
@@ -186,7 +186,9 @@ Watches, Teilen, Chat an der Seite …), steht in `bundles.json` nicht in
 |---|---|
 | `opens` | Selektoren, deren Klick auf die Gruppe wartet. Der Klick wird gehalten und danach wiederholt; Zeigen, Berühren und Fokus laden schon vorher |
 | `paths` | Adressen, deren Seite sie ist: Dort steht ihr Blatt im `<head>`, und sie lädt sofort |
+| `markup` | die Kennung eines `<dialog>` in `index.html`, den nur sie öffnet |
 | `provides` | ihre `App.*`-Namen. `waits` sind Funktionen, die erst laden und ein Promise liefern; `until` ist, was die übrigen bis dahin antworten |
+| `standIn` | statt `provides`, wenn bis dahin etwas entschieden werden muss: die Datei im Start, die diese Namen selbst vertritt (`google-gate.js`) |
 
 Regeln, die `tests/js/later.test.mjs` prüft:
 
@@ -202,6 +204,18 @@ Vertragstest nennt jeden Aufruf aus dem Start, der noch keinen Eintrag in
 ein Zähler in der Leiste), bleibt als kleine eigene Datei im Start
 (`answer-share.js`, `side-button.js`). Zeichnet die Oberfläche etwas aus einem
 Zustand, der vor ihr da war, zeichnet sie es beim Laden einmal selbst.
+
+**Das Blatt baut der Build.** Das CSS bleibt in `static/css` dort stehen, wo es
+hingehört; niemand sortiert es. `scripts/frontend-styles.mjs` nimmt aus
+`app.css` jede Regel, die nur treffen kann, was allein die Dateien der Gruppe (und
+ihr `markup`) in die Seite bringen: Jeder ihrer Selektoren braucht eine Klasse
+oder Kennung, die sonst keine Datei des Starts, keine andere Gruppe und keine der
+`pages` aus `bundles.json` nennt. Erwähnt der Start eine Klasse später doch, steht
+ihre Regel beim nächsten Build von selbst wieder in `app.css`. Das Blatt der Gruppe
+steht hinter `app.css`; eine Regel bleibt deshalb auch dann im Start, wenn sonst
+eine gleich starke, die bisher nach ihr kam, das letzte Wort verlöre. Weil
+`index.html` mitentscheidet, gehört es zum Fingerabdruck: Auch nach einer Änderung
+dort `npm run build`. Im Zweifel hilft `tests/js/frontend-styles.test.mjs`.
 
 **Netz weg, Deploy, offline.** Ist die Seite zur Ruhe gekommen, holt `later.js`
 alle Gruppen in den Zwischenspeicher des Browsers, ohne sie auszuführen (nicht
@@ -255,8 +269,9 @@ ohne jedes `:has()` unter 0,1 ms. Deshalb:
   eigene Klasse, keine nackte Tag-Angabe (`> span`, `svg`).
 
 `tests/js/css-has.test.mjs` prüft alle drei und deckelt die Zahl der Regeln.
-Dort steht auch die Obergrenze für `app.js` und `app.css`: Was sie sprengt,
-lädt mit seiner Oberfläche nach, oder die Grenze wird bewusst angehoben.
+Dort stehen auch die Obergrenzen für `app.js`, `app.css` und alle Startdateien
+zusammen: Was sie sprengt, lädt mit seiner Oberfläche nach (Gruppe unter
+`later`), oder die Grenze wird bewusst angehoben.
 
 ## Browser-Untergrenze
 

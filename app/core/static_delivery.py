@@ -20,7 +20,8 @@ Two narrow jobs, both applied as one ASGI middleware:
 * A file that never changes under its URL is compressed once per process, as
   small as it gets (Brotli 11, gzip 9), in a thread of its own: at that level
   the /app bundle takes seconds, far too long for a request. The page's own
-  bundles are done right after the start (``warm``), any other file after its
+  bundles are done right after the start (``warm``; the dictionary of
+  i18n_middleware.py, which the server writes itself, too), any other file after its
   first request; until then a request gets the quick gzip as it is streamed.
   The results are not committed: every build would add half a megabyte that git
   cannot pack.
@@ -197,7 +198,7 @@ def accepted_encodings(value: str) -> set[str]:
 
 
 class CompressedFiles:
-    """Every unchanging static file in its smallest form, made once."""
+    """Every unchanging file in its smallest form, made once."""
 
     MAX_FILE = 8 * 1024 * 1024
     MAX_BYTES = 32 * 1024 * 1024
@@ -222,27 +223,34 @@ class CompressedFiles:
         """(coding, bytes) for a file StaticFiles has just found; without them
         yet, it is queued."""
         key = self._key(path)
-        if key is None:
-            return None
+        return self._smallest(key, accepted) if key else None
+
+    def text(self, url: str, content: bytes, accepted: set[str]) -> "tuple[str, bytes] | None":
+        """The same for something the server writes itself; another ``content``
+        has another ``url`` (the dictionary, i18n_middleware.py)."""
+        return self._smallest((url, 0, len(content)), accepted, content)
+
+    def _smallest(self, key: tuple, accepted: set[str], content: "bytes | None" = None) -> "tuple[str, bytes] | None":
         made = self._made.get(key)
         if made is None:
-            self._queue(key)
+            self._queue(key, content)
             return None
         for coding in ("br", "gzip"):
             if coding in accepted and coding in made:
                 return coding, made[coding]
         return None
 
-    def _queue(self, key: tuple) -> None:
+    def _queue(self, key: tuple, content: "bytes | None" = None) -> None:
         with self._lock:
             if key in self._asked or key[2] > self.MAX_FILE or self._size >= self.MAX_BYTES:
                 return
             self._asked.add(key)
-        self._work.submit(self._make, key)
+        self._work.submit(self._make, key, content)
 
-    def _make(self, key: tuple) -> None:
+    def _make(self, key: tuple, content: "bytes | None" = None) -> None:
         try:
-            content = (self.root.parent / key[0].lstrip("/")).read_bytes()
+            if content is None:
+                content = (self.root.parent / key[0].lstrip("/")).read_bytes()
             made = {"gzip": gzip.compress(content, 9, mtime=0)}
             if brotli is not None:
                 made["br"] = brotli.compress(content, mode=brotli.MODE_TEXT, quality=11, lgwin=22)

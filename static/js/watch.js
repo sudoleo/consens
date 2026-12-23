@@ -374,7 +374,7 @@
   function withWatches(run) {
     const later = window.App.later;
     if (!later || later.ready("watches")) run();
-    else later.load("watches").then(there => { if (there) run(); });
+    else later.load("watches", { shown: watchViewIsOpen() }).then(there => { if (there) run(); });
   }
 
   function resumePendingWatch() {
@@ -621,7 +621,7 @@
       window.App.watchDashboard?.renderGuest?.();
       return;
     }
-    window.App.watchDashboard?.render({ focus: options.focus });
+    withWatches(() => { window.App.watchDashboard?.render({ focus: options.focus }); });
   }
 
   // Guests see the page too: what a watch is, by example, and the way in --
@@ -928,7 +928,9 @@
     // A logout anywhere (also in the chat) lets the next login look again.
     if (!uid) firstLookFor = "";
     if (uid && window.auth?.currentUser?.uid === uid) {
-      loadWatchLimits().catch(() => {});
+      // On its own page the list is asked for once, together with the page.
+      const limits = () => { loadWatchLimits().catch(() => {}); };
+      if (onWatchPagePath()) withWatches(limits); else limits();
       resumePendingWatch();
     }
     if (!onWatchPagePath() || !changed) return;

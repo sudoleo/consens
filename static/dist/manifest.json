@@ -1,11 +1,12 @@
 {
-  "sources": "dd534b0d9649",
+  "sources": "cb03bf7524cd",
   "inputs": [
     "package-lock.json",
     "package.json",
     "scripts/build_frontend.mjs",
     "scripts/frontend-output.mjs",
     "scripts/frontend-sourcemaps.mjs",
+    "scripts/frontend-styles.mjs",
     "scripts/vendor_frontend.mjs",
     "static/app-ui.js",
     "static/css/admin-benchmark.css",
@@ -87,6 +88,8 @@
     "static/css/workspace-view.css",
     "static/demo.js",
     "static/firebase.js",
+    "static/js/admin-benchmark.js",
+    "static/js/admin.js",
     "static/js/agent-activity.js",
     "static/js/agent-chat.js",
     "static/js/agent-corrections.js",
@@ -181,8 +184,10 @@
     "static/js/far-turns.js",
     "static/js/feature-access.js",
     "static/js/feedback-dialog.js",
+    "static/js/file-kinds.js",
     "static/js/file-viewer.js",
     "static/js/first-run.js",
+    "static/js/google-gate.js",
     "static/js/hold-guard.js",
     "static/js/image-zoom.js",
     "static/js/later.js",
@@ -687,7 +692,10 @@
     "static/vendor/silvero-vad-js/0.1.0/src/silero_vad.js",
     "static/vendor/silvero-vad-js/0.1.0/src/weights_loader.js",
     "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.bin",
-    "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.manifest.json"
+    "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.manifest.json",
+    "templates/admin.html",
+    "templates/admin_benchmark.html",
+    "templates/index.html"
   ],
   "scripts": [
     {
@@ -704,7 +712,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.f56d9fe513b5.js",
+      "src": "/static/dist/firebase.4f9b422db958.js",
       "module": true,
       "defer": false
     },
@@ -716,7 +724,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.9edb83b0435e.js",
+      "src": "/static/dist/app.b6bc605ae7ff.js",
       "module": false,
       "defer": true
     }
@@ -724,19 +732,38 @@
   "later": [
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.d34eefb1c014.js"
+      "src": "/static/dist/later-settings.d34eefb1c014.js",
+      "style": "/static/dist/later-settings.ab17f00a10b1.css"
     },
     {
       "name": "connect-setup",
-      "src": "/static/dist/later-connect-setup.e81d630ba140.js"
+      "src": "/static/dist/later-connect-setup.d8a29fa86214.js",
+      "style": "/static/dist/later-connect-setup.5f893acdb5e4.css"
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.8dd5bb7a61e6.js"
+      "src": "/static/dist/later-watches.8dd5bb7a61e6.js",
+      "style": "/static/dist/later-watches.1d12c341e8f9.css"
+    },
+    {
+      "name": "google",
+      "src": "/static/dist/later-google.f78bf7cd3649.js",
+      "style": "/static/dist/later-google.69656e251716.css"
+    },
+    {
+      "name": "workspace-view",
+      "src": "/static/dist/later-workspace-view.afa8fefe28ea.js",
+      "style": "/static/dist/later-workspace-view.3d1527d367b0.css"
+    },
+    {
+      "name": "file-viewer",
+      "src": "/static/dist/later-file-viewer.6be400482d2b.js",
+      "style": "/static/dist/later-file-viewer.7897d3147bcb.css"
     },
     {
       "name": "share",
-      "src": "/static/dist/later-share.96a7a1675987.js"
+      "src": "/static/dist/later-share.96a7a1675987.js",
+      "style": "/static/dist/later-share.4e5470fcb659.css"
     },
     {
       "name": "side-chat",
@@ -744,7 +771,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.ca72ed0ea8e0.css",
+    "app": "/static/dist/app.83c0b08232c5.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
     "public": "/static/dist/public.0ace56a3c866.css"

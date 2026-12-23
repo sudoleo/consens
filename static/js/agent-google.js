@@ -1,7 +1,8 @@
 // Google as a source for Agent chats: Gmail and Calendar are selected per
 // message and read for it; files from Google Drive arrive as ordinary
 // attachments (agent-drive.js). Google data in a chat needs the user's consent
-// once per chat, and every later message carries it.
+// once per chat, and every later message carries it. Until this file is wanted,
+// google-gate.js answers for it and keeps what is known of the chats.
 //
 // Writing back (sending mail, creating or changing events) is an operator
 // switch, off by default. With it on, every external write needs one explicit
@@ -9,6 +10,7 @@
 // unapproved. With it off, older proposals can only be discarded.
 (() => {
   const App = window.App = window.App || {};
+  const {holds: googleDataHints, consented: consentHints, agentActive, guestEntry, currentChatId, chatHolds: chatUsesGoogle, hint, writeHint} = App.googleGate;
   const MAX_CALENDARS = 5, DEBOUNCE_MS = 300, EXPIRY_TICK_MS = 30000;
   const ICONS = {
     google: '<path d="M19.5 12.2a7.5 7.5 0 1 1-2.2-5.4"/><path d="M19.5 12.2H12.5"/>',
@@ -31,12 +33,11 @@
   // writes: the installation lets Consens send mail and change calendars.
   // drive: public configuration for Google's file picker, or null.
   let writes = false, drive = null;
-  const consentHints = new Map();
   let chosen = '', gmailOn = false, calendarOn = false;
   let calendars = {account: '', items: [], next: null, status: 'idle', error: ''}, calendarGen = 0;
   const selectedCalendars = new Map();
   let pending = null, sheet = null, sheetOpener = null, disconnecting = false;
-  const chats = new Map(), googleDataHints = new Map(), schedules = new Map(), silentRetries = new Set();
+  const chats = new Map(), schedules = new Map(), silentRetries = new Set();
   let actionGeneration = 0, loadedKey = '', shownChat = '', expiryTimer = null, consentChat = null, controlsKey = '';
 
   // ---- Small helpers ---------------------------------------------------
@@ -86,36 +87,6 @@
     input.type = 'checkbox'; if (id) input.id = id;
     row.append(input, text);
     return row;
-  }
-  function hint() {
-    try { return JSON.parse(sessionStorage.getItem(`consens.googleHint.${uid()}`) || 'null'); } catch (_) { return null; }
-  }
-  function writeHint(value) {
-    try { sessionStorage.setItem(`consens.googleHint.${uid()}`, JSON.stringify(value)); } catch (_) {}
-  }
-  function agentActive() {
-    return Boolean(uid() && App.agentChat?.isSelected?.() && App.agentChat?.canUse?.() !== false);
-  }
-  // A guest in Agent's composer sees an entry ('gmail' or
-  // 'drive') exactly when every account has it (pages.py
-  // google_for_everyone): Google is per account while the app is unverified
-  // (GOOGLE_TEST_USERS), and an entry that vanishes after the login would be
-  // a dead end. Its click asks for the login.
-  function guestEntry(kind) {
-    return Boolean(!uid() && App.isGuest?.() && App.agentChat?.looksAgent?.() && window.GOOGLE_FOR_EVERYONE?.[kind] === true);
-  }
-  function currentChatId() {
-    const registry = App.runRegistry;
-    const basis = registry?.getSelectedConversationIdentity?.();
-    if (basis?.chatId) return basis.chatId;
-    const visible = registry?.visible?.();
-    return visible?.config?.executionMode === 'agent' ? visible.metadata?.chatId || '' : '';
-  }
-  function chatUsesGoogle(chatId) {
-    if (!chatId) return false;
-    if (googleDataHints.has(chatId)) return googleDataHints.get(chatId);
-    const basis = App.runRegistry?.getSelectedConversationIdentity?.();
-    return Boolean(basis?.chatId === chatId && basis.googleData);
   }
   function account() { return connections.accounts.find(item => item.id === chosen) || null; }
   function can(item, capability) { return Boolean(item?.capabilities?.includes(capability)); }
@@ -208,7 +179,7 @@
     renderSheet();
     const promise = (async () => {
       try {
-        const result = await api('/agent/google/connections');
+        const result = await App.googleGate.takeConnections() || await api('/agent/google/connections');
         if (seq !== connectionsGen || owner !== uid()) return;
         connections = {status: 'ready', configured: result.configured !== false, accounts: result.connections || [], error: ''};
         writes = result.writes === true;
@@ -1209,13 +1180,6 @@
   document.addEventListener('click', event => {
     if (connections.status === 'idle' && event.target.closest?.('#attachTrigger') && agentActive()) loadConnections();
   }, true);
-  // Without a cached hint (first visit in this tab session), the first letter
-  // in the Agent composer learns whether Google is configured at all, so an
-  // installation without Google never shows the entry for long. Not the focus:
-  // at a computer the field has it as soon as the page is there.
-  document.addEventListener('input', event => {
-    if (connections.status === 'idle' && !hint() && event.target.id === 'questionInput' && agentActive()) loadConnections();
-  });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => ensureDom());
   else ensureDom();
 

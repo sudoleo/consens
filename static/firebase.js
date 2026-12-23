@@ -462,6 +462,9 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
       // only with it. Its settings, restore and composer button follow.
       document.body.classList.toggle("viewer-has-workspace", Boolean(data.vm_time));
       window.App.vmTime = data.vm_time || null;
+      // Only such an account ever needs the live view; it takes up a takeover
+      // from before a reload by itself.
+      if (data.vm_time) window.App.later?.load("workspace-view", { quiet: true });
       // Which of the user's own plans (Claude, ChatGPT) may be used here;
       // toggles body.viewer-has-plans (connect.js).
       window.App.planAccess = { uid: user.uid, plans: data.connect || data.plans || null };

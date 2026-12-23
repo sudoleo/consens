@@ -190,7 +190,7 @@
       if (!event.target.closest?.('#attachTrigger')) return;
       setTimeout(() => { if (document.getElementById('attachMenu')?.hidden === false) refresh(); }, 0);
     }, true);
-    sync();
+    if (document.getElementById('attachMenu')?.hidden === false) refresh(); else sync();
   }
   window.addEventListener('consensio:auth-state', () => { token = null; settings = null; sync(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

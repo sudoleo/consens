@@ -30,10 +30,11 @@ describe("the list of later groups", () => {
       const own = group.files.map(fileOf);
       const defined = new Set(own.flatMap(file => [...code(file).matchAll(/\bApp\.([A-Za-z]+) = (?!=)/g)].map(match => match[1])));
       for (const file of [...start, ...later.map(item => item.file)]) {
-        if (own.includes(file)) continue;
+        if (own.includes(file) || file === group.standIn?.file) continue;
         for (const [, name, method] of code(file).matchAll(/\bApp(?:\?)?\.([A-Za-z]+)(?:\?)?(?:\.([A-Za-z_]+))?/g)) {
           if (!defined.has(name)) continue;
           const answers = group.provides?.[name];
+          if (group.standIn?.names.includes(name) && (!method || new RegExp(`^\\s*(?:async )?${method}\\b|\\{(?:async )?${method}\\b|, ${method},`, "m").test(code(group.standIn.file)))) continue;
           const known = answers && (!method || (answers.waits || []).includes(method) || method in (answers.until || {}));
           if (!known) missing.push(`${file}: App.${name}.${method || ""} (${group.name})`);
         }
@@ -49,6 +50,14 @@ describe("the list of later groups", () => {
         expect(all, name).toContain(`App.${name} = `);
         for (const method of [...waits, ...Object.keys(until)]) expect(all, `${name}.${method}`).toMatch(new RegExp(`\\b${method}\\b`));
       }
+    }
+  });
+
+  it("has every stand-in in the start, defining its names", () => {
+    for (const { standIn } of bundles.later) {
+      if (!standIn) continue;
+      expect(start).toContain(standIn.file);
+      for (const name of standIn.names) expect(code(standIn.file)).toContain(`App.${name} = `);
     }
   });
 
@@ -111,6 +120,13 @@ describe("a surface that is not there yet", () => {
     expect([...document.querySelectorAll("link")].map(link => link.getAttribute("href"))).toEqual(["/app.css", "/surface.css"]);
   });
 
+  it("puts the sheets in the list's order, whatever is opened first", async () => {
+    const group = name => ({ name, scripts: [], styles: [`/${name}.css`], opens: [], paths: [], provides: {} });
+    const { App, document } = boot({ groups: ["one", "two", "three"].map(group) });
+    for (const name of ["three", "one", "two"]) await App.later.load(name);
+    expect([...document.querySelectorAll("link")].map(link => link.getAttribute("href"))).toEqual(["/app.css", "/one.css", "/two.css", "/three.css"]);
+  });
+
   it("loads once for several who ask", async () => {
     const { App, asked } = boot();
     const kept = App.surface;
@@ -147,6 +163,20 @@ describe("a surface that is not there yet", () => {
     expect(await App.later.load("surface")).toBe(true);
     expect(asked).toEqual(["/surface.css", "/surface.js", "/surface.js"]);
     expect(toasts).toEqual([]);
+  });
+
+  it("fetches files and lazy pictures once the page has come to rest", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { document, window, App } = boot({ body: '<img id="picture" loading="lazy" src="/picture.png">' });
+      window.dispatchEvent(new window.Event("load"));
+      window.requestIdleCallback = run => run();
+      expect(window.fetch).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(window.fetch.mock.calls.map(call => call[0])).toEqual(["/surface.css", "/surface.js"]);
+      expect(document.getElementById("picture").getAttribute("loading")).toBe("eager");
+      expect(App.later.ready("surface")).toBe(false);
+    } finally { vi.useRealTimers(); }
   });
 
   it("says once that the network is away, and works when it is back", async () => {

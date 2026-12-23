@@ -62,7 +62,7 @@ function looks(pattern, summaries = {}) {
 }
 
 function boot({ watches = [], archive = [], user = true, path = "/app/watches", telegram = null, failList = false,
-  german = false, limit = 5, intervals = ["daily", "weekly"], media = [] } = {}) {
+  german = false, limit = 5, intervals = ["daily", "weekly"], media = [], later = undefined } = {}) {
   // hold: path -> a promise its answer waits for; fail: paths that answer 503.
   const server = { watches, archive, telegram: telegram || { configured: true, connected: false }, calls: [],
     hold: {}, fail: new Set() };
@@ -78,7 +78,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
         window.history.replaceState(null, "", path);
         window.scrollTo = () => {};
         window.Element.prototype.scrollIntoView = function () {};
-        window.App = { watch: {}, showPopup: vi.fn(), trackAppEvent: vi.fn(), openAuthModal: vi.fn() };
+        window.App = { later, watch: {}, showPopup: vi.fn(), trackAppEvent: vi.fn(), openAuthModal: vi.fn() };
         window.matchMedia = query => ({ matches: media.some(part => query.includes(part)), addEventListener() {}, removeEventListener() {} });
         window.auth = user ? { currentUser: { uid: "watch-user", email: "max@example.com", getIdToken: async () => "token" } }
           : { currentUser: null };
@@ -1210,6 +1210,19 @@ describe("The page beside the chat (J1, J6)", () => {
     window.App.watch.leave();
     expect(page.hidden).toBe(true);
     expect(document.body.classList.contains("is-watch-view")).toBe(false);
+  });
+
+  it("asks for the list once, also when the page's own files come after the account", async () => {
+    let arrive;
+    const coming = new Promise(resolve => { arrive = () => { later.here = true; resolve(true); }; });
+    const later = { here: false, ready: () => later.here, load: () => coming };
+    const { window, server } = boot({ later });
+    window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: "watch-user" } }));
+    await settle(); await settle();
+    arrive();
+    await settle(); await settle();
+    const asked = server.calls.map(call => call.url || call[1] || call).filter(url => String(url).endsWith("/api/my/watches"));
+    expect(asked).toHaveLength(1);
   });
 
   it("paints the Watches page with its skeleton before anything else loads", () => {

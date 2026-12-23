@@ -19,11 +19,15 @@
 //
 // Once the page has come to rest it fetches the files of every group without
 // running them. They never change under their URL, so the browser keeps them:
-// the first click needs no network, also offline and after a deploy.
+// the first click needs no network, also offline and after a deploy. The same
+// goes for pictures the page marks as lazy.
 //
 // App.later:
-//   load(name)   resolves to true once the group is there, or to false after
-//                saying why it is not. It never rejects.
+//   load(name, { quiet, shown })
+//                resolves to true once the group is there, or to false after
+//                saying why it is not. It never rejects. `quiet` says nothing:
+//                nobody asked for it. `shown`: its place already shows that it
+//                is on its way.
 //   ready(name)  whether it is there (also when the page has no such group)
 // =====================================================================
 (function () {
@@ -47,10 +51,15 @@
       place(node);
     });
   }
-  // After the app's own sheet, before what others add to the head.
+  // After the app's own sheet, before what others add to the head, and among
+  // the groups' sheets in the order of bundles.json: which rule has the last
+  // word must not depend on what somebody opens first.
+  const sheets = described().flatMap(group => group.styles);
+  const rank = link => sheets.indexOf(link.getAttribute("href"));
   function placeSheet(node) {
     node.dataset.later = "";
-    const before = [...document.querySelectorAll("link[data-later]")].at(-1) || document.querySelector("link[rel='stylesheet']");
+    const before = [...document.querySelectorAll("link[data-later]")].filter(link => rank(link) < rank(node)).at(-1)
+      || document.querySelector("link[rel='stylesheet']");
     if (before) before.after(node); else document.head.append(node);
   }
   // One after the other. What has arrived leaves the list: after a failure
@@ -88,9 +97,24 @@
       }, () => { group.loading = null; return false; });
     return group.loading;
   }
-  async function load(name) {
+  // One line for all that is being waited for, once it takes long.
+  let waiting = 0, slow = null, line = null;
+  function patiently(promise) {
+    waiting += 1;
+    slow ||= setTimeout(() => { line = App.toast?.({ message: "Loading…", duration: Infinity }); }, SLOW_MS);
+    return promise.finally(() => {
+      waiting -= 1;
+      if (waiting) return;
+      clearTimeout(slow);
+      line?.cancel();
+      slow = line = null;
+    });
+  }
+  async function load(name, { quiet = false, shown = false } = {}) {
     const group = groups.get(name);
-    if (!group || group.ready || await start(group)) return true;
+    if (!group || group.ready) return true;
+    if (await (quiet || shown ? start(group) : patiently(start(group)))) return true;
+    if (quiet) return false;
     // Several waiting for the same group say it once.
     group.said ||= say(group).finally(() => { group.said = null; });
     await group.said;
@@ -133,11 +157,7 @@
     const target = event.target;
     const again = new MouseEvent("click", { bubbles: true, cancelable: true, view: window, detail: event.detail,
       clientX: event.clientX, clientY: event.clientY, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey });
-    let line = null;
-    const slow = setTimeout(() => { line = App.toast?.({ message: "Loading…", duration: Infinity }); }, SLOW_MS);
-    Promise.all(names.map(load)).then(there => {
-      clearTimeout(slow);
-      line?.cancel();
+    Promise.all(names.map(name => load(name))).then(there => {
       held.delete(opener);
       if (there.every(Boolean) && target.isConnected) target.dispatchEvent(again);
     });
@@ -152,6 +172,7 @@
   const idle = window.requestIdleCallback ? run => window.requestIdleCallback(run, { timeout: 5000 }) : run => setTimeout(run, 200);
   async function warm() {
     if (navigator.connection?.saveData) return;
+    for (const image of document.querySelectorAll("img[loading=lazy]")) image.setAttribute("loading", "eager");
     for (const group of groups.values()) {
       // Files by their own names (no build) are asked for again each time.
       if (group.ready || group.loading || group.scripts.length !== 1) continue;

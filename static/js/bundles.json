@@ -8,13 +8,17 @@
     "Order is load order. An entry may be a plain path or {file, note}.",
     "",
     "`later` lists what is not part of the start. Each of its groups is a file of",
-    "its own (with its `styles` in one sheet) that static/js/later.js loads when it",
-    "is first wanted. A file is in `groups` or in `later`, never in both. Next to",
-    "the files stands all the rest of the page may know of them until then:",
+    "its own that static/js/later.js loads when it is first wanted. A file is in",
+    "`groups` or in `later`, never in both. Its sheet needs no entry: the build",
+    "takes out of app.css what only this group's files can bring to the page.",
+    "Next to the files stands all the rest of the page may know until then:",
     "  opens     selectors whose click waits for the group",
     "  paths     addresses whose page it is; there it loads at once",
+    "  markup    the id of a <dialog> in index.html that nothing else opens.",
     "  provides  its App.* names: `waits` are functions that load the group first",
     "            and answer with a promise, `until` what others answer meanwhile.",
+    "  standIn   for names that must decide something until then: the file of the",
+    "            start that defines them itself, instead of `provides`.",
     "Later files run after all of the start and may use it at once. No file of the",
     "start may use a later one while it is itself being run.",
     "tests/js/later.test.mjs holds every caller to this."
@@ -265,8 +269,8 @@
           "note": "App.streamReveal: pace and letter-by-letter light of a streamed Agent answer (CSS Custom Highlight API). agent-chat.js calls it at runtime with renderMarkdownStream / morphMarkdown as its painters."
         },
         {
-          "file": "static/js/file-viewer.js",
-          "note": "App.fileViewer: the preview of a document, code or text file beside the chat (pdf.js from static/vendor/pdfjs, imported when a preview first needs it). attachments.js and agent-workspace.js open it at runtime."
+          "file": "static/js/file-kinds.js",
+          "note": "App.fileKinds: what a file is called and whether it has a preview. The cards under an answer and attachments.js ask it at runtime; file-viewer.js when it loads."
         },
         {
           "file": "static/js/image-zoom.js",
@@ -504,10 +508,6 @@
           "note": "App.agentSignIns: the sites the workspace's browser is logged in to, in Settings → Connections. Uses App.httpError, App.readJson, App.userError and App.format (app-text.js); workspace-view.js reloads it after logging out everywhere."
         },
         {
-          "file": "static/js/workspace-view.js",
-          "note": "App.workspaceView: the account's workspace live (noVNC from static/vendor/novnc, imported when it first opens), takeover, Settings row and the Agent · Beta settings tab (syncSettings, from firebase.js and agent-chat.js). Uses App.confirm, App.t, App.settingsTabs and App.agentChat at runtime; the composer's Workspace button opens it."
-        },
-        {
           "file": "static/js/agent-settings.js",
           "note": "App.agentSettings: the settings-change card under an Agent answer. Uses App.userSettings, App.agentChat and App.activeConsensusPresetId (model-picker.js) at runtime; agent-chat.js renders it."
         },
@@ -524,16 +524,15 @@
           "note": "App.followup: the turns above a chat's newest answer (Agent and saved Consensus chats) and the composer's placeholder. Before run-view.js and agent-chat.js, which render through it."
         },
         "static/js/agent-workspace.js",
-        "static/js/agent-google.js",
+        {
+          "file": "static/js/google-gate.js",
+          "note": "App.googleGate: which chats hold Google data and the consent to it, and whether the (+) menu may offer Google. Stands in for App.agentGoogle and App.agentDrive until the group \"google\" is there. Before agent-mcp.js and agent-chat.js, which ask at runtime."
+        },
         {
           "file": "static/js/agent-mcp-sign-in.js",
           "note": "App.mcpSignIn: signing in to a server under Your tools, in a window, in this tab or in the app's sheet. Before agent-mcp.js, which starts it."
         },
         "static/js/agent-mcp.js",
-        {
-          "file": "static/js/agent-drive.js",
-          "note": "Uses App.agentGoogle (config, agentActive) and App.attachments.addRemote; must follow agent-google.js and attachments.js."
-        },
         {
           "file": "static/js/temporary-chat.js",
           "note": "App.temporaryChat: the temporary Agent chat of this tab (the switch at the top right, the dashed field and the note under it, leaving it deletes it). Listens to App.runRegistry; agent-chat.js, run-view.js and app-update.js ask it at runtime."
@@ -589,6 +588,7 @@
     {
       "name": "settings",
       "note": "Everything only the Settings dialog shows. App.openSettings (app-ui.js) and the button wait for it.",
+      "markup": "systemPromptModal",
       "opens": [
         "#editSystemPromptBtn"
       ],
@@ -734,6 +734,79 @@
       ]
     },
     {
+      "name": "google",
+      "note": "Gmail, Calendar and Drive as sources of a chat. google-gate.js loads it where an account, a chat or a draft has something to do with Google.",
+      "standIn": {
+        "file": "static/js/google-gate.js",
+        "names": [
+          "agentGoogle",
+          "agentDrive"
+        ]
+      },
+      "files": [
+        {
+          "file": "static/js/agent-google.js",
+          "note": "App.agentGoogle: sources and consent per message, the action cards. Needs App.googleGate at load."
+        },
+        {
+          "file": "static/js/agent-drive.js",
+          "note": "App.agentDrive: Google's file picker. Uses App.agentGoogle (config, agentActive) and App.attachments.addRemote; after agent-google.js."
+        }
+      ]
+    },
+    {
+      "name": "workspace-view",
+      "note": "The account's workspace live. firebase.js asks for it as soon as it knows that the account has one.",
+      "opens": [
+        "#composerWorkspaceButton",
+        "#attachWorkspaceOption"
+      ],
+      "provides": {
+        "workspaceView": {
+          "waits": [
+            "open",
+            "handBack"
+          ],
+          "until": {
+            "isOpen": false,
+            "close": null,
+            "holder": null,
+            "agentWaits": null,
+            "agentStep": null,
+            "syncSettings": null
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/workspace-view.js",
+          "note": "App.workspaceView (noVNC from static/vendor/novnc, imported when it first opens): takeover, the Settings row and today's workspace time (syncSettings, from firebase.js and agent-chat.js). Uses App.confirm, App.t, App.settingsTabs and App.agentChat at runtime."
+        }
+      ]
+    },
+    {
+      "name": "file-viewer",
+      "note": "The preview of a document, code or text file beside the chat. file-kinds.js knows what a file is without it.",
+      "provides": {
+        "fileViewer": {
+          "waits": [
+            "open",
+            "thumbnail"
+          ],
+          "until": {
+            "isOpen": false,
+            "close": null
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/file-viewer.js",
+          "note": "App.fileViewer (pdf.js from static/vendor/pdfjs, imported when a preview first needs it). attachments.js opens it at runtime, agent-workspace.js also asks it for a card's first page. Needs App.fileKinds at load."
+        }
+      ]
+    },
+    {
       "name": "share",
       "note": "The dialog for public links. answer-share.js has the pill and window.openShareDialog.",
       "provides": {
@@ -783,6 +856,13 @@
     {
       "name": "app",
       "entry": "static/style.css",
+      "pages": [
+        "templates/index.html",
+        "templates/admin.html",
+        "templates/admin_benchmark.html",
+        "static/js/admin.js",
+        "static/js/admin-benchmark.js"
+      ],
       "note": "@import aggregator. The build inlines the imports in cascade order into one hashed file; static/dist/ is a sibling of static/css/, so every relative url(../fonts/...) still resolves."
     },
     {

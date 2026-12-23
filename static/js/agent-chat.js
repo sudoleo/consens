@@ -4687,6 +4687,8 @@
   // The user took the workspace's browser over or handed it back (workspace-view.js):
   // the agent's browser card offers the other way.
   window.addEventListener("consensio:workspace-holder", () => renderHold());
+  // The view learns what the agent waits for there once it has loaded.
+  window.addEventListener("consensio:later-ready", event => { if (event.detail.name === "workspace-view") renderHold(); });
   window.addEventListener("consensio:workspace-handback", continueAfterHandback);
   window.addEventListener("consensio:app-restart", restartApp);
   window.addEventListener("consensio:run-registry-change", settleHandback);

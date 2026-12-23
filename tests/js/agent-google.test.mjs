@@ -7,7 +7,7 @@ function boot({chatId='',googleData=false,googleConsent=false,writes=false,drive
   const connection='a'.repeat(32),chat='b'.repeat(32);
   const action={id:'c'.repeat(32),kind:'calendar_event',hash:'d'.repeat(64),status:'pending',account:'owner@example.org',connection_id:connection,approval_until:'2099-01-01T00:00:00Z',preview:{operation:'Create event',calendar:'primary',calendar_name:'Personal',target:'single',before:{},after:{summary:'<img src=x onerror=bad()>',start:{dateTime:'2026-10-01T10:00:00+02:00',timeZone:'Europe/Copenhagen'},attendees:[{email:'a@example.org'}]},attendees:['a@example.org'],invitations:'Will notify attendees'}};
   const state={actions:[action],evidence:[],googleData,googleConsent,writes,drive,driveFiles:false,connections:[{id:connection,email:'owner@example.org',status:'connected',capabilities:['calendar_read','gmail_read']}],renewed:null};
-  const setup=loadScripts(['static/js/agent-google.js'],{body:BODY,before(w){
+  const setup=loadScripts(['static/js/google-gate.js','static/js/agent-google.js'],{body:BODY,before(w){
     w.auth={currentUser:{uid:'owner',getIdToken:async()=> 'token'}};
     let agent=true;
     w.App={agentChat:{isSelected:()=>agent,canUse:()=>true},showPopup:vi.fn(),

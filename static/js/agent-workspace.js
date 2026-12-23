@@ -224,24 +224,25 @@
   }
   // A card's mark becomes its first page; under its name its type and pages.
   function previewMark(mark, meta, item, extra = []) {
-    const viewer = App.fileViewer;
-    if (!viewer) return;
-    const type = viewer.describe(item);
+    const type = App.fileKinds.describe(item);
     const say = () => {
       const pages = pageCounts.get(item.key);
       const unit = type.family === 'presentation' || type.family === 'spreadsheet' ? type.family : 'page';
       // Each part in the page's language (countText translates with the number).
-      meta.textContent = [App.t(type.label), pages ? viewer.countText(unit, pages) : '', ...extra.map(part => App.t(part))]
+      meta.textContent = [App.t(type.label), pages ? App.fileKinds.countText(unit, pages) : '', ...extra.map(part => App.t(part))]
         .filter(Boolean).join(' · ');
       meta.hidden = false;
     };
     say();
-    viewer.thumbnail(mark, item, info => {
+    if (type.view !== 'pdf') return;
+    const draw = () => App.fileViewer?.thumbnail?.(mark, item, info => {
       // A landscape PDF is a deck: its pages are slides.
       if (type.family === 'pdf' && info.landscape) type.family = 'presentation';
       pageCounts.set(item.key, info.pages);
       say();
     });
+    if (App.later?.ready('file-viewer') !== false) draw();
+    else App.later.load('file-viewer', { quiet: true }).then(there => { if (there) draw(); });
   }
   function previewHint() {
     const hint = node('span', 'agent-file-preview-hint', 'Preview');
@@ -503,7 +504,7 @@
     main.append(name);
     // A file the preview can show (file-viewer.js): mark, name and the
     // word Preview are one button, as a document's row.
-    const item = available(file) && App.fileViewer?.previews(file) ? previewItem(chatId, file) : null;
+    const item = available(file) && App.fileKinds.previews(file) ? previewItem(chatId, file) : null;
     const typeMeta = item ? node('span', 'agent-file-kind') : null;
     if (typeMeta) { main.append(typeMeta); type.classList.add('agent-file-thumb'); previewMark(type, typeMeta, item); }
     const origin = mailOrigin(file);

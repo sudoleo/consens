@@ -898,7 +898,7 @@
           {#- Names of models and their makers: never translated (docs/i18n.md). -#}
           <span class="title" translate="no">{{ family.title }}
             <small>
-              <img src="{{ family.icon }}" class="model-icon{% if family.iconClass %} {{ family.iconClass }}{% endif %}" alt="{{ family.title }} icon">
+              <img loading="lazy" src="{{ family.icon }}" class="model-icon{% if family.iconClass %} {{ family.iconClass }}{% endif %}" alt="{{ family.title }} icon">
               <span id="{{ family.textId }}">{{ model_labels.get(default_model, default_model) }}</span>
             </small>
             <span class="model-picker-wrapper">
