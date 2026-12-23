@@ -4710,9 +4710,9 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 .chat-select-bar {
   position: absolute; z-index: 5; right: 0; bottom: 0; left: 0; box-sizing: border-box;
   display: flex; align-items: center; gap: 2px; height: 80px; padding: 6px 12px 8px;
-  background: var(--sidebar-bg);
 }
-.sidebar:has(> .chat-select-bar:not(.is-leaving)) > .sidebar-settings { visibility: hidden; }
+/* The opacity is for what is visible in there on its own account. */
+.sidebar:has(> .chat-select-bar:not(.is-leaving)) > .sidebar-settings { visibility: hidden; opacity: 0; pointer-events: none; }
 .chat-select-count {
   flex: 1; min-width: 0; padding-left: 4px; overflow: hidden; color: var(--ink); font-size: var(--font-size-ui);
   font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap;
@@ -4744,8 +4744,8 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .chat-select-bar { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
   .chat-select-action { width: 44px; height: 44px; }
   .chat-select-action svg { width: 21px; height: 21px; }
-  /* The app's own tab bar stands under the list. */
-  html.native-tabs-ready .chat-select-bar { bottom: var(--native-foot); padding-bottom: 8px; }
+  /* The app's own tab bar stands under the list, which has no foot there. */
+  html.native-tabs-ready .chat-select-bar { bottom: var(--native-foot); padding-bottom: 8px; background: var(--sidebar-bg); }
   html.native-tabs-ready .sidebar:has(> .chat-select-bar) > .sidebar-content { padding-bottom: 84px; }
 }
 
@@ -4755,12 +4755,14 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
 .project-instructions-dialog .confirm-modal-content p {
   margin-bottom: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.project-instructions-dialog textarea,
-.project-instructions-dialog textarea:focus {
+.project-instructions-dialog .confirm-modal-content textarea {
   flex: 0 1 auto; box-sizing: border-box; width: 100%; height: min(42dvh, 300px); min-height: 96px; margin: 0;
   padding: 12px 14px; border: 0; border-radius: 14px; background: var(--well); color: var(--ink);
-  font: inherit; font-size: var(--font-size-sm); line-height: 1.5; outline: none; box-shadow: none; resize: none;
+  font: inherit; font-size: var(--font-size-sm); line-height: 1.5; box-shadow: none; resize: none;
 }
+.project-instructions-dialog .confirm-modal-content textarea:focus { outline: none; box-shadow: inset 0 0 0 1px var(--field-line); }
+/* --well is the dialog's own tone there. */
+.dark-mode .project-instructions-dialog .confirm-modal-content textarea { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .project-instructions-dialog textarea::placeholder { color: var(--ink-3); }
 .project-instructions-count {
   min-height: 1.5em; margin: 4px 0 8px; color: var(--ink-3); font-size: var(--font-size-micro); line-height: 1.5;
@@ -4772,8 +4774,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   .project-instructions-dialog .confirm-modal-actions > button { flex: 0 0 auto; min-width: 104px; }
 }
 @media (max-width: 640px) {
-  .project-instructions-dialog textarea,
-  .project-instructions-dialog textarea:focus { height: min(46dvh, 380px); font-size: 16px; }
+  .project-instructions-dialog .confirm-modal-content textarea { height: min(46dvh, 380px); font-size: 16px; }
   .project-instructions-dialog .confirm-modal-actions > button { min-height: 50px; font-size: 17px; }
 }
 

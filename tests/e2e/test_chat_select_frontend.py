@@ -60,14 +60,15 @@ def test_chats_are_picked_moved_settled_and_deleted_together(journey):
     before = tops(page)
 
     select_from_menu(page, pump)
-    expect(count).to_have_text('1 chat selected')
+    expect(count).to_have_text('1 selected')
     row(page, milk).locator('> p').click()
-    expect(count).to_have_text('2 chats selected')
+    expect(count).to_have_text('2 selected')
     # Picked, not opened, and the list stands where it was.
     expect(page.locator('.bookmark.is-active')).to_have_count(0)
     page.mouse.move(900, 300)
     page.wait_for_timeout(400)
     assert tops(page) == before
+    assert count.evaluate('node => node.scrollWidth <= node.clientWidth')
     page.screenshot(path=str(SHOTS / 'chat-select-light.png'))
     dark(page)
     page.wait_for_timeout(200)
@@ -86,7 +87,7 @@ def test_chats_are_picked_moved_settled_and_deleted_together(journey):
     # Escape closes the menu first, the selection stays.
     page.keyboard.press('Escape')
     expect(page.locator('.bookmark-menu')).to_have_count(0)
-    expect(count).to_have_text('2 chats selected')
+    expect(count).to_have_text('2 selected')
     bar.locator('[data-action="move"]').click()
     with bulk(page) as moved:
         page.locator('.bookmark-menu-item', has_text='House').click()
@@ -104,7 +105,7 @@ def test_chats_are_picked_moved_settled_and_deleted_together(journey):
     # Shift takes the rows between; settled chats leave the list and come back.
     row(page, clutch).locator('> p').click(modifiers=['ControlOrMeta'])
     row(page, milk).locator('> p').click(modifiers=['Shift'])
-    expect(count).to_have_text('4 chats selected')
+    expect(count).to_have_text('4 selected')
     row(page, mars).locator('> p').click()
     with bulk(page) as settled:
         bar.locator('[data-action="settle"]').click()
@@ -124,7 +125,7 @@ def test_chats_are_picked_moved_settled_and_deleted_together(journey):
     page.evaluate("() => App.commands.run('sidebar')")
     expect(page.locator('.sidebar')).to_have_class(re.compile('collapsed'))
     assert page.evaluate("() => App.commands.run('select-chats')")
-    expect(count).to_have_text('Select chats')
+    expect(count).to_have_text('Select')
     expect(bar.locator('[data-action="delete"]')).to_be_disabled()
     row(page, clutch).locator('> p').click()
     row(page, mars).locator('> p').click()

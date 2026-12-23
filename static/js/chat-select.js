@@ -148,8 +148,7 @@
     }
     if (!bar) return;
     const count = picked.size;
-    bar.querySelector(".chat-select-count").textContent = !count ? App.t("Select chats")
-      : count === 1 ? App.t("1 chat selected") : App.t("{n} chats selected", { n: count });
+    bar.querySelector(".chat-select-count").textContent = count ? App.t("{n} selected", { n: count }) : App.t("Select");
     bar.querySelectorAll('.chat-select-action:not([data-action="close"])').forEach(node => { node.disabled = !count; });
   }
 

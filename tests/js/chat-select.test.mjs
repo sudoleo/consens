@@ -66,10 +66,10 @@ describe("selecting chats", () => {
     app.chatSelect.start("a");
     press("c");
     expect(picked()).toEqual(["a", "c"]);
-    expect(count()).toBe("2 chats selected");
+    expect(count()).toBe("2 selected");
     expect(opened).toHaveBeenCalledTimes(1);
     press("a");
-    expect(count()).toBe("1 chat selected");
+    expect(count()).toBe("1 selected");
     press("c");
     expect(app.chatSelect.active()).toBe(false);
     press("c");
@@ -99,7 +99,7 @@ describe("selecting chats", () => {
     const { window, document, app, press, count, picked } = await boot();
     expect(app.chatSelect.possible()).toBe(true);
     app.chatSelect.start();
-    expect(count()).toBe("Select chats");
+    expect(count()).toBe("Select");
     const disabled = () => [...document.querySelectorAll(".chat-select-action:disabled")].map(node => node.dataset.action);
     expect(disabled()).toEqual(["settle", "move", "delete"]);
     // A list that changes meanwhile does not end it.
@@ -120,7 +120,7 @@ describe("selecting chats", () => {
     window.bookmarksData = window.bookmarksData.filter((meta) => meta.id !== "b");
     document.querySelector('.bookmark[data-id="b"]').remove();
     await settle();
-    expect(count()).toBe("1 chat selected");
+    expect(count()).toBe("1 selected");
   });
 
   it("asks before deleting and keeps the selection when the answer is no", async () => {
