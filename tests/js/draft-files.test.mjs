@@ -173,10 +173,20 @@ describe("the files of a draft", () => {
     page.attach();
     await page.settle();
     const again = boot(base, { tab: page.tab() });
-    again.show("", "created", { context: { metadata: {} } });
+    again.show("", "created", { context: { metadata: { unsent: true } } });
     await again.settle();
     expect(again.files()).toEqual([]);
     expect(base.records.size).toBe(0);
+  });
+
+  it("are back beside an answer that is picked up again after the reload", async () => {
+    const base = database();
+    const page = boot(base);
+    page.attach();
+    await page.settle();
+    const again = boot(base, { tab: page.tab() });
+    again.show("", "created", { context: { metadata: { resumed: true } } });
+    await vi.waitFor(() => expect(again.files()).toEqual(["plan.txt"]));
   });
 
   it("stay with the page where the browser stores nothing", async () => {

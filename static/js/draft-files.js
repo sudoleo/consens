@@ -169,7 +169,10 @@
     save();
   }
   if (mine) {
-    window.addEventListener("consensio:run-registry-change", event => { if (event.detail?.type === "created") sent = true; });
+    // A run picked up again after the reload is no message of now.
+    window.addEventListener("consensio:run-registry-change", event => {
+      if (event.detail?.type === "created" && event.detail.context?.metadata.unsent) sent = true;
+    });
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", restore, { once: true });
     else restore();
   }
