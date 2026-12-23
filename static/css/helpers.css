@@ -29,7 +29,7 @@
   content: ""; width: 7px; height: 7px; border-radius: 50%;
   background: color-mix(in srgb, var(--ink) 30%, transparent);
 }
-.helper-sign:is([data-state="failed"], [data-state="asking"])::before { background: var(--partial); }
+.helper-sign:is([data-state="failed"], [data-state="asking"])::before { background: var(--partial-dot); }
 @media (hover: hover) and (pointer: fine) {
   .helper-row:hover { background: var(--hover); }
 }
@@ -53,6 +53,8 @@
 /* The running line's sheen is drawn in the colour it stands on (agent-chat.css). */
 .helper-activity { --bg-color: var(--raise); --chat-surface: color-mix(in srgb, var(--ink) 7%, transparent); }
 .helper-body:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
+/* Put here by the page and not with Tab (connect-helpers.js). */
+.helper-body[data-handed]:focus-visible { outline: none; }
 .helper-task { margin: 0 0 14px; color: var(--ink-2); font-size: var(--font-size-ui); line-height: 1.55; }
 .helper-task > summary { display: flex; align-items: center; gap: 7px; width: fit-content; min-height: 28px; color: var(--ink-3); cursor: pointer; list-style: none; }
 .helper-task > summary::-webkit-details-marker { display: none; }

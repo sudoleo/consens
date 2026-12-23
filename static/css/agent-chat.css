@@ -487,7 +487,7 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 .agent-composer-notice.agent-review-notice { align-items: center; gap: 8px 10px; padding: 4px 0 4px 12px; margin: 0 0 6px; text-align: left; box-sizing: border-box; border: 0;
   background: transparent; color: var(--ink); }
 .agent-review-notice[hidden] { display: none; }
-.agent-review-notice-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--partial); }
+.agent-review-notice-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--partial-dot); }
 .agent-review-notice #agentReviewMessage { flex: 1 1 auto; min-width: 0; font-weight: 500; }
 .agent-composer-notice.agent-review-notice button { text-decoration: none; padding: 4px 12px; min-height: 32px; border: 1px solid var(--line);
   border-radius: var(--radius-xs); background: var(--ground); color: var(--ink); font-weight: 500; }
@@ -496,9 +496,9 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 }
 .agent-progress-review { margin: -6px 0 16px; }
 .agent-progress-review-jump { gap: 7px; color: var(--agent-ink, var(--ink)); border-color: var(--line); background: transparent; }
-.agent-progress-review-jump::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--partial); flex: none; }
+.agent-progress-review-jump::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--partial-dot); flex: none; }
 /* Leading dot, so it never collides with the row's hover/touch delete control. */
-.sidebar .bookmark.needs-review p::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--partial); vertical-align: middle; }
+.sidebar .bookmark.needs-review p::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--partial-dot); vertical-align: middle; }
 @media (pointer: coarse) {
   .agent-answer-error-actions button, .agent-progress-review-jump, .agent-composer-notice.agent-review-notice button { min-height: 44px; }
 }
@@ -1060,7 +1060,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-review-status { color: var(--ink-2); font-weight: 400; }
 .agent-review-status::before { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 7px 2px 0; border-radius: 50%; background: var(--ink-3); }
 .agent-review-status[data-state="succeeded"]::before { background: var(--agree); }
-.agent-review-status:is([data-state="partial"], [data-state="failed"], [data-state="missing"])::before { background: var(--partial); }
+.agent-review-status:is([data-state="partial"], [data-state="failed"], [data-state="missing"])::before { background: var(--partial-dot); }
 .agent-evidence-links { justify-content: flex-start; gap: var(--space-1) var(--space-3); margin-left: -8px; }
 .agent-evidence-link .consensus-tab-label { white-space: nowrap; }
 @media (min-width: 641px) {
@@ -1502,10 +1502,8 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
 /* The workspace's start counted down (start-progress.js) under the step
-   that waits for it, on the edge of its words: after the mark under the
-   calm status, flush under a tool's line, which has none. */
+   that waits for it, on the edge of its words. */
 .agent-progress .agent-start-progress { margin: calc(var(--space-1) - var(--trace-gap)) 0 var(--space-2); }
-.agent-progress .agent-current-status + .agent-start-progress { padding-left: calc(.86em * 1.395 + .55em); }
 .agent-activity-update { color: var(--agent-trace-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); overflow-wrap: anywhere; white-space: pre-line; }
 /* A step's thinking, opened (agent-activity.js updateThought): a heading in
    the trace's ink over its paragraphs in the quiet one, no weight, no rule. */
@@ -1515,8 +1513,7 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-activity-thought > .agent-thought-title + p { margin-top: var(--space-1); }
 .agent-activity-thought.has-titles > p:not(.agent-thought-title) { color: var(--ink-3); }
 .agent-progress-step { margin: 0 0 var(--trace-gap); color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); }
-/* A second line starts under the words, not under the mark. */
-.agent-current-status { --mark: calc(.86em * 1.395 + .55em); font-weight: 500; padding-left: var(--mark); text-indent: calc(-1 * var(--mark)); }
+.agent-current-status { font-weight: 500; }
 /* The offer to say when the run is done (run-notify.js): a quiet word at the
    end of the line of what the run does now. Floated before that line, which
    keeps to the room beside it (flow-root): the line wraps sooner, the lines
@@ -1534,46 +1531,29 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
   .agent-notify-offer button:hover { color: var(--ink); }
 }
 .agent-notify-offer button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
-/* The live status row starts with the consens mark, drawn as a mask in the
-   row's ink. One sheen crosses mark and label in a single stroke: it is an
-   overlay in the page colour, 55% at its centre, so over the ink it lands on
-   exactly the tone of the text shine it replaces (ink at 45%). */
-.agent-current-status::before {
-  content: ''; display: inline-block; width: calc(.86em * 1.395); height: .86em;
-  margin-right: .55em; text-indent: 0; vertical-align: -.12em; background: currentColor; forced-color-adjust: none;
-  -webkit-mask: var(--agent-mark) center / contain no-repeat; mask: var(--agent-mark) center / contain no-repeat;
-}
-:is(.agent-progress, .agent-answer-pending) {
-  --agent-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 279 200'%3E%3Cpath d='M77.1 115.3C69.2 109.7 45.6 91.5 37.2 84.5C31.4 79.6 30.8 79.1 28.9 77.4C13.1 63.5 4.1 53.4 1.4 46.6C1.1 45.8.6 45 .4 44.7C.1 44.3 0 43.6 0 41.3C0 33.5 11.9 30.1 31.5 32.2C32.7 32.4 34.8 32.6 36.1 32.7C46.9 33.9 68.4 38 84.8 41.9C96.4 44.7 95.6 44 92.9 48.4C81.6 67.1 76.2 92.7 79.4 112.9C79.8 115.2 79.8 115.8 79.5 116.1C79.1 116.7 79 116.6 77.1 115.3Z'/%3E%3Cpath d='M263.2 94.9C242.5 88 225.4 82.5 212.1 78.3C194.5 72.7 188 70.7 180.9 68.5C169.8 65.2 165.6 63.9 162.1 62.9C159.9 62.2 156.9 61.3 155.4 60.9C152.9 60.1 132.6 54.3 126.1 52.5C120 50.8 113.4 49.1 104.9 46.9C101.8 46.1 98.8 45.3 98 45.1C95.6 44.5 95.6 44.2 97.6 41.4C112.7 20.4 136.4 5.7 161.5 1.5C163.4 1.2 165.6.8 166.4.6C168.5 0 188.6-.2 189.7.3C190.1.5 191.1.8 191.9.9C227.3 5.1 259.4 30.7 272.2 64.9C273.5 68.5 274.1 70.3 275.3 74.8C276.1 77.4 276.9 81.9 277.5 85.8C277.8 87.9 278.2 90.7 278.4 92C279 95.4 279.1 99 278.7 99.3C278 99.7 276.8 99.4 263.2 94.9Z'/%3E%3Cpath d='M167.5 199.6C167.2 199.5 165.9 199.2 164.6 199C132.3 194.6 103.9 174.1 89 144.5C85.7 138 82.6 129.1 81 122C80 117.3 79.5 117.1 91.4 125.7C93.7 127.4 96.4 129.4 97.2 130C98.1 130.6 101 132.7 103.5 134.5C106 136.3 112.2 140.8 117.2 144.4C122.3 148 128 152.1 130 153.5C132 155 134.6 156.9 135.9 157.8C138.1 159.4 140.8 161.3 148.5 167C174.3 186.1 183.7 195.1 181.8 199.1C181.4 200.1 169.2 200.5 167.5 199.6Z'/%3E%3C/svg%3E");
-}
-/* The sheen is a band 2.5 times the label's width that slides across it,
-   clipped to the label: a transform, which the compositor moves without
-   painting the line again in every frame. The
-   running step in the opened timeline carries the same overlay; over the
-   ink it lands on the tone its text gradient had (ink at 45%), between the
-   letters on the page's own colour. */
+/* What runs right now is lit: the words stand in the quiet ink, and a soft
+   band of the full one runs through them without a pause, so from the click on
+   Send something on the line moves in every frame. The quiet ink is the full
+   one under a veil in the page's colour, and the band is the gap in the veil: a
+   transform, which the compositor moves without painting the line again. The
+   veil is 2.6 labels wide and its pattern repeats every 1.6, so one period
+   always covers the whole label and the loop has no seam. The running step in
+   the opened timeline carries the same. */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .agent-current-status,
-  .agent-activity:is(.is-running, .is-refining) :is(.agent-activity-tool[data-status="running"], .agent-activity-current) > strong {
-    position: relative; width: fit-content; max-width: 100%; overflow: clip;
+  .agent-activity:is(.is-running, .is-refining) :is(.agent-activity-tool[data-status="running"], .agent-activity-current:not(.is-paused)) > strong {
+    position: relative; width: fit-content; max-width: 100%; overflow: clip; color: var(--ink);
   }
+  .agent-current-status > .agent-progress-tail { display: none; }
   .agent-activity:is(.is-running, .is-refining) .agent-activity-current > strong { display: inline-block; }
-  /* The mark breathes like the dot of the step at work in the opened
-     timeline: from the click on Send something on the line moves in every
-     frame, also in the seconds before the model's first word, when the
-     words stand still and the sheen is between two passes. */
-  .agent-current-status::before { animation: activity-dot-breathe var(--dur-beat) var(--ease-standard) infinite; }
   .agent-current-status::after,
-  .agent-activity:is(.is-running, .is-refining) :is(.agent-activity-tool[data-status="running"], .agent-activity-current) > strong::after {
-    content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 250%; pointer-events: none;
-    background-image: linear-gradient(105deg, transparent 43%,
-      color-mix(in srgb, var(--bg-color, #fff) 55%, transparent) 50%, transparent 57%);
+  .agent-activity:is(.is-running, .is-refining) :is(.agent-activity-tool[data-status="running"], .agent-activity-current:not(.is-paused)) > strong::after {
+    --veil: color-mix(in srgb, var(--bg-color, #fff) 40%, transparent);
+    content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 260%; pointer-events: none;
+    background: linear-gradient(100deg, var(--veil) 28%, transparent 48%, transparent 52%, var(--veil) 72%) 0 0 / 61.5385% 100% repeat-x;
     animation: label-shine var(--dur-beat) var(--ease-linear) infinite;
   }
 }
-/* Paused for the user's decision (a reviewer's halt): nothing works, so
-   nothing shines. */
-.agent-activity:is(.is-running, .is-refining) .agent-activity-current.is-paused > strong::after { content: none; }
 .agent-progress p:last-child, .agent-progress-step:last-child { margin-bottom: 0; }
 .agent-progress-step[hidden] { display: none; }
 .agent-progress[hidden], .agent-activity[open] ~ .agent-progress { display: none; }
@@ -1941,7 +1921,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-activity-findings li + li { margin-top: 4px; }
 .agent-activity-findings li:not([data-type]) { color: var(--ink-3); font-size: var(--font-size-xs); }
 .agent-activity-findings li[data-type]::before {
-  content: ''; position: absolute; left: 0; top: calc(.8em - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--partial);
+  content: ''; position: absolute; left: 0; top: calc(.8em - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--partial-dot);
 }
 .agent-activity-findings li[data-type="contradiction"]::before { background: var(--dispute); }
 .agent-activity-insight-actions { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 4px; }
@@ -2033,12 +2013,8 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 }
 /* The hand-over from the stroke to the plain mark colour (agent-review.js). */
 #agentAnswerBody.is-marks-settling :is(.cx-claim, .cx-spot) { transition: none; }
-/* One period moves the band by its own width: the loop is seamless, the
-   band out of sight at both ends. */
-@keyframes label-shine {
-  from { transform: translateX(-90%); }
-  to { transform: translateX(10%); }
-}
+/* One period of the veil's pattern. */
+@keyframes label-shine { from { transform: translateX(-61.5385%); } }
 @keyframes agent-mark-stroke { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
 @keyframes agent-mark-dots { from { text-decoration-color: transparent; } }
 @keyframes agent-mark-badge { from { opacity: 0; transform: translateY(2px) scale(.9); } }
@@ -2384,7 +2360,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   background: var(--pc-unconfirmed);
 }
 .passage-check-count.is-disputed::before { background: var(--dispute); }
-.passage-check-count.is-split::before { background: var(--partial); }
+.passage-check-count.is-split::before { background: var(--partial-dot); }
 .passage-check-count.is-holds::before { background: var(--pc-holds); }
 @media (hover: hover) and (pointer: fine) {
   .passage-check-count:hover { color: var(--ink); }

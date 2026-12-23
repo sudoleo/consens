@@ -94,7 +94,7 @@
 .connect-panel-button { position: relative; }
 .connect-panel-button svg { width: 18px; height: 18px; stroke-width: 1.25; }
 .connect-panel-button.is-asking::after {
-  content: ""; position: absolute; top: 6px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--partial);
+  content: ""; position: absolute; top: 6px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--partial-dot);
 }
 @media (min-width: 1200px) {
   .connect-panel-button[aria-expanded="true"] { display: none; }

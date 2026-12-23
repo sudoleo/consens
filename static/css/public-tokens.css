@@ -38,6 +38,7 @@
   --agree-bg: #e0efea;
   --partial: #896512;
   --partial-bg: #fbebcf;
+  --partial-dot: #e07400;
   --dispute: #ad4b57;
   --dispute-bg: #fbe7e8;
 
@@ -127,6 +128,7 @@
   --agree-bg: rgba(109, 192, 164, 0.17);
   --partial: #dcb163;
   --partial-bg: rgba(220, 177, 99, 0.17);
+  --partial-dot: #f0a03a;
   --dispute: #f07f76;
   --dispute-bg: rgba(240, 127, 118, 0.17);
 

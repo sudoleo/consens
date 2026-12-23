@@ -80,7 +80,7 @@
   font-size: var(--font-size-xs);
 }
 .topics-row-state i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--agree); }
-.topics-row-state.is-moved i { background: var(--partial); }
+.topics-row-state.is-moved i { background: var(--partial-dot); }
 
 .topics-empty { color: var(--muted); }
 

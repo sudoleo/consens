@@ -30,7 +30,7 @@ def test_work_continues_after_the_first_words_while_the_computer_draws(browser, 
           const text = document.getElementById('agentAnswerBody').getBoundingClientRect();
           const box = el.getBoundingClientRect();
           return box.top >= text.bottom && Math.abs(box.left - text.left) < 2 && box.right <= innerWidth
-            && el.getAnimations({subtree:true}).some(one => one.animationName === 'activity-dot-breathe');
+            && el.getAnimations({subtree:true}).some(one => one.animationName === 'label-shine');
         }""")
         shot(page, f"zeichnung-{suffix(view)}")
         # Words that arrive are the sign of work; the line leaves without moving them.

@@ -55,6 +55,8 @@ body:not(.is-hero) .composer-reviewers:not([hidden]) ~ * .composer-access-name {
   padding: 11px 14px; border-radius: 10px; background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-size: 12.5px;
 }
 .is-plain .agent-hold-evidence-text:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.agent-hold-first { margin: var(--space-2) 0 0; color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.45; }
+.agent-hold-first[hidden] { display: none; }
 .is-plain .agent-hold-actions { justify-content: flex-end; gap: 6px; margin-top: 16px; background: none; }
 .is-plain .agent-hold-actions > .btn.agent-hold-continue { min-height: 38px; padding: 0 18px; border-radius: var(--radius-pill); }
 .is-plain .agent-hold-actions > .btn.agent-hold-continue[aria-disabled="true"]:not([data-settling]) { opacity: 0.45; cursor: default; }

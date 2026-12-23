@@ -332,6 +332,22 @@ describe("App.connectHelpers", () => {
     expect(state.watch).toBeNull();
   });
 
+  it("draws no ring around its text when the page gave it the keys, only for whoever comes with Tab", async () => {
+    const { window, dialog } = working();
+    await settled();
+    const body = dialog.querySelector(".helper-body");
+    const press = (target, key) => target.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+    body.blur();
+    body.focus();
+    expect(body.hasAttribute("data-handed")).toBe(true);
+    press(body, "ArrowDown");
+    expect(body.hasAttribute("data-handed")).toBe(false);
+    body.blur();
+    press(window.document.body, "Tab");
+    body.focus();
+    expect(body.hasAttribute("data-handed")).toBe(false);
+  });
+
   it("empties and closes with the account, and sends nothing with the next one's sign-in", async () => {
     const { window, state, dialog, write } = working();
     await settled();

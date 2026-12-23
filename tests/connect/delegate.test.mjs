@@ -366,6 +366,7 @@ test("what the models are told are facts, and it stays short enough for both pro
   const offers = () => Array.from({ length: 60 }, (_, i) => ({ id: `plan:chatgpt:a-rather-long-model-name-${i}`, label: `A rather long label ${i}` }));
   const { description, inputSchema } = new Helpers({ log() {}, commands: () => false }, { offers }).tools()[0];
   assert.ok(description.length <= 4096, String(description.length));
+  assert.ok(description.includes("only when the person asked for helpers"));
   const everything = { log() {}, commands: () => false, consens: { able: true }, store: { get: () => ({}) } };
   const [longest] = new Helpers(everything, { offers }).tools({ chat: "c", place: { access: "folder" } });
   assert.ok(longest.description.includes("can overwrite the other") && longest.description.includes("model of consens"));

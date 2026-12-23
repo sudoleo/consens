@@ -82,7 +82,11 @@ export class Helpers {
     ].filter(Boolean);
   }
 
-  /** Facts only: when and how to use them is the model's own decision. */
+  /**
+   * Facts only, and one contract: helpers use up the person's plans several
+   * times over, so the person asks for them. The model reads the request, no
+   * word match does (agent_delegation.py `_delegate_tool` says the same).
+   */
   tools(entry = null) {
     const tool = (name, title, description, inputSchema, readOnlyHint = false) => ({
       name, description, inputSchema, annotations: { title, readOnlyHint, destructiveHint: false, openWorldHint: name === "delegate" },
@@ -90,6 +94,7 @@ export class Helpers {
     return [
       tool("delegate", "Delegate", [
         "Hands tasks to helpers. Each helper is an agent of its own on this computer that can search the web, read pages and work with files.",
+        "Helpers use up the person's plans on top of your own steps, so use them only when the person asked for helpers, for agents working in parallel or for a certain model, in their own words. A question that would merely benefit from them is no such request.",
         "All tasks of a call start at once as far as this computer has room, the others wait in line. The call returns when all of them are over, with each helper's final text or the reason it failed.",
         "If the person writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
         "A helper sees only the text in `task`, nothing of this conversation. Helpers cannot delegate.",

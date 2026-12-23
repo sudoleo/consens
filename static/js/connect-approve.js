@@ -54,7 +54,7 @@
     state.setAttribute("role", "status");
     state.append(el("span", "connect-dot"), given(el("span")));
     state.firstChild.setAttribute("aria-hidden", "true");
-    const note = el("p", "approve-note");
+    const note = given(el("p", "approve-note"));
     const again = press("connect-btn", "Ask again", ask);
     const instead = press("connect-link approve-instead", "Work in a new folder without it", () => {
       const { device } = call;
@@ -84,8 +84,11 @@
     ui.again.hidden = !over;
     ui.instead.hidden = !call.instead;
     ui.instead.textContent = access.keyed(call.device) ? "Continue in a new chat without it" : "Work in a new folder without it";
-    ui.note.hidden = call.lasting !== false;
-    ui.note.textContent = "In a private window this lasts until you close it.";
+    // A program from before "access" 2 forgets the question after a quarter of an hour.
+    const stays = connect.devices().find(item => item.id === call.device)?.access >= 2;
+    ui.note.hidden = over || (call.lasting !== false && !stays);
+    ui.note.textContent = call.lasting === false ? t("In a private window this lasts until you close it.")
+      : t("You only do this once. If you’re away from {computer}, the question waits there for a week.", { computer: computer() });
   }
 
   async function ask() {
@@ -196,6 +199,16 @@
         entry(item.name, item.id === own.key.id ? t("This device") : item.state === "waiting" ? t("Waiting to be confirmed")
           : item.used ? t("Last used {when}", { when: App.format.relative(item.used) }) : "", `device-${item.id}`,
         () => taken(`/access/devices/${item.id}`, "The device couldn’t be removed. Try again.")))));
+    }
+    if (own.key.id && own.key.state !== "allowed") {
+      const line = node("li", "connect-plan-item");
+      const row = node("div", "connect-plan connect-access-row");
+      const words = node("span", "connect-plan-words");
+      words.append(node("strong", "", "This device"));
+      row.append(App.connectScene.icon("devices", "connect-icon connect-access-icon"), words,
+        action(device, "approve", "Allow", () => open(device.id).then(rerender), "connect-btn is-light is-small"));
+      line.append(row);
+      result.push(line);
     }
     const tools = App.connectTools?.row(device, { openRow, node, data, action });
     if (tools) result.push(tools);

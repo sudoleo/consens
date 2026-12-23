@@ -760,9 +760,17 @@
   const COUNT_MARK = '\u00a0\u00b7 ';
   const stepOf = text => text.split(COUNT_MARK, 1)[0].replace(/…$/, '');
   const sameStep = (before, after) => (before.includes(COUNT_MARK) || after.includes(COUNT_MARK)) && stepOf(before) === stepOf(after);
-  function write(p, text) {
-    const at = text.indexOf(COUNT_MARK);
-    if (at < 0) { p.textContent = text; return; }
+  // The light that runs through the words says that work goes on
+  // (.agent-current-status), so there the dots at their end are not drawn. The
+  // words are looked up whole: without the dots no translation is found.
+  function write(p, words) {
+    const text = p.hasAttribute('data-i18n-skip') ? words : App.t(words), at = text.indexOf(COUNT_MARK);
+    if (at < 0) {
+      const tail = text.endsWith('…') ? document.createElement('span') : '';
+      if (tail) { tail.className = 'agent-progress-tail'; tail.textContent = '…'; }
+      p.replaceChildren(tail ? text.slice(0, -1) : text, tail);
+      return;
+    }
     let count = p.querySelector('.agent-progress-count');
     if (!count || p.firstChild.textContent !== text.slice(0, at)) {
       count = document.createElement('span');
@@ -2798,7 +2806,7 @@
         if (item.kind === 'progress' || item.fade) crossfade(p, item.text, view);
         else if (p.textContent !== window.App.t(item.text)) {
           const previous = p.textContent;
-          p.textContent = item.text;
+          write(p, item.text);
           if (previous) motion(p, [{opacity:.65}, {opacity:1}], () => {}, 160);
         }
         // A fallback Thinking/Writing row moves after a newly received insight.

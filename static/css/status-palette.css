@@ -19,7 +19,7 @@
   background: var(--dispute-bg);
 }
 :root:not(.dark-mode) body:not(.dark-mode) .sev-dot.is-ok { background: var(--agree); }
-:root:not(.dark-mode) body:not(.dark-mode) .sev-dot.is-warn { background: var(--partial); }
+:root:not(.dark-mode) body:not(.dark-mode) .sev-dot.is-warn { background: var(--partial-dot); }
 :root:not(.dark-mode) body:not(.dark-mode) .sev-dot.is-crit { background: var(--dispute); }
 :root:not(.dark-mode) body:not(.dark-mode) .sev-dot.is-info { background: #667085; }
 :root:not(.dark-mode) body:not(.dark-mode) .claim-section-label.is-agree { color: var(--agree); }

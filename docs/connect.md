@@ -514,7 +514,11 @@ unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error
 
 **Helfer.** Der Agent eines Chats kann Teile seiner Aufgabe an Helfer geben, auch an
 Modelle des anderen Abos, mehrere zugleich, höchstens vier je Antwort
-(`connect/helpers.mjs`). Er tut das von selbst, und es ist immer zu sehen:
+(`connect/helpers.mjs`). Er tut das nur, wenn der Nutzer darum bittet: um Helfer, um
+Arbeit nebeneinander oder um ein bestimmtes Modell. Helfer verbrauchen das Kontingent
+mehrfach, deshalb steht das als Vertrag in der Beschreibung von `delegate`, wie beim Agenten
+von consens (`agent_delegation.py`); das Modell liest die Bitte, kein Wortvergleich. Es ist
+immer zu sehen:
 - Ein Aufruf ist ein Eintrag der Aktivität: `{version: 1, id, kind: "tool", name:
   "delegate", status, helpers: [{id, request, title, provider, label, state:
   "queued"|"running"|"done"|"failed", since, ended_at, step, gist, code, resets_at?}]}`. Anfang und
@@ -740,9 +744,9 @@ für Aufgaben, die ein anderes Gerät begonnen hat oder die ein Neuladen überle
 | erster Stand | 12 KiB | `tests/connect/budget.test.mjs` |
 | laufend, ein Schritt je Aufgabe alle 2 s | 2 KiB/s | ebenda |
 | neuer Stand verlässt den Rechner | 250 ms | ebenda |
-| Klick auf „Aufgaben“, bis die Seite steht (p95) | 50 ms | `tests/e2e/test_connect_tasks_frontend.py` |
-| Klick auf einen Chat, bis er gewählt ist (p95) | 100 ms | ebenda |
-| neuer Stand, bis er zu sehen ist (p95) | 250 ms | ebenda |
+| Klick auf „Aufgaben“, bis die Seite steht (üblicher Wert, Median) | 50 ms | `tests/e2e/test_connect_tasks_frontend.py` |
+| Klick auf einen Chat, bis er gewählt ist (üblicher Wert, Median) | 100 ms | ebenda |
+| neuer Stand, bis er zu sehen ist (üblicher Wert, Median) | 250 ms | ebenda |
 
 ## Mehrere Modelle zugleich
 
@@ -1575,6 +1579,14 @@ Webs, die OpenAI selbst hält, und kennt deshalb nicht immer das Neueste. `web_s
 "cached"` reicht dafür nicht. Laufen Befehle mit den Rechten des Nutzers, macht Codex daraus
 „live“ (gemessen, 0.179.0). Deshalb steht am Anbieter dazu `external_web_access = false`.
 
+**Woher ChatGPT die Suche hat:** Die aktuellen Modelle bekommen von der Responses-API keine
+Suche mehr. Codex gibt ihnen dafür sein eigenes Werkzeug (`POST {base_url}/alpha/search`), bei
+einem selbst eingetragenen Anbieter aber nur mit `supports_standalone_web_search = true`. Fehlt
+die Zeile, sucht das Modell gar nicht und behilft sich mit Befehlen oder Helfern. `web_search` und
+`external_web_access` gelten dort genauso (gemessen am echten Programm, 0.179.0: offen auf `own`
+und `all`, nur die Kopie auf `folder` und beim Prüfen, gar keine beim Verbessern). Eine Suche kommt als `webSearch` an, erst leer, am
+Ende mit allen Suchwörtern (`action.queries`).
+
 **Das Gedächtnis von consens** bekommt nur ein Chat, der auf `own` steht und nie mehr durfte.
 Nach dem Hochstufen steht es in keiner Anfrage mehr, nach dem Herunterstufen bleibt es weg:
 - Claude Code schickt beim Fortsetzen sonst die Anweisungen vom Anfang der Sitzung wieder mit.
@@ -1612,7 +1624,7 @@ den Ort, an dem er läuft.
 
 ### Fähigkeit
 
-`hello` trägt `access: 1`, `Device.access` reicht die Zahl weiter (sonst `0`). Fehlt
+`hello` trägt `access: 2` (`1`: Ein Gerät wartet dort nur 15 Minuten auf sein Ja), `Device.access` reicht die Zahl weiter (sonst `0`). Fehlt
 sie, kann das Programm keine Stufen: Die Seite zeigt keine Zeile „Zugriff“ und schickt
 kein `project`. Ein älteres Programm überginge das Feld und bliebe in `own`.
 
@@ -1622,7 +1634,7 @@ Der Server speichert nichts davon, auch keine Ordnernamen.
 
 ```
 {most: "" | "own" | "folder" | "all",        // am Computer erteilt, "" = noch nie gefragt
- asking: "" | "access" | "folder" | "device" | "tool", // offene Frage am Computer
+ asking: "" | "access" | "folder" | "tool",            // offene Frage am Computer; ein wartendes Gerät steht in `devices`
  now: 1797954402615,                          // Uhr des Computers, ms
  folders: [{id, name, place, gone?: true}],   // zuletzt benutzte zuerst, höchstens 50
  chosen: {id, at} | null,                     // am Computer zuletzt gewählter Ordner, auch ein bekannter
@@ -1691,8 +1703,14 @@ Kennung der Rückfrage verhindern weiter, dass etwas doppelt geschieht.
 `name` wie „iPhone, Safari“, mit dem neuen Schlüssel unterschrieben) → 202 `{id,
 state, code}`. Am Computer erscheint die Frage mit Name und `code` (acht Ziffern,
 `1234 5678`), die Seite zeigt denselben. Der Computer würfelt ihn, damit niemand einen
-Schlüssel passend zu einem Code suchen kann. Die Anfrage gilt 15 Minuten, höchstens
-drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
+Schlüssel passend zu einem Code suchen kann. Die Anfrage gilt sieben Tage, auch über einen
+Neustart des Programms (`waiting` in `access.json`): Wer unterwegs fragt, bekommt sein Ja erst,
+wenn wieder jemand am Computer sitzt. Dieselbe Seite bekommt so lange denselben Code. Neben ihr
+können die Frage nach Stufe, Ordner oder Werkzeug offen sein. Programme mit `access: 1` vergessen
+sie nach 15 Minuten. Damit das nicht erst unterwegs auffällt, bittet die Seite früh darum: über
+dem Feld eines neuen Chats (an höchstens drei Tagen, nach einem Klick nie wieder), an jeder
+Rückfrage, die ein Ja mit Unterschrift braucht, und in den Einstellungen unter „Verbindungen“.
+Höchstens drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
 `declined`). Ohne Fenster steht auch hier der Befehl in `command`: `consens-connect asks`. Der Browser, in dem der Computer verbunden wurde, kann gleich freigegeben werden: `POST
 /agent/connect/pairings` nimmt dafür `key: {spki, name}`, `POST /connect/pair/inspect`
 gibt es dem Programm mit `account` zurück; im Terminal braucht es dafür die
@@ -2036,8 +2054,8 @@ wartet weiter, `message_helper {helper, message}` reicht einem Helfer etwas nach
 zu ihrem Chat gehört und mit ihr endet; falsches Token, fremder `Host` und jeder `Origin`
 werden abgelehnt. Helfer bekommen die Werkzeuge nicht, es gibt also nur eine Ebene.
 - Eingabe `{tasks: [{title, task, model?}]}`, `model` wie `model_id`, sonst das Modell des
-  Chats. Geprüft wird der ganze Aufruf, bevor etwas beginnt. Die Beschreibung nennt nur
-  Fakten, darunter die Modelle, die die Abos gerade bieten, und dass ein mit @ genanntes
+  Chats. Geprüft wird der ganze Aufruf, bevor etwas beginnt. Die Beschreibung nennt den
+  Vertrag (nur auf Bitte des Nutzers) und sonst nur Fakten, darunter die Modelle, die die Abos gerade bieten, und dass ein mit @ genanntes
   Modell von consens das Netz liest, aber keine Dateien dieses Rechners.
 - Zurück kommt je Helfer sein letzter Text oder der Grund, zusammen höchstens 36.000
   Zeichen. Beide Programme reichen davon bis zu 25.000 Token an ihr Modell weiter.

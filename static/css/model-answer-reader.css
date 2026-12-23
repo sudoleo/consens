@@ -136,7 +136,7 @@ body.answer-reader-ready:not(.is-hero) .response-section > .response-box {
   :is(.answer-reader-answer-header, .model-answer-reader button):hover .answer-reader-model-mark { filter: none; }
 }
 .answer-reader-model-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.answer-reader-model-dot { width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: var(--partial); }
+.answer-reader-model-dot { width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: var(--partial-dot); }
 [data-state="complete"] > .answer-reader-model-dot { display: none; }
 [data-state="error"] > .answer-reader-model-dot { background: var(--dispute); }
 .answer-reader-single { display: block; margin-bottom: 18px; color: var(--ink-2); font-size: var(--font-size-xs); }
@@ -168,7 +168,7 @@ body.answer-reader-ready:not(.is-hero) .response-section > .response-box {
 .answer-reader-answer-header h3 { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
 .answer-reader-state { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: var(--font-size-xs); padding: 4px 0; }
 .answer-reader-state:is([data-state="error"], [data-state="incomplete"], [data-state="complete"])::before {
-  content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--partial);
+  content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--partial-dot);
 }
 .answer-reader-state[data-state="error"]::before { background: var(--dispute); }
 /* Partial or cut-off text: shown, but marked, with its reason in one quiet line. */

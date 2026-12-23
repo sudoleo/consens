@@ -56,7 +56,7 @@ class Station(Computer):
     """One computer whose program knows levels. `known`: "allowed", "waiting" or "" for the browser that asks."""
 
     def __init__(self, *devices, most="all", folders=FOLDERS, known="allowed", **more):
-        super().__init__(*([{**item, "access": 1} for item in devices] or [{**device(), "access": 1}]), **more)
+        super().__init__(*([{"access": 1, **item} for item in devices] or [{**device(), "access": 1}]), **more)
         self.most, self.folders, self.known, self.asking, self.command = most, [dict(item) for item in folders], known, "", ""
         self.key, self.spki, self.name, self.nonces, self.signed, self.unsigned = "", "", "", set(), [], []
         self.others = [{"id": "c" * 32, "name": "Mac, Safari", "state": "allowed", "added_at": _iso(days=-20), "used_at": _iso(hours=-3)}]
@@ -410,6 +410,36 @@ def test_a_new_browser_is_allowed_at_the_computer(browser, phase4_server, view):
         body = page.evaluate("() => window.__asked[0].body")
         assert body["project"] == {"id": "", "access": "all"}
         assert station.check("POST /agent", body) is None
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_browser_is_asked_early_and_once_so_that_nobody_is_stuck_away_from_home(browser, phase4_server, view):
+    station = Station({**device(), "access": 2}, chats=CHATS, known="", most="")
+    context, page, station = start(browser, phase4_server, view, station)
+    try:
+        hint = page.locator("#agentComposerNotice")
+        expect(hint).to_contain_text("Auch von unterwegs zustimmen:")
+        assert fits(page)
+        words, press = hint.locator("#agentComposerMessage").bounding_box(), hint.get_by_role("button").bounding_box()
+        assert press["y"] < words["y"] + words["height"], "one line, also on a phone"
+        picture(page, "4c-frueh", view)
+        hint.get_by_role("button", name="Dieses Gerät erlauben").click()
+        dialog = page.locator("#approveDialog")
+        expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
+        expect(dialog.locator(".approve-note")).to_contain_text("wartet die Frage dort eine Woche.")
+        expect(dialog.locator(".approve-instead")).to_be_hidden()
+        picture(page, "4d-frueh-geraet", view)
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        expect(hint).to_be_hidden()
+        # Nothing stood in the way of the message itself.
+        page.locator("#questionInput").fill("Hallo")
+        expect(page.locator("#sendButton")).to_be_enabled()
+        station.known = "allowed"
+        page.evaluate("id => App.connectAccess.refresh(id, { force: true })", MAC)
+        expect(hint).to_be_hidden()
     finally:
         context.close()
 
@@ -1022,7 +1052,8 @@ def test_own_skills_and_tools(browser, phase4_server, view):
         page.get_by_role("button", name="Einschalten: notizen").click()
         expect(entries.nth(1)).to_contain_text("Bestätige es auf")
         assert station.asked == ["d00000000002"] and not station.tools[1]["on"]
-        entries.nth(1).scroll_into_view_if_needed()
+        # The list is drawn anew with each look at the computer, so the row is looked up at the moment itself.
+        entries.first.evaluate("() => document.querySelectorAll('.connect-access-entry')[1].scrollIntoView({ block: 'nearest' })")
         # On a phone a note takes two lines, and still stands apart from the next entry.
         apart = """list => list.slice(1).map((entry, i) => entry.querySelector('.connect-access-name').getBoundingClientRect().top
             - list[i].querySelector('small').getBoundingClientRect().bottom)"""

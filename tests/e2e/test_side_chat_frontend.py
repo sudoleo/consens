@@ -212,9 +212,8 @@ def test_selected_text_can_be_asked_about_on_the_side(browser, phase4_server):
 def test_an_answer_continues_in_a_new_chat(browser, phase4_server, width):
     context, page, calls, errors = _open(browser, phase4_server, width)
     try:
-        page.route('**/bookmark/b_agent_copy*', lambda r: _json(r, {'bookmark': {**MAIN, 'id': 'b_agent_copy', 'chat_id': COPY,
-                   'title': 'Trip to Rome (2)', 'responses': {'consensus': ANSWER}}}))
-        page.evaluate("() => { window.__opened = []; window.openBookmark = async id => { window.__opened.push(id); }; }")
+        page.evaluate("""() => { window.__opened = []; window.openBookmark = async id => { window.__opened.push(id);
+          App.runRegistry.showSavedView({type: 'bookmark'}, {bookmarkId: id, chatId: '%s', title: 'Trip to Rome (2)'}); return true; }; }""" % COPY)
         page.locator('#agentAnswer').hover()
         pill = page.locator('#agentAnswer .agent-branch-pill')
         expect(pill).to_have_count(1)

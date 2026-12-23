@@ -1110,7 +1110,7 @@ html.native-app .cx-sheet-card.cx-card-audit .cx-sheet-primary { border-radius: 
 }
 
 .cx-sheet-row[data-kind="wrong"] .cx-sheet-dot { background: var(--dispute); }
-.cx-sheet-row[data-kind="doubtful"] .cx-sheet-dot { background: var(--partial); }
+.cx-sheet-row[data-kind="doubtful"] .cx-sheet-dot { background: var(--partial-dot); }
 
 .cx-sheet-row-words {
   display: -webkit-box;

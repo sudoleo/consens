@@ -1822,7 +1822,7 @@ canvas {
   line-height: var(--line-height-heading);
 }
 .wp-state-mark { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--agree); }
-.wp-state.is-moved .wp-state-mark { background: var(--partial); }
+.wp-state.is-moved .wp-state-mark { background: var(--partial-dot); }
 .wp-state.is-waiting .wp-state-mark,
 .wp-state.is-paused .wp-state-mark,
 .wp-state.is-past .wp-state-mark { background: var(--muted); }
@@ -2034,7 +2034,7 @@ canvas {
   border-radius: 50%;
   background: var(--border);
 }
-.wp-event.is-moved::after { background: var(--partial); }
+.wp-event.is-moved::after { background: var(--partial-dot); }
 .wp-event.is-latest::after { background: var(--agree); }
 .wp-event.is-start::after { border: 2px solid var(--muted); background: var(--panel-bg); }
 .wp-event time { color: var(--muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }
@@ -2375,8 +2375,8 @@ details.wp-disclosure[open]:not(.is-closing) .wp-disclosure-hide { display: inli
 .af-range { position: absolute; top: 50%; background: var(--heading); box-shadow: 0 0 0 3px var(--af-surface); }
 .af-mark { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; }
 .af-range { height: 9px; min-width: 9px; margin-top: -4.5px; border-radius: 5px; }
-.af-line.is-disputed .af-mark { background: var(--partial); }
-.af-line.is-disputed .af-range { background: var(--af-surface); border: 1.5px dashed var(--partial); box-shadow: none; }
+.af-line.is-disputed .af-mark { background: var(--partial-dot); }
+.af-line.is-disputed .af-range { background: var(--af-surface); border: 1.5px dashed var(--partial-dot); box-shadow: none; }
 
 /* Zahlen: Balken nur, wenn alle dieselbe Einheit haben. */
 .af-unit { margin: -8px 0 12px; color: var(--muted); font-size: var(--font-size-xs); }
@@ -2385,7 +2385,7 @@ details.wp-disclosure[open]:not(.is-closing) .wp-disclosure-hide { display: inli
 .af-rows.has-bars .af-row { grid-template-columns: minmax(0, 14em) minmax(0, 1fr) auto; }
 .af-bar { position: relative; height: 12px; }
 .af-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--heading); }
-.af-row.is-disputed .af-bar i { background: none; border: 1.5px dashed var(--partial); }
+.af-row.is-disputed .af-bar i { background: none; border: 1.5px dashed var(--partial-dot); }
 .af-value { color: var(--heading); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 
 /* Benchmark (app/services/topic_benchmarks.py): Daten von

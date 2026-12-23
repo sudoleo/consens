@@ -2385,7 +2385,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   liegen darüber. Der einmalige Watches-Hinweis
   (`#viewSwitchWatches.has-watch-pulse`) erscheint am Handy als ruhiger Punkt
   (7 px) am Menü-Knopf und am Watches-Reiter der Sidebar, bis Watches geöffnet
-  wurde. Beide verwenden wie der Desktop-Reiter `--watch-hint`. Der Ton und die
+  wurde. Beide verwenden wie der Desktop-Reiter `--watch-hint`, die Tinte: Ein Hinweis
+  wartet auf nichts, also hat er keine eigene Farbe (Orange heißt „wartet auf dich“). Die
   eingeschalteten Schalter (`--switch-on`, `--switch-on-knob` in `variables.css`)
   verwenden die gemeinsame Palette (`--orbit-*` in `foundation.css`). Bei reduzierter
   Bewegung wechseln Schalter direkt in die neue Position. Die Statusfarben
@@ -8205,7 +8206,7 @@ Schritt läuft, statt dessen der neueste Gedanke seit dem letzten Schritt
 der neueste vollständige Satz ≤ 120 Zeichen mit mindestens sechs Wörtern und
 Großbuchstaben vorn (`THOUGHT_WORDS`, gegen Fetzen wie „Also maybe share
 nothing.“), bei einer Fortschrittsmeldung ihr erster. Ein längerer
-lässt den alten stehen). Sie behält Zeichen und Schimmer und blendet weich über
+lässt den alten stehen). Sie behält ihr Licht und blendet weich über
 (`fade`). **Die ersten Sekunden:** Ab dem Klick heißt die Zeile „Analyzing your
 message…“, bis das Modell sein erstes eigenes Zeichen gibt (`opening`: kein
 Ereignis `reasoning`, `progress`, `tool` oder `hold`; die ersten Worte einer
@@ -8239,11 +8240,16 @@ ihren Text: „Writing “game.html” · 121 lines“. Die Zahl läuft an ihrer
 fertig geschrieben war (Prod, erster Schritt: erstes Token → Ende des Aufrufs
 p50 1,0 s bei GPT-6.1 Terra, 0,3 s bei Muse Ember; beim Text einer Datei die
 ganze Schreibzeit). Nicht `ask_user` und `delegate` (`WRITTEN_UNNAMED`): Ihre
-Worte sagen, dass schon jemand wartet oder arbeitet. Das Zeichen
-atmet im Takt (`activity-dot-breathe`, wie der Punkt des laufenden Schritts im
-geöffneten Verlauf), weil bis zum ersten Wort des Modells (gemessen 0,7–2,3 s
-p50 je Modell, dazu rund 0,4 s Vorlauf) sonst nur das Wort stand und der
-Schimmer zwischen zwei Durchgängen. Die Uhr im Kopf (`updateClock`) wartet per
+Worte sagen, dass schon jemand wartet oder arbeitet. Die Zeile hat
+kein Zeichen und keine drei Punkte: Ihre Worte stehen auf derselben Kante wie der
+Kopf darüber, in ruhiger Tinte, und ein weiches Band voller Tinte läuft ohne Pause
+hindurch (`.agent-current-status::after` und `label-shine`, genauso am laufenden
+Schritt im geöffneten Verlauf). Technisch liegt ein Schleier in der Seitenfarbe
+über den Worten, und das Band ist die Lücke darin; so verschiebt nur der
+Compositor etwas. Die Punkte stehen weiter im Text (`write`,
+`.agent-progress-tail`), sichtbar aber nur, wo das Licht ruht (reduzierte Bewegung,
+erzwungene Farben). Bewegung ab dem Klick ist nötig, weil bis zum ersten Wort des
+Modells 0,7–2,3 s vergehen (p50 je Modell). Die Uhr im Kopf (`updateClock`) wartet per
 Timeout auf die nächste volle Sekunde statt eine Sekunde ab dem letzten
 Render: Jede Meldung startet sie neu, und „0 Sek.“ stand sonst bis zu 1,4 s.
 Während Vergleichsmodelle antworten, steht ohne Zwischenantwort darunter

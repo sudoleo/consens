@@ -331,7 +331,7 @@
 }
 
 .ce-flow-lane--differences .ce-flow-nodes li::before {
-  background: var(--partial);
+  background: var(--partial-dot);
 }
 
 .ce-flow-nodes li:not(:last-child)::after {

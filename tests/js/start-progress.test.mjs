@@ -181,9 +181,7 @@ describe("the bar where the user waits", () => {
     activity.dispose(host);
   });
 
-  it("stands flush under a tool's line in the detailed lines, after the mark only under the calm one (2026-11-03)", () => {
-    // Under "Listing the tabs" the bar stood a mark's
-    // width in, though a tool's line has no mark.
+  it("stands on the edge of the words above it, in the detailed lines as well", () => {
     const { App, host } = setup(["static/js/user-settings.js", "static/js/start-progress.js",
       "static/js/agent-activity.js"]);
     App.userSettings.set("detailed_progress", true);
@@ -196,16 +194,13 @@ describe("the bar where the user waits", () => {
     expect(bar.previousElementSibling.classList.contains("agent-vm")).toBe(true);
     expect(bar.previousElementSibling.classList.contains("agent-current-status")).toBe(false);
     activity.dispose(host);
-    // The indent belongs to the line with the mark alone.
     const css = readFileSync(new URL("../../static/css/agent-chat.css", import.meta.url), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "");
     const rules = css.split("}").filter(rule => /\.agent-start-progress\s*\{/.test(rule));
     expect(rules.map(rule => rule.trim().split("{")[0].trim())).toEqual([
       ".agent-progress .agent-start-progress",
-      ".agent-progress .agent-current-status + .agent-start-progress",
     ]);
     expect(rules[0]).not.toMatch(/padding-left/);
-    expect(rules[1]).toMatch(/padding-left: calc\(\.86em \* 1\.395 \+ \.55em\)/);
   });
 });
 

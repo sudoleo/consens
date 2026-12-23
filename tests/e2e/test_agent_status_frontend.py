@@ -114,7 +114,9 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
             trace_color = 'rgb(161, 161, 161)' if dark else 'rgb(94, 94, 94)'
             step_color = trace_color
             colors = preview.locator(':scope > *').evaluate_all('els => els.map(el => getComputedStyle(el).color)')
-            assert colors == [trace_color, step_color, trace_color, step_color]
+            # What runs now stands in the full ink, under the veil the light runs through.
+            lit = step_color if quiet == 'reduce' else 'rgb(245, 245, 245)' if dark else 'rgb(10, 10, 10)'
+            assert colors == [trace_color, step_color, trace_color, lit]
         else:
             assert preview.evaluate("el => getComputedStyle(el).getPropertyValue('--agent-ink').trim()") == 'CanvasText'
             assert preview.evaluate("el => getComputedStyle(el).getPropertyValue('--agent-trace-ink').trim()") == 'CanvasText'
@@ -320,7 +322,7 @@ def test_the_calm_line_says_what_the_agent_does_without_its_console(browser, pha
 @pytest.mark.parametrize("quiet", ["none", "reduce"])
 def test_the_first_seconds_after_send_show_life_before_the_model_speaks(browser, phase4_server, quiet):
     """From the click on Send the line says what happens to the message and
-    moves: its mark breathes, and rests with reduced motion. It stays while
+    moves: a light runs through its words, and rests with reduced motion. It stays while
     the server takes seconds to answer (no word about the transport after
     it); "Thinking…" comes only once the model has shown a sign of its own."""
     context, page = _real_firebase_page(browser, phase4_server)
@@ -353,8 +355,10 @@ def test_the_first_seconds_after_send_show_life_before_the_model_speaks(browser,
         status = page.locator("#agentAnswerActivity .agent-progress .agent-current-status")
         expect(status).to_have_text("Analyzing your message…")
         expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_contain_text("Working for")
-        breathing = status.evaluate("el => getComputedStyle(el, '::before').animationName")
-        assert breathing == ("none" if quiet == "reduce" else "activity-dot-breathe")
+        light = status.evaluate("el => getComputedStyle(el, '::after').animationName")
+        assert light == ("none" if quiet == "reduce" else "label-shine")
+        # The light is the sign of work; only where it rests do the words end in dots.
+        expect(status.locator(".agent-progress-tail")).to_be_visible(visible=quiet == "reduce")
         page.wait_for_function("() => !!window.__serverAnswers")
         # Seconds without the server's answer change nothing.
         page.wait_for_timeout(3500)

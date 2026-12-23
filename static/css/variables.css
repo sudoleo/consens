@@ -36,9 +36,9 @@
   --ink-3: #5e5e5e;
   --pro-ink: #4e535a;
 
-  /* A small discovery mark can hold more of the warm reflection than
-     a whole track. The arrow's three colours live in foundation.css. */
-  --watch-hint: color-mix(in srgb, var(--orbit-light) 52%, var(--orbit-disc));
+  /* Something to discover, nothing that waits: no colour of its own. The
+     arrow's three colours live in foundation.css. */
+  --watch-hint: var(--ink);
   --switch-on: color-mix(in srgb, var(--orbit-light) 7%, var(--orbit-disc));
   --switch-on-knob: #fff;
   --switch-off: color-mix(in srgb, var(--ink) 16%, transparent);
@@ -70,6 +70,9 @@
   --agree-bg: #e0efea;
   --partial: #896512;
   --partial-bg: #fbebcf;
+  /* The amber of a dot. Dark enough for text it turns brown; a dot needs only
+     3:1 and never stands without words. */
+  --partial-dot: #e07400;
   --dispute: #ad4b57;
   --dispute-bg: #fbe7e8;
   /* The light a streamed answer's newest letters arrive in, the house green
@@ -208,7 +211,6 @@
   --ink-2: var(--ink-3);
   --ink-3: #a1a1a1;
   --pro-ink: #c4c8ce;
-  --watch-hint: color-mix(in srgb, var(--orbit-light) 65%, var(--orbit-disc));
   --switch-on: color-mix(in srgb, var(--orbit-light) 20%, var(--orbit-disc));
   --switch-on-knob: var(--orbit-arrow);
   --switch-off: color-mix(in srgb, var(--ink) 16%, transparent);
@@ -223,6 +225,7 @@
   --agree-bg: rgba(109, 192, 164, 0.17);
   --partial: #dcb163;
   --partial-bg: rgba(220, 177, 99, 0.17);
+  --partial-dot: #f0a03a;
   --dispute: #f07f76;
   --dispute-bg: rgba(240, 127, 118, 0.17);
   /* On the dark ground the light is brighter than the ink it cools to. */

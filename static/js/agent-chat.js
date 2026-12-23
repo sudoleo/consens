@@ -1640,6 +1640,11 @@
     const { field } = App.connect.sendBlocker(picked);
     return { field, message: `${field} ${App.t('Your message goes out when it is back.')}` };
   }
+  // Nothing stands in the way of Send here either (connect-access.js `ahead`).
+  function approvalNotice() {
+    const picked = !openChat() && catalogStatus === 'ready' ? selection() : null;
+    return isPlanId(picked?.model_id) ? App.connectAccess?.early?.(picked.device_id) || null : null;
+  }
   // What a plan's chat cannot take along is said before it is sent, never
   // left out quietly.
   function planBlocker(picked) {
@@ -1751,6 +1756,7 @@
     else if (action === 'access-folders') App.connectAccess?.open('folders');
     else if (action === 'access-reload') App.connectAccess?.reload();
     else if (action === 'approve') App.connectAccess?.approve();
+    else if (action === 'approve-ahead') App.connectAccess?.approveAhead();
     else if (action === 'connect-update') App.connectSetup?.update?.(chatSide() || selection().device_id);
     else if (action?.startsWith('connect:')) {
       App.connectSetup?.open?.({ plan: action.slice('connect:'.length), device: chatSide() || selection().device_id || "" });
@@ -1931,7 +1937,7 @@
     const agent = selectedMode() === 'agent';
     const running = registry.isExecuting(registry.visible()?.runId);
     // Nothing stands in a guest's way: Send asks for the login (composer-invite.js).
-    const blocker = running || guest() ? null : agent ? sendBlocker() || waitNotice() : expectingAgent() ? accessBlocker() : null;
+    const blocker = running || guest() ? null : agent ? sendBlocker() || waitNotice() || approvalNotice() : expectingAgent() ? accessBlocker() : null;
     const notice = document.getElementById('agentComposerNotice');
     const message = document.getElementById('agentComposerMessage');
     const action = document.getElementById('agentComposerAction');

@@ -339,6 +339,52 @@ describe('questions', () => {
   });
 });
 
+describe('a browser that was never allowed there', () => {
+  const stranger = async (more = {}) => {
+    const { key = 'unknown', ...rest } = more;
+    const page = await boot({ key, ...rest });
+    page.shown.key.id = 'f'.repeat(32);
+    await page.App.connectAccess.refresh(DEVICE, { force: true });
+    return page;
+  };
+
+  it('hears of it over the field of a new chat, on three days at most', async () => {
+    const { App, w } = await stranger();
+    const said = App.connectAccess.early(DEVICE);
+    expect(said).toMatchObject({ action: 'approve-ahead', label: 'Allow this device' });
+    const [name] = Object.keys(w.localStorage).filter(item => item.startsWith('consensio.approveAhead'));
+    expect(w.localStorage.getItem(name).split(' ')).toHaveLength(1);
+    expect(App.connectAccess.early(DEVICE)).not.toBe(null);
+    expect(w.localStorage.getItem(name).split(' ')).toHaveLength(1);
+    w.localStorage.setItem(name, 'Mon Tue Wed');
+    expect(App.connectAccess.early(DEVICE)).toBe(null);
+  });
+
+  it('is not asked again once it looked at it, nor while the question stands there', async () => {
+    const { App } = await stranger();
+    App.connectApprove = { open: vi.fn() };
+    App.connectAccess.approveAhead();
+    expect(App.connectApprove.open).toHaveBeenCalledWith(DEVICE);
+    expect(App.connectAccess.early(DEVICE)).toBe(null);
+    for (const key of ['waiting', 'allowed']) expect((await stranger({ key })).App.connectAccess.early(DEVICE)).toBe(null);
+  });
+
+  it('reads on a question what comes before a yes, until it is allowed', async () => {
+    const { App, w, shown } = await stranger();
+    const make = (tag, className = '', parts = []) => { const node = w.document.createElement(tag); node.className = className; node.append(...parts); return node; };
+    const card = App.connectAccess.card({ proof: true, access: { kind: 'command', command: 'ls', folder: '' } }, {
+      device: DEVICE, provider: 'ChatGPT', decide: vi.fn(),
+      shell: className => { const title = make('h2'), body = make('div'), alert = make('div', '', [title]); body.append(alert); return { card: make('section', className, [body]), body, alert, title }; },
+      status: () => make('p'), actions: (...parts) => make('div', '', parts), button: (label, className) => make('button', className, [label]) });
+    w.document.body.append(card);
+    const note = card.querySelector('.agent-hold-first');
+    expect([note.hidden, note.textContent]).toEqual([false, 'Allow this device on Mac once first. After that you decide here, also when you’re away.']);
+    shown.key.state = 'allowed';
+    await App.connectAccess.refresh(DEVICE, { force: true });
+    await vi.waitFor(() => expect(note.hidden).toBe(true));
+  });
+});
+
 describe('reading what a computer sends', () => {
   it('stands in the iPhone menu too, and says what the computer waits for', async () => {
     const { App } = await boot({ access: { most: 'folder' }, answer: path => (path === '/access/ask' ? [202, { asking: 'access' }] : null) });

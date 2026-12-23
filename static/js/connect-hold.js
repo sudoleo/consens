@@ -63,7 +63,7 @@
         node.addEventListener("click", () => { host._pressed = node; run(); });
         return node;
       };
-      host.replaceChildren(App.connectAccess[hold.access ? "card" : "question"](hold, { shell, status, actions, button, provider,
+      host.replaceChildren(App.connectAccess[hold.access ? "card" : "question"](hold, { shell, status, actions, button, provider, device: reader.device,
         decide: (action, more) => decide(reader, action, more, asked) }));
       host.hidden = false;
       App.holdGuard.settle(host);

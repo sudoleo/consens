@@ -571,7 +571,7 @@ test("the page sees which folder was chosen last, also when it was known already
 
 test("the page can ask for more, never give it, and is not heard twice after two no", async (t) => {
   const { server, app } = await computer(t);
-  assert.equal(server.hellos[0].access, 1);
+  assert.equal(server.hellos[0].access, 2);
   assert.deepEqual((await server.ask("GET", "/access")).json.most, "");
   const asked = await server.ask("POST", "/access/ask", { what: "access" });
   assert.deepEqual([asked.status, asked.json], [202, { asking: "access", command: "consens-connect access" }]);
@@ -968,4 +968,25 @@ test("deleting a chat says so even when its folder cannot be looked at", { skip:
   t.after(() => fs.chmodSync(app.paths.files, 0o700));
   const { status, json } = await server.ask("DELETE", `/chats/${chat}`);
   assert.deepEqual([status, json.folder_kept, app.store.get(chat)], [200, true, null]);
+});
+
+test("a browser that asks from somewhere else waits for a week, also over a restart, and is in nobody's way", async (t) => {
+  const { server, app } = await computer(t);
+  const phone = await Browser.make("iPhone, Safari");
+  const asks = () => phone.send(server, "POST /access/devices", { spki: phone.spki, name: phone.name });
+  const { code } = (await asks()).json;
+  const now = (await server.ask("GET", "/access")).json;
+  assert.deepEqual([now.asking, now.devices.map(({ state }) => state)], ["", ["waiting"]], "no page looks every two seconds for days");
+  const { file, device, home } = app.access;
+  let clock = Date.now() + 6 * 86_400_000;
+  const again = () => new Access({ file, device, home, clock: () => clock });
+  assert.deepEqual(again().local().waiting, [{ id: phone.id, name: "iPhone, Safari", code }]);
+  assert.deepEqual(new Access({ file, device: "ffeeddccbbaa9988", home }).local().waiting, [], "not at another connection");
+  clock += 2 * 86_400_000;
+  assert.deepEqual(again().local().waiting, []);
+  assert.equal((await asks()).json.code, code);
+  assert.equal((await server.ask("POST", "/access/ask", { what: "folder" })).status, 202);
+  app.access.decline();
+  assert.ok(app.access.approve(phone.id));
+  assert.deepEqual([again().local().waiting, again().local().devices.length], [[], 1]);
 });

@@ -16,6 +16,8 @@
   const PICK_KEY = "consensio.planAccess.v1";
   const FRESH_MS = 15000;
   const ASKING_MS = 2000;
+  const AHEAD_KEY = "consensio.approveAhead.v1";
+  const AHEAD_DAYS = 3;
   const ORDER = ["own", "folder", "all"];
   const rank = access => ORDER.indexOf(access);
   const OWN = Object.freeze({ access: "own", id: "", name: "" });
@@ -350,6 +352,41 @@
     return true;
   }
 
+  // This browser cannot say yes to anything there yet. Known only once the computer has answered.
+  const unallowed = id => { const own = able(id) ? lane(id) : null; return own?.status === "ready" && own.key.state !== "allowed"; };
+
+  // Said ahead, over the field of a new chat: whoever reads it only at the
+  // first question may be far from the computer. Gone for good once the user
+  // looked at it or it stood there on a few days.
+  function ahead(id) {
+    if (!deviceOf(id)?.online || !unallowed(id) || !lane(id).key.id || lane(id).key.state === "waiting") return null;
+    const key = `${AHEAD_KEY}:${connect.user()}:${id}`;
+    try {
+      const days = (localStorage.getItem(key) || "").split(" ").filter(Boolean), today = new Date().toDateString().replaceAll(" ", "-");
+      if (!days.includes(today)) {
+        if (days.length >= AHEAD_DAYS) return null;
+        localStorage.setItem(key, [...days, today].join(" "));
+      }
+    } catch (_) { return null; }
+    return { message: "Say yes when you’re away, too:", action: "approve-ahead", label: "Allow this device" };
+  }
+  function approveAhead() {
+    const here = place();
+    if (!here) return;
+    try { localStorage.setItem(`${AHEAD_KEY}:${connect.user()}:${here.device}`, Array(AHEAD_DAYS).fill("-").join(" ")); } catch (_) { /* no storage: it never stood there */ }
+    App.connectApprove?.open(here.device);
+    connect.changed();
+  }
+
+  // The same on a question that this browser cannot answer with yes yet.
+  function unprovenNote(id) {
+    const note = given(el("p", "agent-hold-first"));
+    note.dataset.device = id;
+    note.textContent = t("Allow this device on {computer} once first. After that you decide here, also when you’re away.", { computer: computer(id) });
+    note.hidden = !unallowed(id);
+    return note;
+  }
+
   // Whether this browser may say yes: approved already, or once the window for it closed well.
   async function ready(id) {
     if (!able(id)) return true;
@@ -565,7 +602,7 @@
 
   // `card` and `question` know no chat: several may stand at once (the chat's
   // own and a helper's), each with its own `hold` and `decide`.
-  function card(hold, { shell, status, actions, button, decide, provider }) {
+  function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device }) {
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
     given(title).append(...(access.kind === "network" ? around(access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
@@ -585,6 +622,7 @@
     const yes = button(access.kind === "network" ? "Allow for this chat" : "Allow once", "btn agent-hold-continue", () => decide("continue"));
     const always = access.kind === "command"
       ? button("Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
+    if (hold.proof && device) body.append(unprovenNote(device));
     body.append(status(), actions(no, always, yes));
     return node;
   }
@@ -679,6 +717,7 @@
       if (here && deviceOf(here.device)?.online && ["idle", "failed"].includes(lane(here.device).status)
         && Date.now() - lane(here.device).at > ASKING_MS) refresh(here.device);
       chip();
+      document.querySelectorAll(".agent-hold-first").forEach(note => { note.hidden = !unallowed(note.dataset.device); });
     });
   });
   document.addEventListener("visibilitychange", () => {
@@ -693,5 +732,6 @@
     // For a phone's start screen: "Claude plan · website".
     beside: () => (shown() ? nameOf(shown()) : ""),
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
+    early: ahead, approveAhead,
     approve() { const here = place(); if (here) App.connectApprove?.open(here.device, { instead: true }); } });
 })();

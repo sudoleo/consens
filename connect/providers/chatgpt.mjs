@@ -80,8 +80,11 @@ function describe(item, workspace, servers) {
   if (item.type === "webSearch") {
     const page = item.action?.type === "openPage" || item.action?.type === "findInPage" ? item.action.url : "";
     const results = Array.isArray(item.results) ? item.results : [];
-    return page ? { name: "fetch", url: page }
-      : { name: "search", query: item.query || item.action?.query || "", sources: webSources(results) };
+    if (page) return { name: "fetch", url: page };
+    // Several at once come as a list, and Codex' own `query` is cut to "the first ...". All are empty until the search is over.
+    const queries = (item.action?.queries || []).filter((query) => typeof query === "string" && query);
+    const query = queries[0] || item.action?.query || item.query || "";
+    return { name: "search", query, ...(queries.length > 1 ? { queries } : {}), sources: webSources(results) };
   }
   if (item.type === "mcpToolCall" && servers.titles.has(item.server)) {
     const output = item.error?.message ?? (item.result?.content || []).map((part) => part?.text || "").join("\n");

@@ -442,6 +442,8 @@ test("the ChatGPT configuration keeps the token out and the computer closed", (t
   const text = codexConfig({ workspace: "/w \"x\"", tmp: "/t", tokenCommand: ["/node", "/x.mjs", "token"], commands: false });
   assert.match(text, /":root" = "deny"/);
   assert.match(text, /shell_tool = false/);
+  // The current models have no other way into the web.
+  assert.match(text, /\[model_providers\.openai_chatgpt_plan\]\n(?:\w.*\n)*supports_standalone_web_search = true\n/);
   assert.match(text, /approval_policy = "never"/);
   assert.match(text, /\[projects\."\/w \\"x\\""\]/);
   assert.ok(!/env_key|danger/.test(text));
@@ -668,4 +670,16 @@ test("the rules name a place as Claude Code does on each system", () => {
   assert.equal(rulePath("/Users/x/a b", "darwin"), "//Users/x/a b");
   assert.equal(rulePath("C:\\Users\\x\\shop", "win32"), "//c/Users/x/shop");
   assert.equal(rulePath("\\Users\\x", "win32"), "//Users/x");
+});
+
+test("a search of ChatGPT is seen as soon as it begins, and at its end with every query", () => {
+  const seen = [];
+  const turn = new ChatGPTTurn({ workspace: "/w", emit: (event) => seen.push(event), finish() {} });
+  const say = (method, item) => turn.notification(method, { item: { type: "webSearch", id: "s1", ...item } });
+  say("item/started", { query: "", action: { type: "other" } });
+  say("item/completed", { query: "cards ...", action: { type: "search", query: null, queries: ["cards", "envelopes"] }, results: [{ type: "text_result", url: "https://example.org/a", title: "A" }] });
+  assert.deepEqual(seen.map(({ name, state, query, queries, sources }) => [name, state, query, queries, sources.length]),
+    [["search", "running", "", undefined, 0], ["search", "succeeded", "cards", ["cards", "envelopes"], 1]]);
+  say("item/completed", { id: "s2", query: "x", action: { type: "openPage", url: "https://example.org/b" } });
+  assert.deepEqual([seen.at(-1).name, seen.at(-1).url], ["fetch", "https://example.org/b"]);
 });

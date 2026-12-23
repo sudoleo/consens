@@ -23,7 +23,7 @@
   transform: translateY(-1px);
 }
 .connect-state[data-tone="on"] .connect-dot { background: var(--agree); }
-.connect-state[data-tone="off"] .connect-dot { background: var(--partial); }
+.connect-state[data-tone="off"] .connect-dot { background: var(--partial-dot); }
 .connect-state[data-tone="away"] .connect-dot { opacity: 0.6; }
 .connect-state[data-tone="waiting"] .connect-dot { animation: connect-breathe var(--dur-beat) var(--ease-standard) infinite; }
 @keyframes connect-breathe {
@@ -317,7 +317,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--partial);
+  background: var(--partial-dot);
   transform: translateY(-1.5px);
 }
 .plan-card[data-tone="dispute"] .plan-card-title::before { background: var(--dispute); }
@@ -358,7 +358,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
   border-radius: 50%;
   background: var(--agree);
 }
-[data-tone="off"] > .model-picker-status-dot { background: var(--partial); }
+[data-tone="off"] > .model-picker-status-dot { background: var(--partial-dot); }
 [data-tone="away"] > .model-picker-status-dot { background: var(--ink-3); opacity: 0.6; }
 .model-picker-display.is-away .model-picker-display-mark { opacity: 0.45; filter: grayscale(1); }
 /* The empty field says why itself. */

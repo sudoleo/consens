@@ -82,7 +82,7 @@ function toolFields(tool) {
   if (tool.name === "command") {
     return { command: tool.command, ...(tool.output === undefined ? {} : { output: tool.output }), ...(Number.isInteger(tool.exit_code) ? { exit_code: tool.exit_code } : {}) };
   }
-  if (tool.name === "search") return { queries: tool.query ? [tool.query] : [], ...(tool.sources ? { sources: tool.sources, count: 1 } : {}) };
+  if (tool.name === "search") return { queries: tool.queries || (tool.query ? [tool.query] : []), ...(tool.sources ? { sources: tool.sources, count: 1 } : {}) };
   // What went in and came out can hold anything of the person's. The page shows only which one it was.
   if (tool.name === "own") return { server: tool.server, tool: tool.tool };
   if (tool.name === "fetch") {

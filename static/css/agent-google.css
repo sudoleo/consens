@@ -56,7 +56,7 @@
 }
 /* Incomplete: an amber dot before its words, the chip keeps its tone. */
 .agent-google-chip.is-incomplete .agent-google-chip-main::before {
-  content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--partial);
+  content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--partial-dot);
 }
 .agent-google-chip.is-info { background: transparent; border-style: dashed; border-color: var(--line); }
 .agent-google-chip-main, .agent-google-chip-remove {
@@ -232,7 +232,7 @@
   background: transparent; color: var(--ink-2); font-size: var(--font-size-xs); font-weight: 500; line-height: 1.5; white-space: nowrap;
 }
 .agent-action-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.agent-action-badge[data-tone="pending"]::before { background: var(--partial); }
+.agent-action-badge[data-tone="pending"]::before { background: var(--partial-dot); }
 .agent-action-badge[data-tone="succeeded"]::before { background: var(--agree); }
 .agent-action-badge:is([data-tone="failed"], [data-tone="unknown"]) { color: var(--dispute); }
 .agent-action-badge:is([data-tone="expired"], [data-tone="rejected"], [data-tone="superseded"], [data-tone="executing"]) { color: var(--ink-3); }

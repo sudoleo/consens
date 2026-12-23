@@ -409,7 +409,7 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
   display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; margin-top: 2px;
   color: var(--ink-2); font-size: var(--font-size-xs); font-weight: 500; line-height: 1.5;
 }
-.attachment-chip-warning::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--partial); }
+.attachment-chip-warning::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--partial-dot); }
 
 :is(.agent-files-chip, .agent-files-more, .agent-files-icon-btn, .agent-files-danger, .agent-files-ghost, .agent-doc-earlier > summary):focus-visible {
   outline: var(--focus-ring); outline-offset: 2px;

@@ -24,6 +24,8 @@ export const above = (level, other) => rank(level) > rank(other);
 const WINDOW = 10 * 60_000;
 const NONCES = 5000;
 const WAIT = 15 * 60_000;
+/** Who asks from somewhere else finds a yes here only once somebody is back at the computer. */
+const AWAY = 7 * 86_400_000;
 const WAITING = 3;
 const QUIET = 60 * 60_000;
 const SHOWN_FOLDERS = 50;
@@ -32,7 +34,8 @@ const DEVICES = 20;
 const KEPT_TOOLS = 500;
 const FOLDER_ID = /^[0-9a-f]{12}$/;
 const PRINT = /^[0-9a-f]{64}$/;
-const EMPTY = { version: 1, connection: "", most: "", folders: [], devices: [], tools: [], nonces: {}, floor: 0, declined: [], chosen: null };
+const CODE = /^\d{4} \d{4}$/;
+const EMPTY = { version: 1, connection: "", most: "", folders: [], devices: [], tools: [], waiting: [], nonces: {}, floor: 0, declined: [], chosen: null };
 
 const WORDS = {
   proof_required: "This computer needs a confirmation from an approved device.",
@@ -83,11 +86,12 @@ export class Access {
    */
   constructor({ file, device = "", home = os.homedir(), own = [], clock = Date.now, onChange = () => {}, onLess = () => {}, replaced = () => false }) {
     Object.assign(this, { file, device, home, own, clock, onChange, onLess, replaced });
-    this.waiting = new Map();
     this.question = null;
     try {
       this.load();
     } catch { /* Whoever asks for it hears why. */ }
+    // Kept over a restart: days can go by until somebody is back here.
+    this.waiting = new Map(this.known && this.mine ? this.known.waiting.map((entry) => [entry.id, entry]) : []);
   }
 
   /**
@@ -120,6 +124,7 @@ export class Access {
       ...EMPTY, connection: typeof found?.connection === "string" ? found.connection : "", most: LEVELS.includes(found?.most) ? found.most : "",
       folders: list(found?.folders, ({ id, path: place }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place)),
       devices: list(found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
+      waiting: list(found?.waiting, (entry) => readBrowser(entry)?.id === entry.id && CODE.test(entry.code) && Number.isSafeInteger(entry.at)).slice(0, WAITING),
       tools: list(found?.tools, ({ id, print }) => FOLDER_ID.test(id) && PRINT.test(print)),
       nonces: found?.nonces && typeof found.nonces === "object" ? found.nonces : {},
       floor: Number.isSafeInteger(found?.floor) ? found.floor : 0,
@@ -152,7 +157,7 @@ export class Access {
       this.load();
       if (before !== this.stamp) this.changed();
       if (!anew && !this.mine) no(409, "access_denied");
-      const next = { ...this.known, ...change(this.known), connection: this.device || this.known.connection };
+      const next = { ...this.known, ...change(this.known), waiting: [...this.waiting.values()], connection: this.device || this.known.connection };
       writeJson(this.file, next, held);
       this.known = next;
       this.stamp = stampOf(this.file);
@@ -213,18 +218,22 @@ export class Access {
   /** Asked again right before something is put there or begins there: `place` as `place()` returned it. */
   intact(place) { return !place.path || this.usable(place); }
 
-  /** The open question at the computer, for the page. */
+  /**
+   * The open question at the computer, for the page. What a terminal here asks
+   * for is none of the page's, and a browser that waits stands in `devices`:
+   * it may wait for days, and a page looks again every two seconds while this
+   * says something.
+   */
   get asking() {
     this.asked();
-    // What a terminal here asks for is none of the page's.
     const what = this.question?.what;
-    return what && what !== "commands" ? what : this.waiting.size ? "device" : "";
+    return what && what !== "commands" ? what : "";
   }
 
   /** Browsers waiting for a yes. Old ones and an old question go on the way. */
   asked() {
     const now = this.clock();
-    for (const [id, { at }] of this.waiting) if (now - at > WAIT || now < at - WINDOW) this.waiting.delete(id);
+    for (const [id, { at }] of this.waiting) if (now - at > AWAY || now < at - WINDOW) this.waiting.delete(id);
     if (this.question && now - this.question.at > WAIT) this.question = null;
     return [...this.waiting.values()];
   }
@@ -237,7 +246,8 @@ export class Access {
 
   ask(what) {
     if (!["access", "folder"].includes(what)) no(422, "invalid_request");
-    if (this.asking || this.question) no(409, "busy");
+    this.asked();
+    if (this.question) no(409, "busy");
     this.mayAsk();
     this.question = { what, at: this.clock() };
     this.onChange();
@@ -255,7 +265,8 @@ export class Access {
 
   /** The same for one of the person's own skills or servers, from the page as well. `tool` is what the window shows of it (extras.mjs). */
   askTool(tool) {
-    if (this.asking || this.question) no(409, "busy");
+    this.asked();
+    if (this.question) no(409, "busy");
     this.mayAsk();
     this.question = { what: "tool", tool, at: this.clock() };
     this.onChange();
@@ -292,7 +303,7 @@ export class Access {
     }
     const entry = { ...browser, code: before?.code || drawCode(), at: before?.at || this.clock() };
     this.waiting.set(browser.id, entry);
-    this.onChange();
+    this.save(() => ({}));
     return { id: browser.id, state: "waiting", code: entry.code };
   }
 
@@ -305,7 +316,7 @@ export class Access {
   }
 
   removeDevice(id) {
-    if (this.waiting.delete(id)) this.onChange();
+    if (this.waiting.delete(id)) this.save(() => ({}));
     if (this.state.devices.some((device) => device.id === id)) {
       this.save(({ devices }) => ({ devices: devices.filter((device) => device.id !== id) }));
       this.onLess();

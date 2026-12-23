@@ -334,6 +334,10 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  * carry away what it has read. Codex makes "live" of "cached" where commands run
  * with the user's rights (measured), so the provider says it as well.
  * `mend`: for mending one, the same without any search.
+ *
+ * `supports_standalone_web_search`: the current models get no search from the
+ * Responses API any more, and Codex gives them its own only where a provider
+ * says this. Without it they look for the web with commands or a helper.
  */
 export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], tools = null, review: checks = false, mend = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
@@ -358,6 +362,7 @@ base_url = ${toml(baseUrl)}
 wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = false
+supports_standalone_web_search = true
 
 [model_providers.openai_chatgpt_plan.auth]
 command = ${toml(tokenCommand[0])}

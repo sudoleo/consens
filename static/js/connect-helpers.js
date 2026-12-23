@@ -179,6 +179,15 @@
     parts = { title: find("h2"), logo: find(".helper-mark"), label: find(".helper-label"), body: find(".helper-body"),
       task: find(".helper-task"), asked: find(".helper-task > p"), activity: find(".helper-activity"), answer: find(".helper-answer"), changes: find(".helper-changes"), waiting: find(".helper-waiting"),
       note: find(".helper-note"), unread: find(".helper-unread"), foot: find(".helper-foot"), hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") };
+    // The page gives the keys to the text so that they scroll it, and a browser
+    // may draw its ring around the whole of it then, on a phone as well. The
+    // ring is for whoever came with Tab, or presses a key there.
+    let tabbed = false;
+    window.addEventListener("keydown", event => {
+      if (event.key === "Tab") { tabbed = true; setTimeout(() => { tabbed = false; }); }
+      if (event.target === parts.body) parts.body.removeAttribute("data-handed");
+    }, true);
+    parts.body.addEventListener("focus", () => parts.body.toggleAttribute("data-handed", !tabbed));
     App.modalDialog.bind(dialog, { onClose: leave });
     find(".close-button").addEventListener("click", () => App.modalDialog.close(dialog));
     parts.field.addEventListener("input", button);

@@ -123,7 +123,7 @@ def test_app_and_public_pages_are_made_of_the_same_material():
     public_light = block(public, ":root")
     public_dark = block(public, ":root.dark-mode, .dark-mode")
     for name in ("--ground", "--raise", "--well", "--side", "--ink", "--ink-2", "--ink-3", "--line", "--line-soft",
-                 "--agree", "--agree-bg", "--partial", "--partial-bg", "--dispute", "--dispute-bg",
+                 "--agree", "--agree-bg", "--partial", "--partial-bg", "--partial-dot", "--dispute", "--dispute-bg",
                  "--hover-mix", "--selected-mix", "--field", "--field-line", "--field-lift", "--field-lift-active"):
         assert public_light[name] == LIGHT[name], name
         assert public_dark[name] == DARK[name], name
@@ -198,6 +198,7 @@ def test_traffic_light_is_text_safe_and_dispute_is_not_the_amber():
             for surface in (tokens["--ground"], tokens["--raise"]):
                 assert contrast(tokens[name], surface) >= 4.5, (theme, name, surface)
         assert abs(hue(tokens["--dispute"]) - hue(tokens["--partial"])) >= 45, theme
+        assert contrast(tokens["--partial-dot"], tokens["--ground"]) >= 3, theme
     # The tints stand on the hue of their colour.
     for name in ("agree", "partial", "dispute"):
         assert abs(hue(LIGHT[f"--{name}-bg"]) - hue(LIGHT[f"--{name}"])) <= 3, name
@@ -389,9 +390,10 @@ def test_watches_hint_and_on_switches_keep_contrast_in_both_themes():
             assert amount, surface[name]
             return mix(palette["--orbit-light"], percent(amount[1]), palette["--orbit-disc"])
 
-        hint, track = shade("--watch-hint"), shade("--switch-on")
+        track = shade("--switch-on")
         knob = surface["--switch-on-knob"].replace("var(--orbit-arrow)", palette["--orbit-arrow"])
-        assert min(contrast(hint, surface[bg]) for bg in ("--ground", "--side", "--raise")) >= 3
+        # A hint is nothing that waits: it has the ink of the words, no colour.
+        assert LIGHT["--watch-hint"] == "var(--ink)" and "--watch-hint" not in block(read("variables.css"), ".dark-mode")
         assert min(contrast(track, knob), contrast(track, surface["--well"])) >= 3
 
 

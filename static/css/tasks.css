@@ -19,7 +19,7 @@ html.has-tasks .sidebar-tasks { display: block; }
 .sidebar-tasks-open svg { width: 20px; height: 20px; flex: none; color: var(--sidebar-label, inherit); }
 .sidebar-tasks-sign { flex: none; margin-left: auto; }
 .sidebar-tasks-sign.spinner { width: 12px; height: 12px; color: var(--ink); }
-.sidebar-tasks-sign.is-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--partial); }
+.sidebar-tasks-sign.is-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--partial-dot); }
 /* Room for one digit: the sign stays put while the number changes. */
 .sidebar-tasks-count { min-width: 1ch; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 .sidebar-tasks-open[aria-current="page"] { background: var(--sidebar-active, var(--selected)); }
@@ -42,7 +42,7 @@ html.has-tasks .sidebar-tasks { display: block; }
 .sidebar-toggle[data-news] > .task-dot {
   display: block; position: absolute; top: 5px; right: 4px;
   width: 7px; height: 7px; border-radius: 50%;
-  background: var(--partial);
+  background: var(--partial-dot);
 }
 .app-mobile-header .sidebar-toggle[data-news] > .task-dot { top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--ground); }
 .sidebar-toggle[data-news="done"] > .task-dot { background: var(--agree); }
@@ -67,7 +67,7 @@ html.has-tasks .sidebar-tasks { display: block; }
 .sidebar .bookmark > .task-dot {
   display: block; position: absolute; top: 50%; right: 14px;
   width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
-  background: var(--partial);
+  background: var(--partial-dot);
 }
 .sidebar .bookmark[data-task="done"] > .task-dot { background: var(--agree); }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > .plan-chat-mark { display: none; }
@@ -104,7 +104,7 @@ html.has-tasks .sidebar-tasks { display: block; }
 .tasks-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .tasks-sign { justify-self: center; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 30%, transparent); }
 .tasks-sign.spinner { width: 14px; height: 14px; background: none; }
-.tasks-row:is([data-state="failed"], [data-state="asking"]) .tasks-sign { background: var(--partial); }
+.tasks-row:is([data-state="failed"], [data-state="asking"]) .tasks-sign { background: var(--partial-dot); }
 .tasks-row[data-state="done"] .tasks-sign { background: var(--agree); }
 .tasks-copy { display: grid; gap: 1px; min-width: 0; }
 .tasks-name, .tasks-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

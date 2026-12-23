@@ -363,7 +363,7 @@ body.workspace-view-resizing .workspace-view-resizer::after,
   height: 8px;
   margin-top: 5px;
   border-radius: 50%;
-  background: var(--partial);
+  background: var(--partial-dot);
 }
 
 .workspace-view-turn.is-user:not(.is-idle) .workspace-view-turn-dot {
