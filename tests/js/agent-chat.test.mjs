@@ -4591,6 +4591,8 @@ describe("single-model agent chat", () => {
     w.resetMarkdownStream = vi.fn();
     w.morphMarkdown = vi.fn((el, md) => { el.textContent = md; });
     w.App.agentReview = { render: vi.fn(), renderActivity: vi.fn() };
+    const wrote = vi.fn();
+    w.App.agentActivity = { render: vi.fn(), dispose: vi.fn(), savedDuration: () => null, ...w.App.agentActivity, wrote };
     const frames = [];
     w.requestAnimationFrame = fn => frames.push(fn);
     let handlers, resolve;
@@ -4610,6 +4612,7 @@ describe("single-model agent chat", () => {
     expect(frames).toHaveLength(1);
     frames.shift()(32);
     expect(body.textContent).toBe('First part. More. Last.');
+    expect(wrote).toHaveBeenLastCalledWith(d.getElementById('agentAnswerActivity'), 'First part. More. Last.');
     expect(w.renderMarkdownStream).toHaveBeenLastCalledWith(body, 'First part. More. Last.', { decorate: expect.any(Function) });
     // The fixed text (the review holds it as its version) is rendered in full,
     // into the nodes on screen, while the reviewers still check it.

@@ -1181,8 +1181,8 @@
     const row = host.parentElement?.querySelector(':scope > .agent-answer-pending');
     if (!row) return;
     const now = performance.now();
-    const grown = view.stillText !== answerText;
-    if (grown) { view.stillText = answerText; view.stillSince = now; }
+    view.stillWords = text;
+    if (view.stillText !== answerText) { view.stillText = answerText; view.stillSince = now; }
     clearTimeout(view.stillTimer);
     const left = view.stillSince + STILL_MS - now;
     if (!text || left > 0) {
@@ -1196,6 +1196,12 @@
       if (row.hidden) { cancelMotion(line._fadeMotion); line._fadeMotion = null; line._fadeText = text; write(line, App.t(text)); row.hidden = false; }
       else crossfade(line, App.t(text));
     }
+  }
+  // Streamed words alone redraw nothing here (agent-chat.js paint), but the
+  // line under them has to leave all the same.
+  function wrote(host, answerText) {
+    const view = host?._agentActivity;
+    if (view?.running) follow(view, host, view.stillWords || '', answerText);
   }
   function dropPaced(view) {
     for (const line of view.paced?.values() || []) clearTimeout(line.timer);
@@ -3013,5 +3019,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, showsMessage, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, wrote, showsMessage, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
 })();

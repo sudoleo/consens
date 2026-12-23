@@ -475,6 +475,11 @@ describe("the calm live view", () => {
     expect(row.hidden).toBe(true);
     wait(200);
     expect([row.hidden, row.textContent]).toEqual([false, "Still writing…"]);
+    // The page draws nothing for words alone: it only says that they came.
+    activity.wrote(host, "Done! The game has");
+    expect(row.hidden).toBe(true);
+    wait(1300);
+    expect(row.hidden).toBe(false);
     render({ answerText: "Done! The game has three" });
     expect(row.hidden).toBe(true);
     activity.receive(events, { version: 1, kind: "status", step_id: "completion:0", id: "completion:0/drafting-1",
