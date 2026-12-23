@@ -435,7 +435,7 @@
       project_fixed: ["This chat stays in its folder", t("Start a new chat for another folder."), [choice]],
       folder_unknown: ["The folder is no longer in your list", t("Choose it again on {computer}.", { computer: where }), [folder]],
       folder_gone: ["The folder is no longer there", t("It was moved, renamed or deleted on {computer}. Another folder starts a new chat.", { computer: where }), [folder, ...again]],
-      file_changed: ["An attachment arrived changed", "Attach it again and send your message once more.", []],
+      file_changed: ["An attachment arrived changed", t("Attach it again and send your message once more."), []],
       device_unknown: ["This device isn’t allowed yet", t("Allow it on {computer} once. Then send your message again.", { computer: where }), [["approve", "Allow"]]],
       proof_expired: ["The clocks don’t match", t("Set the time on this device and on {computer} to automatic, then try again.", { computer: where }), again],
     };

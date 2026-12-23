@@ -700,7 +700,7 @@ def test_what_does_not_match_at_the_computer_says_what_to_do(browser, phase4_ser
         page.evaluate("refusal => { window.__refuse = refusal; }", {"status": 409, "code": "file_changed", "error": "x"})
         page.locator("#questionInput").fill("Fass die Datei zusammen.")
         page.locator("#sendButton").click()
-        expect(page.locator(".plan-card:visible")).to_contain_text("Anhang")
+        expect(page.locator(".plan-card:visible")).to_contain_text("Ein Anhang kam verändert anHäng ihn noch einmal an und schick deine Nachricht erneut.")
         assert fits(page)
         shot(page, f"8-anhang-anders-{view[0]}")
     finally:
