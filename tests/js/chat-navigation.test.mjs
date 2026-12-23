@@ -387,6 +387,7 @@ describe("a chat on screen whose new answer comes by itself", () => {
     const opening = ctx.open("a");
     await later();
     frame();
+    await later();
     await opening;
     expect(ctx.drawn.at(-1)).toEqual(["a", 2]);
   });

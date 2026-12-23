@@ -5,7 +5,7 @@
  * fixed, so a game always plays the same way; a failure names its start value
  * and what happened in it.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { chat, load } from "./helpers/navigation.mjs";
 
@@ -254,9 +254,6 @@ async function play(seed) {
 }
 
 describe("any order of choices, answers and background events", () => {
-  beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); });
-
   it("ends with the chat wanted last, its draft and nothing loading", async () => {
     for (let game = 1; game <= GAMES; game += 1) await play(game);
   }, 30000);
