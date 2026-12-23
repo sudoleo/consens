@@ -116,7 +116,7 @@ export class Way extends Guard {
     const refuse = (status, more = {}) => response.writeHead(status, { connection: "close", ...more }).end();
     if (!this.ours(request)) return refuse(407, { "proxy-authenticate": 'Basic realm="consens"' });
     const { address, port } = await this.target(request).catch(() => ({}));
-    if (!address) return refuse(403);
+    if (!address) return refuse(502);
     const { host, pathname, search } = new URL(request.url);
     const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => !HOP.includes(name)));
     const line = http.request({ method: request.method, host: address, port, path: pathname + search, headers: { ...headers, host }, createConnection: () => this.dial({ host: address, port }) });

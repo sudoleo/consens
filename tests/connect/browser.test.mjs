@@ -345,7 +345,7 @@ test("a project hears of its own pages only, and never of a page of the web in a
   }));
   const [own, web] = ways;
   const cross = { "sec-fetch-site": "cross-site" };
-  assert.deepEqual([await ask(own, {}), await ask(own, { ...cross, referer: "http://127.0.0.1:5173/" }), await ask(own, { ...cross, origin: "https://books.example" }), await ask(own, { ...cross, origin: "null" }), await ask(own, cross), await ask(web, {})], [200, 200, 403, 403, 403, 403]);
+  assert.deepEqual([await ask(own, {}), await ask(own, { ...cross, referer: "http://127.0.0.1:5173/" }), await ask(own, { ...cross, origin: "https://books.example" }), await ask(own, { ...cross, origin: "null" }), await ask(own, cross), await ask(web, {})], [200, 200, 502, 502, 502, 502]);
   const line = async (way, origin) => {
     const socket = net.connect(...(await way.open()).split(":").reverse());
     let said = "";
