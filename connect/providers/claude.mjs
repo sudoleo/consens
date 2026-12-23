@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 
 import { claudePermission } from "../asking.mjs";
 import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
+import { Behind, inFront } from "../behind.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { Drafts } from "../drafting.mjs";
 import { proxyEnv } from "../guard.mjs";
@@ -141,14 +142,27 @@ const ASSISTANT_ERRORS = {
  */
 const AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].map((event) => [event, [{ matcher: null, hookCallbackIds: [event] }]]));
 
+/** Claude Code words every move as the person's, and only this program asks for one (behind.mjs). */
+const MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over.';
+
+/** Before each command, for `inFront`. */
+const BEFORE_A_COMMAND = { PreToolUse: [{ matcher: "Bash", hookCallbackIds: ["PreToolUse"] }] };
+
 /** One question answered by Claude Code. Fed with its messages, it emits ours and resolves at the end. */
 export class ClaudeTurn {
-  constructor({ workspace, emit, finish, servers = new OwnServers() }) {
+  constructor({ workspace, emit, finish, servers = new OwnServers(), ask = async () => null, limit }) {
     this.workspace = workspace;
     this.servers = servers;
     this.emit = emit;
-    this.finish = finish;
     this.answer = new Answer(emit);
+    this.behind = new Behind({
+      ask, limit, wanted: () => !this.stopping && !this.hurried && [...this.waiting.values()].some(Boolean),
+      changed: (id, change) => this.answer.tools.has(id) && this.answer.tool(id, change), free: () => this.release(),
+    });
+    this.finish = (event) => {
+      this.behind.close();
+      finish(event);
+    };
     this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
     this.waiting = new Map();
     this.model = "";
@@ -172,21 +186,33 @@ export class ClaudeTurn {
   withdrawn(uuid, given) {
     this.withdrawing -= 1;
     if (given) this.waiting.delete(uuid);
+    if (this.withdrawing && this.waiting.size) return;
+    this.release();
+  }
+
+  /** What Claude Code had ended with counts now, unless something else still keeps it open. */
+  release() {
     const { held } = this;
-    if (!held || (this.withdrawing && this.waiting.size)) return;
-    this.held = null;
+    if (!held) return;
+    this.keep(null);
     this.result(held);
+  }
+
+  keep(event) {
+    this.held = event;
+    this.behind.hold(Boolean(event));
   }
 
   message(event) {
     const written = event.type === "user" ? claudeWrote(event.tool_use_result) : [];
     if (written.length) this.emit({ k: "wrote", steps: written });
     if (event.parent_tool_use_id) return;
-    // It went on with a note all the same.
+    // It went on all the same, with a note or with what became of a command.
     if (this.held && (["user", "assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init"))) {
-      this.held = null;
+      this.keep(null);
       this.answer.setAside();
     }
+    if (event.type === "system") this.behind.system(event);
     if (event.type === "system" && event.subtype === "init") {
       this.session = event.session_id || this.session;
       if (this.session) this.emit({ k: "session", id: this.session });
@@ -204,6 +230,8 @@ export class ClaudeTurn {
   }
 
   stream(event) {
+    if (event.type === "message_start") this.behind.writes(event.message?.id || "message");
+    else if (event.type === "message_stop") this.behind.writes("");
     if (event.type === "content_block_start") {
       if (event.content_block?.type === "text") this.answer.paragraph();
       if (event.content_block?.type === "tool_use") {
@@ -228,7 +256,9 @@ export class ClaudeTurn {
     const full = event.error === "invalid_request" && (event.message?.content || []).some(({ text }) => /prompt is too long/i.test(text || ""));
     if (event.error) this.error = full ? "too_large" : ASSISTANT_ERRORS[event.error] || "provider_error";
     for (const block of event.message?.content || []) {
-      if (block.type !== "tool_use" || OWN_TOOL.test(block.name)) continue;
+      if (block.type !== "tool_use") continue;
+      this.behind.called(block.id, block.name, block.input, event.message.id);
+      if (OWN_TOOL.test(block.name)) continue;
       const own = this.servers.split(block.name);
       this.answer.tool(block.id, own ? { name: "own", ...own, input: JSON.stringify(block.input || {}) } : { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
     }
@@ -243,6 +273,8 @@ export class ClaudeTurn {
     if (event.uuid) this.waiting.delete(event.uuid);
     const content = event.message?.content;
     for (const block of Array.isArray(content) ? content : []) {
+      // Claude Code answers at once for a command it moved. What became of it comes later.
+      if (block.type === "tool_result" && !this.behind.returned(block.tool_use_id)) continue;
       const tool = block.type === "tool_result" && this.answer.tools.get(block.tool_use_id);
       if (!tool) continue;
       const parts = Array.isArray(block.content) ? block.content : [{ text: block.content }];
@@ -293,8 +325,13 @@ export class ClaudeTurn {
     }
     if (this.waiting.size) {
       // Whether this was the last step is known once Claude Code says what became of the note.
-      if (this.withdrawing) this.held = event;
+      if (this.withdrawing) this.keep(event);
       else this.answer.setAside();
+      return;
+    }
+    if (this.behind.busy) {
+      if (this.stopping) this.fail("cancelled");
+      else this.keep(event);
       return;
     }
     const usage = event.usage || {};
@@ -329,9 +366,9 @@ const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit }) {
     this.turn = null;
-    Object.assign(this, { workspace, access, commands });
+    Object.assign(this, { workspace, access, commands, commandLimit });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
     /** Its questions that are still open, with what takes each one back. */
     this.asked = new Map();
@@ -341,7 +378,7 @@ export class ClaudeSession {
     writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears, delegate: Boolean(tools) })));
     const gitFile = path.join(tmp, GIT_CONFIG);
     if (access !== "all") writePrivate(gitFile, gitConfig(access));
-    if (promptFile) writePrivate(promptFile, instructions);
+    if (promptFile) writePrivate(promptFile, commands && !review ? `${instructions}\n${MOVED}` : instructions);
     // Not in `tmp`, which commands may read, but where the chat's records are.
     const toolsFile = tools ? path.join(home, "claude-tools.json") : "";
     if (tools) writePrivate(toolsFile, JSON.stringify(claudeTools(tools)));
@@ -350,7 +387,7 @@ export class ClaudeSession {
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
-        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
+        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
       }),
       tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),
@@ -365,7 +402,8 @@ export class ClaudeSession {
     this.checked = new Promise((resolve) => { this.settle = resolve; });
     this.limit = setTimeout(() => this.lines.kill(), accountLimit);
     this.limit.unref();
-    this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...(hears ? { hooks: AFTER_A_STEP } : {}) } });
+    const hooks = review || mend ? {} : { ...(commands ? BEFORE_A_COMMAND : {}), ...(hears ? AFTER_A_STEP : {}) };
+    this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...(Object.keys(hooks).length ? { hooks } : {}) } });
   }
 
   receive(event) {
@@ -402,6 +440,11 @@ export class ClaudeSession {
     // A server of the person's wants something typed in. There is no form for that here.
     if (request.subtype === "elicitation") {
       this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: { action: "decline" } } });
+      return;
+    }
+    if (request.subtype === "hook_callback" && request.callback_id === "PreToolUse") {
+      const input = inFront(request.input?.tool_input);
+      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: input ? { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: input } } : {} } });
       return;
     }
     if (request.subtype === "hook_callback") {
@@ -449,7 +492,7 @@ export class ClaudeSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers });
+      const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit });
       Object.assign(turn, { hold, there, hints });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
@@ -475,7 +518,9 @@ export class ClaudeSession {
 
   async note(id, text) {
     await this.checked;
-    return Boolean(this.turn && !this.turn.stopping && this.write(text, { id, text }));
+    if (!this.turn || this.turn.stopping || !this.write(text, { id, text })) return false;
+    this.turn.behind.look();
+    return true;
   }
 
   /**
@@ -531,6 +576,12 @@ export class ClaudeSession {
     const { turn } = this;
     if (!turn || turn.stopping) return;
     turn.stopping = true;
+    // The model has said its last word, and only a command still runs: there is nothing left to break off.
+    if (turn.held && turn.behind.busy) {
+      turn.fail("cancelled");
+      return;
+    }
+    for (const call of turn.behind.moved) turn.behind.end(call);
     this.lines.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt" } });
     setTimeout(() => {
       if (this.turn === turn) this.lines.kill();
