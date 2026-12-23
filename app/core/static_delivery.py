@@ -55,7 +55,7 @@ except ImportError:  # gzip alone then
 from starlette.datastructures import Headers, MutableHeaders
 
 from app.core.assets import asset_url
-from app.core.observability import call_on_path
+from app.core.observability import call_on_path, safe_exception
 
 # StaticFiles takes the type from the platform's table, and Windows (and some
 # slim Linux images) know no .woff2: the fonts went out as
@@ -254,8 +254,8 @@ class CompressedFiles:
             made = {"gzip": gzip.compress(content, 9, mtime=0)}
             if brotli is not None:
                 made["br"] = brotli.compress(content, mode=brotli.MODE_TEXT, quality=11, lgwin=22)
-        except Exception:
-            logging.exception("static file not compressed: %s", key[0])
+        except Exception as exc:
+            logging.warning("static file not compressed: %s category=%s", key[0], safe_exception(exc))
             return
         with self._lock:
             self._size += sum(map(len, made.values()))
