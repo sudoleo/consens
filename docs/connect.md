@@ -2088,8 +2088,10 @@ Befehl ([Rückfragen](#rückfragen), `access.stays: true`). Dasselbe geschieht a
 
 **Enden.** Durch Nutzer oder KI, mit dem Chat, wenn Ordner, Stufe oder Verbindung wegfallen,
 mit dem Programm, und nach 2 Stunden ohne Zuschauer und ohne Antwort im Chat (im Akkubetrieb
-20 Minuten). Nach einem Neustart des Programms beginnt nichts von selbst; was ein Absturz übrig
-ließ, wird an seiner Kennung und Geburtszeit erkannt und beendet, nie etwas Fremdes.
+20 Minuten). Auch wenn das Programm hart beendet wird: Ein kleiner Wächter merkt es daran,
+dass seine Eingabe sich schließt (macOS, Linux). Nach einem Neustart des Programms beginnt nichts
+von selbst; was ein Absturz übrig ließ, wird an seiner Kennung und Geburtszeit erkannt und
+beendet, nie etwas Fremdes.
 
 **Grenzen.** 3 je Chat, 6 je Computer, 200 Prozesse, ein Viertel des Speichers und nie über
 6 GB, 64.000 Zeichen Ausgabe. Wird der Speicher des ganzen Computers knapp, endet das größte

@@ -62,6 +62,14 @@ export async function shellPath({ env = process.env, platform = process.platform
   return [...new Set([...found.split(":"), path.join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].filter((dir) => path.isAbsolute(dir)).join(":");
 }
 
+/** Should this program be ended the hard way, nobody else would end `group` before the next start: its input closes with us, and that is the sign. */
+function guard(group) {
+  const child = spawn("/bin/sh", ["-c", `read -r _; kill -TERM -${group}; sleep 2; kill -KILL -${group}`], { stdio: ["pipe", "ignore", "ignore"], detached: true });
+  child.on("error", () => {});
+  child.stdin.on("error", () => {});
+  return child;
+}
+
 /** What the output says about where the server is. */
 const announced = (log) => [...log.matchAll(/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1?\]|0\.0\.0\.0):(\d{2,5})/g)].map(([, port]) => Number(port));
 
@@ -166,6 +174,7 @@ export class Running extends EventEmitter {
     const child = spawn(program, args, { cwd: folder, env, stdio: ["pipe", "pipe", "pipe"], detached: this.platform !== "win32", windowsHide: true, windowsVerbatimArguments: this.platform === "win32" });
     entry.child = child;
     entry.pid = child.pid || 0;
+    if (entry.pid && this.platform !== "win32") entry.guard = guard(entry.pid);
     stepBack(child);
     child.stdin.on("error", () => {});
     for (const stream of [child.stdout, child.stderr]) {
@@ -358,6 +367,7 @@ export class Running extends EventEmitter {
       else killTree(pid);
       for (const end = Date.now() + this.times.grace; Date.now() < end && tree.some((one) => this.lives(one));) await new Promise((resolve) => { setTimeout(resolve, 25); });
       for (const one of tree) this.kill(one, "SIGKILL");
+      entry.guard?.kill("SIGKILL");
       child.stdin.destroy();
     }
     if (entry.mark) await endStrays({ tmp: entry.mark, workspace: entry.access === "own" ? entry.folder : "", since: entry.since }, this.execute);

@@ -202,6 +202,21 @@ test("after a crash what is left ends, nothing begins again, and nobody else's p
   assert.equal(next.of("c1").length, 1);
 });
 
+test("the program is ended the hard way: its projects end too, without waiting for its next start", { skip: process.platform === "win32" }, async (t) => {
+  const { folder, tmp, file, pid } = setup(t);
+  const script = `import { Running } from ${JSON.stringify(new URL("../../connect/running.mjs", import.meta.url).href)};
+    const running = new Running({ file: ${JSON.stringify(file)}, tmp: () => ${JSON.stringify(tmp)} });
+    running.found = { at: Infinity, path: Promise.resolve(process.env.PATH) };
+    await running.ready(running.start({ chat: "c1", command: ${JSON.stringify(`cd . && ${NODE} server.cjs`)}, folder: ${JSON.stringify(folder)}, title: "a" }).id);
+    console.log("up");`;
+  const program = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "inherit"] });
+  await once(program.stdout, "data");
+  const left = pid();
+  assert.ok(lives(left));
+  program.kill("SIGKILL");
+  await until(() => !lives(left));
+});
+
 test("a file that is damaged, and one that cannot be written, stop nothing", async (t) => {
   const { folder, running, file, said } = setup(t);
   fs.writeFileSync(file, "{ half");

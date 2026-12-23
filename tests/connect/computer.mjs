@@ -48,4 +48,4 @@ if (folder) {
 }
 await app.start();
 console.log(`ready, chats in ${home}`);
-for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => { app.stop(); process.exit(0); });
+for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => app.stop().then(() => process.exit(0)));
