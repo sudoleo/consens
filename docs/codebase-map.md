@@ -1216,7 +1216,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die ältesten verlieren sie zuerst; `cleared` (Abmeldung, Kontowechsel)
   vergisst alles. Der Entwurf eines temporären Chats endet, sobald ein
   anderer wirklich steht.
-  **Neuladen:** Die Texte (nie Zitate, Dateien oder temporäre Chats) stehen im
+  **Neuladen:** Die Texte (nie Zitate oder temporäre Chats) stehen im
   sessionStorage `consensio.composerDrafts.v1` = `{uid, drafts: [[chat, text], …]}`,
   zusammen bis 200.000 Zeichen, die neuesten zuerst und nie gekürzt.
   Geschrieben wird beim Chatwechsel und beim Verlassen sofort, beim Tippen
@@ -1231,7 +1231,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, save, forget, drop, waiting, mcp, setMcp}`:
+  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, files, addFiles, current, save, forget, drop, waiting, mcp, setMcp}`:
   `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
   steht, sonst in seinen Entwurf, immer vor neuerem Text), `drop(id)` gehört
@@ -1239,6 +1239,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   es etwas verlöre, und `untouched()` sagt ihm danach, dass seit dem Laden
   nichts getippt wurde (`app-update.js`).
   Tests: `tests/js/composer-drafts.test.mjs`.
+- **`draft-files.js`** (Head-Bundle, gleich danach, `App.draftFiles`) — die
+  Dateien der Entwürfe überstehen das Neuladen in IndexedDB `consens-drafts`,
+  Schlüssel `[uid, tab, Zeit]`. Welcher Eintrag zum Tab gehört, steht in
+  sessionStorage `consensio.draftFiles.v1`, dazu die Höhe der Dateizeile: `seed()`
+  hält ihren Platz im ersten Bild frei. Geschrieben wird bei
+  `consensio:attachments-change` und mit jedem `composerDrafts.save()`, Entferntes
+  und Gesendetes sofort. Gelöscht wird nach 7 Tagen, beim Abmelden und beim
+  Kontowechsel; höchstens vier weitere Tabs je Konto. Nie gespeichert werden Dateien temporärer
+  Chats und aus Google Drive. Der Datenschutzhinweis nennt beides
+  („Browser storage and cookies“). Tests: `tests/js/draft-files.test.mjs`.
 - **`watch-state.js`** — besitzt Telegram-, Limit-, Request- und Session-Epoch-
   State des Watch-Frontends. `watch.js` hält nur Seite, Pille und Anmeldung.
 - **`app-dom-events.js`** — zentrale Event-Delegation für Bookmarks, Send,

@@ -659,6 +659,7 @@
         }
       }
       // The account's own draft of a new chat (composer-drafts.js) comes last.
+      window.App.draftFiles?.seed();
       const draft = waiting || linked || (!input.value && window.App.composerDrafts?.first()) || "";
       if (waiting || linked) window.App.composerDrafts?.prefilled(draft);
       if (draft) {

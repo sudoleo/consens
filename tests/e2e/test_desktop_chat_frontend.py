@@ -165,6 +165,23 @@ def test_a_file_dropped_beside_the_field_is_attached(desk):
     expect(page.locator("#attachmentBar")).to_contain_text("Notizen")
 
 
+def test_a_draft_keeps_its_file_over_a_reload(desk):
+    page = desk
+    page.locator("#attachFileInput").set_input_files({"name": "Mietvertrag.txt", "mimeType": "text/plain", "buffer": b"Drei Monate"})
+    expect(page.locator("#attachmentBar")).to_contain_text("Mietvertrag")
+    page.locator(FIELD).fill("Was steht darin?")
+    page.wait_for_timeout(700)
+    page.reload()
+    expect(page.locator("#attachmentBar")).to_contain_text("Mietvertrag")
+    expect(page.locator(FIELD)).to_have_value("Was steht darin?")
+    page.locator("#attachmentBar .attachment-chip-remove").click()
+    page.wait_for_timeout(300)
+    page.reload()
+    expect(page.locator(FIELD)).to_have_value("Was steht darin?")
+    page.wait_for_timeout(500)
+    expect(page.locator("#attachmentBar")).to_be_hidden()
+
+
 def test_a_question_of_the_ai_is_answered_with_its_digit(desk):
     page = desk
     pick(page, OPUS)

@@ -9,8 +9,9 @@
 // The files lie in the trays of attachments.js.
 //
 // The words survive a reload in this tab (sessionStorage), under the account
-// they belong to. Quotes, files and tool choices stay in memory, a temporary chat's words
-// too, and a guest's question has its own place (app-bootstrap.js).
+// they belong to, and the files with them (draft-files.js). Quotes and tool
+// choices stay in memory, all of a temporary chat's draft too, and a guest's
+// question has its own place (app-bootstrap.js).
 
 (function () {
   "use strict";
@@ -175,6 +176,7 @@
     owner = place();
     if (seeded) put();
     write(null);
+    App.draftFiles?.forget();
   }
 
   // ---- What a reload finds again -------------------------------------------
@@ -200,11 +202,37 @@
   const onServer = run => run.basis?.bookmarkId
     || (run.config?.executionMode === "agent" ? !run.metadata?.unsent : run.bookmark.uiReady);
 
+  // The chats a reload would not find: their drafts are the new chat's.
+  const lostKeys = runs => new Set(runs.filter(run => !onServer(run)).map(run => placeOf(run).key));
+
+  // What draft-files.js keeps, and what it brings back: [chat, files] each.
+  function files() {
+    const lost = lostKeys(App.runRegistry?.list?.() || []);
+    const all = new Map();
+    const add = (key, some) => {
+      if (some?.length) all.set(lost.has(key) ? NEW : key, [...(all.get(lost.has(key) ? NEW : key) || []), ...some]);
+    };
+    if (!owner.temporary) add(owner.key, window.pendingAttachments);
+    for (const [key, draft] of drafts) if (!draft.temporary) add(key, draft.tray?.files);
+    return [...all];
+  }
+  function addFiles(key, some) {
+    if (key !== owner.key) {
+      keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, { files: some }));
+      return;
+    }
+    const room = (App.attachments?.maxFiles || 0) - (window.pendingAttachments?.length || 0);
+    if (room <= 0) return;
+    window.pendingAttachments.unshift(...some.slice(0, room));
+    window.renderAttachmentChips();
+  }
+
   function save() {
+    App.draftFiles?.save();
     const uid = uidNow();
     if (!uid) { write(null); return; }
     const runs = App.runRegistry?.list?.() || [];
-    const lost = new Set(runs.filter(run => !onServer(run)).map(run => placeOf(run).key));
+    const lost = lostKeys(runs);
     const texts = new Map();
     const add = (key, text) => {
       const place = lost.has(key) ? NEW : key;
@@ -292,6 +320,9 @@
     // Nothing typed since the page loaded: empty, or the draft as it was.
     untouched: () => !typed().trim() || typed() === seeded,
     giveBack,
+    files,
+    addFiles,
+    current: () => owner.key,
     save,
     forget,
     // A deleted chat's draft goes with it.

@@ -61,6 +61,10 @@
           "file": "static/js/composer-drafts.js",
           "note": "App.composerDrafts: the draft (text, quote, files) of each chat; exchanges the composer's content when the registry shows another chat. After run-registry.js, before every other listener of its changes, which then find the field already exchanged."
         },
+        {
+          "file": "static/js/draft-files.js",
+          "note": "App.draftFiles: the files of a draft across a reload (IndexedDB, per tab and account, seven days). Right after composer-drafts.js, whose drafts it keeps; app-bootstrap.js asks it for the room of the files before the first paint."
+        },
         "static/js/watch-state.js",
         {
           "file": "static/js/error-reporter.js",

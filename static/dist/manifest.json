@@ -1,5 +1,5 @@
 {
-  "sources": "b03ad60586dc",
+  "sources": "1d04e3c35280",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -163,6 +163,7 @@
     "static/js/diagram-render.js",
     "static/js/dictation.js",
     "static/js/disclosure.js",
+    "static/js/draft-files.js",
     "static/js/email-verify.js",
     "static/js/error-reporter.js",
     "static/js/feature-access.js",
@@ -669,7 +670,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.ac2d26f39b9c.js",
+      "src": "/static/dist/head.62efabf6da68.js",
       "module": false,
       "defer": false
     },
@@ -830,8 +831,8 @@
     "demo.5c9a47c21662.js",
     "firebase.387f185d9588.js",
     "firebase.9500792a3404.js",
+    "head.ac2d26f39b9c.js",
     "head.f307224d7844.js",
-    "head.8de17294bf79.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",
