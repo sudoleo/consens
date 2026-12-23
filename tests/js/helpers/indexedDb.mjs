@@ -1,31 +1,23 @@
-/** As much of IndexedDB as push.js and push-worker.js use: one store, `get`, `put` and `clear`. `data` is what is kept. */
-export function indexedDb(data = new Map()) {
-  let made = false;
-  const later = work => setTimeout(work, 0);
-  const store = {
-    get: key => ({ result: structuredClone(data.get(key)) }),
-    put: (value, key) => { data.set(key, structuredClone(value)); return {}; },
-    clear: () => { data.clear(); return {}; },
+// The few calls of IndexedDB that static/js/device-store.js makes, over a Map
+// that outlives the page: `records` holds JSON keys and copies of the values.
+export function database() {
+  const records = new Map();
+  const later = value => { const asked = { result: value }; queueMicrotask(() => asked.onsuccess?.()); return asked; };
+  const all = {
+    getAllKeys: () => later([...records.keys()].map(key => JSON.parse(key))),
+    get: key => later(structuredClone(records.get(JSON.stringify(key)))),
+    put: (value, key) => { records.set(JSON.stringify(key), structuredClone(value)); },
+    delete: key => { records.delete(JSON.stringify(key)); },
+    clear: () => records.clear(),
   };
-  return {
-    data,
-    open() {
-      const opening = {};
-      later(() => {
-        opening.result = {
-          createObjectStore: () => store,
-          close() {},
-          transaction() {
-            const change = { objectStore: () => store };
-            later(() => change.oncomplete?.());
-            return change;
-          },
-        };
-        if (!made) opening.onupgradeneeded?.();
-        made = true;
-        opening.onsuccess?.();
-      });
-      return opening;
-    },
+  const open = () => {
+    const opening = { result: { createObjectStore() {}, close() {}, transaction() {
+      const deal = { objectStore: () => all };
+      setTimeout(() => deal.oncomplete?.(), 1);
+      return deal;
+    } } };
+    queueMicrotask(() => opening.onsuccess());
+    return opening;
   };
+  return { records, open };
 }

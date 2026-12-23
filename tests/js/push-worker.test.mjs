@@ -3,7 +3,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROOT } from "./helpers/appWindow.mjs";
-import { indexedDb } from "./helpers/indexedDb.mjs";
+import { indexedDb } from "./helpers/pushDb.mjs";
 
 // static/js/push-worker.js in a scope of its own: what it shows, when it
 // keeps quiet and where a click leads.

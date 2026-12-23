@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
-import { indexedDb } from "./helpers/indexedDb.mjs";
+import { indexedDb } from "./helpers/pushDb.mjs";
 
 // static/js/push.js beside run-notify.js: signing this browser on and off,
 // for whom, and what the service worker finds on the device.

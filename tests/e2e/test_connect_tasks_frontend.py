@@ -158,7 +158,7 @@ def test_a_question_sent_here_stands_under_running_with_the_click(browser, phase
         for number in range(3):
             page.evaluate("() => { delete window.__frame; }")
             ask(page, f"Aufgabe Nummer {number}")
-            expect(row(page, f"Aufgabe Nummer {number}").locator(".task-time")).to_be_visible()
+            expect(row(page, f"Aufgabe Nummer {number}")).to_have_attribute("data-task", "running")
             page.locator("#newRunButton").click()
         assert sorted(groups(page)["Läuft"]) == [f"Aufgabe Nummer {number}" for number in range(3)], "more than two run at once"
         page.locator("#sidebarTasks").click()

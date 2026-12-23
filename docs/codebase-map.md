@@ -1240,16 +1240,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   es etwas verlöre, und `untouched()` sagt ihm danach, dass seit dem Laden
   nichts getippt wurde (`app-update.js`).
   Tests: `tests/js/composer-drafts.test.mjs`.
-- **`draft-files.js`** (Head-Bundle, gleich danach, `App.draftFiles`) — die
-  Dateien der Entwürfe überstehen das Neuladen in IndexedDB `consens-drafts`,
-  Schlüssel `[uid, tab, Zeit]`. Welcher Eintrag zum Tab gehört, steht in
+- **`device-store.js`** (Head-Bundle, `App.deviceStore`) — der eine Speicher für
+  Größeres je Konto in diesem Browser: IndexedDB `consens-device`, Schlüssel
+  `[uid, Bereich, Schlüssel, Ablauf]`. `area(name, {most, days})` gibt
+  `{get, put, remove}`; `most` begrenzt die Einträge des Bereichs (die ältesten gehen
+  zuerst), `days` den Ablauf. Es gilt immer das angemeldete Konto. `forget()` ist
+  der einzige Weg, alles zu löschen, und läuft beim Abmelden von selbst; meldet
+  sich jemand an, gehen Einträge anderer Konten und abgelaufene. Ein neuer
+  Bereich braucht dafür nichts Eigenes, wohl aber einen Blick in den
+  Datenschutzhinweis („Browser storage and cookies“). Es wirft nie: `put` sagt
+  `false`, `get` `null`. Tests: `tests/js/device-store.test.mjs`.
+- **`draft-files.js`** (Head-Bundle, `App.draftFiles`) — die Dateien der
+  Entwürfe überstehen das Neuladen im Bereich `drafts` (je Tab ein Eintrag,
+  höchstens 5, 7 Tage). Welcher Eintrag zum Tab gehört, steht in
   sessionStorage `consensio.draftFiles.v1`, dazu die Höhe der Dateizeile: `seed()`
   hält ihren Platz im ersten Bild frei. Geschrieben wird bei
   `consensio:attachments-change` und mit jedem `composerDrafts.save()`, Entferntes
-  und Gesendetes sofort. Gelöscht wird nach 7 Tagen, beim Abmelden und beim
-  Kontowechsel; höchstens vier weitere Tabs je Konto. Nie gespeichert werden Dateien temporärer
-  Chats und aus Google Drive. Der Datenschutzhinweis nennt beides
-  („Browser storage and cookies“). Tests: `tests/js/draft-files.test.mjs`.
+  und Gesendetes sofort. Nie gespeichert werden Dateien temporärer
+  Chats und aus Google Drive. Tests: `tests/js/draft-files.test.mjs`.
 - **`watch-state.js`** — besitzt Telegram-, Limit-, Request- und Session-Epoch-
   State des Watch-Frontends. `watch.js` hält nur Seite, Pille und Anmeldung.
 - **`app-dom-events.js`** — zentrale Event-Delegation für Bookmarks, Send,

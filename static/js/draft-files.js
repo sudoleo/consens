@@ -1,11 +1,11 @@
 // =====================================================================
 // draft-files.js
 // App.draftFiles: the files of a draft survive a reload, as its words do
-// (composer-drafts.js). They are too large for sessionStorage and lie in
-// this browser's IndexedDB: per tab, for the account that attached them, for
-// seven days at most. Sending, removing, signing out and another account take
-// them away; never kept are a temporary chat's, and those from Google Drive,
-// which were allowed for one message.
+// (composer-drafts.js). They lie in App.deviceStore (device-store.js), per tab
+// and for seven days at most; it also takes them away on sign-out and for
+// another account. Sending and removing them does it here. Never kept are a
+// temporary chat's, and those from Google Drive, which were allowed for one
+// message.
 //
 // sessionStorage holds which record is this tab's, and how much room its
 // files took over the field: that room is there in the first frame, so
@@ -14,18 +14,14 @@
 // Exports: window.App.draftFiles
 //   seed()     the room, before the first paint (app-bootstrap.js)
 //   save()     something about the drafts changed (composer-drafts.js)
-//   forget()   nothing of anybody stays
+//   forget()   the drafts are gone, and their account with them
 // =====================================================================
 (function () {
   "use strict";
   const App = window.App = window.App || {};
-  const DB = "consens-drafts";
-  const STORE = "files";
   const TAB_KEY = "consensio.draftFiles.v1";
-  const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
-  // Records of tabs that are gone; the drafts themselves are limited in
-  // composer-drafts.js.
-  const MAX_TABS = 4;
+  // `most` counts tabs; the drafts of one are limited in composer-drafts.js.
+  const store = App.deviceStore.area("drafts", { most: 5, days: 7 });
   const SAVE_AFTER_MS = 250;
 
   const uidNow = () => {
@@ -49,38 +45,6 @@
   let written = "";
   let timer = 0;
   let sent = false;
-  // One after the other, so that the last word is the last write.
-  let line = Promise.resolve();
-
-  function store(mode, work) {
-    return new Promise((resolve, reject) => {
-      const opening = window.indexedDB.open(DB, 1);
-      opening.onupgradeneeded = () => opening.result.createObjectStore(STORE);
-      opening.onerror = opening.onblocked = () => reject(opening.error || new Error("No storage"));
-      opening.onsuccess = () => {
-        const db = opening.result;
-        const deal = db.transaction(STORE, mode);
-        let result;
-        work(deal.objectStore(STORE), value => { result = value; });
-        deal.oncomplete = () => { db.close(); resolve(result); };
-        deal.onerror = deal.onabort = () => { db.close(); reject(deal.error || new Error("No storage")); };
-      };
-    });
-  }
-  function next(work) {
-    line = line.then(work).catch(() => { /* blocked or full: the files last as long as the page */ });
-    return line;
-  }
-
-  // Keys are [uid, tab, time]: what to clear away shows without reading a file.
-  function clean(all, keys, uid, own) {
-    const others = keys.filter(([owner, name, at]) => {
-      const goes = owner !== uid || name === own || Date.now() - at > KEEP_MS;
-      if (goes) all.delete([owner, name, at]);
-      return !goes;
-    }).sort((a, b) => b[2] - a[2]);
-    others.slice(MAX_TABS).forEach(key => all.delete(key));
-  }
 
   const keepable = file => Boolean(file?.data) && !file.loading && !file.previewOnly && !file.origin;
 
@@ -99,16 +63,9 @@
     if (!uid) return;
     written = drafts.length ? now : "";
     tab ||= crypto.randomUUID?.() || String(Date.now()) + Math.random();
-    const own = tab;
     mark(drafts.length ? { uid, tab, height: bar()?.offsetHeight || 0, chat: App.composerDrafts.current() } : null);
-    const plain = drafts.map(([key, files]) => [key, files.map(({ name, mime, size, data }) => ({ name, mime, size, data }))]);
-    next(() => store("readwrite", all => {
-      const keys = all.getAllKeys();
-      keys.onsuccess = () => {
-        clean(all, keys.result, uid, own);
-        if (plain.length) all.put(plain, [uid, own, Date.now()]);
-      };
-    }));
+    if (!drafts.length) { store.remove(tab); return; }
+    store.put(tab, drafts.map(([key, files]) => [key, files.map(({ name, mime, size, data }) => ({ name, mime, size, data }))]));
   }
 
   function forget() {
@@ -118,7 +75,6 @@
     mine = null;
     written = "";
     release();
-    next(() => store("readwrite", all => { all.clear(); }));
   }
 
   // --- After a reload -----------------------------------------------------------
@@ -140,15 +96,7 @@
   }
 
   // Asked for while the page still loads, handed over once the field is there.
-  const found = !mine ? null : store("readonly", (all, give) => {
-    const keys = all.getAllKeys();
-    keys.onsuccess = () => {
-      const key = keys.result.filter(([owner, name, at]) => owner === mine.uid && name === tab && Date.now() - at <= KEEP_MS).sort((a, b) => b[2] - a[2])[0];
-      if (!key) return;
-      const asked = all.get(key);
-      asked.onsuccess = () => give(asked.result);
-    };
-  }).catch(() => null);
+  const found = mine ? store.get(tab) : null;
 
   async function restore() {
     const drafts = await found;
@@ -179,14 +127,7 @@
 
   window.addEventListener("consensio:attachments-change", save);
   window.addEventListener("consensio:auth-state", event => {
-    const state = event.detail;
-    if (state?.known === false) return;
-    const uid = state?.uid || "";
-    if (!uid || (mine && mine.uid !== uid)) { forget(); return; }
-    next(() => store("readwrite", all => {
-      const keys = all.getAllKeys();
-      keys.onsuccess = () => clean(all, keys.result, uid, "");
-    }));
+    if ((event.detail?.uid || "") !== (mine?.uid || uidNow())) forget();
   });
 
   App.draftFiles = Object.freeze({ seed, save, forget });
