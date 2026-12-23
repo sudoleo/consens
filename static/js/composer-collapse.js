@@ -614,6 +614,7 @@
   const greetings = Array.from(dock?.querySelectorAll(":scope > .hero-greeting") || []);
   const picker = document.getElementById("composerModelPicker");
   const models = dock?.querySelector(".composer-models");
+  const refusal = document.getElementById("runBlocked");
   let roomFrame = 0;
   // Keep the actual button, its accessible name and its anchor through
   // typing, orientation changes and tab switches. Only give up the heading
@@ -641,7 +642,9 @@
     let yields = false;
     if (greeting) {
       const header = document.querySelector(".app-mobile-header");
-      const top = (header?.getBoundingClientRect().bottom || 0) + 8;
+      // The card of a refused question stands over the heading (usage-limit.js).
+      const card = refusal?.getBoundingClientRect();
+      const top = Math.max((header?.getBoundingClientRect().bottom || 0) + 8, card?.height ? card.bottom + 24 : 0);
       const open = document.body.classList.contains("keyboard-open");
       const lift = open ? parseFloat(dock.style.getPropertyValue("--keyboard-lift")) || 0 : 0;
       const style = getComputedStyle(dock);
@@ -687,6 +690,7 @@
     if (typeof ResizeObserver === "function") {
       const observer = new ResizeObserver(queueStartRoom);
       observer.observe(dock);
+      if (refusal) observer.observe(refusal);
       for (const heading of greetings) observer.observe(heading);
     }
     window.addEventListener("resize", queueStartRoom, { passive: true });

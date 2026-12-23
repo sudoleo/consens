@@ -1194,7 +1194,8 @@ def test_iphone_safari_finds_the_page_colour_at_both_bars(browser, phase4_server
         context.close()
 
 
-def test_blocked_comparison_opens_the_allowance_and_keeps_the_question(browser, phase4_server):
+@pytest.mark.parametrize("words", ["", "Nicht genug Kontingent übrig für diesen Vergleich mit allen gewählten Modellen. " * 3])
+def test_blocked_comparison_opens_the_allowance_and_keeps_the_question(browser, phase4_server, words):
     context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access)
     try:
         page.set_viewport_size({"width": 390, "height": 844})
@@ -1218,8 +1219,19 @@ def test_blocked_comparison_opens_the_allowance_and_keeps_the_question(browser, 
         expect(page.locator("#questionInput")).to_have_value(draft)
         page.evaluate("App.runMode.set('agent')")
         expect(page.locator("#runBlocked")).to_be_visible()
-        expect(page.locator(".hero-greeting").first).to_be_hidden()
+        if words:
+            page.evaluate("words => { document.getElementById('runBlockedBody').textContent = words; }", words)
+        # The heading comes back under the card, however long that is.
+        greeting = page.locator(".hero-greeting").first
+        page.wait_for_function("""() => {
+            const heading = document.querySelector('.hero-greeting'), card = document.getElementById('runBlocked').getBoundingClientRect();
+            return !document.body.matches('.comparison-layout-changing') && getComputedStyle(heading).opacity === '1'
+              && heading.getBoundingClientRect().top >= card.bottom + 20;
+        }""")
+        expect(greeting).to_be_visible()
+        resting = greeting.bounding_box()["y"]
         page.click("#runBlockedClose")
+        page.wait_for_function("top => document.querySelector('.hero-greeting').getBoundingClientRect().top < top - 10", arg=resting)
         expect(page.locator("#questionInput")).to_have_value(draft)
     finally:
         context.close()
