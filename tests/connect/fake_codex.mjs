@@ -14,7 +14,11 @@ const waiting = new Map();
 let requests = 900;
 const inquire = (method, params) => new Promise((resolve) => {
   requests += 1;
-  waiting.set(requests, resolve);
+  const id = requests;
+  waiting.set(id, (said) => {
+    waiting.delete(id);
+    resolve(said);
+  });
   say({ id: requests, method, params: { threadId: "t-1", ...params } });
 });
 let open = "";
@@ -34,7 +38,7 @@ const start = ({ config }) => Object.keys(config?.mcp_servers || {}).forEach((na
 const agreed = ({ approvalPolicy, sandbox }) => ({ approvalPolicy: fs.existsSync(path.join(here, "lenient")) ? "never" : approvalPolicy, sandbox: { type: sandbox === "danger-full-access" ? "dangerFullAccess" : "workspaceWrite" } });
 const failure = (message, codexErrorInfo) => end("failed", { message, codexErrorInfo });
 
-/** "run <command>", "patch <file>" and "unknown" in a question, each answered in the text. */
+/** "run <command>", "patch <file>", "look for <words>" and "unknown" in a question, each answered in the text. */
 async function work(asked) {
   const cwd = process.cwd();
   const [, command] = /run `([^`]*)`/.exec(asked) || [];
@@ -47,6 +51,13 @@ async function work(asked) {
   }
   if (asked.includes("unknown")) answer = await inquire("item/permissions/requestApproval", { permissions: ["all"] });
   if (asked.includes("choose")) answer = await inquire("item/tool/call", { tool: "ask_user", callId: "a1", arguments: { question: "Which?", options: [{ label: "Blue" }, { label: "Red" }] } });
+  const looks = [...asked.matchAll(/look for `([^`]*)`/g)].map(([, words], index) => ({ type: "dynamicToolCall", id: `w${index + 1}`, tool: "search_web", arguments: words.startsWith("{") ? JSON.parse(words) : { question: words } }));
+  if (looks.length) {
+    looks.forEach((item) => tell("item/started", { item: { ...item, status: "inProgress" } }));
+    const said = await Promise.all(looks.map((item) => inquire("item/tool/call", { tool: item.tool, namespace: null, callId: item.id, arguments: item.arguments })));
+    looks.forEach((item) => tell("item/completed", { item: { ...item, status: "completed" } }));
+    answer = { result: said.map(({ result, error }) => result || error) };
+  }
   if (asked.includes("own tool")) {
     const item = { type: "mcpToolCall", id: "o1", server: "docs", tool: "search", arguments: { q: "x" } };
     tell("item/started", { item: { ...item, status: "inProgress" } });
@@ -104,7 +115,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     if (asked.includes("limit")) failure("subscription_sharing_usage_limit_exceeded", "other");
     else if (asked.includes("signed out")) failure("no", { responseStreamConnectionFailed: { httpStatusCode: 401 } });
     else if (asked.includes("die")) process.exit(1);
-    else if (/run `|patch `|unknown|choose|compact|own tool/.test(asked)) work(asked);
+    else if (/run `|patch `|look for `|unknown|choose|compact|own tool/.test(asked)) work(asked);
     else {
       tell("item/agentMessage/delta", { itemId: "m1", delta: "hello" });
       if (asked.includes("a step")) tell("item/started", { item: { type: "commandExecution", id: "c9", status: "inProgress", command: "ls", cwd: process.cwd() } });
@@ -138,6 +149,9 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
       continue;
     }
     say({ id, result: {} });
+    // What it still waited for is taken back.
+    for (const requestId of waiting.keys()) tell("serverRequest/resolved", { requestId });
+    waiting.clear();
     end("interrupted");
   }
 }

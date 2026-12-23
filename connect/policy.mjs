@@ -329,25 +329,21 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  * cannot read, and not in the environment (`bearer_token_env_var`).
  *
  * `review`: for reading over an answer. Nothing can be written and no picture
- * opened. There and in a folder of the user's the search reads OpenAI's own copy
- * of the web: with "live" the model may open any address, and an address can
- * carry away what it has read. Codex makes "live" of "cached" where commands run
- * with the user's rights (measured), so the provider says it as well.
- * `mend`: for mending one, the same without any search.
+ * opened. `mend`: for mending one, the same.
  *
- * `supports_standalone_web_search`: the current models get no search from the
- * Responses API any more, and Codex gives them its own only where a provider
- * says this. Without it they look for the web with commands or a helper.
+ * `web_search`: Codex itself never searches. It leaves the built-in search out
+ * for the current models, and OpenAI refuses this sign-in at the address of the
+ * one Codex has instead. The search is a tool of this program (websearch.mjs),
+ * and no model ever has two of them.
  */
 export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], tools = null, review: checks = false, mend = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   const review = checks || mend;
-  const cached = review || access === "folder";
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 ${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}
 ${commands === "asks" ? 'approvals_reviewer = "user"' : 'approval_policy = "never"'}
-web_search = "${mend ? "disabled" : cached ? "cached" : "live"}"
+web_search = "disabled"
 project_doc_max_bytes = 0
 project_doc_fallback_filenames = []
 project_root_markers = []
@@ -362,14 +358,13 @@ base_url = ${toml(baseUrl)}
 wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = false
-supports_standalone_web_search = true
 
 [model_providers.openai_chatgpt_plan.auth]
 command = ${toml(tokenCommand[0])}
 args = ${toml(tokenCommand.slice(1))}
 timeout_ms = 30000
 refresh_interval_ms = 300000
-${cached ? "\n[model_providers.openai_chatgpt_plan.capabilities]\nexternal_web_access = false\n" : ""}
+
 [features]
 network_proxy = ${!open(commands)}
 shell_tool = ${Boolean(commands)}

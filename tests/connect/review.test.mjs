@@ -359,7 +359,7 @@ test("neither program gets a tool besides the search", async (t) => {
     "--replay-user-messages"]) assert.ok(args.includes(flag), flag);
   assert.deepEqual(claudeReviewSettings().permissions.allow, ["WebSearch"]);
   const config = codexConfig({ workspace: "/w", tmp: "/t", tokenCommand: ["x"], commands: false, review: true });
-  for (const line of ['web_search = "cached"', "shell_tool = false", "unified_exec = false", "view_image = false", '"." = "read"', '"/t" = "deny"', '":root" = "deny"', "enabled = false"]) assert.ok(config.includes(line), line);
+  for (const line of ['web_search = "disabled"', "shell_tool = false", "unified_exec = false", "view_image = false", '"." = "read"', '"/t" = "deny"', '":root" = "deny"', "enabled = false"]) assert.ok(config.includes(line), line);
   assert.ok(!config.includes('"write"'));
 
   if (process.platform === "win32") return;

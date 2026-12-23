@@ -12,8 +12,17 @@ const RULES_BYTES = 32 * 1024;
 
 const WHERE = {
   own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths or repeat the file contents. Files over 5 MB stay on the person's computer.",
-  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed; the app cannot take changes back. Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
+  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed; the app cannot take changes back.",
   all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder; the app cannot take changes back.",
+};
+
+/** So that the model neither says it has no computer nor takes this one for the cloud's. */
+const HERE = "This chat runs on the person's own computer, in the program consens has there. Other chats in consens can have a workspace in the cloud with a browser to control; this one has the person's computer instead.";
+
+/** In a folder of the person's an address could carry away what was read (policy.mjs, websearch.mjs). */
+const WEB = {
+  claude: "Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
+  chatgpt: "The web search reads a stored copy of the web here, so a page may have changed since or be missing.",
 };
 
 /** For a question on the side (beside.mjs). */
@@ -83,7 +92,7 @@ export function projectRules(folder) {
  * neither program can be told to load only some of them. A question on the `side`
  * has no folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = false, reads = [], copies = false, skills = [], date = new Date() }) {
+export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = false, reads = [], copies = false, skills = [], provider = "claude", date = new Date() }) {
   const { language, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone, memory } = profile;
   let day = "";
   try {
@@ -97,7 +106,7 @@ export function instructions({ profile = {}, commands, model, label, access = "o
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     language ? `The app is set to this language: ${String(language).slice(0, 20)}.` : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${String(timezone).slice(0, 64)}.` : ""}`,
-    ...(side ? [SIDE] : [whereOf({ access, helper, project, copy }), runs(access, commands)]),
+    ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy }), runs(access, commands), access === "folder" ? WEB[provider] : ""]),
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
     "Cite the web pages you used as Markdown links.",

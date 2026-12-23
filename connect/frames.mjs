@@ -82,7 +82,7 @@ function toolFields(tool) {
   if (tool.name === "command") {
     return { command: tool.command, ...(tool.output === undefined ? {} : { output: tool.output }), ...(Number.isInteger(tool.exit_code) ? { exit_code: tool.exit_code } : {}) };
   }
-  if (tool.name === "search") return { queries: tool.queries || (tool.query ? [tool.query] : []), ...(tool.sources ? { sources: tool.sources, count: 1 } : {}) };
+  if (tool.name === "search") return { queries: tool.queries || (tool.query ? [tool.query] : []), ...(tool.sources ? { sources: tool.sources, count: 1 } : {}), ...(tool.reason ? { reason: tool.reason } : {}) };
   // What went in and came out can hold anything of the person's. The page shows only which one it was.
   if (tool.name === "own") return { server: tool.server, tool: tool.tool };
   if (tool.name === "fetch") {
@@ -275,8 +275,9 @@ export class Writer {
     this.activity(`share:${index}`, "tool", "tool", { name: "vm_share_file", status: "succeeded", path: file.name });
   }
 
-  usage({ input_tokens, output_tokens }) {
-    const usage = { input_tokens, output_tokens };
+  /** `context_tokens`: how much of it was the conversation itself, where searches of their own came on top. */
+  usage({ input_tokens, output_tokens, context_tokens }) {
+    const usage = { input_tokens, output_tokens, ...(context_tokens === undefined ? {} : { context_tokens }) };
     this.turn.agent_usage = usage;
     this.activity("run", "usage", "usage", { usage });
   }

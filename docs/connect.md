@@ -1038,8 +1038,8 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 - **Was er darf:** nur suchen. Die Sitzung ist frisch, arbeitet in einem leeren
   Ordner, wird nicht aufgehoben und endet samt Prozess und Ordner mit der Prüfung.
   Claude Code bekommt als einziges Werkzeug `WebSearch` und öffnet keine Seiten.
-  Codex sucht nur im Zwischenspeicher von OpenAI (`web_search = "cached"`), ohne Netz
-  und Schreibrecht; `apply_patch` lässt sich dort nicht abschalten, scheitert aber an
+  Codex bekommt nur `search_web` („Woher ChatGPT die Suche hat“), das hier allein die Kopie
+  des Webs bei OpenAI liest, und hat weder Netz noch Schreibrecht; `apply_patch` lässt sich dort nicht abschalten, scheitert aber an
   der Sandbox.
 - **Das Zitat im Text findet das Programm** (`connect/marks.mjs`), nicht der Server,
   weil der den Inhalt nicht bearbeiten soll. Die Regeln sind die von `parse_review`,
@@ -1384,8 +1384,7 @@ Prüfung, wenn ein Prüfer gewählt ist (dort stand, wer zahlt); die Oberfläche
     Server: Werkzeuge, Auftrag und Verlauf der Anfrage sind gleich). Auch die
     Helfer-Werkzeuge stehen darin, dort lehnt das Programm jeden Aufruf ab (`helpers.mjs` `shown`).
   - Codex: eine Kopie der Aufzeichnung in einem eigenen `CODEX_HOME`, leerer Ordner, ohne
-    Befehle, Netz, Suche und Schreibrecht. Die Suche läuft bei OpenAI und lässt sich nur
-    ganz abschalten; dadurch ist die Liste der Werkzeuge kürzer, und das Gespräch wurde in
+    Befehle, Netz, Suche und Schreibrecht. Dadurch ist die Liste der Werkzeuge kürzer, und das Gespräch wurde in
     zwei von drei Messungen einmal neu gelesen. Hatte die letzte Anfrage der Antwort 40.000
     Tokens oder mehr, beginnt deshalb eine neue Sitzung mit Chat, Antwort und dem Protokoll
     der Prüfung, wo es eines gibt (`mend.mjs ANEW_FROM`): Mehr liest sie nie.
@@ -1575,17 +1574,43 @@ Liste ohne Frage öffnet; das lässt sich nicht einstellen. Was ein Befehl
 erreichen darf, ist davon getrennt: Hier fragt jede Adresse einmal, auch die der Paketregister, die
 auf `own` offen sind. Die Suche fragt nicht, bei keinem der beiden Anbieter.
 ChatGPT fragt nie nach einer Seite: Auf dieser Stufe sucht und liest es nur in der Kopie des
-Webs, die OpenAI selbst hält, und kennt deshalb nicht immer das Neueste. `web_search =
-"cached"` reicht dafür nicht. Laufen Befehle mit den Rechten des Nutzers, macht Codex daraus
-„live“ (gemessen, 0.179.0). Deshalb steht am Anbieter dazu `external_web_access = false`.
+Webs, die OpenAI selbst hält (`external_web_access: false`), und kennt deshalb nicht immer das
+Neueste. Beide KIs erfahren in den Anweisungen, was für sie gilt (`WEB` in
+`connect/instructions.mjs`), und auf jeder Stufe, dass sie am Computer des Menschen arbeiten und
+der Arbeitsplatz in der Cloud nicht zu diesem Chat gehört (`HERE`).
 
-**Woher ChatGPT die Suche hat:** Die aktuellen Modelle bekommen von der Responses-API keine
-Suche mehr. Codex gibt ihnen dafür sein eigenes Werkzeug (`POST {base_url}/alpha/search`), bei
-einem selbst eingetragenen Anbieter aber nur mit `supports_standalone_web_search = true`. Fehlt
-die Zeile, sucht das Modell gar nicht und behilft sich mit Befehlen oder Helfern. `web_search` und
-`external_web_access` gelten dort genauso (gemessen am echten Programm, 0.179.0: offen auf `own`
-und `all`, nur die Kopie auf `folder` und beim Prüfen, gar keine beim Verbessern). Eine Suche kommt als `webSearch` an, erst leer, am
-Ende mit allen Suchwörtern (`action.queries`).
+**Woher ChatGPT die Suche hat:** aus einem Werkzeug dieses Programms, `search_web`
+(`connect/websearch.mjs`). Die Suche läuft beim selben Anbieter und über dasselbe Abo.
+- **Warum nicht aus Codex:** Den aktuellen Modellen gibt Codex die eingebaute Suche der
+  Responses-API nicht mit (`use_responses_lite`). Sein eigenes Werkzeug dafür (`alpha/search`) lehnt
+  OpenAI mit der Anmeldung für andere Programme ab (am echten Abo: 401
+  `hardened_oauth_rule_missing`). Deshalb steht `web_search = "disabled"` in der config.toml, und
+  nie sieht ein Modell zwei Suchen.
+- **Wie:** Codex bekommt das Werkzeug beim Beginn eines Threads (`dynamicTools`, wie `ask_user`)
+  und fragt bei jedem Aufruf dieses Programm (`item/tool/call`). Das schickt eine eigene
+  kleine Anfrage an `/v1/responses` mit `{type: "web_search"}` oben in `tools`, demselben Modell und
+  niedriger Denkstufe. Wer dort sucht, sieht nur die Frage aus dem Aufruf und hat sonst kein
+  Werkzeug. Zurück kommt ein Bericht mit den Quellen, für das Modell als Inhalt gekennzeichnet.
+- **Geprüft:** Die Form der Anfrage hat das echte Abo mit GPT-6.3 Astra angenommen, offen und mit
+  `external_web_access: false`; ob dort wirklich nur die Kopie gelesen wird, sagt OpenAI nur in der
+  Doku. Das Zusammenspiel mit dem echten Codex 0.179.0 ist gegen ein nachgestelltes OpenAI geprüft
+  (`desktop/tests/levels.mjs`), eine ganze Antwort am echten Abo noch nicht.
+- **Stufen:** offen auf `own` und `all`, nur die Kopie auf `folder`, beim Prüfen und bei
+  Nebenfragen, gar keine beim Verbessern. Dafür verliert der kopierte Thread die Werkzeuge
+  (`withoutTools` in `connect/providers/index.mjs`), denn Codex böte sie sonst wieder an.
+- **Threads von früher** kennen das Werkzeug nicht und bekämen es nie: Es steht deshalb in der
+  Herkunft der Sitzung (`Runs.origin`), und solche Chats beginnen einmal einen neuen Thread mit dem
+  Verlauf aus der Ablage hier.
+- **In der Aktivität** steht ein Aufruf als eine Suche mit ihren Suchwörtern und Quellen, dazu
+  jede geöffnete Seite. Stopp und eine Nachricht, die nicht warten kann, brechen die Anfrage ab.
+- **Scheitert sie**, steht das in der Aktivität; `reason: "refused"` heißt, dass OpenAI sie abgelehnt
+  hat. Ins Protokoll kommt `search_failed` mit `code`, dem Status, OpenAIs eigenem Code (`said`)
+  und dem Namen des abgelehnten Felds (`param`), nie ein Suchwort. `code` ist
+  `route_not_supported` (diese Adresse nicht mit dieser Anmeldung), `unsupported_capability` (dieses
+  Werkzeug nicht), `not_eligible`, `refused`, `limit_reached`, `provider_busy`, `signed_out`,
+  `unreachable`, `too_slow` (nach 5 Minuten), `broken_off` oder `not_searched`.
+- **Verbrauch:** Was die Suchen brauchen, zählt zur Antwort. `context_tokens` am Verbrauch sagt, wie
+  lang das Gespräch ohne sie war; danach entscheidet das Verbessern, ob es neu beginnt.
 
 **Das Gedächtnis von consens** bekommt nur ein Chat, der auf `own` steht und nie mehr durfte.
 Nach dem Hochstufen steht es in keiner Anfrage mehr, nach dem Herunterstufen bleibt es weg:

@@ -12,6 +12,7 @@ import path from "node:path";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
 import { setCommands } from "../../connect/providers/index.mjs";
+import { found } from "../../tests/connect/fake_openai.mjs";
 import { granted, newChat, question } from "../../tests/connect/helpers.mjs";
 import { check } from "./measure.mjs";
 
@@ -40,6 +41,12 @@ async function models() {
       say("content_block_stop", { index: 0 });
       say("message_delta", { delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } });
       say("message_stop", {});
+    } else if ((JSON.parse(text).tools || []).some(({ type }) => type === "web_search")) {
+      for (const { type, ...more } of found()) say(type, more);
+    } else if (JSON.parse(text).input.at(-1).role === "user" && JSON.parse(text).tools.some(({ name }) => name === "search_web")) {
+      say("response.created", { response: { id: "r1" } });
+      say("response.output_item.done", { output_index: 0, item: { type: "function_call", id: `f${asked.length}`, call_id: `c${asked.length}`, name: "search_web", arguments: '{"question":"Will it snow?"}' } });
+      say("response.completed", { response: { id: "r1", usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } } });
     } else {
       say("response.created", { response: { id: "r1" } });
       say("response.output_item.done", { output_index: 0, item: { type: "message", role: "assistant", id: `m${asked.length}`, content: [{ type: "output_text", text: "fine" }] } });
@@ -63,7 +70,7 @@ export async function levels({ claude, codex }) {
     const opened = [];
     drivers.chatgpt.open = async ({ home: own, ...options }) => {
       opened.push(options);
-      return new ChatGPTSession({ ...options, command: codex, codexHome: path.join(own, "codex"), tokenCommand: [process.execPath, token], baseUrl: `${base}/v1` });
+      return new ChatGPTSession({ ...options, command: codex, codexHome: path.join(own, "codex"), tokenCommand: [process.execPath, token], token: async () => "not-a-token", baseUrl: `${base}/v1` });
     };
     drivers.claude.open = async (options) => {
       opened.push(options);
