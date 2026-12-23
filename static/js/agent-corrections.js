@@ -179,6 +179,7 @@
       bar.classList.toggle('has-update', Boolean(left));
       undo.hidden = !history.length;
       undoLabel.hidden = Boolean(left);
+      undo.classList.toggle('has-word', !left);
       // Share the line, but keep the actions outside the disclosure so
       // tapping the count or the space between buttons cannot open it.
       const summary = body.parentElement.querySelector(':scope > .agent-answer-activity .agent-activity > summary');

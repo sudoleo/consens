@@ -928,6 +928,8 @@ body.single-agent-active:not(.is-hero) .consensus-section { margin-top: 0; }
 .agent-corrections > button[hidden] { display: none; }
 .agent-corrections > button:focus-visible, .agent-correction:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .agent-corrections-undo { min-width: 32px; }
+/* Its background may come closer to the word before it than the glyph does. */
+.agent-corrections > .has-word { padding-inline: 10px 12px; margin-inline-start: -6px; }
 .agent-corrections-undo svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .agent-corrections > button:active { background: var(--line); }
 .agent-correction {
@@ -986,11 +988,12 @@ body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="c
   .agent-corrections-compact { display: inline; }
   .agent-corrections { gap: 8px; font-size: .8125rem; }
   .agent-corrections > .agent-corrections-apply { padding-inline: 10px; font-size: .8125rem; }
+  .agent-corrections > .has-word { margin-inline-start: -2px; }
   .agent-corrections + .agent-activity > summary { column-gap: 4px; }
-  .agent-corrections-undo { min-width: 28px; }
 }
 @container agent-head (max-width: 315px) {
   .agent-corrections-undo > span { display: none; }
+  .agent-corrections > .has-word { padding: 0; margin: 0; }
 }
 /* A mask keeps ink present in every frame, including inside emphasis.
    Never add padding, weight or inline boxes that could rewrap the line. */

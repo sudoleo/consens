@@ -7,6 +7,7 @@
   "Searching the web · {query}": "Sucht im Web · {query}",
   "Searching the web · {query} (+{more})": "Sucht im Web · {query} (+{more})",
   "Couldn’t search the web": "Websuche nicht möglich",
+  "The provider refused the web search": "Der Anbieter hat die Websuche abgelehnt",
   "Read source": "Quelle gelesen",
   "Reading a source…": "Liest eine Quelle…",
   "Model comparison": "Modellvergleich",

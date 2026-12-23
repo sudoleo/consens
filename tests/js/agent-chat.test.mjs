@@ -1680,6 +1680,9 @@ describe("single-model agent chat", () => {
     expect(step({...search, queries:undefined})).toBe('Searching the web…');
     // No search of the call ran.
     expect(step({...search, status:'succeeded', outcome:'failed'})).toBe('Couldn’t search the web');
+    // A search on the person's own computer that failed there, or that the plan's provider turned down.
+    expect(step({...search, status:'failed'})).toBe('Couldn’t search the web');
+    expect(step({...search, status:'failed', reason:'refused'})).toBe('The provider refused the web search');
     // The timeline keeps the agent's own words, untranslated, under the step.
     w.App.agentActivity.render(host, {running:false, status:'succeeded', answerText:'Answer.', events:[
       {...search, status:'succeeded', count:2, queries:['e-bike range test', 'e-bike battery 2026'],

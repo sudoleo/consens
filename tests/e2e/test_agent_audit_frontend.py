@@ -976,6 +976,15 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         expect(body.locator(".agent-correction")).to_have_count(0)
         assert abs(body.bounding_box()["y"] - top) <= 1
         undo = bar.locator(".agent-corrections-undo")
+        room = """el => { const box = el.getBoundingClientRect(), parts = [...el.children]
+              .map(part => part.getBoundingClientRect()).filter(part => part.width);
+            const status = el.parentElement.querySelector('[role=status]').getBoundingClientRect();
+            return [parts[0].left - box.left, box.right - parts.at(-1).right, box.left - status.right, parts[0].left, status.left]; }"""
+        before = undo.evaluate(room)
+        assert before[0] >= 6 and before[1] >= 6 and before[2] >= 4, before
+        if width >= 700:
+            undo.hover()
+            assert undo.evaluate(room) == before
         undo.click()
         expect(body).to_contain_text("3,20 €")
         expect(body).to_contain_text("25 %")
