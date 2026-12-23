@@ -124,13 +124,19 @@ export class Search {
     const mine = this.reading.get(id);
     const turns = [];
     let size = 0;
-    for (let position = last; position > 0; position -= 1) {
-      await this.breathe();
-      const turn = this.store.gone(id) ? null : this.store.shown(() => this.store.turn(id, position));
-      if (!turn || turn.status === "pending") continue;
-      const text = textOf(turn);
-      turns.push(text);
-      size += text.question.length + text.answer.length;
+    try {
+      for (let position = last; position > 0; position -= 1) {
+        await this.breathe();
+        const turn = this.store.gone(id) ? null : this.store.shown(() => this.store.turn(id, position));
+        if (!turn || turn.status === "pending") continue;
+        const text = textOf(turn);
+        turns.push(text);
+        size += text.question.length + text.answer.length;
+      }
+    } catch (error) {
+      // The next search tries the disk again.
+      if (this.reading.get(id) === mine) this.reading.delete(id);
+      throw error;
     }
     // Not if the chat changed meanwhile. Whatever finds no room is read anew: those are the chats used longest ago.
     if (this.reading.get(id) === mine) {

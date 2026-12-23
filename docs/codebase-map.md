@@ -12894,8 +12894,8 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Token erneuert immer nur ein Lauf (`lease_until` am Server-Dokument), weil
   Dienste mit Rotation eine zweite Nutzung als Diebstahl werten. `sign_in`
   (`expired`, `access`) steht auch im Index: Oberfläche und Agent bitten dann um
-  „Neu anmelden“. `account_deletion.py` widerruft alle Anmeldungen und löscht
-  beide Sammlungen.
+  „Neu anmelden“; eine neue Anmeldung widerruft die abgelöste.
+  `account_deletion.py` widerruft alle Anmeldungen und löscht beide Sammlungen.
 - `routers/agent.py` liest nur den Index neben den übrigen Turn-Daten.
   `agent_mcp.py` nennt die aktivierten Server und Werkzeugnamen im App-Kontext
   (ab hier `outside_in_view`) und registriert `list_mcp_tools` und

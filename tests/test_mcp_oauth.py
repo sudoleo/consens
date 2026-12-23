@@ -558,6 +558,30 @@ def test_a_renewal_that_meets_a_removal_or_a_deletion_leaves_no_live_grant(web):
     assert grant(web).refresh in web.peer.revoked
 
 
+@pytest.mark.parametrize(("lost", "stored"), [(1, True), (3, True), (3, False)])
+def test_a_store_that_does_not_answer_costs_no_renewed_sign_in(web, monkeypatch, lost, stored):
+    """Stored without a word of it is stored; never stored is given back."""
+    identifier = connect(web)
+    expire(web, identifier)
+    server, transaction, failures = web.service.get(identifier), web.service.store._transaction, []
+    monkeypatch.setattr(mcp_connections.time, "sleep", lambda _: None)
+
+    def unsure(operation):
+        if operation.__name__ != "save" or len(failures) == lost:
+            return transaction(operation)
+        failures.append(1)
+        if stored:
+            transaction(operation)
+        raise ConnectionError("no answer")
+    monkeypatch.setattr(web.service.store, "_transaction", unsure)
+    if lost == 1:
+        assert web.service.session(server).auth["key"] == grant(web).access and not web.peer.revoked
+    else:
+        with pytest.raises(ConnectionError):
+            web.service.session(server)
+        assert web.peer.revoked == [grant(web).refresh]
+
+
 def test_a_tool_that_needs_more_access_asks_for_exactly_that_and_only_once(web):
     identifier = connect(web)
     server = web.service.get(identifier)
@@ -569,7 +593,9 @@ def test_a_tool_that_needs_more_access_asks_for_exactly_that_and_only_once(web):
     # Everything already allowed keeps working meanwhile.
     web.peer.call_refusal = None
     assert web.service.call(server, session, "save", {})["data"] == "saved"
+    before = grant(web).refresh
     assert connect(web, id=identifier) == identifier
+    assert web.peer.revoked == [before] and grant(web).live
     assert set(grant(web).scope.split()) == {"tasks:read", "tasks:write", "offline_access"}
     web.peer.call_refusal = (403, 'Bearer error="insufficient_scope", scope="tasks:write"')
     server = web.service.get(identifier)

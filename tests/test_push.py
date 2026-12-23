@@ -306,6 +306,16 @@ def test_a_phone_without_the_app_goes(db, apple, monkeypatch, status, reason, ke
     assert bool(push.devices.list(UID)) is kept
 
 
+@pytest.mark.parametrize("gone", [lambda: push.devices.remove(UID, device_id(ENDPOINT)),
+                                  lambda: push.devices.put(OTHER, ENDPOINT, web_device())])
+def test_nobody_hears_of_it_after_signing_off_between_two_tries(db, keys, monkeypatch, gone):
+    service = Service(monkeypatch, None, 201)
+    push.devices.put(UID, ENDPOINT, web_device())
+    monkeypatch.setattr(push.time, "sleep", lambda _: gone())
+    push.tell(UID, CHAT, push.DONE)
+    assert len(service.requests) == 1
+
+
 def test_one_broken_device_does_not_cost_the_others_theirs(db, keys, monkeypatch):
     service = Service(monkeypatch, 201)
     push.devices.put(UID, "a", {**web_device(), "p256dh": "broken"})
@@ -486,6 +496,17 @@ def test_a_long_run_repeats_itself_before_the_display_grows_old(shown, monkeypat
     news.frame("delta", {"text": "b"})
     assert said(service) == [("update", "working")] * 2
     assert service.requests[-1].headers["apns-priority"] == "5"
+
+
+def test_a_run_that_waits_in_silence_keeps_its_display(shown):
+    news, service = shown
+    news.frame("hold", {"hold": {"id": "h1"}})
+    live_activity._repeat()
+    news.live.said_at -= live_activity.REPEAT_SECONDS
+    live_activity._repeat()
+    live_activity._repeat()
+    assert said(service) == [("update", "working")] + [("update", "waiting")] * 2
+    assert live_activity.LOOK_SECONDS + live_activity.REPEAT_SECONDS < live_activity.STALE_SECONDS
 
 
 def test_only_a_run_of_this_account_can_be_followed(shown, client):

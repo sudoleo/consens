@@ -388,6 +388,9 @@ class Connections:
             self.guard(tx)
             current = ref.get(transaction=tx).to_dict()
             now = self._open(current["sealed"], identifier)["auth"] if current else {}
+            if now and (now["access"], now["refresh"]) == (private["auth"]["access"], private["auth"]["refresh"]):
+                # Stored by the attempt before, whose answer got lost.
+                return True
             if now.get("access") != stale:
                 return False
             # Another run may have noted a tool's missing access meanwhile.
@@ -403,6 +406,7 @@ class Connections:
                 raise
             except Exception:
                 if attempt == 2:
+                    mcp_oauth.revoke(private["auth"])
                     raise
                 time.sleep(.3 * (attempt + 1))
         if not kept:
@@ -481,14 +485,21 @@ class Connections:
         catalog = Session(address, _bearer(auth)).catalog()
         if not attempt["server"]:
             return self._connect(attempt["name"], address, auth, catalog, revision=revision)
+        replaced = {}
 
         def update(current):
             if current.get("revision") != attempt["revision"]:
                 raise MCPError(CHANGED)
+            replaced.update(self._open(current["sealed"], attempt["server"])["auth"])
             kept = {key: value for key, value in current.items() if key not in {"sign_in", "lease_until"}}
             return self._updated({**kept, "revision": revision, "sealed": self._seal(
                 attempt["server"], {"address": address, "auth": auth})}, catalog)
-        return self._write(attempt["server"], update)
+        server = self._write(attempt["server"], update)
+        # Nobody holds the grant of the sign-in before any more. Should a
+        # service end both with it, the next use asks for one more sign-in.
+        if replaced.get("access") not in ("", auth["access"]) and replaced["refresh"] != auth["refresh"]:
+            mcp_oauth.revoke(replaced)
+        return server
 
     def change(self, identifier, *, default=None, tool=None, right=None, digest=None):
         def update(current):

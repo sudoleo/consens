@@ -15,9 +15,11 @@
  */
 import { keyed } from "./access.mjs";
 import { hashOf } from "./frames.mjs";
-import { told } from "./instructions.mjs";
+import { endOf, told } from "./instructions.mjs";
 
 const PENDING_CHARS = 1000;
+/** Of an answer that is still being written, its end: that is what stands on the screen. */
+const WRITTEN_CHARS = 20_000;
 /** A conversation page of the server's holds as many. */
 const SHOWN = 100;
 const TAG = "the_chat_beside";
@@ -61,7 +63,8 @@ export class Beside {
     return {
       position: done.at(-1)?.position || 0, mark: hashOf(JSON.stringify(done.map(({ id, assistant_response: text }) => [id, text]))),
       conversation: () => framed(told(done)),
-      pending: pending ? framed(`In that chat the agent is still working on this message: ${pending.question.slice(0, PENDING_CHARS).toWellFormed()}`) : "",
+      pending: pending ? framed([`In that chat the agent is still working on this message: ${pending.question.slice(0, PENDING_CHARS).toWellFormed()}`,
+        pending.assistant_response && `What it has written so far:\n${endOf(pending.assistant_response, WRITTEN_CHARS)}`].filter(Boolean).join("\n\n")) : "",
     };
   }
 }

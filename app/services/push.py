@@ -98,6 +98,9 @@ def _one(uid: str, key: str, device: dict, chat: str, kind: str) -> None:
         outcome = _send(transport, key, device, chat, kind)
         if outcome == web_push.RETRY:
             time.sleep(RETRY_SECONDS)
+            if key not in devices.list(uid):
+                # Signed off, or on for another account, in the meantime.
+                return
             outcome = _send(transport, key, device, chat, kind)
         if outcome == web_push.GONE:
             devices.remove(uid, key)

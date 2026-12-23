@@ -105,6 +105,15 @@ test("a chat that changes while it is read is read again", async (t) => {
   assert.equal((await search.find("needle")).results.length, 1);
 });
 
+test("a disk that fails once is asked again by the next search", async (t) => {
+  const { store } = filled(t, [[["needle", "text"]]]);
+  const { turn } = store;
+  store.turn = () => { store.turn = turn; throw Object.assign(new Error("slow"), { code: "EIO" }); };
+  const search = new Search({ store });
+  await search.find("needle").catch(() => {});
+  assert.equal((await search.find("needle")).results.length, 1);
+});
+
 test("two thousand chats are searched in a moment", async () => {
   // Without a disk: writing them would take the test far longer than what it measures.
   const chats = Array.from({ length: 2000 }, (_, index) => ({ id: String(index), turn_count: 1, updated_at: String(9999 - index) }));
@@ -123,6 +132,20 @@ test("an answer is searched as it reads, whatever stands in it", () => {
   const begun = Date.now();
   for (const odd of ["-", "[", "*", " ", "|", "`", "\n", "- ", "[a]("]) plain(odd.repeat(40_000 / odd.length));
   assert.ok(Date.now() - begun < 1500, `${Date.now() - begun} ms`);
+});
+
+test("an answer whose chat was not written any more in a crash brings it back from the archive", async (t) => {
+  const { server, app, home } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "needle"));
+  const ended = app.store.get(chat);
+  app.store.save({ ...ended, archived_at: "2026-12-01T00:00:00.000Z", running: 1, unseen: null, gist: "", answered: false, updated_at: "2026-12-01T00:00:00.000Z" });
+  // A second program on the same folder, as after a crash.
+  const later = await computer(t, { home, start: false });
+  later.app.runs.recover();
+  const found = later.app.store.get(chat);
+  assert.deepEqual([found.archived_at, found.running, found.gist, found.answered, found.updated_at], [null, 0, ended.gist, true, app.store.turn(chat, 1).updated_at]);
+  assert.equal(found.unseen.state, "done");
 });
 
 test("an archived chat is out of the list until something new is said in it", async (t) => {

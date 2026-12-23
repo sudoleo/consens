@@ -7,6 +7,7 @@ from typing import Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -159,7 +160,10 @@ async def finish_sign_in(request: Request, payload: Finish):
     """Redeem the answer. The cookie names the account and proves the browser
     that asked; a request that is signed in as well must be the same account."""
     name = cookie_name(payload.state)
-    signed_in = _chat_uid(request) if request.headers.get("authorization") else ""
+    signed_in = ""
+    if request.headers.get("authorization"):
+        # May ask the database about the account.
+        signed_in = await run_in_threadpool(_chat_uid, request)
     try:
         if not configured():
             raise MCPError(OFF)

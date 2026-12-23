@@ -62,10 +62,12 @@ test("it is asked while the chat's answer is at work, on a computer that takes o
   const waiting = [];
   for (let i = 0; i < app.runs.slots.most; i += 1) waiting.push(server.request("POST", "/agent", question(await newChat(server), "hush")));
   await until(() => waiting.at(-1).text().includes("queued"));
+  // What is written is saved every two seconds.
+  app.runs.keep(app.runs.running.get(chat));
   const beside = await side(server, chat);
   const answer = last(await server.ask("POST", "/agent", question(beside, "how far is it?")));
   assert.equal(answer.turn.status, "completed");
-  assert.match(drivers.claude.log.find((one) => one.text.includes("how far")).text, /^<the_chat_beside>\nIn that chat the agent is still working on this message: hush and long\n<\/the_chat_beside>/);
+  assert.match(drivers.claude.log.find((one) => one.text.includes("how far")).text, /^<the_chat_beside>\nIn that chat the agent is still working on this message: hush and long\n\nWhat it has written so far:\nHello[^<]*<\/the_chat_beside>/);
   assert.ok(app.runs.running.has(chat), "the chat goes on");
   app.runs.stopAll();
 });

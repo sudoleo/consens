@@ -127,7 +127,7 @@ function memoryText(memory) {
 
 const HISTORY_CHARS = 200_000;
 const cutText = (text, room) => (text.length > room ? `${text.slice(0, room).toWellFormed()} […]` : text);
-const endOf = (text, room) => (text.length > room ? `[…] ${text.slice(-room).toWellFormed()}` : text);
+export const endOf = (text, room) => (text.length > room ? `[…] ${text.slice(-room).toWellFormed()}` : text);
 
 /** Several models answered beside each other, and nobody took one of the answers (several.mjs). */
 const byWhom = ({ label, several, picked } = {}) => (several && !picked ? `${several.map((one) => one.label).join(", ")}, side by side` : label || "another model");

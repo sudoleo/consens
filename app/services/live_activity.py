@@ -25,12 +25,15 @@ from app.services.web_push import GONE, RETRY
 WORKING, WAITING = "working", "waiting"
 STALE_SECONDS = 15 * 60
 REPEAT_SECONDS = 10 * 60
+# How often a run that says nothing is looked at.
+LOOK_SECONDS = 60
 RETRY_SECONDS = 2
 # Phones and iPads of one account that show the same chat.
 MAX_ADDRESSES = 5
 
 _lock = threading.Lock()
 _runs: dict[tuple[str, str], "Run"] = {}
+_watching = False
 # One thread: an end never overtakes what was said before it.
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="live-activity")
 
@@ -45,6 +48,7 @@ class Run:
         self.addresses: dict[str, dict] = {}
         with _lock:
             _runs[self.key] = self
+        _watch()
 
     def say(self, state: str | None = None) -> None:
         """The run goes on, in this state (the same as before without one)."""
@@ -84,6 +88,35 @@ class Run:
             logging.info("Live activity event=%s outcome=%s", event, outcome)
         except Exception as exc:  # noqa: BLE001 - the answer does not wait for its display
             logging.warning("Live activity failed category=%s", safe_exception(exc))
+
+
+def _repeat() -> None:
+    """Runs that say nothing for long, one that waits for its user above all."""
+    with _lock:
+        runs = list(_runs.values())
+    for run in runs:
+        run.say()
+
+
+def _watch() -> None:
+    """One thread for all runs, as long as there are any."""
+    global _watching
+    with _lock:
+        if _watching:
+            return
+        _watching = True
+    threading.Thread(target=_watched, name="live-activity-repeat", daemon=True).start()
+
+
+def _watched() -> None:
+    global _watching
+    while True:
+        time.sleep(LOOK_SECONDS)
+        with _lock:
+            if not _runs:
+                _watching = False
+                return
+        _repeat()
 
 
 def follow(uid: str, chat: str, device: dict) -> bool:

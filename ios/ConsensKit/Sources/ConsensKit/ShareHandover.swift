@@ -30,6 +30,7 @@ import UniformTypeIdentifiers
         var texts: [String] = []
         var links: [URL] = []
         var files: [ShareDrop.File] = []
+        var unread: [ShareDrop.File] = []
         for item in items {
             let attachments = item.attachments ?? []
             for provider in attachments {
@@ -40,6 +41,10 @@ import UniformTypeIdentifiers
                     guard files.count < ShareInbox.maxFiles, !Task.isCancelled else { continue }
                     if let file = try await copy(provider, as: type, index: files.count, into: folder) {
                         files.append(file)
+                    } else if provider.suggestedName != nil || type.conforms(to: .image) || type.conforms(to: .pdf) {
+                        let name = FileName.picked(suggested: provider.suggestedName, as: type)
+                        let mime = type.preferredMIMEType ?? "application/octet-stream"
+                        unread.append(.init(name: name, mime: mime, size: 0, copy: nil))
                     }
                 }
             }
@@ -49,6 +54,8 @@ import UniformTypeIdentifiers
                 texts.append(text)
             }
         }
+        // Named, so that the page says it could not be read. Alone, the card says so.
+        if !(texts.isEmpty && links.isEmpty && files.isEmpty) { files += unread }
         let text = ShareDrop.joined(texts: texts, links: links, files: files.map(\.name))
         guard let text, text.count > ShareInbox.maxText else { return ShareDrop(text: text, files: files) }
         let copy = "text.txt"

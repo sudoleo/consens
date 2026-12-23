@@ -37,7 +37,7 @@ public struct ShareDrop: Codable, Equatable, Sendable {
     public static func joined(texts: [String], links: [URL], files: [String] = []) -> String? {
         var pages: [URL] = []
         for link in links where !files.contains(link.lastPathComponent) {
-            if link.path().count > 1, pages.contains(where: { $0.path() == link.path() }) { continue }
+            if pages.contains(where: { samePage($0, link) }) { continue }
             pages.append(link)
         }
         var parts: [String] = []
@@ -46,6 +46,17 @@ public struct ShareDrop: Codable, Equatable, Sendable {
             if !words.isEmpty, !parts.contains(where: { $0.contains(words) }) { parts.append(words) }
         }
         return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
+
+    /// One page under two addresses: its mobile site, or with and without
+    /// what the way there added. Two different queries are two pages.
+    private static func samePage(_ one: URL, _ other: URL) -> Bool {
+        guard one.path().count > 1, one.path() == other.path(), site(one) == site(other) else { return false }
+        return one.query() == other.query() || one.query() == nil || other.query() == nil
+    }
+
+    private static func site(_ url: URL) -> [Substring] {
+        (url.host()?.lowercased() ?? "").split(separator: ".").filter { !["www", "m", "mobile"].contains($0) }
     }
 }
 

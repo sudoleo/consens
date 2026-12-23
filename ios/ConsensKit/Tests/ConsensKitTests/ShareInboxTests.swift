@@ -103,6 +103,10 @@ import UniformTypeIdentifiers
         #expect(ShareDrop.joined(texts: [" \n"], links: []) == nil)
         let open = try #require(URL(string: "https://m.example.org/a?from=mail"))
         #expect(ShareDrop.joined(texts: [], links: [page, open]) == "https://example.org/a")
+        for other in ["https://example.org/a?id=2", "https://example.com/a?id=1"] {
+            let links = try ["https://example.org/a?id=1", other].map { try #require(URL(string: $0)) }
+            #expect(ShareDrop.joined(texts: [], links: links) == "https://example.org/a?id=1\n\n" + other)
+        }
         let homes = try ["https://example.org/", "https://example.com/"].map { try #require(URL(string: $0)) }
         #expect(ShareDrop.joined(texts: [], links: homes) == "https://example.org/\n\nhttps://example.com/")
         #expect(ShareDrop.joined(texts: [], links: [page], files: ["a"]) == nil)

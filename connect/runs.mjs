@@ -142,7 +142,8 @@ export class Runs {
       }
       if (turn?.named) this.consens.over(turn.client_request_id);
       if (turn?.status === "pending") this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
-      else this.store.keep({ ...chat, running: 0 });
+      // The answer had ended, and only its chat was not written any more.
+      else this.store.keep(turn ? this.ended(chat, turn) : { ...chat, running: 0 });
     }
     for (const chat of [...this.store.chats.values()]) {
       if (!chat.picking) continue;
@@ -1085,10 +1086,16 @@ export class Runs {
       });
       if (resumable(turn)) turn.agent_failure.resumable = true;
     } else Object.assign(turn, { status: "completed", completed_at: now, agent_finish_reason: "stop" });
+    return this.ended(chat, turn);
+  }
+
+  /** The chat as its answer that has ended leaves it. */
+  ended(chat, turn) {
+    const failure = turn.status === "failed" ? { code: turn.error_code } : null;
     // A Stop is no news to the person who pressed it, and a helper's end is told by the answer it helps.
     const unseen = failure?.code === "cancelled" || chat.parent ? null
       : { state: failure ? "failed" : "done", provider: turn.provider, turn: turn.id, request: turn.client_request_id, ...helping(turn), ...(failure ? { code: turn.agent_failure.code, resets_at: turn.agent_failure.resets_at, ...(turn.agent_failure.resumable ? { resumable: true } : {}) } : {}) };
-    return { ...chat, updated_at: now, archived_at: null, running: 0, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
+    return { ...chat, updated_at: turn.updated_at, archived_at: null, running: 0, unseen, gist: failure ? "" : undecided(turn) ? this.several.gist(turn) : gistOf(turn.assistant_response), ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
   }
 
   /** The programs of the last chats stay ready for the next question. After a Stop one goes, and with it what its commands left running. */

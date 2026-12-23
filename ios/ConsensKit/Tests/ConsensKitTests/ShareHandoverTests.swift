@@ -87,6 +87,19 @@ import UniformTypeIdentifiers
         #expect(file.data == nil)
     }
 
+    @Test func aFileThatCannotBeReadIsNamedBesideTheOthers() async throws {
+        let broken = NSItemProvider()
+        broken.suggestedName = "scan"
+        broken.registerFileRepresentation(for: .pdf, visibility: .all, openInPlace: false) { done in
+            done(nil, false, CocoaError(.fileReadUnknown))
+            return nil
+        }
+        let items = try #require(try await drop([file("report", [.pdf], "PDF"), broken]))
+        #expect(items.files.map(\.name) == ["report.pdf", "scan.pdf"])
+        #expect(items.files.map { $0.data == nil } == [false, true])
+        #expect(try await drop([broken]) == nil)
+    }
+
     @Test func nothingLeavesNothingBehind() async throws {
         #expect(try await drop([]) == nil)
         #expect(!ShareInbox(folder: folder).holdsSomething())
