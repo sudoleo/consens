@@ -398,7 +398,11 @@
   const base = check => `/connect/d/${encodeURIComponent(check.device)}`;
   const addressOf = check => `${base(check)}/agent/chats/${check.chat}/turns/${check.turn}/review`;
   const atConsens = id => `/agent/connect/reviews/${encodeURIComponent(id)}`;
-  const mark = (check, id, fields = {}) => App.connect.request("PATCH", addressOf(check), { request_id: id, ...fields });
+  // What a check found goes on to the plan that answered, so the computer wants
+  // it signed where it wants a message signed (docs/connect.md "Unterschrift").
+  const signs = check => App.connect.signs(check.key.split(" ")[0]);
+  const lineOf = (check, method) => ({ device: check.device, line: `${method} /agent/chats/${check.chat}/turns/${check.turn}/review` });
+  const mark = (check, id, fields = {}) => App.connect.request("PATCH", addressOf(check), { request_id: id, ...fields }, signs(check) ? lineOf(check, "PATCH") : null);
 
   // Whether an error is a refusal in so many words: nothing began. A gateway
   // that gave up, a body nobody can read or an error without a reason
@@ -504,9 +508,9 @@
     const user = window.auth?.currentUser;
     return App.withRequestDeadline(async signal => {
       const token = await user.getIdToken();
-      const response = await fetch(addressOf(check), { method: "POST", signal,
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model_id: own.model_id, reasoning_effort: "default", client_request_id: id, ...wishes(check), ...ownWords() }) });
+      const response = await App.connectKey.sent({ uid: user.uid, ...lineOf(check, "POST"), sign: signs(check),
+        body: { model_id: own.model_id, reasoning_effort: "default", client_request_id: id, ...wishes(check), ...ownWords() } },
+      body => fetch(addressOf(check), { method: "POST", signal, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body }));
       if (response.ok && /event-stream/.test(response.headers.get("Content-Type") || "")) {
         response.body?.cancel().catch(() => {});
         return undefined;

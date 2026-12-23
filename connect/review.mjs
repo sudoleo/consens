@@ -185,8 +185,8 @@ export class Reviews {
     }
   }
 
-  /** The end of a check at consens: what was found, or why there is nothing. Null when it is not one of this answer. */
-  finish(turn, given, code) {
+  /** The end of a check at consens: what was found, or why there is nothing. Null when it is not one of this answer. Unless it is `heeded`, what was found is only shown (api.mjs). */
+  finish(turn, given, code, heeded = true) {
     const { agent_review: review, ...rest } = turn;
     // consens refused it: nothing ran, nothing was paid.
     if (code === "not_started") {
@@ -198,7 +198,7 @@ export class Reviews {
       return this.save({ ...turn, agent_review: { ...review, status: "failed", completed_at: new Date().toISOString(), audit: { reviewers: [reviewer] } } });
     }
     if (given.answer_hash !== review.answer_hash || !REVIEW_STATES.includes(given.status)) return null;
-    const audit = { ...foreignReview(given.audit, turn.assistant_response), ...(review.audit.feedback ? { feedback: review.audit.feedback } : {}) };
+    const audit = { ...foreignReview(given.audit, turn.assistant_response), ...(heeded && review.audit.feedback ? { feedback: review.audit.feedback } : {}) };
     const { ground, wish, stopped } = this.sent(turn, review.request_id) || { stopped: "unavailable" };
     this.away.delete(`${turn.chat_id} ${review.request_id}`);
     const { review: ended, pass } = this.mender.prepare(turn, { ...review, status: given.status, completed_at: new Date().toISOString(), audit }, { wish, stopped });

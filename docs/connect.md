@@ -1359,7 +1359,9 @@ der Kontoeinstellung `findings_to_agent` gehen alle Anmerkungen zur Antwort in *
 Durchgang an die Sitzung, die geantwortet hat. Sie schreibt den Satz neu oder sagt in
 einem Satz, warum er stehen bleibt. Gilt für alle drei Quellen und für eine angeklickte
 Prüfung, wenn ein Prüfer gewählt ist (dort stand, wer zahlt); die Oberfläche schickt dafür
-`findings_to_agent: true` mit `POST` oder dem ersten `PATCH …/review`.
+`findings_to_agent: true` mit `POST` oder dem ersten `PATCH …/review`. Damit sagt die Prüfung der KI
+etwas: Wo der Chat für eine Nachricht eine [Unterschrift](#unterschrift) verlangt, brauchen `POST`, das
+erste `PATCH` und das mit dem Ergebnis sie auch. Ohne sie stehen die Anmerkungen nur bei der Antwort.
 
 - **Es zahlt das antwortende Abo**, eine Anfrage je Antwort. Ohne Anmerkungen gibt es
   keine, eine zweite nach einer unbrauchbaren Ausgabe auch nicht.
@@ -1741,7 +1743,8 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
   auf jeder Stufe: Die nächste Antwort liest sie alle. Sonst 409 `chat_unsigned`, und die
   Seite bietet einen neuen Chat an. Auch deshalb unterschreibt sie immer, sobald sie kann.
   Chats aus der Zeit davor gelten als nicht unterschrieben. Ein abgezweigter Chat gilt nur
-  dann als unterschrieben, wenn jeder Chat es ist, aus dem seine Nachrichten stammen.
+  dann als unterschrieben, wenn jeder Chat es ist, aus dem seine Nachrichten stammen. Wird aus einer
+  Nebenfrage ohne Unterschrift ein eigener Chat, beginnt er auf `own`.
 - Über dem Erteilten: 409 `access_denied`. Unbekannter Ordner: 409 `folder_unknown`.
   Verschoben, gelöscht oder inzwischen gesperrt: 409 `folder_gone`. Nie wird still
   etwas anderes genommen.
@@ -1753,7 +1756,8 @@ Auf `folder` und `all` brauchen auch Notizen (`…/notes`) eine Unterschrift. **
 aufrufen. Helfer erben die Stufe ihres Chats und bekommen nie mehr. Zwei Routen kommen
 auf jeder Stufe ohne aus:
 - `…/review`: Der Prüfer bekommt nur den Text des Chats, in einem leeren Ordner ohne
-  Dateien und Befehle, und nichts aus dieser Anfrage außer Modell und Nachdenken.
+  Dateien und Befehle, und aus dieser Anfrage nur Modell, Nachdenken und die Worte des Nutzers an seine
+  Prüfer. Was er findet, erfährt die KI des Chats nur mit Unterschrift ([Verfeinern](#verfeinern)).
 - `…/notes/{note}/now`: Sie trägt keinen Text und kennt nur Notizen, die mit Unterschrift
   angekommen sind.
 

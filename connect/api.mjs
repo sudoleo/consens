@@ -347,6 +347,24 @@ export class Api {
     return { place, device };
   }
 
+  /**
+   * Whether the notes of a check may go on to the AI of this chat: they are said
+   * to it like a message, so they need what a message there needs. Without it
+   * they stand beside the answer and nowhere else.
+   */
+  heeded(asked, id) {
+    try {
+      this.access.admit(asked, { always: true });
+      return true;
+    } catch (error) {
+      // An approved browser whose clock is off signs once more.
+      if (!(error instanceof Refusal) || error.code === "proof_expired") throw error;
+    }
+    if (keyed(this.runs.owner(id))) return false;
+    this.runs.unsigned(id);
+    return true;
+  }
+
   /** Whether the cut-off answer the person clicked is still what the chat ends with. */
   goesOn(id, clicked) {
     const last = this.store.turn(id, this.store.get(id).turn_count);
@@ -434,7 +452,8 @@ export class Api {
    * and brings back what they found. So this is where it goes out, and nothing
    * is handed over before the same question as for a plan (gate.mjs).
    */
-  checked({ json: body }, id, turnId) {
+  checked(asked, id, turnId) {
+    const { json: body } = asked;
     // A page that does not say whether somebody clicked: the answer knows whether it was to be checked by itself.
     const { request_id: request, review: given, code, automatic } = body;
     const ends = given !== undefined || code !== undefined;
@@ -447,19 +466,22 @@ export class Api {
     if (ends) {
       // Its own Stop may not have come through, or only after this.
       if (ours && body.stopped === true) this.reviews.halted(id, request);
-      const ended = ours && this.reviews.finish(turn, given, code);
+      const heeded = !given || !ours || !turn.agent_review.audit.feedback || this.heeded(asked, id);
+      const ended = ours && this.reviews.finish(turn, given, code, heeded);
       return ended ? reviewed(ended) : refuse(409, "answer_unavailable", "This check does not belong to the answer.");
     }
     if (!ours && this.reviews.stands(turn, request)) return reviewed(turn);
     const closed = this.unreviewable(turn);
     if (closed) return closed;
-    const asked = (ours && this.reviews.sent(turn, request)) || this.checks.atConsens(turn, typeof automatic === "boolean" ? automatic : turn.agent_settings.check === "consens");
-    if (asked.stopped || this.runs.gate.refused(asked)) return refuse(409, this.runs.shut ? "device_offline" : "cancelled");
-    return reviewed(ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true, ...asked }), { request: reviewMaterial(turn, this.reviews.before(turn)) });
+    const under = (ours && this.reviews.sent(turn, request)) || this.checks.atConsens(turn, typeof automatic === "boolean" ? automatic : turn.agent_settings.check === "consens");
+    if (under.stopped || this.runs.gate.refused(under)) return refuse(409, this.runs.shut ? "device_offline" : "cancelled");
+    const begun = ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true && this.heeded(asked, id), ...under });
+    return reviewed(begun, { request: reviewMaterial(turn, this.reviews.before(turn)) });
   }
 
   /** A plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
-  async review({ json: body }, id, turnId) {
+  async review(asked, id, turnId) {
+    const { json: body } = asked;
     const signedIn = this.providers.now();
     const request = body.client_request_id;
     const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
@@ -477,7 +499,7 @@ export class Api {
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(turn, {
       // Whoever is signed in now is who the person asks, also where somebody else wrote the answer.
-      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true, own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
+      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true && this.heeded(asked, id), own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }

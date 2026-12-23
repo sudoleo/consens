@@ -16,6 +16,17 @@ const WHERE = {
   all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder; the app cannot take changes back.",
 };
 
+/** Both come over the line, so only what is one gets into the instructions. */
+const LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/i;
+function zoneOf(timezone) {
+  try {
+    const { timeZone } = new Intl.DateTimeFormat("en", { timeZone: timezone || undefined }).resolvedOptions();
+    return timezone || timeZone;
+  } catch {
+    return "";
+  }
+}
+
 /** For a question on the side (beside.mjs). */
 const SIDE = "This is a side question: the person asks it beside a chat they have with an agent on their computer. That chat stands in <the_chat_beside>. It goes on without this one and never sees this question or its answer unless the person takes it over. The working folder, the files and the commands are only available in that chat; here you have the web search.";
 
@@ -84,19 +95,15 @@ export function projectRules(folder) {
  * has no folder at all (beside.mjs).
  */
 export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = false, reads = [], copies = false, skills = [], date = new Date() }) {
-  const { language, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone, memory } = profile;
-  let day = "";
-  try {
-    day = new Intl.DateTimeFormat("en-CA", { timeZone: timezone || undefined, dateStyle: "full" }).format(date);
-  } catch {
-    day = date.toDateString();
-  }
+  const { language, memory } = profile;
+  const timezone = zoneOf(profile.timezone);
+  const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
   return [
     ...(helper ? ["Another model in the consens app gave you this task as part of its own. Your final text goes back to it. The person it answers can read along."]
       : ["You answer a person in the consens app, in a chat window that shows Markdown.", "Answer directly and in plain words. Reply in the language of the question."]),
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
-    language ? `The app is set to this language: ${String(language).slice(0, 20)}.` : "",
-    `Today is ${day}.${timezone ? ` The person's time zone is ${String(timezone).slice(0, 64)}.` : ""}`,
+    LANGUAGE.test(language) ? `The app is set to this language: ${language}.` : "",
+    `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
     ...(side ? [SIDE] : [whereOf({ access, helper, project, copy }), runs(access, commands)]),
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
