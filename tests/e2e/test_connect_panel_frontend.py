@@ -242,8 +242,7 @@ def test_it_stays_from_chat_to_chat_and_never_comes_by_itself(browser, phase4_se
         panel.get_by_role("button", name=re.compile("^Änderungen")).click()
         level(panel)
         choose(page, "Impressum prüfen")
-        expect(panel).to_be_hidden()
-        expect(page.locator("#connectPanelButton")).to_be_hidden()
+        expect(level(panel).locator("h2").first).to_have_text("Dieser Chat")
         choose(page, "Kontaktseite")
         expect(level(panel).locator("h2").first).to_have_text("website")
         level(panel).get_by_role("button", name="Leiste schließen").click()
@@ -258,10 +257,9 @@ def test_it_stays_from_chat_to_chat_and_never_comes_by_itself(browser, phase4_se
         context.close()
 
 
-def test_a_chat_without_a_project_has_it_for_its_helpers(browser, phase4_server):
-    context, page = begin(browser, phase4_server, DESKTOP, Desk(project=None), wait=False)
+def test_a_chat_without_a_project_has_it_too(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk(project=None))
     try:
-        expect(page.locator("#connectPanelButton")).to_be_hidden()
         calls_for_help(page, team()[1:])
         top = level(open_panel(page))
         expect(top.locator("h2")).to_have_text("Dieser Chat")

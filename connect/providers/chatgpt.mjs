@@ -6,6 +6,7 @@ import path from "node:path";
 import { ASK_USER, codexRequest } from "../asking.mjs";
 import { Answer, clip, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
+import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines } from "../process.mjs";
@@ -91,6 +92,7 @@ export class ChatGPTTurn {
   constructor({ workspace, emit, finish, goOn = () => {}, thread, model, limits = {} }) {
     Object.assign(this, { workspace, emit, finish, goOn, thread, model, limits });
     this.answer = new Answer(emit);
+    this.drafts = new Drafts({ emit, shown: (file) => shownPath(workspace, file) });
     this.id = "";
     this.usage = null;
     this.open = "";
@@ -136,13 +138,28 @@ export class ChatGPTTurn {
         this.answer.add(item.text);
       }
       this.open = item.id;
+      // Codex says of a message whether it is the answer or comes before a step. A file it writes next takes a minute, and until then the words would stand there as the answer.
+      if (completed && item.phase === "commentary") {
+        this.spoken = this.answer.text;
+        this.answer.setAside();
+      }
       return;
     }
+    if (item.type === "reasoning" && !completed) this.emit({ k: "thinking" });
     if (item.type === "contextCompaction") this.emit({ k: "compact", state: completed ? "compacted" : "compacting" });
     if (item.type === "fileChange" && completed) this.emit({ k: "wrote", steps: codexWrote(item) });
     const tool = describe(item, this.workspace);
     if (!tool) return;
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
+  }
+
+  /** A piece of a call the model is still writing (drafting.mjs). */
+  drafting({ begin, kind, name, add, piece, end }) {
+    if (begin) {
+      this.answer.setAside();
+      this.drafts.begin(begin, kind, name);
+    } else if (add) this.drafts.add(add, piece);
+    else if (end) this.drafts.end(end);
   }
 
   completed(turn) {
@@ -164,6 +181,8 @@ export class ChatGPTTurn {
       k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0,
     });
     this.answer.settle("succeeded");
+    // Nothing came after it, so it was the answer.
+    if (!this.answer.text && this.spoken) this.answer.add(this.spoken);
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
   }
 
@@ -227,9 +246,14 @@ export class ChatGPTSession {
     if (access !== "all") writePrivate(path.join(tmp, GIT_CONFIG), gitConfig(access));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
-      env: childEnv(env, { CODEX_HOME: codexHome, ...(tools ? besideProxy(env) : {}), ...overrides }),
+      env: childEnv(env, { CODEX_HOME: codexHome, ...(review || mend ? {} : { RUST_LOG: CODEX_LOG }), ...(tools ? besideProxy(env) : {}), ...overrides }),
       tmp: commands ? tmp : "", orphans: access === "own",
       onMessage: (message) => this.message(message),
+      onLog: review || mend ? null : (line) => {
+        const said = codexPiece(line);
+        if (said) this.turn?.drafting(said);
+        return Boolean(said);
+      },
       onExit: () => {
         for (const { reject } of this.calls.values()) reject(new Error("exit"));
         this.calls.clear();

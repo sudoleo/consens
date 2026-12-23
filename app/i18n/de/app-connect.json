@@ -497,7 +497,7 @@
   "The AI asked to run a command outside the folder": "Die KI wollte einen Befehl außerhalb des Ordners ausführen",
   "May {provider} read pages from {host}?": "Darf {provider} Seiten von {host} lesen?",
   "May {provider} reach {host} with a command?": "Darf {provider} mit einem Befehl auf {host} zugreifen?",
-  "Project and helpers": "Projekt und Helfer",
+  "Chat details": "Details zum Chat",
   "Open folder": "Ordner öffnen",
   "Open in Finder": "Im Finder öffnen",
   "Open in Explorer": "Im Explorer öffnen",
@@ -508,6 +508,6 @@
   "{helper} has a question": "{helper} hat eine Frage",
   "A folder of its own for this chat": "Eigener Ordner für diesen Chat",
   "Earlier": "Früher",
-  "Project and helpers. Something is waiting for you.": "Projekt und Helfer. Etwas wartet auf dich.",
+  "Chat details. Something is waiting for you.": "Details zum Chat. Etwas wartet auf dich.",
   "This chat": "Dieser Chat"
 }

@@ -1602,5 +1602,15 @@
   "This couldn’t be loaded.": "Das konnte nicht geladen werden.",
   "The chat couldn’t be kept. Try again.": "Der Chat konnte nicht behalten werden. Versuch es noch mal.",
   "Files can only be added in the chat itself.": "Dateien gehen nur im Chat selbst.",
-  "Your saved chats are full. Delete an old chat, then try again.": "Dein Speicher für Chats ist voll. Lösch einen alten Chat und versuch es noch mal."
+  "Your saved chats are full. Delete an old chat, then try again.": "Dein Speicher für Chats ist voll. Lösch einen alten Chat und versuch es noch mal.",
+  "Running the tests…": "Führt die Tests aus…",
+  "Building the project…": "Baut das Projekt…",
+  "Working with Git…": "Arbeitet mit Git…",
+  "Searching the files…": "Durchsucht die Dateien…",
+  "Looking at the files…": "Sieht sich die Dateien an…",
+  "Organizing files…": "Ordnet Dateien…",
+  "Loading something from the web…": "Lädt etwas aus dem Netz…",
+  "Running a script…": "Führt ein Skript aus…",
+  "Still writing…": "Schreibt weiter…",
+  "Working on your computer…": "Arbeitet auf deinem Computer…"
 }
