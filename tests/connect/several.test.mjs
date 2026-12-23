@@ -48,6 +48,23 @@ test("everyone knows the conversation, answers in a folder of its own and is one
   assert.equal((await server.ask("GET", "/bookmarks")).json.bookmarks.length, 1);
 });
 
+test("while all of them wait for room the task waits, and runs with the first that begins", async (t) => {
+  const { server, app } = await computer(t, { slots: 2 });
+  const page = server.request("GET", "/tasks");
+  const busy = [];
+  for (const words of ["slow one", "slow two"]) {
+    const chat = await newChat(server);
+    busy.push(server.ask("POST", "/agent", question(chat, words)));
+    await until(() => app.runs.running.get(chat)?.queued === false);
+  }
+  const chat = await newChat(server);
+  const asked = server.ask("POST", "/agent", question(chat, "slow three", all(OPUS, GPT)));
+  const seen = () => frames(page.text()).flatMap((frame) => frame.data.tasks || []).filter(({ id }) => id === chat).map(({ state }) => state);
+  await Promise.all([asked, ...busy]);
+  await until(() => seen().at(-1) === "done");
+  assert.deepEqual(seen().filter((state, i, every) => state !== every[i - 1]), ["queued", "running", "done"]);
+});
+
 test("the chat goes on with the answer that was taken: its text, files, folder and record", async (t) => {
   const { server, app, drivers } = await computer(t);
   const chat = await newChat(server);

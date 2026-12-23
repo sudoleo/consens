@@ -18,6 +18,7 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 
 import { count, lineDiff, places } from "./diff.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
+import { ignoredIn } from "./ignored.mjs";
 import { readJson } from "./paths.mjs";
 import { plainName } from "./places.mjs";
 import { openNoLinks } from "./workspace.mjs";
@@ -41,22 +42,28 @@ const SKIP = new Set([
 const BUILT = new Set(["build", "dist", "out"]);
 const BUILDS = ["package.json", "pyproject.toml", "setup.py", "Cargo.toml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "composer.json"];
 
-/** One file as it stands in a list. `one`: it has no second name, which may belong to a file elsewhere. */
-const entryOf = ({ size, mtimeMs, ctimeMs, ino, nlink, mode, birthtimeMs }) => ({
-  size, mtimeMs, ino, stamp: `${size} ${mtimeMs} ${ctimeMs} ${ino}`, one: nlink === 1, mode: mode & 0o777, born: birthtimeMs,
-});
+/** One file or link as it stands in a list. `one`: a file without a second name, which may belong to one elsewhere. Rights of a link are none of its own. */
+const entryOf = (stat) => {
+  const { size, mtimeMs, ctimeMs, ino, nlink, mode, birthtimeMs } = stat;
+  const link = stat.isSymbolicLink();
+  return { size, mtimeMs, ino, stamp: `${size} ${mtimeMs} ${ctimeMs} ${ino}`, one: nlink === 1 && !link, mode: link ? null : mode & 0o777, born: birthtimeMs };
+};
 
-const nobody = () => ({ files: new Map(), dirs: new Set(), unseen: new Set(), whole: true });
+const nobody = () => ({ files: new Map(), dirs: new Set(), unseen: new Set(), aside: new Set(), inside: new Set(), whole: true });
 
 /**
- * Every plain file of a folder. Links are left alone, wherever they lead.
+ * Every plain file of a folder, and every link as such: nobody looks where it leads.
  * `unseen` is what nobody looked at or the disk said nothing about. A folder
  * that was there `before` the answer is treated as it was then: with its
  * Makefile gone, `dist` would otherwise suddenly be full of new files.
+ * `aside` are those of `unseen` that hold what is made there and not written:
+ * what a build leaves, and folders the project's .gitignore names, which `left`
+ * tells. Thousands of files in there would hide the few that matter. Single
+ * files it names are listed, for a changed .env is worth knowing.
  */
-export function list(folder, { limits = LIMITS, before = null, over = () => false } = {}) {
+export function list(folder, { limits = LIMITS, before = null, over = () => false, left = () => false } = {}) {
   const found = nobody();
-  const { files, dirs, unseen } = found;
+  const { files, dirs, unseen, aside } = found;
   const visit = (dir, depth) => {
     const here = path.relative(folder, dir);
     let entries;
@@ -78,14 +85,16 @@ export function list(folder, { limits = LIMITS, before = null, over = () => fals
       const full = path.join(dir, entry.name);
       const name = path.relative(folder, full);
       if (entry.isDirectory()) {
-        if (before?.unseen.has(name) || (builds && BUILT.has(entry.name) && !before?.dirs.has(name))) unseen.add(name);
+        const made = before?.aside.has(name) || (!before?.dirs.has(name) && ((builds && BUILT.has(entry.name)) || left(name.split(path.sep).join("/"), true)));
+        if (made) aside.add(name);
+        if (made || before?.unseen.has(name)) unseen.add(name);
         else if (depth >= limits.depth) found.whole = false;
         else {
           dirs.add(name);
           visit(full, depth + 1);
         }
       }
-      if (!entry.isFile()) continue;
+      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
       try {
         files.set(name, entryOf(fs.lstatSync(full)));
       } catch (error) {
@@ -94,7 +103,29 @@ export function list(folder, { limits = LIMITS, before = null, over = () => fals
     }
   };
   visit(folder, 0);
+  if (!before) found.inside = namesIn(folder, aside, { limits, over });
   return found;
+}
+
+/** The names of all files in these folders, or null when they are too many: only so is one the AI wrote there known to be new. */
+function namesIn(folder, dirs, { limits, over }) {
+  const names = new Set();
+  const next = [...dirs];
+  try {
+    while (next.length) {
+      const dir = next.pop();
+      if (over()) return null;
+      for (const entry of fs.readdirSync(path.join(folder, dir), { withFileTypes: true })) {
+        if (SKIP.has(plainName(entry.name))) continue;
+        if (entry.isDirectory()) next.push(path.join(dir, entry.name));
+        else if (names.size >= limits.files) return null;
+        else names.add(path.join(dir, entry.name));
+      }
+    }
+  } catch {
+    return null;
+  }
+  return names;
 }
 
 /** Whether `name` or a folder it lies in is one of these. */
@@ -147,9 +178,14 @@ export function copy(job, { limits = LIMITS, over = () => false, ready = () => {
     if (there && (!plain(there) || there.size === file.size)) continue;
     const found = readText(job.folder, name, limits.file);
     if (found?.stamp !== file.stamp) continue;
-    if (there) fs.rmSync(target);
-    // Only where nothing is, so never through a link.
-    fs.writeFileSync(target, found.bytes, { mode: 0o600, flag: "wx" });
+    if (there) fs.rmSync(target, { force: true });
+    try {
+      // Only where nothing is, so never through a link.
+      fs.writeFileSync(target, found.bytes, { mode: 0o600, flag: "wx" });
+    } catch (error) {
+      // Another answer in this folder copies the same files right now.
+      if (error.code !== "EEXIST") throw error;
+    }
   }
 }
 
@@ -165,15 +201,33 @@ function copied(job, name, file) {
   }
 }
 
-/** What is different in the folder now, for the turn, or null. `job.after` is how it was found. */
+/** Files the AI says it edited and the list does not have. Only names from inside the folder count. */
+function add(files, folder, edited) {
+  for (const given of edited) {
+    const name = path.normalize(given);
+    const parts = name.split(path.sep);
+    if (path.isAbsolute(name) || parts.includes("..") || parts.some((part) => SKIP.has(plainName(part))) || files.has(name)) continue;
+    try {
+      if (fs.realpathSync(path.dirname(path.join(folder, name))) !== path.dirname(path.join(folder, name))) continue;
+      const stat = fs.lstatSync(path.join(folder, name));
+      if (stat.isFile()) files.set(name, entryOf(stat));
+    } catch { /* not there any more */ }
+  }
+}
+
+/** What is different in the folder now, for the turn, or null. `job.after` is how it was found, `job.edited` what the AI says of it. */
 export function compare(job, { limits = LIMITS, over = () => false } = {}) {
   const { before, folder } = job;
   // Another folder lies there by now, and nothing in it is this answer's.
   if (!sameFolder(job.at, identityOf(folder))) return null;
-  const after = list(folder, { limits, before, over });
+  const after = list(folder, { limits, before, over, left: job.left });
   job.after = after;
+  const partial = !before.whole || !after.whole;
+  const made = (name) => under(after.aside, name);
+  const edited = new Set((job.edited || []).map((name) => path.normalize(name)).filter((name) => partial || made(name)));
+  add(after.files, folder, edited);
   const names = [...new Set([...before.files.keys(), ...after.files.keys()])].sort()
-    .filter((name) => ![before, after].some(({ unseen }) => under(unseen, name)));
+    .filter((name) => (edited.has(name) && made(name)) || ![before, after].some(({ unseen }) => under(unseen, name)));
   const found = [];
   const shown = [];
   let room = limits.shown;
@@ -182,27 +236,29 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
     if (old?.stamp === now?.stamp) continue;
     // A list that stopped halfway says nothing about what is not in it.
     if (!now && !after.whole) continue;
-    if (!old && !before.whole && now.born < job.begun) continue;
+    const unknown = !old && (made(name) ? !before.inside || before.inside.has(name) : !before.whole && now.born < job.begun);
+    if (unknown && !edited.has(name)) continue;
     const looks = found.length < LISTED && !over();
     const was = looks && old ? copied(job, name, old) : null;
     const is = looks && now ? readText(folder, name, limits.file)?.bytes || null : null;
     const same = was && is ? was.equals(is) : old && now && old.size === now.size && old.mtimeMs === now.mtimeMs && old.ino === now.ino;
-    const rights = old && now && old.mode !== now.mode ? { rights: [rightsOf(old.mode), rightsOf(now.mode)] } : {};
+    const rights = old && now && ![old.mode, now.mode].includes(null) && old.mode !== now.mode ? { rights: [rightsOf(old.mode), rightsOf(now.mode)] } : {};
     if (same && !rights.rights) continue;
-    const diff = !same && (!old || was) && (!now || is) ? lineDiff(String(was || ""), String(is || "")) : [];
+    const diff = !same && !unknown && (!old || was) && (!now || is) ? lineDiff(String(was || ""), String(is || "")) : [];
     const { added, removed } = count(diff);
-    const file = { path: name.split(path.sep).join("/"), kind: !old ? "added" : !now ? "deleted" : "changed", added, removed };
-    // Other line ends are no lines to show.
+    const file = { path: name.split(path.sep).join("/"), kind: unknown || (old && now) ? "changed" : now ? "added" : "deleted", added, removed };
+    // Other line ends are no lines to show, but the reason why it is listed.
+    const ends = !same && was && is && !rights.rights && !added && !removed ? { ends: true } : {};
     const part = places(diff, Math.min(room, SHOWN_LINES));
     for (const [, text] of part.lines) room -= text.length + 1;
     const lines = part.lines.length > 0;
     shown.push(lines ? { path: file.path, kind: file.kind, ...part } : null);
-    found.push({ ...file, lines, ...rights });
+    found.push({ ...file, lines, ...rights, ...ends });
   }
   // Looking took its time, and what was found is another folder's then as well.
   if (!found.length || !sameFolder(job.at, identityOf(folder))) return null;
   const written = write(job, shown.slice(0, LISTED));
-  return { files: found.slice(0, LISTED).map((file) => (written ? file : { ...file, lines: false })), more: Math.max(0, found.length - LISTED) };
+  return { files: found.slice(0, LISTED).map((file) => (written ? file : { ...file, lines: false })), more: Math.max(0, found.length - LISTED), ...(partial ? { partial } : {}) };
 }
 
 /** Returns whether the lines are there to be shown. */
@@ -250,20 +306,21 @@ const attempt = (work) => {
 };
 
 /** What the thread does: `before` an answer, and once more when it is told that the answer is over. */
-function look({ flag, limits, ...job }) {
+function look({ flag, limits, home, ...job }) {
   const over = () => Atomics.load(flag, 0) === 1;
   const until = Date.now() + limits.before - MARGIN;
   job.before = nobody();
   let ready = () => { ready = () => {}; parentPort.postMessage({ ready: true }); };
-  parentPort.once("message", ({ shown, used }) => {
+  parentPort.once("message", ({ shown, used, edited }) => {
     const end = Date.now() + limits.after - MARGIN;
-    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, log }), { limits, over: () => Date.now() > end })) });
+    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, edited, log }), { limits, over: () => Date.now() > end })) });
     if (!used.includes(job.place)) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path.basename(copyOf(job, name, file)))))));
     attempt(() => clean(path.dirname(job.place), used, limits));
     parentPort.close();
   });
   attempt(() => {
-    job.before = list(job.folder, { limits, over: () => over() || Date.now() > until });
+    job.left = ignoredIn(job.folder, home);
+    job.before = list(job.folder, { limits, left: job.left, over: () => over() || Date.now() > until });
     copy(job, { limits, over, ready: () => ready() });
   });
   ready();
@@ -276,9 +333,9 @@ if (!isMainThread && workerData?.changes === "clean") attempt(() => clean(worker
 const thread = (data) => new Worker(new URL(import.meta.url), { workerData: data });
 
 export class Changes {
-  /** `kept(chat)` is the folder for what is shown of a chat's answers. The one above it is there as long as the chat. */
-  constructor({ dir, kept, limits = {}, log = () => {}, start = thread }) {
-    Object.assign(this, { dir, kept, limits: { ...LIMITS, ...limits }, log, start });
+  /** `home`: a repository further up than that says nothing about a folder. `kept(chat)` is the folder for what is shown of a chat's answers. The one above it is there as long as the chat. */
+  constructor({ dir, kept, home = "", limits = {}, log = () => {}, start = thread }) {
+    Object.assign(this, { dir, kept, home, limits: { ...LIMITS, ...limits }, log, start });
     this.jobs = new Set();
   }
 
@@ -286,7 +343,7 @@ export class Changes {
   begin({ chat, turn, folder }) {
     const job = { chat, turn, place: path.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null };
     this.jobs.add(job);
-    job.worker = this.run({ changes: "look", folder, at: identityOf(folder), place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits });
+    job.worker = this.run({ changes: "look", folder, at: identityOf(folder), place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits, home: this.home });
     job.ready = reply(job.worker, "ready", this.limits.before);
     return job;
   }
@@ -305,14 +362,14 @@ export class Changes {
     }
   }
 
-  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. */
-  async finish(job) {
+  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. */
+  async finish(job, edited = []) {
     if (!this.jobs.delete(job) || !job.worker) return null;
     const { chat, turn, worker, flag } = job;
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
     const changes = reply(worker, "changes", this.limits.after);
-    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), used: this.used() });
+    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), used: this.used(), edited });
     return changes;
   }
 

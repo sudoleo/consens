@@ -47,6 +47,9 @@ export function helping(turn) {
 /** Whether an answer or one of its helpers waits for the person. */
 export const waits = (run) => Boolean(run.holds?.open || run.helpers?.some(({ helper }) => helper.waiting));
 
+/** Whether an answer waits for room. One of several models does nothing itself: it waits as long as all of them do. */
+const inLine = (run) => run.queued || Boolean(run.several && run.helpers.every(({ helper }) => helper.state === "queued"));
+
 /** The turn a page must show for the news of a chat to be over. A chat from before that was kept names none: its last one then. */
 export const newsOf = (chat) => chat.unseen.turn || chat.turns?.at(-1);
 
@@ -75,8 +78,8 @@ export class Tasks {
     const shared = { id, title: chat.title, updated_at: chat.updated_at };
     if (run) {
       return {
-        ...shared, state: run.queued ? "queued" : "running", request: run.request, provider: run.provider, label: run.turn.agent_settings.label,
-        since: new Date(run.startedAt).toISOString(), step: run.queued ? null : run.step || null, ...(waits(run) ? { waiting: true } : {}), ...helping(run.turn),
+        ...shared, state: inLine(run) ? "queued" : "running", request: run.request, provider: run.provider, label: run.turn.agent_settings.label,
+        since: new Date(run.startedAt).toISOString(), step: inLine(run) ? null : run.step || null, ...(waits(run) ? { waiting: true } : {}), ...helping(run.turn),
       };
     }
     if (!chat.unseen) return null;

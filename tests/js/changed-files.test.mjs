@@ -40,6 +40,15 @@ describe('the list', () => {
     expect(box().querySelectorAll('.changed-files-item')).toHaveLength(200);
   });
 
+  it('says why a file without lines stands there, and that not every file was looked at', () => {
+    const plain = { added: 0, removed: 0, lines: false };
+    const { box, draw } = boot({ files: [file('a.txt', { ...plain, ends: true }), file('b.sh', { ...plain, rights: ['644', '755'] }), file('c.bin', plain)] });
+    expect([...box().querySelectorAll('.changed-files-item')].map(row => row.querySelector('.changed-files-kind')?.textContent)).toEqual(['Line endings changed', 'Can be run now', undefined]);
+    expect(box().querySelector('.changed-files-note')).toBe(null);
+    draw({ partial: true });
+    expect(box().querySelector('.changed-files-note').textContent).toBe('This folder is too large to check every file.');
+  });
+
   it('stays the same node while the answer is drawn again, and goes with it', () => {
     const { box, draw } = boot();
     const first = box(), row = first.querySelector('li');

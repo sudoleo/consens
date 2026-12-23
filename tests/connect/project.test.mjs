@@ -199,6 +199,15 @@ test("lines are worked out only as far as a model gets them", async (t) => {
   assert.equal(looked, 4);
 });
 
+test("a deleted file takes no room from the lines of the others", async (t) => {
+  const { project, copies, put } = place(t, { "a.txt": "x\n".repeat(900) });
+  const { id, folder } = await copies.make(project, "x");
+  fs.rmSync(path.join(folder, "a.txt"));
+  put(folder, { "b.txt": "new\n" });
+  const { files } = await copies.missing(id, undefined, { room: 1000 + "x\n".repeat(900).length });
+  assert.deepEqual(files.map(({ path: name, kind, text }) => [name, kind, text.split("\n").at(-1)]), [["a.txt", "deleted", ""], ["b.txt", "added", "+new"]]);
+});
+
 test("a file .gitignore names is changed like any other if the project had it before", async (t) => {
   const { copies, put } = place(t, { ".gitignore": "*.log\n", "old.log": "old\n" });
   const { id, folder } = await copies.make(path.join(copies.files, "..", "Projekt"), "x");

@@ -42,6 +42,15 @@ async function place(t, files = {}, options = {}) {
   return { ...all, user, project, read, folders, chat: await newChat(all.server) };
 }
 
+test("in a folder too large to look at whole, what the AI and its helpers say they wrote is listed", async (t) => {
+  const { app, server, chat } = await place(t);
+  app.changes.limits.files = 2;
+  for (const [words, name] of [["file", "ergebnis.csv"], [hand("bring own words"), "a.txt"]]) {
+    const { turn } = last(await server.ask("POST", "/agent", question(chat, words)));
+    assert.deepEqual([turn.changes.files.map(({ path: listed }) => listed), turn.changes.partial], [[name], true]);
+  }
+});
+
 test("helpers work in the project itself, and what they changed there is shown with the answer they helped", async (t) => {
   const { server, app, drivers, project, read, folders, chat } = await place(t);
   const { turn, response } = last(await server.ask("POST", "/agent", question(chat, hand(save({ "a.txt": lines({ 2: "two" }) }), { task: save({ "new/b.txt": "b\n" }), model: GPT }))));

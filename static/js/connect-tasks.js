@@ -221,11 +221,18 @@
 
   const latest = (events, wanted) => (Array.isArray(events) ? events : []).findLast?.(wanted) || null;
 
+  // Whether a run waits for room. A question to several models does as long as all of them do.
+  function inLine(events) {
+    const helpers = latest(events, item => item.name === "ask_several")?.helpers;
+    return latest(events, item => item.kind === "status")?.status === "queued"
+      || Boolean(helpers?.length && helpers.every(({ state }) => state === "queued"));
+  }
+
   function fromRun(run) {
     const { metadata = {}, config = {} } = run;
     const events = metadata.agentActivity;
     const hold = metadata.hold || null;
-    const queued = latest(events, item => item.kind === "status")?.status === "queued";
+    const queued = inLine(events);
     return { id: run.bookmark.id, run: run.runId, device: config.planDevice || "", state: hold ? "asking" : queued ? "queued" : "running",
       title: String(run.bookmark.title || run.question || ""), plan: App.connect?.planOf?.(config.agentSettings?.model_id) || "",
       label: metadata.agentSettings?.label || "", since: run.startedAt, ended: 0, code: "", gist: "", resets_at: "",
@@ -349,7 +356,7 @@
   function runsChanged() {
     const now = (App.runRegistry?.list?.() || []).filter(run => EXECUTING.has(run.status)).map(run =>
       [run.runId, run.bookmark?.id, run.bookmark?.title, Boolean(run.metadata?.hold),
-        latest(run.metadata?.agentActivity, item => item.kind === "status")?.status === "queued"].join("|")).join("\n");
+        inLine(run.metadata?.agentActivity)].join("|")).join("\n");
     if (now !== runsSeen) {
       runsSeen = now;
       changed();

@@ -1,7 +1,10 @@
 /** What changed between two texts, line by line, for the list under an answer. */
+import { anchors } from "./difference.mjs";
 
-/** Beyond so many changed lines a shortest way through tells nobody anything, and finding it takes long. */
+/** Beyond so many changed lines in one stretch, finding the shortest way through takes too long. */
 const STEPS = 1000;
+/** For all stretches of a file together: the time for one grows with the square of its steps. */
+const WORK = 6 * STEPS * STEPS;
 const AROUND = 3;
 
 const split = (text) => {
@@ -18,14 +21,31 @@ export function lineDiff(before, after, { exact = false } = {}) {
   let [endA, endB] = [a.length, b.length];
   while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA -= 1; endB -= 1; }
   const same = (lines) => lines.map((line) => [" ", line]);
-  const between = middle(a.slice(start, endA), b.slice(start, endB), exact);
+  const between = middle(a.slice(start, endA), b.slice(start, endB), exact, { work: WORK });
   return between && [...same(a.slice(0, start)), ...between, ...same(a.slice(endA))];
 }
 
-function middle(a, b, exact) {
-  const replaced = () => [...a.map((line) => ["-", line]), ...b.map((line) => ["+", line])];
-  if (!a.length || !b.length) return replaced();
-  const most = Math.min(STEPS, a.length + b.length);
+const replaced = (a, b) => [...a.map((line) => ["-", line]), ...b.map((line) => ["+", line])];
+
+/** Where the whole takes too many steps, it is cut at the lines that stand once on both sides, and each part looked at alone. */
+function middle(a, b, exact, left) {
+  if (!a.length || !b.length) return replaced(a, b);
+  const found = shortest(a, b, left);
+  if (found || exact) return found;
+  const cuts = left.work > 0 ? anchors(a, b, [0, a.length, 0, b.length]) : [];
+  if (!cuts.length) return replaced(a, b);
+  const lines = [];
+  let [i, j] = [0, 0];
+  for (const [x, y] of [...cuts, [a.length, b.length]]) {
+    for (const line of middle(a.slice(i, x), b.slice(j, y), false, left)) lines.push(line);
+    if (x < a.length) lines.push([" ", b[y]]);
+    [i, j] = [x + 1, y + 1];
+  }
+  return lines;
+}
+
+function shortest(a, b, left) {
+  const most = Math.min(STEPS, a.length + b.length, Math.floor(Math.sqrt(Math.max(0, left.work))));
   const at = most + 1;
   const reach = new Int32Array(2 * most + 3);
   const trail = [];
@@ -36,10 +56,14 @@ function middle(a, b, exact) {
       let x = down ? reach[at + k + 1] : reach[at + k - 1] + 1;
       while (x < a.length && x - k < b.length && a[x] === b[x - k]) x += 1;
       reach[at + k] = x;
-      if (x >= a.length && x - k >= b.length) return back(a, b, trail);
+      if (x >= a.length && x - k >= b.length) {
+        left.work -= steps * steps;
+        return back(a, b, trail);
+      }
     }
   }
-  return exact ? null : replaced();
+  left.work -= most * most;
+  return null;
 }
 
 function back(a, b, trail) {

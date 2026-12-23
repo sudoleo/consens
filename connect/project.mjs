@@ -548,7 +548,8 @@ export class Copies {
     const files = found.map((one, index) => {
       const { open: why = one.how === "join" ? "join" : "" } = this.why(one);
       let text = "";
-      if (index < most && free > 0 && why !== "unreadable") {
+      // That a file is gone says it all, and its lines would take the room of the others.
+      if (index < most && free > 0 && why !== "unreadable" && (one.kind !== "deleted" || one.how === "clash")) {
         const [before, after] = one.how === "clash" ? [one.base, one.mine].map(textIn) : this.sides(one);
         const { lines = [], from, cut = true } = before !== null && after !== null ? difference(before, after) : {};
         text = cut ? "" : [`@@ ${from} @@`, ...lines.map(([sign, words]) => (sign === "@" ? `@@ ${words.split(" ")[0]} @@` : sign + words))].join("\n");
