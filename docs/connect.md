@@ -2178,7 +2178,7 @@ in `tests/e2e/test_connect_projects_real.py`.
   „Ansehen“ (`static/js/connect-projects.js`, `App.connectProjects`). In
   [der Leiste](#die-leiste-am-chat) steht je Projekt eine Zeile. Von selbst öffnet sich nichts.
 - **Die Ansicht** ist eine Ebene der Leiste (`static/js/project-view.js`, `App.projectView`): die Seite
-  im Rahmen, dazu zurück, neu laden, zeigen, Handybreite, eigener Tab und beenden. Neben dem
+  im Rahmen, dazu zurück, neu laden, zeigen, Handybreite (am Handy: Desktopbreite), eigener Tab und beenden. Neben dem
   Chat wird die Leiste dafür breiter (`--agent-panel-width`), am Rand ziehbar; der Chat behält
   mindestens 420 px, die Breite merkt sich der Browser. Schmaler als 1100 px zeigt sie die Seite
   verkleinert, nicht umgebrochen. Am Handy füllt sie den Bildschirm, ein Wischen vom linken Rand

@@ -293,6 +293,14 @@ describe("the view", () => {
     expect(state.notes[0].name).toBe("image");
   });
 
+  it("offers the other width: a desktop's on a phone, a phone's elsewhere", async () => {
+    for (const [phone, label] of [[true, "Desktop width"], [false, "Phone width"]]) {
+      const { view, tool } = boot({ phone });
+      await view();
+      expect(tool("phone").getAttribute("aria-label")).toBe(label);
+    }
+  });
+
   it("offers other addresses only where they are held back", async () => {
     const { view, lineUp, frame, d, state } = boot({ projects: [project({ limited: true })] });
     await view();

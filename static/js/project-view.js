@@ -29,6 +29,7 @@
   const GLYPHS = {
     back: "M19 12H5M11 6l-6 6 6 6", reload: "M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15",
     point: "M5 4.5l5.6 14 2.1-5.7 5.8-2.1zM13.4 13.4l5.1 5.1", phone: "M8.5 3h7A1.5 1.5 0 0 1 17 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5v-15A1.5 1.5 0 0 1 8.5 3zM10.7 18h2.6",
+    desktop: "M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5zM9 19.5h6M12 16v3.5",
     tab: "M13 5h6v6M19 5l-8 8M10 6H6.5a2 2 0 0 0-2 2v9.5a2 2 0 0 0 2 2H16a2 2 0 0 0 2-2V14", stop: "M7.6 6h8.8A1.6 1.6 0 0 1 18 7.6v8.8a1.6 1.6 0 0 1-1.6 1.6H7.6A1.6 1.6 0 0 1 6 16.4V7.6A1.6 1.6 0 0 1 7.6 6z",
   };
 
@@ -49,11 +50,11 @@
     node.addEventListener("click", run);
     return node;
   }
-  function tool(name, label, run) {
+  function tool(name, label, run, glyph = name) {
     const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
-    path.setAttribute("d", GLYPHS[name]);
+    path.setAttribute("d", GLYPHS[glyph]);
     svg.append(path);
     const node = button("project-tool", "", run);
     node.append(svg);
@@ -338,7 +339,8 @@
     const where = given(el("span", "project-where"));
     const back = tool("back", "Go back in the page", () => { if (view.line) view.line.postMessage({ go: "back" }); else begin(); });
     const reload = tool("reload", "Reload the page", () => { if (view.line && !view.state) view.line.postMessage({ go: "reload" }); else begin(); });
-    const phone = tool("phone", "Phone width", () => { view.phone = !view.phone; phone.setAttribute("aria-pressed", String(view.phone)); measure(); });
+    const other = handheld?.matches ? "desktop" : "phone";
+    const phone = tool("phone", other === "phone" ? "Phone width" : "Desktop width", () => { view.phone = !view.phone; phone.setAttribute("aria-pressed", String(view.phone)); measure(); }, other);
     phone.setAttribute("aria-pressed", "false");
     const pointer = tool("point", "Point at something", () => point(!view.pointing));
     pointer.setAttribute("aria-pressed", "false");
