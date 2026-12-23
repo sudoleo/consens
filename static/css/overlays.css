@@ -31,6 +31,15 @@ dialog.modal::backdrop {
   background: transparent;
 }
 
+/* A classic scrollbar (Windows, a mouse on the Mac) keeps its gutter beside
+   the page (shell.css), and no layer reaches into it: only the canvas paints
+   there, so it takes the dimmed tone while a dialog is open. */
+@media (min-width: 641px) {
+  html { transition: background-color var(--dur-layer) var(--ease-out); }
+  html:has(dialog.modal:modal) { background-color: color-mix(in srgb, rgb(18 19 21) 32%, #fff); }
+  html:has(body.dark-mode):has(dialog.modal:modal) { background-color: #020202; }
+}
+
 /* A dim with nothing to scroll takes no pan, and a card's own scroll ends
    at its edge: the page behind stays where it is (with the one scroll lock
    in foundation.css). */
