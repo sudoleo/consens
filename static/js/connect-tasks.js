@@ -34,6 +34,9 @@
   let resting = false;
   let away = false;
   let view = null;
+  // The chat on screen as last seen, and how every task stood then.
+  let facing = "";
+  let stood = new Map();
 
   const text = (value, most = 200) => (typeof value === "string" ? value.slice(0, most) : "");
   const connected = () => Boolean(App.connect) && App.connect.status() === "ready" && App.connect.devices().length > 0;
@@ -267,6 +270,7 @@
     if (groups !== grouped) {
       grouped = groups;
       App.chatList?.sync?.();
+      tell();
     }
     if (away) rest();
     if (working()) ticker ||= setInterval(tick, TICK_MS);
@@ -274,6 +278,39 @@
       clearInterval(ticker);
       ticker = 0;
     }
+  }
+
+  // --- News of other chats ----------------------------------------------------------
+
+  const NEWS = { done: "Done, not opened yet", failed: "Waiting for you", asking: "Waiting for you" };
+
+  function chatInFront() {
+    const registry = App.runRegistry;
+    if (!registry || document.body.classList.contains("is-watch-view")) return "";
+    return registry.visible?.()?.bookmark?.id || registry.getSelectedConversationIdentity?.()?.bookmarkId || "";
+  }
+
+  // With the list closed its dots are out of sight: the button that opens it
+  // wears one, and a screen reader hears what changed.
+  function tell() {
+    facing = chatInFront();
+    const others = [...all().values()].filter(task => task.id !== facing);
+    const news = others.find(task => NEWS[task.state] && task.state !== "done") || others.find(task => task.state === "done");
+    const button = document.getElementById("toggleSidebarButton");
+    if (button) {
+      if (news) {
+        button.dataset.news = news.state === "done" ? "done" : "you";
+        button.setAttribute("aria-description", App.t(NEWS[news.state]));
+      } else {
+        delete button.dataset.news;
+        button.removeAttribute("aria-description");
+      }
+    }
+    // What stood there when the page came is no news.
+    const said = others.find(task => NEWS[task.state] && ["running", "queued"].includes(stood.get(task.id)));
+    const live = said && document.getElementById("answerStatus");
+    if (live) live.textContent = said.state === "done" ? App.t(`“${said.title}” is done.`) : App.t(`“${said.title}” is waiting for you.`);
+    stood = new Map([...all().values()].map(task => [task.id, task.state]));
   }
 
   // --- Seen -----------------------------------------------------------------------
@@ -315,6 +352,7 @@
       runsSeen = now;
       changed();
     }
+    if (chatInFront() !== facing) tell();
     look();
   }
 
@@ -363,7 +401,7 @@
       time.setAttribute("data-i18n-skip", "");
       time.textContent = words;
     }
-    const news = { done: "Done, not opened yet", failed: "Waiting for you", asking: "Waiting for you" }[state];
+    const news = NEWS[state];
     const dot = put(row, "task-dot", Boolean(news));
     if (dot && dot.dataset.news !== news) {
       dot.dataset.news = news;

@@ -13136,6 +13136,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `chat-list.js` fragt `groupOf` nach den Gruppen über „Pinned“ und merkt sich die
   Gruppe an der Zeile (`data-place`); nur ein Wechsel bewegt Zeilen (FLIP). `dress`
   schreibt `data-task`, `.task-time` und `.task-dot`.
+  Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
+  `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
+  einmal an. Der Chat, der gerade offen ist, zählt nicht mit.
 - `tasks-page.js` zeichnet `#tasksPage` (`/app/tasks`) und den Eintrag `#sidebarTasks`.
   `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten
   Bild an an seinem Platz. `watch.js` führt beide Seiten (`PAGES`, `openPage`,

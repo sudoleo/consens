@@ -224,6 +224,8 @@
   "Starts as soon as there is room": "Startet, sobald ein Platz frei ist",
   "in line": "wartet",
   "Done, not opened yet": "Fertig, noch nicht geöffnet",
+  "“{title}” is done.": "„{title}“ ist fertig.",
+  "“{title}” is waiting for you.": "„{title}“ wartet auf dich.",
   "Up next": "Als Nächstes",
   "Nothing is running. What Claude and ChatGPT do on your computer shows up here.": "Gerade läuft nichts. Was Claude und ChatGPT auf deinem Computer erledigen, siehst du hier.",
   "Connect your computer in the settings to give it several tasks at once.": "Verbinde in den Einstellungen deinen Computer, dann kannst du ihm mehrere Aufgaben gleichzeitig geben.",
