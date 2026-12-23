@@ -222,6 +222,11 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         expect(page.get_by_text(NOTE)).to_be_visible()
         shot(page, f"4-anmerkung-offen-{suffix(view)}")
         # It lies in the chat, consens has forgotten it, and nothing was asked twice.
+        # Both are said to the computer and to consens after the page shows it.
+        for _ in range(50):
+            if computer.turn["agent_review"]["status"] == "succeeded" and computer.deleted:
+                break
+            page.wait_for_timeout(100)
         assert computer.turn["agent_review"]["status"] == "succeeded" and len(computer.deleted) == 1 and not computer.running
         assert len(computer.asked) == 1
         # The content went to the check and nowhere else.

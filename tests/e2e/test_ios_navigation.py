@@ -1498,6 +1498,9 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         settle(page)
         cdp = page.context.new_cdp_session(page)
         row, tray = page.locator('.bookmark[data-id="chat3"]'), page.locator(".bookmark-swipe")
+        # Measured where it stays, not on the way in.
+        page.wait_for_function("""el => { const x = el.getBoundingClientRect().x, still = window.__x === x;
+          window.__x = x; return still && document.getElementById('appSidebar').getBoundingClientRect().x === 0; }""", arg=row.element_handle())
         box = row.bounding_box()
         x, y = box["x"] + box["width"] - 60, box["y"] + box["height"] / 2
         drawer = page.locator("#appSidebar")
