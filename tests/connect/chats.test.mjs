@@ -127,6 +127,7 @@ test("leaving the page ends the request, not the answer", async (t) => {
   server.tell({ t: "cancel", id: answer.id });
   const { running } = await conversation(server, chat);
   assert.equal(running.client_request_id, body.client_request_id);
+  assert.ok(Date.parse(running.created_at) <= Date.now(), "whoever follows it goes on counting from its start");
   assert.deepEqual(running.agent_settings, { selection: { model_id: "plan:claude:opus", reasoning_effort: "default" }, file_ids: [], project: { id: "", name: "", access: "own" } });
   await until(async () => (await conversation(server, chat)).running === null);
   assert.equal((await conversation(server, chat)).turns[0].status, "completed");

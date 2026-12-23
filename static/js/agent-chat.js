@@ -3702,7 +3702,7 @@
     if (registry.list().some(run => run.requestIdentity === requestId)) return false;
     const settings = turn.agent_settings && typeof turn.agent_settings === "object" ? turn.agent_settings : {};
     const selection = settings.selection || {};
-    const record = { at: Date.now(), title: "", followup: false, attachmentMeta: Array.isArray(turn.attachments) ? turn.attachments : [],
+    const record = { at: Date.now(), began: Date.parse(turn.created_at) || 0, title: "", followup: false, attachmentMeta: Array.isArray(turn.attachments) ? turn.attachments : [],
       settings: { model_id: selection.model_id ?? null, reasoning_effort: selection.reasoning_effort || "default" },
       body: { chat_id: chatId, question: turn.question, client_request_id: requestId, bookmark_id: bookmarkId,
         recover_only: false, model_id: selection.model_id ?? null, reasoning_effort: selection.reasoning_effort || "default",
@@ -3753,7 +3753,7 @@
     const background = !basis && (elsewhere ? elsewhere !== body.bookmark_id : away);
     let context;
     try {
-      context = registry.create({ background, unasked: true,
+      context = registry.create({ background, unasked: true, startedAt: record.began || record.at,
         question: body.question, mode: "Agent", basis, followup: Boolean(basis),
         ...(basis ? { historyTurns: [...(basis.historyTurns || []), ...(basis.currentTurn ? [basis.currentTurn] : [])] } : {}),
         attachments: [], attachmentMeta: record.attachmentMeta || [],

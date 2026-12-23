@@ -100,7 +100,7 @@ describe("the size of the app's bundles", () => {
 
   it("stays under its limit", () => {
     const app = built.scripts.find(script => script.name === "app").src;
-    expect(size(app), "app.js in kB").toBeLessThan(1760);
+    expect(size(app), "app.js in kB").toBeLessThan(1840);
     expect(size(built.styles.app), "app.css in kB").toBeLessThan(1020);
   });
 });

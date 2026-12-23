@@ -1490,10 +1490,6 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 /* A file's lines so far: figures of one width, so the line stands still while they run on. */
 .agent-progress-count { font-weight: 400; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .agent-progress > .agent-progress-ghost { position: absolute; left: 0; right: 0; margin: 0; pointer-events: none; }
-/* When the answer begins, the lines fade out where they stand and add
-   nothing to the height meanwhile (agent-activity.js handoff sets a negative
-   bottom margin from their height and the top margin of .agent-progress):
-   the answer comes in under them, where they stood. */
 /* pre-line: the agent's note beside a tool call keeps its lines. */
 .agent-progress p { margin: 0 0 var(--trace-gap); overflow-wrap: anywhere; white-space: pre-line; }
 /* A short update belongs to the conversation. Bound longer transcripts

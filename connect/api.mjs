@@ -174,7 +174,7 @@ export class Api {
     return success({
       chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more,
       running: running ? {
-        id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position,
+        id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position, created_at: running.created_at,
         attachments: publicTurn(running).attachments || [],
         agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project, ...(running.agent_settings.several ? { several: running.agent_settings.several } : {}) },
         hold: this.runs.running.get(id)?.holds?.hold || null,

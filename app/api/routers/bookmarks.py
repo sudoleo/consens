@@ -1247,6 +1247,7 @@ def _running_agent_turn(turns: list[dict], *, more: bool = False) -> dict | None
             "question": turn.get("question", ""),
             "client_request_id": request_id,
             "position": turn.get("position"),
+            "created_at": turn.get("created_at"),
             "attachments": turn.get("attachments") or [],
             "agent_settings": {key: settings[key] for key in _RUNNING_SETTINGS if key in settings},
         }

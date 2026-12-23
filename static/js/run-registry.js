@@ -264,7 +264,9 @@
     }
 
     const runId = cleanId(spec.runId) || randomId();
-    const startedAt = Date.now();
+    // `startedAt`: a run picked up again began before this page did. A clock
+    // that is ahead of this device's would count backwards.
+    const startedAt = Math.min(Date.now(), Number(spec.startedAt) || Infinity);
     const config = deepFreeze(cloneValue(spec.config || {}));
     const context = {
       runId,

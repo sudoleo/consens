@@ -558,9 +558,10 @@
     else fly(view, node);
     node._arrived = true;
   }
+  // Where the answer begins, its first words take the place of the live lines
+  // in the same frame and come in by themselves (stream-reveal.js): lines that
+  // faded out over them would be read as one text with them.
   function clearPreview(view) {
-    endHandoff(view);
-    // The hand-over's fade keeps its end (opacity 0) until it is let go.
     cancelMotion(view.previewMotion);
     view.preview.hidden = true;
     view.preview.replaceChildren();
@@ -652,42 +653,6 @@
       view.previewMotion = motion(preview, [{ height: `${from}px`, overflow }, { height: `${to}px`, overflow }], () => {}, SETTLE_MS);
     }
     return true;
-  }
-  // The answer takes the place of the live lines in the same frame: the
-  // lines leave the flow where they stand (a negative bottom margin as tall
-  // as they are, so they add nothing to the height) and fade out over the
-  // answer's first words, which come in where they stood. Their going then
-  // moves nothing.
-  const HANDOFF_MS = 160;
-  function handoff(view) {
-    if (view.previewExit) return;
-    const preview = view.preview;
-    // The phone's first letters arrive within the preview's fade. Never
-    // cover the first line with a second layer of moving text.
-    if (nativeChat() || preview.hidden || !preview.childElementCount || offscreenUpdate || quietMotion?.matches || view.details.open
-      || !preview.animate || !preview.isConnected) {
-      clearPreview(view);
-      return;
-    }
-    cancelMotion(view.previewMotion);
-    view.previewExit = true;
-    preview.setAttribute('aria-hidden', 'true');
-    preview.inert = true;
-    // Its top margin (agent-chat.css .agent-progress) counts too: the answer
-    // stands exactly where it will stand once the lines are gone.
-    const height = preview.getBoundingClientRect().height;
-    const top = parseFloat(getComputedStyle(preview).marginTop) || 0;
-    preview.style.marginBottom = `${-(height + top)}px`;
-    view.previewMotion = motion(preview, [{ opacity: 1 }, { opacity: 0 }], () => false, HANDOFF_MS);
-    // A timer, not the animation's end: a cancelled motion must never leave
-    // the faded lines in place.
-    view.handoffTimer = setTimeout(() => clearPreview(view), HANDOFF_MS);
-  }
-  function endHandoff(view) {
-    clearTimeout(view.handoffTimer);
-    view.handoffTimer = null;
-    view.preview.style.removeProperty('margin-bottom');
-    view.preview.style.removeProperty('top');
   }
   function hidePreview(view) {
     if (view.previewExit) return;
@@ -2298,6 +2263,7 @@
   // The live lines go: the messages among them stand under the run's line.
   // The space the lines above them took closes in one glide that takes the
   // messages and the answer under them along.
+  const GONE_MS = 160;
   function land(view, messages, answering, below = []) {
     // One sent while the answer is written would push it down: it stays with
     // whoever sent it (agent-chat.js: a line above the field) until it is read.
@@ -2312,10 +2278,9 @@
       && view.notes.isConnected && Boolean(view.notes.animate);
     const top = node => node.getBoundingClientRect().top;
     const lines = [...view.preview.children];
-    const under = last ? lines[lines.indexOf(last) + 1] : null;
     const over = !glides ? [] : lines.slice(0, lines.indexOf(last))
       .filter(node => !nodes.includes(node) && !node.classList.contains('agent-progress-ghost'));
-    const was = new Map(glides ? [...over, ...nodes, ...(under ? [under] : [])].map(node => [node, top(node)]) : []);
+    const was = new Map(glides ? [...over, ...nodes].map(node => [node, top(node)]) : []);
     if (last) { cancelMotion(view.previewMotion); view.previewMotion = null; }
     for (const [id, node] of view.previewNodes) if (nodes.includes(node)) view.previewNodes.delete(id);
     view.notes.hidden = !nodes.length;
@@ -2327,8 +2292,6 @@
     view.notes.replaceChildren(...nodes);
     if (!glides) return;
     const shift = was.get(last) - top(last);
-    // The lines under it hand over to the answer from where they stood.
-    if (under) view.preview.style.top = `${was.get(under) - top(under) - shift}px`;
     if (over.length) {
       const host = view.details.parentElement;
       const from = top(host);
@@ -2337,7 +2300,7 @@
       motion(gone, [{ opacity: 1 }, { opacity: 0 }], () => {
         gone.remove();
         for (const node of over) node.style.removeProperty('top');
-      }, HANDOFF_MS);
+      }, GONE_MS);
     }
     if (Math.abs(shift) < .5) return;
     const margin = parseFloat(getComputedStyle(view.notes).marginTop) || 0;
@@ -2854,7 +2817,6 @@
         cancelMotion(view.previewMotion);
         view.previewMotion = null;
         view.previewExit = false;
-        endHandoff(view);
       }
       // A hidden or still empty preview is 0 tall without asking the layout (a
       // new run's first render happens inside the click on Send).
@@ -2872,7 +2834,7 @@
           if (height) view.previewMotion = motion(view.preview, [{ height: '0px', overflow }, { height: `${height}px`, overflow }], () => {}, SETTLE_MS);
         }
       }
-    } else if (answering) handoff(view);
+    } else if (answering) clearPreview(view);
     else hidePreview(view);
     const ids = new Set();
     // The plan stands once in the history, where it was first made, with its

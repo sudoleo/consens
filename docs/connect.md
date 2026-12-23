@@ -440,7 +440,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`.
   `query` ist auf 500 Zeichen gekürzt. Eine Seite endet auch vor `limit`, wenn sie zu
   groß würde (`has_more`), und `pinned` nennt dann nur die zuletzt angehefteten
-- `GET /bookmarks/{chat}/conversation?cursor&limit`: Turns samt `running`
+- `GET /bookmarks/{chat}/conversation?cursor&limit`: Turns samt `running` (mit
+  `created_at`: wer mitliest, zählt ab dem Beginn weiter)
 - `PATCH /bookmarks/{chat}/title`, `PATCH /bookmarks/{chat}/pin`
 - `POST /bookmarks/search`, `GET /bookmarks/archived`, `PATCH /bookmarks/{chat}/archive`,
   `POST /agent/chats/{chat}/branch`, `GET`/`POST /agent/chats/{chat}/side` und

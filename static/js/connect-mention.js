@@ -186,6 +186,7 @@
     item.title = path;
     item.setAttribute("data-i18n-skip", "");
     item.append(icon, Object.assign(document.createElement("span"), { className: "mention-name", textContent: path.slice(cut) }));
+    item.classList.toggle("is-in-folder", cut > 0);
     if (cut) item.append(Object.assign(document.createElement("span"), { className: "mention-plan mention-folder", textContent: path.slice(0, cut - 1) }));
     return item;
   }

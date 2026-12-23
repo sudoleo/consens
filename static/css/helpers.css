@@ -165,7 +165,7 @@
 
 /* The files among them, and their paths in the field (connect-files.js). */
 .mention-file { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-3); }
-.mention-option:has(> .mention-folder) > .mention-name { flex: 0 1 auto; min-width: 40px; }
+.mention-option.is-in-folder > .mention-name { flex: 0 1 auto; min-width: 40px; }
 .mention-folder { flex: 1 1000 0; min-width: 0; overflow: hidden; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .mention-list.is-waiting { opacity: .5; }
 .composer-paths { position: absolute; z-index: 0; overflow: hidden; pointer-events: none; }

@@ -1373,42 +1373,25 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
-  // The answer comes in at once where the lines stood, under their fade:
-  // they add nothing to the height meanwhile, so their going moves nothing.
-  // Vanishing in the frame of the answer's first words put those where the
-  // lines had begun; fading out first kept the answer waiting, unseen.
-  it('lets the answer come in where the progress lines stood while they fade out', async () => {
+  // The first words come in by themselves (stream-reveal.js). A line that
+  // fades out over them stood across the answer's first heading.
+  it('gives the place of the live lines to the first words in the same frame', () => {
     const { window, document, dom } = boot();
-    const fades = [];
     window.Element.prototype.animate = function (frames) {
-      const animation = { effect: { target: this, getKeyframes: () => frames }, playState: 'running',
+      return { effect: { target: this, getKeyframes: () => frames }, playState: 'running',
         cancel() { this.playState = 'idle'; }, finish() {} };
-      if (frames[0]?.opacity === 1 && frames[1]?.opacity === 0) fades.push(animation);
-      return animation;
     };
     const activity = window.App.agentActivity;
     const host = document.getElementById('agentAnswerActivity');
-    const body = document.getElementById('agentAnswerBody');
     const events = [];
     activity.receive(events, {version:1, id:'p1', kind:'progress', text:'Comparing the plans.'});
     activity.render(host, {events, running:true});
     const preview = host.querySelector('.agent-progress');
-    // Two lines, 46 px, under the -8 px top margin (agent-chat.css).
-    preview.getBoundingClientRect = () => ({ top: 0, bottom: 46, height: 46, left: 0, right: 600, width: 600 });
-    preview.style.marginTop = '-8px';
-    activity.receive(events, {version:1, id:'writing', kind:'status', status:'responding'});
-    activity.render(host, {events, running:true, answerText:'The answer begins'});
     expect(preview.hidden).toBe(false);
-    expect(preview.getAttribute('aria-hidden')).toBe('true');
-    expect(fades.some(animation => animation.effect.target === preview)).toBe(true);
-    // Out of the flow where it stands: the answer is neither hidden nor held.
-    expect(preview.style.marginBottom).toBe('-38px');
-    expect(body.style.visibility).toBe('');
-    expect(body.className).toBe('');
-    await new Promise(resolve => window.setTimeout(resolve, 220));
+    activity.receive(events, {version:1, id:'writing', kind:'status', status:'responding'});
+    activity.render(host, {events, running:true, answerText:'# The answer begins'});
     expect(preview.hidden).toBe(true);
     expect(preview.childElementCount).toBe(0);
-    expect(preview.style.marginBottom).toBe('');
     dom.window.close();
   });
 
@@ -1424,15 +1407,14 @@ describe("single-model agent chat", () => {
     activity.receive(events, {version:1, id:'p1', kind:'progress', text:'Comparing the plans.'});
     activity.render(host, {events, running:true});
     const preview = host.querySelector('.agent-progress');
-    preview.getBoundingClientRect = () => ({ top: 0, bottom: 30, height: 30, left: 0, right: 600, width: 600 });
     activity.render(host, {events, running:true, answerText:'Let me check'});
-    expect(preview.style.marginBottom).toBe('-30px');
+    expect(preview.hidden).toBe(true);
     // A tool after the preamble: the lines come back, in the flow again.
     activity.receive(events, {version:1, id:'search', kind:'tool', name:'web_search', status:'running'});
     activity.render(host, {events, running:true, answerText:'Let me check'});
     expect(preview.hidden).toBe(false);
     expect(preview.hasAttribute('aria-hidden')).toBe(false);
-    expect(preview.style.marginBottom).toBe('');
+    expect(preview.textContent).not.toBe('');
     dom.window.close();
   });
 
@@ -5751,7 +5733,8 @@ describe("agent turns that outlive their connection", () => {
   });
 
   it("follows a turn that was still running when the page reloaded", async () => {
-    const record = { at: Date.now(), title: "Resumed question", followup: false,
+    const sent = Date.now() - 95_000;
+    const record = { at: sent, title: "Resumed question", followup: false,
       settings: { model_id: CATALOG.default_model_id, reasoning_effort: "default", label: "DeepSeek V4.1 Flash" },
       body: { chat_id: CHAT, question: "Resumed question", client_request_id: "req-resume", bookmark_id: "b_agent_resume",
         recover_only: false, model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {},
@@ -5770,6 +5753,8 @@ describe("agent turns that outlive their connection", () => {
     await selectAgent(w);
     await vi.waitFor(() => expect(w.App.runRegistry.list().some(run => run.requestIdentity === "req-resume")).toBe(true));
     const run = w.App.runRegistry.list().find(item => item.requestIdentity === "req-resume");
+    // Counts on from when it was sent, not from the reload.
+    expect(run.startedAt).toBe(sent);
     await vi.waitFor(() => expect(run.status).toBe("succeeded"));
     expect(run.consensus.text).toBe("Earlier text, then more");
     expect(run.metadata.agentTurnId).toBe(TURN);
@@ -5806,13 +5791,15 @@ describe("agent turns that outlive their connection", () => {
     w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_agent_chat" }, {
       bookmarkId: "b_agent_chat", chatId: CHAT, turnId: earlier.id, question: "First", consensus: "First answer",
       executionMode: "agent", currentTurn: earlier, historyTurns: [], title: "Chat" });
-    const turn = { id: TURN, question: "Second", client_request_id: "req-elsewhere", position: 2, attachments: [],
+    const begun = new Date(Date.now() - 200_000).toISOString();
+    const turn = { id: TURN, question: "Second", client_request_id: "req-elsewhere", position: 2, created_at: begun, attachments: [],
       agent_settings: { selection: { model_id: "gpt-5.6-sol", reasoning_effort: "low" },
         comparison_selection: { openai: "gpt-5.4-mini" }, agent_preferences: { depth: "auto", quorum: "all", autonomy: "guided",
           judges: "on", audit: "on", vm: "off" }, file_ids: [], google_selection: null, google_data_consent: false } };
     expect(await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_agent_chat", turn })).toBe(true);
     const run = w.App.runRegistry.visible();
     expect(run.requestIdentity).toBe("req-elsewhere");
+    expect(new Date(run.startedAt).toISOString()).toBe(begun);
     // It continues the chat on screen: the earlier turn stays above it.
     expect(run.historyTurns.map(item => item.question)).toEqual(["First"]);
     // Asked with exactly the turn's own settings, so the server knows it as the same request.

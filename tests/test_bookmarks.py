@@ -449,7 +449,7 @@ def test_agent_bookmark_names_its_running_turn_for_another_tab_to_follow():
     done = {"id": "1" * 32, "status": "completed", "execution_mode": "agent", "question": "First",
             "consensus": "Answer", "position": 1}
     running = {"id": "2" * 32, "status": "pending", "execution_mode": "agent", "question": "Second",
-               "position": 2, "client_request_id": "req-running",
+               "position": 2, "client_request_id": "req-running", "created_at": "2026-10-29T08:00:00+00:00",
                "attachments": [{"name": "a.csv", "mime": "text/csv", "size": 3}],
                "agent_settings": {"selection": {"model_id": "m", "reasoning_effort": "default"},
                                   "comparison_selection": {"openai": "gpt"},
@@ -475,6 +475,8 @@ def test_agent_bookmark_names_its_running_turn_for_another_tab_to_follow():
     assert response.status_code == 200 and body["turns"] == [done]
     assert body["running"] == {
         "id": "2" * 32, "question": "Second", "client_request_id": "req-running", "position": 2,
+        # The page goes on counting from here, not from its own load.
+        "created_at": "2026-10-29T08:00:00+00:00",
         "attachments": [{"name": "a.csv", "mime": "text/csv", "size": 3}],
         "agent_settings": {"selection": {"model_id": "m", "reasoning_effort": "default"},
                            "comparison_selection": {"openai": "gpt"},
