@@ -4155,8 +4155,8 @@ der VM) und, nur mit der VM, der Checkpoint:
 - *Was lange läuft, macht Platz.* Von selbst bricht nichts ab. Damit die
   Nachricht trotzdem nicht auf das Ende eines langen Aufrufs wartet, laufen
   Befehl, Paketinstallation, Helfer und Modellvergleich
-  (`CALLS_THAT_MAY_GO_ON`) hinter der Antwort weiter, sobald sie
-  `LEAVE_AFTER_SECONDS` (3 s) gelaufen sind: Der Aufruf bekommt vorerst
+  (`CALLS_THAT_MAY_GO_ON`) hinter der Antwort weiter, Helfer und Vergleich
+  sofort, das Übrige, sobald es `LEAVE_AFTER_SECONDS` (3 s) lief: Der Aufruf bekommt vorerst
   `CALL_GOES_ON` als Ergebnis, der nächste Schritt liest die Nachricht, und das
   echte Ergebnis kommt als `RESULT_FROM_BEHIND` vor dem ersten Schritt nach seinem Ende.
   Die Antwort wird erst fertig, wenn nichts mehr dahinter läuft, Stopp beendet

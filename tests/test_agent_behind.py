@@ -166,9 +166,9 @@ def test_an_answer_at_its_limit_does_not_wait(store, fake_vm, slow):
 
 @pytest.mark.parametrize("now", [False, True])
 def test_a_comparison_goes_on_and_its_answers_still_count(store, fake_vm, slow, now, monkeypatch):
-    """Send now waits for nothing: the answers of the models are paid."""
-    if now:
-        monkeypatch.setattr(agent_delegation, "LEAVE_AFTER_SECONDS", 30)
+    """It never ends by itself within the seconds a command is given, so the
+    message does not wait for them. The answers of the models are paid."""
+    monkeypatch.setattr(agent_delegation, "LEAVE_AFTER_SECONDS", 30)
     question = {"question": "Which colour sells best?"}
     script = Talking([[("compare_models", question)]], says={1: "Blue it is."},
                      before={1: lambda: threading.Timer(.2, slow.release.set).start()})

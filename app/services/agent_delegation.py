@@ -2755,7 +2755,7 @@ class DelegationLoop(AgentLoop):
             if not self.notes or self.hold is not None:
                 return False
             hurried = self.hurried
-        if hurried:
+        if hurried or name in {"delegate", "compare_models"}:
             return name != "vm_exec"
         return time.monotonic() - worker.began >= LEAVE_AFTER_SECONDS
 
