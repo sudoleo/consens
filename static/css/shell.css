@@ -4738,7 +4738,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     padding: 0 44px 0 10px; border-radius: var(--radius-sm); font-size: var(--font-size-sm);
   }
   .chat-project-glyph { width: 18px; height: 18px; }
-  .connect-folder-new { right: 2px; width: 40px; height: 40px; margin-top: -20px; opacity: 1; }
+  .connect-folder-new { right: 0; width: 44px; height: 44px; margin-top: -22px; opacity: 1; }
   .connect-folder-new svg { width: 17px; height: 17px; }
   .sidebar .bookmark.in-project { padding-left: 42px; }
   .chat-project-empty {
@@ -5082,6 +5082,8 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     background: var(--button-bg); color: var(--button-text);
     font-size: var(--font-size-base); font-weight: var(--font-weight-medium);
   }
+  /* At 320px „Neuer Chat“ missed the line of its neighbours by a hair. */
+  @media (max-width: 340px) { #appSidebar .sidebar-footer-row #newRunButton { padding: 0 14px; } }
   #appSidebar .sidebar-footer-row #newRunButton:active { background: var(--button-bg-hover); }
   #appSidebar .sidebar-footer-row #newRunButton span { overflow: hidden; text-overflow: ellipsis; }
 

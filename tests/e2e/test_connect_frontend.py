@@ -1517,6 +1517,20 @@ def test_settings_show_the_computers_and_their_plans(browser, phase4_server, vie
         context.close()
 
 
+def test_the_narrowest_phone_breaks_no_name_in_the_settings(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(device()), (320, 568, "light"))
+    try:
+        page.evaluate("() => document.getElementById('editSystemPromptBtn').click()")
+        page.locator("#settingsTabConnections").click()
+        name = page.locator("#systemPromptModal .settings-row-name", has_text="OpenRouter")
+        expect(name).to_be_visible()
+        assert name.evaluate("el => { const all = document.createRange(); all.selectNodeContents(el); return new Set([...all.getClientRects()].map(r => r.top)).size; }") == 1
+        value = page.locator("#systemPromptModal .settings-row", has_text="OpenRouter").locator(".settings-row-value")
+        assert value.evaluate("el => el.getBoundingClientRect().width") > 80
+    finally:
+        context.close()
+
+
 def test_settings_name_the_one_way_on(browser, phase4_server):
     """Signed out: ChatGPT has a button, Claude a word and its own guide. The
     keyboard reaches the menu and gets its focus back."""

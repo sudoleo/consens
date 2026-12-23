@@ -543,8 +543,8 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 .agent-queue-item:is([data-state="sending"], [data-state="now"]) .agent-queue-state { animation: agent-queue-pulse var(--dur-beat) var(--ease-standard) infinite alternate; }
 @keyframes agent-queue-pulse { to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .agent-queue-item:is([data-state="sending"], [data-state="now"]) .agent-queue-state { animation: none; } }
-/* The app's one close cross (.close-button); 44px under a finger. The pencil
-   before it is the one of a message that was sent (.thread-ask-edit). */
+/* The app's one close cross (.close-button). The pencil before it is the one
+   of a message that was sent (.thread-ask-edit). */
 .agent-queue-edit { margin-left: calc(-1 * var(--space-2)); }
 .agent-queue-remove { margin-left: calc(-1 * var(--space-3)); }
 .agent-queue-edit svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -566,6 +566,8 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
   .agent-queue-text { grid-area: 1 / 1; }
   .agent-queue-state { grid-area: 2 / 1; padding-right: 0; }
   .agent-queue-item > button { grid-row: 1 / span 2; margin-left: 0; }
+  /* Side by side, each needs its own 44px: the cross takes the message away. */
+  .agent-queue-item > .close-button { width: 44px; height: 44px; margin-block: -4px; }
   .agent-queue-now { min-height: 44px; padding-inline: var(--space-2); }
 }
 /* Every card above the field (agent-chat.js holdCard: a reviewer's pause, a
@@ -690,7 +692,7 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
    title under the header). The code field shows three lines there. */
 @media (max-width: 1099px) {
   .agent-hold-card {
-    max-height: var(--hold-room, calc(100dvh - var(--app-mobile-header-height, 56px) - 96px - env(safe-area-inset-bottom, 0px)));
+    box-sizing: border-box; max-height: var(--hold-room, calc(100dvh - var(--app-mobile-header-height, 56px) - 96px - env(safe-area-inset-bottom, 0px)));
     overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0;
   }
   .agent-hold-actions { position: sticky; bottom: 0; margin-top: 0; padding: var(--space-3) 0 var(--space-4); background: var(--raise); }
@@ -1334,7 +1336,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 @media (hover: hover) and (pointer: fine) {
   .agent-activity > summary:hover { color: var(--ink); }
 }
-.agent-activity-title { font-weight: 500; font-variant-numeric: tabular-nums; }
+.agent-activity-title { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A field of fixed width for the clock (agent-activity.js setTitle): the
    verb is as wide as the wider of "Working for" and "Thought for" (the
    other one stands invisibly in the same cell), the time as wide as its

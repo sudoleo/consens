@@ -16,6 +16,7 @@ from test_phase4_frontend import phase4_server, _json  # noqa: F401 - pytest fin
 from test_connect_frontend import (
     BUDGET, DESKTOP, MAC, MODELS, PHONE_DARK, VIEWS, Computer, _iso, chat_row, device, leaks, open_app, provider, shot, suffix, turn,
 )
+from test_touch_targets import assert_tappable
 
 from app.services import agent_audit
 
@@ -299,6 +300,20 @@ def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view): 
         [asked] = computer.asked
         assert asked["model_id"] == f"plan:claude:{MODELS['claude'][0]['id']}"
         assert not [path for _, path in computer.calls if "/reviews" in path], "consens has no part in it"
+    finally:
+        context.close()
+
+
+def test_the_check_leaves_copy_and_branch_their_place_on_the_narrowest_phone(browser, phase4_server):  # noqa: F811
+    context, page = open_app(browser, phase4_server, Checks({**device(), "chats": 1}), (320, 568, "light"))
+    try:
+        open_chat(page)
+        check = press(page, CLAUDE)
+        expect(check).to_be_visible()
+        copy = page.locator("#agentAnswer .agent-copy-pill")
+        assert check.bounding_box()["y"] > copy.bounding_box()["y"] + 20, "it takes a line of its own"
+        for control in (".agent-copy-pill", ".agent-branch-pill"):
+            assert_tappable(page, f"#agentAnswer {control}")
     finally:
         context.close()
 

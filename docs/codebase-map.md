@@ -4840,7 +4840,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und laufen in den 20 px am Rand per Maske aus; ihr Text beginnt an der
   Textkante. Absage/Grenze (`.run-blocked`) als ruhige Fläche über die
   Textbreite, Aktionen als Knöpfe über die Breite. „Neueste Nachricht“
-  (`chat-scroll.css`) ist am Handy ein runder 40-px-Knopf auf der Fläche des
+  (`chat-scroll.css`) macht einem Feld im Gespräch Platz, solange darin
+  geschrieben wird (Kommentar an einer Zeile, frühere Frage), und ist am Handy
+  ein runder 40-px-Knopf auf der Fläche des
   Felds (`--composer-surface`), der beim Gehen ausblendet
   (`transition-behavior: allow-discrete`). Das Feld (`composer.css`, Handy):
   im Dunkeln ohne Haarlinie in Ruhe, beim Tippen `--line-soft` (temporäre

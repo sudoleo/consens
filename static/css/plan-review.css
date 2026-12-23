@@ -54,5 +54,6 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
 }
 /* Too narrow for both: the glyphs keep one line, the words take the next. */
 @media (max-width: 359px) {
-  .agent-watch-pill-row > .plan-check > .plan-check-press { order: 7; }
+  /* Clear of the glyphs' 44px, which reach past their row. */
+  .agent-watch-pill-row > .plan-check > .plan-check-press { order: 7; margin-top: var(--space-2); }
 }

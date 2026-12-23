@@ -514,6 +514,40 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  // Over the keyboard it stood on "Cancel" of a comment on a changed line.
+  it("leaves the place to a field in the conversation while somebody writes there", () => {
+    const app = boot();
+    const button = app.document.querySelector(".chat-scroll-latest");
+    const own = app.document.getElementById("questionInput");
+    const note = app.document.createElement("textarea");
+    app.document.querySelector(".container").prepend(note);
+    app.scroll(500); app.tick();
+    expect(button.hidden).toBe(false);
+    note.focus(); app.tick();
+    expect(button.hidden).toBe(true);
+    note.blur(); app.tick();
+    expect(button.hidden).toBe(false);
+    own.focus(); app.tick();
+    expect(button.hidden).toBe(false);
+    app.dom.window.close();
+  });
+
+  // It went for the marked words and came back only with the next scroll.
+  it("shows the way to the end again once the marked words are let go", () => {
+    const app = boot();
+    const button = app.document.querySelector(".chat-scroll-latest");
+    const mark = isCollapsed => {
+      app.window.getSelection = () => ({ isCollapsed });
+      app.document.dispatchEvent(new app.window.Event("selectionchange")); app.tick();
+    };
+    app.scroll(500); app.tick();
+    mark(false);
+    expect(button.hidden).toBe(true);
+    mark(true);
+    expect(button.hidden).toBe(false);
+    app.dom.window.close();
+  });
+
   // The approval's card comes over a phone that is locked.
   it("has the sent question where it belongs when the page is shown again, unless the reader left it", () => {
     for (const [name, leave, back] of [["sent", () => {}, 2700], ["read on", app => app.wheel(), 2400]]) {

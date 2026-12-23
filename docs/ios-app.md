@@ -199,7 +199,10 @@ läuft im Hintergrund.
   steht dort „consens ist nicht erreichbar“. Nach dem ersten Commit der
   Navigation bleiben Frames und Vorschauen Sache der Seite. Reißt die
   Verbindung im Chat ab, bleibt der Chat sichtbar.
-- **Erneut versuchen** bleibt über dem Home-Indikator in Daumenreichweite.
+- **Erneut versuchen** (von Hand oder mit dem Netz) lädt, was zuletzt gewollt
+  war (`Shell.address`): den Chat einer Mitteilung oder den, in dem der
+  Prozess der Seite endete, nicht den Startbildschirm. Die Taste bleibt über
+  dem Home-Indikator in Daumenreichweite.
   Die Texte wachsen mit Dynamic Type. Bei wenig Höhe rücken sie nach oben,
   bei Bedarf entfällt das Zeichen und nur der Text scrollt.
   Ein Tipp gibt einen leichten Impuls. Kehrt das Netz zurück
@@ -336,7 +339,7 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   ersten Bild (`html.native-tabs`). Erst eine bestätigte Nachricht
   (`html.native-tabs-ready`) ersetzt die Web-Navigation. Das Telefonlayout
   gilt bis 640 CSS-Pixel. Breitere Ansichten behalten ihre eigenen Schalter.
-- Die Schriftgröße der Fragen, Antworten, Einwände und Korrekturen folgt
+- Die Schriftgröße der Fragen (auch der nachgeschobenen), Antworten, Einwände und Korrekturen folgt
   über `-apple-system-body` der iOS-Einstellung. Die Tab-Leiste
   unterstützt Dynamic Type und die Vergrößerung bei langem Drücken.
 - Den Hinweis auf sensible Daten und mögliche KI-Fehler zeigt die App
@@ -658,7 +661,8 @@ verwerfen die lokale Aufnahme.
   `cubic-bezier(0.38, 0.7, 0.125, 1)` wie `--ease-keyboard`).
   `composer-keyboard.js` hebt damit den Composer in derselben Zeit und
   Kurve (`--keyboard-lift`), setzt `body.keyboard-open` und
-  `--keyboard-inset` genau so lange wie die Tastatur steht, gibt dem Thread
+  `--keyboard-inset` genau so lange wie die Tastatur steht (eine hohe Frage
+  des Agenten endet damit unter der Kopfzeile, `.agent-hold-card`), gibt dem Thread
   unten Platz (`body.keyboard-room`, `--keyboard-room`) und nimmt sein Ende
   über dem Feld mit hoch und wieder herunter. Pro Bewegung setzt die Seite
   die Scrollposition einmal. WebKit bewegt den Text mit der gemeldeten

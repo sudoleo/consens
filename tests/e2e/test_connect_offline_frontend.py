@@ -7,8 +7,9 @@ import re
 
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    BUDGET, CHATS, DESKTOP, MAC, PHONE, VIEWS, Computer, _json, _route_account_settings, agent_model_options, device, open_app, phase4_server, shot,
+    BUDGET, CHATS, DESKTOP, MAC, PHONE, PHONE_DARK, VIEWS, Computer, _json, _route_account_settings, agent_model_options, device, open_app, phase4_server, shot,
     suffix, turn)
+from test_touch_targets import assert_tappable
 
 ROW = CHATS[0]["id"]
 CHAT = f"pc_{MAC}_{ROW}"
@@ -159,6 +160,10 @@ def test_a_chat_opened_before_can_be_read_and_written_to(browser, phase4_server,
         field.fill("Und wenn der Index sinkt?")
         page.locator("#sendButton").click()
         expect(row).to_contain_text("Und wenn der Index sinkt?")
+        if view in (PHONE, PHONE_DARK):
+            # The cross takes the message away for good, so the pencil beside it needs its full width.
+            for control in (".agent-queue-edit", ".agent-queue-remove"):
+                assert_tappable(page, f"{WAITING} {control}")
         assert computer.begun == []
 
         computer.switch(page, True)
