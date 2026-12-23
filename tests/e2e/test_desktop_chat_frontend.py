@@ -67,7 +67,7 @@ def test_back_and_forward_go_from_chat_to_chat(desk):
     expect(page.locator("#threadAskText")).to_have_text("Und die Kaution?")
     page.go_forward()
     expect(page.locator("#threadAskText")).to_have_text("Kürze die Bewerbung.")
-    page.keyboard.press("ControlOrMeta+k")
+    page.keyboard.press("Meta+k")
     expect(page.locator("#commandPalette")).to_be_visible()
     page.go_back()
     expect(page.locator("#commandPalette")).to_be_hidden()

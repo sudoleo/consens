@@ -12459,8 +12459,9 @@ des Chats zurück (`[data-question]`).
 **Tippen von überall** (`composer-keys.js`, `App.composerKeys`): am Computer
 (feiner Zeiger) landen Buchstaben und Einfügen im Nachrichtenfeld, auch wenn der
 Fokus auf der Seite oder in der Seitenleiste liegt; nach dem Laden (`app-init.js`)
-und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort, außer wo das
-Feld eine kleine Zeile ist (`App.composer.isCollapsible()`, bis 1099 px). Das `keydown`
+und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort, außer im
+schmalen Fenster (`App.composer.isNarrow()`, bis 1099 px), wo das Feld bis zum
+Schreiben eine kleine Zeile bleibt. Das `keydown`
 setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
 (Akzente, IME, Rückgängig). Ausgenommen: markierter Text, offene Menüs, Fenster
 und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere

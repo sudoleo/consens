@@ -1529,7 +1529,7 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         page.locator('.bookmark[data-id="chat5"]').tap()
         expect(tray).to_have_count(0)
         settle(page)
-        assert abs(row.bounding_box()["x"] - box["x"]) < 1
+        page.wait_for_function("([el, x]) => Math.abs(el.getBoundingClientRect().x - x) < 1", arg=[row.element_handle(), box["x"]])
         state(page, "history")
 
         swipe(cdp, page, (x, y), (x - 150, y))
