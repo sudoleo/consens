@@ -1239,6 +1239,24 @@ body.is-hero #verifyBanner {
   transform: translateY(var(--hero-shift, 0px));
 }
 
+/* A phone's start screen docks the field and pins the greeting over the
+   list (composer.css), so nothing follows the composer there: the one step
+   left stands under the header, in the place of both. */
+@media (max-width: 640px) {
+  body.is-hero.is-unverified:not(.direct-comparison-active) #verifyBanner {
+    position: fixed;
+    top: calc(var(--app-mobile-header-height, 56px) + 12px);
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    margin: 0;
+    transform: none;
+  }
+  body.is-hero.is-unverified:not(.direct-comparison-active) .input-section > :is(.hero-greeting, .composer-starters),
+  body.is-hero.is-unverified:not(.direct-comparison-active) .hero-greeting {
+    display: none;
+  }
+}
+
 .verify-banner-icon {
   display: inline-flex;
   flex: none;

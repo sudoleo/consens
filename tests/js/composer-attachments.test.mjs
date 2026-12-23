@@ -67,6 +67,21 @@ describe("composer attachment tray", () => {
     expect(window.getAttachmentsPayload()[0].data).toBe(FILE.data);
   });
 
+  it("takes the note about a model that reads no files back once the agent answers", () => {
+    const { window, document } = boot();
+    const label = document.body.appendChild(document.createElement("select"));
+    label.id = "deepseekModel";
+    window.App.modelPrefs = [{ label: "DeepSeek", checkId: "deepseekOn", selectId: "deepseekModel", handlesAttachments: false }];
+    window.renderAttachmentChips();
+    const note = document.getElementById("attachmentProviderNotice");
+    expect(note.textContent).toContain("DeepSeek");
+    window.App.attachments.refreshCompatibility();
+    expect(document.getElementById("attachmentProviderNotice")).toBe(note);
+    window.App.agentChat = { isSelected: () => true };
+    window.App.attachments.refreshCompatibility();
+    expect(document.getElementById("attachmentProviderNotice")).toBeNull();
+  });
+
   it("hands sent files to the message, clears the draft and restores failed drafts in the visible composer", async () => {
     const { window, document } = boot();
     const sent = window.App.attachments.detachForMessage();

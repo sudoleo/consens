@@ -816,8 +816,17 @@ canvas {
 /* Tables as in /app (components-consensus.css .markdown-table): no grid of
    boxes, a firmer rule under the header and hairlines between rows. */
 .share-md table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; font-size: 0.94em; line-height: 1.55; }
-.share-md th, .share-md td { padding: 10px 18px 10px 0; border: 0; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+.share-md th, .share-md td { padding: 10px 18px 10px 0; border: 0; border-bottom: 1px solid var(--line-soft); text-align: start; vertical-align: top; }
 .share-md :is(th, td):last-child { padding-right: 0; }
+/* A word or an amount never breaks inside a cell: a table wider than the
+   phone goes sideways in its place instead (as in /app: a floor for running
+   text, short cells on one line; answer-shapes.js markShortCells). */
+.share-md :is(th, td) { overflow-wrap: break-word; }
+.share-md .is-short { white-space: nowrap; }
+.share-md td:not(.is-short, .is-numeric) { min-width: 7rem; }
+@media (max-width: 640px) {
+  .share-md td:not(.is-short, .is-numeric) { min-width: 10rem; }
+}
 .share-md th { padding-top: 0; border-bottom-color: var(--line); color: var(--ink-3); font-weight: 600; vertical-align: bottom; }
 .share-md td:first-child { color: var(--ink); font-weight: 500; }
 .share-md tbody tr:last-child > * { border-bottom: 0; }

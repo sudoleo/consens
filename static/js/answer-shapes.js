@@ -10,7 +10,8 @@
 //   bars      a label and one column of comparable amounts: a bar beside each
 //   pick      bars with exactly one row whose label is bold: that row in green
 //   steps     a numbered list whose items open with a bold title: a rail
-// And one rule that draws nothing: bold in every row of a column stands in
+// Two rules draw nothing: a block in Arabic or Hebrew stands from the right
+// (directions), and bold in every row of a column stands in
 // the column's own weight (evenWeight).
 (function () {
   "use strict";
@@ -397,9 +398,13 @@
         return title.host !== item && Boolean(title.host.nextElementSibling);
       };
       const last = items[items.length - 1];
-      const open = growing && last && (!textOf(last) || (titleOf(last) && textOf(titleOf(last).first).length <= 80));
+      if (!last) return;
+      // The last item may be a title alone ("3. **Done!**"): while it is
+      // written it is one anyway, and the list would change its form with it.
+      const titleAlone = titleOf(last) && textOf(titleOf(last).first).length <= 80;
+      const open = growing ? !textOf(last) || titleAlone : titleAlone && items.length > 2;
       const body = open ? items.slice(0, -1) : items;
-      if (!items.length || !body.every(titled)) return;
+      if (!body.every(titled)) return;
       list.classList.add("md-steps");
       const start = Number(list.getAttribute("start"));
       if (start > 1) list.style.counterReset = `md-step ${start - 1}`;
@@ -459,6 +464,36 @@
     return bars(table);
   }
 
+  // A cell this short fits the narrowest column a table gives running text
+  // (7rem, components-consensus.css). It stays on one line and needs no such
+  // floor: with the floor on every cell, "Rang" and "93" each took the room of
+  // a sentence, and six columns filled the answer before a word was set.
+  const SHORT_TABLE_CELL = 12;
+  const RTL_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+
+  function markShortCells(table) {
+    Array.from(table.rows || []).forEach(row => Array.from(row.cells).forEach(cell => {
+      const length = Array.from(cell.textContent.replace(/\s+/g, " ").trim()).length;
+      cell.classList.toggle("is-short", length <= SHORT_TABLE_CELL);
+    }));
+  }
+
+  // Arabic, Hebrew and their kin run from the right: a block whose first letter
+  // does stands there, with its full stop, its bullets and its columns. Set
+  // only where it is needed, by the first letter alone, so a line that is
+  // still arriving never turns round.
+  const RTL_FIRST = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+  function directions(root) {
+    if (!RTL_LETTER.test(root?.textContent || "")) return;
+    root.querySelectorAll("p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, table, th, td, summary").forEach(block => {
+      if (block.closest("pre")) return;
+      const own = RTL_FIRST.test(block.textContent);
+      // Inside a block from the right, one from the left says so.
+      if (own) block.setAttribute("dir", "rtl");
+      else if (block.parentElement?.closest("[dir]") && /\p{L}/u.test(block.textContent)) block.setAttribute("dir", "ltr");
+    });
+  }
+
   // Everything in `root` at once (public pages: the server rendered the
   // answer, the page draws it). Returns the names of the shapes drawn.
   function draw(root) {
@@ -468,10 +503,12 @@
       const replaced = replaceTable(table);
       if (replaced) return void drawn.add(replaced);
       table.classList.add("md-shaped");
+      markShortCells(table);
       const decorated = decorateTable(table);
       if (decorated) drawn.add(decorated);
     });
     if (steps(root)) drawn.add("steps");
+    directions(root);
     if (facingSections(root)) drawn.add("facing");
     return [...drawn];
   }
@@ -489,7 +526,7 @@
     return found;
   }
 
-  window.AnswerShapes = { parseAmount, replaceTable, decorateTable, steps, facingSections, draw, present, isFacing };
+  window.AnswerShapes = { parseAmount, replaceTable, decorateTable, steps, facingSections, markShortCells, directions, draw, present, isFacing };
 
   // A public page names the answers it draws on its script tag
   // (partials/answer_blocks.html); in /app the renderer asks instead.

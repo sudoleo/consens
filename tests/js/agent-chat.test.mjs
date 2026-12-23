@@ -5723,6 +5723,60 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  // Sent in a tunnel: nothing of the message arrived, so there is no turn to
+  // follow. It waited 20 s for one and then failed.
+  it.each([
+    ["goes out once the network is back", false],
+    ["comes back into the field when it is lost again", true],
+  ])("a message lost on the way %s", async (_case, lostAgain) => {
+    const { window: w, document: d, dom } = bootFollow({ pages: [new TypeError("Failed to fetch"), { known: false }] });
+    if (!lostAgain) w.App.agentLive.GONE_MS = 60_000;
+    await selectAgent(w);
+    const sent = [];
+    w.streamSSERequest.mockImplementation(async (_url, body, _signal, _handlers, options) => {
+      if (body.recover_only) return { ok: false, status: 404, streamed: false, data: { code: "answer_unavailable", recoverable: false } };
+      sent.push(body);
+      if (sent.length === 1 || lostAgain) throw Object.assign(new TypeError("Failed to fetch"), { streamFailureKind: "request_failed" });
+      options.onResponse({ headers: { get: () => null } });
+      return { ok: true, status: 200, streamed: true, data: finalData("Arrived") };
+    });
+    d.querySelector("#questionInput").value = "Question";
+    await w.App.agentChat.send();
+    const run = w.App.runRegistry.visible();
+    expect(sent).toHaveLength(2);
+    // The same identity: the server never makes two turns of them.
+    expect(sent[1]).toEqual(sent[0]);
+    expect(run.status).toBe(lostAgain ? "failed" : "succeeded");
+    expect(run.consensus.text || "").toBe(lostAgain ? "" : "Arrived");
+    expect(d.querySelector("#questionInput").value).toBe(lostAgain ? "Question" : "");
+    expect(run.metadata.unsent).toBe(lostAgain);
+    dom.window.close();
+  });
+
+  it("never sends a message again that the server answered or the user stopped", async () => {
+    for (const stop of [false, true]) {
+      const { window: w, document: d, dom } = bootFollow({ pages: [stop ? new TypeError("Failed to fetch") : { known: false }] });
+      await selectAgent(w);
+      let posts = 0;
+      w.streamSSERequest.mockImplementation(async (_url, body, _signal, _handlers, options) => {
+        if (body.recover_only) return { ok: false, status: 404, streamed: false, data: { code: "answer_unavailable", recoverable: false } };
+        posts += 1;
+        if (!stop) options.onResponse({ headers: { get: () => null } });
+        throw Object.assign(new TypeError("network error"), { streamFailureKind: stop ? "request_failed" : "stream_read_failed" });
+      });
+      d.querySelector("#questionInput").value = "Question";
+      const sending = w.App.agentChat.send();
+      if (stop) {
+        await vi.waitFor(() => expect(w.App.runRegistry.visible().metadata.offline).toBe(true));
+        w.App.runRegistry.cancel(w.App.runRegistry.visible().runId);
+      }
+      await sending;
+      expect(posts).toBe(1);
+      expect(w.App.runRegistry.visible().status).toBe(stop ? "canceled" : "failed");
+      dom.window.close();
+    }
+  });
+
   it("stops the turn on the server only when the user presses Stop", async () => {
     const { window: w, document: d, dom, stops } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
     await selectAgent(w);

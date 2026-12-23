@@ -1276,7 +1276,7 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   kein unmaskiertes `|`, kein Zeilenumbruch, höchstens `CELL_GROWTH_CHARS`
   länger), so behält jede Zeile ihre Spalten. Was eine Formel ist, entscheidet
   dieselbe Regel wie beim Rendern (`_formulas` = `math-render.js`
-  `DOLLAR_INLINE_RE`/`LATEX_SIGNAL_RE`): ein `$` als Währung („17–20
+  `DOLLAR_INLINE_RE` und `math_assets.is_inline_formula`): ein `$` als Währung („17–20
   $/Monat“, „$20“, „US-$“) sperrt keine Stelle mehr; ein Ersatz, dessen `$`
   mit einem `$` daneben zu einer Formel würde oder eine Formel der Zeile
   verändert, wird verworfen (`_keeps_formulas`). Die Bitte nennt die

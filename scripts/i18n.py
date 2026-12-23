@@ -862,6 +862,8 @@ SERVER_MARKED = {"app/services/mailer.py": {"_t", "_h", "_N"}, "app/core/oauth_c
 # ``error`` (routers/agent.py: the hold, secret and notes endpoints answer
 # with ``str(exc)``), e.g. "This pause is already over."
 SERVER_RAISED = {"app/services/agent_sessions.py": {"TurnStatusConflict", "NotesFull"}}
+# Exceptions that write their one sentence themselves: ``super().__init__("…")``.
+SERVER_WORDED = {"app/services/agent_provider_limits.py"}
 # Services whose progress lines reach the activity as they are: the "text"
 # of a dict with "kind": "progress" ("The reviewers check this request
 # before you decide." stood in English in a German run).
@@ -887,6 +889,9 @@ def server_keys(relative: str) -> list[Found]:
             name = raised.attr if isinstance(raised, ast.Attribute) else (raised.id if isinstance(raised, ast.Name) else "")
             if name in SERVER_RAISED.get(relative, ()):
                 add(node.exc.args[0])
+        if (relative in SERVER_WORDED and isinstance(node, ast.Call) and node.args
+                and isinstance(node.func, ast.Attribute) and node.func.attr == "__init__"):
+            add(node.args[0])
         if isinstance(node, ast.Call):
             name = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
             if name in SERVER_MARKED.get(relative, ()) and node.args:
@@ -936,7 +941,7 @@ def script_files() -> list[str]:
 
 def server_files() -> list[str]:
     files = sorted((ROOT / "app" / "api" / "routers").glob("*.py")) + [ROOT / "main.py"]
-    files += [ROOT / name for name in (*SERVER_TEXT_KEYS, *SERVER_MARKED, *SERVER_RAISED, *SERVER_ACTIVITY)]
+    files += [ROOT / name for name in (*SERVER_TEXT_KEYS, *SERVER_MARKED, *SERVER_RAISED, *SERVER_WORDED, *SERVER_ACTIVITY)]
     return [path.relative_to(ROOT).as_posix() for path in files if path.name != "admin.py"]
 
 

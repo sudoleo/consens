@@ -209,12 +209,16 @@ def test_the_formula_rule_is_the_renderers():
     what a formula is, or a correction could break one the page renders."""
     import re
     from pathlib import Path
+
+    from app.core import math_assets
     source = Path(__file__).resolve().parents[1].joinpath("static", "js", "math-render.js").read_text(encoding="utf-8")
     inline = re.search(r"const DOLLAR_INLINE_RE =\s*/(.+)/g;", source).group(1)
     signal = re.search(r"const LATEX_SIGNAL_RE = /(.+)/;", source).group(1)
+    simple = re.search(r"const SIMPLE_MATH_RE = /(.+)/;", source).group(1)
     limit = int(re.search(r"const MAX_INLINE_MATH_CHARS = (\d+);", source).group(1))
-    assert inline == fb._INLINE_FORMULA.pattern and signal == fb._LATEX_SIGNAL.pattern
-    assert limit == fb.MAX_INLINE_FORMULA_CHARS
+    assert inline == fb._INLINE_FORMULA.pattern == math_assets._INLINE_FORMULA.pattern
+    assert signal == math_assets._LATEX_SIGNAL.pattern and simple == math_assets._SIMPLE_FORMULA.pattern
+    assert limit == math_assets._MAX_INLINE_FORMULA_CHARS
 
 
 # --- A quote of a table row lands on its cells ------------------------------------

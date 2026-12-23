@@ -425,6 +425,11 @@ describe("Steps", () => {
     expect(window.getComputedStyle(titled.querySelector("strong")).display).toBe("block");
   });
 
+  it("keeps its form when the last step is a title alone", () => {
+    const list = "<ol><li><strong>Ask.</strong> Three offers</li><li><strong>Sign.</strong> Then wait</li><li><strong>Done!</strong></li></ol><p>After</p>";
+    expect(render(list).querySelector("ol").className).toBe("md-steps");
+  });
+
   it("leaves plain, partly titled and all-bold lists and bullet lists alone", () => {
     expect(render("<ol><li>One</li><li>Two</li></ol>").querySelector(".md-steps")).toBeNull();
     expect(render("<ol><li><strong>One.</strong> Text</li><li>Two</li></ol>").querySelector(".md-steps")).toBeNull();
@@ -477,8 +482,32 @@ describe("Public pages", () => {
     expect(root.querySelector("table.md-bar-rows tr.md-pick")).not.toBeNull();
     expect(root.querySelector("ol.md-steps")).not.toBeNull();
     expect(window.AnswerShapes.present(root)).toEqual(["figures", "bars", "pick", "steps"]);
+    // Short cells keep to one line, as in the app (public-pages.css).
+    expect(root.querySelectorAll("table.md-bar-rows td.is-short").length).toBeGreaterThan(0);
     // Drawing again changes nothing.
     window.AnswerShapes.draw(root);
     expect(root.querySelectorAll(".md-bar")).toHaveLength(3);
+  });
+});
+
+describe("A language that runs from the right", () => {
+  const dirs = output => [...output.querySelectorAll("p, ul, li, table, th, td")].map(node => `${node.localName}:${node.getAttribute("dir") || "-"}`);
+
+  it("puts each block where its first letter begins", () => {
+    const output = render("<p><strong>42.</strong> مرحبا بالعالم.</p><ul><li>عنصر أول</li><li>Wi-Fi</li></ul><p>Guten Tag, مرحبا.</p><p>123</p>");
+    expect(dirs(output)).toEqual(["p:rtl", "ul:rtl", "li:rtl", "li:ltr", "p:-", "p:-"]);
+  });
+
+  it("turns a table round with its first column", () => {
+    const output = render(table(["יום", "Preis"], [["ראשון", "12"], ["שני", "14"], ["שלישי", "abc"]]));
+    expect(output.querySelector("table").getAttribute("dir")).toBe("rtl");
+    expect(output.querySelectorAll("th")[1].getAttribute("dir")).toBe("ltr");
+    // A bare number stands as its table does.
+    expect(output.querySelectorAll("td")[1].hasAttribute("dir")).toBe(false);
+  });
+
+  it("writes nothing into an answer without such letters", () => {
+    const output = render("<p>Guten Tag</p><ul><li>Eins</li></ul>");
+    expect(output.querySelector("[dir]")).toBeNull();
   });
 });

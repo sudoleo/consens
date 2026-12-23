@@ -3851,13 +3851,23 @@
   // stream is dead without an error (phones keep half-open connections): the
   // server sends a keepalive at least every 15 s.
   const REVIVE_QUIET_MS = 20000;
+  async function freshHeaders(context) {
+    const user = window.auth?.currentUser;
+    if (!user || !registry.isAuthCurrent(context)) throw new DOMException("Account changed", "AbortError");
+    return { Authorization: `Bearer ${await user.getIdToken()}` };
+  }
   // Follows one Agent turn to its end and returns that end the way
   // streamSSERequest does ({ ok, status, data, streamed }). The server runs
   // the turn independently of this connection (agent_background.py): a
   // broken stream, a sleeping phone or a reload only switch to following it
   // by polling (agent-live.js), they never end it. `post: false` follows a
   // turn that is already running (after a reload) without sending anything.
-  async function follow(context, body, signal, { headers = null, post = true } = {}) {
+  // A POST that nothing of the server ever answered and whose turn it does
+  // not know was lost on the way (sent without network): `undelivered`, at
+  // the first such word with `resend`, otherwise after the usual wait.
+  async function follow(context, body, signal, { headers = null, post = true, resend = false } = {}) {
+    let arrived = false;
+    const lost = error => (arrived ? error : Object.assign(error, { undelivered: true }));
     let timer = null, resumeTracked = false, lastByte = Date.now(), tail = false;
     // One projection per 100 ms for what the stream brings; whether anything
     // but the answer's words came since the last (project's paintOnly).
@@ -3915,11 +3925,7 @@
       if (wait > 0) paintTimer = setTimeout(() => { paintTimer = 0; schedulePaint(); }, wait);
       else paintFrame = requestAnimationFrame(paint) || 0;
     };
-    const authHeaders = async () => {
-      const user = window.auth?.currentUser;
-      if (!user || !registry.isAuthCurrent(context)) throw new DOMException("Account changed", "AbortError");
-      return { Authorization: `Bearer ${await user.getIdToken()}` };
-    };
+    const authHeaders = () => freshHeaders(context);
     const stall = { misses: 0 };
     // The answer stands and the chat is free (frame "handover",
     // agent_runs.hand_over): this page takes the answer as done there, and
@@ -4043,6 +4049,7 @@
     const seen = App.agentLive?.sequence();
     const deliver = (type, data, seq) => {
       if (seen && !seen.accept(seq, type)) return;
+      arrived = true;
       if (data && typeof data === "object") handlers[type]?.receive(data);
     };
     const streamHandlers = Object.fromEntries(Object.keys(handlers)
@@ -4063,7 +4070,7 @@
           requestSignal, {}, { headers: current }), { signal, timeoutMs: 15000 });
       } catch (_) { return signal.aborted ? null : "offline"; }
       if (saved?.data?.turn) return saved;
-      if (saved?.data?.recovery_state === "running") return "running";
+      if (saved?.data?.recovery_state === "running") { arrived = true; return "running"; }
       if (!saved || saved.status >= 500 || saved.status === 429) return "offline";
       return null;
     };
@@ -4073,6 +4080,7 @@
       // A pause sends nothing while it waits for the user (up to 30 min):
       // following never gives up on it (agent-live.js MAX_FOLLOW_MS).
       paused: () => Boolean(context.metadata.hold),
+      unsent: () => post && resend && !arrived,
       onEngage: () => App.trackAppEvent?.("app_stream_buffered"),
       onState: ({ reconnecting, offline }) => {
         if (!registry.isAuthCurrent(context)) return;
@@ -4113,6 +4121,7 @@
       // which the workspace's start is estimated (start-progress.js).
       const streaming = App.withRequestDeadline((requestSignal, onProgress) => window.streamSSERequest("/agent", body, requestSignal,
         streamHandlers, { headers, onResponse: response => {
+          arrived = true;
           noteSent(context);
           App.startProgress?.serverDate?.(response?.headers?.get?.("date"));
           live?.responded();
@@ -4142,7 +4151,7 @@
         if (outcome.value) return outcome.value;
         // The follower gave up (no such turn, follow limit): no silent stream
         // may keep the run open.
-        throw Object.assign(new Error("Connection lost before the response was completed."), { streamFailureKind: "stream_incomplete" });
+        throw lost(Object.assign(new Error("Connection lost before the response was completed."), { streamFailureKind: "stream_incomplete" }));
       }
       const { value, error } = outcome;
       // The user's computer lost its line to the server and works on (docs/connect.md),
@@ -4157,7 +4166,7 @@
       if (resumed?.handover) { tail = true; followReview(context, { live }); return resumed; }
       const followed = resumed;
       if (signal.aborted) throw new DOMException("Request cancelled", "AbortError");
-      if (!followed && error) throw error;
+      if (!followed && error) throw lost(error);
       return followed || value;
     } finally {
       if (!tail) live?.stop();
@@ -4624,7 +4633,19 @@
       if (!context.config.temporary) rememberPending(context, body);
       // From here on a reload finds the message there, no longer as a draft.
       App.composerDrafts?.save();
-      const result = await follow(context, body, signal, { headers });
+      let result;
+      try {
+        // The user's own computer has its own way back (moveToOutbox).
+        result = await follow(context, body, signal, { headers, resend: !own && !recovery });
+      } catch (error) {
+        if (!error.undelivered || own || recovery || signal.aborted || !registry.isAuthCurrent(context)) throw error;
+        // Lost on the way, and the network is back: the same message once
+        // more. Its identity keeps the first one, should it arrive after
+        // all, from becoming a second turn. Lost again, it returns to the field.
+        try {
+          result = await follow(context, body, signal, { headers: await freshHeaders(context) });
+        } catch (again) { throw again.undelivered ? Object.assign(again, { notDispatched: true }) : again; }
+      }
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       adopt(context, result);
     } catch (error) {

@@ -159,18 +159,33 @@ async function performLogout() {
     // This browser is no longer allowed on the user's computers and gets no
     // more of the account's notifications.
     await Promise.race([Promise.allSettled([window.App?.connectAccess?.leave?.(), window.App?.push?.leave?.()]), new Promise(resolve => setTimeout(resolve, 3000))]);
+    endedSession.leaving = true;
     await signOut(auth);
     setActiveAuthIdentity(null);
     resetLoadedRunAfterLogout();
     clearAuthenticatedUiState();
     clearLocalProviderKeys();
   } catch (error) {
+    endedSession.leaving = false;
     console.error("Logout failed:", error);
     window.App?.toast?.({ message: "You couldn’t be logged out. You’re still logged in. Try again.", tone: "error" });
   } finally {
     performLogout.inProgress = false;
   }
 }
+
+// The session was ended elsewhere (password changed, account blocked, logged
+// out in another tab): the page turned into a guest's without a word.
+// ``leaving``: the reader ended it here, by a logout or a deletion.
+const endedSession = {
+  leaving: false,
+  note(previousUid) {
+    if (previousUid && !this.leaving) {
+      window.App?.toast?.({ message: "Your session has ended. Log in again.", tone: "error" });
+    }
+    this.leaving = false;
+  },
+};
 
 async function openLogoutConfirm() {
   const confirmed = await window.App.confirm({
@@ -868,7 +883,7 @@ onIdTokenChanged(auth, async (user) => {
       // Vollstaendig steht sie im Tooltip und oben im Menue.
       accountIdentity.textContent = displayName || user.email.split("@")[0];
       accountIdentity.title = user.email;
-      accountIdentity.setAttribute("aria-label", `Account menu for ${user.email}`);
+      accountIdentity.setAttribute("aria-label", window.App.t("Account menu for {email}", { email: user.email }));
       accountIdentity.setAttribute("aria-expanded", "false");
       accountIdentity.hidden = false;
       accountIdentity.onclick = e => { e.stopPropagation(); toggleAccountMenu(accountIdentity); };
@@ -971,6 +986,7 @@ onIdTokenChanged(auth, async (user) => {
         resetLoadedRunAfterLogout({ keepInput });
         clearAuthenticatedUiState();
         if (previousAuthUid) clearLocalProviderKeys();
+        endedSession.note(previousAuthUid);
         window.App.userSettings.stop();
         fetch("/auth/session", {
           method: "DELETE",
@@ -2267,6 +2283,7 @@ document.getElementById("deleteAccountBtn")?.addEventListener("click", async eve
       try { localStorage.removeItem("id_token"); } catch {}
       window.App.userSettings.stop();
       window.App.toast({ message: data.message || "Your account is blocked. Remaining data cleanup is queued and will be retried automatically.", duration: Infinity });
+      endedSession.leaving = true;
       await signOut(auth).catch(() => {});
       leave();
     } else if (res.ok && data.status === "deleted" && data.cleanup_pending !== true) {
@@ -2275,6 +2292,7 @@ document.getElementById("deleteAccountBtn")?.addEventListener("click", async eve
       window.App.userSettings.stop();
       window.App.toast({ message: "Your account and data have been deleted.", tone: "success", duration: Infinity });
       // Der Auth-Account existiert nicht mehr; lokale Session beenden und zur Startseite
+      endedSession.leaving = true;
       signOut(auth).catch(() => {});
       leave();
     } else {

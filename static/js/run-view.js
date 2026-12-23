@@ -269,6 +269,12 @@
     if (!container) return;
     let row = document.querySelector(`.bookmark[data-run-id="${context.runId}"]`);
     if (!row) {
+      // One row per chat: a failed run's stays until the chat's next message
+      // takes its place, and does not come back beside it.
+      const taken = document.querySelector(`.bookmark[data-id="${context.bookmark.id}"]`);
+      const holder = taken?.dataset.runId && registry.get(taken.dataset.runId);
+      const runs = holder ? registry.list() : [];
+      if (holder && runs.indexOf(holder) > runs.indexOf(context)) return;
       row = document.createElement("div");
       row.className = "bookmark run-entry";
       row.dataset.runId = context.runId;
@@ -285,13 +291,10 @@
       status.className = "run-entry-status";
       status.setAttribute("aria-hidden", "true");
       row.append(label, status);
-      const savedRow = document.querySelector(
-        `.bookmark:not(.run-entry)[data-id="${context.bookmark.id}"]`
-      );
-      if (savedRow) {
+      if (taken) {
         // A follow-up keeps its chat's place and marking.
-        if (savedRow.classList.contains("is-active")) row.classList.add("is-active");
-        savedRow.replaceWith(row);
+        if (taken.classList.contains("is-active")) row.classList.add("is-active");
+        taken.replaceWith(row);
       } else {
         container.prepend(row);
         window.App.bookmarkUi?.insertSoftly?.(row);

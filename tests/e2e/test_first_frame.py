@@ -479,6 +479,33 @@ TRACK_FIELD = r"""() => {
 }"""
 
 
+@pytest.mark.parametrize("width,height", [(390, 844), (320, 568)])
+def test_a_phone_shows_the_whole_mail_strip_above_the_field(browser, phase4_server, width, height):
+    """The phone's field is docked and its greeting pinned: the strip lay
+    under both, cut off before its buttons."""
+    context = _context(browser, width, height)
+    page = context.new_page()
+    try:
+        _routes(page)
+        page.goto(phase4_server + "/app")
+        _settled(page)
+        page.evaluate("() => { document.getElementById('verifyBannerEmail').textContent = 'someone.with.a.name@example.com';"
+                      " document.getElementById('verifyBanner').hidden = false; document.body.classList.add('is-unverified'); }")
+        page.wait_for_timeout(200)
+        # Every word and button of it is what a finger meets there.
+        covered = page.evaluate("""() => [...document.querySelectorAll('#verifyBanner :is(strong, p, button):not([hidden])')]
+          .filter(part => { const box = part.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.left + 6, (box.top + box.bottom) / 2);
+            return !hit || !document.getElementById('verifyBanner').contains(hit); })
+          .map(part => part.id || part.className)""")
+        assert covered == []
+        header = page.locator(".app-mobile-header").bounding_box()
+        assert page.locator("#verifyBanner").bounding_box()["y"] >= header["y"] + header["height"]
+        expect(page.locator(".hero-greeting-main")).to_be_hidden()
+    finally:
+        context.close()
+
+
 def test_the_start_field_stays_put_and_grows_downward(browser, phase4_server):
     """Notices, the mail strip and new lines never move the field's top."""
     context = _context(browser, 1400, 900)

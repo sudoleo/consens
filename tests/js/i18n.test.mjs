@@ -57,6 +57,32 @@ describe("i18n.js on a German page", () => {
     expect(control.textContent).toBe("Neuer Chat");
   });
 
+  it("reads a deeply nested formula in one pass, in an answer and outside it", async () => {
+    const { window, document } = germanPage("<main><div id=answer data-i18n-skip><p></p></div><p id=ours></p></main>");
+    const formula = () => {
+      const root = document.createElement("span");
+      let inner = root;
+      for (let depth = 0; depth < 12; depth += 1) {
+        inner = inner.appendChild(document.createElement("span"));
+      }
+      inner.textContent = "q";
+      return root;
+    };
+    let asked = 0;
+    const matches = window.Element.prototype.matches;
+    window.Element.prototype.matches = function (selector) {
+      asked += 1;
+      return matches.call(this, selector);
+    };
+    document.querySelector("#answer p").append("Mit ", formula());
+    await settle(window);
+    expect(asked).toBeLessThan(10);
+    asked = 0;
+    document.getElementById("ours").append("Mit ", formula());
+    await settle(window);
+    expect(asked).toBeLessThan(1000);
+  });
+
   it("translates what a script writes, text and attributes", async () => {
     const { window, document } = germanPage("<main></main>");
     const button = document.createElement("button");

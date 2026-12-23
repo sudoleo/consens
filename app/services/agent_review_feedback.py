@@ -44,6 +44,7 @@ import threading
 import unicodedata
 from urllib.parse import unquote, urlsplit, urlunsplit
 
+from app.core.math_assets import is_inline_formula
 from app.core.observability import safe_exception
 
 # Hard findings about the agent's steps that reach it while it works, per
@@ -603,13 +604,11 @@ _TABLE_SEPARATOR = re.compile(r"^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\
 _CELL_BORDER = re.compile(r"(?<!\\)\|")
 # An inline formula as the page renders one (static/js/math-render.js
 # DOLLAR_INLINE_RE, LATEX_SIGNAL_RE, MAX_INLINE_MATH_CHARS): a "$" pair whose
-# content touches both signs, stays on its line, is short and holds a LaTeX
-# signal. Every other "$" is text, a price above all ("17–20 $/Monat").
+# content touches both signs, stays on its line and is a formula
+# (is_inline_formula). Every other "$" is text, a price above all ("17–20 $/Monat").
 # ASCII, as JavaScript's \w is.
 _INLINE_FORMULA = re.compile(r"(^|[^\\$\w])\$(?!\s)((?:[^$\n\\]|\\[^\n])*?(?:[^$\s\\]|\\[^\s\\]))\$(?![\w$])",
                              re.ASCII)
-_LATEX_SIGNAL = re.compile(r"\\[A-Za-z]|[\^_{}]")
-MAX_INLINE_FORMULA_CHARS = 200
 # What is text to emphasis and links (CommonMark): code spans, a link's
 # address, a bare address, an escaped sign. "my_var" in code or an address
 # with "_" opens nothing.
@@ -787,8 +786,7 @@ def _formulas(text):
     included, as the page renders it."""
     found = []
     for match in _INLINE_FORMULA.finditer(text):
-        body = match.group(2)
-        if len(body) <= MAX_INLINE_FORMULA_CHARS and _LATEX_SIGNAL.search(body):
+        if is_inline_formula(match.group(2)):
             found.append((match.start(2) - 1, match.end(2) + 1))
     return found
 

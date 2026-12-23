@@ -270,6 +270,32 @@ describe("selected RunContext projection", () => {
     }));
   });
 
+  it("keeps one row per chat when its messages fail one after the other", () => {
+    const { registry, document, dom, window } = boot();
+    window.App.agentChat = { render: vi.fn(), project: vi.fn() };
+    const start = question => {
+      const run = registry.create({ question, mode: "Agent", bookmarkId: "chat-1",
+        config: { executionMode: "agent", agentMode: true } });
+      registry.setStatus(run.runId, "running");
+      return run;
+    };
+    const rows = () => [...document.querySelectorAll('.bookmark[data-id="chat-1"]')].map(row => row.dataset.runId);
+    const first = start("First");
+    registry.setStatus(first.runId, "failed");
+    expect(rows()).toEqual([first.runId]);
+    const second = start("Second");
+    expect(rows()).toEqual([second.runId]);
+    registry.setStatus(second.runId, "failed");
+    // The chat's list is drawn again: neither run brings a second row.
+    registry.update(first.runId, () => {});
+    expect(rows()).toEqual([second.runId]);
+    document.getElementById("bookmarksContainer").replaceChildren();
+    registry.update(first.runId, () => {});
+    registry.update(second.runId, () => {});
+    expect(rows()).toEqual([second.runId]);
+    dom.window.close();
+  });
+
   // "in" is a word the page's own translation takes for English prose, and
   // the row stayed English for VoiceOver.
   it("names a run's row in the reader's language whatever its title says", () => {

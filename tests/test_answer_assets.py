@@ -2,6 +2,8 @@
 public page loads diagram-render.js, code-highlight.js and answer-shapes.js,
 and public_markdown marks the blocks they read."""
 
+from pathlib import Path
+
 from jinja2 import Environment
 
 from app.core.answer_assets import contains_code, contains_diagram, contains_shapes, register_answer_globals
@@ -131,6 +133,19 @@ def test_a_table_or_a_numbered_list_loads_the_shapes_and_keeps_every_word():
     assert "<table>" in table and "Teurer in der Anschaffung" in table and contains_shapes(table)
     assert "<ol>" in steps and "Fragen." in steps and contains_shapes({"turns": [{"answer_html": steps}]})
     assert not contains_shapes(render_public_markdown("- one\n- two\n\nText"))
+
+
+def test_an_answer_from_the_right_loads_the_script_that_sets_it_there():
+    assert contains_shapes({"turns": [{"answer_html": render_public_markdown("مرحبا بالعالم.")}]})
+    assert not contains_shapes(render_public_markdown("Grüße aus Köln – 12 €."))
+
+
+def test_a_public_table_scrolls_instead_of_breaking_its_amounts():
+    # "22.00/0 €" on a phone: .share-md breaks anywhere for long addresses.
+    css = (Path(__file__).resolve().parents[1] / "static/css/public-pages.css").read_text(encoding="utf-8")
+    assert ".share-md :is(th, td) { overflow-wrap: break-word; }" in css
+    assert ".share-md .is-short { white-space: nowrap; }" in css
+    assert ".share-md td:not(.is-short, .is-numeric) { min-width: 7rem; }" in css
 
 
 def test_two_headed_bullet_sections_load_the_shapes():

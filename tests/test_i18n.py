@@ -477,6 +477,17 @@ def test_a_service_sentence_that_reaches_a_card_is_found():
     assert "app/services/agent_sessions.py" in i18n_tool.server_files()
 
 
+@pytest.mark.parametrize("text", [
+    "Message not sent. This model is busy at its provider right now. It is available again in about 30 seconds, or you can choose another model.",
+    "Message not sent. Couldn’t upload Rezept.pdf. Private file storage is not available right now.",
+    "Active watch limit reached.",
+    "Bookmark changed during the operation.",
+])
+def test_a_refusal_reads_german_down_to_its_reason(text):
+    translated = i18n.catalog("de").lookup(text)
+    assert translated and not re.search(r"\b(not|the|this|right now|limit reached)\b", translated)
+
+
 def test_a_progress_line_of_the_run_is_found():
     """The run's own progress lines reach the activity as they are (UX audit
     2026-10-29 I6: the domain review's line stood in English in a German
