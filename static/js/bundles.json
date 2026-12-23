@@ -96,6 +96,10 @@
           "note": "App.popover: one open popover at a time, direction from the trigger, menu keyboard. firebase.js (account menu) registers at load time."
         },
         {
+          "file": "static/js/composer-keys.js",
+          "note": "App.composerKeys: typing and pasting reach the message field from anywhere, at a computer. Early in this group: its capture listener notes what is open before any handler closes it on the same key."
+        },
+        {
           "file": "static/js/native-navigation.js",
           "note": "The iPhone bar and the reviewer's picker belong to the first usable field. After composer-collapse.js and popover.js, before the Firebase SDK. app-init.js wires the target controls."
         },

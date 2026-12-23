@@ -1,0 +1,108 @@
+// =====================================================================
+// composer-keys.js
+// Typing and pasting reach the message field from anywhere in the chat, at a
+// computer: nobody has to click into the field first. The field also has the
+// caret once the page is there and once a chat is opened with the mouse.
+//
+// Never a phone or tablet (focus opens their keyboard), and never against
+// what the person is doing: words marked for copying, a menu, a window,
+// another field, a control reached with Tab, the space bar's scrolling and
+// the browser's own shortcuts keep their keys.
+//
+// Exports: window.App.composerKeys
+//   coveredNow()   something lies over the chat (a menu, a window, a drawer)
+//   covered()      the same, as it was when the key of this event went down:
+//                  a menu that closed on it counts
+//   free(target)   a key pressed there belongs to nobody
+//   arrive()       the caret goes into the field, unless something has it
+// =====================================================================
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const desk = window.matchMedia?.("(hover: hover) and (pointer: fine)");
+  const EDITABLE = "input, select, textarea, iframe, [contenteditable]:not([contenteditable='false'])";
+  const OVER = "dialog[open]:not(.is-docked), [data-sheet]:not([data-sheet=ghost]), [role=menu], [role=listbox], [role=dialog]:not(.is-docked)";
+  const OVER_BODY = ".file-viewer-open, .side-chat-covers, .workspace-view-open, .agent-sidebar-sheet, .answer-reader-modal";
+
+  const field = () => document.getElementById("questionInput");
+  const shown = node => node.checkVisibility ? node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    : !node.closest("[hidden]");
+
+  function coveredNow() {
+    return Boolean(App.popover?.anyOpen?.()) || document.body.matches(OVER_BODY)
+      || Boolean(document.querySelector(".sidebar.active"))
+      || [...document.querySelectorAll(OVER)].some(shown);
+  }
+  let covered = false;
+  // Before every handler that closes something on this very key.
+  window.addEventListener("keydown", () => { covered = coveredNow(); }, true);
+
+  function free(target) {
+    if (!target || target === document.body || target === document.documentElement) return true;
+    return Boolean(target.closest?.("#appMain, #appSidebar")) && !target.closest(`${EDITABLE}, #agentHold, [role=dialog], dialog`);
+  }
+  const marked = () => {
+    const selection = window.getSelection?.();
+    return Boolean(selection && !selection.isCollapsed && String(selection).trim());
+  };
+  // The field of the chat, where it can be seen and typed into.
+  function ready() {
+    const input = field();
+    return desk?.matches && input && !input.disabled && !input.closest("[inert]") && shown(input)
+      && !App.dictation?.busy?.() ? input : null;
+  }
+  function enter(input) {
+    App.composer?.expand?.();
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+  function arrive() {
+    const input = ready();
+    const active = document.activeElement;
+    if (!input || active === input || coveredNow() || marked() || !free(active)) return false;
+    enter(input);
+    return true;
+  }
+
+  window.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.repeat || covered || !free(event.target)) return;
+    // Option and AltGr write characters (@ on a German keyboard); an input
+    // method and a dead key say only that something begins.
+    const writes = event.isComposing || event.key === "Process" || event.key === "Dead"
+      || (event.key.length === 1 && event.key !== " ");
+    const shortcut = event.metaKey || (event.ctrlKey && !event.getModifierState?.("AltGraph"));
+    if (!writes || shortcut || marked() || event.target.matches?.(":focus-visible")) return;
+    // The key itself is not touched: the browser writes it where the caret
+    // stands when this event is over, so accents, undo and input methods work.
+    const input = ready();
+    if (input) enter(input);
+  });
+
+  document.addEventListener("paste", event => {
+    if (event.defaultPrevented || coveredNow() || !free(event.target)) return;
+    const input = ready();
+    if (!input) return;
+    const text = String(event.clipboardData?.getData("text/plain") || "");
+    if (!text && !event.clipboardData?.files?.length) return;
+    event.preventDefault();
+    enter(input);
+    if (App.attachments?.paste?.(event.clipboardData)) return;
+    // Through the browser's own editing, so that undo takes it back.
+    if (text && !document.execCommand?.("insertText", false, text)) {
+      input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+
+  // A chat opened with the mouse; the keyboard goes on from its row.
+  document.addEventListener("click", event => {
+    const row = event.target.closest?.("#bookmarksContainer .bookmark[data-id]");
+    if (!row || event.detail === 0 || event.pointerType === "touch" || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (event.target.closest(".bookmark-menu-button, input") || row.closest(".is-renaming")) return;
+    // After the row's own handler, which closes the drawer and may be told
+    // that several chats are being picked.
+    setTimeout(() => { if (!App.chatSelect?.active?.()) arrive(); }, 0);
+  });
+
+  App.composerKeys = Object.freeze({ coveredNow, covered: () => covered, free, arrive });
+})();

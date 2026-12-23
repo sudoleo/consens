@@ -1749,15 +1749,19 @@
     window.App.attachments.pasteImages = pasteImages;
     window.App.attachments.add = (files, source) => addFiles(files, { source });
 
+    // What the clipboard holds besides words for the field: true when it was
+    // taken as a picture or a text file.
+    function paste(clipboard) {
+      const files = isOfficeText(clipboard) ? [] : transferFiles(clipboard).filter(isImageLike);
+      if (!files.length) return pasteLongText(String(clipboard?.getData?.("text/plain") || "")) === true;
+      pasteImages(files);
+      return true;
+    }
+    window.App.attachments.paste = paste;
+
     if (questionInput) {
       questionInput.addEventListener("paste", function (event) {
-        const files = isOfficeText(event.clipboardData) ? [] : transferFiles(event.clipboardData).filter(isImageLike);
-        if (!files.length) {
-          if (pasteLongText(String(event.clipboardData?.getData?.("text/plain") || ""))) event.preventDefault();
-          return;
-        }
-        event.preventDefault();
-        pasteImages(files);
+        if (paste(event.clipboardData)) event.preventDefault();
       });
     }
 

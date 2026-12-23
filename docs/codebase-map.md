@@ -12359,6 +12359,16 @@ eine normale Nachricht („/etc/hosts …“). Sein `keydown` läuft in der Capt
 vor dem Enter von `app-init.js`. Pfeil hoch im leeren Feld holt frühere Fragen
 des Chats zurück (`[data-question]`).
 
+**Tippen von überall** (`composer-keys.js`, `App.composerKeys`): am Computer
+(feiner Zeiger) landen Buchstaben und Einfügen im Nachrichtenfeld, auch wenn der
+Fokus auf der Seite oder in der Seitenleiste liegt; nach dem Laden (`app-init.js`)
+und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort. Das `keydown`
+setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
+(Akzente, IME, Rückgängig). Ausgenommen: markierter Text, offene Menüs, Fenster
+und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere
+Felder, die Karte `#agentHold`, per Tab erreichte Knöpfe, Leertaste und Kürzel.
+Das Einfügen selbst entscheidet `App.attachments.paste(clipboard)`.
+
 **Eigene Prompts** (`saved-prompts.js`, `#savedPromptsDialog`): Router
 `saved_prompts.py` (`GET/POST /prompts`, `PUT/DELETE /prompts/{id}`), Service
 `app/services/saved_prompts.py`, ein Dokument `chat_state/saved_prompts` je Konto

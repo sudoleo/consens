@@ -1,5 +1,5 @@
 {
-  "sources": "6769cf4113b1",
+  "sources": "371b54ec9b74",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -134,6 +134,7 @@
     "static/js/composer-drafts.js",
     "static/js/composer-invite.js",
     "static/js/composer-keyboard.js",
+    "static/js/composer-keys.js",
     "static/js/composer-quote.js",
     "static/js/composer-slash.js",
     "static/js/composer-starters.js",
@@ -672,7 +673,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.d84657daf58f.js",
+      "src": "/static/dist/auth.9b5635498741.js",
       "module": false,
       "defer": true
     },
@@ -690,7 +691,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a60dade66e77.js",
+      "src": "/static/dist/app.67b3639507fd.js",
       "module": false,
       "defer": true
     }
@@ -819,10 +820,10 @@
   "previous_assets": [
     "app.d69a07e0832d.css",
     "app.f669759abd2d.css",
+    "app.a60dade66e77.js",
     "app.c1b26aa4dc08.js",
-    "app.00404604c294.js",
+    "auth.d84657daf58f.js",
     "auth.8c28b4b2e06c.js",
-    "auth.00ddbeb088bf.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
     "firebase.262b8abef43d.js",
