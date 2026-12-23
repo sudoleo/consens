@@ -263,6 +263,16 @@ describe('a side of the model menu', () => {
     expect(side.parts[0].models.map(item => item.label)).toEqual(['M1', 'M2']);
   });
 
+  it('says the same of both plans, and in a word what is left of the picked one', async () => {
+    const claude = { ...ready(), usage: [{ window: 'five_hour', used: 0.38, resets_at: iso(Date.now() + HOUR) }] };
+    const { connect } = await boot([computer({ providers: { claude, chatgpt: ready() } })],
+      { pick: { model_id: 'plan:claude:m1', device_id: DEVICE } });
+    expect(['claude', 'chatgpt'].map(plan => connect.side(plan).title)).toEqual(['Using Claude plan', 'Using ChatGPT plan']);
+    expect(connect.pickedLeft()).toBe('62% left');
+    const none = await boot(undefined, { pick: { model_id: 'plan:chatgpt:m1', device_id: DEVICE } });
+    expect(none.connect.pickedLeft()).toBe('');
+  });
+
   it('offers to connect a plan no computer has', async () => {
     const { connect } = await boot([computer({ providers: { claude: ready(), chatgpt: { state: 'signed_out' } } })]);
     expect(connect.side('chatgpt')).toMatchObject({ parts: [], connect: { label: 'Connect ChatGPT' } });
