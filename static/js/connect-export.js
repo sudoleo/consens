@@ -9,7 +9,7 @@
   const PICTURE = /!\[[^\]\n]*\]\(\s*picture:[A-Za-z0-9_-]{1,64}\s*\)/g;
   const CITATION = /\[(S\d+(?:,\s*S?\d+)*)\](?!\()/gi;
   // A fenced block or inline code: nothing in it is a source or a picture.
-  const CODE = /(^ {0,3}(`{3,}|~{3,})[^]*?^ {0,3}\2[`~]*[ \t]*$|(?<!`)`+(?!`)[^\n]*?(?<!`)`+(?!`))/gm;
+  const CODE = /(^ {0,3}(`{3,}|~{3,})[^]*?^ {0,3}\2[`~]*[ \t]*$|`+(?!`)[^\n]*?[^`\n]`+(?!`))/gm;
 
   const line = value => String(value ?? "").replace(/\s+/g, " ").trim();
   // Plain text as Markdown: a file or page name is no markup.
