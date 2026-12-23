@@ -9870,7 +9870,13 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   bei jedem Registry-Ereignis und neuen Zeilen). Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
   `upsertBookmarkMeta`, Löschen und `bookmarkUi.invalidate` werfen ihn raus)
-  steht sofort da und wird im Hintergrund geprüft; nur eine echte Änderung
+  steht sofort da und wird im Hintergrund geprüft. Ein anderer ist schon
+  unterwegs, wenn der Klick ankommt: `pointerdown` der Maus auf seiner Zeile
+  fragt ihn an (`loadBookmarkAhead`; nicht beim Überfahren, der Server erlaubt
+  30 Abrufe je Minute, und nicht unter dem Finger, der vielleicht scrollt).
+  Endet auf dem eigenen Computer eine Aufgabe in einem Chat, der nicht auf dem
+  Schirm steht, holt `bookmarkUi.keepAhead` (aus `connect-tasks.js`) ihn in
+  den Speicher. Nur eine echte Änderung
   (`bookmarkViewSignature`) rendert ihn neu, ohne die Leseposition zu bewegen.
   Eine Prüfung, deren Transkript nicht lädt, ändert seit 2026-11-04 nichts
   (vorher zeichnete sie den Rückfall ohne frühere Nachrichten darüber).

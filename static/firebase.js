@@ -238,6 +238,9 @@ const bookmarkDetailCache = new Map();
 // (openBookmark). Every save of a chat drops its entry.
 const bookmarkViewCache = new Map();
 const BOOKMARK_VIEW_CACHE_SIZE = 10;
+// The chat whose row is pressed (loadBookmarkAhead).
+let bookmarkAhead = null;
+const BOOKMARK_AHEAD_MS = 5000;
 const authState = window.App.authState;
 let bookmarkViewEpoch = 0;
 let accountMenuDocumentClickHandler = null;
@@ -356,6 +359,7 @@ function clearAuthenticatedUiState() {
   openedBookmarkId = null;
   bookmarkDetailCache.clear();
   bookmarkViewCache.clear();
+  bookmarkAhead = null;
   window.bookmarksData = [];
   window.App?.chatProjects?.reset?.();
   window.App?.chatArchive?.reset?.();
@@ -3700,6 +3704,42 @@ function rememberBookmarkView(bookmarkId, view) {
     bookmarkViewCache.delete(bookmarkViewCache.keys().next().value);
   }
 }
+// The mouse button is down on a chat's row: it is asked for now, and the
+// click that follows finds it on its way. Not on hover, as the server answers
+// 30 chats a minute; and not under a finger, which may be about to scroll.
+function loadBookmarkAhead(bookmarkId) {
+  const uid = auth.currentUser?.uid;
+  if (!uid || !bookmarkWriteAllowed(uid, bookmarkId) || bookmarkViewCache.has(bookmarkId) || activeBookmarkId() === bookmarkId
+    || window.App.runRegistry?.findByBookmarkId?.(bookmarkId) || window.App.connectChats?.isAway?.(bookmarkId)) return;
+  const view = loadBookmarkView(bookmarkId);
+  view.catch(() => {});
+  bookmarkAhead = { bookmarkId, uid, view, at: Date.now() };
+}
+function takeBookmarkView(bookmarkId) {
+  const ahead = bookmarkAhead?.bookmarkId === bookmarkId ? bookmarkAhead : null;
+  bookmarkAhead = null;
+  if (ahead?.uid === auth.currentUser?.uid && Date.now() - ahead.at < BOOKMARK_AHEAD_MS) {
+    return ahead.view.catch(() => loadBookmarkView(bookmarkId));
+  }
+  // Pressed but not opened then: what it left behind may be old by now.
+  if (ahead) bookmarkDetailCache.delete(bookmarkId);
+  return loadBookmarkView(bookmarkId);
+}
+// A task on the user's own computer has ended in a chat that is not on
+// screen (connect-tasks.js): its answer is there before the chat is opened.
+async function keepBookmarkAhead(bookmarkId) {
+  const uid = auth.currentUser?.uid;
+  const generation = authState.generation;
+  const elsewhere = () => activeBookmarkId() !== bookmarkId && !window.App.runRegistry?.findByBookmarkId?.(bookmarkId);
+  if (!uid || !bookmarkWriteAllowed(uid, bookmarkId) || !elsewhere()) return;
+  bookmarkDetailCache.delete(bookmarkId);
+  try {
+    const view = await loadBookmarkView(bookmarkId);
+    if (isCurrentAuthenticatedUser(uid, generation) && bookmarkWriteAllowed(uid, bookmarkId) && elsewhere()) {
+      rememberBookmarkView(bookmarkId, view);
+    }
+  } catch (_) { /* opening it asks again, and says what is wrong */ }
+}
 // What the server just changed on a chat (its name, its share result): the
 // chat seen a moment ago takes it over. Dropping it instead redrew the chat on
 // its next opening (a typed follow-up gone) and left the old name in the
@@ -3820,7 +3860,7 @@ window.openBookmark = async function (bookmarkId) {
   window.App.runRegistry?.beginOpening?.(bookmarkId);
   const opening = showChatOpening(bookmarkId);
   try {
-    const view = await loadBookmarkView(bookmarkId);
+    const view = await takeBookmarkView(bookmarkId);
     if (!viewIsCurrent()) return giveBack(opening);
     show(view);
     rememberBookmarkView(bookmarkId, view);
@@ -4112,6 +4152,17 @@ function createBookmarkMenuButton(title) {
   return button;
 }
 
+// The chat's row a pointer is on, if a click there opens the chat.
+function openableRow(target) {
+  if (target.closest(".bookmark-menu-button, .bookmark-rename-input")) return null;
+  const row = target.closest("#bookmarksContainer .bookmark");
+  return row?.dataset.id && !row.matches(".run-entry, .is-pending, .is-deleting, .is-renaming") ? row : null;
+}
+document.addEventListener("pointerdown", event => {
+  if (event.pointerType !== "mouse" || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const row = window.App.chatSelect?.active?.() ? null : openableRow(event.target);
+  if (row) loadBookmarkAhead(row.dataset.id);
+});
 document.addEventListener("click", event => {
   const container = document.getElementById("bookmarksContainer");
   if (!container?.contains(event.target)) return;
@@ -4124,10 +4175,8 @@ document.addEventListener("click", event => {
     else showBookmarkMenu(menuButton, { keyboard: event.detail === 0 });
     return;
   }
-  if (event.target.closest(".bookmark-rename-input")) return;
-  const row = event.target.closest(".bookmark");
-  if (!row || row.classList.contains("run-entry") || row.classList.contains("is-pending")
-      || row.classList.contains("is-deleting") || row.classList.contains("is-renaming") || !row.dataset.id) return;
+  const row = openableRow(event.target);
+  if (!row) return;
   if (!window.App.chatSearch?.open(row.dataset.id)) window.openBookmark(row.dataset.id);
 });
 document.addEventListener("keydown", event => {
@@ -4810,6 +4859,7 @@ window.App.bookmarkUi = Object.freeze({
     const row = document.querySelector(`.bookmark[data-run-id="${CSS.escape(context.runId)}"]`);
     if (row) row.dataset.id = id;
   },
+  keepAhead: keepBookmarkAhead,
   // The archive (chat-archive.js).
   unarchive: bookmarkId => unarchiveBookmark(bookmarkId),
   deleteChat: bookmarkId => deleteBookmark(bookmarkId),

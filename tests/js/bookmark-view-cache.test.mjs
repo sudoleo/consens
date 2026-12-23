@@ -38,15 +38,16 @@ function harness(views, { fetch = null } = {}) {
     "isCurrentAuthenticatedUser", "hideChatOpening", "showChatOpening", "loadSingleBookmarkUI",
     "bookmarkViewCache", "BOOKMARK_VIEW_CACHE_SIZE", "bookmarkDetailCache", "activeBookmarkId",
     "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "bookmarkViewEpoch", "console", "fetch",
+    "bookmarkAhead", "BOOKMARK_AHEAD_MS",
     `${slice("function rememberBookmarkView(", "window.loadAllBookmarkMetadata")}
     ${slice("async function renameBookmark(", "// Pin moves the chat")}
-    window.renameBookmark = renameBookmark;`)(
+    Object.assign(window, { renameBookmark, press: loadBookmarkAhead, keepAhead: keepBookmarkAhead });`)(
     win, document, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 }, () => true,
     id => { active = id ?? active; page.log.push(`row ${active}`); }, () => true,
     () => { page.opening = false; }, id => { page.opening = true; page.log.push(`skeleton ${id}`); return {}; },
     (bookmark, ...rest) => { page.log.push(`chat ${bookmark.id}`); drawn(bookmark, ...rest); }, cache, 10, details, () => active,
-    () => {}, loadBookmarkView, null, 0, { warn() {}, error() {} }, fetch);
-  return { open: win.openBookmark, rename: win.renameBookmark, drawn, cache, details, loadBookmarkView, win, page, document };
+    () => {}, loadBookmarkView, null, 0, { warn() {}, error() {} }, fetch, null, 5000);
+  return { press: win.press, keepAhead: win.keepAhead, open: win.openBookmark, rename: win.renameBookmark, drawn, cache, details, loadBookmarkView, win, page, document };
 }
 
 const turns = [
@@ -126,6 +127,79 @@ describe("a chat that is not in memory", () => {
     expect(said).toEqual(["opening a", "opening b", "failed"]);
     expect(win.App.showPopup).toHaveBeenCalledWith("This chat couldn’t be opened. Try again.");
     expect(drawn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a chat asked for before it is opened", () => {
+  it("is on its way from the press on, and asked for once", async () => {
+    const { press, open, loadBookmarkView, drawn } = harness({ a: [full] });
+    press("a");
+    expect(loadBookmarkView).toHaveBeenCalledTimes(1);
+    expect(drawn).not.toHaveBeenCalled();
+    await open("a");
+    expect(loadBookmarkView).toHaveBeenCalledTimes(1);
+    expect(drawn).toHaveBeenCalledTimes(1);
+    // On screen, or shown a moment ago: a press asks for nothing.
+    press("a");
+    expect(loadBookmarkView).toHaveBeenCalledTimes(1);
+  });
+
+  it("is asked for anew when the press led nowhere or its request failed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { press, open, loadBookmarkView, details, drawn } = harness({ a: [full, full], b: [other] });
+      press("a");
+      details.set("a", full.bookmark);
+      vi.setSystemTime(Date.now() + 60000);
+      await open("a");
+      expect(loadBookmarkView).toHaveBeenCalledTimes(2);
+      expect(details.has("a")).toBe(false);
+      loadBookmarkView.mockImplementationOnce(async () => { throw new Error("offline"); });
+      press("b");
+      await open("b");
+      expect(drawn).toHaveBeenCalledTimes(2);
+      expect(drawn.mock.calls[1][0].id).toBe("b");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is asked for by a mouse on its row, not by a finger, a selection or the row's menu", () => {
+    const { window } = new JSDOM(`<div id="bookmarksContainer">
+      <div class="bookmark" data-id="a"><p>A</p><button class="bookmark-menu-button"></button></div>
+      <div class="bookmark run-entry" data-id="b"><p>B</p></div></div>`);
+    const ahead = vi.fn();
+    window.App = {};
+    Function("window", "document", "loadBookmarkAhead", slice("function openableRow(", 'document.addEventListener("click"'))(
+      window, window.document, ahead);
+    const press = (selector, init = {}) => {
+      const event = new window.MouseEvent("pointerdown", { bubbles: true, button: 0, ...init });
+      Object.defineProperty(event, "pointerType", { value: init.type || "mouse" });
+      window.document.querySelector(selector).dispatchEvent(event);
+    };
+    press("[data-id=a] p", { type: "touch" });
+    press("[data-id=a] p", { button: 2 });
+    press("[data-id=a] p", { metaKey: true });
+    press("[data-id=a] button");
+    press("[data-id=b] p");
+    window.App.chatSelect = { active: () => true };
+    press("[data-id=a] p");
+    expect(ahead).not.toHaveBeenCalled();
+    window.App.chatSelect = { active: () => false };
+    press("[data-id=a] p");
+    expect(ahead.mock.calls).toEqual([["a"]]);
+  });
+
+  it("is there at once when a task on the computer ended in it", async () => {
+    const { keepAhead, open, cache, drawn, loadBookmarkView } = harness({ a: [full, full], b: [other] });
+    await keepAhead("a");
+    expect(cache.get("a")).toBe(full);
+    expect(drawn).not.toHaveBeenCalled();
+    await open("a");
+    expect(drawn).toHaveBeenCalledTimes(1);
+    // On screen it shows its own end: nothing is fetched beside it.
+    await keepAhead("a");
+    expect(loadBookmarkView).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -220,6 +294,7 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
       "bookmarkViewCache", "BOOKMARK_VIEW_CACHE_SIZE", "bookmarkDetailCache", "activeBookmarkId",
       "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "bookmarkViewEpoch", "console",
       "undoableBookmarkDeletes", "collapseBookmarkRow", "expandBookmarkRow", "BOOKMARK_UNDO_MS", "deleteBookmark",
+      "bookmarkAhead", "BOOKMARK_AHEAD_MS",
       `${slice("function rememberBookmarkView(", "window.loadAllBookmarkMetadata")}
       ${slice("function leaveDeletedChat(", "// Settles every deletion")}
       window.deleteBookmarkWithUndo = deleteBookmarkWithUndo;`)(
@@ -227,7 +302,7 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
       // The chat on screen before stays the selected one until the new one is drawn.
       () => true, () => {}, () => ({}), drawn, new Map(), 10, new Map(), () => "x",
       () => {}, loadBookmarkView, null, 0, { warn() {}, error() {} },
-      new Map(), () => {}, () => {}, 5000, deleteBookmark);
+      new Map(), () => {}, () => {}, 5000, deleteBookmark, null, 5000);
     const row = document.querySelector(".bookmark");
 
     const opening = win.openBookmark("y");
