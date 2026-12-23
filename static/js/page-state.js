@@ -104,6 +104,18 @@
   });
   layers.observe(root, { subtree: true, attributes: true, attributeFilter: ["open", "data-sheet", "hidden"] });
 
+  // A dialog can open by itself. After typing, a browser may also treat
+  // focus moved by script after a tap as keyboard focus. Keep focus in place
+  // and let the next navigation key bring back its ring before focus moves.
+  const pointer = () => root.toggleAttribute("data-by-pointer", true);
+  pointer();
+  window.addEventListener("pointerdown", pointer, { capture: true, passive: true });
+  window.addEventListener("keydown", event => {
+    if (event.isComposing || ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
+    if (event.key !== "Tab" && event.key !== "Escape" && event.target?.matches?.("input, textarea, [contenteditable]")) return; // i18n-ignore
+    root.removeAttribute("data-by-pointer");
+  }, true);
+
   // The answer that holds the keyboard's focus ring keeps its row in view
   // (components-watch.css). :has(:focus-visible) would search the whole
   // answer again after each word that arrives in it.

@@ -68,13 +68,9 @@
     return Boolean(element?.isConnected && !element.disabled && !element.closest("[hidden], [inert]"));
   }
 
-  // After typing, Safari takes a dialog that a finger opened for the
-  // keyboard's and drew its ring around the close button. A field keeps its own.
-  let byFinger = false;
-  window.addEventListener("pointerdown", event => { byFinger = event.pointerType === "touch"; }, true);
-  window.addEventListener("keydown", () => { byFinger = false; }, true);
+  // Safari also uses this hint when restoring focus outside the dialog.
   function give(element, how = {}) {
-    const quiet = byFinger && !element.matches("input, textarea, select, [contenteditable]");
+    const quiet = document.documentElement.hasAttribute("data-by-pointer") && !element.matches("input, textarea, select, [contenteditable]");
     element.focus(quiet ? { ...how, focusVisible: false } : how);
   }
 

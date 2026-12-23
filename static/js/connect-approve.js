@@ -13,7 +13,7 @@
   const LOOK_MS = 2000;
 
   let ui = null;
-  // {device, instead, status: "asking"|"waiting"|"over"|"failed", code, command, trouble, resolve}
+  // {device, instead, status: "asking"|"waiting"|"over"|"failed", code, terminal, trouble, resolve}
   let call = null;
   let timer = 0;
 
@@ -36,6 +36,43 @@
   }
   // A short name stays on one line.
   const computer = () => { const name = connect.deviceName(call.device); return name.length > 24 ? name : name.replaceAll(" ", "\u00a0"); };
+
+  function terminalGuide() {
+    const steps = el("ol", "approve-steps");
+    const start = el("li");
+    const where = given(el("strong"));
+    const how = given(el("p"));
+    start.append(where, how);
+    const run = el("li");
+    const command = given(el("code"));
+    const copy = press("connect-btn is-light is-small", "Copy the command", () => App.userMemory.copy(command.textContent, copy));
+    copy.setAttribute("aria-live", "polite");
+    run.append(el("strong", "", "Paste this command and press Enter"), command, copy);
+    const check = el("li");
+    const browser = given(el("span", "approve-browser"));
+    const skip = given(el("p", "approve-skip"));
+    check.append(el("strong", "", "Compare the device and code"), browser,
+      el("p", "", "If both match, type “y” (“j” in German) and press Enter."), skip);
+    steps.append(start, run, check);
+    return { steps, where, how, command, browser, skip };
+  }
+
+  function showTerminal(device) {
+    const { where, how, command, browser, skip } = ui.guide;
+    const system = connect.systemOf(device?.platform);
+    where.textContent = system === "windows" ? t("Open PowerShell on {computer}", { computer: computer() })
+      : t("Open Terminal on {computer}", { computer: computer() });
+    how.hidden = system === "linux";
+    how.textContent = system === "mac" ? t("Press Command + Space and search for “Terminal”.")
+      : t("Press the Windows key and search for “PowerShell”.");
+    // Only copy the installed launcher. A computer's reply is never shell input.
+    const line = system === "windows" ? '& "$HOME\\.consens\\bin\\consens-connect.cmd" asks' : "~/.consens/bin/consens-connect asks"; // i18n-ignore
+    if (command.textContent !== line) command.textContent = line;
+    browser.textContent = call.name;
+    const other = access.of(call.device)?.devices.some(item => item.state === "waiting" && item.id !== call.id);
+    skip.textContent = other ? t("Several devices are waiting. If the device or code differs, press Enter to skip that request.")
+      : t("Different device or code? Press Enter without typing to skip it.");
+  }
 
   function build() {
     if (ui) return;
@@ -61,23 +98,30 @@
       App.modalDialog.close(dialog);
       access.without(device);
     });
+    const guide = terminalGuide();
     const view = el("div", "approve-view");
-    view.append(title, lead, code, state, again, instead, note);
+    view.append(title, lead, guide.steps, code, state, again, instead, note);
     sheet.append(view, close);
     dialog.append(sheet);
     document.body.append(dialog);
-    ui = { dialog, close, lead, code, state, note, again, instead };
+    ui = { dialog, close, lead, guide, code, state, note, again, instead };
     App.modalDialog.bind(dialog, { onClose: closed });
   }
 
   function draw() {
     if (!ui || !call) return;
     const over = ["over", "failed"].includes(call.status);
-    ui.lead.textContent = call.command ? t("Type this on {computer}: {command}", { computer: computer(), command: call.command })
-      : t("Compare the number on {computer} and confirm it there.", { computer: computer() });
-    // Its place stands before the number does.
-    ui.code.textContent = call.code || "\u2007\u2007\u2007\u2007 \u2007\u2007\u2007\u2007";
-    ui.code.classList.toggle("is-over", over);
+    const device = connect.devices().find(item => item.id === call.device);
+    const waiting = call.status === "waiting" && Boolean(call.code);
+    ui.guide.steps.hidden = !waiting || !call.terminal;
+    ui.dialog.classList.toggle("is-terminal", !ui.guide.steps.hidden);
+    ui.lead.hidden = !waiting || call.terminal;
+    ui.code.hidden = !waiting;
+    const beforeCode = call.terminal ? ui.guide.browser : ui.lead;
+    if (beforeCode.nextSibling !== ui.code) beforeCode.after(ui.code);
+    if (!ui.guide.steps.hidden) showTerminal(device);
+    ui.lead.textContent = t("Compare the number on {computer} and confirm it there.", { computer: computer() });
+    if (ui.code.textContent !== call.code) ui.code.textContent = call.code;
     const words = call.trouble || (call.status === "over" ? t("{computer} hasn’t allowed it.", { computer: computer() }) : t("Waiting for {computer}", { computer: computer() }));
     if (ui.state.lastChild.textContent !== words) ui.state.lastChild.textContent = words;
     ui.state.dataset.tone = over ? "off" : "waiting";
@@ -85,8 +129,8 @@
     ui.instead.hidden = !call.instead;
     ui.instead.textContent = access.keyed(call.device) ? "Continue in a new chat without it" : "Work in a new folder without it";
     // A program from before "access" 2 forgets the question after a quarter of an hour.
-    const stays = connect.devices().find(item => item.id === call.device)?.access >= 2;
-    ui.note.hidden = over || (call.lasting !== false && !stays);
+    const stays = device?.access >= 2 && !call.terminal;
+    ui.note.hidden = !waiting || (call.lasting !== false && !stays);
     ui.note.textContent = call.lasting === false ? t("In a private window this lasts until you close it.")
       : t("You only do this once. If you’re away from {computer}, the question waits there for a week.", { computer: computer() });
   }
@@ -99,9 +143,9 @@
       const key = await App.connectKey.of(connect.user());
       if (!key) { fail(mine, t("This browser is too old for it.")); return; }
       mine.lasting = key.lasting;
-      const data = await connect.ask(mine.device, "POST", "/access/devices", { spki: key.spki, name: App.connectKey.name() }, { sign: true });
+      const data = await connect.ask(mine.device, "POST", "/access/devices", { spki: key.spki, name: mine.name }, { sign: true });
       if (call !== mine) return;
-      Object.assign(mine, { status: "waiting", code: String(data?.code || "").slice(0, 12), command: typeof data?.command === "string" ? data.command.slice(0, 100) : "" });
+      Object.assign(mine, { status: "waiting", code: String(data?.code || "").slice(0, 12), terminal: Boolean(data?.command), id: key.id });
       if (data?.state === "allowed") { await access.refresh(mine.device, { force: true }); look(); return; }
       draw();
       later();
@@ -156,7 +200,7 @@
     build();
     if (ui.dialog.open) App.modalDialog.close(ui.dialog);
     return new Promise(resolve => {
-      call = { device, instead, status: "asking", code: "", command: "", trouble: "", resolve };
+      call = { device, instead, name: App.connectKey.name(), status: "asking", code: "", terminal: false, trouble: "", resolve };
       draw();
       App.modalDialog.open(ui.dialog, { focus: () => ui.close });
       ask();

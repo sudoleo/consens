@@ -58,6 +58,17 @@ a {
   outline-offset: var(--focus-ring-offset);
 }
 
+/* A browser may treat focus after a click as keyboard focus. Keep
+   fields, selection and high contrast intact. Some controls draw the ring
+   on a pseudo-element or on the row around the focused title. */
+@media not (forced-colors: active) {
+  html[data-by-pointer] :focus-visible:not(:where(input, textarea, select, [contenteditable])) {
+    --focus-ring: none;
+    outline: none;
+  }
+  html[data-by-pointer] :is(.bookmark, .chat-project) { --focus-ring: none; }
+}
+
 /* The skip link (index.html): out of sight until the keyboard reaches it as
    the first stop, then a quiet pill in the top left, above everything. Its
    lift comes with it: parked above the edge, the shadow reached 30px into

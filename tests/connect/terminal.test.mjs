@@ -82,6 +82,22 @@ test("level, folders and devices from a terminal, with and without a running pro
   assert.equal(app.access.asking, "");
 });
 
+test("Enter skips a different device and leaves its request pending", async (t) => {
+  const { app, paths } = await program(t);
+  const phone = await Browser.make("iPhone, consens");
+  const browser = await Browser.make("Mac, Chrome");
+  for (const device of [phone, browser]) {
+    const action = "POST /access/devices";
+    app.access.requestDevice({ action, json: await device.sign(action, { spki: device.spki, name: device.name }) });
+  }
+  const [first, second] = app.access.local().waiting;
+  const at = typing(paths, ["", "j"]);
+  assert.equal(await at.terminal.asks(), 0);
+  assert.ok(at.text().includes(first.code) && at.text().includes(second.code));
+  assert.deepEqual(app.access.local().waiting, [first]);
+  assert.deepEqual(app.access.local().devices.map(item => item.id), [browser.id]);
+});
+
 test("without a running program the file is written here", async () => {
   const home = tempDir();
   const user = tempDir();

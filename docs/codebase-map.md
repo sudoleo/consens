@@ -1158,6 +1158,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `is-sidebar-collapsed`, `is-sidebar-over` (Schublade offen),
   `is-sidebar-dragged`, `is-watch-page-empty`, `has-watch-hint`, `has-dialog`,
   `has-claim-sheet`, `is-writing` (Fokus in einem Feld mit eigenem „Fertig“).
+  `html[data-by-pointer]` hält den Tastaturrahmen beim Start und nach Klick oder
+  Tipp aus dem Bild, auch bei automatischem Fokus in Dialogen und Menüs.
+  Tastaturnavigation blendet ihn wieder ein. Schreiben im Textfeld schaltet
+  die Bedienart nicht um. Felder behalten ihre eigene Fokusmarkierung.
   Eine `.agent-answer` mit sichtbarem Tastaturfokus trägt `has-key-focus`. Die
   Klassen schreibt nur dieses Modul, jedes Mal neu aus dem Zustand der Teile
   (MutationObserver, vor dem nächsten Bild). Wer im selben Task misst, ruft
@@ -1610,7 +1614,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gibt den Fokus an den Menüknopf zurück, nicht ins Leere) und setzt den Fokus auf `focus` bzw. `[autofocus]`; Tab bleibt
   im Dialog (letztes → erstes Element, Shift umgekehrt); jedes Schließen
   (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück. Nach
-  einem Fingertipp geschieht beides mit `focusVisible: false` (außer in
+  einem Fingertipp oder Klick geschieht beides mit `focusVisible: false` (außer in
   Feldern), sonst malt Safari den Tastatur-Rahmen. Der
   Hintergrund schließt nur einen Klick, der auch dort begann (Audit F5),
   `keepOpen()` kann auch den verhindern (Login mit Getipptem, Watch-Dialog).
@@ -9347,8 +9351,8 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
   (`body._corrections`). Die Kopfzeile bietet Anzahl und „Jetzt aktualisieren“
   für alle Änderungen, auf schmalen Flächen „Aktualisieren (2)“ mit der
   jeweiligen Anzahl. Die Leiste steht vor dem Aktivitäts-`details` auf
-  derselben Zeile. Dessen `summary` zeigt rechts das Listensymbol für
-  „Aktivität“ anstelle des Pfeils. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
+  derselben Zeile. Dessen `summary` zeigt rechts „Details“ mit dem
+  aufklappenden Pfeil. In schmalen Spalten bleibt der Text für Screenreader erhalten. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
   Leertaste übernimmt einen Befund, auch wenn er mehrere Stellen umfasst.
   `rememberDraft` hält die Zitate (`dissent[].target`) zur jeweiligen
   Befund-ID fest, solange die Prüfung läuft. Nach der Korrektur fehlen
@@ -13227,7 +13231,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   und die Freigabe auf erreichbaren Computern (`connectAccess.leave`, in `firebase.js`
   vor `signOut`, höchstens 3 s).
 - `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
-  (`open(device)` → erlaubt oder nicht) und die Zeilen Ordner und Erlaubte Geräte in
+  (`open(device)` → erlaubt oder nicht) zeigt bei einer Terminal-Anfrage (`command`)
+  den zum Zielrechner passenden lokalen Aufruf von `consens-connect asks`. Den kopierbaren
+  Befehl erzeugt die Seite selbst. Sie zeigt den mitgeschickten Gerätenamen und den
+  Vergleichscode zusammen und erklärt, wie Enter andere Geräte überspringt.
+  Die Freigabe erfolgt am Rechner. Das Modul zeichnet auch die Zeilen Ordner und Erlaubte Geräte in
   Settings › Connections, dahinter die von `connect-tools.js` (`App.connectTools`): eigene Skills
   und Werkzeuge an diesem Computer (`row`) und die Skills für `/` im Eingabefeld (`skills`,
   gelesen von `composer-slash.js`). `connectSetup.newPairing` schickt den Schlüssel beim Verbinden

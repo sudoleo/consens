@@ -148,7 +148,7 @@ describe("Settings and Help", () => {
   });
 
   // Safari, after typing: the ring stood around the close button of a dialog a finger opened.
-  it("asks for no keyboard ring where a finger opened it, except in a field", async () => {
+  it("keeps fields and keyboard focus visible, including after switching back from the mouse", async () => {
     const { document, window } = await boot();
     const dialog = document.createElement("dialog");
     dialog.innerHTML = '<div class="modal-content"><button type="button"></button><input></div>';
@@ -165,6 +165,8 @@ describe("Settings and Help", () => {
     const touch = Object.assign(new window.Event("pointerdown"), { pointerType: "touch" });
     expect(shown("button", touch)).toBe(false);
     expect(shown("input", touch)).toBeUndefined();
+    expect(shown("button", new window.KeyboardEvent("keydown", { key: "Tab" }))).toBeUndefined();
+    expect(shown("button", new window.MouseEvent("pointerdown"))).toBe(false);
     expect(shown("button", new window.KeyboardEvent("keydown", { key: "Enter" }))).toBeUndefined();
     window.close();
   });

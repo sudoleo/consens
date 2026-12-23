@@ -130,11 +130,7 @@
     bar.append(label, update, undo);
     const activity = document.createElement('span');
     activity.className = 'agent-corrections-activity';
-    activity.title = App.t('Activity');
-    activity.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2"/></svg>';
-    const caption = document.createElement('span');
-    caption.textContent = activity.title;
-    activity.append(caption);
+    activity.textContent = App.t('Details');
 
     function currentText() {
       if (applied.size === total) return to.text;

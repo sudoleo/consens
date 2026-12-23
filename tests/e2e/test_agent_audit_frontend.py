@@ -913,9 +913,12 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         expect(bar.locator("[role=status]")).to_have_text("2 Korrekturen")
         expect(body).to_have_attribute("data-markdown", draft)
         activity = page.locator("#agentAnswer .agent-activity").first
-        toggle = activity.locator(".agent-corrections-activity")
-        expect(toggle).to_be_visible()
-        expect(activity.locator(".agent-activity-chevron")).not_to_be_visible()
+        toggle = activity.locator(":scope > summary")
+        expect(toggle.locator(".agent-corrections-activity")).to_have_text("Details")
+        arrow = toggle.locator(".agent-activity-chevron")
+        expect(arrow).to_be_visible()
+        assert toggle.bounding_box()["width"] >= 44
+        _snapshot(page, f"correction-details-{width}-{native}")
         assert not bar.evaluate("el => el.closest('summary') !== null")
         assert toggle.bounding_box()["x"] >= bar.bounding_box()["x"] + bar.bounding_box()["width"]
         assert abs(toggle.bounding_box()["y"] - bar.bounding_box()["y"]) <= 1
@@ -984,10 +987,10 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         expect(mark).to_have_css("background-color", red)
         expect(other).to_have_css("background-color", yellow)
         assert abs(body.bounding_box()["y"] - top) <= 1
-        toggle.click()
+        arrow.click()
         expect(activity).to_have_attribute("open", "")
         expect(body).to_have_attribute("data-markdown", draft)
-        toggle.click()
+        arrow.click()
         expect(activity).not_to_have_attribute("open", "")
         assert not errors
     finally:
