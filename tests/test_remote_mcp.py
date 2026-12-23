@@ -664,6 +664,39 @@ def test_api_isolates_remote_requests_and_dns_from_the_source_reader(api, monkey
     assert not peer.requests
 
 
+def test_slow_servers_of_one_account_leave_room_for_the_others(api, monkeypatch, peer):
+    from concurrent.futures import ThreadPoolExecutor
+    from app.api.routers import agent_mcp as router
+    client, store, _ = api
+    monkeypatch.setattr(router, "db_firestore", store.db)
+    client.app.include_router(router.router)
+    waiting, go = threading.Semaphore(0), threading.Event()
+
+    def add(self, **_):
+        if self.uid == UID:
+            waiting.release()
+            assert go.wait(10)
+        return {"needs": "key"}
+
+    monkeypatch.setattr(Connections, "add", add)
+
+    def post(headers):
+        return client.post("/agent/mcp", json={"address": URL}, headers=headers).status_code
+
+    with ThreadPoolExecutor(router.CAPACITY) as pool:
+        try:
+            first = [pool.submit(post, AUTH) for _ in range(router.CAPACITY)]
+            assert all(waiting.acquire(timeout=10) for _ in range(router.CAPACITY // 2))
+            until = time.monotonic() + 5
+            while sum(one.done() for one in first) < router.CAPACITY // 2 and time.monotonic() < until:
+                time.sleep(.01)
+            assert post({"Authorization": "Bearer other"}) == 200
+        finally:
+            go.set()
+        assert sorted(one.result(10) for one in first) == [200, 200, 429, 429]
+    assert post(AUTH) == 200 and not router._held
+
+
 def test_stale_worker_cannot_approve_an_mcp_card_without_a_hash(store, monkeypatch, peer):
     loop, _, _ = mcp_loop(store, peer, monkeypatch)
     for frame in loop.run():

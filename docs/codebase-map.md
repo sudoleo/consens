@@ -12924,6 +12924,7 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   GET/PATCH/DELETE `/{id}` liest die Werkzeuge, setzt eine Vorgabe oder ein
   Recht bzw. trennt den Server. POST `/{id}/test` prüft und aktualisiert.
   PUT `/chats/{chat}` speichert die Auswahl. Alle nur für den Kontoinhaber.
+  Von den gemeinsamen Plätzen für fremde Server hält ein Konto höchstens die Hälfte (`SHARE`).
   `mcp_connections.py` schreibt in `users/{uid}/mcp_connections` den kleinen
   Index `index` und je Server ein Dokument mit versiegelter Adresse und
   Anmeldung, Katalog als JSON-Text und bis zu 256 abgeschalteten Namen,
