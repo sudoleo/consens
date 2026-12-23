@@ -237,15 +237,18 @@ export class Writer {
   }
 
   tool(tool) {
-    this.closeThought();
+    // The end of a command that went on behind the answer (behind.mjs) is no step of its own.
+    const later = tool.behind === false;
+    if (!later) this.closeThought();
     let place = this.tools.get(tool.id);
     if (!place) {
       place = { step: `${this.id}:${tool.id}`, at: this.clock() };
       this.tools.set(tool.id, place);
     }
-    this.acted = true;
+    if (!later) this.acted = true;
     this.activity(place.step, "tool", "tool", {
       name: TOOLS[tool.name] || "other", status: tool.state, started_at: new Date(place.at).toISOString(), ...toolFields(tool),
+      ...(tool.behind === undefined ? {} : { behind: tool.behind }),
       ...(tool.state === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });
   }

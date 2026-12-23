@@ -202,6 +202,30 @@ describe("a message that waits for the end", () => {
     expect(field.value).toBe("");
   });
 
+  it("goes out again by itself, the same message, as soon as the line is back", async () => {
+    let cut = true;
+    const { say, calls, queue } = await boot({ post: async () => { if (cut) throw new TypeError("cut"); return json(200, { status: "added" }); } });
+    await say("Did it arrive?");
+    expect(queue.querySelector(".agent-queue-state").textContent).toBe("Goes out as soon as the connection is back");
+    cut = false;
+    await vi.waitFor(() => expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step"), { timeout: 2000 });
+    const sent = calls.filter(([method]) => method === "POST").map(([, , body]) => body);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+  });
+
+  it("says what it waits for once that takes more than a moment", async () => {
+    const { w, context, say, queue } = await boot();
+    const label = () => queue.querySelector(".agent-queue-state").textContent;
+    context.metadata.agentActivity.push({ kind: "tool", id: "one", name: "vm_exec", status: "running" });
+    await say("Also the prices");
+    expect(label()).toBe("Read before the next step");
+    context.metadata.queue[0].waits -= 5000;
+    w.App.runRegistry.update(context.runId, () => {});
+    await say("And the dates");
+    expect(label()).toBe("Waits for the running command");
+  });
+
   it("takes one of several and leaves the others", async () => {
     const { say, button, words, w, ended, field } = await boot();
     await say("One");

@@ -28,7 +28,7 @@ import { Slots } from "./slots.mjs";
 import { Several, undecided } from "./several.mjs";
 import { askedAt, deriveTitle, sessionsOf } from "./store.mjs";
 import { News } from "./news.mjs";
-import { Tasks, gistOf, helping, stepOf } from "./tasks.mjs";
+import { Tasks, gistOf, helping, saidIn, stepOf } from "./tasks.mjs";
 import { keptFiles } from "./text.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
@@ -256,6 +256,7 @@ export class Runs {
     const step = stepOf(item);
     if (!step || run.over) return;
     run.step = step;
+    run.said = saidIn(item) || run.said;
     if (run.parent) this.helpers.stepped(run);
     else this.tasks.changed(run.chat, false);
   }

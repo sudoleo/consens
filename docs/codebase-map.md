@@ -8213,28 +8213,53 @@ das Vorgehen ändern. Der Agent kann sie in der Sprache des Nutzers
 neben den Werkzeugaufruf schreiben. Sie bleiben in `agent_activity`, getrennt von
 Antwort und Vergleichsaufträgen. Dafür läuft kein zusätzlicher Modellaufruf.
 
-**Ruhige Live-Zeile.** Ohne `detailed_progress` zeigt `workUpdate` die
-jüngste öffentliche `/note` als eigenen Absatz über der Statuszeile,
-sobald `workScope` eine größere Recherche erkennt. Dafür zählen ab der
-letzten Nutzernachricht oder Pause drei verschiedene Suchanfragen, zwei
-zum Lesen geöffnete Websites, ein Modellvergleich oder ein mehrteiliger
-Plan. Eine einfache Websuche bleibt bei der Statuszeile. Die Anzahl der
-Treffer spielt keine Rolle. Andere Arbeiten behalten sechs Sekunden Ruhe
-zu Beginn. **Was schon als Anfang der Antwort dastand** (`<Schritt>/retract` im
-selben Schritt), bleibt dagegen sofort und immer stehen: Es verschwände sonst
-beim Lesen. `liveUpdate` wählt den Text aus. Die erste Zeile
-darf bis zu 220 Zeichen haben, sonst kommt der erste vollständige Satz
-dieser Länge infrage. Die aufklappbare Aktivität enthält den ganzen Text.
-Nur wenn eine passende Notiz fehlt, kann `workSummary` ab zwölf Sekunden abgeschlossene Planschritte,
-gelesene Seiten oder Dateien oder verschiedene Suchtreffer nennen. Wenn
-dafür die Daten fehlen, benennt `waitingForStep` das noch ausstehende
-Ergebnis eines laufenden Werkzeugs. Eine direkte Antwort ohne Arbeitsschritt
-bekommt keinen Ersatztext. Bei 30 und 60 Sekunden im selben Werkzeug
-aktualisiert `longStep` den Stand. Die Zeit zählt ab dem beobachteten Start
-des Schritts. `workTimer` weckt die Ansicht auch ohne weiteres Stream-Ereignis.
-Neues Rendern und `dispose` löschen den Timer. Eine Nutzernachricht oder
-Pause beginnt die Wartezeit von vorn. Bei Verbindungsabbruch, Token-Wartezeit
-und Antwort übernimmt der jeweilige Status. Die Zwischenantwort übernimmt
+**Auf dem Laufenden.** Was der Nutzer während der Arbeit sieht, sagt der Agent
+selbst, in seinen Worten und ohne eigenen Modellaufruf. Alle Modelle bekommen dafür
+denselben kurzen Text, consens' Agent als `AGENT_BETWEEN_STEPS`
+(`prompt_defaults.py`), Claude und ChatGPT als `BETWEEN_STEPS`
+(`connect/instructions.mjs`); ein Test hält beide gleich. Er nennt nur, was der Nutzer
+wann sieht und wozu, keine Längen, Häufigkeiten oder Beispiele. Helfer, Nebenfragen
+und Prüfer der Abos bekommen ihn nicht.
+
+**Ruhige Live-Zeile.** Ohne `detailed_progress` zeigt `workUpdate` einen Satz
+der jüngsten öffentlichen `/note` als eigenen Absatz über der Statuszeile, nie
+mehr als einen. Sofort, sobald `workScope` eine Aufgabe erkennt: etwas wird
+gemacht, geändert, ausgeführt oder weitergegeben (`WORK`, auch schon, während das
+Modell den Aufruf schreibt), drei verschiedene Suchanfragen, zwei gelesene
+Websites oder ein mehrteiliger Plan. Eine einfache Suche bleibt bei der
+Statuszeile, einzelne kleine Schritte behalten sechs Sekunden Ruhe zu Beginn.
+**Was schon als Anfang der Antwort dastand** (`<Schritt>/retract` im selben
+Schritt), bleibt sofort und immer stehen, und was der Agent auf eine Nachricht
+sagt, erscheint ohne Wartezeit. `sentenceOf` wählt den Text: die erste Zeile
+bis 220 Zeichen, sonst den ersten ganzen Satz dieser Länge, auch aus einer
+späteren Zeile, zuletzt am Wort gekürzt; nie Code oder Tabellen. Ein Satz steht
+so lange, wie man zum Lesen braucht (`readingTime`: 50 ms je Zeichen,
+mindestens 6 s), und **geht nie ohne einen neuen**: auch nicht bei Pause,
+Rückfrage, Token-Wartezeit oder Verbindungsabbruch. Schreibt der Nutzer, bleibt
+er über der Nachricht, auch wenn sie aus einem anderen Fenster kommt (`said`).
+Fehlt eine Notiz, kann `workSummary` ab zwölf Sekunden abgeschlossene Planschritte,
+gelesene Seiten oder Dateien oder verschiedene Suchtreffer nennen; sonst sagt
+nur die Statuszeile, was läuft. Dauert ein Schritt länger, steht seine Zeit hinter ihren
+Worten (`stepTime`: „Running the tests · 30s“, dann jede volle Minute). `workTimer`
+weckt die Ansicht auch ohne weiteres Stream-Ereignis. Ein Befehl mit `behind: true`
+läuft hinter der Antwort weiter und ist nicht mehr der laufende Schritt; steht
+der Text darüber still, nennt ihn `.agent-answer-pending`.
+Derselbe Satz steht in der Aufgabenliste (`connect-tasks.js` `line`, `said` in
+`GET /tasks`, bei Läufen dieser Seite `newestSentence`) und unter jedem Modell, wenn
+mehrere zugleich antworten (`.several-said`).
+
+**Der Verlauf, aufgeklappt,** liest sich als kurze Geschichte (`chapters`): die Sätze
+des Agenten, Nachrichten, Pausen, Plan, Helfer und Seitenkarten stehen offen, die
+Schritte dazwischen in einer Zeile mit ihrer Anzahl („2 files changed, 3
+commands“, `.agent-activity-steps`), jeder Schritt mit seinem Befehl erst dahinter. Bis zu drei
+Suchen oder gelesene Seiten bleiben mit ihren Quellen einzeln stehen. Es sind
+dieselben Elemente, nur umgehängt; mit `detailed_progress` stehen alle offen.
+
+Gemessen wird das mit ganzen Abläufen, Sekunde für Sekunde
+(`tests/js/helpers/flows.mjs`, `tests/js/agent-live-flows.test.mjs`): ein neuer
+Fall kommt dort als Ablauf dazu.
+
+Die Zwischenantwort übernimmt
 keine Gedanken, Befehle oder Ausgabetexte. In der Detailansicht
 steht die Notiz direkt beim Schritt. Der Status `calm-status` sagt, was der Agent
 gerade tut (`calmStep`: Befehle nach ihrem Zweck, abgelesen am gestarteten
@@ -13393,6 +13418,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `folder.mjs`: Branch eines Ordners (`branchOf`) und das Öffnen im Dateiverwalter
   (`showFolder`) für die Leiste am Chat; `api.mjs placeOf` sagt, welcher Ordner es ist.
 - `resume.mjs`: was vor der Nachricht steht, die eine abgebrochene Antwort weiterführt.
+- `behind.mjs`: Wartet eine Nachricht, macht der laufende Befehl von Claude der Antwort Platz und läuft dahinter
+  weiter; sein Ende trägt es nach ([`connect.md`](connect.md)).
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   `runs.mjs` übergibt Modell-ID und Anzeigename an `instructions.mjs`.

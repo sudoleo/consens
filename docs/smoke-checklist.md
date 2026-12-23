@@ -2436,6 +2436,16 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
   im Bild ist (nichts springt). Pfeil/Enter klappt ihn zu und
   öffnet danach alle gespeicherten Absätze und Toolschritte in ihrer Reihenfolge,
   ohne inneren Scrollkasten. Auch bei 320/390 px keine abgeschnittenen Texte.
+- [ ] Auf dem Laufenden, in einem consens-Chat, mit Claude und mit ChatGPT: Eine
+  einfache Frage zeigt nur die Antwort. „Bau mir ein kleines Spiel“ zeigt einen
+  Satz, was entsteht, darunter die Statuszeile, und einen neuen Satz, wenn ein
+  Teil fertig ist oder schiefgeht; nie zwei Sätze, nie einen, der ersatzlos
+  verschwindet. Nach 30 s im selben Schritt steht seine Zeit in der Zeile.
+  Aufgeklappt stehen die Sätze als Text, die Schritte dazwischen in einer
+  Zeile, Befehle erst nach dem nächsten Klick. Die Aufgabenliste zeigt denselben Satz.
+- [ ] Nachricht mitten in einem langen Befehl: Sie steht sofort da, nach wenigen
+  Sekunden der erste Satz dazu direkt darunter, und der Befehl läuft weiter;
+  die Antwort endet erst mit seinem Ergebnis. Stopp beendet auch ihn.
 - [ ] Ruhige Live-Zeile (Standard, Display → Detailed progress aus): Während ein
   Arbeitsplatz-Lauf Befehle ausführt, steht unter „Working for …“ nur eine Zeile
   in Alltagsworten („Working in the workspace…“, „Writing “snake.js”…“); denkt

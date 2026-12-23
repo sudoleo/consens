@@ -492,7 +492,7 @@ laufenden Schritt ab, damit das Modell sie gleich liest. Die Antwort sagt, ob da
 `status: "now"|"waiting"` am eigenen Weg. `waiting` heißt: Sie ist angenommen und wird vor
 dem nächsten Schritt gelesen, etwa weil die Antwort noch nicht begonnen hat.
 Wie die Programme lesen, gemessen am 2026-12-22 (Claude Code 2.1.355, Codex 0.179.0):
-- Claude Code liest zwischen zwei Schritten; ein langer Befehl hält die Nachricht auf.
+- Claude Code liest zwischen zwei Schritten. Ein Befehl macht der Nachricht von selbst Platz (unten).
   `interrupt` mit `send_now` (Fähigkeit `interrupt_send_now_v1`) bricht ihn nach rund
   10 ms ab, danach geht dieselbe Antwort mit der Nachricht weiter. Ohne die Fähigkeit wäre
   es ein gewöhnlicher Stopp, dann bleibt es bei `waiting`.
@@ -504,6 +504,23 @@ Wie die Programme lesen, gemessen am 2026-12-22 (Claude Code 2.1.355, Codex 0.17
   `limit_reached`.
 - Wer auf Helfer wartet, liest in beiden Fällen sofort („Werkzeuge für
   Helfer“ unter [Das Programm im Einzelnen](#das-programm-im-einzelnen)).
+
+**Ein Befehl macht Platz.** Von selbst bricht nichts ab, auch kein Nachdenken und kein Text. Damit eine
+Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hinter der Antwort weiter:
+- *Claude* (`connect/behind.mjs`): Wartet eine Nachricht, bittet das Programm Claude Code, den laufenden
+  Befehl in den Hintergrund zu nehmen (`background_tasks` mit der ID des Aufrufs). Das geht, sobald Claude Code ihn
+  gemeldet hat, rund 3 s nach seinem Beginn; bis dahin wird jede Sekunde neu gefragt, höchstens 15-mal. Nicht bewegt
+  wird, solange dieselbe Modellnachricht noch weitere Aufrufe bringt oder nach dem Befehl einer kommt, der auf ihn
+  baut. Gemessen mit 2.1.355: gelesen spätestens gut 4 s nach Beginn des Befehls, läuft er schon länger, unter 1 s.
+- Der Befehl bleibt derselbe: gleiche Sandbox, gleiches Zeitlimit (danach `stop_task`), keine neue Erlaubnis. Die
+  Antwort endet erst, wenn er zu Ende ist und das Modell sein Ergebnis hat; Stopp beendet ihn sofort. Das Modell selbst
+  kann nichts in den Hintergrund legen: `run_in_background` nimmt ein `PreToolUse`-Hook heraus. Chats ohne Befehle und
+  Prüfungen haben Hintergrundaufgaben gar nicht.
+- In der Aktivität trägt der Schritt `behind: true`, sein Ende `behind: false`. Er ist dann nicht mehr das, was die
+  Antwort gerade tut, weder in der Zeile noch in `/tasks`. Kennt ein Claude Code den Weg nicht, bleibt es beim Warten.
+- *Codex* braucht das nicht: Ein Befehl gibt nach rund 10 s von selbst ab und läuft weiter. Früher weitergeben brächte
+  nichts, nähme aber das Zurücknehmen.
+- *Helfer*: Ihr Warten endet mit der Nachricht, sie arbeiten weiter.
 
 **Lesefehler.** Kann der Rechner eine Datei gerade nicht lesen, antwortet er 500
 `provider_error` und nie „gibt es nicht“. Die Seite darf dieselbe Anfrage mit
@@ -720,14 +737,16 @@ Programm, sind wartende Fragen `interrupted` und beginnen später nicht von selb
   ungesehen zu Ende ging (höchstens 20, Gescheitertes zuerst). `now` ist die Uhr des
   Rechners; die Seite rechnet Zeiten darauf um.
 - danach nur Änderungen: `tasks` (neuer Stand, ganz), `gone` (Kennungen) und
-  `steps: [{id, step}]`, wenn sich nur der Schritt geändert hat. Gelöschte Chats stehen zusätzlich in
+  `steps: [{id, step, said?}]`, wenn sich nur der Schritt geändert hat; `said` nur, wenn es neu ist. Gelöschte Chats stehen zusätzlich in
   `deleted`.
 
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
-label}`, dazu solange es läuft oder ansteht `{request, since, step}`, danach `{turn,
+label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, danach `{turn,
 request, gist, code, resets_at, resumable, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
-ihre Worte macht, `gist` ist die erste einfache Zeile der Antwort. Eine Frage an mehrere Modelle ist
-`queued`, solange alle auf Platz warten. Beginn und Ende gehen
+ihre Worte macht, `said` ist der Anfang dessen, was das Modell zuletzt zwischen zwei Schritten gesagt hat
+(höchstens 600 Zeichen). Daraus nimmt die Seite denselben Satz wie im Chat (`sentenceOf`), er steht in der
+Zeile vor dem Schritt; ohne ihn, auch bei älteren Programmen, steht dort der Schritt. `gist` ist die erste einfache Zeile der Antwort. Eine Frage an
+mehrere Modelle ist `queued`, solange alle auf Platz warten. Beginn und Ende gehen
 sofort hinaus, Schritte höchstens alle 400 ms. Der Text einer Antwort steht nie darin,
 temporäre Chats auch nicht. Wer neu verbindet, bekommt wieder alles.
 
@@ -1453,8 +1472,9 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   das Programm im Chat-Ordner nichts über einen Link, auch nicht in einem Teil des
   Pfads, prüft jede Datei am geöffneten Handle und liest nur aus diesem. Anhänge für
   ChatGPT kommen aus der eigenen Ablage, nie aus dem Ordner.
-- Ohne Frage des Nutzers kein Modellaufruf. Hintergrundbefehle sind in Claude Code
-  abgeschaltet; beginnt ein Anbieterprogramm von selbst zu arbeiten, wird es beendet.
+- Ohne Frage des Nutzers kein Modellaufruf. In den Hintergrund kommt ein Befehl nur, wenn er einer Nachricht
+  Platz macht, und die Antwort endet erst nach ihm („Ein Befehl macht Platz“); beginnt ein Anbieterprogramm
+  nach ihrem Ende von selbst zu arbeiten, wird es beendet.
 - Es zahlt das Abo oder niemand. Vor der ersten Frage nennt Claude Code sein Konto;
   hat es einen API-Schlüssel oder kein Abo, wird nichts gefragt (`signed_out`).
 - Seiten liest Claude über einen Durchgang im Programm (`connect/guard.mjs`). Er löst

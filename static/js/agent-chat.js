@@ -2457,21 +2457,49 @@
       // Taken, also when the answer that says so breaks off on its way.
       const data = response.ok ? await response.json().catch(() => null) || {} : null;
       // The line to the user's computer broke behind the server: as below.
-      if (response.status >= 500) item.unsure = true;
+      item.unsure = response.status >= 500;
       item.state = !data ? "queued" : item.now && data.now !== false && data.status !== "waiting" ? "now" : "waiting";
     } catch (_) {
-      // Unreachable now: it goes out with the next message instead, unless
-      // the run took it all the same and its activity shows it (delivered).
       item.state = "queued";
       item.unsure = true;
     }
+    if (item.unsure) redeliver(context, item);
+    else item.again = 0;
+    if (item.state === "waiting") waitsNow(context, item);
     persistQueue(context);
     showQueue(context);
   }
+  // The line was gone: the message goes out again under its id, which the run
+  // counts once (add_user_note, connect/runs.mjs note). Without a line until
+  // the response ends it goes out after it, unless the run took it all the
+  // same and its activity shows it (delivered).
+  const AGAIN_MS = [500, 1000, 2000, 4000, 8000];
+  function redeliver(context, item) {
+    const wait = AGAIN_MS[item.tries = (item.tries || 0) + 1];
+    item.again = wait ? Date.now() + AGAIN_MS[0] : 0;
+    if (wait) setTimeout(() => sendAgain(context, item), AGAIN_MS[item.tries - 1]);
+  }
+  function sendAgain(context, item) {
+    if (!item.again || item.state !== "queued" || Date.now() < item.again || !queueOf(context).includes(item)
+        || !registry.isExecuting(context.runId) || !registry.isAuthCurrent(context)) return;
+    item.tried = false;
+    deliver(context, item);
+  }
+  // It says what it waits for once it has waited more than a moment.
+  function waitsNow(context, item) {
+    item.waits = Date.now();
+    setTimeout(() => { if (item.state === "waiting" && registry.isExecuting(context.runId)) showQueue(context); }, App.agentActivity.WAITS_MS + 20);
+  }
+  const labelOf = (context, item) => item.again && item.state === "queued" ? "Goes out as soon as the connection is back"
+    : item.state === "waiting" && Date.now() - item.waits >= App.agentActivity.WAITS_MS
+      ? App.agentActivity.waitsFor(context.metadata.agentActivity, context.consensus?.streamText) : queueLabels[item.state];
   // Typed before the run's first step: it goes in once the run works.
   function deliverQueued(context) {
     if (!readsMessages(context)) return;
-    for (const item of queueOf(context)) if (item.state === "queued" && !item.tried) deliver(context, item);
+    for (const item of queueOf(context)) {
+      if (item.state === "queued" && !item.tried) deliver(context, item);
+      else sendAgain(context, item);
+    }
   }
   // "Send now" on a message the run has not read yet: the run breaks off
   // what it does for it (routers/agent.py hurry_agent_note). Once read, the
@@ -2710,12 +2738,12 @@
   const hurryTitle = `Stop the current step and give the agent this message now (${nowShortcut})`;
   // Sent and not read yet: these stand in the turn as the user's messages.
   // One that goes out after the response has its line above the field alone.
-  const inTurn = item => item.state !== "queued" || !item.tried;
+  const inTurn = item => item.state !== "queued" || !item.tried || Boolean(item.again);
   function steeringOf(context) {
     const items = queueOf(context).filter(inTurn);
     if (!items.length) return { keys: context.metadata.noteKeys };
     const states = items.map(item => item.state);
-    const label = queueLabels[["now", "sending", "waiting"].find(state => states.includes(state)) || "leaving"];
+    const label = labelOf(context, ["now", "sending", "waiting"].reduce((found, state) => found || items.find(item => item.state === state), null) || items.find(item => item.again) || items[0]);
     const hurry = !states.includes("now") && states.includes("waiting")
       ? { title: hurryTitle, keys: hurryKeys, run() { hurryWaiting(context); focusField(); } } : null;
     return { items: items.map(item => ({ ...item, change: withdrawable(context, item) ? edit => withdraw(context, item, { edit }) : null })),
@@ -2752,7 +2780,7 @@
     const rows = queue.filter(item => !inTurn(item) || item.row);
     // Waits for the chat's computer, not for a run of this page.
     const outbox = selectedMode() === "agent" && !registry.opening() ? App.connectOutbox?.waiting(openChat()) : null;
-    const signature = JSON.stringify([rows.map(item => [item.key, item.state, withdrawable(context, item)]), outbox]);
+    const signature = JSON.stringify([rows.map(item => [item.key, labelOf(context, item), withdrawable(context, item)]), outbox]);
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
     host.replaceChildren(...rows.map(item => {
@@ -2766,7 +2794,7 @@
       text.textContent = App.lineNotes?.brief(item.text) ?? item.text;
       const state = document.createElement("span");
       state.className = "agent-queue-state";
-      state.textContent = queueLabels[item.state];
+      state.textContent = labelOf(context, item);
       row.append(text, state);
       if (item.state === "waiting") {
         // A quiet link, as on the pause card: the message goes in after the
@@ -3870,11 +3898,13 @@
     let arrived = false;
     const lost = error => (arrived ? error : Object.assign(error, { undelivered: true }));
     let timer = null, resumeTracked = false, lastByte = Date.now(), tail = false;
-    // One projection per 100 ms for what the stream brings; whether anything
-    // but the answer's words came since the last (project's paintOnly).
-    let activityDirty = false;
+    // One projection per 100 ms for what the stream brings, the first after a
+    // quiet moment at once: the agent's first word has waited long enough.
+    // Whether anything but the answer's words came since the last (project's paintOnly).
+    let activityDirty = false, flushed = 0;
     const flush = () => {
       timer = null;
+      flushed = performance.now();
       const wordsOnly = !activityDirty;
       activityDirty = false;
       // The visible answer's frame already painted this batch. Replaying
@@ -3891,7 +3921,7 @@
     };
     const scheduleFlush = (dirty = true) => {
       if (dirty) activityDirty = true;
-      if (!timer) timer = setTimeout(flush, 100);
+      if (!timer) timer = setTimeout(flush, Math.max(0, flushed + 100 - performance.now()));
     };
     // Streamed text is painted once per frame, apart from the rest of the
     // projection (every 100 ms): the answer flows instead of jumping on by a

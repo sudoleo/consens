@@ -143,13 +143,14 @@ const PRIVATE = {
 
 /**
  * Hooks of the person's or a project's are not read at all, as no settings of
- * theirs are (`--setting-sources ""`). `hears`: this program has one of its
- * own (claude.mjs), which the switch would turn off as well.
+ * theirs are (`--setting-sources ""`). `own`: this program has some of its own
+ * (claude.mjs), which the switch would turn off as well.
  */
-const privateFor = (hears) => ({ ...PRIVATE, ...(hears ? {} : { disableAllHooks: true }) });
+const privateFor = (own) => ({ ...PRIVATE, ...(own ? {} : { disableAllHooks: true }) });
 
 export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own", reads = [], hears = false, delegate = false }) {
-  if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...privateFor(hears) };
+  const own = hears || Boolean(given);
+  if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...privateFor(own) };
   const rule = rulePath(workspace);
   const asks = given === "asks";
   const commands = Boolean(given) && !asks;
@@ -195,7 +196,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       },
       credentials: { preset: "standard" },
     },
-    ...privateFor(hears),
+    ...privateFor(own),
   };
 }
 

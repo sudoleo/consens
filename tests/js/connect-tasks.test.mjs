@@ -83,6 +83,19 @@ describe("App.connectTasks", () => {
     expect(tasks.get(chat(1))).toBeNull();
   });
 
+  it("shows the sentence the chat shows, and the step where the program sends none", async () => {
+    const { window, tasks, streams } = boot();
+    window.App.agentActivity = { sentenceOf: (text) => (text ? `${text.split("\n")[0]}!` : ""), stepWords: () => "Running the tests…" };
+    await settle();
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "running", { said: "The bug is in the sign-in\nMore" }), said(2, "running", { step: { kind: "tool", name: "vm_exec" } })] });
+    expect([1, 2].map((number) => tasks.line(tasks.get(chat(number))))).toEqual(["The bug is in the sign-in!", "Running the tests"]);
+    streams[0].say({ steps: [{ id: HEX(1), step: null, said: "It works now" }] });
+    expect(tasks.line(tasks.get(chat(1)))).toBe("It works now!");
+    // It is said once and stands through the steps after it.
+    streams[0].say({ steps: [{ id: HEX(1), step: { kind: "tool", name: "vm_exec" } }] });
+    expect(tasks.line(tasks.get(chat(1)))).toBe("It works now!");
+  });
+
   it("fetches the answer of a task that ends while the page is there, not of those that ended before", async () => {
     const { streams, state } = boot();
     await settle();

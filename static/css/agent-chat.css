@@ -1725,6 +1725,14 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-vm-fold-list { margin-top: var(--space-2); }
 .agent-vm-fold-list > .agent-vm { margin: 0 0 var(--trace-gap); }
 .agent-vm-fold-list > :last-child { margin-bottom: 0; }
+/* The steps between two sentences of the opened history (agent-activity.js
+   chapters): the line belongs to the words above it. */
+.agent-activity-steps { font-size: var(--font-size-ui); line-height: var(--trace-lh); }
+.agent-activity-steps > .agent-vm-fold-list > * + * { margin-top: var(--space-3); }
+.agent-activity-steps > .agent-vm-fold-list > .agent-vm { margin-bottom: 0; }
+p.agent-activity-update { color: var(--ink); }
+/* agent-activity.js ownStep */
+.agent-activity-timeline.shows-step > .agent-activity-current { display: none; }
 .agent-vm-output[hidden] { display: none; }
 /* Restore the workspace to before this message (agent-activity.js, admins): a quiet
    text action under the usage line, no frame. */

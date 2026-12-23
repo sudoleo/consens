@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { Helpers } from "../../connect/helpers.mjs";
-import { instructions } from "../../connect/instructions.mjs";
+import { BETWEEN_STEPS, instructions } from "../../connect/instructions.mjs";
 import { claudeSettings, codexConfig } from "../../connect/policy.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession, ClaudeTurn } from "../../connect/providers/claude.mjs";
@@ -394,6 +394,8 @@ test("what the models are told are facts, and it stays short enough for both pro
   assert.ok(description.includes("cannot open files") && !description.includes("A helper with a plan:claude"));
   assert.ok(JSON.stringify(inputSchema).length < 5000);
   const told = instructions({ commands: true, helper: true });
+  // What is written between steps goes to a person only from the answer itself.
+  assert.deepEqual([{ helper: true }, { side: true, commands: "" }, {}].map((one) => instructions({ commands: true, ...one }).includes(BETWEEN_STEPS)), [false, false, true]);
   assert.ok(!told.includes("this chat alone") && told.includes("share the working folder"));
   assert.ok(instructions({ commands: true }).includes("this chat alone"));
 });

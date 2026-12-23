@@ -12,6 +12,7 @@ const SETTLE = 40;
 const PACE = 400;
 const ENDED_SHOWN = 20;
 const WORDS = 160;
+const SAID = 600;
 
 const short = (value) => {
   const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
@@ -30,12 +31,16 @@ export function gistOf(answer) {
 /** The step in the fields the page words it from, as an entry of the activity. */
 export function stepOf(item) {
   if (item?.kind === "progress" && !item.from_user && !item.from_agent) return { kind: "progress", text: short(item.text) };
-  if (item?.kind !== "tool") return null;
+  // A command behind the answer (behind.mjs) is not what the answer does now, nor is its end.
+  if (item?.kind !== "tool" || item.behind !== undefined) return null;
   const step = { kind: "tool", name: item.name, status: item.status };
   for (const key of ["path", "command", "host", "server", "tool"]) if (item[key]) step[key] = short(item[key]);
   if (item.queries?.[0]) step.queries = [short(item.queries[0])];
   return step;
 }
+
+/** What the model said last between its steps, for the page to pick its sentence from; "" for anything else. */
+export const saidIn = (item) => (item?.kind === "progress" && String(item.id).endsWith("/note") ? String(item.text || "").slice(0, SAID).toWellFormed() : "");
 
 /** The helpers of a turn in numbers, and whose plans it uses. Nothing for a turn without any. */
 export function helping(turn) {
@@ -79,7 +84,7 @@ export class Tasks {
     if (run) {
       return {
         ...shared, state: inLine(run) ? "queued" : "running", request: run.request, provider: run.provider, label: run.turn.agent_settings.label,
-        since: new Date(run.startedAt).toISOString(), step: inLine(run) ? null : run.step || null, ...(waits(run) ? { waiting: true } : {}), ...helping(run.turn),
+        since: new Date(run.startedAt).toISOString(), step: inLine(run) ? null : run.step || null, ...(run.said ? { said: run.said } : {}), ...(waits(run) ? { waiting: true } : {}), ...helping(run.turn),
       };
     }
     if (!chat.unseen) return null;
@@ -112,12 +117,13 @@ export class Tasks {
       this.seq += 1;
       return `id: ${this.seq}\nevent: tasks\ndata: ${JSON.stringify(data)}\n\n`;
     };
-    const sent = new Map();
-    /** Whether the page has all of it already, but for the step. */
-    const known = ({ step, ...rest }) => {
+    const sent = new Map(), words = new Map();
+    /** Whether the page has all of it already, but for the step and the words with it. */
+    const known = ({ step, said, ...rest }) => {
       const text = JSON.stringify(rest);
       const same = sent.get(rest.id) === text;
       sent.set(rest.id, text);
+      if (!same) words.set(rest.id, said);
       return same;
     };
     this.followers.add(follower);
@@ -140,8 +146,11 @@ export class Tasks {
             sent.delete(id);
             change.gone.push(id);
             if (!this.store.get(id)) (change.deleted ||= []).push(id);
-          } else if (known(task)) (change.steps ||= []).push({ id, step: task.step || null });
-          else change.tasks.push(task);
+          } else if (known(task)) {
+            // The words stand through many steps, so they go out once.
+            (change.steps ||= []).push({ id, step: task.step || null, ...(task.said !== words.get(id) ? { said: task.said } : {}) });
+            words.set(id, task.said);
+          } else change.tasks.push(task);
         }
         yield frame(change);
       }

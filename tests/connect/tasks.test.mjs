@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Slots } from "../../connect/slots.mjs";
+import { saidIn, stepOf, Tasks } from "../../connect/tasks.mjs";
 import { computer, frames, newChat, question, roomy, sleep, until } from "./helpers.mjs";
 
 const GB = 1024 ** 3;
@@ -149,6 +150,32 @@ test("every page sees what runs, waits and ended, and one that comes later as we
   assert.equal(app.runs.tasks.describe(all[2]).turn, turn);
   await server.ask("POST", `/chats/${all[2]}/seen`, { turn });
   await until(() => !next.now().has(all[2]));
+});
+
+test("a task says what the model said last, once", async () => {
+  const note = { kind: "progress", id: "completion:1/note", text: "The bug is in the sign-in.\n\nMore of it." };
+  assert.equal(saidIn(note), note.text);
+  assert.deepEqual([{ ...note, id: "completion:1/thinking" }, { ...note, id: "completion:1/note-aaaaaaaaaaaa", from_user: true }, { kind: "tool", name: "vm_exec" }].map(saidIn), ["", "", ""]);
+  // A command behind the answer is not what the answer does now, nor is its end.
+  assert.equal(stepOf({ kind: "tool", name: "vm_exec", status: "running", behind: true }), null);
+  assert.equal(stepOf({ kind: "tool", name: "vm_exec", status: "succeeded", behind: false }), null);
+  const chat = { id: "a", title: "T", updated_at: "now", turns: [] };
+  const run = { request: "r", provider: "claude", startedAt: 0, step: stepOf({ kind: "tool", name: "vm_exec", status: "running" }), said: saidIn(note), turn: { agent_settings: { label: "M" }, agent_activity: [] } };
+  const tasks = new Tasks({ store: { get: () => chat, chats: new Map() }, running: new Map([["a", run]]) });
+  assert.deepEqual([tasks.describe("a").said, tasks.describe("a").step.name], [note.text, "vm_exec"]);
+  const stream = tasks.follow();
+  const next = async () => JSON.parse(/^data: (.*)$/m.exec((await stream.next()).value)[1]);
+  assert.equal((await next()).tasks[0].said, note.text);
+  const changes = [];
+  for (const said of [note.text, "It works now.", "It works now."]) {
+    const change = next();
+    await sleep(5);
+    run.said = said;
+    tasks.changed("a", false);
+    changes.push((await change).steps[0].said);
+  }
+  assert.deepEqual(changes, [undefined, "It works now.", undefined]);
+  stream.leave();
 });
 
 test("what a Stop ended and what is temporary is no news", async (t) => {

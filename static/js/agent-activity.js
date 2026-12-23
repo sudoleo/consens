@@ -928,19 +928,50 @@
   // A message written into the run: the user's, or in a helper's run the
   // agent's that brought it in.
   const isMessage = item => Boolean(item.from_user || item.from_agent);
-  // Only /note is addressed to the reader. A steering message or pause
-  // can change the task, so an earlier update no longer speaks for it.
+  // One sentence of a note, whole and as plain text. Of a longer one the first
+  // that fits, also from a later line; only words without any end that fits are
+  // cut, at a word. Code and tables say nothing on a line of their own.
+  function sentenceOf(text) {
+    const lines = [];
+    let code = false;
+    for (const raw of String(text || '').split('\n')) {
+      const line = raw.trim();
+      if (/^(?:```|~~~)/.test(line)) { code = !code; continue; }
+      if (code || !line || /^(?:\$ |<|[|{])/.test(line) || /^(?:[-*_=]\s*){3,}$/.test(line)) continue;
+      // A minus sign or a leading number can be part of a finding.
+      lines.push(line.replace(/^(?:#{1,6}|[-*>])\s+/, '').replace(/(\*\*|__|`)(.+?)\1/g, '$2')
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').trim());
+    }
+    if (!lines.length) return '';
+    const whole = lines[0].replace(/:$/, '.');
+    if (whole.length <= UPDATE_CHARS) return whole;
+    const fits = lines.flatMap(sentences).find(sentence => sentence.length <= UPDATE_CHARS);
+    if (fits) return fits;
+    return `${whole.slice(0, UPDATE_CHARS - 1).replace(/\s+\S*$/, '').replace(/[\s,;:–-]+$/, '')}…`;
+  }
+  // Only /note is addressed to the reader. What the user writes can change the
+  // task: the agent's words from before it stay above it (converse), and only
+  // later ones speak for the work after it.
   function liveUpdate(events) {
-    const last = events.findLast(item => item.kind === 'hold' || (item.kind === 'progress'
-      && (isMessage(item) || item.id?.endsWith('/note'))));
-    if (!last || last.kind === 'hold' || isMessage(last) || !last.text) return '';
-    const line = last.text.split('\n', 1)[0].trim();
-    if (/^(?:```|~~~|\$ |<|[|{])/.test(line)) return '';
-    // A minus sign or a leading number can be part of a finding.
-    const text = line.replace(/^(?:#{1,6}|[-*>])\s+/, '').replace(/(\*\*|__|`)(.+?)\1/g, '$2').trim();
-    if (text.length <= UPDATE_CHARS) return text;
-    const first = sentences(text)[0];
-    return first?.length <= UPDATE_CHARS ? first : '';
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const item = events[index];
+      if (item.kind !== 'progress') continue;
+      if (isMessage(item)) return '';
+      const text = item.id?.endsWith('/note') ? noted(item) : '';
+      if (text) return text;
+    }
+    return '';
+  }
+  // The same for a chat that is not open, whoever spoke last (connect-tasks.js, connect-several.js).
+  const newestSentence = events => (events || []).reduceRight((found, item) =>
+    found || (item.kind === 'progress' && !isMessage(item) && item.id?.endsWith('/note') ? noted(item) : ''), '');
+  const kept = new WeakMap();
+  function noted(item) {
+    const known = kept.get(item);
+    if (known?.text === item.text) return known.value;
+    const value = sentenceOf(item.text);
+    kept.set(item, { text: item.text, value });
+    return value;
   }
   // Only public tool metadata may fill a silence. A search result is
   // not a page read, nor is a completed command a successful task.
@@ -962,32 +993,33 @@
     if (urls.size > 1) return App.t('The search returned {count} different links.', { count: urls.size });
     return '';
   }
-  function waitingForStep(step) {
-    if (step?.name === 'web_search') return App.t('I’m waiting for the search results.');
-    if (step?.name === 'compare_models') return App.t('I’m waiting for the other models’ answers.');
-    if (step?.name === 'vm_read_file') return App.t('I’m waiting for the file contents.');
-    if (step?.name === 'read_source') return App.t('I’m waiting for the page to load.');
-    if (step && vmTools.has(step.name)) return App.t('The workspace hasn’t returned the result yet.');
-    return '';
-  }
-  function longStep(step, age) {
-    const time = durationText(age >= 60000 ? 60000 : 30000);
-    if (step.name === 'vm_exec' && step.output) {
-      return App.t('The command has returned some output and is still running after {time}.', { time });
+  // A step that takes long says for how long, behind its own words: after half
+  // a minute, then every minute.
+  const LONG_STEP_MS = 30000;
+  function stepTime(view, step) {
+    if (view.timed !== step.id) {
+      view.timed = step.id;
+      view.timedAt = performance.now() - sinceStart(step, Date.now());
     }
-    if (step.name === 'compare_models') return App.t('I’m still waiting for replies from the other models after {time}.', { time });
-    if (step.name === 'web_search') return App.t('The search is still running after {time}.', { time });
-    return App.t('This step has been running for at least {time}.', { time });
+    const age = performance.now() - view.timedAt;
+    wake(view, age < LONG_STEP_MS ? LONG_STEP_MS - age : 60000 - (age % 60000));
+    if (age < LONG_STEP_MS) return '';
+    return age < 60000 ? durationText(LONG_STEP_MS) : App.format.duration(Math.floor(age / 60000) * 60000, { minutes: true });
   }
+  const timed = (words, time) => time ? App.t(words).replace(/…$/, '') + COUNT_MARK + time : words;
+  function wake(view, ms) { view.wakeAfter = Math.min(view.wakeAfter ?? Infinity, Math.ceil(ms)); }
   function clearUpdate(view) {
     clearTimeout(view.paced?.get('live-update')?.timer);
     view.paced?.delete('live-update');
   }
 
+  // What only a task needs: something is made, changed, run or handed on.
+  const WORK = new Set(['vm_exec', 'vm_write_file', 'vm_edit_file', 'vm_install_packages', 'vm_start_process', 'vm_show_app',
+    'vm_render_office', 'browser', 'delegate', 'ask_several', 'compare_models', 'open_workspace', 'github_import', 'prepare_pull_request']);
   // One lookup can use two phrasings and open the result. Wait for
   // evidence of broader work, not a keyword in the question or the note.
   function workScope(tools, written) {
-    if (written?.name === 'compare_models') return 'substantial';
+    if (WORK.has(written?.name) || tools.some(item => WORK.has(item.name))) return 'substantial';
     const queries = new Set(), sites = new Set();
     let lookup = written?.name === 'web_search' || written?.name === 'read_source';
     let other = false;
@@ -995,7 +1027,7 @@
       if (item.name === 'web_search' || item.name === 'read_source') lookup = true;
       else other = true;
       if (!['running', 'succeeded'].includes(item.status) || item.outcome === 'failed') continue;
-      if (item.name === 'compare_models' || (hasPlan(item) && item.items.length > 1)) return 'substantial';
+      if (hasPlan(item) && item.items.length > 1) return 'substantial';
       if (item.name === 'web_search') {
         for (const query of searchQueries(item)) queries.add(query.trim().toLowerCase().replace(/\s+/g, ' '));
       }
@@ -1013,82 +1045,51 @@
   // the answer, and never write these transient lines to the transcript.
   function workUpdate(view, events, tools, step, plan, aside, written) {
     const elapsed = view.elapsedMs;
-    const boundary = events.findLast(item => isMessage(item) || item.kind === 'hold');
+    const boundary = events.findLast(isMessage);
     if (view.boundary !== boundary?.id) {
       view.boundary = boundary?.id;
       view.afterSteering = elapsed;
+      // Written in another window: what stood here was said before it.
+      view.before = view.fallback ? '' : view.paced?.get('live-update')?.text || '';
       clearUpdate(view);
-      view.workKey = null;
     }
-    const key = step?.id || step?.name || '';
-    if (view.workKey !== key) {
-      // The step has ended. A pending "still running" is now untrue.
-      if (view.stepUpdate) clearUpdate(view);
-      view.workKey = key;
-      view.workSince = elapsed;
-    }
-    const age = elapsed - view.workSince;
     const recent = boundary ? events.slice(events.indexOf(boundary) + 1) : events;
     const current = boundary ? recent.filter(item => item.kind === 'tool') : tools;
+    const note = liveUpdate(recent);
+    const say = (text, own = true) => {
+      // No line the app put together keeps the agent's own words waiting.
+      if (own && view.fallback) clearUpdate(view);
+      view.fallback = !own;
+      return pace(view, 'live-update', text, readingTime(text));
+    };
     // What the agent says to the user's own message is an answer to them:
     // at once, however short the work under way.
-    const reply = boundary && isMessage(boundary) ? liveUpdate(recent) : '';
-    if (reply) {
-      view.fallback = view.stepUpdate = false;
-      return pace(view, 'live-update', reply, 6000);
-    }
+    if (note && boundary) return say(note);
     // Words that already stood there as the answer's first sentence stay where
     // they are being read, now that a step follows them.
     const read = recent.findLast(item => item.kind === 'progress' && item.id?.endsWith('/note'));
-    const seen = read && recent.some(item => item.id === `${read.step_id}/retract`) ? liveUpdate(recent) : '';
-    view.seen = Boolean(seen);
-    if (seen) {
-      if (view.fallback) clearUpdate(view);
-      view.fallback = view.stepUpdate = false;
-      return pace(view, 'live-update', seen, 6000);
-    }
-    if (!current.length && !written) return '';
+    view.seen = Boolean(note && read && recent.some(item => item.id === `${read.step_id}/retract`));
+    if (view.seen) return say(note);
+    // Nothing that stands there goes without something new in its place.
+    const standing = view.paced?.get('live-update')?.text || '';
+    if (!current.length && !written) return standing;
     const scope = workScope(current, written);
-    const note = scope === 'lookup' ? '' : liveUpdate(recent);
     const since = view.afterSteering || 0;
-    if (note) {
+    if (note && scope !== 'lookup') {
       // Short, unrelated tools keep their quiet start.
-      if (scope === 'other' && elapsed < since + 6000) {
-        view.wakeAfter = since + 6000 - elapsed;
-        return '';
-      }
-      // Neither a timer nor a queued fallback should displace the agent's plan.
-      if (view.fallback) clearUpdate(view);
-      view.fallback = view.stepUpdate = false;
-      return pace(view, 'live-update', note, 6000);
+      if (scope === 'substantial' || standing || elapsed >= since + 6000) return say(note);
+      wake(view, since + 6000 - elapsed);
+      return '';
     }
     // Every helper has a row of its own that says what it does.
-    if (helpersOf(step).length) {
-      clearUpdate(view);
-      view.fallback = view.stepUpdate = false;
-      return '';
-    }
-    if (scope === 'lookup' && (!step || age < 30000)) {
-      if (step) view.wakeAfter = 30000 - age;
-      return '';
-    }
+    if (scope === 'lookup' || helpersOf(step).length || starting(step) || aside) return standing;
     const first = since + 12000;
-    if (elapsed < first) view.wakeAfter = first - elapsed;
-    else if (step && age < 60000) view.wakeAfter = (age < 30000 ? 30000 : 60000) - age;
-    if (elapsed < first) return '';
-    view.stepUpdate = false;
-    view.fallback = true;
-    if (age >= 30000 && step && !starting(step)) {
-      view.stepUpdate = true;
-      return pace(view, 'live-update', longStep(step, age), 6000);
-    }
-    if (aside || starting(step)) return '';
-    if (!step && recent.some(item => item.kind === 'reasoning' || item.id?.endsWith('/thinking'))) return '';
+    if (elapsed < first) { wake(view, first - elapsed); return standing; }
     const summary = workSummary(current, current.includes(plan) ? plan : null);
-    if (summary) return pace(view, 'live-update', summary, 8000);
-    view.stepUpdate = true;
-    return waitingForStep(step);
+    return summary ? say(summary, false) : standing;
   }
+  // Long enough to read it once, also for somebody who looks up late.
+  const readingTime = text => Math.max(6000, text.length * 50);
   function calmThought(item) {
     const lines = String(item.text || '').split('\n');
     if (item.kind === 'reasoning') {
@@ -2241,6 +2242,10 @@
     for (const message of messages) {
       if (view.placed.has(message.id) || message.row) continue;
       view.placed.add(message.id);
+      if (!message.waits && view.before) {
+        above.push(said(view, message, view.before));
+        view.before = '';
+      }
       for (const [id, item] of rest) {
         if (item.current) break;
         // Read already when this view first sees it: what the agent said and
@@ -2248,17 +2253,21 @@
         if (!message.waits && (id === 'live-update' || (id === 'helpers' && helped > message.at))) continue;
         rest.delete(id);
         if (id !== 'live-update') { view.talk.push({ id }); above.push(item); continue; }
-        const words = { id: `said:${message.id}`, kind: 'progress', said: true, text: item.text };
-        const node = view.previewNodes.get(id);
-        if (node) { view.previewNodes.delete(id); view.previewNodes.set(words.id, node); }
         clearUpdate(view);
-        view.talk.push(words);
-        above.push(words);
+        above.push(said(view, message, item.text));
       }
       view.talk.push({ message: message.id });
       above.push(line(message));
     }
     return [...above, ...rest.values()];
+  }
+  // The agent's words that stood there when the message came stay over it, the same element.
+  function said(view, message, text) {
+    const words = { id: `said:${message.id}`, kind: 'progress', said: true, text };
+    const node = view.previewNodes.get('live-update');
+    if (node) { view.previewNodes.delete('live-update'); view.previewNodes.set(words.id, node); }
+    view.talk.push(words);
+    return words;
   }
   // `steering.under`: where a message stands that came while the answer is
   // written: below its words, until it is read.
@@ -2320,6 +2329,22 @@
       if (Math.abs(slide) >= .5) node._slide = motion(node, [{ transform: `translateY(${slide}px)` }, { transform: 'none' }], () => {}, SETTLE_MS);
     }
   }
+  // A message is read between two steps. One that waits longer than a moment
+  // says what for (agent-chat.js, connect-helpers.js).
+  const WAITS_MS = 4000;
+  const WRITES_FILE = new Set(['vm_write_file', 'vm_edit_file']);
+  function waitsFor(events = [], answerText = '') {
+    const at = events.findLastIndex(item => item.kind === 'status'), latest = events[at];
+    const called = events.slice(at + 1).some(item => item.kind === 'tool');
+    const step = events.findLast(item => item.kind === 'tool' && item.status === 'running' && !item.behind)?.name
+      || (!called && latest?.status === 'working' && latest.tool) || '';
+    if (WRITES_FILE.has(step)) return 'Waits until the file is written';
+    if (step === 'vm_exec' || step === 'vm_install_packages') return 'Waits for the running command';
+    if (step === 'web_search' || step === 'read_source') return 'Waits for the search';
+    if (step === 'compare_models') return 'Waits for the other models';
+    if (step) return 'Waits for the current step';
+    return String(answerText || '').trim() ? 'Waits until the agent has finished writing' : 'Waits until the agent has finished thinking';
+  }
   // Whether the reader sees a message they sent (agent-chat.js renderQueue):
   // else the line above the field says what happens to it.
   function showsMessage(host, key, floor = window.innerHeight) {
@@ -2347,6 +2372,76 @@
     const label = commands === steps.length ? (commands === 1 ? 'Ran 1 command' : `Ran ${commands} commands`)
       : steps.length === 1 ? '1 earlier step' : `${steps.length} earlier steps`;
     return { past, label };
+  }
+  // Opened, the history reads as a short story: what the agent said stands as
+  // text, and the steps between two of its sentences in one line that says how
+  // many there were; each of them, with its command, is behind that line. A few
+  // lookups with their sources stay as they are. The Display switch "Detailed
+  // progress" shows every step at once.
+  const FEW_STEPS = 3;
+  const isStep = item => item.kind === 'reasoning' || isThought(item)
+    || (item.kind === 'progress' && !isMessage(item) && !item.id?.endsWith('/note'))
+    || (item.kind === 'tool' && item.name !== 'update_plan' && !showsPage(item) && !helpersOf(item).length);
+  const COUNTED = [
+    [['vm_write_file', 'vm_edit_file'], '1 file changed', '{count} files changed', item => item.path],
+    [['vm_exec', 'vm_start_process', 'vm_install_packages'], '1 command', '{count} commands'],
+    [['vm_read_file', 'vm_view_image'], '1 file read', '{count} files read', item => item.path],
+    [['web_search'], '1 search', '{count} searches'],
+    [['read_source'], '1 page read', '{count} pages read'],
+    [['browser'], '1 step in the browser', '{count} steps in the browser'],
+  ];
+  function countSteps(steps) {
+    const parts = [];
+    let rest = steps;
+    const say = (count, one, many) => { if (count) parts.push(count === 1 ? App.t(one) : App.t(many, { count })); };
+    for (const [names, one, many, what] of COUNTED) {
+      const found = rest.filter(item => names.includes(item.name));
+      if (!found.length || parts.length === 3) continue;
+      rest = rest.filter(item => !found.includes(item));
+      say(what ? new Set(found.map(item => what(item) || item.id)).size : found.length, one, many);
+    }
+    if (parts.length) say(rest.length, '1 other step', '{count} other steps');
+    else say(rest.length, '1 step', '{count} steps');
+    return parts.join(', ');
+  }
+  // An opened line whose step runs says itself what the run does now.
+  function ownStep(view) {
+    view.timeline.classList.toggle('shows-step', [...(view.folds?.values() || [])].some(fold => fold.open && fold.querySelector('[data-status="running"]')));
+  }
+  // Puts the entries where they belong and says which of them stand behind a line.
+  function chapters(view, entries) {
+    const found = [];
+    let open = null;
+    for (const item of detailed() ? [] : entries) {
+      if (!isStep(item)) open = null;
+      else if (open) open.push(item);
+      else found.push(open = [item]);
+    }
+    const folds = view.folds ||= new Map(), inside = new Map(), used = new Set();
+    for (const items of found) {
+      const steps = items.filter(item => item.kind === 'tool');
+      if (!steps.some(item => vmTools.has(item.name)) && steps.length <= FEW_STEPS) continue;
+      const { id } = items[0];
+      const fold = folds.get(id) || foldView();
+      if (!folds.has(id)) fold.addEventListener('toggle', () => ownStep(view));
+      folds.set(id, fold);
+      used.add(id);
+      fold.classList.add('agent-activity-steps');
+      fold.firstElementChild.setAttribute('data-i18n-skip', '');
+      const label = countSteps(steps);
+      if (fold._label.textContent !== label) fold._label.textContent = label;
+      for (const item of items) inside.set(item.id, fold);
+    }
+    let last = null, index = 0, within = 0;
+    const put = (parent, node, at) => { if (parent.children[at] !== node) parent.insertBefore(node, parent.children[at] || null); };
+    for (const item of entries) {
+      const fold = inside.get(item.id), node = view.nodes.get(item.id);
+      if (!fold) { last = null; put(view.content, node, index++); continue; }
+      if (fold !== last) { last = fold; within = 0; put(view.content, fold, index++); }
+      put(fold._list, node, within++);
+    }
+    for (const [id, fold] of folds) if (!used.has(id)) { fold.remove(); folds.delete(id); }
+    return inside;
   }
   function foldView() {
     const fold = document.createElement('details');
@@ -2506,7 +2601,10 @@
     const tools = events.filter(item => item.kind === "tool" && !["answer", "check_contradictions"].includes(item.name) && !(item.name === "web_search"
       && item.status === "unknown" && (item.server_tool || item.provider_native)
       && !(Number.isInteger(item.count) && item.count > 0) && !item.sources?.length));
-    const activeTool = tools.findLast(item => item.status === "running");
+    // A command that made room for the user's message runs on behind the
+    // answer (docs/connect.md): what the agent does now is something else.
+    const activeTool = tools.findLast(item => item.status === "running" && !item.behind);
+    const behind = running && !activeTool ? tools.findLast(item => item.status === "running" && item.behind) : null;
     // A request for a domain and a step not every reviewer could check have no
     // reviewer's reason of their own, yet stay in the history: every opened
     // pause names its kind (halt).
@@ -2562,10 +2660,12 @@
     const device = settings?.device_id || events.findLast(item => item.settings?.device_id)?.settings.device_id || '';
     // Several helpers can be asked at once, each by a step of its own.
     const step = activeTool?.name === 'delegate' && helpers.length ? { ...activeTool, waiting: busy(helpers) } : activeTool || written;
+    // The start of a workspace has a countdown, every helper a row of its own.
+    const takesTime = calm && step && step === activeTool && !answerChecks.has(step.name) && !starting(step) && !helpers.length;
     // `computer`: the user's own plan answers there, and it is the one away.
     const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
       : asking ? 'Waiting for you' : held ? 'Paused' : queued ? 'Starts as soon as there is room…' : waiting ? 'Waiting for available tokens…' : reviewStage || (compacting && 'Summarizing earlier messages…')
-      || (step ? (calm || step === written ? calmStep(step, Boolean(device)) : stepLabel(step)) : writing ? 'Writing answer…'
+      || (step ? (calm || step === written ? timed(calmStep(step, Boolean(device)), takesTime ? stepTime(view, step) : '') : stepLabel(step)) : writing ? 'Writing answer…'
         : opening ? 'Analyzing your message…' : 'Thinking…');
     // A complete, checked answer whose run failed afterwards reads as done:
     // the same rule as failureNote.
@@ -2607,7 +2707,7 @@
     // A provider can leave its first sentence on screen while it writes a
     // file. The progress line has already given way to that sentence.
     view.details.classList.toggle("is-answering", answering && inlinePhase && !saving && !reviewing && !progressLabel);
-    follow(view, host, view.details.classList.contains('is-answering') ? (writing ? 'Still writing…' : heading) : '', answerText);
+    follow(view, host, view.details.classList.contains('is-answering') ? (behind ? calmStep(behind, Boolean(device)) : writing ? 'Still writing…' : heading) : '', answerText);
     view.details.classList.toggle("is-refining", refining);
     if (view.details.dataset.status !== status) view.details.dataset.status = status;
     // Completion collapses a manually opened live history only offscreen
@@ -2656,21 +2756,20 @@
     // In either view, steering messages stand apart from the steps (messagesOf).
     // Only the detailed view keeps every step in the live preview.
     let lines = paragraphs.filter(item => item.kind !== 'user');
-    const canUpdate = calm && running && !saving && !held && !waiting && !reconnecting && !reviewing && !answering;
-    if (!canUpdate) {
-      view.workKey = null;
-      clearUpdate(view);
-    }
+    // While the work stands still, its last sentence says where it stands.
+    const still = held || waiting || reconnecting;
+    const canUpdate = calm && running && !saving && !reviewing && !answering;
+    if (!canUpdate) clearUpdate(view);
     if (calm) {
       const since = paragraphs.findLastIndex(item => ['vm', 'step'].includes(item.kind) && item.id !== 'current-status');
       lines = paragraphs.filter((item, index) => item.kind === 'review'
         || (item.kind === 'hold' && ((item.item.state || 'waiting') === 'waiting' || index > since)));
+      // The agent's words stay readable while tools and their status
+      // change underneath. The timeline keeps every update in full.
+      const aside = paragraphs.find(item => item.id === 'comparison-highlight' || item.id === 'waiting');
+      const update = !canUpdate ? '' : workUpdate(view, events, tools, activeTool, plan, aside || still, written);
+      if (update) lines.unshift({ id: 'live-update', kind: 'progress', text: update });
       if (running && !saving && !held) {
-        // The agent's words stay readable while tools and their status
-        // change underneath. The timeline keeps every update in full.
-        const aside = paragraphs.find(item => item.id === 'comparison-highlight' || item.id === 'waiting');
-        const update = canUpdate ? workUpdate(view, events, tools, activeTool, plan, aside, written) : '';
-        if (update) lines.push({ id: 'live-update', kind: 'progress', text: update });
         let thought = '';
         if (!step && !aside && !reconnecting) {
           for (let index = events.length - 1; index >= 0 && !thought; index -= 1) {
@@ -2858,8 +2957,9 @@
     // A browser keeps them all: its find-in-page searches and opens a
     // closed <details>; the app has none.
     view.stepsWaiting = Boolean(App.native) && !running && !view.stepsWanted && !view.details.open && !view.nodes.size;
-    for (const item of view.stepsWaiting ? [] : events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
-      && !(hasPlan(item) && item.status !== 'failed' && item !== firstPlan)) || isHold.has(item))) {
+    const entries = view.stepsWaiting ? [] : events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
+      && !(hasPlan(item) && item.status !== 'failed' && item !== firstPlan)) || isHold.has(item));
+    for (const item of entries) {
       ids.add(item.id);
       let node = view.nodes.get(item.id);
       // A local page learns that it is the user's (for_user) only during its
@@ -2953,7 +3053,9 @@
       }
     }
     for (const [id, node] of view.nodes) if (!ids.has(id)) { node.remove(); view.nodes.delete(id); }
-    const currentStep = standingStep || (running && !saving && (!activeTool || waiting || reconnecting || held) ? heading : '');
+    const inside = chapters(view, entries);
+    ownStep(view);
+    const currentStep = standingStep || (running && !saving && (!activeTool || inside.has(activeTool.id) || waiting || reconnecting || held) ? heading : '');
     if (currentStep) {
       const label = view.current.firstElementChild;
       if (label.textContent !== window.App.t(currentStep)) label.textContent = currentStep;
@@ -3032,5 +3134,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, wrote, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, wrote, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
 })();

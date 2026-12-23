@@ -44,8 +44,9 @@ body.agent-sidebar-open .several { --several-width: 100%; }
 :is(.several-name, .several-tab):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .several-body { font-size: var(--font-size-base); overflow-wrap: anywhere; }
 .several-files:not(:empty) { margin-top: var(--space-3); }
+.several-said { margin: var(--space-2) 0 0; color: var(--ink); overflow-wrap: anywhere; }
 .several-line { margin: var(--space-2) 0 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; overflow-wrap: anywhere; }
-.several-line[hidden] { display: none; }
+:is(.several-said, .several-line)[hidden] { display: none; }
 .several-hold { margin: var(--space-3) 0 0; }
 @media (hover: hover) and (pointer: fine) {
   .several-name:not(:disabled):hover .several-label { text-decoration: underline; text-underline-offset: 3px; }

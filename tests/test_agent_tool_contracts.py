@@ -53,6 +53,15 @@ def test_the_prompt_says_when_text_beside_a_call_is_the_answer_and_how_many_call
     assert "run side by side" in AGENT_AUDIT_ANSWER_SECTION and "one after another, in your order, up to four" not in AGENT_VM_PROMPT
 
 
+def test_consens_and_the_plan_chats_say_the_same_about_words_between_steps():
+    from pathlib import Path
+    from app.services.prompt_defaults import AGENT_BETWEEN_STEPS
+    connect = (Path(__file__).parents[1] / "connect" / "instructions.mjs").read_text(encoding="utf-8")
+    said = connect.split("export const BETWEEN_STEPS = ")[1].split(";\n")[0]
+    assert json.loads(said) == AGENT_BETWEEN_STEPS.replace("the user", "the person").replace("The user", "The person")
+    assert AGENT_AUDIT_ANSWER_SECTION.count(AGENT_BETWEEN_STEPS) == 1
+
+
 @pytest.mark.parametrize("reviewers", ["off", "always"])
 def test_without_reviewers_the_prompt_says_compare_models_still_asks_the_chosen_models(store, reviewers):
     """"No other model reviews your work" read as if no model could be asked

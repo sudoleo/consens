@@ -57,16 +57,17 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
   for (const { settings, args } of [claude("folder", "contained"), all]) {
     // What a session was told at its beginning must not hold on another level.
     assert.equal(args[args.indexOf("--system-prompt-snapshot") + 1], "off");
-    assert.deepEqual([settings.disableAllHooks, settings.autoMemoryEnabled], [true, false]);
+    assert.equal(settings.autoMemoryEnabled, false);
     assert.ok(args.includes("--strict-mcp-config") && args.includes("--disable-slash-commands"));
     assert.equal(args[args.indexOf("--setting-sources") + 1], "");
   }
-  // Its own hook needs the switch out of the way. What keeps every other hook away are the setting sources above.
+  // Its own hooks need the switch out of the way: one after a step (`hears`), one before a command. What keeps every other hook away are the setting sources above.
   for (const access of ["own", "folder", "all"]) {
-    const options = { workspace, tmp: "/t", home: "/Users/x", access, commands: access === "all" ? "free" : "contained" };
+    const options = { workspace, tmp: "/t", home: "/Users/x", access };
     const { disableAllHooks, ...usual } = claudeSettings(options);
     assert.equal(disableAllHooks, true);
     assert.deepEqual(claudeSettings({ ...options, hears: true }), usual);
+    assert.ok(!("disableAllHooks" in claudeSettings({ ...options, commands: access === "all" ? "free" : "contained" })));
   }
 });
 
