@@ -15,7 +15,8 @@ belongs to both sites together (``Partitioned``).
 
 A message of the line is one frame: its kind (1 byte), the connection it
 belongs to (4 bytes), what it carries. Each side sends only as much on a
-connection as the other allowed.
+connection as the other allowed. A computer that says ``packed`` when it opens a
+connection sends what the project says as one deflate stream.
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ import logging
 import re
 import struct
 import time
+import zlib
 from collections import deque
 
 from cryptography.fernet import InvalidToken
@@ -39,6 +41,8 @@ OPENED, REFUSED, PONG = 16, 17, 20
 HEAD = struct.Struct(">BI")
 SIZE = struct.Struct(">I")
 CHUNK_BYTES = 32 * 1024
+# As much of a packed stream is unpacked at once; the rest waits as it came.
+UNPACK_BYTES = 256 * 1024
 # How far the computer may run ahead of a browser that reads slowly.
 WINDOW_BYTES = 128 * 1024
 # One page asks for a hundred files at once: so many go out side by side, the
@@ -135,6 +139,7 @@ class Stream:
         self._granted = 0       # what we let it send and it has not sent yet
         self._used = 0          # what the browser took since the last grant
         self._over: Exception | bool = False
+        self._unpack = None
         self.closed = False
 
     async def write(self, data: bytes) -> None:
@@ -154,6 +159,26 @@ class Stream:
         await self.line.send(END, self.number)
 
     async def read(self) -> bytes:
+        while True:
+            data = await self._next()
+            if not data or self._unpack is None:
+                return data
+            try:
+                text = self._unpack.decompress(data, UNPACK_BYTES)
+                if self._unpack.unused_data:
+                    # Something after the end of the stream would pile up here.
+                    raise zlib.error
+            except zlib.error:
+                raise ConnectionError("The computer sent something unreadable.") from None
+            if self._unpack.unconsumed_tail:
+                self._incoming.appendleft(self._unpack.unconsumed_tail)
+                self._used -= len(self._unpack.unconsumed_tail)
+            # What goes on to the browser counts, however small it came.
+            self.line.carried += len(text)
+            if text:
+                return text
+
+    async def _next(self) -> bytes:
         while not self._incoming:
             if self._over is True:
                 return b""
@@ -184,6 +209,12 @@ class Stream:
             self._incoming.append(data)
             self._arrived.set()
         return True
+
+    def begin(self, said: dict) -> None:
+        if said.pop("packed"):
+            self._unpack = zlib.decompressobj(-zlib.MAX_WBITS)
+        if not self.opened.done():
+            self.opened.set_result(said)
 
     def allow(self, size: int) -> None:
         self._room = min(self._room + size, 16 * 1024 * 1024)
@@ -283,8 +314,7 @@ class ViewLine:
             said = _opened(body)
             if said is None:
                 return False
-            if not stream.opened.done():
-                stream.opened.set_result(said)
+            stream.begin(said)
         elif kind == REFUSED:
             reason = body.decode("ascii", "replace")
             stream.finish(Refused(reason if reason in REASONS else "refused"))
@@ -308,7 +338,7 @@ def _opened(body: bytes) -> dict | None:
         port, limited = said["port"], said["limited"]
     except (ValueError, KeyError, TypeError, RecursionError):
         return None
-    return {"port": port, "limited": limited is True} if type(port) is int and 0 < port < 65536 else None
+    return {"port": port, "limited": limited is True, "packed": said.get("packed") is True} if type(port) is int and 0 < port < 65536 else None
 
 
 class ViewLines:

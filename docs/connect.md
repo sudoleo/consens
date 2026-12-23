@@ -2153,10 +2153,12 @@ Computer  WS /connect/view  (eigene Leitung, nur solange jemand hinsieht)
 
   | Server → Rechner | Rechner → Server |
   | --- | --- |
-  | 1 `OPEN` (`view`), 2 `DATA`, 3 `END`, 4 `CLOSE`, 5 `ALLOW` (Bytes), 6 `PING` | 16 `OPENED` `{port, limited}`, 17 `REFUSED` (Grund), 2–5 ebenso, 20 `PONG` |
+  | 1 `OPEN` (`view`), 2 `DATA`, 3 `END`, 4 `CLOSE`, 5 `ALLOW` (Bytes), 6 `PING` | 16 `OPENED` `{port, limited, packed}`, 17 `REFUSED` (Grund), 2–5 ebenso, 20 `PONG` |
 
   Jede Seite schickt je Verbindung nur, was die andere mit `ALLOW` freigegeben hat; langsames Lesen
-  hält so den Entwicklungsserver auf statt Speicher zu füllen. Eine eigene Leitung, damit eine
+  hält so den Entwicklungsserver auf statt Speicher zu füllen. Was das Projekt sagt, kommt gepackt
+  (`packed`: ein Deflate-Strom je Verbindung, nach jedem Stück geleert), weil ein Heimanschluss
+  hinauf viel enger ist als herunter. Eine eigene Leitung, damit eine
   große Seite keinen Chat aufhält.
 - **Grenzen** je Rechner 48 Anfragen und 16 WebSockets, je Prozess des Servers 320
   Verbindungen und 60 Leitungen, je Konto 3 GB in der Stunde. Reißt die Leitung, wartet eine

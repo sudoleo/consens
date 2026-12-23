@@ -14,7 +14,7 @@ import { computer, frames, granted, newChat, question, sleep, until } from "./he
 const mac = { skip: !lockable() };
 const posix = { skip: process.platform === "win32" };
 const NODE = JSON.stringify(process.execPath);
-const PAGE = "require('node:http').createServer((q, r) => { if (q.url === '/big') return r.end(Buffer.alloc(3e6, 'x')); r.end('hello from ' + process.cwd() + ' ' + q.url); }).listen(process.env.PORT || 0, '127.0.0.1', function () { console.log('ready on http://localhost:' + this.address().port); });";
+const PAGE = "require('node:http').createServer((q, r) => { if (q.url === '/big') return r.end(Buffer.alloc(3e6, 'x')); if (q.url === '/noise') return r.end(require('node:crypto').randomBytes(1.5e6).toString('hex')); if (q.url === '/drip') return r.write('first'); r.end('hello from ' + process.cwd() + ' ' + q.url); }).listen(process.env.PORT || 0, '127.0.0.1', function () { console.log('ready on http://localhost:' + this.address().port); });";
 // The lock opens the folder of the runtime, which is not below the made-up home of these tests.
 const hosts = { home: os.homedir(), times: { tick: 200, soon: 50, fresh: 20, grace: 500 }, mains: async () => true };
 const use = (...calls) => `use ${JSON.stringify(calls)}`;
@@ -131,13 +131,28 @@ test("a page that reads slowly holds back its own file and nothing else", posix,
   const { json: { view } } = await browser.send(server, `POST /agent/chats/${chat}/projects/${id}/open`, {});
   const slow = server.viewer.open(view, { refill: false, window: 50_000 });
   await until(() => slow.opened);
-  server.viewer.send(2, slow.id, "GET /big HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n");
-  await until(() => slow.text().length === 50_000);
+  server.viewer.send(2, slow.id, "GET /noise HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n");
+  await until(() => slow.size() === 50_000);
   assert.match((await server.viewer.get(view)).text, /hello/);
   await sleep(50);
-  assert.equal(slow.text().length, 50_000);
+  assert.equal(slow.size(), 50_000);
   server.viewer.send(5, slow.id, 4_000_000);
   await until(() => slow.over && slow.text().length > 3e6);
+});
+
+test("text comes packed, and what a page waits for comes at once", posix, async (t) => {
+  const { server, chat, ask, browser } = await hosted(t);
+  await ask(use(start()));
+  const [{ id }] = await list(server, chat);
+  const { json: { view } } = await browser.send(server, `POST /agent/chats/${chat}/projects/${id}/open`, {});
+  const whole = server.viewer.open(view);
+  const drip = server.viewer.open(view);
+  await until(() => whole.opened && drip.opened);
+  assert.equal(whole.opened.packed, true);
+  for (const [pipe, address] of [[whole, "/big"], [drip, "/drip"]]) server.viewer.send(2, pipe.id, `GET ${address} HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n`);
+  await until(() => whole.over && /first/.test(drip.text()));
+  assert.ok(whole.text().length > 3e6 && whole.size() < 1e5, String(whole.size()));
+  assert.ok(!drip.over);
 });
 
 test("the line comes back while somebody looks, and a project that ends takes its views along", posix, async (t) => {

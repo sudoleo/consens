@@ -12,6 +12,7 @@ import socket
 import struct
 import threading
 import time
+import zlib
 from contextlib import suppress
 from urllib.parse import parse_qs, urlsplit
 
@@ -38,7 +39,7 @@ class Viewer:
     def __init__(self, server, token):
         self.socket = open_socket(server.ws + "/connect/view", additional_headers={"Authorization": f"Bearer {token}"}, legacy=True)
         assert self.socket.recv(timeout=5) == "ready"
-        self.ports, self.limited, self.answers = {}, False, {}
+        self.ports, self.limited, self.answers, self.packed = {}, False, {}, False
         self.pipes, self.room, self.most = {}, {}, 0
         self.lock, self.more = threading.Lock(), threading.Condition()
         self.closed = threading.Event()
@@ -74,13 +75,16 @@ class Viewer:
             return
         self.pipes[number] = socket.create_connection(("127.0.0.1", port))
         self.most = max(self.most, len(self.pipes))
-        self.send(16, number, json.dumps({"port": port, "limited": self.limited}).encode())
+        self.send(16, number, json.dumps({"port": port, "limited": self.limited, **({"packed": True} if self.packed else {})}).encode())
         self.send(5, number, struct.pack(">I", 65536))
         threading.Thread(target=self._pump, args=(number, self.pipes[number]), daemon=True).start()
 
     def _pump(self, number, pipe):
+        press = zlib.compressobj(4, zlib.DEFLATED, -zlib.MAX_WBITS) if self.packed else None
         with suppress(OSError):
             while data := pipe.recv(32768):
+                if press:
+                    data = press.compress(data) + press.flush(zlib.Z_SYNC_FLUSH)
                 while data:
                     with self.more:
                         self.more.wait_for(lambda: self.room.get(number, 0) > 0 or number not in self.pipes, 20)
@@ -314,6 +318,31 @@ def test_what_an_account_loads_in_an_hour_has_an_end(seen, monkeypatch):
     assert client.get("/big").status_code == 200
     monkeypatch.setattr(connect_views, "HOUR_BYTES", 2_000_000)
     assert client.get("/").status_code == 429
+
+
+def test_a_packed_answer_arrives_whole_and_counts_as_what_it_was(seen, monkeypatch):
+    seen.viewer.packed = True
+    client = seen.browser()
+    assert client.get("/big").text == "x" * 3_000_000
+    assert client.get("/nonce").text.startswith("<!doctype html><head lang=de><script")
+    assert client.post("/", content="y" * 200_000).text == "y" * 200_000
+    until(lambda: seen.lines._streams == 0)
+    monkeypatch.setattr(connect_views, "HOUR_BYTES", 2_000_000)
+    assert client.get("/").status_code == 429
+
+
+@pytest.mark.parametrize("body", [b"\xff" * 100, zlib.compress(b"HTTP/1.1 200 OK\r\n", wbits=-15) + b"more"], ids=["no stream", "after its end"])
+def test_a_packed_answer_that_cannot_be_read_ends_that_request_only(seen, body):
+    client, whole = seen.browser(), seen.viewer._open
+
+    def broken(number, view):
+        seen.viewer.send(16, number, json.dumps({"port": seen.port, "limited": False, "packed": True}).encode())
+        seen.viewer.send(5, number, struct.pack(">I", 65536))
+        seen.viewer.send(2, number, body)
+    seen.viewer._open = broken
+    assert client.get("/").status_code == 502
+    seen.viewer._open = whole
+    assert client.get("/").status_code == 200
 
 
 def test_a_computer_that_sends_more_than_it_may_loses_its_line(seen):

@@ -1,3 +1,4 @@
+import { constants, inflateRawSync } from "node:zlib";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -232,7 +233,9 @@ export class Viewer {
 
   open(view, { window = 128 * 1024, refill = true } = {}) {
     this.next += 1;
-    const pipe = { id: this.next, parts: [], room: 0, refill, text: () => Buffer.concat(pipe.parts).toString() };
+    const pipe = { id: this.next, parts: [], room: 0, refill, size: () => pipe.parts.reduce((sum, part) => sum + part.length, 0),
+      // Read as far as it came: a stream that is not over yet has no end.
+      text: () => (pipe.parts.length ? inflateRawSync(Buffer.concat(pipe.parts), { finishFlush: constants.Z_SYNC_FLUSH }).toString() : "") };
     this.pipes.set(pipe.id, pipe);
     this.send(1, pipe.id, view);
     this.send(5, pipe.id, window);

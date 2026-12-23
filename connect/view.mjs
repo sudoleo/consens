@@ -9,10 +9,13 @@
  *
  * A message of the line is one frame: its kind (1 byte), the connection it
  * belongs to (4 bytes), what it carries. Each side sends only as much on a
- * connection as the other has allowed.
+ * connection as the other has allowed. What a project says goes packed, as one
+ * stream for each connection: a home's way out is far narrower than its way in,
+ * and a development server sends megabytes of text as they are.
  */
 import net from "node:net";
 import { createHash, randomBytes } from "node:crypto";
+import { constants, createDeflateRaw } from "node:zlib";
 
 import { pluggedIn } from "./resources.mjs";
 import { VERSION } from "./version.mjs";
@@ -72,17 +75,22 @@ class Pipe {
     socket.once("connect", () => {
       clearTimeout(late);
       this.up = true;
-      this.line.send(OPENED, this.id, Buffer.from(JSON.stringify({ port: to.port, limited: to.limited })));
+      this.line.send(OPENED, this.id, Buffer.from(JSON.stringify({ port: to.port, limited: to.limited, packed: true })));
       this.line.send(ALLOW, this.id, count(WINDOW));
     });
-    socket.on("data", (part) => {
+    // Flushed with every part: a line of an event stream must not wait for the next one.
+    this.press = createDeflateRaw({ level: 4, flush: constants.Z_SYNC_FLUSH });
+    this.press.on("data", (part) => {
       this.waiting.push(part);
       this.pump();
     });
-    socket.on("end", () => {
+    this.press.on("end", () => {
       this.ending = true;
       this.pump();
     });
+    this.press.on("error", () => this.close(true));
+    socket.on("end", () => { this.last = true; });
+    socket.pipe(this.press);
     socket.on("error", () => {
       clearTimeout(late);
       if (this.up) this.close(true);
@@ -91,7 +99,7 @@ class Pipe {
     socket.on("close", () => {
       clearTimeout(late);
       // Its last words may still wait for room.
-      if (!this.ending) this.close(true);
+      if (!this.last) this.close(true);
     });
   }
 
@@ -111,12 +119,12 @@ class Pipe {
       if (size === first.length) this.waiting.shift();
       else this.waiting[0] = first.subarray(size);
     }
-    if (this.waiting.length) this.socket.pause();
+    if (this.waiting.length) this.press.pause();
     else if (this.ending) {
       if (!this.said) this.line.send(END, this.id);
       this.said = true;
       if (this.heard) this.close();
-    } else this.socket.resume();
+    } else this.press.resume();
   }
 
   allow(size) {
@@ -149,6 +157,7 @@ class Pipe {
     this.done = true;
     if (tell) this.line.send(CLOSE, this.id);
     this.socket?.destroy();
+    this.press?.destroy();
     this.waiting = [];
     this.free?.();
     this.line.pipes.delete(this.id);
