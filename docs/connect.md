@@ -928,7 +928,7 @@ etwas ohne Unterschrift gesagt wurde.
 ## Weiter nach einem Abbruch
 
 Eine lange Aufgabe endet manchmal mittendrin: Absturz, Neustart, leeres Limit, Fehler des
-Anbieters, eine Stunde ohne Leitung. **Von selbst geht nie etwas weiter.** Hatte die Antwort
+Anbieters, eine Stunde ohne Leitung (im Ruhezustand läuft sie nicht). **Von selbst geht nie etwas weiter.** Hatte die Antwort
 schon begonnen (`turn.begun`: das erste Zeichen von Arbeit nach der Frage), trägt ihr Fehler
 `resumable: true`, und die Seite bietet „Weitermachen“ statt „Erneut versuchen“: auf der Karte
 im Chat und in `/app/tasks` je Zeile, ab zweien auch für alle zusammen. Bei leerem Limit
@@ -2106,6 +2106,19 @@ zusieht (nicht im gespeicherten Turn):
 33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
 nächste Start genau den Ordner weg, auf den der Verweis zeigt.
+
+**Nach einem harten Ende** (Absturz, Strom weg) räumt der nächste Start auf, bevor er eine
+Leitung öffnet oder etwas beantwortet:
+- Claude Code und Codex überleben das Programm und arbeiten zu Ende, was sie begonnen
+  hatten. Sie werden an dem Ordner erkannt, auf den `tmp` noch zeigt, und beendet; erst danach
+  verschwindet der Verweis. Sonst schriebe nach „Weiter“ ein zweites Programm in denselben
+  Dateien. Unter Windows lassen sie sich so nicht finden.
+- Ein gelöschter Chat heißt zuerst `<id>.gone` und geht dann. Was davon liegen blieb, geht jetzt.
+- Jede Datei entsteht unter `<Name>.<PID>.<Zufall>` und bekommt ihren Namen erst fertig.
+  Unfertige einer PID, die es nicht mehr gibt, gehen ebenfalls.
+
+Beim Schreiben steht der Turn immer vor seinem Chat auf der Platte. Was die Platte nicht nimmt,
+wartet im Speicher und hält nur seinen eigenen Chat auf.
 
 **Werkzeuge für Helfer.** Beide Anbieterprogramme erreichen Helfer über einen eigenen
 MCP-Server im Programm (`connect/tools.mjs`), nur auf `127.0.0.1`, mit zufälligem Port

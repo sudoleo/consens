@@ -15,7 +15,8 @@ import { Lookup } from "./lookup.mjs";
 import { Mender } from "./mend.mjs";
 import { besides, decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
-import { dropTmp, freshTmp, locked, privateDir, writeJson } from "./paths.mjs";
+import { dropTmp, freshTmp, leftTmp, locked, privateDir, sweepUnfinished, writeJson } from "./paths.mjs";
+import { endStrays } from "./process.mjs";
 import { Copies } from "./project.mjs";
 import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
@@ -29,6 +30,8 @@ const CLEAN_EVERY = 10 * 60_000;
 /** Takes a thread each time, and what it clears away is a day old. */
 const SWEEP_EVERY = 60 * 60_000;
 const LAST_WAIT = 4000;
+/** So much later than due, or before the last time, the computer slept or its clock was set. */
+const SLEPT = 15_000;
 export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 
 const openAccess = (paths, device, more = {}) => new Access({
@@ -64,8 +67,7 @@ export class App {
    */
   constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, home }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
-    // What a crash left behind; no answer of a former process can still use it. A new one is made for the first question.
-    dropTmp(paths);
+    sweepUnfinished(paths.home, [paths.status, paths.usage].map((file) => path.basename(file)));
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
@@ -94,7 +96,7 @@ export class App {
       api: this.api, providers: () => this.providers.shown(), log, ...link,
       on: {
         welcome: (message) => this.welcome(message),
-        down: () => { this.downSince = Date.now(); this.note(this.farewell); },
+        down: () => { this.downSince = Date.now(); this.unreached = 0; this.note(this.farewell); },
         bye: (reason) => this.bye(reason),
         login: () => this.providers.login(),
         logout: () => this.logout(),
@@ -103,9 +105,18 @@ export class App {
       },
     });
     this.downSince = Date.now();
+    /** So long nobody could reach it, as counted while it was awake. */
+    this.unreached = 0;
   }
 
   async start() {
+    // Provider programs outlive a hard end of this one and finish what they were at. The person must not let an answer go on while the one before still works.
+    const left = leftTmp(this.paths);
+    this.clearing = left ? endStrays({ tmp: left }) : null;
+    await this.clearing;
+    // Only now, or a second crash in between would lose their track. A new one is made for the first question.
+    dropTmp(this.paths);
+    if (this.runs.shut) return;
     this.runs.recover();
     if (fs.existsSync(this.copies)) this.runs.projects.tidy();
     this.api.branches.tidy();
@@ -115,7 +126,9 @@ export class App {
     this.extras.tidy();
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
-    this.guard = setInterval(() => { this.checkLink(); this.runs.enforce(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
+    this.guarded = Math.min(30_000, this.unlinkedLimit);
+    this.checked = Date.now();
+    this.guard = setInterval(() => { this.checkLink(); this.runs.enforce(); this.store.flush(); this.runs.recover(); }, this.guarded);
     this.link.start();
     await this.providers.start();
   }
@@ -177,12 +190,16 @@ export class App {
     this.onChange();
   }
 
-  /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. */
+  /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. An hour asleep is none: the answer slept as well, and the line comes back in a moment. */
   checkLink() {
+    const now = Date.now();
+    const passed = now - this.checked;
+    this.checked = now;
     if (!this.downSince) return;
+    this.unreached += passed < 0 || passed > this.guarded + SLEPT ? this.guarded : passed;
     for (const run of [...this.runs.running.values()]) {
       // One that waits for the person can be answered at the computer as well, and it uses nothing.
-      if (!waits(run) && Date.now() - Math.max(this.downSince, run.decidedAt || 0) >= this.unlinkedLimit) this.runs.stop(run.chat, run.request, "device_offline");
+      if (!waits(run) && Math.min(this.unreached, now - (run.decidedAt || 0)) >= this.unlinkedLimit) this.runs.stop(run.chat, run.request, "device_offline");
     }
   }
 
@@ -218,15 +235,16 @@ export class App {
     clearInterval(this.sweeper);
     clearInterval(this.guard);
     this.providers.stop();
-    const gone = this.runs.shutdown();
+    const gone = Promise.all([this.runs.shutdown(), this.clearing]);
     this.link.stop();
     this.lookup.stop();
     this.note("stopped");
     let timer;
-    const late = new Promise((resolve) => { timer = setTimeout(resolve, LAST_WAIT); });
-    return Promise.race([gone, late]).then(() => {
+    const late = new Promise((resolve) => { timer = setTimeout(() => resolve("late"), LAST_WAIT); });
+    return Promise.race([gone, late]).then((ended) => {
       clearTimeout(timer);
-      dropTmp(this.paths);
+      // Whatever would not go is ended by the next start, which finds it by this folder.
+      if (ended !== "late") dropTmp(this.paths);
     });
   }
 }

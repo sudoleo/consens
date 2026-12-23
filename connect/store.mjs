@@ -6,14 +6,15 @@
  *   chats/<id>/files/<id>[.json]    attachments and shared results
  *
  * Every write goes to a new file first, so a crash leaves the old or the new
- * one, never half of either.
+ * one, never half of either. A chat that is deleted is first called
+ * `<id>.gone`: cut off in between, the next start finishes it.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { bookmarkMeta } from "./frames.mjs";
-import { privateDir, readJson, writeJson, writePrivate } from "./paths.mjs";
+import { privateDir, readJson, replace, sweep, sweepUnfinished, writeJson, writePrivate } from "./paths.mjs";
 
 /** The server passes on 1 MiB of JSON at once. */
 const PAGE_BYTES = 900_000;
@@ -21,6 +22,7 @@ const LIST_BYTES = PAGE_BYTES / 2;
 const TEMPORARY_TTL = 24 * 3600 * 1000;
 export const TITLE_CHARS = 120;
 export const ID = /^[0-9a-f]{32}$/;
+const GONE = ".gone";
 
 export const deriveTitle = (text) => String(text || "").replace(/\s+/g, " ").trim().slice(0, TITLE_CHARS).trim();
 
@@ -81,8 +83,21 @@ export class ChatStore {
     /** The chats of helpers by the chat they help: asked before every answer, however many chats there are. */
     this.families = new Map();
     this.late = new Map();
-    this.unread = new Set(fs.readdirSync(this.dir).filter((id) => ID.test(id)));
+    const names = fs.readdirSync(this.dir);
+    this.unread = new Set(names.filter((id) => ID.test(id)));
     this.load();
+    this.tidy(names);
+  }
+
+  /** What a program that died in the middle of something left lying about. */
+  tidy(names) {
+    for (const name of names) {
+      const id = name.endsWith(GONE) ? name.slice(0, -GONE.length) : name;
+      if (!ID.test(id)) continue;
+      // Its chat.json is the first file a chat gets, so a folder without one was never a chat or is none any more.
+      if (id !== name || (this.gone(id) && !fs.existsSync(this.path(id, "chat.json")))) sweep(path.join(this.dir, name));
+      else for (const part of ["", "turns", "files"]) sweepUnfinished(this.path(id, part));
+    }
   }
 
   /** A chat that cannot be read now is asked for again; until then it is an error, not a missing chat. */
@@ -140,6 +155,9 @@ export class ChatStore {
   }
 
   save(chat) {
+    // Its turn first: a chat that knows no running answer over a turn that has not ended would show it as running for ever.
+    const error = this.flush(chat.id);
+    if (error) throw error;
     this.write(this.path(chat.id, "chat.json"), chat);
     this.hold(chat);
   }
@@ -147,27 +165,36 @@ export class ChatStore {
   /**
    * For what must not fail: the end of an answer. What the disk does not take
    * stays here, is what everybody reads, and is written once there is room.
-   * Returns the error, or null.
+   * Returns the error of this chat, or null.
    */
   keep(chat, turn = null) {
     if (turn) {
       this.late.set(this.turnFile(chat.id, turn.position), turn);
       this.onTurn?.(turn);
     }
-    this.late.set(this.path(chat.id, "chat.json"), chat);
+    const file = this.path(chat.id, "chat.json");
+    // Behind the turn, also when it was waiting already.
+    this.late.delete(file);
+    this.late.set(file, chat);
     this.hold(chat);
-    return this.flush();
+    return this.flush(chat.id);
   }
 
-  flush() {
-    for (const [file, value] of this.late) {
+  /** Of one chat, or of all: a file that cannot be written holds up only its own chat. Returns the first error, or null. */
+  flush(id = "") {
+    let first = null;
+    const stuck = new Set();
+    for (const [file, value] of [...this.late]) {
+      const [chat] = path.relative(this.dir, file).split(path.sep);
+      if ((id && chat !== id) || stuck.has(chat)) continue;
       try {
         this.write(file, value);
       } catch (error) {
-        return error;
+        stuck.add(chat);
+        first ||= error;
       }
     }
-    return null;
+    return first;
   }
 
   delete(id) {
@@ -176,7 +203,21 @@ export class ChatStore {
     this.chats.delete(id);
     for (const file of this.late.keys()) if (file.startsWith(this.path(id) + path.sep)) this.late.delete(file);
     this.onGone?.(id);
-    fs.rmSync(this.path(id), { recursive: true, force: true });
+    this.remove(id);
+  }
+
+  /** At one stroke: file by file, a crash in between would leave the person's words on the disk and nobody who knows of them. */
+  remove(id) {
+    const away = this.path(`${id}${GONE}`);
+    try {
+      replace(this.path(id), away);
+    } catch (error) {
+      if (error.code === "ENOENT") return;
+      // Something still has a file of it open, which Windows does not like.
+      fs.rmSync(this.path(id), { recursive: true, force: true });
+      return;
+    }
+    fs.rmSync(away, { recursive: true, force: true, maxRetries: 3 });
   }
 
   turnFile(id, position) {

@@ -113,6 +113,10 @@ test("the same click twice while the sign-in is looked up lets the answer go on 
   go();
   assert.deepEqual((await first).json, { status: "success" });
   assert.deepEqual([drivers.chatgpt.log.length, app.store.get(chat).turns.length], [2, 2]);
+  await until(() => app.runs.idle);
+  await server.ask("POST", "/agent", question(chat, "hi", { model_id: GPT }));
+  assert.deepEqual((await click()).json, { status: "success" }, "it did go on, also when the chat has done so since");
+  assert.equal(app.store.get(chat).turns.length, 3);
 });
 
 test("helpers that were cut off go on in their own chats, finished ones are not asked again", async (t) => {

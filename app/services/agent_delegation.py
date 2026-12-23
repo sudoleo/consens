@@ -240,6 +240,10 @@ TERMINAL_RETRY_SECONDS = .5
 # Attempts of the run's closing write (_finish_run), TERMINAL_RETRY_SECONDS
 # apart and doubling: 3.5 s in all.
 RUN_END_ATTEMPTS = 4
+# The same for a step's receipt (_settle_step), sooner at first, because the
+# next step waits for it: 3.1 s in all.
+RECEIPT_RETRY_SECONDS = .1
+RECEIPT_ATTEMPTS = 6
 
 
 def _transient_store_error(error):
@@ -2517,8 +2521,10 @@ class DelegationLoop(AgentLoop):
                 time.sleep(TERMINAL_RETRY_SECONDS * 2 ** attempt)
 
     def _settle_step(self, step, value, status):
-        """Retry only the idempotent receipt write, including ambiguous commits."""
-        for attempt in range(3):
+        """Retry only the idempotent receipt write, including ambiguous
+        commits. As patient as _finish_run, which refuses a run with an open
+        step: a shorter wait here would lose the answer first."""
+        for attempt in range(RECEIPT_ATTEMPTS):
             try:
                 self.store.settle(self.uid, self.chat_id, self.turn_id, completion=value,
                                   status=status, step=step, final=False)
@@ -2529,10 +2535,10 @@ class DelegationLoop(AgentLoop):
             except Exception as exc:
                 if not _transient_store_error(exc):
                     raise
-                if attempt == 2:
+                if attempt + 1 == RECEIPT_ATTEMPTS:
                     raise
                 logging.warning("Agent receipt write retry attempt=%d", attempt + 1)
-                time.sleep(.1 * 2 ** attempt)
+                time.sleep(RECEIPT_RETRY_SECONDS * 2 ** attempt)
 
     def worker_completion(self, worker, *, one_off=False, review_round=None):
         """A fresh completion for one request of ``worker``, on the worker's
