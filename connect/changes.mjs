@@ -41,15 +41,17 @@ const SKIP = new Set([
 const BUILT = new Set(["build", "dist", "out"]);
 const BUILDS = ["package.json", "pyproject.toml", "setup.py", "Cargo.toml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "composer.json"];
 
-/** One file as it stands in a list. `one`: it has no second name, which may belong to a file elsewhere. */
-const entryOf = ({ size, mtimeMs, ctimeMs, ino, nlink, mode, birthtimeMs }) => ({
-  size, mtimeMs, ino, stamp: `${size} ${mtimeMs} ${ctimeMs} ${ino}`, one: nlink === 1, mode: mode & 0o777, born: birthtimeMs,
-});
+/** One file or link as it stands in a list. `one`: a file without a second name, which may belong to one elsewhere. Rights of a link are none of its own. */
+const entryOf = (stat) => {
+  const { size, mtimeMs, ctimeMs, ino, nlink, mode, birthtimeMs } = stat;
+  const link = stat.isSymbolicLink();
+  return { size, mtimeMs, ino, stamp: `${size} ${mtimeMs} ${ctimeMs} ${ino}`, one: nlink === 1 && !link, mode: link ? null : mode & 0o777, born: birthtimeMs };
+};
 
 const nobody = () => ({ files: new Map(), dirs: new Set(), unseen: new Set(), whole: true });
 
 /**
- * Every plain file of a folder. Links are left alone, wherever they lead.
+ * Every plain file of a folder, and every link as such: nobody looks where it leads.
  * `unseen` is what nobody looked at or the disk said nothing about. A folder
  * that was there `before` the answer is treated as it was then: with its
  * Makefile gone, `dist` would otherwise suddenly be full of new files.
@@ -85,7 +87,7 @@ export function list(folder, { limits = LIMITS, before = null, over = () => fals
           visit(full, depth + 1);
         }
       }
-      if (!entry.isFile()) continue;
+      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
       try {
         files.set(name, entryOf(fs.lstatSync(full)));
       } catch (error) {
@@ -147,9 +149,14 @@ export function copy(job, { limits = LIMITS, over = () => false, ready = () => {
     if (there && (!plain(there) || there.size === file.size)) continue;
     const found = readText(job.folder, name, limits.file);
     if (found?.stamp !== file.stamp) continue;
-    if (there) fs.rmSync(target);
-    // Only where nothing is, so never through a link.
-    fs.writeFileSync(target, found.bytes, { mode: 0o600, flag: "wx" });
+    if (there) fs.rmSync(target, { force: true });
+    try {
+      // Only where nothing is, so never through a link.
+      fs.writeFileSync(target, found.bytes, { mode: 0o600, flag: "wx" });
+    } catch (error) {
+      // Another answer in this folder copies the same files right now.
+      if (error.code !== "EEXIST") throw error;
+    }
   }
 }
 
@@ -165,13 +172,30 @@ function copied(job, name, file) {
   }
 }
 
-/** What is different in the folder now, for the turn, or null. `job.after` is how it was found. */
+/** Files the AI says it edited and a list that stopped halfway does not have. Only names from inside the folder count. */
+function add(files, folder, edited) {
+  for (const given of edited) {
+    const name = path.normalize(given);
+    const parts = name.split(path.sep);
+    if (path.isAbsolute(name) || parts.includes("..") || parts.some((part) => SKIP.has(plainName(part))) || files.has(name)) continue;
+    try {
+      if (fs.realpathSync(path.dirname(path.join(folder, name))) !== path.dirname(path.join(folder, name))) continue;
+      const stat = fs.lstatSync(path.join(folder, name));
+      if (stat.isFile()) files.set(name, entryOf(stat));
+    } catch { /* not there any more */ }
+  }
+}
+
+/** What is different in the folder now, for the turn, or null. `job.after` is how it was found, `job.edited` what the AI says of it. */
 export function compare(job, { limits = LIMITS, over = () => false } = {}) {
   const { before, folder } = job;
   // Another folder lies there by now, and nothing in it is this answer's.
   if (!sameFolder(job.at, identityOf(folder))) return null;
   const after = list(folder, { limits, before, over });
   job.after = after;
+  const partial = !before.whole || !after.whole;
+  const edited = new Set(partial ? (job.edited || []).map((name) => path.normalize(name)) : []);
+  if (partial) add(after.files, folder, edited);
   const names = [...new Set([...before.files.keys(), ...after.files.keys()])].sort()
     .filter((name) => ![before, after].some(({ unseen }) => under(unseen, name)));
   const found = [];
@@ -182,27 +206,29 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
     if (old?.stamp === now?.stamp) continue;
     // A list that stopped halfway says nothing about what is not in it.
     if (!now && !after.whole) continue;
-    if (!old && !before.whole && now.born < job.begun) continue;
+    const unknown = !old && !before.whole && now.born < job.begun;
+    if (unknown && !edited.has(name)) continue;
     const looks = found.length < LISTED && !over();
     const was = looks && old ? copied(job, name, old) : null;
     const is = looks && now ? readText(folder, name, limits.file)?.bytes || null : null;
     const same = was && is ? was.equals(is) : old && now && old.size === now.size && old.mtimeMs === now.mtimeMs && old.ino === now.ino;
-    const rights = old && now && old.mode !== now.mode ? { rights: [rightsOf(old.mode), rightsOf(now.mode)] } : {};
+    const rights = old && now && ![old.mode, now.mode].includes(null) && old.mode !== now.mode ? { rights: [rightsOf(old.mode), rightsOf(now.mode)] } : {};
     if (same && !rights.rights) continue;
-    const diff = !same && (!old || was) && (!now || is) ? lineDiff(String(was || ""), String(is || "")) : [];
+    const diff = !same && !unknown && (!old || was) && (!now || is) ? lineDiff(String(was || ""), String(is || "")) : [];
     const { added, removed } = count(diff);
-    const file = { path: name.split(path.sep).join("/"), kind: !old ? "added" : !now ? "deleted" : "changed", added, removed };
-    // Other line ends are no lines to show.
+    const file = { path: name.split(path.sep).join("/"), kind: unknown || (old && now) ? "changed" : now ? "added" : "deleted", added, removed };
+    // Other line ends are no lines to show, but the reason why it is listed.
+    const ends = !same && was && is && !rights.rights && !added && !removed ? { ends: true } : {};
     const part = places(diff, Math.min(room, SHOWN_LINES));
     for (const [, text] of part.lines) room -= text.length + 1;
     const lines = part.lines.length > 0;
     shown.push(lines ? { path: file.path, kind: file.kind, ...part } : null);
-    found.push({ ...file, lines, ...rights });
+    found.push({ ...file, lines, ...rights, ...ends });
   }
   // Looking took its time, and what was found is another folder's then as well.
   if (!found.length || !sameFolder(job.at, identityOf(folder))) return null;
   const written = write(job, shown.slice(0, LISTED));
-  return { files: found.slice(0, LISTED).map((file) => (written ? file : { ...file, lines: false })), more: Math.max(0, found.length - LISTED) };
+  return { files: found.slice(0, LISTED).map((file) => (written ? file : { ...file, lines: false })), more: Math.max(0, found.length - LISTED), ...(partial ? { partial } : {}) };
 }
 
 /** Returns whether the lines are there to be shown. */
@@ -255,9 +281,9 @@ function look({ flag, limits, ...job }) {
   const until = Date.now() + limits.before - MARGIN;
   job.before = nobody();
   let ready = () => { ready = () => {}; parentPort.postMessage({ ready: true }); };
-  parentPort.once("message", ({ shown, used }) => {
+  parentPort.once("message", ({ shown, used, edited }) => {
     const end = Date.now() + limits.after - MARGIN;
-    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, log }), { limits, over: () => Date.now() > end })) });
+    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, edited, log }), { limits, over: () => Date.now() > end })) });
     if (!used.includes(job.place)) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path.basename(copyOf(job, name, file)))))));
     attempt(() => clean(path.dirname(job.place), used, limits));
     parentPort.close();
@@ -305,14 +331,14 @@ export class Changes {
     }
   }
 
-  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. */
-  async finish(job) {
+  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. */
+  async finish(job, edited = []) {
     if (!this.jobs.delete(job) || !job.worker) return null;
     const { chat, turn, worker, flag } = job;
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
     const changes = reply(worker, "changes", this.limits.after);
-    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), used: this.used() });
+    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), used: this.used(), edited });
     return changes;
   }
 

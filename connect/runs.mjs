@@ -394,7 +394,14 @@ export class Runs {
 
   /** What the answer changed in its folder, for the turn. */
   async compared(run) {
-    const changes = run.changing && !run.over && await this.changes.finish(run.changing);
+    if (!run.changing || run.over) return;
+    let edited = [];
+    try {
+      edited = [...this.edited(run)];
+    } catch (error) {
+      this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
+    }
+    const changes = await this.changes.finish(run.changing, edited);
     if (changes) run.turn.changes = changes;
   }
 
@@ -630,11 +637,16 @@ export class Runs {
   }
 
   /** Tells of a file whether the answer or a helper of it is known to have written it: an edit names it. What a command did with a file nobody can tell. */
-  worked({ chat, turn }) {
+  worked(run) {
+    const edits = this.edited(run);
+    return (name) => edits.has(name);
+  }
+
+  /** The files the answer and its helpers say they edited. */
+  edited({ chat, turn }) {
     const helpers = this.store.children(chat).filter(({ parent }) => parent.turn === turn.id).map(({ id, turn_count: last }) => this.store.shown(() => this.store.turn(id, last)));
     const steps = [turn, ...helpers].flatMap((one) => one?.agent_activity || []).filter(({ status }) => status === "succeeded");
-    const edits = new Set(steps.filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
-    return (name) => edits.has(name);
+    return new Set(steps.filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
   }
 
   /** Where the bytes of a question's file are: with the chat the person asked in. */

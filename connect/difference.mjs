@@ -78,7 +78,7 @@ function shortest(a, b, [a0, a1, b0, b1], pairs) {
 }
 
 /** Lines that stand exactly once on both sides, in the longest order both share: the places where a stretch can be cut. */
-function anchors(a, b, [a0, a1, b0, b1]) {
+export function anchors(a, b, [a0, a1, b0, b1]) {
   const seen = new Map();
   for (let i = a0; i < a1; i += 1) seen.set(a[i], seen.has(a[i]) ? null : { a: i, b: -1 });
   for (let j = b0; j < b1; j += 1) {

@@ -1960,14 +1960,17 @@ eingeschaltet war.
 sich dort nichts geändert hat:
 
 ```
-{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"]}],
- more: 0}
+{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"], ends?: true}],
+ more: 0, partial?: true}
 ```
 
 `path` ist relativ zum Ordner, mit `/`. Höchstens 200 Einträge, `more` zählt den Rest.
 `added`/`removed` sind Zeilen, `lines` sagt, ob es einen Unterschied zu zeigen gibt.
 `rights`: Die Rechte der Datei vorher und nachher, wenn sie andere sind; eine Datei, an
-der sich nur das geändert hat, steht mit 0 Zeilen da.
+der sich nur das geändert hat, steht mit 0 Zeilen da. `ends`: Nur die Zeilenenden sind andere.
+Eine Verknüpfung steht als solche da, ohne Zeilen; wohin sie führt, sieht niemand nach.
+`partial`: Nicht jede Datei ließ sich ansehen, etwa weil es zu viele sind. Dann stehen auch die
+Dateien da, die die KI nach ihren Schritten bearbeitet hat, und die Seite sagt, dass etwas fehlen kann.
 
 **Die Liste zeigt, was sich im Ordner während der Antwort geändert hat**, gleich durch wen: auch,
 was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat. Sie ist nur zum Ansehen
@@ -1991,7 +1994,7 @@ keine Textdatei oder ein Hardlink ist oder nicht rechtzeitig kopiert war, steht
 mit `lines: false` da. Die gezeigten Zeilen (bis 1 MB je Antwort) liegen beim Chat und gehen mit ihm.
 
 Nicht in der Liste stehen Ordner für sich allein, `.git`, `node_modules`, `venv`, Zwischenspeicher,
-Bauordner und alles ab 20 000 Dateien. Was sich vor oder nach der Antwort nicht ansehen ließ
+Bauordner und, was ein Befehl jenseits von 20 000 Dateien geändert hat. Was sich vor oder nach der Antwort nicht ansehen ließ
 (Lesefehler), fehlt ebenfalls: Unbekannt heißt nicht, dass es die Datei nicht gab.
 
 **Leere Ordner von Claude Code:** Mit dem ersten Befehl in seiner Sandbox legt Claude Code im
@@ -2006,7 +2009,7 @@ bleiben leer und stehen nicht in der Liste.
 job = changes.begin({chat, turn, folder})   // folder: echter Pfad; wirft nie
 await job.ready                             // bevor jemand dort schreiben darf
 … das Anbieterprogramm arbeiten lassen …
-turn.changes = await changes.finish(job)    // null, wenn alles beim Alten blieb oder es zu lange dauert
+turn.changes = await changes.finish(job, edited)    // `edited`: Dateien, die die KI bearbeitet hat; null, wenn alles beim Alten blieb oder es zu lange dauert
 changes.drop(job)                           // stattdessen, wenn niemand mehr warten kann
 ```
 

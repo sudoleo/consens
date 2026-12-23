@@ -8,7 +8,7 @@ import { Worker } from "node:worker_threads";
 import { EventEmitter } from "node:events";
 
 import { Changes, LIMITS, clean, compare, copy, list, tidy } from "../../connect/changes.mjs";
-import { lineDiff } from "../../connect/diff.mjs";
+import { count, lineDiff } from "../../connect/diff.mjs";
 import { bundle } from "../../scripts/build_connect.mjs";
 import { identityOf } from "../../connect/identity.mjs";
 import { computer, fullDisk, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
@@ -292,6 +292,75 @@ test("a folder or a chat that goes in the middle of it leaves neither a list nor
 test("lines that belong together", () => {
   assert.deepEqual(lineDiff("a\nb\nc\n", "a\nx\nc\n").map(([sign, line]) => sign + line), [" a", "-b", "+x", " c"]);
   assert.deepEqual(lineDiff("a\r\nb\r\n", "a\nb\n").map(([sign]) => sign), [" ", " "], "other line ends are no change of the text");
+});
+
+test("thousands of changed lines all over a file are counted as what they are", () => {
+  const before = Array.from({ length: 24_000 }, (_, i) => `line ${i}\n`);
+  const after = before.map((line, i) => (i % 8 === 3 ? `new ${i}\n` : line));
+  const lines = lineDiff(before.join(""), after.join(""));
+  assert.deepEqual(count(lines), { added: 3000, removed: 3000 });
+  assert.ok(lineDiff(before.join(""), after.join(""), { exact: true }) === null);
+  // Whatever way through it is found, it leads from the one text to the other.
+  const side = (left) => lines.filter(([sign]) => sign !== left).map(([, line]) => `${line}\n`).join("");
+  assert.deepEqual([side("+") === before.join(""), side("-") === after.join("")], [true, true]);
+  // Where the two have next to nothing in common it does not look for long.
+  const [one, other] = ["a", "b"].map((name) => Array.from({ length: 200_000 }, (_, i) => (i % 1500 ? `${name}${i % 7}\n` : `same ${i}\n`)).join(""));
+  const begun = performance.now();
+  lineDiff(one, other);
+  assert.ok(performance.now() - begun < 1500);
+});
+
+test("answers that begin together in one folder do not get in each other's way", (t) => {
+  const here = place(Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`${i}.txt`, `${i}\n`])));
+  const [one, other] = [byHand(here), byHand(here)];
+  const { writeFileSync } = fs;
+  t.after(() => { fs.writeFileSync = writeFileSync; });
+  // The other one is a moment earlier.
+  let first = true;
+  fs.writeFileSync = (file, bytes, options) => {
+    if (first && options?.flag === "wx") { first = false; writeFileSync(file, bytes, options); }
+    return writeFileSync(file, bytes, options);
+  };
+  try { one.copy(); } catch (error) { one.errors.push(error.code); }
+  fs.writeFileSync = writeFileSync;
+  for (let i = 0; i < 6; i += 1) here.write(`${i}.txt`, "new\n");
+  assert.deepEqual([one.finish().files.filter(({ lines }) => lines).length, one.errors], [6, []]);
+  assert.equal(other.finish().files.filter(({ lines }) => lines).length, 6);
+});
+
+test("a folder too large to be looked at whole says so, and names what the AI says it edited", async () => {
+  const many = place({ "a.txt": "1\n", "b.txt": "1\n", "c.txt": "1\n", "d.txt": "1\n", "node_modules/x.js": "1\n" }, { files: 2 });
+  await sleep(20);
+  const job = many.changes.begin({ chat: CHAT, turn: TURN, folder: many.folder });
+  await job.ready;
+  for (const name of ["a.txt", "c.txt", "d.txt", "node_modules/x.js"]) many.write(name, "2\n");
+  fs.writeFileSync(path.join(many.folder, "..", "outside.txt"), "2\n");
+  const changes = await many.changes.finish(job, ["c.txt", "a.txt", "../outside.txt", path.join(many.folder, "d.txt"), "gone.txt", "node_modules/x.js"]);
+  assert.deepEqual([kinds(changes), changes.partial], [{ "a.txt": "changed", "c.txt": "changed, no lines" }, true]);
+  const whole = place({ "a.txt": "1\n" });
+  assert.equal((await whole.answer(() => whole.write("a.txt", "2\n"))).partial, undefined);
+});
+
+test("a link is listed as what it is, and nobody looks where it leads", posix, async () => {
+  const { answer, at, write } = place({ "a.txt": "x\n", "plain.txt": "x\n" });
+  const elsewhere = path.join(tempDir(), "secret");
+  fs.writeFileSync(elsewhere, "secret\n");
+  for (const name of ["same", "other", "old"]) fs.symlinkSync(elsewhere, at(name));
+  const changes = await answer(() => {
+    for (const name of ["other", "old", "plain.txt"]) fs.rmSync(at(name));
+    for (const name of ["other", "plain.txt"]) fs.symlinkSync("a.txt", at(name));
+    fs.symlinkSync(path.dirname(elsewhere), at("dir"));
+    fs.writeFileSync(elsewhere, "changed\n");
+    write("a.txt", "y\n");
+  });
+  assert.deepEqual(kinds(changes), { "a.txt": "changed", dir: "added, no lines", old: "deleted, no lines", other: "changed, no lines", "plain.txt": "changed, no lines" });
+  assert.ok(changes.files.every((file) => !file.rights));
+});
+
+test("a file whose line ends alone are different says so", async () => {
+  const { answer, write } = place({ "a.txt": "1\r\n2\r\n", "b.txt": "1\r\n" });
+  const changes = await answer(() => { write("a.txt", "1\n2\n"); write("b.txt", "2\n"); });
+  assert.deepEqual(changes.files, [{ path: "a.txt", kind: "changed", added: 0, removed: 0, lines: false, ends: true }, { path: "b.txt", kind: "changed", added: 1, removed: 1, lines: true }]);
 });
 
 test("over the line: the list with the answer, the lines on request, and nothing that changes a file", async (t) => {

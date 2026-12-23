@@ -325,9 +325,9 @@
         node.dataset.turn = turn.id;
         say(node.firstChild, App.lineNotes?.brief(turn.question) ?? turn.question);
         node.firstChild.hidden = turns.length < 2;
-        const { files, more } = turn.changes;
-        App.projectChanges.draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(({ path, kind, added, removed, lines }) => ({ path, kind, added, removed, lines, open: "" })),
-          title: more ? App.t("{count} files changed", { count: files.length + more }) : "",
+        const { files, more, partial } = turn.changes;
+        App.projectChanges.draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(file => ({ path: file.path, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", word: App.changedFiles?.why(file) })),
+          total: files.length + more, note: partial ? App.changedFiles?.PARTIAL : "",
           look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${files.findIndex(({ path }) => path === file.path)}`) });
         return node;
       });
@@ -424,7 +424,8 @@
     if (branch) list.push({ key: "branch", glyph: "branch", own: true, words: branch });
     const changes = view.turns.map(turn => turn.changes).filter(Boolean);
     if (changes.length) {
-      const [added, removed] = ["added", "removed"].map(way => changes.reduce((sum, { files }) => files.reduce((all, file) => all + file[way], sum), 0));
+      // Of an answer with more files than its list has, nobody here knows the sum.
+      const [added, removed] = ["added", "removed"].map(way => changes.some(({ more }) => more) ? 0 : changes.reduce((sum, { files }) => files.reduce((all, file) => all + file[way], sum), 0));
       list.push({ key: "changes", glyph: "changes", words: App.t("Changes"), arrow: true, run: showChanges,
         tail: [...(added ? [{ kind: "is-added", words: `+${added}` }] : []), ...(removed ? [{ kind: "is-removed", words: `\u2212${removed}` }] : [])] });
     }
