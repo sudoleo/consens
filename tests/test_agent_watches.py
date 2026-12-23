@@ -861,6 +861,9 @@ def test_a_scheduled_run_goes_through_the_agent_route_quietly(watch_api, monkeyp
     before = bookmark.get().to_dict()
     ended = []
     monkeypatch.setattr(agent_watches, "turn_ended", lambda *args: ended.append(args))
+    pushed = []
+    monkeypatch.setattr(agent.push, "SHORT_RUN_SECONDS", 0)
+    monkeypatch.setattr(agent.push, "tell", lambda *news: pushed.append(news))
     run = {"watch_id": "w" * 32, "scheduled_at": NOW.isoformat(), "request_id": "watch.w.1", "goal": "Registration is open"}
 
     @client.app.post("/test-watch-run")
@@ -882,6 +885,8 @@ def test_a_scheduled_run_goes_through_the_agent_route_quietly(watch_api, monkeyp
     # Nothing found: the chat keeps its place, the Watch hears of the end.
     assert bookmark.get().to_dict()["turn_id"] == before["turn_id"]
     assert ended and ended[0][:3] == (UID, chat_id, turn["id"]) and ended[0][3] == run
+    # A Watch mails what it found; its runs are no news on the phone as well.
+    assert pushed == []
 
 
 def test_a_run_that_pauses_its_watch_moves_its_chat_up():

@@ -523,6 +523,10 @@
         "static/js/query-send.js",
         "static/js/tab-status.js",
         {
+          "file": "static/js/push.js",
+          "note": "App.push: signs this browser on for notifications while consens.io is closed and keeps the chats' titles for the service worker (push-worker.js, which is no part of any bundle). Before run-notify.js, which holds the switch."
+        },
+        {
           "file": "static/js/run-notify.js",
           "note": "App.runNotify: a system notification when a run ends while the page is hidden, the offer in the live line (agent-activity.js) and the switch in Settings. After tab-status.js, whose run states it uses."
         },

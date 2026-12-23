@@ -22,7 +22,7 @@ from app.core.security import (
 from app.api.routers.chat_history import _chat_uid, _raise_store_error
 from app.api.routers.bookmarks import _bookmark_meta, prepare_agent_share_result
 from app.services import chat_projects, chat_text_search, persistence_guard, prompt_config
-from app.services import agent_quota, agent_secrets, agent_vm
+from app.services import agent_quota, agent_secrets, agent_vm, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository, MemorySnapshot
 from app.services.agent_comparison import AgentPreferences, comparison_selection
 from app.services.agent_runs import AgentRunStore, get_agent_turn_context
@@ -870,10 +870,14 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             return JSONResponse(_bookmark_limit_failure(exc), status_code=409)
         _raise_store_error(exc, operation="prepare agent turn", uid=uid)
 
+    # A Watch's run mails and messages by itself; a temporary chat has no address.
+    news = push.RunNews(uid, payload.bookmark_id, silent=temporary or watch_run is not None)
+
     def pack(event_type, data):
         # One sequence per run: the SSE id line and the live replay share it,
         # so the browser can drop frames it already applied from a poll.
         seq, text = agent_live.record(live, event_type, data)
+        news.frame(event_type, data)
         return f"id: {seq}\nevent: {event_type}\ndata: {text}\n\n"
 
     def events():

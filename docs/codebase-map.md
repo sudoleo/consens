@@ -663,6 +663,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
 | `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
+| `push.py` | Mitteilungen bei geschlossener App: `PUT /api/my/push/devices` (Browser oder iPhone-App), `DELETE /api/my/push/devices/{id}`, nur mit `Authorization`; `GET /push-worker.js` (Service Worker, `no-cache`, CSP `default-src 'none'`). Siehe §4 „Mitteilungen“ |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
 | `memory_import.py` | `POST /api/my/memory/import/preview` und `POST /api/my/memory/import` (seit 2026-12-10): Erinnerungen aus eingefügtem Text oder aus der Gedächtnisnotiz, Vorschau ohne Schreiben, dann eine Änderung (`source="import"`), optional mit Leeren der Notiz. Firebase-Auth wie `users.py`, Vorschau hinter `require_ai_consent`. Siehe §3 „Gedächtnis als ein Profil“, **Import aus Text**. |
 | `mcp.py` | `POST /mcp` (seit 2026-12-10): read-only Remote-MCP-Server (Streamable HTTP, zustandslos, nur JSON-Antworten), Auth per `Authorization: Bearer cns_mem_…`; `GET`/`DELETE /mcp` → 405. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -5708,9 +5709,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   im Vordergrund schließt es seine Meldungen und zeichnet die Live-Zeile neu. Nur mit
   `Notification.permission === "granted"` und ohne
   `localStorage["consensio.runNotify.v1"] = "off"` (Gerät, nicht Konto).
-  `supported()` ist falsch ohne `new Notification()`: Android, iPhone/iPad
-  (auch iPadOS als Mac), unsicherer Kontext, oder ein Konstruktor, der wirft
-  (dann für die Seite aus). `offer(runId, elapsedMs)` → `"ask"`/`"set"`/`null`
+  Ein Tab zeigt sie selbst nur mit `new Notification()` (`tabMay`): nicht auf
+  Android, iPhone/iPad (auch iPadOS als Mac), in unsicherem Kontext oder wenn der
+  Konstruktor wirft. `supported()` gilt auch, wo `App.push` geht. Ist es aktiv
+  (§4 „Mitteilungen“), übergibt der Tab an den Service Worker (`App.push.tell`), bis auf
+  temporäre Chats. `wanted()`: hier ausdrücklich eingeschaltet, nur dann meldet
+  `push.js` das Gerät an. `offer(runId, elapsedMs)` → `"ask"`/`"set"`/`null`
   für die Live-Zeile (`agent-activity.js`, Zeile `kind: 'offer'` vor der
   aktuellen Zeile, in `agent-chat.css` rechts gefloatet; die aktuelle Zeile
   wird `flow-root`): ab 20 s, nur bei Erlaubnis `default`, höchstens auf drei
@@ -13081,6 +13085,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
   auf `127.0.0.1` mit einem Token je Sitzung.
+- `news.mjs`: sagt consens Kennung und Art, wenn ein Lauf endet oder wartet, für die Mitteilungen.
 - `consens_helpers.mjs`: Helfer, die ein Modell von consens sind. Ihr Lauf hat den Anbieter
   `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`
   (`run.apart`); nach jedem `welcome` fragt `linked` nach, was inzwischen geschah, und nennt
@@ -13239,6 +13244,46 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   ändert, ändert `state.rs` und `view.rs` mit.
 - `scripts/build_desktop.mjs` setzt Hülle, Node und Programm zusammen und verpackt sie;
   `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen.
+
+### Mitteilungen
+
+Sagt auf den Geräten eines Kontos, dass eine Antwort fertig ist, fehlschlug oder auf
+den Nutzer wartet, auch bei geschlossener App. Eigenes Web Push ohne Firebase
+Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
+
+- **Wer meldet.** consens-Chats: `push.RunNews` in `start_agent_turn` liest die Frames des
+  Laufs mit (`hold` → `waiting`, je Rückfrage einmal; `handover`/`final` → `done`; `error` →
+  `failed`, außer nach einem Stop). Nichts bei temporären Chats, bei Watch-Läufen (die mailen
+  selbst) und bei einem Ende unter 10 s. Abo-Chats: `news` über die Leitung
+  ([Vertrag](connect.md#mitteilungen)).
+- **Was hinausgeht.** Nur `{"kind", "chat"}`, die Chat-ID wie in `/app#chat=<id>`. Kein Titel,
+  kein Text, weder hier noch im Log.
+- **Senden** (`services/push.py`): `tell` hält keinen Lauf auf (drei Threads, höchstens 200
+  wartend, sonst fällt die Meldung weg) und liest die Geräte erst beim Verschicken; ein Konto ohne
+  Gerät bleibt 10 min gemerkt. Eine Wiederholung bei 5xx oder ohne Verbindung, 404/410 löscht das Gerät.
+  `web_push.py`: RFC 8291 und 8292 mit `cryptography` und PyJWT, alle Nachrichten gleich lang,
+  **nur an die Dienste von Google, Mozilla, Apple und Microsoft**, ohne Weiterleitungen.
+  `apns.py`: derselbe Inhalt für die iPhone-App über HTTP/2 ([Schnittstelle](ios-app.md#mitteilungen)).
+- **Geräte** (`services/push_devices.py`): höchstens 10 je Konto, das älteste weicht. Ein Gerät
+  gehört dem Konto, das sich zuletzt darauf angemeldet hat. Kontolöschung: Bereich `push_devices`.
+- **Browser.** `push.js` (`App.push`, vor `run-notify.js`) folgt dessen Schalter: Service Worker
+  anmelden, Adresse holen, Server sagen; einmal je Woche erneut. Er schreibt die Titel der 300
+  neuesten Chats in IndexedDB (`consens-push`). Ausschalten, Abmelden (`performLogout`) und
+  Kontowechsel nehmen Adresse, Worker und Titel weg. Auf dem iPhone geht es nur vom
+  Home-Bildschirm; gefragt wird der Browser, nie sein Name. In der iPhone-App ist `App.push` aus.
+- **Service Worker** (`static/js/push-worker.js`, Scope `/app`, in keinem Bundle): nur Push, **kein
+  `fetch`-Handler und kein Zwischenspeicher**. Seine Sätze setzt `web_app.push_worker()` aus den
+  Wörterbüchern ein. Eine Mitteilung je Chat (`tag`), keine, solange ein Fenster von `/app` sichtbar
+  ist; Safari verlangt immer eine, dort erscheint sie stumm und geht sofort. Ein verborgener Tab,
+  der dasselbe sah, wartet 6 s auf die Meldung des Servers: So wird jedes Ende einmal gesagt.
+  Der Klick holt ein offenes Fenster nach vorn (`consens-open-chat`), sonst öffnet er
+  `/app#chat=<id>`.
+- **Schlüssel**: `WEB_PUSH_PUBLIC_KEY`/`WEB_PUSH_PRIVATE_KEY` aus `scripts/push_keys.py`. Ein neues
+  Paar entwertet alle Anmeldungen; jeder Browser meldet sich beim nächsten Besuch neu an.
+  `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_TOPIC`. Die Seite bekommt den öffentlichen
+  über `{{ push_key() }}` an `#runNotifySetting`.
+- Tests: `tests/test_push.py`, `tests/test_connect_line.py`, `tests/connect/news.test.mjs`,
+  `tests/js/push.test.mjs`, `tests/js/push-worker.test.mjs`, `tests/e2e/test_push_frontend.py`.
 
 ### Das Widget des Inhabers (iPhone, seit 2026-12-21)
 - Wozu: Das Widget der iPhone-App auf Home- und Sperrbildschirm zeigt dem
@@ -14046,6 +14091,10 @@ app/services/
   agent_memory.py            Agent-Memory: Einzel-Erinnerungen mit Gruppe (ein Dokument), Umzug der Kurzfelder (migrate_profile), Verlauf (list_changes), Opt-in-Fence, update_memory ohne Belegzitat (AuditMemoryChange; seit 2026-10-28 im Audit, seit 2026-10-31 überall, evidence_matches/user_words nur noch für Einstellungen und Links), Secret-Prüfung, Undo-Log, Prompt-Fakten AUDIT_MEMORY_*
   connect_access.py          Schalter der eigenen Abos (CONNECT_*), offene Anbieter je Konto
   connect_devices.py         Kopplungscodes und Rechner-Tokens cns_dev_ (nur SHA-256), höchstens 5 Rechner und 3 offene Codes je Konto, delete_for_account
+  push.py                    Mitteilungen: was ein Lauf meldet (RunNews), Verschicken nebenher (tell), enabled/known
+  push_devices.py            Angemeldete Geräte je Konto, höchstens 10; eine Adresse gehört einem Konto; delete_account
+  web_push.py                Web Push nach RFC 8291/8292, Positivliste der Dienste
+  apns.py                    Dieselbe Meldung an die iPhone-App über Apples Dienst (HTTP/2, ES256)
   connect_state.py           Was ein Rechner über sich und seine Abos sagt, auf seine Form gekürzt; MINIMUM_VERSION
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen
@@ -14403,6 +14452,10 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   einer der nächsten Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
   `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
   Server liest und schreibt (Test in `tests/rules/`).
+- `push_devices/{uid}` — `schema_version`, `devices {id: {transport, endpoint, p256dh, auth |
+  token, environment, seen_at}}` (id = SHA-256 der Adresse), höchstens 10; gelesen nur, wenn etwas verschickt
+  wird. `push_owners/{id}` — `uid`: wessen Gerät es gerade ist. Beide weg beim Ausschalten,
+  Abmelden, mit einer toten Adresse und mit dem Konto. Kein Client-Zugriff (Test in `tests/rules/`).
 - `ops_tokens/{sha256(token)}` — Widget-Tokens eines Admins (seit 2026-12-21,
   §4 „Das Widget des Inhabers“): `schema_version`, `uid`, `label`,
   `scope="ops:read"`, `created_at`, `last_used_at`. Die Dokument-ID ist auch

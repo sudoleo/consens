@@ -35,7 +35,7 @@ from app.core.request_limits import RequestBodyLimitMiddleware
 from app.core import security
 from app.core.security import CustomSecurityMiddleware
 from app.core.site import SITE_URL
-from app.services import account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay
+from app.services import account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive
 from app.services.connect_devices import FirestoreConnectDevices
@@ -834,6 +834,37 @@ def test_a_wrong_limit_is_the_usual_one(monkeypatch, value):
     assert connect_hub.most_lines() == (7 if value == " 7 " else connect_hub.MOST_LINES)
     monkeypatch.delenv("CONNECT_MAX_LINES")
     assert connect_hub.most_lines() == connect_hub.MOST_LINES
+
+
+def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(server, monkeypatch, caplog):
+    # As in production: uvicorn prints frames only at DEBUG.
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(push, "enabled", lambda: True)
+    told = []
+    monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    computer = server.connected()
+    assert computer.welcome["news"] is True
+    # What this server cannot read ends no line: a newer program may say more.
+    for odd in ({}, {"chat": CHAT}, {"chat": CHAT, "kind": "title"}, {"chat": CHAT, "kind": ["done"]}, {"chat": "../x", "kind": "done"}, {"chat": 7, "kind": "done"}):
+        computer.send(t="news", **odd)
+    computer.send(t="news", chat=CHAT, kind="waiting", title=MARKER)
+    until(lambda: told)
+    assert told == [(UID, f"pc_{computer.id}_{CHAT}", "waiting")]
+    assert CHAT not in caplog.text and MARKER not in caplog.text
+    kept = repr(server.db.documents)
+    assert computer.id in kept and CHAT not in kept and MARKER not in kept
+    # One that cannot stop floods nobody's phone.
+    monkeypatch.setattr(router_module, "NEWS_PER_MINUTE", 3)
+    for _ in range(6):
+        computer.send(t="news", chat=CHAT, kind="done")
+    computer.send(t="pong", n=0)
+    time.sleep(0.3)
+    assert len(told) <= 3
+
+
+def test_without_keys_the_computer_is_not_asked_for_news(server, monkeypatch):
+    monkeypatch.setattr(push, "enabled", lambda: False)
+    assert "news" not in server.connected().welcome
 
 
 def test_after_a_restart_the_computers_come_in_one_by_one(server, monkeypatch):
