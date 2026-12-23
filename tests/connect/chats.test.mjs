@@ -284,7 +284,35 @@ test("too much stays too much: no second try without an earlier record, after wo
   };
   assert.deepEqual(await run("overfull always"), ["too_large", 1]);
   assert.deepEqual(await run("first", "overfull half done"), ["too_large", 2]);
+  assert.deepEqual(await run("first", "overfull half said"), ["too_large", 2]);
   assert.deepEqual(await run("first", "overfull always"), ["too_large", 3]);
+});
+
+test("what the person added and the answer has read is not lost by beginning anew", async (t) => {
+  const { server, drivers } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "first"));
+  const body = question(chat, "overfull listening");
+  const answer = server.request("POST", "/agent", body);
+  await until(() => drivers.claude.log.length === 2);
+  await until(async () => (await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/notes`, { text: "only in blue", note_id: "0123456789ab" })).status === 200);
+  assert.equal(last(await answer.finish()).data.code, "too_large");
+  await server.ask("POST", "/agent", question(chat, "third"));
+  assert.equal(drivers.claude.log.length, 3);
+});
+
+test("a cut-off answer goes on although its record is too large or lost", async (t) => {
+  for (const word of ["overfull", "lost"]) {
+    const { server, drivers, app } = await computer(t);
+    const chat = await newChat(server);
+    await server.ask("POST", "/agent", question(chat, "first"));
+    await server.ask("POST", "/agent", question(chat, "crash"));
+    app.runs.closeWarm();
+    const turn = app.store.turn(chat, 2).id;
+    assert.equal(last(await server.ask("POST", "/agent", question(chat, word, { resume: true, turn }))).type, "final", word);
+    const { text, session } = drivers.claude.log.at(-1);
+    assert.ok(!session && text.includes("Person: first") && text.includes("<answer_cut_off>"));
+  }
 });
 
 test("an earlier file that is laid out again for a lost session is no work of the answer", async (t) => {

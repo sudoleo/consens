@@ -190,9 +190,9 @@ export class RealChatGPT {
    * refuses `account/rateLimits/read` ("codex account authentication
    * required"), and OpenAI offers nothing else.
    */
-  async usage() {
+  async usage(_session, owner) {
     const command = await findCodex();
-    return command && readCodexUsage({ command, owner: this.whose().owner });
+    return command && owner === this.whose().owner ? readCodexUsage({ command, owner }) : null;
   }
 
   async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, mend, copy, onIdleLimits }) {
@@ -471,11 +471,12 @@ export class Providers {
       const age = Date.now() - Math.max(this.asked[id] || 0, Date.parse(this.states[id].usage_at) || 0);
       if (age >= 0 && age < USAGE_AGAIN) return null;
       this.asked[id] = Date.now();
-      const { account } = this.states[id];
+      // Two addresses can look the same with their middle left out.
+      const { account } = this.states[id], owner = this.who[id];
       this.asking[id] = (async () => {
         try {
-          const windows = await this.drivers[id].usage(this.session(id));
-          if (windows && this.maySay(id) && this.states[id].account === account) this.report(id, windows, { complete: true });
+          const windows = await this.drivers[id].usage(this.session(id), owner);
+          if (windows && this.maySay(id) && this.states[id].account === account && this.who[id] === owner) this.report(id, windows, { complete: true });
           else if (!windows) this.log("usage_unknown", { provider: id });
         } catch (error) {
           this.log("usage_unknown", { provider: id, error: error.code || error.name });

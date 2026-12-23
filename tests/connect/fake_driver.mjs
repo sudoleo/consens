@@ -132,6 +132,10 @@ export class FakeSession {
     if (wants("overfull") && (this.options.session || this.asks > 1 || wants("always"))) {
       emit({ k: "compact", state: "compacting" });
       if (wants("half done")) emit({ k: "text", text: "Half of it." });
+      if (wants("half said")) for (const k of ["text", "aside"]) emit({ k, text: "I will look." });
+      while (wants("listening") && !this.notes.length && !this.stopping && this.alive) await sleep(5);
+      for (const { id, text: said } of this.notes.splice(0)) emit({ k: "note", id, text: said });
+      if (wants("server down")) emit({ k: "unstarted", name: "docs" });
       return failed("too_large");
     }
     if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };

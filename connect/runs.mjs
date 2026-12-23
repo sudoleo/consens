@@ -55,8 +55,8 @@ const LAST_WORDS = 2000;
 /** The list searches in it and shows its beginning; the turn holds the whole question. */
 const LISTED_QUESTION = 500;
 
-/** Whether an answer has said or done anything yet. */
-const cameTo = (turn) => Boolean(turn.assistant_response) || turn.agent_activity.some(({ kind }) => kind === "tool");
+/** Signs that an answer has said or done something, or read what the person added. Asked anew, it would do so twice or miss it. */
+const CAME = ["text", "aside", "tool", "wrote", "note"];
 
 export class Runs {
   /**
@@ -367,7 +367,7 @@ export class Runs {
         result = await this.ask(run, folder);
       }
       // The provider's record no longer fits its model and could not be shortened, so every further question would end the same way. Nothing came of this one yet: the history here takes the record's place.
-      if (result.code === "too_large" && run.known && run.entry && !run.stopping && !cameTo(run.turn)) {
+      if (result.code === "too_large" && run.recorded && run.entry && !run.stopping && !run.came) {
         this.log("record_too_large", { chat: run.chat, provider: run.provider });
         this.remember(run.chat, run.provider, null);
         this.discard(run.entry);
@@ -802,7 +802,7 @@ export class Runs {
     run.session = entry.session;
     run.entry = entry;
     run.seen = known?.seen || 0;
-    run.known = Boolean(known);
+    run.recorded = Boolean(known);
     if (run.stopping) return { k: "failed", code: run.stopping };
     // The answer it helps was stopped by a reviewer while its program opened. Nothing of it has run.
     if (run.paused) await Promise.race([run.paused.until, run.halted]);
@@ -825,6 +825,7 @@ export class Runs {
       if (event.k === "session") this.began(chatId, provider, event.id, folder);
       if (run.over || event.k === "session") return;
       this.after?.heard(run, event);
+      if (CAME.includes(event.k)) run.came = true;
       if (event.k === "wrote") return;
       const works = !["status", "unstarted"].includes(event.k);
       if (works) this.underWay(run);

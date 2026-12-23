@@ -11,6 +11,7 @@ import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
+import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
 import { accountKey, shownPath } from "../text.mjs";
 import { VERSION } from "../version.mjs";
@@ -583,8 +584,13 @@ export function attachmentsFor(files, { commands, limit = 100_000 } = {}) {
 export async function findCodex({ env = process.env, home = os.homedir() } = {}) {
   const name = process.platform === "win32" ? "codex.exe" : "codex";
   const folders = [path.join(home, ".local", "bin"), ...(env.PATH || "").split(path.delimiter).filter(Boolean), "/opt/homebrew/bin", "/usr/local/bin"];
-  for (const folder of new Set(folders)) {
-    const file = path.join(folder, name);
+  const files = folders.map((folder) => path.join(folder, name));
+  // npm puts a script beside its packages there, which only a shell can start; the program itself lies in the package for this processor.
+  if (process.platform === "win32") {
+    const [triple] = CODEX.packages[`win32-${process.arch}`] || [];
+    if (triple) files.push(...folders.map((folder) => path.join(folder, "node_modules", "@openai", "codex", "node_modules", "@openai", `codex-win32-${process.arch}`, "vendor", triple, "bin", name)));
+  }
+  for (const file of new Set(files)) {
     if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
     const { code } = await run(file, ["--version"], { env: childEnv(env) });
     if (code === 0) return file;

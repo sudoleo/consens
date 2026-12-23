@@ -195,6 +195,22 @@ test("asked once after the start, then only on request, at most once a minute an
   assert.equal(count(), 4);
 });
 
+test("what is used is told of the account that was asked, also where two addresses look the same", async (t) => {
+  const { providers, claude: driver, found, state } = plans(t);
+  found.owner = "one";
+  const asked = [];
+  Object.defineProperty(driver, "usage", { value: async (_session, owner) => {
+    asked.push(owner);
+    if (asked.length > 1) return null;
+    providers.who.claude = "two";
+    return [{ window: "five_hour", used: 1, resets_at: null }];
+  } });
+  await providers.refresh();
+  await until(() => asked.length);
+  await sleep(20);
+  assert.deepEqual([asked[0], state().usage], ["one", []]);
+});
+
 test("the state and its time survive a restart, but not another account or a sign-out", async (t) => {
   const one = plans(t);
   await one.providers.refresh();
