@@ -4,17 +4,17 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 /** Continue in a new chat (chat-branch.js): its place in the row, the copy, its failure. */
 const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise(resolve => setTimeout(resolve, 0)); };
 function boot({ status = 201, native = false } = {}) {
-  let shown = { chatId: "main1", bookmarkId: "b1" };
+  let shown = { chatId: "main1", bookmarkId: "b1" }, chosen = 0;
   const app = loadScripts(["static/js/chat-branch.js"], {
     body: `<section class="agent-answer"><div id="answer"></div><div class="agent-watch-pill-row"><button id="copy"></button><button id="share"></button></div></section>`,
     before(window) {
       window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
       const data = status < 300 ? { chat_id: "c2", bookmark_meta: { id: "b2", chat_id: "c2" } } : { error: "This message is still being answered." };
       window.fetch = vi.fn(async () => ({ ok: status < 300, status, json: async () => data, text: async () => JSON.stringify(data) }));
-      window.openBookmark = vi.fn(async () => {});
+      window.openBookmark = vi.fn(async id => { chosen += 1; shown = { chatId: "c2", bookmarkId: id }; return true; });
       window.App = {
         nativeChat: native ? {} : null,
-        runRegistry: { visible: () => null, getSelectedConversationIdentity: () => shown },
+        runRegistry: { visible: () => null, getSelectedConversationIdentity: () => shown, intent: () => chosen, awaited: () => false, stay() {} },
         withRequestDeadline: operation => operation(new window.AbortController().signal),
         bookmarkUi: { added: vi.fn() }, sideChat: { open: vi.fn() }, toast: vi.fn(), trackAppEvent: vi.fn(),
       };
@@ -23,7 +23,7 @@ function boot({ status = 201, native = false } = {}) {
   const answer = app.document.getElementById("answer");
   answer._copyPill = app.document.getElementById("copy");
   answer._sharePill = app.document.getElementById("share");
-  return { ...app, answer, show: next => { shown = next; } };
+  return { ...app, answer, show: next => { shown = next; chosen += 1; }, choose: () => { chosen += 1; } };
 }
 
 describe("Continue in a new chat (chat-branch.js)", () => {
@@ -110,11 +110,44 @@ describe("Continue in a new chat (chat-branch.js)", () => {
     expect(document.getElementById("questionInput").value).toBe("First?");
   });
 
+  const EARLIER = `<textarea id="questionInput">draft</textarea>
+      <article class="thread-history-turn" data-turn-id="t1"></article>
+      <article class="thread-history-turn" data-turn-id="t2"><div class="thread-ask-bubble"><p data-question="Second?"></p></div></article>`;
+  it("leaves the field to the chat chosen while the copy still loads", async () => {
+    const { window, document, show } = boot();
+    document.body.insertAdjacentHTML("beforeend", EARLIER);
+    let late;
+    window.openBookmark = vi.fn(() => new Promise(resolve => { late = resolve; }));
+    const editing = window.App.chatBranch.edit(document.querySelector(".thread-ask-bubble"));
+    await settle();
+    show({ chatId: "other", bookmarkId: "b9" });
+    late(undefined);
+    await editing;
+    expect(document.getElementById("questionInput").value).toBe("draft");
+    expect(window.App.toast).not.toHaveBeenCalled();
+  });
+
+  it("opens no copy when a chat is still asked for meanwhile", async () => {
+    const { window, document, choose } = boot();
+    document.body.insertAdjacentHTML("beforeend", EARLIER);
+    const editing = window.App.chatBranch.edit(document.querySelector(".thread-ask-bubble"));
+    choose();
+    await editing;
+    expect(window.openBookmark).not.toHaveBeenCalled();
+    expect(document.getElementById("questionInput").value).toBe("draft");
+  });
+
+  it("leaves the field alone when the copy cannot be opened", async () => {
+    const { window, document } = boot();
+    document.body.insertAdjacentHTML("beforeend", EARLIER);
+    window.openBookmark = vi.fn(async () => false);
+    await window.App.chatBranch.edit(document.querySelector(".thread-ask-bubble"));
+    expect(document.getElementById("questionInput").value).toBe("draft");
+  });
+
   it("leaves the field alone when the copy fails", async () => {
     const { window, document } = boot({ status: 409 });
-    document.body.insertAdjacentHTML("beforeend", `<textarea id="questionInput">draft</textarea>
-      <article class="thread-history-turn" data-turn-id="t1"></article>
-      <article class="thread-history-turn" data-turn-id="t2"><div class="thread-ask-bubble"><p data-question="Second?"></p></div></article>`);
+    document.body.insertAdjacentHTML("beforeend", EARLIER);
     await window.App.chatBranch.edit(document.querySelector(".thread-ask-bubble"));
     expect(document.getElementById("questionInput").value).toBe("draft");
     expect(window.App.toast).toHaveBeenCalledWith(expect.objectContaining({ tone: "error" }));

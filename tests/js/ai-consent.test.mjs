@@ -149,17 +149,18 @@ describe("a refusal from the server", () => {
 });
 
 describe("window.sendQuestion", () => {
-  function sender({ agent = true, agreed = true } = {}) {
-    const calls = { agentSends: 0, asked: 0, prepared: 0, hidden: 0 };
+  function sender({ agent = true, agreed = true, leaves = false } = {}) {
+    const calls = { chosen: 0, said: 0, agentSends: 0, asked: 0, prepared: 0, hidden: 0 };
     const ctx = loadScripts(["static/js/query-send.js"], {
       body: '<textarea id="questionInput">Is it safe?</textarea><button id="sendButton"></button>',
       before(window) {
         window.App = {
-          runRegistry: { opening: () => "", stay: () => {}, visible: () => null, claimStartAction: () => true, getSelectedConversationBasis: () => null },
+          runRegistry: { opening: () => "", stay: () => {}, intent: () => calls.chosen, visible: () => null, claimStartAction: () => true, getSelectedConversationBasis: () => null },
           composerInvite: { sendAsGuest: () => false },
           agentChat: { isSelected: () => agent, send: async () => { calls.agentSends += 1; } },
-          aiConsent: { ensure: async () => { calls.asked += 1; return agreed; } },
+          aiConsent: { ensure: async () => { calls.asked += 1; if (leaves) calls.chosen += 1; return agreed; } },
           getSelectedModelCount: () => 2,
+          showPopup: () => { calls.said += 1; },
           usageLimit: { blockIfExhausted: () => false, hide: () => { calls.hidden += 1; } },
         };
         window.updateQuestionInputAccess = () => true;
@@ -178,6 +179,13 @@ describe("window.sendQuestion", () => {
     const yes = sender();
     await yes.window.sendQuestion();
     expect(yes.calls).toMatchObject({ asked: 1, agentSends: 1 });
+  });
+
+  it.each([true, false])("sends nothing in the chat chosen while it was asked (agent: %s)", async agent => {
+    const { window, calls } = sender({ agent, leaves: true });
+    await window.sendQuestion();
+    expect(calls).toMatchObject({ asked: 1, agentSends: 0, prepared: 0, said: 0 });
+    expect(window.document.getElementById("questionInput").value).toBe("Is it safe?");
   });
 
   // The card says the question is still in the box; once it went as an

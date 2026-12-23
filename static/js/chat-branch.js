@@ -9,7 +9,8 @@
 // App.chatBranch:
 //   button(answerBody, { turnId, eligible })  after App.answerShare.button
 //   start({ chatId, turnId, kept })           copies and opens; rejects with
-//                                             the reason (kept: a side chat)
+//                                             the reason (kept: a side chat),
+//                                             resolves to true once it is on screen
 //   pencil(bubble)                            the pencil at an earlier question:
 //                                             the chat up to it in a new one, the
 //                                             question back in the field
@@ -38,6 +39,9 @@
   }
   async function copy({ chatId, turnId, kept }) {
     const user = window.auth?.currentUser;
+    // Asked for here: a chat clicked before and still asked for no longer comes.
+    App.runRegistry.stay();
+    const chosen = App.runRegistry.intent();
     const shown = visibleChat();
     const data = await App.withRequestDeadline(async signal => {
       const response = await fetch(`/agent/chats/${encodeURIComponent(chatId)}/branch`, {
@@ -57,9 +61,11 @@
     if (window.auth?.currentUser?.uid !== user.uid) return;
     App.bookmarkUi?.added?.(data.bookmark_meta);
     App.trackAppEvent?.("app_chat_branched", { kept });
-    // Another chat was opened while the server copied: the new one waits in the list.
-    if (visibleChat().chatId !== shown.chatId) return false;
-    await window.openBookmark?.(data.bookmark_meta.id);
+    // Something else was chosen while the server copied, or while the copy
+    // loaded: the new chat waits in the list.
+    if (chosen !== App.runRegistry.intent() || visibleChat().chatId !== shown.chatId) return false;
+    if (await window.openBookmark(data.bookmark_meta.id) !== true || App.runRegistry.awaited()
+      || visibleChat().bookmarkId !== data.bookmark_meta.id) return false;
     App.toast?.({ message: kept ? "Kept as its own chat" : "New chat from here. The other one stays as it was." });
     if (window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) App.quote?.focusComposer?.();
     return true;
