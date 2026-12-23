@@ -5432,8 +5432,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dreht das Blatt zu ihrer Karte, „All details“ öffnet den Leser (Anmerkungen
   zum Ablauf, korrigierte Sätze); hat die Prüfung mehr Anmerkungen als
   Stellen, heißt der Knopf „All N notes“. `agent-review.js` gibt dem Blatt
-  `body._cxNotes` mit `total`, `work` (Anteil zum Ablauf) und optional
-  `corrections`. Auf dem iPhone erscheinen Korrekturen zur angezeigten
+  `body._cxNotes` mit `total`, `work` (Anteil zum Ablauf), `corrected` und optional
+  `corrections`. Der Knopf unter der Antwort zählt alle Anmerkungen, das Blatt zeigt
+  im Web nur die offenen: Eine Zeile unter dem Titel nennt deshalb beide
+  Teile („1 offen · 2 vom Agenten korrigiert“). Auf dem iPhone erscheinen Korrekturen zur angezeigten
   Antwort getrennt von offenen Einwänden. `correctedPassage` zeichnet
   dieselbe Änderung samt Begründung wie im Leser. Bei ausschließlich
   korrigierten Stellen öffnet sich die Änderung direkt.
@@ -5983,9 +5985,6 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   mit beiden Größen (docs/analytics.md). Auch `visibilitychange`/`pageshow`
   messen neu. Nicht am Gerät belegt, nur mit nachgestelltem
   `visualViewport` (`test_mobile_navigation.py`).
-  Für jedes Layout gilt (Vertrag, §8): `body.keyboard-open` solange eine
-  Tastatur die Seite deckt, und `--keyboard-inset` an `<body>` (px, wie weit
-  sie von der Layout-Unterkante hinaufreicht, `0px` ohne). Die Werte enden an
   Unter dem Feld liegt in Safari bis hinter die Tastatur der Seitengrund, sonst
   schien der Thread um Safaris Adresse und Tastaturleiste durch: im
   Layout-Viewport als Schatten des Composers (`shell.css`), darunter als
@@ -5993,6 +5992,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   den unteren Rand des Layout-Viewports und malt dort nichts Fixiertes mehr
   (am Simulator gemessen). Die Fläche folgt jedem Scrollen und endet mit der
   Seite, damit diese nicht wächst; in der iPhone-App gibt es sie nicht.
+  Für jedes Layout gilt (Vertrag, §8): `body.keyboard-open` solange eine
+  Tastatur die Seite deckt, und `--keyboard-inset` an `<body>` (px, wie weit
+  sie von der Layout-Unterkante hinaufreicht, `0px` ohne). Die Werte enden an
   den Turns: `shell.css` setzt `--keyboard-inset`, `--dur-keyboard`,
   `--ease-keyboard` und `--thread-composer-height` an `.thread-history`,
   `.agent-answer` und `#bookmarksContainer` auf `initial`, sonst berechnet
