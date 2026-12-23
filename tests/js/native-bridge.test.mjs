@@ -203,6 +203,18 @@ describe("native bridge", () => {
     await expect(window.App.native.pickFiles({ ...call, source: "camera" })).rejects.toMatchObject({ code: "unsupported" });
   });
 
+  it("takes what was shared as the app expects it", async () => {
+    const calls = fixture("shared-items");
+    const { window, postMessage } = inApp(replies.drop);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    for (const { call, id } of calls) await window.App.native.sharedItems(call, id);
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual(calls.map(({ request }) => request));
+    const { id, text, files } = replies.drop;
+    await expect(window.App.native.sharedItems("take")).resolves.toEqual({ id, text, files });
+    await expect(inApp(replies.done).window.App.native.sharedItems("take")).resolves.toEqual({ files: [] });
+  });
+
   it("asks for the widget's access as the app expects it and hands back the app's reply", async () => {
     const { calls, tokenId } = fixture("widget-access");
     const { window, postMessage } = inApp(replies.connected);

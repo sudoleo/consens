@@ -6,7 +6,8 @@ zeigt den Verlauf, die Nachrichten, die Modellwahl und die Prüfung.
 iOS übernimmt außerdem Google-Anmeldung, Dateien und Fotos, externe Links
 in Safari, Teilen, Haptik, Tastatur und Erscheinungsbild. Von außen führen
 Siri, Kurzbefehle, das Menü des App-Symbols und geöffnete Dateien hinein.
-Später kommen Apple-Login, Universal Links und Push dazu.
+Geteiltes aus anderen Apps nimmt eine Erweiterung an. Später kommen
+Apple-Login und Universal Links dazu.
 
 Warum kein SwiftUI-Nachbau: Außer `/api/v1` hat keine Route einen festen
 Vertrag (SSE-Frames ohne Schema, Modelllisten nur im HTML von `/app`,
@@ -28,9 +29,10 @@ Hülle hat genau einen neuen Vertrag, die Brücke (unten).
 
 ```
 ios/Consens.xcodeproj     Projekt mit synchronisierten Ordnern: neue Dateien ändern die .pbxproj nicht
-ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client, Schlüsselbund-Gruppe), Entitlements
+ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client, Schlüsselbund- und App-Gruppe), Entitlements
 ios/Consens/              App: Hülle, Brücke, Dialoge, Dateiauswahl, Abdeckung und Offline-Bild, Tastatur, Texte, Assets
 ios/ConsensWidget/        Widget „Übersicht“ für Home- und Sperrbildschirm (unten, „Das Widget“)
+ios/ConsensShare/         „consens“ im Teilen-Menü anderer Apps (unten, „Aus anderen Apps teilen“)
 ios/ConsensTests/         Tests in der App (Brücke gegen das echte native-bridge.js, Schlüsselbund des Widgets)
 ios/ConsensUITests/       XCUITest mit eigenem App-Start und lokalem Eingabefeld
 ios/ConsensKit/           Swift-Package mit der Logik, ohne Simulator testbar (swift test)
@@ -45,22 +47,27 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   `scripts/check_ios.py` fängt sie (unten).
 - **Eine Kennung** (`CONSENS_BUNDLE_ID` in `ios/Config/Base.xcconfig`,
   `io.consens.app`): Daraus folgen die Bundle-IDs von App (gleich), Widget
-  (`.widget`) und Tests (`.tests`, `.uitests`) und die Schlüsselbund-Gruppe
-  `CONSENS_KEYCHAIN_GROUP` = `$(AppIdentifierPrefix)$(CONSENS_BUNDLE_ID).shared`.
+  (`.widget`), Teilen-Erweiterung (`.share`) und Tests (`.tests`, `.uitests`),
+  die Schlüsselbund-Gruppe
+  `CONSENS_KEYCHAIN_GROUP` = `$(AppIdentifierPrefix)$(CONSENS_BUNDLE_ID).shared`
+  und die App-Gruppe `CONSENS_APP_GROUP` = `group.$(CONSENS_BUNDLE_ID)`.
   Ein anderer Wert auf der Kommandozeile baut eine zweite App, die nichts mit
   der ersten teilt („Veröffentlichen“).
 - **Entitlements** (`ios/Config/Consens.entitlements`,
-  `ios/Config/ConsensWidget.entitlements`): beide nur `keychain-access-groups`
+  `ios/Config/ConsensWidget.entitlements`): beide `keychain-access-groups`
   mit dieser einen Gruppe. Dort legt die App den Schlüssel des Widgets ab,
   dort liest ihn das Widget. Beide Info.plist nennen dieselbe Gruppe als
   `ConsensKeychainGroup`; App und Widget lesen sie beim Start
   (`OpsKeychainGroup`). Fehlt sie oder ist sie leer, bricht der Start ab wie
   ohne Herkunft, statt still im eigenen Schlüsselbund zu suchen.
-- **Keine App-Gruppe:** Sie müsste registriert werden, die
-  Schlüsselbund-Gruppe nicht. Mehr als den Schlüssel müssen
-  App und Widget nicht teilen: Die letzten Zahlen (`ops-snapshot.json`) und
-  eine Pause (`ops-pause.json`) schreibt und liest nur das Widget, im
-  Cache-Ordner seines eigenen Containers.
+- **App-Gruppe nur für Geteiltes:** App und Teilen-Erweiterung
+  (`ios/Config/ConsensShare.entitlements`) haben sie, das Widget nicht. Beide
+  Info.plist nennen sie als `ConsensAppGroup`. Anders als die
+  Schlüsselbund-Gruppe ist sie bei Apple registriert, das erledigt Xcode beim
+  Signieren („Veröffentlichen“). Fehlt sie, ist nur das Teilen aus. Das Widget
+  braucht sie nicht: Die letzten Zahlen (`ops-snapshot.json`) und eine Pause
+  (`ops-pause.json`) schreibt und liest nur es selbst, im Cache-Ordner seines
+  eigenen Containers.
 - **ConsensKit**: `AppConfig` (Herkunft prüfen: nur HTTPS, HTTP nur für
   `localhost`), `HostPolicy` (wohin eine Navigation geht), `Bridge` (Nachrichten
   lesen und beantworten, Dateinamen säubern), `GoogleSignIn` (Googles
@@ -366,6 +373,46 @@ Stelle und lädt nichts neu. Nimmt sie es nicht an (ein Dialog wartet auf
 Antwort, ein älteres Web), lädt die App die passende Adresse
 (`/app#q=…`, `/app/watches`). Dateien haben keine und verfallen dann.
 
+## Aus anderen Apps teilen
+
+„consens“ im Teilen-Menü (`ios/ConsensShare`) nimmt Text, Links, Bilder, PDF
+und die übrigen Dateiarten des Eingabefelds, bis zu zehn Dateien auf einmal.
+Danach öffnet sich consens, und das Geteilte liegt im Eingabefeld eines neuen
+Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
+
+- **Angeboten** wird consens, sobald eines der geteilten Dinge passt
+  (`NSExtensionActivationRule` in `ios/Config/ConsensShare-Info.plist`). Was
+  das Feld nicht nimmt, geht mit Name und Größe mit, und die Seite sagt es wie
+  bei jeder anderen Datei (`attachments.js`).
+- **Kopieren** (`ShareHandover`): iOS beendet eine Erweiterung bei rund
+  120 MB. Dateien werden deshalb nur auf der Platte kopiert, nie gelesen, eine
+  nach der anderen. Eine Datei über 15 MB (Bilder: 64 MB) wird nur genannt.
+  Bietet Fotos neben HEIC ein JPEG an, kommt das. Ein HEIC macht erst die App
+  zu einem kleineren JPEG. Text über 100.000 Zeichen kommt als `text.txt`. Von
+  einer Webseite kommt der Link, nicht ihr Titel.
+- **Ablage** (`ShareInbox`): je Teilen ein Ordner in der App-Gruppe. Er gilt
+  erst, wenn `drop.json` darin steht; ein abgebrochener wird nie angeboten.
+  Die Zeit steht im Ordnernamen. Er verschwindet, wenn die Seite ihn hat, beim
+  Abmelden oder Kontowechsel und nach einer Stunde (aufgeräumt beim nächsten
+  Blick der App und beim nächsten Teilen). Nichts davon kommt ins Backup.
+- **App öffnen:** Eine Erweiterung hat dafür keinen eigenen Aufruf; sie nimmt
+  die Anwendung am Ende ihrer Responder-Kette und die Adresse
+  `<Bundle-ID>.share://open` (`ShareLink`). Dieses Schema ist angemeldet und
+  sagt nur „sieh nach“, eine fremde App erreicht damit nichts. Lässt iOS das
+  nicht zu, bittet die Erweiterung, consens zu öffnen. Die App sieht bei jedem
+  Wechsel nach vorn und nach jedem Laden der Seite nach.
+- **Übernehmen:** Wartet etwas, sendet die App `consens-native:enter` mit
+  `{view: "shared"}`. `native-shared.js` holt es über `shared-items`, sobald
+  ein Konto angemeldet ist: `take` gibt das älteste, `done` löscht es, bis
+  nichts mehr da ist. Dazwischen kann die Seite neu laden, ohne dass etwas
+  verloren geht. Ein Gast sieht die Anmeldung mit dem Satz, wofür. Ein offener
+  Dialog geht vor.
+- Tests: `ShareInboxTests.swift`, `ShareHandoverTests.swift` (ConsensKit, mit
+  denselben `NSItemProvider` wie andere Apps), `SharedItemsTests.swift` (App,
+  echte App-Gruppe im Simulator), `tests/js/native-shared.test.mjs`. Das
+  Teilen-Menü selbst prüft man von Hand
+  ([smoke-checklist.md](smoke-checklist.md)).
+
 ## Native Chat-Bedienung
 
 - `ChatSession` hält Entwurf und Auswahl im Speicher. `ChatComposer`
@@ -639,7 +686,7 @@ App-Version**.
   setAppearance('light'|'dark'), setNavigation({tab, visible, language}),
   signInWithGoogle(), haptic(kind),
   share(content), ready(), pickFiles({source, count, maxBytes}),
-  widgetAccess({action, token})}`. Jede Methode gibt ein Promise; eine Absage
+  sharedItems(action, id), widgetAccess({action, token})}`. Jede Methode gibt ein Promise; eine Absage
   wirft einen `Error` mit `.code`.
 - Steht die Brücke (`App.native` nicht `null`), trägt `<html>` die Klasse
   `native-app`. CSS lässt damit weg, was der Rahmen der App schon gibt: die
@@ -674,6 +721,7 @@ App-Version**.
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
 | `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
+| `shared-items` | `{action: "take"}`, `{action: "done", id}` oder `{action: "clear"}` | `take`: `{id, text?, files}` wie bei `pick-files`, ohne `id`, wenn nichts mehr wartet; sonst `{}` | `App.native.sharedItems(action, id)`; `native-shared.js` (oben, „Aus anderen Apps teilen“) |
 | `ready` | `{}` | `{}` | `native-bridge.js` sagt es selbst, sobald die Seite gemalt hat; die Abdeckung fällt |
 | `pick-files` | `{source, count, maxBytes}`: `source` `camera`, `photos` oder `files`, `count` 1–10, `maxBytes` bis 64 MB | `{files: [{name, mime, size, data?}]}`, leer, wenn die Person schließt; `data` Base64, fehlt über `maxBytes`; ohne Kamera `unsupported` | `App.native.pickFiles(...)` gibt `File`-Objekte; die Kacheln Kamera, Fotos und Dateien im (+)-Menü (unten, „Dateien auswählen“) |
 | `microphone` | keine Anfrage | keine | `NSMicrophoneUsageDescription` ist vorhanden. WebKit fragt beim Diktieren über `getUserMedia` nach der Freigabe. Alte Versionen ohne diese Fähigkeit zeigen kein Mikrofon. |
@@ -884,7 +932,8 @@ Sätze für Siri) und `ios/Consens/InfoPlist.xcstrings` (was iOS für die
 App zeigt, etwa die Kamera-Frage, das Menü des App-Symbols, und `CFBundleName` „consens“, mit dem iOS
 die App in eigenen Fragen nennt; ohne ihn hieße sie dort wie das Modul
 „Consens“). Das Widget hat eigene in `ios/ConsensWidget/` (Ansichten, Name
-und Beschreibung in der Galerie, der Knopf ↻; `CFBundleDisplayName`). Einzahl
+und Beschreibung in der Galerie, der Knopf ↻; `CFBundleDisplayName`), ebenso
+die Teilen-Erweiterung in `ios/ConsensShare/`. Einzahl
 und Mehrzahl sind ganze Sätze. Xcode trägt einen Text aus dem Code nur
 beim Öffnen in Xcode ein, nie in einer Build von der Kommandozeile:
 `tests/test_ios_strings.py` findet Texte ohne Eintrag und Einträge ohne
@@ -956,11 +1005,12 @@ xcodebuild build -project ios/Consens.xcodeproj -scheme Consens -configuration R
 xcrun devicectl device install app --device <UDID> ios/build/device/Build/Products/Release-iphoneos/Consens.app
 ```
 
-- Registrieren muss man dafür nichts: Xcode signiert App und Widget mit dem
-  Sammelprofil des Teams (`*`, gilt ein Jahr), das auch jede
-  Schlüsselbund-Gruppe unter der Team-ID erlaubt. `io.consens.app` ist damit
-  noch nicht als App-ID angelegt; das brauchen erst Fähigkeiten wie Push
-  oder „Mit Apple anmelden“ und der App-Eintrag in App Store Connect.
+- Die App-Gruppe `group.io.consens.app` gehört zu einer eigenen App-ID; das
+  Sammelprofil des Teams (`*`) erlaubt sie nicht. Mit
+  `-allowProvisioningUpdates` legt Xcode beim ersten Mal die App-IDs
+  `io.consens.app` und `io.consens.app.share`, die Gruppe und die Profile
+  selbst an. Dafür muss das Team in Xcode angemeldet sein. Das Widget bleibt
+  beim Sammelprofil.
 - **Zweite App daneben:** `CONSENS_BUNDLE_ID=<andere Kennung>` am Ende des
   Build-Befehls gibt App, Widget und Schlüsselbund-Gruppe eigene Kennungen;
   ein `PRODUCT_BUNDLE_IDENTIFIER` auf der Kommandozeile gälte dagegen für
@@ -972,7 +1022,8 @@ trotzdem (`WidgetStoreTests.swift`).
 
 Datenschutz-Manifeste: `ios/Consens/PrivacyInfo.xcprivacy` nennt UserDefaults
 mit Grund `CA92.1` (das letzte Theme, die Wahl zum Diktieren beim Start),
-`ios/ConsensWidget/PrivacyInfo.xcprivacy` nichts. Wer ein API mit
+`ios/ConsensWidget/PrivacyInfo.xcprivacy` und
+`ios/ConsensShare/PrivacyInfo.xcprivacy` nichts. Wer ein API mit
 Grundpflicht einführt (Dateidaten, Startzeit des Geräts, freier Speicher,
 UserDefaults), trägt es dort ein; deshalb liegt die UserDefaults-Anbindung
 der App in `Shell.swift` und nicht in ConsensKit, das auch das Widget
@@ -983,5 +1034,4 @@ Offen, in dieser Reihenfolge:
 1. Mit Apple anmelden (Pflicht neben Google-Login), Universal Links
    (`/.well-known/apple-app-site-association`, Fähigkeit `universal-links`),
    Push über APNs, TestFlight.
-2. Ein Eintrag im Teilen-Sheet, der Text und Links annimmt (eigene
-   Extension), und der App-Store-Eintrag.
+2. Der App-Store-Eintrag.

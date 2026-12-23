@@ -489,7 +489,10 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   beim Kaltstart (`WidgetLinkTests`). Die Logik liegt in `ConsensKit`
   (`OpsSnapshot`, `OpsAccess`, `OpsStores`, `OpsWidgetState`,
   `WidgetAccess`, `AppLink`); Details in [ios-app.md](ios-app.md) „Das
-  Widget“.
+  Widget“. `ios/ConsensShare` ist „consens“ im Teilen-Menü anderer Apps: Die
+  Erweiterung kopiert Text, Links und Dateien in eine App-Gruppe und öffnet
+  die App (`ShareHandover`, `ShareInbox` in `ConsensKit`), das Web holt sie
+  über `native-shared.js`.
 - **Hosting**: Render. Der tägliche Render-Restart setzt weiterhin flüchtigen
   Prozess-State zurück; Retention/Cleanup läuft davon unabhängig periodisch
   im überwachten Background-Task (siehe §7).
@@ -1426,7 +1429,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Kontostatus bekannt ist. Ohne `preventDefault()` lädt die App die Adresse.
   Tests: `tests/js/native-entry.test.mjs`, `EntranceTests.swift`,
   `DoorTests.swift`; das Ereignis steht in `Fixtures/bridge/entrance.json`.
-- **`native-list-swipe.js`** (Gruppe `auth` nach `native-entry.js`, wirkt nur
+- **`native-shared.js`** (Gruppe `auth` nach `native-entry.js`, nur in der App)
+  holt, was andere Apps mit consens geteilt haben, sobald ein Konto angemeldet
+  ist: `App.native.sharedItems("take")`, Übergabe an
+  `App.nativeEntry.newChat({question, files})` (Entwurf bleibt davor stehen,
+  gesendet wird nie), dann `"done"`. Abmelden und Kontowechsel leeren mit
+  `"clear"`. Anstoß ist `consens-native:enter` mit `{view: "shared"}`
+  (`App.nativeShared.arrived`). Tests in `tests/js/native-shared.test.mjs`,
+  `ShareInboxTests.swift`, `ShareHandoverTests.swift`,
+  `SharedItemsTests.swift`.
+- **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
   Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Die Aktionen liefert
   `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der

@@ -1709,6 +1709,12 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       in einem neuen Chat im Feld, gesendet ist nichts. App-Symbol lang
       drücken: Neuer Chat, Verlauf und Watches führen dorthin. In „Dateien“
       zwei PDFs über „Teilen › consens“ öffnen: beide hängen am Feld.
+- [ ] iPhone-App, Teilen aus anderen Apps: In Safari eine Seite, eine
+      Textauswahl und ein PDF teilen, in Fotos zwei Bilder. „consens“ steht
+      genau einmal im Menü. Danach liegt alles im Eingabefeld hinter einem
+      schon begonnenen Entwurf, gesendet ist nichts. Als Gast erscheint die
+      Anmeldung, nach ihr liegt das Geteilte im Feld. Nach dem Abmelden ist
+      nichts davon mehr da.
 - [ ] iPhone-App, Profil › Anzeige › Erscheinungsbild auf „Automatisch“ und iOS im
       Kontrollzentrum umschalten: Seite, Statusleiste und Tastatur folgen.
       „Nebenbei fragen“ öffnen und schreiben: Das Feld steht über

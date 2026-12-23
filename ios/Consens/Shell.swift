@@ -26,6 +26,8 @@ final class Shell {
     let chat: ChatSession
     private let launchDictation: LaunchDictation
     private let widgetAccess: WidgetAccess
+    /// What other apps shared (nil without the App Group).
+    private let inbox: ShareInbox?
     private(set) var phase: Phase = .covered
     private(set) var retrying = false
     private(set) var navigation: AppNavigation?
@@ -80,13 +82,14 @@ final class Shell {
 
     init(
         config: AppConfig, google: GoogleSignIn, chat: ChatSession = ChatSession(),
-        store: any PreferenceStore = Defaults(), widgetCredentials: any OpsCredentialStore
+        store: any PreferenceStore = Defaults(), widgetCredentials: any OpsCredentialStore, inbox: ShareInbox? = nil
     ) throws {
         self.config = config
         self.google = google
         self.chat = chat
         memory = AppearanceMemory(store: store)
         starts = StartMemory(store: store)
+        self.inbox = inbox
         entry = config.home
         widgetAccess = WidgetAccess(config: config, credentials: widgetCredentials)
         appearance = memory.remembered
@@ -142,7 +145,8 @@ final class Shell {
                 config: AppConfig.resolve(infoValue: info, override: override),
                 google: GoogleSignIn(clientID: clientID), chat: chat,
                 widgetCredentials: KeychainCredentialStore(
-                    accessGroup: OpsKeychainGroup.resolve(infoValue: keychainGroup)))
+                    accessGroup: OpsKeychainGroup.resolve(infoValue: keychainGroup)),
+                inbox: ShareInbox(group: Bundle.main.object(forInfoDictionaryKey: ShareInbox.infoKey)))
         } catch {
             fatalError(
                 "Config/Info.plist: ConsensBaseURL, ConsensGoogleClientID or ConsensKeychainGroup is not usable: \(error)"
@@ -182,6 +186,13 @@ final class Shell {
         entry = page
         forgetStart()
         open(page)
+    }
+
+    /// The share extension opened the app, or the app came to the front with
+    /// something in the inbox (the extension could not open it, or the page
+    /// went away before it had it).
+    func lookForShared() {
+        if inbox?.holdsSomething() == true { enter(.shared) }
     }
 
     /// Siri, Shortcuts, the icon's menu or a file opened with the app. What
@@ -360,6 +371,8 @@ final class Shell {
                     if start == nil { landing = nil }
                     launchDictation.documentCommitted()
                     chat.committed()
+                    // Also after a sign-in that loaded the page anew.
+                    if entrance == nil, inbox?.holdsSomething() == true { entrance = .shared }
                 }
                 return
             } catch WebPage.NavigationError.webContentProcessTerminated {
@@ -499,6 +512,19 @@ final class Shell {
         }
     }
 
+    private func handle(_ request: SharedItemsRequest) async -> BridgeReply {
+        guard let inbox else { return .shared(nil) }
+        // Photos are decoded and files read as base64: not on the main thread.
+        return await Task.detached {
+            switch request {
+            case .take: return .shared(inbox.next())
+            case .done(let id): inbox.remove(id)
+            case .clear: inbox.clear()
+            }
+            return .done()
+        }.value
+    }
+
     func perform(_ command: BridgeCommand) async -> BridgeReply {
         switch command {
         case .launchDictation(let request):
@@ -554,6 +580,8 @@ final class Shell {
             return .done()
         case .pickFiles(let request):
             return await FilePicker.pick(request)
+        case .sharedItems(let request):
+            return await handle(request)
         case .widgetAccess(let request):
             // BridgeHandler answers only consens' own top frame: no other
             // site can hand the widget a token or learn which one it holds.

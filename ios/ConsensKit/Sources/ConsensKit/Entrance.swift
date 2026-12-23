@@ -1,13 +1,16 @@
 import Foundation
 
 /// A way into the app from outside it: Siri and Shortcuts, the menu of its
-/// icon, a file opened with it. The page follows in place where it can
+/// icon, a file opened with it, the share sheet of another app. The page follows in place where it can
 /// (native-entry.js); nothing is ever sent by one.
 public enum Entrance: Equatable, Sendable {
     case newChat
     case ask(String)
     case files([PickedFile])
     case tab(AppNavigation.Tab)
+    /// Something waits in the `ShareInbox`. The page asks for it once an
+    /// account can take it (`shared-items`).
+    case shared
 
     public static let eventName = "consens-native:enter"
 
@@ -27,6 +30,7 @@ public enum Entrance: Equatable, Sendable {
         case .newChat: ["view": "new"]
         case .ask(let question): ["view": "new", "question": question]
         case .files(let files): ["view": "new", "files": files.map(\.webObject)]
+        case .shared: ["view": "shared"]
         case .tab(.history): ["view": "history"]
         case .tab(.watches): ["view": "watches"]
         case .tab: nil
@@ -34,12 +38,13 @@ public enum Entrance: Equatable, Sendable {
     }
 
     /// The page to load when the open one does not take the event: a dialog
-    /// waits for an answer there, or the web is older. Files have none.
+    /// waits for an answer there, or the web is older. Files have none,
+    /// and a drop stays in the inbox.
     public func address(at config: AppConfig) -> URL? {
         switch self {
         case .newChat, .tab(.history), .tab(.chat), .tab(.profile): return config.home
         case .tab(.watches): return config.home.appending(path: "watches")
-        case .files: return nil
+        case .files, .shared: return nil
         case .ask(let question):
             var parts = URLComponents(url: config.home, resolvingAgainstBaseURL: false)
             parts?.percentEncodedFragment = question.addingPercentEncoding(withAllowedCharacters: .alphanumerics)

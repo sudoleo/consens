@@ -14,6 +14,22 @@
 	     (CONSENS_KEYCHAIN_GROUP in Base.xcconfig; ConsensKit OpsKeychainGroup). -->
 	<key>ConsensKeychainGroup</key>
 	<string>$(CONSENS_KEYCHAIN_GROUP)</string>
+	<!-- The App Group of the share extension (ConsensKit ShareInbox). -->
+	<key>ConsensAppGroup</key>
+	<string>$(CONSENS_APP_GROUP)</string>
+	<!-- How the share extension opens the app. It names no page: "consens:"
+	     links do and stay unregistered (ConsensKit ShareLink, AppLink). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(CONSENS_BUNDLE_ID).share</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(CONSENS_BUNDLE_ID).share</string>
+			</array>
+		</dict>
+	</array>
 	<!-- Google's iOS client for signing in (ConsensKit GoogleSignIn). It must
 	     belong to the Google Cloud project of consens' Firebase, or Firebase
 	     refuses its ID tokens. Not a secret: an iOS client has none. -->

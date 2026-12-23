@@ -1,0 +1,5 @@
+[
+  { "call": "take", "request": { "payload": { "action": "take" }, "type": "shared-items", "v": 1 } },
+  { "call": "done", "id": "001798000000000-A", "request": { "payload": { "action": "done", "id": "001798000000000-A" }, "type": "shared-items", "v": 1 } },
+  { "call": "clear", "request": { "payload": { "action": "clear" }, "type": "shared-items", "v": 1 } }
+]

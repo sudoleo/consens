@@ -2,6 +2,7 @@
   "event": "consens-native:enter",
   "ask": {"view": "new", "question": "Is the moon landing real?"},
   "history": {"view": "history"},
+  "shared": {"view": "shared"},
   "files": {
     "view": "new",
     "files": [{"name": "report.pdf", "mime": "application/pdf", "size": 3, "data": "UERG"}]

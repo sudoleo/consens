@@ -67,6 +67,13 @@
       haptic: kind => post("haptics", { kind }, "").then(() => undefined),
       // True if the person shared it, false if they closed the sheet.
       share: content => post("share", content, "").then(reply => reply.completed === true),
+      // What other apps shared, one share at a time: "take" resolves with
+      // {id, text, files} and without an id when nothing is left, "done"
+      // removes that one, "clear" all of them.
+      sharedItems: (action, id) =>
+        post("shared-items", id === undefined ? { action } : { action, id }, "").then(reply => ({
+          id: reply.id, text: reply.text, files: (Array.isArray(reply.files) ? reply.files : []),
+        })),
       ready: () => post("ready", {}, "").then(() => undefined),
       // iOS' own search over the page, above the keyboard.
       find: () => post("find", {}, "").then(() => undefined),

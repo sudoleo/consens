@@ -1,6 +1,7 @@
 // Ways into the iPhone app from outside it: Siri and Shortcuts, the menu of
 // its icon, a file opened with it. The app names the place in an event
-// ({view: "new" | "history" | "watches", question, files}); preventDefault()
+// ({view: "new" | "history" | "watches" | "shared", question, files});
+// native-shared.js goes and gets what was shared. preventDefault()
 // says that the page takes it. Otherwise the app loads the page's address.
 // Nothing is ever sent from here.
 (function () {
@@ -30,9 +31,14 @@
 
   function enter(detail) {
     const place = { view: detail?.view, question: String(detail?.question || ""), files: [].concat(detail?.files || []) };
-    if (!App.nativeNavigation || !["new", "history", "watches"].includes(place.view)) return false;
+    const shared = place.view === "shared" && App.nativeShared;
+    if (!App.nativeNavigation || !shared && !["new", "history", "watches"].includes(place.view)) return false;
     if (!wired) {
       waiting = place;
+      return true;
+    }
+    if (shared) {
+      shared.arrived();
       return true;
     }
     if (!App.nativeNavigation.reach(place.view === "new" ? "chat" : place.view)) return false;
@@ -40,6 +46,7 @@
     return true;
   }
 
+  App.nativeEntry = Object.freeze({ newChat });
   document.addEventListener("DOMContentLoaded", () => {
     // After every other listener of this event: the controls are live then.
     setTimeout(() => {

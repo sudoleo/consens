@@ -59,6 +59,9 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     case ready
     case saveFile = "save-file"
     case share
+    /// What other apps shared waits in the app until an account can take it.
+    /// The app says so with `consens-native:enter` (`Entrance.shared`).
+    case sharedItems = "shared-items"
     case signInGoogle = "sign-in.google"
     /// The admin page connects the owner's widget: it hands the app a token
     /// for the widget's figures (`WidgetAccessRequest`).
@@ -113,6 +116,15 @@ public enum BridgeCommand: Equatable, Sendable {
     /// One of the app's pickers at once, the files read for the page.
     case pickFiles(FilePick)
     case widgetAccess(WidgetAccessRequest)
+    case sharedItems(SharedItemsRequest)
+}
+
+/// `take` hands over the oldest drop and keeps it, so that a page that goes
+/// away in between loses nothing. `done` removes it, `clear` all of them.
+public enum SharedItemsRequest: Equatable, Sendable {
+    case take
+    case done(String)
+    case clear
 }
 
 /// What the admin page asks about the widget's access. The token goes one
@@ -344,6 +356,11 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return payload.command()
+        case Capability.sharedItems.rawValue:
+            guard let payload = try? decoder.decode(Body<SharedItemsPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return payload.command()
         default:
             // `keyboard` is the app's to send, never the page's to ask.
             return .failure(.unsupported)
@@ -420,6 +437,20 @@ public enum BridgeRequest {
         }
     }
 
+    private struct SharedItemsPayload: Decodable {
+        let action: String
+        let id: String?
+
+        func command() -> Result<BridgeCommand, BridgeFailure> {
+            switch (action, id) {
+            case ("take", nil): .success(.sharedItems(.take))
+            case ("done", let id?) where (1...100).contains(id.count): .success(.sharedItems(.done(id)))
+            case ("clear", nil): .success(.sharedItems(.clear))
+            default: .failure(.invalid)
+            }
+        }
+    }
+
     private struct SharePayload: Decodable {
         let title: String?
         let text: String?
@@ -463,7 +494,7 @@ enum WebAddress {
 /// there is nothing to decide. `idToken` is Google's, for the page to sign
 /// in to Firebase with. `files` are a pick's, empty when the person closed
 /// the picker. `connected` and `tokenId` say whether the widget holds a
-/// token for this origin, and which.
+/// token for this origin, and which. `id`, `text` and `files` are a drop's.
 public struct BridgeReply: Codable, Equatable, Sendable {
     public let ok: Bool
     public let completed: Bool?
@@ -471,11 +502,13 @@ public struct BridgeReply: Codable, Equatable, Sendable {
     public let files: [PickedFile]?
     public let connected: Bool?
     public let tokenId: String?
+    public let id: String?
+    public let text: String?
     public let error: BridgeFailure?
 
     private init(
         ok: Bool, completed: Bool? = nil, idToken: String? = nil, files: [PickedFile]? = nil, connected: Bool? = nil,
-        tokenId: String? = nil, error: BridgeFailure? = nil
+        tokenId: String? = nil, id: String? = nil, text: String? = nil, error: BridgeFailure? = nil
     ) {
         self.ok = ok
         self.completed = completed
@@ -483,6 +516,8 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         self.files = files
         self.connected = connected
         self.tokenId = tokenId
+        self.id = id
+        self.text = text
         self.error = error
     }
 
@@ -504,6 +539,11 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         BridgeReply(ok: true, connected: tokenId != nil, tokenId: tokenId)
     }
 
+    /// The oldest drop, or none.
+    public static func shared(_ items: SharedItems?) -> BridgeReply {
+        BridgeReply(ok: true, files: items?.files, id: items?.id, text: items?.text)
+    }
+
     public static func refused(_ failure: BridgeFailure) -> BridgeReply {
         BridgeReply(ok: false, error: failure)
     }
@@ -516,6 +556,8 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         if let idToken { result["idToken"] = idToken }
         if let connected { result["connected"] = connected }
         if let tokenId { result["tokenId"] = tokenId }
+        if let id { result["id"] = id }
+        if let text { result["text"] = text }
         if let error { result["error"] = error.rawValue }
         if let files {
             result["files"] = files.map(\.webObject)
