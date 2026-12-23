@@ -1211,8 +1211,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, save, forget, drop, waiting}`:
-  `giveBack(context, {text, quote, files, after})` bringt eine nicht
+  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, save, forget, drop, waiting, mcp, setMcp}`:
+  `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
   steht, sonst in seinen Entwurf, immer vor neuerem Text), `drop(id)` gehört
   zum gelöschten Chat, `waiting()` hält das automatische Neuladen auf, solange
@@ -12621,6 +12621,58 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   und löschbar. Der globale Kapazitätszähler (`watch_runtime/publisher_capacity`,
   `publisher_active_limit`, Fehlercode `publisher_capacity`) ist entfernt; ein
   noch vorhandenes Zähler-Dokument in Prod ist verwaist und wird nie gelesen.
+
+### Eigene Werkzeuge im Agenten (MCP-Client)
+
+- Der Agent ist hier Client eines externen Servers. Der Abschnitt darunter
+  beschreibt die Gegenrichtung. `MCP_TOKEN_KEYS` schaltet die Funktion frei
+  (Einrichtung und Grenzen in [agent-integrations.md](agent-integrations.md)).
+  `/user_status.mcp_enabled` → `static/firebase.js` → `App.mcpAccount`.
+- `agent-mcp.js` (`App.agentMcp`, nach `agent-google.js`) lädt den Bestand
+  erst beim Öffnen. `#mcpSettings` unter Agent ist am Handy eine eigene Seite
+  von `settings-phone.js`. `#attachMcpOption` öffnet die Schalter des Chats,
+  auch über das native Plus-Menü (`native-chat.js`). Bis zum Senden gehört
+  die Auswahl im Speicher zum Entwurf (`composer-drafts.js`), dann zum Lauf
+  (`config.mcpServers`). Scheitert die Erstellung oder lehnt der Agent die
+  Nachricht ab, kommt sie mit dem Entwurf zurück. Fehlt bei `POST /chats`
+  `mcp_servers`, übernimmt `ChatStore.create_chat` die Vorgaben aus
+  `chat_state/quota.mcp_choices` (ID → Schalter, gemeinsam mit dem Index
+  geschrieben). Die Erstellung liest kein zusätzliches Dokument. Eine leere
+  Liste schaltet alle aus. Der Chat hält die IDs in `mcp_servers`.
+  `chat_branches.py` übernimmt sie beim Kopieren aus dem gelesenen Chat,
+  außer bei Google-Daten und Seitenchats. Beim Bearbeiten der allerersten
+  Frage gibt es keine Antwort zum Kopieren. Dann übernimmt `chat-branch.js`
+  die IDs aus dem letzten `final` oder der Bookmark-Konversation über
+  `App.agentMcp.forEdit`. Dafür ist kein weiterer Lesezugriff nötig.
+- `app/api/routers/agent_mcp.py` stellt unter `/agent/mcp` die Kontoliste
+  (GET, optional `?chat=` für die Auswahl) und das Verbinden (POST) bereit.
+  GET/PATCH/DELETE `/{id}` liest die Werkzeuge, setzt eine Vorgabe oder ein
+  Recht bzw. trennt den Server. POST `/{id}/test` prüft und aktualisiert.
+  PUT `/chats/{chat}` speichert die Auswahl. Alle nur für den Kontoinhaber.
+  `mcp_connections.py` schreibt in `users/{uid}/mcp_connections` den kleinen
+  Index `index` und je Server ein Dokument mit versiegelter Adresse und
+  Anmeldung, Katalog als JSON-Text und bis zu 256 abgeschalteten Namen,
+  die gerade im Katalog fehlen. Änderungen laufen gemeinsam in
+  einer Transaktion mit der Kontolöschsperre. `account_deletion.py` löscht beides.
+- `routers/agent.py` liest nur den Index neben den übrigen Turn-Daten.
+  `agent_mcp.py` nennt die aktivierten Server und Werkzeugnamen im App-Kontext
+  (ab hier `outside_in_view`) und registriert `list_mcp_tools` und
+  `call_mcp_tool` beim Hauptagenten.
+  Ohne Auswahl, bei Google-Daten, im Seitenchat, bei Helfern und geplanten
+  Watch-Läufen fehlen beide. `mcp_client.py` nutzt Streamable HTTP über HTTPS
+  und `source_documents.pinned_target` für jeden einzelnen Request. MCP
+  hat eigene begrenzte Kapazitäten für API-Aufträge, Netzwerk und DNS.
+- Für „Vorher fragen“ öffnet `RemoteTools.before_call` die Karte aus dem
+  gespeicherten Katalog, ohne Serverkontakt, und wartet auf `_user_hold` mit
+  `ask=confirm`. `mcp.arguments` ist JSON-Text, damit die Karte auch große
+  Zahlen exakt anzeigt. Dieselbe Karte kommt nach einem Reload aus dem
+  laufenden Turn zurück. Bei Zustimmung muss `mcp_hash` aus `hold.mcp.hash`
+  mitkommen, auch bei `decide_unsaved`. Der Aufruf prüft die Definition in
+  seiner eigenen Sitzung sowie Chat und Rechte erneut. `agent_work_log.py`
+  protokolliert das Verzeichnis getrennt von der Frage und ordnet es wie
+  beide Werkzeuge den nicht vertrauenswürdigen Webdaten zu. Unbekannte
+  Werkzeugnamen werden ohne Serverkontakt abgelehnt.
+  `agent-activity.js` zeigt Server und Werkzeugtitel.
 
 ### Gedächtnis für andere KI-Tools (MCP, seit 2026-12-10)
 - Wozu: Claude Code, Codex, Cursor und andere MCP-Clients lesen das Gedächtnis

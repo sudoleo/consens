@@ -9,7 +9,7 @@
 // The files lie in the trays of attachments.js.
 //
 // The words survive a reload in this tab (sessionStorage), under the account
-// they belong to. Quotes and files stay in memory, a temporary chat's words
+// they belong to. Quotes, files and tool choices stay in memory, a temporary chat's words
 // too, and a guest's question has its own place (app-bootstrap.js).
 
 (function () {
@@ -29,8 +29,9 @@
   const SAVE_AFTER_MS = 400;
 
   // The drafts of the chats that are not on screen, oldest first:
-  // key -> { text, quote, tray, temporary, secret }.
+  // key -> { text, quote, tray, mcp, temporary, secret }.
   const drafts = new Map();
+  let mcp;
   let owner = { key: NEW };
   // The account whose drafts were read at load, before Firebase confirmed it.
   let account = "";
@@ -75,11 +76,12 @@
     && Boolean(document.querySelector("#agentHold:not([hidden]) .agent-ask-secret-input"));
 
   function take() {
-    return { text: typed(), secret: secretAsked() || Boolean(withheld) && typed() === withheld, quote: App.quote?.snapshot?.() || "",
+    return { text: typed(), mcp, secret: secretAsked() || Boolean(withheld) && typed() === withheld, quote: App.quote?.snapshot?.() || "",
       tray: App.attachments?.exchange?.(null) || null };
   }
 
-  function put({ text = "", quote = "", tray = null, secret = false } = {}) {
+  function put({ text = "", quote = "", tray = null, secret = false, mcp: tools } = {}) {
+    mcp = tools;
     App.quote?.set?.(quote);
     if (tray) App.attachments?.exchange?.(tray);
     const input = field();
@@ -95,7 +97,7 @@
     if (text || App.quote?.has?.() || window.pendingAttachments?.length) App.composer?.expand?.();
   }
 
-  const holds = draft => Boolean(draft.text.trim() || draft.quote || draft.tray?.files.length || draft.tray?.reads);
+  const holds = draft => Boolean(draft.text.trim() || draft.quote || draft.mcp || draft.tray?.files.length || draft.tray?.reads);
 
   function forgetDraft(key) {
     const draft = drafts.get(key);
@@ -118,10 +120,11 @@
 
   // The older message first, as in the field (agent-chat.js flushQueue).
   // ``after``: words of the same message that came back before these.
-  function merge(draft, { text = "", quote = "", tray = null, files = tray?.files || [], after = "", secret = false }) {
+  function merge(draft, { text = "", quote = "", tray = null, files = tray?.files || [], after = "", secret = false, mcp }) {
     const led = after && draft.text.startsWith(after);
     draft.text = led ? join(after, text, draft.text.slice(after.length).trimStart()) : join(text, draft.text);
     if (quote && !draft.quote) draft.quote = quote;
+    if (mcp && !draft.mcp) draft.mcp = mcp;
     if (secret) draft.secret = true;
     if (files.length) {
       draft.tray ||= { reads: 0, files: [] };
@@ -134,7 +137,9 @@
     const next = place();
     // The message leaves the field with the run it became; a run that only
     // got its chat's name, or lost its row, keeps the field too.
-    const moved = (event?.detail?.type === "created" && event.detail.context?.metadata.unsent)
+    const sent = event?.detail?.type === "created" && event.detail.context?.metadata.unsent;
+    if (sent) mcp = undefined;
+    const moved = sent
       || (next.runId && next.runId === owner.runId) || (next.key !== owner.key && isNew(next) && isNew(owner));
     if (next.key !== owner.key) {
       const draft = drafts.get(next.key);
@@ -165,6 +170,7 @@
     for (const key of [...drafts.keys()]) forgetDraft(key);
     App.attachments?.exchange?.(null);
     App.quote?.clear?.();
+    mcp = undefined;
     withheld = "";
     owner = place();
     if (seeded) put();
@@ -279,6 +285,8 @@
 
   App.composerDrafts = Object.freeze({
     first,
+    get mcp() { return mcp; },
+    setMcp: value => { mcp = value; },
     // Words the field got from elsewhere (app-bootstrap.js).
     prefilled: text => { prefill = text; },
     // Nothing typed since the page loaded: empty, or the draft as it was.
@@ -289,6 +297,7 @@
     // A deleted chat's draft goes with it.
     drop: key => { forgetDraft(key); save(); },
     // Something waits that a reload would lose (app-update.js).
-    waiting: () => [...drafts.values()].some(draft => !stored || draft.quote || draft.tray || draft.temporary || draft.secret),
+    waiting: () => Boolean(mcp) || [...drafts.values()].some(draft =>
+      !stored || draft.quote || draft.tray || draft.mcp || draft.temporary || draft.secret),
   });
 })();

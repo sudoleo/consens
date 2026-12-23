@@ -470,6 +470,8 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
       // Plus-Konto beim Laden ein Free-Konto. /user_status liefert "tier".
       const tier = data.tier ?? data.is_pro;
       window.App.agentAccess = { uid: user.uid, allowed: data.agent_access === true };
+      window.App.mcpAccount = data.mcp_enabled ? user.uid : "";
+      window.App.agentMcp?.sync();
       // Whether its questions may go to the AI providers yet (ai-consent.js).
       window.App.aiConsent?.set?.(user.uid, data.ai_consent);
       window.App.dictation?.setAccount(user.uid, data.dictation, data.audio_consent, data.ai_consent);
@@ -3137,6 +3139,7 @@ async function loadBookmarkConversationOnce(bookmarkId) {
       throw new Error("This chat didn’t match its saved conversation.");
     }
     chatId = pageChat;
+    if (SERVER_ID.test(chatId)) window.App.agentMcp?.remember(chatId, data.mcp_servers);
     if (data.running && typeof data.running === "object") running = data.running;
     (Array.isArray(data.turns) ? data.turns : []).forEach(turn => {
       const turnId = String(turn?.id || turn?.turn_id || "");

@@ -77,8 +77,11 @@
     while (before && !before.matches(".thread-history-turn[data-turn-id]")) before = before.previousElementSibling;
     editing = true;
     try {
-      if (!before) document.getElementById("newRunButton")?.click();
-      else if (!await start({ chatId: visibleChat().chatId, turnId: before.dataset.turnId })) return;
+      if (!before) {
+        const ids = App.agentMcp?.forEdit(visibleChat().chatId);
+        document.getElementById("newRunButton")?.click();
+        if (ids) App.composerDrafts.setMcp({ temporary: false, ids });
+      } else if (!await start({ chatId: visibleChat().chatId, turnId: before.dataset.turnId })) return;
       const input = document.getElementById("questionInput");
       input.value = question;
       input.dispatchEvent(new Event("input", { bubbles: true }));

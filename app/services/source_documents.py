@@ -85,7 +85,12 @@ async def pinned_target(url, *, lookups=None):
     port = parts.port or (443 if parts.scheme == 'https' else 80)
     if not slots.acquire(blocking=False):
         raise ValueError('dns_busy')
-    future = pool.submit(socket.getaddrinfo, hostname, port, 0, socket.SOCK_STREAM)
+    try:
+        future = pool.submit(socket.getaddrinfo, hostname, port, 0, socket.SOCK_STREAM)
+    except Exception:
+        slots.release()
+        raise
+    # Cancelling the wait does not stop a running system lookup.
     future.add_done_callback(lambda _: slots.release())
     addresses = await asyncio.wrap_future(future)
     if not addresses or any(not public_address(item[4][0]) for item in addresses):

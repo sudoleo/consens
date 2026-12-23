@@ -1523,6 +1523,7 @@
     if (shown) App.agentWorkspace?.refresh(data.chat_id, true);
     const own = Boolean(planRun(context));
     if (!own) App.agentGoogle?.noteGoogleData?.(data.chat_id, data.google_data === true, data.google_consent === true);
+    if (!own) App.agentMcp?.remember(data.chat_id, data.mcp_servers);
     if (shown && !own) App.agentGoogle?.refreshActions?.(data.chat_id, true);
     // A final/recovery snapshot may omit earlier progress. Keep confirmed live
     // entries, while the saved snapshot remains authoritative for matching IDs.
@@ -1755,7 +1756,7 @@
         bookmarkId: context.metadata.requestSent ? context.bookmark.id : null,
         fileIds: context.metadata.fileIds || [], attachmentMeta: context.attachmentMeta || [],
         googleSelection: context.config.googleSelection || null, googleDataConsent: context.config.googleDataConsent === true,
-        projectId: context.config.projectId || null,
+        projectId: context.config.projectId || null, mcpServers: context.config.mcpServers,
       } });
     }
     // A saved failed turn (reopened chat, or a run that ended with a saved
@@ -1974,6 +1975,7 @@
         : { id: context.basis.bookmarkId, title: context.basis.title || context.basis.question }, context.runId);
     } else row.remove();
   }
+  const draftTools = ({ config }) => config.mcpServers && { ids: config.mcpServers, temporary: config.temporary };
   // A message that was not sent goes back to its chat (composer-drafts.js),
   // with its quotation and its files. Beside a newer draft in the field its
   // words stay in the thread, where the pencil still brings them back (then
@@ -1991,7 +1993,8 @@
       return false;
     }
     if (here && context.basis) registry.selectConversationBasis(context.basis);
-    App.composerDrafts?.giveBack(context, { text: context.metadata.draftQuestion, quote: context.metadata.quotedContext, files });
+    App.composerDrafts?.giveBack(context, { text: context.metadata.draftQuestion, quote: context.metadata.quotedContext,
+      files, mcp: draftTools(context) });
   }
   // A saved chat is drawn without such a message once anything else is shown
   // (a new chat's keeps its row, releaseRunRow): its words are its draft then.
@@ -2029,7 +2032,10 @@
     if (!draft.trim()) input.value = question;
     else if (!draft.includes(question)) input.value = `${draft.replace(/\s+$/, '')}\n\n${question}`;
     const run = registry.visible();
-    if (run?.metadata.threadOnly) run.metadata.threadOnly = false;
+    if (run?.metadata.threadOnly) {
+      if (!App.composerDrafts?.mcp && run.config.mcpServers) App.composerDrafts?.setMcp(draftTools(run));
+      run.metadata.threadOnly = false;
+    }
     input.dispatchEvent(new Event('input', { bubbles: true }));
     App.composer?.expand?.();
     if (!App.nativeChat?.focus()) input.focus({ preventScroll: true });
@@ -2789,7 +2795,8 @@
     hold.failed = "";
     renderHold();
     const { response, data } = await postDecision(context, "hold",
-      { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}) }, { sign: signs });
+      { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}),
+        ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}) }, { sign: signs });
     // Decided, or the response or the pause is over (decided in another
     // tab): the card goes, the activity keeps the record. True only when
     // this decision, and a message with it, was taken.
@@ -3161,6 +3168,16 @@
       what.textContent = String(hold.request || "");
     }
     alert.append(what);
+    if (hold.mcp && kind === "confirm") {
+      const details = document.createElement("pre");
+      details.className = "mcp-arguments";
+      details.dataset.i18nSkip = "";
+      details.dir = "ltr";
+      details.tabIndex = 0;
+      details.textContent = hold.mcp.arguments;
+      what.textContent += " · " + hold.mcp.host;
+      alert.append(details);
+    }
     let actions;
     if (kind === "confirm") {
       actions = cardActions(
@@ -3298,8 +3315,9 @@
     // A browser card's button follows who has the browser in this window.
     const key = hold.ask === "browser" ? `${hold.id}:${App.workspaceView?.holder?.() || ""}` : hold.id;
     const reasons = reasonsKey(hold);
-    const fresh = host.dataset.id !== key;
     const asked = App.holdGuard.seen(hold);
+    // The same pause can come to ask for another call.
+    const fresh = host.dataset.id !== key || shownHold?.mcpHash !== asked.mcpHash;
     const unread = !host.dataset.id || !App.holdGuard.same(shownHold, asked);
     // The button in use goes with its card: the focus stays at this place, on the next question.
     const held = fresh && host.contains(document.activeElement);
@@ -4210,6 +4228,7 @@
     // the run exists: its showing ends the armed project.
     const projectId = basis || temporary || own ? null
       : retry ? retry.projectId || null : App.chatProjects?.armed?.() || null;
+    const mcpServers = own || home ? undefined : retry ? retry.mcpServers : App.agentMcp?.draft(temporary);
     let context, signal;
     let refused = null;
     const before = registry.visible();
@@ -4230,6 +4249,7 @@
           config: { executionMode: "agent", agentMode: true, autoConsensus: false,
             deepSearch: false, useOwnKeys: false, providers: [], agentSettings: settings,
             comparisonModels: own ? {} : comparisonModels,
+            mcpServers,
             googleSelection: own ? null : retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: !own && (retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true),
             temporary, projectId, ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}),
@@ -4298,6 +4318,7 @@
           const response = await fetch("/chats", {
             method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: requestSignal,
             body: JSON.stringify({ title: question.slice(0, 120), execution_mode: "agent",
+              ...(context.config.mcpServers ? { mcp_servers: context.config.mcpServers } : {}),
               ...(temporary ? { temporary: true } : {}) }),
           });
           return { response, data: await App.readJson(response) };

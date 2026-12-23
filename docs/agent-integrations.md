@@ -14,6 +14,73 @@
 > synthesis, `judge_answer` handoff and judges below describe the comparison
 > mode of these PRs, which is gone; saved turns from it stay readable.
 
+## Your tools · remote MCP servers
+
+Set `MCP_TOKEN_KEYS` on every worker to a dedicated Fernet key. Generate it
+offline with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+An empty or invalid key list disables the feature. Rotation accepts comma-separated
+keys, newest first. Keep older keys until connections sealed with them have
+been reconnected. No OAuth setup, migration or Firestore index is required.
+
+In Settings › Agent › Your tools, enter a name and a public HTTPS endpoint.
+An optional key goes in Authorization as a bearer token unless the user names
+a custom header. The server address and credentials are encrypted together
+and bound to the owner and server ID. Only the hostname is displayed.
+Removing a server deletes its connection and catalog. Account deletion
+also clears the index. Saved activity follows the chat's retention rules.
+
+Only connect servers you trust. The server supplies its own read-only hints.
+At connection time an explicit `readOnlyHint: true` means Allowed. Other
+tools ask first. Off survives disappearance and return under the same name.
+Up to 256 absent disabled names are kept per server. Beyond that limit a
+refresh fails closed until the catalog shrinks or the owner reconnects.
+A changed definition (name, description,
+input schema, annotations) or a tool discovered later needs permission.
+Test connection refreshes the list. A rights change includes the hash shown
+to the user. An approval card names the destination, tool and exact arguments.
+For a stored Ask first permission even the handshake waits for approval.
+The confirming page must return the card's hash over server ID, tool name,
+definition hash and displayed JSON. An older page can always decline.
+The executing session's definition and a fresh read of the rights must
+both match. An uncertain write is never retried by the transport.
+
+The plus menu on the web and in the iPhone app chooses servers for this
+chat. On in new chats defaults to off and applies only at creation. The
+chat counter carries IDs and defaults in the existing transaction. Creating
+a chat needs no MCP index read. Sending moves the selection, including an
+explicit empty list, into that run. It returns with a refused message to
+its own draft. Temporary chats support these tools. Continuing from an
+answer or editing an earlier question carries over the original chat's
+selection. Google data, side questions, helpers and scheduled Watch runs
+exclude these tools.
+
+The agent sees a short inventory in the current message and two fixed
+schemas. The inventory counts as outside content for settings changes.
+The stored catalog supplies descriptions and rejects unknown tool names
+locally. Calls check the catalog live and refresh it on change, including
+after a pause. The work log records the inventory separately from the
+user's question. Reviewers see it, arguments and bounded results as external
+data. Only the tool arguments go to the server.
+
+The [Streamable HTTP transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+accepts JSON and SSE, negotiates versions 2025-11-25, 2025-06-18 and
+2025-03-26 and carries the session ID through paginated discovery and use.
+Only HTTPS on port 443 with ASCII hostnames is accepted. The browser converts
+internationalized names to Punycode. Redirects require 307 or 308 and the
+same origin. Each hop resolves and pins a public IP with the source reader's
+guard. Per process MCP has four network slots, four dedicated DNS slots
+and four dedicated workers for adding and testing servers. Full pools
+refuse new work immediately. No cookies or proxies. Discovery and execution each have a 12-second
+deadline. Limits are 10 servers, 64 tools per server, 384,000 raw bytes per
+response, 256,000 bytes per catalog, 2,000 description and 12,000 schema
+characters per tool, 12,000 characters per call and 24,000 result characters.
+Text and structured JSON results are supported. Binary content stays out.
+
+Offline coverage lives in `tests/test_remote_mcp.py` (local peer, storage,
+mocked model and decisions), `tests/js/agent-mcp.test.mjs` and
+`tests/e2e/test_agent_mcp_frontend.py` (simulated account and stream).
+No live third-party credentials are required.
+
 Baseline: `main` at `b13e0205` (2026-09-27); no open PRs at inspection. Existing
 worktrees were left intact. Review in order: attachments → documents → Google
 Calendar → Gmail. Each later PR targets the preceding feature branch; none is

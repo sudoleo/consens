@@ -18,9 +18,9 @@ const CATALOG = { token_budget: { remaining: 188878, limit: 250000, observed_at:
 // `detailed`: the live lines in full (the Display switch "Detailed
 // progress"), which most cases here look at line by line; the calm view
 // every account starts with has its own cases (agent-calm-progress.test.mjs).
-function boot({ allowed = true, catalog = CATALOG, body = BODY, setup: prepare, live = false, detailed = true } = {}) {
+function boot({ allowed = true, catalog = CATALOG, body = BODY, setup: prepare, live = false, detailed = true, scripts = [] } = {}) {
   const setup = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js", "static/js/agent-activity.js",
-    ...(live ? ["static/js/agent-live.js"] : []), "static/js/composer-quote.js", "static/js/hold-guard.js", "static/js/agent-chat.js"], {
+    ...(live ? ["static/js/agent-live.js"] : []), "static/js/composer-quote.js", "static/js/hold-guard.js", "static/js/agent-chat.js", ...scripts], {
     body,
     before(window) {
       // These cases start from a Compare preference; Agent is the default.
@@ -181,6 +181,102 @@ describe("single-model agent chat", () => {
     expect(input.value).toBe(newer === 'empty' ? 'My original question\nwith two lines' : newer === 'new draft' ? 'My newer question' : '');
     expect(quoted).toBe(newer === 'empty' ? 'A quoted passage' : newer === 'new quote' ? 'My newer quote' : '');
     dom.window.close();
+  });
+
+  async function mcpDraft() {
+    const {window:w, document:d} = boot({
+      scripts: ['static/js/temporary-chat.js', 'static/js/agent-mcp.js', 'static/js/chat-branch.js'],
+      body: BODY + '<button id="attachMcpOption"></button><div id="mcpSettings"></div><div id="mcpGroup"></div>' +
+        '<button id="mcpAdd"></button><div id="mcpStatus"></div><div id="mcpList"></div>',
+      setup(w) {
+        Object.assign(w.App, {mcpAccount:'owner', closeIcon:() => '', agentGoogle:{
+          agentActive:() => true, usesGoogle:() => false, selection:() => null, consent:() => false},
+          modalDialog:{bind:() => {}, open:() => {}, close:dialog => dialog.remove()}});
+      }
+    });
+    await selectAgent(w);
+    const input = d.getElementById('questionInput');
+    input.value = 'No external tools';
+    async function open() {
+      w.fetch.mockResolvedValueOnce({ok:true, json:async () => ({
+        servers:[{name:'Studio', id:'a'.repeat(32), default:true}], selected:[]})});
+      d.getElementById('attachMcpOption').click();
+      await vi.waitFor(() => expect(d.querySelector('#mcpDialog input')).toBeTruthy());
+      return d.querySelector('#mcpDialog input');
+    }
+    const done = () => d.querySelector('#mcpDialog .btn').click();
+    const choices = () => w.fetch.mock.calls.filter(([url]) => url === '/chats').map(([, opts]) => JSON.parse(opts.body).mcp_servers);
+    return {w, input, open, done, choices};
+  }
+
+  it.each(['creation', 'admission'])('returns the explicit MCP opt-out with a draft refused at %s', async phase => {
+    const {w, input, open, done, choices} = await mcpDraft();
+    (await open()).click();
+    done();
+    if (phase === 'creation') w.fetch.mockResolvedValueOnce({ok:false, json:async () => ({detail:'Could not create chat'})});
+    else w.streamSSERequest.mockResolvedValueOnce({ok:false, status:422, streamed:false, data:{detail:'Refused'}});
+    await w.App.agentChat.send();
+    expect(input.value).toBe('No external tools');
+    await w.App.agentChat.send();
+    expect(choices()).toEqual([[], []]);
+  });
+
+  it('keeps MCP choices with a pending first message and restores them in its own failed row', async () => {
+    const {w, input, open, done, choices} = await mcpDraft();
+    (await open()).click();
+    done();
+    let finish;
+    w.fetch.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+    const sending = w.App.agentChat.send();
+    const first = w.App.runRegistry.visible();
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    w.App.runRegistry.clearVisible();
+    input.value = 'With defaults';
+    await w.App.agentChat.send();
+    finish({ok:false, json:async () => ({detail:'Could not create chat'})});
+    await sending;
+    w.App.runRegistry.show(first.runId);
+    expect(input.value).toBe('No external tools');
+    await w.App.agentChat.send();
+    expect(choices()).toEqual([[], undefined, []]);
+  });
+
+  it('edits the selection of an unanswered temporary draft after creation failed', async () => {
+    const {w, open, done, choices} = await mcpDraft();
+    w.App.temporaryChat.arm(true);
+    (await open()).click();
+    done();
+    w.fetch.mockResolvedValueOnce({ok:false, json:async () => ({detail:'Could not create chat'})});
+    await w.App.agentChat.send();
+    expect(w.App.temporaryChat.unanswered()).toBe(true);
+    const toggle = await open();
+    expect(toggle.checked).toBe(false);
+    toggle.click();
+    done();
+    await w.App.agentChat.send();
+    expect(choices()).toEqual([[], ['a'.repeat(32)]]);
+  });
+
+  it('takes the current chat’s servers when editing its very first question without a copy request', async () => {
+    const {w, input, choices} = await mcpDraft();
+    const d = w.document;
+    const ids = ['c'.repeat(32)];
+    const respond = w.streamSSERequest.getMockImplementation();
+    w.streamSSERequest.mockImplementationOnce(async (...args) => {
+      const result = await respond(...args);
+      result.data.mcp_servers = ids;
+      return result;
+    });
+    await w.App.agentChat.send();
+    d.body.insertAdjacentHTML('beforeend', '<button id="newRunButton"></button>' +
+      '<article class="thread-history-turn"><div id="first"><p data-question="First?"></p></div></article>');
+    d.getElementById('newRunButton').onclick = () => w.App.runRegistry.clearVisible();
+    const requests = w.fetch.mock.calls.length;
+    await w.App.chatBranch.edit(d.getElementById('first'));
+    expect(w.fetch.mock.calls).toHaveLength(requests);
+    expect(input.value).toBe('First?');
+    await w.App.agentChat.send();
+    expect(choices()).toEqual([undefined, ids]);
   });
 
   it('restores a collection with its notes and no duplicate text when chat creation fails', async () => {
@@ -3287,6 +3383,23 @@ describe("single-model agent chat", () => {
       await read(document);
       yes().click();
       await vi.waitFor(() => expect(sent).toEqual([{ id: next.id, action: "continue", text: "", revision: 0 }]));
+      dom.window.close();
+    });
+
+    it("requires another click when the MCP arguments change under the same pause id", async () => {
+      const call = count => ({...consens, mcp:{host:"studio.example", hash:String(count).repeat(64),
+        arguments:JSON.stringify({count})}});
+      const {document, dom, host, run, sent, yes} = await asked(call(1));
+      const old = yes();
+      run.metadata.hold = {...call(2), receivedAt:Date.now()};
+      old.click();
+      expect(host.querySelector(".mcp-arguments").textContent).toBe('{"count":2}');
+      await read(document);
+      old.click();
+      expect(sent).toEqual([]);
+      yes().click();
+      await vi.waitFor(() => expect(sent).toEqual([{id:consens.id, action:"continue", text:"", revision:0,
+        mcp_hash:"2".repeat(64)}]));
       dom.window.close();
     });
 

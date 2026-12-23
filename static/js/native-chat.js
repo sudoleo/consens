@@ -96,6 +96,7 @@
     ];
     if (files.length) items.push({ section: true, children: files });
     items.push(...available("agentGoogleMenuOption", "envelope"));
+    items.push(...available("attachMcpOption", "wrench.and.screwdriver"));
     if (document.body.classList.contains("viewer-has-workspace")) items.push(...available("attachWorkspaceOption", "desktopcomputer"));
     const prompts = byId("attachPromptsOption");
     if (prompts && !prompts.hidden) {
