@@ -45,16 +45,16 @@
   // reader relies on. Otherwise one calm sentence, never a provider message.
   function failureNote(failure, review, raw) {
     const message = failure?.error || failure?.message || '';
+    // The head says that it was stopped ("Stopped after 3s").
+    const stopped = (failure?.code || failure?.error_code) === 'cancelled';
     if (typeof raw !== 'string' || !raw.trim()) {
-      // Stopped before the answer: the head says that ("Stopped after 3s"),
-      // the line under it only what the reviewers had found by then.
-      const stopped = (failure?.code || failure?.error_code) === 'cancelled';
+      // Before the answer: only what the reviewers had found by then.
       const notes = isAudit(review) && stopped ? auditCount(review.audit) : 0;
       if (stopped && !notes) return '';
       if (notes) return notes === 1 ? 'Stopped. The reviewers had 1 note by then.' : `Stopped. The reviewers had ${notes} notes by then.`;
       return message;
     }
-    if (reviewedAnswer(review, raw)) return '';
+    if (stopped || reviewedAnswer(review, raw)) return '';
     return 'This answer may be incomplete because the run ended early. Everything received has been saved, and you can ask again at any time.';
   }
   // A response that ended at one of its per-message limits wrote its answer

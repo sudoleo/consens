@@ -321,6 +321,8 @@ it('adds no note under a checked answer and one calm sentence otherwise', () => 
   expect(note(failure, {...review, status: 'failed'}, 'Checked answer.')).toMatch(/^This answer may be incomplete/);
   expect(note(failure, review, 'Another text.')).toMatch(/^This answer may be incomplete/);
   expect(note(failure, null, '')).toBe(failure.error);
+  // Stopped by the reader: the head over it says so, live and after a reload.
+  expect(note({code: 'cancelled', error: 'Response stopped.'}, null, 'Half an')).toBe('');
   dom.window.close();
 });
 
