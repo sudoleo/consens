@@ -52,13 +52,13 @@ export const ownProxy = (env = process.env) => Object.keys(env).some((name) => /
 
 export class Guard {
   constructor({ find = (name) => lookup(name, { all: true }), allowed = isPublic, dial = net.connect } = {}) {
-    Object.assign(this, { find, allowed, dial, secret: randomBytes(24).toString("base64url") });
+    Object.assign(this, { find, allowed, dial, secret: randomBytes(24).toString("base64url"), asks: "" });
   }
 
   /** Resolves to what the provider program gets as HTTPS_PROXY. */
   async address() {
     this.opened ||= new Promise((resolve, reject) => {
-      const server = http.createServer((_request, response) => response.writeHead(405, { connection: "close" }).end());
+      const server = http.createServer((request, response) => this.plain(request, response));
       server.on("connect", (request, socket, head) => this.connect(request, socket, head));
       server.on("clientError", (_error, socket) => socket.destroy());
       server.once("error", reject);
@@ -71,20 +71,34 @@ export class Guard {
     return `http://consens:${this.secret}@127.0.0.1:${(await this.opened).address().port}`;
   }
 
+  /** Every program on this computer can reach the port, but only ours may use it. */
+  ours({ headers }) {
+    return headers["proxy-authorization"] === `Basic ${Buffer.from(`consens:${this.secret}`).toString("base64")}`;
+  }
+
+  /** Whatever is no tunnel. */
+  plain(_request, response) {
+    response.writeHead(405, { connection: "close" }).end();
+  }
+
+  /** The addresses a name may be dialled at, none when it may not be. */
+  async reach(host) {
+    const addresses = net.isIP(host) ? [{ address: host }] : await this.find(host);
+    return addresses.filter(({ address }) => this.allowed(address));
+  }
+
   async connect(request, socket, head) {
     socket.on("error", () => socket.destroy());
-    const refuse = (status) => socket.end(`HTTP/1.1 ${status}\r\nconnection: close\r\n\r\n`);
-    // Every program on this computer can reach the port, but only ours may use it.
-    if (request.headers["proxy-authorization"] !== `Basic ${Buffer.from(`consens:${this.secret}`).toString("base64")}`) return refuse("407 Proxy Authentication Required");
+    const refuse = (status, more = "") => socket.end(`HTTP/1.1 ${status}\r\n${more}connection: close\r\n\r\n`);
+    if (!this.ours(request)) return refuse("407 Proxy Authentication Required", this.asks);
     const [, host, port] = /^\[?([^[\]]+?)\]?:(\d{1,5})$/.exec(request.url) || [];
     if (!host || !(Number(port) > 0 && Number(port) < 65536)) return refuse("400 Bad Request");
-    let addresses;
+    let open;
     try {
-      addresses = net.isIP(host) ? [{ address: host }] : await this.find(host);
+      open = await this.reach(host, Number(port));
     } catch {
       return refuse("502 Bad Gateway");
     }
-    const open = addresses.filter(({ address }) => this.allowed(address));
     if (!open.length) return refuse("403 Forbidden");
     return this.pass(open, Number(port), socket, head, refuse);
   }

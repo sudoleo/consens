@@ -75,7 +75,7 @@ export function reasoningSections(text) {
 
 export const TOOLS = {
   command: "vm_exec", read: "vm_read_file", write: "vm_write_file", edit: "vm_edit_file", view: "vm_view_image",
-  search: "web_search", fetch: "read_source", own: "own_tool",
+  search: "web_search", fetch: "read_source", own: "own_tool", browse: "browser",
 };
 
 function toolFields(tool) {
@@ -92,6 +92,8 @@ function toolFields(tool) {
     } catch { /* shown without a name */ }
     return { host, ...(tool.state === "succeeded" ? { read: "completed", sources: [{ url: tool.url, title: host }] } : {}) };
   }
+  // `view` is the picture's file of the chat, `page` the beginning of what stood there (looks.mjs).
+  if (tool.name === "browse") return Object.fromEntries(["action", "target", "url", "title", "page", "view", "reason", "sources"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
   return tool.path === undefined ? {} : { path: tool.path };
 }
 

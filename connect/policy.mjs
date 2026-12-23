@@ -77,8 +77,10 @@ const TOOL_TOKENS = 25_000;
 const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper"];
 /** And with programs that go on after its answer (projects_tool.mjs). */
 const PROJECT_TOOLS = ["start_project", "running_project"];
+/** And with the page of such a program (looks.mjs). */
+const PAGE_TOOLS = ["look_at_page", "act_on_page"];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
-export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS];
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by

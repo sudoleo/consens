@@ -154,7 +154,7 @@ export class ToolServer {
       if (!asked.readers) asked.leave();
     });
     const { parts, failed } = await asked.result;
-    send({ jsonrpc: "2.0", id, result: { content: parts.map((text) => ({ type: "text", text })), isError: failed === true } });
+    send({ jsonrpc: "2.0", id, result: { content: parts.map((part) => (typeof part === "string" ? { type: "text", text: part } : part)), isError: failed === true } });
     return response.end();
   }
 

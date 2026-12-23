@@ -841,7 +841,7 @@
       page: web?.page || '', host: web?.host || '', ...(file.picture === 'svg' ? { picture: 'svg' } : {}),
       ...(own ? {} : { removable: false }) };
     open.addEventListener('click', () => {
-      const set = figure.closest('.md-picture-line, .agent-answer-pictures');
+      const set = figure.closest('.md-picture-line, .agent-answer-pictures, .agent-activity-content');
       const figures = set ? [...set.querySelectorAll('.agent-vm-picture')].filter(item => item._picture) : [figure];
       App.attachments?.openStored?.({ ...figure._picture, gallery: figures.map(item => item._picture),
         index: Math.max(0, figures.indexOf(figure)) });
@@ -867,6 +867,15 @@
     if (confirmKey === key) {
       figure.append(confirmation(key, `Remove ${file.name}? The agent can no longer use it in this chat.`, 'Remove file', [file]));
     }
+    return figure;
+  }
+  // In the line of a step: the picture alone, without a name or buttons of its own.
+  function pageView({ id, width, height }, title) {
+    const chatId = chatOnScreen();
+    if (!chatId) return null;
+    const figure = pictureCard(chatId, { id, name: `${title || 'Page'}.jpg`, mime: 'image/jpeg', kind: 'page_view', width, height }, 'step');
+    figure.lastElementChild.remove();
+    figure.classList.add('is-step');
     return figure;
   }
   // The address a frame loads a shared page from, and how long a load under
@@ -1246,7 +1255,11 @@
       return Promise.resolve();
     }
     if (chatId !== chat || uid !== owner) {
+      // The first answer of a chat stands there before the chat is known here:
+      // the pictures of its steps still wait to come near the screen.
+      const waits = chat ? [] : [...document.querySelectorAll('.agent-vm-picture.is-step')].filter(figure => figure._whenNear);
       reset(); chat = chatId; owner = uid;
+      for (const figure of waits) whenNear(figure, figure._whenNear);
       if (!force && knownEmpty(chatId)) { data = { files: [] }; project(); return Promise.resolve(); }
       project();
       return schedule();
@@ -1415,6 +1428,6 @@
     reset(); chat = ''; owner = ''; beside.clear(); openState.versions.clear(); hideAll();
   });
   App.agentWorkspace = { refresh, upload, request, button, download, openFile, openPreview, pageAddress, pageFrame,
-    removeFile, renderTurnResources, besideFiles, demo };
+    removeFile, renderTurnResources, besideFiles, pageView, demo };
   App.answerTail = answerTail;
 })();

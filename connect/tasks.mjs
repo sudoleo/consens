@@ -35,7 +35,7 @@ export function stepOf(item) {
   // A command behind the answer (behind.mjs) is not what the answer does now, nor is its end.
   if (item?.kind !== "tool" || item.behind !== undefined) return null;
   const step = { kind: "tool", name: item.name, status: item.status };
-  for (const key of ["path", "command", "host", "server", "tool"]) if (item[key]) step[key] = short(item[key]);
+  for (const key of ["path", "command", "host", "server", "tool", "action"]) if (item[key]) step[key] = short(item[key]);
   if (item.queries?.[0]) step.queries = [short(item.queries[0])];
   return step;
 }
