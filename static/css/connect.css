@@ -631,8 +631,6 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   transition: opacity var(--dur-press) var(--ease-standard);
 }
 .plan-chat-mark :is(img, svg, .model-mark) { width: 14px; height: 14px; }
-.sidebar .bookmark[data-own-plan].run-entry { padding-right: calc(96px + var(--space-4)); }
-.sidebar .bookmark:has(> .run-entry-status) > .plan-chat-mark { opacity: 0; }
 .sidebar .bookmark.is-away > p { color: var(--ink-3); }
 .sidebar .bookmark.is-away > .plan-chat-mark { opacity: 0.45; filter: grayscale(1); }
 .sidebar .bookmark:has(> .bookmark-menu-button:focus-visible) > .plan-chat-mark,
@@ -641,7 +639,7 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   .sidebar .bookmark:hover > .plan-chat-mark { opacity: 0; }
 }
 @media (hover: none) {
-  .sidebar .bookmark[data-own-plan]:not(.run-entry) { padding-right: 44px; }
+  .sidebar .bookmark[data-own-plan] { padding-right: 44px; }
   .plan-chat-mark { right: 14px; }
 }
 /* While the row says how its answer stands, the word has the mark's place (layout.css). A row of a task shows its minutes instead (tasks.css). */
