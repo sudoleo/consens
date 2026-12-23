@@ -1292,7 +1292,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-navigation.js`** (Gruppe `auth` nach `popover.js`) verbindet
   die SwiftUI-Leiste (`AppTabBar`) mit den vorhandenen Ansichten von
   `/app`. Die Seite meldet den jeweils vordersten Bereich aus
-  `#systemPromptModal`, `#appSidebar.active` und `#viewSwitch[data-active]`.
+  `#systemPromptModal`, `#appSidebar.active` und `#viewSwitch[data-active]`;
+  die Aufgaben (`body.is-tasks-view`) zählen zum Verlauf, dessen Tab dort die
+  Liste wieder öffnet.
   `consens-native:navigate` bedient die vorhandenen Schalter. Beim Ziehen
   über die Tabs zeigt `TabSlide` das Ziel lokal. Erst Loslassen löst einen
   Wechsel aus. Die App markiert das Ziel schon im Tipp; `preventDefault()`
@@ -1351,7 +1353,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bei langen Entwürfen steuern `DraftHandle` und `DraftStops` das Aufziehen
   desselben Textfelds. Die optionale `trayHeight` im Zustand von `chat-controls`
   reserviert Platz für die Web-Elemente über dem Feld. Beim Ziehen ändern
-  sich die Maße lokal bis zum Einrasten. `WebContent` in `WebViewHost.swift`
+  sich die Maße lokal bis zum Einrasten. `aboveField()` sagt, wie viel die App
+  gerade über das Feld zeichnet; eine Änderung setzt `--native-above-field` und
+  meldet `consensio:field-room`. `WebContent` in `WebViewHost.swift`
   ergänzt das Systemmenü über `SelectionMenu.swift` und `App.selectionMenu`.
   `chat-menus` und `pick-files` aktivieren `html.native-chat-menus`. Der leere
   Start zeigt `StartMark` und die aktuelle Prüferzeile aus `#composerModelLabel`
@@ -1384,6 +1388,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Kontostatus bekannt ist. Ohne `preventDefault()` lädt die App die Adresse.
   Tests: `tests/js/native-entry.test.mjs`, `EntranceTests.swift`,
   `DoorTests.swift`; das Ereignis steht in `Fixtures/bridge/entrance.json`.
+- **`native-list-swipe.js`** (Gruppe `auth` nach `native-entry.js`, wirkt nur
+  mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
+  Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Die Aktionen liefert
+  `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
+  Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
+  Schublade einem Finger folgt. Tests in `tests/js/native-list-swipe.test.mjs`
+  und `tests/e2e/test_ios_navigation.py`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
@@ -1630,7 +1641,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
     auf dem angedockten Start am Handy das Feld selbst, Tastatur, Safe
-    Area), immer nur eine, weitere warten (eine mit Aktion
+    Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
+    Bild für Bild nach `resize`, `consens-native:keyboard` und
+    `consensio:field-room` und wenn sich die Größe des Felds ändert), immer nur eine, weitere warten (eine mit Aktion
     verdrängt sofort, die vorige wird „expired“; Ersetzen — Aktion oder
     gleicher `key` — schaltet die Warteschlange nicht weiter), `role=status`,
     Dauer nach Wortzahl (3–10 s, mit Aktion ≥ 5 s), Fehler (`tone: "error"`,
@@ -5820,6 +5833,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   über einen Fokus in seinem Klick; `pointerdown` verwirft nur den Klick des
   Tipps. Ein Fokus schon in `pointerdown` öffnete in der iPhone-App (WebKit)
   auf dem Start das Feld ohne Tastatur.
+  Ein geöffneter Chat zeigt am Handy die kleine Zeile; nur ein Entwurf, der in
+  ihm steht, öffnet das Feld (`openBookmark` in `firebase.js`,
+  `composer-drafts.js`).
 - **`composer-invite.js`** (seit 2026-10-15, vor `app-init.js`, nur zur Laufzeit
   gerufen) — lädt zur ersten Frage ein. `window.App.composerInvite`:
   `sendAsGuest()` (erste Prüfung in `window.sendQuestion`, `query-send.js`):
@@ -7727,7 +7743,10 @@ zählte) und
 ohne Byte (`withRequestDeadline` `onIdle`, statt der früheren
 `checkStalledRun`-Prüfung), Tab nach ≥ 20 s Stille wieder sichtbar bzw.
 `online` (der Server schickt spätestens alle 15 s ein Keepalive), oder Reload.
-Dann Polling bis zum Turn-Ende: Netzfehler nur mit Backoff (bis 10 s),
+Dann Polling bis zum Turn-Ende: Netzfehler, 5xx und `device_offline` mit
+Backoff (sichtbar bis 2,5 s, verborgen bis 10 s). Als wieder erreicht gilt der
+Server oder Computer erst nach einer gültigen Antwort, sonst wechselte die Zeile
+bei jedem Versuch;
 `online` und sichtbarer Tab pollen sofort, jeder Poll mit frischem ID-Token und
 10-s-Timeout, nie zwei Polls gleichzeitig; Stream-Bytes halten Polls zurück,
 solange der Stream lebt (20 s). `known:false` fragt `recover_only`:
@@ -12653,8 +12672,22 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Frage gibt es keine Antwort zum Kopieren. Dann übernimmt `chat-branch.js`
   die IDs aus dem letzten `final` oder der Bookmark-Konversation über
   `App.agentMcp.forEdit`. Dafür ist kein weiterer Lesezugriff nötig.
+- `agent-mcp-sign-in.js` (`App.mcpSignIn`, vor `agent-mcp.js`) führt durch die
+  Anmeldung bei einem Dienst: eigenes Fenster ohne `opener`, sonst derselbe Tab,
+  in der iPhone-App das Safari-Sheet (`App.native.webSignIn`). Es hält auch die
+  kurze Auswahl gängiger Dienste. Belege, Ablauf und Schutz stehen in
+  [agent-integrations.md](agent-integrations.md), „Signing in“. Der Kanal
+  `consens-mcp` meldet dem Tab, dass das Fenster fertig ist;
+  `sessionStorage["consens.mcpSignIn"]` (UID) öffnet nach der Rückkehr im
+  selben Tab die Einstellungen.
 - `app/api/routers/agent_mcp.py` stellt unter `/agent/mcp` die Kontoliste
   (GET, optional `?chat=` für die Auswahl) und das Verbinden (POST) bereit.
+  Braucht der Server erst etwas, antwortet POST mit `{needs: "key"|"sign_in"}`
+  und speichert nichts. `/oauth/start`, `/oauth/callback`, `/oauth/finish` und
+  `/oauth/client.json` sind die Anmeldung (`mcp_oauth.py`: Suche nach dem
+  Anmeldedienst, Registrierung, Einlösen, Erneuern, Widerruf). `/oauth/finish`
+  weist sich allein mit dem versiegelten Cookie des Versuchs aus, denn die
+  Rückkehrseite kennt keine Firebase-Anmeldung.
   GET/PATCH/DELETE `/{id}` liest die Werkzeuge, setzt eine Vorgabe oder ein
   Recht bzw. trennt den Server. POST `/{id}/test` prüft und aktualisiert.
   PUT `/chats/{chat}` speichert die Auswahl. Alle nur für den Kontoinhaber.
@@ -12662,7 +12695,13 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Index `index` und je Server ein Dokument mit versiegelter Adresse und
   Anmeldung, Katalog als JSON-Text und bis zu 256 abgeschalteten Namen,
   die gerade im Katalog fehlen. Änderungen laufen gemeinsam in
-  einer Transaktion mit der Kontolöschsperre. `account_deletion.py` löscht beides.
+  einer Transaktion mit der Kontolöschsperre. Offene Anmeldungen liegen
+  versiegelt in `users/{uid}/mcp_oauth_states` (10 Minuten, einmal einlösbar).
+  Token erneuert immer nur ein Lauf (`lease_until` am Server-Dokument), weil
+  Dienste mit Rotation eine zweite Nutzung als Diebstahl werten. `sign_in`
+  (`expired`, `access`) steht auch im Index: Oberfläche und Agent bitten dann um
+  „Neu anmelden“. `account_deletion.py` widerruft alle Anmeldungen und löscht
+  beide Sammlungen.
 - `routers/agent.py` liest nur den Index neben den übrigen Turn-Daten.
   `agent_mcp.py` nennt die aktivierten Server und Werkzeugnamen im App-Kontext
   (ab hier `outside_in_view`) und registriert `list_mcp_tools` und
@@ -16221,7 +16260,8 @@ ein Wörterbuch `app/i18n/de/*.json` (Englisch → Deutsch, `page-*.json` und
   bzw. löscht das Cookie. `request.state.language` trägt die Sprache;
   `/api/`, `/static/`, `/__/`, `/admin`, `/health` und die OAuth-Callbacks
   (`site.OAUTH_CALLBACK_PATHS`) laufen unberührt durch. Die Callback-Seite
-  (`app/core/oauth_callback.page`, Google und GitHub) schreibt ihre Sätze selbst
+  (`app/core/oauth_callback`: `page` für Google und GitHub, `finishing_page` für
+  eigene Werkzeuge) schreibt ihre Sätze selbst
   in der Sprache von `request_language` (Kontext `oauth callback|…`), weil ihre
   Nonce-CSP kein Wörterbuch-Skript zulässt.
 - **Server:** jede deutsche HTML-Antwort durch `i18n.translate_html`
@@ -16557,8 +16597,9 @@ zählen nicht):
   zweite Kopie zu senden, und mehrere `Set-Cookie` einer Antwort bleiben alle
   erhalten. Eine eigene CSP (Nonce) und `Referrer-Policy: no-referrer`
   behalten nur die OAuth-Callbacks (`site.OAUTH_CALLBACK_PATHS`:
-  `/agent/google/callback`, `/agent/github/callback`); `OAuthAccessFilter`
-  schwärzt bei beiden die Query (Code, State) im Access-Log. Alles unter
+  `/agent/google/callback`, `/agent/github/callback`,
+  `/agent/mcp/oauth/callback`); `OAuthAccessFilter`
+  schwärzt bei allen die Query (Code, State) im Access-Log. Alles unter
   `/agent/pages/` (eine vom Agenten geteilte Seite, die im Chat läuft) bekommt
   statt der App-Richtlinie die Sandbox aus `html_page.HEADERS`, bei jedem
   Status, und `X-Frame-Options: SAMEORIGIN`, damit `/app` (`frame-src 'self'`)

@@ -7,6 +7,9 @@
   const option = el('attachMcpOption'), settings = el('mcpSettings');
   if (!option || !settings) return;
   let owner = '', generation = 0, dialog, loaded = false;
+  // The servers as last read, by ID: whether each waits for a sign-in.
+  let known;
+  const learn = servers => { known = new Map(servers.map(s => [s.id, s.sign_in || ''])); };
   const uid = () => window.auth?.currentUser?.uid || '';
   const active = () => owner && owner === uid() && App.agentGoogle?.agentActive() &&
     !App.agentGoogle.usesGoogle() && !App.agentChat?.pick?.()?.device_id;
@@ -80,6 +83,7 @@
       generation++;
       owner = next;
       loaded = false;
+      known = undefined;
       saved.clear();
       App.composerDrafts?.setMcp();
       if (dialog?.open) App.modalDialog.close(dialog);
@@ -89,9 +93,10 @@
     }
     settings.hidden = el('mcpGroup').hidden = !owner;
     option.hidden = !active();
+    if (owner && App.mcpSignIn?.returned(owner)) manage();
   }
   function manage() {
-    App.modalDialog.close(dialog);
+    if (dialog) App.modalDialog.close(dialog);
     el('editSystemPromptBtn')?.click();
     App.settingsTabs?.activate('agentSettingsSection', {focus: true});
     requestAnimationFrame(() => {
@@ -99,6 +104,61 @@
       else settings.scrollIntoView({block: 'center'});
     });
   }
+  // Every "Sign in" goes through here. ``say`` shows one sentence where the
+  // person pressed it; ``target`` is a new server or a known one's ID.
+  async function signIn(target, say) {
+    say('Loading…');
+    try {
+      const outcome = await App.mcpSignIn.start(target, api, owner);
+      if (outcome === 'done') { await refresh(); say(''); }
+      else if (outcome) say(outcome === 'waiting' ? 'Finish signing in in the window that opened.' : '');
+    } catch (error) { say(failed(error)); }
+  }
+  function signInAgain(server, say) {
+    const again = button('Sign in again', event => {
+      event.preventDefault();
+      signIn({id: server.id}, say);
+    });
+    again.dataset.mcpSignIn = server.id;
+    return again;
+  }
+  // A sign-in may have finished in another window: show what it changed.
+  let looking;
+  function refresh() {
+    looking ??= look().finally(() => { looking = null; });
+    return looking;
+  }
+  async function look() {
+    if (!owner) return;
+    const list = el('mcpList');
+    const {servers} = await api('');
+    const before = known;
+    learn(servers);
+    if (!before) return load();
+    const changed = servers.filter(s => before.get(s.id) !== (s.sign_in || ''));
+    let connected;
+    for (const server of changed) {
+      const row = [...list.children].find(item => item.dataset.server === server.id);
+      const next = serverRow(server);
+      if (row) { next.open = row.open; row.replaceWith(next); }
+      else if (loaded && list === el('mcpList')) list.append(next);
+      if (server.sign_in) continue;
+      connected = next;
+      dialog?.querySelector(`[data-mcp-sign-in="${server.id}"]`)?.remove();
+    }
+    if (!connected) return;
+    App.mcpSignIn.settled();
+    settings.querySelector('form')?.remove();
+    count();
+    el('mcpStatus').textContent = '';
+    if (dialog) dialog.querySelector('[role=status]').textContent = '';
+    if (connected.isConnected) {
+      connected.open = true;
+      connected.scrollIntoView({block: 'nearest'});
+    }
+    App.toast?.({message: 'Connected.'});
+  }
+
   async function open() {
     if (!active()) return;
     App.closeAttachMenu?.();
@@ -130,6 +190,7 @@
     try {
       const result = await api(id ? '?chat=' + encodeURIComponent(id) : '');
       if (sheet !== dialog) return;
+      learn(result.servers);
       if (id) remember(id, result.selected);
       selected = new Set(id ? result.selected : draft(temporary) ??
         result.servers.filter(s => s.default).map(s => s.id));
@@ -137,6 +198,7 @@
         const {row, input} = toggle(data(server.name), selected.has(server.id));
         input.value = server.id;
         input.addEventListener('change', () => input.checked ? selected.add(server.id) : selected.delete(server.id));
+        if (server.sign_in) row.firstChild.after(signInAgain(server, text => { status.textContent = text; }));
         list.append(row);
       }
       status.textContent = result.servers.length ? 'These servers receive what the Agent sends to their tools.'
@@ -175,6 +237,7 @@
     try {
       const {servers} = await api('');
       if (epoch !== generation || !list.isConnected) return;
+      learn(servers);
       // Connecting a server can finish before this initial read does.
       const added = new Set([...list.children].map(row => row.dataset.server));
       list.prepend(...servers.filter(s => !added.has(s.id)).map(server => serverRow(server)));
@@ -191,11 +254,14 @@
   function serverRow(server, details) {
     const box = node('details', 'mcp-server');
     box.dataset.server = server.id;
-    const head = node('summary', 'mcp-row');
-    head.append(data(server.name), data(server.host, 'mcp-host'), node('span', 'chevron'));
+    box.dataset.host = server.host;
+    if (server.sign_in) box.dataset.signIn = server.sign_in;
     const body = node('div', 'mcp-body');
     const status = node('div', 'mcp-note');
     status.setAttribute('role', 'status');
+    const head = node('summary', 'mcp-row');
+    head.append(data(server.name), server.sign_in ? signInAgain(server, text => { el('mcpStatus').textContent = text; })
+      : data(server.host, 'mcp-host'), node('span', 'chevron'));
     box.append(head, body, status);
     if (details) draw(details);
     box.addEventListener('toggle', () => {
@@ -213,6 +279,8 @@
       } catch (error) {
         reset?.();
         status.textContent = failed(error);
+        // It may have failed because the sign-in ran out.
+        if (box.isConnected) refresh().catch(() => {});
       } finally {
         box.removeAttribute('aria-busy');
         body.inert = false;
@@ -254,13 +322,16 @@
         if (!await App.confirm({title: 'Remove this server?', body: server.name, confirmLabel: 'Remove'})) return;
         if (!box.isConnected) return;
         run(async () => {
-          await api(base, 'DELETE');
+          const {revoked} = await api(base, 'DELETE');
           box.remove();
           count();
+          if (revoked === false) App.toast?.({message: 'Removed. The service may still list consens: you can end its access there.'});
         });
       });
       actions.append(test, remove);
       body.replaceChildren(row, tools, actions);
+      if (current.sign_in) body.prepend(node('div', 'mcp-note', current.sign_in === 'access'
+        ? 'A tool needs more access. Sign in again to allow it.' : 'The sign-in has expired.'));
       if (!current.tools.length) tools.append(node('div', 'mcp-note', 'This server offers no tools.'));
     }
     return box;
@@ -283,34 +354,79 @@
       form.append(row);
       return input;
     };
-    const name = field('Name', 'text', '', 48);
+    const services = node('div', 'mcp-services');
+    const there = new Set([...el('mcpList').children].map(row => row.dataset.host));
+    for (const service of App.mcpSignIn.SERVICES) {
+      if (there.has(new URL(service.address).host)) continue;
+      const chip = button('', () => {
+        if (form.inert) return;
+        name.value = service.name;
+        address.value = service.address;
+        needs(service.open ? '' : 'sign_in');
+        form.requestSubmit();
+      }, 'mcp-service');
+      chip.append(data(service.name));
+      services.append(chip);
+    }
+    if (services.childElementCount) form.append(services);
     const address = field('Address', 'url', 'https://…', 2048);
-    name.required = address.required = true;
-    const key = field('Key', 'password', App.t('Optional'), 4096);
+    const name = field('Name', 'text', App.t('Optional'), 48);
+    address.required = true;
+    const key = field('Key', 'password', '', 4096);
     const header = field('Header', 'text', 'Authorization (Bearer)', 64);
+    const hint = node('div', 'mcp-note', 'Leave the header blank for a bearer token.');
+    const withKey = [key.parentElement, header.parentElement, hint];
     const actions = node('div', 'mcp-actions');
     const cancel = button('Cancel', () => { form.remove(); count(); });
-    const save = node('button', 'btn', 'Connect');
+    const own = button('Use a key', () => { needs('key'); key.focus(); }, 'text-link mcp-own-key');
+    const save = node('button', 'btn');
     save.type = 'submit';
     const status = node('div', 'mcp-note');
     status.setAttribute('role', 'status');
-    actions.append(cancel, save);
-    form.append(node('div', 'mcp-note', 'Leave the header blank for a bearer token.'), actions, status);
+    const say = text => { status.textContent = text; };
+    actions.append(cancel, own, save);
+    form.append(hint, status, actions);
     el('mcpList').after(form);
-    name.focus();
+
+    // What the server asked for. A changed address has not been asked yet.
+    let wants;
+    function needs(next) {
+      wants = next;
+      for (const part of withKey) part.hidden = next !== 'key';
+      own.hidden = next === 'key';
+      key.required = next === 'key';
+      save.textContent = next === 'sign_in' ? 'Sign in' : 'Connect';
+    }
+    needs('');
+    address.addEventListener('input', () => { if (wants === 'sign_in') { needs(''); say(''); } });
+    address.focus();
     form.onsubmit = async event => {
       event.preventDefault();
       if (form.inert || !form.isConnected) return;
+      let endpoint;
+      try { endpoint = new URL(address.value.trim()).href; }
+      catch { return say('Enter a public HTTPS address.'); }
+      const target = {name: name.value.trim(), address: endpoint};
       form.inert = true;
-      status.textContent = 'Connecting…';
+      if (wants === 'sign_in') {
+        await signIn(target, say);
+        form.inert = false;
+        return;
+      }
+      say('Connecting…');
       try {
-        let endpoint;
-        try { endpoint = new URL(address.value.trim()); }
-        catch { throw new Error('Enter a public HTTPS address.'); }
-        const server = await api('', 'POST', {name: name.value.trim(), address: endpoint.href,
-          key: key.value.trim(), header: header.value.trim()});
-        key.value = '';
+        const server = await api('', 'POST', {...target, key: wants === 'key' ? key.value.trim() : '',
+          header: wants === 'key' ? header.value.trim() : ''});
         if (!form.isConnected) return;
+        if (server.needs) {
+          form.inert = false;
+          needs(server.needs);
+          say(server.note || (server.needs === 'key' ? 'This server needs a key.' : 'This server wants you to sign in.'));
+          (server.needs === 'key' ? key : save).focus();
+          return;
+        }
+        key.value = '';
+        known?.set(server.id, '');
         const row = serverRow(server, server);
         el('mcpList').append(row);
         row.open = true;
@@ -318,7 +434,7 @@
         count();
         row.scrollIntoView({block: 'nearest'});
       } catch (error) {
-        status.textContent = failed(error);
+        say(failed(error));
         form.inert = false;
       }
     };
@@ -334,6 +450,7 @@
   el('mcpAdd').addEventListener('click', add);
   option.addEventListener('click', open);
   el('attachTrigger')?.addEventListener('click', sync, true);
+  App.mcpSignIn?.watch(() => refresh().catch(() => {}));
   window.addEventListener('consensio:auth-state', () => { clearForm(); sync(); });
   for (const event of ['consensio:agent-google-change', 'consensio:agent-actions-change',
     'consensio:attachments-change', 'consensio:run-mode-change']) {

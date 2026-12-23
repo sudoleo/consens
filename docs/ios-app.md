@@ -73,8 +73,8 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   offline oder Dienst nicht erreichbar), `ShellView`, `Router` (`NavigationDeciding` nach `HostPolicy`),
   `BridgeHandler` (`WKScriptMessageHandlerWithReply`), `Dialogs`
   (`alert`/`confirm`/`prompt` und `<input type="file">`), `FilePicker`,
-  `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `GoogleLogin`
-  (`ASWebAuthenticationSession` und Token-Tausch), `OfflineView` (`Cover`
+  `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `WebSignIn`
+  (`ASWebAuthenticationSession`), `GoogleLogin` (Token-Tausch), `OfflineView` (`Cover`
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
   `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `Haptics`,
   `NetworkWatch`, `AppTabBar`, `Shortcuts` (App Intents) und `Door`
@@ -293,6 +293,14 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
   mit dem Ziel als VoiceOver-Beschriftung. Die Tabs bleiben auf der
   Übersicht erreichbar, solange die Tastatur geschlossen ist.
+- **Eine Zeile im Verlauf nach links ziehen** zeigt daneben Anheften und
+  Löschen (`native-list-swipe.js`, im Web gezeichnet wie die Zeile selbst):
+  dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
+  demselben „Rückgängig“. Senkrecht scrollt die Liste, ein Tipp daneben oder
+  ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
+  das Menü.
+- **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
+  Tipp auf Verlauf öffnet die Liste wieder.
 - **Watches** bietet vier Beispiele. Darunter steht dasselbe schmale Feld wie
   im Chat (`.wc.is-resting`). Zeitplan und Endbedingung erscheinen, sobald
   es den Fokus oder Text hat. Eigene Ergänzungen oder eine
@@ -445,6 +453,15 @@ Antwort, ein älteres Web), lädt die App die passende Adresse
   Nur eine Karte mit eigenem Textfeld übernimmt es (`surface: "web"`).
 - Der kleine Chat neben dem Chat und Hinweise sitzen über Feld und Tastatur:
   Er rechnet mit `--keyboard-inset`, sie mit `App.nativeChat.aboveField()`.
+  Den Platz, den die App über dem Feld belegt, meldet `native-chat.js` bei jeder
+  Änderung (`consensio:field-room`) und als `--native-above-field`; damit endet
+  auch der Hinweis am Startfeld über der Zeile der Prüfer oder der Limits.
+- Der Pfeil zur neuesten Nachricht fehlt, solange eine Karte fragt: Mit offener
+  Tastatur läge er auf der Frage.
+- Eigene Abos stehen im Modellmenü gleich benannt („Nutzt dein Claude-Abo“,
+  „Nutzt dein ChatGPT-Abo“). Ein einziger Computer steht unter dem Namen des
+  Abos, mehrere über ihren Modellen. Die Zeile der Limits sagt nur, wie viel
+  übrig ist („62 % übrig“).
 - Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
   die Menüs für Modell, Nachdenken, Prüfer und Plus als `UIMenu` auf. Sie
   liegen bereit, bevor jemand tippt: 150 ms nach jeder Änderung an
@@ -567,7 +584,12 @@ verwerfen die lokale Aufnahme.
 - **Ziehen schließt die Tastatur** (`keyboardDismissMode = .interactive`).
   iOS nimmt dabei dem Feld den Fokus nicht; `KeyboardRelay` tut es nach
   `keyboardDidHide`, wenn nichts in der WebView mehr First Responder ist (eine
-  Hardware-Tastatur tippt also weiter). Der Fokus bleibt beim Sperren des
+  Hardware-Tastatur tippt also weiter). `keyboardWillHide` und
+  `keyboardDidHide` melden der Seite immer die Höhe null, auch wenn das Feld den
+  Fokus behält: Sonst hielt sie Platz für eine Tastatur frei, die weg ist. Nimmt ein langer
+  Druck auf den Text die Tastatur weg, bleibt der Text dabei stehen
+  (`composer-keyboard.js`), sonst liefe er unter dem Finger durch und die Auswahl
+  mit. Die leere Seite selbst ist nicht auswählbar, nur was darauf steht. Der Fokus bleibt beim Sperren des
   Geräts erhalten. `KeyboardDelivery` puffert bei inaktiver Szene nur
   die letzte Tastaturkante und liefert beim Aktivieren eine geänderte
   Höhe mit Dauer null. Die Seite verwirft beim Ausblenden laufende
@@ -615,7 +637,7 @@ App-Version**.
   `firebase.js`) macht daraus `App.native`: `null` im Browser, sonst
   `{version, can(name), saveFile(blob, name), openExternal(url),
   setAppearance('light'|'dark'), setNavigation({tab, visible, language}),
-  signInWithGoogle(), haptic(kind),
+  signInWithGoogle(), webSignIn(url), haptic(kind),
   share(content), ready(), pickFiles({source, count, maxBytes}),
   widgetAccess({action, token})}`. Jede Methode gibt ein Promise; eine Absage
   wirft einen `Error` mit `.code`.
@@ -633,7 +655,7 @@ App-Version**.
 - Anfrage `{v: 1, type, payload}`, Antwort `{ok: true, ...}` oder `{ok:
   false, error}` mit `invalid`, `unsupported` (unbekannte Version oder
   Fähigkeit), `too-large` (Datei über 64 MB), `failed`, `forbidden` (fremde
-  Herkunft oder Frame), `cancelled` (die Person hat Googles Seite
+  Herkunft oder Frame), `cancelled` (die Person hat die Anmeldeseite
   geschlossen).
 
 | Fähigkeit | Payload | Antwort | Im Web |
@@ -650,6 +672,7 @@ App-Version**.
 | `chat-voice` | keine eigene Anfrage | keine | `chat-controls.voice` trägt Phase und Schlüssel. Die App reicht die gewählte Aufnahmetaste an `App.nativeChat.receive` weiter. |
 | `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
+| `web-sign-in` | `{url}` (nur `https`) | `{callback}`: die Adresse `consens-sign-in://callback?…`, bei der die Anmeldung endete | `App.native.webSignIn(url)`: Anmeldung bei einem Dienst unter „Eigene Werkzeuge“ (`agent-mcp-sign-in.js`); unten |
 | `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
 | `ready` | `{}` | `{}` | `native-bridge.js` sagt es selbst, sobald die Seite gemalt hat; die Abdeckung fällt |
@@ -671,6 +694,8 @@ Regeln:
   kennen.
 - Was eine fehlende Fähigkeit im Web bedeutet: ohne `sign-in.google` gibt es
   keinen Google-Knopf (Google sperrt OAuth in eingebetteten WebViews), ohne
+  `web-sign-in` steht bei der Anmeldung eines eigenen Werkzeugs, dass die App
+  zuerst aktualisiert werden muss, ohne
   `universal-links` gilt der Weg der Home-Bildschirm-App (Passwort-Mail statt
   Anmeldelink, `HOME_SCREEN_APP` in `static/firebase.js`).
 
@@ -705,6 +730,26 @@ Anmelden „accounts.google.com“ verwenden“).
   Token-Antwort), `tests/js/native-bridge.test.mjs` und
   `tests/e2e/test_auth_dialog.py` (das Web meldet sich mit dem Token der App
   an). Den echten Weg prüft nur eine Anmeldung von Hand
+  ([smoke-checklist.md](smoke-checklist.md)).
+
+## Bei einem eigenen Werkzeug anmelden
+
+Ein MCP-Server mit Anmeldung ([agent-integrations.md](agent-integrations.md),
+„Your tools“) öffnet seine Anmeldeseite in demselben
+`ASWebAuthenticationSession`-Sheet (`WebSignIn`), das auch Googles Anmeldung
+zeigt. Ein neues Fenster gibt es in der App nicht, und viele Dienste sperren
+ihre Anmeldung in eingebetteten WebViews.
+
+- Der Dienst schickt die Person zu consens zurück. Der Server erkennt am
+  `state` mit dem Vorsatz `app.`, dass die App gefragt hat, und leitet auf
+  `consens-sign-in://callback` weiter. Dieses Schema fängt nur die laufende
+  Session; die App meldet keinen URL-Typ dafür an.
+- Die App gibt die Adresse unverändert an die Seite. Einlösen kann sie nur die
+  WebView, die gefragt hat: Sie hält das HttpOnly-Cookie des Versuchs. Zugangs-
+  und Erneuerungstoken sieht weder die App noch die Seite.
+- Tests: die Fixture `web-sign-in.json` auf beiden Seiten,
+  `tests/js/agent-mcp-sign-in.test.mjs` und `tests/test_mcp_oauth.py`. Den
+  echten Weg prüft nur eine Anmeldung von Hand
   ([smoke-checklist.md](smoke-checklist.md)).
 
 ## Dateien auswählen

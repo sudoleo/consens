@@ -4,7 +4,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 // The page's side of a tap on the app's tab bar. The app marks the tab at
 // once; what it needs back is whether the page takes the tap, and one
 // message for every tap it took (Shell.select).
-function bar({ state = "complete" } = {}) {
+function bar({ state = "complete", start = true } = {}) {
   let popover = false;
   let keepsSettings = false;
   const setNavigation = vi.fn(async () => {});
@@ -30,7 +30,7 @@ function bar({ state = "complete" } = {}) {
       window.App = {
         native: { can: () => true, setNavigation },
         nativeChat: { sync() {}, focus },
-        composer: { isStartScreen: () => true },
+        composer: { isStartScreen: () => start },
         popover: { anyOpen: () => popover, closeAll() { popover = false; } },
         modalDialog: { close: dialog => { if (!keepsSettings) dialog.removeAttribute("open"); } },
         scrollBehavior: () => "auto",
@@ -114,6 +114,30 @@ describe("a tap on the iPhone tab bar", () => {
     p.document.body.append(dialog);
     expect(reach("watches")).toBe(false);
     expect(current()).toBe("chat");
+  });
+
+  // The page Tasks opens from History and stands in the chat's place, also
+  // over an open chat, where the Chat tab has no bar.
+  it("keeps the bar on Tasks and leads back to the list or to the chat", async () => {
+    const p = bar({ start: false });
+    await p.settle();
+    const { body } = p.document;
+    const drawer = p.document.getElementById("appSidebar");
+    p.document.getElementById("viewSwitchConsensus").addEventListener("click", () => body.classList.remove("is-tasks-view"));
+    p.document.getElementById("toggleSidebarButton").click();
+    await p.settle();
+    drawer.classList.remove("active");
+    body.classList.add("is-tasks-view");
+    await p.settle();
+    expect(p.setNavigation.mock.calls.at(-1)[0]).toMatchObject({ tab: "history", visible: true });
+    expect(p.window.App.nativeNavigation.chatInFront()).toBe(false);
+    expect(p.tap("history")).toBe(true);
+    expect(drawer.classList.contains("active")).toBe(true);
+    expect(p.tap("chat")).toBe(true);
+    expect(drawer.classList.contains("active")).toBe(false);
+    expect(body.classList.contains("is-tasks-view")).toBe(false);
+    await p.settle();
+    expect(p.setNavigation.mock.calls.at(-1)[0]).toMatchObject({ tab: "chat", visible: false });
   });
 
   it("is taken on the active tab without a second message", async () => {

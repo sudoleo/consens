@@ -2759,7 +2759,7 @@ span.settings-row-chevron {
   }
 
   #systemPromptModal[data-presentation="page"] .settings-body .settings-category-heading + .settings-group-title,
-  body:not(.viewer-has-workspace) #systemPromptModal[data-presentation="page"] .settings-group.workspace-only + .settings-group-title {
+  body:not(.viewer-has-workspace, .viewer-has-plans) #systemPromptModal[data-presentation="page"] .settings-group.workspace-only + .settings-group-title {
     margin-top: 4px;
   }
 

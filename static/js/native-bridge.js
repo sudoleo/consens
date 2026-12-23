@@ -64,6 +64,10 @@
       // sign-in inside the app's web view, so the app shows it in Safari's
       // sheet. Rejects with code "cancelled" when the person closed it.
       signInWithGoogle: () => post("sign-in.google", {}, "").then(reply => reply.idToken),
+      // The sign-in page of a service, at its https address, in Safari's
+      // sheet. Resolves with the address it came back to. Rejects with code
+      // "cancelled" when the person closed it.
+      webSignIn: url => post("web-sign-in", { url: String(url) }, "").then(reply => reply.callback),
       haptic: kind => post("haptics", { kind }, "").then(() => undefined),
       // True if the person shared it, false if they closed the sheet.
       share: content => post("share", content, "").then(reply => reply.completed === true),

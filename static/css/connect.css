@@ -86,7 +86,8 @@
   .connect-btn.is-light:hover:not(:disabled) { background: var(--selected); }
 }
 @media (pointer: coarse) {
-  .connect-btn.is-small { height: 40px; padding: 0 16px; font-size: 0.9375rem; }
+  .connect-btn.is-small { position: relative; height: 40px; padding: 0 16px; font-size: 0.9375rem; }
+  .connect-btn.is-small::before { content: ""; position: absolute; inset: -2px 0; }
 }
 .connect-link {
   position: relative;

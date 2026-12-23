@@ -108,6 +108,10 @@
           "note": "Siri, Shortcuts, the icon's menu and files opened with the iPhone app. After native-navigation.js and native-chat.js."
         },
         {
+          "file": "static/js/native-list-swipe.js",
+          "note": "App.nativeListSwipe: Pin and Delete beside a chat's row pulled to the left, only in the iPhone app. app-init.js asks it before the drawer follows a finger; the actions are firebase.js' App.chatRow at runtime."
+        },
+        {
           "file": "static/js/notices.js",
           "note": "App.toast (the one notice line; App.undoNotice forwards here), App.composerNotice (input mistakes at the composer)."
         },
@@ -486,6 +490,10 @@
         },
         "static/js/agent-workspace.js",
         "static/js/agent-google.js",
+        {
+          "file": "static/js/agent-mcp-sign-in.js",
+          "note": "App.mcpSignIn: signing in to a server under Your tools, in a window, in this tab or in the app's sheet. Before agent-mcp.js, which starts it."
+        },
         "static/js/agent-mcp.js",
         {
           "file": "static/js/agent-drive.js",

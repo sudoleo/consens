@@ -25,7 +25,7 @@ SITE_URL = normalize_public_site_url(os.environ.get("PUBLIC_SITE_URL"))
 
 
 
-# Where a provider's OAuth redirect lands (Google, GitHub). The query carries
+# Where a provider's OAuth redirect lands (Google, GitHub, a user's MCP server). The query carries
 # the authorization code and state: kept out of the access log, and the page
 # goes out under its own strict policy (app/core/oauth_callback.py).
-OAUTH_CALLBACK_PATHS = ("/agent/google/callback", "/agent/github/callback")
+OAUTH_CALLBACK_PATHS = ("/agent/google/callback", "/agent/github/callback", "/agent/mcp/oauth/callback")

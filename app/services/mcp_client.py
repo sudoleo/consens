@@ -17,7 +17,12 @@ VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 SECONDS = 12
 MAX_RESPONSE = 384_000
 MAX_CATALOG = 256_000
-MAX_TOOLS = 64
+MAX_TOOLS = 128
+# Notion, Hugging Face and others describe single tools in several thousand
+# characters. The model reads one definition at a time, so only the whole
+# catalog has to stay small.
+MAX_DESCRIPTION = 16_000
+MAX_SCHEMA = 32_000
 MAX_OUTPUT = 24_000
 UNREACHABLE = "Couldn’t reach the server."
 REFUSED = "The server refused the key."
@@ -37,6 +42,14 @@ _lookups = (ThreadPoolExecutor(max_workers=CAPACITY, thread_name_prefix="mcp-dns
 
 class MCPError(ValueError):
     pass
+
+
+class Refused(MCPError):
+    """401 or 403. ``challenge`` is the server's WWW-Authenticate, for mcp_oauth.py only."""
+
+    def __init__(self, status, challenge=""):
+        super().__init__(REFUSED)
+        self.status, self.challenge = status, challenge[:8192]
 
 
 def origin(url):
@@ -80,13 +93,49 @@ def definition(item):
     if (not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", name) or not isinstance(schema, dict)
             or schema.get("type") != "object" or not isinstance(description, str) or not isinstance(hints, dict)):
         raise MCPError(INVALID)
-    if len(description) > 2000 or len(encode(schema)) > 12_000 or len(encode(hints)) > 2000:
+    if len(description) > MAX_DESCRIPTION or len(encode(schema)) > MAX_SCHEMA or len(encode(hints)) > 2000:
         raise MCPError(LARGE)
     digest = hashlib.sha256(encode([name, description, schema, hints]).encode()).hexdigest()
     title = item.get("title") or hints.get("title") or name
     title = " ".join(title.split())[:100]
     return {"name": name, "title": title if title and title.isprintable() else name, "description": description,
             "schema": schema, "hash": digest, "read_only": hints.get("readOnlyHint") is True}
+
+
+async def send(transport, method, url, headers, **body):
+    """One request to a public HTTPS address, pinned to the IP that was checked.
+
+    Every address a server names goes through here. No client: no cookie jar,
+    no redirects of its own and no httpx request log (URLs can contain secrets)."""
+    origin(url)
+    target, host, hostname = await source_documents.pinned_target(url, lookups=_lookups)
+    request = httpx.Request(method, target, headers={"User-Agent": "consens.io/1", "Accept-Encoding": "identity",
+                                                     **headers, "Host": host},
+                            extensions={"sni_hostname": hostname}, **body)
+    return await transport.handle_async_request(request)
+
+
+def bounded(work, seconds=None):
+    """Run ``await work(transport)`` in its own slot and within one deadline."""
+    async def run():
+        if not _slots.acquire(blocking=False):
+            raise MCPError(BUSY)
+        try:
+            async with asyncio.timeout(seconds or SECONDS), httpx.AsyncHTTPTransport(trust_env=False) as transport:
+                return await work(transport)
+        except MCPError:
+            raise
+        except ValueError as exc:
+            if str(exc) == "dns_busy":
+                raise MCPError(BUSY) from None
+            raise MCPError(ADDRESS if str(exc) in {"unsafe_url", "unsafe_address"} else INVALID) from None
+        except (KeyError, TypeError, RecursionError, AttributeError, OverflowError):
+            raise MCPError(INVALID) from None
+        except (OSError, TimeoutError, httpx.HTTPError):
+            raise MCPError(UNREACHABLE) from None
+        finally:
+            _slots.release()
+    return asyncio.run(run())
 
 
 async def _messages(response):
@@ -122,8 +171,13 @@ async def _messages(response):
 
 class Session:
     def __init__(self, address, auth):
-        self.address, self.auth = address, auth
-        self.headers = {"Accept": "application/json, text/event-stream", "Accept-Encoding": "identity"}
+        self.address = address
+        self.authorize(auth)
+
+    def authorize(self, auth):
+        """Start over with these credentials; the server's session belonged to the old ones."""
+        self.auth = auth
+        self.headers = {"Accept": "application/json, text/event-stream"}
         if auth["type"] == "bearer":
             self.headers["Authorization"] = "Bearer " + auth["key"]
         elif auth["type"] == "header":
@@ -143,18 +197,14 @@ class Session:
             # Neither a key nor the agent's arguments may follow an origin change.
             if origin(url) != origin(self.address):
                 raise MCPError(ADDRESS)
-            target, host, hostname = await source_documents.pinned_target(url, lookups=_lookups)
-            request = httpx.Request("POST", target, headers={**self.headers, "Host": host},
-                                    json=body, extensions={"sni_hostname": hostname})
-            # No client cookie jar or httpx request log (URLs can contain secrets).
-            response = await transport.handle_async_request(request)
+            response = await send(transport, "POST", url, self.headers, json=body)
             try:
                 status = response.status_code
                 if status in (307, 308):
                     url = urljoin(url, response.headers["location"])
                     continue
                 if status in (401, 403):
-                    raise MCPError(REFUSED)
+                    raise Refused(status, ", ".join(response.headers.get_list("www-authenticate")))
                 if status >= 500 or status == 429:
                     raise MCPError(UNREACHABLE)
                 if notification and status in (200, 202, 204):
@@ -190,9 +240,12 @@ class Session:
                 await response.aclose()
         raise MCPError(ADDRESS)
 
+    async def hello(self, transport):
+        return await self._rpc(transport, "initialize", {"protocolVersion": VERSIONS[0], "capabilities": {},
+                               "clientInfo": {"name": "consens.io", "version": "1"}})
+
     async def _list(self, transport):
-        hello = await self._rpc(transport, "initialize", {"protocolVersion": VERSIONS[0], "capabilities": {},
-                                "clientInfo": {"name": "consens.io", "version": "1"}})
+        hello = await self.hello(transport)
         version = hello.get("protocolVersion")
         capabilities = hello.get("capabilities")
         if (version not in VERSIONS or not isinstance(capabilities, dict)
@@ -223,38 +276,22 @@ class Session:
             params = {"cursor": cursor}
         raise MCPError(LARGE)
 
-    async def _run(self, call):
-        if not _slots.acquire(blocking=False):
-            raise MCPError(BUSY)
-        try:
-            async with asyncio.timeout(SECONDS), httpx.AsyncHTTPTransport(trust_env=False) as transport:
-                if call is None:
-                    return await self._list(transport)
-                result = await self._rpc(transport, "tools/call", call)
-                if isinstance(result.get("structuredContent"), dict):
-                    output = encode(result["structuredContent"])
-                else:
-                    output = "\n".join(block["text"] for block in result["content"] if block["type"] == "text")
-                output.encode()
-                return {"data": output[:MAX_OUTPUT], "truncated": len(output) > MAX_OUTPUT}
-        except MCPError:
-            raise
-        except ValueError as exc:
-            if str(exc) == "dns_busy":
-                raise MCPError(BUSY) from None
-            raise MCPError(ADDRESS if str(exc) in {"unsafe_url", "unsafe_address"} else INVALID) from None
-        except (KeyError, TypeError, RecursionError, AttributeError, OverflowError):
-            raise MCPError(INVALID) from None
-        except (OSError, TimeoutError, httpx.HTTPError):
-            raise MCPError(UNREACHABLE) from None
-        finally:
-            _slots.release()
+    async def _run(self, transport, call):
+        if call is None:
+            return await self._list(transport)
+        result = await self._rpc(transport, "tools/call", call)
+        if isinstance(result.get("structuredContent"), dict):
+            output = encode(result["structuredContent"])
+        else:
+            output = "\n".join(block["text"] for block in result["content"] if block["type"] == "text")
+        output.encode()
+        return {"data": output[:MAX_OUTPUT], "truncated": len(output) > MAX_OUTPUT}
 
     def catalog(self):
-        return asyncio.run(self._run(None))
+        return bounded(lambda transport: self._run(transport, None))
 
     def call(self, name, arguments):
-        return asyncio.run(self._run({"name": name, "arguments": arguments}))
+        return bounded(lambda transport: self._run(transport, {"name": name, "arguments": arguments}))
 
 
 def _echoed(value, key):
