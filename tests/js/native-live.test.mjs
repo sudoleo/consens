@@ -8,13 +8,13 @@ const agent = (more = {}) => ({ runId: "r1", status: "running", startedAt: 1000,
   config: { executionMode: "agent", agentSettings: { model_id: "sonnet" } }, ...more });
 
 function boot({ active = true, capable = true, hidden = false, answers = [], allowed = true } = {}) {
-  const state = { runs: [], hidden, active, waits: [] };
+  const state = { runs: [], hidden, active, waits: [], open: 0 };
   const calls = { live: [], requests: [] };
   const { window } = loadScripts(["static/js/tab-status.js", "static/js/native-live.js"], {
     before(w) {
       Object.defineProperty(w.document, "hidden", { configurable: true, get: () => state.hidden });
       const later = w.setTimeout.bind(w);
-      w.setTimeout = (work, ms) => { state.waits.push(ms); return later(work, 0); };
+      w.setTimeout = (work, ms) => { state.waits.push(ms); state.open += 1; return later(() => { state.open -= 1; work(); }, 0); };
       w.App = {
         t: text => text,
         native: {
@@ -43,7 +43,8 @@ function boot({ active = true, capable = true, hidden = false, answers = [], all
     async emit(...runs) {
       state.runs = runs;
       window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change"));
-      await settle();
+      // Until no pause of its own is left, however slowly the computer runs them.
+      do await settle(); while (state.open);
     },
   };
 }
