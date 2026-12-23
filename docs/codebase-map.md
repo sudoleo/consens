@@ -12397,6 +12397,11 @@ setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
 und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere
 Felder, die Karte `#agentHold`, per Tab erreichte Knöpfe, Leertaste und Kürzel.
 Das Einfügen selbst entscheidet `App.attachments.paste(clipboard)`.
+Eine Rückfrage der KI (`.agent-ask-card.is-choice`/`.is-question` in `#agentHold`)
+beantworten die Ziffern 1 bis 9, solange das Feld leer ist, mehrere Antworten
+schickt Enter ab. `number(card)` schreibt die Ziffer als `data-key` an die Antwort
+(sichtbar nur bei feinem Zeiger). Freigaben, Bestätigungen und Pausen reagieren nie
+auf eine einzelne Taste; die Schutzzeit von `hold-guard.js` gilt auch hier.
 
 **Eigene Prompts** (`saved-prompts.js`, `#savedPromptsDialog`): Router
 `saved_prompts.py` (`GET/POST /prompts`, `PUT/DELETE /prompts/{id}`), Service

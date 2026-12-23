@@ -149,3 +149,73 @@ describe("opening a chat", () => {
     expect(ctx.inField()).toBe(false);
   });
 });
+
+describe("a question of the AI", () => {
+  function asked(kind, inner, more = {}) {
+    const ctx = boot(more);
+    const host = ctx.at("agentHold");
+    host.innerHTML = `<section class="agent-hold-card agent-ask-card ${kind}">${inner}</section>`;
+    ctx.window.App.composerKeys.number(host.firstElementChild);
+    ctx.settling = false;
+    ctx.window.App.holdGuard = { settling: node => node === host && ctx.settling };
+    ctx.clicks = [];
+    host.addEventListener("click", event => ctx.clicks.push(event.target.textContent));
+    return ctx;
+  }
+  const CHOICES = `<div class="agent-hold-actions"><button class="agent-ask-choice">Red</button><button class="agent-ask-choice">Blue</button></div>`;
+
+  it.each(["is-choice", "is-question"])("is answered with its digit from the empty field and from the page (%s)", kind => {
+    const ctx = asked(kind, CHOICES);
+    expect([...ctx.document.querySelectorAll(".agent-ask-choice")].map(button => button.dataset.key)).toEqual(["1", "2"]);
+    ctx.field.focus();
+    expect(ctx.press("2").defaultPrevented).toBe(true);
+    ctx.field.blur();
+    ctx.press("1");
+    expect(ctx.clicks).toEqual(["Blue", "Red"]);
+    // No third answer: the digit is a letter like any other.
+    expect(ctx.press("3").defaultPrevented).toBe(false);
+  });
+
+  it("leaves a digit in a message alone, one meant for a menu, and one that came before the card could be read", () => {
+    const ctx = asked("is-question", CHOICES);
+    ctx.field.focus();
+    ctx.field.value = "Room ";
+    expect(ctx.press("1").defaultPrevented).toBe(false);
+    ctx.field.value = "";
+    ctx.menuOpen = true;
+    ctx.press("1");
+    ctx.menuOpen = false;
+    ctx.press("1", { metaKey: true });
+    ctx.settling = true;
+    // It is swallowed, or the field would hold a "1" when the card is ready.
+    expect(ctx.press("1").defaultPrevented).toBe(true);
+    expect(ctx.clicks).toEqual([]);
+  });
+
+  it("takes several answers, and sends them with Enter", () => {
+    const ctx = asked("is-question", `<div class="agent-ask-rows"><button class="agent-ask-row" role="checkbox" aria-checked="false">Red</button>
+      <button class="agent-ask-row" role="checkbox" aria-checked="false">Blue</button></div>
+      <div class="agent-hold-actions"><button class="btn agent-hold-continue">Send answer</button></div>`);
+    ctx.field.focus();
+    expect(ctx.press("Enter").defaultPrevented).toBe(false);
+    ctx.press("2");
+    ctx.document.querySelectorAll(".agent-ask-row")[1].setAttribute("aria-checked", "true");
+    ctx.press("Enter");
+    expect(ctx.clicks).toEqual(["Blue", "Send answer"]);
+  });
+
+  it.each([["a permission", "is-command"], ["a confirmation", "is-confirm"], ["a pause", ""]])("never lets %s through on one key", (_, kind) => {
+    const ctx = asked(kind, `<div class="agent-hold-actions"><button class="agent-ask-choice agent-hold-deny">Stop here</button>
+      <button class="agent-ask-choice agent-hold-continue">Allow once</button></div>`);
+    ctx.field.focus();
+    for (const key of ["1", "2", "Enter", "y"]) ctx.press(key);
+    expect(ctx.clicks).toEqual([]);
+    expect(ctx.document.querySelector("[data-key]")).toBeNull();
+  });
+
+  it("stays with its buttons on a phone", () => {
+    const ctx = asked("is-choice", CHOICES, { mouse: false });
+    ctx.press("1", {}, ctx.field);
+    expect(ctx.clicks).toEqual([]);
+  });
+});

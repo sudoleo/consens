@@ -3344,6 +3344,7 @@
       shownHold = asked;
       const card = holdCard(context, hold, shownHold);
       card.tabIndex = -1;
+      App.composerKeys?.number(card);
       host.replaceChildren(card);
     } else if (host.dataset.reasons !== reasons) {
       // The same pause with another reason (a second halt): only its

@@ -15,6 +15,7 @@
 //                  a menu that closed on it counts
 //   free(target)   a key pressed there belongs to nobody
 //   stops(event)   Escape there means the answer that is being written
+//   number(card)   gives the answers of a question their digits (agent-chat.js)
 //   arrive()       the caret goes into the field, unless something has it
 // =====================================================================
 (function () {
@@ -36,7 +37,12 @@
   }
   let covered = false;
   // Before every handler that closes something on this very key.
-  window.addEventListener("keydown", () => { covered = coveredNow(); }, true);
+  window.addEventListener("keydown", event => {
+    covered = coveredNow();
+    if (!answers(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
 
   function free(target) {
     if (!target || target === document.body || target === document.documentElement) return true;
@@ -72,6 +78,36 @@
     const input = field();
     if (event.target === input) return !input.value.trim() && !App.quote?.has?.() && !window.pendingAttachments?.length;
     return free(event.target);
+  }
+
+  // A question of the AI is answered with its digit while the field is empty,
+  // several answers with Enter after them. Only a question: a permission and
+  // a pause never go through on a single key.
+  const QUESTION = "#agentHold:not([hidden]) .agent-ask-card:is(.is-choice, .is-question)";
+  const ANSWERS = ".agent-hold-actions > .agent-ask-choice, .agent-ask-row";
+  function number(card) {
+    if (!card.matches(".agent-ask-card:is(.is-choice, .is-question)")) return;
+    [...card.querySelectorAll(ANSWERS)].slice(0, 9).forEach((button, index) => {
+      button.dataset.key = String(index + 1);
+      button.setAttribute("aria-keyshortcuts", String(index + 1));
+    });
+  }
+  function answers(event) {
+    const enter = event.key === "Enter";
+    if (!enter && !/^[1-9]$/.test(event.key)) return false;
+    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || App.isComposingKey?.(event) || covered || marked()) return false;
+    const card = document.querySelector(QUESTION);
+    const input = field();
+    if (!card || !desk?.matches || input?.value || App.dictation?.busy?.()) return false;
+    const inCard = card.contains(event.target);
+    if (event.target !== input && !inCard && !free(event.target)) return false;
+    // On a control Enter presses that control.
+    if (enter && event.target !== input) return false;
+    const button = enter ? card.querySelector(".agent-ask-row[aria-checked=true]") && card.querySelector(".agent-hold-continue")
+      : card.querySelector(`[data-key="${event.key}"]`);
+    if (!button) return false;
+    if (!App.holdGuard?.settling(card.parentElement)) button.click();
+    return true;
   }
 
   window.addEventListener("keydown", event => {
@@ -114,5 +150,5 @@
     setTimeout(() => { if (!App.chatSelect?.active?.()) arrive(); }, 0);
   });
 
-  App.composerKeys = Object.freeze({ coveredNow, covered: () => covered, free, stops, arrive });
+  App.composerKeys = Object.freeze({ coveredNow, covered: () => covered, free, stops, number, arrive });
 })();
