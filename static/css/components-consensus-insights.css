@@ -488,7 +488,7 @@ button.cx-card-logo:focus-visible {
   display: none;
 }
 
-:is(.insight-preview, .claim-popover:not(.is-modal)):has(> .cx-card-pin) > .cx-card > :is(.cx-card-title:first-child, .visually-hidden:first-child + *) {
+:is(.insight-preview, .claim-popover:not(.is-modal)) > .cx-card.has-pin > :is(.cx-card-title:first-child, .visually-hidden:first-child + *) {
   padding-right: 24px;
 }
 
