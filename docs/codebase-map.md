@@ -4749,6 +4749,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Deshalb blendet ein Follow-up den bisherigen Konsens auch NICHT mehr beim
   Absenden aus, sondern erst beim Archivieren: bis dahin ist er die Antwort auf
   die Frage, die oben noch als Kopf steht.
+  `App.readingPlace` (`reading-place.js`, davor) merkt sich je Chat die
+  Lesestelle: den obersten sichtbaren `[data-turn-key]` (nur seine Kennung) und
+  seinen Abstand zur Oberkante, dazu `scrollY`. Beim Öffnen nimmt
+  `chatScroll.opened()` sie mit `take()` einmal; ist seither eine Antwort
+  dazugekommen oder fertig geworden, steht der Chat wie sonst an seiner neuesten
+  Frage. Gemerkt wird beim Wechsel der Registry, vor dem Zeichnen eines
+  gespeicherten Chats (`openBookmark` → `leaving(id)`), unter Watches/Aufgaben
+  (`watch.js` → `aside()`) und bei `pagehide` in `sessionStorage`
+  (`consens.readingPlaces`, höchstens 40, nur für dasselbe Konto, nie temporäre
+  Chats, keine Texte). Ein Suchtreffer (`returnTo`) geht vor.
   `App.chatScroll` (`chat-scroll.js`, nach `app-core.js` in `bundles.json`) steuert
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
   `App.revealSentMessage()` → `sent()` die neue Frage (`#threadPendingAsk`
@@ -5716,16 +5726,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `dialog` (angedockter Leser zählt nicht) und nichts Ungespeichertes im Bild
   (Start, Watch-Seite oder gespeicherter Chat; ein Gast-Ergebnis oder ein
   fehlgeschlagener Lauf blockiert). Vor `location.reload()` merkt es sich in
-  `sessionStorage` (`consens.appUpdate.restore`) uid + `bookmarkId` und die
-  Lesestelle (`place`: der oberste sichtbare `[data-turn-key]` und sein Abstand
-  zur Oberkante, dazu `scrollY`); nach dem Neuladen öffnet es beim ersten
-  `consensio:auth-state` desselben Kontos `window.openBookmark(id)` mit
-  `App.chatScroll.returnTo(fn)` davor — das Öffnen steht dann ohne Fahrt an
-  genau dieser Stelle und hält sie, solange das Layout nachzieht (trägt die
-  Adresse den Chat, öffnet ihn `chat-address.js`, und von hier kommt nur die Stelle); weil die neue
-  Seite verborgen lädt, holt `opened()` das beim ersten `visibilitychange`
-  nach, und eine Stelle, die ein Öffnen nicht einnehmen konnte (offener Dialog,
-  anderer Chat), verfällt, statt den nächsten Chat zu verschieben —, solange der
+  `sessionStorage` (`consens.appUpdate.restore`) uid + `bookmarkId`; nach dem Neuladen öffnet es beim ersten
+  `consensio:auth-state` desselben Kontos `window.openBookmark(id)` (trägt die
+  Adresse den Chat, öffnet ihn `chat-address.js`). Die Lesestelle bringt
+  `reading-place.js` zurück; weil die neue Seite verborgen lädt, holt `opened()`
+  das beim ersten `visibilitychange` nach —, solange der
   Nutzer noch auf dem leeren Start ist
   (max. 5 min alt). War der Anmeldestand schon bekannt, bevor das deferred
   App-Bundle lief (das Firebase-Modul war fertig, das Bundle lud noch), ist das

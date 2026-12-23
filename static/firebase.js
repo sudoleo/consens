@@ -3741,6 +3741,7 @@ window.openBookmark = async function (bookmarkId, { quiet = false } = {}) {
   // marked before anything loads.
   window.App.chatScroll?.closeMenu?.();
   const fromWatches = document.body.classList.contains("is-watch-view");
+  window.App.readingPlace?.leaving(bookmarkId);
   window.App.watch?.leave?.();
   syncActiveBookmark(bookmarkId);
   const requestEpoch = ++bookmarkViewEpoch;

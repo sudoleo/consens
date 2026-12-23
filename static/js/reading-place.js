@@ -1,0 +1,116 @@
+// =====================================================================
+// reading-place.js
+// App.readingPlace: a chat opens again where it was being read, also after a
+// reload. A chat with something new since then, and one that was never read
+// here, opens at its newest question (chat-scroll.js opened()).
+//
+// A place is the turn at the top of the window and how far it stands from
+// there: a pixel offset alone would miss once an answer above folds or a
+// picture loads. Kept per tab, for the account that was reading. Only the
+// ids of chats and turns are stored, never their text.
+//
+// Exports: window.App.readingPlace
+//   leaving(id)   another chat (id) is about to be drawn over this one
+//   aside(on)     Watches or Tasks cover the chat (on), or give it back
+//   take()        where the chat on screen stood, once: a function giving
+//                 the scroll offset, or null
+// =====================================================================
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const KEY = "consens.readingPlaces";
+  const KEEP = 40;
+  const TURNS = ".container [data-turn-key]";
+  const registry = () => App.runRegistry;
+  const uid = () => App.authState?.uid || window.__consensioAuthState?.uid || "";
+
+  let places = new Map();
+  try {
+    places = new Map(JSON.parse(sessionStorage.getItem(KEY) || "[]"));
+    sessionStorage.removeItem(KEY);
+  } catch (_) { /* no storage: the places of this page alone */ }
+  // The chat that is drawn, its run, and whether another page covers it.
+  let current = "", run = "", covered = false;
+
+  function onScreen() {
+    const runs = registry();
+    if (!runs || runs.opening?.()) return "";
+    const live = runs.visible();
+    if (live) return live.config?.temporary ? "" : live.basis?.bookmarkId || live.bookmark?.id || "";
+    const chosen = runs.getSelectedConversationIdentity?.();
+    return chosen?.temporary ? "" : chosen?.bookmarkId || "";
+  }
+  // The first part of thread-history.js turnKey: the rest of the key changes
+  // while a finished answer is still being checked.
+  function idOf(turn) {
+    try { return String(JSON.parse(turn.dataset.turnKey)[0] || ""); } catch (_) { return ""; }
+  }
+  // What tells a new answer: the newest turn, and whether one is on its way.
+  function newest() {
+    const turns = document.querySelectorAll(TURNS);
+    return `${turns.length ? idOf(turns[turns.length - 1]) : ""}|${run && registry()?.isExecuting?.(run) ? "writing" : ""}`;
+  }
+
+  function save() {
+    if (!current || covered || document.body.classList.contains("is-hero")) return;
+    const top = document.querySelector(".app-mobile-header")?.getBoundingClientRect().bottom || 0;
+    const place = { uid: uid(), newest: newest(), y: Math.round(window.scrollY) };
+    for (const turn of document.querySelectorAll(TURNS)) {
+      if (!turn.getClientRects().length) continue;
+      const rect = turn.getBoundingClientRect();
+      if (rect.bottom <= top) continue;
+      place.turn = idOf(turn);
+      place.offset = Math.round(rect.top);
+      break;
+    }
+    places.delete(current);
+    places.set(current, place);
+    if (places.size > KEEP) places.delete(places.keys().next().value);
+  }
+
+  function topOf(place) {
+    const turn = place.turn && [...document.querySelectorAll(TURNS)].find(node => idOf(node) === place.turn);
+    if (turn && turn.getClientRects().length) return window.scrollY + turn.getBoundingClientRect().top - place.offset;
+    return place.y;
+  }
+
+  function take() {
+    const id = onScreen();
+    const place = id && places.get(id);
+    covered = false;
+    if (!place) return null;
+    places.delete(id);
+    return place.uid === uid() && place.newest === newest() ? () => topOf(place) : null;
+  }
+
+  function leaving(id) {
+    if (!current || id === current) return;
+    save();
+    current = "";
+    covered = false;
+  }
+  function aside(on) {
+    if (on) save();
+    else places.delete(current);
+    covered = on;
+  }
+
+  // The event comes before the page changes; where a chat is drawn first
+  // (firebase.js openBookmark), leaving() has been called already.
+  window.addEventListener("consensio:run-registry-change", () => {
+    const id = onScreen();
+    if (id !== current) {
+      // The registry is already with the next chat, `run` is still this one's.
+      save();
+      current = id;
+      covered = false;
+    }
+    run = registry()?.visible?.()?.runId || "";
+  });
+  window.addEventListener("pagehide", () => {
+    save();
+    try { sessionStorage.setItem(KEY, JSON.stringify([...places])); } catch (_) { /* as above */ }
+  });
+
+  App.readingPlace = Object.freeze({ leaving, aside, take });
+})();

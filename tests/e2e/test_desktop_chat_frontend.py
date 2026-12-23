@@ -78,6 +78,22 @@ def test_back_and_forward_go_from_chat_to_chat(desk):
     assert path(page) == "/app"
 
 
+def test_a_chat_opens_again_where_it_was_being_read(desk):
+    page = desk
+    opened(page, "Mietvertrag prüfen", "Und die Kaution?")
+    heading = "() => Math.round([...document.querySelectorAll('.container h2')].find(node => node.textContent === 'Abschnitt 9').getBoundingClientRect().top)"
+    page.mouse.move(700, 450)
+    page.evaluate(f"() => window.scrollBy(0, ({heading})() - 200)")
+    stood = page.evaluate(heading)
+    opened(page, "Bewerbung kürzen", "Kürze die Bewerbung.")
+    opened(page, "Mietvertrag prüfen", "Und die Kaution?")
+    assert abs(page.evaluate(heading) - stood) <= 2
+    page.reload()
+    expect(page.locator("#threadAskText")).to_have_text("Und die Kaution?")
+    page.wait_for_timeout(700)
+    assert abs(page.evaluate(heading) - stood) <= 2
+
+
 def test_a_chat_that_is_gone_leads_to_the_start_screen(desk):
     page = desk
     opened(page, "Bewerbung kürzen", "Kürze die Bewerbung.")
