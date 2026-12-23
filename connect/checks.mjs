@@ -68,10 +68,10 @@ export class Checks {
 
   /** A new message: it never waits for the mending of the answer before it. */
   begun(run) {
-    const { chat, check } = run;
+    const { chat, check, signedIn } = run;
     this.reviews.mender.forget(chat);
     for (const other of this.runs.of(chat)) if (other.mending) this.runs.stop(chat, other.request, "newer_message");
-    if (check?.source === "other") run.reader = this.runs.gate.chosen(check.provider);
+    if (check?.source === "other") run.reader = this.runs.gate.chosen(check.provider, signedIn);
   }
 
   /**
@@ -138,9 +138,9 @@ export class Checks {
    * The person took one of several answers (several.mjs), and only that one is
    * checked. Whoever wrote it is over by then, so of its work the reviewer gets
    * what the turn shows of it. `wishes`: the `check` for each plan, which the
-   * person asks for only now.
+   * person asks for only now, `signedIn` (providers.now) who was there then.
    */
-  picked(turn, answer, wishes, { device }) {
+  picked(turn, answer, wishes, { device, signedIn }) {
     this.reviews.mender.picked(turn, answer);
     const check = this.read(wishes?.[turn.provider], turn.provider);
     if (!this.fits(turn, check) || turn.agent_review) return;
@@ -151,7 +151,7 @@ export class Checks {
     const wish = this.wish({ provider: turn.provider, check });
     if (gate.refused({ ground, wish })) return;
     const { who = UNKNOWN } = store.get(turn.chat_id).sessions[turn.provider] || {};
-    this.reviews.start(turn, { ...this.wanted(check), log: kept, ground, wish, whose: this.whose({ check, who, reader: gate.chosen(check.provider) }) });
+    this.reviews.start(turn, { ...this.wanted(check), log: kept, ground, wish, whose: this.whose({ check, who, reader: gate.chosen(check.provider, signedIn) }) });
   }
 
   /** Where the answer of a turn was written. Of several answers each has its own copy of the project. */

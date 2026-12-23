@@ -231,6 +231,7 @@ export class Api {
     const ids = Array.isArray(body.file_ids) ? body.file_ids : [];
     const files = ids.map((file) => this.store.file(id, file));
     if (ids.length > FILES || new Set(ids).size !== ids.length || files.includes(null)) return refuse(422, "invalid_request", "Invalid file IDs");
+    const signedIn = this.providers.now();
     // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
     for (const { provider, model } of models) {
       if (this.providers.refusal(provider, model) !== "signed_out") continue;
@@ -252,7 +253,7 @@ export class Api {
     const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: namedModels(body.consens_models) }), place, device, signed,
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: namedModels(body.consens_models) }), place, device, signed, signedIn,
       timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -289,7 +290,7 @@ export class Api {
     const { several } = this.runs;
     const found = this.store.findTurn(id, turnId);
     if (!found?.agent_settings.several || !several.offers(id, found, body.answer)) return gone();
-    const from = this.permit(asked, id);
+    const from = { ...this.permit(asked, id), signedIn: this.providers.now() };
     const run = this.runs.running.get(id);
     if (run) {
       this.runs.stop(id, run.request);
@@ -381,6 +382,7 @@ export class Api {
 
   /** A plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
   async review({ json: body }, id, turnId) {
+    const signedIn = this.providers.now();
     const request = body.client_request_id;
     const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
     const effortId = body.reasoning_effort || "default";
@@ -397,7 +399,7 @@ export class Api {
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(turn, {
       // Whoever is signed in now is who the person asks, also where somebody else wrote the answer.
-      whose: this.runs.gate.chosen(provider), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true, own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
+      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true, own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }

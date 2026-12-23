@@ -44,9 +44,9 @@ export class Gate {
     return this.account(provider);
   }
 
-  /** The same for a check, which keeps to that account until it is over. */
-  chosen(provider) {
-    return this.providers.chosen(provider);
+  /** Whom a check was asked of, by what was known `then` (`providers.now`): it keeps to that account until it is over. */
+  chosen(provider, then) {
+    return this.providers.chosen(provider, then);
   }
 
   /** `begin` of a request by `run`, whose plan can be used up meanwhile (`spent`). `given()` is what holds after the look. */

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { computer, newChat, question, until } from "./helpers.mjs";
+import { computer, frames, newChat, question, until } from "./helpers.mjs";
 
 const MODELS = { claude: "plan:claude:opus", chatgpt: "plan:chatgpt:gpt-test" };
 const OTHER = { claude: "chatgpt", chatgpt: "claude" };
@@ -153,3 +153,86 @@ for (const how of [{ depth: "answer" }, { depth: "work" }, { depth: "along" }, {
     assert.deepEqual(await askedFor(t, { ...how, meanwhile: ({ move }, asked) => { if (asked < 3) move(); } }), ["check by a"]);
   });
 }
+
+/** Two people take turns in a terminal while the program has still to wait for something else before it can look who is there. */
+async function waited(t, how) {
+  const all = await computer(t, { pace: 8 });
+  const { app, server, drivers } = all;
+  app.checks.room = async () => true;
+  const out = [];
+  await signedIn(all, "chatgpt", { before: () => {}, out: [] });
+  const person = await signedIn(all, "claude", { before: () => {}, out });
+  let mark = 0;
+  drivers.claude.marks = () => mark;
+  await app.providers.look("claude");
+  const signIn = (id) => { person.id = id; mark += 1; };
+  const chat = await newChat(server);
+  const check = { source: "other", model_id: MODELS.claude, depth: "work", findings_to_agent: true };
+  /** The look at `provider`, whom the program takes for signed out, ends only after `meanwhile`. */
+  const outdated = (provider, meanwhile) => {
+    app.providers.set(provider, { state: "signed_out" });
+    app.providers.looked[provider] = 0;
+    const { look } = drivers[provider];
+    drivers[provider].look = async () => {
+      drivers[provider].look = look;
+      meanwhile();
+      return look();
+    };
+  };
+  const send = (more) => server.ask("POST", "/agent", question(chat, "steps", { model_id: MODELS.chatgpt, ...more }));
+  await how({ app, server, drivers, chat, check, signIn, outdated, send });
+  await until(() => app.runs.idle);
+  return out.filter((one) => one.startsWith("check"));
+}
+const click = (server, chat, turn) => server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, { client_request_id: "check-1", model_id: MODELS.claude, reasoning_effort: "default", findings_to_agent: true });
+
+test("a message counts from when it came, also while its own plan is looked up", async (t) => {
+  assert.deepEqual(await waited(t, async ({ outdated, signIn, send, check }) => {
+    outdated("chatgpt", () => signIn("b"));
+    await send({ check });
+  }), []);
+});
+
+test("a click counts from when it came, also where its plan was taken for signed out", async (t) => {
+  const clicked = (meanwhile) => async ({ outdated, server, chat, send }) => {
+    const { turn } = (await send()).frames.at(-1).data;
+    outdated("claude", meanwhile);
+    await click(server, chat, turn);
+  };
+  assert.deepEqual(await waited(t, (all) => clicked(() => all.signIn("b"))(all)), []);
+  assert.deepEqual(await waited(t, clicked(() => {})), ["check by a"], "whoever was there all along");
+});
+
+test("one of several answers counts from when it was taken, also while the others are being stopped", async (t) => {
+  const taken = (meanwhile) => async ({ app, server, drivers, chat, check }) => {
+    drivers.claude.pace = 100;
+    const models = [MODELS.chatgpt, MODELS.claude].map((model_id) => ({ model_id, reasoning_effort: "default" }));
+    const written = server.request("POST", "/agent", question(chat, "slow", { ...models[0], models }));
+    const list = () => frames(written.text()).findLast(({ type, data }) => type === "activity" && data.name === "ask_several")?.data.helpers || [];
+    const quick = await until(() => list().find(({ state }) => state === "done"));
+    const run = app.runs.running.get(chat);
+    const [turn] = app.store.get(chat).turns;
+    const picking = server.ask("POST", `/agent/chats/${chat}/turns/${turn}/pick`, { answer: quick.id, checks: { chatgpt: check } });
+    await until(() => run.stopping);
+    assert.ok(app.runs.running.has(chat), "the other one is still being stopped");
+    meanwhile();
+    assert.equal((await picking).status, 200);
+  };
+  assert.deepEqual(await waited(t, (all) => taken(() => all.signIn("b"))(all)), []);
+  assert.deepEqual(await waited(t, taken(() => {})), ["check by a"], "whoever was there all along");
+});
+
+test("who comes back only after somebody else was seen is not the one who was asked", async (t) => {
+  assert.deepEqual(await waited(t, async ({ drivers: { claude }, signIn, server, chat, send }) => {
+    const { turn } = (await send()).frames.at(-1).data;
+    signIn("b");
+    const { whose } = claude;
+    claude.whose = async () => {
+      claude.whose = whose;
+      const found = await whose();
+      signIn("a");
+      return found;
+    };
+    await click(server, chat, turn);
+  }), []);
+});

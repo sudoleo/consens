@@ -1103,9 +1103,9 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
     geschrieben wurde, bei `other` das, das beim anderen Anbieter angemeldet war, als der
     Nutzer die Nachricht schickte oder eine von mehreren Antworten übernahm. Meldet sich
     dazwischen jemand anderes an, endet die Prüfung mit `interrupted`, und nichts geht an das
-    neue Konto. Das gilt auch, solange das Programm noch nachsieht, wer angemeldet ist
-    (`providers.chosen`): Kommt ein anderes Konto heraus als zuletzt bekannt und haben sich die
-    Dateimarken währenddessen bewegt, gilt es als unbekannt. Verbessert wird immer nur mit dem Konto der Antwort.
+    neue Konto. Wer das ist, hält das Programm fest, sobald der Auftrag ankommt, bevor
+    irgendetwas wartet (`providers.now`), auch beim Klick auf „Prüfen“. Nennt der Anbieter danach jemand anderen und haben sich die Dateimarken
+    seitdem bewegt, gilt das Konto als unbekannt (`providers.chosen`).
   - Ein Klick auf „Prüfen“ fragt, wer beim Klick angemeldet ist, auch wenn die Antwort von
     einem anderen Konto stammt. Verbessert wird sie dann nicht.
   - Der Ordner ist der, in dem die Antwort entstand (`Checks.ground`): Bei der gewählten von

@@ -232,6 +232,8 @@ export class Providers {
     this.sure = {};
     this.unsure = {};
     this.finding = {};
+    this.last = {};
+    this.turns = {};
     /** Counts the looks: one that began earlier says nothing against a later one. */
     this.looks = 0;
     this.newest = {};
@@ -290,6 +292,7 @@ export class Providers {
       this.log("look_failed", { provider: id, error: error.code || error.name });
       found = { ...EMPTY, state: "error", detail: "provider_error" };
     }
+    this.named(id, found);
     this.looked[id] = Date.now();
     if (["installing", "signing_in"].includes(this.states[id].state)) return;
     if (from.look < (this.newest[id] || 0)) {
@@ -351,16 +354,29 @@ export class Providers {
   }
 
   /**
-   * Who is signed in at the moment something is asked for that goes out only
-   * later. The answer to that can take a while: is it somebody else than known
-   * before, and the marks moved meanwhile, they may have signed in after it was
-   * asked for, and nobody chose them.
+   * What is known of everybody signed in at the moment something is asked for
+   * that goes out only later, for `chosen`. Taken before anything waits.
    */
-  async chosen(id) {
-    const [was, marks] = [this.account(id), this.drivers[id].marks()];
+  now() {
+    return Object.fromEntries(PROVIDERS.map((id) => [id, { marks: this.drivers[id].marks(), turns: this.turns[id] || 0 }]));
+  }
+
+  /**
+   * Whom that was asked of. Did somebody else turn up since, and the marks
+   * moved as well, they may have signed in only after it, and nobody chose
+   * them. Marks that move while it is the same person all along say nothing.
+   */
+  async chosen(id, { [id]: then } = this.now()) {
     await this.fresh(id);
-    const who = this.account(id);
-    return who === was || marks === this.drivers[id].marks() ? who : UNKNOWN;
+    return (this.turns[id] || 0) === then.turns || this.drivers[id].marks() === then.marks ? this.account(id) : UNKNOWN;
+  }
+
+  /** Counts how often the provider named somebody else than the time before, whatever becomes of that answer. */
+  named(id, { state, account, owner = account }) {
+    const who = GONE.includes(state) ? "" : owner;
+    if ((!who && !GONE.includes(state)) || who === this.last[id]) return;
+    this.last[id] = who;
+    this.turns[id] = (this.turns[id] || 0) + 1;
   }
 
   async find(id) {
@@ -371,6 +387,7 @@ export class Providers {
     } catch (error) {
       this.log("look_failed", { provider: id, error: error.code || error.name });
     }
+    this.named(id, found);
     const { state, account, owner = account } = found;
     if (from.look < (this.newest[id] || 0)) return;
     if (GONE.includes(state) || (owner && owner !== this.who[id])) {
