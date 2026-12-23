@@ -124,6 +124,14 @@
           "note": "Siri, Shortcuts, the icon's menu and files opened with the iPhone app. After native-navigation.js and native-chat.js."
         },
         {
+          "file": "static/js/native-shared.js",
+          "note": "What other apps shared with the iPhone app, once an account can take it. After native-entry.js, whose new chat it goes into."
+        },
+        {
+          "file": "static/js/native-list-swipe.js",
+          "note": "App.nativeListSwipe: Pin and Delete beside a chat's row pulled to the left, only in the iPhone app. app-init.js asks it before the drawer follows a finger; the actions are firebase.js' App.chatRow at runtime."
+        },
+        {
           "file": "static/js/notices.js",
           "note": "App.toast (the one notice line; App.undoNotice forwards here), App.composerNotice (input mistakes at the composer)."
         },
@@ -405,6 +413,10 @@
           "note": "App.connectApprove: the window in which this browser asks a computer to be allowed there, and the rows for folders and devices in Settings > Connections. Needs App.connect and App.connectAccess at load, App.connectScene and App.modalDialog at runtime."
         },
         {
+          "file": "static/js/connect-tools.js",
+          "note": "App.connectTools: the user's own skills and tools (MCP) of Claude Code and Codex: their row in Settings > Connections and the skills for the \"/\" menu. Needs App.connect and App.connectAccess at load."
+        },
+        {
           "file": "static/js/connect-setup.js",
           "note": "App.connectSetup: the set-up dialog, what is left of a plan at the composer, Settings > Connections > Your plans. Needs App.connect and App.connectScene at load."
         },
@@ -415,6 +427,10 @@
         {
           "file": "static/js/connect-folders.js",
           "note": "App.connectFolders: the folders on the user's computers in the sidebar, each with its chats. chat-list.js places the rows, connect-chats.js keeps the folders for the next visit; asks connect.js, chat-projects.js and connect-access.js at runtime."
+        },
+        {
+          "file": "static/js/connect-search.js",
+          "note": "App.connectSearch: the words of the chats on the user's computers, for every field that searches chats. Before chat-search.js, which makes its finder at load; asks connect.js and connect-chats.js at runtime."
         },
         {
           "file": "static/js/chat-search.js",
@@ -445,8 +461,24 @@
           "note": "App.connectChats: the chats on the user's computers in the sidebar: their mark and state, and the newest ones kept in this browser. chat-list.js and firebase.js ask it at runtime."
         },
         {
+          "file": "static/js/connect-archive.js",
+          "note": "App.connectArchive: settling, bringing back and deleting chats, wherever they live, and the archives of the user's computers. chat-select.js, chat-archive.js and firebase.js ask it at runtime."
+        },
+        {
+          "file": "static/js/connect-export.js",
+          "note": "App.connectExport: a chat on the user's computer as a Markdown file, written in the browser as chat_export.py writes the others. chat-download.js asks it at runtime."
+        },
+        {
           "file": "static/js/connect-tasks.js",
           "note": "App.connectTasks: what every connected computer works on and what ended there unseen, from one stream each, joined with this page's own runs. After connect.js and connect-chats.js; chat-list.js asks it at runtime."
+        },
+        {
+          "file": "static/js/connect-kept.js",
+          "note": "App.connectKept: the chats of the user's own plans opened last, kept in this browser (App.deviceStore) to be read while their computer is away. Needs App.connect at load; firebase.js openBookmark reads and writes it at runtime."
+        },
+        {
+          "file": "static/js/connect-outbox.js",
+          "note": "App.connectOutbox: a message to a chat on a computer that is away waits in this browser (App.deviceStore) and goes out once when it is back. Needs App.connect at load and App.connectTasks (connect-tasks.js) before it; agent-chat.js hands it the message and draws its row."
         },
         {
           "file": "static/js/connect-reader.js",
@@ -514,6 +546,10 @@
         },
         "static/js/agent-workspace.js",
         "static/js/agent-google.js",
+        {
+          "file": "static/js/agent-mcp-sign-in.js",
+          "note": "App.mcpSignIn: signing in to a server under Your tools, in a window, in this tab or in the app's sheet. Before agent-mcp.js, which starts it."
+        },
         "static/js/agent-mcp.js",
         {
           "file": "static/js/agent-drive.js",
@@ -534,6 +570,18 @@
         },
         "static/js/query-send.js",
         "static/js/tab-status.js",
+        {
+          "file": "static/js/push.js",
+          "note": "App.push: signs this browser on for notifications while consens.io is closed and keeps the chats' titles for the service worker (push-worker.js, which is no part of any bundle). Before run-notify.js, which holds the switch."
+        },
+        {
+          "file": "static/js/native-push.js",
+          "note": "App.push in the iPhone app: signs the phone on at the server and off again. After push.js, whose App.push it replaces there, and before run-notify.js."
+        },
+        {
+          "file": "static/js/native-live.js",
+          "note": "A running answer on the iPhone's Lock Screen and in its Dynamic Island. After tab-status.js, whose states it reads, and native-push.js, without which there is none."
+        },
         {
           "file": "static/js/run-notify.js",
           "note": "App.runNotify: a system notification when a run ends while the page is hidden, the offer in the live line (agent-activity.js) and the switch in Settings. After tab-status.js, whose run states it uses."

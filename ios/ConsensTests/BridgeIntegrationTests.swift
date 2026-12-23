@@ -428,14 +428,16 @@ import WebKit
     /// only the bridge script.
     func page(
         body: String = "", store: Preferences = Preferences(), chat: ChatSession = ChatSession(),
-        credentials: Credentials = Credentials()
+        credentials: Credentials = Credentials(), inbox: ShareInbox? = nil,
+        notices: Notices = Notices(system: PhoneNotices())
     ) async throws -> Shell {
         // A memory of its own: the app's would carry the last run's theme in;
         // stores of their own, or the tests would connect the real widget.
         let shell = try Shell(
             config: AppConfig(origin: origin),
             google: GoogleSignIn(clientID: "891742860423-abc123def456.apps.googleusercontent.com"),
-            chat: chat, store: store, widgetCredentials: credentials)
+            chat: chat, store: store, widgetCredentials: credentials, inbox: inbox,
+            notices: notices)
         let script = try String(
             contentsOf: Self.checkout.appending(path: "static/js/native-bridge.js"), encoding: .utf8)
         let html = "<!doctype html><html><body>\(body)<script>\(script)</script></body></html>"

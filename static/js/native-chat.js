@@ -31,7 +31,7 @@
   let account = App.authState?.uid;
   let revision = 0, focus = 0, frame = 0;
   let text = input.value;
-  let last = null, failed = false;
+  let last = null, failed = false, roomSaid = 0;
   let nativeInput = null;
   let submitting = false;
   let wired = document.readyState === "complete";
@@ -289,7 +289,10 @@
     const model = modelSelect()?._customModelPicker?.displayButton;
     const view = surface();
     const preview = demoPreview();
-    const latest = view === "thread" && !!section.querySelector(".chat-scroll-latest:not([hidden])");
+    // While a card asks, the run stands still and the card takes the room
+    // above the field: with the keyboard up, the arrow lay on the question.
+    const latest = view === "thread" && !byId("agentHold")?.matches(":not([hidden])")
+      && !!section.querySelector(".chat-scroll-latest:not([hidden])");
     const tray = view === "thread" || view === "start" ? trayHeight(latest) : 0;
     const mark = menus && view === "start" && !text && !preview && plainStart();
     // The reviewers stand above the field and stay there while one writes.
@@ -351,6 +354,21 @@
       box.style.removeProperty("--native-editor-height");
       App.resizeQuestionInput?.();
     }
+    const room = aboveField();
+    if (room === roomSaid) return;
+    roomSaid = room;
+    // For the notice over the field (native-navigation.css), and for a
+    // toast that is already up (notices.js).
+    section.style.setProperty("--native-above-field", room + "px");
+    window.dispatchEvent(new Event("consensio:field-room"));
+  }
+
+  // The app draws the reviewers and the way to the latest message over the
+  // page, just above the field (ChatComposer.swift).
+  function aboveField() {
+    if (!root.classList.contains("native-chat")) return 0;
+    if (last?.surface === "start" && last.reviewers) return 42;
+    return last?.surface === "thread" && last.latestInset !== null ? 56 : 0;
   }
 
   function sync() {
@@ -451,10 +469,7 @@
     if (!App.nativeNavigation) return;
     App.nativeChat = {
       sync, receive, menu, menusAhead, ready, quoteTarget, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
-      // The app draws the reviewers and the way to the latest message over
-      // the page, just above the field (ChatComposer.swift).
-      aboveField: () => !root.classList.contains("native-chat") ? 0
-        : last?.surface === "start" && last.reviewers ? 42 : last?.surface === "thread" && last.latestInset !== null ? 56 : 0,
+      aboveField,
       available: () => !failed, submitting: () => submitting,
     };
     // Never observe message text or the entire document for child changes.

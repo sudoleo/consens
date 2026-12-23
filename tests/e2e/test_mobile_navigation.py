@@ -856,7 +856,8 @@ def test_mobile_actions_keep_dialogs_focus_and_new_chat_behavior(browser, phase4
 # the test stands in a visual viewport that reports what Safari reports.
 FAKE_VISUAL_VIEWPORT = """(() => {
   const viewport = new EventTarget();
-  Object.assign(viewport, {offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1, width: 390, height: 820});
+  Object.assign(viewport, {offsetTop: 0, offsetLeft: 0, pageLeft: 0, scale: 1, width: 390, height: 820});
+  Object.defineProperty(viewport, 'pageTop', {get: () => scrollY + viewport.offsetTop});
   Object.defineProperty(window, 'visualViewport', {configurable: true, get: () => viewport});
   window.__keyboard = (height, offsetTop = 0, event = 'resize') => {
     viewport.height = height; viewport.offsetTop = offsetTop;
@@ -918,6 +919,15 @@ def test_mobile_composer_hangs_from_the_keyboard_edge(browser, phase4_server):
         # Safari pans the visual viewport within the layout viewport.
         page.evaluate("() => window.__keyboard(420, 140, 'scroll')")
         page.wait_for_function("() => Math.abs(document.querySelector('.input-section').getBoundingClientRect().bottom - 560) <= 1")
+
+        # With the address bar slid away the root is shorter than what the
+        # composer is fixed to.
+        page.evaluate('''() => {
+            Object.defineProperty(document.documentElement, 'clientHeight', {configurable: true, value: 780});
+            window.__keyboard(420, 0, 'scroll');
+        }''')
+        page.wait_for_function("() => Math.abs(document.querySelector('.input-section').getBoundingClientRect().bottom - 420) <= 1")
+        page.evaluate('() => { delete document.documentElement.clientHeight; }')
 
         # Pinch zoom also shrinks the visual viewport; that is no keyboard.
         page.evaluate("() => { visualViewport.scale = 2; window.__keyboard(410, 0); }")

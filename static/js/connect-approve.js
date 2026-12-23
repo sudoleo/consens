@@ -197,6 +197,8 @@
           : item.used ? t("Last used {when}", { when: App.format.relative(item.used) }) : "", `device-${item.id}`,
         () => taken(`/access/devices/${item.id}`, "The device couldn’t be removed. Try again.")))));
     }
+    const tools = App.connectTools?.row(device, { openRow, node, data, action });
+    if (tools) result.push(tools);
     return result;
   }
 

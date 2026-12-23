@@ -23,7 +23,8 @@ const THREAD = `
   </main>`;
 
 // A phone: jsdom has no visual viewport, no media queries and no layout.
-function phone({ app = false, hero = false, capabilities, before } = {}) {
+// `foot`: where a box fixed to the bottom ends.
+function phone({ app = false, hero = false, capabilities, before, foot = LAYOUT.height } = {}) {
   let viewport = null;
   const scrolled = [];
   const setup = loadScripts(["static/js/native-bridge.js", "static/js/composer-keyboard.js"], {
@@ -32,10 +33,15 @@ function phone({ app = false, hero = false, capabilities, before } = {}) {
       viewport = Object.assign(new window.EventTarget(), {
         width: LAYOUT.width, height: LAYOUT.height, offsetTop: 0, scale: 1,
       });
+      Object.defineProperty(viewport, "pageTop", { get: () => window.scrollY + viewport.offsetTop });
       window.visualViewport = viewport;
       window.matchMedia = () => ({ matches: true, addEventListener() {} });
       Object.defineProperty(window.document.documentElement, "clientHeight", { value: LAYOUT.height });
       Object.defineProperty(window, "innerHeight", { value: LAYOUT.height });
+      const rect = window.Element.prototype.getBoundingClientRect;
+      window.Element.prototype.getBoundingClientRect = function () {
+        return this.className === "keyboard-foot" ? new window.DOMRect(0, foot, 0, 0) : rect.call(this);
+      };
       window.scrollTo = (x, y) => scrolled.push(y);
       // Frames come one after another, as in a browser, not at once.
       window.requestAnimationFrame = fn => window.setTimeout(() => fn(window.performance.now()), 16);
@@ -99,6 +105,15 @@ describe("composer keyboard in Safari", () => {
     await settle(40);
     expect(body.classList.contains("keyboard-open")).toBe(false);
     expect(body.style.getPropertyValue("--keyboard-inset")).toBe("0px");
+  });
+
+  it("stands on the keyboard with Safari's address bar slid away", async () => {
+    const { window, viewport, section, settle } = phone({ foot: LAYOUT.height + 40 });
+    window.document.getElementById("questionInput").focus();
+    viewport.height = LAYOUT.height - 328;
+    viewport.dispatchEvent(new window.Event("resize"));
+    await settle(40);
+    expect(section().style.getPropertyValue("--keyboard-lift")).toBe("368px");
   });
 
   it("does not listen for the app's word", async () => {
@@ -194,6 +209,19 @@ describe("composer keyboard in the iPhone app", () => {
     tell(goes.detail);
     expect(window.scrollY).toBe(500);
     expect(animations[0].frames[0].translate).toBe("0 -94px");
+  });
+
+  it("keeps the text under the finger when selecting it takes the keyboard away", () => {
+    const { window, document, tell, answer, body, animations } = longThread();
+    tell({ ...comes.detail, duration: 0 });
+    const top = window.scrollY;
+    expect(top).toBeGreaterThan(500);
+    answer.textContent = "A word to hold.";
+    document.getSelection().selectAllChildren(answer);
+    tell(goes.detail);
+    expect(window.scrollY).toBe(top);
+    expect(animations).toHaveLength(0);
+    expect(body.classList.contains("keyboard-open")).toBe(false);
   });
 
   it("does not flash a full lift when dismissal precedes the first frame", () => {

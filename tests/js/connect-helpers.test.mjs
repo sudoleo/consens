@@ -31,11 +31,12 @@ function boot({ answers = {} } = {}) {
         t: (text, values = {}) => text.replace("{text}", () => values.text), createModelMark: (family) => Object.assign(win.document.createElement("i"), { title: family }),
         connect: {
           PROVIDERS: { claude: { family: "Claude" }, chatgpt: { family: "OpenAI" } },
+          knows: () => state.knows !== false,
           chatId: (device, id) => (/^[0-9a-f]{32}$/.test(id || "") ? `pc_${device}_${id}` : ""),
           card: (failure) => ({ title: failure.code, body: "" }), readChanges: (changes) => changes || null,
           fetch: vi.fn(async (url, options = {}) => {
             state.asked.push(`${options.method || "GET"} ${url}`);
-            const kind = /\/(stop|notes|now|hold)$/.exec(url)?.[1] || "conversation";
+            const kind = options.method === "DELETE" ? "back" : /\/(stop|notes|now|hold)$/.exec(url)?.[1] || "conversation";
             if (kind === "hold") state.holds.push({ url, sign: options.sign, ...JSON.parse(options.body) });
             if (kind === "notes") state.notes.push(JSON.parse(options.body));
             const answer = await (typeof state.answers[kind] === "function" ? state.answers[kind](options) : state.answers[kind]);
@@ -189,6 +190,36 @@ describe("App.connectHelpers", () => {
     state.watch.deliver("activity", { kind: "progress", id: `m2/note-${state.notes[0].note_id}`, text: "Leave out December.", from_user: true }, 1);
     await settled();
     expect(drawn()).toMatchObject({ items: [], keys: { [`m2/note-${state.notes[0].note_id}`]: key } });
+  });
+
+  it("takes a message back that the helper has not read, or gives it back to be changed", async () => {
+    const { window, state, write, drawn, dialog } = working({ back: { status: "withdrawn" } });
+    window.App.toast = vi.fn();
+    const field = dialog.querySelector(".helper-write input");
+    await settled();
+    write("Leave out December.");
+    expect(drawn().items[0].change).toBeNull();
+    await settled();
+    field.value = "And the fees";
+    drawn().items[0].change(true);
+    expect(drawn().items[0].change).toBeNull();
+    await settled();
+    expect(state.asked.at(-1)).toBe(`DELETE /agent/chats/pc_${MAC}_${HEX(1)}/requests/req-1/notes/${state.notes[0].note_id}`);
+    expect([drawn().items, field.value]).toEqual([[], "Leave out December. And the fees"]);
+    // Read first: it stays, and nothing comes back.
+    state.answers.back = { code: "note_read" };
+    field.value = "";
+    write("Too late");
+    await settled();
+    drawn().items[0].change(true);
+    await settled();
+    expect([drawn().items.length, field.value]).toEqual([1, ""]);
+    expect(window.App.toast).toHaveBeenCalledWith({ message: "The agent already has this message." });
+    // A program that does not know how offers nothing.
+    state.knows = false;
+    write("Another");
+    await settled();
+    expect(drawn().items.map(item => item.change)).toEqual([null, null]);
   });
 
   it("has one button: words go out, an empty field stops, and a second tap on Send never does", async () => {

@@ -199,7 +199,7 @@ def test_size_limits_echo_and_failed_call(peer):
     peer.tools[0]["description"] = KEY
     with pytest.raises(MCPError, match="valid MCP"):
         session().catalog()
-    peer.tools = [tool(str(i)) for i in range(65)]
+    peer.tools = [tool(str(i)) for i in range(mcp_client.MAX_TOOLS + 1)]
     with pytest.raises(MCPError, match="too large"):
         session().catalog()
 
@@ -454,7 +454,8 @@ def test_limits_rotation_and_deletion_fence(store, peer, monkeypatch):
         service.change(saved["id"], default=True)
 
 
-@pytest.mark.parametrize("field,value", [("description", "x" * 2001), ("inputSchema", {"type": "object", "description": "x" * 12000})],
+@pytest.mark.parametrize("field,value", [("description", "x" * (mcp_client.MAX_DESCRIPTION + 1)),
+                                         ("inputSchema", {"type": "object", "description": "x" * mcp_client.MAX_SCHEMA})],
                          ids=["description", "schema"])
 def test_oversized_definitions_fail_closed(field, value):
     with pytest.raises(MCPError, match="too large"):

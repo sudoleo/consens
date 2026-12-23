@@ -41,13 +41,30 @@ describe("downloading a chat", () => {
     expect(app.saveFile).toHaveBeenCalledWith(file, "Which train.md");
   });
 
-  it("is offered for the open chat once the list has it, never for one on the user's computer", () => {
+  it("writes the file itself for a chat on the user's computer, once that one answers", async () => {
+    const { app, window, file, row } = boot();
+    app.connect = { chat: () => ({ device: "d" }) };
+    app.connectChats = { reach: vi.fn(async () => true) };
+    app.connectExport = { file: vi.fn(async () => file) };
+    await app.chatDownload.save("a");
+    expect(app.connectExport.file).toHaveBeenCalledWith("a", "Rom: 3 Tage / Mai?");
+    expect(app.saveFile).toHaveBeenCalledWith(file, "Rom 3 Tage Mai.md");
+    // Away: the way to it has said so already.
+    app.connectChats.reach.mockResolvedValue(false);
+    await app.chatDownload.save("a");
+    expect(app.connectExport.file).toHaveBeenCalledTimes(1);
+    expect(window.fetch).not.toHaveBeenCalled();
+    expect(app.showPopup).not.toHaveBeenCalled();
+    expect(row.classList.contains("is-loading")).toBe(false);
+  });
+
+  it("is offered for the open chat once the list has it, wherever it lives", () => {
     const { app } = boot();
     expect(app.chatDownload.openChat()).toBe("");
     app.runRegistry = { visible: () => null, getSelectedConversationIdentity: () => ({ bookmarkId: "a" }) };
     expect(app.chatDownload.openChat()).toBe("a");
     app.connect = { chat: () => ({ device: "d" }) };
-    expect(app.chatDownload.openChat()).toBe("");
+    expect(app.chatDownload.openChat()).toBe("a");
     delete app.connect;
     app.runRegistry.visible = () => ({ bookmark: { id: "not_saved_yet" } });
     expect(app.chatDownload.openChat()).toBe("");

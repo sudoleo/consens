@@ -80,10 +80,10 @@ export class FakeSession {
     }
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
-    const [question, missing = ""] = text.split(/<\/(?:earlier_in_this_chat|answer_cut_off)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
+    const [question, missing = ""] = text.split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
     const hands = /^(?:delegate|use|save) /.test(question);
     // A reviewer goes by the question alone: the log of the work has words like these as well.
-    const about = this.options.review && text.startsWith("{") ? JSON.parse(text).question ?? "" : question;
+    const about = this.options.review && !this.options.side && text.startsWith("{") ? JSON.parse(text).question ?? "" : question;
     const wants = (word) => !hands && about.includes(word);
     const failed = (code, more = {}) => ({ k: "failed", code, session: this.id, ...more });
     const limits = (used) => emit({ k: "limits", windows: [{ window: "five_hour", used, resets_at: 1_900_000_000 }] });
@@ -120,7 +120,7 @@ export class FakeSession {
       };
       return { k: "done", session: this.id, model: this.options.model, text: JSON.stringify(reply) };
     }
-    if (this.options.review) {
+    if (this.options.review && !this.options.side) {
       if (wants("quota")) return usedUp(wants("pause"));
       if (wants("logout")) return failed("signed_out");
       while (wants("pause") && !this.stopping && this.alive) await sleep(5);
@@ -243,6 +243,13 @@ export class FakeSession {
   async note(id, text) {
     if (this.stopping) return false;
     this.notes.push({ id, text });
+    return true;
+  }
+
+  withdraw(id) {
+    const at = this.notes.findIndex((note) => note.id === id);
+    if (at < 0 || this.keeps) return false;
+    this.notes.splice(at, 1);
     return true;
   }
 

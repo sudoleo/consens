@@ -269,7 +269,7 @@
     }
 
     // Loading, an empty search and a load error stay above the list;
-    // "Load more" stays below it.
+    // "Load more" and what a search left out stay below it.
     const headings = new Map();
     const leading = [];
     const trailing = [];
@@ -284,7 +284,7 @@
       if (node.classList.contains(HEADING)) {
         if (headings.has(node.dataset.group)) node.remove();
         else headings.set(node.dataset.group, node);
-      } else if (node.id === "bookmarksLoadMore") trailing.push(node);
+      } else if (node.id === "bookmarksLoadMore" || node.id === "bookmarksSearchNote") trailing.push(node);
       else if (node.id === "planChatsLoadMore") { if (node !== planMore) node.remove(); }
       else leading.push(node);
     }

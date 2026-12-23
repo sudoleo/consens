@@ -156,8 +156,9 @@ async function performLogout() {
     await settingsSent;
     await deletesSent;
     await temporaryLeft;
-    // This browser is no longer allowed on the user's computers.
-    await Promise.race([window.App?.connectAccess?.leave?.(), new Promise(resolve => setTimeout(resolve, 3000))]);
+    // This browser is no longer allowed on the user's computers and gets no
+    // more of the account's notifications.
+    await Promise.race([Promise.allSettled([window.App?.connectAccess?.leave?.(), window.App?.push?.leave?.()]), new Promise(resolve => setTimeout(resolve, 3000))]);
     await signOut(auth);
     setActiveAuthIdentity(null);
     resetLoadedRunAfterLogout();
@@ -3133,6 +3134,7 @@ async function loadBookmarkConversationOnce(bookmarkId) {
       const error = new Error(data.detail || (window.App?.connect?.chat?.(bookmarkId) && data.error) || "This chat couldn’t be loaded.");
       error.retryable = response.status === 429 || response.status >= 500;
       error.gone = response.status === 403 || response.status === 404;
+      error.code = data.code || "";
       throw error;
     }
     const pageChat = String(data.chat_id || "");
@@ -3699,6 +3701,7 @@ async function loadBookmarkView(bookmarkId) {
 function rememberBookmarkView(bookmarkId, view) {
   bookmarkViewCache.delete(bookmarkId);
   if (view.conversationLoadFailed) return;
+  window.App.connectKept?.keep(bookmarkId, view.turns);
   bookmarkViewCache.set(bookmarkId, view);
   while (bookmarkViewCache.size > BOOKMARK_VIEW_CACHE_SIZE) {
     bookmarkViewCache.delete(bookmarkViewCache.keys().next().value);
@@ -3729,12 +3732,65 @@ const nextPaint = () => new Promise(resolve => {
   else window.requestAnimationFrame(() => setTimeout(resolve));
 });
 
+// The chat on screen, asked for once more: only a change since ``shown`` draws
+// it again, without moving the reader.
+async function checkShownBookmark(bookmarkId, shown) {
+  // Its computer is away, and what this browser kept of it stays.
+  if (window.App.connectChats?.isAway?.(bookmarkId)) { window.App.connectKept?.unchecked(bookmarkId); return; }
+  const uid = auth.currentUser?.uid || null;
+  const generation = authState.generation;
+  const epoch = bookmarkViewEpoch;
+  // An answer that began meanwhile keeps the page: what was read is older than it.
+  const stillShown = () => epoch === bookmarkViewEpoch && isCurrentAuthenticatedUser(uid, generation)
+    && bookmarkWriteAllowed(uid, bookmarkId) && !window.App.runRegistry?.isExecuting?.(window.App.runRegistry.visible()?.runId);
+  bookmarkDetailCache.delete(bookmarkId);
+  try {
+    const fresh = await loadBookmarkView(bookmarkId);
+    // A transcript that failed to load says nothing new: the full view on
+    // screen stays, and so does its cache entry.
+    if (!stillShown() || fresh.conversationLoadFailed) return;
+    if (!shown || bookmarkViewSignature(fresh) !== bookmarkViewSignature(shown)) {
+      loadSingleBookmarkUI(fresh.bookmark, fresh.turns, { conversationLoadFailed: fresh.conversationLoadFailed,
+        running: fresh.running });
+    }
+    rememberBookmarkView(bookmarkId, fresh);
+  } catch (error) {
+    if (error.code === "chat_not_found") planChatGone(bookmarkId, { onScreen: stillShown() });
+    else {
+      window.App.connectKept?.unchecked(bookmarkId);
+      console.warn("Could not check the opened chat for changes.", error);
+    }
+  }
+}
+// Deleted on the user's computer: what this browser kept of it goes as well.
+function planChatGone(bookmarkId, { onScreen = activeBookmarkId() === bookmarkId, quiet = false } = {}) {
+  bookmarkDetailCache.delete(bookmarkId);
+  bookmarkViewCache.delete(bookmarkId);
+  if (onScreen && activeBookmarkId() === bookmarkId) {
+    leaveDeletedChat();
+    if (!quiet) window.App?.showPopup?.("This chat is no longer on your computer.");
+  }
+  window.App.connectChats?.forget?.(bookmarkId);
+}
+
+let bookmarkAsks = 0;
 // Resolves to true once the chat is on screen. ``quiet``: an address asks
 // (chat-address.js), and a chat that is gone or somebody else's needs no word.
 window.openBookmark = async function (bookmarkId, { quiet = false } = {}) {
   if (!bookmarkWriteAllowed(auth.currentUser?.uid, bookmarkId)) return;
-  // A chat on a computer that is away says so and stays closed (connect-chats.js).
-  if (window.App.connectChats?.isAway?.(bookmarkId) && !window.App.runRegistry?.findByBookmarkId?.(bookmarkId)
+  const known = () => bookmarkViewCache.has(bookmarkId) || window.App.runRegistry?.findByBookmarkId?.(bookmarkId);
+  // A chat of the user's own plan: this browser may have it from last time.
+  if (window.App.connect?.chat?.(bookmarkId) && window.App.connectKept && !known()) {
+    const ask = ++bookmarkAsks;
+    const epoch = bookmarkViewEpoch;
+    const generation = authState.generation;
+    const kept = await window.App.connectKept.view(bookmarkId);
+    // Another chat was asked for, or another account signed in, while it was read.
+    if (ask !== bookmarkAsks || epoch !== bookmarkViewEpoch || generation !== authState.generation) return;
+    if (kept && !known()) bookmarkViewCache.set(bookmarkId, kept);
+  } else bookmarkAsks += 1;
+  // On a computer that is away and never opened here, it says so and stays closed (connect-chats.js).
+  if (window.App.connectChats?.isAway?.(bookmarkId) && !known()
     && !(await window.App.connectChats.reach(bookmarkId))) return;
   const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
   // The tap is answered at once: the phone menu closes and the row is
@@ -3765,8 +3821,9 @@ window.openBookmark = async function (bookmarkId, { quiet = false } = {}) {
     hideChatOpening();
     openedBookmarkId = bookmarkId;
     loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running });
-    // A saved chat opens with its field unfolded, also with an empty draft.
-    window.App.composer?.expand?.();
+    // One reads first: on a phone the field rests as the small line, unless
+    // this chat's draft stands in it (composer-drafts.js).
+    window.App.composer?.collapse?.();
     window.App.chatScroll?.opened?.();
   };
   // Every opening ends with its chat or gives the view back: what is sent
@@ -3801,23 +3858,7 @@ window.openBookmark = async function (bookmarkId, { quiet = false } = {}) {
     if (!onScreen) show(cached);
     else if (fromWatches) window.App.chatScroll?.opened?.();
     trackAppEvent("app_bookmark_opened", { source: "cache" });
-    const shownEpoch = bookmarkViewEpoch;
-    bookmarkDetailCache.delete(bookmarkId);
-    try {
-      const fresh = await loadBookmarkView(bookmarkId);
-      const stillShown = shownEpoch === bookmarkViewEpoch && isCurrentAuthenticatedUser(requestUid, requestGeneration)
-        && bookmarkWriteAllowed(requestUid, bookmarkId);
-      // A transcript that failed to load says nothing new: the full view on
-      // screen stays, and so does its cache entry.
-      if (!stillShown || fresh.conversationLoadFailed) return true;
-      if (bookmarkViewSignature(fresh) !== bookmarkViewSignature(cached)) {
-        loadSingleBookmarkUI(fresh.bookmark, fresh.turns, { conversationLoadFailed: fresh.conversationLoadFailed,
-          running: fresh.running });
-      }
-      rememberBookmarkView(bookmarkId, fresh);
-    } catch (error) {
-      console.warn("Could not check the opened chat for changes.", error);
-    }
+    await checkShownBookmark(bookmarkId, cached);
     return true;
   }
   const row = document.querySelector(`.bookmark:not(.run-entry)[data-id="${bookmarkId}"]`);
@@ -3835,6 +3876,7 @@ window.openBookmark = async function (bookmarkId, { quiet = false } = {}) {
   } catch (error) {
     giveBack(opening);
     if (!viewIsCurrent()) return;
+    if (error.code === "chat_not_found") planChatGone(bookmarkId, { quiet: true });
     if (quiet && error.gone) return;
     console.error("Error opening bookmark:", error);
     window.App?.showPopup?.(window.App?.connect?.chat?.(bookmarkId) ? error.message : "This chat couldn’t be opened. Try again.");
@@ -3963,6 +4005,8 @@ async function deleteBookmark(bookmarkId, { request = null } = {}) {
       window.App.composerStarters?.refresh?.();
       bookmarkDetailCache.delete(bookmarkId);
       bookmarkViewCache.delete(bookmarkId);
+      window.App.connectKept?.forget(bookmarkId);
+      window.App.connectOutbox?.drop(bookmarkId);
       if (openedBookmarkId === bookmarkId) openedBookmarkId = null;
       (window.App.runRegistry?.list?.() || [])
         .filter(context => context.bookmark?.id === bookmarkId)
@@ -4024,8 +4068,10 @@ function deleteBookmarks(bookmarkIds) {
       });
     }
     waiting.ids.push(bookmarkId);
-    // A refusal may have come after the deletion: as uncertain as a 5xx.
-    return waiting.outcome.then(outcome => (outcome.done.has(bookmarkId) ? { ok: true, status: 200 } : { ok: false, status: 500 }));
+    // A refusal may have come after the deletion: as uncertain as a 5xx. Only
+    // of a computer that cannot be reached is it certain that nothing happened.
+    return waiting.outcome.then(outcome => (outcome.done.has(bookmarkId) ? { ok: true, status: 200 }
+      : { ok: false, status: window.App.connectArchive?.why([bookmarkId]) ? 409 : 500 }));
   };
   const running = new Set((window.App.runRegistry?.list?.() || []).map(context => context.bookmark?.id));
   if (bookmarkIds.includes(activeBookmarkId())) leaveDeletedChat();
@@ -4165,7 +4211,8 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const projects = window.App.chatProjects;
   const inProject = projects?.known?.(meta?.project_id) === true;
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
-    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "delete"].includes(action)) continue;
+    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "download", "select", "delete"].includes(action)
+        && !(action === "settle" && window.App.connectArchive?.can(row.dataset.id))) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
     if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
@@ -4239,8 +4286,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     else if (item.dataset.action === "select") window.App.chatSelect?.start(bookmarkId);
     else if (item.dataset.action === "settle") settleBookmarks([bookmarkId], { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.
-    else if (item.dataset.action === "delete" && window.App?.connect?.chat?.(bookmarkId)) deletePlanChat(bookmarkId, button);
-    else if (item.dataset.action === "delete") deleteBookmarkWithUndo(bookmarkId, { keyboard: event.detail === 0 });
+    else if (item.dataset.action === "delete") deleteBookmarkRow(bookmarkId, { trigger: button, keyboard: event.detail === 0 });
   });
   // Keyboard users land on the first item; after a pointer press the menu
   // itself holds focus, so the arrow keys still reach the items.
@@ -4248,6 +4294,24 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   if (keyboard) focusItem(0);
   else menu.focus({ preventScroll: true });
 }
+function deleteBookmarkRow(bookmarkId, { trigger = null, keyboard = false } = {}) {
+  if (window.App?.connect?.chat?.(bookmarkId)) deletePlanChat(bookmarkId, trigger);
+  else deleteBookmarkWithUndo(bookmarkId, { keyboard });
+}
+// The two of a row's menu that native-list-swipe.js shows beside it.
+window.App.chatRow = Object.freeze({
+  actions(bookmarkId, trigger = null) {
+    const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
+    if (!meta) return [];
+    const pinned = meta.pinned === true;
+    const inProject = window.App.chatProjects?.known?.(meta.project_id) === true;
+    const glyph = Object.fromEntries(BOOKMARK_MENU_ITEMS.map(([action, , path]) => [action, path]));
+    return [
+      ...(inProject ? [] : [{ action: "pin", label: pinned ? "Unpin" : "Pin", path: glyph.pin, run: () => pinBookmark(bookmarkId, !pinned) }]),
+      { action: "delete", label: "Delete", path: glyph.delete, run: () => deleteBookmarkRow(bookmarkId, { trigger }) },
+    ];
+  },
+});
 function closeBookmarkMenu({ focus = false } = {}) {
   if (!openBookmarkMenu) return;
   const { menu, button, row } = openBookmarkMenu;
@@ -4390,11 +4454,12 @@ async function sendBookmarkArchived(bookmarkId, archived) {
   const requestUid = user.uid, generation = authState.generation;
   const idToken = await user.getIdToken(false);
   if (!isCurrentAuthenticatedUser(requestUid, generation)) throw Object.assign(new Error("Account changed"), { stale: true });
-  const response = await fetch("/bookmarks/" + encodeURIComponent(bookmarkId) + "/archive", {
+  const request = ["/bookmarks/" + encodeURIComponent(bookmarkId) + "/archive", {
     method: "PATCH",
     headers: { "Authorization": "Bearer " + idToken, "Content-Type": "application/json" },
     body: JSON.stringify({ archived })
-  });
+  }];
+  const response = await (window.App?.connect?.fetch?.(...request) ?? fetch(...request));
   const data = await response.json().catch(() => ({}));
   if (!isCurrentAuthenticatedUser(requestUid, generation)) throw Object.assign(new Error("Account changed"), { stale: true });
   if (!response.ok || !data.bookmark) {
@@ -4459,8 +4524,8 @@ async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
   const settled = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
   if (outcome.failed.size) {
     returnSettledBookmarks(entries.filter(item => outcome.failed.has(item.id)), { reopen: openId });
-    window.App?.showPopup?.(ids.length === 1 ? "This chat couldn’t be settled. Try again."
-      : settled.length ? "Some chats couldn’t be settled. Try again." : "These chats couldn’t be settled. Try again.");
+    window.App?.showPopup?.(window.App.connectArchive?.why([...outcome.failed]) || (ids.length === 1 ? "This chat couldn’t be settled. Try again."
+      : settled.length ? "Some chats couldn’t be settled. Try again." : "These chats couldn’t be settled. Try again."));
     return;
   }
   if (!settled.length) {
@@ -4494,8 +4559,8 @@ async function undoSettle(entries, options) {
   const back = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
   if (back.length) returnSettledBookmarks(back, options);
   if (back.length < entries.length) {
-    window.App?.showPopup?.(entries.length === 1 ? "This chat couldn’t be unarchived. Try again."
-      : "Some chats couldn’t be unarchived. You’ll find them under Archived chats.");
+    window.App?.showPopup?.(window.App.connectArchive?.why([...outcome.failed]) || (entries.length === 1 ? "This chat couldn’t be unarchived. Try again."
+      : "Some chats couldn’t be unarchived. You’ll find them under Archived chats."));
   }
 }
 
@@ -4811,6 +4876,20 @@ window.App.bookmarkUi = Object.freeze({
   insertSoftly: insertBookmarkRowSoftly,
   versionForParts: bookmarkShareVersion,
   versionParts: bookmarkShareVersionParts,
+  // For the chats on the user's computers: the transcript alone
+  // (connect-kept.js), the chat on screen asked for again or drawn from the
+  // turns this page has (connect-outbox.js, agent-chat.js), one that is gone.
+  conversation: bookmarkId => loadBookmarkConversation(bookmarkId),
+  refresh(bookmarkId) {
+    if (activeBookmarkId() !== bookmarkId || window.App.runRegistry?.isExecuting?.(window.App.runRegistry.visible()?.runId)) return Promise.resolve();
+    return checkShownBookmark(bookmarkId, window.App.runRegistry?.visible?.() ? null : bookmarkViewCache.get(bookmarkId));
+  },
+  async restore(basis) {
+    const epoch = bookmarkViewEpoch;
+    const bookmark = await loadBookmarkDetail(basis.bookmarkId);
+    if (epoch === bookmarkViewEpoch) loadSingleBookmarkUI(bookmark, [...(basis.historyTurns || []), basis.currentTurn].filter(Boolean));
+  },
+  gone: bookmarkId => planChatGone(bookmarkId, { quiet: true }),
   invalidate(bookmarkId) {
     bookmarkDetailCache.delete(String(bookmarkId || ""));
     bookmarkViewCache.delete(String(bookmarkId || ""));

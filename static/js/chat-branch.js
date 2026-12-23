@@ -3,11 +3,14 @@
 // "Continue in a new chat": the last of the actions under an Agent answer.
 // The server copies the chat up to that answer into a new one
 // (app/services/chat_branches.py), which opens at once; the chat it came
-// from stays as it is, also while its agent works. In the iPhone app, whose
+// from stays as it is, also while its agent works. A chat on the user's own
+// computer is copied there (connect/branch.mjs). In the iPhone app, whose
 // top bar is native, "Ask on the side" (side-chat.js) stands beside it.
 //
 // App.chatBranch:
 //   button(answerBody, { turnId, eligible })  after App.answerShare.button
+//   copies(chatId, turn)                      whether the place a chat lives in
+//                                             copies it from this answer
 //   start({ chatId, turnId, kept })           copies and opens; rejects with
 //                                             the reason (kept: a side chat)
 //   pencil(bubble)                            the pencil at an earlier question:
@@ -30,6 +33,12 @@
     return { chatId: basis?.chatId || "", bookmarkId: basis?.bookmarkId || "" };
   }
 
+  // A computer needs a program that knows how, and an answer the user took:
+  // of several side by side the next message takes one (connect-several.js).
+  const own = id => App.connect?.chat?.(id) || null;
+  const copies = (chatId, turn) => !own(chatId)
+    || (App.connect.knows(chatId) && !App.connect.isTemporary(chatId) && !App.connectSeveral?.undecided?.(turn));
+
   const starting = new Map();
   function start({ chatId, turnId = "", kept = false } = {}) {
     const key = JSON.stringify([window.auth?.currentUser?.uid, chatId, turnId, kept]);
@@ -40,11 +49,12 @@
     const user = window.auth?.currentUser;
     const shown = visibleChat();
     const data = await App.withRequestDeadline(async signal => {
-      const response = await fetch(`/agent/chats/${encodeURIComponent(chatId)}/branch`, {
+      const request = [`/agent/chats/${encodeURIComponent(chatId)}/branch`, {
         method: "POST", signal,
         headers: { Authorization: `Bearer ${await user.getIdToken()}`, "Content-Type": "application/json" },
         body: JSON.stringify({ ...(turnId ? { turn_id: turnId } : {}), ...(!kept && shown.bookmarkId ? { bookmark_id: shown.bookmarkId } : {}) }),
-      });
+      }];
+      const response = await (App.connect?.fetch?.(...request) ?? fetch(...request));
       const body = await App.readJson(response);
       if (!response.ok) {
         const error = App.httpError(response, body);
@@ -60,7 +70,7 @@
     // Another chat was opened while the server copied: the new one waits in the list.
     if (visibleChat().chatId !== shown.chatId) return false;
     await window.openBookmark?.(data.bookmark_meta.id);
-    App.toast?.({ message: kept ? "Kept as its own chat" : "New chat from here. The other one stays as it was." });
+    App.toast?.({ message: kept ? "Kept as its own chat" : own(chatId) ? FILES_STAY : "New chat from here. The other one stays as it was." });
     if (window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) App.quote?.focusComposer?.();
     return true;
   }
@@ -68,6 +78,7 @@
   // --- An earlier question, asked again ------------------------------------
   // The answers after it rest on it, so they stay where they are and the
   // question goes on in a copy that ends right before it.
+  const FILES_STAY = "New chat from here. Files on your computer stay as they are now.";
   let editing = false;
   async function edit(bubble) {
     const turn = bubble?.closest(".thread-history-turn");
@@ -76,12 +87,20 @@
     let before = turn.previousElementSibling;
     while (before && !before.matches(".thread-history-turn[data-turn-id]")) before = before.previousElementSibling;
     editing = true;
+    const { chatId } = visibleChat();
     try {
+      if (!before && own(chatId)) {
+        App.agentChat.anotherChat(question);
+        App.connectAccess?.like(chatId);
+        App.toast?.({ message: FILES_STAY });
+        App.trackAppEvent?.("app_message_edit", { earlier: true });
+        return;
+      }
       if (!before) {
-        const ids = App.agentMcp?.forEdit(visibleChat().chatId);
+        const ids = App.agentMcp?.forEdit(chatId);
         document.getElementById("newRunButton")?.click();
         if (ids) App.composerDrafts.setMcp({ temporary: false, ids });
-      } else if (!await start({ chatId: visibleChat().chatId, turnId: before.dataset.turnId })) return;
+      } else if (!await start({ chatId, turnId: before.dataset.turnId })) return;
       const input = document.getElementById("questionInput");
       const { text, quote } = App.quote?.unpack?.([question]) || { text: question };
       if (quote) App.quote.set(quote);
@@ -124,8 +143,9 @@
     if (button.disabled) return;
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
+    const { chatId } = visibleChat();
     try {
-      await start({ chatId: visibleChat().chatId, turnId: button._turnId });
+      await start({ chatId, turnId: button._turnId });
     } catch (error) {
       App.toast?.({ message: App.userError(error, { fallback: "The new chat couldn’t be created. Try again." }), tone: "error" });
     } finally {
@@ -168,5 +188,5 @@
     }
   }
 
-  App.chatBranch = { button: sync, start, pencil, edit };
+  App.chatBranch = { button: sync, copies, start, pencil, edit };
 })();

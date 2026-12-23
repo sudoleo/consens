@@ -306,6 +306,20 @@ def font_preload_urls() -> list[str]:
     return _memoize("font-preloads", [TYPOGRAPHY_FILE], read)
 
 
+def _push_key() -> str:
+    """What this browser subscribes to notifications with, "" while they are off."""
+    from app.services.web_push import public_key
+
+    return public_key()
+
+
+def _push_app() -> bool:
+    """Whether this server reaches the iPhone app with notifications."""
+    from app.services.apns import configured
+
+    return configured()
+
+
 def _own_plans() -> str:
     from app.services import connect_access
 
@@ -331,6 +345,8 @@ def register_asset_globals(templates) -> None:
     register_answer_globals(templates)
     # The footer stands on every page and links the guide only while it is public.
     templates.env.globals["own_plans"] = _own_plans
+    templates.env.globals["push_key"] = _push_key
+    templates.env.globals["push_app"] = _push_app
     templates.env.globals["app_downloads"] = _app_downloads
 
 

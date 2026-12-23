@@ -67,7 +67,7 @@ describe("App.connectPanel", () => {
     expect(besideFiles).not.toHaveBeenCalled();
     button.click();
     await settle();
-    const section = [...document.querySelectorAll(".connect-panel-team")].find((node) => node.textContent.startsWith("Files"));
+    const section = document.querySelector(".connect-panel-made");
     expect([section.hidden, section.textContent]).toEqual([false, "Filesgame.html"]);
     follow({ running: true, key: "k2" });
     made = ["game.html", "notes.md"];

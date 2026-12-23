@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 from playwright.sync_api import expect
+from test_ios_navigation import host, menu_items, native_menu
 from test_phase4_frontend import phase4_server, _json, _real_firebase_page, _route_account_settings  # noqa: F401 - pytest finds the server here
 
 from app.services.llm.agent_client import agent_model_options
@@ -203,6 +204,13 @@ class Computer:
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari/604.1"
 
 
+# The page asks the browser which computer it runs on, in both ways: without an
+# answer of our own these tests would only pass on a Mac.
+MAC_BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+ON_A_MAC = """for (const [name, value] of [['platform', 'MacIntel'], ['userAgentData', undefined]])
+  Object.defineProperty(navigator, name, { get: () => value, configurable: true });"""
+
+
 class Screen:
     """The browser with the context options of one view, for the shared page helper."""
 
@@ -232,8 +240,8 @@ def open_app(browser, server, computer, view=DESKTOP, *, language="de", handheld
             extra(page)
 
     theme = f"localStorage.setItem('theme', {json.dumps(view[2])});"
-    context, page = _real_firebase_page(Screen(browser, server, view, language, IPHONE if handheld else agent), server, uid, path=path,
-                                        init_script=theme + STREAM + before, before_goto=routes)
+    context, page = _real_firebase_page(Screen(browser, server, view, language, IPHONE if handheld else agent or MAC_BROWSER), server, uid, path=path,
+                                        init_script=("" if agent else ON_A_MAC) + theme + STREAM + before, before_goto=routes)
     page.wait_for_function(ready)
     return context, page
 
@@ -1244,7 +1252,9 @@ def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_serv
         expect(row.locator(".run-entry-status")).to_be_hidden()
         # The name glides out of the way (layout.css), so its place counts once it stands.
         page.wait_for_function("el => el.querySelector('.task-time').getBoundingClientRect().left >= el.querySelector('p').getBoundingClientRect().right", arg=row.element_handle())
-        name, time, mark = (row.locator(part).bounding_box() for part in ("p", ".task-time", ".plan-chat-mark"))
+        # All in one moment: on a phone the drawer may still be sliding in.
+        name, time, mark = row.evaluate("""el => ['p', '.task-time', '.plan-chat-mark'].map(part => {
+          const { x, width } = el.querySelector(part).getBoundingClientRect(); return { x, width }; })""")
         assert name["x"] + name["width"] <= time["x"]
         assert 0 <= mark["x"] - (time["x"] + time["width"]) <= 16
     finally:
@@ -1581,8 +1591,8 @@ def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_serve
 
 @VIEWS
 def test_search_and_the_side_chat_know_what_lives_on_the_computer(browser, phase4_server, view):
-    """The server has no text of these chats: the search says so where it finds
-    nothing, and nothing of consens' own chats is offered beside them."""
+    """A program that does not know the newer ways (`chats`, test_connect_chats_frontend.py):
+    the search says so in one line, and nothing of consens' own chats is offered in its place."""
     row = CHATS[0]
     turns = [turn(1, "Was steht in Paragraf 3?", "Die Kaution beträgt drei Monatsmieten.", "claude"),
              turn(2, "Und in Paragraf 4?", "Die Miete ist am dritten Werktag fällig.", "claude")]
@@ -1596,7 +1606,8 @@ def test_search_and_the_side_chat_know_what_lives_on_the_computer(browser, phase
             page.locator("#bookmarkSearchTrigger").click()
         field, empty = page.locator("#chatSearch"), page.locator("#bookmarksSearchEmpty")
         field.fill("kaution")
-        expect(empty).to_have_text("Keine Chats zu „kaution“Chats auf deinem Computer findest du nur über ihren Namen.")
+        expect(empty).to_have_text("Keine Chats zu „kaution“")
+        expect(page.locator("#bookmarksSearchNote")).to_have_text("Chats auf MacBook Pro findest du nur über ihren Namen, bis die consens-App dort ein Update hat.")
         page.wait_for_timeout(300)
         shot(page, f"suche-{suffix(view)}")
         field.fill("mietvertrag")
@@ -1831,5 +1842,102 @@ def test_a_title_never_breaks_inside_the_plans_name(browser, phase4_server, widt
             assert words == 1
         assert page.locator("#connectDialog .connect-keep").count() >= 1
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        context.close()
+
+
+def test_the_heading_after_the_plans_belongs_to_its_own_group(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(device()), PHONE, handheld=True)
+    try:
+        page.evaluate("() => document.getElementById('editSystemPromptBtn').click()")
+        page.locator("#settingsTabConnections").click()
+        section = page.locator("#connectionsSettingsSection")
+        words = section.get_by_role("heading", name="Vergleich").bounding_box()
+        plans = section.get_by_role("button", name="Claude und ChatGPT").bounding_box()
+        own = section.get_by_role("button", name="OpenRouter").bounding_box()
+        gap = (words["y"] - plans["y"] - plans["height"], own["y"] - words["y"] - words["height"])
+        assert gap[0] >= 20 and gap[0] > gap[1], gap
+    finally:
+        context.close()
+
+
+def _in_the_app(browser, server, computer, view=PHONE):
+    context, page = open_app(browser, server, computer, view, handheld=True, before=host(native_chat=True))
+    page.wait_for_function("() => document.documentElement.classList.contains('native-chat') && snapshots.at(-1)?.surface === 'start'")
+    return context, page
+
+
+@pytest.mark.parametrize("view", [PHONE, (320, 568, "dark")], ids=["390", "320"])
+def test_in_the_app_a_notice_leaves_the_limits_their_row(browser, phase4_server, view):
+    computer = Computer(device())
+    context, page = _in_the_app(browser, phase4_server, computer, view)
+    try:
+        pick(page, OPUS)
+        page.wait_for_function("() => snapshots.at(-1).reviewers")
+        computer.devices[0]["online"] = False
+        page.evaluate("() => App.connect.load({ force: true })")
+        page.wait_for_function("() => App.connect.composer().away")
+        assert page.evaluate("""() => { const {channel, revision} = snapshots.at(-1);
+          return App.nativeChat.receive({channel, revision, action: 'edit', text: 'Noch da?'}); }""")
+        notice = page.locator("#agentComposerNotice")
+        expect(notice).to_be_visible()
+        page.wait_for_function("() => App.nativeChat.aboveField() === 42")
+        page.evaluate("() => Promise.all(document.querySelector('.input-section').getAnimations({subtree: true}).map(move => move.finished.catch(() => null)))")
+        place, field = notice.bounding_box(), page.locator(".chat-input-container").bounding_box()
+        assert place["y"] + place["height"] <= field["y"] - 42 + 1, (place, field)
+        assert place["y"] >= 0
+        shot(page, f"app-hinweis-{view[0]}")
+    finally:
+        context.close()
+
+
+def test_in_the_app_both_plans_read_alike_and_name_the_computer_once(browser, phase4_server):
+    claude = provider("claude", used=(0.38, 0.2))
+    computer = Computer(device(claude=claude))
+    context, page = _in_the_app(browser, phase4_server, computer)
+    try:
+        pick(page, OPUS)
+        page.wait_for_function("() => snapshots.at(-1).reviewers")
+        rows = native_menu(page, "model")[1]
+        plans = [row for row in menu_items(rows) if row.get("detail") == "Läuft auf MacBook Pro"]
+        assert [row["title"] for row in plans] == ["Nutzt dein Claude-Abo", "Nutzt dein ChatGPT-Abo"]
+        assert all("MacBook" not in row.get("title", "") for plan in plans for row in menu_items(plan["children"]))
+        limits = native_menu(page, "reviewers")[1]
+        assert "62 % übrig" in json.dumps(limits, ensure_ascii=False).replace("\u00a0", " ")
+
+        computer.devices.append(device("b" * 16, "Studio-PC"))
+        page.evaluate("() => App.connect.load({ force: true })")
+        page.wait_for_function("() => App.connect.devices().length === 2")
+        rows = list(menu_items(native_menu(page, "model")[1]))
+        own = next(row for row in rows if row.get("title") == "Nutzt dein Claude-Abo")
+        assert not own.get("detail")
+        assert {"Läuft auf MacBook Pro", "Läuft auf Studio-PC"} <= {row.get("title") for row in menu_items(own["children"])}
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("size", [(320, 568, "dark"), (390, 844, "light")], ids=["320", "390"])
+def test_an_opened_chat_leaves_the_screen_to_its_answer(browser, phase4_server, size):
+    computer = Computer(device(), chats=CHATS, turns={chat["id"]: [turn(7, "Fass zusammen", "Fertig. " * 60, plan="claude")] for chat in CHATS[:2]})
+    context, page = open_app(browser, phase4_server, computer, size, handheld=True)
+    resting = "() => document.body.matches('.composer-collapsed:not(.composer-gliding, .composer-animating, .is-hero)')"
+    try:
+        page.wait_for_function("() => (window.bookmarksData || []).length === 3")
+        page.locator("#toggleSidebarButton").tap()
+        page.locator(".sidebar .bookmark", has_text="Mietvertrag").tap()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Fertig.")
+        page.wait_for_function(resting)
+        page.wait_for_timeout(600)
+        assert page.evaluate(resting)
+        assert page.locator(".chat-input-container").bounding_box()["height"] <= 56
+        shot(page, f"13-chat-geoeffnet-{size[0]}")
+        # A draft written here stands in its chat again, in the open field.
+        page.locator("#questionInput").fill("Und die Kaution?")
+        page.locator("#questionInput").blur()
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{CHATS[1]['id']}")
+        page.wait_for_function(resting)
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{CHATS[0]['id']}")
+        expect(page.locator("#questionInput")).to_have_value("Und die Kaution?")
+        page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')")
     finally:
         context.close()

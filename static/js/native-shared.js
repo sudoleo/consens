@@ -1,0 +1,76 @@
+// What another app shared with the iPhone app (docs/ios-app.md, "Aus anderen
+// Apps teilen"). The app keeps it until an account can take it and says that
+// something waits (`consens-native:enter` with view "shared"); the page asks
+// for it, puts it into the field of a new chat beside what stands there, and
+// only then does the app let go of it. Nothing is ever sent from here.
+(function () {
+  "use strict";
+  const App = window.App;
+  if (!App.native?.can("shared-items")) return;
+
+  // A dialog that waits for an answer goes first; it says to nobody that it
+  // is gone. Only while something waits.
+  const AGAIN_MS = 500;
+  let waiting = false, taking = false, asked = false, timer = 0;
+  let account = "";
+
+  const uid = () => (App.authState?.known && App.authState.uid) || "";
+  const ready = () => Boolean(uid()) && window.userCanAskQuestions?.() !== false && !App.reloadingAfterSignIn
+    && !document.getElementById("questionInput").disabled;
+
+  function later() {
+    clearTimeout(timer);
+    timer = setTimeout(take, AGAIN_MS);
+  }
+
+  async function take() {
+    clearTimeout(timer);
+    if (!waiting || taking || !App.authState?.known) return;
+    if (!uid()) {
+      if (asked) return;
+      asked = true;
+      App.openAuthModal?.("login", null, "shared", { lead: "Log in to add what you shared." });
+      return;
+    }
+    if (document.hidden || !ready() || !App.nativeNavigation?.reach("chat")) return later();
+    taking = true;
+    const owner = uid();
+    try {
+      for (;;) {
+        const { id, text, files } = await App.native.sharedItems("take");
+        if (!id) break;
+        if (uid() !== owner) return;
+        App.nativeEntry.newChat({ question: text || "", files: files || [] });
+        await App.native.sharedItems("done", id);
+      }
+      waiting = false;
+    } catch (error) {
+      // It stays in the app, which offers it again when it comes to the front.
+      waiting = false;
+      console.warn("Taking what was shared failed:", error);
+    } finally {
+      taking = false;
+    }
+  }
+
+  window.addEventListener("consensio:auth-state", event => {
+    if (event.detail?.known === false) return;
+    const now = uid();
+    // Signed out, or another account: what is left was not shared for it.
+    if (account && account !== now) {
+      waiting = false;
+      App.native.sharedItems("clear").catch(() => {});
+    }
+    account = now;
+    if (now) setTimeout(take);
+  });
+
+  App.nativeShared = Object.freeze({
+    arrived() {
+      waiting = true;
+      asked = false;
+      account = uid();
+      take();
+    },
+  });
+})();

@@ -159,7 +159,7 @@
     const list = App.connectHelpers.create(), old = App.connectHelpers.create();
     const earlier = element("details", "connect-panel-earlier", [element("summary", "", [element("span", ""), element("span", "chevron")]), old]);
     earlier.querySelector(".chevron").setAttribute("aria-hidden", "true");
-    const files = element("div", ""), made = element("section", "connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Files"])]), files]);
+    const files = element("div", ""), made = element("section", "connect-panel-made", [element("div", "connect-panel-count", [element("h3", "", ["Files"])]), files]);
     made.hidden = true;
     const team = element("section", "connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said]), segments, list, earlier]);
     const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, where, work, made, team])]);

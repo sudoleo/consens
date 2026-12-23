@@ -1339,14 +1339,16 @@
               </div>
               {#- This device's, not the account's: the permission belongs to
                   the browser. run-notify.js shows the row only where a page
-                  may notify (desktop browsers) and says what the browser
-                  allows under it. -#}
-              <div class="settings-section" id="runNotifySetting" hidden
+                  may notify or the browser can be reached while consens.io
+                  is closed (push.js, with this key), and says what the
+                  browser allows under it. data-push-app: the server reaches
+                  the iPhone app (native-push.js). -#}
+              <div class="settings-section" id="runNotifySetting" data-push-key="{{ push_key() }}"{% if push_app() %} data-push-app{% endif %} hidden
                 data-settings-keywords="benachrichtigung benachrichtigungen benachrichtigen mitteilung mitteilungen notification notifications notify bescheid fertig done ready hintergrund background tab browser glocke bell">
                 <label for="runNotifySwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Notify me when it’s done</strong>
-                    <small>Your browser tells you when a message is answered or waits for you.</small>
+                    <small>Tells you when a message is answered or waits for you.</small>
                   </span>
                   <input type="checkbox" id="runNotifySwitch" aria-describedby="runNotifyPermission">
                 </label>
@@ -1618,7 +1620,7 @@
                     <h4>OpenRouter API key</h4>
                     <p>Your key stays in this browser.</p>
                   </div>
-                  <span id="apiArrow" class="arrow" aria-hidden="true">&#9660;</span>
+                  <svg id="apiArrow" class="arrow" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </div>
 
                 <div id="apiSettingsArea" class="settings-collapsible-area u-display-none">

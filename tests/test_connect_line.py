@@ -35,7 +35,7 @@ from app.core.request_limits import RequestBodyLimitMiddleware
 from app.core import security
 from app.core.security import CustomSecurityMiddleware
 from app.core.site import SITE_URL
-from app.services import account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay
+from app.services import account_deletion, account_tier, connect_access, connect_hub, connect_paths, connect_relay, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive
 from app.services.connect_devices import FirestoreConnectDevices
@@ -293,6 +293,20 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.next("welcome")
     assert "files" not in listed()
     older.close()
+
+
+def test_the_list_says_whether_a_program_knows_the_newer_ways_with_chats(server):
+    """Search, archive, branch, side chat, taking a message back: the page offers none of it without."""
+    listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
+    computer = server.connected(hello={"chats": 1})
+    assert listed()["chats"] == 1
+    computer.close()
+    until(lambda: not listed()["online"])
+    for said in (None, "1", True, -1):
+        older = Computer(server, computer.token, hello={} if said is None else {"chats": said})
+        older.next("welcome")
+        assert "chats" not in listed()
+        older.close()
 
 
 def test_guessing_codes_stops_after_ten_tries_over_both_routes(server):
@@ -849,6 +863,37 @@ def test_a_wrong_limit_is_the_usual_one(monkeypatch, value):
     assert connect_hub.most_lines() == connect_hub.MOST_LINES
 
 
+def test_news_goes_to_the_devices_with_the_chats_address_and_stays_nowhere(server, monkeypatch, caplog):
+    # As in production: uvicorn prints frames only at DEBUG.
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(push, "enabled", lambda: True)
+    told = []
+    monkeypatch.setattr(push, "tell", lambda *news: told.append(news))
+    computer = server.connected()
+    assert computer.welcome["news"] is True
+    # What this server cannot read ends no line: a newer program may say more.
+    for odd in ({}, {"chat": CHAT}, {"chat": CHAT, "kind": "title"}, {"chat": CHAT, "kind": ["done"]}, {"chat": "../x", "kind": "done"}, {"chat": 7, "kind": "done"}):
+        computer.send(t="news", **odd)
+    computer.send(t="news", chat=CHAT, kind="waiting", title=MARKER)
+    until(lambda: told)
+    assert told == [(UID, f"pc_{computer.id}_{CHAT}", "waiting")]
+    assert CHAT not in caplog.text and MARKER not in caplog.text
+    kept = repr(server.db.documents)
+    assert computer.id in kept and CHAT not in kept and MARKER not in kept
+    # One that cannot stop floods nobody's phone.
+    monkeypatch.setattr(router_module, "NEWS_PER_MINUTE", 3)
+    for _ in range(6):
+        computer.send(t="news", chat=CHAT, kind="done")
+    computer.send(t="pong", n=0)
+    time.sleep(0.3)
+    assert len(told) <= 3
+
+
+def test_without_keys_the_computer_is_not_asked_for_news(server, monkeypatch):
+    monkeypatch.setattr(push, "enabled", lambda: False)
+    assert "news" not in server.connected().welcome
+
+
 def test_after_a_restart_the_computers_come_in_one_by_one(server, monkeypatch):
     """They all return within the same half second. Their checks neither come
     together nor take the threads of the ordinary requests."""
@@ -913,6 +958,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
+    ("POST", "access/ask", {"what": "tool", "tool": "0123456789ab"}), ("DELETE", "access/tools/0123456789ab", None),
     ("PATCH", f"chats/{CHAT}/access", {"access": "own"}),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/hold", {"id": "0123456789ab", "action": "continue", "proof": {"nonce": "x"}}),
     ("GET", f"chats/{CHAT}/turns/{FILE}/changes/199", None),
@@ -942,6 +988,7 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     ("PUT", "access"), ("POST", "access"), ("GET", "access?key=x"), ("POST", "access/grant"), ("POST", "access/folders"),
     ("GET", f"agent/chats/{CHAT}/find"), ("GET", "access/folders/0123456789ab/find"), ("POST", "access/folders/x/find"),
     ("GET", "access/folders/0123456789ab"), ("POST", f"access/devices/{CHAT}"), ("DELETE", "access/folders/..%2f"),
+    ("GET", "access/tools"), ("POST", "access/tools/0123456789ab"), ("PUT", "access/tools/0123456789ab"), ("DELETE", "access/tools"), ("DELETE", "access/tools/docs"),
     ("POST", f"chats/{CHAT}/access"), ("GET", f"chats/{CHAT}/turns/{FILE}/changes/1000"), ("POST", f"chats/{CHAT}/turns/{FILE}/changes/1"),
 ])
 def test_everything_else_is_404_and_never_reaches_the_computer(server, method, path):

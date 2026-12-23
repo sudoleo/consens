@@ -1,0 +1,361 @@
+/**
+ * A message to a chat on a computer that is away (static/js/connect-outbox.js):
+ * it waits in this browser, goes out once when the computer is back, and never
+ * by itself once it is a day old. Two pages of one browser share the store.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+import { database } from "./helpers/indexedDb.mjs";
+
+const HEX = "a".repeat(32);
+const CHAT = `pc_mac_${HEX}`;
+const HOUR = 3600 * 1000;
+const contexts = [];
+afterEach(() => { contexts.splice(0).forEach(app => app.dom.window.close()); vi.restoreAllMocks(); });
+const settle = (ms = 60) => new Promise(resolve => setTimeout(resolve, ms));
+
+/** The computer: what it was asked, begun once per request id. */
+function computer() {
+  const it = { online: false, deleted: false, project: { id: "", access: "own" }, begun: [], asked: [], files: [], listed: true, answer: null };
+  it.post = body => {
+    it.asked.push(body);
+    if (it.answer) { const said = it.answer(body); if (said) return said; }
+    if (it.deleted) return { status: 404, code: "chat_not_found" };
+    if (it.begun.some(one => one.client_request_id === body.client_request_id)) return { status: 409, code: "request_running" };
+    if (body.recover_only) return { status: 404, code: "answer_unavailable" };
+    it.begun.push(body);
+    return { status: 200 };
+  };
+  return it;
+}
+
+function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}) {
+  const listeners = [];
+  const state = { uid, known: null, needed: false };
+  const seen = { back: [], popups: [], followed: [], refreshed: [], open: CHAT };
+  const app = loadScripts([...scripts, "static/js/device-store.js", "static/js/agent-activity.js", "static/js/connect-outbox.js"], { before(window) {
+    Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
+    window.AbortController = AbortController;
+    window.BroadcastChannel = class {
+      constructor() { bus.push(this); }
+      postMessage(data) { bus.filter(other => other !== this).forEach(other => setTimeout(() => other.onmessage?.({ data: structuredClone(data) }))); }
+    };
+    window.auth = { currentUser: { uid, getIdToken: async () => "token" } };
+    const device = () => ({ id: "mac", name: "MacBook", online: mac.online, access });
+    const chat = id => (/^pc_mac_[0-9a-f]{32}$/.test(id || "") ? { device: "mac", chat: id.slice(7) } : null);
+    window.App = {
+      authState: { known: true, get uid() { return state.uid; } },
+      t: (text, vars) => text.replace(/\{(\w+)\}/g, (whole, name) => vars?.[name] ?? whole),
+      showPopup: words => seen.popups.push(words),
+      attachments: { maxFiles: 2 },
+      aiConsent: { needed: () => state.needed },
+      agentChat: { syncComposer() {}, openChat: () => seen.open, followRunning: async what => { seen.followed.push(what); return !mac.over; } },
+      bookmarkUi: { refresh: id => seen.refreshed.push(id), gone: id => window.App.connectOutbox.gone(id) },
+      composerDrafts: { giveBack: (context, message) => { seen.back.push({ ...context.bookmark, ...message }); return true; } },
+      connect: {
+        user: () => state.uid, allowed: () => ["claude"], status: () => "ready", chat, isTemporary: () => false,
+        devices: () => (mac.disconnected ? [] : [device()]), deviceName: () => "MacBook", planOf: () => "claude",
+        entry: pick => (pick?.model_id ? { ...pick, device_id: "mac", available: mac.online && !mac.limited, reason: !mac.online ? "offline" : mac.limited ? "limited" : "",
+          unavailable_reason: mac.limited ? "Used up for now." : "" } : null),
+        project: () => state.known, load() {}, card: ({ code }) => (code === "limit_reached" ? { title: "Usage limit reached" } : null),
+        subscribe: listener => listeners.push(listener),
+        chatPage: async () => { if (!mac.online) throw new Error("offline"); if (mac.listed) state.known = mac.project; return { bookmarks: mac.listed ? [{ id: CHAT }] : [] }; },
+        fetch: async (url, { body }) => { mac.files.push(JSON.parse(body)); const id = `f${mac.files.length}`; return { ok: true, status: 200, json: async () => ({ file: { id, name: JSON.parse(body).name } }) }; },
+        stream: (url, body) => ({
+          send: async () => { if (!mac.online) throw new TypeError("Failed to fetch"); return mac.post(body); },
+          response: said => { if (said.project) state.known = said.project; return { ok: said.status === 200, status: said.status, json: async () => ({ code: said.code }) }; } }),
+      },
+    };
+  } });
+  contexts.push(app);
+  const { window } = app;
+  return { ...seen, seen, state, window, outbox: window.App.connectOutbox,
+    tell: change => listeners.forEach(listener => listener(change)),
+    row: () => window.App.connectOutbox.waiting(CHAT),
+    drawn: () => window.App.connectOutbox.draw(window.App.connectOutbox.waiting(CHAT)) };
+}
+
+const message = (text = "And in winter?", more = {}) => ({ text, files: [], model_id: "plan:claude:sonnet", reasoning_effort: "default", ...more });
+const pick = { model_id: "plan:claude:sonnet", device_id: "mac" };
+const age = (base, hours) => { for (const value of base.records.values()) value.at -= hours * HOUR; };
+
+describe("App.connectOutbox", () => {
+  it("takes a message only for a chat of a computer that is away", () => {
+    const mac = computer();
+    const page = boot(database(), mac);
+    expect([page.outbox.takes(pick, CHAT), page.outbox.takes(pick, ""), page.outbox.takes(pick, HEX)]).toEqual([true, false, false]);
+    page.window.pendingAttachments = [{ origin: { source: "google_drive" } }];
+    expect(page.outbox.takes(pick, CHAT)).toBe(false);
+    page.window.pendingAttachments = [];
+    mac.online = true;
+    expect(page.outbox.takes(pick, CHAT)).toBe(false);
+  });
+
+  it("waits through a reload and goes out once when the computer is back", async () => {
+    const base = database(), mac = computer();
+    expect(await boot(base, mac).outbox.put(CHAT, message())).toBe(true);
+    await settle();
+    expect(mac.asked).toEqual([]);
+    const page = boot(base, mac);
+    page.tell({ account: true });
+    await settle();
+    expect(page.row()).toMatchObject({ text: "And in winter?", label: "Waits for your computer", editable: true });
+    mac.online = true;
+    page.tell(); page.tell();
+    await settle(120);
+    page.tell();
+    await settle();
+    expect(mac.asked.length).toBe(1);
+    expect(mac.begun[0]).toMatchObject({ question: "And in winter?", model_id: "plan:claude:sonnet", project: { id: "", access: "own" } });
+    expect(page.row()).toBeNull();
+    expect(base.records.size).toBe(0);
+    expect(page.seen.followed).toEqual([expect.objectContaining({ chatId: CHAT, after: true })]);
+    expect(page.seen.followed[0].turn.client_request_id).toBe(mac.begun[0].client_request_id);
+  });
+
+  it("goes out from one of two pages, and both show the answer", async () => {
+    const base = database(), mac = computer(), bus = [];
+    const one = boot(base, mac, { bus }), two = boot(base, mac, { bus });
+    await one.outbox.put(CHAT, message());
+    await settle();
+    expect(two.row()?.text).toBe("And in winter?");
+    mac.online = true;
+    one.tell(); two.tell();
+    await settle(150);
+    expect(mac.asked.length).toBe(1);
+    expect([one.row(), two.row()]).toEqual([null, null]);
+    expect([one.seen.followed.length, two.seen.followed.length]).toEqual([1, 1]);
+  });
+
+  it("can be changed and taken back, and what follows joins it", async () => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    const file = { name: "plan.pdf", mime: "application/pdf", size: 3, data: "AAA" };
+    await page.outbox.put(CHAT, message("First", { files: [file] }));
+    await page.outbox.put(CHAT, message("Second"));
+    expect(page.row()).toMatchObject({ text: "First\n\nSecond", label: "Waits for your computer, with 1 file" });
+    const row = page.drawn();
+    expect([...row.querySelectorAll("button")].map(button => button.getAttribute("aria-label") || button.textContent)).toEqual(["Edit waiting message", "Remove waiting message"]);
+    // The same two as beside a message that waits for the next step.
+    const beside = page.window.App.agentActivity.changeButtons(() => {});
+    expect([...row.querySelectorAll("button")].map(button => button.outerHTML)).toEqual(beside.map(button => button.outerHTML));
+    row.querySelector(".agent-queue-edit").click();
+    await settle();
+    expect(page.seen.back).toEqual([expect.objectContaining({ id: CHAT, text: "First\n\nSecond", files: [file] })]);
+    expect(page.row()).toBeNull();
+    await page.outbox.put(CHAT, message("Third"));
+    page.drawn().querySelector(".agent-queue-remove").click();
+    await settle();
+    expect(page.row()).toBeNull();
+    mac.online = true;
+    page.tell();
+    await settle();
+    expect(mac.asked).toEqual([]);
+  });
+
+  it("takes comments on changed lines and paths along, whole and in one block", async () => {
+    const scripts = ["static/js/line-notes.js", "static/js/composer-quote.js"];
+    const base = database(), mac = computer();
+    const page = boot(base, mac, { scripts });
+    const note = (path, text) => ({ path, first: 3, last: 3, before: false, lines: [["+", "  two"]], text });
+    const write = (words, notes) => { page.window.App.lineNotes.set(notes); return page.window.App.quote.compose(words); };
+    const [one, two] = [note("src/a.js", "why?"), note("b.js", "and here?")];
+    await page.outbox.put(CHAT, message(write("Look at @src/a.js", [one])));
+    expect(page.drawn().querySelector(".agent-queue-text").textContent).toBe("Look at @src/a.js");
+    page.drawn().querySelector(".agent-queue-edit").click();
+    await settle();
+    expect(page.seen.back).toEqual([expect.objectContaining({ id: CHAT, text: "Look at @src/a.js", quote: { quote: "", lines: [one] } })]);
+    // Two that wait are one message, and after a reload it is still whole.
+    await page.outbox.put(CHAT, message(write("Look at @src/a.js", [one])));
+    await page.outbox.put(CHAT, message(write("", [two])));
+    const later = boot(base, mac, { scripts });
+    mac.online = true;
+    later.tell({ account: true });
+    await settle(120);
+    expect(mac.begun).toHaveLength(1);
+    expect(mac.begun[0].question).toBe("Look at @src/a.js\n\nComments on changed lines:\n\n[1] src/a.js, line 3\n| +  two\n↳ why?\n\n[2] b.js, line 3\n| +  two\n↳ and here?");
+    expect(later.seen.followed).toEqual([expect.objectContaining({ chatId: CHAT })]);
+  });
+
+  it("does not take a message it has no room for", async () => {
+    const page = boot(database(), computer());
+    const file = { name: "a", data: "A" };
+    await page.outbox.put(CHAT, message("First", { files: [file, file] }));
+    expect(await page.outbox.put(CHAT, message("Second", { files: [file] }))).toBe(false);
+    expect(page.row().text).toBe("First");
+    const blocked = boot({ open() { throw new Error("blocked"); } }, computer());
+    expect(await blocked.outbox.put(CHAT, message())).toBe(false);
+    expect(blocked.row()).toBeNull();
+  });
+
+  it("stays as a draft once it is a day old", async () => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    await page.outbox.put(CHAT, message());
+    age(base, 25);
+    page.tell({ account: true });
+    await settle();
+    expect(page.row()).toMatchObject({ label: "Not sent", editable: true });
+    mac.online = true;
+    page.tell();
+    await settle();
+    expect(mac.asked).toEqual([]);
+    page.drawn().querySelector(".agent-queue-edit").click();
+    await settle();
+    expect(page.seen.back[0].text).toBe("And in winter?");
+  });
+
+  it("asks first for a message that may have arrived, and never sends an old one again", async () => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    await page.outbox.put(CHAT, message("Arrived", { id: "r1", tried: true }));
+    expect(page.row().editable).toBe(false);
+    expect(await page.outbox.put(CHAT, message("Next"))).toBe(false);
+    mac.begun.push({ client_request_id: "r1" });
+    mac.online = true;
+    page.tell();
+    await settle();
+    expect(mac.asked.map(body => body.recover_only)).toEqual([true]);
+    expect(page.row()).toBeNull();
+
+    mac.online = false;
+    await page.outbox.put(CHAT, message("Lost", { id: "r2", tried: true }));
+    age(base, 30);
+    page.tell({ account: true });
+    await settle();
+    mac.online = true;
+    page.tell();
+    await settle();
+    expect(mac.begun.length).toBe(1);
+    expect(page.row()).toMatchObject({ label: "Not sent", editable: true });
+  });
+
+  it("sends the same request again after a line that broke in the middle", async () => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    await page.outbox.put(CHAT, message());
+    mac.online = true;
+    mac.answer = body => { mac.answer = null; mac.begun.push(body); throw new TypeError("Failed to fetch"); };
+    page.tell();
+    await settle();
+    expect(page.row()).toMatchObject({ editable: false });
+    page.tell();
+    await settle();
+    expect(mac.begun.length).toBe(1);
+    expect(mac.asked[1]).toMatchObject({ recover_only: true, client_request_id: mac.begun[0].client_request_id });
+    expect(page.row()).toBeNull();
+  });
+
+  it("brings its files along, each once", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message("Look", { files: [{ name: "a.txt", data: "QQ==" }, { name: "b.txt", data: "Qg==" }] }));
+    mac.online = true;
+    mac.answer = () => { mac.answer = null; return { status: 409, code: "busy" }; };
+    page.tell();
+    await settle(120);
+    expect(page.row()).toMatchObject({ editable: true });
+    page.tell();
+    await settle(120);
+    expect(mac.files.map(file => file.name)).toEqual(["a.txt", "b.txt"]);
+    expect(mac.begun[0].file_ids).toEqual(["f1", "f2"]);
+  });
+
+  it("never asks for more access than the chat has now, nor than it had then", async () => {
+    const all = { id: "", access: "all" }, folder = { id: "", access: "folder" };
+    for (const [then, now, sent] of [[all, folder, folder], [folder, all, folder], [undefined, folder, folder]]) {
+      const mac = computer(), page = boot(database(), mac);
+      await page.outbox.put(CHAT, message("Go", { project: then }));
+      Object.assign(mac, { online: true, project: now });
+      page.tell();
+      await settle();
+      expect(mac.begun[0].project).toEqual(sent);
+    }
+    // An older program knows no levels.
+    const mac = computer(), page = boot(database(), mac, { access: 0 });
+    await page.outbox.put(CHAT, message("Go", { project: all }));
+    mac.online = true;
+    page.tell();
+    await settle();
+    expect(mac.begun[0].project).toBeUndefined();
+  });
+
+  it("lets the computer say the level of a chat its list does not name", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    page.state.known = { id: "", access: "all" };
+    await page.outbox.put(CHAT, message("Go", { project: { id: "", access: "all" } }));
+    Object.assign(mac, { online: true, listed: false });
+    mac.answer = body => (body.project ? null : { status: 409, code: "access_changed", project: { id: "", access: "folder" } });
+    page.tell();
+    await settle();
+    expect(mac.asked.map(body => body.project)).toEqual([undefined, { id: "", access: "folder" }]);
+    expect(mac.begun.length).toBe(1);
+  });
+
+  it("stops at a refusal and says why, and waits while the plan is used up", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message());
+    mac.online = true;
+    mac.limited = true;
+    page.tell();
+    await settle();
+    expect(mac.asked).toEqual([]);
+    expect(page.row().label).toBe("Used up for now");
+    mac.limited = false;
+    mac.answer = () => ({ status: 409, code: "limit_reached" });
+    page.tell();
+    await settle();
+    page.tell();
+    await settle();
+    expect(mac.asked.length).toBe(1);
+    expect(page.row()).toMatchObject({ label: "Usage limit reached", editable: true });
+  });
+
+  it("asks nobody without the user's consent", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message());
+    page.state.needed = true;
+    mac.online = true;
+    page.tell();
+    await settle();
+    expect(mac.asked).toEqual([]);
+  });
+
+  it("gives the words back where the chat or the computer is gone", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message("Keep me"));
+    Object.assign(mac, { online: true, deleted: true });
+    page.tell();
+    await settle();
+    expect(page.seen.back).toEqual([expect.objectContaining({ released: true, text: "Keep me" })]);
+    expect(page.seen.popups[0]).toContain("no longer on your computer");
+    Object.assign(mac, { online: false });
+    await page.outbox.put(CHAT, message("Me too"));
+    mac.disconnected = true;
+    page.tell();
+    await settle();
+    expect(page.seen.back[1]).toMatchObject({ released: true, text: "Me too" });
+    expect(page.row()).toBeNull();
+  });
+
+  it("goes with the chat that is deleted here", async () => {
+    const page = boot(database(), computer());
+    await page.outbox.put(CHAT, message());
+    page.outbox.drop(CHAT);
+    await settle();
+    expect([page.row(), page.seen.back.length]).toEqual([null, 0]);
+  });
+
+  it("is gone after signing out, and nobody else ever sees or sends it", async () => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    await page.outbox.put(CHAT, message());
+    const other = boot(base, mac, { uid: "u2" });
+    other.tell({ account: true });
+    await settle();
+    expect(other.row()).toBeNull();
+    page.state.uid = "";
+    page.window.dispatchEvent(new page.window.CustomEvent("consensio:auth-state"));
+    page.tell({ account: true });
+    await settle();
+    expect([page.row(), base.records.size]).toEqual([null, 0]);
+    mac.online = true;
+    page.tell(); other.tell();
+    await settle();
+    expect(mac.asked).toEqual([]);
+  });
+});

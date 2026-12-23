@@ -329,4 +329,20 @@ describe("in the message", () => {
     expect(quote.unpack([`First\n\n${one}`, "Second", two])).toEqual({ text: "First\n\nSecond", quote: { quote: "", lines: NOTES } });
     expect(quote.unpack(["First", "Second"])).toEqual({ text: "First\n\nSecond", quote: "" });
   });
+
+  it("makes one message of several, and of that the draft again", async () => {
+    const { notes, quote } = await boot();
+    const passages = [{ text: "A passage", comment: "Is it?" }, { text: "Another", comment: "" }];
+    quote.set({ quote: passages, lines: [NOTES[0]] });
+    const first = quote.compose("First");
+    expect(quote.draft(first)).toEqual({ text: "First", quote: { quote: passages, lines: [NOTES[0]] } });
+    expect(quote.unpack([first])).toEqual(quote.draft(first));
+    expect(notes.brief(first)).toBe("First");
+    quote.set("Third passage");
+    const second = quote.compose("Second");
+    const both = quote.join([first, second, notes.compose([NOTES[1]])]);
+    expect(both.split("Comments on changed lines:")).toHaveLength(2);
+    expect(quote.draft(both)).toEqual({ text: "First\n\nSecond", quote: { quote: [...passages, { text: "Third passage", comment: "" }], lines: NOTES } });
+    expect(quote.join(["First", "Second"])).toBe("First\n\nSecond");
+  });
 });

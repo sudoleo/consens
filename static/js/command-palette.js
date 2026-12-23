@@ -175,6 +175,7 @@
     const text = input.value.trim();
     status.textContent = rows.length || !text ? "" : texts.asking() ? t("Searching…")
       : texts.failed() ? t("Only the names of your chats could be searched. Try again.") : t("Nothing found");
+    if (text && !status.textContent) status.textContent = texts.note();
   }
 
   function pick(index) {

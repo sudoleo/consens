@@ -85,10 +85,10 @@ export class RealClaude {
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, review, mend, copy, hears, once }) {
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, side, mend, copy, hears, once }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, once });
+    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once });
   }
 
   /**
@@ -190,7 +190,7 @@ export class RealChatGPT {
     return this.account.signOut();
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, review, mend, copy, onIdleLimits }) {
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, mend, copy, onIdleLimits }) {
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
     await this.account.accessToken();
@@ -200,7 +200,7 @@ export class RealChatGPT {
     passOn(shared, path.join(codexHome, "models_cache.json"));
     const opened = new ChatGPTSession({
       command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, tokenCommand: this.tokenCommand,
-      ...(mend ? { commands: "", mend } : { commands, access, reads, tools, review }),
+      ...(mend ? { commands: "", mend } : { commands, access, reads, tools, servers, review }),
     });
     opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});
     return opened;

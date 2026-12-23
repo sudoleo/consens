@@ -1,0 +1,263 @@
+import {readFileSync} from 'node:fs';
+import {describe, it, expect, vi} from 'vitest';
+import {loadScripts} from './helpers/appWindow.mjs';
+
+const BODY = '<button id="editSystemPromptBtn"></button><button id="attachTrigger"></button>' +
+  '<button id="attachMcpOption" hidden></button><dialog id="systemPromptModal"><div id="mcpGroup">' +
+  '<div id="mcpSettings" hidden><div id="mcpList"></div><button id="mcpAdd"></button>' +
+  '<div id="mcpStatus"></div></div></div></dialog>';
+const flush = () => new Promise(resolve => setTimeout(resolve, 10));
+const URL_THERE = 'https://login.example/authorize?state=x';
+const RETURNED = JSON.parse(readFileSync(new URL(
+  '../../ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/replies.json', import.meta.url), 'utf8')).returned.callback;
+
+function boot({native = null, blocked = false, standalone = false, left = ''} = {}) {
+  const state = {servers: [], reply: () => null, sent: [], channel: null, went: [], toasts: []};
+  const popup = {document: {body: {}}, opener: 'the app', location: {href: 'about:blank'}, close: vi.fn()};
+  const app = loadScripts(['static/js/composer-drafts.js', 'static/js/agent-mcp-sign-in.js', 'static/js/agent-mcp.js'],
+    {body: BODY, before(w) {
+      if (left) w.sessionStorage.setItem('consens.mcpSignIn', left);
+      Object.defineProperty(w.navigator, 'standalone', {value: standalone, configurable: true});
+      w.auth = {currentUser: {uid: 'owner', getIdToken: async () => 'firebase-token'}};
+      w.open = vi.fn(() => blocked ? null : popup);
+      w.BroadcastChannel = class { constructor(name) { state.channel = this; this.name = name; } };
+      w.App = {mcpAccount: 'owner', native, agentGoogle: {agentActive: () => true, usesGoogle: () => false},
+        settingsTabs: {activate: vi.fn()}, toast: ({message}) => state.toasts.push(message), closeIcon: () => '',
+        modalDialog: {bind: (d, opts) => { d.onDone = opts.onClose; }, open: d => { d.open = true; },
+          close: d => { d.open = false; d.onDone(); }}, confirm: async () => true};
+      w.HTMLElement.prototype.scrollIntoView = vi.fn();
+      w.fetch = vi.fn(async (url, opts) => {
+        const body = opts.body && JSON.parse(opts.body);
+        if (opts.method !== 'GET') state.sent.push({method: opts.method, url, body});
+        const own = await state.reply(url, opts.method, body);
+        if (own?.detail) return {ok: false, status: 422, json: async () => own};
+        const one = state.servers.find(s => url.endsWith(s.id));
+        return {ok: true, json: async () => own || (one ? {...one, tools: []} : {servers: state.servers})};
+      });
+    }});
+  const find = s => app.document.querySelector(s);
+  const press = async text => {
+    [...app.document.querySelectorAll('button')].find(b => b.textContent === text && !b.hidden).click();
+    await flush();
+  };
+  return {...app, state, popup, find, press};
+}
+const server = (id, more = {}) => ({id: id.repeat(32), name: 'Tools', host: 'tools.example', default: false, tools: [], ...more});
+
+async function form(setup) {
+  await setup.window.App.agentMcp.load();
+  setup.find('#mcpAdd').click();
+  return setup;
+}
+async function connect(setup, address = 'https://tools.example/mcp') {
+  setup.find('input[type=url]').value = address;
+  setup.find('.mcp-form button[type=submit]').click();
+  await flush();
+}
+
+describe('Signing in to your tools', () => {
+  it('asks only for an address, then for exactly what the server needs', async () => {
+    const setup = await form(boot());
+    const {find, state} = setup;
+    const shown = () => [...setup.document.querySelectorAll('.mcp-form label')].filter(l => !l.hidden)
+      .map(l => l.firstChild.textContent);
+    expect(shown()).toEqual(['Address', 'Name']);
+    state.reply = (url, method) => method === 'POST' ? {needs: 'key', note: 'It takes a key.'} : null;
+    await connect(setup);
+    expect(shown()).toEqual(['Address', 'Name', 'Key', 'Header']);
+    expect(find('.mcp-form [role=status]').textContent).toBe('It takes a key.');
+    find('input[type=password]').value = 'secret';
+    state.reply = (url, method) => method === 'POST' ? server('a') : null;
+    await connect(setup);
+    expect(state.sent[1].body).toEqual({name: '', address: 'https://tools.example/mcp', key: 'secret', header: ''});
+    expect(find('.mcp-form')).toBeNull();
+    expect(find('.mcp-server')).not.toBeNull();
+  });
+
+  it('opens the service without a handle on the app and shows the server once the window is done', async () => {
+    const setup = await form(boot());
+    const {window: w, find, state, popup} = setup;
+    state.reply = (url, method) => url.endsWith('/oauth/start') ? {url: URL_THERE}
+      : method === 'POST' ? {needs: 'sign_in'} : null;
+    await connect(setup);
+    expect(w.open).not.toHaveBeenCalled();
+    expect(find('.mcp-form button[type=submit]').textContent).toBe('Sign in');
+    find('.mcp-form button[type=submit]').click();
+    // Inside the click, or the browser blocks it.
+    expect(w.open).toHaveBeenCalledTimes(1);
+    expect(popup.opener).toBeNull();
+    find('.mcp-form button[type=submit]').click();
+    await flush();
+    expect(w.open).toHaveBeenCalledTimes(1);
+    expect(popup.location.href).toBe(URL_THERE);
+    expect(state.sent.at(-1)).toEqual({method: 'POST', url: '/agent/mcp/oauth/start',
+      body: {name: '', address: 'https://tools.example/mcp', mode: 'window'}});
+    // Coming back early changes nothing; the person may try once more.
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    expect(find('.mcp-form').inert).toBe(false);
+    expect(state.toasts).toEqual([]);
+    state.servers = [server('b')];
+    expect(state.channel.name).toBe('consens-mcp');
+    state.channel.onmessage({data: 'signed-in'});
+    await flush();
+    expect(find('.mcp-form')).toBeNull();
+    expect(find('.mcp-server').open).toBe(true);
+    expect(state.toasts).toEqual(['Connected.']);
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    expect(state.toasts).toHaveLength(1);
+  });
+
+  it('notices on return even where no message arrives', async () => {
+    const setup = await form(boot());
+    const {window: w, find, state, press} = setup;
+    state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE} : null;
+    await press('Notion');
+    expect(state.sent).toEqual([{method: 'POST', url: '/agent/mcp/oauth/start',
+      body: {name: 'Notion', address: 'https://mcp.notion.com/mcp', mode: 'window'}}]);
+    state.servers = [server('c', {name: 'Notion', host: 'mcp.notion.com'})];
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    expect(find('.mcp-server').textContent).toContain('Notion');
+    find('#mcpAdd').click();
+    expect([...setup.document.querySelectorAll('.mcp-service')].map(b => b.textContent)).not.toContain('Notion');
+  });
+
+  it('connects a service without a sign-in at once', async () => {
+    const setup = await form(boot());
+    setup.state.reply = (url, method) => method === 'POST' ? server('d') : null;
+    await setup.press('Microsoft Learn');
+    expect(setup.window.open).not.toHaveBeenCalled();
+    expect(setup.state.sent[0].url).toBe('/agent/mcp');
+    expect(setup.find('.mcp-server')).not.toBeNull();
+  });
+
+  it('says why a sign-in did not start and closes its window', async () => {
+    const setup = await form(boot());
+    setup.state.reply = url => url.endsWith('/oauth/start') ? {detail: 'It only takes a key.'} : null;
+    await setup.press('Linear');
+    expect(setup.popup.close).toHaveBeenCalled();
+    expect(setup.find('.mcp-form [role=status]').textContent).toBe('It only takes a key.');
+    expect(setup.find('.mcp-form').inert).toBe(false);
+  });
+
+  it('closes the window when the account changes meanwhile', async () => {
+    const setup = await form(boot());
+    const {window: w, state, popup, press} = setup;
+    state.reply = async url => {
+      if (!url.endsWith('/oauth/start')) return null;
+      w.auth.currentUser = {uid: 'other', getIdToken: async () => 'other-token'};
+      w.App.mcpAccount = 'other';
+      w.dispatchEvent(new w.Event('consensio:auth-state'));
+      return {url: URL_THERE};
+    };
+    await press('Linear');
+    expect(popup.close).toHaveBeenCalled();
+    expect(popup.location.href).toBe('about:blank');
+  });
+
+  it('offers a fresh sign-in for one that ran out, and in the chat too', async () => {
+    const setup = boot();
+    const {window: w, find, state, popup, press} = setup;
+    state.servers = [server('e', {sign_in: 'expired'})];
+    state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE} : null;
+    find('#attachMcpOption').click();
+    await flush();
+    expect(find('#mcpDialog').textContent).toContain('Sign in again');
+    await press('Sign in again');
+    expect(state.sent[0].body).toEqual({id: 'e'.repeat(32), mode: 'window'});
+    expect(popup.location.href).toBe(URL_THERE);
+    state.servers = [server('e')];
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    expect(find('#mcpDialog').textContent).not.toContain('Sign in again');
+    expect(state.toasts).toEqual(['Connected.']);
+  });
+
+  it('shows a sign-in that ran out while its settings were open', async () => {
+    const setup = boot();
+    const {window: w, find, state, press} = setup;
+    state.servers = [server('f')];
+    await w.App.agentMcp.load();
+    find('.mcp-server').open = true;
+    await flush();
+    expect(find('#mcpList').textContent).not.toContain('Sign in again');
+    state.reply = url => {
+      if (!url.endsWith('/test')) return null;
+      state.servers = [server('f', {sign_in: 'expired'})];
+      return {detail: 'The sign-in to this server has expired.'};
+    };
+    await press('Test connection');
+    await flush();
+    expect(find('#mcpList summary').textContent).toContain('Sign in again');
+    expect(find('#mcpList .mcp-body').textContent).toContain('The sign-in has expired.');
+  });
+
+  it('leaves in the same tab without a window and opens the settings on return', async () => {
+    const setup = await form(boot({blocked: true}));
+    const {window: w, state} = setup;
+    state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE} : null;
+    await setup.press('Linear');
+    expect(state.sent[0].body.mode).toBe('page');
+    expect(w.sessionStorage.getItem('consens.mcpSignIn')).toBe('owner');
+
+    const installed = await form(boot({standalone: true}));
+    installed.state.reply = state.reply;
+    await installed.press('Linear');
+    expect(installed.window.open).not.toHaveBeenCalled();
+    expect(installed.state.sent[0].body.mode).toBe('page');
+
+    const back = boot({left: 'owner'});
+    expect(back.window.App.settingsTabs.activate).toHaveBeenCalledTimes(1);
+    back.window.App.agentMcp.sync();
+    expect(back.window.App.settingsTabs.activate).toHaveBeenCalledTimes(1);
+    expect(boot({left: 'someone'}).window.App.settingsTabs.activate).not.toHaveBeenCalled();
+  });
+
+  it("uses Safari's sheet in the app and redeems the answer itself", async () => {
+    const native = {can: name => name === 'web-sign-in', webSignIn: vi.fn(async () => RETURNED + '&more=no')};
+    const setup = await form(boot({native}));
+    const {window: w, find, state, press} = setup;
+    state.reply = url => {
+      if (url.endsWith('/oauth/start')) return {url: URL_THERE};
+      if (!url.endsWith('/oauth/finish')) return null;
+      state.servers = [server('9')];
+      return {id: '9'.repeat(32), mode: 'app'};
+    };
+    await press('Todoist');
+    expect(w.open).not.toHaveBeenCalled();
+    expect(native.webSignIn).toHaveBeenCalledWith(URL_THERE);
+    expect(state.sent[1]).toEqual({method: 'POST', url: '/agent/mcp/oauth/finish',
+      body: {state: 'app.c3RhdGU', code: 'Y29kZQ'}});
+    expect(find('.mcp-server')).not.toBeNull();
+    expect(state.toasts).toEqual(['Connected.']);
+  });
+
+  it('says so when the sheet was closed, or the app is too old for it', async () => {
+    const closed = await form(boot({native: {can: () => true,
+      webSignIn: async () => { throw Object.assign(new Error(''), {code: 'cancelled'}); }}}));
+    closed.state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE} : null;
+    await closed.press('Todoist');
+    expect(closed.find('.mcp-form [role=status]').textContent).toBe('You didn’t finish signing in.');
+
+    const old = await form(boot({native: {can: () => false}}));
+    await old.press('Todoist');
+    expect(old.find('.mcp-form [role=status]').textContent).toContain('Update the app');
+    expect(old.state.sent).toEqual([]);
+    expect(old.window.open).not.toHaveBeenCalled();
+  });
+
+  it('tells the person when the service did not end the access', async () => {
+    const setup = boot();
+    setup.state.servers = [server('8')];
+    await setup.window.App.agentMcp.load();
+    setup.find('.mcp-server').open = true;
+    await flush();
+    setup.state.reply = (url, method) => method === 'DELETE' ? {removed: true, revoked: false} : null;
+    await setup.press('Remove');
+    await flush();
+    expect(setup.find('.mcp-server')).toBeNull();
+    expect(setup.state.toasts[0]).toContain('end its access there');
+  });
+});

@@ -75,13 +75,33 @@
   // Messages that were written one after the other, as one draft: the words of
   // all, and their comments apart from them again.
   function unpack(messages) {
-    const lines = [];
+    let quote = "";
     const text = messages.map(message => {
-      const found = lineNotes()?.read(message);
-      if (found) lines.push(...found.notes);
-      return found ? found.typed : message;
+      const back = draft(message);
+      if (!back.quote?.lines) return message;
+      quote = quote ? both(quote, back.quote) : back.quote;
+      return back.text;
     }).filter(words => words?.trim()).join("\n\n");
-    return { text, quote: lines.length ? { quote: "", lines } : "" };
+    return { text, quote };
+  }
+
+  // One message as the draft it was: what set() takes, and the typed words.
+  function draft(message) {
+    const { typed, quote, items = quote, lines } = split(message);
+    return { text: typed, quote: lines ? { quote: items, lines } : items };
+  }
+
+  // Several messages as one (connect-outbox.js). One after the other, only the
+  // passages and comments of the last could be told from the words around them.
+  function join(messages) {
+    const parts = messages.map(message => {
+      const { text, quote } = draft(message);
+      const passages = quote?.lines ? quote.quote : quote;
+      return { text: text.trim(), lines: quote?.lines || [], items: Array.isArray(passages) ? passages : passages ? [{ text: passages, comment: "" }] : [] };
+    });
+    const lines = parts.flatMap(part => part.lines), items = parts.flatMap(part => part.items);
+    const own = [...parts.map(part => part.text), lines.length ? lineNotes().compose(lines) : ""].filter(Boolean).join("\n\n");
+    return items.length ? framed(own, items) : own;
   }
 
   function setPassages(raw) {
@@ -188,17 +208,19 @@
 
   function compose(question) {
     const own = withLines(question), typed = own.trim();
-    if (!state.text) return own;
-    if (state.items.length > 1 || state.items[0].comment.trim()) {
-      const notes = state.items.map((item, i) => item.comment.trim() ? "↳ " + numbered(i + 1, item.comment) : "")
+    return state.text ? framed(typed, state.items) : own;
+  }
+  function framed(typed, items) {
+    if (items.length > 1 || items[0].comment.trim()) {
+      const notes = items.map((item, i) => item.comment.trim() ? "↳ " + numbered(i + 1, item.comment) : "")
         .filter(Boolean).join("\n");
       const words = [typed, notes].filter(Boolean).join("\n\n");
-      const quotes = state.items.map((item, i) => numbered(i + 1, item.text)).join("\n");
+      const quotes = items.map((item, i) => numbered(i + 1, item.text)).join("\n");
       return (words ? words + FORMAT.typedMarker : FORMAT.quoteOnlyPrefix) + quotes + FORMAT.close;
     }
     return typed
-      ? `${typed}${FORMAT.typedMarker}${state.text}${FORMAT.close}`
-      : `${FORMAT.quoteOnlyPrefix}${state.text}${FORMAT.close}`;
+      ? `${typed}${FORMAT.typedMarker}${items[0].text}${FORMAT.close}`
+      : `${FORMAT.quoteOnlyPrefix}${items[0].text}${FORMAT.close}`;
   }
 
   // Die Umkehrung von compose() fuer die Anzeige einer gesendeten Nachricht:
@@ -267,6 +289,8 @@
     has: () => !!state.text || waiting().length > 0,
     both,
     unpack,
+    draft,
+    join,
     withLines,
     compose,
     split,

@@ -44,11 +44,16 @@ def test_work_continues_after_the_first_words_while_the_computer_draws(browser, 
         expect(row).to_be_visible()
         assert row.evaluate("el => el.getAnimations({subtree:true}).length") == 0
         page.emulate_media(reduced_motion="no-preference", forced_colors="none")
-        # Connect moves the preamble into history when the tool starts.
+        # A step follows: the sentence becomes a note, and whoever reads it sees nothing of that.
+        place = """selector => { const el = document.querySelector(selector), box = el.getBoundingClientRect(), look = getComputedStyle(el);
+          return [box.left, box.top, box.height, look.fontSize, look.lineHeight, look.color, look.opacity]; }"""
+        read = page.evaluate(place, "#agentAnswerBody > p")
         frame(page, "activity", version=1, step_id="completion:0", kind="status", id="completion:0/retract",
               status="working", clear_response=True)
         frame(page, "activity", version=1, step_id="completion:0", kind="progress", id="completion:0/note",
               text="Ich zeichne den Pelikan als Vektorillustration. Das Fahrrad wird mintgrün.")
+        page.wait_for_selector("#agentAnswerActivity .agent-progress-update")
+        assert page.evaluate(place, "#agentAnswerActivity .agent-progress-update") == read
         # The file is named while it is being written, with what stands of it so far.
         said = page.locator("#agentAnswerActivity .agent-current-status")
         for lines in (0, 40):

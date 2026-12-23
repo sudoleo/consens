@@ -9,11 +9,11 @@ let ctx;
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => { ctx?.window.close(); ctx = null; vi.useRealTimers(); });
 
-function boot({ able = true, online = true, chat = "c1", ahead = "", steering = null } = {}) {
+function boot({ able = true, online = true, chat = "c1", ahead = "", steering = null, scripts = [], more = {} } = {}) {
   const device = { id: MAC, files: able, online, consensHelpers: false };
   const state = { chat, pending: [], ahead };
   const model = (plan, id, label) => ({ id: `plan:${plan}:${id}#${MAC}`, model_id: `plan:${plan}:${id}`, device_id: MAC, device, plan, label, available: true });
-  ctx = loadScripts(["static/js/connect-files.js", "static/js/connect-mention.js"], {
+  ctx = loadScripts(["static/js/connect-files.js", "static/js/connect-mention.js", ...scripts], {
     body: '<div class="chat-input-container"><textarea id="questionInput"></textarea></div>',
     before(w) {
       Object.assign(w, { setTimeout, clearTimeout, Date });
@@ -27,6 +27,7 @@ function boot({ able = true, online = true, chat = "c1", ahead = "", steering = 
           ask: vi.fn((_, method, path, { words }, options) => new Promise((resolve, reject) => state.pending.push({ words, path, sign: options.sign, answer: (...files) => resolve({ files: files.map(file => file.endsWith("/") ? { path: file.slice(0, -1), folder: true } : { path: file }) }), fail: reject }))),
           groups: () => [{ kind: "", models: [model("claude", "opus", "Opus 5.6"), model("claude", "sonnet", "Sonnet 5.6")] }, { kind: "", models: [model("chatgpt", "sol", "GPT-5.6 Sol")] }] },
         connectAccess: { folderAhead: () => state.ahead },
+        ...more,
         agentChat: { pick: () => ({ model_id: "plan:claude:opus", device_id: MAC }), looksAgent: () => true, steering: () => steering, consensModels: () => [], openChat: () => state.chat },
       };
     },
@@ -233,5 +234,33 @@ describe("a path in the field", () => {
     const named = words => w.App.connectMention.named(words, MAC).length;
     expect(["@Grok", "@Grok, please", "@Grok."].map(named)).toEqual([1, 1, 1]);
     expect(["@grok/a.js", "@grok.js", '@"grok a.js"'].map(named)).toEqual([0, 0, 0]);
+  });
+});
+
+describe("beside the list behind a /", () => {
+  it("only one of the two is open, and a skill, a file and a model stand in one message", async () => {
+    const { d, field, type, shown, say, press, wait } = boot({ scripts: ["static/js/composer-slash.js"],
+      more: { commands: { available: () => [], run: vi.fn() }, connectTools: { skills: () => ["review"] } } });
+    const slash = () => { const menu = d.getElementById("slashMenu"); return Boolean(menu && !menu.hidden); };
+    expect([type("/re"), slash()]).toEqual([null, true]);
+    press("Enter");
+    expect([field.value, slash(), shown()]).toEqual(["/review ", false, null]);
+    type("/review @app");
+    await wait(100);
+    await say("src/app.js");
+    expect([shown(), slash()]).toEqual([["src/app.js"], false]);
+    press("Enter");
+    expect([field.value, shown(), slash()]).toEqual(["/review @src/app.js ", null, false]);
+    type("/review @src/app.js @Sonnet");
+    await wait(100);
+    await say();
+    expect([shown(), slash()]).toEqual([["Sonnet 5.6"], false]);
+    press("Enter");
+    expect(field.value).toMatch(/^\/review @src\/app\.js @Sonnet 5\.6/);
+    // A path at the very beginning is no command.
+    type("@src/");
+    await wait(100);
+    await say("src/");
+    expect([shown(), slash()]).toEqual([["src"], false]);
   });
 });

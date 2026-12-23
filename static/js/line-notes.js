@@ -123,8 +123,8 @@
   }
   // One line for a place that has only one: the typed words, else how many comments.
   function brief(message) {
-    const found = read(message);
-    return found ? found.typed || counted(found.notes.length) : String(message ?? "");
+    const text = String(message ?? ""), found = read(App.quote?.split(text).lines ? text.slice(0, span(text).end) : text);
+    return found ? found.typed || counted(found.notes.length) : text;
   }
 
   // --- The one open editor ----------------------------------------------------------------

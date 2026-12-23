@@ -86,7 +86,8 @@
   .connect-btn.is-light:hover:not(:disabled) { background: var(--selected); }
 }
 @media (pointer: coarse) {
-  .connect-btn.is-small { height: 40px; padding: 0 16px; font-size: 0.9375rem; }
+  .connect-btn.is-small { position: relative; height: 40px; padding: 0 16px; font-size: 0.9375rem; }
+  .connect-btn.is-small::before { content: ""; position: absolute; inset: -2px 0; }
 }
 .connect-link {
   position: relative;
@@ -599,6 +600,7 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   .connect-more:hover:not(:disabled) { background: var(--hover); }
   button.connect-plan:hover { background: var(--hover); }
   .connect-add:hover { background: var(--selected); }
+  .connect-settings button.connect-plan:hover, .connect-settings .connect-add:hover { box-shadow: 0 0 0 6px var(--hover); background: var(--hover); }
 }
 .connect-rename {
   width: 100%;
@@ -634,7 +636,8 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 .sidebar .bookmark.is-away > p { color: var(--ink-3); }
 .sidebar .bookmark.is-away > .plan-chat-mark { opacity: 0.45; filter: grayscale(1); }
 .sidebar .bookmark:has(> .bookmark-menu-button:focus-visible) > .plan-chat-mark,
-.sidebar .bookmark:is(.has-menu, .is-renaming) > .plan-chat-mark { opacity: 0; }
+.sidebar .bookmark:is(.has-menu, .is-renaming) > .plan-chat-mark,
+.sidebar .is-selecting .bookmark > .plan-chat-mark { opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
   .sidebar .bookmark:hover > .plan-chat-mark { opacity: 0; }
 }
@@ -645,6 +648,23 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 /* While the row says how its answer stands, the word has the mark's place (layout.css). A row of a task shows its minutes instead (tasks.css). */
 .sidebar .bookmark[data-own-plan]:not([data-task]):has(> .run-entry-status:not(:empty)) { padding-right: calc(96px + var(--space-4)); }
 .sidebar .bookmark:not([data-task]):has(> .run-entry-status:not(:empty)) > .plan-chat-mark { opacity: 0; }
+
+/* On a computer the settings are rows on the page, parted by hairlines: no
+   filled group here either. The set-up window and a phone keep theirs. */
+@media (min-width: 641px) {
+  .connect-settings :is(.connect-plans, .connect-add), .dark-mode .connect-settings :is(.connect-plans, .connect-add) { border-radius: 0; background: transparent; }
+  .connect-settings .connect-device-head { padding-left: 0; }
+  /* With a computer connected its rows say all of this. */
+  .connect-settings-section[data-connected="true"] > :is(strong, small) { display: none; }
+  .connect-settings-section[data-connected="true"] > .connect-settings { margin-top: 0; }
+  .connect-settings .connect-more { margin-right: 0; }
+  .connect-settings .connect-plans { margin-top: 6px; overflow: visible; }
+  .connect-settings .connect-plan { padding-inline: 0; }
+  .connect-settings :is(.connect-plan-details, .connect-access-list) { padding-inline: 50px 0; }
+  .connect-settings :is(.connect-plan, .connect-plan-item) + :is(.connect-plan, .connect-plan-item)::before { left: 50px; }
+  .connect-settings .connect-add { padding: 0; }
+  .connect-settings :is(button.connect-plan, .connect-add) { border-radius: var(--radius-xs); }
+}
 
 @media (max-width: 640px) {
   .connect-settings :is(.connect-plans, .connect-add) { background: var(--well); }

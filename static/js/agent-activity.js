@@ -68,6 +68,8 @@
     // The user's turn (agent_ask.py): the card above the field says what for.
     list_mcp_tools: ['Your tools', 'Checking your tools…', 'Checked your tools'],
     call_mcp_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
+    // The same of a chat on the user's own computer (connect/servers.mjs).
+    own_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
   };
   // A call the model has named and still writes (the "tool_call" status'
@@ -178,6 +180,13 @@
   function waitingForHelpers(count) {
     return count > 1 ? App.t('Waiting for {count} helpers…', { count }) : 'Waiting for a helper…';
   }
+  // "Used docs · search"; without a tool the server itself did not start.
+  function ownToolSummary(item) {
+    if (!item.server) return null;
+    if (!item.tool) return item.status === 'failed' ? App.t('{tool} didn’t start', { tool: item.server }) : null;
+    const tool = `${item.server} · ${item.tool}`;
+    return { running: App.t('Using {tool}…', { tool }), succeeded: App.t('Used {tool}', { tool }), failed: App.t('Couldn’t use {tool}', { tool }) }[item.status] || null;
+  }
   const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
   function stepLabel(item, textOnly = false, review = null) {
     if (item.name === 'ask_several') {
@@ -207,6 +216,7 @@
       if (item.status === 'succeeded') return App.t('Used {tool}', {tool: action});
       if (item.status === 'failed') return App.t('Couldn’t use {tool}', {tool: action});
     }
+    if (item.name === 'own_tool' && ownToolSummary(item)) return ownToolSummary(item);
     if (item.name === 'read_source' && readSummary(item)) return readSummary(item);
     if (item.name === 'show_image' && pictureSummary(item)) return pictureSummary(item);
     if (item.name === 'find_pictures' && lookSummary(item)) return lookSummary(item);
@@ -1056,6 +1066,7 @@
     // they are being read, now that a step follows them.
     const read = recent.findLast(item => item.kind === 'progress' && item.id?.endsWith('/note'));
     const seen = read && recent.some(item => item.id === `${read.step_id}/retract`) ? liveUpdate(recent) : '';
+    view.seen = Boolean(seen);
     if (seen) {
       if (view.fallback) clearUpdate(view);
       view.fallback = view.stepUpdate = false;
@@ -1180,8 +1191,8 @@
     const row = host.parentElement?.querySelector(':scope > .agent-answer-pending');
     if (!row) return;
     const now = performance.now();
-    const grown = view.stillText !== answerText;
-    if (grown) { view.stillText = answerText; view.stillSince = now; }
+    view.stillWords = text;
+    if (view.stillText !== answerText) { view.stillText = answerText; view.stillSince = now; }
     clearTimeout(view.stillTimer);
     const left = view.stillSince + STILL_MS - now;
     if (!text || left > 0) {
@@ -1195,6 +1206,12 @@
       if (row.hidden) { cancelMotion(line._fadeMotion); line._fadeMotion = null; line._fadeText = text; write(line, App.t(text)); row.hidden = false; }
       else crossfade(line, App.t(text));
     }
+  }
+  // Streamed words alone redraw nothing here (agent-chat.js paint), but the
+  // line under them has to leave all the same.
+  function wrote(host, answerText) {
+    const view = host?._agentActivity;
+    if (view?.running) follow(view, host, view.stillWords || '', answerText);
   }
   function dropPaced(view) {
     for (const line of view.paced?.values() || []) clearTimeout(line.timer);
@@ -1326,7 +1343,7 @@
       if (item.name === 'web_search') return tools.web_search[2];
       if (item.name === 'read_source' && item.read === 'completed') return tools.read_source[2];
     }
-    if (failedSteps[item.status] && !(item.name === 'read_source' && readSummary(item))) {
+    if (failedSteps[item.status] && !(item.name === 'read_source' && readSummary(item)) && !(item.name === 'own_tool' && ownToolSummary(item))) {
       const count = Number.isInteger(item.count) && item.count > 0 ? ` · ${item.count} ${item.count === 1 ? "search" : "searches"}` : "";
       return `${toolName(item.name)} · ${failedSteps[item.status]}${count}`;
     }
@@ -2129,7 +2146,8 @@
   // activity shows each at its place among the steps instead ("You",
   // userNote), and these give way (agent-chat.css).
   // `steering`: { items: [{ key, text, row, sent }] sent and not read yet (row: the
-  // line above the field already shows it; sent: when, Date.now()), keys: event id -> key of the one
+  // line above the field already shows it; sent: when, Date.now(); change(edit): back into the field or
+  // gone, null where nobody could do that any more), keys: event id -> key of the one
   // it read, label: what happens to them, hurry: "Send now" or null }.
   function messagesOf(events, steering) {
     const found = new Map();
@@ -2139,10 +2157,36 @@
       if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent) });
     });
     const waiting = (steering?.items || []).filter(item => !found.has(String(item.key)));
-    waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, row: item.row, sent: item.sent,
+    waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, row: item.row, sent: item.sent, change: item.change,
       // One line speaks for all that wait, under the last.
       ...(index === waiting.length - 1 ? { label: steering.label, hurry: steering.hurry } : {}) }));
     return [...found.values()];
+  }
+  // The pencil and the cross of a message nobody has read yet, beside it in
+  // the turn and at the end of its line above the field (agent-chat.js renderQueue,
+  // connect-outbox.js draw).
+  function changeButtons(change, { editable = true } = {}) {
+    return [['Edit waiting message', 'agent-queue-edit', '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.2 4.8a2.1 2.1 0 0 1 3 3L8.4 18.6 4 20l1.4-4.4ZM14.4 6.6l3 3"></path></svg>', true],
+      ['Remove waiting message', 'agent-queue-remove', App.closeIcon?.() || '', false]].filter(([, , , edit]) => editable || !edit).map(([name, className, icon, edit]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `close-button ${className}`;
+      button.title = name;
+      button.setAttribute('aria-label', name);
+      button.innerHTML = icon;
+      button.addEventListener('click', () => change(edit));
+      return button;
+    });
+  }
+  function changeView(node, change) {
+    let buttons = node.querySelector('.agent-user-message-change');
+    node._change = change || null;
+    if (!change) { buttons?.remove(); return; }
+    if (buttons) return;
+    buttons = document.createElement('span');
+    buttons.className = 'agent-user-message-change';
+    buttons.append(...changeButtons(edit => node._change?.(edit)));
+    node.append(buttons);
   }
   function messageView(view, message) {
     let node = view.messages.get(message.id);
@@ -2167,6 +2211,7 @@
       view.messages.set(message.id, node);
     }
     node.classList.toggle('is-waiting', Boolean(message.waits));
+    changeView(node, message.change);
     let state = node.querySelector('.agent-user-message-state');
     if (!message.label) { state?.remove(); return node; }
     if (!state) {
@@ -2754,7 +2799,8 @@
           }
           view.preview.appendChild(p);
           previewChanged = true;
-          if (view.details.open) { /* not in sight */ }
+          // Read a moment ago as the answer's first words, in this place.
+          if (view.details.open || (view.seen && item.id === 'live-update')) { /* no arrival */ }
           else if (item.kind === 'message') arrive(view, p, item.message);
           else reveal(p, { lift: !nativeChat() });
         }
@@ -2818,7 +2864,7 @@
       if (!appearing) settle(view, update);
       else {
         update();
-        if (previewChanged && !view.details.open && !nativeChat()) {
+        if (previewChanged && !view.details.open && !nativeChat() && !(view.seen && lines.some(item => item.id === 'live-update'))) {
           cancelMotion(view.previewMotion);
           const height = view.preview.getBoundingClientRect().height;
           const overflow = view.flying ? 'visible' : 'clip';
@@ -2948,8 +2994,8 @@
     view.timeline.classList.toggle('has-insights', !view.insights.hidden);
     const noteText = progress.length || !view.insights.hidden ? '' : reasoning.length ? (reasoning[0].summary_source === "excerpt" || reasoning[0].format === "text"
       ? "Short excerpts from the model’s reasoning." : "Model-provided reasoning summary.") : truncated ? "Reasoning highlights only."
-      : !reasoning.length ? (running ? "Waiting for the model’s response."
-        : "No detailed progress updates were saved for this response.") : "";
+      : tools.length ? "" : running ? "Waiting for the model’s response."
+        : "No detailed progress updates were saved for this response.";
     const noteKey = `${noteText}|${finishReason === "length"}`;
     if (view.noteKey !== noteKey) {
       view.noteKey = noteKey;
@@ -3013,5 +3059,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, showsMessage, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, wrote, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
 })();

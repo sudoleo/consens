@@ -6,6 +6,7 @@ import re
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _json, ask, frame, phase4_server, pick, suffix, shot, turn)
+from test_connect_offline_frontend import CHAT, WAITING, lisbon, open_away, read_chat, wait_records
 from test_connect_panel_frontend import Desk, begin, choose, level, open_panel
 import pytest
 
@@ -299,5 +300,59 @@ def test_an_older_program_a_slow_one_and_none_leave_the_models(browser, phase4_s
         expect(page.locator("#mentionMenu")).to_be_hidden()
         page.keyboard.press("Enter")
         assert sent(page) == "@kontakt"
+    finally:
+        context.close()
+
+
+NOTE = "{ path: 'src/app.js', first: 3, last: 3, before: false, lines: [['+', 'x']], text: 'Warum?' }"
+BLOCK = "Comments on changed lines:\n\n[1] src/app.js, line 3\n| +x\n↳ Warum?"
+
+
+def test_a_comment_waits_for_the_computer_and_goes_into_its_chat(browser, phase4_server):
+    computer = lisbon()
+    context, page = open_away(browser, phase4_server, computer)
+    row = page.locator(WAITING)
+    try:
+        read_chat(page)
+        wait_records(page, "planChats", [CHAT])
+        computer.switch(page, False)
+        page.evaluate(f"() => App.lineNotes.set([{NOTE}])")
+        page.locator("#questionInput").click()
+        page.locator("#questionInput").fill("Sieh in @src/app.js nach.")
+        page.locator("#sendButton").click()
+        expect(row.locator(".agent-queue-text")).to_have_text("Sieh in @src/app.js nach.")
+        expect(page.locator("#composerLines")).to_be_hidden()
+        page.reload()
+        row.get_by_role("button", name="Wartende Nachricht ändern").click()
+        expect(page.locator("#questionInput")).to_have_value("Sieh in @src/app.js nach.")
+        expect(page.locator(".composer-line-text")).to_have_text("Warum?")
+        page.locator("#sendButton").click()
+        expect(row).to_have_count(1)
+        assert computer.begun == []
+        computer.switch(page, True)
+        expect(row).to_have_count(0)
+        expect(page.locator("#threadAskText .thread-ask-note-place")).to_have_text("app.js · Zeile 3")
+        assert [(body["chat_id"], body["question"]) for body in computer.begun] == [(CHAT.rsplit("_", 1)[1], f"Sieh in @src/app.js nach.\n\n{BLOCK}")]
+    finally:
+        context.close()
+
+
+def test_a_message_that_moves_to_a_new_chat_takes_its_comments_along(browser, phase4_server):
+    context, page = begin(browser, phase4_server, DESKTOP, Desk())
+    waiting, field = page.locator(".composer-line-text"), page.locator("#questionInput")
+    try:
+        page.evaluate(f"() => App.lineNotes.set([{NOTE}])")
+        field.fill("Und hier?")
+        page.evaluate("() => App.agentChat.anotherChat()")
+        expect(field).to_have_value("Und hier?")
+        expect(waiting).to_have_text("Warum?")
+        choose(page, "Kontaktseite")
+        expect(field).to_have_value("")
+        expect(waiting).to_have_count(0)
+        # A question asked again (chat-branch.js): its comments are comments again.
+        page.evaluate("words => App.agentChat.anotherChat(words)", f"Bau um.\n\n{BLOCK}")
+        expect(field).to_have_value(re.compile("^Bau um\\.(\n\nUnd hier\\?)?$"))
+        expect(waiting.first).to_have_text("Warum?")
+        expect(field).not_to_have_value(re.compile("Comments on changed lines"))
     finally:
         context.close()

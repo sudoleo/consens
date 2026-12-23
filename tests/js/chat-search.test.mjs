@@ -17,11 +17,12 @@ const BODY = `<input id="chatSearch"><div id="bookmarksContainer">
       in <a>Tras</a><b>tevere</b>, away from it.</p></div></article>
   <div id="agentAnswerBody"><p>Trastevere again</p></div>`;
 
-function boot(answer = async () => ({ ok: true, status: 200, json: async () => ({ results: [HIT] }) })) {
+// `computers`: what connect-search.js knows of the user's computers.
+function boot(answer = async () => ({ ok: true, status: 200, json: async () => ({ results: [HIT] }) }), computers = null) {
   const calls = [];
   const ctx = loadScripts(["static/js/chat-search.js"], { body: BODY, before(window) {
     window.auth = { currentUser: { uid: "a", getIdToken: async () => "token" } };
-    window.App = { chatScroll: { returnTo: vi.fn(), opened: vi.fn() } };
+    window.App = { chatScroll: { returnTo: vi.fn(), opened: vi.fn() }, ...(computers ? { connectSearch: { finder: computers } } : {}) };
     window.filterBookmarks = vi.fn();
     window.openBookmark = vi.fn();
     window.CSS = { escape: value => value };
@@ -67,6 +68,30 @@ it("drops the answer to a term typed past, and everything with the account", asy
   await later(10);
   expect(search.hitOf(row("b_rome"))).toBeNull();
   expect(search.asking()).toBe(false);
+});
+
+it("adds what the user's computers find to the same list, and never waits for them", async () => {
+  const found = new Map();
+  let changed, busy = false, note = "";
+  const own = { look: vi.fn(term => { busy = Boolean(term); }), reset: vi.fn(() => { busy = false; }), hits: () => found, asking: () => busy, note: () => note };
+  const { search, window, row } = boot(undefined, listener => { changed = listener; return own; });
+  search.look("trastevere");
+  expect(own.look).toHaveBeenLastCalledWith("trastevere");
+  await later(300);
+  // The computer still looks: what consens found stands already.
+  expect(search.hitOf(row("b_rome"))).toEqual(HIT);
+  expect(search.asking()).toBe(true);
+  const other = { ...HIT, bookmark_id: "b_tax" };
+  found.set("b_tax", other);
+  busy = false;
+  note = "Mac isn’t reachable. Its chats are only found by their name.";
+  window.filterBookmarks.mockClear();
+  changed();
+  expect(window.filterBookmarks).toHaveBeenCalled();
+  expect([search.hitOf(row("b_rome")), search.hitOf(row("b_tax"))]).toEqual([HIT, other]);
+  expect([search.asking(), search.note()]).toEqual([false, note]);
+  search.look("");
+  expect(own.reset.mock.calls.length + own.look.mock.calls.filter(([term]) => !term).length).toBeGreaterThan(0);
 });
 
 it("says that it failed, and asks again for the same words", async () => {

@@ -71,7 +71,7 @@ struct ShellView: View {
         }
         .preferredColorScheme(scheme)
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { shell?.leftForeground() }
+            if phase == .active { shell?.cameToFront() } else { shell?.leftForeground() }
         }
     }
 

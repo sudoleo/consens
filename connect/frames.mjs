@@ -75,7 +75,7 @@ export function reasoningSections(text) {
 
 export const TOOLS = {
   command: "vm_exec", read: "vm_read_file", write: "vm_write_file", edit: "vm_edit_file", view: "vm_view_image",
-  search: "web_search", fetch: "read_source",
+  search: "web_search", fetch: "read_source", own: "own_tool",
 };
 
 function toolFields(tool) {
@@ -83,6 +83,8 @@ function toolFields(tool) {
     return { command: tool.command, ...(tool.output === undefined ? {} : { output: tool.output }), ...(Number.isInteger(tool.exit_code) ? { exit_code: tool.exit_code } : {}) };
   }
   if (tool.name === "search") return { queries: tool.query ? [tool.query] : [], ...(tool.sources ? { sources: tool.sources, count: 1 } : {}) };
+  // What went in and came out can hold anything of the person's. The page shows only which one it was.
+  if (tool.name === "own") return { server: tool.server, tool: tool.tool };
   if (tool.name === "fetch") {
     let host = "";
     try {
@@ -155,6 +157,7 @@ export class Writer {
     else if (event.k === "tool") this.tool(event);
     else if (event.k === "drafting") this.drafting(event);
     else if (event.k === "thinking") this.thinks();
+    else if (event.k === "unstarted") event.names.forEach((server) => this.unstarted(server));
     else if (event.k === "note") {
       this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true } : { from_user: true }) });
       this.acted = true;
@@ -247,6 +250,11 @@ export class Writer {
     });
   }
 
+  /** One of the person's servers did not start: the answer goes on without its tools. */
+  unstarted(server) {
+    this.activity(this.id, `unstarted-${hashOf(server).slice(0, 12)}`, "tool", { name: TOOLS.own, status: "failed", server, tool: "", started_at: new Date(this.clock()).toISOString(), duration_ms: 0 });
+  }
+
   /** Tasks given to helpers, or a question to several models (`name`): one entry from the beginning of the call to its end, with each helper as it is now. */
   delegated(id, status, helpers, name = "delegate") {
     this.closeThought();
@@ -308,7 +316,7 @@ export function bookmarkMeta(chat) {
   return {
     id: chat.id, query: chat.query, title: chat.title || chat.query, title_source: chat.title_source || "",
     mode: "Agent", model_label: chat.model_label || "", timestamp: chat.updated_at,
-    pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: false, archived_at: null,
+    pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: Boolean(chat.archived_at), archived_at: chat.archived_at || null,
     has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
     provider: chat.provider || "", gist: chat.gist || "", project: publicProject(chat),
   };

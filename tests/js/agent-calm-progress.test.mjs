@@ -460,6 +460,19 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("waits for the model in the opened steps only while no step stands there", () => {
+    const { activity, events, render, host } = setup();
+    render();
+    const note = host.querySelector(".agent-activity-note");
+    expect(note.textContent).toBe("Waiting for the model’s response.");
+    activity.receive(events, { version: 1, kind: "tool", name: "read_source", id: "s1/tool", step_id: "s1", status: "running" });
+    render();
+    expect(note.hidden).toBe(true);
+    render({ running: false, status: "succeeded" });
+    expect(note.hidden).toBe(true);
+    activity.dispose(host);
+  });
+
   it("says what goes on under an answer that stands still, and leaves as soon as it goes on", () => {
     const { app, activity, events, render, wait, host } = setup();
     const row = app.document.createElement("div");
@@ -475,6 +488,11 @@ describe("the calm live view", () => {
     expect(row.hidden).toBe(true);
     wait(200);
     expect([row.hidden, row.textContent]).toEqual([false, "Still writing…"]);
+    // The page draws nothing for words alone: it only says that they came.
+    activity.wrote(host, "Done! The game has");
+    expect(row.hidden).toBe(true);
+    wait(1300);
+    expect(row.hidden).toBe(false);
     render({ answerText: "Done! The game has three" });
     expect(row.hidden).toBe(true);
     activity.receive(events, { version: 1, kind: "status", step_id: "completion:0", id: "completion:0/drafting-1",
@@ -742,6 +760,25 @@ describe("the calm live view", () => {
       render({ steering: waiting({ items, label: "Sending now…", hurry: null }) });
       expect(two.querySelector("button").hidden).toBe(true);
       expect(two.querySelector("span").textContent).toBe("Sending now…");
+      activity.dispose(host);
+    });
+
+    it("has its pencil and cross while nobody has read it, one pair for each message", () => {
+      const { activity, events, render, preview, host } = working();
+      const asked = [];
+      const items = [{ key: 1, text: "One", change: edit => asked.push(["One", edit]) }, { key: 2, text: "Two", change: edit => asked.push(["Two", edit]) }];
+      render({ steering: waiting({ items }) });
+      render({ steering: waiting({ items }) });
+      const [one, two] = preview().querySelectorAll(".agent-user-message");
+      expect(preview().querySelectorAll(".agent-user-message-change button")).toHaveLength(4);
+      one.querySelector(".agent-queue-edit").click();
+      two.querySelector(".agent-queue-remove").click();
+      expect(asked).toEqual([["One", true], ["Two", false]]);
+      // Read, it is the user's message like every other.
+      activity.receive(events, read("completion:1", "One"));
+      render({ steering: { ...waiting({ items: items.slice(1) }), keys: { "completion:1/note-abc": 1 } } });
+      expect(one.querySelector(".agent-user-message-change")).toBeNull();
+      expect(two.querySelector(".agent-user-message-change")).not.toBeNull();
       activity.dispose(host);
     });
 

@@ -4,7 +4,9 @@
 // everything written there, also while that chat's agent still works, and
 // that chat never sees it. The server keeps it as a temporary chat of its
 // own, one per chat (app/services/chat_branches.py), and deletes it with the
-// chat or a day after its last message.
+// chat or a day after its last message. Beside a chat of the user's own plan
+// it lives on their computer, under the same plan (connect.js sends it there,
+// connect/beside.mjs answers).
 //
 // It opens only on a click: the glyph at the top right of a chat, "Ask on
 // the side" on selected text, or the answer's "…" in the iPhone app. Wide
@@ -63,8 +65,8 @@
   }
 
   // ---- The chat it stands beside ------------------------------------------------
-  // The Agent chat on screen, once the server has it. Not a chat of the
-  // user's own plan: that one lives on their computer.
+  // The Agent chat on screen, once the server has it, or the user's computer
+  // where its program knows how.
   function beside() {
     if (!App.agentChat?.canUse?.() || document.body.classList.contains("is-watch-view")) return null;
     const run = registry()?.visible?.();
@@ -76,9 +78,12 @@
         return basis?.executionMode === "agent" && { chatId: basis.chatId, bookmarkId: basis.bookmarkId,
           temporary: Boolean(basis.chatId) && App.temporaryChat?.current?.()?.chatId === basis.chatId };
       })();
-    if (!found?.chatId || found.plan || App.connect?.chat?.(found.chatId) || App.connect?.chat?.(found.bookmarkId)) return null;
-    return found;
+    if (!found?.chatId) return null;
+    const own = App.connect?.chat?.(found.chatId);
+    if (!own) return found.plan || App.connect?.chat?.(found.bookmarkId) ? null : found;
+    return App.connect.knows(found.chatId) ? { ...found, device: own.device } : null;
   }
+  const deviceOf = state => App.connect?.chat?.(state.mainId)?.device || "";
 
   function stateOf(mainId) {
     let state = chats.get(mainId);
@@ -99,13 +104,18 @@
   }
   async function api(path, { method = "GET", body, signal } = {}) {
     return App.withRequestDeadline(async requestSignal => {
-      const response = await fetch(path, { method, signal: requestSignal,
+      const request = [path, { method, signal: requestSignal,
         headers: { ...(await headers()), ...(body ? { "Content-Type": "application/json" } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}) });
+        ...(body ? { body: JSON.stringify(body) } : {}) }];
+      const response = await (App.connect?.fetch?.(...request) ?? fetch(...request));
       const data = await App.readJson(response);
       if (!response.ok) throw App.httpError(response, data);
       return data;
     }, { signal });
+  }
+  function setId(state, id) {
+    state.id = id;
+    if (id && deviceOf(state)) App.connect.aside(state.mainId, id);
   }
   const sidePath = state => `/agent/chats/${encodeURIComponent(state.mainId)}/side`;
 
@@ -114,7 +124,7 @@
     state.failed = false;
     state.loading = api(sidePath(state)).then(({ side }) => {
       if (!current(state)) return;
-      state.id = side?.chat_id || "";
+      setId(state, side?.chat_id || "");
       state.entries = (side?.turns || []).map(turn => ({ turn, question: turn.question, requestId: turn.client_request_id || "",
         state: turn.status === "pending" && turn.client_request_id ? "running" : "done", events: turn.agent_activity || [], text: "",
         startedAt: Date.parse(turn.created_at) || Date.now() }));
@@ -145,10 +155,14 @@
   const bookmarkId = () => `b_side_${hex()}`;
 
   // The next message's model as the field of the chat has it; a pick from
-  // the user's own plan cannot answer here, the chat's own model does.
+  // the other side (the user's own plan beside a chat at consens, or the
+  // other way round) cannot answer here, the chat's own model does.
   function settings() {
     const pick = App.agentChat?.pick?.() || {};
-    if (pick.model_id && !pick.device_id && !String(pick.model_id).startsWith("plan:")) return pick;
+    const device = beside()?.device;
+    if (device) {
+      if (pick.device_id === device) return pick;
+    } else if (pick.model_id && !pick.device_id && !String(pick.model_id).startsWith("plan:")) return pick;
     const own = registry()?.getSelectedConversationBasis?.({ includeHistory: false })?.currentTurn?.agent_settings;
     return beside()?.settings || own || pick;
   }
@@ -156,16 +170,22 @@
     return Object.fromEntries((App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked)
       .map(pref => [pref.provider, document.getElementById(pref.selectId)?.value]));
   }
+  function zone() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (_) { return null; /* the server's day */ }
+  }
   function requestBody(state, entry) {
     const { model_id: model, reasoning_effort: effort } = settings();
+    // The answer comes from the user's plan: nobody at consens reads or checks it.
+    if (deviceOf(state)) {
+      return { chat_id: state.id, question: entry.question, client_request_id: entry.requestId, recover_only: false,
+        model_id: model ?? null, reasoning_effort: effort || "default", timezone: zone() };
+    }
     const models = reviewers();
     const checks = Object.keys(models).length ? App.words?.reviewerSetting?.() || "always" : "off";
     const instructions = checks !== "off" && App.userSettings?.get?.("reviewer_instructions");
-    let timezone = null;
-    try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (_) { /* the server's day */ }
     return { chat_id: state.id, question: entry.question, client_request_id: entry.requestId, bookmark_id: bookmarkId(),
       recover_only: false, model_id: model ?? null, reasoning_effort: effort || "default", comparison_models: models,
-      file_ids: [], google_selection: null, google_data_consent: App.agentGoogle?.consent?.() === true, timezone,
+      file_ids: [], google_selection: null, google_data_consent: App.agentGoogle?.consent?.() === true, timezone: zone(),
       reviewers: checks, ...(App.userSettings?.get?.("findings_to_agent") !== false ? { findings_to_agent: true } : {}),
       ...(instructions ? { reviewer_instructions: instructions } : {}) };
   }
@@ -184,11 +204,18 @@
       if (state.reset) await state.reset;
       if (signal.aborted || !current(state) || entry.stopped || (state.id && !state.fresh)) return;
       const { chat_id: id } = await api(sidePath(state), { method: "POST", body: state.fresh ? { fresh: true } : {}, signal });
-      state.id = id;
+      setId(state, id);
       state.fresh = false;
     };
-    const send = () => {
-      if (signal.aborted || !current(state) || entry.stopped) return;
+    const over = () => signal.aborted || !current(state) || entry.stopped;
+    const send = async () => {
+      // It reads what stands in the chat beside it: where that one takes only
+      // signed messages, this browser needs the same approval.
+      const device = deviceOf(state);
+      if (!over() && device && App.connect.signs(state.mainId) && !(await App.connectAccess?.ready(device))) {
+        throw new DOMException("Not allowed on the computer", "AbortError");
+      }
+      if (over()) return undefined;
       return run(state, entry, { ...body, chat_id: state.id }, { throws: true });
     };
     try {
@@ -632,7 +659,7 @@
       // would delete the chat the first one just created.
       state.reset = api(sidePath(state), { method: "POST", body: { fresh: true } })
         .then(({ chat_id: id }) => {
-          if (state.entries === empty) { state.id = id; state.fresh = false; }
+          if (state.entries === empty) { setId(state, id); state.fresh = false; }
         }).catch(() => {}).finally(() => { state.reset = null; });
     } });
   }
@@ -753,6 +780,8 @@
   });
   window.addEventListener("consensio:run-registry-change", sync);
   window.addEventListener("consensio:run-mode-change", sync);
+  // Whether the chat's computer can do it is known only once it has answered.
+  App.connect?.subscribe?.(() => sync());
   function syncOwner() {
     if (uid() !== owner) {
       close({ focus: false, immediate: true });

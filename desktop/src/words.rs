@@ -64,6 +64,13 @@ words! {
     commands_text: "Nur im eigenen Ordner eines Chats und abgeschirmt vom Rest des Computers.", "Only in a chat’s own folder and shielded from the rest of the computer.";
     commands_warn: "ChatGPT-Befehle können dabei die Umgebungsvariablen deiner anderen Programme lesen. Liegen dort Schlüssel, kann eine Antwort sie sehen.", "ChatGPT’s commands can still read the environment variables of your other programs. If keys are kept there, an answer can see them.";
 
+    skill_title: "Diesen Skill\neinschalten?", "Turn on\nthis skill?";
+    skill_text: "Chats am ganzen Computer folgen dann seiner Anleitung, wo sie passt.", "Chats on the whole computer then follow its instructions where they fit.";
+    server_title: "Dieses Werkzeug\neinschalten?", "Turn on\nthis tool?";
+    server_text: "Chats am ganzen Computer starten es dann und nutzen es, ohne zu fragen.", "Chats on the whole computer then start it and use it without asking.";
+    turn_on: "Einschalten", "Turn on";
+    to_the_end_on: "Scrolle bis zum Ende, um es einzuschalten.", "Scroll to the end to turn it on.";
+
     command_text: "Er läuft mit deinen Rechten auf diesem {}.", "It runs with your rights on this {}.";
     once: "Einmal erlauben", "Allow once";
     always: "In diesem Chat immer erlauben", "Always allow in this chat";
@@ -141,6 +148,19 @@ impl Words {
             (true, true) => format!("Dürfen {names}\nungefragt Befehle ausführen?"),
             (false, _) => format!("May {names} run\ncommands without asking?"),
         }
+    }
+
+    /// Where a skill or server was set up: for the user, or in a project.
+    pub fn set_up(&self, program: &str, place: &str) -> String {
+        if place.is_empty() {
+            return if self.german { format!("Eingerichtet in {program}") } else { format!("Set up in {program}") };
+        }
+        if self.german { format!("Aus dem Projekt {place}") } else { format!("From the project {place}") }
+    }
+
+    /// Names only; what is behind them stays with the program.
+    pub fn given(&self, names: &str) -> String {
+        if self.german { format!("Bekommt: {names}") } else { format!("Is given: {names}") }
     }
 
     pub fn replaces(&self, account: &str) -> String {

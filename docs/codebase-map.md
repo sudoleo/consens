@@ -489,7 +489,10 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   beim Kaltstart (`WidgetLinkTests`). Die Logik liegt in `ConsensKit`
   (`OpsSnapshot`, `OpsAccess`, `OpsStores`, `OpsWidgetState`,
   `WidgetAccess`, `AppLink`); Details in [ios-app.md](ios-app.md) „Das
-  Widget“.
+  Widget“. `ios/ConsensShare` ist „consens“ im Teilen-Menü anderer Apps: Die
+  Erweiterung kopiert Text, Links und Dateien in eine App-Gruppe und öffnet
+  die App (`ShareHandover`, `ShareInbox` in `ConsensKit`), das Web holt sie
+  über `native-shared.js`.
 - **Hosting**: Render. Der tägliche Render-Restart setzt weiterhin flüchtigen
   Prozess-State zurück; Retention/Cleanup läuft davon unabhängig periodisch
   im überwachten Background-Task (siehe §7).
@@ -663,6 +666,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
 | `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
+| `push.py` | Mitteilungen bei geschlossener App: `PUT /api/my/push/devices` (Browser oder iPhone-App), `DELETE /api/my/push/devices/{id}`, nur mit `Authorization`; `GET /push-worker.js` (Service Worker, `no-cache`, CSP `default-src 'none'`). Siehe §4 „Mitteilungen“ |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
 | `memory_import.py` | `POST /api/my/memory/import/preview` und `POST /api/my/memory/import` (seit 2026-12-10): Erinnerungen aus eingefügtem Text oder aus der Gedächtnisnotiz, Vorschau ohne Schreiben, dann eine Änderung (`source="import"`), optional mit Leeren der Notiz. Firebase-Auth wie `users.py`, Vorschau hinter `require_ai_consent`. Siehe §3 „Gedächtnis als ein Profil“, **Import aus Text**. |
 | `mcp.py` | `POST /mcp` (seit 2026-12-10): read-only Remote-MCP-Server (Streamable HTTP, zustandslos, nur JSON-Antworten), Auth per `Authorization: Bearer cns_mem_…`; `GET`/`DELETE /mcp` → 405. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -1241,9 +1245,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tests: `tests/js/composer-drafts.test.mjs`.
 - **`device-store.js`** (Head-Bundle, `App.deviceStore`) — der eine Speicher für
   Größeres je Konto in diesem Browser: IndexedDB `consens-device`, Schlüssel
-  `[uid, Bereich, Schlüssel, Ablauf]`. `area(name, {most, days})` gibt
-  `{get, put, remove}`; `most` begrenzt die Einträge des Bereichs (die ältesten gehen
-  zuerst), `days` den Ablauf. Es gilt immer das angemeldete Konto. `forget()` ist
+  `[uid, Bereich, Schlüssel, Ablauf, Größe]`. `area(name, {most, days, chars, strict})` gibt
+  `{get, all, put, change, remove}`; `most` und `chars` begrenzen Einträge und Zeichen des
+  Bereichs (die ältesten gehen zuerst; mit `strict` geht nichts, und `put` sagt `false`),
+  `days` den Ablauf. `change(key, next)` liest und schreibt in einem Schritt, auch
+  gegenüber anderen Tabs. Es gilt immer das angemeldete Konto. `forget()` ist
   der einzige Weg, alles zu löschen, und läuft beim Abmelden von selbst; meldet
   sich jemand an, gehen Einträge anderer Konten und abgelaufene. Ein neuer
   Bereich braucht dafür nichts Eigenes, wohl aber einen Blick in den
@@ -1330,7 +1336,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-navigation.js`** (Gruppe `auth` nach `popover.js`) verbindet
   die SwiftUI-Leiste (`AppTabBar`) mit den vorhandenen Ansichten von
   `/app`. Die Seite meldet den jeweils vordersten Bereich aus
-  `#systemPromptModal`, `#appSidebar.active` und `#viewSwitch[data-active]`.
+  `#systemPromptModal`, `#appSidebar.active` und `#viewSwitch[data-active]`;
+  die Aufgaben (`body.is-tasks-view`) zählen zum Verlauf, dessen Tab dort die
+  Liste wieder öffnet.
   `consens-native:navigate` bedient die vorhandenen Schalter. Beim Ziehen
   über die Tabs zeigt `TabSlide` das Ziel lokal. Erst Loslassen löst einen
   Wechsel aus. Die App markiert das Ziel schon im Tipp; `preventDefault()`
@@ -1389,7 +1397,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bei langen Entwürfen steuern `DraftHandle` und `DraftStops` das Aufziehen
   desselben Textfelds. Die optionale `trayHeight` im Zustand von `chat-controls`
   reserviert Platz für die Web-Elemente über dem Feld. Beim Ziehen ändern
-  sich die Maße lokal bis zum Einrasten. `WebContent` in `WebViewHost.swift`
+  sich die Maße lokal bis zum Einrasten. `aboveField()` sagt, wie viel die App
+  gerade über das Feld zeichnet; eine Änderung setzt `--native-above-field` und
+  meldet `consensio:field-room`. `WebContent` in `WebViewHost.swift`
   ergänzt das Systemmenü über `SelectionMenu.swift` und `App.selectionMenu`.
   `chat-menus` und `pick-files` aktivieren `html.native-chat-menus`. Der leere
   Start zeigt `StartMark` und die aktuelle Prüferzeile aus `#composerModelLabel`
@@ -1414,14 +1424,30 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `ChatMenuTests.swift`, `ChatComposerTests.swift` und `FirstInputTests.swift`.
 - **`native-entry.js`** (Gruppe `auth` nach `native-chat.js`, nur in der App)
   nimmt, was von außen in die iPhone-App kommt (Siri und Kurzbefehle, Menü des
-  App-Symbols, geöffnete Dateien; `Entrance.swift`, `Door.swift`): das
-  abbrechbare Ereignis `consens-native:enter` mit `{view, question?, files?}`.
+  App-Symbols, geöffnete Dateien, der Chat einer Mitteilung; `Entrance.swift`, `Door.swift`): das
+  abbrechbare Ereignis `consens-native:enter` mit `{view, question?, files?, chat?}`.
   Es wechselt über `App.nativeNavigation.reach(tab)` an Ort und Stelle, legt
   die Frage mit `App.composerInvite.ask` ins Feld (wie `#q=`, gesendet wird
   nie) und Dateien mit `App.attachments.add(files, "opened")` dazu, sobald der
   Kontostatus bekannt ist. Ohne `preventDefault()` lädt die App die Adresse.
   Tests: `tests/js/native-entry.test.mjs`, `EntranceTests.swift`,
   `DoorTests.swift`; das Ereignis steht in `Fixtures/bridge/entrance.json`.
+- **`native-shared.js`** (Gruppe `auth` nach `native-entry.js`, nur in der App)
+  holt, was andere Apps mit consens geteilt haben, sobald ein Konto angemeldet
+  ist: `App.native.sharedItems("take")`, Übergabe an
+  `App.nativeEntry.newChat({question, files})` (Entwurf bleibt davor stehen,
+  gesendet wird nie), dann `"done"`. Abmelden und Kontowechsel leeren mit
+  `"clear"`. Anstoß ist `consens-native:enter` mit `{view: "shared"}`
+  (`App.nativeShared.arrived`). Tests in `tests/js/native-shared.test.mjs`,
+  `ShareInboxTests.swift`, `ShareHandoverTests.swift`,
+  `SharedItemsTests.swift`.
+- **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
+  mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
+  Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Die Aktionen liefert
+  `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
+  Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
+  Schublade einem Finger folgt. Tests in `tests/js/native-list-swipe.test.mjs`
+  und `tests/e2e/test_ios_navigation.py`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
@@ -1525,7 +1551,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Popover geschlossen, ist es dessen Auslöser — ein Dialog aus einem Menü
   gibt den Fokus an den Menüknopf zurück, nicht ins Leere) und setzt den Fokus auf `focus` bzw. `[autofocus]`; Tab bleibt
   im Dialog (letztes → erstes Element, Shift umgekehrt); jedes Schließen
-  (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück. Der
+  (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück. Nach
+  einem Fingertipp geschieht beides mit `focusVisible: false` (außer in
+  Feldern), sonst malt Safari den Tastatur-Rahmen. Der
   Hintergrund schließt nur einen Klick, der auch dort begann (Audit F5),
   `keepOpen()` kann auch den verhindern (Login mit Getipptem, Watch-Dialog).
   Escape im Dialog stoppt die Weitergabe an Escape-Handler dahinter; ohne
@@ -1668,7 +1696,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
     auf dem angedockten Start am Handy das Feld selbst, Tastatur, Safe
-    Area), immer nur eine, weitere warten (eine mit Aktion
+    Area; bewegt sich das Feld, solange sie steht, geht sie mit: 500 ms lang
+    Bild für Bild nach `resize`, `consens-native:keyboard` und
+    `consensio:field-room` und wenn sich die Größe des Felds ändert), immer nur eine, weitere warten (eine mit Aktion
     verdrängt sofort, die vorige wird „expired“; Ersetzen — Aktion oder
     gleicher `key` — schaltet die Warteschlange nicht weiter), `role=status`,
     Dauer nach Wortzahl (3–10 s, mit Aktion ≥ 5 s), Fehler (`tone: "error"`,
@@ -4788,12 +4818,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Solange die Frage unterhalb ihrer oberen Position steht, folgt `attach("head")`
   dem wachsenden Inhalt bis dorthin. Danach bleibt die Leseposition stehen.
   Die erste Frage steht schon oben. Tippen, Markieren und Scrollen nach oben
-  beenden das Mitlaufen. Klemmt der Browser die Position nach dem Einklappen
+  beenden das Mitlaufen. Wird die Seite dabei verdeckt (Bildschirm gesperrt),
+  steht die Frage bei der Rückkehr sofort dort, wohin das Senden sie gebracht
+  hätte (`sentRun`), sonst läge sie unter einer inzwischen gekommenen Rückfrage. Klemmt der Browser die Position nach dem Einklappen
   einer langen Ausgabe auf das kürzere Seitenende, bleibt das Mitlaufen aktiv.
   `updateReserve()` setzt die Mindesthöhe der Spalte auf die Fensterhöhe
   abzüglich Außenabstand und Tastaturplatz. Zusätzlich fängt `peak` beim
   Einklappen von Statuszeilen höchstens 64 px über der Inhaltshöhe ab
-  (`MAX_RESERVE`). Die Flexbox `.chat-scroll-reserve` vor dem Composer nimmt
+  (`MAX_RESERVE`), ebenso wenn unter der fertigen Antwort „Antwort wird geprüft…“
+  geht (`checking()`). Die Flexbox `.chat-scroll-reserve` vor dem Composer nimmt
   diesen Platz im selben Layout auf. Der ResizeObserver beobachtet Spalte
   und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
@@ -4814,7 +4847,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   2026-10-28), und geht sofort; so blinkt er nicht, wenn Reasoning-Zeilen die
   Höhe kurz springen lassen. Steht das Ende nur 81–160 px entfernt, endet das
   Warten (seit 2026-10-31); der nächste Scroll oder Layoutwechsel startet es
-  neu, statt im Leerlauf jeden Frame zu prüfen.
+  neu, statt im Leerlauf jeden Frame zu prüfen. Reicht eine Rückfrage auf einem
+  kleinen Handy fast bis zum Kopf, bleibt der Knopf weg (`crowded()`).
   „Latest message“ (`latest()`) springt einmal zu dem Inhaltsende, das
   beim Drücken bestand (gemessen an der Reserve-Unterkante); Text, der während
   des Sprungs ankommt, verlängert ihn nicht, ein wachsender Composer schon.
@@ -4965,6 +4999,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   eigene Prompts, Vorlesen, siehe §4 „Befehle, Tastenkürzel und eigene Prompts“.
 - **`chat-search.js`** — `App.chatSearch`: Treffer im Text der Chats für die
   Suche der Seitenleiste. Siehe §4 „Suche im Text der Chats“.
+- **`connect-search.js`**, **`connect-archive.js`**, **`connect-export.js`** — dasselbe für
+  Chats auf dem Computer des Nutzers: `App.connectSearch.finder` (Text der Chats),
+  `App.connectArchive` (erledigen, zurückholen, löschen, Archive lesen; trennt eine
+  gemischte Auswahl nach Ort), `App.connectExport.file` (Markdown wie `chat_export.py`;
+  `tests/fixtures/chat_export.*` hält beide Fassungen gleich).
 - **`answer-copy.js`** (seit 2026-11-16) — `App.answerCopy`: Copy unter einer
   Agent-Antwort (`button(answerBody, {eligible})`, erste der Aktionen vor Watch
   und Teilen) und die eine Aufbereitung einer Antwort für die Zwischenablage
@@ -5716,9 +5755,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   im Vordergrund schließt es seine Meldungen und zeichnet die Live-Zeile neu. Nur mit
   `Notification.permission === "granted"` und ohne
   `localStorage["consensio.runNotify.v1"] = "off"` (Gerät, nicht Konto).
-  `supported()` ist falsch ohne `new Notification()`: Android, iPhone/iPad
-  (auch iPadOS als Mac), unsicherer Kontext, oder ein Konstruktor, der wirft
-  (dann für die Seite aus). `offer(runId, elapsedMs)` → `"ask"`/`"set"`/`null`
+  Ein Tab zeigt sie selbst nur mit `new Notification()` (`tabMay`): nicht auf
+  Android, iPhone/iPad (auch iPadOS als Mac), in unsicherem Kontext oder wenn der
+  Konstruktor wirft. `supported()` gilt auch, wo `App.push` geht. Ist es aktiv
+  (§4 „Mitteilungen“), übergibt der Tab an den Service Worker (`App.push.tell`), bis auf
+  temporäre Chats. `wanted()`: hier ausdrücklich eingeschaltet, nur dann meldet
+  `push.js` das Gerät an. `offer(runId, elapsedMs)` → `"ask"`/`"set"`/`null`
   für die Live-Zeile (`agent-activity.js`, Zeile `kind: 'offer'` vor der
   aktuellen Zeile, in `agent-chat.css` rechts gefloatet; die aktuelle Zeile
   wird `flow-root`): ab 20 s, nur bei Erlaubnis `default`, höchstens auf drei
@@ -5865,6 +5907,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   über einen Fokus in seinem Klick; `pointerdown` verwirft nur den Klick des
   Tipps. Ein Fokus schon in `pointerdown` öffnete in der iPhone-App (WebKit)
   auf dem Start das Feld ohne Tastatur.
+  Ein geöffneter Chat zeigt am Handy die kleine Zeile; nur ein Entwurf, der in
+  ihm steht, öffnet das Feld (`openBookmark` in `firebase.js`,
+  `composer-drafts.js`).
 - **`composer-invite.js`** (seit 2026-10-15, vor `app-init.js`, nur zur Laufzeit
   gerufen) — lädt zur ersten Frage ein. `window.App.composerInvite`:
   `sendAsGuest()` (erste Prüfung in `window.sendQuestion`, `query-send.js`):
@@ -5929,7 +5974,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Textfeld fokussiert ist und `visualViewport` mehr als 120 px kürzer als
   `documentElement.clientHeight` ist (ungezoomt), setzt das Modul
   `body.keyboard-open` und schreibt `--keyboard-lift` (Abstand der sichtbaren
-  Unterkante über der Layout-Unterkante) an `.input-section` und den
+  Unterkante über der eines unten fixierten Kastens, gemessen an einem
+  unsichtbaren `.keyboard-foot`: Bei eingefahrener Adressleiste fixiert Safari
+  tiefer, als `documentElement.clientHeight` und `innerHeight` sagen) an `.input-section` und den
   sichtbaren Bereich als `--keyboard-top` (Safaris Verschiebung) und
   `--keyboard-height` an jede offene Ebene mit Feldern (`dialog[open]`,
   Memory- und Gmail-&-Calendar-Sheet) — nie an `<html>` (Apple-Audit D9).
@@ -6012,7 +6059,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Antwort markierte Abschnitt wandert als sichtbares Zitat über das Eingabefeld
   (`#composerQuote`, gefüllt aus dem Auswahlmenü in `memory-edit.js`) und geht
   beim Senden als Teil der Frage raus. `window.App.quote` =
-  `{set, add, whole, apply, snapshot, both, unpack, clear, text, has, withLines, compose, split, format, focusComposer, element}`.
+  `{set, add, whole, apply, snapshot, both, unpack, draft, join, clear, text, has, withLines, compose, split, format, focusComposer, element}`.
   Auch die Anmerkungen zu geänderten Zeilen (`line-notes.js`) gehen durch diese Wege.
   Jede Stelle umfasst bis zu 1200 Zeichen. **`compose(question)` stellt die getippte Frage VORAN** und
   hängt `Quoted from the previous answer:\n„…"` an — Thread-Kopf, Seitentitel und
@@ -7773,7 +7820,10 @@ zählte) und
 ohne Byte (`withRequestDeadline` `onIdle`, statt der früheren
 `checkStalledRun`-Prüfung), Tab nach ≥ 20 s Stille wieder sichtbar bzw.
 `online` (der Server schickt spätestens alle 15 s ein Keepalive), oder Reload.
-Dann Polling bis zum Turn-Ende: Netzfehler nur mit Backoff (bis 10 s),
+Dann Polling bis zum Turn-Ende: Netzfehler, 5xx und `device_offline` mit
+Backoff (sichtbar bis 2,5 s, verborgen bis 10 s). Als wieder erreicht gilt der
+Server oder Computer erst nach einer gültigen Antwort, sonst wechselte die Zeile
+bei jedem Versuch;
 `online` und sichtbarer Tab pollen sofort, jeder Poll mit frischem ID-Token und
 10-s-Timeout, nie zwei Polls gleichzeitig; Stream-Bytes halten Polls zurück,
 solange der Stream lebt (20 s). `known:false` fragt `recover_only`:
@@ -9370,7 +9420,13 @@ bei anderem Text antwortet die Route mit 409.
 
 `DelegationLoop._receive_notes` nimmt sie (sofort über `receive`, sonst über
 den Wächter), `_take_notes` hängt sie vor dem nächsten Modellaufruf an: Die
-Aufrufe des laufenden Batches enden zuerst. **Sofort senden** („Send now“ in
+Aufrufe des laufenden Batches enden zuerst. **Zurücknehmen** (`DELETE
+…/notes/{note_id}` → `withdrawn` oder 409 `note_read`): `withdraw_user_note`
+lässt am Root-Beleg nur `{id, withdrawn}` stehen, `claim_user_notes` markiert vor
+dem Lesen `read`. Beides sind Transaktionen auf demselben Dokument, also gewinnt
+genau eine. Der Rest der ID lehnt auch einen POST ab, der erst danach ankommt.
+Antwortet die Datenbank beim Markieren nicht, wartet die Nachricht auf den
+nächsten Schritt. **Sofort senden** („Send now“ in
 der Zeile, `hurry` → `POST …/notes/{note_id}/now`,
 `AgentSessionStore.hurry_user_note`; ein eigener Rechner antwortet ehrlich mit
 `waiting`, wenn er nicht abbrechen kann; oder Strg/⌘+Enter, `steer({ now })` →
@@ -9395,9 +9451,14 @@ nach 400 ms, was mit ihr geschieht, samt „Send now“ (`render({ steering })` 
 `.agent-user-messages` über ihr (`land`; so auch aus der gespeicherten
 `agent_activity`). Eine Zeile in `#agentQueue` über dem Feld bekommt nur, was erst
 nach der Antwort rausgeht (auch Text mit angehängten Dateien) oder dessen Blase beim
-Senden nicht zu sehen ist (`decideRow`, einmal je Nachricht). In der aufgeklappten
+Senden nicht zu sehen ist (`decideRow`, einmal je Nachricht). Solange sie niemand gelesen
+hat, trägt sie an beiden Stellen Stift und Kreuz (`App.agentActivity.changeButtons`,
+`agent-chat.js withdraw`): `DELETE …/notes/{id}` entscheidet, danach geht sie zurück ins
+Feld (`App.composerDrafts.giveBack`) oder ist weg. Endet der Lauf währenddessen, wartet
+`flushQueue` auf die Antwort. Zurückgenommene stehen als `withdrawn` in
+`consensio.sentNotes.v1`, damit ein zweiter Tab sie nicht sendet. In der aufgeklappten
 Aktivität steht sie an ihrer Stelle als „You“ (`userNote`). Tests: `tests/test_agent_notes.py`,
-`tests/js/agent-chat.test.mjs` („sends a message now…“),
+`tests/js/agent-chat.test.mjs` („sends a message now…“), `tests/js/agent-waiting.test.mjs`,
 `tests/js/agent-vm-activity.test.mjs`, `tests/e2e/test_agent_steering_frontend.py`.
 
 **Vorab-Prüfung** (seit 2026-10-27, Details `docs/agent-mode.md`
@@ -9931,7 +9992,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `persistence_guard.KEPT_TITLE_SOURCES`), Share (öffnet den Chat, dann den
   Share-Dialog), Download as Markdown (`static/js/chat-download.js App.chatDownload.save(id)` holt
   `GET /bookmarks/{id}/markdown` und speichert über `App.saveFile`, in der iPhone-App also übers
-  Teilen-Blatt; die Zeile wartet solange als `.is-loading`), Select (siehe „Chatliste: mehrere Chats auf einmal“), Settle (siehe „Chatliste: Erledigt und Archiv“) und Delete. Share steht nur bei einem Chat mit gespeicherter
+  Teilen-Blatt; die Zeile wartet solange als `.is-loading`; einen Chat auf dem Computer des Nutzers
+  schreibt der Browser selbst, `connect-export.js`), Select (siehe „Chatliste: mehrere Chats auf einmal“), Settle (siehe „Chatliste: Erledigt und Archiv“) und Delete. Share steht nur bei einem Chat mit gespeicherter
   Antwort (`bookmarkShareable`: Listen-Meta `has_consensus` aus der Projektion
   von `GET /bookmarks`, auch für Agent-Chats); ein Direktvergleich ohne
   Consensus bekommt es nicht. Agent-Chats waren am 2026-10-21 kurz
@@ -10025,8 +10087,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Klick auf eine Zeile sie, statt sie zu öffnen (Listener in der Capture-Phase, `firebase.js` weiß nichts
   davon); der Kreis steht am Platz des „…“, `.chat-select-bar` über dem Fuß der Seitenleiste, nichts rückt.
   Escape, das Kreuz, die letzte abgewählte Zeile und eine geschlossene Seitenleiste beenden sie. Nicht
-  wählbar: Laufzeilen ohne Eintrag und Chats auf dem eigenen Rechner (`App.connect.chat`). `send()` schickt
-  alles in Teilen zu 100 an `POST /bookmarks/bulk`. Die Wirkung bleibt bei den Einzelwegen, die Listen
+  wählbar: Laufzeilen ohne Eintrag. `send()` schickt
+  alles in Teilen zu 100 an `POST /bookmarks/bulk`, Chats auf dem Computer des Nutzers einzeln dorthin
+  (`App.connectArchive.send`, höchstens 8 zugleich). Mit einem davon in der Auswahl ist „Move“ aus
+  (Projekte liegen bei consens), und „Settle“ ist aus, wenn kein gewählter Chat es kann. Die Wirkung bleibt bei den Einzelwegen, die Listen
   nehmen: `App.bookmarkUi.settleChats(ids)` und `chatProjects.move(ids, …)` sind optimistisch, setzen nur
   zurück, was der Server nicht tat, und zeigen Undo; `deleteChats(ids)` fragt vorher (`App.confirm`) und
   führt jeden Chat durch die Sperre von `deleteBookmark`, deren Anfragen sich eine Sendung teilen.
@@ -10057,6 +10121,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `App.confirm` und löscht über `App.bookmarkUi.deleteChat(id)` (das unveränderte `deleteBookmark`
   mit Fence), danach lädt das Archiv neu. Eine Folgefrage in einem aus dem Archiv geöffneten Chat
   holt ihn serverseitig in die Liste zurück (`_reopen_settled`). Logout ruft `reset()`.
+  Die Archive der verbundenen Computer kommen dazu, sobald jeder antwortet (`App.connectArchive.load`), nach
+  Datum einsortiert und mit dem Namen des Computers; für einen, der aus ist, steht eine Zeile.
   Am Handy ist das Archiv eine Seite: Zeilen mit Name und Datum, die
   Aktionen „Unarchive“ und „Delete“ über „···“ (`.chat-archive-more`) oder
   langes Drücken als Blatt (`App.popover`, im Dialog verankert).
@@ -12329,8 +12395,13 @@ Tastatur (`--keyboard-inset`). Er öffnet nur per Klick, schließt
 mit dem Wechsel des Chats und gibt seinen Platz an Dateivorschau,
 Aktivitäts-Panel und Arbeitsplatz ab; der Antwort-Leser öffnet über ihm als
 Dialog. „Use in chat“ legt eine Antwort als Zitat ins Hauptfeld
-(`App.quote.whole`). Beides fehlt in Chats des eigenen Abos
-(`App.connect.chat`): die liegen auf dem Computer des Nutzers.
+(`App.quote.whole`). In Chats des eigenen Abos laufen beide über den Computer des
+Nutzers (`App.connect.fetch`, `connect/beside.mjs`, `connect/branch.mjs`), sobald das
+Programm dort sie kennt (`App.connect.knows`); ein älteres bietet sie nicht an. Nach
+mehreren Antworten nebeneinander fehlt „Continue in a new chat“, bis eine gewählt ist
+(`App.chatBranch.copies`). Der Seitenchat fragt mit dem Modell des Felds auf demselben
+Computer, nach der Freigabe dieses Geräts, wo der Chat sie verlangt (`App.connectAccess.ready`),
+und bleibt aus allem, was der Browser sich merkt (`App.connect.aside`).
 
 Tests: `tests/test_chat_branches.py`, `tests/js/side-chat.test.mjs`,
 `tests/js/chat-branch.test.mjs`, `tests/e2e/test_side_chat_frontend.py` (samt
@@ -12340,8 +12411,11 @@ Weg über den echten Server und den Emulator).
 langer Druck, „Edit in a new chat“) kopiert den Chat bis direkt vor diese Frage
 und legt sie dort ins Feld (`App.chatBranch.pencil`/`edit`); vor der ersten Frage
 genügt ein neuer Chat. Die neueste Frage geht weiter ohne Kopie ins Feld
-(`agent-chat.js editLastMessage`). Fragen mit Dateien, aus einer Watch, in
-temporären Chats und in Chats des eigenen Abos haben keinen Stift.
+(`agent-chat.js editLastMessage`). Fragen mit Dateien, aus einer Watch und in
+temporären Chats haben keinen Stift. In einem Chat des eigenen Abos beginnt die erste
+Frage auf demselben Computer neu, einmalig mit Ordner und Zugriff dieses Chats
+(`App.connectAccess.like`); was andere neue Chats dürfen, bleibt, wie es gewählt war. Dateien
+werden nirgends zurückgedreht, der Hinweis danach sagt es.
 
 ### Suche im Text der Chats
 Firestore kann keinen Text durchsuchen, und je Suche alle Turns eines Kontos zu
@@ -12363,7 +12437,8 @@ Transaktion, auch wenn keine Antwort mehr folgt. Bei überlappenden Änderungen
 verwirft der Prozess den betroffenen Kontocache, damit ein später zurückkehrender
 Schreibvorgang entfernte Treffer nicht wiederherstellt. Auch beim Nachtragen
 gelten die Grenzen von 600 Teilen je Konto und 24 MiB insgesamt. Chats des
-eigenen Abos liegen auf dem Computer des Nutzers und fehlen ebenfalls. Geschrieben wird in einer Transaktion, die Kontolöschung und
+eigenen Abos liegen auf dem Computer des Nutzers und fehlen hier; dort sucht
+der Computer selbst (unten). Geschrieben wird in einer Transaktion, die Kontolöschung und
 Chatstatus liest; gelöscht wird mit dem Chat (`_purge_chat`) und dem Konto
 (`delete_all_chats`).
 
@@ -12380,8 +12455,11 @@ die Stelle unter seinem Namen (`.has-hit`, `.bookmark-hit`). Ein Klick darauf
 öffnet ihn dort (`open` über `App.chatScroll.returnTo`, ein Drittel unter dem
 oberen Rand) und tönt die Wörter bis zur nächsten Aktion
 (`::highlight(chat-search)`); jede andere Zeile öffnet wie immer.
-Der Text der Abo-Chats liegt auf dem Computer des Nutzers: Sie findet nur ihr
-Name, und findet die Suche nichts, sagt sie das (`app-init.js` `filterBookmarks`).
+Den Text der Abo-Chats durchsucht jeder verbundene Computer selbst
+(`static/js/connect-search.js`, `connect/search.mjs`): eigene Anfragen mit eigener Wartezeit, deren
+Treffer in dieselbe Liste kommen; die von consens warten nie darauf. Ist ein Computer
+aus oder sein Programm älter, steht höchstens eine leise Zeile (`#bookmarksSearchNote`,
+in ⌘K die Statuszeile), und nur, wenn Chats von dort in der Liste stehen.
 
 Tests: `tests/test_chat_text_search.py`, `tests/js/chat-search.test.mjs`,
 `tests/e2e/test_chat_search_frontend.py` (samt Weg über den echten Server und
@@ -12410,8 +12488,9 @@ kommen darunter nach, die markierte Zeile bleibt. Ein Treffer öffnet per
 `App.chatSearch.openAt(id, hit)` an der Stelle.
 
 **Nachrichtenfeld** (`composer-slash.js`): `/` als erstes Zeichen öffnet
-`#slashMenu` mit eigenen Prompts und Befehlen. Passt nichts, ist das Menü weg und der Text
-eine normale Nachricht („/etc/hosts …“). Sein `keydown` läuft in der Capture-Phase
+`#slashMenu` mit eigenen Prompts, den eingeschalteten Skills eines Abo-Chats
+(`App.connectTools.skills`) und Befehlen. Passt nichts, ist das Menü weg und der Text
+eine normale Nachricht („/etc/hosts …“). Ein Skill schreibt nur `/name ` ins Feld. Sein `keydown` läuft in der Capture-Phase
 vor dem Enter von `app-init.js`. Pfeil hoch im leeren Feld holt frühere Fragen
 des Chats zurück (`[data-question]`).
 
@@ -12718,8 +12797,22 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Frage gibt es keine Antwort zum Kopieren. Dann übernimmt `chat-branch.js`
   die IDs aus dem letzten `final` oder der Bookmark-Konversation über
   `App.agentMcp.forEdit`. Dafür ist kein weiterer Lesezugriff nötig.
+- `agent-mcp-sign-in.js` (`App.mcpSignIn`, vor `agent-mcp.js`) führt durch die
+  Anmeldung bei einem Dienst: eigenes Fenster ohne `opener`, sonst derselbe Tab,
+  in der iPhone-App das Safari-Sheet (`App.native.webSignIn`). Es hält auch die
+  kurze Auswahl gängiger Dienste. Belege, Ablauf und Schutz stehen in
+  [agent-integrations.md](agent-integrations.md), „Signing in“. Der Kanal
+  `consens-mcp` meldet dem Tab, dass das Fenster fertig ist;
+  `sessionStorage["consens.mcpSignIn"]` (UID) öffnet nach der Rückkehr im
+  selben Tab die Einstellungen.
 - `app/api/routers/agent_mcp.py` stellt unter `/agent/mcp` die Kontoliste
   (GET, optional `?chat=` für die Auswahl) und das Verbinden (POST) bereit.
+  Braucht der Server erst etwas, antwortet POST mit `{needs: "key"|"sign_in"}`
+  und speichert nichts. `/oauth/start`, `/oauth/callback`, `/oauth/finish` und
+  `/oauth/client.json` sind die Anmeldung (`mcp_oauth.py`: Suche nach dem
+  Anmeldedienst, Registrierung, Einlösen, Erneuern, Widerruf). `/oauth/finish`
+  weist sich allein mit dem versiegelten Cookie des Versuchs aus, denn die
+  Rückkehrseite kennt keine Firebase-Anmeldung.
   GET/PATCH/DELETE `/{id}` liest die Werkzeuge, setzt eine Vorgabe oder ein
   Recht bzw. trennt den Server. POST `/{id}/test` prüft und aktualisiert.
   PUT `/chats/{chat}` speichert die Auswahl. Alle nur für den Kontoinhaber.
@@ -12727,7 +12820,13 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Index `index` und je Server ein Dokument mit versiegelter Adresse und
   Anmeldung, Katalog als JSON-Text und bis zu 256 abgeschalteten Namen,
   die gerade im Katalog fehlen. Änderungen laufen gemeinsam in
-  einer Transaktion mit der Kontolöschsperre. `account_deletion.py` löscht beides.
+  einer Transaktion mit der Kontolöschsperre. Offene Anmeldungen liegen
+  versiegelt in `users/{uid}/mcp_oauth_states` (10 Minuten, einmal einlösbar).
+  Token erneuert immer nur ein Lauf (`lease_until` am Server-Dokument), weil
+  Dienste mit Rotation eine zweite Nutzung als Diebstahl werten. `sign_in`
+  (`expired`, `access`) steht auch im Index: Oberfläche und Agent bitten dann um
+  „Neu anmelden“. `account_deletion.py` widerruft alle Anmeldungen und löscht
+  beide Sammlungen.
 - `routers/agent.py` liest nur den Index neben den übrigen Turn-Daten.
   `agent_mcp.py` nennt die aktivierten Server und Werkzeugnamen im App-Kontext
   (ab hier `outside_in_view`) und registriert `list_mcp_tools` und
@@ -12869,7 +12968,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Der SSE-Weg ist die asynchrone Fassung von `iter_sse_with_keepalive` (Polster,
   Kopfzeilen, Lebenszeichen), schreibt aber nur zwischen ganzen Frames.
 - Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“): Der Server reicht
-  `access…`, `…/hold` und `…/changes` nur durch. Erteilen kann er
+  `access…` (auch `access/tools/…`), `…/hold` und `…/changes` nur durch. Erteilen kann er
   nichts, dafür gibt es keine Route; Stufe, Ordner und Unterschriften prüft der Rechner
   (`connect/access.mjs`). Läuft die
   App, kommen ein Ja und jedes Erteilen nur aus ihrem Fenster, der Socket nimmt nur
@@ -12972,6 +13071,15 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `tests/fixtures/connect_shapes.json`).
 - `connect-chats.js` (`App.connectChats`): die Zeilen in der Seitenleiste und der
   Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
+- `connect-kept.js` (`App.connectKept`): der Inhalt der zuletzt geöffneten Abo-Chats in diesem
+  Browser. `openBookmark` legt ihn als bekannte Ansicht hin und prüft danach im Hintergrund;
+  jede frische Ansicht (`rememberBookmarkView`) und jede hier beendete Antwort schreibt ihn neu.
+  Tests: `tests/js/connect-kept.test.mjs`, `tests/e2e/test_connect_offline_frontend.py`.
+- `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner wartet.
+  `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
+  `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()`/`draw()`. Fällt der
+  Rechner erst beim Senden aus, übernimmt `moveToOutbox`. Regeln: `docs/connect.md`
+  „Oberfläche“. Tests: `tests/js/connect-outbox.test.mjs`.
 - `connect-folders.js` (`App.connectFolders`): die Ordner auf den Rechnern in der
   Seitenleiste. `group(rows, elsewhere)` ordnet die Zeilen, `chat-list.js` setzt sie unter
   dieselbe Überschrift wie die Projekte von consens und nimmt dafür `glyph` und `motion` aus
@@ -13013,7 +13121,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   vor `signOut`, höchstens 3 s).
 - `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
   (`open(device)` → erlaubt oder nicht) und die Zeilen Ordner und Erlaubte Geräte in
-  Settings › Connections. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
+  Settings › Connections, dahinter die von `connect-tools.js` (`App.connectTools`): eigene Skills
+  und Werkzeuge an diesem Computer (`row`) und die Skills für `/` im Eingabefeld (`skills`,
+  gelesen von `composer-slash.js`). `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
   mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
   haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
   Neben der Zeile steht die Zahl aus Code und Schlüssel (`connectKey.number`), die auch
@@ -13036,7 +13146,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `composer-quote.js` trägt sie in `snapshot`/`set` als `{quote, lines}`, hängt sie in `compose`
   vor das Zitat und trennt sie in `split` wieder ab (`lines`), damit Entwürfe je Chat,
   Zurückgeben nach einem Fehler und Abmelden ohne eigenen Weg gelten. `withLines` ist die
-  Nachricht in eine laufende Antwort, `unpack` mehrere wartende als ein Entwurf.
+  Nachricht in eine laufende Antwort, `unpack` mehrere wartende als ein Entwurf,
+  `draft` eine Nachricht als der Entwurf, der sie war, `join` mehrere als eine Nachricht mit einem Block.
   `normalizeQuestionText` lässt den Block, wie er ist (Einrückung). Aussehen in `line-notes.css`.
   Tests: `tests/js/line-notes.test.mjs`, `tests/e2e/test_connect_comments_frontend.py`.
 - `connectAccess.card` und `question` schlagen keinen Chat nach: alles kommt über `hold`,
@@ -13107,6 +13218,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
   auf `127.0.0.1` mit einem Token je Sitzung.
+- `search.mjs` (Text der Chats durchsuchen, Zwischenspeicher im Arbeitsspeicher),
+  `beside.mjs` (Nebenfrage: Chat mit `side_of`, Lauf mit `run.side`, ohne Werkzeuge und
+  ohne Platz in `slots.mjs`), `branch.mjs` (neuer Chat ab einer Antwort) und
+  `Runs.withdraw` (wartende Notiz zurücknehmen, je Anbieter `withdraw(id)`):
+  [Vertrag](connect.md#suchen-archivieren-abzweigen). Tests: `tests/connect/search.test.mjs`,
+  `beside.test.mjs`, `branch.test.mjs`, `withdraw.test.mjs`. Die Seite erkennt ein Programm,
+  das sie kann, an `chats` in `GET /agent/connect`.
+- `news.mjs`: sagt consens Kennung und Art, wenn ein Lauf endet oder wartet, für die Mitteilungen.
 - `consens_helpers.mjs`: Helfer, die ein Modell von consens sind. Ihr Lauf hat den Anbieter
   `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`
   (`run.apart`); nach jedem `welcome` fragt `linked` nach, was inzwischen geschah, und nennt
@@ -13154,6 +13273,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
   `tests/connect/{access,changes,holds,levels,terminal}.test.mjs`.
+- `extras.mjs`: Skills und MCP-Server, die der Nutzer für Claude Code oder Codex eingerichtet
+  hat, einzeln eingeschaltet und nur auf `all` ([Vertrag](connect.md#eigene-skills-und-werkzeuge)).
+  `skills.mjs` liest und kopiert Skills, `servers.mjs` liest beide Konfigurationen, übersetzt sie
+  für das andere Programm und hält je Sitzung fest, welcher Server nicht startete (`OwnServers`), `toml.mjs`
+  liest TOML. `runs.mjs` fragt mit `chosen` und `ready`; `access.mjs` hält die Ja (`tools`: id und
+  `print`) und beendet mit `still`, was sein Ja verloren hat. Tests: `tests/connect/extras.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
@@ -13275,6 +13400,57 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   ändert, ändert `state.rs` und `view.rs` mit.
 - `scripts/build_desktop.mjs` setzt Hülle, Node und Programm zusammen und verpackt sie;
   `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen.
+
+### Mitteilungen
+
+Sagt auf den Geräten eines Kontos, dass eine Antwort fertig ist, fehlschlug oder auf
+den Nutzer wartet, auch bei geschlossener App. Eigenes Web Push ohne Firebase
+Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
+
+- **Wer meldet.** consens-Chats: `push.RunNews` in `start_agent_turn` liest die Frames des
+  Laufs mit (`hold` → `waiting`, je Rückfrage einmal; `handover`/`final` → `done`; `error` →
+  `failed`, außer nach einem Stop). Nichts bei temporären Chats, bei Watch-Läufen (die mailen
+  selbst) und bei einem Ende unter 10 s. Abo-Chats: `news` über die Leitung
+  ([Vertrag](connect.md#mitteilungen)).
+- **Was hinausgeht.** Nur `{"kind", "chat"}`, die Chat-ID wie in `/app#chat=<id>`. Kein Titel,
+  kein Text, weder hier noch im Log.
+- **Senden** (`services/push.py`): `tell` hält keinen Lauf auf (drei Threads, höchstens 200
+  wartend, sonst fällt die Meldung weg) und liest die Geräte erst beim Verschicken; ein Konto ohne
+  Gerät bleibt 10 min gemerkt. Eine Wiederholung bei 5xx oder ohne Verbindung, 404/410 löscht das Gerät.
+  `web_push.py`: RFC 8291 und 8292 mit `cryptography` und PyJWT, alle Nachrichten gleich lang,
+  **nur an die Dienste von Google, Mozilla, Apple und Microsoft**, ohne Weiterleitungen.
+  `apns.py`: derselbe Inhalt für die iPhone-App über HTTP/2 ([Schnittstelle](ios-app.md#mitteilungen)).
+- **Geräte** (`services/push_devices.py`): höchstens 10 je Konto, das älteste weicht. Ein Gerät
+  gehört dem Konto, das sich zuletzt darauf angemeldet hat. Kontolöschung: Bereich `push_devices`.
+- **Browser.** `push.js` (`App.push`, vor `run-notify.js`) folgt dessen Schalter: Service Worker
+  anmelden, Adresse holen, Server sagen; einmal je Woche erneut. Er schreibt die Titel der 300
+  neuesten Chats in IndexedDB (`consens-push`). Ausschalten, Abmelden (`performLogout`) und
+  Kontowechsel nehmen Adresse, Worker und Titel weg. Auf dem iPhone geht es nur vom
+  Home-Bildschirm; gefragt wird der Browser, nie sein Name.
+- **iPhone-App.** `native-push.js` (nach `push.js`) ersetzt dort `App.push`: gleicher Schalter, gleiche
+  Route, aber der Token von Apple und die Frage von iOS über die Brücke (`App.native.push`). Ohne
+  Titel, ohne Service Worker. `run-notify.js` nimmt `App.push.permission`/`ask`, wo es sie gibt, und
+  hört auf `consensio:push-permission`. Der Schalter fehlt ohne `{{ push_app() }}`
+  (`data-push-app`, Apple-Schlüssel am Server).
+- **Live-Anzeige** der iPhone-App (`services/live_activity.py`, `PUT /api/my/push/live`,
+  `native-live.js`; [Ablauf](ios-app.md#live-anzeige)): `RunNews` hält ab dem ersten Frame einen
+  `live_activity.Run`, der den Anzeigen des Chats sagt, ob der Lauf arbeitet oder wartet, und sie mit
+  jedem Ende wegnimmt (`close()` im `finally` des Laufs). Adressen nur im Speicher, nie in Firestore.
+- **Service Worker** (`static/js/push-worker.js`, Scope `/app`, in keinem Bundle): nur Push, **kein
+  `fetch`-Handler und kein Zwischenspeicher**. Seine Sätze setzt `web_app.push_worker()` aus den
+  Wörterbüchern ein. Eine Mitteilung je Chat (`tag`), keine, solange ein Fenster von `/app` sichtbar
+  ist; Safari verlangt immer eine, dort erscheint sie stumm und geht sofort. Ein verborgener Tab,
+  der dasselbe sah, wartet 6 s auf die Meldung des Servers: So wird jedes Ende einmal gesagt.
+  Der Klick holt ein offenes Fenster nach vorn (`consens-open-chat`), sonst öffnet er
+  `/app#chat=<id>`.
+- **Schlüssel**: `WEB_PUSH_PUBLIC_KEY`/`WEB_PUSH_PRIVATE_KEY` aus `scripts/push_keys.py`. Ein neues
+  Paar entwertet alle Anmeldungen; jeder Browser meldet sich beim nächsten Besuch neu an.
+  `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_TOPIC`. Die Seite bekommt den öffentlichen
+  über `{{ push_key() }}` an `#runNotifySetting`.
+- Tests: `tests/test_push.py`, `tests/test_connect_line.py`, `tests/connect/news.test.mjs`,
+  `tests/js/push.test.mjs`, `tests/js/push-worker.test.mjs`, `tests/js/native-push.test.mjs`,
+  `tests/js/native-live.test.mjs`,
+  `tests/e2e/test_push_frontend.py`, `NoticesTests.swift`.
 
 ### Das Widget des Inhabers (iPhone, seit 2026-12-21)
 - Wozu: Das Widget der iPhone-App auf Home- und Sperrbildschirm zeigt dem
@@ -14082,6 +14258,11 @@ app/services/
   agent_memory.py            Agent-Memory: Einzel-Erinnerungen mit Gruppe (ein Dokument), Umzug der Kurzfelder (migrate_profile), Verlauf (list_changes), Opt-in-Fence, update_memory ohne Belegzitat (AuditMemoryChange; seit 2026-10-28 im Audit, seit 2026-10-31 überall, evidence_matches/user_words nur noch für Einstellungen und Links), Secret-Prüfung, Undo-Log, Prompt-Fakten AUDIT_MEMORY_*
   connect_access.py          Schalter der eigenen Abos (CONNECT_*), offene Anbieter je Konto
   connect_devices.py         Kopplungscodes und Rechner-Tokens cns_dev_ (nur SHA-256), höchstens 5 Rechner und 3 offene Codes je Konto, delete_for_account
+  push.py                    Mitteilungen: was ein Lauf meldet (RunNews), Verschicken nebenher (tell), enabled/known
+  push_devices.py            Angemeldete Geräte je Konto, höchstens 10; eine Adresse gehört einem Konto; delete_account
+  web_push.py                Web Push nach RFC 8291/8292, Positivliste der Dienste
+  apns.py                    Dieselbe Meldung an die iPhone-App über Apples Dienst (HTTP/2, ES256)
+  live_activity.py           Der laufende Lauf auf dem Sperrbildschirm des iPhones, Adressen nur im Speicher
   connect_state.py           Was ein Rechner über sich und seine Abos sagt, auf seine Form gekürzt; MINIMUM_VERSION
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen
@@ -14439,6 +14620,10 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   einer der nächsten Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
   `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
   Server liest und schreibt (Test in `tests/rules/`).
+- `push_devices/{uid}` — `schema_version`, `devices {id: {transport, endpoint, p256dh, auth |
+  token, environment, seen_at}}` (id = SHA-256 der Adresse), höchstens 10; gelesen nur, wenn etwas verschickt
+  wird. `push_owners/{id}` — `uid`: wessen Gerät es gerade ist. Beide weg beim Ausschalten,
+  Abmelden, mit einer toten Adresse und mit dem Konto. Kein Client-Zugriff (Test in `tests/rules/`).
 - `ops_tokens/{sha256(token)}` — Widget-Tokens eines Admins (seit 2026-12-21,
   §4 „Das Widget des Inhabers“): `schema_version`, `uid`, `label`,
   `scope="ops:read"`, `created_at`, `last_used_at`. Die Dokument-ID ist auch
@@ -16310,7 +16495,8 @@ ein Wörterbuch `app/i18n/de/*.json` (Englisch → Deutsch, `page-*.json` und
   bzw. löscht das Cookie. `request.state.language` trägt die Sprache;
   `/api/`, `/static/`, `/__/`, `/admin`, `/health` und die OAuth-Callbacks
   (`site.OAUTH_CALLBACK_PATHS`) laufen unberührt durch. Die Callback-Seite
-  (`app/core/oauth_callback.page`, Google und GitHub) schreibt ihre Sätze selbst
+  (`app/core/oauth_callback`: `page` für Google und GitHub, `finishing_page` für
+  eigene Werkzeuge) schreibt ihre Sätze selbst
   in der Sprache von `request_language` (Kontext `oauth callback|…`), weil ihre
   Nonce-CSP kein Wörterbuch-Skript zulässt.
 - **Server:** jede deutsche HTML-Antwort durch `i18n.translate_html`
@@ -16646,8 +16832,9 @@ zählen nicht):
   zweite Kopie zu senden, und mehrere `Set-Cookie` einer Antwort bleiben alle
   erhalten. Eine eigene CSP (Nonce) und `Referrer-Policy: no-referrer`
   behalten nur die OAuth-Callbacks (`site.OAUTH_CALLBACK_PATHS`:
-  `/agent/google/callback`, `/agent/github/callback`); `OAuthAccessFilter`
-  schwärzt bei beiden die Query (Code, State) im Access-Log. Alles unter
+  `/agent/google/callback`, `/agent/github/callback`,
+  `/agent/mcp/oauth/callback`); `OAuthAccessFilter`
+  schwärzt bei allen die Query (Code, State) im Access-Log. Alles unter
   `/agent/pages/` (eine vom Agenten geteilte Seite, die im Chat läuft) bekommt
   statt der App-Richtlinie die Sandbox aus `html_page.HEADERS`, bei jedem
   Status, und `X-Frame-Options: SAMEORIGIN`, damit `/app` (`frame-src 'self'`)

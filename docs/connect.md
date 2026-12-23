@@ -348,10 +348,13 @@ Rechner → Server
 - `helper_start {id, run, model, task, timezone?, again?}`, `helper_stop {id}`,
   `helper_got {id}`, `helper_over {run}`, `helpers {ids}`:
   [Modelle von consens als Helfer](#modelle-von-consens-als-helfer)
+- `news {chat, kind}`: Eine Antwort ist zu Ende oder wartet, für die
+  [Mitteilungen](#mitteilungen)
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer))
+  checks, check_depths, consens_helpers: true, news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  `news`: Der Server will `news` hören)
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?}`, `helper_end {id, text, cut,
   sources: [{url, title}]}` oder `helper_end {id, code}`
 - `req {id, method, path, query, type, length}`, dann `chunk`/`end` für den Körper
@@ -439,6 +442,9 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   groß würde (`has_more`), und `pinned` nennt dann nur die zuletzt angehefteten
 - `GET /bookmarks/{chat}/conversation?cursor&limit`: Turns samt `running`
 - `PATCH /bookmarks/{chat}/title`, `PATCH /bookmarks/{chat}/pin`
+- `POST /bookmarks/search`, `GET /bookmarks/archived`, `PATCH /bookmarks/{chat}/archive`,
+  `POST /agent/chats/{chat}/branch`, `GET`/`POST /agent/chats/{chat}/side` und
+  `DELETE …/notes/{id}`: [Suchen, archivieren, abzweigen](#suchen-archivieren-abzweigen)
 - `POST /chats {title, temporary}`, `DELETE /chats/{chat}` (mit Rückfrage der
   Oberfläche; löscht Verlauf und Sitzungen, den Arbeitsordner nur, wenn er leer
   ist, sonst bleibt er liegen und die Antwort sagt es: `folder_kept`)
@@ -469,7 +475,7 @@ Programm mitten in einem Lauf, endet dieser mit `interrupted` und wird nicht
 wiederholt: Was er schon getan hat, ist unbekannt. Temporäre Chats stehen in
 keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
 
-**Eine Notiz verschwindet nie.** `{status: "added"}` heißt: Der Rechner hat sie
+**Eine Notiz verschwindet nie von selbst.** `{status: "added"}` heißt: Der Rechner hat sie
 gespeichert und dem Anbieter gegeben. Gelesen ist sie erst mit dem Ereignis
 `note-<id>` (`from_user: true`) in der Antwort. Endet die Antwort vorher, auch durch
 Stopp, Fehler oder Absturz, steht sie im Turn unter `unread_notes: [{id, text}]`: in
@@ -539,6 +545,69 @@ Modelle des anderen Abos, mehrere zugleich, höchstens vier je Antwort
   Nachricht; der Agent kennt dieselben Namen aus seinem Werkzeug. Darunter stehen in einer
   zweiten Gruppe die [Modelle von consens](#modelle-von-consens-als-helfer), darüber die
   [Dateien des Ordners](#dateien-mit-).
+
+### Suchen, archivieren, abzweigen
+
+`hello` trägt `chats: 1`, `GET /agent/connect` reicht die Zahl weiter, solange der Rechner
+verbunden ist. Fehlt sie, kennt das Programm diese Wege nicht (404), und die Seite bietet
+sie nicht an. Keiner davon braucht eine Unterschrift: Sie lesen, räumen auf oder kopieren,
+Rechte gewinnt niemand. Gefragt wird danach über `POST /agent`, und dort gilt sie wie immer.
+
+**Suchen.** `POST /bookmarks/search {query, cursor?}` → `{results: [{bookmark_id, chat_id,
+turn_id, place, before, match, after}], bookmarks, next_cursor}`: `bookmarks` sind die Listeneinträge
+der gefundenen Chats, weil die Seite einen so alten vielleicht noch nicht geladen hat. Es sind dieselben Treffer wie bei
+consens (`app/services/chat_text_search.py`): ab drei Zeichen, alle Wörter in einer Nachricht, die
+Wortfolge vor einzelnen Wörtern, je Chat die neueste Fundstelle. `connect/search.mjs` liest die
+Chats von der Platte, neueste zuerst, und behält ihren Text im Speicher (höchstens
+20 Mio. Zeichen). Eine Anfrage sucht gut eine Sekunde; reicht das nicht, steht in
+`next_cursor`, wo es weitergeht. So kommt der erste Treffer auch bei tausenden Chats
+sofort, und keine Anfrage hält das Programm auf. Helfer-, Neben- und temporäre Chats
+stehen nicht darin, archivierte schon.
+
+**Archiv.** `PATCH /bookmarks/{chat}/archive {archived}`, `GET /bookmarks/archived?cursor&limit`.
+Die Einträge tragen `archived` und `archived_at` und fehlen in der gewöhnlichen Liste. Eine
+neue Frage und jede Antwort, die danach endet, holen den Chat zurück. Eine laufende Antwort läuft weiter.
+
+**In neuem Chat weitermachen.** `POST /agent/chats/{chat}/branch {turn_id?}` → 201
+`{chat_id, bookmark_meta}`: ein eigener Chat mit den Fragen und Antworten bis zu dieser
+fertigen Antwort, ohne `turn_id` bis zur letzten (`connect/branch.mjs`). Das Original bleibt
+unberührt und darf dabei arbeiten.
+- **Eigene Sitzung.** Die alte gehört dem Original. Die erste neue Frage schickt den Verlauf
+  als Text mit, wie nach einem Modellwechsel.
+- **Ordner und Zugriff wie das Original in diesem Moment, nie mehr.** Hat jemand dem Original
+  Rechte genommen, hat die Kopie sie auch nicht. Schlüssel gehen nicht mit: Die nächste
+  Frage mit `folder` oder `all` braucht wieder die Unterschrift des Geräts, das sie stellt.
+  Eingeschaltete Skills und Werkzeuge hat der neue Chat mit `all` wie jeder andere, und wer
+  eines ausschaltet, beendet auch hier die Antwort, die es nutzt.
+- **Dateien werden nicht zurückgedreht.** Im Projektordner arbeiten beide Chats an denselben
+  Dateien, so wie sie jetzt sind. Aus dem eigenen Ordner des Chats (`own`) bekommt
+  der neue eine Kopie des heutigen Stands.
+- Anhänge und Ergebnisse werden kopiert und überleben das Löschen des Originals. Bricht das Kopieren
+  ab, verschwindet der halbe Chat, nach einem Absturz beim nächsten Start.
+- 409 `answer_unavailable` (keine fertige Antwort), `temporary_chat`, `folder_gone`.
+
+**Nebenbei fragen.** `GET /agent/chats/{chat}/side` → `{side: {chat_id, turns} | null}`,
+`POST … {fresh?}` → 201 `{chat_id}`: ein temporärer Chat mit `side_of`, höchstens einer je
+Chat; `fresh` ersetzt ihn (`connect/beside.mjs`). Gefragt wird mit `POST /agent` und seiner `chat_id`.
+- Vor jeder Frage liest er den Chat daneben im aktuellen Stand, auch die Antwort, die dort
+  gerade entsteht. Der Chat selbst erfährt davon nichts.
+- Er kann nur antworten und im Netz lesen: keine Befehle, keine Dateien, keine Helfer, keine
+  Skills oder Werkzeuge des Nutzers, keine Prüfung von selbst, keine Mitteilung. Er läuft in einem leeren Ordner, neben der Antwort des Hauptchats und ohne ihr
+  den Platz zu nehmen. Von Anhängen kennt er nur die Namen.
+- Gegen einen Chat mit `folder` oder `all` braucht auch die Nebenfrage die Unterschrift: Sie liest, was dort steht.
+- Er geht mit dem Hauptchat oder einen Tag nach der letzten Frage. `…/branch` auf seine ID
+  macht daraus einen eigenen Chat. Alle anderen Wege antworten 409 `helper_chat`.
+
+**Eine Notiz zurücknehmen.** `DELETE /agent/chats/{chat}/requests/{request}/notes/{id}` →
+200 `{status: "withdrawn"}` oder 409 `note_read`. Es gibt nur diese zwei Ausgänge: Eine
+zurückgenommene liest kein Modell mehr und sie steht auch nicht unter `unread_notes`, eine
+gelesene bleibt stehen. Wiederholt antwortet der Weg gleich. Kommt die Notiz erst nach
+ihrer Rücknahme an, nimmt der Rechner sie nicht (409 `not_running`).
+- Claude Code hält wartende Nachrichten selbst und gibt sie auf `cancel_async_message` heraus. Sagt es
+  nein oder nichts, gilt die Nachricht als gelesen.
+- Codex nimmt nichts zurück. Deshalb behält das Programm Notizen, solange dort ein Schritt läuft,
+  und gibt sie weiter, sobald er endet: Gelesen werden sie zum selben Zeitpunkt.
+- Bei mehreren Modellen zugleich gilt sie als gelesen, sobald eines sie hat.
 
 ### Modelle von consens als Helfer
 
@@ -1381,8 +1450,9 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   System, fragt jeder Befehl vorher. Lässt sich nicht prüfen, ob das Anbieterprogramm
   fragt, beginnt die Antwort nicht (`sandbox_unavailable`).
 - Eigene Einstellungen, Hooks, MCP-Server und Plugins des Nutzers in Claude Code
-  und Codex werden weder geladen noch verändert. Der einzige MCP-Server ist der des
-  Programms selbst mit dem Werkzeug `delegate`.
+  und Codex werden weder geladen noch verändert. Von selbst gibt es nur den MCP-Server des
+  Programms mit dem Werkzeug `delegate`; dazu kommt auf der Stufe „Ganzer Computer“, was der
+  Nutzer [einzeln einschaltet](#eigene-skills-und-werkzeuge).
 - Für einen Helfer gelten Sandbox und Rechte jedes Chats.
 - Ein Lauf je Chat. Wie viele zugleich, entscheidet der Computer (`connect/slots.mjs`).
 
@@ -1551,13 +1621,14 @@ Der Server speichert nichts davon, auch keine Ordnernamen.
 
 ```
 {most: "" | "own" | "folder" | "all",        // am Computer erteilt, "" = noch nie gefragt
- asking: "" | "access" | "folder" | "device", // offene Frage am Computer
+ asking: "" | "access" | "folder" | "device" | "tool", // offene Frage am Computer
  now: 1797954402615,                          // Uhr des Computers, ms
  folders: [{id, name, place, gone?: true}],   // zuletzt benutzte zuerst, höchstens 50
  chosen: {id, at} | null,                     // am Computer zuletzt gewählter Ordner, auch ein bekannter
  commands: {claude: {own, folder, all}, chatgpt: {…}},
  key: {id, state: "unknown" | "waiting" | "allowed", code},
- devices: [{id, name, state, added_at, used_at}]}
+ devices: [{id, name, state, added_at, used_at}],
+ tools: [{id, kind: "skill" | "server", name, source: "claude" | "codex", folder, on, only?: "claude" | "chatgpt"}]}
 ```
 
 `id` eines Ordners: 12 Hex-Zeichen, vom Computer gewürfelt. `place` ist der Name des
@@ -1569,8 +1640,12 @@ weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2
   (409 `busy`), nach zwei Nein eine Stunde Ruhe (409 `declined`). Ohne Fenster
   (Installation im Terminal) steht der Befehl in `command`: `consens-connect access`
   bzw. `consens-connect folder`.
-- `DELETE /access/folders/{folder}` und `DELETE /access/devices/{key}` → 200. Wegnehmen
-  geht immer und von überall. Läuft noch eine Antwort damit, endet sie.
+- `POST /access/ask {what: "tool", tool: id}` → 202 `{asking: "tool"}`: dieselbe Frage zu einem
+  Eintrag aus `tools`. 409 `access_denied` unterhalb von `all`, 404 `tool_unknown`, wenn es ihn
+  nicht mehr gibt. Ohne Fenster nennt `command` `consens-connect asks`.
+- `DELETE /access/folders/{folder}`, `DELETE /access/devices/{key}` und `DELETE
+  /access/tools/{tool}` → 200. Wegnehmen geht immer und von überall. Läuft noch eine Antwort
+  damit, endet sie.
 - `PATCH /chats/{chat}/access {access}` → 200 `{project}`. Nur nach unten (`own` <
   `folder` < `all`), ohne Unterschrift und sofort: Eine Antwort mit mehr Rechten endet
   (`cancelled`). Nach oben: 409 `access_denied`.
@@ -1721,14 +1796,14 @@ fehlen in Namen, in Befehlen stehen sie als `\u{202e}`. Ein Fenster zeigt ihn tr
 nur als Text, den Befehl ganz und in fester Schrift.
 
 **Terminal:** `access [all|folder|own]`, `folder [Pfad]`, `folder remove <Nummer>`,
-`asks`, `devices`, `devices remove <Nummer>`. Läuft das Programm, entscheidet es selbst;
+`tools`, `tools on|off <Nummer>`, `asks`, `devices`, `devices remove <Nummer>`. Läuft das Programm, entscheidet es selbst;
 sonst schreibt der Befehl die Datei.
 
 **Wer dort entscheidet.** Ist die App eingerichtet (`app` in `settings.json`, solange sie dort
 liegt), kommen ein Ja und alles, was mehr erlaubt, nur aus ihrem Fenster, auch wenn sie gerade
 nicht läuft. Das Terminal zeigt dann, nimmt weg, stuft herunter und sagt Nein; für alles andere
-verweist es auf das Fenster (`window`). Zwei Befehle stellen dort eine Frage: `pair <Code>`, das
-auf die Antwort wartet, und `commands on`. Ohne die App entscheidet das Terminal.
+verweist es auf das Fenster (`window`). Drei Befehle stellen dort eine Frage: `pair <Code>`, das
+auf die Antwort wartet, `commands on` und `tools on`. Ohne die App entscheidet das Terminal.
 
 Das schützt davor, dass die KI oder eine Webseite sich selbst Rechte gibt. Ein Programm, das
 ohnehin mit den vollen Rechten des Nutzers läuft, kann eine lokale App nie aufhalten, und
@@ -1742,8 +1817,9 @@ der Stufe (Enter = „Ganzer Computer“).
 ```
 pairing: {step: "confirm", account, browser, error}   // browser: Name des Browsers, der gleich freigegeben ist, oder ""
 running: [{…, waiting: true | false}]                 // wartet auf einen Menschen
-person: null | {most, question: "" | "access" | "folder" | "commands",
+person: null | {most, question: "" | "access" | "folder" | "commands" | "tool",
   commands: ["claude" | "chatgpt"],                   // wessen Befehle `question: "commands"` meint, sonst leer
+  tool: null | {id, print, kind, name, source, place, text, given, only, on, changed}, // worum es bei `question: "tool"` geht
   folders: [{id, path}], devices: [{id, name}], waiting: [{id, name, code}],
   holds: [{chat, request, provider, title, hold}]}    // hold wie oben, `folder` außerhalb mit ganzem Pfad statt `outside`
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
@@ -1758,6 +1834,8 @@ fragt später) und `person <JSON>` in einer Zeile:
 | `folder` | `path` | Ordner aus dem Dialog des Systems freigeben |
 | `remove`, `forget` | `id` | Ordner bzw. Gerät wegnehmen |
 | `commands` | `ids` | Ja zu `question: "commands"`: Befehle genau der Anbieter erlauben, die das Fenster nannte (`commands`); fragt die Frage inzwischen nach anderen, `over` |
+| `enable` | `id, print` | Ja zu `question: "tool"`, für genau den Inhalt, den das Fenster zeigte (`print`); ist er inzwischen ein anderer, `over` |
+| `disable` | `id` | Skill oder Werkzeug ausschalten |
 | `approve`, `decline` | `id` | wartendes Gerät; `decline` ohne `id`: Nein zu `question` |
 | `decide` | `chat, request, id, action, …` | Antwort auf eine Rückfrage, Felder wie bei `…/hold` |
 
@@ -1780,6 +1858,7 @@ ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`).
 | Verbinden mit Stufe | nach dem Browser | nicht verbinden |
 | Zugriff | bei `question: "access"`, bei leerem `most` einmal je Verbindung, im Menü | nein; bei leerem `most` `grant own`, also wie bisher; aus dem Menü nichts |
 | Befehle ohne Rückfrage | bei `question: "commands"`, für die Anbieter in `commands`; das Ja nennt sie in `ids` | nein |
+| Skill oder Werkzeug einschalten | bei `question: "tool"`; zeigt den Befehl oder die Adresse ganz, die Namen dessen, was mitgegeben wird, und die Herkunft | nein |
 | Ordner (Dialog des Systems) | bei `question: "folder"`; nach einem Fehler noch einmal, mit dem Grund darüber | nein |
 | Gerät mit Name und Zahl | bei `waiting` | nein |
 | Befehl oder Adresse | nur aus dem Menü | nichts, die Frage bleibt offen |
@@ -1793,13 +1872,67 @@ ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`).
 - Der Ordnerdialog beginnt im Benutzerordner. Den nimmt das Programm nie
   (`connect/places.mjs`), ein voreiliges „Erlauben“ gibt also nichts frei: Der Dialog kommt
   mit dem Grund wieder.
-- Bei Gerät, Befehl, Adresse, „ungefragt“ und beim Verbinden aus dem Terminal antwortet
+- Bei Gerät, Befehl, Adresse, Werkzeug, „ungefragt“ und beim Verbinden aus dem Terminal antwortet
   die Eingabetaste nie. In jedem Fenster zählt ein Ja erst 0,6 s nach dem Öffnen oder
   Wechseln des Inhalts.
 - Ein Befehl, der nicht ganz zu sehen ist, lässt sich erst erlauben, wenn sein Ende auf dem
   Bildschirm war. Fehlt unter Windows der Browserteil des Systems, fragt ein einfaches
   Fenster des Systems, bei Befehlen über 1000 Zeichen gar nicht; dann bleibt die Seite.
 - Eine Frage der KI mit Auswahl beantwortet man auf der Seite; das Menü führt dorthin.
+
+### Eigene Skills und Werkzeuge
+
+Was der Nutzer für Claude Code oder Codex eingerichtet hat, lässt sich einzeln für Chats
+einschalten, die am ganzen Computer arbeiten (`connect/extras.mjs`). Zu Beginn ist alles aus.
+
+| | Claude Code | Codex |
+|---|---|---|
+| Skills des Nutzers | `~/.claude/skills` | `~/.codex/skills`, `~/.agents/skills` |
+| Werkzeuge (MCP) des Nutzers | `~/.claude.json` | `~/.codex/config.toml` |
+| eines freigegebenen Ordners | `.claude/skills`, `.mcp.json` | `.agents/skills`, `.codex/skills`, `.codex/config.toml` |
+
+`CLAUDE_CONFIG_DIR` und `CODEX_HOME` gelten, wenn sie gesetzt sind. Plugins, Hooks und
+Slash-Befehle bleiben immer aus. Gelesen wird nur, geändert nie etwas.
+
+- **Nur auf `all`**, für die Antwort des Chats und ihre Helfer mit derselben Stufe. Prüfer,
+  Nebenfragen und Korrekturen bekommen nichts davon. Was aus einem Ordner stammt, gilt nur in
+  Chats, die dort arbeiten.
+- **Das Ja gilt für genau diesen Inhalt** (`print`, SHA-256 über alles, was den Eintrag ausmacht: bei Werkzeugen
+  Befehl, Argumente, Adresse, Umgebung und Header, bei Skills jede Datei). Ist er ein anderer, ist
+  der Eintrag aus, ab der nächsten Frage und ohne Hinweis im Chat; das Terminal nennt ihn „geändert“.
+  Was ein Befehl selbst erst nachlädt oder welche Datei eines Projekts er startet, gehört nicht dazu.
+- **Einschalten geht nur am Computer**, auf dem Weg jeder anderen Erlaubnis. Eine Seite kann
+  die Frage dort nur stellen. Zu ihr und durch den Server gehen Name, Art, Herkunft und an/aus,
+  nie Befehl, Adresse, Pfad oder Schlüssel. Fehlt `tools` in `GET /access`, kann das Programm
+  es nicht, und die Seite zeigt nichts davon.
+- **Beide Abos bekommen beides**, gleich, wo es eingerichtet ist. Nur bei einem (`only`) stehen
+  Werkzeuge, die etwas brauchen, was der andere nicht kennt: `sse`, `headersHelper` und eigene
+  Anmeldedaten für OAuth bei Claude, ein Arbeitsordner, eine Auswahl der Werkzeuge und `scopes` bei ChatGPT.
+- **Schlüssel stehen in keinem Argument, keiner Datei und keinem Protokoll.** Beide Programme
+  bekommen die Server durch ihre Leitung: Claude Code über die Steuernachricht `mcp_set_servers`,
+  Codex über `config.mcp_servers` in `thread/start` und `thread/resume`. Was in einer Konfiguration nur mit Namen steht
+  (`${NAME}`, `env_vars`), kommt aus der Umgebung des Programms. Fenster und Terminal nennen jeden
+  Namen, den ein Eintrag bekommt, auch den der Variable hinter `${NAME}` in einem Header, und nie einen Wert.
+  Im Fenster stehen sie unter dem Befehl in dem Feld, das bis zum Ende gelesen sein muss.
+- **Skills** sind für beide derselbe Text: Das Programm legt eine geprüfte Kopie unter
+  `~/.consens/skills/<print>/<Name>` ab und nennt dem Modell Name, Beschreibung und Datei. So gilt auch während
+  der Antwort, was eingeschaltet wurde. Kopien von Ausgeschaltetem gehen mit dem nächsten Start.
+  Höchstens 2000 Dateien und 50 MB; aus einem Projekt führt kein Link hinaus.
+- Codex behält die Anweisungen, mit denen ein Faden begann. Ändern sich die eingeschalteten
+  Skills, beginnt für den Chat deshalb ein neuer, mit dem Verlauf davor.
+- **Aufrufe** laufen wie jede andere Aktion auf `all`: ohne Rückfrage. Will ein Server selbst etwas vom Nutzer wissen
+  (`elicitation`), ist das ein Nein. In der Aktivität steht `{name: "own_tool", server, tool}`,
+  die Seite schreibt „docs · search verwendet“. Eingabe und Ergebnis stehen dort nicht; der Prüfer,
+  der die Arbeit sieht, liest sie wie bei einem Befehl.
+- **Startet ein Server nicht**, geht die Antwort weiter, und in der Aktivität steht eine Zeile
+  (`own_tool`, `status: "failed"`, ohne `tool`). Gewartet wird höchstens 15 s
+  (`START_WAIT`), auf alle zugleich. Eine Anmeldung, die Claude Code oder Codex für einen Server
+  bei sich verwahrt, hat das andere Programm nicht; dort startet er dann nicht.
+- Heißt etwas in zwei Quellen gleich, bekommt der zweite Server `_2`. Der Name `consens` ist vergeben.
+
+Gemessen am 2026-12-23 auf dem Mac mit Claude Code 2.1.355 und Codex 0.179.0 gegen
+nachgestellte Schnittstellen und einen Ordner voller Köder: Beim Modell kam nur an, was
+eingeschaltet war.
 
 ### Geänderte Dateien
 
@@ -1884,7 +2017,8 @@ zusieht (nicht im gespeicherten Turn):
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
 `bin/consens-connect`, `accounts/<Konto>/chats/`, `chatgpt/` (Anmeldung bei OpenAI),
 `programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `changes/` (Kopien für
-[„Geänderte Dateien“](#geänderte-dateien), höchstens einen Tag), `device.json`,
+[„Geänderte Dateien“](#geänderte-dateien), höchstens einen Tag), `skills/` (Kopien
+[eingeschalteter Skills](#eigene-skills-und-werkzeuge)), `device.json`,
 `left.json` (nur nach einem Trennen, das nicht löschen konnte),
 `settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
@@ -2029,6 +2163,30 @@ läuft wieder die alte; ein neuer Versuch folgt frühestens nach einem Tag.
 Mindestfassung von Claude Code danach die Ausbruchsversuche wiederholen; auf dem Mac
 geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nicht.
 
+## Mitteilungen
+
+Ist eine Antwort fertig, fehlgeschlagen oder wartet sie auf den Nutzer, erfährt er es auf
+seinen Geräten auch bei geschlossener Seite (`docs/codebase-map.md`, „Mitteilungen“). Das
+Programm sagt dafür `news {chat, kind}`: die Kennung des Chats (32 hex) und `done`,
+`waiting` oder `failed`. Kein Titel, kein Wort aus dem Chat. Der Server macht daraus
+`pc_<device_id>_<chat>`, schickt es an die Geräte des Kontos und behält nichts, auch nicht
+im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
+
+- Nur wenn `welcome` `news: true` trägt. Es fehlt, wenn der Server keine Mitteilungen
+  verschicken kann, und bei älteren Servern. Ältere Programme sagen nichts: Dann gibt es für
+  diese Chats keine Mitteilung, sonst ändert sich nichts.
+- Je Rückfrage einmal `waiting`, am Ende einmal `done` oder `failed`. Ein Stop des Nutzers ist
+  keine Nachricht, ein Ende innerhalb von 10 s auch nicht: Wer gefragt hat, ist noch da.
+- Helfer und die Antworten mehrerer Modelle melden nichts Eigenes. Die Rückfrage eines Helfers
+  zählt für den Chat, dem er hilft. Temporäre Chats melden nichts.
+- Ist die Leitung gerade weg, merkt sich das Programm die Meldung im Speicher und schickt sie
+  nach dem nächsten `welcome`, höchstens 10 Minuten später und nur, wenn sie noch stimmt (die
+  Frage steht noch offen, die Antwort hat noch niemand gesehen). Ist der Computer aus, kommt
+  nichts.
+
+Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
+`tests/connect/news.test.mjs`, `tests/test_connect_line.py`.
+
 ## Oberfläche
 
 - Modellauswahl, sobald ein Abo verbunden ist: ein Fenster, zwei Spalten. Links
@@ -2059,6 +2217,30 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
   sich je Konto die letzten 50 Einträge (Kennung, Titel, Zeit, Anbieter, angeheftet,
   Kennung und Name des Ordners), damit die Liste beim Laden nicht springt und bei
   ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie.
+- **Rechner aus, lesen:** Der Browser behält den Inhalt der 20 zuletzt geöffneten Abo-Chats
+  (`connect-kept.js`, `App.deviceStore`, Bereich `planChats`: höchstens 30 Tage, zusammen
+  10 Mio. Zeichen, die ältesten gehen zuerst). Beim Öffnen steht dieser Stand sofort da und
+  wird still durch den des Rechners ersetzt, auch wenn der erst später wiederkommt. Einen
+  Chat, der hier nie offen war, kann man dann nicht öffnen; das sagt ein Hinweis. Nie
+  behalten werden temporäre Chats und laufende Antworten. Weg ist ein Chat, sobald er hier
+  oder am Rechner gelöscht ist, und alles beim Trennen, Abmelden und Kontowechsel.
+- **Rechner aus, schreiben:** Eine Nachricht an einen vorhandenen Chat wartet im Browser
+  (`connect-outbox.js`, Bereich `outbox`) und steht als Zeile über dem Feld, mit
+  Stift und Kreuz wie jede wartende Nachricht (`App.agentActivity.changeButtons`). Eine je Chat;
+  was danach kommt, hängt sich an; Kommentare zu geänderten Zeilen und zitierte Stellen beider
+  bleiben dabei ein Block (`App.quote.join`) und kommen beim Ändern als solche zurück
+  (`App.quote.draft`). Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
+  - Sie geht hinaus, sobald der Rechner da ist und die Seite offen ist. Wer sie hat, sagt
+    eine Frist im Eintrag, die in einem Schritt für alle Tabs vergeben wird. Die
+    `client_request_id` bleibt; war unklar, ob die Nachricht ankam (`tried`), fragt die Seite
+    zuerst mit `recover_only`. Bearbeiten lässt sie sich dann nicht mehr.
+  - Nach 24 Stunden geht nichts mehr von selbst: Die Zeile sagt „Nicht gesendet“, die Worte
+    gehen über den Stift zurück ins Feld. Nach 7 Tagen ist sie weg.
+  - Es gelten dieselben Regeln wie sonst: Einwilligung, Unterschrift, Zugriff. Die Stufe ist
+    die niedrigere aus der beim Schreiben und der, die der Rechner jetzt nennt. Lehnt er ab,
+    bleibt die Nachricht mit dem Grund stehen und versucht es nicht noch einmal.
+  - Gibt es den Chat oder die Verbindung nicht mehr, gehen die Worte in den Entwurf eines
+    neuen Chats. Ein neuer Chat selbst kann nicht warten, er entsteht erst am Rechner.
 - Aufgaben: Über den angehefteten Chats stehen „Wartet auf dich“ (gescheitert oder
   eine Rückfrage, bernsteinfarbener Punkt) und „Läuft“ (Dauer, „wartet“ für die
   Schlange). Was fertig und ungesehen ist, hat einen grünen Punkt und steht unter
@@ -2066,8 +2248,19 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
   läuft; der Eintrag dorthin steht nur bei Konten mit verbundenem Rechner. Eine Frage
   steht mit dem Klick auf Senden darin, bevor der Rechner geantwortet hat. Die Grenze
   von zwei gleichzeitigen Läufen gilt nur für Antworten, die consens bezahlt.
+- Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
+  eingerichtet ist und der ganze Computer erlaubt ist (`connect-tools.js`). Ausschalten wirkt
+  sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
 - Claude nicht angemeldet: „Melde dich in Claude Code an“ mit dem Befehl
   `claude auth login` zum Kopieren; der Stand springt danach von selbst um.
+- Suche, Archiv, Mehrfachauswahl, Download, „In neuem Chat weitermachen“, der Stift an einer
+  früheren Frage und „Nebenbei fragen“ gehen in Abo-Chats wie in allen anderen, auch gemischt
+  ausgewählt. Was ein älteres Programm nicht kann, bietet die Seite dort nicht an
+  (`App.connect.knows`) oder sagt es in einem Satz. Umbenennen, Anheften, Löschen und
+  Download gehen mit jedem Programm.
+- Eine Nachricht, die noch niemand gelesen hat, trägt einen Stift und ein Kreuz: Sie kommt
+  zurück ins Feld, vor das, was dort schon steht, oder verschwindet. Der Rechner entscheidet, ob
+  sie noch zu haben war; war sie gelesen, bleibt sie stehen und die Seite sagt es.
 - Teilen, Watches, die Projekte von consens und Google-Daten gibt es für Abo-Chats nicht.
 - Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
   Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen
@@ -2325,5 +2518,8 @@ zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für Ch
   `templates/privacy.html`; ein neues Feld braucht dort einen Satz.
 - Gegenprüfung durch consens-Modelle: derselbe Umfang geht an consens und von dort an die
   Anbieter der Prüfer, auf Klick oder nach jeder Antwort, wenn der Nutzer das gewählt hat.
+- Mitteilungen: Endet oder wartet eine Antwort, sagt der Computer consens die Kennung des Chats
+  und eines von drei Worten. consens reicht es an die Geräte weiter, auf denen der Nutzer
+  Mitteilungen eingeschaltet hat, und speichert es nicht.
 - In Logs: Kennung des Rechners, Art der Anfrage, Status, Dauer.
 - „Trennen“ löscht den Datensatz und das Token sofort, die Kontolöschung alle.

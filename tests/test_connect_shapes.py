@@ -71,7 +71,7 @@ def test_the_program_knows_every_route_the_server_lets_through_and_no_other():
     known = [(method, re.compile(path.replace("${chat}", "[0-9a-f]{32}").replace("${part}", "[^/]{1,200}")
                                  .replace("?<", "?P<").replace("\\\\", "\\")))
              for method, path in re.findall(r"""\["([A-Z]+)", ["`]([^"`]+)["`], this\.""", source)]
-    parts = {"request": "r-1", "note": "c" * 32, "folder": "0123456789ab", "index": "7"}
+    parts = {"request": "r-1", "note": "c" * 32, "folder": "0123456789ab", "tool": "0123456789ab", "index": "7"}
     paths = [(route.method, "/" + re.sub(r"\{(\w+)\}", lambda match: parts.get(match[1], "ab" * 16), route.pattern))
              for route in connect_paths.ROUTES]
     for method, path in paths:

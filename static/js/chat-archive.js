@@ -30,6 +30,7 @@
   let failed = false;
   let epoch = 0;       // a newer load, a close or a logout ends an older one
   let notice = "";     // what the last action did, under the list
+  let away = [];       // computers that did not say what they have (connect-archive.js)
 
   function t(text, params) {
     return App.t ? App.t(text, params) : text.replace(/\{(\w+)\}/g, (_, key) => params?.[key] ?? "");
@@ -236,7 +237,8 @@
     if (when) {
       const line = document.createElement("span");
       line.className = "chat-archive-when";
-      line.textContent = t("Settled {date}", { date: when });
+      const computer = App.connect?.chat?.(chat.id) ? App.connect.chatComputer(chat.id) : "";
+      line.textContent = [t("Settled {date}", { date: when }), computer].filter(Boolean).join(" · ");
       open.append(line);
     }
     const actions = document.createElement("div");
@@ -294,19 +296,32 @@
     if (!loaded) text = failed ? "Your archived chats couldn’t be loaded. Try again." : "Loading…";
     else if (!chats.length) text = notice || "Chats you mark as settled in their menu wait here.";
     else if (!found.length) text = t("No archived chats match “{shown}”", { shown });
+    if (loaded && !text && away.length) text = t("{computer} isn’t reachable. Its archived chats are missing here.", { computer: away.join(", ") });
     status.textContent = text;
     status.hidden = !text;
+  }
+
+  function add(more) {
+    const known = new Set(chats.map(chat => chat.id));
+    const time = chat => Date.parse(chat.archived_at) || 0;
+    chats = [...chats, ...more.filter(chat => chat && typeof chat.id === "string" && !known.has(chat.id))]
+      .sort((a, b) => time(b) - time(a));
   }
 
   async function load() {
     const mine = ++epoch;
     loaded = false;
     failed = false;
+    chats = [];
+    away = [];
     render();
+    // The computers answer beside consens and never hold its archive back.
+    App.connectArchive?.load(more => { if (mine === epoch) { add(more); render(); } })
+      .then(names => { if (mine === epoch) { away = names; render(); } }, () => {});
     try {
       const data = await call("GET", "/bookmarks/archived");
       if (mine !== epoch) return;
-      chats = (Array.isArray(data.bookmarks) ? data.bookmarks : []).filter(chat => chat && typeof chat.id === "string");
+      add(Array.isArray(data.bookmarks) ? data.bookmarks : []);
       loaded = true;
     } catch (error) {
       if (error.stale || mine !== epoch) return;
@@ -372,7 +387,8 @@
       // Gone meanwhile (deleted in another tab): it is not in the archive either.
       if (error?.status === 404) forget(id);
       else busy(row, false);
-      notice = error?.status === 404 ? "This chat no longer exists." : "This chat couldn’t be unarchived. Try again.";
+      notice = error?.status === 404 ? "This chat no longer exists."
+        : App.connectArchive?.why([id]) || "This chat couldn’t be unarchived. Try again.";
     }
     render();
   }
@@ -382,12 +398,15 @@
     if (!chat || !App.bookmarkUi?.deleteChat) return;
     const confirmed = App.confirm ? await App.confirm({
       title: "Delete this chat?",
-      body: "It will be deleted for good, with its answers.",
+      body: App.connect?.chat?.(id)
+        ? t("It is deleted from {computer}. Files the chat made stay in its folder there.", { computer: App.connect.chatComputer(id) })
+        : "It will be deleted for good, with its answers.",
       confirmLabel: "Delete",
       danger: true,
     }) : true;
-    if (!confirmed || !row.isConnected) return;
-    busy(row, true);
+    // A computer that answered meanwhile has drawn the rows anew.
+    if (!confirmed || !chats.some(item => item.id === id)) return;
+    busy([...dialog.querySelectorAll("li[data-id]")].find(item => item.dataset.id === id) || row, true);
     await App.bookmarkUi.deleteChat(id);
     // deleteBookmark says itself when it failed; the archive as the server
     // keeps it shows whether the chat is gone.

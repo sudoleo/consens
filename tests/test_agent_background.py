@@ -679,3 +679,23 @@ def test_a_temporary_chat_gets_no_entry_at_the_start(api, runs, live, monkeypatc
     while not listed and time.monotonic() < deadline:
         time.sleep(0.01)
     assert listed == ["bm_kept"]
+
+
+def test_a_run_that_nobody_watches_tells_the_devices_once_and_a_temporary_chat_never(api, runs, live, monkeypatch):
+    client, store, _ = api
+    told = []
+    monkeypatch.setattr(agent.push, "SHORT_RUN_SECONDS", 0)
+    monkeypatch.setattr(agent.push, "tell", lambda *news: told.append(news))
+    gate = Gate(monkeypatch)
+    gate.open.set()
+    chat_id, _ = _start(client, "kept", bookmark="bm_kept")
+    _idle(runs)
+    assert told == [(UID, "bm_kept", "done")]
+    # Fetching the same answer again is no second end.
+    client.post("/agent", json={"chat_id": chat_id, "question": "Hi", "client_request_id": "kept", "bookmark_id": "bm_kept",
+                                "recover_only": True}, headers=AUTH)
+    store._chat_ref(UID, chat_id).update({"temporary": True})
+    payload = agent.AgentRequest(chat_id=chat_id, question="And?", client_request_id="temporary", bookmark_id="bm_temp")
+    agent.run_agent.__wrapped__(_request(), payload)
+    _idle(runs)
+    assert len(told) == 1

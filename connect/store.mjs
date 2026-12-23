@@ -48,6 +48,13 @@ export function* askedAt(dir, last = Infinity) {
   }
 }
 
+/** Chats with a message. Temporary ones and those of helpers are in no list. */
+const own = (chat) => chat.turn_count > 0 && !chat.temporary && !chat.parent;
+const latest = (by) => (a, b) => {
+  const [left, right] = a[by] === b[by] ? [a.id, b.id] : [a[by], b[by]];
+  return left === right ? 0 : left < right ? 1 : -1;
+};
+
 function fitting(chats, bytes) {
   let room = bytes;
   const end = chats.findIndex((chat, index) => {
@@ -57,8 +64,8 @@ function fitting(chats, bytes) {
   return end < 0 ? chats : chats.slice(0, end);
 }
 
-const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-function decode(cursor) {
+export const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+export function decode(cursor) {
   try {
     const value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     if (Array.isArray(value)) return value;
@@ -143,7 +150,10 @@ export class ChatStore {
    * Returns the error, or null.
    */
   keep(chat, turn = null) {
-    if (turn) this.late.set(this.turnFile(chat.id, turn.position), turn);
+    if (turn) {
+      this.late.set(this.turnFile(chat.id, turn.position), turn);
+      this.onTurn?.(turn);
+    }
     this.late.set(this.path(chat.id, "chat.json"), chat);
     this.hold(chat);
     return this.flush();
@@ -165,6 +175,7 @@ export class ChatStore {
     if (family?.delete(id) && !family.size) this.families.delete(this.chats.get(id).parent.chat);
     this.chats.delete(id);
     for (const file of this.late.keys()) if (file.startsWith(this.path(id) + path.sep)) this.late.delete(file);
+    this.onGone?.(id);
     fs.rmSync(this.path(id), { recursive: true, force: true });
   }
 
@@ -174,6 +185,7 @@ export class ChatStore {
 
   saveTurn(turn) {
     this.write(this.turnFile(turn.chat_id, turn.position), turn);
+    this.onTurn?.(turn);
   }
 
   turn(id, position) {
@@ -215,23 +227,32 @@ export class ChatStore {
     return [...this.families.get(id) || []].map((child) => this.chats.get(child));
   }
 
-  /** Chats with a message, newest first. Temporary ones and those of helpers are in no list. */
-  list({ cursor = "", limit }) {
+  /** The chats beside a chat (beside.mjs), the newest last. */
+  sides(id) {
+    return [...this.chats.values()].filter((chat) => chat.side_of === id).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+  }
+
+  /** The chats a search looks through, the archive included, the last used first. */
+  searched() {
     this.load();
-    const order = (a, b) => {
-      const [left, right] = a.updated_at === b.updated_at ? [a.id, b.id] : [a.updated_at, b.updated_at];
-      return left === right ? 0 : left < right ? 1 : -1;
-    };
-    const listed = [...this.chats.values()].filter((chat) => chat.turn_count && !chat.temporary && !chat.parent).sort(order);
+    return [...this.chats.values()].filter(own).sort(latest("updated_at"));
+  }
+
+  /** `archived`: what the person put away instead, the last one first. */
+  list({ cursor = "", limit, archived = false }) {
+    this.load();
+    const by = archived ? "archived_at" : "updated_at";
+    const order = latest(by);
+    const listed = [...this.chats.values()].filter((chat) => own(chat) && Boolean(chat.archived_at) === archived).sort(order);
     let rows = listed;
     if (cursor) {
-      const [updated, id] = decode(cursor);
-      rows = listed.filter((chat) => order({ updated_at: updated, id }, chat) < 0);
+      const [at, id] = decode(cursor);
+      rows = listed.filter((chat) => order({ [by]: at, id }, chat) < 0);
     }
     const page = fitting(rows.slice(0, limit), LIST_BYTES);
     const more = rows.length > page.length;
     return {
-      page, has_more: more, next_cursor: more ? encode([page.at(-1).updated_at, page.at(-1).id]) : null,
+      page, has_more: more, next_cursor: more ? encode([page.at(-1)[by], page.at(-1).id]) : null,
       // Those that do not fit any more still stand in the list itself.
       pinned: cursor ? [] : fitting(listed.filter((chat) => chat.pinned_at).sort((a, b) => (a.pinned_at < b.pinned_at ? 1 : -1)), LIST_BYTES),
     };
@@ -284,9 +305,9 @@ export class ChatStore {
       .filter(Boolean).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
   }
 
-  /** Temporary chats and those that never got a message, a day after they were last used. A helper's goes with the chat it belongs to. */
+  /** Temporary chats and those that never got a message, a day after they were last used. A helper's and one on the side go with the chat they belong to. */
   expired(now = Date.now()) {
-    return [...this.chats.values()].filter((chat) => (chat.parent ? this.gone(chat.parent.chat) : (chat.temporary || !chat.turn_count)
+    return [...this.chats.values()].filter((chat) => (chat.parent ? this.gone(chat.parent.chat) : (chat.side_of && this.gone(chat.side_of)) || (chat.temporary || !chat.turn_count)
       && now - Date.parse(chat.updated_at) > TEMPORARY_TTL));
   }
 }

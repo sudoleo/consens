@@ -14,7 +14,7 @@ python-dotenv
 slowapi
 
 # HTTP clients and model providers
-httpx
+httpx[http2]  # Apple takes notifications over HTTP/2 only (apns.py)
 requests
 urllib3
 openai

@@ -1,5 +1,5 @@
 {
-  "sources": "589b4c2fa759",
+  "sources": "4e6d1d8fbe29",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -95,6 +95,7 @@
     "static/js/agent-github.js",
     "static/js/agent-google.js",
     "static/js/agent-live.js",
+    "static/js/agent-mcp-sign-in.js",
     "static/js/agent-mcp.js",
     "static/js/agent-memory.js",
     "static/js/agent-mode.js",
@@ -143,20 +144,26 @@
     "static/js/confirm-dialog.js",
     "static/js/connect-access.js",
     "static/js/connect-approve.js",
+    "static/js/connect-archive.js",
     "static/js/connect-chats.js",
     "static/js/connect-desktop.js",
+    "static/js/connect-export.js",
     "static/js/connect-files.js",
     "static/js/connect-folders.js",
     "static/js/connect-helpers.js",
     "static/js/connect-hold.js",
+    "static/js/connect-kept.js",
     "static/js/connect-key.js",
     "static/js/connect-mention.js",
+    "static/js/connect-outbox.js",
     "static/js/connect-panel.js",
     "static/js/connect-reader.js",
     "static/js/connect-scene.js",
+    "static/js/connect-search.js",
     "static/js/connect-setup.js",
     "static/js/connect-several.js",
     "static/js/connect-tasks.js",
+    "static/js/connect-tools.js",
     "static/js/connect.js",
     "static/js/consensus-actions.js",
     "static/js/consensus-anchor.js",
@@ -192,9 +199,13 @@
     "static/js/native-bridge.js",
     "static/js/native-chat.js",
     "static/js/native-entry.js",
+    "static/js/native-list-swipe.js",
+    "static/js/native-live.js",
     "static/js/native-navigation.js",
     "static/js/native-passages.js",
+    "static/js/native-push.js",
     "static/js/native-quote.js",
+    "static/js/native-shared.js",
     "static/js/notices.js",
     "static/js/passage-check.js",
     "static/js/plan-checker.js",
@@ -203,6 +214,7 @@
     "static/js/popover.js",
     "static/js/project-changes.js",
     "static/js/project-instructions.js",
+    "static/js/push.js",
     "static/js/query-send.js",
     "static/js/read-aloud.js",
     "static/js/reading-place.js",
@@ -674,19 +686,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.0133990d214d.js",
+      "src": "/static/dist/head.8f493683bd64.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.775f716c13d2.js",
+      "src": "/static/dist/auth.ae3d6fc983dc.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.bf873ca65a49.js",
+      "src": "/static/dist/firebase.f63ab45c38ff.js",
       "module": true,
       "defer": false
     },
@@ -698,13 +710,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a3e2257e2f87.js",
+      "src": "/static/dist/app.42d36216475b.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.aa4432f62b8b.css",
+    "app": "/static/dist/app.140f9796b200.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -712,7 +724,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "770b493cf94d",
+      "hash": "c8a4aa0370fe",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -826,16 +838,18 @@
     }
   },
   "previous_assets": [
-    "app.efde42ca7cfa.css",
-    "app.308c72403fb6.css",
-    "app.4237886e219c.js",
-    "app.e485dd28ff9e.js",
-    "auth.af1875eaac3c.js",
-    "auth.0a1d51a9424e.js",
+    "app.22053bc3b42d.css",
+    "app.d69a07e0832d.css",
+    "app.f8cc3ea1d543.js",
+    "app.a60dade66e77.js",
+    "auth.d84657daf58f.js",
+    "auth.8c28b4b2e06c.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
     "firebase.9500792a3404.js",
-    "head.f6fa6cceee29.js",
+    "firebase.262b8abef43d.js",
+    "head.f307224d7844.js",
+    "head.8de17294bf79.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",

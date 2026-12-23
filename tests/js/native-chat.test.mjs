@@ -71,6 +71,43 @@ describe("the iPhone chat editor", () => {
     expect(await shown("b")).toBe("Muse Ember");
   });
 
+  it("says how much the app draws over the field, once for every change", async () => {
+    const p = await phone();
+    const section = p.document.querySelector(".input-section");
+    const room = () => section.style.getPropertyValue("--native-above-field");
+    const said = vi.fn();
+    p.window.addEventListener("consensio:field-room", said);
+    let start = false;
+    p.window.App.composer.isStartScreen = () => start;
+    section.insertAdjacentHTML("beforeend", '<button class="chat-scroll-latest"></button>');
+    p.chat.sync();
+    await p.frame();
+    expect(p.last().latestInset).not.toBeNull();
+    expect(room()).toBe("56px");
+    p.chat.sync();
+    await p.frame();
+    expect(said).toHaveBeenCalledOnce();
+    section.querySelector(".chat-scroll-latest").hidden = true;
+    p.chat.sync();
+    await p.frame();
+    expect(room()).toBe("0px");
+    expect(said).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers no way to the latest message over a question that waits", async () => {
+    const p = await phone();
+    p.window.App.composer.isStartScreen = () => false;
+    const section = p.document.querySelector(".input-section");
+    section.insertAdjacentHTML("beforeend", '<div id="agentHold" hidden></div><button class="chat-scroll-latest"></button>');
+    const hold = p.document.getElementById("agentHold");
+    const inset = async () => { p.chat.sync(); await p.frame(); return p.last().latestInset; };
+    expect(await inset()).not.toBeNull();
+    hold.hidden = false;
+    expect(await inset()).toBeNull();
+    hold.hidden = true;
+    expect(await inset()).not.toBeNull();
+  });
+
   it("keeps a working HTML field until a capable host confirms the handoff", async () => {
     const old = await phone({ capable: false });
     expect(old.chat).toBeUndefined();

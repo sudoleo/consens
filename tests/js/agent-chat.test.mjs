@@ -2814,8 +2814,8 @@ describe("single-model agent chat", () => {
     expect(url).toContain(`/requests/${encodeURIComponent(run.requestIdentity)}/notes`);
     expect(JSON.parse(options.body)).toEqual({ text: "Use the newer data", note_id: noteId(window) });
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step");
-    // A sent message cannot be taken back, a queued one can.
-    expect(queue.querySelector(".agent-queue-remove")).toBeNull();
+    // Nobody has read it: it can still be changed or taken back (agent-waiting.test.mjs).
+    expect(queue.querySelectorAll(":is(.agent-queue-edit, .agent-queue-remove)")).toHaveLength(2);
     // As agent_loop.activity sends it: the step, then the note.
     handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${noteId(window)}`, kind: "progress",
       text: "Use the newer data", from_user: true });
@@ -4591,6 +4591,8 @@ describe("single-model agent chat", () => {
     w.resetMarkdownStream = vi.fn();
     w.morphMarkdown = vi.fn((el, md) => { el.textContent = md; });
     w.App.agentReview = { render: vi.fn(), renderActivity: vi.fn() };
+    const wrote = vi.fn();
+    w.App.agentActivity = { render: vi.fn(), dispose: vi.fn(), savedDuration: () => null, ...w.App.agentActivity, wrote };
     const frames = [];
     w.requestAnimationFrame = fn => frames.push(fn);
     let handlers, resolve;
@@ -4610,6 +4612,7 @@ describe("single-model agent chat", () => {
     expect(frames).toHaveLength(1);
     frames.shift()(32);
     expect(body.textContent).toBe('First part. More. Last.');
+    expect(wrote).toHaveBeenLastCalledWith(d.getElementById('agentAnswerActivity'), 'First part. More. Last.');
     expect(w.renderMarkdownStream).toHaveBeenLastCalledWith(body, 'First part. More. Last.', { decorate: expect.any(Function) });
     // The fixed text (the review holds it as its version) is rendered in full,
     // into the nodes on screen, while the reviewers still check it.

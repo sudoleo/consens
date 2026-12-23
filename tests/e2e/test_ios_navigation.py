@@ -1076,17 +1076,27 @@ def test_native_activity_keeps_the_update_above_the_step_and_review_in_one_line(
         step = host.locator(".agent-current-status")
         expect(step).to_be_visible()
         assert update.bounding_box()["y"] + update.bounding_box()["height"] <= step.bounding_box()["y"]
+        # A long press on it or in the empty page marked the nearest block grey.
+        for quiet in (step, page.locator("#agentAnswer"), page.locator("#appMain")):
+            expect(quiet).to_have_css("user-select", "none")
+        expect(page.locator("#agentAnswerBody")).to_have_css("user-select", "text")
+        expect(update).to_have_css("user-select", "text")
         assert host.locator(".agent-progress").evaluate("""el =>
           getComputedStyle(el).overflow === 'visible' && !el.getAnimations().some(animation =>
             animation.effect.getKeyframes().some(frame => 'height' in frame))""")
         _snapshot(page, "native-progress")
-        for review, words in [(early_review(), "1 von 2 Prüfungen fertig"), (feedback_review("checking"), "Prüft 2 Anmerkungen…")]:
+        # How many reviewers are through is said by the review alone (agent-review.js
+        # `liveProgress`); the head speaks up once the agent has their notes.
+        for review, words, progress in [
+                (early_review(), "Antwort in 14 Sek.", "1 von 2 Prüfungen fertig"),
+                (feedback_review("checking"), "Antwort in 14 Sek. · Prüft 2 Anmerkungen…", "Prüft 2 Anmerkungen…")]:
             host.evaluate("""(host, review) => App.agentActivity.render(host, {
               events:[], running:true, elapsedMs:14300, review, refines:true, answerText:review.versions[0].text
             })""", review)
             expect(update).to_have_count(0)
             title = host.locator(".agent-activity-title")
-            expect(title).to_contain_text(words)
+            expect(title).to_have_text(words)
+            assert page.evaluate("review => App.agentReview.liveProgress(review)", review) == progress
             title.evaluate("el => Promise.allSettled(el.getAnimations().map(animation => animation.finished))")
             assert title.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             _snapshot(page, f"native-review-{review['status']}")
@@ -1475,3 +1485,81 @@ def test_the_chat_behind_watches_comes_back_where_it_was_read(browser, phase4_se
         expect(page.locator("#watchDashboard")).to_be_hidden()
         page.wait_for_function("() => !appSidebar.classList.contains('active')")
         assert page.evaluate("scrollY") == 900
+
+
+def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True, lang="de") as page:
+        now = page.evaluate("Date.now()")
+        rows = [{"id": f"chat{i}", "title": f"Chat {i}", "query": "Q", "mode": "Agent", "timestamp": now - i * 60000} for i in range(30)]
+        page.route("**/bookmarks?*", lambda r: _json(r, {"bookmarks": rows, "next_cursor": None}))
+        assert page.evaluate("() => window.loadBookmarks()")
+        tap(page, "history")
+        state(page, "history")
+        settle(page)
+        cdp = page.context.new_cdp_session(page)
+        row, tray = page.locator('.bookmark[data-id="chat3"]'), page.locator(".bookmark-swipe")
+        box = row.bounding_box()
+        x, y = box["x"] + box["width"] - 60, box["y"] + box["height"] / 2
+        drawer = page.locator("#appSidebar")
+
+        # A finger that goes up scrolls the list, whatever it does later.
+        swipe(cdp, page, (x, y + 200), (x - 40, y + 60))
+        lift(cdp)
+        assert page.locator(".sidebar-content").evaluate("el => el.scrollTop") > 60
+        expect(tray).to_have_count(0)
+        page.locator(".sidebar-content").evaluate("el => { el.scrollTop = 0; }")
+
+        swipe(cdp, page, (x, y), (x - 150, y + 6))
+        assert row.bounding_box()["x"] < box["x"] - 80
+        lift(cdp)
+        settle(page)
+        expect(tray).to_be_visible()
+        assert drawer.bounding_box()["x"] == 0
+        for name in ("Anheften", "Löschen"):
+            button = tray.get_by_role("button", name=name)
+            place = button.bounding_box()
+            assert min(place["width"], place["height"]) >= 44 and place["x"] + place["width"] <= 390
+            assert abs(place["y"] + place["height"] / 2 - y) < 1
+            assert button.evaluate("""el => { const r = el.getBoundingClientRect();
+              return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }""")
+        assert page.evaluate("() => document.querySelector('.sidebar-content').scrollWidth <= document.querySelector('.sidebar-content').clientWidth")
+        _snapshot(page, "native-row-swipe")
+        # A tap elsewhere puts it back and opens nothing.
+        page.locator('.bookmark[data-id="chat5"]').tap()
+        expect(tray).to_have_count(0)
+        settle(page)
+        assert abs(row.bounding_box()["x"] - box["x"]) < 1
+        state(page, "history")
+
+        swipe(cdp, page, (x, y), (x - 150, y))
+        lift(cdp)
+        tray.get_by_role("button", name="Löschen").tap()
+        undo = page.locator("#appToasts .toast.is-shown")
+        expect(undo).to_contain_text("Rückgängig")
+        expect(row).to_be_hidden()
+        undo.get_by_role("button", name="Rückgängig").tap()
+        expect(row).to_be_visible()
+        expect(tray).to_have_count(0)
+
+
+def test_nothing_but_copy_keeps_its_own_button(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True, lang="de") as page:
+        final = finished_events()[-1][1]
+        page.evaluate("""({chat_id, turn}) => {
+            window.exitHeroMode();
+            App.runRegistry.showSavedView({type:'bookmark'}, {
+              chatId:chat_id, turnId:turn.id, executionMode:'agent', question:turn.question,
+              consensus:turn.consensus, currentTurn:turn
+            });
+            const row = document.createElement('div');
+            row.className = 'agent-watch-pill-row';
+            row.innerHTML = '<button class="consensus-share-pill agent-copy-pill">K</button><button class="consensus-share-pill agent-more-pill">…</button>';
+            document.getElementById('agentAnswer').append(row);
+        }""", final)
+        surface(page, "thread")
+        row = page.locator("#agentAnswer > .agent-watch-pill-row").last
+        expect(row.locator(".agent-copy-pill")).to_be_visible()
+        expect(row.locator(".agent-more-pill")).to_be_hidden()
+        row.evaluate("""el => el.insertAdjacentHTML('beforeend', '<button class="consensus-share-pill agent-share-pill">T</button>')""")
+        expect(row.locator(".agent-more-pill")).to_be_visible()
+        expect(row.locator(".agent-copy-pill")).to_be_hidden()

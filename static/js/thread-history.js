@@ -353,7 +353,8 @@
         // screen when it is pressed (share-dialog.js).
         window.App.answerShare?.button?.(answerBody, { turnId: turnId || "", question: turnData.question,
           eligible: finished && !turnData.agent_settings?.device_id && turnData.agent_settings?.temporary !== true });
-        const branches = finished && !turnData.agent_settings?.device_id && turnData.agent_settings?.temporary !== true;
+        const branches = finished && (!turnData.agent_settings?.device_id
+          || (turnData.plan_chat && window.App.chatBranch?.copies?.(turnData.plan_chat, turnData))) && turnData.agent_settings?.temporary !== true;
         window.App.chatBranch?.button?.(answerBody, { turnId: turnId || "", eligible: branches });
         // Its question goes back into the field in a new chat, unless a Watch
         // asked it or it had files: the field gets words back, not files.

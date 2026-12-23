@@ -585,6 +585,11 @@
         const DRAWER_BACKDROP = [".container", ".app-mobile-header", ".app-nav-float", ".app-top-actions",
           "#viewSwitch", "#mobileConversationActions", ".app-bottom-edge"];
         let drawerOpen = false;
+        // A swipe is no click: Safari drew the keyboard's ring around what
+        // got the focus with it, and brought out the close button that only a
+        // keyboard sees (shell.css).
+        let byFinger = false;
+        const drawerFocus = () => (byFinger ? { preventScroll: true, focusVisible: false } : { preventScroll: true });
         function syncDrawerFocus(sidebar, open) {
           if (open === drawerOpen) return;
           drawerOpen = open;
@@ -600,10 +605,10 @@
           if (open) {
             const target = sidebar.querySelector("#nativeHistoryHeader:has(#newRunButton) h2")
               || sidebar.querySelector("#sidebarToggleInner") || sidebar.querySelector("button:not([disabled])");
-            if (target && !sidebar.contains(active)) target.focus({ preventScroll: true });
+            if (target && !sidebar.contains(active)) target.focus(drawerFocus());
           } else if (!active || active === document.body || sidebar.contains(active)) {
             // The menu button was inert a moment ago; now it takes focus back.
-            document.getElementById("toggleSidebarButton")?.focus({ preventScroll: true });
+            document.getElementById("toggleSidebarButton")?.focus(drawerFocus());
           }
         }
         // Capture: a menu or dialog open above the drawer takes its Escape
@@ -753,6 +758,8 @@
             if (!onDim && !sidebar.contains(event.target)) return;
             // A field keeps its own drag (selecting text), a chat being renamed too.
             if (event.target.closest?.("input, textarea, select, [contenteditable='true'], .bookmark.is-renaming")) return;
+            // In the iPhone app a chat's row has its own actions under this finger.
+            if (window.App.nativeListSwipe?.takes(event.target)) return;
             drag = { ...start, opening: "", onDim };
           }, true);
           document.addEventListener("pointermove", function (event) {
@@ -823,8 +830,10 @@
             const velocity = ended.opening ? ended.velocity : -ended.velocity;
             const flick = event.timeStamp - ended.lastT < 100 && velocity > 0.5 && travelled > 0.05;
             if (travelled <= 1 / 3 && !flick) return;
+            byFinger = true;
             if (ended.opening) openOverlaySidebar();
             else closeOverlaySidebar();
+            byFinger = false;
             snapped();
           }
           document.addEventListener("pointerup", release, true);
@@ -1445,14 +1454,26 @@
             }
             empty.textContent = texts?.failed() ? "Only the names of your chats could be searched. Try again."
               : `No chats match “${shown}”`;
-            // The text of the chats on the user's own computers is not at consens.
-            const own = !texts?.failed() && [...container.querySelectorAll(".bookmark")].some(row => window.App.connect?.chat?.(row.dataset.id));
-            if (own) empty.append(document.createElement("br"), "Chats on your computer are only found by their name.");
             if (empty.parentElement !== container) container.prepend(empty);
             if (empty.hidden) empty.hidden = false;
           } else if (empty && !empty.hidden) {
             empty.hidden = true;
           }
+          // A computer that could not search its own chats (connect-search.js):
+          // one line under what was found, never in place of it.
+          const left = q ? texts?.note?.() || "" : "";
+          let note = document.getElementById("bookmarksSearchNote");
+          if (left && container) {
+            if (!note) {
+              note = document.createElement("p");
+              note.id = "bookmarksSearchNote";
+              note.className = "bookmarks-search-empty";
+              note.dataset.i18nSkip = "";
+              container.append(note);
+            }
+            if (note.textContent !== left) note.textContent = left;
+          }
+          if (note && note.hidden === Boolean(left)) note.hidden = !left;
           // Projects open while the field has words and fold again after it
           // (chat-list.js); a term that hid no row wrote nothing to notice.
           window.App.chatList?.sync?.();

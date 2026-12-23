@@ -37,9 +37,15 @@ final class KeyboardRelay {
                 let info = Info(note)
                 MainActor.assumeIsolated { self?.keyboardWillMove(info) }
             },
+            center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) {
+                [weak self] note in
+                let info = Info(note)
+                MainActor.assumeIsolated { self?.tellGone(info) }
+            },
             center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) {
-                [weak self] _ in
-                MainActor.assumeIsolated { self?.keyboardDidHide() }
+                [weak self] note in
+                let info = Info(note)
+                MainActor.assumeIsolated { self?.keyboardDidHide(info) }
             },
         ]
     }
@@ -48,7 +54,17 @@ final class KeyboardRelay {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
     }
 
-    private func keyboardDidHide() {
+    /// Selecting text in the page takes the keyboard away from the app's own
+    /// field, and iOS then reports a frame of the old height last, never one
+    /// of none. What covers nothing is said here, whoever has the focus.
+    private func tellGone(_ info: Info) {
+        guard let scene = webView?.window?.windowScene else { return }
+        let gone = KeyboardMotion(height: 0, duration: info.duration, curve: info.curve)
+        if let next = delivery.receive(gone, active: scene.activationState == .foregroundActive) { tell(next) }
+    }
+
+    private func keyboardDidHide(_ info: Info) {
+        tellGone(info)
         // Locking the phone also hides the keyboard. It is not a request
         // to end editing or collapse a draft on return.
         guard let webView, webView.window?.windowScene?.activationState == .foregroundActive else { return }

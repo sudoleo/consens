@@ -64,9 +64,31 @@
       // sign-in inside the app's web view, so the app shows it in Safari's
       // sheet. Rejects with code "cancelled" when the person closed it.
       signInWithGoogle: () => post("sign-in.google", {}, "").then(reply => reply.idToken),
+      // The sign-in page of a service, at its https address, in Safari's
+      // sheet. Resolves with the address it came back to. Rejects with code
+      // "cancelled" when the person closed it.
+      webSignIn: url => post("web-sign-in", { url: String(url) }, "").then(reply => reply.callback),
       haptic: kind => post("haptics", { kind }, "").then(() => undefined),
       // True if the person shared it, false if they closed the sheet.
       share: content => post("share", content, "").then(reply => reply.completed === true),
+      // What other apps shared, one share at a time: "take" resolves with
+      // {id, text, files} and without an id when nothing is left, "done"
+      // removes that one, "clear" all of them.
+      sharedItems: (action, id) =>
+        post("shared-items", id === undefined ? { action } : { action, id }, "").then(reply => ({
+          id: reply.id, text: reply.text, files: (Array.isArray(reply.files) ? reply.files : []),
+        })),
+      // Notifications while the app is closed: "status" resolves with
+      // {permission, connected}, "ask" with the same after iOS's question
+      // (from a tap alone), "register" with {token, environment} for the
+      // server and never with a question, "unregister" ends it and clears
+      // the Lock Screen.
+      push: action => post("push", { action }, ""),
+      // A running answer on the Lock Screen: ("start", chat, since in ms)
+      // resolves with {token, environment} for the server, ("end", chat)
+      // takes it away. Rejects where iOS or the person allows none.
+      liveActivity: (action, chat, since) =>
+        post("live-activity", since === undefined ? { action, chat } : { action, chat, since }, ""),
       ready: () => post("ready", {}, "").then(() => undefined),
       // iOS' own search over the page, above the keyboard.
       find: () => post("find", {}, "").then(() => undefined),

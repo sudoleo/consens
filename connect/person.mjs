@@ -4,20 +4,30 @@
  * no route in api.mjs, because whoever gets here needs no signature.
  */
 import { LEVELS, Refusal, above } from "./access.mjs";
+import { Extras } from "./extras.mjs";
 import { noSpace } from "./paths.mjs";
 import { plainText, visible } from "./proof.mjs";
 import { PROVIDERS, setCommands } from "./providers/index.mjs";
 
 const text = (value) => (typeof value === "string" ? value : "");
 
+/** Without a running program they are looked up here. */
+const extrasOf = ({ extras, access, paths }) => extras || new Extras({ access, paths });
+
 const DO = {
   show: () => "",
+  tools: () => "",
   grant: ({ access }, { level }) => (access.grant(level) ? "" : "invalid"),
   folder: ({ access }, { path }) => access.addFolder(text(path)),
   remove: ({ access }, { id }) => access.removeFolder(text(id)) || "",
   approve: ({ access }, { id }) => (access.approve(text(id)) ? "" : "over"),
   /** From a terminal, for the window. */
-  ask: ({ access }, { what, ids }) => {
+  ask: (program, { what, ids }) => {
+    const { access } = program;
+    if (what === "tool") {
+      extrasOf(program).ask(text(ids?.[0]));
+      return "";
+    }
     const wanted = PROVIDERS.filter((id) => Array.isArray(ids) && ids.includes(id));
     if (what !== "commands" || !wanted.length) return "invalid";
     access.askCommands(wanted);
@@ -32,15 +42,21 @@ const DO = {
     access.commandsGiven();
     return "";
   },
-  /** Without an id it is a no to the open question for access, a folder or commands. */
+  /** One of the person's own skills or servers, by what the window or the terminal showed of it. */
+  enable: (program, { id, print }) => (extrasOf(program).enable({ id: text(id), print: text(print) }) ? "" : "over"),
+  disable: ({ access }, { id }) => access.dropTool(text(id)) || "",
+  /** Without an id it is a no to the open question for access, a folder, commands or a tool. */
   decline: ({ access }, { id }) => (access.decline(text(id)) ? "" : "over"),
   forget: ({ access }, { id }) => access.removeDevice(text(id)) || "",
   decide: ({ runs }, { chat, request, id, ...answer }) => (runs ? runs.decide(text(chat), text(request), text(id), answer) : "over"),
 };
 
 /** What may be said outside the app's window where there is one: to do less, never more, and a question for the window. `most` is what is granted now. */
-export const onlyLess = (request, most) => ["show", "remove", "forget", "decline", "ask"].includes(request?.do) || (request?.do === "decide" && request.action === "deny")
+export const onlyLess = (request, most) => ["show", "tools", "remove", "forget", "disable", "decline", "ask"].includes(request?.do) || (request?.do === "decide" && request.action === "deny")
   || (request?.do === "grant" && LEVELS.includes(request.level) && Boolean(most) && above(most, request.level));
+
+/** What only some answers hold: the list of skills and servers takes a look at the disk. */
+export const besides = (program, request) => (request?.do === "tools" ? { tools: extrasOf(program).local() } : {});
 
 /** Resolves to why it did not work, or "". `program` has `access` and `paths`, and `runs` while one runs. */
 export async function decideHere(program, request) {

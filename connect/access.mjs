@@ -29,8 +29,10 @@ const QUIET = 60 * 60_000;
 const SHOWN_FOLDERS = 50;
 const KEPT_FOLDERS = 200;
 const DEVICES = 20;
+const KEPT_TOOLS = 500;
 const FOLDER_ID = /^[0-9a-f]{12}$/;
-const EMPTY = { version: 1, connection: "", most: "", folders: [], devices: [], nonces: {}, floor: 0, declined: [], chosen: null };
+const PRINT = /^[0-9a-f]{64}$/;
+const EMPTY = { version: 1, connection: "", most: "", folders: [], devices: [], tools: [], nonces: {}, floor: 0, declined: [], chosen: null };
 
 const WORDS = {
   proof_required: "This computer needs a confirmation from an approved device.",
@@ -43,6 +45,7 @@ const WORDS = {
   folder_gone: "This folder cannot be used any more.",
   folder_needed: "This chat began without a folder. Start a new one for it.",
   chat_unsigned: "This chat has messages without a confirmation. Start a new one for more access.",
+  tool_unknown: "This is not on the computer any more.",
   busy: "A question is already open at the computer.",
   declined: "This was declined at the computer.",
   invalid_request: "invalid_request",
@@ -102,7 +105,7 @@ export class Access {
       }
       if (before) this.changed();
     }
-    return this.mine ? this.known : { ...this.known, most: "", devices: [] };
+    return this.mine ? this.known : { ...this.known, most: "", devices: [], tools: [] };
   }
 
   /** The file belongs to one connection, and only pairing changes to which. */
@@ -117,6 +120,7 @@ export class Access {
       ...EMPTY, connection: typeof found?.connection === "string" ? found.connection : "", most: LEVELS.includes(found?.most) ? found.most : "",
       folders: list(found?.folders, ({ id, path: place }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place)),
       devices: list(found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
+      tools: list(found?.tools, ({ id, print }) => FOLDER_ID.test(id) && PRINT.test(print)),
       nonces: found?.nonces && typeof found.nonces === "object" ? found.nonces : {},
       floor: Number.isSafeInteger(found?.floor) ? found.floor : 0,
       chosen: FOLDER_ID.test(found?.chosen?.id) && Number.isSafeInteger(found.chosen.at) ? { id: found.chosen.id, at: found.chosen.at } : null,
@@ -162,6 +166,12 @@ export class Access {
   }
 
   get most() { return this.state.most; }
+
+  /** What is switched on of the person's own skills and servers, each with the print it had then (extras.mjs). */
+  get tools() { return this.state.tools; }
+
+  /** The person's folders that can be used right now. */
+  get places() { return this.state.folders.filter((folder) => !folder.removed && this.usable(folder)).map(({ id, path: place }) => ({ id, path: place })); }
 
   // Over the line -----------------------------------------------------------
 
@@ -243,6 +253,21 @@ export class Access {
     this.onChange();
   }
 
+  /** The same for one of the person's own skills or servers, from the page as well. `tool` is what the window shows of it (extras.mjs). */
+  askTool(tool) {
+    if (this.asking || this.question) no(409, "busy");
+    this.mayAsk();
+    this.question = { what: "tool", tool, at: this.clock() };
+    this.onChange();
+  }
+
+  /** What that question showed is not what lies there now, so no answer to it can count. */
+  toolGone(id) {
+    if (this.question?.tool?.id !== id) return;
+    this.question = null;
+    this.onChange();
+  }
+
   /** Whose commands that question is about, [] when nobody asks. */
   get commands() {
     this.asked();
@@ -285,6 +310,13 @@ export class Access {
       this.save(({ devices }) => ({ devices: devices.filter((device) => device.id !== id) }));
       this.onLess();
     }
+  }
+
+  /** Off again. A yes to it would be a new one. */
+  dropTool(id) {
+    if (!this.state.tools.some((tool) => tool.id === id)) return;
+    this.save(({ tools }) => ({ tools: tools.filter((tool) => tool.id !== id) }));
+    this.onLess();
   }
 
   // Before work begins ------------------------------------------------------
@@ -380,8 +412,8 @@ export class Access {
   }
 
   /** Whether what began with these rights may go on. */
-  still({ access, id = "", device = "" }) {
-    if (!this.connected) return false;
+  still({ access, id = "", device = "", used = [] }) {
+    if (!this.connected || !used.every((one) => this.state.tools.some((tool) => tool.id === one.id && tool.print === one.print))) return false;
     if (device && !this.state.devices.some((entry) => entry.id === device)) return false;
     if (access === "own") return true;
     return this.grants(access) && (!id || this.state.folders.some((folder) => folder.id === id && !folder.removed));
@@ -401,11 +433,19 @@ export class Access {
     return true;
   }
 
+  /** As it is now and not as it may be later: `print` stands for all of it. What still uses an earlier one ends. */
+  useTool({ id, print }) {
+    if (this.question?.tool?.id === id) this.question = null;
+    const again = this.state.tools.some((tool) => tool.id === id && tool.print !== print);
+    this.save(({ tools }) => ({ tools: [{ id, print, at: this.clock() }, ...tools.filter((tool) => tool.id !== id)].slice(0, KEPT_TOOLS), declined: [] }));
+    if (again) this.onLess();
+  }
+
   /** Only pairing calls this: from now on the file belongs to this connection. Whoever was approved under the old one has to ask again. */
   begin(level, browser) {
     const given = readBrowser(browser);
     const now = this.clock();
-    this.save(() => ({ most: LEVELS.includes(level) ? level : "", devices: given ? [{ ...given, added_at: now, used_at: now }] : [], declined: [] }), { anew: true });
+    this.save(() => ({ most: LEVELS.includes(level) ? level : "", devices: given ? [{ ...given, added_at: now, used_at: now }] : [], tools: [], declined: [] }), { anew: true });
   }
 
   /** Resolves to "" when the folder was taken, or why not: "missing", "blocked", "remote". */
@@ -448,7 +488,7 @@ export class Access {
   /** Everything a window or a terminal shows, with the full paths that never leave this computer. */
   local() {
     return {
-      most: this.most, question: this.asked() && this.question ? this.question.what : "", commands: this.commands,
+      most: this.most, question: this.asked() && this.question ? this.question.what : "", commands: this.commands, tool: this.question?.tool || null,
       folders: this.state.folders.filter((folder) => !folder.removed).map(({ id, path: place }) => ({ id, path: plainText(place, 500) })),
       devices: this.state.devices.map(({ id, name }) => ({ id, name: plainText(name) })),
       waiting: this.asked().map(({ id, name, code }) => ({ id, name, code })),

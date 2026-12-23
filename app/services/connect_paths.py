@@ -32,8 +32,8 @@ FILE_NAME = re.compile(r"[A-Za-z0-9._~!*'()%-]{0,900}")
 
 _ID = r"[0-9a-f]{32}"
 _PARTS = {"chat": _ID, "file": _ID, "turn": _ID, "note": r"[0-9a-f]{12,32}",
-          # A browser's key, a folder on the computer and a file's place in a list of changes.
-          "key": _ID, "folder": r"[0-9a-f]{12}", "index": r"[0-9]{1,3}",
+          # A browser's key, a folder on the computer, a skill or server there and a file's place in a list of changes.
+          "key": _ID, "folder": r"[0-9a-f]{12}", "tool": r"[0-9a-f]{12}", "index": r"[0-9]{1,3}",
           # The browser's own request identity (AgentRequest.client_request_id).
           "request": r"[A-Za-z0-9](?:[A-Za-z0-9_:-]|\.(?!\.)){0,127}"}
 _CURSOR, _NUMBER = re.compile(r"[A-Za-z0-9_=.:-]{0,512}"), re.compile(r"[0-9]{1,16}")
@@ -63,9 +63,12 @@ class Route:
 _PAGE = {"cursor": _CURSOR, "limit": _NUMBER}
 ROUTES = (
     Route("GET", "bookmarks", _PAGE),
+    Route("POST", "bookmarks/search", body="json"),
+    Route("GET", "bookmarks/archived", _PAGE),
     Route("GET", "bookmarks/{chat}/conversation", _PAGE),
     Route("PATCH", "bookmarks/{chat}/title", body="json"),
     Route("PATCH", "bookmarks/{chat}/pin", body="json"),
+    Route("PATCH", "bookmarks/{chat}/archive", body="json"),
     Route("POST", "chats", body="json"),
     Route("DELETE", "chats/{chat}"),
     Route("POST", "chats/{chat}/seen", body="json"),
@@ -75,6 +78,10 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/requests/{request}/stop", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes/{note}/now", body="json"),
+    Route("DELETE", "agent/chats/{chat}/requests/{request}/notes/{note}"),
+    Route("POST", "agent/chats/{chat}/branch", body="json"),
+    Route("GET", "agent/chats/{chat}/side"),
+    Route("POST", "agent/chats/{chat}/side", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream"),
     Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
     Route("POST", "agent/chats/{chat}/resume", body="json"),
@@ -93,6 +100,7 @@ ROUTES = (
     Route("DELETE", "access/devices/{key}"),
     Route("DELETE", "access/folders/{folder}"),
     Route("POST", "access/folders/{folder}/find", body="json"),
+    Route("DELETE", "access/tools/{tool}"),
     Route("PATCH", "chats/{chat}/access", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/hold", body="json"),
     Route("GET", "chats/{chat}/turns/{turn}/changes/{index}"),

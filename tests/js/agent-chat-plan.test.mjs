@@ -94,6 +94,53 @@ describe('the yes before a message to the own plan', () => {
   });
 });
 
+describe('a message to a chat whose computer is away', () => {
+  afterEach(() => { DEVICES[0].online = true; });
+
+  async function away({ stored = true, ...options } = {}) {
+    const page = await boot(options);
+    const { w } = page;
+    const put = vi.fn(async () => stored);
+    w.App.connectOutbox = { takes: (pick, chat) => !w.App.connect.entry(pick).available && Boolean(chat), put, waiting: () => null };
+    w.App.runRegistry.showSavedView({ type: 'bookmark', bookmarkId: `pc_${DEVICE}_${CHAT}` }, { bookmarkId: `pc_${DEVICE}_${CHAT}`, chatId: `pc_${DEVICE}_${CHAT}`,
+      turnId: 'b'.repeat(32), question: 'One', executionMode: 'agent', currentTurn: { turn_id: 'b'.repeat(32), question: 'One', consensus: 'Answer' } });
+    DEVICES[0].online = false;
+    await w.App.connect.load({ force: true });
+    return { ...page, put };
+  }
+
+  it('is put aside once, also after a double click, and nothing stands in the way of Send', async () => {
+    const { w, put, send, streams, field } = await away();
+    expect(w.App.agentChat.sendBlocker()).toBeNull();
+    await Promise.all([send('And the rent?'), w.App.agentChat.send()]);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0]).toEqual([`pc_${DEVICE}_${CHAT}`, expect.objectContaining({ text: 'And the rent?', model_id: 'plan:claude:m1', files: [] })]);
+    expect(streams).toEqual([]);
+    expect(field.value).toBe('');
+  });
+
+  it('stays in the field without the yes, and where the browser cannot keep it', async () => {
+    const refused = await away({ given: false, agrees: false });
+    await refused.send('Mine');
+    expect(refused.put).not.toHaveBeenCalled();
+    expect(refused.field.value).toBe('Mine');
+    refused.w.close();
+    DEVICES[0].online = true;
+    const full = await away({ stored: false });
+    await full.send('Mine');
+    expect(full.field.value).toBe('Mine');
+    expect(full.w.App.showPopup).toHaveBeenCalledTimes(1);
+  });
+
+  it('is said at the field alone for a new chat, which can only begin there', async () => {
+    const { w, send, put } = await away();
+    w.App.runRegistry.clearVisible();
+    expect(w.App.agentChat.sendBlocker()).toMatchObject({ action: 'choose-model' });
+    await send('New one');
+    expect(put).not.toHaveBeenCalled();
+  });
+});
+
 describe('a message on the own plan', () => {
   it.each([[true, 'continue', 'Continue.', true], [undefined, 'retry', 'One', undefined]])('goes on after a cut-off answer (%s) instead of asking again', async (resumable, action, question, resume) => {
     const failure = { code: 'provider_error', ...(resumable ? { resumable } : {}) };

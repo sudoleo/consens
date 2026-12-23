@@ -140,6 +140,21 @@ describe("the drawer follows the finger", () => {
     expect(errors).toEqual([]);
   });
 
+  // Safari, once nothing was tapped before: the ring stood in the open menu.
+  it("shows no keyboard ring for a swipe, but still one for the keyboard", async () => {
+    const { sidebar, document, touch } = await touchDrawer();
+    const close = document.getElementById("sidebarToggleInner"), focus = vi.spyOn(close, "focus");
+    touch("down", 4, 0);
+    touch("move", 180, 20);
+    touch("up", 180, 40);
+    expect(sidebar.classList.contains("active")).toBe(true);
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true, focusVisible: false });
+    document.body.click(); // The swipe swallows the click that comes with it.
+    close.click();
+    document.getElementById("toggleSidebarButton").click();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  });
+
   it("picks up a moving panel at its visible edge and cancels without a stale frame", async () => {
     const { sidebar, touch, paint } = await touchDrawer(70);
     touch("down", 4, 0);

@@ -168,3 +168,18 @@ test("a chat in its own folder finds what was made there, a helper's chat nothin
   const [child] = app.store.children(chat);
   assert.deepEqual((await server.ask("POST", `/agent/chats/${child.id}/find`, { words: "rep" })).json.files, []);
 });
+
+test("the files of a chat and the search through all chats answer for themselves, and one on the side gets no files", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "Wo liegt der Bericht?"));
+  fs.writeFileSync(path.join(app.store.get(chat).folder, "bericht.md"), "x");
+  for (let round = 0; round < 2; round += 1) {
+    assert.deepEqual((await server.ask("POST", `/agent/chats/${chat}/find`, { words: "bericht" })).json, { files: [{ path: "bericht.md" }], more: false });
+    assert.deepEqual((await server.ask("POST", "/bookmarks/search", { query: "bericht" })).json.results.map(({ bookmark_id: id }) => id), [chat]);
+  }
+  const { chat_id: side } = (await server.ask("POST", `/agent/chats/${chat}/side`, {})).json;
+  const refused = await server.ask("POST", `/agent/chats/${side}/find`, { words: "bericht" });
+  assert.ok(refused.status >= 400);
+  assert.ok(!refused.text.includes("bericht.md"));
+});

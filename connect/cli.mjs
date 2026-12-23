@@ -172,6 +172,8 @@ class Cli {
 
   folder(rest) { return this.terminal.folder(rest); }
 
+  tools(rest) { return this.terminal.tools(rest); }
+
   asks() { return this.terminal.asks(); }
 
   devices(rest) { return this.terminal.devices(rest); }
@@ -354,7 +356,7 @@ class Cli {
   }
 }
 
-const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "access", "folder", "asks", "devices", "commands", "doctor", "uninstall", "token", "version", "help"];
+const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "access", "folder", "tools", "asks", "devices", "commands", "doctor", "uninstall", "token", "version", "help"];
 
 export async function main(argv, more = {}) {
   const { command, rest, flags } = options(argv);

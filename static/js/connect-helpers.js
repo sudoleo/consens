@@ -322,7 +322,8 @@
     const has = state => sent.some(item => item.state === state);
     const waits = sent.find(item => item.state === "waiting");
     const failed = sent.filter(item => item.state === "failed");
-    return { keys, under: parts.waiting, items: sent.map(({ key, text, sent: at }) => ({ key, text, row: false, sent: at })),
+    return { keys, under: parts.waiting, items: sent.map(item => ({ key: item.key, text: item.text, row: false, sent: item.sent,
+      change: ["waiting", "failed"].includes(item.state) && App.connect.knows(own.chat) ? edit => withdraw(own, item, edit) : null })),
       label: has("sending") ? "Sending…" : failed.length ? failed.at(-1).why || "Not sent. Is your computer on?" : has("now") ? "Sending now…" : "Read before the next step",
       hurry: has("sending") ? null : failed.length ? { title: "Send this message again", keys: "", run: () => failed.forEach(item => deliver(own, item)) }
         : waits && !has("now") ? { title: "Stop the current step and give the helper this message now", keys: "", run: () => hurry(own, waits) } : null };
@@ -338,8 +339,8 @@
     own.mail.sent = own.mail.sent.filter(one => one !== item);
   }
 
-  const post = async (own, rest, body = {}) => App.connect.fetch(path(own, `requests/${encodeURIComponent(own.helper.request)}/${rest}`),
-    { method: "POST", headers: await own.headers(), body: JSON.stringify(body) });
+  const post = async (own, rest, body = {}, method = "POST") => App.connect.fetch(path(own, `requests/${encodeURIComponent(own.helper.request)}/${rest}`),
+    { method, headers: await own.headers(), ...(method === "POST" ? { body: JSON.stringify(body) } : {}) });
 
   let serial = 0, sentAt = 0;
   const message = text => ({ key: `own-${++serial}`, text, sent: Date.now(), state: "sending", noteId: crypto.randomUUID().replaceAll("-", "").slice(-12) });
@@ -418,6 +419,32 @@
       now = response.ok && (await response.json()).status === "now";
     } catch (_) { /* it is read at the next step then */ }
     if (!now && item.state === "now") item.state = "waiting";
+    redraw(own);
+  }
+
+  // Gone, or back into the field: what the helper has not read, as in any run
+  // (agent-chat.js withdraw). Its computer says whether it was still to be had.
+  async function withdraw(own, item, edit) {
+    const before = item.state;
+    item.state = "leaving";
+    redraw(own);
+    // An answer to a question never became a message there.
+    let answer = item.hold ? "withdrawn" : "";
+    if (!answer) try {
+      const response = await post(own, `notes/${encodeURIComponent(item.noteId)}`, undefined, "DELETE");
+      answer = response.ok ? "withdrawn" : (await response.json().catch(() => null))?.code || "";
+    } catch (_) { /* it stays, and says so */ }
+    if (item.state === "leaving") item.state = before;
+    if (answer === "withdrawn") {
+      own.mail.sent = own.mail.sent.filter(one => one !== item);
+      own.mail.unread.delete(item.noteId);
+      if (edit && view === own && !own.turn) {
+        parts.field.value = [item.text, parts.field.value.trim()].filter(Boolean).join(" ");
+        parts.field.focus({ preventScroll: true });
+        button();
+      } else if (edit) own.mail.draft = [item.text, own.mail.draft].filter(Boolean).join(" ");
+    } else App.toast?.({ message: answer === "note_read" ? "The agent already has this message." : "The message couldn’t be taken back. Try again.",
+      ...(answer === "note_read" ? {} : { tone: "error" }) });
     redraw(own);
   }
 

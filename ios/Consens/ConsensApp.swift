@@ -53,6 +53,11 @@ struct ShellScene: View {
         .onOpenURL { url in
             if url.isFileURL {
                 door.open(file: url)
+            } else if ShareLink.opens(url, bundle: Bundle.main.bundleIdentifier ?? "") {
+                // Without a shell yet: it looks when its page arrives.
+                shell?.lookForShared()
+            } else if let chat = AppLink.chat(in: url) {
+                door.knock(.chat(chat))
             } else if let shell {
                 shell.follow(url)
             } else {

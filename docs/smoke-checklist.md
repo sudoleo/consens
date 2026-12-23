@@ -39,11 +39,35 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Rückfrage des Agenten im Hintergrund → „Waiting for your decision.“ bzw.
       „The Agent is waiting for you.“. Einstellungen › Agent: Schalter zeigt
       den Stand des Browsers (erlaubt / fragt / blockiert, dann gesperrt);
-      Aus hält auf diesem Gerät. Android und iPhone: kein Angebot, kein
-      Schalter. Lauf starten und sofort den Tab wechseln: das Angebot kommt
+      Aus hält auf diesem Gerät. Android und iPhone ohne Push-Schlüssel auf dem
+      Server: kein Angebot, kein Schalter. Lauf starten und sofort den Tab wechseln: das Angebot kommt
       beim Zurückkehren und zählt erst dann. Derselbe Chat in zwei Tabs, einer
       vorne: keine Meldung; beide verborgen: eine. Automatisiert: `run-notify.test.mjs`,
       `agent-calm-progress.test.mjs`, `tests/e2e/test_run_notify_frontend.py`.
+- [ ] Mitteilungen bei geschlossener App (braucht `WEB_PUSH_*` auf dem Server und
+      echte Geräte): Schalter in Chrome auf Android und am Desktop an, lange
+      Antwort starten, App schließen → eine Mitteilung mit dem Chattitel, der
+      Tipp öffnet genau diesen Chat; mit offener App vorne keine. iPhone: in
+      Safari kein Schalter, als Seite auf dem Home-Bildschirm schon; dort auch
+      den Tipp bei ganz geschlossener App prüfen. Antwort über das eigene Abo:
+      dasselbe. Rückfrage: eine Mitteilung, nach der Antwort die nächste an
+      ihrer Stelle. Abmelden → keine mehr, auch nicht nach dem Anmelden mit
+      einem zweiten Konto für Chats des ersten. Automatisiert: `test_push.py`,
+      `push.test.mjs`, `push-worker.test.mjs`, `tests/e2e/test_push_frontend.py`.
+- [ ] Mitteilungen der iPhone-App (braucht `APNS_*` auf dem Server und ein
+      echtes iPhone): **Profil › Agent › Benachrichtigungen** an, iOS fragt erst
+      jetzt. Lange Antwort starten, App schließen → eine Mitteilung ohne Titel
+      und Text des Chats; der Tipp öffnet genau diesen Chat, auch bei ganz
+      beendeter App. Mit der App vorne keine. Den Chat selbst öffnen: Seine
+      Mitteilung verschwindet vom Sperrbildschirm. Abmelden: alle weg, keine
+      neue. In iOS sperren: Der Schalter ist aus und nennt den Weg zurück.
+      Automatisiert: `native-push.test.mjs`, `NoticesTests.swift`, `test_push.py`.
+- [ ] Live-Anzeige der iPhone-App (wie oben, mit angemeldetem iPhone): Lange
+      Antwort starten, App verlassen → Zeichen und Zeit in der Dynamic Island,
+      gesperrt dazu „Arbeitet“. Bei einer Rückfrage „Wartet“. Mit der Antwort,
+      einem Fehler oder dem Stopp an einem anderen Gerät verschwindet sie. Der
+      Tipp öffnet den Chat. Flugmodus: nach 15 Minuten „Zum Chat“ ohne Zeit.
+      Automatisiert: `native-live.test.mjs`, `LiveRunsTests.swift`, `test_push.py`.
 - [ ] Sidebar-Breite (2026-10-08, Desktop ≥1100px): rechte Sidebar-Kante
       greifen (Cursor wird zum Doppelpfeil, dünne Linie erscheint) und ziehen →
       Sidebar, Zahnrad-Fußzeile und Toggle folgen, die Lesespalte bleibt mittig;
@@ -1604,6 +1628,13 @@ Server.
 - [ ] Netz kurz trennen (DevTools Offline), eine Einstellung ändern, Netz wieder
       an → die Änderung erreicht das Konto (zweiter Browser zeigt sie nach Reload).
 
+- [ ] „Eigene Werkzeuge“ (braucht `MCP_TOKEN_KEYS`) mit einem echten Konto bei
+      Notion oder Linear: antippen → Fenster des Dienstes → erlauben → Fenster
+      schließt sich, der Server steht offen in der Liste. Im Safari am Handy
+      ebenso als neuer Tab. Zugriff beim Dienst beenden → „Verbindung testen“ →
+      „Neu anmelden“ steht in der Zeile, und der Agent sagt es im Chat in einem
+      Satz. Entfernen beendet den Zugriff auch beim Dienst.
+
 ## Attachments (Pro)
 - [ ] Datei anhängen → Chip erscheint, Vorschau öffnet, Entfernen funktioniert.
 - [ ] PNG/JPG/WebP mit Strg+V im Fragefeld einfügen → Bild-Chip erscheint;
@@ -1709,6 +1740,12 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       in einem neuen Chat im Feld, gesendet ist nichts. App-Symbol lang
       drücken: Neuer Chat, Verlauf und Watches führen dorthin. In „Dateien“
       zwei PDFs über „Teilen › consens“ öffnen: beide hängen am Feld.
+- [ ] iPhone-App, Teilen aus anderen Apps: In Safari eine Seite, eine
+      Textauswahl und ein PDF teilen, in Fotos zwei Bilder. „consens“ steht
+      genau einmal im Menü. Danach liegt alles im Eingabefeld hinter einem
+      schon begonnenen Entwurf, gesendet ist nichts. Als Gast erscheint die
+      Anmeldung, nach ihr liegt das Geteilte im Feld. Nach dem Abmelden ist
+      nichts davon mehr da.
 - [ ] iPhone-App, Profil › Anzeige › Erscheinungsbild auf „Automatisch“ und iOS im
       Kontrollzentrum umschalten: Seite, Statusleiste und Tastatur folgen.
       „Nebenbei fragen“ öffnen und schreiben: Das Feld steht über
@@ -1861,6 +1898,11 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Nur am Gerät (auch mit persönlichem Team, ios-app.md
       „Veröffentlichen“): das Widget verbinden, das Telefon neu starten und
       entsperren; die Zahlen kommen, ohne die App zu öffnen.
+
+- [ ] „Eigene Werkzeuge“ › MCP-Server hinzufügen › Linear antippen: iOS fragt,
+      ob consens die Seite des Dienstes verwenden darf, Safaris Sheet zeigt die
+      Anmeldung, danach steht der Server offen in der Liste. Sheet schließen:
+      „Du hast die Anmeldung nicht abgeschlossen.“, die Felder bleiben bedienbar.
 
 ## App im eigenen Browser (seit 2026-11-23)
 - [ ] Mit `AGENT_APP_HOST`: Agent mit Arbeitsplatz, „Bau mir eine kleine

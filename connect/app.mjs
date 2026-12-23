@@ -7,12 +7,13 @@ import { Api } from "./api.mjs";
 import { Awake } from "./awake.mjs";
 import { Checks } from "./checks.mjs";
 import { Changes } from "./changes.mjs";
+import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
 import { Lookup } from "./lookup.mjs";
 import { Mender } from "./mend.mjs";
-import { decideHere, shownHold } from "./person.mjs";
+import { besides, decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
 import { dropTmp, freshTmp, locked, privateDir, writeJson } from "./paths.mjs";
 import { Copies } from "./project.mjs";
@@ -69,12 +70,13 @@ export class App {
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
     this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.runs.enforce() });
+    this.extras = new Extras({ access: this.access, paths, log });
     this.changes = new Changes({ dir: paths.changes, kept: (chat) => this.store.path(chat, "changes"), log });
     this.lookup = new Lookup({ home: this.access.home, log });
     this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
-      access: this.access, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model),
+      access: this.access, extras: this.extras, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model),
       offers: () => this.providers.offers(), limited: (id) => this.providers.states[id].state === "limited", label: (id, model) => this.providers.label(id, model),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
       copies: () => new Copies({ dir: this.copies, files: paths.files, log }),
@@ -84,7 +86,7 @@ export class App {
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, changes: this.changes, lookup: this.lookup, terminal, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, changes: this.changes, lookup: this.lookup, terminal, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -106,9 +108,11 @@ export class App {
   async start() {
     this.runs.recover();
     if (fs.existsSync(this.copies)) this.runs.projects.tidy();
+    this.api.branches.tidy();
     this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
     this.clean();
     this.changes.clean();
+    this.extras.tidy();
     this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
     this.guard = setInterval(() => { this.checkLink(); this.runs.enforce(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
@@ -116,13 +120,14 @@ export class App {
     await this.providers.start();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, news }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
     this.checks.welcome(checks, depths);
     allowed.forEach((id) => this.providers.first(id));
     for (const run of [...this.runs.running.values()]) if (!run.apart && !allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
     this.runs.consens.linked(able === true);
+    this.runs.news.linked(news === true);
     this.downSince = 0;
     this.farewell = "";
     this.link.announce();
@@ -193,7 +198,7 @@ export class App {
   /** `request` as in person.mjs. Resolves to how things stand after it, with `error` when it did not work. */
   async person(request) {
     const error = await decideHere(this, request);
-    return { ...this.local(), error };
+    return { ...this.local(), ...besides(this, request), error };
   }
 
   clean() {

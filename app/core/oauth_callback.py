@@ -1,8 +1,9 @@
-"""The page a provider's OAuth redirect lands on (Google, GitHub).
+"""The page a provider's OAuth redirect lands on (Google, GitHub, a user's MCP server).
 
-It hands code and state to the window that started the connection. Its
-policy allows no script but its own, so the i18n middleware passes it by
-(``OAUTH_CALLBACK_PATHS``) and the page writes the reader's language itself.
+``page`` hands code and state to the window that started the connection,
+``finishing_page`` redeems them itself. The policy allows no script but
+its own, so the i18n middleware passes it by (``OAUTH_CALLBACK_PATHS``) and
+the page writes the reader's language itself.
 """
 
 from __future__ import annotations
@@ -48,3 +49,52 @@ if (window.opener) {{
 </script></html>"""
     return HTMLResponse(body, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
         "Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{nonce}'; base-uri 'none'; frame-ancestors 'none'"})
+
+
+def finishing_page(request: Request, *, finish: str) -> HTMLResponse:
+    """For a service nobody here vetted: its page gets no handle on the app's
+    window, so there is no opener to hand anything to. This page posts the
+    answer to ``finish``, which knows the browser by its cookie, then closes
+    or returns to the app. Nothing from the address is ever written into it.
+    """
+    language = request_language(request)
+    nonce = secrets.token_urlsafe(24)
+    words = {
+        "finish": finish,
+        "done": i18n.t("Connected. You can close this window.", language),
+        "failed": i18n.t("The sign-in didn’t work. Try again.", language),
+    }
+    data = json.dumps(words, ensure_ascii=False).replace("</", "<\\/")
+    title = html.escape(i18n.t("Sign in", language))
+    waiting = html.escape(i18n.t("Finishing the sign-in…", language))
+    back = html.escape(i18n.t("Back to consens", language))
+    body = f"""<!doctype html><html lang="{language}"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width"><title>{title}</title>
+<style nonce="{nonce}">:root {{ color-scheme: light dark }}
+body {{ font: 16px/1.5 system-ui, sans-serif; margin: 30vh auto 0; max-width: 24em; padding: 0 24px; text-align: center }}
+a {{ color: inherit }}</style>
+<p id="status" role="status">{waiting}</p><p><a id="back" href="/app" hidden>{back}</a></p><script nonce="{nonce}">
+const words = {data};
+const params = new URLSearchParams(location.search);
+history.replaceState(null, '', location.pathname);
+const answer = {{}};
+for (const key of ['state', 'code', 'iss', 'error']) if (params.has(key)) answer[key] = params.get(key);
+(async () => {{
+  let text = words.failed, mode = '';
+  try {{
+    const response = await fetch(words.finish, {{method: 'POST', credentials: 'same-origin',
+      headers: {{'Content-Type': 'application/json'}}, body: JSON.stringify(answer)}});
+    const result = await response.json();
+    if (response.ok) {{ text = words.done; mode = result.mode; }}
+    else if (typeof result.detail === 'string') text = result.detail;
+  }} catch (_) {{ /* the sentence above says it */ }}
+  document.getElementById('status').textContent = text;
+  if (mode) try {{ new BroadcastChannel('consens-mcp').postMessage('signed-in'); }} catch (_) {{ /* the app also looks on focus */ }}
+  if (mode === 'page') return location.replace('/app');
+  document.getElementById('back').hidden = false;
+  if (mode) window.close();
+}})();
+</script></html>"""
+    return HTMLResponse(body, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
+                                   "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})

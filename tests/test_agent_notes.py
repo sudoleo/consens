@@ -295,3 +295,97 @@ def test_a_message_sent_now_after_the_answer_stands_breaks_off_nothing(store, fa
     loop.step_halt = halt = type("Halt", (), {"cancelled": False, "cancel": lambda self: setattr(self, "cancelled", True)})()
     loop._receive_notes({"user_notes": [{"id": "late", "text": "Also add docs.", "now": True}]})
     assert halt.cancelled is False
+
+
+# --- Taking a message back: gone or read, never both, never lost --------------------
+
+def test_a_waiting_message_can_be_taken_back(api):
+    client, store, _ = api
+    chat, turn_id, loop = running(store)
+    url = f"/agent/chats/{chat}/requests/req-1/notes"
+    body = {"text": "Use pytest.", "note_id": "0123456789ab"}
+    assert client.post(url, json=body, headers=AUTH).status_code == 200
+    for _ in range(2):
+        response = client.delete(f"{url}/0123456789ab", headers=AUTH)
+        assert (response.status_code, response.json()) == (200, {"status": "withdrawn"})
+    # Its words are gone from the run, and its own POST again does not bring it back.
+    root = store.check_delegation(UID, chat, turn_id, loop.run_token)
+    assert root["user_notes"] == [{"id": "0123456789ab", "withdrawn": True}]
+    assert client.post(url, json=body, headers=AUTH).status_code == 409
+    assert client.post(f"{url}/0123456789ab/now", headers=AUTH).status_code == 404
+    loop._receive_notes(root)
+    assert loop._take_notes("completion:1") is False
+    # It leaves its place to another message.
+    for _ in range(USER_NOTES_MAX):
+        assert client.post(url, json={"text": "more"}, headers=AUTH).status_code == 200
+    assert client.post(url, json={"text": "one too many"}, headers=AUTH).status_code == 409
+
+
+def test_a_message_taken_back_before_it_arrived_does_not_arrive(api):
+    client, store, _ = api
+    chat, turn_id, loop = running(store)
+    url = f"/agent/chats/{chat}/requests/req-1/notes"
+    assert client.delete(f"{url}/0123456789ab", headers=AUTH).status_code == 200
+    assert client.post(url, json={"text": "Late", "note_id": "0123456789ab"}, headers=AUTH).status_code == 409
+    loop._receive_notes(store.check_delegation(UID, chat, turn_id, loop.run_token))
+    assert not loop.notes
+
+
+def test_a_message_the_agent_has_cannot_be_taken_back(api):
+    client, store, _ = api
+    chat, turn_id, loop = running(store)
+    url = f"/agent/chats/{chat}/requests/req-1/notes"
+    note_id = client.post(url, json={"text": "Use pytest."}, headers=AUTH).json()["id"]
+    loop._receive_notes(store.check_delegation(UID, chat, turn_id, loop.run_token))
+    assert loop._take_notes("completion:1") is True
+    refused = client.delete(f"{url}/{note_id}", headers=AUTH)
+    assert (refused.status_code, refused.json()["code"]) == (409, "note_read")
+    assert loop.messages[-1]["content"].endswith("Use pytest.")
+
+
+def test_one_taken_back_as_the_agent_reaches_for_it_is_not_read(api):
+    """The run holds the message, the root says it is taken back: what the
+    root says counts, for a run in another process too."""
+    client, store, _ = api
+    chat, turn_id, loop = running(store)
+    url = f"/agent/chats/{chat}/requests/req-1/notes"
+    first = client.post(url, json={"text": "Not this."}, headers=AUTH).json()["id"]
+    client.post(url, json={"text": "But this."}, headers=AUTH)
+    loop._receive_notes(store.check_delegation(UID, chat, turn_id, loop.run_token))
+    assert client.delete(f"{url}/{first}", headers=AUTH).status_code == 200
+    assert loop._take_notes("completion:1") is True
+    read = [m["content"] for m in loop.messages if str(m.get("content")).startswith(USER_NOTE_OPEN)]
+    assert read == [f"{USER_NOTE_OPEN}\nBut this."]
+
+
+def test_a_database_that_does_not_answer_loses_no_message(api, monkeypatch):
+    client, store, _ = api
+    chat, turn_id, loop = running(store)
+    client.post(f"/agent/chats/{chat}/requests/req-1/notes", json={"text": "Use pytest."}, headers=AUTH)
+    loop._receive_notes(store.check_delegation(UID, chat, turn_id, loop.run_token))
+    claim = loop.store.claim_user_notes
+
+    def away(*_args, **_kwargs):
+        raise RuntimeError("away")
+    monkeypatch.setattr(loop.store, "claim_user_notes", away)
+    assert loop._take_notes("completion:1") is False and len(loop.notes) == 1
+    monkeypatch.setattr(loop.store, "claim_user_notes", claim)
+    assert loop._take_notes("completion:2") is True
+
+
+def test_a_message_taken_back_no_longer_breaks_off_the_run(api):
+    _client, store, _ = api
+    loop = running(store)[2]
+    loop._hurry = lambda: None
+    loop._receive_notes({"user_notes": [{"id": "n1", "text": "Stop that.", "now": True}]})
+    assert loop.hurried is True
+    loop._receive_notes({"user_notes": [{"id": "n1", "withdrawn": True}]})
+    assert loop.hurried is False and not loop.notes
+
+
+def test_taking_back_needs_the_chat_s_owner_and_a_message(api):
+    client, store, _ = api
+    chat = running(store)[0]
+    url = f"/agent/chats/{chat}/requests/req-1/notes"
+    assert client.delete(f"{url}/not-a-note", headers=AUTH).status_code == 404
+    assert client.delete(f"/agent/chats/{'f' * 32}/requests/req-1/notes/0123456789ab", headers=AUTH).status_code == 404

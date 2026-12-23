@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from playwright.sync_api import expect
+from test_touch_targets import HIT_AREA
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, SOL, VIEWS, Computer, _iso, _json, ask, chat_row, device, frame, open_app, open_models,
     phase4_server, pick, settled, shot, suffix, turn)
@@ -60,6 +61,8 @@ class Station(Computer):
         self.key, self.spki, self.name, self.nonces, self.signed, self.unsigned = "", "", "", set(), [], []
         self.others = [{"id": "c" * 32, "name": "Mac, Safari", "state": "allowed", "added_at": _iso(days=-20), "used_at": _iso(hours=-3)}]
         self.chosen = None
+        # None: a program that knows no skills and tools of the user.
+        self.tools, self.asked = None, []
         self.ahead, self.answers, self.refuse, self.decisions, self.patches, self.gone = 0, [], {}, [], [], set()
 
     # What the computer keeps
@@ -68,7 +71,7 @@ class Station(Computer):
         self.key = key or self.key
         own = self.known if key else ""
         return {"most": self.most, "asking": self.asking, "now": self.now(), "folders": self.folders,
-                **({"chosen": self.chosen} if self.chosen else {}),
+                **({"chosen": self.chosen} if self.chosen else {}), **({"tools": self.tools} if self.tools is not None else {}),
                 "commands": {plan: {"own": "contained", "folder": "contained", "all": "free"} for plan in ("claude", "chatgpt")},
                 "key": {"id": key or "", "state": own or "unknown", "code": code_of(key) if own == "waiting" else ""},
                 "devices": ([{"id": key, "name": self.name or "Mac, Chrome", "state": own, "added_at": _iso(), "used_at": _iso()}] if own and key else [])
@@ -119,6 +122,7 @@ class Station(Computer):
             return _json(route, self.list(found and found.group(1)))
         if path == "/access/ask":
             self.asking = body["what"]
+            self.asked += [body["tool"]] if "tool" in body else []
             return _json(route, {"asking": self.asking, **({"command": self.command} if self.command else {})}, 202)
         if path == "/access/devices":
             self.spki, self.name, self.known = body["spki"], body["name"], "waiting"
@@ -128,6 +132,10 @@ class Station(Computer):
             return _json(route, {"id": body["proof"]["key"], "state": "waiting", "code": code_of(body["proof"]["key"])}, 202)
         if path.startswith("/access/folders/"):
             self.folders = [item for item in self.folders if item["id"] != path.rsplit("/", 1)[1]]
+            return _json(route, {"status": "ok"})
+        if path.startswith("/access/tools/"):
+            for item in self.tools:
+                item["on"] = item["on"] and item["id"] != path.rsplit("/", 1)[1]
             return _json(route, {"status": "ok"})
         if path.startswith("/access/devices/"):
             gone = path.rsplit("/", 1)[1]
@@ -917,5 +925,93 @@ def test_a_browser_without_storage_keeps_its_key_for_the_page(browser, phase4_se
         page.locator("#sendButton").click()
         page.wait_for_function("() => Boolean(window.__asked)")
         assert asked(page)[0]["project"]["access"] == "own"
+    finally:
+        context.close()
+
+
+def test_the_sign_of_the_level_takes_a_finger(browser, phase4_server):
+    context, page, _ = start(browser, phase4_server, PHONE)
+    try:
+        in_folder(page)
+        begin(page)
+        page.locator("#questionInput").click()
+        chip = page.locator("#composerAccess")
+        expect(chip).to_be_visible()
+        page.wait_for_function("() => !document.body.matches('.composer-animating, .composer-gliding')")
+        area = chip.evaluate(HIT_AREA)
+        assert min(area["hit"]) >= 43, area
+    finally:
+        context.close()
+
+
+TOOLS = [{"id": "d00000000001", "kind": "skill", "name": "briefe", "source": "claude", "folder": "", "on": True},
+         {"id": "d00000000002", "kind": "server", "name": "notizen", "source": "claude", "folder": "", "on": False},
+         {"id": "d00000000003", "kind": "server", "name": "shop", "source": "codex", "folder": WEBSITE, "on": False, "only": "chatgpt"}]
+
+
+@VIEWS
+def test_own_skills_and_tools(browser, phase4_server, view):
+    """Settings switch one off and ask at the computer for a yes; "/" calls a skill, and the answer says what ran."""
+    station = Station(chats=CHATS)
+    station.tools = [dict(item) for item in TOOLS]
+    context, page, station = start(browser, phase4_server, view, station)
+    try:
+        field = page.locator("#questionInput")
+        field.click()
+        field.fill("/bri")
+        skill = page.locator("#slashMenu .slash-row")
+        expect(skill).to_have_count(1)
+        expect(skill).to_contain_text("/briefe")
+        picture(page, "10-skill-im-feld", view)
+        skill.click()
+        expect(field).to_have_value("/briefe ")
+        expect(page.locator("#slashMenu")).to_be_hidden()
+        field.fill("/briefe Schreib Oma zum Geburtstag.")
+        page.locator("#sendButton").click()
+        frame(page, "accepted", chat_id=page.evaluate("() => window.__asked.at(-1).body.chat_id"), turn_id="t1", status="accepted")
+        steps = [{"id": "s0/unstarted", "server": "shop", "tool": "", "status": "failed"}, {"id": "s1/tool", "server": "notizen", "tool": "suche", "status": "succeeded"},
+                 {"id": "s2/tool", "server": "notizen", "tool": "lesen", "status": "running"}]
+        for step in steps:
+            frame(page, "activity", version=1, kind="tool", name="own_tool", **step)
+        expect(page.locator("#agentAnswerActivity .agent-progress .agent-current-status")).to_have_text("Verwende notizen · lesen…")
+        picture(page, "10b-werkzeug-laeuft", view)
+        page.locator("#agentAnswerActivity summary").click()
+        done = page.locator("#agentAnswerActivity .agent-activity-timeline")
+        expect(done.get_by_text("shop ist nicht gestartet")).to_be_visible()
+        expect(done.get_by_text("notizen · suche verwendet")).to_be_visible()
+        picture(page, "10d-schritte", view)
+        page.evaluate("() => App.agentChat.stop?.()")
+
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        if view[0] < 700:
+            page.locator('[data-settings-open-page="ownPlansSettings"]').click()
+        row = page.locator(".connect-settings .connect-access-row").filter(has_text="Skills und Werkzeuge")
+        # On a phone a copy of the page before still slides away.
+        expect(row).to_have_count(1)
+        expect(row).to_contain_text("1 an")
+        row.click()
+        entries = page.locator(".connect-access-entry")
+        expect(entries).to_have_count(3)
+        expect(entries.nth(2)).to_contain_text("Werkzeuge · Codex · website · Nur mit ChatGPT")
+        page.get_by_role("button", name="Einschalten: notizen").click()
+        expect(entries.nth(1)).to_contain_text("Bestätige es auf")
+        assert station.asked == ["d00000000002"] and not station.tools[1]["on"]
+        entries.nth(1).scroll_into_view_if_needed()
+        # On a phone a note takes two lines, and still stands apart from the next entry.
+        apart = """list => list.slice(1).map((entry, i) => entry.querySelector('.connect-access-name').getBoundingClientRect().top
+            - list[i].querySelector('small').getBoundingClientRect().bottom)"""
+        assert min(entries.evaluate_all(apart)) >= 6
+        picture(page, "10c-einstellungen", view)
+        # The yes at the computer.
+        station.asking, station.tools[1]["on"] = "", True
+        expect(page.get_by_role("button", name="Ausschalten: notizen")).to_be_visible(timeout=6000)
+        expect(row).to_contain_text("2 an")
+        page.get_by_role("button", name="Ausschalten: briefe").click()
+        expect(page.get_by_role("button", name="Einschalten: briefe")).to_be_visible()
+        expect(row).to_contain_text("1 an")
+        assert fits(page)
     finally:
         context.close()

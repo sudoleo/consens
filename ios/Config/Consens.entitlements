@@ -2,9 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Notifications. "development" is a build from Xcode; the export for TestFlight and the App Store signs "production". -->
+	<key>aps-environment</key>
+	<string>development</string>
+	<!-- Where the share extension leaves what was shared (Base.xcconfig). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(CONSENS_APP_GROUP)</string>
+	</array>
 	<!-- The one thing the app and its widget share: the Keychain group of
-	     the widget's token (Base.xcconfig, docs/ios-app.md "Das Widget").
-	     No App Group: nothing else is shared. -->
+	     the widget's token (Base.xcconfig, docs/ios-app.md "Das Widget"). -->
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(CONSENS_KEYCHAIN_GROUP)</string>
