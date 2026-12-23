@@ -212,4 +212,4 @@ def test_login_dialog_accessibility():
     assert "window.App.modalDialog.open(modal, { opener: trigger || null, focus: initialFocus })" in firebase
     assert "keepOpen: authDialogHasTyping" in firebase
     assert "function trapTab(dialog, event)" in modal_dialog
-    assert "opener.focus({ preventScroll: true })" in modal_dialog
+    assert "give(opener, { preventScroll: true })" in modal_dialog

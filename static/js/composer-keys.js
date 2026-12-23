@@ -119,6 +119,12 @@
     return true;
   }
 
+  // Asked when the focus comes: any key makes the browser show the ring, also
+  // on a button that was clicked (Send, right before the next message).
+  let tabbed = null;
+  document.addEventListener("focusin", event => {
+    tabbed = event.target.matches?.(":focus-visible") ? event.target : null;
+  });
   window.addEventListener("keydown", event => {
     if (event.defaultPrevented || event.repeat || covered || !free(event.target)) return;
     // Option and AltGr write characters (@ on a German keyboard); an input
@@ -126,7 +132,7 @@
     const writes = event.isComposing || event.key === "Process" || event.key === "Dead"
       || (event.key.length === 1 && event.key !== " ");
     const shortcut = event.metaKey || (event.ctrlKey && !event.getModifierState?.("AltGraph"));
-    if (!writes || shortcut || marked() || event.target.matches?.(":focus-visible")) return;
+    if (!writes || shortcut || marked() || event.target === tabbed) return;
     // The key itself is not touched: the browser writes it where the caret
     // stands when this event is over, so accents, undo and input methods work.
     const input = ready();

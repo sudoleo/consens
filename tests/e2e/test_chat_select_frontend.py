@@ -54,6 +54,9 @@ def test_chats_are_picked_moved_settled_and_deleted_together(journey):
     clutch, mars, pump, milk = chats(j)
     project = make_project(j, 'House')
     reload(page)
+    # The chat last asked in is open again; here none is.
+    page.locator('#newRunButton').click()
+    expect(page.locator('.bookmark.is-active')).to_have_count(0)
     bar = page.locator('.chat-select-bar')
     count = bar.locator('.chat-select-count')
     page.mouse.move(900, 300)

@@ -600,6 +600,7 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   .connect-more:hover:not(:disabled) { background: var(--hover); }
   button.connect-plan:hover { background: var(--hover); }
   .connect-add:hover { background: var(--selected); }
+  .connect-settings button.connect-plan:hover, .connect-settings .connect-add:hover { box-shadow: 0 0 0 6px var(--hover); background: var(--hover); }
 }
 .connect-rename {
   width: 100%;
@@ -646,6 +647,23 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 /* While the row says how its answer stands, the word has the mark's place (layout.css). A row of a task shows its minutes instead (tasks.css). */
 .sidebar .bookmark[data-own-plan]:not([data-task]):has(> .run-entry-status:not(:empty)) { padding-right: calc(96px + var(--space-4)); }
 .sidebar .bookmark:not([data-task]):has(> .run-entry-status:not(:empty)) > .plan-chat-mark { opacity: 0; }
+
+/* On a computer the settings are rows on the page, parted by hairlines: no
+   filled group here either. The set-up window and a phone keep theirs. */
+@media (min-width: 641px) {
+  .connect-settings :is(.connect-plans, .connect-add), .dark-mode .connect-settings :is(.connect-plans, .connect-add) { border-radius: 0; background: transparent; }
+  .connect-settings .connect-device-head { padding-left: 0; }
+  /* With a computer connected its rows say all of this. */
+  .connect-settings-section[data-connected="true"] > :is(strong, small) { display: none; }
+  .connect-settings-section[data-connected="true"] > .connect-settings { margin-top: 0; }
+  .connect-settings .connect-more { margin-right: 0; }
+  .connect-settings .connect-plans { margin-top: 6px; overflow: visible; }
+  .connect-settings .connect-plan { padding-inline: 0; }
+  .connect-settings :is(.connect-plan-details, .connect-access-list) { padding-inline: 50px 0; }
+  .connect-settings :is(.connect-plan, .connect-plan-item) + :is(.connect-plan, .connect-plan-item)::before { left: 50px; }
+  .connect-settings .connect-add { padding: 0; }
+  .connect-settings :is(button.connect-plan, .connect-add) { border-radius: var(--radius-xs); }
+}
 
 @media (max-width: 640px) {
   .connect-settings :is(.connect-plans, .connect-add) { background: var(--well); }
