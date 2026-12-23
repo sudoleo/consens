@@ -3019,16 +3019,19 @@
     return Boolean(App.planOffer?.spent(failure?.code || failure?.error_code))
       && (events || []).every(item => ["usage", "status"].includes(item?.kind));
   }
+  // How a saved turn ended, the same on the page that saw it end and after a reload.
+  function endOf(turn) {
+    const terminal = (turn?.agent_activity || []).findLast(item => item.kind === "status" && ["succeeded", "failed", "cancelled", "canceled"].includes(item.status));
+    return turn?.error_code === "cancelled" ? "cancelled" : terminal?.status || (turn?.status === "failed" ? "failed" : "succeeded");
+  }
   function renderTurn(host, turn, options = {}) {
     const events = turn?.agent_activity || [];
     if (!(turn?.consensus || turn?.assistant_response) && spent(turn?.agent_failure, events)) return;
-    const terminal = events.filter(item => item.kind === "status" && ["succeeded", "failed", "cancelled", "canceled"].includes(item.status)).at(-1);
-    const status = turn?.error_code === "cancelled" ? "cancelled" : terminal?.status
-      || (turn?.status === "failed" ? "failed" : "succeeded");
+    const status = endOf(turn);
     render(host, { events, usage: turn?.agent_usage, status, truncated: turn?.agent_reasoning_truncated,
       finishReason: turn?.agent_finish_reason, elapsedMs:savedDuration(turn),
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, wrote, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, endOf, wrote, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, toolName, phase, PHASE_WORDS };
 })();

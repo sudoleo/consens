@@ -308,6 +308,14 @@ describe("in the message", () => {
     expect(notes.brief(notes.compose(NOTES))).toBe("2 comments on changed lines");
   });
 
+  it("a waiting message with a passage reads as its words, one without words as the passage", async () => {
+    const { notes, quote } = await boot();
+    quote.set("a passage");
+    expect([quote.compose("Do it."), quote.compose("")].map(notes.brief)).toEqual(["Do it.", "a passage"]);
+    quote.set([{ text: "a passage", comment: "" }, { text: "another", comment: "why" }]);
+    expect([quote.compose("Do it."), quote.compose("")].map(notes.brief)).toEqual(["Do it.", "a passage"]);
+  });
+
   it("brings along only so much of the file", async () => {
     const { w, d, notes } = await boot();
     const long = { ...{ key: "c:long", more: 0, trouble: () => "" }, files: [{ path: "x", kind: "added", added: 60, removed: 0, lines: true }], lines: async () => ({ from: 1, lines: Array.from({ length: 60 }, (_, n) => ["+", n ? `${n}` : "y".repeat(5000)]) }) };

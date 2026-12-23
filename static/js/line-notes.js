@@ -121,10 +121,13 @@
       element.append(box);
     }
   }
-  // One line for a place that has only one: the typed words, else how many comments.
+  // One line for a place that has only one: the typed words, else how many
+  // comments, else the passage. How a message carries them is no text to read.
   function brief(message) {
-    const text = String(message ?? ""), found = read(App.quote?.split(text).lines ? text.slice(0, span(text).end) : text);
-    return found ? found.typed || counted(found.notes.length) : text;
+    const text = String(message ?? ""), { typed, quote, items, lines } = App.quote?.split(text) || {};
+    const found = read(lines ? text.slice(0, span(text).end) : text);
+    if (found) return found.typed || counted(found.notes.length);
+    return quote ? typed.trim() || items?.[0]?.text || quote : text;
   }
 
   // --- The one open editor ----------------------------------------------------------------

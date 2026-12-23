@@ -46,10 +46,11 @@
   function failureNote(failure, review, raw) {
     const message = failure?.error || failure?.message || '';
     if (typeof raw !== 'string' || !raw.trim()) {
-      // Stopped before the answer, with what the reviewers found by then: one
-      // sentence instead of "Review stopped" over "Response stopped".
-      const code = failure?.code || failure?.error_code;
-      const notes = isAudit(review) && code === 'cancelled' ? auditCount(review.audit) : 0;
+      // Stopped before the answer: the head says that ("Stopped after 3s"),
+      // the line under it only what the reviewers had found by then.
+      const stopped = (failure?.code || failure?.error_code) === 'cancelled';
+      const notes = isAudit(review) && stopped ? auditCount(review.audit) : 0;
+      if (stopped && !notes) return '';
       if (notes) return notes === 1 ? 'Stopped. The reviewers had 1 note by then.' : `Stopped. The reviewers had ${notes} notes by then.`;
       return message;
     }

@@ -1425,6 +1425,8 @@ it('offers the notes of a run stopped before it wrote any answer', () => {
   expect(w.App.agentReview.failureNote({ error: 'Response stopped.' }, stopped, '')).toBe('Response stopped.');
   expect(w.App.agentReview.failureNote({ code: 'cancelled', error: 'Response stopped.' }, stopped, ''))
     .toBe('Stopped. The reviewers had 1 note by then.');
+  // Without any the head over it has said it already ("Stopped after 3s").
+  expect(w.App.agentReview.failureNote({ code: 'cancelled', error: 'Response stopped.' }, null, '')).toBe('');
   const details = d.createElement('div');
   w.App.agentReview.renderActivity(details, stopped, '');
   expect(details.textContent).toContain('Review stopped');

@@ -305,6 +305,29 @@
     return here;
   }
 
+  // What stands in the field moves on into another chat (agent-chat.js
+  // startElsewhere): out of this one, and into the one on screen by then,
+  // ahead of what that one's draft held.
+  function lift() {
+    follow();
+    const message = take();
+    put();
+    return message;
+  }
+  function land(message) {
+    follow();
+    const own = take();
+    const text = message.text?.trim() && !own.text.includes(message.text) ? message.text : "";
+    const { tray } = message;
+    // Its own tray, not a copy: a file still on its way arrives there.
+    if (tray) {
+      tray.files.push(...(own.tray?.files || []));
+      own.tray = tray;
+    }
+    put(merge(own, { ...message, text, tray: null }));
+    save();
+  }
+
   window.addEventListener("consensio:run-registry-change", event => {
     if (event.detail?.type === "cleared") forget();
     else follow(event);
@@ -320,6 +343,8 @@
     // Nothing typed since the page loaded: empty, or the draft as it was.
     untouched: () => !typed().trim() || typed() === seeded,
     giveBack,
+    lift,
+    land,
     files,
     addFiles,
     current: () => owner.key,

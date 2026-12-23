@@ -6304,6 +6304,27 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  // The computer of a chat is away: nobody can say whether its answer still
+  // runs, and what was said before must not leave the page for that.
+  it.each([["does not hold", {}, 1], ["holds", { client_request_id: "req-a" }, null]])(
+    "keeps the chat above an answer nobody can be asked about when it %s that answer", async (_case, more, above) => {
+      const basis = savedBasis("b_a");
+      Object.assign(basis.currentTurn, more);
+      const { window: w, dom } = bootFollow({
+        before: window => window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify([pendingOf("req-a", "b_a")])),
+        pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
+      let asked;
+      w.streamSSERequest.mockImplementation(() => new Promise(resolve => { asked = resolve; }));
+      await selectAgent(w);
+      await vi.waitFor(() => expect(asked).toBeTypeOf("function"));
+      w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_a" }, basis);
+      asked({ ok: false, status: 503, data: { code: "device_offline" } });
+      await vi.waitFor(() => expect(w.App.runRegistry.list()).toHaveLength(1));
+      expect(w.App.runRegistry.visible().basis?.historyTurns.length ?? null).toBe(above === null ? null : 0);
+      expect(w.App.runRegistry.visible().historyTurns).toHaveLength(above ?? 0);
+      dom.window.close();
+    });
+
   it("leaves a new chat alone that was chosen while a run was asked after", async () => {
     let answer;
     const { window: w, dom } = bootFollow({
