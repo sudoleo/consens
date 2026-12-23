@@ -179,9 +179,16 @@
     return Boolean(header?.getClientRects().length)
       && button.parentElement.getBoundingClientRect().top - BUTTON_ROOM < header.getBoundingClientRect().bottom;
   }
+  // A comment on a changed line, an earlier question: with the keyboard up
+  // the button would stand on the field or its actions.
+  function writing() {
+    const field = document.activeElement;
+    return Boolean(field?.matches("textarea, input, [contenteditable='true']"))
+      && Boolean(container()?.contains(field)) && !button.parentElement.contains(field);
+  }
   function syncButton() {
     if (button) {
-      const distance = distanceToEnd(), away = distance > NEAR_END && crowded();
+      const distance = distanceToEnd(), away = distance > NEAR_END && (crowded() || writing());
       if (distance <= SHOW_FAR || away) {
         if (showTimer) window.clearTimeout(showTimer);
         showTimer = 0;
@@ -195,7 +202,7 @@
         // needs a fresh measurement, not every frame of a half-second.
         showTimer = window.setTimeout(() => {
           showTimer = 0;
-          if (distanceToEnd() > SHOW_FAR && !crowded()) {
+          if (distanceToEnd() > SHOW_FAR && !crowded() && !writing()) {
             App.motion?.resume?.(button);
             button.hidden = false;
             App.nativeChat?.sync();
@@ -519,7 +526,12 @@
     changed();
   }, { passive: true });
   window.visualViewport?.addEventListener("resize", changed, { passive: true });
-  document.addEventListener("selectionchange", () => { if (!window.getSelection()?.isCollapsed) pause(); });
+  document.addEventListener("focusin", syncButton);
+  document.addEventListener("focusout", syncButton);
+  document.addEventListener("selectionchange", () => {
+    if (!window.getSelection()?.isCollapsed) pause();
+    else if (button?.hidden) syncButton();
+  });
   // Locked on the way up, the question stayed behind the card of an approval
   // that came meanwhile. Back, it stands at once where Send would have it.
   let sentRun = null;
