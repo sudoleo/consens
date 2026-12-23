@@ -1,5 +1,5 @@
 {
-  "sources": "609679748c1f",
+  "sources": "cb90eca80352",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -674,7 +674,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.f33b7c6b180b.css",
+    "app": "/static/dist/app.f684d00a8516.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -682,7 +682,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "1446c42696d6",
+      "hash": "0275e3d58564",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -789,8 +789,8 @@
     }
   },
   "previous_assets": [
+    "app.f33b7c6b180b.css",
     "app.4bdff0ef8eb4.css",
-    "app.c52de002ee1f.css",
     "app.c128b577c5f5.js",
     "app.a2ddc0384e95.js",
     "auth.f8f571fc89e4.js",
