@@ -15,6 +15,7 @@ from app.core.security import (
     AuthenticationUnavailable,
     auth_unavailable_error,
 )
+from app.services import mcp_connections
 from app.services.chat_store import (
     CHAT_PAGE_SIZE,
     CHAT_PAGE_SIZE_MAX,
@@ -57,6 +58,7 @@ class ChatCreateRequest(BaseModel):
     # leaves it, at the latest chat_store.TEMPORARY_CHAT_TTL after its last
     # message.
     temporary: bool = False
+    mcp_servers: mcp_connections.Selection | None = None
 
     @field_validator("title")
     @classmethod
@@ -166,7 +168,7 @@ def create_chat(
     require_agent_access(uid)
     try:
         chat = _store().create_chat(uid, title=(payload.title if payload else "") or "", execution_mode="agent",
-                                    temporary=temporary)
+                                    temporary=temporary, mcp_servers=payload.mcp_servers if payload else None)
         return {"status": "success", "chat": chat}
     except Exception as exc:
         _raise_store_error(exc, operation="create chat", uid=uid)

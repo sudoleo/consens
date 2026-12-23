@@ -24,7 +24,7 @@ from app.core.security import (
     require_ai_consent,
 )
 from app.core import security
-from app.services import agent_quota, agent_vm, connect_access, dictation
+from app.services import agent_quota, agent_vm, connect_access, dictation, mcp_connections
 from app.services.usage_repository import (
     FirestoreUsageRepository,
     UsageRunNotFound,
@@ -110,6 +110,7 @@ def get_user_status(request: Request, background_tasks: BackgroundTasks):
             # Agent is open to every signed-in account; premium
             # models inside it still follow is_pro.
             "agent_access": True,
+            **({"mcp_enabled": True} if mcp_connections.configured() else {}),
             "tier": entitlements.tier,
             "attachments": entitlements.attachments,
             "resolve": entitlements.resolve,

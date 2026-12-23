@@ -36,10 +36,9 @@ def server(tmp_path):
            "CONNECT_ACCESS": "all", "CONNECT_CLAUDE": "all", "CONNECT_CHATGPT": "all"}
     env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
     assert_safe_e2e_environment(env)
-    # The account starts empty: a reviewer another file chose would check these answers too.
-    url = f"http://{env['FIRESTORE_EMULATOR_HOST']}/emulator/v1/projects/{E2E_PROJECT_ID}/databases/(default)/documents"
-    with urllib.request.urlopen(urllib.request.Request(url, method="DELETE"), timeout=30):
-        pass
+    # Other files use the same account and emulator: a reviewer chosen there would check the answers here as well.
+    emptied = urllib.request.Request(f"http://{env['FIRESTORE_EMULATOR_HOST']}/emulator/v1/projects/{E2E_PROJECT_ID}/databases/(default)/documents", method="DELETE")
+    urllib.request.urlopen(emptied, timeout=10).close()
     base, log = f"http://127.0.0.1:{PORT}", tmp_path / "server.txt"
     with log.open("w", encoding="utf-8") as out:
         process = subprocess.Popen([sys.executable, "-m", "uvicorn", "tests.e2e.connect_real_server:app", "--port", str(PORT), "--log-level", "warning"],

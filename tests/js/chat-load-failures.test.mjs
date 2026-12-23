@@ -89,16 +89,29 @@ describe("the chat list", () => {
 describe("an opened chat's messages", () => {
   function conversation(responses) {
     const { window } = loadScripts([]);
+    const remember = vi.fn();
+    window.App.agentMcp = { remember };
     const fetch = vi.fn(async () => responses.shift());
     const load = Function("window", "fetch", `
       const auth = {currentUser: {uid: 'user', getIdToken: async () => 'token'}};
       const authState = {generation: 1};
       const isCurrentAuthenticatedUser = () => true;
-      ${slice("async function loadBookmarkConversationOnce", "// Chat and turn IDs the server issues")}
+      ${slice("async function loadBookmarkConversationOnce", "const isChatId =")}
       return loadBookmarkConversation;
     `)(window, fetch);
-    return { load, fetch };
+    return { load, fetch, remember };
   }
+
+  it("include the server selection for editing the first question, only for chats saved here", async () => {
+    const chat = "a".repeat(32), ids = ["b".repeat(32)];
+    const { load, remember } = conversation([
+      json(200, { chat_id: chat, mcp_servers: ids, turns: [] }),
+      json(200, { chat_id: "pc_home_" + chat, mcp_servers: ids, turns: [] }),
+    ]);
+    await load("b1");
+    await load("pc_home_" + chat);
+    expect(remember.mock.calls).toEqual([[chat, ids]]);
+  });
 
   it("are asked for again after a proxy's error page, which is no JSON", async () => {
     const { load, fetch } = conversation([page(502), json(200, { chat_id: "c1", turns: [{ id: "t1" }] })]);

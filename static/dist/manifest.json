@@ -1,5 +1,5 @@
 {
-  "sources": "c3ff500db9e2",
+  "sources": "a0e0bc946a39",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -12,6 +12,7 @@
     "static/css/admin.css",
     "static/css/agent-chat.css",
     "static/css/agent-google.css",
+    "static/css/agent-mcp.css",
     "static/css/agent-workspace.css",
     "static/css/answer-shapes.css",
     "static/css/auth-modal.css",
@@ -93,6 +94,7 @@
     "static/js/agent-github.js",
     "static/js/agent-google.js",
     "static/js/agent-live.js",
+    "static/js/agent-mcp.js",
     "static/js/agent-memory.js",
     "static/js/agent-mode.js",
     "static/js/agent-review.js",
@@ -664,19 +666,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.d4a59f66400a.js",
+      "src": "/static/dist/head.f307224d7844.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.df46ed7cf39c.js",
+      "src": "/static/dist/auth.d84657daf58f.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.7dc0d725a2c5.js",
+      "src": "/static/dist/firebase.9500792a3404.js",
       "module": true,
       "defer": false
     },
@@ -688,13 +690,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.61eafdc41b32.js",
+      "src": "/static/dist/app.5c38216fea7f.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.4c65a3c64196.css",
+    "app": "/static/dist/app.22053bc3b42d.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -702,10 +704,11 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "3683bbdc2a0b",
+      "hash": "cd0e731e1026",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
+        "static/css/agent-mcp.css",
         "static/css/agent-workspace.css",
         "static/css/answer-shapes.css",
         "static/css/auth-modal.css",
@@ -814,18 +817,18 @@
     }
   },
   "previous_assets": [
-    "app.fccf52406439.css",
-    "app.fc341ae02a85.css",
-    "app.dc9338d5b7ac.js",
-    "app.5fdc55cf5094.js",
-    "auth.189c21b4f3a6.js",
-    "auth.4d13b12d42b3.js",
+    "app.eb35e1823dfc.css",
+    "app.d69a07e0832d.css",
+    "app.ec5d80062256.js",
+    "app.c1b26aa4dc08.js",
+    "auth.8c28b4b2e06c.js",
+    "auth.00ddbeb088bf.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
-    "firebase.21693709af06.js",
-    "firebase.518378cb93d5.js",
-    "head.0cb2beb6fc88.js",
-    "head.d108a3aa85c4.js",
+    "firebase.262b8abef43d.js",
+    "firebase.2e96e55631cf.js",
+    "head.30016611095c.js",
+    "head.8de17294bf79.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",

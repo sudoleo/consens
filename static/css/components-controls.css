@@ -170,6 +170,7 @@ input:checked+.slider {
 }
 
 input:checked+.slider:before {
+  background-color: var(--button-text);
   transform: translateX(26px);
 }
 

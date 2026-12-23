@@ -126,7 +126,8 @@ def test_ios_selection_returns_titles_only_and_keeps_memory_confirmation_reachab
     with phone(browser, phase4_server, native_chat=True, width=width, height=height, lang="de") as page:
         paragraph = passage(page)
         paragraph.dispatch_event("pointerdown", {"pointerType": "touch", "isPrimary": True})
-        assert select(paragraph) == {"ask": "Dazu fragen", "add": "Merken", "correct": "Gedächtnis korrigieren"}
+        # An app that does not ask for the list takes the entries it knows out of these, each a plain title.
+        assert select(paragraph) == {"ask": "Dazu fragen", "side": "Nebenbei fragen", "add": "Merken", "correct": "Gedächtnis korrigieren"}
         # The touch fallback must stay gone after its ordinary settle timer.
         page.wait_for_timeout(450)
         expect(page.locator("#memorySelectionMenu")).to_be_hidden()

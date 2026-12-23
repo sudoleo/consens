@@ -5,11 +5,13 @@
   "use strict";
   const App = window.App = window.App || {};
 
-  // What a card asks: the pause, and how many halts have joined it.
+  // What a card asks: the pause, how many halts have joined it, and for a tool
+  // of the user's own the exact call it shows.
   function seen(hold) {
-    return { id: hold.id, revision: Number.isInteger(hold.revision) && hold.revision > 0 ? hold.revision : 0 };
+    return { id: hold.id, mcpHash: hold.mcp?.hash,
+      revision: Number.isInteger(hold.revision) && hold.revision > 0 ? hold.revision : 0 };
   }
-  const same = (a, b) => Boolean(a && b) && a.id === b.id && a.revision === b.revision;
+  const same = (a, b) => Boolean(a && b) && a.id === b.id && a.revision === b.revision && a.mcpHash === b.mcpHash;
 
   // A card, or a reason that joined it, may come up right under a finger on
   // its way down, which meant what stood there before, or the page itself. So

@@ -130,8 +130,8 @@ def test_tokens_and_costs_are_for_admins_only():
         assert part in delegation
     # Everywhere else the words a reader sees speak of the allowance.
     admin_parts = {"static/js/agent-activity.js", "static/js/agent-delegation.js", "static/js/sidebar-quota.js"}
-    # A connected app's access token (Settings › Memory) is a key the reader
-    # copies, not a count of model tokens.
+    # Access tokens (Settings › Memory) and the bearer token for a user's
+    # own MCP server are credentials. Still check the rest of the MCP copy.
     template = (ROOT / "templates/index.html").read_text(encoding="utf-8")
 
     def lines(start, end):
@@ -140,8 +140,13 @@ def test_tokens_and_costs_are_for_admins_only():
 
     access = {*lines('<section id="memorySettingsSection"', '<section id="connectionsSettingsSection"'),
               *lines('<dialog id="memoryConnectDialog"', "</dialog>")}
+
+    def usage(text):
+        copy = re.sub(r"\bbearer token\b", "", text.text) if text.source == "static/js/agent-mcp.js" else text.text
+        return re.search(r"\btokens?\b|\$\d", copy, re.I)
+
     assert [str(text) for text in TEXTS
-            if re.search(r"\btokens?\b|\$\d", text.text, re.I) and text.source not in admin_parts
+            if usage(text) and text.source not in admin_parts
             and text.source != "static/js/memory-connections.js"
             and not (text.source == "templates/index.html" and text.line in access)] == []
 

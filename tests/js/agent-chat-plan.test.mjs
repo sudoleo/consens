@@ -213,8 +213,13 @@ describe('a message on the own plan', () => {
       expect(host.querySelector('[role=alert] > .agent-hold-reason + .agent-hold-ran').textContent).toBe('This step was running and was cut off.');
       expect(host.querySelector('.agent-hold-evidence-text').textContent).toBe('rm -r data');
       expect([...host.querySelectorAll('.agent-hold-actions button')].map(button => [button.textContent, button.classList.contains('btn')])).toEqual([['Stop here', false], ['Let it continue', false]]);
+      // Nobody can have read the card yet: a click on its way takes nothing (hold-guard.js).
+      const press = () => [...host.querySelectorAll('button')].find(button => button.textContent === label).click();
+      expect(host.querySelector('[data-settling]')).not.toBeNull();
+      press();
       await vi.waitFor(() => expect(host.querySelector('[data-settling]')).toBeNull());
-      [...host.querySelectorAll('button')].find(button => button.textContent === label).click();
+      expect(decided).toEqual([]);
+      press();
       await vi.waitFor(() => expect(decided).toEqual([expect.objectContaining({ id: hold.id, action })]));
       end();
       await running;

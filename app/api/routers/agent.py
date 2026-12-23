@@ -28,13 +28,14 @@ from app.services.agent_comparison import AgentPreferences, comparison_selection
 from app.services.agent_runs import AgentRunStore, get_agent_turn_context
 from app.services.agent_sessions import HoldActionRefused, NotesFull
 from app.services.agent_policy import AgentPolicy
+from app.services import agent_mcp, mcp_connections
 from app.services.agent_delegation import DelegationLoop
 from app.services.agent_provider_limits import AgentProviderCooldown, agent_failure, provider_cooldowns
 from app.services.agent_tools import configured_model
 from app.services.chat_branches import Beside
 from app.services.agent_runtime import AgentCapacityExceeded, AgentStreamingResponse, agent_capacity
 from app.services.agent_background import AgentRunDuplicate, AgentRunStopped, AgentShuttingDown, agent_background
-from app.services.chat_store import normalize_question, ChatNotFound, TurnStatusConflict, _idempotent_turn_id
+from app.services.chat_store import branch_servers, normalize_question, ChatNotFound, TurnStatusConflict, _idempotent_turn_id
 from app.services.llm.agent_client import (PRO_REASONING_EFFORTS, REASONING_EFFORT_PATTERN, AgentCompletion, agent_model,
                                            agent_model_options, default_agent_model_id, free_default_effort,
                                            resolve_agent_model)
@@ -361,15 +362,18 @@ def _final(uid, payload, store, turn):
     settings = turn.get("agent_settings") or {}
     google_data = bool(settings.get("google_data"))
     google_consent = google_data and settings.get("google_data_consent") is True
+    servers = []
     if not google_data:
         try:
             chat = store._chat_ref(uid, payload.chat_id).get().to_dict() or {}
+            servers = branch_servers(chat)
             google_data = bool(chat.get("google_data"))
             google_consent = google_data and chat.get("google_consent") is True
         except Exception as exc:
             # A hint for the composer only; the server rule still enforces consent.
             logging.warning("Agent chat Google marker unavailable category=%s", safe_exception(exc))
     final = {"chat_id": payload.chat_id, "turn_id": turn["id"], "turn": turn,
+             **({"mcp_servers": servers} if servers else {}),
              "response": turn.get("consensus", ""), "execution_mode": "agent", "bookmark_meta": bookmark_meta,
              "google_data": google_data, "google_consent": google_consent, "temporary": _temporary(turn)}
     try:
@@ -667,6 +671,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         reads["recover"].result()
         sweep = sweep_after(store, uid, payload.chat_id, reads["recover"])
         bookmark = reads["bookmark"].result()
+        if (chat_data.get("mcp_servers") and not (beside or watch_run or payload.google_selection
+                                                  or chat_data.get("google_data")) and mcp_connections.configured()):
+            reads["mcp"] = _TURN_READS.submit(mcp_connections.Connections(db_firestore, uid).index)
         # A temporary chat has no bookmark: its id is the page's and unused.
         if not temporary and bookmark.exists and (bookmark.to_dict() or {}).get("chat_id") != payload.chat_id:
             raise TurnStatusConflict("Bookmark belongs to another conversation")
@@ -805,7 +812,14 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                                   summary=history_summary, corrected=turn.get("chat_answer_corrected"),
                                   before=beside.turns if beside else None)
         cancellation = ProviderCancellation()
+        servers = {}
+        if not (beside or watch_run or google_data) and chat_data.get("mcp_servers") and "mcp" in reads:
+            try:
+                servers = agent_mcp.enabled(reads["mcp"].result(), chat_data["mcp_servers"])
+            except Exception:
+                logging.warning("MCP index unavailable")
         loop = DelegationLoop(store=store, uid=uid, chat_id=payload.chat_id, turn_id=turn["id"],
+                         mcp_servers=servers,
                          model=model, messages=messages, api_key=key or "", cancellation=cancellation,
                          completion_factory=AgentCompletion, policy=policy, file_context=file_context,
                          google_selection=payload.google_selection,
@@ -1372,7 +1386,8 @@ def hurry_agent_note(request: Request, chat_id: str, request_id: str, note_id: s
         _raise_store_error(exc, operation="hurry agent note", uid=uid)
 
 
-def _decide_hold(store, uid, chat_id, request_id, turn_id, hold_id, action, text="", choice=None, revision=None):
+def _decide_hold(store, uid, chat_id, request_id, turn_id, hold_id, action, text="", choice=None, revision=None,
+                 mcp_hash=None):
     """The user's decision on the run's open hold: saved on its root
     (decide_hold) and, when this process runs it, handed to the run at once
     (DelegationLoop.receive), not with its watcher's next look, which still
@@ -1381,11 +1396,11 @@ def _decide_hold(store, uid, chat_id, request_id, turn_id, hold_id, action, text
     pause stays decidable. Raises as decide_hold when neither knows it open."""
     loop = agent_background.run_loop(uid, chat_id, request_id)
     try:
-        saved = store.decide_hold(uid, chat_id, turn_id, hold_id, action, text, choice, revision)
+        saved = store.decide_hold(uid, chat_id, turn_id, hold_id, action, text, choice, revision, mcp_hash)
     except NotesFull:
         raise
     except TurnStatusConflict:
-        if loop is None or not loop.decide_unsaved(hold_id, action, text, choice, revision):
+        if loop is None or not loop.decide_unsaved(hold_id, action, text, choice, revision, mcp_hash):
             raise
         return
     if loop is not None:
@@ -1406,6 +1421,7 @@ class AgentHoldDecision(BaseModel):
     # halt that joined the card after it opens as the next card. An older
     # page sends none: the decision covers all.
     revision: Optional[int] = Field(default=None, ge=0, le=1_000_000)
+    mcp_hash: Optional[str] = Field(default=None, max_length=64)
 
 
 @router.post("/agent/chats/{chat_id}/requests/{request_id}/hold")
@@ -1434,12 +1450,12 @@ def decide_agent_hold(request: Request, chat_id: str, request_id: str, payload: 
             return JSONResponse({"error": "This response is no longer running.", "code": "not_running"}, status_code=409)
         try:
             _decide_hold(store, uid, chat_id, request_id, turn_id, payload.id, payload.action, text, payload.choice,
-                         payload.revision)
+                         payload.revision, payload.mcp_hash)
         except NotesFull as exc:
             # Nothing decided: the card stays for another answer.
             return JSONResponse({"error": str(exc), "code": "notes_full"}, status_code=409)
         except HoldActionRefused as exc:
-            # "deny" on a pause it is no answer to (agent_sessions.deniable).
+            # Nothing decided. The user can still decline a tool call.
             return JSONResponse({"error": str(exc), "code": "invalid_action"}, status_code=422)
         except TurnStatusConflict as exc:
             return JSONResponse({"error": str(exc), "code": "hold_over"}, status_code=409)

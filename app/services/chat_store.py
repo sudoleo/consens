@@ -21,7 +21,7 @@ import time
 import unicodedata
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
-from typing import Callable, TypeVar
+from typing import Callable, Sequence, TypeVar
 
 from firebase_admin import firestore
 from google.api_core.datetime_helpers import DatetimeWithNanoseconds
@@ -441,6 +441,12 @@ def normalize_task_checks(value: object) -> list[int]:
     return sorted(checks)
 
 
+def branch_servers(chat):
+    if chat.get("execution_mode") != "agent" or chat.get("google_data") or chat.get("temporary") or chat.get("side_of"):
+        return []
+    return chat.get("mcp_servers") or []
+
+
 def chat_metadata(chat_id: object, data: object, *, compact: bool = False) -> dict:
     source = data if isinstance(data, dict) else {}
     result = {
@@ -649,7 +655,8 @@ class ChatStore:
         self._transaction_runner = transaction_runner
 
     def create_chat(self, uid: str, *, title: str = "", execution_mode: str = "consensus",
-                    temporary: bool = False, side_of: str | None = None) -> dict:
+                    temporary: bool = False, side_of: str | None = None,
+                    mcp_servers: Sequence[str] | None = ()) -> dict:
         """``side_of``: the chat a temporary one is asked beside (chat_branches.py)."""
         if execution_mode not in {"consensus", "agent"}:
             raise ValueError("Invalid execution mode")
@@ -688,6 +695,15 @@ class ChatStore:
             if existing_snapshot.exists:
                 raise ChatStoreError("Chat ID collision")
             counter = counter_snapshot.to_dict() if counter_snapshot.exists else {}
+            # Only the composer opts in to defaults (None). An explicit
+            # empty list and internal callers such as Watches keep them off.
+            choices = (counter or {}).get("mcp_choices")
+            document.pop("mcp_servers", None)
+            if choices and not side_of and execution_mode == "agent" and (mcp_servers is None or mcp_servers):
+                from app.services.mcp_connections import for_chat
+                selected = for_chat(choices, mcp_servers)
+                if selected:
+                    document["mcp_servers"] = selected
             count = _safe_non_negative_int((counter or {}).get("active_count"))
             if count >= MAX_CHATS_PER_OWNER:
                 raise ChatQuotaExceeded(
@@ -699,7 +715,7 @@ class ChatStore:
                 "schema_version": 1,
                 "active_count": count + 1,
                 "updated_at": firestore.SERVER_TIMESTAMP,
-            })
+            }, merge=True)
             if temporary:
                 self._expire_later(transaction, uid, chat_id)
 
@@ -1180,8 +1196,12 @@ class ChatStore:
         only turns in that lifecycle state; pagination still reflects the full
         page so the cursor stays stable.
         """
-        page = self._list_turn_snapshots(uid, chat_id, limit=limit, cursor=cursor)
-        turns_ref = self._chat_ref(uid, chat_id).collection("turns")
+        ref = self._chat_ref(uid, chat_id)
+        chat = ref.get()
+        if not _is_live_chat(chat):
+            raise ChatNotFound("Chat not found")
+        page = self._list_turn_snapshots(uid, chat_id, limit=limit, cursor=cursor, checked=True)
+        turns_ref = ref.collection("turns")
         visible = []
         for snapshot in page["snapshots"]:
             data = snapshot.to_dict() or {}
@@ -1195,6 +1215,7 @@ class ChatStore:
         ]
         return {
             "turns": turns,
+            "mcp_servers": branch_servers(chat.to_dict() or {}),
             "next_cursor": page["next_cursor"],
             "has_more": page["has_more"],
         }
@@ -1432,7 +1453,7 @@ class ChatStore:
                 "schema_version": 1,
                 "active_count": max(0, count - 1),
                 "updated_at": firestore.SERVER_TIMESTAMP,
-            })
+            }, merge=True)
 
         self._transaction(mark_deleting)
         self._purge_chat(uid, chat_id)
@@ -1481,7 +1502,7 @@ class ChatStore:
                 "schema_version": 1,
                 "active_count": max(0, count - 1),
                 "updated_at": firestore.SERVER_TIMESTAMP,
-            })
+            }, merge=True)
             transaction.set(job_ref, _new_deletion_job(uid, chat_id, now))
             return chat.get("side_chat_id")
 

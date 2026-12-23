@@ -30,7 +30,7 @@ from app.services import persistence_guard
 from app.services.agent_runs import early_marks, in_history
 from app.services.agent_sessions import review_tail
 from app.services.chat_store import (CHAT_STATUS_ACTIVE, TURN_PAGE_SIZE_MAX, ChatNotFound, TurnStatusConflict,
-                                     latest_question_preview, turn_detail)
+                                     branch_servers, latest_question_preview, turn_detail)
 
 COPIED_FIELDS = frozenset({
     "schema_version", "status", "question", "mode", "execution_mode", "deep_search", "selected_models",
@@ -114,14 +114,18 @@ def _write_all(store, uid, chat_id, writes, sources):
             if first:
                 # A Google turn may have arrived while reading the source.
                 # Its rules must apply from the first copied message on.
-                google = False
+                google, servers = False, []
                 for source in sources:
                     data = store._chat_ref(uid, source).get(transaction=tx).to_dict()
                     if not _live(data):
                         raise ChatNotFound("Chat not found")
                     google = google or bool(data.get("google_data"))
+                    if len(sources) == 1:
+                        servers = branch_servers(data)
                 if google:
                     tx.update(chat_ref, {"google_data": True})
+                elif servers:
+                    tx.update(chat_ref, {"mcp_servers": servers})
             for ref, document in batch:
                 tx.set(ref, document)
         store._transaction(operation)

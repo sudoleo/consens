@@ -120,11 +120,21 @@ class Computer:
         shutil.rmtree(self.home, ignore_errors=True)
 
 
-@pytest.fixture()
-def served(tmp_path):
-    # The account of the test before is gone, with its choice and its computer.
+def empty_account():
+    """Every file shares the account and the emulator: no choice and no computer goes from one test to the next."""
     emulator, project = os.environ["FIRESTORE_EMULATOR_HOST"], E2E_PROJECT_ID
     httpx.delete(f"http://{emulator}/emulator/v1/projects/{project}/databases/(default)/documents").raise_for_status()
+
+
+@pytest.fixture()
+def account():
+    empty_account()
+    yield
+    empty_account()
+
+
+@pytest.fixture()
+def served(tmp_path, account):
     folder = tmp_path / "script"
     folder.mkdir()
     (folder / "script.json").write_text(json.dumps(SCRIPT), encoding="utf-8")
