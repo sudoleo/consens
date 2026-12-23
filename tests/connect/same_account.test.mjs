@@ -103,3 +103,53 @@ for (const author of ["claude", "chatgpt"]) {
     }
   });
 }
+
+/** The reviewer's program is asked who is signed in, and `meanwhile` happens before it has answered. */
+async function askedFor(t, { depth, click, before = () => {}, meanwhile }) {
+  const all = await computer(t, { pace: 8 });
+  const { app, server, drivers: { claude: driver } } = all;
+  app.checks.room = async () => true;
+  const out = [];
+  await signedIn(all, "chatgpt", { before: () => {}, out: [] });
+  const person = await signedIn(all, "claude", { before: () => {}, out });
+  let mark = 0;
+  driver.marks = () => mark;
+  await app.providers.look("claude");
+  const changes = { move: () => { mark += 1; }, signIn: () => { person.id = "b"; mark += 1; } };
+  const { whose } = driver;
+  let asked = 0;
+  driver.whose = async () => {
+    asked += 1;
+    const found = await whose();
+    meanwhile(changes, asked);
+    return found;
+  };
+  const chat = await newChat(server);
+  const check = { source: "other", model_id: MODELS.claude, depth, findings_to_agent: true };
+  const send = () => server.ask("POST", "/agent", question(chat, "steps", { model_id: MODELS.chatgpt, ...(click ? {} : { check }) }));
+  const begin = async () => { before(changes); changes.move(); };
+  if (!click) await begin();
+  const { turn } = (await send()).frames.at(-1).data;
+  if (click) {
+    await begin();
+    await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, { client_request_id: "check-1", model_id: MODELS.claude, reasoning_effort: "default", findings_to_agent: true });
+  }
+  await until(() => app.runs.idle);
+  assert.ok(asked, "it was asked who is signed in");
+  return [...new Set(out)];
+}
+
+for (const how of [{ depth: "answer" }, { depth: "work" }, { depth: "along" }, { click: true }]) {
+  const name = how.click ? "on a click" : how.depth;
+  test(`who signs in while it is still being looked up gets nothing: ${name}`, async (t) => {
+    for (const nth of [1, 2, 3]) {
+      const meanwhile = ({ move, signIn }, asked) => { if (asked === nth) signIn(); else if (asked < nth) move(); };
+      assert.deepEqual(await askedFor(t, { ...how, meanwhile }), [], `during look ${nth}`);
+    }
+  });
+
+  test(`who had signed in before is the one asked, and the same account keeps its check: ${name}`, async (t) => {
+    assert.deepEqual(await askedFor(t, { ...how, before: ({ signIn }) => signIn(), meanwhile: () => {} }), ["check by b"]);
+    assert.deepEqual(await askedFor(t, { ...how, meanwhile: ({ move }, asked) => { if (asked < 3) move(); } }), ["check by a"]);
+  });
+}

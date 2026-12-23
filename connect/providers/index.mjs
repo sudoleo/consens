@@ -350,6 +350,19 @@ export class Providers {
     if (open()) this.unsure[id] = true;
   }
 
+  /**
+   * Who is signed in at the moment something is asked for that goes out only
+   * later. The answer to that can take a while: is it somebody else than known
+   * before, and the marks moved meanwhile, they may have signed in after it was
+   * asked for, and nobody chose them.
+   */
+  async chosen(id) {
+    const [was, marks] = [this.account(id), this.drivers[id].marks()];
+    await this.fresh(id);
+    const who = this.account(id);
+    return who === was || marks === this.drivers[id].marks() ? who : UNKNOWN;
+  }
+
   async find(id) {
     const from = this.from(id);
     let found = {};

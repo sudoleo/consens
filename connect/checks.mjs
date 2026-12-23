@@ -71,7 +71,7 @@ export class Checks {
     const { chat, check } = run;
     this.reviews.mender.forget(chat);
     for (const other of this.runs.of(chat)) if (other.mending) this.runs.stop(chat, other.request, "newer_message");
-    if (check?.source === "other") run.reader = this.runs.gate.settled(check.provider);
+    if (check?.source === "other") run.reader = this.runs.gate.chosen(check.provider);
   }
 
   /**
@@ -151,7 +151,7 @@ export class Checks {
     const wish = this.wish({ provider: turn.provider, check });
     if (gate.refused({ ground, wish })) return;
     const { who = UNKNOWN } = store.get(turn.chat_id).sessions[turn.provider] || {};
-    this.reviews.start(turn, { ...this.wanted(check), log: kept, ground, wish, whose: this.whose({ check, who, reader: gate.settled(check.provider) }) });
+    this.reviews.start(turn, { ...this.wanted(check), log: kept, ground, wish, whose: this.whose({ check, who, reader: gate.chosen(check.provider) }) });
   }
 
   /** Where the answer of a turn was written. Of several answers each has its own copy of the project. */

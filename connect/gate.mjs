@@ -44,6 +44,11 @@ export class Gate {
     return this.account(provider);
   }
 
+  /** The same for a check, which keeps to that account until it is over. */
+  chosen(provider) {
+    return this.providers.chosen(provider);
+  }
+
   /** `begin` of a request by `run`, whose plan can be used up meanwhile (`spent`). `given()` is what holds after the look. */
   async last(run, given) {
     await this.settled(run.provider);
