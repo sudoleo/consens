@@ -573,6 +573,8 @@ unberührt und darf dabei arbeiten.
 - **Ordner und Zugriff wie das Original in diesem Moment, nie mehr.** Hat jemand dem Original
   Rechte genommen, hat die Kopie sie auch nicht. Schlüssel gehen nicht mit: Die nächste
   Frage mit `folder` oder `all` braucht wieder die Unterschrift des Geräts, das sie stellt.
+  Eingeschaltete Skills und Werkzeuge hat der neue Chat mit `all` wie jeder andere, und wer
+  eines ausschaltet, beendet auch hier die Antwort, die es nutzt.
 - **Dateien werden nicht zurückgedreht.** Im Projektordner arbeiten beide Chats an denselben
   Dateien, so wie sie jetzt sind. Aus dem eigenen Ordner des Chats (`own`) bekommt
   der neue eine Kopie des heutigen Stands.
@@ -586,7 +588,7 @@ Chat; `fresh` ersetzt ihn (`connect/beside.mjs`). Gefragt wird mit `POST /agent`
 - Vor jeder Frage liest er den Chat daneben im aktuellen Stand, auch die Antwort, die dort
   gerade entsteht. Der Chat selbst erfährt davon nichts.
 - Er kann nur antworten und im Netz lesen: keine Befehle, keine Dateien, keine Helfer, keine
-  Prüfung von selbst. Er läuft in einem leeren Ordner, neben der Antwort des Hauptchats und ohne ihr
+  Skills oder Werkzeuge des Nutzers, keine Prüfung von selbst, keine Mitteilung. Er läuft in einem leeren Ordner, neben der Antwort des Hauptchats und ohne ihr
   den Platz zu nehmen. Von Anhängen kennt er nur die Namen.
 - Gegen einen Chat mit `folder` oder `all` braucht auch die Nebenfrage die Unterschrift: Sie liest, was dort steht.
 - Er geht mit dem Hauptchat oder einen Tag nach der letzten Frage. `…/branch` auf seine ID
