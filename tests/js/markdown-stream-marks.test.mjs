@@ -7,7 +7,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 function boot() {
   const app = loadScripts([
     "static/vendor/marked/12.0.2/marked.min.js",
-    "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+    "static/vendor/dompurify/3.5.2/dist/purify.min.js",
     "static/vendor/katex/0.19.0/dist/katex.min.js",
     "static/vendor/katex/0.19.0/dist/contrib/auto-render.min.js",
     "static/js/math-render.js",
@@ -117,7 +117,7 @@ describe("marks of an answer that is still arriving", () => {
   it("sets a formula that arrived before KaTeX where it stands on the page", async () => {
     const { window, document } = loadScripts([
       "static/vendor/marked/12.0.2/marked.min.js",
-      "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+      "static/vendor/dompurify/3.5.2/dist/purify.min.js",
       "static/js/math-render.js",
       "static/js/markdown-stream.js",
     ], {
