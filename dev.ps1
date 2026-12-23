@@ -15,9 +15,13 @@ Run the project's existing local checks. See docs/testing.md for setup.
 .EXAMPLE
 .\dev.ps1 update
 #>
+# What it does not know it refuses: a stray word would otherwise start a whole run.
+[CmdletBinding(PositionalBinding = $false)]
 param(
+    [Parameter(Position = 0)]
     [ValidateSet('check', 'update', 'help')]
     [string]$Command = 'help',
+    [Parameter(Position = 1)]
     [ValidateSet('changed', 'frontend', 'backend', 'browser', 'rules', 'ios')]
     [string]$Target,
     [string[]]$TestPath,
