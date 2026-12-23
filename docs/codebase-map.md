@@ -9351,8 +9351,8 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
   (`body._corrections`). Die Kopfzeile bietet Anzahl und „Jetzt aktualisieren“
   für alle Änderungen, auf schmalen Flächen „Aktualisieren (2)“ mit der
   jeweiligen Anzahl. Die Leiste steht vor dem Aktivitäts-`details` auf
-  derselben Zeile. Dessen `summary` zeigt rechts das Listensymbol für
-  „Aktivität“ anstelle des Pfeils. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
+  derselben Zeile. Dessen `summary` zeigt rechts „Details“ mit dem
+  aufklappenden Pfeil. In schmalen Spalten bleibt der Text für Screenreader erhalten. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
   Leertaste übernimmt einen Befund, auch wenn er mehrere Stellen umfasst.
   `rememberDraft` hält die Zitate (`dissent[].target`) zur jeweiligen
   Befund-ID fest, solange die Prüfung läuft. Nach der Korrektur fehlen

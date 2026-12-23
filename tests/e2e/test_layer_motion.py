@@ -59,7 +59,7 @@ def test_keyboard_ring_follows_navigation_after_touch_and_mouse(phone):
     expect(cancel).to_have_css("outline-style", "solid")
     cancel.click()
     expect(confirm).to_be_hidden()
-    phone.evaluate("() => App.modalDialog.open(helpModal, {focus: closeHelpModal})")
+    phone.evaluate("() => App.modalDialog.open(helpModal, {focus: document.getElementById('closeHelpModal')})")
     close = phone.locator("#closeHelpModal")
     expect(close).to_be_focused()
     expect(close).to_have_css("outline-style", "none")
