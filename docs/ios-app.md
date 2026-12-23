@@ -293,6 +293,14 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
   mit dem Ziel als VoiceOver-Beschriftung. Die Tabs bleiben auf der
   Übersicht erreichbar, solange die Tastatur geschlossen ist.
+- **Eine Zeile im Verlauf nach links ziehen** zeigt daneben Anheften und
+  Löschen (`native-list-swipe.js`, im Web gezeichnet wie die Zeile selbst):
+  dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
+  demselben „Rückgängig“. Senkrecht scrollt die Liste, ein Tipp daneben oder
+  ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
+  das Menü.
+- **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
+  Tipp auf Verlauf öffnet die Liste wieder.
 - **Watches** bietet vier Beispiele. Darunter steht dasselbe schmale Feld wie
   im Chat (`.wc.is-resting`). Zeitplan und Endbedingung erscheinen, sobald
   es den Fokus oder Text hat. Eigene Ergänzungen oder eine

@@ -1292,7 +1292,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-navigation.js`** (Gruppe `auth` nach `popover.js`) verbindet
   die SwiftUI-Leiste (`AppTabBar`) mit den vorhandenen Ansichten von
   `/app`. Die Seite meldet den jeweils vordersten Bereich aus
-  `#systemPromptModal`, `#appSidebar.active` und `#viewSwitch[data-active]`.
+  `#systemPromptModal`, `#appSidebar.active` und `#viewSwitch[data-active]`;
+  die Aufgaben (`body.is-tasks-view`) zählen zum Verlauf, dessen Tab dort die
+  Liste wieder öffnet.
   `consens-native:navigate` bedient die vorhandenen Schalter. Beim Ziehen
   über die Tabs zeigt `TabSlide` das Ziel lokal. Erst Loslassen löst einen
   Wechsel aus. Die App markiert das Ziel schon im Tipp; `preventDefault()`
@@ -1386,6 +1388,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `DoorTests.swift`; das Ereignis steht in `Fixtures/bridge/entrance.json`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
+- **`native-list-swipe.js`** (Gruppe `auth` nach `native-entry.js`, wirkt nur
+  mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
+  Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Die Aktionen liefert
+  `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
+  Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
+  Schublade einem Finger folgt. Tests in `tests/js/native-list-swipe.test.mjs`
+  und `tests/e2e/test_ios_navigation.py`.
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
   - **`App.format`**: eine Locale (`en-US`, die der Oberfläche), nie die des
     Browsers. `date(v, {year: "auto"|true|false, weekday, timeZone})` →
