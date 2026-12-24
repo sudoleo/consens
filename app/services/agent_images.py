@@ -162,17 +162,18 @@ class ImageMaker:
                                               cancellation=cancellation)
         except image_generation.ImageError as exc:
             return self._failed(exc.code, ref)
+        from app.services.agent_delegation import _through_outage
         # Paid for from here on, whatever becomes of it.
         loop.book_service("image", picture.cost_nanos, service="image")
         with self.lock:
             self.made += 1
         cancellation.raise_if_cancelled()
         try:
-            meta = self._files().save(
+            meta = _through_outage(lambda: self._files().save(
                 loop.uid, loop.chat_id, raw=picture.data, name=file_name(prompt), mime=picture.mime,
                 extraction={"status": "ready", "parts": [], "warnings": []}, cancellation=cancellation,
                 extra={"kind": "made_image", "turn_id": loop.turn_id,
-                       "origin": {"source": "made", "ref": ref, "caption": prompt[:300]}})
+                       "origin": {"source": "made", "ref": ref, "caption": prompt[:300]}}), "picture write")
         except FileUnavailable as exc:
             # The store's own words: it is full, or there is none here.
             return {**self._failed("storage", ref), "reason": f"{REASONS['storage']} {exc}", "note": "The user sees no picture."}

@@ -7383,6 +7383,10 @@ nahm nur 0–3 an. Seitdem:
   Lease „pending“, und der Reaper schloss ihn leer, ohne Antwort, Aktivität
   und Arbeitsbericht. Jetzt bis zu vier Versuche über 3,5 s bei
   vorübergehenden Fehlern; `finish_run` beendet den Lauf genau einmal.
+  Ebenso (`_through_outage`, sechs Versuche über 3,1 s) der Beleg und der
+  Claim eines Schritts, das Speichern eines Vergleichs und eines gemachten
+  Bildes: Am Claim endete sonst der ganze Lauf, und bezahlte Antworten und
+  Bilder holte sich der Agent ein zweites Mal.
 - *Der zweite Versuch geht an einen anderen Endpunkt* (seit 2026-11-09). Was
   einen Versuch bricht (Ausfall, hängender Host, Filter), gehört meist zu
   seinem Endpunkt, und die Sitzung des Chats (`x-session-id`) schickte den

@@ -262,6 +262,7 @@ class ComparisonTools:
         (AgentSessionStore.save_review); a newer snapshot that folds it in
         is saved as one too, never without its check. A latest save that
         failed is not carried on: its caller puts the answer back."""
+        from app.services.agent_delegation import _through_outage
         with self.lock:
             data = self._checkpoint(status)
             self._snapshots += 1
@@ -276,8 +277,10 @@ class ComparisonTools:
                 latest = self._latest_due
             extra = {**({"chat_fields": fields} if fields else {}), **({"latest": True} if latest else {})}
             try:
-                self.loop.store.save_review(self.loop.uid, self.loop.chat_id, self.loop.turn_id,
-                                            self.loop.run_token, data, text, **extra)
+                # Paid answers wait to be saved here: failed, the agent would ask for them anew.
+                _through_outage(lambda: self.loop.store.save_review(
+                    self.loop.uid, self.loop.chat_id, self.loop.turn_id, self.loop.run_token, data, text, **extra),
+                    "review write")
             finally:
                 if latest:
                     with self.lock:

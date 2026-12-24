@@ -253,8 +253,9 @@ TERMINAL_RETRY_SECONDS = .5
 # Attempts of the run's closing write (_finish_run), TERMINAL_RETRY_SECONDS
 # apart and doubling: 3.5 s in all.
 RUN_END_ATTEMPTS = 4
-# The same for a step's receipt (_settle_step), sooner at first, because the
-# next step waits for it: 3.1 s in all.
+# The same for what else a run may not lose its paid work over (_through_outage:
+# a step's receipt, its claim, the saved comparison), sooner at first, because
+# the next step waits for it: 3.1 s in all.
 RECEIPT_RETRY_SECONDS = .1
 RECEIPT_ATTEMPTS = 6
 
@@ -265,6 +266,19 @@ def _transient_store_error(error):
     transient = (Aborted, DeadlineExceeded, InternalServerError, ServiceUnavailable)
     # Firestore wraps exhausted transaction conflicts in ValueError.
     return isinstance(error, transient) or isinstance(error.__cause__, transient)
+
+
+def _through_outage(call, name):
+    """``call()``, again through a short Firestore outage. It must bear being
+    done twice: a commit may have landed although the client saw an error."""
+    for attempt in range(RECEIPT_ATTEMPTS):
+        try:
+            return call()
+        except Exception as exc:
+            if attempt + 1 == RECEIPT_ATTEMPTS or not _transient_store_error(exc):
+                raise
+            logging.warning("Agent %s retry attempt=%d category=%s", name, attempt + 1, safe_exception(exc))
+            time.sleep(RECEIPT_RETRY_SECONDS * 2 ** attempt)
 
 
 def _run_closed_error(error):
@@ -1116,7 +1130,8 @@ class DelegationLoop(AgentLoop):
             return True
         if self.google_data is not None and not self.google_tools:
             return False
-        found = bool((self.store._chat_ref(self.uid, self.chat_id).get().to_dict() or {}).get("google_data"))
+        chat = _through_outage(self.store._chat_ref(self.uid, self.chat_id).get, "chat read")
+        found = bool((chat.to_dict() or {}).get("google_data"))
         if found and self.google_data is not None:
             self.google_data = True
         return found
@@ -1930,6 +1945,9 @@ class DelegationLoop(AgentLoop):
                      else self._final_review(worker))
         search_limited, waiting = False, False
         delay, recovered_at = .1, time.monotonic()
+        # Claims a short Firestore outage refused, tried again like the
+        # step's receipt (_settle_step): nothing was sent yet.
+        outages = 0
         while True:
             self._check(cancellation)
             tools = [*registry.schemas, *search_tools(model, searches), *server_tools]
@@ -1963,6 +1981,13 @@ class DelegationLoop(AgentLoop):
             except BaseException as exc:
                 if reservation is not None:
                     self.costs.release(reservation)
+                if isinstance(exc, Exception) and _transient_store_error(exc) and outages + 1 < RECEIPT_ATTEMPTS:
+                    logging.warning("Agent claim retry attempt=%d category=%s", outages + 1, safe_exception(exc))
+                    time.sleep(RECEIPT_RETRY_SECONDS * 2 ** outages)
+                    outages += 1
+                    if not worker:
+                        yield from self._events()
+                    continue
                 if isinstance(exc, AgentTokenBudgetExceeded):
                     # The ledger's amounts are micro-euros: the smallest
                     # reservation of this call, its page reads and searches
@@ -2557,21 +2582,11 @@ class DelegationLoop(AgentLoop):
         """Retry only the idempotent receipt write, including ambiguous
         commits. As patient as _finish_run, which refuses a run with an open
         step: a shorter wait here would lose the answer first."""
-        for attempt in range(RECEIPT_ATTEMPTS):
-            try:
-                self.store.settle(self.uid, self.chat_id, self.turn_id, completion=value,
-                                  status=status, step=step, final=False)
-                with self.condition:
-                    self.unsettled.pop(step, None)
-                    self.condition.notify_all()
-                return
-            except Exception as exc:
-                if not _transient_store_error(exc):
-                    raise
-                if attempt + 1 == RECEIPT_ATTEMPTS:
-                    raise
-                logging.warning("Agent receipt write retry attempt=%d", attempt + 1)
-                time.sleep(RECEIPT_RETRY_SECONDS * 2 ** attempt)
+        _through_outage(lambda: self.store.settle(self.uid, self.chat_id, self.turn_id, completion=value,
+                                                  status=status, step=step, final=False), "receipt write")
+        with self.condition:
+            self.unsettled.pop(step, None)
+            self.condition.notify_all()
 
     def worker_completion(self, worker, *, one_off=False, review_round=None):
         """A fresh completion for one request of ``worker``, on the worker's

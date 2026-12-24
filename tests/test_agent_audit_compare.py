@@ -5,6 +5,7 @@ sessions; no judge runs; the reviewers read every answer in the work log;
 and the run goes on after the answers, it does not end with them.
 """
 import json
+import threading
 import time
 
 import pytest
@@ -317,3 +318,30 @@ def test_a_comparison_entry_shows_every_answer_to_the_reviewers():
     # Other tool results stay one text.
     other = review_entry({**entry, "name": "vm_exec"}, text)
     assert isinstance(other["content"], str) and len(other["content"]) < len(text)
+
+
+def test_a_write_the_database_refuses_once_costs_neither_the_answers_nor_the_turn(store, monkeypatch):
+    """Every write of the run falls into a short outage at first: a step's
+    claim ended the whole turn there, and the saved comparison had the agent
+    ask for the paid answers anew."""
+    from google.api_core.exceptions import ServiceUnavailable
+    from app.services import agent_delegation
+    monkeypatch.setattr(agent_delegation, "RECEIPT_RETRY_SECONDS", .001)
+    monkeypatch.setattr(agent_delegation, "TERMINAL_RETRY_SECONDS", .001)
+    script = Advised(then=True)
+    loop = advised_loop(store, script)
+    commit, asked = store.db.run_transaction, threading.local()
+
+    def run(operation):
+        asked.count = getattr(asked, "count", 0) + 1
+        if asked.count % 2:
+            raise ServiceUnavailable("away")
+        return commit(operation)
+    monkeypatch.setattr(store.db, "run_transaction", run)
+    list(loop.run())
+    monkeypatch.setattr(store.db, "run_transaction", commit)
+    turn = saved(store, loop)
+    assert (turn["status"], turn["consensus"]) == ("completed", ANSWER)
+    [result] = tool_results(loop, "compare_models")
+    assert len(result["answers"]) == len(script.asked) == 2
+    assert turn["agent_review"]["status"] == "succeeded"
