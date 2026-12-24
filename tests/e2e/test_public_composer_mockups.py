@@ -71,7 +71,20 @@ def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_serv
         page.wait_for_function("""() => location.hash === '#harness' &&
             Math.abs(document.getElementById('harness').getBoundingClientRect().top -
                 document.querySelector('.site-nav').getBoundingClientRect().bottom) <= 2""")
-        expect(page.locator('.lc-toggle')).to_be_in_viewport(ratio=1)
+        if width < 720:
+            # The heading, the phone and one button: nothing else moves or asks.
+            assert page.evaluate('''() => {
+                const box = selector => document.querySelector(selector).getBoundingClientRect();
+                const device = box('.lc-device'), screen = box('.lc-screen');
+                return box('#review-title').bottom < device.top && device.top < innerHeight / 3 &&
+                    Math.abs(device.left + device.width / 2 - innerWidth / 2) <= 1 &&
+                    Math.abs(screen.height / screen.width - 874 / 402) < .01 && screen.left > device.left &&
+                    device.bottom < box('.lc-toggle').top && box('.lc-toggle').width >= 44;
+            }''')
+            for extra in ('.lc-chapters', '.lc-explainer', '.lc-tools input', '.lc-clock', '.lc-expand'):
+                expect(page.locator(extra)).to_be_hidden()
+        else:
+            expect(page.locator('.lc-toggle')).to_be_in_viewport(ratio=1)
         if width >= 900:
             # As large as the window allows, centred below the chapter controls.
             assert page.evaluate('''() => {
@@ -201,7 +214,12 @@ def test_landing_uses_the_page_language_for_the_video_and_poster(browser, phase4
             source = video.get_attribute("src")
             for index, name in [(2, 'refinement'), (3, 'picture'), (1, 'notes'), (4, 'follow-up'), (0, 'review')]:
                 button = page.locator('.lc-chapters button').nth(index)
-                button.click()
+                if width < 720:
+                    page.evaluate("hash => { location.hash = hash; }", button.get_attribute('data-chapter'))
+                    page.wait_for_function("name => document.querySelector('#demo-video').getAttribute('aria-labelledby') === name", arg=name + '-title')
+                    page.locator('.lc-device').evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+                else:
+                    button.click()
                 expect(video).to_have_attribute("aria-labelledby", name + "-title")
                 expect(page.locator(f'#{name}-title')).to_be_visible()
                 assert video.get_attribute("src") == source
@@ -221,6 +239,7 @@ def test_landing_uses_the_page_language_for_the_video_and_poster(browser, phase4
                 video.evaluate('(el, time) => { el.currentTime = time; }', moment)
                 expect(hint).to_have_count(1)
                 expect(hint).to_contain_text(word)
+                expect(hint).to_be_visible(visible=width > 720)
                 assert abs(controls.evaluate('el => el.getBoundingClientRect().top + scrollY') - controls_top) < 1
             video.evaluate('el => { el.currentTime = el.duration - 2; }')
             expect(video).to_have_attribute("aria-labelledby", "follow-up-title")
@@ -427,7 +446,7 @@ def test_german_guides_fit_long_titles_and_model_names(browser, phase4_server, w
                     return boxes.length === 7 && boxes.every((box, i) => i === 0 || boxes[i - 1].right <= box.left);
                 }''')
         page.locator('.page-header a[href="/de/#harness"]').click()
-        expect(page.locator('#review-summary')).to_be_in_viewport()
+        expect(page.locator('#review-title')).to_be_in_viewport()
     finally:
         context.close()
 

@@ -465,13 +465,60 @@
 .lc-film:fullscreen .lc-screen{border-radius:0}
 .lc-film:fullscreen .lc-tools{max-width:85%}
 @media(max-width:899px){.lc-interactive:not(:fullscreen) .lc-tools{width:min(96%,480px)}.lc-interactive .lc-explainer{width:93%}.lc-film{width:100%}}
-/* The upright cut shows the app as a phone does, whole and beside its controls. */
-@media(max-width:720px) and (orientation:portrait){
-  .lc-film:not(:fullscreen) .lc-device{width:min(100% - 2 * var(--page-gutter), 430px, max(280px, (100svh - 350px) / 1.5));margin-inline:auto}
-  .lc-screen{aspect-ratio:2/3;border-radius:22px}
-  .lc-film:fullscreen .lc-device{width:min(100%, (100svh - 105px) / 1.5)}
+/* A phone shows the heading, the film in an iPhone and one button. Tapping the
+   film also stops it; chapters and seeking need the room of a wider screen. */
+@media (max-width: 720px) and (orientation: portrait) {
+  .lc-films .lc-guide { margin-bottom: 20px; }
+  .lc-enabled .lc-chapters { display: none; }
+  .lc-enabled .lc-summary {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .lc-film:not(:fullscreen) .lc-device {
+    box-sizing: border-box;
+    width: min(100% - 2 * var(--page-gutter), 340px, max(300px, (100svh - 190px) / 2.1));
+    margin-inline: auto;
+    container-type: inline-size;
+  }
+  .lc-screen { aspect-ratio: 1080/2348; }
+  .lc-film:not(:fullscreen) .lc-screen {
+    margin: 3.2cqw;
+    border-radius: 14.3cqw;
+    box-shadow: none;
+  }
+  .lc-film:not(:fullscreen) .lc-device::before, .lc-film:not(:fullscreen) .lc-device::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+  }
+  .lc-film:not(:fullscreen) .lc-device::before {
+    inset: 0;
+    border-radius: 17.4cqw;
+    background: #0c0c0d;
+    box-shadow: 0 0 0 .6cqw #b4b6ba, 0 9cqw 20cqw -9cqw rgba(0, 0, 0, .34);
+  }
+  /* The side buttons, one gradient per edge. */
+  .lc-film:not(:fullscreen) .lc-device::after {
+    inset: 0 -1.2cqw;
+    z-index: -2;
+    background:
+      linear-gradient(#9b9da1 0 0) 0 34cqw / 2cqw 8cqw,
+      linear-gradient(#9b9da1 0 0) 0 49cqw / 2cqw 15cqw,
+      linear-gradient(#9b9da1 0 0) 0 67cqw / 2cqw 15cqw,
+      linear-gradient(#9b9da1 0 0) 100% 55cqw / 2cqw 24cqw;
+    background-repeat: no-repeat;
+  }
+  .dark-mode .lc-film:not(:fullscreen) .lc-device::before { box-shadow: 0 0 0 .6cqw #56575b; }
+  .dark-mode .lc-film:not(:fullscreen) .lc-device::after { filter: brightness(.5); }
+  .lc-film:fullscreen .lc-device { width: min(100%, (100svh - 105px) / 2.174); }
+  .lc-film:not(:fullscreen) :is(.lc-explainer, .lc-tools input, .lc-clock, .lc-expand:not([hidden])) { display: none; }
+  .lc-interactive:not(:fullscreen) .lc-tools { order: 0; width: auto; margin: 18px auto 0; }
+  .lc-interactive:not(:fullscreen) .lc-toggle { background: var(--line-soft); }
 }
-@media(max-width:720px) and (orientation:portrait){.lc-theatre{width:100%}.lc-chapters button{padding-inline:0}.lc-enabled .lc-guide{padding-inline:16px}.lc-enabled .lc-chapters button{font-size:clamp(11.5px,3.2vw,14px)}.lc-interactive:not(:fullscreen) .lc-tools{width:90%}}
 .lc-summary mark {font-weight:550; color:inherit; border-radius:.23em; padding:.035em .21em; box-decoration-break:clone; -webkit-box-decoration-break:clone}
 .lc-summary .clue-gold{background:#ffdf905e;color:#815309}
 .lc-summary .clue-red{background:#f5aca459;color:#9b312a}
