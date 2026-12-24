@@ -23,6 +23,12 @@
 .agent-changes-file:disabled { opacity: 1; cursor: default; }
 .agent-changes button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .agent-changes-why { min-width: 0; margin: 0 0 12px; color: var(--ink-2); text-wrap: pretty; }
+.agent-changes-stays { padding-left: var(--changes-name, 30px); }
+/* Under them, for a chat's own copy (connect-copy.js). */
+.copy-foot { color: var(--ink-3); }
+.copy-foot .agent-changes-why { margin: 10px 0 0; color: inherit; }
+.copy-ways { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; }
+.copy-ways [aria-busy="true"], .agent-changes-action[aria-busy="true"] { opacity: 0.55; cursor: progress; }
 
 @media (hover: hover) and (pointer: fine) {
   .agent-changes-file:hover:not(:disabled) :is(.agent-changes-mark, .agent-changes-more) { color: var(--ink); }
@@ -30,14 +36,18 @@
 @media (max-width: 640px) {
   .agent-changes { font-size: 0.9375rem; }
   .agent-changes-file { min-height: 52px; }
+  .copy-ways > .text-link { min-height: 44px; }
 }
 @container changes (max-width: 460px) {
-  .agent-changes-head:has(> .agent-changes-action) > .agent-changes-stat { display: none; }
+  /* A long word on the button goes under the title, a short one stays beside it. */
+  .agent-changes-head.has-action { flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; }
+  .agent-changes-head > .agent-changes-action { margin-left: 0; }
+  .agent-changes-head.has-action > .agent-changes-stat { display: none; }
   .agent-changes-file { padding: 5px 0; }
   .agent-changes-name { flex-direction: column; gap: 0; }
   .agent-changes-name > span { max-width: 100%; }
   .agent-changes-file .agent-changes-stat { min-width: 0; }
   .agent-changes-file:not(:disabled, .is-told) > .agent-changes-kind { display: none; }
   .agent-changes-file.is-told { flex-wrap: wrap; row-gap: 0; }
-  .agent-changes-file.is-told > .agent-changes-kind { order: 1; flex-basis: 100%; padding-left: var(--changes-name, 30px); }
+  .agent-changes-file.is-told > .agent-changes-kind { order: 1; box-sizing: border-box; flex-basis: 100%; padding-left: var(--changes-name, 30px); }
 }

@@ -890,6 +890,8 @@ def test_attachment_filter_blocks_one_model_run_before_prepare(browser, phase4_s
             lambda request: requests.append(request.url)
             if any(part in request.url for part in ("/prepare", "/ask_")) else None,
         )
+        # Its end sets the ticks to what the account has saved, and these here are none of its.
+        page.wait_for_load_state("load")
         page.evaluate(
             """() => {
               // Attachments are Plus/Pro-gated independently from the

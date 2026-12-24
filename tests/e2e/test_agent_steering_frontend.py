@@ -70,7 +70,7 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
         note_id = sent.pop("note_id")
         assert re.fullmatch(r"[0-9a-f]{12}", note_id)
         assert sent == {"text": "Only the 2026 figures"}
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         _snapshot(page, f"agent-steer-waiting-{width}-{'dark' if dark else 'light'}")
         now.click()
         expect(state.locator("span")).to_have_text("Sending now…")

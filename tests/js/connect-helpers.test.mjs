@@ -22,13 +22,13 @@ function card(win, hold, { shell, status, actions, button, decide, provider }, a
 
 function boot({ answers = {} } = {}) {
   const state = { watch: null, asked: [], finish: null, answers, notes: [], holds: [] };
-  const { window, document } = loadScripts(["static/js/connect-reader.js", "static/js/hold-guard.js", "static/js/connect-hold.js", "static/js/connect-helpers.js"], {
+  const { window, document } = loadScripts(["static/js/connect-reader.js", "static/js/hold-guard.js", "static/js/connect-hold.js", "static/js/connect-helpers.js", "static/js/connect-rounds.js"], {
     before(win) {
       win.Date = Date;
       win.auth = { currentUser: { uid: "one", getIdToken: async () => "token" } };
       win.morphMarkdown = (node, text) => { node.textContent = text; };
       win.App = {
-        t: (text, values = {}) => text.replace("{text}", () => values.text), createModelMark: (family) => Object.assign(win.document.createElement("i"), { title: family }),
+        t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]), createModelMark: (family) => Object.assign(win.document.createElement("i"), { title: family }),
         connect: {
           PROVIDERS: { claude: { family: "Claude" }, chatgpt: { family: "OpenAI" } },
           knows: () => state.knows !== false,
@@ -112,6 +112,105 @@ describe("App.connectHelpers", () => {
     expect(rows.children[0].querySelector(".helper-words").textContent).toBe("Waiting for you");
     helpers.update(rows, helpers.read([helper(1)]), MAC);
     expect(rows.children[0].querySelector(".helper-sign").dataset.state).toBe("running");
+  });
+
+  it("shows the first of many and the rest behind one line, which says when one of them asks", () => {
+    const { helpers, document } = boot();
+    const rows = helpers.create();
+    document.body.append(rows);
+    const seen = () => [...rows.querySelectorAll(".helper-row")].filter((row) => !row.hidden).length;
+    const many = (count, more = {}) => helpers.read(Array.from({ length: count }, (_, index) => helper(index + 1, "running", index === count - 1 ? more : {})));
+    helpers.update(rows, many(6), MAC);
+    expect([seen(), rows.querySelector(".helper-more")]).toEqual([6, null]);
+    helpers.update(rows, many(9), MAC);
+    expect([seen(), rows.lastElementChild.textContent]).toEqual([5, "4 more helpers"]);
+    helpers.update(rows, many(9, { waiting: true }), MAC);
+    expect(rows.lastElementChild.textContent).toBe("4 more helpers · Waiting for you");
+    rows.lastElementChild.click();
+    expect([seen(), rows.querySelector(".helper-more")]).toEqual([9, null]);
+    expect(document.activeElement).toBe(rows.children[5]);
+    helpers.update(rows, many(10), MAC);
+    expect(seen()).toBe(10);
+  });
+
+  it("knows one that went on once, where it stood and as it is now", () => {
+    const { helpers } = boot();
+    const all = helpers.once(helpers.read([helper(1, "done"), helper(2), helper(1, "running", { request: "again" })]));
+    expect(all.map(({ title, state, request }) => [title, state, request])).toEqual([["Helper 1", "running", "again"], ["Helper 2", "running", "req-2"]]);
+  });
+
+  it("writes to one that is over, which goes on under what it said before", async () => {
+    const first = { client_request_id: "req-1", question: "Read the statements", consensus: "312 rows.", status: "completed" };
+    const { helpers, document, state, window } = boot({ answers: { conversation: { turns: [first] }, notes: { status: "added" } } });
+    const rows = helpers.create();
+    document.body.append(rows);
+    const at = (seconds) => new Date(Date.now() + seconds * 1000).toISOString();
+    helpers.update(rows, helpers.read([helper(1, "done", { wakes: true })]), MAC);
+    rows.firstElementChild.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const find = (name) => document.querySelector(`#helperDialog ${name}`);
+    const field = find(".helper-write input"), send = find(".helper-send");
+    expect([find(".helper-foot").hidden, send.classList.contains("is-stop"), send.disabled]).toEqual([false, false, true]);
+    field.value = "And December?";
+    find("form").requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.asked.at(-1)).toBe(`POST /agent/chats/pc_${MAC}_${HEX(1)}/requests/req-1/notes`);
+    const { items, hurry } = window.App.agentActivity.renderTurn.mock.lastCall[2].steering;
+    expect([items.map(({ text, change }) => [text, change]), hurry]).toEqual([[["And December?", null]], null]);
+
+    state.answers.conversation = { turns: [first], running: { client_request_id: "again", question: "And December?", asked_by: "user" } };
+    // An older step of the same answer still has it as it was.
+    helpers.update(rows, helpers.read([helper(1, "running", { request: "again", since: at(0) })]), MAC);
+    helpers.update(rows, helpers.read([helper(1, "done")]), MAC);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.watch.requestId).toBe("again");
+    const rounds = () => [...find(".helper-earlier").children].map((node) => [node.querySelector(".agent-user-message")?.textContent, node.querySelector(".helper-answer")?.textContent]);
+    expect(rounds()).toEqual([[undefined, "312 rows."], ["And December?", undefined]]);
+    expect(find(".helper-task > p").textContent).toBe("Read the statements");
+    expect(window.App.agentActivity.render.mock.lastCall[1].steering.items).toEqual([]);
+    expect(send.classList.contains("is-stop")).toBe(true);
+    state.finish({ data: { turn: { client_request_id: "again", question: "And December?", asked_by: "user", consensus: "40 more.", status: "completed" } } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector("#helperDialog .helper-body > .helper-answer").textContent).toBe("40 more.");
+    expect(rounds()).toHaveLength(2);
+
+    // Once more, this time the agent.
+    state.answers.conversation = { turns: [first, { client_request_id: "again", question: "And December?", asked_by: "user", consensus: "40 more.", status: "completed" }], running: { client_request_id: "third", question: "Sum it up", asked_by: "agent" } };
+    helpers.update(rows, helpers.read([helper(1, "running", { request: "third", since: at(1) })]), MAC);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rounds()).toEqual([[undefined, "312 rows."], ["And December?", "40 more."], ["AgentSum it up", undefined]]);
+    find(".close-button").click();
+    expect(find(".helper-earlier").childElementCount).toBe(0);
+  });
+
+  it("knows what one that went on has read, also when the window was closed meanwhile", async () => {
+    const first = { client_request_id: "req-1", question: "Read the statements", consensus: "312 rows.", status: "completed" };
+    const { helpers, document, state } = boot({ answers: { conversation: { turns: [first] }, notes: { status: "added" } } });
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1, "done", { wakes: true })]), MAC);
+    rows.firstElementChild.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const dialog = document.getElementById("helperDialog"), field = dialog.querySelector("form textarea, form input");
+    const write = async (text) => { field.value = text; dialog.querySelector("form").requestSubmit(); await vi.advanceTimersByTimeAsync(0); };
+    await write("And December?");
+    await write("And in euros?");
+    dialog.querySelector(".close-button").click();
+    state.answers.conversation = { turns: [first, { client_request_id: "again", question: "And December?", asked_by: "user", consensus: "40 more.", status: "completed" }] };
+    helpers.update(rows, helpers.read([helper(1, "done", { wakes: true, request: "again", since: new Date(Date.now() + 1000).toISOString() })]), MAC);
+    rows.firstElementChild.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dialog.querySelector(".helper-unread").textContent).toBe("The helper was done before it could read this: “And in euros?”");
+  });
+
+  it("has no field for one that is over and cannot go on", async () => {
+    const { helpers, document } = boot({ answers: { conversation: { turns: [{ client_request_id: "req-1", question: "x", consensus: "y", status: "completed" }] } } });
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1, "done")]), MAC);
+    rows.firstElementChild.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector("#helperDialog .helper-foot").hidden).toBe(true);
   });
 
   it("opens a helper at work, follows it to its answer and lets go when closed", async () => {

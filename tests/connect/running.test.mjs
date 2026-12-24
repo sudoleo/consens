@@ -341,3 +341,25 @@ test("in the lock a server that the whole network could read ends", { skip: !loc
   running.start({ chat: "c1", command: `/usr/bin/perl -MIO::Socket::INET -e 'my $s = IO::Socket::INET->new(Listen => 5, LocalAddr => "0.0.0.0", LocalPort => 0); print $s->sockport, "\\n"; sleep 30'`, folder, title: "a", locked: true });
   await until(() => running.of("c1")[0].code === "exposed");
 });
+
+test("a project that runs already leaves its port to it, and the one of a chat's copy gets another", async (t) => {
+  const { folder, running, write } = setup(t);
+  // As most servers do: PORT if there is one, and their own otherwise.
+  const taken = net.createServer().listen(0, "127.0.0.1");
+  await once(taken, "listening");
+  t.after(() => taken.close());
+  const { port } = taken.address();
+  write("dev.cjs", `require("node:http").createServer((q, r) => r.end("copy")).listen(Number(process.env.PORT || ${port}), "127.0.0.1", function () { console.log("up"); });`);
+  const start = (more) => running.start({ command: `${NODE} dev.cjs`, folder, title: "Page", port, ...more });
+  const other = await running.ready(start({ chat: "c1", apart: true }).id);
+  assert.equal(other.state, "up", running.log(other.id));
+  assert.notEqual(other.port, port);
+  assert.equal(await get(await running.address(other.id)), "copy");
+  // In the project itself nothing of that happens by itself, nor for one that is fixed to its port.
+  const own = await running.ready(start({ chat: "c2" }).id);
+  assert.deepEqual([own.state, own.code], ["ended", "port_taken"]);
+  write("dev.cjs", `require("node:http").createServer((q, r) => r.end("copy")).listen(${port}, "127.0.0.1");`);
+  const fixed = await running.ready(start({ chat: "c3", apart: true }).id);
+  assert.deepEqual([fixed.state, fixed.code], ["ended", "port_taken"]);
+  await running.shutdown();
+});

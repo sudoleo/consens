@@ -187,7 +187,7 @@ def test_one_selector_drives_mode_tools_and_settings(browser, phase4_server, wid
         assert page.evaluate("App.agentChat.isSelected()") is False
         expect(models_chip).to_have_text(re.compile(r"^\d+ models?$"))
 
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         assert errors == []
     finally:
         context.close()

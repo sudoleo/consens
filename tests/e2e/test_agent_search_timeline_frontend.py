@@ -78,7 +78,7 @@ def test_a_search_shows_its_words_and_the_pages_it_found(browser, phase4_server,
         expect(step.locator("p[data-i18n-skip]")).to_have_text(" · ".join(QUERIES))
         expect(step.locator(".agent-activity-sources a")).to_have_count(3)
         step.scroll_into_view_if_needed()
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         _snapshot(page, f"agent-search-timeline-{width}")
         assert errors == []
     finally:

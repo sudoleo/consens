@@ -97,7 +97,7 @@ def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_serv
             expect(page.locator('.ct-piece:visible')).to_have_count(1)
             expect(page.locator(panel)).to_be_visible()
             expect(page.locator('.nav-links a[aria-current]')).to_have_attribute('href', '/#' + name)
-            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+            assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         if reduced:
             expect(page.locator('#demo-video[src]')).to_have_count(0)
         scroll_to(page, '#models', .1)
@@ -117,12 +117,12 @@ def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_serv
             return last.bottom <= actions.top && actions.bottom <= notice.top
                 && notice.bottom <= footer.top && actions.top - last.bottom < 80;
         }""")
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         page.goto(phase4_server + '/consensus-engine', wait_until='networkidle')
         expect(page.locator('.public-product-result')).to_be_visible()
         expect(page.locator('.lp-composer-models')).to_have_count(0)
         expect(page.get_by_role('heading', name='Is the consensus just the majority answer?')).to_have_count(1)
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         assert errors == []
     finally:
         context.close()
@@ -166,7 +166,7 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
             poster.evaluate("img => img.decode()")
             assert poster.evaluate("img => img.naturalWidth") == 1920
         expect(page.locator('.lc-film video[src]')).to_have_count(0)
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         assert errors == []
     finally:
         context.close()
@@ -411,7 +411,7 @@ def test_german_guides_fit_long_titles_and_model_names(browser, phase4_server, w
             page.goto(phase4_server + path)
             page.evaluate("() => document.fonts.ready")
             expect(page.locator('h1')).to_be_visible()
-            assert page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth &&
+            assert page.evaluate("""() => document.documentElement.scrollWidth <= document.documentElement.clientWidth &&
                 [...document.querySelectorAll('h1,h2,.model-card')].every(element =>
                     element.getBoundingClientRect().right <= innerWidth &&
                     element.scrollWidth <= element.clientWidth + 1)"""), path

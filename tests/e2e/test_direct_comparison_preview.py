@@ -60,7 +60,7 @@ def test_preview_toggle_layout_and_real_result(browser, phase4_server, width, he
             assert switch['x'] + switch['width'] <= sidebar['x'] + sidebar['width']
         elif width < 760:
             assert second['y'] >= first['y'] + first['height']
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         composer = page.locator('.input-section').bounding_box()
         assert 0 <= composer['x'] and composer['x'] + composer['width'] <= width + 1
         assert composer['y'] + composer['height'] <= height + 1

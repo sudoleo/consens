@@ -700,6 +700,7 @@ class DelegationLoop(AgentLoop):
         self.web_search = None
         # Pictures from the web under the answer (find_pictures, show_image).
         self.image_tools = None
+        self.image_maker = None
         if comparison_models is not None:
             from app.services.agent_comparison import ComparisonTools
             from app.services import agent_read_source
@@ -734,6 +735,16 @@ class DelegationLoop(AgentLoop):
                     self.image_tools = WebImageTools(self)
                     self.registry = ToolRegistry([*self.registry.tools.values(), *self.image_tools.tools()],
                                                  argument_limit=24_000)
+
+            # Pictures of an image model (agent_images.py). Nobody waits for
+            # a Watch's run, and Google's data goes to the chat's model only.
+            from app.services import image_generation
+            if (image_generation.enabled() and self.policy.account_budget_only
+                    and not (side or watch_run or google_selection or google_data)):
+                from app.services.agent_images import ImageMaker
+                self.image_maker = ImageMaker(self)
+                self.registry = ToolRegistry([*self.registry.tools.values(), self.image_maker.tool],
+                                             argument_limit=24_000)
 
         if self.file_context:
             from app.services.agent_files import AUDIT_UNTRUSTED
@@ -905,8 +916,9 @@ class DelegationLoop(AgentLoop):
             self.work_log = WorkLog(self.store, self.uid, self.chat_id, self.turn_id, ready=lambda: self.claimed,
                                     mcp_inventory=inventory)
 
-    def book_service(self, operation, cost_nanos, *, searches=0):
-        """A paid call of one of the run's tools to Exa (exa.py), booked as
+    def book_service(self, operation, cost_nanos, *, searches=0, service="exa"):
+        """A paid call of one of the run's tools to Exa (exa.py) or to the
+        image model (``service`` "image", agent_images.py), booked as
         measured: in the turn's usage at once, on the account with a receipt
         of its own (AgentRunStore.book_service). A booking that fails never
         fails the tool: its result is paid for and in hand."""
@@ -917,7 +929,7 @@ class DelegationLoop(AgentLoop):
         for attempt in range(2):
             try:
                 self.store.book_service(self.uid, self.chat_id, self.turn_id, run_token=self.run_token, call=call,
-                                        service="exa", operation=operation, usage=usage, requests=max(1, searches))
+                                        service=service, operation=operation, usage=usage, requests=max(1, searches))
                 return
             except Exception as exc:
                 if attempt or not _transient_store_error(exc):
@@ -4589,6 +4601,7 @@ class DelegationLoop(AgentLoop):
                     self._end_hold(hold, decision, self.clock() - self.hold_started)
                 # Saved with the turn (agent_runs.finish_run: agent_holds).
                 self.completion.holds = self.holds
+                self.completion.made_images = self.image_maker.made if self.image_maker is not None else 0
                 if self.notes:
                     # Arrived after the answer was written: said, not lost silently.
                     self.outgoing.put_nowait(self.activity({"step_id": "run", "id": "notes-unread",

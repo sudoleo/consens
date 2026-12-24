@@ -35,20 +35,21 @@ class Team(Computer):
             ONE: [turn(0xd1, STATEMENTS, "312 Buchungen aus **6 PDF-Dateien** erkannt.\n\n- Januar bis Juni\n- 9 Zeilen sind unklar", "claude", client_request_id="ask-e1")]}, **more)
         self.live = {THREE: [("activity", {"version": 1, "id": "n/note", "kind": "progress", "text": "Ich baue zuerst die Übersicht."}),
                              ("activity", {"version": 1, "id": "w/tool", "kind": "tool", "name": "vm_write_file", "status": "running", "path": "src/auswertung.js"})]}
-        self.stopped, self.notes = [], []
+        self.stopped, self.notes, self.told, self.goes_on = [], [], [], {}
 
     def reach(self, route):
         parts = urlsplit(route.request.url).path.split("/")
         id = next((item for item in parts if item in self.live), None)
         if id and parts[-1] == "conversation":
             self.calls.append((route.request.method, "/".join(parts)))
-            return _json(route, {"status": "success", "turns": [], "has_more": False, "next_cursor": None, "running": {
+            return _json(route, {"status": "success", "turns": self.turns.get(id, []), "has_more": False, "next_cursor": None, "running": self.goes_on.get(id) or {
                 "id": "r", "question": "Baue die Oberfläche.", "client_request_id": f"ask-{id[-2:]}"}})
         if id and parts[-1] == "live":
             frames = [{"type": kind, "seq": number, "data": data} for number, (kind, data) in enumerate(self.live[id], 1)]
             after = int(re.search(r"after=(\d+)", route.request.url)[1])
             return _json(route, {"known": True, "done": id in self.stopped, "more": False, "last_seq": len(frames), "events": frames[after:]})
         if parts[-1] == "notes":
+            self.told.append(("/".join(parts[:-1]), route.request.post_data_json))
             self.notes.append((id, route.request.post_data_json))
             return _json(route, {"status": "added", "id": route.request.post_data_json["note_id"], "now": False})
         if id and parts[-1] == "stop":
@@ -90,7 +91,7 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
         expect(rows.nth(2)).to_contain_text("auswertung.js")
         expect(rows.nth(2).locator(".helper-time")).to_have_text(re.compile(r"^3:\d\d$"))
         expect(page.locator(".agent-progress .agent-current-status")).to_have_text("Wartet auf 2 Helfer…")
-        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
         if view[2] == "light":  # the agent's own words come in after six seconds, once is enough a size
             expect(page.locator(".agent-progress-update")).to_be_visible(timeout=9000)
         page.evaluate("() => Promise.all(document.querySelector('.agent-progress').getAnimations({ subtree: true }).filter(motion => motion.effect.getTiming().iterations === 1).map(motion => motion.finished))")
@@ -172,6 +173,87 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
         window.get_by_role("button", name="Helfer stoppen").click()
         expect(window.get_by_role("button", name="Helfer stoppen")).to_be_hidden()
         assert computer.stopped == [THREE]
+    finally:
+        context.close()
+
+
+MANY = ["Kontoauszüge einlesen", "Buchungen in Gruppen einteilen", "Oberfläche bauen", "Abos und Fixkosten finden", "Diagramme zeichnen", "Beträge nachrechnen",
+        "Texte schreiben", "Fehler suchen", "Export als Tabelle bauen"]
+
+
+@pytest.mark.parametrize("view", [(1440, 900, "light"), (1440, 900, "dark"), (390, 844, "light"), (390, 844, "dark"), (320, 640, "light"), (320, 640, "dark")],
+                         ids=lambda view: f"{view[0]}-{view[2]}")
+def test_many_helpers_and_one_that_goes_on(browser, phase4_server, view):
+    name = f"{view[0]}-{'dunkel' if view[2] == 'dark' else 'hell'}"
+    fits = "() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+    computer = Team(device())
+    first = helper(ONE, MANY[0], "claude", "done", gist="312 Buchungen aus 6 PDF-Dateien erkannt", wakes=True)
+    helpers = [first, *(helper(f"{0xe1 + index:032x}", title, "chatgpt" if index % 2 else "claude", "queued" if index > 6 else "running", waiting=index == 6)
+                        for index, title in enumerate(MANY) if index)]
+    context, page, rows = begin(browser, phase4_server, view, computer, helpers)
+    try:
+        # The first ones stand there, and the line behind them says that one waits.
+        seen, more = page.locator(".agent-progress .helper-row:visible"), page.locator(".agent-progress .helper-more")
+        expect(seen).to_have_count(5)
+        expect(more).to_have_text("4 weitere Helfer · Wartet auf dich")
+        assert page.evaluate(fits)
+        shot(page, f"viele-{name}")
+        more.click()
+        expect(seen).to_have_count(9)
+        expect(more).to_have_count(0)
+        assert page.evaluate(fits)
+        shot(page, f"viele-offen-{name}")
+        # One that is done goes on with a message.
+        rows.nth(0).click()
+        window = page.get_by_role("dialog", name=MANY[0])
+        expect(window.locator(".helper-answer li")).to_have_count(2)
+        expect(window.get_by_role("button", name="Helfer stoppen")).to_have_count(0)
+        field = window.get_by_role("textbox", name="Dem Helfer schreiben")
+        field.fill("Klär auch die 9 unklaren Zeilen.")
+        shot(page, f"fertig-schreiben-{name}")
+        field.press("Enter")
+        expect(window.locator(".helper-waiting .agent-user-message-text")).to_have_text("Klär auch die 9 unklaren Zeilen.")
+        assert [note["text"] for _, note in computer.notes] == ["Klär auch die 9 unklaren Zeilen."]
+        assert ONE in computer.told[0][0] and "ask-e1" in computer.told[0][0]
+        again = {**first, "request": "ask-e1-again", "state": "running", "since": _iso(), "ended_at": None, "gist": "", "wakes": False}
+        computer.goes_on[ONE] = {"id": "r2", "question": "Klär auch die 9 unklaren Zeilen.", "client_request_id": "ask-e1-again", "asked_by": "user"}
+        computer.live[ONE] = [("activity", {"version": 1, "id": "n1/note", "kind": "progress", "text": "Ich sehe mir die Zeilen einzeln an."}),
+                              ("delta", {"text": "Sieben davon sind Rückbuchungen."})]
+        frame(page, "activity", version=1, id="helper-2/tool", kind="tool", name="delegate", status="running", helpers=[again])
+        expect(window.locator(".helper-round")).to_have_count(2)
+        expect(window.locator(".helper-earlier .helper-answer li")).to_have_count(2)
+        expect(window.locator(".helper-earlier .agent-user-message-text")).to_have_text("Klär auch die 9 unklaren Zeilen.")
+        expect(window.locator(".agent-user-message")).to_have_count(1)
+        expect(window.locator(".agent-user-message-by")).to_have_count(0)
+        expect(window.locator(".helper-body > .helper-answer")).to_contain_text("Rückbuchungen")
+        expect(window.get_by_role("button", name="Helfer stoppen")).to_be_visible()
+        assert page.evaluate(fits)
+        shot(page, f"weiter-{name}")
+        page.keyboard.press("Escape")
+        expect(window).to_be_hidden()
+        expect(rows).to_have_count(9)  # still one row for it
+        # What helpers wrote to each other stands in the history, folded.
+        letters = [{"from": 1, "from_title": MANY[0], "to": 3, "to_title": MANY[2], "text": "Die Spalte mit dem Betrag heißt jetzt amount_cents.", "at": _iso()},
+                   {"from": 3, "from_title": MANY[2], "to": 1, "to_title": MANY[0], "text": "Danke, ich rechne sie in der Anzeige um.", "at": _iso()}]
+        done = [{**item, "state": "done", "ended_at": _iso(), "waiting": False, "wakes": False} for item in [again, *helpers[1:]]]
+        saved = turn(0xd9, "Bau mir eine App", "Fertig.", "claude", agent_activity=[
+            {"version": 1, "id": "call-1/tool", "kind": "tool", "name": "delegate", "status": "succeeded", "helpers": [{**first, "wakes": False}, *done[1:]]},
+            {"version": 1, "id": "letters-1/tool", "kind": "tool", "name": "helper_messages", "status": "succeeded", "messages": letters},
+            {"version": 1, "id": "helper-2/tool", "kind": "tool", "name": "delegate", "status": "succeeded", "helpers": done[:1]}])
+        frame(page, "delta", text="Fertig.")
+        frame(page, "final", status="success", response="Fertig.", turn=saved)
+        page.evaluate("() => window.__end()")
+        page.locator("#agentAnswerActivity summary").first.click()
+        history = page.locator(".agent-activity-content")
+        line = history.get_by_text("2 Nachrichten zwischen Helfern", exact=True)
+        expect(line).to_be_visible()
+        expect(history.get_by_text("amount_cents")).to_have_count(0)
+        shot(page, f"verlauf-{name}")
+        history.locator("summary", has_text="2 Nachrichten zwischen Helfern").click()  # on a phone it is larger than its words
+        expect(history.get_by_text("amount_cents")).to_be_visible()
+        expect(history.get_by_text(f"{MANY[2]} → {MANY[0]}")).to_be_visible()
+        assert page.evaluate(fits)
+        shot(page, f"nachrichten-{name}")
     finally:
         context.close()
 

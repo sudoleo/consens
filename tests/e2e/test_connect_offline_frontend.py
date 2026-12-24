@@ -150,7 +150,7 @@ def test_a_chat_opened_before_can_be_read_and_written_to(browser, phase4_server,
         expect(row).to_contain_text("Wartet auf deinen Computer")
         expect(field).to_have_value("")
         shot(page, f"wartet-{suffix(view)}")
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
 
         page.reload()
         expect(row).to_contain_text("Und wenn der Index fällt?")

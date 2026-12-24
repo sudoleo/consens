@@ -1022,7 +1022,7 @@ def test_native_review_keeps_the_paragraph_in_place_on_update_and_undo(browser, 
         page.wait_for_function("() => __positions.length >= 20")
         tops = page.evaluate("window.__positions")
         assert min(tops) > 0 and max(tops) - min(tops) <= 1, tops
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
 
 
 def test_native_activity_keeps_the_update_above_the_step_and_review_in_one_line(browser, phase4_server):

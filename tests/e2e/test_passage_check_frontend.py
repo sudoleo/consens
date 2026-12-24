@@ -211,7 +211,7 @@ def test_pasted_answer_check_is_a_card_above_the_answer(browser, phase4_server, 
         expect(history_card).to_contain_text("Models disagree with 1 of 3 statements in your text")
         assert history_card.evaluate("el => el.nextElementSibling.classList.contains('thread-history-answer-body')")
         expect(history.locator(".thread-history-answer-body .cx-claim")).to_have_count(1)
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         assert requests == []
         assert errors == []
     finally:

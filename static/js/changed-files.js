@@ -9,7 +9,10 @@
 //          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut}, or of null when
 //          there is no such view anymore: the file stays as its name,
 //          own(file) -> Promise, gives the user the version before of a replaced file,
-//          trouble(error) -> why it did not work, in the user's language}
+//          trouble(error) -> why it did not work, in the user's language,
+//          undo({back, paths}) (optional) -> Promise: takes back what the answer did to these files or to
+//          all (`paths` null), or with `back` false brings it back. It keeps `back` in `files` up to date
+//          and gives {stays: {path: why it stays}, said}. Files with `undo` can be taken back}
 //
 // Paths and lines are the user's files: only ever text, never translated.
 (function () {
@@ -49,6 +52,7 @@
 
   // What a row says that neither its kind nor its lines do, "" for nothing.
   function why(file) {
+    if (file.back) return "Taken back";
     if (file.replaced) return "Another change was replaced";
     if (file.kind !== "changed" || file.added || file.removed) return "";
     return file.ends ? "Line endings changed" : rights(file.rights);
@@ -57,16 +61,21 @@
   function item(view, state, file, index) {
     const node = el("li", `changed-files-item is-${file.kind}`);
     const shows = file.lines && state.lines.get(index) !== null; // null: asked for, and gone
-    const opens = shows || Boolean(file.own);
+    // With a single file the button above the list is about it.
+    const turns = Boolean(view.undo && file.undo && view.files.length > 1);
+    const opens = shows || Boolean(file.own) || turns;
     const row = el(opens ? "button" : "div", "changed-files-file");
     row.append(App.fileDiff.mark(App.fileDiff.typeOf(file.path), "changed-files-mark"), nameOf(file));
     const counts = file.added || file.removed;
     const word = why(file) || (file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : "");
-    row.classList.toggle("is-told", file.replaced === true);
+    row.classList.toggle("is-told", file.replaced === true && !file.back);
+    node.classList.toggle("is-back", file.back === true);
     if (word) row.append(el("span", "changed-files-kind", word));
     if (counts) row.append(App.fileDiff.stat(file));
     node.append(row);
+    if (state.stays[file.path]) node.append(words(state.stays[file.path], "changed-files-stays"));
     if (!opens) return node;
+    row.dataset.focus = `file:${index}`;
     row.type = "button";
     row.append(App.fileDiff.mark("more", "changed-files-more"));
     row.setAttribute("aria-expanded", "false");
@@ -74,6 +83,7 @@
       row.setAttribute("aria-expanded", "true");
       node.classList.add("is-open");
       if (file.replaced) node.append(own(view, file));
+      if (turns) node.append(turn(view, state, file, index));
       if (!data) return;
       const box = App.fileDiff.draw(data, { source: view.key, path: file.path });
       row.setAttribute("aria-controls", box.id);
@@ -83,7 +93,7 @@
       node.classList.remove("is-open");
       row.setAttribute("aria-expanded", "false");
       row.removeAttribute("aria-controls");
-      node.querySelectorAll(".file-diff, .changed-files-words, .changed-files-own").forEach(part => part.remove());
+      node.querySelectorAll(".file-diff, .changed-files-words:not(.changed-files-stays), .changed-files-own").forEach(part => part.remove());
     };
     row.addEventListener("click", async () => {
       if (node.classList.contains("is-open")) { shut(); state.open.delete(index); return; }
@@ -101,7 +111,7 @@
           return;
         } finally { row.removeAttribute("aria-busy"); }
       }
-      if (!data && !file.own) {
+      if (!data && !file.own && !turns) {
         const held = row === document.activeElement;
         const plain = item(view, state, file, index);
         node.replaceWith(plain);
@@ -133,8 +143,51 @@
     return line;
   }
 
-  function words(text) {
-    const line = given(el("p", "changed-files-words", text));
+  // The way back, and the way there again, of one file.
+  function turn(view, state, file, index) {
+    const line = el("p", "changed-files-own changed-files-one");
+    line.append(turner(view, state, { back: !file.back, paths: [file.path] }, `turn:${index}`));
+    return line;
+  }
+
+  // Of all files: whatever can still go back does; when nothing else can, all of it comes again.
+  function turnAll(view, state) {
+    const some = view.undo ? view.files.filter(file => file.undo) : [];
+    if (!some.length) return null;
+    const back = some.some(file => !file.back && !state.stays[file.path]) || !some.some(file => file.back);
+    const button = turner(view, state, { back, paths: null }, "turn");
+    button.classList.add("changed-files-turn");
+    return button;
+  }
+
+  function turner(view, state, request, key) {
+    const button = given(el("button", "text-link", request.back ? t("Take back") : t("Bring back")));
+    button.type = "button";
+    button.dataset.focus = key;
+    button.addEventListener("click", async () => {
+      if (state.turning) return;
+      state.turning = true;
+      button.setAttribute("aria-busy", "true");
+      let done = null;
+      try { done = await state.view.undo(request); } catch (error) { if (error?.name !== "AbortError") done = { said: state.view.trouble(error) }; }
+      state.turning = false;
+      button.removeAttribute("aria-busy");
+      if (!done || !state.box.isConnected) return;
+      const held = state.box.contains(document.activeElement) || document.activeElement === document.body;
+      // Nothing was asked of the files when the computer was away: what is known of them stays.
+      if (done.stays) state.stays = done.stays;
+      state.said = done.said || "";
+      // Why a file stays has to be seen, also behind the button for the rest.
+      state.whole ||= state.view.files.some(file => state.stays[file.path]);
+      state.signature = signatureOf(state.view);
+      fill(state.box, state.view, state);
+      if (held) (state.box.querySelector(`[data-focus="${key}"]`) || state.box.querySelector("button"))?.focus({ preventScroll: true });
+    });
+    return button;
+  }
+
+  function words(text, more = "") {
+    const line = given(el("p", `changed-files-words ${more}`.trim(), text));
     line.setAttribute("role", "status");
     return line;
   }
@@ -152,6 +205,9 @@
     head.append(title);
     const sum = name => files.reduce((all, file) => all + file[name], 0);
     if (!view.more) head.append(App.fileDiff.stat({ added: sum("added"), removed: sum("removed") }));
+    const all = turnAll(view, state);
+    head.classList.toggle("can-turn", Boolean(all));
+    if (all) head.append(all);
     const list = el("ul", "changed-files-list");
     list.setAttribute("role", "list");
     const whole = state.whole || files.length <= FIRST + 1;
@@ -161,35 +217,44 @@
     list.append(...rows(0));
     const rest = [];
     if (!whole) {
-      const all = given(el("button", "changed-files-all", t("Show all {count} files", { count: files.length })));
-      all.type = "button";
-      all.addEventListener("click", () => {
+      const more = given(el("button", "changed-files-all", t("Show all {count} files", { count: files.length })));
+      more.type = "button";
+      more.addEventListener("click", () => {
         state.whole = true;
         list.append(...rows(FIRST));
         const next = list.children[FIRST];
-        all.remove();
+        more.remove();
         const target = next.querySelector("button") || next;
         if (target === next) next.tabIndex = -1;
         target.focus({ preventScroll: true });
       });
-      rest.push(all);
+      rest.push(more);
     }
     if (view.more) rest.push(given(el("p", "changed-files-note", view.more === 1 ? t("One more file was changed.") : t("{count} more files were changed.", { count: view.more }))));
     if (view.partial) rest.push(given(el("p", "changed-files-note", t(PARTIAL))));
+    if (state.said) {
+      const said = given(el("p", "changed-files-note", state.said));
+      said.setAttribute("role", "status");
+      rest.push(said);
+    }
     box.replaceChildren(head, list, ...rest);
   }
+
+  const signatureOf = view => JSON.stringify([view.files, view.more, view.partial]);
 
   function draw(anchor, view) {
     const old = anchor?._changedFiles;
     if (!anchor) return;
     if (!view?.files?.length || told(view)) { old?.box.remove(); delete anchor._changedFiles; return; }
-    const signature = JSON.stringify([view.files, view.more, view.partial]);
-    const state = old?.key === view.key ? old : { key: view.key, box: el("section", "changed-files"), lines: new Map(), open: new Set() };
+    const signature = signatureOf(view);
+    const state = old?.key === view.key ? old : { key: view.key, box: el("section", "changed-files"), lines: new Map(), open: new Set(), stays: {}, said: "" };
     if (old && old !== state) old.box.remove();
+    state.view = view;
     if (state.signature !== signature) {
       state.signature = signature;
       state.lines.clear();
       state.open.clear();
+      Object.assign(state, { stays: {}, said: "" });
       fill(state.box, view, state);
     }
     anchor._changedFiles = state;

@@ -33,7 +33,8 @@ export function gistOf(answer) {
 export function stepOf(item) {
   if (item?.kind === "progress" && !item.from_user && !item.from_agent) return { kind: "progress", text: short(item.text) };
   // A command behind the answer (behind.mjs) is not what the answer does now, nor is its end.
-  if (item?.kind !== "tool" || item.behind !== undefined) return null;
+  // Neither is what helpers write to each other.
+  if (item?.kind !== "tool" || item.behind !== undefined || item.messages) return null;
   const step = { kind: "tool", name: item.name, status: item.status };
   for (const key of ["path", "command", "host", "server", "tool", "action"]) if (item[key]) step[key] = short(item[key]);
   if (item.queries?.[0]) step.queries = [short(item.queries[0])];
@@ -43,9 +44,12 @@ export function stepOf(item) {
 /** What the model said last between its steps, for the page to pick its sentence from; "" for anything else. */
 export const saidIn = (item) => (item?.kind === "progress" && String(item.id).endsWith("/note") ? String(item.text || "").slice(0, SAID).toWellFormed() : "");
 
-/** The helpers of a turn in numbers, and whose plans it uses. Nothing for a turn without any. */
+/** The helpers of a turn, each once and as it is now: one that went on stands in several entries. */
+export const helpersOf = (turn) => [...new Map(turn.agent_activity.flatMap((item) => item.helpers || []).map((helper) => [helper.id || helper.request, helper])).values()];
+
+/** Those in numbers, and whose plans the turn uses. Nothing for a turn without any. */
 export function helping(turn) {
-  const all = turn.agent_activity.flatMap((item) => item.helpers || []);
+  const all = helpersOf(turn);
   if (!all.length) return {};
   return { helpers: { done: all.filter(({ state }) => state === "done" || state === "failed").length, total: all.length }, plans: [...new Set([turn.provider, ...all.map(({ provider }) => provider)])] };
 }
@@ -97,6 +101,8 @@ export class Tasks {
       return {
         ...shared, state: inLine(run) ? "queued" : "running", request: run.request, provider: run.provider, label: run.turn.agent_settings.label,
         since: new Date(run.startedAt).toISOString(), step: inLine(run) ? null : run.step || null, ...(run.said ? { said: run.said } : {}), ...(waits(run) ? { waiting: true } : {}), ...helping(run.turn),
+        // Which folder of the person's it works in itself, not in a copy of it: whoever begins there meanwhile can choose a copy.
+        ...(run.place?.path && !run.several && !run.side && !chat.twin && !chat.apart ? { works_in: run.place.id } : {}),
       };
     }
     if (!chat.unseen) return null;

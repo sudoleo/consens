@@ -92,7 +92,7 @@ def test_changed_lines_are_commented_and_go_out_with_the_next_message(browser, p
         files.locator(".line-note-field").fill("Der alte Titel war besser. Er sagte sofort, worum es auf der Seite geht.")
         shot(page, f"zeile-leiste-{suffix(view)}")
         press(files.get_by_role("button", name="Hinzufügen"))
-        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         if phone:
             page.keyboard.press("Escape")
             page.keyboard.press("Escape")

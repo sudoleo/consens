@@ -174,7 +174,7 @@ def test_a_table_is_copied_and_an_html_block_runs_as_a_page(browser, phase4_serv
         page.locator('#attachmentViewerClose').click()
         expect(dialog).to_be_hidden()
         assert page.evaluate(PLACES) == before
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         # The tick of a copy was for a moment.
         expect(body.locator('.md-table-tools.is-copied, .table-copy.is-copied')).to_have_count(0)
         _shot(page, f'answer-tools-{width}-{"dark" if dark else "light"}')

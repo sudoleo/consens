@@ -94,7 +94,7 @@ def calls_for_help(page, helpers):
 
 def fits(page):
     return page.evaluate("""() => { const panel = document.querySelector('#connectPanel'), box = panel.getBoundingClientRect();
-        return document.documentElement.scrollWidth <= innerWidth && [...panel.querySelectorAll('.connect-panel-level:not([inert]) *')].filter(node => node.getClientRects().length && !node.closest('.file-diff, svg'))
+        return document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...panel.querySelectorAll('.connect-panel-level:not([inert]) *')].filter(node => node.getClientRects().length && !node.closest('.file-diff, svg'))
           .every(node => { const at = node.getBoundingClientRect(); return at.left >= box.left - 1 && at.right <= box.right + 1; }); }""")
 
 
@@ -308,6 +308,7 @@ class Shelf(Desk):
 
     def __init__(self):
         super().__init__()
+        self.devices = [{**item, "copies": 1} for item in self.devices]
         self.rows += [chat_row(number, f"Website Aufgabe {number}", provider="chatgpt", project=PROJECT) for number in range(3, 11)]
         self.rows += [chat_row(12, "Notizen sortieren", provider="claude", project=NOTES)]
         self.folders.append({**self.folders[0], "id": NOTES["id"], "name": "notizen"})
@@ -382,6 +383,9 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
             shot(page, f"ordner-{suffix(view)}")
             page.locator("#composerAccess").click()
             expect(page.locator(f'[data-focus-key="access:{WEBSITE}"]')).to_be_visible()
+            page.get_by_role("switch", name="In eigener Kopie").click()
+            expect(page.locator("#composerAccess")).to_have_text("website · Kopie")
+            expect(page.locator('#composerAccess [data-level="copy"] img')).to_be_visible()
     finally:
         context.close()
 

@@ -153,7 +153,7 @@ def test_all_pro_chat_models_are_grouped_by_provider(browser, phase4_server, wid
             if 'high' in model['reasoning_efforts']:
                 _choose_effort(page, 'high')
                 expect(page.locator('#agentReasoningEffort')).to_have_value('high')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
     finally:
         context.close()
 
@@ -188,7 +188,7 @@ def test_saved_interruption_keeps_reason_and_partial_answer_visible(browser, pha
         expect(page.locator("#agentAnswerActivity summary")).to_contain_text("Failed")
         expect(page.locator("#agentRecover")).not_to_be_visible()
         page.locator("#agentAnswerError").scroll_into_view_if_needed()
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         _snapshot(page, f"agent-saved-interruption-{width}")
         assert not paid and not errors
     finally:
@@ -398,7 +398,7 @@ def test_single_agent_send_followup_restore_and_layout(browser, phase4_server, w
         assert calls[0]["model_id"] == "gpt-5.6-sol" and calls[0]["reasoning_effort"] == "medium"
         assert calls[1]["model_id"] == "deepseek/deepseek-v4.1-flash"
         assert not any(url.endswith(("/prepare", "/consensus", "/context")) or "/ask_" in url for url in requested)
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         screenshot_dir = os.environ.get("AGENT_SCREENSHOTS")
         if screenshot_dir:
             target = Path(screenshot_dir)
@@ -589,7 +589,7 @@ def test_live_reasoning_disclosure_and_stop(browser, phase4_server, width, dark)
             # The chat list says what the head says (UX audit E2): the run
             # works on by itself; the line above names the wait.
             expect(page.locator('.run-entry-status')).to_have_text('Working')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         _snapshot(page, f"agent-allowance-wait-{width}-{'dark' if dark else 'light'}")
         page.evaluate("() => window.__emitAgent({version:1, step_id:'completion:0', kind:'status', id:'resumed', status:'working'})")
         title = page.locator("#agentAnswerActivity .agent-activity-title")
@@ -759,7 +759,7 @@ def test_small_viewport_long_model_and_missing_reasoning(browser, phase4_server)
         # screen; the tooltip holds it whole.
         assert page.locator(".agent-model-picker .model-picker-display-text").evaluate(
             "el => el.offsetWidth > 0 && getComputedStyle(el).textOverflow === 'ellipsis' && el.getBoundingClientRect().right <= innerWidth")
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         _choose_effort(page, "high")
         _snapshot(page, "agent-long-name-320")
         _open_agent_level(page, "models")
@@ -965,7 +965,7 @@ def test_model_loading_and_unsent_draft_recovery(browser, phase4_server, width, 
         expect(page.locator('#composerQuote')).to_be_visible()
         expect(page.locator('#agentRecover')).not_to_be_visible()
         expect(page.locator('#sendButton')).to_be_enabled()
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         _snapshot(page, f'agent-unsent-draft-{width}')
         page.locator('#questionInput').fill('')
         page.evaluate("() => App.quote.clear()")
@@ -974,7 +974,7 @@ def test_model_loading_and_unsent_draft_recovery(browser, phase4_server, width, 
         expect(page.locator('#sendButton')).to_be_enabled()
         page.evaluate("() => App.quote.clear()")
         expect(page.locator('#sendButton')).to_be_disabled()
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         assert not calls and not errors
     finally:
         context.close()
@@ -1022,7 +1022,7 @@ def test_quota_stream_and_failure_update_existing_percentage(browser, phase4_ser
         # Nothing broke: a used-up allowance is no failed run (plan-offer.js `spent`).
         expect(page.locator('.run-status-failed')).to_have_count(0)
         expect(page.locator('.thread-ask-label')).to_have_count(0)
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         _snapshot(page, f'agent-budget-failure-{width}')
     finally:
         context.close()
@@ -1102,7 +1102,7 @@ def test_native_search_sources_in_chat_and_saved_activity(browser, phase4_server
         expect(details.locator("a")).to_have_count(2)
         expect(details.locator("a").first).to_have_attribute("rel", "noopener noreferrer")
         details.scroll_into_view_if_needed()
-        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         box = details.bounding_box()
         assert box["x"] >= 0 and box["x"] + box["width"] <= width
         _snapshot(page, f"agent-native-search-{width}-{'dark' if dark else 'light'}")
@@ -1190,7 +1190,7 @@ def test_removed_preference_and_legacy_phantom_search(browser, phase4_server, wi
             # Beside the reviewers' "3 AIs" a name this long may end in an
             # ellipsis at 320px (composer.css); the tooltip names it whole.
             assert label.evaluate("el => el.clientWidth >= 80 && getComputedStyle(el).textOverflow === 'ellipsis'")
-        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         expect(page.locator("#appToasts .toast")).to_have_count(0, timeout=12000)
         _snapshot(page, f"agent-repaired-selection-{width}")
         page.locator("#questionInput").fill(turn["question"])

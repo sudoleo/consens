@@ -123,7 +123,7 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
         expect(preview).to_be_visible()
         first, second = [p.bounding_box() for p in preview.locator("p").all()]
         assert second["y"] >= first["y"] + first["height"] + 12
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         expect(page.locator("#agentAnswerBody")).to_be_empty()
         counts = page.evaluate("""() => ({first:__agentMotion.filter(m => m.target === __firstProgress).length,
           updates:__agentMotion.filter(m => m.target.matches('.agent-progress p')).length})""")
@@ -175,7 +175,7 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
         expect(page.locator("#agentAnswerBody")).to_have_class(re.compile(r"\bis-answer-checking\b"))
         body_box, check_box = page.locator("#agentAnswerBody").bounding_box(), check.bounding_box()
         assert check_box["y"] >= body_box["y"] + body_box["height"]
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         page.evaluate("sparse => window.__finishProgress(sparse)", width == 320)
         expect(page.locator("#agentAnswerBody")).to_have_text("Die erste Option passt zu deinem Budget.")
         expect(check).to_have_count(0)
@@ -297,7 +297,7 @@ def test_the_calm_line_says_what_the_agent_does_without_its_console(browser, pha
         # Past the lines' own motion (the sheen and the dots run on as CSS).
         page.wait_for_function("""() => document.getElementById('agentAnswerActivity').getAnimations({subtree:true})
           .filter(a => !(a instanceof CSSAnimation)).every(a => a.playState !== 'running')""")
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         _snapshot(page, f"agent-calm-live-{width}-{'dark' if dark else 'light'}")
         # The history under the head has the command, a click away.
         page.locator("#agentAnswerActivity .agent-activity-title").click()

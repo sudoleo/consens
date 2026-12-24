@@ -182,7 +182,7 @@ def server(monkeypatch):
         return pool.submit(client.request, method, f"/connect/d/{computer.id}/{path}", headers={
             **headers(who), **options.pop("headers", {})}, **options)
 
-    served = SimpleNamespace(ws=f"ws://127.0.0.1:{port}", port=port, client=client, db=db, hub=hub, repo=repo, mails=mails,
+    served = SimpleNamespace(app=app, ws=f"ws://127.0.0.1:{port}", port=port, client=client, db=db, hub=hub, repo=repo, mails=mails,
                              inactive=inactive, admins=admins, testers=testers, connected=connected, ask=ask)
     yield served
     for computer in computers:
@@ -295,6 +295,20 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.next("welcome")
     assert "files" not in listed()
     older.close()
+
+
+@pytest.mark.parametrize("name", ["undo", "copies"])
+def test_the_list_says_whether_a_program_takes_changes_back_and_keeps_copies(server, name):
+    listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
+    computer = server.connected(hello={name: 1})
+    assert listed()[name] == 1
+    computer.close()
+    until(lambda: not listed()["online"])
+    for said in (None, "1", True, -1):
+        older = Computer(server, computer.token, hello={} if said is None else {name: said})
+        older.next("welcome")
+        assert name not in listed()
+        older.close()
 
 
 def test_the_list_says_whether_a_program_knows_the_newer_ways_with_chats(server):
@@ -957,6 +971,9 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/review", {"model_id": "plan:claude:opus", "client_request_id": "r1"}),
     ("PATCH", f"agent/chats/{CHAT}/turns/{FILE}/review", {"request_id": "r1"}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/pick", {"answer": FILE}),
+    ("POST", f"agent/chats/{CHAT}/turns/{FILE}/undo", {"back": True, "paths": ["a.txt"]}),
+    ("POST", f"agent/chats/{CHAT}/copy/take", {"paths": ["a.txt"]}), ("POST", f"agent/chats/{CHAT}/copy/back", {"take": FILE}),
+    ("POST", f"agent/chats/{CHAT}/copy/drop", {"sure": True}),
     ("POST", f"agent/chats/{CHAT}/find", {"words": "app"}), ("POST", "access/folders/0123456789ab/find", {"words": "", "proof": {}}),
     ("POST", "access/folders/0123456789ab/icon", {"proof": {}}),
     ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),

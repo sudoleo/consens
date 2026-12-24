@@ -776,6 +776,34 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("says under a picture what goes on, so that no line over it can move it", () => {
+    const { app, activity, events, render, preview, wait, host } = setup();
+    host.insertAdjacentHTML("afterend", '<div class="agent-answer-pending" hidden><div class="agent-current-status"></div></div>');
+    const row = app.document.querySelector(".agent-answer-pending");
+    const picture = over => activity.receive(events, tool({ name: "create_image", status: "running", picture: "i1", ...over }));
+    const over = () => preview().hidden ? "" : preview().textContent;
+    const under = () => row.hidden ? "" : row.textContent;
+    picture({ width: null, height: null });
+    render();
+    expect([over(), under()]).toEqual(["Creating a picture…", ""]);
+    // The place stands now and says itself that the picture is being made.
+    picture({ width: 1376, height: 768 });
+    render();
+    expect([over(), under()]).toEqual(["", ""]);
+    wait(1300);
+    picture({ width: 1376, height: 768, status: "succeeded" });
+    render();
+    expect([over(), under(), row.classList.contains("is-under-picture")]).toEqual(["", "Thinking…", true]);
+    render({ answerText: "A boat." });
+    expect([over(), under()]).toEqual(["", ""]);
+    wait(1300);
+    render({ answerText: "A boat." });
+    expect(over()).toBe("");
+    render({ running: false, status: "succeeded", answerText: "A boat." });
+    expect([over(), under(), row.classList.contains("is-under-picture")]).toEqual(["", "", false]);
+    activity.dispose(host);
+  });
+
   it("lets the answer take the lines' place as before", () => {
     const { activity, events, render, preview, host } = setup();
     activity.receive(events, note("completion:1", "I have what I need."));

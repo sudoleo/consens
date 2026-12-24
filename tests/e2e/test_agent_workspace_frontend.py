@@ -72,7 +72,7 @@ def test_upload_restoration_and_private_download(browser, phase4_server, width):
             viewer.get_by_role('button',name='Download',exact=True).click()
         assert pending.value.suggested_filename == 'offer.txt'
         assert calls[0]['file_ids'] == [file_id] and 'attachments' not in calls[0]
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         assert not errors
     finally: context.close()
 
@@ -199,7 +199,7 @@ def test_saved_document_versions_follow_the_answer_and_remove_needs_confirmation
         page.get_by_role('button', name='Remove file').click()
         expect(panel).not_to_contain_text('invoice-attachment.pdf')
         assert deleted == ['8' * 32]
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         # Re-rendering the saved view does not refetch the list.
         before = len(gets)
         page.evaluate("() => App.agentChat.render()")

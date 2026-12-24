@@ -131,7 +131,7 @@ def test_connect_select_approve_and_finish(browser, phase4_server, width, dark, 
         assert starts[0]["mcp_servers"] == [server["id"]]
         expect(card).to_contain_text("Studio · create_task")
         expect(card).to_contain_text("Review the draft")
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         capture(page, "tools-approval-" + mode)
         card.locator(".agent-hold-continue").click()
         page.wait_for_function("() => window.decision?.action === 'continue'")

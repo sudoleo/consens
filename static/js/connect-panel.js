@@ -18,6 +18,8 @@
     branch: "M7 8v8M17 10c0 4-10 2-10 6M9 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM19 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
     changes: "M6 4h8l4 4v12H6zM12 9v5M9.5 11.5h5M9.5 16.5h5",
     project: "M4.8 5h14.4A1.3 1.3 0 0 1 20.5 6.3v11.4a1.3 1.3 0 0 1-1.3 1.3H4.8a1.3 1.3 0 0 1-1.3-1.3V6.3A1.3 1.3 0 0 1 4.8 5zM3.5 9h17",
+    copy: "M9.5 8.5h9A1.5 1.5 0 0 1 20 10v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19v-9a1.5 1.5 0 0 1 1.5-1.5zM16 5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16",
+    bin: "M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 11v5M13.5 11v5",
     more: "m9 6 6 6-6 6",
     back: "m15 6-6 6 6 6",
     close: "M6 6l12 12M18 6L6 18",
@@ -73,7 +75,7 @@
   function readTurn(turn) {
     const helpers = [];
     for (const step of turn.agent_activity || []) if (["delegate", "ask_several"].includes(step?.name)) helpers.push(...(App.connectHelpers?.read(step.helpers) || []));
-    return { id: String(turn.id || turn.turn_id || ""), question: String(turn.question || ""), helpers,
+    return { id: String(turn.id || turn.turn_id || ""), question: String(turn.question || ""), helpers: App.connectHelpers?.once(helpers) || [],
       changes: turn.changes?.files?.length ? turn.changes : null };
   }
 
@@ -388,10 +390,12 @@
     if (!body) return;
     const host = element("div", "");
     body.append(host);
-    App.projectChanges.follow(host, { chat: entry.answer, bring() {
+    // Discarded from in here, there is nothing left to stand in this level.
+    below.draw = () => { if (host._copy && !host._changes) back(); };
+    App.connectSeveral.follows(host, { ...entry.list, bring() {
       if (wide()) back();
       else shut({ back: true });
-      entry.bring();
+      entry.list.bring();
     } }).catch(() => { if (host.isConnected) host.append(element("p", "agent-changes-why", [App.t("This change can’t be shown right now.")])); });
   }
 
@@ -432,11 +436,13 @@
       if (helper.waiting) found.push({ key: `ask:${helper.id}`, mark: element("span", "helper-mark", App.connectHelpers.mark(helper.plan, helper.family)),
         words: App.t("{helper} has a question", { helper: helper.title || helper.label }), own: true, arrow: true, run: node => App.connectHelpers.open(helper, view.device, node) });
     }
-    if (!view.running) for (const entry of App.connectSeveral?.waiting?.(view.chat) || []) {
-      found.push({ key: `missing:${entry.answer}`, glyph: "changes", arrow: true, run: node => showMissing(entry, node),
-        words: entry.files === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: entry.files }) });
-    }
-    return found;
+    return found.concat(lacking(view, false));
+  }
+  // An answer that was taken waits for the person. A chat keeps its own copy for as long as they like.
+  function lacking(view, own) {
+    return view.running ? [] : (App.connectSeveral?.waiting?.(view.chat) || []).filter(entry => entry.own === own).map(entry => ({
+      key: `missing:${entry.answer}`, glyph: "changes", arrow: true, run: node => showMissing(entry, node),
+      words: entry.files === 1 ? App.t("1 file not in your project yet") : App.t("{count} files not in your project yet", { count: entry.files }) }));
   }
 
   function projectsOf(view) {
@@ -453,10 +459,12 @@
     // The page only knows the folder and the one it lies in, never the whole path.
     if (inProject(project)) list.push({ key: "folder", glyph: "folder", own: true, words: [folder?.place, project.name].filter(Boolean).join("/") });
     else list.push({ key: "folder", glyph: "folder", words: App.t(project.access === "all" ? "Whole computer" : "A folder of its own for this chat") });
+    if (App.connectAccess?.apart(view.device, view.chat)) list.push({ key: "copy", glyph: "copy", words: App.t("Works in a copy of its own") });
     const here = App.connect.systemOf(navigator.userAgentData?.platform || navigator.platform || "");
     // The window opens on that computer: of use only to whoever sits at it.
     const sits = device?.online && !App.connect.handheld() && App.connect.systemOf(device.platform) === here && lane?.key.state === "allowed";
     if (sits && placeOf(view.chat)?.here) list.push({ key: "open", glyph: "out", words: App.t(OPEN[here]), run: () => openFolder(view) });
+    if (project.copy && device?.online && !view.running) list.push({ key: "drop", glyph: "bin", words: App.t("Discard the copy"), run: () => App.connectCopy.drop(view.chat) });
     return list;
   }
 
@@ -481,7 +489,7 @@
       list.push({ key: "changes", glyph: "changes", words: App.t("Changes"), arrow: true, run: showChanges,
         tail: [...(added ? [{ kind: "is-added", words: `+${count(added)}` }] : []), ...(removed ? [{ kind: "is-removed", words: `\u2212${count(removed)}` }] : [])] });
     }
-    return list;
+    return list.concat(lacking(view, true));
   }
 
   // What it made in this chat, newest answer or not: nobody has to scroll back to the answer a file came with.
@@ -499,7 +507,8 @@
 
   function drawTeam(view) {
     const { helpers } = view.latest;
-    const before = view.turns.filter(turn => turn !== view.latest).reverse().flatMap(turn => turn.helpers);
+    const before = App.connectHelpers.once(view.turns.filter(turn => turn !== view.latest).reverse().flatMap(turn => turn.helpers))
+      .filter(({ id }) => !helpers.some(helper => helper.id === id));
     parts.team.hidden = !helpers.length && !before.length;
     const done = helpers.filter(helper => helper.state === "done").length;
     say(parts.said, helpers.length ? App.t("{done} of {total} done", { done, total: helpers.length }) : "");

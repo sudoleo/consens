@@ -2,9 +2,10 @@
   "closed": {
     "compare_models": 1103,
     "create_document": 2149,
+    "create_image": 1182,
     "find_pictures": 877,
     "open_workspace": 641,
-    "prepare_settings_change": 1968,
+    "prepare_settings_change": 1805,
     "prepare_watch": 1444,
     "read_document": 448,
     "read_settings": 571,

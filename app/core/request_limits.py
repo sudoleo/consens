@@ -28,9 +28,11 @@ LARGE_ROUTE_MAX_REQUEST_BODY_BYTES = (
     (re.compile(r"/bookmark"), 2 * 1024 * 1024),
     # A file on its way to the user's computer, as its plain bytes.
     (re.compile(r"/connect/d/[0-9a-f]{16}/files/[0-9a-f]{32}/[0-9a-f]{32}"), 5 * 1024 * 1024),
+    # A picture of a chat there that is to be changed (routers/connect_images.py).
+    (re.compile(r"/connect/images/[0-9a-f]{32}/templates/[0-9]"), 5 * 1024 * 1024),
 )
 # Bodies no route here ever parses: neither text nor JSON is asked of them.
-RAW_BODY_ROUTE = LARGE_ROUTE_MAX_REQUEST_BODY_BYTES[-1][0]
+RAW_BODY_ROUTES = tuple(pattern for pattern, _limit in LARGE_ROUTE_MAX_REQUEST_BODY_BYTES[-2:])
 # Routes whose largest valid body is far smaller still. A hostile body there
 # could make validation expensive (one error per key), so it is refused early.
 # The settings PATCH is at most ~64 KB (a 32 KB system prompt, fully escaped);
@@ -284,7 +286,7 @@ class RequestBodyLimitMiddleware:
             body = bytes(buffered)
             buffered.clear()
             if not ((headers.get(b"content-type") or b"").lower().startswith(b"multipart/")
-                    or RAW_BODY_ROUTE.fullmatch(str(scope.get("path") or ""))):
+                    or any(route.fullmatch(str(scope.get("path") or "")) for route in RAW_BODY_ROUTES)):
                 # json.loads also reads UTF-16 and UTF-32, where an escaped
                 # quote is no backslash right before a quote and the count
                 # goes wrong. Those encodings always hold a zero byte; JSON

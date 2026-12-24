@@ -40,7 +40,7 @@ def test_inspector_density_disclosures_and_footer(browser, phase4_server, theme)
                           return c.left >= r.left - 1 && c.right <= r.right + 1
                             && c.top >= r.top - 1 && c.bottom <= r.bottom + 1;});
                     }""")
-            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
             expect(page.locator('.consensus-output')).to_have_css('padding-bottom', '24px')
             reader_screenshot(page, f'polished-footer-{width}-{theme}')
             page.locator('#consensusSourcesTab').click()

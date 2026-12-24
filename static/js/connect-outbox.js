@@ -214,17 +214,18 @@
       fileIds.forEach((file, index) => connect.attached(file, item.sums?.[file] || item.files[index] || {}));
       const sums = await connect.sums(fileIds);
       const plan = connect.planOf(item.model_id);
-      const named = App.connectMention?.named(App.quote?.split?.(item.text).typed ?? item.text, device) || [];
+      const typed = App.quote?.split?.(item.text).typed ?? item.text;
+      const named = App.connectMention?.named(typed, device) || [], images = App.connectMention?.images(typed, device) === true;
       const check = App.planChecker?.wish?.(plan, device);
       const body = () => {
         const project = levelOf(id, item);
         return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "",
-          ...(project ? { project } : {}), ...(named.length ? { consens_models: named } : {}), ...(check ? { check } : {}) };
+          ...(project ? { project, ...(item.own_copy ? { own_copy: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(check ? { check } : {}) };
       };
-      const { project, ...plain } = body();
+      const { project, own_copy, ...plain } = body();
       // From here on it may have arrived, whatever comes back.
       if (!(await mine({ tried: true, fileIds, meta, sums }))) return "";
-      let result = await post(id, listed && project ? { ...plain, project } : plain, headers);
+      let result = await post(id, listed && project ? body() : plain, headers);
       if (result.code === "access_changed" && !listed) {
         if (!(await mine({}))) return "";
         result = await post(id, body(), headers);

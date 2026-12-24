@@ -30,7 +30,7 @@ function stepOf(item) {
 
 /** The work of an answer in lines, the last ones where there are too many. */
 export function stepsOf(turn, wanted = () => true) {
-  const steps = tools(turn).filter((item) => item.name !== "vm_share_file" && wanted(item));
+  const steps = tools(turn).filter((item) => item.name !== "vm_share_file" && !item.messages && wanted(item));
   const left = steps.length - STEPS_SHOWN;
   return [...(left > 0 ? [`(${left} earlier steps)`] : []), ...steps.slice(-STEPS_SHOWN).map(stepOf)].join("\n");
 }

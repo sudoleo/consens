@@ -138,7 +138,7 @@ def test_the_line_under_the_answer_opens_the_project(browser, phase4_server, vie
         shot(page, f"2-ansicht-{suffix(view)}")
         assert shop.signed == [f"POST /agent/chats/{shop.chats[0]['id']}/projects/{SHOP}/open"]
         assert shop.views[0]["framed"] is True and shop.views[0]["key"] == "k" * 43
-        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         page.locator("#connectPanel .connect-panel-level:not([inert]) .connect-panel-back").click()
         top = level(page.locator("#connectPanel"))
         expect(top).to_contain_text("Kaffee-Shop")

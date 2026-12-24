@@ -1,0 +1,285 @@
+"""A chat in its own copy of a project, in the built page (docs/connect.md "Ein
+Chat in eigener Kopie"). The station checks each signature itself."""
+import json
+
+import pytest
+from playwright.sync_api import expect
+from test_connect_access import FILES, WEBSITE, FOLDERS, Station, open_saved
+from test_connect_frontend import MAC, MENU, OPUS, _iso, _json, chat_row, device, frame, open_app, open_models, phase4_server, pick, settled, turn  # noqa: F401 - pytest finds the server here
+from test_connect_tasks_frontend import TASKS, task
+from test_connect_undo_frontend import VIEWS, WIDTHS, picture
+
+PROJECT = {"id": WEBSITE, "name": "website", "access": "folder", "keyed": True}
+OTHER = "Preise anpassen"
+LACKS = [{**file, "seen": "s"} for file in FILES]
+
+
+class Copying(Station):
+    """`lacks`: what the project does not have. `takes`: what a click brings over ({path: why} stays)."""
+
+    def __init__(self, **more):
+        super().__init__({**device(), "access": 1, "copies": 1}, **more)
+        self.lacks, self.stays, self.taken, self.commits, self.unsaved, self.asked_for = [], {}, None, 0, None, []
+
+    def reach(self, route):
+        path = "/" + route.request.url.split("/connect/d/", 1)[1].split("/", 1)[1]
+        if path.endswith("/look"):
+            return _json(route, {"path": FILES[0]["path"], "kind": "changed", "from": "12 12", "cut": False, "lines": [["-", "  <h1>Kontakt</h1>"], ["+", "  <h1>Schreib uns</h1>"]]})
+        if path.endswith("/changes") and "/turns/" not in path:
+            return _json(route, {"files": self.lacks, "left": 0, "own": True, "commits": self.commits, **({"taken": self.taken} if self.taken else {})})
+        if "/copy/" not in path:
+            return super().reach(route)
+        body, step = json.loads(route.request.post_data), path.rsplit("/", 1)[1]
+        refused = self.check(f"POST {path}", body) or self.refuse.get(step)
+        if refused:
+            return _json(route, {"error": "x", **refused}, refused["status"])
+        self.asked_for.append((step, {name: value for name, value in body.items() if name != "proof"}))
+        if step == "drop":
+            if self.unsaved and not body.get("sure"):
+                return _json(route, {"error": "x", "code": "copy_unsaved", **self.unsaved}, 409)
+            return _json(route, {"status": "success", "project": PROJECT})
+        if step == "back":
+            self.lacks, self.taken = LACKS, None
+            return _json(route, {"files": [{"path": file["path"], "back": True} for file in LACKS]})
+        said = [{"path": file["path"], "done": False, "why": self.stays[file["path"]]} if file["path"] in self.stays else {"path": file["path"], "done": True} for file in self.lacks]
+        self.taken = {"id": "a" * 32, "files": [{"path": one["path"], "kind": "changed"} for one in said if one["done"]]}
+        self.lacks = [file for file in self.lacks if file["path"] in self.stays]
+        return _json(route, {"files": said})
+
+
+def begun(browser, server, view, station=None, working=()):
+    """A new chat in the folder, while `working` goes on there."""
+    station = station or Copying(chats=[chat_row(7, OTHER, provider="claude", project=PROJECT)])
+    context, page = open_app(browser, server, station, view, handheld=view[0] < 700, before=f"window.__firstTasks = {json.dumps(list(working))};" + TASKS)
+    pick(page, OPUS)
+    page.wait_for_function("id => App.connectAccess.of(id)?.status === 'ready'", arg=MAC)
+    page.evaluate("([id, folder]) => App.connectAccess.choose('folder', folder, id)", [MAC, FOLDERS[0]])
+    return context, page, station
+
+
+def works():
+    return task(7, OTHER, works_in=WEBSITE)
+
+
+def opened(browser, server, view, lacks, **more):
+    row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={**PROJECT, "copy": True})
+    answer = turn(1, "Bau die Kontaktseite um.", "Die Kontaktseite hat jetzt ein Formular. Das alte Bild habe ich entfernt.", "claude", changes={"files": FILES, "more": 0})
+    answer["agent_settings"]["project"] = {**PROJECT, "copy": True}
+    station = Copying(chats=[row], turns={row["id"]: [answer]})
+    station.lacks = lacks
+    for name, value in more.items():
+        setattr(station, name, value)
+    context, page = open_app(browser, server, station, view, handheld=view[0] < 700, before=TASKS)
+    page.wait_for_function("id => App.connectAccess.of(id)", arg=MAC)
+    page.evaluate("id => App.connectAccess.refresh(id)", MAC)
+    open_saved(page)
+    return context, page, station, page.locator(".several-missing")
+
+
+def fits(page):
+    # A phone's innerWidth grows with a page that is too wide.
+    assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    assert page.evaluate("""() => [...document.querySelectorAll('.several-missing button, #agentComposerNotice button')].filter(node => node.offsetParent).every(node => {
+        const box = node.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth; })""")
+
+
+def write(page, words="Bau die Kontaktseite um."):
+    page.locator("#questionInput").click()
+    page.locator("#questionInput").fill(words)
+    page.locator("#sendButton").click()
+
+
+@VIEWS
+def test_a_message_asks_first_while_another_chat_works_there(browser, phase4_server, view):  # noqa: F811
+    context, page, _ = begun(browser, phase4_server, view, working=[works()])
+    try:
+        notice = page.locator("#agentComposerNotice")
+        write(page)
+        expect(notice).to_contain_text(f"„{OTHER}“ arbeitet gerade in diesem Ordner.")
+        expect(notice.get_by_role("button")).to_have_text(["In eigener Kopie", "Direkt im Projekt"])
+        expect(page.locator("#questionInput")).to_have_value("Bau die Kontaktseite um.")
+        assert not page.evaluate("() => window.__asked")
+        fits(page)
+        picture(page, "1-angebot", view)
+        notice.get_by_role("button", name="In eigener Kopie").click()
+        page.wait_for_function("() => Boolean(window.__frame)")
+        body = page.evaluate("() => window.__asked[0].body")
+        assert (body["own_copy"], body["project"]) == (True, {"id": WEBSITE, "access": "folder"})
+        expect(notice).to_be_hidden()
+        frame(page, "accepted", chat_id=body["chat_id"], turn_id="t1", status="accepted")
+        if view[0] > 700:
+            expect(page.locator("#composerAccess")).to_have_text("website · Kopie")
+        picture(page, "2-laeuft", view)
+    finally:
+        context.close()
+
+
+def test_directly_in_the_project_is_the_answer_for_the_whole_chat(browser, phase4_server):  # noqa: F811
+    context, page, station = begun(browser, phase4_server, (1440, 900, "light"), working=[works()])
+    try:
+        write(page)
+        page.get_by_role("button", name="Direkt im Projekt").click()
+        page.wait_for_function("() => Boolean(window.__frame)")
+        body = page.evaluate("() => window.__asked[0].body")
+        assert "own_copy" not in body
+        answer = turn(1, "Bau die Kontaktseite um.", "Fertig.", "claude", changes={"files": FILES, "more": 0})
+        frame(page, "final", response="Fertig.", chat_id=body["chat_id"], turn_id=answer["id"], turn=answer, bookmark_meta=chat_row(1, "Kontakt", provider="claude", id=body["chat_id"], project=PROJECT))
+        page.evaluate("() => { window.__end(); window.__frame = null; }")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Fertig.")
+        page.wait_for_timeout(500)
+        write(page, "Und die Farben?")
+        page.wait_for_function("() => window.__asked.length === 2")
+        assert "own_copy" not in page.evaluate("() => window.__asked[1].body")
+        assert len([line for line in station.signed if line == "POST /agent"]) == 0, "the stand-in for the stream answers these"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("answer, copy", [("In eigener Kopie", True), ("Direkt im Projekt", False)])
+def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, answer, copy):  # noqa: F811
+    context, page, station = begun(browser, phase4_server, (1440, 900, "light"), working=[works()])
+    try:
+        notice = page.locator("#agentComposerNotice")
+        write(page)
+        notice.get_by_role("button", name=answer).click()
+        page.wait_for_function("() => Boolean(window.__frame)")
+        body = page.evaluate("() => window.__asked[0].body")
+        assert body.get("own_copy", False) is copy
+        saved = turn(1, "Bau die Kontaktseite um.", "Fertig.", "claude")
+        project = {**PROJECT, **({"copy": True} if copy else {})}
+        frame(page, "final", response="Fertig.", chat_id=body["chat_id"], turn_id=saved["id"], turn=saved, bookmark_meta=chat_row(1, "Kontakt", provider="claude", id=body["chat_id"], project=project))
+        page.evaluate("() => { window.__end(); window.__frame = null; }")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Fertig.")
+        page.evaluate("() => App.agentChat.anotherChat()")
+        expect(page.locator("#composerAccess")).to_have_text("website")
+        write(page, "Und jetzt die Startseite.")
+        expect(notice.get_by_role("button")).to_have_text(["In eigener Kopie", "Direkt im Projekt"])
+        assert page.evaluate("() => window.__asked.length") == 1
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_new_chat_can_begin_with_a_copy(browser, phase4_server, view):  # noqa: F811
+    context, page, _ = begun(browser, phase4_server, view)
+    try:
+        open_models(page)
+        menu = page.locator(MENU)
+        settled(menu)
+        menu.locator('[data-picker-level="access"]').click()
+        settled(menu)
+        menu.locator('[data-picker-level="folder"]').click()
+        settled(menu)
+        switch = menu.get_by_role("switch", name="In eigener Kopie")
+        expect(switch).to_have_attribute("aria-checked", "false")
+        menu.get_by_text("In eigener Kopie").click()
+        expect(switch).to_have_attribute("aria-checked", "true")
+        picture(page, "3-menue", view)
+        menu.locator(f'[data-focus-key="access:{WEBSITE}"]').click()
+        write(page)
+        page.wait_for_function("() => Boolean(window.__frame)")
+        assert page.evaluate("() => window.__asked[0].body.own_copy") is True
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_the_project_gets_the_files_and_gives_them_back(browser, phase4_server, view):  # noqa: F811
+    context, page, station, box = opened(browser, phase4_server, view, LACKS, commits=2)
+    try:
+        expect(box.locator(".agent-changes-title")).to_have_text("3 Dateien noch nicht im Projekt")
+        expect(box.locator(".agent-changes-item")).to_have_count(0)
+        expect(box).to_contain_text("2 Commits bleiben in der Kopie.")
+        box.scroll_into_view_if_needed()
+        fits(page)
+        picture(page, "4-noch-nicht", view)
+        box.get_by_role("button", name="Dateien anzeigen").click()
+        expect(box.locator(".agent-changes-item")).to_have_count(3)
+        box.get_by_role("button", name="Dateien ausblenden").click()
+        box.get_by_role("button", name="Ins Projekt übernehmen").click()
+        expect(box).to_contain_text("3 Dateien sind jetzt im Projekt.")
+        back = box.get_by_role("button", name="Übernahme zurücknehmen")
+        expect(back).to_be_focused()
+        fits(page)
+        picture(page, "5-uebernommen", view)
+        back.click()
+        expect(box.locator(".agent-changes-title")).to_have_text("3 Dateien noch nicht im Projekt")
+        assert station.asked_for == [("take", {}), ("back", {"take": "a" * 32})]
+        # A phone's closed field shows none of its tools.
+        page.locator("#questionInput").click()
+        expect(page.locator('#composerAccess [data-level="copy"]')).to_be_visible()
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_what_needs_a_look_stands_there_at_once(browser, phase4_server, view):  # noqa: F811
+    lacks = [{**LACKS[0], "open": "clash"}, {**LACKS[1], "replaces": True}, LACKS[2]]
+    context, page, station, box = opened(browser, phase4_server, view, lacks, stays={FILES[0]["path"]: "clash", FILES[2]["path"]: "denied"})
+    try:
+        rows = box.locator(".agent-changes-item")
+        expect(rows).to_have_count(2)
+        expect(rows.nth(0)).to_contain_text("Auch im Projekt geändert")
+        expect(rows.nth(1)).to_contain_text("Ersetzt Änderungen im Projekt")
+        rows.nth(1).scroll_into_view_if_needed()
+        picture(page, "6-ueberschneidung", view)
+        box.get_by_role("button", name="Ins Projekt übernehmen").click()
+        expect(box).to_contain_text("1 Datei ist jetzt im Projekt.")
+        expect(box.locator(".agent-changes-stays")).to_contain_text("schreibgeschützt")
+        fits(page)
+        head = box.locator(".agent-changes-head").evaluate("""node => { const [title, button] = ['.agent-changes-title', '.agent-changes-action'].map(name => node.querySelector(name).getBoundingClientRect());
+            return { apart: title.right <= button.left || title.bottom <= button.top, lines: Math.round(title.height / parseFloat(getComputedStyle(node).lineHeight)) }; }""")
+        assert head["apart"] and head["lines"] <= 2, head
+        picture(page, "7-eine-bleibt", view)
+        # Only what clashes is left: the chat's own AI is asked, on a click.
+        station.lacks, station.stays = lacks[:1], {}
+        page.evaluate("chat => App.connectCopy.follow(document.querySelector('.several-missing'), document.querySelector('.several-missing')._copy.spec)")
+        box.get_by_role("button", name="Von der KI zusammenführen lassen").click()
+        page.wait_for_function("() => Boolean(window.__frame)")
+        assert page.evaluate("() => window.__asked[0].body.question") == "Führe die Änderungen mit denen im Projekt zusammen."
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_copy_goes_when_nobody_needs_it(browser, phase4_server, view):  # noqa: F811
+    context, page, station, box = opened(browser, phase4_server, view, LACKS, unsaved={"files": 3, "git": False})
+    try:
+        page.locator("#connectPanelButton").click()
+        panel = page.locator("#connectPanel")
+        expect(panel).to_contain_text("Arbeitet in einer eigenen Kopie")
+        expect(panel).to_contain_text("3 Dateien noch nicht im Projekt")
+        picture(page, "8-leiste", view)
+        panel.get_by_role("button", name="Kopie verwerfen").click()
+        dialog = page.locator("#appConfirmDialog")
+        expect(dialog).to_contain_text("3 Dateien gibt es nur in dieser Kopie. Danach ist das endgültig weg.")
+        picture(page, "9-verwerfen", view)
+        dialog.get_by_role("button", name="Verwerfen").click()
+        expect(panel).not_to_contain_text("eigenen Kopie")
+        expect(box.locator(".agent-changes")).to_have_count(0)
+        assert station.asked_for == [("drop", {}), ("drop", {"sure": True})]
+    finally:
+        context.close()
+
+
+@WIDTHS
+def test_a_message_without_room_for_a_copy_says_so(browser, phase4_server, view):  # noqa: F811
+    context, page, _ = begun(browser, phase4_server, view, working=[works()])
+    try:
+        page.evaluate("() => { window.__refuse = { status: 409, code: 'copies_full', error: 'x' }; }")
+        write(page)
+        page.get_by_role("button", name="In eigener Kopie").click()
+        card = page.locator("#agentPlanCard")
+        expect(card).to_contain_text("Es gibt schon zu viele Kopien von Projekten")
+        expect(card).not_to_contain_text("Discard")
+        expect(page.locator("#questionInput")).to_have_value("Bau die Kontaktseite um.")
+        picture(page, "10-zu-viele", view)
+        page.evaluate("() => { window.__refuse = null; }")
+        page.wait_for_timeout(500)
+        card.get_by_role("button", name="Direkt im Projekt arbeiten").click()
+        page.wait_for_function("() => Boolean(window.__frame)")
+        body = page.evaluate("() => window.__asked.at(-1).body")
+        assert ("own_copy" in body, body["question"]) == (False, "Bau die Kontaktseite um.")
+        expect(page.locator("#questionInput")).to_have_value("")
+    finally:
+        context.close()

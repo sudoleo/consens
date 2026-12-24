@@ -335,9 +335,10 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, projects?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, projects?: 1, undo?: 1, copies?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
-  [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte))
+  [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
+  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -353,7 +354,7 @@ Rechner → Server
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  checks, check_depths, consens_helpers: true, consens_images?: true, news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
   `news`: Der Server will `news` hören)
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?}`, `helper_end {id, text, cut,
   sources: [{url, title}]}` oder `helper_end {id, code}`
@@ -536,8 +537,8 @@ derselben `client_request_id` wiederholen, ohne dass etwas doppelt läuft.
 unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error`).
 
 **Helfer.** Der Agent eines Chats kann Teile seiner Aufgabe an Helfer geben, auch an
-Modelle des anderen Abos, mehrere zugleich, höchstens vier je Antwort
-(`connect/helpers.mjs`). Er tut das nur, wenn der Nutzer darum bittet: um Helfer, um
+Modelle des anderen Abos, mehrere zugleich, höchstens vier je Antwort und bis zu 16, wenn der
+Nutzer mehr will (`connect/helpers.mjs`). Er tut das nur, wenn der Nutzer darum bittet: um Helfer, um
 Arbeit nebeneinander oder um ein bestimmtes Modell. Helfer verbrauchen das Kontingent
 mehrfach, deshalb steht das als Vertrag in der Beschreibung von `delegate`, wie beim Agenten
 von consens (`agent_delegation.py`); das Modell liest die Bitte, kein Wortvergleich. Es ist
@@ -551,7 +552,8 @@ immer zu sehen:
   Anbieter), auch nach ihrem Ende. Ohne Helfer fehlen beide Felder.
 - `id` ist ein Chat, `request` seine Anfrage. `GET …/conversation`, `GET …/live`,
   `POST …/stop` und `…/notes` gehen damit wie bei jedem Chat: Der Nutzer darf einem Helfer
-  schreiben. Was der Agent ihm nachreicht, trägt `from_agent: true` statt `from_user`. Fragen, Umbenennen, Anheften, Hochladen
+  schreiben. Was der Agent ihm nachreicht, trägt `from_agent: true` statt `from_user`, was ein
+  anderer Helfer ihm sagt, dazu `from_helper` mit dessen Titel. Fragen, Umbenennen, Anheften, Hochladen
   und Löschen lehnt der Rechner ab (409 `helper_chat`). In Listen und `/tasks` steht der
   Chat eines Helfers nie, als ungelesen zählt er nicht, `bookmark_meta` ist `null`.
 - Er arbeitet im Ordner des Chats, zu dem er gehört, und geht mit ihm. Dateien, die er
@@ -562,12 +564,27 @@ immer zu sehen:
   wiederholt, nichts wechselt Abo oder Modell. Nach einem Absturz sind Antwort und
   laufende Helfer `interrupted`, ein fertiger bleibt fertig, und nichts beginnt von selbst
   (weiter geht es [auf Klick](#weiter-nach-einem-abbruch)).
+- **Ein Helfer, der fertig ist, kann weiterarbeiten,** solange die Antwort läuft, der er hilft, und
+  beliebig oft: Der Agent schreibt ihm mit `message_helper`, der Nutzer in seinem Fenster. Beides
+  ist die nächste Nachricht in seinem Chat, er kennt also alles von vorher. Ein solcher Helfer
+  trägt `wakes: true`; mit dem Ende der Antwort verschwindet das Feld. Wen der Nutzer oder der Agent gestoppt
+  hat, der bleibt gestoppt. Jede Runde ist ein eigener Eintrag mit derselben `id` und neuer
+  `request`; der jüngste gilt, und als Helfer zählt er einmal. Weckt ihn der Nutzer, trägt
+  die Notiz weiter die `request`, die seine Seite kannte, und der Agent erfährt davon.
+  `running.asked_by` in `GET …/conversation` sagt, von wem die laufende Runde kommt (`user` oder `agent`).
+- **Helfer schreiben sich, wenn der Nutzer will, dass sie zusammenarbeiten**
+  (`connect/together.mjs`). Jede Nachricht steht in der Aktivität der Antwort als Eintrag
+  `helper_messages` mit `messages: [{from, from_title, to, to_title, text, at}]`, höchstens 20 je Eintrag,
+  und beim Empfänger zwischen seinen Schritten.
 - Die Seite zeigt alle Helfer einer laufenden Antwort als einen Block Zeilen über dem,
   was die Antwort gerade tut („Wartet auf 2 Helfer…“), ob ein Aufruf sie brachte oder
   mehrere. Danach stehen sie im Verlauf der Antwort. Ein Klick öffnet den Helfer in einem
   kleinen Fenster: Auftrag, laufende Arbeit, Antwort, ein Feld „Dem Helfer schreiben“, dessen
   Knopf ohne Text den Helfer stoppt. Es öffnet sich nie von selbst, ändert seine Größe nicht, wenn Text
-  dazukommt, und schließt sich leer, sobald das Konto wechselt.
+  dazukommt, und schließt sich leer, sobald das Konto wechselt. Sind es mehr als sechs, stehen fünf
+  Zeilen da und der Rest hinter „5 weitere Helfer“; wartet dort einer auf den Nutzer, sagt es die
+  Zeile. Frühere Antworten eines Helfers, der weiterging, stehen in seinem Fenster über
+  der neuen, die Nachrichten der Helfer untereinander zugeklappt im Verlauf.
 - `@` im Eingabefeld eines solchen Chats listet die übrigen Modelle der Abos auf
   demselben Rechner, das andere Abo zuerst. Die Wahl schreibt nur den Namen in die
   Nachricht; der Agent kennt dieselben Namen aus seinem Werkzeug. Darunter stehen in einer
@@ -608,7 +625,8 @@ unberührt und darf dabei arbeiten.
   Eingeschaltete Skills und Werkzeuge hat der neue Chat mit `all` wie jeder andere, und wer
   eines ausschaltet, beendet auch hier die Antwort, die es nutzt.
 - **Dateien werden nicht zurückgedreht.** Im Projektordner arbeiten beide Chats an denselben
-  Dateien, so wie sie jetzt sind. Aus dem eigenen Ordner des Chats (`own`) bekommt
+  Dateien, so wie sie jetzt sind; hat das Original eine [eigene Kopie](#ein-chat-in-eigener-kopie),
+  bekommt der neue eine frische. Aus dem eigenen Ordner des Chats (`own`) bekommt
   der neue eine Kopie des heutigen Stands.
 - Anhänge und Ergebnisse werden kopiert und überleben das Löschen des Originals. Bricht das Kopieren
   ab, verschwindet der halbe Chat, nach einem Absturz beim nächsten Start.
@@ -697,6 +715,54 @@ nicht mit `recover_only`. Eine fortgesetzte Antwort („Weiter“) bringt keine 
   (Tageskontingent leer) und `not_allowed` (nicht genannt, oder die Erlaubnis ist vorbei).
   Der Eintrag des Helfers trägt `provider: "consens"` und `family` für sein Zeichen.
 - **Inhalt** nie in Datenbank, Logs oder Ausnahmen, wie bei der Gegenprüfung.
+
+### Bilder
+
+Die KI eines Chats kann ein Bild erstellen oder Bilder des Chats ändern lassen: mit dem
+Werkzeug `create_image` (`connect/pictures.mjs`), vom Bildmodell bei consens
+([`docs/agent-mode.md`](agent-mode.md#bilder-erzeugen-und-ändern-create_image)), auf das
+Tageskontingent gebucht.
+
+**Erlaubnis** wie bei den [Modellen von consens](#modelle-von-consens-als-helfer): Der Nutzer
+schreibt `@Bild` (englisch `@Image`, beide gelten in jeder Sprache) in die Nachricht. Der
+Eintrag steht in derselben Gruppe des Menüs, unter demselben Satz, wohin es geht und was es
+nutzt. `POST /agent` trägt dann `consens_images: true`; der Server prüft Zustimmung, Schalter
+(`IMAGE_GENERATION`) und Schlüssel und merkt sich im Arbeitsspeicher dieses Konto, diesen
+Rechner und diese `client_request_id`: höchstens vier Bilder, acht Versuche, eine Stunde. Sie
+endet mit der Antwort (`helper_over`). Ohne sie beginnt nichts, und das Werkzeug sagt der KI,
+wie der Nutzer es erlaubt. Nicht bei mehreren Modellen zugleich, Zwischenfragen, „Weiter“ und
+Helfern.
+
+**Fähigkeit.** `hello.consens_images` und `welcome.consens_images`; `GET /agent/connect` nennt
+sie je Rechner. Fehlt eine Seite, gibt es weder Eintrag noch Werkzeug.
+
+**Weg.** Neben der Leitung, mit dem Token des Rechners, nur solange seine Leitung offen ist
+(`routers/connect_images.py`):
+
+- `POST /connect/images {id, run, prompt, shape?, templates}` → `{state, width?, height?,
+  code?}`. `id` wählt der Rechner; dieselbe beginnt nie zweimal.
+- `PUT /connect/images/{id}/templates/{n}`: eine Vorlage als Bytes, höchstens 5 MB. Der Server
+  verkleinert sie sofort; mit der letzten beginnt die Arbeit.
+- `GET /connect/images/{id}`: das JPEG mit `X-Image-Size`, sonst nach höchstens 20 s der Stand.
+- `DELETE /connect/images/{id}`: Der Rechner hat es, oder die Antwort wurde gestoppt. Bricht
+  die laufende Anfrage ab.
+
+Antwortet consens gerade nicht (Deploy, neue Leitung), fragt das Programm jede Sekunde
+weiter, zusammen höchstens vier Minuten. Nach einem Neustart kennt der Server das Bild nicht
+mehr (404), dann ist es `interrupted`.
+
+**Was wo liegt.** Beschreibung, Vorlagen und Bild sind beim Server nur im Arbeitsspeicher,
+bis der Rechner das Bild hat, höchstens zehn Minuten, zusammen höchstens `MOST_HELD` Bilder und
+`TEMPLATE_BYTES` Vorlagen. Datenbank und Logs bekommen die Buchung
+(`connect-image:<Rechner>:<id>`), keinen Inhalt. Auf dem Rechner ist das Bild eine Datei des
+Chats (`kind: "made_image"`, `origin {source: "made", ref, caption}`) und geht mit ihm; im
+Arbeitsordner liegt es nicht. Vorlage kann nur eine Bilddatei dieses Chats sein, nie ein Pfad.
+
+**Im Turn** steht der Schritt `create_image` mit `picture`, `width`, `height` wie in
+consens-Chats, die Seite zeichnet beide gleich. Der Platz entsteht, sobald der Schritt die
+Größe nennt; mit `succeeded` lädt die Seite die Dateien des Chats neu. `made_images` zählt sie für den Export.
+Codes: `refused | template | busy | timeout | failed | unavailable | interrupted |
+allowance_reached | limit | calls | storage | cancelled | not_allowed`.
 
 `/live` hält eine beendete Antwort nur verdichtet: Wer hinter dem Ende ist, bekommt
 `reset` mit dem Text und das letzte Ereignis mit dem ganzen Turn. Ältere beendete
@@ -838,12 +904,19 @@ Nutzers](#an-echten-projekten-arbeiten) arbeitet (`Runs.projectOf`). Auf `own` u
 gewählten Ordner teilen sich Helfer den Ordner des Chats, mehrere Modelle bekommen davon je
 eine Kopie.
 
-**Dieses Programm schreibt nie ins Projekt des Nutzers.** Das tut nur das Programm des
-Anbieters, mit den Rechten des Chats und den Rückfragen, die dazugehören.
+**Von selbst schreibt dieses Programm nie ins Projekt des Nutzers.** Das tut nur das Programm des
+Anbieters, mit den Rechten des Chats und den Rückfragen, die dazugehören. Die Ausnahmen sind zwei
+Klicks des Nutzers, mit der Unterschrift eines freigegebenen Geräts:
+[„Zurücknehmen“](#zurücknehmen) und [„Ins Projekt übernehmen“](#ein-chat-in-eigener-kopie). Beide
+schreiben auf demselben Weg.
 
-- **Der Chat und seine Helfer arbeiten direkt im Projekt**, alle im selben Ordner. Ändern zwei
+- **Der Chat und seine Helfer arbeiten direkt im Projekt**, alle im selben Ordner, solange der Nutzer
+  für den Chat keine [eigene Kopie](#ein-chat-in-eigener-kopie) wählt. Ändern zwei
   zugleich dieselbe Datei, kann einer den anderen überschreiben; das steht als Tatsache in der
-  Beschreibung von `delegate`. Was sie ändern, gehört zur Antwort, der sie helfen.
+  Beschreibung von `delegate`. Was sie ändern, gehört zur Antwort, der sie helfen. Helfer
+  bekommen keine Kopie je Helfer: Sie teilen sich eine Aufgabe und bauen aufeinander auf, sähen in
+  Kopien aber die Arbeit der anderen nicht, und erst der Nutzer könnte die Teile einzeln
+  übernehmen. In der eigenen Kopie eines Chats arbeiten alle seine Helfer gemeinsam.
 - **Mehrere Modelle mit derselben Frage bekommen je eine Kopie** (`connect/projects.mjs`,
   `connect/project.mjs`), denn sie täten dieselbe Arbeit an denselben Stellen. Die Einträge
   tragen `copy: true`.
@@ -859,9 +932,11 @@ Anbieters, mit den Rechten des Chats und den Rückfragen, die dazugehören.
 die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
 
 - Unter der Antwort stehen die fehlenden Dateien mit „Ins Projekt übernehmen“
-  (`connect-several.js missing`). Der Knopf schickt eine gewöhnliche, sichtbare Nachricht an den
-  Chat, immer an ein einzelnes Modell; es gibt dafür weder ein Feld noch eine Route. Der Nutzer
-  kann es genauso gut selbst schreiben.
+  (`connect-several.js missing`). Was klar ist, schreibt das Programm auf diesen Klick selbst
+  (`…/copy/take` am Chat der gewählten Antwort, wie bei einer
+  [eigenen Kopie](#ein-chat-in-eigener-kopie)). Für das Übrige, und für alles bei einem Programm ohne
+  `copies`, schickt der Knopf eine gewöhnliche, sichtbare Nachricht an den Chat, immer an ein
+  einzelnes Modell. Der Nutzer kann sie genauso gut selbst schreiben.
 - Zu **jeder** Nachricht des Chats legt das Programm dem Modell bei, was fehlt
   (`Projects.missing`): die Dateien (200 mit Namen), die Zeilen dazu bis 40.000 Zeichen und den
   Ordner der Kopie. Der Rahmen heißt jedes Mal anders (`<not_in_the_project_yet_…>`), und
@@ -927,7 +1002,10 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   auch solange sie entsteht: Ein Ordner, der an ihre Stelle kam, wird weder gelesen noch geändert
   noch gelöscht.
 - Womit die Kopie begann (`base`), ändert sich nie. Was das Projekt seither bekam, steht daneben
-  (`handled` in `copy.json`), in einem Schreibvorgang.
+  (`handled` in `copy.json`), in einem Schreibvorgang. Was übernommen wurde, ist ein neuer
+  gemeinsamer Stand und liegt als eigene Schicht darüber (`layers`, je Datei an- und ausschaltbar),
+  denn der Chat arbeitet in seiner Kopie weiter. Ob beim Löschen etwas verloren ginge
+  (`needless`), fragt die Schichten nicht.
 
 **Rechte und Ende:**
 
@@ -949,9 +1027,83 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   unter der Antwort. Ein „immer“ gilt nur in diesem Chat, weder im Chat, dem er hilft, noch bei
   anderen Helfern. Während er wartet, gibt er seinen Platz ab.
 
+### Ein Chat in eigener Kopie
+
+Zwei Chats im selben Ordner können einander überschreiben. Auf Wunsch arbeitet ein Chat deshalb in
+einer Kopie, die ihm allein gehört (`connect/projects.mjs`, dieselben Kopien wie oben).
+
+**Beginnen.** `POST /agent` mit `own_copy: true`. Das gilt ab dieser Nachricht für den ganzen Chat, seine
+Helfer und [mehrere Modelle](#mehrere-modelle-zugleich), die von dieser Kopie ausgehen; noch einmal
+gesendet ändert es nichts. Kopiert wird vor der Antwort, der Chat trägt solange `apart`, danach `twin`.
+`project` hat dann `copy: true`. Der eigene Ordner des Chats bleibt der Platz für Anhänge.
+- 422 ohne Projekt. 409 `copies_full` (12 Chats mit eigener Kopie) und `disk_full` (unter 1 GB frei) vor
+  der Frage; `copy_large` (über 40.000 Dateien), `disk_full` oder `folder_gone` als Ende der Antwort,
+  wenn es sich erst beim Kopieren zeigt. Dann ist nichts übrig, und der Chat steht wieder ohne
+  Kopie da: Nichts weicht still ins Projekt aus.
+- In `GET /tasks` trägt eine laufende Aufgabe, die im Projekt selbst arbeitet, `works_in: <Ordner>`. Daran
+  erkennt die Seite, dass dort schon jemand arbeitet, und bietet die Kopie an.
+- Ein abgezweigter Chat bekommt mit seiner nächsten Frage eine neue Kopie vom heutigen Projekt, und das
+  Modell erfährt es.
+
+**Übernehmen.** `POST /agent/chats/{chat}/copy/take {paths?}` → `{files: [{path, done, why?}]}`, am Chat mit
+eigener Kopie oder an dem einer gewählten Antwort. Ohne Modell: Eine Datei, die im Projekt noch so
+dasteht wie beim Kopieren, wird geschrieben, ebenso eine, in der sich beide Änderungen sauber
+zusammenführen lassen.
+- Übernehmen ist ein umgekehrtes [Zurücknehmen](#zurücknehmen): Beide Fassungen werden als etwas
+  aufgeschrieben, das schon zurückgenommen ist, und dann wiederhergestellt. So gelten Unterschrift,
+  Prüfung im letzten Moment, `folder_busy` und das Verhalten nach einem harten Ende genauso. Gesperrt
+  ist es, solange im Projekt oder in der Kopie eine Antwort arbeitet.
+- `why`: die Gründe von dort, dazu `clash`, `guarded`, `unreadable` und `rest` (über 500 Dateien oder
+  200 MB auf einen Klick; der nächste macht weiter).
+- Darf der Chat dort nicht mehr schreiben (409 `access_denied`), steht sein `project` dabei: Fehlt darin `copy`, hat ein
+  anderes Fenster die Kopie verworfen.
+- `…/copy/back {take}` nimmt die letzte Übernahme zurück, danach die davor, höchstens zehn. Eine andere als
+  die letzte: 404 `undo_gone`. Jeder Klick wartet auf den davor.
+- **An derselben Stelle geändert:** Zu jeder Nachricht hört das Modell des Chats, welche Dateien das
+  betrifft, und darf für diese Antwort das Projekt lesen, nicht beschreiben (`Projects.clashes`). Es führt
+  beide in der Kopie zusammen. Für eine Datei, an der es nachweislich gearbeitet hat, gilt danach die
+  Fassung des Projekts von eben als bekannt (`merged`), und sie lässt sich übernehmen wie jede andere.
+  Fehlt darin etwas, was das Projekt hat, trägt sie `replaces: true`, und die Seite sagt es vorher.
+  Ändert sich das Projekt dort noch einmal, ist es wieder ein `clash`.
+
+**Git.** Ein Commit in der Kopie bleibt in der Kopie; `…/changes` zählt sie (`commits`), und das Modell weiß es.
+Übernommen werden Dateien, nie Commits. Ein `git worktree` legt das Programm nie an: Es schriebe in das
+Repository des Nutzers.
+
+**Verwerfen.** `POST …/copy/drop {sure?}` → `{project}`. Geht mit der Kopie etwas verloren, erst 409
+`copy_unsaved` mit `{files, git}` (Zahl der Dateien, neuer Stand in einem Repository), und nichts
+geschieht ohne `sure: true`. Es zählt, was das Projekt in diesem Moment hat, nicht, was einmal
+übernommen wurde: Im Projekt kann es seitdem wieder verschwunden sein. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
+den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie.
+
+**Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
+(`connect-access.js ownCopy`): Die Nachricht bleibt im Feld, darüber stehen der Titel des anderen Chats und
+zwei Wege, „In eigener Kopie“ und „Direkt im Projekt“. Der Klick schickt ab, was dann im Feld steht.
+- Die Antwort gilt für diesen einen Chat. „Direkt im Projekt“ merkt sich der Browser für 50 Chats
+  (`consensio.planDirect.v1`). Der Wunsch nach einer Kopie bleibt, bis der Rechner sie angelegt hat. Lehnt er die erste
+  Nachricht ab, gilt der Wunsch für den neuen Chat, in dem sie noch einmal hinausgeht.
+- Die Frage verschwindet, sobald der andere Chat fertig ist.
+- Nicht gefragt wird bei Nachrichten, die von selbst hinausgehen, und bei Fragen an mehrere Modelle.
+- Für einen neuen Chat, oder einen, der noch im Projekt arbeitet, steht „In eigener Kopie“ auch als Schalter
+  unter „Zugriff“ › „Deine Ordner“.
+- Am Eingabefeld steht dann „website · Kopie“, wo der Name keinen Platz hat das Zeichen für Kopie
+  (am Handy im geöffneten Feld). Die Leiste sagt
+  „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
+- Unter der neuesten Antwort steht zugeklappt, was dem Projekt noch fehlt, mit „Ins Projekt übernehmen“, „Kopie
+  verwerfen“ und der Zahl der Commits. Offen stehen nur Dateien, die man vorher ansehen sollte (`open`,
+  `replaces`). Nach dem Übernehmen gibt es „Übernahme zurücknehmen“ (`connect-copy.js`). Hat ein anderes Fenster die
+  Kopie verworfen, sagt die Seite das beim nächsten Klick und die Liste geht.
+- Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
+  sichtbare Nachricht. Das geschieht nie von selbst.
+- Ohne `copies` im `hello` des Programms bietet die Seite nichts davon an.
+- Ein temporärer Chat hat den Eintrag „Kopie verwerfen“ in der Leiste nicht; seine Kopie geht mit ihm.
+
+**Rechte.** Wie das Projekt, nie mehr: Ist der Ordner entzogen, verschoben oder ein anderer, arbeitet auch in
+der Kopie niemand mehr, und nichts wird übernommen.
+
 | | |
 |---|---|
-| `GET /agent/chats/{chat}/changes` | `{files: [{path, kind: added\|changed\|deleted, added, removed, lines, open?: clash\|guarded\|unreadable, clash?, seen}], left}` |
+| `GET /agent/chats/{chat}/changes` | `{files: [{path, kind: added\|changed\|deleted, added, removed, lines, open?: clash\|guarded\|unreadable, clash?, replaces?, seen}], left, taken?: {id, files: [{path, kind}]}, own?: true, commits?}` |
 | `POST …/changes/look` `{path}` | `{path, kind, lines: [[" "\|"+"\|"-"\|"@", text]], from, cut, seen}`, sonst 404 `change_unknown` |
 
 Beide lesen nur. Der Pfad steht im Körper und nicht in der Adresse, denn Adressen landen in
@@ -988,8 +1140,9 @@ erscheint der Knopf, sobald das Abo wieder frei ist. Ein eigener Stopp ist kein 
   Programme erst auf, wenn er ganz ist; ohne ihn begann Claude im echten Versuch von vorn.
   Kennt der Anbieter die Antwort gar nicht (anderes Abo, Sitzung verloren), kommen der Verlauf
   und alle Schritte mit.
-- **Helfer:** Fertige, deren Ergebnis noch nicht ankam, liefern es mit. Abgebrochene gehen mit
-  `message_helper` in ihrem eigenen Chat weiter, einmal je Antwort. Ob, entscheidet der Agent.
+- **Helfer:** Fertige, deren Ergebnis noch nicht ankam, liefern es mit. Abgebrochene und fertige gehen mit
+  `message_helper` in ihrem eigenen Chat weiter. Ob, entscheidet der Agent. Fertige, deren Ergebnis er
+  schon hat, zählen nicht zu den Helfern, die diese Antwort noch haben darf.
   Verarbeitet das Programm des Helfers den Stopp noch, wartet der Aufruf darauf.
   Dazu gehören auch Helfer aus mehreren Abbrüchen hintereinander (`turn.resumed`). Eine
   gewöhnliche neue Nachricht erbt keine Helfer.
@@ -1540,9 +1693,12 @@ aufgehört hat, und umgekehrt.
 
 ## An echten Projekten arbeiten
 
-**Im Projekt des Nutzers schreibt, verschiebt und löscht consens nie selbst etwas.** Das tut nur
-das Programm des Anbieters, in den Grenzen unten. Deshalb kann consens Änderungen an Dateien
-auch nicht zurücknehmen. Git oder ein Backup kann es.
+**Im Projekt des Nutzers schreibt, verschiebt und löscht consens nie von selbst etwas.** Das tut nur
+das Programm des Anbieters, in den Grenzen unten. Auf einen Klick des Nutzers nimmt consens
+zurück, was eine Antwort an Dateien im Ordner des Chats geändert hat
+([Zurücknehmen](#zurücknehmen)), und bringt ins Projekt, was ein Chat in
+[eigener Kopie](#ein-chat-in-eigener-kopie) geändert hat. Was ein Befehl sonst getan hat, können nur Git oder ein Backup
+zurückholen.
 
 Ein Chat arbeitet auf einer von drei Stufen. Neue Chats beginnen mit der zuletzt
 gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt ist.
@@ -1818,7 +1974,7 @@ verschwindet, sobald die Seite nach ihm fragt oder das Konto den nächsten holt.
 `project: {id, name, access}` steht am Listeneintrag, in `bookmark_meta`, am `chat` und
 in `agent_settings` jedes Turns. `id` ist der Ordner aus der Liste oder leer, `name`
 sein Name. Bei `own` und bei `all` ohne Ordner arbeitet der Chat in seinem eigenen.
-Dazu `keyed: true`, wenn die nächste Nachricht in diesem Chat eine Unterschrift braucht,
+`copy: true`, wenn der Chat in [eigener Kopie](#ein-chat-in-eigener-kopie) arbeitet oder arbeiten soll. Dazu `keyed: true`, wenn die nächste Nachricht in diesem Chat eine Unterschrift braucht,
 auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/access` und bei
 409 `access_changed` und `project_fixed`. Es kommt vom Programm und gehört nicht in das `project` einer Anfrage.
 
@@ -2111,7 +2267,7 @@ Dateien erscheint: Das Bild bleibt auf dem Computer und geht mit dem Chat. `reas
 sich dort nichts geändert hat:
 
 ```
-{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"], ends?: true, replaced?: true, own?: "<32 hex>"}],
+{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"], ends?: true, replaced?: true, own?: "<32 hex>", undo?: true, back?: true}],
  more: 0, partial?: true}
 ```
 
@@ -2122,22 +2278,23 @@ der sich nur das geändert hat, steht mit 0 Zeilen da. `ends`: Nur die Zeilenend
 `replaced`: Was der Nutzer dort vor dieser Antwort geändert hatte, steht so nicht mehr in der Datei
 ([wann das geprüft wird](#kopien-eines-projekts)). Die Seite zeigt solche Dateien zuerst und gibt
 mit `own` seine ganze Fassung, auch wo der Unterschied gekürzt ist oder keine Zeilen hat.
+`undo`: Die Änderung lässt sich [zurücknehmen](#zurücknehmen), `back`: Das ist geschehen.
 Eine Verknüpfung steht als solche da, ohne Zeilen; wohin sie führt, sieht niemand nach.
 `partial`: Nicht jede Datei ließ sich ansehen, etwa weil es zu viele sind. Dann stehen auch die
 Dateien da, die die KI nach ihren Schritten bearbeitet hat, und die Seite sagt, dass etwas fehlen kann.
 
 **Die Liste zeigt, was sich im Ordner während der Antwort geändert hat**, gleich durch wen: auch,
-was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat. Sie ist nur zum Ansehen
-(`connect/changes.mjs`), im Ordner schreibt dabei niemand.
+was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat (`connect/changes.mjs`).
+Für die Liste schreibt niemand im Ordner.
 
 `GET /chats/{chat}/turns/{turn}/changes/{n}` (Platz in `files`) → `{path, kind, lines:
 [[" " | "+" | "-" | "@", Text]], from, cut}`; `from` ist die Nummer der ersten Zeile,
 alt und neu (`"12 14"`), `@` steht für Ausgelassenes und trägt die der nächsten. 404
 `changes_gone`, wenn es sie nicht gibt.
 
-Für das Vorher kopiert das Programm zu Beginn der Antwort Textdateien nach `~/.consens/changes`:
-bis 1 MB je Datei, 100 MB je Ordner, die zuletzt bearbeiteten zuerst, für höchstens drei Ordner und
-einen Tag. Aufgeräumt werden nur Kopien, die nach Namen und Ort die eigenen sind, und durch einen Verweis
+Für das Vorher kopiert das Programm zu Beginn der Antwort Dateien nach `~/.consens/changes`:
+bis 10 MB je Datei, 100 MB je Ordner, die bis 1 MB zuerst und darin die zuletzt bearbeiteten, für
+höchstens drei Ordner und einen Tag. Zeilen zeigt die Liste nur von Text bis 1 MB. Aufgeräumt werden nur Kopien, die nach Namen und Ort die eigenen sind, und durch einen Verweis
 schreibt und liest das Programm dort nicht. Alles geschieht in
 einem eigenen Thread je Antwort. Während das Anbieterprogramm startet, sieht er den Ordner an, und
 die Antwort wartet darauf höchstens 1,5 s, am Ende, auch nach Stopp, höchstens 0,5 s auf den
@@ -2171,6 +2328,61 @@ await job.ready                             // bevor jemand dort schreiben darf
 turn.changes = await changes.finish(job, edited)    // `edited`: Dateien, die die KI bearbeitet hat; null, wenn alles beim Alten blieb oder es zu lange dauert
 changes.drop(job)                           // stattdessen, wenn niemand mehr warten kann
 ```
+
+### Zurücknehmen
+
+Der Nutzer kann zurücknehmen, was eine Antwort an Dateien im Ordner ihres Chats geändert hat, alles
+oder eine einzelne Datei, und es danach wiederherstellen (`connect/undo.mjs`). Das ruft kein Modell
+und zählt nicht zum Verbrauch.
+
+`POST /agent/chats/{chat}/turns/{turn}/undo` `{back: true | false, paths?: [1 bis 200 aus files]}`
+→ 200 `{files: [{path, back, why?}]}`. `back: false` stellt wieder her; ohne `paths` gilt es für
+alle. `back` in der Antwort sagt, wie die Datei jetzt ist, `why`, warum sie blieb. Zweimal
+gefragt ist zweimal dieselbe Antwort.
+
+- **Nur auf einen Klick:** Die Route verlangt auf jeder Stufe die [Unterschrift](#unterschrift)
+  eines freigegebenen Geräts, und der Chat muss in dem Ordner noch arbeiten dürfen. Sonst 409
+  `access_denied`, oder `folder_gone`, wenn dort ein anderer Ordner liegt oder keiner.
+- **Nicht, während im Ordner, darüber oder darunter eine Antwort arbeitet:** 409 `folder_busy`
+  mit `{chat, title}` von ihr. Umgekehrt wartet eine Antwort, die dort beginnt, bis die Dateien
+  geschrieben sind.
+- **Geschrieben wird nur, was nachweislich noch so dasteht, wie die Antwort es hinterließ**
+  (Inhalt und Rechte). Hat seitdem jemand die Datei geändert, geht nur der Teil der Antwort heraus,
+  wo er sich sauber trennen lässt (`difference.mjs join`). Sonst bleibt sie (`changed`).
+- **Auch zwischen Nachsehen und Schreiben geht nichts verloren** (`connect/exchange.mjs`): Der neue
+  Inhalt entsteht unter eigenem Namen daneben, die alte Datei wird beiseite gelegt und noch
+  einmal angesehen, und der neue bekommt den Namen nur, wenn er frei ist. Kam jemand dazwischen,
+  liegt danach dessen Datei da. Jede Datei ist zu jedem Zeitpunkt ganz die eine oder die andere.
+- Eine neue Datei verschwindet, eine gelöschte kommt wieder, Rechte gehen mit. Ordner, die nur für
+  neue Dateien entstanden, gehen, wenn sie leer sind.
+- `why`: `changed`, `shared` (siehe unten), `guarded` ([dieselben Dateien](#kopien-eines-projekts)
+  wie bei einer Kopie), `link` (Verknüpfung, zweiter Name, nicht lesbar), `large` (über 10 MB),
+  `kept` (keine Version mehr da), `access` (mittendrin entzogen), `full`, `disk` (ein Laufwerk, auf
+  dem der Mac offene Ordner nicht sicher ansprechen kann, etwa exFAT), `denied` (geöffnet,
+  schreibgeschützt), `failed`.
+- **Was andere währenddessen taten, gehört nicht der Antwort.** Arbeitete im selben Ordner noch
+  eine Antwort, oder kam diese ganz ohne Befehle aus, lässt sich nur zurücknehmen, was sie nach
+  ihren Schritten selbst bearbeitet hat; der Rest ist `shared`. Dazu zählen ihre Helfer mit jeder
+  Runde, die sie für diese Antwort gearbeitet haben (`Runs.stepsOf`). Welcher Schritt sagt, was er
+  schreibt, und welcher nicht, steht in `NAMED_WORK` und `UNNAMED_WORK` (`runs.mjs`); ein neues
+  Werkzeug gehört in eine der beiden Listen. Hat sie Befehle benutzt, weiß
+  niemand, ob ein Befehl oder der Nutzer eine Datei gespeichert hat: Dann geht beides zurück, und
+  beides kommt mit „Wiederherstellen“ wieder.
+- **Die Versionen** liegen beim Chat (`undo/<Antwort>.json` und je Version eine Datei) und gehen
+  mit ihm. Je Chat höchstens 100 MB, die zuletzt nicht mehr gebrauchten Antworten gehen zuerst;
+  dann ist es 404 `undo_gone` oder `kept`. Ein abgezweigter Chat hat keine.
+- **Nach einem harten Ende mittendrin** steht im Chat, welche Antwort offen ist (`undoing`), und in
+  ihrem Eintrag, welche Datei (`doing`). Der nächste Start räumt die beiden Hilfsdateien
+  (`.consens-….new`, `.old`) weg und trägt ein, was gilt. Was noch nicht dran war, bleibt, wie es
+  ist; ein neuer Klick macht weiter.
+- **Das Modell erfährt es als Tatsache:** Vor der nächsten Nachricht stehen die Dateien, die
+  zurückgenommen oder wiederhergestellt wurden, einmal je Modell (`Undo.news`). Wer die Antwort
+  nur aus dem Verlauf kennt, liest es dort bei ihr (`instructions.mjs`).
+- Eine Antwort, die endete, weil das Programm beendet wurde, hat keine Liste und lässt sich nicht
+  zurücknehmen. Was ein Befehl außerhalb des Ordners tat, auch nicht; die Seite sagt das erst
+  nach „Zurücknehmen“ und nur, wenn die Antwort Befehle benutzt hat.
+
+Kann ein Programm das nicht, fehlt `undo` in `hello` und an den Dateien, und die Seite zeigt keinen Knopf.
 
 ### Lange Chats
 
@@ -2230,6 +2442,11 @@ ist nur lesbar. Die Sperre der Anbieter endet mit der Antwort und taugt dafür n
 Sperre für Linux und Windows gibt es nicht; dort fragt jeder Start den Nutzer mit dem ganzen
 Befehl ([Rückfragen](#rückfragen), `access.stays: true`). Dasselbe geschieht auf dem Mac mit
 `unrestricted`. Ein solches Ja gilt einmal, „Immer“ gibt es dafür nicht.
+
+**Derselbe Port.** Ein Chat in [eigener Kopie](#ein-chat-in-eigener-kopie) startet sein eigenes Projekt aus der
+Kopie. Hat das des Nutzers oder eines anderen Chats den Port schon und endet es deshalb, startet das
+Programm es genau einmal neu, mit `PORT` auf einem freien. Wer seinen Port fest eingetragen hat, endet mit
+`port_taken`, und die KI hört das.
 
 **Enden.** Durch Nutzer oder KI, mit dem Chat, wenn Ordner, Stufe oder Verbindung wegfallen,
 mit dem Programm, und nach 2 Stunden ohne Zuschauer und ohne Antwort im Chat (im Akkubetrieb
@@ -2402,13 +2619,29 @@ und den Werkzeugen des Programms (`toolbox.mjs`). Für Helfer sind es vier: `del
 wartet weiter, `message_helper {helper, message}` reicht einem Helfer etwas nach,
 `stop_helper {helper}` beendet ihn. Jede geöffnete Sitzung hat ein eigenes Token, das
 zu ihrem Chat gehört und mit ihr endet; falsches Token, fremder `Host` und jeder `Origin`
-werden abgelehnt. Helfer bekommen die Werkzeuge nicht, es gibt also nur eine Ebene.
-- Eingabe `{tasks: [{title, task, model?}]}`, `model` wie `model_id`, sonst das Modell des
+werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine Ebene.
+- Eingabe `{tasks: [{title, task, model?}], up_to?, together?}`, `model` wie `model_id`, sonst das Modell des
   Chats. Geprüft wird der ganze Aufruf, bevor etwas beginnt. Die Beschreibung nennt den
   Vertrag (nur auf Bitte des Nutzers) und sonst nur Fakten, darunter die Modelle, die die Abos gerade bieten, und dass ein mit @ genanntes
   Modell von consens das Netz liest, aber keine Dateien dieses Rechners.
+- **Was der Nutzer will, liest das Modell aus seinen Worten**, kein Wortfilter: `up_to` (1 bis 16) steht
+  für mehr oder weniger als vier Helfer, `together` dafür, dass sie sich schreiben. Ohne sie bleibt es bei vier, die
+  einander nicht schreiben. Der Wunsch gilt für den ganzen Chat, bis der Nutzer etwas anderes
+  sagt: Er steht als `helping` in `chat.json` und als Tatsache hinter jeder weiteren Nachricht an das
+  Modell, übersteht also Zusammenfassen, Neustart, Abzweigen und Anbieterwechsel.
+- **16 ist die feste Grenze.** `slots.mjs` lässt höchstens acht zugleich laufen, 16 sind also zwei
+  Runden. Alle Ergebnisse teilen sich 36.000 Zeichen, und der Eintrag mit allen Helfern geht mit
+  jedem Schritt neu an die Seite, die auch in älteren Fassungen 16 davon liest.
+- **`message_helper` an einen Helfer, der fertig ist,** startet seine nächste Runde und kommt sofort
+  zurück, mit seinem letzten Text, falls der Agent ihn noch nicht hatte; `wait_for_helpers` wartet dann auf ihn. Nicht weiter
+  gehen gestoppte, Modelle von consens und solche, deren Abo am Limit ist.
+- **Mit `together` haben Helfer zwei eigene Werkzeuge:** `helpers_at_work` (wer woran arbeitet)
+  und `message_helper` (einem anderen etwas sagen, höchstens 4.000 Zeichen). Wer die anderen sind, steht
+  hinter ihrem Auftrag. Eine Nachricht unter Helfern weckt nie einen, der fertig ist, und jeder hat 20
+  je Runde. Deshalb können zwei sich nicht endlos beschäftigen. Helfer
+  mit einem Modell von consens stehen in der Liste mit dem Zusatz, dass ihnen niemand etwas sagen kann.
 - Zurück kommt je Helfer sein letzter Text oder der Grund, zusammen höchstens 36.000
-  Zeichen. Beide Programme reichen davon bis zu 25.000 Token an ihr Modell weiter.
+  Zeichen; was kurze Texte übrig lassen, bekommen die langen. Beide Programme reichen davon bis zu 25.000 Token an ihr Modell weiter.
 - **Das Token steht in einer Datei (0600) im Ordner des Chats unter `~/.consens`**, nie in
   Argumenten und nicht in der Umgebung, die auf dem Mac jedes Programm desselben Nutzers
   lesen kann. Befehle in der Sandbox dürfen dort nicht lesen und `127.0.0.1` nicht
@@ -2430,7 +2663,8 @@ werden abgelehnt. Helfer bekommen die Werkzeuge nicht, es gibt also nur eine Ebe
   allein die Regel „Stille“; für die wartende Antwort ruht sie. Legt das
   Anbieterprogramm auf, enden die Helfer dieses Aufrufs, außer bei einem
   [Halt des Prüfers](#anhalten-und-hinweise-während-der-arbeit).
-- **Plätze.** Helfer gehen durch dieselbe Schlange wie alle Aufgaben, vor den neuen. Eine
+- **Plätze.** Helfer gehen durch dieselbe Schlange wie alle Aufgaben, vor den neuen. Der fünfte
+  und jeder weitere einer Antwort steht hinter den anderen Fragen des Nutzers. Eine
   Antwort, die auf Helfer wartet, belegt keinen Platz, ihr Speicher zählt weiter. Warten
   alle, ist immer Platz für einen Helfer, sonst warteten sie ewig aufeinander. Danach
   arbeitet die Antwort sofort weiter, auch wenn es kurz einer mehr ist als vorgesehen: Ihr
@@ -2744,7 +2978,8 @@ auf ihren Knopf oben rechts; ein Punkt daran heißt, dass etwas auf den Nutzer w
 darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, Branch und Änderungen, die
+Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
+und was dem Projekt aus ihr fehlt, Branch und Änderungen, die
 Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste), die Helfer
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer

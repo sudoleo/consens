@@ -103,7 +103,7 @@ def test_agent_live_counter_uses_streamed_progress_and_stops_animation(browser, 
         expect(label).to_have_text(re.compile(r'1[.,]050 tokens'))
         expect(page.locator('.agent-session-state')).to_have_text('Completed · 8s')
         assert label.evaluate('el => getComputedStyle(el).animationName') == 'none'
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         assert not errors
     finally:
         context.close()
@@ -210,7 +210,7 @@ def test_agent_sidebar_real_app_and_saved_view(browser, phase4_server, width, da
         expect(page.locator('.agent-session-detail').first).to_have_attribute('aria-busy', 'false')
         box = sidebar.bounding_box()
         assert box["x"] >= 0 and box["x"] + box["width"] <= width
-        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         if os.environ.get("AGENT_SCREENSHOTS"):
             target = Path(os.environ["AGENT_SCREENSHOTS"])
             target.mkdir(parents=True, exist_ok=True)

@@ -154,7 +154,7 @@ def test_mobile_islands_float_over_the_thread_and_yield_while_reading(browser, p
         page.wait_for_function('() => Math.abs(document.querySelector(".app-mobile-header").getBoundingClientRect().top) < 1')
         page.wait_for_function(f"() => ({fade})() === '1'")
         assert menu.evaluate('el => {const r=el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         reader_screenshot(page, f'mobile-header-reading-{width}-{theme}')
         if width <= 640:
             # A tap on the title goes back to the chat's start.
@@ -253,7 +253,7 @@ def test_watch_navigation_uses_the_same_mobile_surface(browser, phase4_server, n
         # The page cancels exactly the body's 6px phone sides: it starts at
         # the left edge and never scrolls sideways (a11y audit P8).
         assert page.evaluate("document.getElementById('watchDashboard').getBoundingClientRect().left") == 0
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         expect(page.locator('#mobileSidebarViews #viewSwitch')).to_have_count(1)
         expect(page.locator('#viewSwitch')).not_to_be_in_viewport()
         expect(page.locator('#toggleSidebarButton')).to_be_visible()
@@ -1153,7 +1153,7 @@ def test_guest_start_header_has_room_for_the_auth_buttons(browser, phase4_server
         expect(page.locator('#authTopSignupBtn')).to_be_visible()
         menu = page.locator('#toggleSidebarButton').bounding_box()
         assert menu['x'] + menu['width'] <= page.locator('#authTopLoginBtn').bounding_box()['x']
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
     finally:
         context.close()
 

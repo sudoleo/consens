@@ -147,7 +147,7 @@ def test_wide_reader_centering_and_source_cards(browser, phase4_server, width, t
         first.locator('summary').click()
         expect(first).to_have_attribute('open', '')
         reader_screenshot(page, f'finished-expanded-{width}-{theme}')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
     finally:
         context.close()
 
@@ -330,7 +330,7 @@ def test_differences_and_sources_share_turn_scoped_sidebar(browser, phase4_serve
         assert question.bounding_box()['height'] < 300
         question.locator('summary').click()
         expect(question).not_to_have_attribute('open','')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
     finally:
         context.close()
 
@@ -348,7 +348,7 @@ def test_reader_responsive_comparison_and_return(browser, phase4_server, width, 
         expect(reader).to_be_visible()
         assert page.evaluate("document.body.classList.contains('dark-mode')") == (theme == "dark")
         assert reader.bounding_box()["width"] <= width
-        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         assert page.locator(".answer-reader-dialog").get_attribute("data-modal") == str(width < 1400).lower()
         if width >= 1400:
             chat = page.locator(".container").bounding_box()
@@ -440,7 +440,7 @@ def test_direct_reader_remains_inline_and_lists_failed_models(browser, phase4_se
         page.evaluate('App.answerReader.reset()')
         assert page.evaluate("document.querySelector('.input-section').compareDocumentPosition(document.querySelector('.response-section')) & Node.DOCUMENT_POSITION_FOLLOWING")
 
-        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:
         context.close()
 
@@ -592,7 +592,7 @@ def test_direct_comparison_shares_chat_shell_and_fits_picker(browser, phase4_ser
         page.wait_for_timeout(400)
         assert_fits()
         reader_screenshot(page, f'direct-picker-short-{width}-{theme}')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
     finally:
         context.close()
 
@@ -637,7 +637,7 @@ def test_fresh_agent_mode_session_opens_saved_direct_answers(browser, phase4_ser
         page.evaluate(await_open, 'direct-saved')
         expect(page.locator('#modelAnswerReader')).to_be_visible()
         expect(page.locator('.is-direct .answer-reader-answer')).to_have_count(3)
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
     finally:
         context.close()
 

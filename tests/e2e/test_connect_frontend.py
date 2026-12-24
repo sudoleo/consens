@@ -176,7 +176,8 @@ class Computer:
         if path == "chats":
             row = chat_row(0xc0 + len(self.chats), json.loads(request.post_data)["title"] or "New", timestamp=_iso())
             self.chats.insert(0, row)
-            return _json(route, {"status": "success", "chat": {"id": row["id"]}}, 201)
+            # A program names a project of every chat from the start (connect/access.mjs publicProject).
+            return _json(route, {"status": "success", "chat": {"id": row["id"], "project": {"id": "", "name": "", "access": "own"}}}, 201)
         row = next((c for c in self.chats if c["id"] == rest[1]), None) if len(rest) > 1 and rest[0] in ("bookmarks", "chats") else None
         if path.endswith("/conversation"):
             return _json(route, {"status": "success", "chat_id": rest[1], "turns": self.turns.get(rest[1], []), "has_more": False,
@@ -367,7 +368,7 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         expect(menu.get_by_role("option").first).to_have_text("GPT-5.6 Sol")
         expect(menu.locator(".model-picker-plan-title")).to_have_text("Nutzt dein ChatGPT-Abo")
         shot(page, f"menue-chatgpt-{suffix(view)}")
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:
         context.close()
 
@@ -530,7 +531,7 @@ def test_a_narrow_field_keeps_mark_and_model(browser, phase4_server):
             page.locator("#questionInput").click()
             page.wait_for_timeout(500)
             shot(page, f"eingabefeld-eng-{width}")
-            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), width
             expect(page.locator("#composerReviewers")).to_have_accessible_name("Prüfer wählen")
             assert page.evaluate("""() => { const box = sel => document.querySelector(sel).getBoundingClientRect();
               const name = document.querySelector('.agent-model-picker .model-picker-display-text');
@@ -887,7 +888,7 @@ def test_a_used_up_allowance_offers_the_own_plan(browser, phase4_server, view):
         expect(page.locator("body")).not_to_contain_text("Fehlgeschlagen")
         expect(page.locator("#questionInput")).to_have_value("Welche Wärmepumpe passt zu einem Altbau?")
         page.wait_for_function("() => App.userSettings.get('plan_offer')?.days === 1")
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         shot(page, f"einstieg-kontingent-{suffix(view)}")
         card.get_by_role("button", name="ChatGPT-Abo verbinden").click()
         expect(page.locator("#connectDialog")).to_be_visible()
@@ -901,7 +902,7 @@ def test_a_used_up_allowance_offers_both_plans(browser, phase4_server, view):
     card = page.locator("#agentPlanCard")
     try:
         expect(card.locator(".plan-card-offer")).to_contain_text("Du bezahlst schon Claude oder ChatGPT? Damit kannst du hier weiterfragen.")
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         shot(page, f"einstieg-kontingent-beide-{suffix(view)}")
         card.get_by_role("button", name="Claude oder ChatGPT verbinden").click()
         expect(page.locator("#connectDialog")).to_be_visible()
@@ -1671,7 +1672,7 @@ def test_limits_have_one_window(browser, phase4_server, view):
         shot(page, f"limits-{suffix(view)}")
         bars = window.locator(".limit-bar").evaluate_all("els => els.map(el => { const r = el.getBoundingClientRect(); return [r.left, r.right]; })")
         assert len({tuple(round(side) for side in bar) for bar in bars}) == 1, "the bars line up over all groups"
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:
         context.close()
 
@@ -1862,7 +1863,7 @@ def test_a_title_never_breaks_inside_the_plans_name(browser, phase4_server, widt
         for words in page.evaluate("""() => [...document.querySelectorAll('#connectDialog .connect-keep')].map(part => part.getClientRects().length)"""):
             assert words == 1
         assert page.locator("#connectDialog .connect-keep").count() >= 1
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:
         context.close()
 

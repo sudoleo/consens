@@ -119,7 +119,7 @@ test("the same click twice while the sign-in is looked up lets the answer go on 
   assert.equal(app.store.get(chat).turns.length, 3);
 });
 
-test("helpers that were cut off go on in their own chats, finished ones are not asked again", async (t) => {
+test("helpers of a cut-off answer go on in their own chats, finished ones as well and nothing by itself", async (t) => {
   const one = await computer(t);
   const { server } = one;
   const chat = await newChat(server);
@@ -130,11 +130,12 @@ test("helpers that were cut off go on in their own chats, finished ones are not 
   const [turn] = await turnsOf(server, chat);
   assert.deepEqual(entries(turn)[0].helpers.map(({ state }) => state), ["done", "failed"]);
 
-  const use = `use ${JSON.stringify([["message_helper", { helper: 2, message: "Go on with it." }], ["wait_for_helpers", {}], ["message_helper", { helper: 2, message: "once more" }], ["message_helper", { helper: 1, message: "you too" }]])}`;
+  const use = `use ${JSON.stringify([["message_helper", { helper: 2, message: "Go on with it." }], ["wait_for_helpers", {}], ["message_helper", { helper: 2, message: "once more" }], ["message_helper", { helper: 1, message: "you too" }], ["wait_for_helpers", {}]])}`;
   const { data } = last(await goOn(server, chat, use));
   const [asked] = next.drivers.claude.log;
   assert.match(asked.text, /Its helpers, under their numbers for this answer:\n1\. Part 1 \(Claude Opus\): done\n\nHello from the fake plan\.\n2\. Part 2 \(GPT Test\): cut off: The computer stopped .* `message_helper` lets it go on\n<\/answer_cut_off>/);
-  assert.match(data.response, /^Helper 2 goes on\.\n2\. Part 2 \(GPT Test\): done\n\nHello from the fake plan\.\nREFUSED Helper 2 is no longer at work\.\nREFUSED Helper 1 is no longer at work\./);
+  assert.match(data.response, /^Helper 2 goes on\.\n2\. Part 2 \(GPT Test\): done\n\nHello from the fake plan\.\nHelper 2 goes on\.\nHelper 1 goes on\.\n1\. Part 1 .*: done\n\nHello from the fake plan\.\n--\n2\. Part 2 .*: done\n\nHello/);
+  assert.equal(next.drivers.claude.log[1].session, one.drivers.claude.log[1].id, "the finished one knows what it did before the power cut");
   const [helped] = next.drivers.chatgpt.log;
   assert.equal(helped.session, one.drivers.chatgpt.log[0].id, "in its own record");
   assert.match(helped.text, /It was the answer to: slow hush\nThe person has [^\n]*\nHello[ \d]*\n<\/answer_cut_off>\n\nGo on with it\.$/);
@@ -237,7 +238,7 @@ test("a helper goes on only once its program has dealt with the Stop", async (t)
   await cut.finish();
   assert.equal(app.runs.running.get(id), before);
   const again = goOn(server, chat, `use ${JSON.stringify([["message_helper", { helper: 1, message: "Go on, slow hush." }], ["wait_for_helpers", {}]])}`);
-  await until(() => app.runs.running.get(chat)?.helpers[0]?.again);
+  await until(() => Boolean(app.runs.running.get(chat)?.helpers[0]?.waking));
   await sleep(30);
   assert.deepEqual([app.runs.running.get(id), drivers.chatgpt.log.length], [before, 1]);
   stop();

@@ -33,6 +33,10 @@ const QUESTION_CHARS = 200_000;
 const NOTE_CHARS = 4000;
 const NOTES = 20;
 const FILES = 5;
+/** As many as the list below an answer can name. */
+const MOST_PATHS = 200;
+/** Names of files in a body, or none at all. */
+const named = (paths) => paths === undefined || (Array.isArray(paths) && paths.length > 0 && paths.length <= MOST_PATHS && paths.every((name) => typeof name === "string"));
 
 const json = (status, value) => ({ status, type: "application/json", body: JSON.stringify(value) });
 const success = (value) => json(200, { status: "success", ...value });
@@ -85,8 +89,12 @@ export class Api {
       ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/pick`, this.pick],
       ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.review],
       ["PATCH", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.checked],
+      ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/undo`, this.undo],
       ["GET", `/agent/chats/${chat}/changes`, this.lacking],
       ["POST", `/agent/chats/${chat}/changes/look`, this.change],
+      ["POST", `/agent/chats/${chat}/copy/take`, this.take],
+      ["POST", `/agent/chats/${chat}/copy/back`, this.untake],
+      ["POST", `/agent/chats/${chat}/copy/drop`, this.rejoin],
       ["GET", `/agent/chats/${chat}/folder`, this.folder],
       ["POST", `/agent/chats/${chat}/folder/open`, this.openFolder],
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
@@ -187,7 +195,7 @@ export class Api {
         id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position, created_at: running.created_at,
         attachments: publicTurn(running).attachments || [],
         agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project, ...(running.agent_settings.several ? { several: running.agent_settings.several } : {}) },
-        hold: this.runs.running.get(id)?.holds?.hold || null,
+        ...(running.asked_by ? { asked_by: running.asked_by } : {}), hold: this.runs.running.get(id)?.holds?.hold || null,
       } : null,
     });
   }
@@ -241,6 +249,8 @@ export class Api {
 
   async dropChat(id) {
     await this.runs.release(id);
+    await this.runs.projects.settled(id);
+    await this.runs.undo.settled(id);
     // It works in the folder that goes now.
     await this.hosting.running.forget(id);
     let kept = false;
@@ -256,7 +266,7 @@ export class Api {
     this.store.delete(id);
     if (shared || side) return kept;
     if (!parent && !temporary) this.runs.tasks.changed(id);
-    return copy ? open || kept : !removeEmptyWorkspace(this.runs.files, folder, at) || kept;
+    return copy ? open || kept : !removeEmptyWorkspace(this.runs.files, folder, at) || open || kept;
   }
 
   /** Somebody opened the overview. What the plans say arrives as an ordinary state of the providers. */
@@ -326,11 +336,16 @@ export class Api {
     if (side && (models.length > 1 || files.length || body.resume === true || !this.runs.beside.ready(this.store.get(id)))) return refuse(422, "invalid_request");
     // Nothing waits between here and the start, so what is checked is what begins.
     const place = side ? { ...OWN, path: "" } : this.access.place(this.store.get(id), body.project);
+    // The chat is to work in a copy of the project from now on (projects.mjs).
+    const apart = body.own_copy === true && !this.store.get(id).twin;
+    if (apart && !place.path) return refuse(422, "invalid_request");
+    const crowded = apart && this.runs.projects.full;
+    if (crowded) return refuse(409, crowded, "", { recoverable: false });
     const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models) }), place, device, signed, signedIn,
-      timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true }), place, device, signed, signedIn,
+      apart, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
@@ -427,6 +442,74 @@ export class Api {
     several.pick(id, turn, body.answer);
     this.checks.picked(this.store.findTurn(id, turnId), body.answer, body.checks, from);
     return json(200, finalFrame(this.store.get(id), this.reviews.shown(this.store.findTurn(id, turnId))));
+  }
+
+  /**
+   * Takes back what an answer changed in the folder, or brings it back again
+   * (undo.mjs). It writes in the person's own files, so an approved browser has
+   * to ask for it, on every level.
+   */
+  async undo(asked, id, turn) {
+    const { json: { back, paths } } = asked;
+    if (typeof back !== "boolean" || !named(paths)) return refuse(422, "invalid_request");
+    return this.written(asked, () => this.runs.undo.step(id, turn, { back, paths }));
+  }
+
+  /**
+   * What writes in a folder of the person's on their click: an approved
+   * browser asks for it, on every level. `id`: the chat whose copy it is
+   * about. Another window may have discarded that, and the page does not know.
+   */
+  async written(asked, work, id = "") {
+    this.access.admit(asked, { always: true });
+    try {
+      return json(200, { files: await work() });
+    } catch (error) {
+      if (error.code === "undo_gone") return refuse(404, "undo_gone", "These changes cannot be taken back any more.");
+      if (error.code === "folder_busy") return refuse(409, "folder_busy", "An answer is at work in this folder.", error.more);
+      if (["access_denied", "folder_gone", "copy_unknown"].includes(error.code)) return refuse(409, error.code === "copy_unknown" ? "folder_gone" : error.code, "This folder cannot be used any more.",
+        id ? { project: publicProject(this.store.get(id)) } : {});
+      throw error;
+    }
+  }
+
+  /** Brings over what the project lacks of the chat's copy, or of the one an answer was given in (projects.mjs). */
+  take(asked, id) {
+    const { json: { paths } } = asked;
+    if (!named(paths)) return refuse(422, "invalid_request");
+    const { projects, undo } = this.runs;
+    return this.written(asked, () => projects.take(id, { undo, names: paths && new Set(paths), busy: (folder) => this.runs.atWork(folder) }), id);
+  }
+
+  /** Takes back what was brought over last. `take` says which one that is: a click that comes twice must not reach the one before. */
+  untake(asked, id) {
+    const { json: { take } } = asked;
+    if (!ID.test(take || "")) return refuse(422, "invalid_request");
+    return this.written(asked, () => this.runs.projects.untake(id, take, { undo: this.runs.undo }), id);
+  }
+
+  /** The chat gives its copy up. Whatever is only in there is gone with it, so the person says yes to that first (`sure`). */
+  async rejoin(asked, id) {
+    const { json: { sure } } = asked;
+    this.access.admit(asked, { always: true });
+    const { twin, apart } = this.store.get(id);
+    if (!twin && !apart) return success({ project: publicProject(this.store.get(id)) });
+    const run = this.runs.running.get(id);
+    if (run) return refuse(409, "folder_busy", "An answer is at work in this folder.", this.runs.atWork(run.folder) || { chat: id, title: "" });
+    await this.runs.projects.settled(id);
+    await this.runs.undo.settled(id);
+    this.runs.going.add(id);
+    try {
+      const lost = await this.runs.projects.rejoin(id, sure === true, async () => {
+        this.runs.closeWarm(id);
+        await this.hosting.running.forget(id);
+        await Promise.all([...this.runs.leaving]);
+      });
+      if (lost) return refuse(409, "copy_unsaved", "Something in this copy is nowhere else.", lost);
+    } finally {
+      this.runs.going.delete(id);
+    }
+    return success({ project: publicProject(this.store.get(id)) });
   }
 
   /** What a chat changed in its copy of the project and the project does not have (projects.mjs). */
@@ -558,8 +641,10 @@ export class Api {
     const gone = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.takenBack.has(`${id} ${request} ${note}`)) return gone();
     if (this.runs.running.get(id)?.provider === "consens") return refuse(409, "not_possible", "This helper cannot be told anything while it is at work.");
-    if (this.runs.running.get(id)?.notes.size >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
-    const run = this.runs.of(id).find((one) => one.request === request);
+    // What the agent and other helpers wrote takes no place from the person.
+    if ([...this.runs.running.get(id)?.notes.values() || []].filter(({ fromAgent }) => !fromAgent).length >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
+    // A helper that is over goes on with it, as long as the answer it helps does.
+    const run = this.runs.of(id).find((one) => one.request === request) || this.runs.helpers.of(id)?.run;
     const owner = this.runs.owner(id);
     if (run && !this.access.enter(asked, { access: run.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text })) {
@@ -660,19 +745,8 @@ export class Api {
     return found ? json(200, found) : refuse(404, "changes_gone", "These changes are not available any more.");
   }
 
-  /** Where a chat works: its project as long as that is still allowed, else its own folder. "" when there is none within reach. */
-  placeOf(id) {
-    const chat = this.store.get(id);
-    // A helper, or one of several answers, has the rights of the chat it belongs to. Nobody opens its folder from the page.
-    if (!chat || chat.parent) return "";
-    const { access, id: folder } = publicProject(chat);
-    if (access === "own" || !folder) return this.runs.made(chat.folder) ? chat.folder : "";
-    const place = this.access.still({ access, id: folder }) ? this.access.path(folder) : "";
-    return place && this.access.usable({ path: place }) ? place : "";
-  }
-
   folder(_request, id) {
-    const place = this.placeOf(id);
+    const place = this.runs.placeOf(id);
     const project = place && place !== this.store.get(id).folder;
     return json(200, { here: Boolean(place), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
   }
@@ -680,7 +754,7 @@ export class Api {
   /** A window opens on somebody's screen, so an approved browser has to ask for it, on every level. */
   async openFolder(asked, id) {
     this.access.admit(asked, { always: true });
-    const place = this.placeOf(id);
+    const place = this.runs.placeOf(id);
     if (!place) return refuse(404, "folder_gone", "This folder cannot be used any more.");
     try {
       await this.show(place);
@@ -693,7 +767,7 @@ export class Api {
   /** Names of files and folders where the chat works, for an "@" on the page. The words are in the body, for an address ends up in logs. */
   async findFiles({ json: { words } }, id) {
     if (typeof words !== "string") return refuse(422, "invalid_request");
-    const place = this.placeOf(id);
+    const place = this.runs.placeOf(id);
     return json(200, place ? await this.lookup.find(place, words) : { files: [], more: false });
   }
 

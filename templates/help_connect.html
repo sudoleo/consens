@@ -192,6 +192,7 @@
           <h3>See what’s left</h3>
           {% if plans == "both" %}<p>The limits of your own plans apply. These messages use nothing of your daily allowance in consens.</p>{% elif plans == "claude" %}<p>The limits of your Claude plan apply. These messages use nothing of your daily allowance in consens.</p>{% else %}<p>The limits of your ChatGPT plan apply. These messages use nothing of your daily allowance in consens.</p>{% endif %}
           <p class="guide-small">If you name a model from consens in a message with @, its part of the work goes to consens and counts towards your daily allowance.</p>
+          <p class="guide-small">For a picture, write @Image in your message. Its description, and any photo it starts from, go through consens to the image provider and count towards your daily allowance. The picture is saved on your computer.</p>
         </li>
         <li id="anywhere">
           <div class="guide-stage">{% if plans == "claude" %}{{ shot("phone", "A chat with a model from the Claude plan on the phone") }}{% else %}{{ shot("phone", "A chat with a model from the ChatGPT plan on the phone") }}{% endif %}</div>
@@ -371,7 +372,8 @@
             </ul>
             {%- endif %}
             <p>Your phone or another browser can work in your folders once you have allowed it on the computer.</p>
-            <p>Below an answer you see the files it changed. consens can’t undo changes to files, but a backup or Git can.</p>
+            <p>Below an answer you see the files it changed. “Take back” returns them to how they were before it, one file or all of them, and “Bring back” reverses that. What commands did outside the chat’s folder can’t be taken back there; a backup or Git helps then.</p>
+            <p>If two chats would work in the same folder at once, you can give the second one a copy of its own. Your project gets its files only when you choose “Bring into the project” below the answer.</p>
           </div>
         </details>
         <details>

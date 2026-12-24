@@ -94,8 +94,13 @@ export class Checks {
   }
 
   /** A helper began or is over: what it was told, and what came back from it. */
-  helped(run, { number, helper: { title }, label, wanted: { task }, text, reason }) {
-    this.note(run, { k: "helper", helper: number, title, label, ...(text ? { text } : reason ? { reason } : { task }) });
+  helped(run, { number, helper: { title }, label, wanted: { task }, text, reason, askedBy }) {
+    this.note(run, { k: "helper", helper: number, title, label, ...(text ? { text } : reason ? { reason } : { task: askedBy === "user" ? `The person wrote to it: ${task}` : task }) });
+  }
+
+  /** One helper told another something. */
+  passed(run, { from: { number, helper: { title }, label }, to, text }) {
+    this.note(run, { k: "helper", helper: number, title, label, task: `It wrote to helper ${to.number} (${to.helper.title}): ${text}` });
   }
 
   note(run, event) {

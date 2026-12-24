@@ -196,15 +196,13 @@ def encode(raw):
     when the bytes are no picture of the four formats or too large to decode."""
     try:
         with Image.open(io.BytesIO(raw), formats=FORMATS) as source:
-            width, height = source.size
             # JPEG decodes already shrunk (draft); the others whole, so fewer
             # pixels: a huge PNG must not swell the one server process.
             jpeg = image_decode.is_jpeg(source)
-            limit = MAX_PIXELS if jpeg else watch_images.MAX_PIXELS_DECODED
-            if width * height > limit:
+            if not image_decode.fits(source, MAX_PIXELS, watch_images.MAX_PIXELS_DECODED):
                 return None
             if jpeg:
-                image_decode.draft(source, (MAX_SIDE, MAX_SIDE))
+                image_decode.load(source, (MAX_SIDE, MAX_SIDE))
             image = ImageOps.exif_transpose(source)
             alpha = image.mode in ("RGBA", "LA", "PA") or (image.mode == "P" and "transparency" in image.info)
             image = image.convert("RGBA" if alpha else "RGB")

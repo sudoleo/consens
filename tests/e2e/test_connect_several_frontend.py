@@ -190,7 +190,7 @@ def test_the_answers_stand_side_by_side_until_one_is_taken(browser, phase4_serve
         expect(other).to_be_visible()
         expect(page.locator("#agentAnswerBody")).to_be_hidden()
         assert phone or page.evaluate(places) == stood, "the end of the run moves nothing"
-        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
         shot(page, f"mehrere-fertig-{suffix(view)}")
         # Only the other one has read what was written meanwhile.
         computer.unread = [{"id": "0123456789ab", "text": "Bitte kürzer"}]
@@ -238,7 +238,7 @@ def test_each_answer_shows_what_it_changed_in_the_project(browser, phase4_server
         columns.nth(0).locator(".agent-changes-file").first.click()
         expect(columns.nth(0).locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
         expect(columns.get_by_role("button", name="übernehmen")).to_have_count(0)
-        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
         page.wait_for_timeout(400)
         shot(page, f"mehrere-dateien-{suffix(view)}")
     finally:
@@ -279,7 +279,7 @@ def test_what_the_taken_answer_changed_waits_for_the_agent(browser, phase4_serve
         expect(missing.locator(".agent-changes-title")).to_have_text("2 Dateien noch nicht im Projekt")
         missing.locator(".agent-changes-file").first.click()
         expect(missing.locator(".file-diff-line.is-added")).to_contain_text("const preis = 140;")
-        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
         missing.scroll_into_view_if_needed()
         page.wait_for_timeout(400)
         shot(page, f"mehrere-uebernehmen-{suffix(view)}")

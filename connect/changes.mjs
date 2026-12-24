@@ -1,9 +1,11 @@
 /**
  * What an answer changed in its folder, for the list below it. This only
- * looks: nothing here ever writes to that folder, and nothing can be put back.
+ * looks: nothing here ever writes to that folder. What is needed to take a
+ * change back is kept here as well; undo.mjs does that.
  *
- *   changes/<folder>/<id>              a text file as it was before an answer, for a day at most
+ *   changes/<folder>/<id>              a file as it was before an answer, for a day at most
  *   chats/<chat>/changes/<turn>.json   the changed lines of one answer, as long as there is the chat
+ *   chats/<chat>/undo/                 what the changed files were before and after (undo.mjs)
  *
  * All of it happens in a thread of its own, one per answer, because a large
  * folder or a slow disk would hold up everything else here. An answer waits for
@@ -17,14 +19,18 @@ import { createHash } from "node:crypto";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
 import { count, lineDiff, places } from "./diff.mjs";
+import { MOST, sumOf } from "./exchange.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoredIn } from "./ignored.mjs";
 import { readJson } from "./paths.mjs";
 import { plainName } from "./places.mjs";
-import { openNoLinks } from "./workspace.mjs";
+import { guarded } from "./project.mjs";
+import { begin, entry } from "./undo.mjs";
+import { folded, openNoLinks } from "./workspace.mjs";
 
 const MB = 1024 * 1024;
-export const LIMITS = { file: MB, copies: 100 * MB, places: 3, files: 20_000, depth: 40, before: 1500, after: 500, shown: MB };
+/** `file`: how large one may be whose lines are shown, `whole` how large one that can be taken back. */
+export const LIMITS = { file: MB, whole: MOST, copies: 100 * MB, places: 3, files: 20_000, depth: 40, before: 1500, after: 500, shown: MB };
 const DAY = 86_400_000;
 const LISTED = 200;
 const SHOWN_LINES = 200_000;
@@ -135,15 +141,15 @@ function under(names, name) {
   return false;
 }
 
-/** A text with its stamp, read through one handle that was checked, or null for anything else. */
-function readText(folder, name, limit) {
+/** A file with its stamp, read through one handle that was checked, or null for anything else. */
+function readWhole(folder, name, limit) {
   let handle;
   try {
     handle = openNoLinks(folder, name, fs.constants.O_RDONLY);
     const stat = fs.fstatSync(handle);
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) return null;
     const bytes = fs.readFileSync(handle);
-    return bytes.length > limit || bytes.includes(0) ? null : { bytes, stamp: entryOf(stat).stamp };
+    return bytes.length > limit ? null : { bytes, stamp: entryOf(stat).stamp };
   } catch {
     return null;
   } finally {
@@ -159,11 +165,11 @@ const ownDir = (dir) => Boolean(fs.lstatSync(dir, { throwIfNoEntry: false })?.is
 const plain = (stat) => stat.isFile() && stat.nlink === 1;
 const rightsOf = (mode) => mode.toString(8).padStart(3, "0");
 
-/** The files as they are now, those last worked on first. One that changed since it was listed is no longer what it was before. */
+/** The files as they are now, those last worked on first and the large ones after all others. One that changed since it was listed is no longer what it was before. */
 export function copy(job, { limits = LIMITS, over = () => false, ready = () => {} } = {}) {
   let room = limits.copies;
-  const wanted = [...job.before.files].filter(([, { size, one }]) => one && size <= limits.file)
-    .sort(([, a], [, b]) => b.mtimeMs - a.mtimeMs).filter(([, { size }]) => { room -= size; return room >= 0; });
+  const wanted = [...job.before.files].filter(([, { size, one }]) => one && size <= limits.whole)
+    .sort(([, a], [, b]) => Number(a.size > limits.file) - Number(b.size > limits.file) || b.mtimeMs - a.mtimeMs).filter(([, { size }]) => { room -= size; return room >= 0; });
   for (const dir of [path.dirname(job.place), job.place]) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (!ownDir(dir)) return;
@@ -176,7 +182,7 @@ export function copy(job, { limits = LIMITS, over = () => false, ready = () => {
     const target = copyOf(job, name, file);
     const there = fs.lstatSync(target, { throwIfNoEntry: false });
     if (there && (!plain(there) || there.size === file.size)) continue;
-    const found = readText(job.folder, name, limits.file);
+    const found = readWhole(job.folder, name, limits.whole);
     if (found?.stamp !== file.stamp) continue;
     if (there) fs.rmSync(target, { force: true });
     try {
@@ -189,7 +195,7 @@ export function copy(job, { limits = LIMITS, over = () => false, ready = () => {
   }
 }
 
-/** The text of a file before the answer, or null. One the disk took only half of is none. */
+/** A file as it was before the answer, or null. One the disk took only half of is none. */
 function copied(job, name, file) {
   const copy = copyOf(job, name, file);
   try {
@@ -230,6 +236,7 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
     .filter((name) => (edited.has(name) && made(name)) || ![before, after].some(({ unseen }) => under(unseen, name)));
   const found = [];
   const shown = [];
+  const sides = [];
   let room = limits.shown;
   for (const name of names) {
     const [old, now] = [before.files.get(name), after.files.get(name)];
@@ -239,26 +246,79 @@ export function compare(job, { limits = LIMITS, over = () => false } = {}) {
     const unknown = !old && (made(name) ? !before.inside || before.inside.has(name) : !before.whole && now.born < job.begun);
     if (unknown && !edited.has(name)) continue;
     const looks = found.length < LISTED && !over();
-    const was = looks && old ? copied(job, name, old) : null;
-    const is = looks && now ? readText(folder, name, limits.file)?.bytes || null : null;
+    // Those whose lines nobody could show wait until the others have theirs.
+    const small = ![old, now].some((file) => file?.size > limits.file);
+    const was = looks && small && old ? copied(job, name, old) : null;
+    const is = looks && small && now ? readWhole(folder, name, limits.file)?.bytes || null : null;
+    const text = ![was, is].some((bytes) => bytes?.includes(0));
     const same = was && is ? was.equals(is) : old && now && old.size === now.size && old.mtimeMs === now.mtimeMs && old.ino === now.ino;
     const rights = old && now && ![old.mode, now.mode].includes(null) && old.mode !== now.mode ? { rights: [rightsOf(old.mode), rightsOf(now.mode)] } : {};
     if (same && !rights.rights) continue;
-    const diff = !same && !unknown && (!old || was) && (!now || is) ? lineDiff(String(was || ""), String(is || "")) : [];
+    const diff = !same && text && !unknown && (!old || was) && (!now || is) ? lineDiff(String(was || ""), String(is || "")) : [];
     const { added, removed } = count(diff);
     const file = { path: name.split(path.sep).join("/"), kind: unknown || (old && now) ? "changed" : now ? "added" : "deleted", added, removed };
     // Other line ends are no lines to show, but the reason why it is listed.
-    const ends = !same && was && is && !rights.rights && !added && !removed ? { ends: true } : {};
+    const ends = !same && text && was && is && !rights.rights && !added && !removed ? { ends: true } : {};
     const part = places(diff, Math.min(room, SHOWN_LINES));
     for (const [, text] of part.lines) room -= text.length + 1;
     const lines = part.lines.length > 0;
     shown.push(lines ? { path: file.path, kind: file.kind, ...part } : null);
     found.push({ ...file, lines, ...rights, ...ends });
+    sides.push({ name, old, now, unknown, ...(small && looks ? { was, is } : {}) });
   }
   // Looking took its time, and what was found is another folder's then as well.
   if (!found.length || !sameFolder(job.at, identityOf(folder))) return null;
   const written = write(job, shown.slice(0, LISTED));
-  return { files: found.slice(0, LISTED).map((file) => (written ? file : { ...file, lines: false })), more: Math.max(0, found.length - LISTED), ...(partial ? { partial } : {}) };
+  const back = keep(job, sides.slice(0, LISTED), { limits, over });
+  return { files: found.slice(0, LISTED).map((file, index) => ({ ...file, ...(written ? {} : { lines: false }), ...(back.has(index) ? { undo: true } : {}) })), more: Math.max(0, found.length - LISTED), ...(partial ? { partial } : {}) };
+}
+
+/** Why a change is not one that can be taken back, or "". `job.shared` (runs.mjs): with it only what this answer is known to have edited is its own, and not even that where it names the file as well. */
+function fixed(job, { name, old, now, unknown }, edited, limits) {
+  if ([old, now].some((file) => file && !file.one)) return "link";
+  if (guarded(name.split(path.sep).join("/"))) return "guarded";
+  if (job.shared && (job.shared.has(folded(name)) || !edited.has(folded(name)))) return "shared";
+  if ([old, now].some((file) => file?.size > limits.whole)) return "large";
+  return unknown ? "kept" : "";
+}
+
+/** As they are compared: an agent may write a name in other letters than the disk does. */
+const names = (given) => new Set([...given].map((name) => folded(path.normalize(name))));
+
+/** Keeps both versions of what changed (undo.mjs). Returns the places in the list that can be taken back. */
+function keep(job, sides, { limits, over }) {
+  const { undo, turn, folder, at, before, after, log } = job;
+  const able = new Set();
+  if (!undo) return able;
+  try {
+    if (!fs.existsSync(undo)) fs.mkdirSync(undo, { mode: 0o700 });
+    const edited = names(job.edited || []);
+    if (job.shared) job.shared = names(job.shared);
+    const files = sides.map((side, index) => {
+      const { name, old, now } = side;
+      const file = { path: name.split(path.sep).join("/") };
+      const why = fixed(job, side, edited, limits) || (over() ? "kept" : "");
+      if (why) return { ...file, why };
+      const was = old ? side.was || copied(job, name, old) : null;
+      const is = now ? side.is || readWhole(folder, name, limits.whole)?.bytes : null;
+      // Not copied in time, or changed again already.
+      if ((old && !was) || (now && (!is || is.length !== now.size))) return { ...file, why: "kept" };
+      able.add(index);
+      const version = (bytes, { mode }) => ({ bytes, mode, sum: sumOf(bytes) });
+      return entry(undo, turn, { ...file, before: old ? version(was, old) : null, after: now ? version(is, now) : null });
+    });
+    const dirs = new Set();
+    for (const { name, old, now } of sides) {
+      const [here, there] = old ? [before, after] : [after, before];
+      if (old && now) continue;
+      for (let dir = path.dirname(name); dir !== "."; dir = path.dirname(dir)) if (here.dirs.has(dir) && !there.dirs.has(dir) && !under(there.unseen, dir)) dirs.add(dir.split(path.sep).join("/"));
+    }
+    begin(undo, turn, { folder, at, files, dirs });
+  } catch (error) {
+    log(error);
+    able.clear();
+  }
+  return able;
 }
 
 /** Returns whether the lines are there to be shown. */
@@ -311,9 +371,9 @@ function look({ flag, limits, home, ...job }) {
   const until = Date.now() + limits.before - MARGIN;
   job.before = nobody();
   let ready = () => { ready = () => {}; parentPort.postMessage({ ready: true }); };
-  parentPort.once("message", ({ shown, used, edited }) => {
+  parentPort.once("message", ({ shown, undo, turn, used, edited, shared }) => {
     const end = Date.now() + limits.after - MARGIN;
-    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, edited, log }), { limits, over: () => Date.now() > end })) });
+    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, undo, turn, edited, shared, log }), { limits, over: () => Date.now() > end })) });
     if (!used.includes(job.place)) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path.basename(copyOf(job, name, file)))))));
     attempt(() => clean(path.dirname(job.place), used, limits));
     parentPort.close();
@@ -333,9 +393,9 @@ if (!isMainThread && workerData?.changes === "clean") attempt(() => clean(worker
 const thread = (data) => new Worker(new URL(import.meta.url), { workerData: data });
 
 export class Changes {
-  /** `home`: a repository further up than that says nothing about a folder. `kept(chat)` is the folder for what is shown of a chat's answers. The one above it is there as long as the chat. */
-  constructor({ dir, kept, home = "", limits = {}, log = () => {}, start = thread }) {
-    Object.assign(this, { dir, kept, home, limits: { ...LIMITS, ...limits }, log, start });
+  /** `home`: a repository further up than that says nothing about a folder. `kept(chat)` is the folder for what is shown of a chat's answers, `undo(chat)` the one for taking them back. The one above both is there as long as the chat. */
+  constructor({ dir, kept, undo = () => "", home = "", limits = {}, log = () => {}, start = thread }) {
+    Object.assign(this, { dir, kept, undo, home, limits: { ...LIMITS, ...limits }, log, start });
     this.jobs = new Set();
   }
 
@@ -362,14 +422,14 @@ export class Changes {
     }
   }
 
-  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. */
-  async finish(job, edited = []) {
+  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. `edited`: the files the AI says it edited, as seen from the folder. `shared` as for `fixed`. */
+  async finish(job, edited = [], shared = null) {
     if (!this.jobs.delete(job) || !job.worker) return null;
     const { chat, turn, worker, flag } = job;
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
     const changes = reply(worker, "changes", this.limits.after);
-    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), used: this.used(), edited });
+    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, used: this.used(), edited });
     return changes;
   }
 

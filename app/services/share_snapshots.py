@@ -872,6 +872,14 @@ def _agent_share_basis(review, text):
     return chosen, bound(chosen)
 
 
+def made_images(data) -> int:
+    """How many pictures the agent made for this answer (create_image,
+    agent_runs.finish_run). They are files of the private chat: a page or a
+    document made from the answer says that they are missing there."""
+    count = data.get("made_images")
+    return count if type(count) is int and 0 < count < 100 else 0
+
+
 def build_agent_pending_result(uid, turn):
     """The pending result of one completed Agent turn; None without an answer.
 
@@ -915,6 +923,8 @@ def build_agent_pending_result(uid, turn):
     review_notes = _agent_review_notes(turn.get("agent_review"), text)
     if review_notes:
         payload["review_notes"] = review_notes
+    if made_images(turn):
+        payload["made_images"] = made_images(turn)
     settings = turn.get("agent_settings") if isinstance(turn.get("agent_settings"), dict) else {}
     label = clean_model_label(settings.get("label"))
     if label:
@@ -1192,6 +1202,8 @@ def _build_share_document(
         review_notes = sanitize_review_notes(payload.get("review_notes"))
         if review_notes:
             document["review_notes"] = review_notes
+        if made_images(payload):
+            document["made_images"] = made_images(payload)
     if source_result_id:
         document["source_result_id"] = source_result_id
     if source_api_run_id:
@@ -2540,6 +2552,7 @@ def public_share_payload(data):
         # The reviewers' notes of an Agent answer.
         "review_notes": (sanitize_review_notes(data.get("review_notes"))
                          if data.get("answer_mode") == AGENT_ANSWER_MODE else None),
+        "made_images": made_images(data),
         "answered_at": data.get("answered_at") or "",
         "created_at": created_at.isoformat() if isinstance(created_at, datetime) else "",
     }

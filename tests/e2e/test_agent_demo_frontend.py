@@ -138,7 +138,7 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         page.keyboard.press("Escape")
         # Local only: the demo asks no model and saves nothing.
         assert not [url for url in requests if "/agent" in url and "/agent/models" not in url], requests
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         assert errors == []
     finally:
         context.close()

@@ -8,6 +8,10 @@
  * A provider program hands its model the person's words only between two steps,
  * and waiting for helpers is one step that can take an hour. So whatever the
  * person writes ends the waiting, not the helpers, and the agent can wait again.
+ *
+ * How many helpers and whether they write to each other is the person's wish.
+ * The model reads it from their words and hands it over with `delegate`; it
+ * stands in the chat until the model hands over another one (`wish`).
  */
 import { randomBytes } from "node:crypto";
 
@@ -18,9 +22,17 @@ import { validModel } from "./policy.mjs";
 import { resumable } from "./resume.mjs";
 import { deriveTitle } from "./store.mjs";
 import { gistOf } from "./tasks.mjs";
+import { Together } from "./together.mjs";
 
-/** In one answer, however many calls it makes. */
+/** In one answer, however many calls it makes, unless the person wants another number. */
 export const MOST_HELPERS = 4;
+/**
+ * And whatever they want. At most eight answers are at work at once (slots.mjs),
+ * so sixteen are two rounds; the texts of a call share RESULT_CHARS, a page and
+ * its older versions read sixteen of an entry, and the entry goes out anew with
+ * every step of a helper.
+ */
+export const MOST_WANTED = 16;
 const TASK_CHARS = 200_000;
 /** Of one call, shared by its helpers. Both programs pass on 25,000 tokens (policy.mjs), and Claude Code puts what is over 50,000 characters into a file the model cannot open here. */
 const RESULT_CHARS = 36_000;
@@ -31,15 +43,53 @@ const SHORTEST_WINDOW = 5 * 3600 * 1000;
 /** The person's words went to the program on another way than the result of its call. They should be there first. */
 const WORDS_FIRST = 60;
 
+/** How long the old program of a helper may take to go before a new one takes up the same record. */
+const LAST_WORDS = 5000;
+
+/** How many characters each text gets: what a short one leaves is for the longer ones. */
+export function shares(texts, room) {
+  const given = [];
+  const order = [...texts.keys()].sort((a, b) => texts[a].length - texts[b].length);
+  for (const [at, index] of order.entries()) {
+    given[index] = Math.min(texts[index].length, Math.floor(room / (order.length - at)));
+    room -= given[index];
+  }
+  return given;
+}
+
 const refused = (reason) => ({ parts: [reason], failed: true });
 const unfinished = ({ state }) => state === "queued" || state === "running";
 const object = (properties, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, required, properties });
-const WHICH = { type: "integer", minimum: 1, maximum: MOST_HELPERS, description: "The number of the helper in the results" };
+const WHICH = { type: "integer", minimum: 1, maximum: MOST_WANTED, description: "The number of the helper in the results" };
 
 export class Helpers {
   /** `offers()` lists the models the plans have right now: `{ id, label, limited }`. `limited(provider)` holds also for a plan whose models are not known. */
   constructor(runs, { offers = () => [], limited = () => false, label = (_provider, model) => model, pace = PACE } = {}) {
     Object.assign(this, { runs, offers, limited, label, pace });
+    this.together = new Together(this);
+  }
+
+  /** What the person wants in this chat for its helpers: `up_to` as a number, `together` where they are to write to each other. */
+  wish(run) { return this.runs.store.get(run.chat)?.helping || {}; }
+
+  /** Of an answer all its calls share this. Those of one that was cut off, whose results are known, do not count. */
+  room(run, most = this.wish(run).up_to || MOST_HELPERS) {
+    return { most, used: run.helpers.filter(({ early }) => !early).length };
+  }
+
+  /** What the call says of it anew, or the reason why that cannot be as text. */
+  wished(run, { up_to: upTo, together }) {
+    if (upTo !== undefined && !(Number.isInteger(upTo) && upTo >= 1 && upTo <= MOST_WANTED)) return `\`up_to\` must be a whole number from 1 to ${MOST_WANTED}.`;
+    if (together !== undefined && typeof together !== "boolean") return "`together` must be true or false.";
+    const now = { ...this.wish(run), ...(upTo === undefined ? {} : { up_to: upTo }), ...(together === undefined ? {} : { together }) };
+    return { ...(now.up_to && now.up_to !== MOST_HELPERS ? { up_to: now.up_to } : {}), ...(now.together ? { together: true } : {}) };
+  }
+
+  /** Stands behind every question of a chat with such a wish: a provider program shortens its record, and another one has not heard of it. */
+  standingWish(run) {
+    const { up_to: upTo, together } = this.wish(run);
+    const words = [upTo && `up to ${upTo} helpers in one answer (\`up_to\`)`, together && "helpers that write to each other (`together`)"].filter(Boolean);
+    return words.length ? `\n\n[What the person asked for earlier in this chat, for whenever helpers are used. It holds until they say otherwise: ${words.join(", ")}]` : "";
   }
 
   /** Those of consens only where an answer may use them. */
@@ -79,7 +129,7 @@ export class Helpers {
         "If the person writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
         "A helper sees only the text in `task`, nothing of this conversation. Helpers cannot delegate.",
         "Helpers and this chat share the working folder. When two of them change the same file at the same time, one can overwrite the other.",
-        `One answer can have ${MOST_HELPERS} helpers in total. All final texts of a call together are at most ${RESULT_CHARS} characters long, what is longer is cut.`,
+        `One answer can have ${MOST_HELPERS} helpers in total, or as many as \`up_to\` says. All final texts of a call together are at most ${RESULT_CHARS} characters long, what is longer is cut.`,
         ...this.limits(entry?.place.access),
         "The person can name a model in a message with @ and its name.",
         ...(this.runs.consens?.able ? ["A model of consens named that way stands in the message as consens:… and can be used for that answer only. A helper with it works at consens and uses the person's daily allowance there. It searches and reads the web, but it has no files of this computer, runs no commands and cannot be messaged."] : []),
@@ -87,23 +137,32 @@ export class Helpers {
         `Without \`model\` a helper has the model of this chat. Models right now: ${this.models()}.`,
       ].join("\n"), object({
         tasks: {
-          type: "array", minItems: 1, maxItems: MOST_HELPERS,
+          type: "array", minItems: 1, maxItems: MOST_WANTED,
           items: object({
             title: { type: "string", description: "A few words the person sees" },
             task: { type: "string", description: "Everything the helper gets to know" },
             model: { type: "string", description: `One of the models in the description, as written there: plan:…${this.runs.consens?.able ? ", or in the message: consens:…" : ""}` },
           }, ["title", "task"]),
         },
-      })),
+        up_to: { type: "integer", minimum: 1, maximum: MOST_WANTED, description: `Only when the person asked for another number of helpers than ${MOST_HELPERS}: how many one answer may have, never more than ${MOST_WANTED}. Holds for this chat until it is given anew.` },
+        together: { type: "boolean", description: "Only when the person asked that the helpers work together or talk to each other: true lets helpers that begin from now on see what the others do and write to each other. Holds for this chat until it is given anew." },
+      }, ["tasks"])),
       tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person writes meanwhile, it returns at once and the helpers go on.", object({}), true),
-      tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that was cut off goes on from where it was with this message, once per answer, and `wait_for_helpers` waits for it.", object({ helper: WHICH, message: { type: "string" } })),
+      tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object({ helper: WHICH, message: { type: "string" } })),
       tool("stop_helper", "Stop a helper", "Ends a helper that is at work. What it has found so far is lost, files it wrote stay.", object({ helper: WHICH })),
     ];
   }
 
+  /** Those a helper gets. */
+  among() { return this.together.tools(WHICH); }
+
+  /** Whether this helper can write to the others. */
+  linked({ parent }) { return Boolean(parent && !parent.one.own && this.wish(parent.run).together); }
+
   async call(entry, name, input, gone) {
     const run = [...this.runs.running.values()].find((one) => one.entry === entry);
     if (!run || run.over || run.stopping || gone.aborted) return refused("No answer is running in this chat.");
+    if (run.parent) return this.together.call(run, name, input);
     this.runs.underWay(run);
     if (name === "delegate") return this.delegate(run, input, gone);
     if (name === "wait_for_helpers") {
@@ -119,23 +178,69 @@ export class Helpers {
     run.came = true;
     const text = typeof input.message === "string" ? input.message.trim().slice(0, TASK_CHARS) : "";
     if (name === "message_helper" && !text) return refused("`message` is empty.");
-    if (!unfinished(one.helper)) return name === "message_helper" ? this.goAgain(run, one, text) : refused(`Helper ${one.number} is no longer at work.`);
-    const { id, request } = one.helper;
-    if (name === "stop_helper") {
-      one.dropped = true;
-      this.runs.stop(id, request);
-      return { parts: [`Helper ${one.number} is being stopped.`] };
+    if (name === "message_helper") return this.message(run, one, text);
+    if (!unfinished(one.helper)) return refused(`Helper ${one.number} is no longer at work.`);
+    one.dropped = true;
+    this.runs.stop(one.helper.id, one.helper.request);
+    return { parts: [`Helper ${one.number} is being stopped.`] };
+  }
+
+  /** From the agent. */
+  async message(run, one, text) {
+    // The person may be letting it go on at this very moment.
+    while (one.waking) await one.waking;
+    const { number, provider } = one;
+    if (unfinished(one.helper)) {
+      if (provider === "consens") return refused(`Helper ${number} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
+      if (await this.runs.note(one.helper.id, one.helper.request, { id: randomBytes(6).toString("hex"), text, fromAgent: true })) return { parts: [`Helper ${number} has the message.`] };
+      if (unfinished(one.helper)) return refused(`Helper ${number} can no longer be told anything.`);
+      return this.message(run, one, text);
     }
-    if (one.provider === "consens") return refused(`Helper ${one.number} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
-    const taken = await this.runs.note(id, request, { id: randomBytes(6).toString("hex"), text, fromAgent: true });
-    return taken ? { parts: [`Helper ${one.number} has the message.`] } : refused(`Helper ${one.number} can no longer be told anything.`);
+    const had = one.told ? "" : one.text;
+    const refusal = await this.wake(run, one, text);
+    if (refusal) return refused(refusal);
+    // Nobody has heard yet what it said before.
+    return { parts: [`Helper ${number} goes on.${had ? ` Before, it had said:\n\n${this.cut(had, RESULT_CHARS)}` : ""}`] };
+  }
+
+  /** The running answer this chat helps, and which of its helpers it is, or null. */
+  of(chatId) {
+    for (const run of this.runs.running.values()) {
+      const one = !run.over && !run.several && run.helpers.find(({ helper }) => helper.id === chatId);
+      if (one) return { run, one };
+    }
+    return null;
+  }
+
+  /** From the person, to a helper that is over while the answer is not. Resolves to whether it has the message. */
+  async heard(chatId, request, { id, text }) {
+    const { run, one } = this.of(chatId) || {};
+    if (!run || run.stopping) return false;
+    while (one.waking) await one.waking;
+    // The same message again, whose reply was lost.
+    if (one.mail.has(id)) return one.mail.get(id) === text;
+    const turn = this.runs.store.findTurn(chatId, turnId(chatId, request));
+    if (!turn) return false;
+    if (turn.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.some((note) => note.id === id)) return true;
+    if (unfinished(one.helper)) return one.helper.request === request ? false : this.runs.note(chatId, one.helper.request, { id, text });
+    const had = one.told ? "" : one.text;
+    if (await this.wake(run, one, text, true)) return false;
+    one.mail.set(id, text);
+    one.before = had;
+    this.runs.tell(run, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${text}]`);
+    return true;
   }
 
   /** What the call asks for, checked as a whole before anything starts, or the reason why not as text. */
   read(run, input) {
     const tasks = input?.tasks;
     if (!Array.isArray(tasks) || !tasks.length) return "`tasks` must be a list with a `title` and a `task` in each entry.";
-    if (tasks.length > MOST_HELPERS - run.helpers.length) return `One answer can have ${MOST_HELPERS} helpers, ${run.helpers.length} have been used and this call asks for ${tasks.length}.`;
+    const wish = this.wished(run, input);
+    if (typeof wish === "string") return wish;
+    const { most, used } = this.room(run, wish.up_to || MOST_HELPERS);
+    // The numbers go on behind those of an answer that was cut off.
+    const free = Math.min(most - used, MOST_WANTED - run.helpers.length);
+    if (tasks.length > free) return `One answer can have ${most} helpers, ${used} have been used and this call asks for ${tasks.length}.${most < MOST_WANTED ? " More are possible where the person asked for that (`up_to`)." : ""}`;
     const { selection } = run.turn.agent_settings;
     const wanted = [];
     for (const entry of tasks) {
@@ -158,13 +263,15 @@ export class Helpers {
       const own = modelId === selection.model_id;
       wanted.push({ title, task, modelId, provider, model, label: this.label(provider, model), effort: own ? run.effort : "", effortId: own ? selection.reasoning_effort : "default" });
     }
-    return wanted;
+    return { wanted, wish };
   }
 
   /** Resolves when all are over or the person writes. `gone` says that the provider program no longer waits for them. */
   async delegate(run, input, gone) {
-    const wanted = this.read(run, input);
-    if (typeof wanted === "string") return refused(`${wanted} Nothing was started.`);
+    const read = this.read(run, input);
+    if (typeof read === "string") return refused(`${read} Nothing was started.`);
+    const { wanted, wish } = read;
+    this.keepWish(run, wish);
 
     run.came = true;
     run.calls += 1;
@@ -182,12 +289,17 @@ export class Helpers {
     return this.report(run, ours, await waiting);
   }
 
+  keepWish(run, wish) {
+    const { helping: before, ...chat } = this.runs.store.get(run.chat);
+    if (JSON.stringify(before || {}) !== JSON.stringify(wish)) this.runs.store.keep({ ...chat, ...(Object.keys(wish).length ? { helping: wish } : {}) });
+  }
+
   /** Resolves to true when all of these are over and to false when the person wrote first. */
   until(run, some) {
     const left = new Set(some.filter(({ helper }) => unfinished(helper)));
     if (!left.size) return Promise.resolve(true);
     run.helping += 1;
-    return new Promise((resolve) => { run.waits.add({ left, resolve }); });
+    return new Promise((resolve) => { run.waits.add({ some, left, resolve }); });
   }
 
   /** At once and not with the reply: whoever is next in line must already count this answer again. */
@@ -226,11 +338,14 @@ export class Helpers {
     if (over === null) return refused("The work was paused.");
     if (!over) await new Promise((resolve) => { setTimeout(resolve, WORDS_FIRST); });
     if (!some.length) return { parts: ["No helper is at work, and every result has been returned."] };
-    const room = Math.floor(RESULT_CHARS / Math.max(1, some.filter(({ text }) => text).length));
-    const parts = some.map((one) => {
+    const texts = some.map(({ before, text }) => (before ? `${before}\n\n[After what the person wrote to it then:]\n\n${text}` : text));
+    const rooms = shares(texts, RESULT_CHARS);
+    const parts = some.map((one, index) => {
       const { number, helper, label, reason } = one;
       one.told = helper.told = !unfinished(helper);
-      return `${number}. ${helper.title} (${label}): ${!one.told ? "still at work" : reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}\n\n${this.cut(one.text, room)}`}`;
+      const { unheard } = one;
+      if (one.told) Object.assign(one, { before: "", unheard: false });
+      return `${number}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard ? ". It was over before it read your last message, so that is still open" : ""}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
     for (const call of new Set(some.map((one) => one.call))) this.write(call);
     return { parts: over ? parts : ["The person wrote a message, so this returned before all helpers were over.", ...parts] };
@@ -251,7 +366,7 @@ export class Helpers {
     const parent = store.get(run.chat);
     const number = run.helpers.length + 1;
     const helper = { id: "", request: `${run.turn.id}-helper-${number}`, title, provider, label, state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "", ...(family ? { family } : {}) };
-    const one = { call, helper, number, label, provider, wanted, text: "", reason: "", told: false, own };
+    const one = { call, helper, number, label, provider, wanted, text: "", reason: "", told: false, own, sent: 0, mail: new Map() };
     try {
       helper.id = store.create({ title, temporary: parent.temporary, parent: { chat: run.chat, turn: run.turn.id }, ...(own ? { folder, folder_at } : { folder: parent.folder, folder_at: parent.folder_at }) }).id;
     } catch (error) {
@@ -270,7 +385,7 @@ export class Helpers {
     }
     try {
       this.runs.start(helper.id, {
-        request: helper.request, question: task, provider, model, label, effort, files, modelId, effortId, timezone: run.timezone, parent: { run, one },
+        request: helper.request, question: task, provider, model, label, effort, files, modelId, effortId, timezone: run.timezone, parent: { run, one }, askedBy: one.askedBy,
       });
     } catch (error) {
       this.runs.log("helper_failed", { chat: helper.id, error: error.code || error.name });
@@ -300,7 +415,10 @@ export class Helpers {
     this.show(call);
   }
 
-  ended({ parent: { one }, turn }) {
+  ended(child) {
+    const { parent: { one }, turn, notes } = child;
+    one.last = child;
+    one.unheard = [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
     this.finish(one, turn);
   }
 
@@ -313,6 +431,8 @@ export class Helpers {
     Object.assign(helper, { state: done ? "done" : "failed", ended_at: new Date().toISOString(), step: null, gist: done ? gistOf(turn.assistant_response) : "", code: done ? "" : code, ...(resetsAt ? { resets_at: resetsAt } : {}) });
     if (done) one.text = turn.assistant_response;
     else one.reason = code === "cancelled" ? `stopped by ${one.dropped ? "you" : "the user"}` : `${reasonOf(one.provider, code)}${resetsAt ? ` It is free again at ${resetsAt}.` : ""}`;
+    // Until the answer is over the person can write to it, and it goes on.
+    if (helper.id && !one.own && one.provider !== "consens" && !["cancelled", "limit_reached"].includes(helper.code)) helper.wakes = true;
     this.show(call, true);
     this.runs.after?.helped(run, one);
     for (const wait of [...run.waits]) {
@@ -336,18 +456,17 @@ export class Helpers {
       for (const helper of turn.agent_activity.flatMap((item) => item.helpers || []).reverse()) if (!found.has(helper.id)) found.set(helper.id, helper);
       if (!turn.resumed) break;
     }
-    for (const saved of [...found.values()].reverse()) {
-      const last = store.get(saved.id) && store.shown(() => store.turn(saved.id, store.get(saved.id).turn_count));
-      if (!last || saved.code === "cancelled") continue;
+    const known = ({ told, state }) => told && state === "done";
+    const all = [...found.values()].reverse().filter((saved) => saved.code !== "cancelled" && store.get(saved.id));
+    // The numbers end at MOST_WANTED. Whoever still owes something comes first.
+    const spare = all.filter(known).slice(0, Math.max(0, all.length - MOST_WANTED));
+    for (const saved of all.filter((one) => !spare.includes(one)).slice(0, MOST_WANTED)) {
+      const last = store.shown(() => store.turn(saved.id, store.get(saved.id).turn_count));
+      if (!last) continue;
       const { model, label, selection, reasoning_effort: effortId } = last.agent_settings;
-      if (saved.told && saved.state === "done") {
-        run.known.push({ title: saved.title, label, text: last.assistant_response });
-        continue;
-      }
-      if (run.helpers.length === MOST_HELPERS) continue;
       const one = {
-        call: null, helper: { ...saved }, number: run.helpers.length + 1, label, provider: last.provider, text: "", reason: "", told: true, cut: saved.state !== "done",
-        wanted: { modelId: selection.model_id, model, effort: effortId === "default" ? "" : effortId, effortId },
+        call: null, helper: { ...saved }, number: run.helpers.length + 1, label, provider: last.provider, text: "", reason: "", told: true, cut: saved.state !== "done", early: known(saved), sent: 0, mail: new Map(),
+        wanted: { modelId: selection.model_id, model, effort: effortId === "default" ? "" : effortId, effortId, task: last.question },
       };
       if (one.cut) one.reason = reasonOf(one.provider, FAILURES[saved.code] ? saved.code : "interrupted");
       else one.text = last.assistant_response;
@@ -356,37 +475,56 @@ export class Helpers {
   }
 
   /** Those helpers for the model that goes on (resume.mjs). `held`: its record already has the results it was given. */
-  recall({ helpers, known }, held) {
-    const had = held ? [] : known;
-    const room = Math.floor(RESULT_CHARS / Math.max(1, had.length + helpers.filter(({ text }) => text).length));
-    return [...had.map(({ title, label, text }) => `- ${title} (${label}): done\n\n${this.cut(text, room)}`), ...helpers.map(({ number, helper, label, provider, reason, cut, text }) => `${number}. ${helper.title} (${label}): ${cut ? `cut off: ${reason}${provider === "consens" ? "" : " `message_helper` lets it go on"}` : `done\n\n${this.cut(text, room)}`}`)];
+  recall({ helpers }, held) {
+    const texts = helpers.map(({ text, early }) => (held && early ? "" : text));
+    const rooms = shares(texts, RESULT_CHARS);
+    return helpers.map(({ number, helper, label, provider, reason, cut }, index) => `${number}. ${helper.title} (${label}): ${cut ? `cut off: ${reason}${provider === "consens" ? "" : " `message_helper` lets it go on"}` : texts[index] ? `done\n\n${this.cut(texts[index], rooms[index])}` : "done, and its result was returned"}`);
   }
 
-  /** A helper that was cut off goes on in its own chat, as an answer to what it is told now. */
-  async goAgain(run, one, text) {
-    const { store, running } = this.runs;
+  /** A helper that is over goes on in its own chat, as an answer to what it is told now. Resolves to why it cannot, or to "". */
+  wake(run, one, text, person = false) {
+    // One chat never has two answers at work, so whoever writes meanwhile waits for this.
+    one.waking = this.goAgain(run, one, text, person).finally(() => { one.waking = null; });
+    return one.waking;
+  }
+
+  async goAgain(run, one, text, person) {
+    const { store } = this.runs;
     const { helper, number, provider, label, wanted } = one;
-    if (helper.state === "done" || helper.code === "cancelled" || one.again) return refused(`Helper ${number} is no longer at work.`);
-    if (provider === "consens") return refused(`Helper ${number} worked at consens and cannot go on.`);
-    // Its program may still be dealing with the Stop, and one chat never has two answers at work.
-    one.again = true;
-    await running.get(helper.id)?.finished;
-    if (run.over || run.stopping) return refused("This answer is over.");
+    if (helper.code === "cancelled") return `Helper ${number} was stopped and stays so.`;
+    if (provider === "consens") return `Helper ${number} worked at consens and cannot go on.`;
+    await this.left(one);
+    if (run.over || run.stopping) return "This answer is over.";
     // What this program knew of the plan may be gone with a restart; what the helper heard is written down.
     // Without a time from the provider the shortest window of a plan has to be over.
     const free = Date.parse(helper.resets_at || "") || Date.parse(helper.ended_at || "") + SHORTEST_WINDOW;
     const spent = helper.code === "limit_reached" && !(free <= Date.now());
     const refusal = this.runs.refused(provider, wanted.model) || ((spent || this.limited(provider)) && "limit_reached") || (!store.get(helper.id) && "provider_error");
-    if (refusal) {
-      one.again = false;
-      return refused(`Helper ${number} cannot go on: ${reasonOf(provider, refusal)}`);
-    }
+    if (refusal) return `Helper ${number} cannot go on: ${reasonOf(provider, refusal)}`;
     run.calls += 1;
-    const again = { id: helper.id, request: `${run.turn.id}-helper-${number}-again`, title: helper.title, provider, label, state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "" };
-    Object.assign(one, { cut: false, told: false, text: "", reason: "", helper: again, call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text } });
+    one.rounds = (one.rounds || 0) + 1;
+    const again = { id: helper.id, request: `${run.turn.id}-helper-${number}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider, label, state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "" };
+    Object.assign(one, {
+      cut: false, told: false, early: false, dropped: false, unheard: false, short: false, sent: 0, text: "", reason: "", before: "", helper: again, askedBy: person ? "user" : "agent",
+      call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text },
+    });
     this.write(one.call);
     this.begin(one, this.runs.saveNow(run));
-    return { parts: [`Helper ${number} goes on.`] };
+    // Not on the disk, so nobody has heard it.
+    if (one.helper.code === "disk_full") return `Helper ${number} cannot go on: ${reasonOf(provider, "disk_full")}`;
+    if (unfinished(one.helper)) for (const wait of run.waits) if (wait.some.includes(one)) wait.left.add(one);
+    return "";
+  }
+
+  /** Its last answer is over and the program of that gone, or was given time to: two at once would write the same record. */
+  async left({ last, helper }) {
+    const before = this.runs.running.get(helper.id) || last;
+    if (!before) return;
+    await before.finished;
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, LAST_WORDS); });
+    await Promise.race([before.entry?.session?.gone, late]);
+    clearTimeout(timer);
   }
 
   /** The call as one entry of the activity. A state shows at once, several of the same moment together; steps come at a calm pace. */
@@ -407,7 +545,9 @@ export class Helpers {
 
   /** For a turn that is over: what became of helpers it still calls running stands in their own chats, also after a crash. */
   settle(turn, code) {
-    for (const helper of turn.agent_activity.flatMap((item) => item.helpers || []).filter(unfinished)) {
+    const all = turn.agent_activity.flatMap((item) => item.helpers || []);
+    for (const helper of all) delete helper.wakes;
+    for (const helper of all.filter(unfinished)) {
       let own = null;
       try {
         const { store } = this.runs;

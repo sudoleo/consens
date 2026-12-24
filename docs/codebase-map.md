@@ -680,6 +680,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `firebase_auth_proxy.py` | Same-Origin-Proxy für Firebases Sign-in-Helfer: `GET/HEAD/POST /__/auth/*` und `GET /__/firebase/init.json` werden transparent an `https://<FIREBASE_PROJECT_ID>.firebaseapp.com` (überschreibbar per `FIREBASE_AUTH_PROXY_UPSTREAM`) weitergereicht (Firebase „redirect best practices“, Proxy-Option). Weitergereicht werden nur Request-Zeile, Content-Negotiation-Header und der Handler-Body, nie Cookies/Authorization; zurück nur Inhalts-/Cache-Header, kein `Set-Cookie`. `CustomSecurityMiddleware` lässt auf diesen Pfaden die App-CSP weg und setzt `X-Frame-Options: SAMEORIGIN` (das `/__/auth/iframe` rahmt die App selbst). Wirksam erst, wenn `FIREBASE_AUTH_DOMAIN` den App-Host nennt (siehe §7). Ohne Projekt-ID 404, Upstream-Fehler neutral 502. Unter `/__/auth/` nur schlichte Helfernamen (Segmente aus `[A-Za-z0-9_.-]`, kein `.`/`..`), sonst 404: Der Server dekodiert `%2F`, httpx löst Punkt-Segmente auf, `..%2F` holte sonst jede Seite der Hosting-Site ohne CSP. |
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
 | `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
+| `connect_images.py` | `/connect/images`: Bilder, die ein verbundener Rechner für einen Chat machen lässt, mit dessen Token ([`docs/connect.md`](connect.md#bilder)). |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
 | `push.py` | Mitteilungen bei geschlossener App: `PUT /api/my/push/devices` (Browser oder iPhone-App), `DELETE /api/my/push/devices/{id}`, nur mit `Authorization`; `GET /push-worker.js` (Service Worker, `no-cache`, CSP `default-src 'none'`). Siehe §4 „Mitteilungen“ |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -4933,7 +4934,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   diesen Platz im selben Layout auf. Der ResizeObserver beobachtet Spalte
   und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
-  Änderungen über dem Leser aus. Bei einem anderen Chat, Lauf oder einer
+  Änderungen über dem Leser aus. `letGo(element, change)` hält bis zur nächsten Frage
+  auch mehr als 64 px frei: Es nimmt den Platz eines Bildes weg, das doch nicht
+  entsteht (`agent-workspace.js fillMade`). Bei einem anderen Chat, Lauf oder einer
   anderen Fensterbreite wird die gemerkte Höhe verworfen.
   `openBookmark()` ruft nach der Projektion `App.chatScroll.opened()` auf,
   auch bei noch lokal vorhandenen Runs. Unter Watches oder Aufgaben und in einer
@@ -5110,7 +5113,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`connect-search.js`**, **`connect-archive.js`**, **`connect-export.js`** — dasselbe für
   Chats auf dem Computer des Nutzers: `App.connectSearch.finder` (Text der Chats),
   `App.connectArchive` (erledigen, zurückholen, löschen, Archive lesen; trennt eine
-  gemischte Auswahl nach Ort), `App.connectExport.file` (Markdown wie `chat_export.py`;
+  gemischte Auswahl nach Ort), `App.connectExport.file` (`later`: `chat-export`, erst nach dem Klick geladen; Markdown wie `chat_export.py`;
   `tests/fixtures/chat_export.*` hält beide Fassungen gleich).
 - **`answer-copy.js`** (seit 2026-11-16) — `App.answerCopy`: Copy unter einer
   Agent-Antwort (`button(answerBody, {eligible})`, erste der Aktionen vor Watch
@@ -13265,6 +13268,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   alles über `drop`. Ob das Programm es kann, steht in `Line.helpers` (`hello`). Vertrag:
   [`docs/connect.md`](connect.md#modelle-von-consens-als-helfer). Je Konto höchstens
   `MOST_AT_ONCE` zugleich. Tests: `tests/test_connect_helpers.py`, ohne Modellaufruf.
+- Bilder für Chats auf dem Rechner (`connect_images.py`, eine Instanz `connect_images`; Routen
+  in `routers/connect_images.py`, `/connect/images…`): `routers/connect.py _allow_images` liest
+  `consens_images` aus `POST /agent`, `_allow` und `_withdraw` führen beide Erlaubnisse
+  zusammen. Ein Bild läuft in `agent_background` über `image_generation.create`, gebucht mit
+  `connect_review.book` unter `connect-image:<Rechner>:<Bild>`; Inhalt nur im Prozessspeicher,
+  begrenzt durch `MOST_HELD` und `TEMPLATE_BYTES`. `helper_over` beendet auch diese Erlaubnis.
+  Vertrag: [`docs/connect.md`](connect.md#bilder). Tests: `tests/test_connect_images.py`.
 - Laufende Projekte ([Vertrag](connect.md#laufende-projekte)): `WS /connect/view` ist die zweite,
   binäre Leitung eines Rechners, nur solange jemand ein Projekt ansieht (`connect_views.py`:
   `ViewLines`, `serve`, `issue_open`/`read_session`). `POST /connect/views` macht aus der Freigabe
@@ -13327,7 +13337,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Zustand in `consensio.closedFolders.v1`. `decorate` lädt dasselbe lokale Icon für die Liste und
   `#composerAccess` über `POST /access/folders/{folder}/icon` nur mit Freigabe und Unterschrift
   (Fähigkeit `folder_icons` in `GET /access`, siehe `docs/connect.md`). Ohne Bild gilt das Ordnersymbol.
-  Auf dem Startbildschirm steht die Ordnerwahl links in `#composerTools`, im Chat bei den Modellen.
+  Auf dem Startbildschirm steht die Ordnerwahl links in `#composerTools`, am Handy im
+  Modellnamen (`#composerModelLabel`). Der Zusatz „Kopie“ bleibt neben dem Ordnernamen.
+  Im Chat bei den Modellen hat das Symbol für eine Kopie oder den ganzen Rechner Vorrang
+  vor dem Favicon, weil der Text bei wenig Platz verschwindet.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
   Fassung, Settings › Connections; `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
@@ -13383,12 +13396,15 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Aussehen in `file-diff.css`.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
   Zeilen, der Unterschied je Datei erst beim Aufklappen. Ohne Ansicht (`lines: false`, oder
-  `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Zurücknehmen kann
-  consens nichts, das sagen die Stufe „Ganzer Computer“ und die Hilfe in einem Satz.
+  `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die
+  Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile;
+  die Anfrage und die Sätze dazu stehen in `connect-undo.js` (`App.connectUndo.step`, in der später geladenen
+  Gruppe `project-files` von `bundles.json`, mit `project-changes.js` und `connect-copy.js`,
+  [Vertrag](connect.md#zurücknehmen), Tests: `tests/js/connect-undo.test.mjs`).
   Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm den Weg. Die Liste
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
-  (`there`), entfällt die Liste.
+  (`there`), entfällt die Liste, außer in einem Projekt, wo sie sich zurücknehmen lassen.
 - `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
   ([Vertrag](connect.md#geänderte-zeilen-kommentieren)) und Stellen eines laufenden Projekts
   (`pointed`, [Vertrag](connect.md#draufzeigen)). `file-diff.js` gibt ihm
@@ -13469,7 +13485,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
-  auf `127.0.0.1` mit einem Token je Sitzung.
+  auf `127.0.0.1` mit einem Token je Sitzung. `Helpers.wake` lässt einen fertigen in seinem Chat
+  weiterarbeiten, für den Agenten (`message`) wie für den Nutzer (`heard`, gerufen von `Runs.note`);
+  der Wunsch nach mehr als vier oder nach Zusammenarbeit steht als `helping` am Chat (`standingWish`).
+  `together.mjs` gibt Helfern dann ihre eigenen zwei Werkzeuge; ihre Nachrichten schreibt
+  `Writer.passed` (`frames.mjs`) in die Antwort.
 - `search.mjs` (Text der Chats durchsuchen, Zwischenspeicher im Arbeitsspeicher),
   `beside.mjs` (Nebenfrage: Chat mit `side_of`, Lauf mit `run.side`, ohne Werkzeuge und
   ohne Platz in `slots.mjs`), `branch.mjs` (neuer Chat ab einer Antwort) und
@@ -13486,6 +13506,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`
   (`run.apart`); nach jedem `welcome` fragt `linked` nach, was inzwischen geschah, und nennt
   Antworten, die vorbei sind (`ended`).
+- `pictures.mjs`: das Werkzeug `create_image` (Teil der `Toolbox`). Holt das Bild bei consens
+  neben der Leitung (`/connect/images`), legt es als Datei des Chats ab und schreibt den Schritt
+  über `Writer.picture`. Arbeitet nur, wenn die Nachricht es erlaubt (`run.images`). Tests:
+  `tests/connect/pictures.test.mjs` gegen den `Painter` in `helpers.mjs`.
 - `several.mjs` stellt eine Frage mehreren Modellen zugleich und lässt den Chat mit einer der
   Antworten weitergehen ([Vertrag](connect.md#mehrere-modelle-zugleich)); jede ist ein Lauf wie
   der eines Helfers, mit eigener Kopie des Ordners (`workspace.mjs copyWorkspace`).
@@ -13495,15 +13519,23 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   und vergleicht nach seiner Antwort (`arrived`) ([Vertrag](connect.md#kopien-eines-projekts)).
   `kept.mjs` (`Kept.before`/`after`, gerufen aus `Runs.drive`, `conclude` und `recover`) legt vorher
   ab, was der Nutzer selbst an diesen Dateien geändert hatte, und trägt danach in `turn.changes`
-  ein, wovon etwas weg ist. Helfer arbeiten direkt im Projekt. **Ins Projekt schreibt nur das Programm des Anbieters, nie
-  dieses.** Welcher Ordner das Projekt ist, sagt `Runs.projectOf` aus der Zugriffsstufe des Chats.
+  ein, wovon etwas weg ist. Helfer arbeiten direkt im Projekt. **Von selbst schreibt ins Projekt nur das Programm des Anbieters, nie
+  dieses.** Auf Wunsch hat ein Chat eine eigene Kopie (`twin`, angelegt von `Runs.parted` vor der Antwort;
+  [Vertrag](connect.md#ein-chat-in-eigener-kopie)): `take`/`untake` schreiben auf Klick über `Undo.step`, `rejoin` gibt
+  sie auf, `clashes`/`merged` lassen das Modell in der Kopie zusammenführen, `sync`/`recover` richten nach jedem
+  Schreiben und nach einem Absturz die Schichten in `project.mjs` (`layer`, `among`). Welcher Ordner das Projekt ist, sagt `Runs.projectOf` aus der Zugriffsstufe des Chats.
   Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
   `join`) und `ignored.mjs` (`.gitignore` ohne git). In fremden Ordnern liest nur `readPlain` aus
   `workspace.mjs`: Es folgt keiner Verknüpfung.
-  Tests: `tests/connect/{together,projects,project}.test.mjs`.
+  Tests: `tests/connect/{together,projects,project,twin}.test.mjs`.
   Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
   Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann.
+- `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her
+  ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
+  `Runs.shared` sagt, was sicher nicht nur diese Antwort war, `Runs.placeOf`, wo der Chat arbeiten darf.
+  Jedes Schreiben in einen Ordner des Nutzers geht durch `exchange.mjs` (`look`, `exchange`, `mend`).
+  Tests: `tests/connect/{exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
 - `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, eine Seite je Antwort: `run.seat`, welche Adressen: `outside`), `page.mjs`
   (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,
   Speichergrenze, einer je Computer) und `way.mjs` (einziger Weg aus dem Browser, erbt von `Guard`)
@@ -13516,7 +13548,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Ignoriertes, Schlüssel und Verknüpfungen, `best` ordnet. Es wirft nie: zu langsam oder
   gescheitert ist eine leere Liste. Tests: `tests/connect/lookup.test.mjs`.
 - `folder.mjs`: Branch eines Ordners (`branchOf`) und das Öffnen im Dateiverwalter
-  (`showFolder`) für die Leiste am Chat; `api.mjs placeOf` sagt, welcher Ordner es ist.
+  (`showFolder`) für die Leiste am Chat; `Runs.placeOf` sagt, welcher Ordner es ist.
 - `resume.mjs`: was vor der Nachricht steht, die eine abgebrochene Antwort weiterführt.
 - `behind.mjs`: Wartet eine Nachricht, macht der laufende Befehl von Claude der Antwort Platz und läuft dahinter
   weiter; sein Ende trägt es nach ([`connect.md`](connect.md)).
@@ -13535,7 +13567,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte
-  Dateien, nur zum Ansehen, in einem eigenen Thread je Antwort. Im Projekt schreibt das Programm nie selbst; Anhänge liegen im
+  Dateien, in einem eigenen Thread je Antwort. Im Projekt schreibt das Programm nie von selbst; Anhänge liegen im
   eigenen Ordner des Chats, den die Antwort nur liest (`readable` in `runs.mjs`). `person.mjs` ist, was der Mensch am Rechner entscheidet,
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
@@ -13617,7 +13649,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`.helper-waiting`, `steering.under`). Was der Helfer vor seinem Ende nicht mehr
   las, steht im Fenster unter seiner Antwort. Fragt er etwas, bleiben bis 1099 px die
   Knöpfe der Karte immer im Fenster: Zuerst gibt der Befehlstext nach, dann die Karte
-  selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Aussehen in `helpers.css`. Der Inhalt
+  selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Einem fertigen mit
+  `wakes` kann man dort weiter schreiben; `once` führt seine Runden zu einer Zeile zusammen.
+  `connect-rounds.js` (`App.connectRounds`, `later`: `helper-rounds`) zeichnet seine früheren
+  Antworten und die Nachrichten der Helfer untereinander. Aussehen in `helpers.css`. Der Inhalt
   (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
   `connectPanel.take` dorthin um, sonst liegt er im Dialog.
 - `connect-projects.js` (`App.connectProjects`): laufende Projekte auf dem Rechner des Nutzers
@@ -13642,16 +13677,28 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `project-changes.js` (`App.projectChanges`): geänderte Dateien mit ihrem Unterschied. `draw(host,
   spec)` zeichnet nur, was es bekommt; `follow(host, {chat, bring})` holt die Änderungen einer
   Kopie (Fenster und Spalten mehrerer Modelle) und bietet mit `bring` „Ins Projekt übernehmen“ an.
-  Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`, von
-  `App.answerTail` beachtet) und sieht nach jeder späteren Antwort des Chats neu nach;
-  `App.agentChat.bringOver` schickt die Nachricht. Aussehen in `project-changes.css`.
-- `connect-mention.js` (`App.connectMention.isOpen`, `named`): `@` in `#questionInput` öffnet
+  Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`), unter der
+  neuesten eines Chats mit eigener Kopie `body._apart`, beide von `App.answerTail` beachtet. Es sieht nach
+  jeder späteren Antwort des Chats neu nach. Aussehen in `project-changes.css`.
+- `connect-copy.js` (`App.connectCopy`: `follow(host, spec)`, `drop(chat)`): dieselbe Liste, aber mit
+  „Ins Projekt übernehmen“, „Übernahme zurücknehmen“ und „Kopie verwerfen“, die der Rechner ohne Modell
+  ausführt ([Vertrag](connect.md#ein-chat-in-eigener-kopie)). `connect-several.js follows` nimmt sie, sobald
+  der Rechner `copies` meldet, sonst `projectChanges.follow`. Nur was sich überschneidet, geht über
+  `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
+- Ob ein Chat eine eigene Kopie bekommt, weiß `connect-access.js`: `ownCopy` (ja, nein oder `null`, solange am
+  Feld gefragt wird), `offer` (die Worte dort, gezeichnet von `agent-chat.js syncComposer`), `decide`, `apart`,
+  `back` nach einer abgelehnten ersten Nachricht. Was für einen neuen Chat gewählt wurde, steht unter seinem Rechner, bis
+  `connect.js startChat` mit `began(chat)` den Chat nennt und dessen erste Nachricht hinausgeht (`sent`). `agent-chat.js send` macht daraus `own_copy`,
+  `connect-outbox.js` hebt es mit der wartenden Nachricht auf.
+- `connect-mention.js` (`App.connectMention.isOpen`, `named`, `images`, `picture`): `@` in `#questionInput` öffnet
   `#mentionMenu`, solange der Chat auf dem Rechner des Nutzers liegt. Der Fokus bleibt im
   Feld; Enter, Tab, Pfeile und Escape gehen dem Menü vor (Capture auf `document`), sonst
   schickte Enter die Nachricht ab. Die zweite Gruppe sind die nutzbaren Modelle des
   Katalogs (`App.agentChat.consensModels`), wenn der Rechner sie als Helfer nehmen kann
   (`device.consensHelpers`). `named(text, device)` liest die genannten aus der Nachricht;
   `agent-chat.js send` macht daraus `consens_models`, auch beim Wiederholen.
+  `images(text, device)` sagt, ob die Nachricht mit `@Bild`/`@Image` Bilder erlaubt
+  (`consens_images`), `picture(chatId)` setzt das Wort vor den Text („Ändern“ an einem Bild).
   Die Dateien davor kommen aus `connect-files.js` (`App.connectFiles`): `find(words, changed)`
   fragt den Rechner (`device.files`) und zeigt bis zur Antwort, was von der vorigen noch passt.
   Die erste Öffnung wartet höchstens 400 ms auf sie, danach stehen sie unter den Modellen,
@@ -13661,12 +13708,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `run-registry.js`: Läufe mit `config.planDevice` zählen nicht zu `MAX_ACTIVE_RUNS`.
 - Tests: `tests/connect/tasks.test.mjs`, `tests/connect/budget.test.mjs`,
   `tests/js/connect-tasks.test.mjs`, `tests/e2e/test_connect_tasks_frontend.py`; Helfer:
-  `tests/connect/delegate.test.mjs`, `tests/connect/consens_helpers.test.mjs`,
+  `tests/connect/{delegate,teamwork,consens_helpers}.test.mjs`,
   `tests/js/connect-helpers.test.mjs`, `tests/js/connect-mention.test.mjs`,
   `tests/js/agent-helpers-activity.test.mjs`, `tests/e2e/test_connect_helpers_frontend.py`;
   mehrere Modelle: `tests/connect/several.test.mjs`, `tests/e2e/test_connect_several_frontend.py`;
   Kopien eines Projekts: `tests/connect/{project,projects,difference}.test.mjs`,
-  `tests/js/{project-changes,connect-several}.test.mjs`.
+  `tests/js/{project-changes,connect-several,connect-copy}.test.mjs`,
+  `tests/e2e/test_connect_copy_frontend.py`.
 
 **Die App darum** (`desktop/`, Rust, macOS und Windows; Verhalten, Budget und
 Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-windows)):
@@ -14595,6 +14643,8 @@ app/services/
   agent_web_search.py        Tool web_search (seit 2026-11-09, wenn exa.available(), Kontomodus, nie mit Google-Daten): bis zu QUERIES_PER_CALL (8) Suchen je Aufruf nebeneinander auf exa.search, optional domains (site() nimmt auch eine Adresse) und since; Ergebnis {note, searches: [{query, results | failed, also_above}]}, gleiche URLs sammeln alle unterschiedlichen Auszüge beim ersten Treffer, eine gescheiterte Suche ist Teil des Ergebnisses, nie ein Werkzeugfehler; Treffer nach DelegationLoop.search_sources, Kosten über DelegationLoop.book_service (eigener Beleg, Tageskonto), activity() liefert queries, count und sources für die Timeline; die Schritte des Agenten tragen dann keine Suche des Anbieters
   agent_read_source.py       Tool read_source (an, AGENT_READ_SOURCES=0 schaltet ab): der Agent liest vor der Antwort eine öffentliche Seite; seit 2026-11-10 direkt bei Exa, wo es verfügbar ist (SourceReader.direct, exa.page ohne Modellaufruf: gespeicherte Kopie in Sekundenbruchteilen oder fresh, 24.000 Zeichen ab start mit Gesamtlänge im Ergebnis, Beleg über book_service), sonst und bei einem Ausfall von Exa über OpenRouters web_fetch (Responses API, PageFetch, Standard-Judge-Modell als Helfer): jede öffentliche Adresse, seit 2026-11-07 auch ohne Prüfer (Label: zitiert von einer Vergleichsantwort, eigener Suchtreffer, Quelle früherer Nachrichten, Link des Nutzers oder SourceReader.chosen/LABEL_CHOSEN); Grenzen READS_PER_MESSAGE 30 / READS_PER_STEP 5, Seitentext im Toolergebnis und im Arbeitsprotokoll, read_sources in der Review; SourceReader.knows für das Gate
   agent_answer_links.py      Links der fixierten Antwort, die ins Leere führen (seit 2026-11-07): LinkCheck startet in DelegationLoop._finish_merged (_check_links, nie in Chats mit Google-Daten, nie für Links des Nutzers) neben Übergabe und Prüfern, ruft jeden Link der Antwort einmal auf (answer_links: Markdown-Ziele und nackte URLs außerhalb von Code, höchstens 12; GET über pinned_target mit eigenen DNS-Plätzen _lookups, bis 4 Weiterleitungen, 3 zugleich, 4 s je Link, 6 s gesamt) und zählt nur 404/410, auf Code-Hosts (REPO_HOSTS) nur in einem öffentlichen Repo; _keep_links legt Funde als review.links {checked, missing:[{url, status, retrieved}]} ab (ComparisonTools.links, checkpoint vor dem Laufende); sources.js markMissingAnswerLinks streicht sie nach jedem agent-review.js render durch
+  agent_images.py            Tool create_image: ein Bild erstellen oder Bilder dieses Chats ändern (ImageMaker je Nachricht: Zahl, Rest des Tages, Zeit; Ablage AgentFiles kind made_image, origin.ref i1…, Turn-Feld made_images; report() nennt Platz und Größe vor dem Bild). docs/agent-mode.md „Bilder erzeugen und ändern“
+  image_generation.py        Der eine Aufruf des Bildmodells (OpenRouter /images, IMAGE_MODEL): create(), template() für Vorlagen, ImageError-Codes, Neukodierung ohne Metadaten, AT_ONCE/_decoding als Speichergrenze, Attrappe unter MOCK_LLM
   agent_web_images.py        Tools find_pictures und show_image (seit 2026-10-28, in jedem Chat-Lauf, wo read_source läuft): find_pictures nimmt bis zu 6 Adressen je Aufruf (18 je Nachricht), holt davon 3 gleichzeitig (FETCHES_AT_ONCE, das DNS-Tor der Quellen hat 4 Plätze), Bild oder Vorschaubild einer Seite (og:image/twitter:image/JSON-LD, page_picture) serverseitig über watch_images._fetch + pinned_target, nur echte Bildbytes neu als WebP (encode, ≤1600 px, keine Mindestgröße: Größe im Ergebnis), dazu Seitentitel und Alt-Text (page_words); Kandidaten mit ID p1… nur im Prozess, Bildmodelle sehen sie auf 768 px (smaller, take_pictures → DelegationLoop._show_pictures), der Nutzer nicht. Seit 2026-10-29 legt erst show_image(picture=ID, caption) einen Kandidaten unter die Antwort: Ablage AgentFiles kind web_image mit origin {source: web, url, page, host, caption}, resources-Event; höchstens 6 je Nachricht. Seit 2026-10-31 search_pictures (nur mit BRAVE_SEARCH_API_KEY, picture_search.py): bis zu 10 Treffer je Suche (FOUND_PER_SEARCH), 4 Suchen je Nachricht, als Kandidaten mit ID, Seite, Seitentitel und Größe, ohne Bild für das Modell; die ersten 6 (PREFETCH) holt ein ThreadPool mit 2 Plätzen sofort (PREFETCH_AT_ONCE, DNS-Tor; fetch_found: Original mit der Seite als Referer, sonst Braves 500-px-Kopie), show_image wartet darauf (_arrived, nur dns_busy wird einmal neu versucht), ein Bild, das nicht kommt, ist status failed statt Fehler, dasselbe Bild (Hash) zeigt es einmal (shown_digests); find_pictures mit der Adresse eines Treffers behält dessen ID; close() aus DelegationLoop.run beendet wartende Abrufe. Seit 2026-11-01 picture_file(key) für vm_save_picture (agent_vm_tools.py) und saved_as(data, extension) nach SAVE_FORMATS (JPEG auf Weiß, PNG, WebP unverändert); agent_browser hängt an einen abgelehnten Download (HTTP-Status) DOWNLOAD_REFUSED_PICTURE an, wo die Bildwerkzeuge da sind. PLACE_NOTE: Bilder auf einer Zeile oder auf Zeilen ohne Leerzeile dazwischen sind eine Galerie; seit 2026-11-09 nennen die Beschreibungen von search_pictures und show_image ihre Grenzen je Nachricht (4 Suchen, 6 Bilder): vorher lief ein Modell erst in der Absage hinein
   picture_search.py          Brave Image Search für search_pictures (seit 2026-10-31): enabled() mit BRAVE_SEARCH_API_KEY, aus mit AGENT_PICTURE_SEARCH=0; search() fragt /res/v1/images/search mit safesearch strict und 12 Treffern, pictures() macht daraus {picture, thumbnail, page, title, width, height} (nur http(s) ohne Zugangsdaten, mit Seite, jedes Bild einmal, Braves Kopie, wo das Original fehlt)
   usage_repository.py        Run-Belege auf dem Tageskonto (admission/authorize_operation/reserve/consume/release/book_operation/get_run/context-target-binding)
@@ -15426,8 +15476,11 @@ alte Gemini-ADC-JSON ist entfernt.
   (20 MP) und über 9 MP nur eines zur selben Zeit. Was als JPEG zählt
   (auch Pillows `MPO`: HDR- und Tiefenfotos vom Handy) und wie es im
   Seitenverhältnis verkleinert dekodiert, steht einmal in
-  `services/image_decode.py`; `watch_images`, `agent_web_images` und
-  `agent_vm_tools.model_picture` nutzen dasselbe. Ein 422 nennt höchstens
+  `services/image_decode.py`; `watch_images`, `agent_web_images`,
+  `image_generation` und `agent_vm_tools.model_picture` nutzen dasselbe. Ein
+  JPEG in mehreren Durchgängen (progressiv) hält libjpeg vor dem Verkleinern
+  ganz im Speicher: Es zählt nach diesem Bedarf (`HELD_BYTES`, 160 MB), und
+  über 36 MB wird nur eines zur selben Zeit dekodiert (`whole_decodes`). Ein 422 nennt höchstens
   `MAX_VALIDATION_DETAILS` (20) Probleme und zählt den Rest (`omitted`), damit
   ein Body mit vielen Schlüsseln keine riesige Antwort erzeugt.
 - Firebase Web-Config: `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`,

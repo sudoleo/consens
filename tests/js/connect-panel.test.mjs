@@ -26,9 +26,10 @@ function boot({ project = { access: "folder", id: "1".repeat(12), name: "website
           chatId: (device, id) => `pc_${device}_${id}`, project: () => state.project, deviceName: () => "Mac", systemOf: () => "mac",
           devices: () => [{ id: MAC, online: state.online, platform: "darwin" }], subscribe: (listener) => { state.listener = listener; },
           ask: vi.fn(async (device, method, path, body, options) => { state.asked.push([method, path, options?.sign === true]); if (!state.place) throw new Error("not_found"); return state.place; }) },
-        connectAccess: { of: () => ({ folders: [{ id: "1".repeat(12), name: "website", place: "Projekte" }], key: { state: "allowed" } }) },
+        connectAccess: { of: () => ({ folders: [{ id: "1".repeat(12), name: "website", place: "Projekte" }], key: { state: "allowed" } }), apart: () => Boolean(state.project.copy) },
         connectSeveral: { waiting: () => waiting },
         connectHelpers: { read: (list) => list || [], create: () => win.document.createElement("div"), mark: () => [],
+          once: (helpers) => [...new Map(helpers.map((one) => [one.id, one])).values()],
           update: (host, helpers) => { host.textContent = helpers.map((one) => one.title).join(","); }, open: (helper) => state.opened.push(helper.id) },
         projectChanges: { draw: vi.fn(), follow: vi.fn(async () => {}) },
       };
@@ -272,5 +273,21 @@ describe("App.connectPanel", () => {
     expect(panel.enter(null, { kind: "project", chat: CHAT, title: "Shop", leave() {} })).toBe(null);
     expect(document.querySelector("#connectPanel.is-open, .project-view")).toBe(null);
     expect(panel.enter(null, { kind: "project", chat: other, title: "Shop", leave() {} })).not.toBe(null);
+  });
+
+  it("says that the chat works in a copy, keeps what is only there out of what waits, and discards it", async () => {
+    const project = { access: "folder", id: "1".repeat(12), name: "website", copy: true };
+    const { follow, button, words, window, document } = boot({ project, waiting: [{ own: true, answer: CHAT, files: 2, list: {} }] });
+    window.App.connectCopy = { drop: vi.fn() };
+    follow();
+    await settle();
+    expect(button.classList.contains("is-asking")).toBe(false);
+    button.click();
+    expect(words()).toEqual(expect.arrayContaining(["Works in a copy of its own", "Discard the copy", "2 files not in your project yet"]));
+    [...document.querySelectorAll(".connect-panel-row")].find((row) => row.textContent === "Discard the copy").click();
+    expect(window.App.connectCopy.drop).toHaveBeenCalledWith(CHAT);
+    follow({ running: true });
+    expect(words()).not.toContain("Discard the copy");
+    expect(words()).toContain("Works in a copy of its own");
   });
 });

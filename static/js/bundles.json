@@ -448,10 +448,6 @@
           "note": "App.connectArchive: settling, bringing back and deleting chats, wherever they live, and the archives of the user's computers. chat-select.js, chat-archive.js and firebase.js ask it at runtime."
         },
         {
-          "file": "static/js/connect-export.js",
-          "note": "App.connectExport: a chat on the user's computer as a Markdown file, written in the browser as chat_export.py writes the others. chat-download.js asks it at runtime."
-        },
-        {
           "file": "static/js/connect-tasks.js",
           "note": "App.connectTasks: what every connected computer works on and what ended there unseen, from one stream each, joined with this page's own runs. After connect.js and connect-chats.js; chat-list.js asks it at runtime."
         },
@@ -474,10 +470,6 @@
         {
           "file": "static/js/connect-hold.js",
           "note": "App.connectHold: the question of a helper or of one of several models, on the card of connect-access.js, answered where that one is read. connect-helpers.js and connect-several.js ask it at runtime."
-        },
-        {
-          "file": "static/js/project-changes.js",
-          "note": "App.projectChanges: files an AI changed in the person's project, each with its difference, and taking them over from a copy. connect-helpers.js and connect-several.js ask it at runtime."
         },
         {
           "file": "static/js/connect-helpers.js",
@@ -836,6 +828,49 @@
           "file": "static/js/project-view.js",
           "note": "App.projectView: one running project in its frame, one level down in the panel, and pointing at a part of it (static/js/project-point.js runs in that page and is no part of a bundle). Needs App.connect, App.connectProjects and App.connectPanel at load; connect-access.js and line-notes.js at runtime."
         }
+      ]
+    },
+    {
+      "name": "project-files",
+      "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
+      "provides": {
+        "connectUndo": { "waits": ["step"] },
+        "projectChanges": { "waits": ["draw", "follow"], "until": { "clear": null } },
+        "connectCopy": { "waits": ["follow", "drop"] }
+      },
+      "files": [
+        "static/js/connect-undo.js",
+        {
+          "file": "static/js/project-changes.js",
+          "note": "App.projectChanges: files an AI changed in the person's project, each with its difference. connect-helpers.js, connect-panel.js and connect-several.js ask it at runtime."
+        },
+        {
+          "file": "static/js/connect-copy.js",
+          "note": "App.connectCopy: what a copy has that the project lacks, bringing it over, taking that back, discarding the copy. Uses the two above."
+        }
+      ]
+    },
+    {
+      "name": "chat-export",
+      "note": "A chat on the user's computer as a Markdown file, only wanted by a click on Download (chat-download.js).",
+      "provides": {
+        "connectExport": { "waits": ["file"] }
+      },
+      "files": [
+        {
+          "file": "static/js/connect-export.js",
+          "note": "App.connectExport: written in the browser as chat_export.py writes the others. Asks connect.js and connect-several.js at runtime."
+        }
+      ]
+    },
+    {
+      "name": "helper-rounds",
+      "note": "What is only seen after a click on helpers of the user's computer: the earlier answers of one that went on, and what helpers wrote to each other (connect-helpers.js and agent-activity.js ask for it).",
+      "provides": {
+        "connectRounds": { "waits": ["draw", "letters"], "until": { "clear": null } }
+      },
+      "files": [
+        "static/js/connect-rounds.js"
       ]
     },
     {

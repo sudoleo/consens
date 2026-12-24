@@ -170,7 +170,7 @@ test("it cannot be told anything, and nobody pretends that it was", async (t) =>
   assert.match(turn.consensus, /still at work/);
   assert.match(turn.consensus, /REFUSED Helper 1 works at consens and cannot be told anything\. `stop_helper` ends it\./);
   assert.match(turn.consensus, /failed: stopped by you/);
-  assert.match(turn.consensus, /REFUSED Helper 1 is no longer at work\./);
+  assert.match(turn.consensus, /REFUSED Helper 1 was stopped and stays so\./);
 });
 
 test("an answer that ended while the line was cut, or with the program, is told to be over", async (t) => {

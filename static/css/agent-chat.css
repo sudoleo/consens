@@ -471,7 +471,8 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
    copy. Use the space above the composer without extending the scroll range.
    The review has its own status in this spot. */
 .agent-answer .agent-answer-pending { display: none; }
-#agentAnswerActivity:has(> .is-answering) ~ #agentAnswerBody:not(.is-answer-checking):not(:empty) ~ .agent-answer-pending:not([hidden]) {
+#agentAnswerActivity:has(> .is-answering) ~ #agentAnswerBody:not(.is-answer-checking):not(:empty) ~ .agent-answer-pending:not([hidden]),
+.agent-answer > .agent-answer-pending.is-under-picture:not([hidden]) {
   display: block; position: absolute; pointer-events: none; max-width: 100%;
   margin-top: var(--space-4); color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh);
 }
@@ -729,6 +730,11 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 @media (max-width: 640px) {
   #agentComposerNotice:not([hidden]) { display: block; text-wrap: balance; }
   #agentComposerAction { min-height: 0; margin-left: 6px; padding: 0; white-space: nowrap; }
+  /* Two ways stand side by side under the words. */
+  #agentComposerNotice[data-two]:not([hidden]) { display: flex; gap: 6px 22px; }
+  [data-two] > #agentComposerMessage { flex-basis: 100%; }
+  [data-two] > button { min-height: 0; margin: 0; padding: 0; white-space: nowrap; }
+  #agentComposerNotice[data-two] > #agentComposerAction { margin: 0; }
 }
 body.single-agent-active :is(#consensusOutput, .response-section,
   #runProvenance, .consensus-footer-actions,
