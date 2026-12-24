@@ -208,7 +208,7 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
     tag = suffix(view)
     page = open_page(browser, base, view)
     answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
-    choose(page, view, "other", "ChatGPT verbessert die Antwort danach einmal. Beides zählt auf dein jeweiliges Limit. Je größer die Aufgabe, desto weniger fällt das Prüfen ins Gewicht.",
+    choose(page, view, "other", "ChatGPT kann die Antwort nach der Prüfung einmal überarbeiten. Beides zählt auf dein jeweiliges Limit.",
            f"1-wahl-{tag}")
 
     ask(page, QUESTION)

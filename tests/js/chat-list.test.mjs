@@ -169,9 +169,14 @@ describe("folders on the user's computers", () => {
     window.auth = { currentUser: { uid: "first" } };
     window.App.chatList.sync();
     const up = selector => document.querySelector(selector).dispatchEvent(
-      new window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
+      new window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, shiftKey: true, bubbles: true }));
     up('[data-project-id="one"] .chat-project-toggle');
     up('[data-id="b"]');
+    expect(seen()).toEqual(["Projects", "One", "Two", "Today", "b", "a"]);
+    // Alt alone opens the chat above or below and moves nothing.
+    const alone = new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true });
+    document.querySelector('[data-id="b"]').dispatchEvent(alone);
+    expect(alone.defaultPrevented).toBe(false);
     expect(seen()).toEqual(["Projects", "One", "Two", "Today", "b", "a"]);
     document.getElementById("chatSearch").value = "query";
     up('[data-id="a"]');
@@ -239,7 +244,7 @@ describe("folders on the user's computers", () => {
     controls[1].click();
     expect(seen()).toEqual(["Today", "site", plan(1), plan(2), "plain", "site"]);
     controls[1].click();
-    folder("site").querySelector("button").dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }));
+    folder("site").querySelector("button").dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, shiftKey: true, bubbles: true }));
     window.App.chatList.sync();
     expect(seen()).toEqual(["Today", "plain", "site", plan(1), plan(2), plan(3)]);
   });

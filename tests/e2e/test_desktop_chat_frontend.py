@@ -62,6 +62,20 @@ KEPT = """async () => {
 }"""
 
 
+def until_kept(page, chat):
+    for _ in range(100):
+        if page.evaluate("""async chat => {
+          const db = await new Promise(resolve => { const asked = indexedDB.open('consens-device'); asked.onsuccess = () => resolve(asked.result); });
+          const all = db.transaction('records').objectStore('records').getAllKeys();
+          const keys = await new Promise(resolve => { all.onsuccess = () => resolve(all.result); });
+          db.close();
+          return keys.some(key => key[1] === 'planChats' && key.join('/').includes(chat));
+        }""", chat):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError("the browser never kept the chat")
+
+
 def slow(page, chat):
     """The chat's answers wait until they are let go."""
     held = []
@@ -139,6 +153,8 @@ def test_a_chat_that_is_gone_leads_to_the_start_screen(desk):
     held, there = [], []
     gone = lambda route: route.fulfill(status=404, json={"error": "x", "code": "chat_not_found"})
     page.route(f"**/connect/d/*/bookmarks/{SECOND}**", lambda route: gone(route) if there else held.append(route))
+    # It is written after the chat stands on the page.
+    until_kept(page, SECOND)
     page.reload()
     expect(page.locator("#threadAsk")).to_contain_text("Kürze die Bewerbung.")
     page.computer.chats = [chat for chat in page.computer.chats if chat["id"] != SECOND]

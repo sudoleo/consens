@@ -10253,7 +10253,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Metadaten. Pfeil abwärts setzt den Fokus auf den ersten sichtbaren Chat.
 - **Reihenfolge in der Seitenleiste.** `sidebar-order.js` (`App.sidebarOrder`) merkt sich im Browser
   unter `consensio.sidebarOrder.v1.<uid>` nur Kennungen. `chat-list.js` ordnet beim Aufbau die bekannten
-  Einträge ein, neue erhalten ihren zeitlichen Platz. Ziehen oder Alt+Pfeil verschiebt Projekte,
+  Einträge ein, neue erhalten ihren zeitlichen Platz. Ziehen oder Alt+Umschalt+Pfeil verschiebt Projekte,
   Ordnerblöcke und freie Chats im jeweiligen Zeitabschnitt sowie die Chats innerhalb eines Projekts,
   eines Ordnerblocks oder der angehefteten Chats. Suchergebnisse und laufende Aufgaben behalten
   ihre Reihenfolge. Die Dateizugriffe und die gespeicherte Projektzuordnung ändern sich dabei nie.

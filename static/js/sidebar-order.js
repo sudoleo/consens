@@ -70,7 +70,8 @@
 
   document.addEventListener("keydown", event => {
     if (drag && event.key === "Escape") { stop(); event.preventDefault(); return; }
-    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    // Without Shift these keys open the chat above and below (commands.js).
+    if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
     const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
     const node = step && handle(event);
     if (!node) return;

@@ -415,10 +415,11 @@ def test_a_guest_question_runs_after_the_sign_in_in_the_mode_the_guest_saw(brows
         account = _route_account_settings(page, {"run_mode": "agent"}, revision=3)
         question = "Is creatine safe for teenagers?"
         # What a guest's Send left behind, then the page the sign-in reloads.
-        page.evaluate("""pending => {
+        # Written as this page goes, which is signed in and would send it itself.
+        page.evaluate("""pending => window.addEventListener('pagehide', () => {
           localStorage.setItem('consensio.questionDraft.v1', pending.text);
           localStorage.setItem('consensio.sendAfterLogin.v1', JSON.stringify({ ...pending, at: Date.now() }));
-        }""", {"source": "typed", "text": question, **({"mode": chose} if chose else {})})
+        })""", {"source": "typed", "text": question, **({"mode": chose} if chose else {})})
         page.reload(wait_until="domcontentloaded")
 
         page.wait_for_function(f"() => window.App.runRegistry.visible()?.question === {json.dumps(question)}")

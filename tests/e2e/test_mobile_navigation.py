@@ -748,7 +748,9 @@ def test_native_phone_keeps_the_thread_behind_the_field_and_project_actions_with
         }""")
         project = page.locator('.chat-project-toggle')
         expect(project).to_be_visible()
-        expect(page.locator('.chat-projects-add svg')).to_be_hidden()
+        add = page.locator('.chat-projects-add')
+        expect(add.locator('svg')).to_be_visible()
+        assert min(add.bounding_box()['width'], add.bounding_box()['height']) >= 44
         expect(page.locator('.chat-project .bookmark-menu-button')).to_have_css('opacity', '0')
         reader_screenshot(page, 'native-projects')
         project.dispatch_event('pointerdown', {'pointerType': 'touch', 'isPrimary': True, 'pointerId': 4})
