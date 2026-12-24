@@ -31,7 +31,8 @@ HEAD_BYTES = 64 * 1024
 # about, and a page can carry away what its server has read.
 LIMITED = ("default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self' data: blob: {sockets}; "
            "form-action 'self'; base-uri 'self'; object-src 'none'; webrtc 'block'")
-_HEAD = re.compile(rb"<head(?:\s[^>]*)?>", re.I)
+# Up to the next "<" at most, so one pass over the page is enough.
+_HEAD = re.compile(rb"<head(?:\s[^<>]*)?>", re.I)
 # Without a head the browser makes one right behind these, or before the first other tag.
 _DOCTYPE = re.compile(rb"\A(?:\xef\xbb\xbf)?\s*(?:<!--.*?-->\s*)*(?:<!doctype[^>]*>)?\s*(?:<html(?:\s[^>]*)?>)?", re.I | re.S)
 _NONCE = re.compile(r"'nonce-([A-Za-z0-9+/_=-]{8,200})'")
@@ -219,8 +220,10 @@ class Page:
     def add(self, data: bytes) -> bytes:
         if self.waiting is None:
             return data
+        # Of what was searched before, only its last tag can still become one.
+        start = max(0, self.waiting.rfind(b"<"))
         self.waiting += data
-        found = _HEAD.search(self.waiting)
+        found = _HEAD.search(self.waiting, start)
         if found is None and len(self.waiting) < HEAD_BYTES:
             return b""
         return self._put(found)

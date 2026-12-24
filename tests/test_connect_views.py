@@ -450,3 +450,25 @@ def test_a_computer_that_never_pauses_leaves_the_server_to_others():
     assert len(turns) > 10
     # What it may send at once and in one second, and no more.
     assert taken < 2 * connect_views.FRAMES_PER_SECOND + connect_views.FRAME_BURST
+
+
+@pytest.mark.parametrize("size", [65_536, 8192])
+def test_a_page_without_an_end_to_its_tags_is_passed_on_at_once(size):
+    page = connect_view_pages.Page(connect_views.View("somebody", "0" * 16, VIEW, KEY, "https://consens.test"),
+                                   {"method": "GET", "headers": [(b"sec-fetch-mode", b"navigate")]})
+    page.begin(200, [(b"content-type", b"text/html")])
+    text = b"<head " * 12_000
+    began = time.thread_time()
+    out = b"".join(page.add(text[at:at + size]) for at in range(0, len(text), size)) + page.rest()
+    assert time.thread_time() - began < 0.5
+    assert out.replace(page.tag, b"") == text and out.count(page.tag) == 1
+
+
+@pytest.mark.parametrize("size", [1, 5, 1000])
+def test_the_head_of_a_page_is_found_however_it_arrives(size):
+    page = connect_view_pages.Page(connect_views.View("somebody", "0" * 16, VIEW, KEY, "https://consens.test"),
+                                   {"method": "GET", "headers": [(b"sec-fetch-mode", b"navigate")]})
+    page.begin(200, [(b"content-type", b"text/html")])
+    text = b"<!doctype html><html><header></header>< head><HEAD lang='de'\n class=x><title>a</title>"
+    out = b"".join(page.add(text[at:at + size]) for at in range(0, len(text), size)) + page.rest()
+    assert out == text.replace(b"class=x>", b"class=x>" + page.tag)
