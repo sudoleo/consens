@@ -227,6 +227,30 @@ describe('a message on the own plan', () => {
     expect([body.question, body.resume]).toEqual([question, resume]);
   });
 
+  it('sends a retry only where it was pressed, also when the word of the computer takes a while', async () => {
+    const { w, d, send } = await boot({ turn: { status: 'failed', agent_failure: { code: 'provider_error' } } });
+    const { App } = w, registry = App.runRegistry;
+    await send('One');
+    const [first] = registry.list();
+    registry.clearVisible();
+    await send('Two');
+    expect(w.streamSSERequest).toHaveBeenCalledTimes(2);
+    let known;
+    const { connect } = App;
+    App.connect = { ...connect, fresh: () => Boolean(known?.done), load: () => new Promise(resolve => { known = { arrive() { this.done = true; resolve(); } }; }) };
+    App.agentChat.project(registry.visible());
+    d.querySelector('#agentPlanCard [data-action="retry"]').click();
+    registry.show(first.runId);
+    known.arrive();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(w.streamSSERequest).toHaveBeenCalledTimes(2);
+    known = null;
+    App.agentChat.project(registry.visible());
+    d.querySelector('#agentPlanCard [data-action="retry"]').click();
+    known.arrive();
+    await vi.waitFor(() => expect(w.streamSSERequest.mock.calls[2]?.[1].question).toBe('One'));
+  });
+
   it('says over an answer that failed what it says after a reload', async () => {
     const turn = { status: 'failed', agent_failure: { code: 'provider_error' }, agent_duration_ms: 3000 };
     const { w, d, send } = await boot({ turn });
