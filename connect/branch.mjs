@@ -102,12 +102,13 @@ export class Branches {
     if (from) await this.folder(id, from, main.title);
     const last = turns.at(-1);
     const answered = turns.findLast((turn) => turn.assistant_response);
+    const { helping } = store.get(main.id);
     const { branching: _branching, ...made } = store.get(id) || no("chat_not_found");
     const project = main.project || OWN;
     const apart = parts.some(([other]) => other !== main.id && store.get(other)?.signed !== true);
     // From here on it is in the list.
     store.save({
-      ...made, project: apart ? { ...project, access: "own" } : project, ...(keyed(main) ? { keyed: true } : {}), signed, updated_at: new Date().toISOString(),
+      ...made, project: apart ? { ...project, access: "own" } : project, ...(keyed(main) ? { keyed: true } : {}), ...(helping ? { helping } : {}), signed, updated_at: new Date().toISOString(),
       // Its changes stay with the other one; this one gets a copy of its own as soon as it works.
       ...(main.twin || main.apart ? { apart: true, moved: { after: turns.length, branch: true } } : {}),
       turn_count: turns.length, turns: turns.map((turn) => turn.id), query: last.question.slice(0, LISTED_QUESTION).toWellFormed(), model_label: last.agent_settings.label,

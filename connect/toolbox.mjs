@@ -12,11 +12,14 @@ export class Toolbox {
     Object.assign(this, { parts, log, server });
   }
 
-  tools(entry) { return this.parts.flatMap((part) => part.tools(entry)); }
+  tools(entry) { return this.parts.flatMap((part) => this.of(part, entry)); }
+
+  /** A helper has those of helpers.mjs for writing to the others and nothing else (`among`). */
+  of(part, entry) { return entry.helps ? part.among?.(entry) || [] : part.tools(entry); }
 
   /** What a provider program needs to reach the tools, or null: without them a chat works as before. */
   door(entry) {
-    return this.open(entry, (name, input, gone) => this.parts.find((part) => part.tools(entry).some((tool) => tool.name === name)).call(entry, name, input || {}, gone));
+    return this.open(entry, (name, input, gone) => this.parts.find((part) => this.of(part, entry).some((tool) => tool.name === name)).call(entry, name, input || {}, gone));
   }
 
   /** The same tools for a session that may use none of them (mend.mjs), or null. */

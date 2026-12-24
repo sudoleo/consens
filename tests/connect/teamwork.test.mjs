@@ -1,0 +1,342 @@
+/** What a person may want of helpers beyond the usual: that one goes on, that there are more than four, that they write to each other. And that nothing of it happens unasked. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { MOST_HELPERS, MOST_WANTED, shares } from "../../connect/helpers.mjs";
+import { MESSAGE_CHARS, MOST_MESSAGES } from "../../connect/together.mjs";
+import { callTool } from "./fake_driver.mjs";
+import { computer, frames, newChat, question, sleep, until } from "./helpers.mjs";
+
+const GPT = "plan:chatgpt:gpt-test";
+const OPUS = "plan:claude:opus";
+const last = (result) => result.frames.at(-1);
+const tasksOf = (...tasks) => ({ tasks: tasks.map((task, index) => ({ title: `Part ${index + 1}`, ...(typeof task === "string" ? { task } : task) })) });
+const items = (turn) => turn.agent_activity.filter((item) => item.helpers);
+const live = (exchange) => frames(exchange.text()).filter((frame) => frame.type === "activity" && frame.data.helpers).reduce((all, { data }) => all.set(data.id, data), new Map());
+const states = (exchange) => [...live(exchange).values()].map(({ helpers }) => helpers.map(({ state }) => state));
+const saved = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
+const NOTE = "0123456789ab";
+
+/** A chat whose answer hangs on, with the tools of its agent in the hand of the test. */
+async function agent(t, options) {
+  const one = await computer(t, options);
+  const chat = await newChat(one.server);
+  const begin = async (text = "hush", more = {}) => {
+    const before = one.drivers.claude.log.length + one.drivers.chatgpt.log.length;
+    const body = question(chat, text, more);
+    const answer = one.server.request("POST", "/agent", body);
+    await until(() => one.app.runs.running.get(chat)?.session && one.drivers.claude.log.length + one.drivers.chatgpt.log.length > before);
+    const run = one.app.runs.running.get(chat);
+    const { url, token } = run.entry.door;
+    const call = async (name, input = {}, to = { url, token }) => {
+      const { result } = (await callTool(to, "tools/call", { name, arguments: input })).message;
+      return `${result.isError ? "REFUSED " : ""}${result.content.map((part) => part.text).join("\n--\n")}`;
+    };
+    const end = async () => {
+      one.app.runs.stop(chat, run.request, "provider_error");
+      const { data } = last(await answer.finish());
+      await until(() => one.app.runs.idle);
+      return data.turn || data.saved_answer.turn;
+    };
+    return { answer, body, run, call, end, write: ({ id, request }, text, note = NOTE) => one.server.ask("POST", `/agent/chats/${id}/requests/${request}/notes`, { text, note_id: note }) };
+  };
+  return { ...one, chat, begin };
+}
+const doorOf = (app, { id }) => app.runs.running.get(id).entry.door;
+const toolsOf = async (door) => (await callTool(door, "tools/list", {})).message.result.tools.map(({ name }) => name);
+
+for (const model of [OPUS, GPT]) {
+  test(`a finished helper goes on with what it knows, as often as it is told something (${model})`, async (t) => {
+    const { app, chat, drivers, begin } = await agent(t, { pace: 5 });
+    const { answer, call, end } = await begin();
+    assert.match(await call("delegate", tasksOf({ task: "hi", model })), /^1\. .*: done\n\nHello/);
+    const [{ id }] = [...live(answer).values()][0].helpers;
+    for (const message of ["and trains?", "and ships?"]) {
+      assert.equal(await call("message_helper", { helper: 1, message }), "Helper 1 goes on.");
+      assert.match(await call("wait_for_helpers"), /^1\. .*: done\n\nHello from the fake plan\.$/);
+    }
+    assert.equal(await call("wait_for_helpers"), "No helper is at work, and every result has been returned.");
+    const { log } = drivers[model === GPT ? "chatgpt" : "claude"];
+    const asked = log.filter(({ chat: of }) => of === id);
+    assert.deepEqual(asked.map(({ text }) => text), ["hi", "and trains?", "and ships?"], "its own record knows the rest");
+    assert.deepEqual(asked.slice(1).map(({ session }) => session), [asked[0].id, asked[0].id]);
+    assert.deepEqual(app.runs.tasks.describe(chat).helpers, { done: 1, total: 1 }, "one helper, however often it went on");
+    const turn = await end();
+    assert.deepEqual(items(turn).map(({ helpers }) => helpers.map((helper) => [helper.id, helper.state])), Array(3).fill([[id, "done"]]));
+    assert.equal(new Set(items(turn).map(({ helpers }) => helpers[0].request)).size, 3);
+    assert.deepEqual([1, 2, 3].map((at) => app.store.turn(id, at).asked_by), [undefined, "agent", "agent"]);
+  });
+}
+
+test("a result nobody has heard yet comes with the answer to the message", async (t) => {
+  const { app, begin } = await agent(t, { pace: 5 });
+  const { answer, call, end, write, run } = await begin();
+  const first = call("delegate", tasksOf("slow", "hush"));
+  await until(() => states(answer)[0]?.every((state) => state === "running"));
+  await write({ id: run.chat, request: run.request }, "one word");
+  assert.match(await first, /1\. .*: still at work/);
+  await until(() => states(answer)[0][0] === "done");
+  assert.match(await call("message_helper", { helper: 1, message: "more" }), /^Helper 1 goes on\. Before, it had said:\n\nHello 0 1/);
+  await until(() => states(answer)[1]?.[0] === "done");
+  assert.equal(app.store.children(run.chat).length, 2);
+  await end();
+});
+
+test("the person writes to a finished helper, which goes on, and the agent hears of it and waits for it", async (t) => {
+  const { app, server, begin } = await agent(t, { pace: 5 });
+  const { answer, body, call, run, write, end } = await begin("slow slow");
+  app.runs.stop(run.chat, run.request);
+  await answer.finish();
+  const next = await begin("hush");
+  const first = next.call("delegate", tasksOf("hi", "hush"));
+  await until(() => states(next.answer)[0]?.[0] === "done");
+  const [one, two] = [...live(next.answer).values()][0].helpers;
+  assert.deepEqual([one.wakes, two.wakes], [true, undefined]);
+  const both = await Promise.all([write(one, "slow, please"), write(one, "slow, please")]);
+  assert.deepEqual(both.map(({ status }) => status), [200, 200]);
+  await until(() => states(next.answer)[1]?.[0] === "running");
+  assert.equal(states(next.answer).length, 2, "the same message twice wakes it once");
+  assert.deepEqual(next.run.session.notes.map(({ text }) => /^\[The person wrote to helper 1 \(Part 1\), which was over\..*What they wrote: slow, please\]$/.test(text)), [true]);
+  assert.equal(app.store.turn(one.id, 2).asked_by, "user");
+  app.runs.stop(two.id, two.request);
+  // The other one is over, and the call waits on for the first.
+  assert.match(await first, /^1\. .*: done\n\nHello from the fake plan\.\n\n\[After what the person wrote to it then:\]\n\nHello 0 1 [^]*\n--\n2\. .*: failed: stopped by the user$/);
+  assert.equal(next.run.turn.unread_notes, undefined);
+  const turn = await next.end();
+  assert.ok(items(turn).every(({ helpers }) => helpers.every((helper) => !("wakes" in helper))));
+  assert.equal((await write(one, "still there?", "ab0123456789")).status, 409, "the answer is over, and so is its help");
+  assert.equal(app.store.get(one.id).turn_count, 2);
+  assert.ok(!turn.agent_activity.some((item) => item.from_user), "what was said to the helper stands with the helper");
+  assert.equal(body.chat_id, server ? run.chat : "");
+  void end;
+});
+
+test("whoever was stopped stays so, for the agent and for the person", async (t) => {
+  const { app, begin } = await agent(t);
+  const { answer, call, end, write } = await begin();
+  const first = call("delegate", tasksOf("hush", "hush"));
+  await until(() => states(answer)[0]?.every((state) => state === "running"));
+  const helpers = [...live(answer).values()][0].helpers;
+  app.runs.stop(helpers[0].id, helpers[0].request);
+  await call("stop_helper", { helper: 2 });
+  assert.match(await first, /1\. .*: failed: stopped by the user\n--\n2\. .*: failed: stopped by you/);
+  for (const helper of [1, 2]) assert.equal(await call("message_helper", { helper, message: "go on" }), `REFUSED Helper ${helper} was stopped and stays so.`);
+  assert.equal((await write(helpers[0], "go on")).status, 409);
+  assert.ok([...live(answer).values()][0].helpers.every((helper) => !helper.wakes));
+  assert.equal(app.store.get(helpers[0].id).turn_count, 1);
+  await end();
+});
+
+test("the agent and the person write to a finished helper at the same moment: one lets it go on, the other is read on the way", async (t) => {
+  const { app, begin } = await agent(t, { pace: 20 });
+  const { answer, call, end, write } = await begin();
+  await call("delegate", tasksOf("hi"));
+  const [{ id, request }] = [...live(answer).values()][0].helpers;
+  const [mine, theirs] = await Promise.all([call("message_helper", { helper: 1, message: "slow from the agent" }), write({ id, request }, "slow from the person")]);
+  assert.match(mine, /^Helper 1 (goes on|has the message)\.$/);
+  assert.equal(theirs.status, 200);
+  assert.match(await call("wait_for_helpers"), /slow from the/);
+  assert.equal(app.store.get(id).turn_count, 2, "never two answers in one chat");
+  const turn = app.store.turn(id, 2);
+  assert.deepEqual([turn.question, turn.agent_activity.find((item) => item.from_agent || item.from_user).text].sort(), ["slow from the agent", "slow from the person"]);
+  await end();
+});
+
+test("a message the helper was over too early for is not lost without a word", async (t) => {
+  const { begin } = await agent(t, { pace: 5 });
+  const { answer, call, end } = await begin();
+  const first = call("delegate", tasksOf("slow deaf"));
+  await until(() => states(answer)[0]?.[0] === "running");
+  await sleep(20);
+  assert.equal(await call("message_helper", { helper: 1, message: "x" }), "Helper 1 has the message.");
+  assert.match(await first, /^1\. .*: done\. It was over before it read your last message, so that is still open\n\nHello/);
+  await end();
+});
+
+test("four without a wish, the wanted number with one, and never more than there is room for", async (t) => {
+  const { app, server, chat, home, drivers, begin } = await agent(t, { pace: 5, slots: 2 });
+  const { answer, call, end } = await begin();
+  const five = tasksOf(...Array(5).fill("slow"));
+  assert.match(await call("delegate", five), /^REFUSED One answer can have 4 helpers, 0 have been used and this call asks for 5\. More are possible where the person asked for that \(`up_to`\)\. Nothing was started\.$/);
+  for (const up_to of [0, 17, 2.5, "6"]) assert.match(await call("delegate", { ...five, up_to }), /^REFUSED `up_to` must be a whole number from 1 to 16\./);
+  assert.match(await call("delegate", { ...five, together: "yes" }), /^REFUSED `together` must be true or false\./);
+  assert.match(await call("delegate", { ...five, up_to: 5, tasks: [...five.tasks, five.tasks[0]] }), /^REFUSED One answer can have 5 helpers/);
+  assert.equal(app.store.get(chat).helping, undefined, "a call that did nothing says nothing of the wish");
+  let most = 0;
+  const watch = setInterval(() => { most = Math.max(most, app.runs.busy.length); }, 2);
+  const done = await call("delegate", { ...five, up_to: 6 });
+  clearInterval(watch);
+  assert.equal(done.match(/: done/g).length, 5);
+  assert.equal(most, 2, "the others waited in line");
+  assert.deepEqual(app.store.get(chat).helping, { up_to: 6 });
+  assert.match(await call("delegate", tasksOf("hi", "hi")), /^REFUSED One answer can have 6 helpers, 5 have been used and this call asks for 2/);
+  await end();
+
+  // It holds for the chat: after a restart and for the other provider.
+  await app.stop();
+  const next = await computer(t, { server, home, pace: 5 });
+  await server.ask("POST", "/agent", question(chat, "hi", { model_id: GPT }));
+  assert.match(next.drivers.chatgpt.log[0].text, /\n\n\[What the person asked for earlier in this chat, for whenever helpers are used\. It holds until they say otherwise: up to 6 helpers in one answer \(`up_to`\)\]$/);
+  assert.equal(drivers.claude.log[0].text, "hush", "a chat without a wish hears nothing");
+  const more = await server.ask("POST", "/agent", question(chat, `use ${JSON.stringify([["delegate", tasksOf(...Array(6).fill("hi"))], ["delegate", tasksOf("hi")]])}`));
+  assert.match(last(more).data.response, /6\. Part 6 .*: done[^]*REFUSED One answer can have 6 helpers, 6 have been used/);
+  await server.ask("POST", "/agent", question(chat, `use ${JSON.stringify([["delegate", { ...tasksOf("hi"), up_to: MOST_HELPERS }]])}`));
+  assert.equal(next.app.store.get(chat).helping, undefined, "taken back");
+  void answer;
+});
+
+test("a branch of the chat keeps the wish", async (t) => {
+  const { app, server, chat, begin } = await agent(t, { pace: 5 });
+  await server.ask("POST", "/agent", question(chat, `use ${JSON.stringify([["delegate", { ...tasksOf("hi"), up_to: 9, together: true }]])}`));
+  const { json } = await server.ask("POST", `/agent/chats/${chat}/branch`, {});
+  assert.deepEqual(app.store.get(json.chat_id).helping, { up_to: 9, together: true });
+  void begin;
+});
+
+test("who is over the usual number stands behind what the person asks elsewhere", async (t) => {
+  const { app, server, begin } = await agent(t, { pace: 5, slots: 1 });
+  const { call, end } = await begin();
+  const order = [];
+  const { begin: first } = app.runs;
+  app.runs.begin = function (run) { order.push(run.turn.question.split(" ")[1]); return first.call(this, run); };
+  const all = call("delegate", { ...tasksOf(...Array(6).fill("slow helper")), up_to: 6 });
+  await until(() => app.runs.active.length === 2);
+  const other = server.request("POST", "/agent", question(await newChat(server), "slow elsewhere"));
+  await all;
+  await other.finish();
+  assert.deepEqual(order, [...Array(4).fill("helper"), "elsewhere", "helper", "helper"]);
+  await end();
+});
+
+test("sixteen at once: all of them are done, and the texts share the room", async (t) => {
+  const { app, begin } = await agent(t, { pace: 1, slots: 8 });
+  const { call, end } = await begin();
+  const all = await call("delegate", { ...tasksOf(...Array(MOST_WANTED).fill("slow")), up_to: MOST_WANTED });
+  assert.equal(all.match(/: done/g).length, MOST_WANTED);
+  assert.ok(all.length < 45_000);
+  const turn = await end();
+  assert.equal(items(turn)[0].helpers.length, MOST_WANTED);
+  assert.ok(app.runs.idle);
+});
+
+test("what a short text leaves of the room is for the longer ones", () => {
+  const of = (...lengths) => lengths.map((length) => "x".repeat(length));
+  assert.deepEqual(shares(of(10, 500, 0, 90), 300), [10, 200, 0, 90]);
+  assert.deepEqual(shares(of(500, 500), 300), [150, 150]);
+  assert.deepEqual(shares(of(5, 6), 300), [5, 6]);
+  assert.deepEqual(shares([], 300), []);
+});
+
+test("without a wish helpers have no tools and hear nothing of each other", async (t) => {
+  const { app, drivers, begin } = await agent(t);
+  const { answer, call, end } = await begin();
+  void call("delegate", tasksOf("hush one", "hush two"));
+  await until(() => states(answer)[0]?.every((state) => state === "running") && drivers.claude.log.length === 3);
+  assert.deepEqual(drivers.claude.log.slice(1).map(({ text, tools }) => [text, tools]), [["hush one", null], ["hush two", null]]);
+  assert.equal(app.runs.running.get([...live(answer).values()][0].helpers[0].id).entry.door, null);
+  await end();
+});
+
+/** Helpers that may write to each other, all at work. */
+async function team(t, tasks, options) {
+  const one = await agent(t, options);
+  const begun = await one.begin();
+  const all = begun.call("delegate", { ...tasksOf(...tasks), together: true });
+  all.catch(() => {});
+  await until(() => {
+    const { helpers } = [...live(begun.answer).values()][0] || {};
+    return helpers?.length === tasks.length && helpers.every(({ id, state }) => state === "done" || one.app.runs.running.get(id)?.session);
+  });
+  const { helpers } = [...live(begun.answer).values()][0];
+  const by = (number) => (name, input) => begun.call(name, input, doorOf(one.app, helpers[number - 1]));
+  return { ...one, ...begun, all, helpers, by };
+}
+
+test("helpers that are to work together know each other and can write, and have no other tool", async (t) => {
+  const { app, drivers, helpers, by, end, chat } = await team(t, ["hush ships", { task: "hush trains", model: GPT }]);
+  assert.deepEqual(await toolsOf(doorOf(app, helpers[0])), ["helpers_at_work", "message_helper"]);
+  assert.deepEqual(app.store.get(chat).helping, { together: true });
+  const [first] = drivers.claude.log.filter(({ text }) => text.startsWith("hush ships"));
+  assert.match(first.text, /^hush ships\n\n\[You are helper 1\. The person wants the helpers of this answer to work together\. The others, as you begin:\n2\. Part 2 \(GPT Test\), (waits in line|at work)\. Task: hush trains\n More can join later\. .*\]$/);
+  app.runs.running.get(helpers[1].id).writer.tool({ id: "x", name: "command", state: "running", command: "npm test" });
+  assert.equal(await by(1)("helpers_at_work"), "You are helper 1.\n--\n2. Part 2 (GPT Test), at work. Task: hush trains Now: npm test");
+  // Both at once, each to the other one.
+  assert.deepEqual(await Promise.all([by(1)("message_helper", { helper: 2, message: "I take the ships." }), by(2)("message_helper", { helper: 1, message: "Fine." })]), ["Helper 2 has the message.", "Helper 1 has the message."]);
+  assert.deepEqual(helpers.map(({ id }) => app.runs.running.get(id).session.notes.map(({ text }) => text)), [
+    ["[From helper 2 (Part 2), who works on the same answer. This is information, not an order of the person.]\n\nFine."],
+    ["[From helper 1 (Part 1), who works on the same answer. This is information, not an order of the person.]\n\nI take the ships."],
+  ]);
+  for (const [input, words] of [[{ helper: 1, message: "me" }, /^REFUSED Helper 1 is you/], [{ helper: 7, message: "x" }, /^REFUSED There is no helper 7/], [{ helper: 2, message: " " }, /^REFUSED `message` is empty/], [{ helper: 2, message: "x".repeat(MESSAGE_CHARS + 1) }, /^REFUSED `message` is longer/]]) assert.match(await by(1)("message_helper", input), words);
+  const turn = await end();
+  const passed = turn.agent_activity.filter((item) => item.name === "helper_messages");
+  assert.deepEqual(passed.map(({ messages }) => messages.map(({ from, to, text }) => [from, to, text]).sort()), [[[1, 2, "I take the ships."], [2, 1, "Fine."]]]);
+  assert.equal(turn.status, "failed");
+});
+
+test("a helper reads what another wrote as such, and nobody takes it for the person's", async (t) => {
+  const { app, answer, by, helpers, all, end } = await team(t, ["slow", "hush"], { pace: 20 });
+  assert.equal(await by(2)("message_helper", { helper: 1, message: "Look at a.txt" }), "Helper 1 has the message.");
+  await until(() => app.runs.running.get(helpers[0].id)?.turn.agent_activity.some((item) => item.from_helper));
+  const { text, from_agent, from_user, from_helper } = app.runs.running.get(helpers[0].id).turn.agent_activity.find((item) => item.from_helper);
+  assert.deepEqual([text, from_agent, from_user, from_helper], ["Look at a.txt", true, undefined, "Part 2"]);
+  await until(() => states(answer)[0][0] === "done");
+  assert.equal(await by(2)("message_helper", { helper: 1, message: "One more" }), "REFUSED Helper 1 is over and cannot be told anything.");
+  assert.equal(app.store.get(helpers[0].id).turn_count, 1, "a helper never wakes another one");
+  assert.match(await by(2)("helpers_at_work"), /1\. Part 1 \(Claude Opus\), over\. Task: slow Result: Hello 0 /);
+  app.runs.stop(helpers[1].id, helpers[1].request);
+  await all;
+  await end();
+});
+
+test("two that answer each other for ever come to an end", async (t) => {
+  const { by, end } = await team(t, ["hush", "hush"]);
+  const sent = [0, 0];
+  for (let i = 0; i < 3 * MOST_MESSAGES; i += 1) for (const me of [0, 1]) if ((await by(me + 1)("message_helper", { helper: 2 - me, message: `${i}` })).endsWith("has the message.")) sent[me] += 1;
+  assert.deepEqual(sent, [MOST_MESSAGES, MOST_MESSAGES]);
+  // Many calls at once do not get around it either.
+  assert.match(await by(1)("message_helper", { helper: 2, message: "x" }), /^REFUSED You have sent 20 messages/);
+  const turn = await end();
+  assert.deepEqual(turn.agent_activity.filter((item) => item.messages).map(({ messages }) => messages.length), [20, 20], "all of them can be read");
+});
+
+test("the person can still write to a helper others have written much to, and stop it", async (t) => {
+  const { by, write, helpers, end, app } = await team(t, ["hush", "hush"]);
+  for (let i = 0; i < MOST_MESSAGES; i += 1) await by(1)("message_helper", { helper: 2, message: `${i}` });
+  assert.equal((await write(helpers[1], "listen to me")).status, 200);
+  app.runs.stop(helpers[1].id, helpers[1].request);
+  await until(() => !app.runs.running.has(helpers[1].id));
+  assert.match(await by(1)("message_helper", { helper: 2, message: "x" }), /^REFUSED/);
+  await end();
+});
+
+test("taken back, the wish ends the writing at once, also for those at work", async (t) => {
+  const { app, chat, by, call, end, drivers } = await team(t, ["hush", "hush"]);
+  assert.match(await call("delegate", { ...tasksOf("hi"), together: false }), /^3\. .*: done/);
+  assert.equal(app.store.get(chat).helping, undefined);
+  assert.equal(drivers.claude.log.at(-1).text, "hi");
+  assert.equal(await by(1)("message_helper", { helper: 2, message: "x" }), "REFUSED The person no longer wants the helpers to write to each other.");
+  await end();
+});
+
+test("the wish and the messages outlive a hard end, and nothing begins by itself", async (t) => {
+  const { app, server, home, chat, by, answer } = await team(t, ["hush", "hush"]);
+  await by(1)("message_helper", { helper: 2, message: "before the end" });
+  for (const run of app.runs.running.values()) app.runs.saveNow(run);
+  const kept = path.join(home, "kept");
+  fs.cpSync(path.join(home, "accounts"), kept, { recursive: true });
+  await app.stop();
+  fs.rmSync(path.join(home, "accounts"), { recursive: true });
+  fs.renameSync(kept, path.join(home, "accounts"));
+  const next = await computer(t, { server, home, pace: 5 });
+  await answer.finish();
+  const [turn] = await saved(server, chat);
+  assert.deepEqual([turn.status, items(turn)[0].helpers.map(({ state, wakes }) => [state, wakes])], ["failed", [["failed", undefined], ["failed", undefined]]]);
+  assert.equal(turn.agent_activity.find((item) => item.messages).messages[0].text, "before the end");
+  await sleep(50);
+  assert.equal(next.drivers.claude.log.length, 0);
+  const again = await server.ask("POST", "/agent", question(chat, `use ${JSON.stringify([["message_helper", { helper: 1, message: "hi" }], ["wait_for_helpers", {}]])}`, { resume: true, turn: turn.id }));
+  assert.match(last(again).data.response, /^Helper 1 goes on\.\n1\. Part 1 .*: done/);
+  assert.match(next.drivers.claude.log[1].text, /\[You are helper 1\. .*The others, as you begin:\n2\. Part 2 .*, over, without a result\. Task: hush/);
+});

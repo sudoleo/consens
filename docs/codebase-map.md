@@ -13464,7 +13464,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
-  auf `127.0.0.1` mit einem Token je Sitzung.
+  auf `127.0.0.1` mit einem Token je Sitzung. `Helpers.wake` lässt einen fertigen in seinem Chat
+  weiterarbeiten, für den Agenten (`message`) wie für den Nutzer (`heard`, gerufen von `Runs.note`);
+  der Wunsch nach mehr als vier oder nach Zusammenarbeit steht als `helping` am Chat (`standingWish`).
+  `together.mjs` gibt Helfern dann ihre eigenen zwei Werkzeuge; ihre Nachrichten schreibt
+  `Writer.passed` (`frames.mjs`) in die Antwort.
 - `search.mjs` (Text der Chats durchsuchen, Zwischenspeicher im Arbeitsspeicher),
   `beside.mjs` (Nebenfrage: Chat mit `side_of`, Lauf mit `run.side`, ohne Werkzeuge und
   ohne Platz in `slots.mjs`), `branch.mjs` (neuer Chat ab einer Antwort) und
@@ -13679,7 +13683,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `run-registry.js`: Läufe mit `config.planDevice` zählen nicht zu `MAX_ACTIVE_RUNS`.
 - Tests: `tests/connect/tasks.test.mjs`, `tests/connect/budget.test.mjs`,
   `tests/js/connect-tasks.test.mjs`, `tests/e2e/test_connect_tasks_frontend.py`; Helfer:
-  `tests/connect/delegate.test.mjs`, `tests/connect/consens_helpers.test.mjs`,
+  `tests/connect/{delegate,teamwork,consens_helpers}.test.mjs`,
   `tests/js/connect-helpers.test.mjs`, `tests/js/connect-mention.test.mjs`,
   `tests/js/agent-helpers-activity.test.mjs`, `tests/e2e/test_connect_helpers_frontend.py`;
   mehrere Modelle: `tests/connect/several.test.mjs`, `tests/e2e/test_connect_several_frontend.py`;
