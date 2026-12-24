@@ -106,6 +106,7 @@ PROPER = {
     "Google", "Gmail", "Calendar", "Drive", "Telegram", "OpenRouter", "API", "Agent", "Watch", "Watches",
     "Pro", "Plus", "Free", "Compare", "Consensus", "Reasoning", "Memory", "PDF", "PDFs", "Word", "Docs",
     "Sheets", "Slides", "GitHub", "Morning", "Brief", "Beta", "UTC", "AI", "I", "Settings", "Display",
+    "Claude", "ChatGPT",
 }
 # Names of documents, kept as their pages title them, and of products.
 TITLED = {"Privacy Policy", "Terms of Use", "Privacy Notice", "Claude Code"}

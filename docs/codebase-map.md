@@ -2109,8 +2109,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Prüfer des Agenten (zugleich die Modelle von `compare_models`; in Compare die
   Antwortmodelle) plus die Consensus-Engine, die im Browser niemand mehr wählt.
   Die Hinweise sagen seit 2026-11-01, wie die Prüfer prüfen („Fast reviewers from
-  different labs“, „Only open models review“, „The strongest models review,
-  slower and pricier“), ohne Zahl, weil die Aufstellung aus Firestore kommt;
+  different labs“, „Only open models review“, „The strongest models,
+  for more of your allowance“), ohne Zahl, weil die Aufstellung aus Firestore kommt;
   Custom zeigt aktiv die gewählten Familien statt der Engine. High Quality (interne ID
   `thorough`) ist Pro-only und zeigt
   ein Pro-Badge neben dem Namen. Rechts in der Namenszeile jeder Preset-Zeile
@@ -3532,7 +3532,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Treffer; währenddessen `is-filtering` (kein Add, kein „Delete all“).
     **Leer** (`data-state="empty"`): ein Satz und eine Karte, der
     Agent-Schalter als Hauptweg, „Import from another assistant“ (Chevron)
-    als zweiter, „Write one yourself“ (`#memoryWriteStart`, Plus: öffnet
+    als zweiter, „Write a memory yourself“ (`#memoryWriteStart`, Plus: öffnet
     das Feld an Ort und Stelle) als dritte Zeile derselben Karte; „Use my
     memory“ nur, wenn pausiert. **Pausiert**: `is-paused` am Panel, `#memoryPausedNote`,
     Gruppen gedimmt, aber bedienbar. **Reste:** ein Kurzfeld, das nicht
@@ -5134,8 +5134,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `canShare({url})`), ist seit 2026-11-16 „Share…“ die erste Aktion
   (`#shareSystemBtn`, System-Menü mit dem Link und der Frage als Titel:
   `question` der Pille bzw. `#threadAskText[data-question]`), „Copy link“
-  daneben (`#shareCopyUrlBtn`, gleich breit), „Open page“, „My shared links“
-  und „Watches“ als Links darunter (`.share-modal-actions.is-links`). Das
+  daneben (`#shareCopyUrlBtn`, gleich breit), „Open page“ und „Shared links“
+  als Links darunter (`.share-modal-actions.is-links`). Das
   Schließen des Menüs (`AbortError`) ist kein Fehler; ein anderer kopiert den
   Link. Ohne Teilen-Menü bleibt die Ansicht wie zuvor („Copy“ neben dem Link).
   An Veröffentlichung, Zustimmung und Sperren ändert das nichts.
@@ -14101,7 +14101,7 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   this answer“ nennt die Prüfer, die Zitierzeile „Reviewed by: …“
   (`build_citation`), die Meta-Beschreibung „Reviewed by N AI models · M
   passages noted“. Der Teilen-Dialog sagt seitdem „… the answer, what the
-  checking AIs noted and its sources“. Seit 2026-11-01 nennt eine Agent-Share
+  reviewers noted and its sources“. Seit 2026-11-01 nennt eine Agent-Share
   ihre Prüfer immer (auch neben verglichenen Modellen) und verlinkt „How
   consens.io works →“ auf `/#product`; Consensus-Shares behalten
   `/consensus-engine`. `share_unavailable` heißt „Shared answer“ („This shared
@@ -16964,12 +16964,15 @@ zählen nicht):
   von „allowance“ in Prozent („A Compare run uses about 5%.“, „8% is held
   for a message still running.“, Agent-Absagen „Not enough of today’s
   allowance is left for this step.“).
-- **Hilfe** (`#helpModal`, „Help“): sechs Fragen zum heutigen Produkt (eine
-  Nachricht, die Marken, Watches, Kontingent, Gedächtnis, Daten).
+- **Hilfe** (`#helpModal`, „Help“): neun Fragen zum heutigen Produkt (eine
+  Nachricht, die Marken, Dateien und Bilder, Chats und Projekte, Watches,
+  Gedächtnis, Kontingent, eigene Abos nur mit `plans-only`, Daten). Rahmenlose
+  Zeilen wie in Settings; sie nennt Knöpfe und Orte beim Namen, wer einen
+  umbenennt, ändert sie mit.
 - **Gäste in Settings:** `#settingsGuestNote` unter dem Kopf (app-ui.js
   `syncSettingsGuestNote`, beim Öffnen und bei `consensio:auth-state`) sagt,
   warum Memory und Schlüssel ausgegraut sind; „Log in“ schließt Settings und
-  ruft `App.askToLogIn`. Der Watches-Hinweispunkt erscheint nur für Konten.
+  ruft `App.askToLogIn`.
 - **API-Schlüssel-Test:** `#openrouterFeedback` zeigt ein gezeichnetes Häkchen
   (`.is-valid`, `--agree`) bzw. Kreuz (`.is-invalid`, `--dispute`) mit
   `aria-label`, nie einen Stern; Fehler über `App.userError`.
