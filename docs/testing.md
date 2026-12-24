@@ -944,10 +944,10 @@ Concurrency-Gruppe; ein Push auf `main` bricht ihn nicht ab. GitHub startet
 geplante Läufe oft verspätet. Die Windows-Suite läuft weiterhin nur auf Anfrage
 oder bei „Ready for review“.
 
-Fehlgeschlagene Backend- und Browser-Tests stehen als Annotationen am Lauf
+Fehlgeschlagene Tests aller Linux-Suiten stehen als Annotationen am Lauf
 (`scripts/ci_annotate_failures.py`): Jobs-Logs brauchen einen GitHub-Login,
 Annotationen nicht, also ist ein roter Lauf aus der Fehler-Mail heraus lesbar.
-Die zweite Zeile nennt die Stelle im Test (`at tests/...py:<Zeile>`), auch wenn
+Die zweite Zeile nennt die Stelle im Test (`at tests/…:<Zeile>`), auch wenn
 die Meldung selbst in Bibliotheks-Frames endet (abgelaufenes Playwright-Warten).
 Läuft die Browser-Suite ins Zeitlimit des Jobs, bricht GitHub sie ab, bevor
 pytest den JUnit-Bericht schreibt. Dafür protokolliert `tests/e2e/conftest.py`
@@ -955,6 +955,8 @@ mit `E2E_PROGRESS_LOG` jeden Test schon während des Laufs; die Annotation nennt
 dann den Test, der noch lief, und die langsamsten davor. `ci_status.py` zählt
 einen Job über dem Zeitlimit als rot, obwohl GitHub ihn „cancelled“ nennt; von
 einem neueren Lauf oder von Hand abgebrochene Läufe bleiben außen vor.
+Bekommt ein Job keinen Rechner (vor allem die Macs der iPhone-Tests), steht der
+Lauf als `gap` da: Es ist nichts kaputt, aber auch nichts geprüft; neu anstoßen.
 Rote Läufe gehen als Mail an den, der gepusht hat. Darum prüft jede Session ihren Push selbst (AGENTS.md):
 
 ```powershell
@@ -963,7 +965,8 @@ venv\Scripts\python.exe scripts\ci_status.py          # alle Läufe auf main der
 ```
 
 Das Skript liest die öffentliche GitHub-API ohne Login (60 Anfragen pro Stunde) und
-nennt je rotem Job die fehlgeschlagenen Tests; Exit-Code 0 grün, 1 rot, 2 unklar.
+nennt je rotem Job die fehlgeschlagenen Tests; Exit-Code 0 grün, 1 rot, 2 unklar
+(kein Lauf, API nicht erreichbar oder ein Job ohne Rechner).
 Die geplante Aufgabe `consens-ci-watch` (CI-Wächter, lokal, 03:50 Uhr oder beim
 nächsten Start der Desktop-App) liest die letzten 30 Stunden und repariert, was
 rot ist, vor allem die nächtliche Browser-Suite.

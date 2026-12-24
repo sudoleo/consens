@@ -162,6 +162,19 @@ def test_without_enough_of_the_day_left_nothing_is_asked(store, model, monkeypat
     assert "picture" not in result
 
 
+def test_too_close_to_the_answers_deadline_nothing_is_asked(store, model):
+    loop, _ = scripted(store, {"description": "A boat"})
+    left = [agent_images.MIN_SECONDS - 1]
+    loop.answer_time_left = lambda: left[0]
+    assert loop.image_maker._refusal() == "time"
+    list(loop.run())
+    [result] = results(loop)
+    assert (result["code"], result["reason"]) == ("time", agent_images.REASONS["time"])
+    assert not model.asked and not receipts(store)
+    left[0] = agent_images.MIN_SECONDS
+    assert loop.image_maker._refusal() is None
+
+
 def test_a_message_makes_a_few_pictures_and_tries_a_few_times(store, model):
     limit = agent_images.IMAGES_PER_MESSAGE
     loop, _ = scripted(store, *({"description": f"Boat {n}"} for n in range(limit + 1)))

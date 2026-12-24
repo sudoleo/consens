@@ -4544,7 +4544,7 @@ Checkpoints, Anhänge, Ausfälle, Grenzen, Kürzung, Route, Löschung;
 `SpritesBackend` gegen `httpx.MockTransport` und einen Fake-Socket, Dateien
 des Agenten nie über die Datei-API), `tests/test_agent_browser.py`
 (Werkzeug `browser`: typisierte Aktionen, Adressen, Upload, Screenshot,
-`find`, Ausfall), `tests/test_agent_domains.py` (Domains pro Chat, Policy live),
+`find`, Ausfall),
 `tests/test_agent_workspace.py` (Sperre, Skripte der VMs, `find` und
 Anmeldezeile des Helfers, Pause per Nutzer und cgroup, Relay, Löschung),
 `tests/js/workspace-browser-refs.test.mjs` (`SNAPSHOT_JS`/`FIND_JS` in jsdom:

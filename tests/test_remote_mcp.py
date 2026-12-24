@@ -247,6 +247,26 @@ def test_credentials_rights_defaults_deletion_and_chat_fences(store, peer, monke
     assert not mcp_connections.configured()
 
 
+def test_tools_belong_to_a_live_agent_chat_and_to_this_accounts_own_servers(store, peer):
+    from app.services.chat_store import CHAT_STATUS_DELETING
+    service = Connections(store.db, UID)
+    mine = service.add("Tasks", URL, KEY)["id"]
+    foreign = Connections(store.db, "someone").add("Theirs", URL, KEY)["id"]
+    chat = store.create_chat(UID, execution_mode="agent")["id"]
+    service.select(chat, [mine])
+    with pytest.raises(MCPError, match=mcp_connections.MISSING):
+        service.select(chat, [mine, foreign])
+    assert service.chat(chat) == [mine]
+    before = store._chat_ref(UID, chat).get().to_dict()
+    for change in ({"side_of": "0" * 32}, {"execution_mode": "consensus"}, {"status": CHAT_STATUS_DELETING}):
+        store._chat_ref(UID, chat).set({**before, **change})
+        for refused in (lambda: service.select(chat, []), lambda: service.checked(chat, mine)):
+            with pytest.raises(MCPError, match=mcp_connections.DISABLED):
+                refused()
+    store._chat_ref(UID, chat).set(before)
+    assert service.checked(chat, mine)["name"] == "Tasks"
+
+
 def mcp_loop(store, peer, monkeypatch, *, call_args=ARGS, **options):
     import test_agent_audit
     from app.services.agent_delegation import DelegationLoop

@@ -283,6 +283,21 @@ def test_so_many_pictures_and_templates_are_held_at_a_time(server, consens, monk
     assert consens.begin(computer, 2).json()["state"] in {"working", "made"}
 
 
+def test_a_picture_that_cannot_begin_gives_its_place_on_the_day_back(server, consens, monkeypatch):  # noqa: F811
+    held = []
+
+    def broken(uid, key):
+        held.append(consens.book()["pipeline_holds"])
+        raise RuntimeError("store")
+    monkeypatch.setattr(chat.run_usage_repository, "consume", broken)
+    computer = consens.computer()
+    consens.named(computer)
+    consens.begin(computer)
+    assert look(consens, computer).json()["code"] == "busy"
+    assert len(held) == 1 and held[0] and not consens.provider.asked
+    assert (consens.book().get("used", 0), consens.book()["pipeline_holds"]) == (0, {})
+
+
 def test_the_picture_goes_after_a_while_by_itself(server, consens, monkeypatch):  # noqa: F811
     monkeypatch.setattr(service, "KEEP_SECONDS", 0.2)
     computer = consens.computer()

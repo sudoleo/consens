@@ -41,7 +41,8 @@ test("everyone knows the conversation, answers in a folder of its own and is one
     assert.match(instructions, /You answer a person/);
   }
   const seen = () => frames(page.text()).flatMap((frame) => frame.data.tasks || []);
-  await until(() => seen().at(-1)?.state === "done");
+  // The first question ended "done" as well, by itself.
+  await until(() => seen().at(-1)?.state === "done" && seen().at(-1).helpers);
   const tasks = seen();
   assert.deepEqual([...new Set(tasks.map(({ id }) => id))], [chat]);
   assert.deepEqual([tasks.at(-1).state, tasks.at(-1).helpers, tasks.at(-1).gist], ["done", { done: 3, total: 3 }, "Hello from the fake plan."]);

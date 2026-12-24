@@ -249,6 +249,21 @@ def test_an_empty_allowance_and_a_full_house_ask_no_model(server, consens):  # n
     until(lambda: len(consens.models.asked) == 3)
 
 
+def test_a_helper_that_cannot_begin_gives_its_place_on_the_day_back(server, consens, monkeypatch):  # noqa: F811
+    held = []
+
+    def broken(uid, key):
+        held.append(consens.book()["pipeline_holds"])
+        raise RuntimeError("store")
+    monkeypatch.setattr(chat.run_usage_repository, "consume", broken)
+    computer = consens.computer()
+    consens.named(computer, GEMINI)
+    start(computer)
+    assert end(computer)[0]["code"] == "provider_busy"
+    assert len(held) == 1 and held[0] and not consens.models.asked
+    assert (consens.book().get("used", 0), consens.book()["pipeline_holds"]) == (0, {})
+
+
 def test_a_lost_line_costs_neither_the_work_nor_a_second_call(server, consens):  # noqa: F811
     computer = consens.computer()
     consens.named(computer, GEMINI)

@@ -257,12 +257,16 @@ test("the page asks through the line and gets the state like any other", async (
   const { app, server, drivers } = await computer(t);
   const last = () => server.said.filter((message) => message.t === "providers").at(-1)?.providers;
   await until(() => last()?.claude.usage.length === 2);
-  drivers.claude.says = async () => { await sleep(50); return [{ window: "five_hour", used: 0.9, resets_at: null }]; };
+  let tell;
+  drivers.claude.says = async () => { await new Promise((resolve) => { tell = resolve; }); return [{ window: "five_hour", used: 0.9, resets_at: null }]; };
   app.providers.asked = {};
   app.providers.states.claude.usage_at = "";
-  const from = Date.now();
+  // The page has its answer while the provider still owes its own.
   const answer = await server.ask("POST", "/usage", {});
-  assert.deepEqual([answer.status, answer.json, Date.now() - from < 45], [200, { status: "success" }, true]);
+  assert.deepEqual([answer.status, answer.json], [200, { status: "success" }]);
+  await until(() => tell);
+  assert.notEqual(last().claude.usage[0].used, 0.9);
+  tell();
   await until(() => last().claude.usage[0].used === 0.9);
   assert.match(last().claude.usage_at, /^\d{4}-.*Z$/);
   assert.deepEqual([last().chatgpt.usage, last().chatgpt.usage_at], [[], ""]);

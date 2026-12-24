@@ -32,11 +32,38 @@ def test_a_job_over_its_time_limit_is_red_and_a_cancelled_one_is_not():
         "/check-runs/11/annotations": [note("Canceling since a higher priority waiting request exists"),
                                        note("The operation was canceled.")],
     })
-    found = script["failures"]({"id": 1})
+    found, unstarted = script["failures"]({"id": 1})
+    assert unstarted == []
     assert [(name, messages) for name, _, messages in found] == [("job-10", [
         "The job has exceeded the maximum execution time of 35m0s",
         "Suite cut off after 2 tests :: Still running when the time ran out:\ntests/e2e/test_c.py::test_hangs",
     ])]
+
+
+def test_a_job_github_had_no_machine_for_is_no_green_run(capsys):
+    # The run counts as failed, the job as cancelled: the iPhone tests never
+    # ran, and the report called the run green.
+    from datetime import datetime, timezone
+
+    run = {"id": 1, "name": "Regression tests", "status": "completed", "conclusion": "failure", "event": "push",
+           "head_sha": "a" * 40, "html_url": "https://example.test/1",
+           "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    jobs = {"jobs": [job(10, "cancelled"), job(12, "success")]}
+    script = load({
+        "/actions/runs?per_page=50&branch=main": {"workflow_runs": [run]},
+        "/actions/runs/1/jobs": jobs,
+        "/check-runs/10/annotations": [
+            note("The job was not acquired by Runner of type hosted even after multiple attempts")],
+        "/check-runs/11/annotations": [note("assert 1 == 2", "tests.test_a")],
+    })
+    assert script["recent"](26) == 2
+    said = capsys.readouterr().out
+    assert "green" not in said and "job-10 never ran" in said
+
+    # A failed test beside it still makes the run red.
+    jobs["jobs"].append(job(11, "failure"))
+    assert script["recent"](26) == 1
+    assert "tests.test_a :: assert 1 == 2" in capsys.readouterr().out
 
 
 def test_requests_trust_certifi_besides_the_system_store(monkeypatch):

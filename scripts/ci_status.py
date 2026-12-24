@@ -10,7 +10,8 @@ no token) is needed; the public API allows 60 requests per hour and IP.
   python scripts/ci_status.py --wait       wait for the run of the local HEAD
   python scripts/ci_status.py --wait --sha <commit>
 
-Exit code: 0 all green, 1 failed tests, 2 unknown (no run, timeout, API).
+Exit code: 0 all green, 1 failed tests, 2 unknown (no run, timeout, API, or a
+job that never got a machine: nothing failed, and nothing was checked).
 """
 from __future__ import annotations
 
@@ -35,6 +36,9 @@ NOISE = ("Process completed with exit code", "The operation was canceled.")
 # A job over its time limit ends cancelled, like one a newer run or a person
 # cancelled, but it failed: the nightly browser suite ran into it unseen.
 TIMED_OUT = "exceeded the maximum execution time"
+# GitHub had no machine for a job (the Macs of the iPhone tests): it ends
+# cancelled too, in a run that counts as failed.
+NO_RUNNER = "was not acquired by Runner"
 
 
 class ApiError(Exception):
@@ -78,13 +82,17 @@ def runs(**query):
 
 
 def failures(run):
-    """Failed jobs of a run, each with its failed tests (or other errors)."""
-    found = []
+    """Failed jobs of a run, each with its failed tests (or other errors), and
+    the names of the jobs that never started."""
+    found, unstarted = [], []
     for job in get(f"/actions/runs/{run['id']}/jobs")["jobs"]:
         if job["conclusion"] in ("success", "skipped", None):
             continue
         notes = [note for note in get(f"/check-runs/{job['id']}/annotations")
                  if note["annotation_level"] == "failure" and not note["message"].startswith(NOISE)]
+        if any(NO_RUNNER in note["message"] for note in notes):
+            unstarted.append(job["name"])
+            continue
         if job["conclusion"] == "cancelled" and not any(TIMED_OUT in note["message"] for note in notes):
             continue
         messages = []
@@ -95,7 +103,7 @@ def failures(run):
             steps = [step["name"] for step in job.get("steps", []) if step.get("conclusion") == "failure"]
             messages.append("failed step: " + (", ".join(steps) or "unknown") + " (log needs a GitHub login)")
         found.append((job["name"], job["html_url"], messages))
-    return found
+    return found, unstarted
 
 
 def describe(run):
@@ -103,8 +111,10 @@ def describe(run):
     return f"{run['event']:<17} {run['head_sha'][:8]}  {when}  {run['html_url']}"
 
 
-def report(run, found):
-    print(("RED   " if found else "green ") + describe(run))
+def report(run, found, unstarted):
+    print(("RED   " if found else "gap   " if unstarted else "green ") + describe(run))
+    for job in unstarted:
+        print(f"      job {job} never ran: GitHub had no machine for it. Nothing to repair; start it again.")
     for job, url, messages in found:
         print(f"      job {job}: {url}")
         for message in messages:
@@ -118,19 +128,21 @@ def recent(hours):
     since = datetime.now(timezone.utc) - timedelta(hours=hours)
     chosen = [run for run in runs(branch="main") if run["status"] == "completed"
               and datetime.fromisoformat(run["created_at"].replace("Z", "+00:00")) >= since]
-    red = shown = 0
+    red = gaps = shown = 0
     for run in chosen:
-        found = failures(run) if run["conclusion"] != "success" else []
-        if run["conclusion"] == "cancelled" and not found:
+        found, unstarted = failures(run) if run["conclusion"] != "success" else ([], [])
+        if run["conclusion"] == "cancelled" and not found and not unstarted:
             continue  # cancelled by a newer run or by hand, not by the time limit
         red += bool(found)
+        gaps += bool(unstarted)
         shown += 1
-        report(run, found)
+        report(run, found, unstarted)
     if not shown:
         print(f"No completed run on main in the last {hours} hours.")
         return 2
-    print(f"\n{red} of {shown} runs red." if red else f"\nAll {shown} runs green.")
-    return 1 if red else 0
+    print(f"\n{red} of {shown} runs red." if red else f"\nNo run red, {gaps} of {shown} not complete." if gaps
+          else f"\nAll {shown} runs green.")
+    return 1 if red else 2 if gaps else 0
 
 
 def wait(sha):
@@ -144,12 +156,13 @@ def wait(sha):
                   "(docs-only pushes start none).")
             return 2
         time.sleep(POLL_SECONDS)
-    red = 0
+    red = gaps = 0
     for run in mine:
-        found = failures(run) if run["conclusion"] != "success" else []
+        found, unstarted = failures(run) if run["conclusion"] != "success" else ([], [])
         red += bool(found)
-        report(run, found)
-    return 1 if red else 0
+        gaps += bool(unstarted)
+        report(run, found, unstarted)
+    return 1 if red else 2 if gaps else 0
 
 
 def main():
