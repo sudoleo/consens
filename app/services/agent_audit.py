@@ -2175,8 +2175,9 @@ class ReviewerSession:
                 or fitted_round(1, rest, room, answer=answer, **self._carry()))
 
     def _start_over(self, error):
-        """Whether a final round the provider refused (provider_rejected: HTTP
-        400, 413 or 422, no reply) goes once more in a new conversation: only
+        """Whether a round the provider refused (provider_rejected: HTTP 400,
+        413 or 422, no reply) goes on in a new conversation, a final round
+        once more and after a live round the next one: only
         one that continued earlier rounds, which a new conversation leaves
         out, and with time left for it. A refused first request would be
         refused the same way again."""
@@ -2254,6 +2255,7 @@ class ReviewerSession:
                         continue
                     self._refused(exc, "gate" if gate is not None else self.live_rounds + 1)
                     self.messages.pop()
+                    refused = self._start_over(exc)
                     worker, self.worker = self.worker, None
                     failure = review_failure(exc, self.cancellation)
                     if not isinstance(exc, ProviderCancelled):
@@ -2262,6 +2264,13 @@ class ReviewerSession:
                     self.conversation_key = None
                     self.loop._terminal(worker, "stopped" if isinstance(exc, ProviderCancelled) else "failed",
                                         failure["error"], failure)
+                    if refused:
+                        # The provider refuses the conversation, not this
+                        # round: sent again it is refused again, in the next
+                        # round and in the final one.
+                        if self.audit.file_ids:
+                            note_files_continuation_refused(self.model.model, self.live_endpoint)
+                        self._fresh()
                     raise
         finally:
             unregister()

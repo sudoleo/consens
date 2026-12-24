@@ -290,6 +290,10 @@ Agent-Panel.
   gescheiterten Runden in Folge wartet der Prüfer 60 s vor der nächsten, bei
   jedem weiteren Fehlschlag doppelt so lange (`FAILURE_PAUSE_SECONDS`). Er
   hört nie ganz auf zu folgen; eine gelungene Runde setzt die Zählung zurück.
+  Lehnte der Anbieter die Runde als Fortsetzung ab (`provider_rejected`),
+  geht das Gespräch nicht mit: Die nächste Runde beginnt ein neues mit dem
+  Anfang des Laufs und den bisherigen Befunden, denn dasselbe Gespräch würde
+  er wieder ablehnen, auch in der Schlussrunde.
 - Ein Rate-Limit (429) eines Prüfers kostet nur seine Runde: Es sperrt das
   Modell nicht für den Agenten (`ProviderCooldowns` zählt Prüfer-Schritte
   nicht), auch wenn Agent und Prüfer dasselbe Modell nutzen.
