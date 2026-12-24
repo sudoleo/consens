@@ -732,8 +732,12 @@
           "note": "App.watchSheet: the sheet with the Watch field for the pill under an answer (its chat) and starts away from the Watches page. watch.js opens it at runtime; uses App.modalDialog and App.watchComposer."
         },
         {
+          "file": "static/js/plan-schedules.js",
+          "note": "App.planSchedules: the scheduled tasks of Claude and ChatGPT on the user's computers, their words and what this browser keeps of them. Before watch-dashboard.js, which draws them; asks App.connect, connect-access.js and connect-setup.js at runtime."
+        },
+        {
           "file": "static/js/watch-dashboard.js",
-          "note": "Renders /app/watches: the field to start one, what wants the reader, the running ones with their pulse, a panel per Watch, Notifications, the archive. Uses App.watchUi (api, Telegram) and App.watchComposer; watch.js calls App.watchDashboard.render and compose at view time."
+          "note": "Renders /app/watches, the page Scheduled: the field to start a Watch, what wants the reader, everything that runs on a schedule by its next time (Watches and plan-schedules.js), a panel per entry, Notifications, the archive. Uses App.watchUi (api, Telegram) and App.watchComposer; watch.js calls App.watchDashboard.render and compose at view time."
         }
       ]
     },

@@ -297,8 +297,8 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.close()
 
 
-@pytest.mark.parametrize("name", ["undo", "copies"])
-def test_the_list_says_whether_a_program_takes_changes_back_and_keeps_copies(server, name):
+@pytest.mark.parametrize("name", ["undo", "copies", "schedules"])
+def test_the_list_says_what_a_program_can_do_by_its_number(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={name: 1})
     assert listed()[name] == 1

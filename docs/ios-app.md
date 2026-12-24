@@ -282,7 +282,7 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Die leere Vergleichsvorschau gehört wie der Agent zum Start. Dort
   fokussiert erneutes Tippen das Feld, ohne auf die Seite zu warten.
   `history` zeigt
-  Chats und Suche, `watches` die Watch-Seite, `profile` die Übersicht
+  Chats und Suche, `watches` die Seite „Geplant“, `profile` die Übersicht
   der Einstellungen mit dem Konto. Erneutes Tippen auf diese drei Bereiche
   scrollt nach oben. Der Wechsel zwischen Chat und Watches ersetzt im
   iPhone-Fenster den aktuellen Verlaufseintrag, damit ein ausstehendes
@@ -311,7 +311,7 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   das Menü.
 - **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
   Tipp auf Verlauf öffnet die Liste wieder.
-- **Watches** bietet vier Beispiele. Darunter steht dasselbe schmale Feld wie
+- **Geplant** bietet, solange nichts läuft, vier Beispiele. Darunter steht dasselbe schmale Feld wie
   im Chat (`.wc.is-resting`). Zeitplan und Endbedingung erscheinen, sobald
   es den Fokus oder Text hat. Eigene Ergänzungen oder eine
   Endbedingung lassen sich erst nach Bestätigung durch ein Beispiel

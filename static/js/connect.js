@@ -91,6 +91,8 @@
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // Whether a chat can work in a copy of its own of a project (connect-copy.js).
       copies: raw.copies >= 1,
+      // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
+      schedules: raw.schedules >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,

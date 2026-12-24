@@ -99,12 +99,13 @@ class PrepareWatch(Strict):
         default="", max_length=GOAL_MAX_CHARS,
         description="When the Watch is done, as a short statement of it having happened, e.g. \"Registration "
                     "is open\". Empty for one that keeps running, such as a weekly report.")
-    interval: Literal["hourly", "every_6_hours", "daily", "weekly"] = Field(
+    interval: Literal["hourly", "every_6_hours", "daily", "weekdays", "weekly", "monthly"] = Field(
         default="daily", description="How often it runs: hourly only when an hour matters.")
     run_time: str = Field(
         default="", pattern=r"^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$",
-        description="Local time HH:MM of a daily or weekly run; empty for 08:00.")
+        description="Local time HH:MM from daily on; empty for 08:00.")
     run_weekday: WEEKDAYS = Field(default="", description="The day of a weekly run; empty for any.")
+    run_day: int = Field(default=0, ge=0, le=31, description="The day of the month of a monthly run; 0 for today's.")
 
 
 def _line(value) -> str:
@@ -177,10 +178,11 @@ class WatchTools:
             note = f"Runs that often are not available on this account; the card proposes {interval.replace('_', ' ')}."
         status = ("already_watched" if outlook["already_watched"]
                   else "limit_reached" if outlook["limit_reached"] else "prepared")
-        timed = interval in {"daily", "weekly"}
+        timed = interval not in {"hourly", "every_6_hours"}
         proposal = {"task": task, "goal": _line(args.goal).strip(" ."), "interval": interval,
                     "run_time": args.run_time if timed else "",
-                    "run_weekday": args.run_weekday if interval == "weekly" else ""}
+                    "run_weekday": args.run_weekday if interval == "weekly" else "",
+                    "run_day": args.run_day if interval == "monthly" else 0}
         try:
             _save_on_turn(loop, "agent_watch", proposal)
         except ValueError:

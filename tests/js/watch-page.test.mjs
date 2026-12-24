@@ -4,21 +4,18 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 import { ENGLISH_QUESTION, GERMAN_SCRIPTS, settleGerman, useGerman } from "./helpers/german.mjs";
 
 /**
- * The Watches page (watch-dashboard.js,
- * watch-composer.js): one field that takes a sentence and starts a Watch
- * (the page itself while there is none, a slim field above the list once
- * there are some); what wants the reader first ("Since you last looked":
- * a wide card for one that needs them, cards for findings and goals); the
- * running and paused ones with their pulse ("Watching"); a panel per Watch
- * instead of the "…" menu (its looks, what they found, goal, how often,
+ * The Watches on the page Scheduled (watch-dashboard.js,
+ * watch-composer.js): one kind of row in four groups (new, today, upcoming,
+ * paused); a panel per Watch (its looks, what they found, goal, how often,
  * channels, Open chat, Pause, End); a quiet foot (Notifications, the ended
- * ones, the archive). The pill under an answer opens the same field in a
- * sheet (watch-sheet.js).
+ * ones, the archive). With no Watch the field that starts one is the page;
+ * else "New Watch" opens it in a sheet (watch-sheet.js), as the pill under
+ * an answer does.
  */
 const SHELL = `
   <nav id="viewSwitch" class="view-switch" data-active="chat">
     <button id="viewSwitchConsensus" class="view-switch-btn is-active"><span>Chat</span></button>
-    <button id="viewSwitchWatches" class="view-switch-btn"><span>Watches</span></button>
+    <button id="viewSwitchWatches" class="view-switch-btn"><span>Scheduled</span></button>
   </nav>
   <div class="container"><div id="bookmarksContainer"></div></div>
   <dialog id="shareModal" class="modal">
@@ -31,13 +28,9 @@ const SHELL = `
   <main id="watchDashboard" class="watch-page" hidden>
     <div class="watch-page-inner">
       <header class="wd-head">
-        <div class="wd-head-copy">
-          <h1 id="watchDashTitle">Watches</h1>
-          <p id="watchDashStatus" class="wd-status is-empty"></p>
-        </div>
-        <div id="watchDashLimit" class="wd-capacity" hidden></div>
+        <h1 id="watchDashTitle">Scheduled</h1>
+        <button type="button" id="watchDashNew" hidden>New Watch</button>
       </header>
-      <div id="watchDashCompose" class="wd-compose" hidden></div>
       <div id="watchDashBody"></div>
     </div>
   </main>`;
@@ -62,7 +55,7 @@ function looks(pattern, summaries = {}) {
 }
 
 function boot({ watches = [], archive = [], user = true, path = "/app/watches", telegram = null, failList = false,
-  german = false, limit = 5, intervals = ["daily", "weekly"], media = [], later = undefined } = {}) {
+  german = false, limit = 5, intervals = ["daily", "weekdays", "weekly", "monthly"], media = [], later = undefined } = {}) {
   // hold: path -> a promise its answer waits for; fail: paths that answer 503.
   const server = { watches, archive, telegram: telegram || { configured: true, connected: false }, calls: [],
     hold: {}, fail: new Set() };
@@ -70,7 +63,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
     [...(german ? GERMAN_SCRIPTS : []), "static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js",
       "static/js/notices.js", "static/js/watch-state.js", "static/js/answer-share.js", "static/js/share-dialog.js", "static/js/watch-fields.js",
       "static/js/watch-composer.js", "static/js/watch-sheet.js", "static/js/watch.js", "static/js/agent-watch.js",
-      "static/js/watch-dashboard.js"],
+      "static/js/plan-schedules.js", "static/js/watch-dashboard.js"],
     {
       body: SHELL,
       before(window) {
@@ -136,11 +129,12 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
 }
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
-const rows = document => [...document.querySelectorAll("#watchDashBody .is-watching .aw-row")].map(row => row.dataset.watchId);
-const cards = document => [...document.querySelectorAll(".aw-card")].map(card => card.dataset.watchId);
+const rows = document => [...document.querySelectorAll(".aw-section .aw-row:not(.is-new)")].map(row => row.dataset.watchId);
+const fresh = document => [...document.querySelectorAll(".aw-row.is-new")].map(row => row.dataset.watchId);
+const rowOf = (document, id) => document.querySelector(`.aw-row[data-watch-id="${id}"]`);
 const titles = document => [...document.querySelectorAll(".aw-section-title")].map(node => node.textContent);
 const detail = document => document.querySelector("dialog.wd-detail");
-const field = document => document.querySelector("#watchDashBody .wc, #watchDashCompose .wc");
+const field = document => document.querySelector("#watchDashBody .wc");
 const posted = server => server.calls.find(([method, url]) => method === "POST" && url === "/agent/watches")?.[2];
 
 function type(window, input, text) {
@@ -160,8 +154,8 @@ describe("Watch times (watch-fields.js)", () => {
   });
 });
 
-describe("The page: what wants the reader first, then what runs", () => {
-  it("puts a Watch that needs you and new findings first, the running ones and the paused ones under them", async () => {
+describe("The page: what is new first, then what runs", () => {
+  it("puts a Watch that needs you and new findings first, then the running ones by their next look and the paused ones", async () => {
     const { window, document, server } = boot({ watches: [
       watch({ id: "run", task: "Running task one.", next_run_at: new Date(Date.now() + 3 * 3600 * 1000).toISOString() }),
       watch({ id: "later", task: "Running task two." }),
@@ -175,34 +169,32 @@ describe("The page: what wants the reader first, then what runs", () => {
       watch({ id: "old", task: "An ended task.", status: "done", ended: "user", next_run_at: null }),
     ] });
     await window.App.watchDashboard.render();
-    expect(titles(document)).toEqual(["Since you last looked", "Watching"]);
-    expect(cards(document)).toEqual(["ask", "found", "goal"]);
-    const needs = document.querySelector('.aw-card[data-watch-id="ask"]');
-    expect(needs.classList.contains("is-needs")).toBe(true);
-    expect(needs.querySelector(".aw-card-text").textContent).toBe("I need you to log in to the portal.");
-    expect(needs.querySelector(".aw-card-action").textContent).toBe("Decide");
-    expect(needs.getAttribute("aria-label")).toMatch(/^Needs you\. A task that needs the user\./);
-    expect(document.querySelector('.aw-card[data-watch-id="goal"] .aw-badge').textContent).toBe("Goal reached");
-    expect(document.querySelector('.aw-card[data-watch-id="found"] .aw-badge').textContent).toBe("Found something");
-    // Running by their next look, the paused ones last; the ended one waits in the foot.
+    expect(titles(document)[0]).toBe("New");
+    expect(titles(document).at(-1)).toBe("Paused");
+    expect(fresh(document)).toEqual(["ask", "found", "goal"]);
+    const words = id => rowOf(document, id).textContent;
+    expect(words("ask")).toMatch(/^Needs you/);
+    expect(words("found")).toMatch(/^Found something/);
+    expect(words("goal")).toMatch(/^Goal reached/);
+    expect(rowOf(document, "ask").querySelector(".aw-line").textContent).toBe("I need you to log in to the portal.");
+    expect([...document.querySelectorAll(".aw-sign")].map(dot => dot.className)).toEqual(["aw-sign is-needs", "aw-sign is-found", "aw-sign is-goal"]);
+    // By their next look, the paused ones last; the ended one waits in the foot.
     expect(rows(document)).toEqual(["run", "later", "rest"]);
-    const running = document.querySelector('.aw-row[data-watch-id="run"]');
+    const running = rowOf(document, "run");
     expect(running.querySelector(".aw-line").textContent).toBe("Nothing new.");
-    expect(running.querySelector(".aw-meta").textContent).toBe("Daily at 08:00");
-    const upcoming = window.App.format.upcoming(server.watches[0].next_run_at);
-    expect(running.querySelector(".aw-next").textContent).toBe(upcoming.charAt(0).toUpperCase() + upcoming.slice(1));
-    expect(document.querySelector('.aw-row[data-watch-id="rest"] .aw-next').textContent).toBe("Paused");
-    expect(document.getElementById("watchDashLimit").textContent).toBe("4 of 5 running");
-    expect(document.querySelectorAll("#watchDashLimit .wd-meter-step.is-on")).toHaveLength(4);
-    expect(document.getElementById("watchDashStatus").textContent).toBe(`Next look ${upcoming}`);
-    // One way in: the field above the list, no button of its own.
-    expect(document.querySelector("#watchDashCompose .wc.is-inline.is-collapsed")).not.toBeNull();
-    expect(document.querySelectorAll("#watchDashboard .wd-button.is-primary")).toHaveLength(0);
+    expect(running.querySelector(".aw-when").textContent).toContain(window.App.format.time(server.watches[0].next_run_at));
+    // Its group says that it is paused; there is nothing else to say.
+    expect(rowOf(document, "rest").textContent).toBe("A paused task.");
+    // One way in: a button that opens the sheet, no field above the list.
+    expect(document.querySelector("#watchDashboard .wc")).toBeNull();
+    document.getElementById("watchDashNew").click();
+    expect(document.querySelector("dialog.watch-sheet").open).toBe(true);
+    window.App.watchSheet.close();
     const ended = document.querySelector('.aw-foot-link[data-key="ended"]');
     expect(ended.textContent).toBe("Ended1");
     expect(ended.getAttribute("aria-expanded")).toBe("false");
     ended.click();
-    expect(document.querySelector('.aw-drawer.is-ended .aw-row[data-watch-id="old"] .aw-line').textContent).toBe("Ended.");
+    expect(document.querySelector('.aw-drawer.is-ended .aw-row[data-watch-id="old"] .aw-title').textContent).toBe("An ended task.");
     expect(document.querySelector('.aw-foot-link[data-key="ended"]').getAttribute("aria-expanded")).toBe("true");
   });
 
@@ -218,9 +210,9 @@ describe("The page: what wants the reader first, then what runs", () => {
     expect(stay).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps an unseen finding and question on their cards after a quiet look (bug hunt 2026-11-05)", async () => {
+  it("keeps an unseen finding and question new after a quiet look", async () => {
     // A quiet run moves last_run on but leaves the Watch unread
-    // (agent_watches.turn_ended): the card still shows what it has not seen.
+    // (agent_watches.turn_ended): its row still says what was not seen.
     const quietAt = new Date(Date.now() - 600 * 1000).toISOString();
     const told = (outcome, summary) => [
       { at: new Date(Date.now() - 2 * DAY).toISOString(), outcome: "quiet", summary: "" },
@@ -234,21 +226,20 @@ describe("The page: what wants the reader first, then what runs", () => {
         last_run: { at: quietAt, outcome: "quiet", summary: "" }, looks: told("needs_you", "I need you to log in to the portal.") }),
     ] });
     await window.App.watchDashboard.render();
-    expect(cards(document)).toEqual(["ask", "found"]);
-    const found = document.querySelector('.aw-card[data-watch-id="found"]');
-    expect(found.querySelector(".aw-card-text").textContent).toBe("The registration is open.");
-    expect(found.querySelector(".aw-card-when").textContent).toBe(window.App.format.relative(EARLIER));
-    const ask = document.querySelector('.aw-card[data-watch-id="ask"]');
-    expect(ask.classList.contains("is-needs")).toBe(true);
-    expect(ask.querySelector(".aw-card-text").textContent).toBe("I need you to log in to the portal.");
-    expect(ask.querySelector(".aw-card-action").textContent).toBe("Decide");
+    expect(fresh(document)).toEqual(["ask", "found"]);
+    const found = rowOf(document, "found");
+    expect(found.querySelector(".aw-line").textContent).toBe("The registration is open.");
+    expect(found.querySelector(".aw-when").textContent).toBe(window.App.format.relative(EARLIER));
+    const ask = rowOf(document, "ask");
+    expect(ask.querySelector(".aw-sign").classList.contains("is-needs")).toBe(true);
+    expect(ask.querySelector(".aw-line").textContent).toBe("I need you to log in to the portal.");
   });
 
-  it("opens a card's chat and counts its finding as seen", async () => {
+  it("opens a new one's chat and counts its finding as seen", async () => {
     const { window, document, server } = boot({ watches: [watch({ unread: true,
       last_run: { at: EARLIER, outcome: "finding", summary: "Open." } })] });
     await window.App.watchDashboard.render();
-    document.querySelector(".aw-card").click();
+    document.querySelector(".aw-row.is-new .aw-open").click();
     await settle();
     expect(window.openBookmark).toHaveBeenCalledWith("agent_b1");
     expect(server.calls).toContainEqual(["POST", "/agent/watches/w1/seen", {}]);
@@ -256,20 +247,26 @@ describe("The page: what wants the reader first, then what runs", () => {
     expect(rows(document)).toEqual(["w1"]);
   });
 
-  it("draws the last looks as a pulse with a ring for the next and says it in words", async () => {
+  it("draws the looks in the panel as dots with a ring for the next and says them in words", async () => {
     const { window, document } = boot({ watches: [watch({ looks: looks("qqfxqqnqqqqqqqqfqq") }),
       watch({ id: "now", looking: true, looks: looks("qq") })] });
     await window.App.watchDashboard.render();
-    const pulse = document.querySelector('.aw-row[data-watch-id="w1"] .aw-pulse');
-    const dots = [...pulse.querySelectorAll(".aw-dot")].map(dot => dot.className.replace("aw-dot ", ""));
-    // The newest 14, oldest first, then the next one.
-    expect(dots).toEqual(["is-quiet", "is-quiet", "is-needs", ...Array(8).fill("is-quiet"), "is-found", "is-quiet", "is-quiet", "is-next"]);
-    expect(pulse.querySelector(".aw-dots").getAttribute("aria-hidden")).toBe("true");
-    expect(pulse.querySelector(".visually-hidden").textContent).toBe("Found something once in the last 14 looks. Once it needed you.");
-    const now = document.querySelector('.aw-row[data-watch-id="now"]');
-    expect(now.querySelector(".aw-dot.is-next.is-now")).not.toBeNull();
-    expect(now.querySelector(".aw-next").textContent).toBe("Looking now");
-    expect(document.getElementById("watchDashStatus").textContent).toBe("Looking now");
+    expect(document.querySelector("#watchDashBody .aw-dots")).toBeNull();
+    rowOf(document, "w1").querySelector(".aw-open").click();
+    const box = detail(document).querySelector(".wd-activity");
+    const dots = [...box.querySelectorAll(".aw-dot")].map(dot => dot.className.replace("aw-dot ", ""));
+    // Oldest first, then the next one.
+    expect(dots).toEqual(["is-quiet", "is-quiet", "is-found", "is-missed", "is-quiet", "is-quiet", "is-needs", ...Array(8).fill("is-quiet"),
+      "is-found", "is-quiet", "is-quiet", "is-next"]);
+    expect(box.querySelector(".aw-dots").getAttribute("aria-hidden")).toBe("true");
+    expect(box.querySelector(".visually-hidden").textContent)
+      .toBe("Found something 2 times in the last 18 looks. Once it needed you. One look did not finish.");
+    window.App.modalDialog.close(detail(document));
+    // What looks right now leads today.
+    expect(rows(document)[0]).toBe("now");
+    expect(rowOf(document, "now").querySelector(".aw-when.is-now").textContent).toBe("Looking now");
+    rowOf(document, "now").querySelector(".aw-open").click();
+    expect(detail(document).querySelector(".aw-dot.is-next.is-now")).not.toBeNull();
   });
 
   // A Watch the page started has a chat of its own, whose sidebar entry
@@ -405,10 +402,10 @@ describe("The page: what wants the reader first, then what runs", () => {
     const { window, document } = boot({ watches: [watch({ id: "g", status: "done", ended: "google_data", unread: true,
       last_run: { at: EARLIER, outcome: "google_data", summary: "" } })] });
     await window.App.watchDashboard.render();
-    const card = document.querySelector('.aw-card[data-watch-id="g"]');
-    expect(card.querySelector(".aw-card-text").textContent)
+    const row = rowOf(document, "g");
+    expect(row.querySelector(".aw-line").textContent)
       .toBe("Its chat now holds Google information, so it no longer runs on a schedule.");
-    expect(card.querySelector(".aw-badge").textContent).toBe("Ended");
+    expect(row.textContent).toMatch(/^Ended/);
   });
 
   it("counts the Agent's Watches in the plan line, not the archived ones", async () => {
@@ -434,11 +431,10 @@ describe("The page: what wants the reader first, then what runs", () => {
     expect(document.querySelector(".aw-drawer.is-archive").hidden).toBe(false);
   });
 
-  it("says where findings go and pairs Telegram from Notifications", async () => {
+  it("pairs Telegram from Notifications", async () => {
     const { window, document, server } = boot({ watches: [watch()] });
     await window.App.watchDashboard.render();
-    expect(document.querySelector(".aw-foot-note").textContent).toContain("Findings also reach you by email.");
-    document.querySelector(".aw-foot-change").click();
+    document.querySelector('.aw-foot-link[data-key="notify"]').click();
     const sheet = document.querySelector("dialog.wd-notify");
     expect(sheet.open).toBe(true);
     const notes = [...sheet.querySelectorAll(".aw-channel-note")].map(node => node.textContent);
@@ -454,7 +450,7 @@ describe("The page: what wants the reader first, then what runs", () => {
   it("says why a Telegram pairing ended without a connection", async () => {
     const { window, document } = boot({ watches: [watch()] });
     await window.App.watchDashboard.render();
-    document.querySelector(".aw-foot-change").click();
+    document.querySelector('.aw-foot-link[data-key="notify"]').click();
     const sheet = document.querySelector("dialog.wd-notify");
     window.open = vi.fn(() => null);
     const fetch = window.fetch;
@@ -472,7 +468,7 @@ describe("The page: what wants the reader first, then what runs", () => {
     try {
       const { window, document, server } = boot({ watches: [watch()] });
       await window.App.watchDashboard.render();
-      document.querySelector(".aw-foot-change").click();
+      document.querySelector('.aw-foot-link[data-key="notify"]').click();
       const sheet = document.querySelector("dialog.wd-notify");
       window.open = vi.fn(() => ({ closed: false, location: { href: "" }, close() {} }));
       const fetch = window.fetch;
@@ -511,7 +507,7 @@ describe("The page: what wants the reader first, then what runs", () => {
     await window.App.watchDashboard.render();
     expect(document.querySelector(".aw-alert p").textContent).toBe("Watches are unavailable right now. Try again.");
     expect(document.querySelector(".aw-alert button").textContent).toBe("Try again");
-    expect(document.getElementById("watchDashCompose").hidden).toBe(true);
+    expect(document.getElementById("watchDashNew").hidden).toBe(true);
   });
 
   it("leaves the task as written on a German page, its own words German", async () => {
@@ -520,8 +516,7 @@ describe("The page: what wants the reader first, then what runs", () => {
     await settleGerman(window);
     expect(document.querySelector(".aw-title").textContent).toBe(ENGLISH_QUESTION);
     expect(document.querySelector(".aw-line").textContent).toBe("Nichts Neues.");
-    expect(titles(document)).toEqual(["Wird beobachtet"]);
-    expect(document.querySelector("#watchDashCompose .wc-task").placeholder).toBe("Etwas im Blick behalten…");
+    expect(["Heute", "Demnächst"]).toContain(titles(document)[0]);
   });
 });
 
@@ -562,7 +557,7 @@ describe("One Watch's panel (instead of the … menu)", () => {
   });
 
   it("changes its goal and how often it runs in place", async () => {
-    const { window, document, server } = boot({ watches: [watch({ goal: "" })], intervals: ["every_6_hours", "daily", "weekly"] });
+    const { window, document, server } = boot({ watches: [watch({ goal: "" })], intervals: ["every_6_hours", "daily", "weekdays", "weekly", "monthly"] });
     await window.App.watchDashboard.render();
     document.querySelector(".aw-open").click();
     const panel = detail(document);
@@ -575,7 +570,7 @@ describe("One Watch's panel (instead of the … menu)", () => {
     await vi.waitFor(() => expect(panel.querySelector('.wd-setting[data-key="goal"] .wd-setting-value').textContent).toBe("It is open"));
     panel.querySelector('.wd-setting[data-key="schedule"] .wd-pill').click();
     const segments = [...panel.querySelectorAll(".wc-segment")];
-    expect(segments.map(segment => segment.getAttribute("aria-disabled"))).toEqual(["true", null, null, null]);
+    expect(segments.map(segment => segment.getAttribute("aria-disabled"))).toEqual(["true", null, null, null, null, null]);
     panel.querySelector('.wc-segment[data-interval="weekly"]').click();
     panel.querySelector('.wc-day[data-weekday="friday"]').click();
     const time = panel.querySelector(".wc-time");
@@ -670,19 +665,17 @@ describe("One Watch's panel (instead of the … menu)", () => {
       watch({ id: "dup", runs: 4, looks: [], last_run: { at: EARLIER, outcome: "already_ran", summary: "" } }),
     ] });
     await window.App.watchDashboard.render();
-    const said = id => document.querySelector(`.aw-row[data-watch-id="${id}"] .aw-pulse .visually-hidden`).textContent;
-    expect(said("old")).toBe("Its last look found nothing new.");
-    expect(said("new")).toBe("Its first look found nothing new.");
+    const opened = id => {
+      if (detail(document)?.open) window.App.modalDialog.close(detail(document));
+      rowOf(document, id).querySelector(".aw-open").click();
+      return detail(document);
+    };
+    expect(opened("old").querySelector(".wd-activity-title").textContent).toBe("Its last look");
+    expect(detail(document).querySelector(".wd-activity .visually-hidden").textContent).toBe("Its last look found nothing new.");
+    expect(opened("new").querySelector(".wd-activity-title").textContent).toBe("Its first look");
+    expect(detail(document).querySelector(".wd-activity .visually-hidden").textContent).toBe("Its first look found nothing new.");
     // A run that had run already is no look, and never a ring that did not finish.
-    expect(said("dup")).toBe("No looks yet.");
-    expect(document.querySelectorAll('.aw-row[data-watch-id="dup"] .aw-dot:not(.is-next)')).toHaveLength(0);
-    document.querySelector('.aw-row[data-watch-id="old"] .aw-open').click();
-    expect(detail(document).querySelector(".wd-activity-title").textContent).toBe("Its last look");
-    window.App.modalDialog.close(detail(document));
-    document.querySelector('.aw-row[data-watch-id="new"] .aw-open').click();
-    expect(detail(document).querySelector(".wd-activity-title").textContent).toBe("Its first look");
-    window.App.modalDialog.close(detail(document));
-    document.querySelector('.aw-row[data-watch-id="dup"] .aw-open').click();
+    expect(opened("dup").querySelector(".wd-activity .aw-dot")).toBeNull();
     expect(detail(document).querySelector(".wd-finds")).toBeNull();
     expect(detail(document).querySelector(".wd-activity-empty").textContent).toMatch(/^Next look /);
   });
@@ -734,7 +727,8 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(document.querySelectorAll(".wc")).toHaveLength(1);
     expect(document.querySelector(".aw-hero .wc.is-hero")).not.toBeNull();
     expect(document.querySelectorAll("#watchDashboard .wd-button")).toHaveLength(0);
-    expect(document.querySelector(".aw-foot-note")).toBeNull();
+    expect(document.querySelector(".aw-foot-link")).toBeNull();
+    expect(document.getElementById("watchDashNew").hidden).toBe(true);
     const starters = [...document.querySelectorAll(".aw-starter")];
     expect(starters.map(button => button.textContent)).toEqual(["A price drops", "Registration opens", "A new release", "News on a topic"]);
     starters[3].click();
@@ -798,12 +792,11 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
   });
 
   it("starts one in a chat of its own from a sentence, a goal and a weekday", async () => {
-    const { window, document, server } = boot({ watches: [watch()] });
+    const { window, document, server } = boot();
     await window.App.watchDashboard.render();
     const form = field(document);
     const task = form.querySelector(".wc-task");
     task.focus();
-    expect(form.classList.contains("is-collapsed")).toBe(false);
     type(window, task, "Tell me when the new Garmin 975 is announced.");
     form.querySelector(".wc-goal-add").click();
     type(window, form.querySelector(".wc-goal-input"), "it is announced");
@@ -829,7 +822,7 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
   it("asks for the consent to the AI providers before it starts one, and keeps the sentence on Not now", async () => {
     // A Watch's runs go to the models: without the account's yes the server
     // refuses with ai_consent_required, and only the Send of a chat asked.
-    const { window, document, server } = boot({ watches: [watch()] });
+    const { window, document, server } = boot();
     const answers = [false, true];
     window.App.aiConsent = { ensure: vi.fn(async () => answers.shift()), refused: vi.fn() };
     await window.App.watchDashboard.render();
@@ -847,8 +840,28 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(window.App.aiConsent.ensure).toHaveBeenCalledTimes(2);
   });
 
+  it("starts one from Monday to Friday, or on a day of the month", async () => {
+    const { window, document, server } = boot();
+    await window.App.watchDashboard.render();
+    const form = field(document);
+    type(window, form.querySelector(".wc-task"), "Sum up what is new in the project.");
+    form.querySelector(".wc-when").click();
+    form.querySelector('.wc-segment[data-interval="weekdays"]').click();
+    expect(form.querySelector(".wc-when").textContent).toContain("Weekdays at 08:00");
+    expect(form.querySelector(".wc-days").hidden).toBe(true);
+    form.querySelector('.wc-segment[data-interval="monthly"]').click();
+    const [day] = form.querySelectorAll(".wc-picker select");
+    expect(day.options).toHaveLength(31);
+    expect(day.value).toBe(String(new Date().getDate()));
+    day.value = "15";
+    day.dispatchEvent(new window.Event("change"));
+    expect(form.querySelector(".wc-when").textContent).toContain("Monthly on day 15 at 08:00");
+    form.dispatchEvent(new window.Event("submit", { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => expect(posted(server)).toMatchObject({ interval: "monthly", run_day: 15, run_time: "08:00", run_weekday: "" }));
+  });
+
   it("offers the plan's intervals and says what the others need", async () => {
-    const { window, document } = boot({ watches: [watch()] });
+    const { window, document } = boot();
     await window.App.watchDashboard.render();
     const form = field(document);
     form.querySelector(".wc-task").focus();
@@ -867,13 +880,13 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
   });
 
   it("closes How often when the focus leaves it", async () => {
-    const { window, document } = boot({ watches: [watch()] });
+    const { window, document } = boot();
     await window.App.watchDashboard.render();
     const form = field(document);
     form.querySelector(".wc-task").focus();
     form.querySelector(".wc-when").click();
     expect(form.querySelector(".wc-popover").hidden).toBe(false);
-    document.querySelector(".aw-open").focus();
+    document.querySelector(".aw-starter").focus();
     await settle();
     expect(form.querySelector(".wc-popover").hidden).toBe(true);
   });
@@ -884,7 +897,7 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
   const release = (window, document) => document.dispatchEvent(new window.Event("pointerup", { bubbles: true }));
 
   it("keeps How often open while a press in it clears the focus, as Safari's does", async () => {
-    const { window, document } = boot({ watches: [watch()] });
+    const { window, document } = boot();
     await window.App.watchDashboard.render();
     const form = field(document);
     form.querySelector(".wc-task").focus();
@@ -902,8 +915,8 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(form.querySelector(".wc-popover").hidden).toBe(false);
   });
 
-  it("keeps the empty slim field open while a press on its chip clears the focus, as Safari's does", async () => {
-    const { window, document } = boot({ watches: [watch()] });
+  it("opens How often although the press on its chip clears the focus, as Safari's does", async () => {
+    const { window, document } = boot();
     await window.App.watchDashboard.render();
     const form = field(document);
     const task = form.querySelector(".wc-task");
@@ -912,19 +925,17 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     press(window, when);
     task.blur();
     await settle();
-    expect(form.classList.contains("is-collapsed")).toBe(false);
     release(window, document);
     when.click();
     await settle();
     expect(form.querySelector(".wc-popover").hidden).toBe(false);
-    // A press elsewhere still leaves it, and the empty field closes.
+    // A press elsewhere still closes it.
     press(window, document.body);
     document.activeElement.blur();
     await settle();
     release(window, document);
     await settle();
     expect(form.querySelector(".wc-popover").hidden).toBe(true);
-    expect(form.classList.contains("is-collapsed")).toBe(true);
   });
 
   // A field measures its height only where it is drawn: in a closed dialog
@@ -957,52 +968,41 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(task.style.height).toBe("120px");
   });
 
-  it("asks for a sentence before it sends anything, and says a full plan at once", async () => {
-    const { window, document, server } = boot({ watches: [watch(), watch({ id: "w2" })], limit: 2 });
+  it("asks for a sentence before it sends anything", async () => {
+    const { window, document, server } = boot();
     await window.App.watchDashboard.render();
     const form = field(document);
-    form.querySelector(".wc-task").focus();
-    await settle();
-    expect(form.querySelector(".wc-error").textContent).toBe("All your Watches are in use. End one first.");
     type(window, form.querySelector(".wc-task"), "Short");
     form.dispatchEvent(new window.Event("submit", { cancelable: true }));
     expect(form.querySelector(".wc-error").textContent).toBe("Say in a sentence what the Agent should do.");
     expect(posted(server)).toBeUndefined();
   });
 
-  it("drops the full plan's refusal once a Watch ends and a slot is free (review 2026-11-04)", async () => {
-    const { window, document, server } = boot({ watches: [watch(), watch({ id: "w2" }), watch({ id: "w3" })], limit: 3 });
+  it("starts one from New Watch above the list and shows its row", async () => {
+    const { window, document, server } = boot({ watches: [watch()] });
     await window.App.watchDashboard.render();
-    const form = field(document);
-    const task = form.querySelector(".wc-task");
-    const error = form.querySelector(".wc-error");
-    // Ended in another tab while the field holds the refusal: it goes at once.
-    task.focus();
-    await settle();
-    expect(error.hidden).toBe(false);
-    window.dispatchEvent(new window.CustomEvent("consensio:agent-watches-changed",
-      { detail: { watch: { ...server.watches[2], status: "done", ended: "user", next_run_at: null } } }));
-    expect(error.hidden).toBe(true);
-    // Empty and left, the slim field closes again.
-    document.querySelector('.aw-row[data-watch-id="w1"] .aw-open').focus();
-    await settle();
-    expect(form.classList.contains("is-collapsed")).toBe(true);
-    // Full again, with a few words typed (they keep the refusal when the field is left):
-    // ending one in its panel takes the refusal away too.
-    window.App.watchDashboard.addCreated(watch({ id: "w4" }));
-    task.focus();
-    await settle();
-    type(window, task, "Short");
-    expect(error.hidden).toBe(false);
-    const open = document.querySelector('.aw-row[data-watch-id="w2"] .aw-open');
-    open.focus();
-    open.click();
-    await settle();
-    expect(error.hidden).toBe(false);
-    const panel = detail(document);
-    [...panel.querySelectorAll(".wd-detail-more button")].find(button => button.textContent === "End Watch").click();
-    await vi.waitFor(() => expect(server.calls).toContainEqual(["POST", "/agent/watches/w2/stop", {}]));
-    await vi.waitFor(() => expect(error.hidden).toBe(true));
+    const start = document.getElementById("watchDashNew");
+    expect(start.hidden).toBe(false);
+    start.click();
+    const sheet = document.querySelector("dialog.watch-sheet");
+    type(window, sheet.querySelector(".wc-task"), "Tell me when the new Garmin 975 is announced.");
+    sheet.querySelector(".wc-start").click();
+    await vi.waitFor(() => expect(posted(server)).toMatchObject({ task: "Tell me when the new Garmin 975 is announced." }));
+    expect(posted(server).chat_id).toBeUndefined();
+    await vi.waitFor(() => expect(rowOf(document, "new1")).not.toBeNull());
+    await vi.waitFor(() => expect(sheet.open).toBe(false));
+    expect(document.activeElement).toBe(rowOf(document, "new1").querySelector(".aw-open"));
+    expect(detail(document)?.open).toBeFalsy();
+  });
+
+  it("says a full plan in the sheet of New Watch at once", async () => {
+    const { window, document } = boot({ watches: [watch(), watch({ id: "w2" })], limit: 2 });
+    await window.App.watchDashboard.render();
+    document.getElementById("watchDashNew").click();
+    const sheet = document.querySelector("dialog.watch-sheet");
+    await vi.waitFor(() => expect(sheet.querySelector(".wc-error").textContent).toBe("All your Watches are in use. End one first."));
+    type(window, sheet.querySelector(".wc-task"), "Tell me when the new Garmin 975 is announced.");
+    expect(sheet.querySelector(".wc-start").disabled).toBe(true);
   });
 
   it("speaks German on a German page and leaves what is typed as it is", async () => {
@@ -1201,7 +1201,7 @@ describe("The page beside the chat (J1, J6)", () => {
     }
   });
 
-  // openBookmark calls it: Enter on a row and a Watch's card open the chat
+  // openBookmark calls it: Enter on a row and a new Watch open the chat
   // without a click, and it loaded unseen behind Watches.
   it("leaves Watches for a chat opened without a click", () => {
     const { window, document } = boot({ watches: [] });
@@ -1238,9 +1238,7 @@ describe("The page beside the chat (J1, J6)", () => {
     });
     expect(document.body.classList.contains("is-watch-view")).toBe(true);
     expect(document.getElementById("watchDashboard").hidden).toBe(false);
-    expect(document.querySelector("#watchDashBody .wd-skeleton-field")).not.toBeNull();
-    expect(document.querySelectorAll("#watchDashBody .wd-skeleton-card").length).toBe(3);
-    expect(document.querySelectorAll("#watchDashBody .wd-skeleton-row").length).toBe(3);
+    expect(document.querySelectorAll("#watchDashBody .wd-skeleton-row").length).toBe(4);
     expect(document.getElementById("viewSwitch").dataset.active).toBe("watches");
   });
 });
@@ -1275,7 +1273,6 @@ describe("The list does not wait for Telegram and the archive", () => {
     const foot = document.querySelector(".aw-foot");
     expect(document.querySelectorAll(".aw-foot")).toHaveLength(1);
     expect(foot.classList.contains("is-waiting")).toBe(false);
-    expect(foot.querySelector(".aw-foot-note").textContent).toContain("by email and on Telegram.");
     expect(foot.querySelector('.aw-foot-link[data-key="archive"] .aw-count').textContent).toBe("1");
     // The rows are the same nodes, above the foot, with the focus where it was.
     expect([...document.querySelectorAll(".aw-row")]).toEqual(drawn);
@@ -1294,7 +1291,7 @@ describe("The list does not wait for Telegram and the archive", () => {
     for (const answer of answers) await answer();
     expect(rows(document)).toEqual(["w1"]);
     expect(document.querySelector(".aw-alert")).toBeNull();
-    expect(document.querySelector(".aw-foot:not(.is-waiting) .aw-foot-note").textContent).toContain("Findings also reach you by email.");
+    expect(document.querySelector('.aw-foot:not(.is-waiting) .aw-foot-link[data-key="notify"]')).not.toBeNull();
   });
 
   it("puts the foot in although a Watch was paused before the rest came", async () => {
@@ -1305,12 +1302,12 @@ describe("The list does not wait for Telegram and the archive", () => {
     document.querySelector(".aw-open").click();
     [...detail(document).querySelectorAll(".wd-detail-more button")].find(button => button.textContent === "Pause").click();
     await settle();
-    expect(document.querySelector(".aw-row .aw-next").textContent).toBe("Paused");
+    expect(document.querySelector(".aw-row.is-paused")).not.toBeNull();
     expect(document.querySelector(".aw-foot.is-waiting")).not.toBeNull();
     await answer();
     expect(document.querySelector(".aw-foot.is-waiting")).toBeNull();
-    expect(document.querySelector(".aw-foot-change")).not.toBeNull();
-    expect(document.querySelector(".aw-row .aw-next").textContent).toBe("Paused");
+    expect(document.querySelector('.aw-foot-link[data-key="notify"]')).not.toBeNull();
+    expect(document.querySelector(".aw-row.is-paused")).not.toBeNull();
   });
 
   it("opens the Watch the pill names at once and adds Telegram as its last setting", async () => {

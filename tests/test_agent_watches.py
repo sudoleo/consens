@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import HTTPException
@@ -77,20 +78,20 @@ def test_a_setting_that_cannot_be_read_leaves_the_reviewers_on(store, caplog):
 # --- schedule ----------------------------------------------------------------
 
 def test_each_tier_has_its_shortest_interval_and_its_slots():
-    assert agent_watches.allowed_intervals("free") == ["daily", "weekly"]
-    assert agent_watches.allowed_intervals("plus") == ["every_6_hours", "daily", "weekly"]
-    assert agent_watches.allowed_intervals("pro") == ["hourly", "every_6_hours", "daily", "weekly"]
+    assert agent_watches.allowed_intervals("free") == ["daily", "weekdays", "weekly", "monthly"]
+    assert agent_watches.allowed_intervals("plus") == ["every_6_hours", "daily", "weekdays", "weekly", "monthly"]
+    assert agent_watches.allowed_intervals("pro") == ["hourly", "every_6_hours", "daily", "weekdays", "weekly", "monthly"]
     assert [agent_watches.active_limit(tier) for tier in ("free", "plus", "pro")] == [2, 5, 20]
     assert agent_watches.fit_interval("hourly", "free") == "daily"
 
 
 def test_daily_runs_at_its_local_time_and_the_short_ones_by_the_hour():
     schedule = agent_watches.validate_schedule("daily", "", "", "Europe/Berlin")
-    assert schedule == {"interval": "daily", "run_time": "08:00", "run_weekday": "", "timezone": "Europe/Berlin"}
+    assert schedule == {"interval": "daily", "run_time": "08:00", "run_weekday": "", "run_day": 0, "timezone": "Europe/Berlin"}
     # 12:00 UTC is 13:00 in Berlin: the next 08:00 there is tomorrow, 07:00 UTC.
     assert agent_watches.next_run(schedule, now=NOW) == datetime(2026, 11, 4, 7, 0, tzinfo=timezone.utc)
     hourly = agent_watches.validate_schedule("hourly", "09:30", "monday", "")
-    assert hourly == {"interval": "hourly", "run_time": "", "run_weekday": "", "timezone": "UTC"}
+    assert hourly == {"interval": "hourly", "run_time": "", "run_weekday": "", "run_day": 0, "timezone": "UTC"}
     assert agent_watches.next_run(hourly, now=NOW) == NOW + timedelta(hours=1)
     # From a run that was due long ago: the next slot after now, not a backlog.
     assert agent_watches.next_run(hourly, now=NOW, previous=NOW - timedelta(hours=5, minutes=30)) == NOW + timedelta(minutes=30)
@@ -105,11 +106,45 @@ def test_daily_runs_at_its_local_time_and_the_short_ones_by_the_hour():
     assert agent_watches.next_run(weekly, now=datetime(2026, 11, 3, 7, 1, tzinfo=timezone.utc),
                                   previous=datetime(2026, 11, 3, 7, 0, tzinfo=timezone.utc)) == datetime(2026, 11, 10, 7, 0, tzinfo=timezone.utc)
     with pytest.raises(agent_watches.AgentWatchError) as error:
-        agent_watches.validate_schedule("monthly")
+        agent_watches.validate_schedule("yearly")
     assert error.value.code == "invalid_interval"
     with pytest.raises(agent_watches.AgentWatchError) as error:
         agent_watches.validate_schedule("daily", "8 am", "", "Europe/Berlin")
     assert error.value.code == "invalid_run_time"
+
+
+def test_monday_to_friday_leaves_the_weekend_out():
+    schedule = agent_watches.validate_schedule("weekdays", "08:00", "monday", "Europe/Berlin")
+    assert (schedule["run_weekday"], schedule["run_day"]) == ("", 0)
+    # Thursday evening, then the run of Friday itself: the next one is Monday's.
+    friday = datetime(2026, 11, 6, 7, 0, tzinfo=timezone.utc)
+    assert agent_watches.next_run(schedule, now=datetime(2026, 11, 5, 18, 0, tzinfo=timezone.utc)) == friday
+    assert agent_watches.next_run(schedule, now=friday + timedelta(seconds=9), previous=friday) == datetime(2026, 11, 9, 7, 0, tzinfo=timezone.utc)
+
+
+def test_monthly_runs_on_its_day_and_on_the_last_of_a_shorter_month():
+    schedule = agent_watches.validate_schedule("monthly", "08:00", "", "Europe/Berlin", 31)
+    at, runs = datetime(2027, 1, 30, 12, 0, tzinfo=timezone.utc), []
+    for _ in range(4):
+        at = agent_watches.next_run(schedule, now=at, previous=at)
+        runs.append(at.astimezone(ZoneInfo("Europe/Berlin")).strftime("%d.%m. %H:%M"))
+    assert runs == ["31.01. 08:00", "28.02. 08:00", "31.03. 08:00", "30.04. 08:00"]
+    # Without a day it is the one it starts on, on the clock of its zone.
+    late = datetime(2026, 11, 3, 23, 30, tzinfo=timezone.utc)
+    assert agent_watches.validate_schedule("monthly", "08:00", "", "Europe/Berlin", now=late)["run_day"] == 4
+    with pytest.raises(agent_watches.AgentWatchError) as error:
+        agent_watches.validate_schedule("monthly", "08:00", "", "Europe/Berlin", 32)
+    assert error.value.code == "invalid_run_day"
+
+
+def test_the_day_of_the_month_stays_until_the_rhythm_changes(store):
+    watch = start(store, *proposed_chat(store), interval="monthly", run_time="09:00", day=15)
+    assert (watch["interval"], watch["run_day"]) == ("monthly", 15)
+    assert record(store, watch["id"])["next_run_at"] == datetime(2026, 11, 15, 8, 0, tzinfo=timezone.utc)
+    later = agent_watches.update(UID, watch["id"], tier="free", run_time="10:00", db=store.db, now=NOW)
+    assert (later["run_day"], later["run_time"]) == (15, "10:00")
+    daily = agent_watches.update(UID, watch["id"], tier="free", interval="daily", db=store.db, now=NOW)
+    assert (daily["interval"], daily["run_day"]) == ("daily", 0)
 
 
 # --- starting a Watch ----------------------------------------------------------
@@ -839,7 +874,7 @@ def test_the_routes_start_list_and_end_a_watch(watch_api):
     assert hourly.status_code in {403, 409}
     listed = client.get(f"/agent/watches?chat_id={chat_id}", headers=AUTH).json()
     assert [watch["id"] for watch in listed["watches"]] == [started.json()["watch"]["id"]]
-    assert listed["active_count"] == 1 and listed["active_limit"] == 2 and listed["intervals"] == ["daily", "weekly"]
+    assert listed["active_count"] == 1 and listed["active_limit"] == 2 and listed["intervals"] == ["daily", "weekdays", "weekly", "monthly"]
     watch_id = started.json()["watch"]["id"]
     assert client.post(f"/agent/watches/{watch_id}/stop", json={}, headers=AUTH).json()["watch"]["status"] == "done"
     assert client.post("/agent/watches/unknown/stop", json={}, headers=AUTH).status_code == 404

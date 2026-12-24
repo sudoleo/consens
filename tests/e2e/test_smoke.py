@@ -1339,7 +1339,7 @@ def test_the_empty_watches_page_is_the_field_and_it_starts_a_watch_of_its_own(ap
     _agent_watch_routes(app_page, watches=[], created=created)
     app_page.click("#viewSwitchWatches")
     expect(app_page.locator(".aw-hero-title")).to_have_text("What should the Agent keep an eye on?")
-    expect(app_page.locator("#watchDashCreate")).to_have_count(0)
+    expect(app_page.locator("#watchDashNew")).to_be_hidden()
     field = app_page.locator(".aw-hero .wc")
     task = field.locator(".wc-task")
     task.fill("Short")
@@ -1365,7 +1365,6 @@ def test_the_empty_watches_page_is_the_field_and_it_starts_a_watch_of_its_own(ap
 def test_watch_limit_is_said_in_the_field_before_any_typing(app_page):
     _agent_watch_routes(app_page, watches=[], active_count=2, active_limit=2)
     app_page.click("#viewSwitchWatches")
-    expect(app_page.locator("#watchDashLimit")).to_have_text("2 of 2 running")
     app_page.locator(".aw-hero .wc-task").click()
     expect(app_page.locator(".aw-hero .wc-error")).to_have_text("All your Watches are in use. End one first.")
 

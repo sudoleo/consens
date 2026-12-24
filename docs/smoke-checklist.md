@@ -1450,7 +1450,7 @@ Server.
       Eine zweite Watch im selben Chat ist gesperrt, ein volles Konto nennt den
       Limit-Satz. Kein Vorschlag in temporären Chats und in Chats mit
       Gmail/Kalender-Daten. Unter einer abgebrochenen Antwort keine Karte.
-- [ ] Watches-Seite (neu seit 2026-11-04): leer steht nur die Frage „What
+- [ ] Seite „Geplant“ (`/app/watches`): leer steht nur die Frage „What
       should the Agent keep an eye on?“ mit dem Feld und vier Anfängen, kein
       Knopf daneben. Am Handy (375×667 und 440×956, hell und dunkel) stehen
       Frage, Satz, die vier Anfänge als leise Liste ohne Linien und der
@@ -1459,15 +1459,19 @@ Server.
       sagt „Say in a sentence …“), erst mit eigenen Worten dahinter. Ein Satz, „Done when“ als Token, „How often“ zeigt nur
       die Intervalle der Stufe (die anderen mit Schloss und Satz), Uhrzeiten
       im 24-Stunden-Takt; Return legt einen eigenen Chat an, dessen erster
-      Blick gleich kommt (Zeile „Its first look is under way“, Puls „Looking
-      now“). Mit Watches: das Feld schmal über der Liste, öffnet sich beim
-      Klick. Ein Befund steht als Karte unter „Since you last looked“, ein
-      Klick öffnet den Chat, danach steht die Watch unter „Watching“. Eine
-      Zeile öffnet ihr Panel: Pause/Resume, „Done when“ und „How often“
-      ändern, Email/Telegram schalten, End Watch fragt erst. Unten „Change“
-      (Notifications: Mailadresse, Telegram koppeln), „Ended“ und „Earlier
-      Watches“ klappen auf. Hell und dunkel; auf dem Handy kein seitliches
-      Scrollen, Funde blättern seitlich, das Panel kommt von unten.
+      Blick gleich kommt. Mit Zeilen: „New Watch“ oben rechts öffnet das Blatt.
+      Ein Befund steht unter „New“ mit einem grünen Punkt, ein Klick öffnet den
+      Chat, danach steht die Watch unter „Today“ oder „Upcoming“. Jede andere
+      Zeile öffnet ihr Panel: Pause/Resume, „Done when“ und „How often“ (auch
+      Montag bis Freitag und monatlich) ändern, Email/Telegram schalten, End
+      Watch fragt erst. Unten Notifications, „Ended“ und „Earlier Watches“.
+      Hell und dunkel; auf dem Handy kein seitliches Scrollen.
+- [ ] Geplante Aufgaben aus den Abos (echter Rechner mit Claude- oder
+      ChatGPT-App): stehen auf der Seite zwischen den Watches, mit dem
+      Zeitplan, den die App nennt, und der nächsten Zeit. Das Panel zeigt die
+      letzten Läufe und den Auftrag, ändert aber nichts. Rechner aus: der letzte
+      Stand bleibt, mit Hinweis. Ein nicht erlaubter Browser sieht keine. Nach dem
+      Abmelden ist `consensio.planSchedules.v1` weg.
 - [ ] Pille unter der neuesten Agent-Antwort öffnet das Blatt mit demselben
       Feld und der Frage als Auftrag und startet die Watch in diesem Chat;
       danach steht dort „Watching“ und ein Klick öffnet ihr Panel auf der

@@ -71,7 +71,7 @@
     { id: "next-chat", title: "Next chat", group: "Chat", words: "down below switch nächster", keys: { key: "ArrowDown", alt: true }, only: event => App.composerKeys.steps(event), when: () => neighbour(1), run: () => App.chatList.openNeighbour(1) },
 
     { id: "sidebar", title: "Show or hide the sidebar", group: "App", words: "toggle menu leiste", keys: { key: "s", shift: true }, target: ".sidebar-toggle" },
-    { id: "watches", title: "Watches", group: "App", words: "monitor schedule", target: "#viewSwitchWatches" },
+    { id: "watches", title: "Scheduled", group: "App", words: "watches monitor schedule tasks", target: "#viewSwitchWatches" },
     { id: "select-chats", title: "Select chats", group: "App", words: "multiple bulk delete move mehrere löschen", when: () => Boolean(App.chatSelect?.possible()), run: () => App.chatSelect.start() },
     { id: "archive", title: "Archived chats", group: "App", words: "settled archiv", when: signedIn, run: () => App.chatArchive.open({ opener: byId("accountIdentity") }) },
     { id: "theme", title: "Switch between light and dark", group: "App", words: "theme mode design hell dunkel", target: ".theme-toggle" },

@@ -36,16 +36,18 @@
   const SCHEDULES = {
     daily: { alone: "Daily", at: "Daily at {time}" },
     weekly: { alone: "Weekly", at: "Weekly at {time}", on: "Weekly on {weekday}", onAt: "Weekly on {weekday} at {time}" },
-    monthly: { alone: "Monthly", at: "Monthly at {time}" }
+    weekdays: { alone: "Weekdays", at: "Weekdays at {time}" },
+    monthly: { alone: "Monthly", at: "Monthly at {time}", on: "Monthly on day {date}", onAt: "Monthly on day {date} at {time}" }
   };
 
   function scheduleLabel(watch, { own } = {}) {
-    const interval = ["daily", "monthly"].includes(watch?.interval) ? watch.interval : "weekly";
+    const interval = ["daily", "weekdays", "monthly"].includes(watch?.interval) ? watch.interval : "weekly";
     const words = SCHEDULES[interval];
     const weekday = interval === "weekly" && WEEKDAYS.includes(watch?.run_weekday) ? App.t(capitalize(watch.run_weekday)) : "";
+    const date = interval === "monthly" ? watch?.run_day || 0 : 0;
     const time = watch?.run_time || "";
-    const key = weekday ? (time ? words.onAt : words.on) : (time ? words.at : words.alone);
-    const text = App.t(key, { weekday, time }, "watch schedule");
+    const key = weekday || date ? (time ? words.onAt : words.on) : (time ? words.at : words.alone);
+    const text = App.t(key, { weekday, date, time }, "watch schedule");
     const city = timezoneCity(watch?.timezone, own);
     if (!city) return text;
     return city === "UTC" ? text + " (UTC)" : App.t("{schedule} ({city} time)", { schedule: text, city }, "watch schedule");
@@ -53,7 +55,7 @@
 
   // The short word for each interval (one "watch schedule" context: German
   // "Täglich", not the preset's "Alltag").
-  const INTERVALS = { hourly: "Hourly", every_6_hours: "6 hours", daily: "Daily", weekly: "Weekly" };
+  const INTERVALS = { hourly: "Hourly", every_6_hours: "6 hours", daily: "Daily", weekdays: "Weekdays", weekly: "Weekly", monthly: "Monthly" };
   const intervalLabel = value => (INTERVALS[value] ? App.t(INTERVALS[value], null, "watch schedule") : "");
   const weekdayToday = (now = new Date()) => WEEKDAYS[(now.getDay() + 6) % 7];
 

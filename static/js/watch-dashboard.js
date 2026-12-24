@@ -1,24 +1,19 @@
-// The Watches page (/app/watches). A Watch runs the Agent on a schedule in
-// its chat (agent_watches.py); the page reads like this:
+// The page Scheduled (/app/watches): the Watches, which run the Agent on a
+// schedule in a chat (agent_watches.py), and what Claude and ChatGPT do on a
+// schedule on the user's computers (plan-schedules.js), in one list.
 //
-// * One way in: a field that takes a sentence (watch-composer.js). With no
-//   Watch yet it is the page (large, with four ways to begin); with Watches
-//   it is a slim field above them that opens as it is focused.
-// * What wants the reader comes first ("Since you last looked"): a Watch
-//   that needs them as a wide card with Decide, new findings and reached
-//   goals as cards. A card opens its chat and counts as seen.
-// * "Watching": the running and paused ones, each with its pulse, the last
-//   14 looks as dots (grey nothing new, green found, rose needs you, a ring
-//   that did not finish) and a ring for the next one. A row opens its
-//   panel (a side sheet): the last 30 looks, what they found, the goal, how
-//   often (both can change, PATCH), where it writes, Open chat, Pause and
-//   End. It replaces the "…" menu.
-// * A quiet foot: where findings go (Change opens Notifications: mail and
-//   Telegram), the ended Watches and the Consensus Watches from before.
-// * On a phone (to 640px) the rows stand in three groups, Active, Paused and
-//   Ended (no drawer for the ended ones), each row a dot, the task and one
-//   quiet line; a row's panel is a page that comes in from the right, with
-//   Back where the thumb expects it (top left) and its actions at the foot.
+// * One kind of row: picture, name, one line of what the last run said, and
+//   when. How often, the runs before and every setting are in its panel.
+// * What is new comes first and carries the one dot of the page: rose needs
+//   the reader, green found something, amber did not finish. A new Watch
+//   opens its chat, which counts as seen; a plan's task opens its panel.
+// * Then today, what is ahead, and what is paused. Ended ones are behind a
+//   link of the foot, with Notifications and the Watches from before.
+// * With no row at all, the field that starts a Watch is the page
+//   (watch-composer.js), with four ways to begin; else "New Watch" in the
+//   head opens it as a sheet (watch-sheet.js).
+// * A panel is a side sheet, on a phone a page that comes in from the right
+//   with Back at the top left. A plan's task can only be read there.
 //
 // Contract (watch.js calls these at view time): window.App.watchDashboard.
 // {render, refresh, renderGuest, renderSkeleton, focusWatch, addCreated,
@@ -28,7 +23,6 @@
   'use strict';
   const App = window.App = window.App || {};
   const ui = () => App.watchUi;
-  const PULSE = 14;
   const SVG = {
     price: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v8l8 8 10-10-8-8H5a2 2 0 0 0-2 2Z"/><circle cx="8" cy="8" r="1.25"/></svg>',
     calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>',
@@ -36,8 +30,6 @@
     news: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h5m-5 3h5m4-3h1m-1 3h1"/></svg>',
     eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
-    bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
-    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
   };
   const PHONE = window.matchMedia?.('(max-width: 640px)');
@@ -56,7 +48,7 @@
   // until the rest (loadRest) has answered once.
   const page = { token: 0, data: null, restToken: 0, rest: null, archive: [], telegram: null, focus: null, showEnded: false,
     showArchive: false, follow: null, followTries: 0, composer: null, pending: null, detail: null,
-    notify: null, refocus: null };
+    notify: null, refocus: null, filter: '' };
   // A Watch the page started runs at once; the page looks again until its
   // first run is there (seconds), then stops (FOLLOW_MAX looks).
   const FOLLOW_DELAYS = [15000, 30000, 60000, 120000];
@@ -95,11 +87,6 @@
     return window.CSS?.escape ? window.CSS.escape(String(value)) : String(value).replace(/["\\]/g, '\\$&');
   }
 
-  function capitalize(text) {
-    const value = String(text || '');
-    return value.charAt(0).toUpperCase() + value.slice(1);
-  }
-
   function body() {
     return document.getElementById('watchDashBody');
   }
@@ -126,9 +113,14 @@
     return 'ended';
   }
 
-  // Nothing runs, waits or wants the reader: the field is the page.
+  // What Claude and ChatGPT do on a schedule (plan-schedules.js).
+  const plans = () => App.planSchedules?.items() || [];
+
+  // Nothing runs, waits or wants the reader: the field is the page. One that
+  // is being written in stays when a computer answers meanwhile.
   function idle(info) {
-    return !(Array.isArray(info?.watches) ? info.watches : []).some(watch => stateOf(watch) !== 'ended');
+    if ((Array.isArray(info?.watches) ? info.watches : []).some(watch => stateOf(watch) !== 'ended')) return false;
+    return !plans().length || Boolean(page.composer?.element.isConnected && page.composer.hasDraft());
   }
 
   function scheduleOf(watch) {
@@ -190,18 +182,6 @@
     const shown = shownRun(watch);
     return Boolean(shown?.summary) && (TELLS.includes(shown?.outcome)
       || (watch.status === 'done' && watch.ended === 'goal'));
-  }
-
-  function nextOf(watch) {
-    if (watch.status === 'paused') return App.t('Paused');
-    if (watch.status === 'done') return App.t(watch.ended === 'goal' ? 'Reached its goal' : 'Ended');
-    if (looking(watch)) return App.t('Looking now');
-    return watch.next_run_at ? capitalize(App.format.upcoming(watch.next_run_at)) : '';
-  }
-
-  function whenOf(watch) {
-    const at = shownRun(watch)?.at;
-    return at ? App.format.relative(at) : '';
   }
 
   function kindOf(outcome) {
@@ -276,138 +256,159 @@
     return frame;
   }
 
-  // --- since you last looked: cards ---------------------------------------------
+  // --- the list: rows, and what they stand under -------------------------------
 
-  function badge(watch, state) {
-    if (state === 'needs') {
-      const span = el('span', 'aw-badge is-needs');
-      span.append(el('span', 'aw-badge-dot'), el('span', '', App.t('Needs you')));
-      return span;
-    }
-    if (watch.status === 'done' && watch.ended === 'goal') {
-      const span = el('span', 'aw-badge is-goal');
-      span.append(glyph('check', 'aw-badge-check'), el('span', '', App.t('Goal reached')));
-      return span;
-    }
-    if (watch.status === 'done') return el('span', 'aw-badge is-ended', App.t('Ended'));
-    const span = el('span', 'aw-badge is-found');
-    span.append(el('span', 'aw-badge-dot'), el('span', '', App.t('Found something')));
-    return span;
+  function planMark(item, size = '') {
+    const frame = el('span', 'aw-picture is-plan' + (size ? ' is-' + size : ''));
+    frame.setAttribute('aria-hidden', 'true');
+    const mark = App.createModelMark?.(App.connect?.PROVIDERS[item.plan]?.family);
+    if (mark) frame.append(mark);
+    return frame;
   }
 
-  function card(watch, state) {
-    const item = el('li', 'aw-card-item is-' + state);
-    const open = el('button', 'aw-card is-' + state);
-    open.type = 'button';
-    open.dataset.watchId = watch.id;
-    const text = (isFinding(watch) ? data : el)('span', 'aw-card-text', lineOf(watch));
-    const when = el('span', 'aw-card-when', whenOf(watch));
-    when.setAttribute('data-i18n-skip', '');
-    const task = data('span', 'aw-card-task', watch.task);
-    if (state === 'needs') {
-      const kicker = el('span', 'aw-card-kicker');
-      kicker.append(badge(watch, state), task, when);
-      const copy = el('span', 'aw-card-copy');
-      copy.append(kicker, text);
-      open.append(picture(watch, 'card'), copy, el('span', 'aw-card-action', App.t('Decide')));
-    } else {
-      const head = el('span', 'aw-card-head');
-      head.append(picture(watch, 'small'), task, when);
-      const foot = el('span', 'aw-card-foot');
-      const go = el('span', 'aw-card-go', App.t('Open chat'));
-      go.append(glyph('chevron', 'aw-card-chevron'));
-      foot.append(badge(watch, state), go);
-      open.append(head, text, foot);
-    }
-    const status = state === 'needs' ? App.t('Needs you') : watch.ended === 'goal' ? App.t('Goal reached')
-      : watch.status === 'done' ? App.t('Ended') : App.t('Found something');
-    open.setAttribute('aria-label', [status, watch.task, lineOf(watch)].filter(Boolean).join('. '));
-    open.addEventListener('click', () => openChat(watch));
-    item.append(open);
-    return item;
+  // A run of a plan's task as the page's own looks. Most say nothing about whether they found anything.
+  const PLAN_KINDS = { needs: 'needs', failed: 'missed', stopped: 'missed' };
+  const planKind = run => PLAN_KINDS[run.state] || 'quiet';
+
+  // The group of a time ahead. One that has passed is due any moment now, or
+  // waits for its computer: it stands with today's.
+  function daysTo(at) {
+    const day = App.format.toDate(at);
+    if (!at || !day) return Infinity;
+    const midnight = moment => new Date(moment.getFullYear(), moment.getMonth(), moment.getDate()).getTime();
+    return Math.max(0, Math.round((midnight(day) - midnight(new Date())) / 86400000));
   }
 
-  function sinceSection(needs, fresh) {
-    const box = el('section', 'aw-section is-since');
-    const head = el('h2', 'aw-section-title', App.t('Since you last looked'));
-    head.id = 'awSinceTitle';
-    box.setAttribute('aria-labelledby', head.id);
-    box.append(head);
-    if (needs.length) {
-      const list = el('ul', 'aw-cards is-wide');
-      needs.forEach(watch => list.append(card(watch, 'needs')));
-      box.append(list);
-    }
-    if (fresh.length) {
-      const list = el('ul', 'aw-cards');
-      fresh.forEach(watch => list.append(card(watch, 'fresh')));
-      box.append(list);
-    }
-    return box;
+  // When it runs next, as [day, time]: the group says "today", a week ahead
+  // has names, and further off the date is enough.
+  function ahead(at) {
+    const days = daysTo(at);
+    if (days === Infinity) return [];
+    if (days >= 7) return [App.format.date(at, days < 300 ? { year: false } : {})];
+    return [days === 0 ? '' : days === 1 ? App.t('Tomorrow') : App.format.weekday(at), App.format.time(at)];
   }
 
-  // --- watching: rows with their pulse -----------------------------------------
+  // What a row says, whatever it is. `sign`: why it is new. `at` orders it.
+  const SIGNS = { needs: 'Needs you', found: 'Found something', goal: 'Goal reached', ended: 'Ended', failed: 'Did not finish' };
 
-  function row(watch) {
-    const state = watch.status === 'active' ? 'running' : watch.status === 'paused' ? 'paused' : 'ended';
-    const item = el('li', 'aw-row is-' + state);
-    item.dataset.watchId = watch.id;
+  function signDot(sign) {
+    const dot = el('span', 'aw-sign is-' + sign);
+    dot.setAttribute('aria-hidden', 'true');
+    return dot;
+  }
+
+  function watchEntry(watch) {
+    const state = stateOf(watch);
+    const now = looking(watch);
+    const run = shownRun(watch);
+    const sign = state === 'needs' ? 'needs' : state !== 'fresh' ? '' : watch.ended === 'goal' ? 'goal' : watch.status === 'done' ? 'ended' : 'found';
+    const group = sign ? 'new' : state === 'ended' ? 'ended' : watch.status === 'paused' ? 'paused' : now || daysTo(watch.next_run_at) === 0 ? 'today' : 'upcoming';
+    // Its group already says "Paused" or "Ended"; what it found stays.
+    const quiet = !isFinding(watch) && run?.outcome !== 'needs_you'
+      && (group === 'paused' || (group === 'ended' && !run?.summary && watch.ended === 'user'));
+    const past = group === 'new' || group === 'ended';
+    return { id: watch.id, group, sign, now, at: (past ? run?.at || watch.created_at : watch.next_run_at) || '', mark: picture(watch), title: watch.task,
+      line: quiet ? '' : lineOf(watch), own: isFinding(watch),
+      when: past ? [run?.at ? App.format.relative(run.at) : ''] : now ? [App.t('Looking now')] : group === 'paused' ? [] : ahead(watch.next_run_at),
+      open: opener => (sign ? openChat(watch) : openDetail(watch.id, opener)) };
+  }
+
+  function planEntry(item) {
+    const schedules = App.planSchedules;
+    const now = schedules.running(item);
+    const sign = schedules.attention(item);
+    const [last] = item.runs;
+    const { words, own } = sign === 'needs' && last.needs ? { words: last.needs, own: true } : schedules.line(item);
+    const group = sign ? 'new' : item.over ? 'ended' : now ? 'today' : !item.enabled ? 'paused' : daysTo(item.next) === 0 ? 'today' : 'upcoming';
+    const past = group === 'new' || group === 'ended';
+    return { id: item.key, group, sign, now, at: (past ? last?.at || item.last : item.next) || '', mark: planMark(item), title: item.name, line: words, own, away: item.away,
+      when: past ? [last || item.last ? App.format.relative(last?.at || item.last) : ''] : now ? [App.t('Running now')] : group === 'paused' ? [] : ahead(item.next),
+      open: opener => openDetail(item.key, opener) };
+  }
+
+  function row({ id, group, sign, now, mark, title, line, own, when, away, open: run }) {
+    const item = el('li', 'aw-row is-' + group + (away ? ' is-away' : ''));
+    item.dataset.watchId = id;
     const open = el('button', 'aw-open');
     open.type = 'button';
-    open.setAttribute('aria-haspopup', 'dialog');
+    if (sign) open.append(el('span', 'visually-hidden', App.t(SIGNS[sign])));
     const text = el('span', 'aw-text');
-    const line = (isFinding(watch) ? data : el)('span', 'aw-line', lineOf(watch));
-    // The section already says "Paused" or "Ended". Keep actual findings,
-    // requests for a decision, and specific reasons why a Watch ended.
-    const last = shownRun(watch);
-    if (nativeTabs() && !isFinding(watch) && last?.outcome !== 'needs_you'
-        && (state === 'paused' || (state === 'ended' && !last?.summary && watch.ended === 'user'))) line.hidden = true;
-    const meta = el('span', 'aw-meta', state === 'ended' ? '' : scheduleOf(watch));
-    meta.setAttribute('data-i18n-skip', '');
-    meta.hidden = !meta.textContent;
-    text.append(data('span', 'aw-title', watch.task), line, meta);
-    const pulse = el('span', 'aw-pulse');
-    const all = looksOf(watch);
-    const looks = all.slice(-PULSE);
-    const said = el('span', 'visually-hidden', pulseSaid(looks, { first: onlyFirst(watch, all) }));
-    said.setAttribute('data-i18n-skip', '');
-    const next = el('span', 'aw-next' + (looking(watch) ? ' is-now' : ''), nextOf(watch));
-    next.setAttribute('data-i18n-skip', '');
-    pulse.append(said, dots(looks, { next: state === 'running', now: looking(watch) }), next);
-    // The phone's row says its state by this dot instead of the picture.
-    const mark = el('span', 'aw-state' + (looking(watch) ? ' is-now' : ''));
-    mark.setAttribute('aria-hidden', 'true');
-    open.append(mark, picture(watch), text, pulse, glyph('chevron', 'aw-chevron'));
-    open.addEventListener('click', () => openDetail(watch.id, open));
+    text.append(data('span', 'aw-title', title));
+    if (line) text.append((own ? data : el)('span', 'aw-line', line));
+    open.append(mark, text);
+    const [day, time] = when;
+    if (day || time || sign) {
+      const box = el('span', 'aw-when' + (now ? ' is-now' : ''));
+      box.setAttribute('data-i18n-skip', '');
+      if (sign) box.append(signDot(sign));
+      if (day) box.append(el('span', '', day));
+      // A phone keeps the day alone: the panel has the hour.
+      if (time) box.append(el('span', day ? 'aw-when-hour' : '', (day ? ', ' : '') + time));
+      open.append(box);
+    }
+    if (!sign || planById(id)) open.setAttribute('aria-haspopup', 'dialog');
+    open.addEventListener('click', () => run(open));
     item.append(open);
     return item;
   }
 
-  function watchingSection(watches) {
-    const box = el('section', 'aw-section is-watching');
-    const top = el('div', 'aw-section-head');
-    const head = el('h2', 'aw-section-title', App.t('Watching'));
-    head.id = 'awWatchingTitle';
-    box.setAttribute('aria-labelledby', head.id);
-    const caption = el('span', 'aw-section-caption', App.t('Last {n} looks', { n: PULSE }));
-    caption.setAttribute('aria-hidden', 'true');
-    top.append(head, caption);
+  function listOf(entries) {
     const list = el('ul', 'aw-list');
-    watches.forEach(watch => list.append(row(watch)));
-    box.append(top, list);
-    return box;
+    entries.forEach(entry => list.append(row(entry)));
+    return list;
   }
 
-  // The phone's groups: a quiet heading over rows of the same kind.
-  function groupSection(key, label, watches) {
-    const box = el('section', 'aw-section is-group is-' + key);
-    const head = el('h2', 'aw-section-title', label);
-    head.id = 'awGroup-' + key;
-    box.setAttribute('aria-labelledby', head.id);
-    const list = el('ul', 'aw-list');
-    watches.forEach(watch => list.append(row(watch)));
-    box.append(head, list);
-    return box;
+  const GROUPS = [['new', 'New'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['paused', 'Paused']];
+  const timeOf = entry => Date.parse(entry.at) || 0;
+
+  // What needs the reader leads the new ones, then the latest; what runs now
+  // leads today; ahead, the next one. Without a time it stands last.
+  function inOrder(group, entries) {
+    if (group === 'new' || group === 'ended') return entries.sort((a, b) => (b.sign === 'needs') - (a.sign === 'needs') || timeOf(b) - timeOf(a));
+    return entries.sort((a, b) => b.now - a.now || (timeOf(a) || Infinity) - (timeOf(b) || Infinity) || 0);
+  }
+
+  function sections(entries) {
+    const fragment = document.createDocumentFragment();
+    for (const [key, label] of GROUPS) {
+      const own = inOrder(key, entries.filter(entry => entry.group === key));
+      if (!own.length) continue;
+      const box = el('section', 'aw-section');
+      const head = el('h2', 'aw-section-title', App.t(label));
+      head.id = 'awGroup-' + key;
+      box.setAttribute('aria-labelledby', head.id);
+      box.append(head, listOf(own));
+      fragment.append(box);
+    }
+    return fragment;
+  }
+
+  // Whose the rows are, once there is more than one kind and enough of them
+  // for a look to be lost in.
+  const FEW = 6;
+  function sourcesOf(watches, tasks) {
+    if (watches.length + tasks.length <= FEW) return [];
+    const names = App.connect?.PROVIDERS || {};
+    return [...(watches.length ? [['consens', 'Watches']] : []),
+      ...Object.keys(names).filter(plan => tasks.some(item => item.plan === plan)).map(plan => [plan, names[plan].name])];
+  }
+
+  function filterBar(sources) {
+    const bar = el('div', 'aw-filter');
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', App.t('Show'));
+    for (const [key, name] of [['', App.t('All')], ...sources]) {
+      const choice = button('aw-filter-choice', name, () => {
+        page.filter = key;
+        page.refocus = { selector: `.aw-filter-choice[data-key="${key}"]` };
+        draw();
+      });
+      choice.dataset.key = key;
+      choice.setAttribute('data-i18n-skip', '');
+      choice.setAttribute('aria-pressed', String(page.filter === key));
+      bar.append(choice);
+    }
+    return bar;
   }
 
   // --- the empty page and the guest's ---------------------------------------------
@@ -464,14 +465,11 @@
 
   // --- the one field ------------------------------------------------------------
 
+  const showStarted = watch => focusWatch(watch.id, { open: false });
+
   function composer() {
     if (!page.composer && App.watchComposer) {
-      page.composer = App.watchComposer.create({ mode: 'inline', source: 'watch_page', onStarted(watch) {
-        focusWatch(watch.id, { open: false });
-      }, onSettle() {
-        // A field emptied and left closes again: the page under it moves once.
-        if (page.composer?.isEmpty()) page.composer.refresh();
-      } });
+      page.composer = App.watchComposer.create({ mode: 'hero', source: 'watch_page', onStarted: showStarted });
     }
     return page.composer;
   }
@@ -483,30 +481,16 @@
     return { node: active, selection: 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null };
   }
 
-  // Into the hero on the empty page, above the list otherwise; the same field,
-  // so what is typed survives a redraw.
-  function placeComposer(host, mode, typed = null) {
+  // The same field at every redraw, so what is typed survives it.
+  function placeComposer(host, typed = null) {
     const field = composer();
     if (!field || !host) return;
-    // In the page first: setMode measures the text's height, and a field
-    // outside the page has none.
-    if (field.element.parentElement !== host) host.append(field.element);
-    field.setMode(mode);
+    host.append(field.element);
+    // Measured in the page: outside of it the field has no height.
+    field.resize();
     if (typed?.node.isConnected && document.activeElement !== typed.node) {
       typed.node.focus({ preventScroll: true });
       if (typed.selection) typed.node.setSelectionRange(...typed.selection);
-    }
-  }
-
-  function composeHost() {
-    return document.getElementById('watchDashCompose');
-  }
-
-  function clearComposeHost() {
-    const host = composeHost();
-    if (host) {
-      host.hidden = true;
-      if (page.composer && page.composer.element.parentElement === host) page.composer.element.remove();
     }
   }
 
@@ -520,22 +504,21 @@
   // --- the foot: where findings go, the ended ones, the archive -----------------------
 
   function footer(ended, { empty = false } = {}) {
-    // Before the rest is there the foot only keeps its place: its words and
-    // its links depend on it, and none of them may change under the reader.
+    // Before the rest is there the foot only keeps its place: its links
+    // depend on it, and none of them may change under the reader.
     const waiting = page.telegram === null;
     const foot = el('footer', 'aw-foot' + (waiting ? ' is-waiting' : ''));
-    // Where findings go matters once something runs; the empty page keeps to its question.
-    if (!empty) {
-      const note = el('p', 'aw-foot-note');
-      const telegram = page.telegram?.connected === true;
-      note.append(glyph('bell', 'aw-foot-bell'),
-        el('span', '', App.t(telegram ? 'Findings also reach you by email and on Telegram.' : 'Findings also reach you by email.')),
-        document.createTextNode(' '),
-        button('text-link aw-foot-change', App.t('Change'), event => openNotifications(event.currentTarget)));
-      foot.append(note);
-    }
+    const said = App.planSchedules?.notes() || [];
+    const notes = said.filter(note => !note.link);
+    if (notes.length) foot.append(planNotes(notes));
     const links = el('div', 'aw-foot-links');
     const drawers = [];
+    // Where findings go matters once something runs; the empty page keeps to its question.
+    if (!empty) {
+      const notify = button('aw-foot-link', App.t('Notifications'), event => openNotifications(event.currentTarget));
+      notify.dataset.key = 'notify';
+      links.append(notify);
+    }
     const drawer = (key, label, count, open, fill) => {
       const id = 'awDrawer-' + key;
       const toggle = button('aw-foot-link', '', () => {
@@ -546,7 +529,7 @@
       toggle.dataset.key = key;
       toggle.setAttribute('aria-expanded', String(page[open]));
       toggle.setAttribute('aria-controls', id);
-      toggle.append(el('span', '', App.t(label)), el('span', 'aw-count', String(count)), glyph('chevron', 'aw-foot-chevron'));
+      toggle.append(el('span', '', App.t(label)), el('span', 'aw-count', String(count)));
       links.append(toggle);
       const box = el('section', 'aw-drawer is-' + key);
       box.id = id;
@@ -555,18 +538,38 @@
       if (page[open]) fill(box);
       drawers.push(box);
     };
-    if (ended.length) {
-      drawer('ended', 'Ended', ended.length, 'showEnded', box => {
-        const list = el('ul', 'aw-list');
-        ended.forEach(watch => list.append(row(watch)));
-        box.append(list);
-      });
-    }
+    if (ended.length) drawer('ended', 'Ended', ended.length, 'showEnded', box => box.append(listOf(inOrder('ended', ended))));
     if (page.archive.length) drawer('archive', 'Earlier Watches', page.archive.length, 'showArchive', archive);
+    for (const { key, words, link } of said.filter(note => note.link)) {
+      const out = el('a', 'aw-foot-link', link.label);
+      Object.assign(out, { href: link.href, target: '_blank', rel: 'noopener', title: words });
+      out.dataset.key = key;
+      out.setAttribute('data-i18n-skip', '');
+      links.append(out);
+    }
     if (links.childElementCount) foot.append(links);
     const fragment = document.createDocumentFragment();
     if (waiting || foot.childElementCount) fragment.append(foot, ...drawers);
     return fragment;
+  }
+
+  // What is to do about the computers and their plans, a quiet line each.
+  function planNotes(notes) {
+    const box = el('div', 'aw-notes');
+    for (const { key, words, action } of notes) {
+      const note = el('p', 'aw-note');
+      const said = el('span', '', words);
+      said.setAttribute('data-i18n-skip', '');
+      note.append(said);
+      if (action) {
+        const control = button('text-link aw-note-action', action.label, event => action.run(event.currentTarget));
+        control.dataset.key = key;
+        control.setAttribute('data-i18n-skip', '');
+        note.append(document.createTextNode(' '), control);
+      }
+      box.append(note);
+    }
+    return box;
   }
 
   function archive(box) {
@@ -704,7 +707,7 @@
         if (active && active !== document.body && !page.notify.dialog.contains(active)) return;
         // Its opener may have been drawn again (Telegram connected): the same control.
         const panel = page.detail?.sheet.dialog.open ? page.detail.sheet.main.querySelector('[data-focus-key="telegram"]') : null;
-        (panel || body()?.querySelector('.aw-foot-change'))?.focus({ preventScroll: true });
+        (panel || body()?.querySelector('.aw-foot-link[data-key="notify"]'))?.focus({ preventScroll: true });
       } });
     }
     fillNotifications();
@@ -729,8 +732,10 @@
     return (page.data?.watches || []).find(watch => watch.id === id) || null;
   }
 
+  const planById = id => plans().find(item => item.key === id) || null;
+
   function openDetail(id, opener) {
-    if (!watchById(id)) return;
+    if (!watchById(id) && !planById(id)) return;
     if (!page.detail?.sheet.dialog.isConnected) {
       const parts = sheet('wd-detail', '');
       App.modalDialog?.bind(parts.dialog, { onClose: () => {
@@ -744,7 +749,7 @@
       // A page's way back (top left on a phone); the cross stays for the panel.
       const back = el('span', 'wd-back');
       back.innerHTML = SVG.back;
-      back.append(el('span', 'wd-back-label', App.t('Watches')));
+      back.append(el('span', 'wd-back-label', App.t('Scheduled')));
       parts.close.append(back);
       page.detail = { sheet: parts, id: '', editing: '', draft: null };
     }
@@ -755,8 +760,14 @@
     page.detail.sheet.dialog.dataset.presentation = phone() ? 'page' : 'sheet';
     const native = nativePage();
     page.detail.sheet.close.setAttribute('aria-label',
-      native ? App.t('Back to {page}', { page: App.t('Watches') }) : App.t(phone() ? 'Back' : 'Close'));
+      native ? App.t('Back to {page}', { page: App.t('Scheduled') }) : App.t(phone() ? 'Back' : 'Close'));
     renderDetail();
+    // Its card has done its work; the panel says it now.
+    const task = planById(id);
+    if (task && App.planSchedules.attention(task)) {
+      App.planSchedules.look(task);
+      draw();
+    }
     const focus = native ? page.detail.sheet.title : page.detail.sheet.close;
     if (native) focus.tabIndex = -1;
     App.modalDialog?.open(page.detail.sheet.dialog, { opener, focus });
@@ -983,7 +994,7 @@
       // Its time stays in its own time zone ("Daily at 08:00 (Berlin time)"),
       // edited from anywhere; the reader's only for a Watch that has none.
       const changed = await act(watch, '', { method: 'PATCH', body: { interval: value.interval, run_time: value.run_time,
-        run_weekday: value.run_weekday, timezone: watch.timezone || (() => {
+        run_weekday: value.run_weekday, run_day: value.run_day, timezone: watch.timezone || (() => {
           try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { return 'UTC'; }
         })() } });
       save.disabled = false;
@@ -1048,9 +1059,92 @@
     return setting('telegram', 'Telegram', App.t('Not connected'), { action: setUp });
   }
 
+  // --- one task of a plan: its panel, to read only --------------------------------
+
+  function planRuns(item) {
+    const box = el('section', 'wd-finds is-runs');
+    box.append(el('h3', 'wd-finds-title', App.t('Last runs')));
+    if (!item.runs.length) {
+      box.append(el('p', 'wd-activity-empty', App.t('Nothing has run yet.')));
+      return box;
+    }
+    const list = el('ul', 'wd-finds-list');
+    for (const run of item.runs) {
+      const kind = planKind(run);
+      const entry = el('li', 'wd-find is-' + kind);
+      const words = run.text || run.needs;
+      const copy = el('span', 'wd-find-copy');
+      copy.append(words ? data('span', 'wd-find-text', words)
+        : el('span', 'wd-find-text is-quiet', App.t(run.state === 'running' ? 'Running now.' : kind === 'missed' ? 'It did not finish.' : 'It ran.')));
+      if (run.needs && run.needs !== words) copy.append(data('span', 'wd-find-needs', App.t('Needs you: {what}', { what: run.needs })));
+      if (run.due) {
+        const late = el('span', 'wd-find-late', App.t('Due {due}, ran {ran}', { due: App.format.time(run.due), ran: App.format.time(run.at) }));
+        late.setAttribute('data-i18n-skip', '');
+        copy.append(late);
+      }
+      if (run.url) {
+        const link = el('a', 'text-link wd-find-link', App.t('Open'));
+        Object.assign(link, { href: run.url, target: '_blank', rel: 'noopener' });
+        copy.append(link);
+      }
+      const when = el('span', 'wd-find-when', App.format.relative(run.at));
+      when.setAttribute('data-i18n-skip', '');
+      if (kind !== 'quiet') when.prepend(signDot(kind === 'needs' ? 'needs' : 'failed'));
+      entry.append(copy, when);
+      list.append(entry);
+    }
+    box.append(list);
+    return box;
+  }
+
+  function renderPlanDetail(item) {
+    const schedules = App.planSchedules;
+    const { sheet: parts } = page.detail;
+    const opened = parts.main.querySelector('.wd-prompt')?.open === true && parts.dialog.dataset.item === item.key;
+    parts.dialog.dataset.item = item.key;
+    parts.title.textContent = item.name;
+    parts.title.setAttribute('data-i18n-skip', '');
+    parts.head.replaceChildren(planMark(item, 'large'));
+    const now = schedules.running(item);
+    const status = el('p', 'wd-detail-status');
+    const words = el('span', '', now ? App.t('Running now') : item.over ? App.t('Ended') : !item.enabled ? App.t('Paused')
+      : item.next ? App.t('Next run {when}', { when: App.format.upcoming(item.next) }) : App.t('Active'));
+    words.setAttribute('data-i18n-skip', '');
+    status.append(el('span', 'wd-status-dot ' + (now ? 'is-now' : item.enabled && !item.over ? 'is-on' : 'is-off')), words);
+    const sections = [status];
+    if (item.about) sections.push(data('p', 'wd-plan-about', item.about));
+    sections.push(planRuns(item));
+    const facts = el('section', 'wd-settings is-facts');
+    facts.setAttribute('aria-label', App.t('Details'));
+    const fact = (key, label, value) => { if (value) facts.append(setting(key, App.t(label), value, { valueData: true })); };
+    fact('schedule', 'How often', schedules.rhythmText(item));
+    fact('place', 'Runs in', item.where === 'computer' ? App.t('{place} on {computer}', { place: schedules.placeOf(item), computer: item.computer }, 'watch schedule') : schedules.placeOf(item));
+    fact('folder', 'Folder', item.folder);
+    fact('model', 'Model', schedules.modelText(item.model));
+    sections.push(facts);
+    if (item.prompt) {
+      const prompt = el('details', 'wd-prompt');
+      prompt.open = opened;
+      prompt.append(el('summary', 'wd-prompt-title', App.t('What it is told')), data('p', 'wd-prompt-text', item.prompt));
+      sections.push(prompt);
+    }
+    const foot = el('div', 'wd-detail-actions');
+    const about = el('p', 'wd-plan-note', schedules.about(item));
+    about.setAttribute('data-i18n-skip', '');
+    foot.append(about);
+    if (item.url) {
+      const open = el('a', 'wd-button is-primary is-wide', App.t('Open at Claude'));
+      Object.assign(open, { href: item.url, target: '_blank', rel: 'noopener' });
+      foot.append(open);
+    }
+    parts.main.replaceChildren(...sections, foot);
+  }
+
   function renderDetail({ focus = '' } = {}) {
     const detail = page.detail;
     if (!detail?.id) return;
+    const task = planById(detail.id);
+    if (task) { renderPlanDetail(task); return; }
     const watch = watchById(detail.id);
     if (!watch) { closeDetail(); return; }
     const { sheet: parts } = detail;
@@ -1087,55 +1181,12 @@
   // --- the page ---------------------------------------------------------------
 
   function syncHead() {
-    const pageBox = document.getElementById('watchDashboard');
-    const status = document.getElementById('watchDashStatus');
-    const limit = document.getElementById('watchDashLimit');
     const info = page.data;
-    const watches = Array.isArray(info?.watches) ? info.watches : [];
-    const active = watches.filter(watch => watch.status === 'active');
-    if (status) {
-      status.classList.remove('is-now', 'is-off');
-      let text = '';
-      if (info && active.some(looking)) {
-        text = App.t('Looking now');
-        status.classList.add('is-now');
-      } else if (info && active.length) {
-        const soonest = active.map(watch => watch.next_run_at).filter(Boolean).sort()[0];
-        text = soonest ? App.t('Next look {when}', { when: App.format.upcoming(soonest) }) : '';
-      } else if (info && watches.some(watch => watch.status === 'paused')) {
-        text = App.t('All your Watches are paused.');
-        status.classList.add('is-off');
-      }
-      const words = status.querySelector('.wd-status-text') || el('span', 'wd-status-text');
-      words.setAttribute('data-i18n-skip', '');
-      if (words.textContent !== text) words.textContent = text;
-      if (!words.isConnected) status.replaceChildren(el('span', 'wd-status-dot'), words);
-      status.classList.toggle('is-empty', !text);
-    }
-    if (limit) {
-      if (!info) {
-        limit.hidden = true;
-      } else {
-        limit.hidden = false;
-        const count = Number(info.active_count) || 0;
-        const max = Number(info.active_limit) || 0;
-        const text = App.t('{count} of {limit} running', { count, limit: max });
-        // aria-live: said again only when it changed.
-        if (limit.dataset.said !== text) {
-          limit.dataset.said = text;
-          const meter = el('span', 'wd-meter');
-          meter.setAttribute('aria-hidden', 'true');
-          if (max > 0 && max <= 10) {
-            for (let index = 0; index < max; index += 1) meter.append(el('span', 'wd-meter-step' + (index < count ? ' is-on' : '')));
-          }
-          const words = el('span', 'wd-meter-text', text);
-          words.setAttribute('data-i18n-skip', '');
-          limit.replaceChildren(meter, words);
-        }
-      }
-    }
+    const start = document.getElementById('watchDashNew');
+    const empty = !info || idle(info);
+    if (start) start.hidden = empty;
     App.agentWatch?.syncSidebar?.(info);
-    pageBox?.classList.toggle('is-empty', Boolean(info) && idle(info));
+    document.getElementById('watchDashboard')?.classList.toggle('is-empty', Boolean(info) && empty);
   }
 
   // Where focus was before a redraw: the same control of the same Watch after it.
@@ -1146,7 +1197,8 @@
     const item = active.closest('[data-watch-id]');
     if (item) return { id: item.dataset.watchId };
     if (active.classList.contains('aw-foot-link')) return { selector: `.aw-foot-link[data-key="${active.dataset.key}"]` };
-    if (active.classList.contains('aw-foot-change')) return { selector: '.aw-foot-change' };
+    if (active.classList.contains('aw-filter-choice')) return { selector: `.aw-filter-choice[data-key="${active.dataset.key}"]` };
+    if (active.classList.contains('aw-note-action')) return { selector: `.aw-note-action[data-key="${active.dataset.key}"]` };
     return null;
   }
 
@@ -1154,7 +1206,7 @@
     if (!place) return;
     const host = body();
     const target = place.id
-      ? host?.querySelector(`.aw-row[data-watch-id="${cssId(place.id)}"] .aw-open, .aw-card[data-watch-id="${cssId(place.id)}"]`)
+      ? host?.querySelector(`.aw-row[data-watch-id="${cssId(place.id)}"] .aw-open`)
         || nearest(place.id)
       : host?.querySelector(place.selector);
     target?.focus({ preventScroll: true });
@@ -1162,36 +1214,24 @@
 
   // The Watch's own row is gone (ended into the closed "Ended" drawer, or
   // deleted with its chat): the nearest place that is there, never the page
-  // itself. The drawer's toggle for an ended one, else
-  // the first Watch, else the field that starts one.
+  // itself. The drawer's toggle for an ended one, else the first row, else
+  // the field that starts one.
   function nearest(id) {
     const host = body();
     if (!host) return null;
     const watch = watchById(id);
     const ended = watch && stateOf(watch) === 'ended' ? host.querySelector('.aw-foot-link[data-key="ended"]') : null;
-    return ended || host.querySelector('.aw-row .aw-open, .aw-card')
+    return ended || host.querySelector('.aw-row .aw-open')
       || (page.composer?.element.isConnected ? page.composer.element.querySelector('.wc-task') : null);
   }
 
-  function grouped() {
-    const watches = Array.isArray(page.data.watches) ? page.data.watches : [];
-    const groups = { needs: [], fresh: [], watching: [], ended: [] };
-    watches.forEach(watch => groups[stateOf(watch)].push(watch));
-    // Newest finding first; a running Watch by its next run, the paused ones last.
-    const latest = (a, b) => String(shownRun(b)?.at || b.created_at || '').localeCompare(String(shownRun(a)?.at || a.created_at || ''));
-    groups.needs.sort(latest);
-    groups.fresh.sort(latest);
-    groups.ended.sort(latest);
-    groups.watching.sort((a, b) => (a.status === 'paused') - (b.status === 'paused')
-      || String(a.next_run_at || '').localeCompare(String(b.next_run_at || '')));
-    return groups;
+  const shows = source => !page.filter || page.filter === source;
+
+  function entriesNow() {
+    return [...(shows('consens') ? page.data.watches || [] : []).map(watchEntry), ...plans().filter(item => shows(item.plan)).map(planEntry)];
   }
 
-  // On a phone the ended ones are a group of the list, not a drawer of the foot.
-  function footOf(groups) {
-    const empty = idle(page.data);
-    return footer(phone() && !empty ? [] : groups.ended, { empty });
-  }
+  const footOf = entries => footer(entries.filter(entry => entry.group === 'ended'), { empty: idle(page.data) });
 
   function draw() {
     const host = body();
@@ -1199,36 +1239,22 @@
     const typed = typing();
     const place = focusedPlace() || page.refocus;
     page.refocus = null;
-    const groups = grouped();
     const empty = idle(page.data);
     const fragment = document.createDocumentFragment();
-    let heroBox = null;
+    const heroBox = empty ? hero() : null;
     if (empty) {
-      heroBox = hero();
+      page.filter = '';
       fragment.append(heroBox);
     } else {
-      if (groups.needs.length || groups.fresh.length) fragment.append(sinceSection(groups.needs, groups.fresh));
-      if (phone()) {
-        const active = groups.watching.filter(watch => watch.status !== 'paused');
-        const paused = groups.watching.filter(watch => watch.status === 'paused');
-        if (active.length) fragment.append(groupSection('active', App.t('Active'), active));
-        if (paused.length) fragment.append(groupSection('paused', App.t('Paused'), paused));
-        if (groups.ended.length) fragment.append(groupSection('ended', App.t('Ended'), groups.ended));
-      } else if (groups.watching.length) {
-        fragment.append(watchingSection(groups.watching));
-      }
+      const sources = sourcesOf((page.data.watches || []).filter(watch => stateOf(watch) !== 'ended'), plans().filter(item => !item.over));
+      if (!sources.some(([key]) => key === page.filter)) page.filter = '';
+      if (sources.length > 1) fragment.append(filterBar(sources));
     }
-    fragment.append(footOf(groups));
-    if (empty) {
-      clearComposeHost();
-      host.replaceChildren(fragment);
-      placeComposer(heroBox.querySelector('.aw-hero-compose'), 'hero', typed);
-    } else {
-      const compose = composeHost();
-      if (compose) compose.hidden = false;
-      placeComposer(compose, 'inline', typed);
-      host.replaceChildren(fragment);
-    }
+    const entries = entriesNow();
+    if (!empty) fragment.append(sections(entries));
+    fragment.append(footOf(entries));
+    host.replaceChildren(fragment);
+    if (empty) placeComposer(heroBox.querySelector('.aw-hero-compose'), typed);
     syncComposerOptions();
     host.removeAttribute('aria-busy');
     syncHead();
@@ -1247,7 +1273,7 @@
   function followFirstRuns() {
     clearTimeout(page.follow);
     page.follow = null;
-    const pending = (page.data?.watches || []).some(watch => looking(watch));
+    const pending = (page.data?.watches || []).some(watch => looking(watch)) || plans().some(App.planSchedules?.running || (() => false));
     if (!pending) {
       page.followTries = 0;
       return;
@@ -1267,10 +1293,13 @@
     const token = ++page.token;
     const list = ui().api('GET', '/agent/watches');
     const rest = page.rest = loadRest();
+    const others = App.planSchedules?.soon();
     const agent = await list;
     // A wide empty page centres its field, so a foot that came later would
     // push the field up.
     if (page.telegram === null && !phone() && idle(agent)) await rest;
+    // Nor may it turn into a list a moment later, where a computer has tasks to show.
+    if (!page.data && idle(agent)) await others;
     if (token !== page.token) return false;
     page.data = agent;
     return true;
@@ -1305,7 +1334,7 @@
     if (foot) {
       const place = focusedPlace();
       host.querySelectorAll('.aw-drawer').forEach(drawer => drawer.remove());
-      foot.replaceWith(footOf(grouped()));
+      foot.replaceWith(footOf(entriesNow()));
       if (!host.contains(document.activeElement)) restoreFocus(place);
     }
     const panel = page.detail?.sheet;
@@ -1324,7 +1353,6 @@
       if (await load()) draw();
     } catch (error) {
       if (!page.data) {
-        clearComposeHost();
         host.replaceChildren(failureNote(App.userError(error, { fallback: 'Watches could not be loaded. Try again.' })));
         host.removeAttribute('aria-busy');
       }
@@ -1351,9 +1379,8 @@
     document.getElementById('watchDashboard')?.classList.add('is-empty');
     const typed = typing();
     const box = hero({ guest: true, message });
-    clearComposeHost();
     host.replaceChildren(box);
-    if (!message) placeComposer(box.querySelector('.aw-hero-compose'), 'hero', typed);
+    if (!message) placeComposer(box.querySelector('.aw-hero-compose'), typed);
     host.removeAttribute('aria-busy');
     if (page.pending) {
       const pending = page.pending;
@@ -1365,13 +1392,12 @@
   function renderSkeleton() {
     const host = body();
     if (!host) return;
-    clearComposeHost();
     host.innerHTML = App.watchSkeleton?.() || '<div class="wd-skeleton skeleton-group" role="status" aria-label="Loading your watches"></div>';
     host.setAttribute('aria-busy', 'true');
   }
 
-  // A Watch to show: its card stands out, its row opens its panel (the pill
-  // under an answer says "Watching" and comes here).
+  // A Watch to show (the pill under an answer says "Watching" and comes
+  // here): a new one stands out, any other opens its panel too.
   // The wish waits only for the list's first drawing: once it is drawn, a
   // Watch ended elsewhere (the pill still says "Watching") shows in the
   // opened "Ended" drawer, and one that is gone is forgotten. A wish kept
@@ -1380,8 +1406,7 @@
     const wanted = String(id || '');
     page.focus = wanted ? { id: wanted, open } : null;
     const host = body();
-    const target = wanted && (host?.querySelector(`.aw-card[data-watch-id="${cssId(wanted)}"]`)
-      || host?.querySelector(`.aw-row[data-watch-id="${cssId(wanted)}"] .aw-open`));
+    const target = wanted && host?.querySelector(`.aw-row[data-watch-id="${cssId(wanted)}"] .aw-open`);
     const watch = watchById(wanted);
     if (!target) {
       if (!page.data || !host) return;
@@ -1396,17 +1421,21 @@
     page.focus = null;
     target.scrollIntoView({ block: 'center', behavior: App.motion?.reduced?.() ? 'auto' : 'smooth' });
     target.focus({ preventScroll: true });
-    const item = target.closest('.aw-row, .aw-card');
+    const item = target.closest('.aw-row');
     item?.classList.add('is-focused');
     setTimeout(() => item?.classList.remove('is-focused'), 1600);
-    if (open && watch && target.classList.contains('aw-open')) openDetail(watch.id, target);
+    if (open && watch && !target.querySelector('.aw-sign')) openDetail(watch.id, target);
   }
 
-  // Every start on this page comes here (watch.js startWatch): the field
-  // takes the words and the focus.
-  function compose({ task = '' } = {}) {
+  // Every start on this page comes here (watch.js startWatch, "New Watch"):
+  // into the field of the empty page, else a sheet.
+  function compose({ task = '', trigger = null } = {}) {
     const field = composer();
     if (!field) return false;
+    if (page.data && !idle(page.data)) {
+      App.watchSheet?.open({ task, trigger: trigger || document.getElementById('watchDashNew'), source: 'watch_page', onStarted: showStarted });
+      return true;
+    }
     if (!field.element.isConnected) {
       page.pending = { task };
       return true;
@@ -1469,6 +1498,8 @@
     if (ended) renderDetail({ focus: 'chat' });
   }
 
+  const isOpen = () => document.getElementById('watchDashboard')?.hidden === false;
+
   function addCreated(watch) {
     if (watch?.task) replace(watch);
   }
@@ -1481,6 +1512,8 @@
     page.telegram = null;
     page.showEnded = false;
     page.showArchive = false;
+    page.filter = '';
+    App.planSchedules?.reset();
     page.pending = null;
     clearTimeout(page.follow);
     page.follow = null;
@@ -1496,13 +1529,14 @@
     if (!page.data || event.detail?.loaded || event.detail?.page) return;
     if (event.detail?.watch) replace(event.detail.watch);
   });
+  // Their computers answer when they do, and the open page follows.
+  App.planSchedules?.subscribe(() => { if (page.data && isOpen()) draw(); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && page.data && document.getElementById('watchDashboard')?.hidden === false) {
       load().then(fresh => { if (fresh) draw(); }).catch(() => {});
     }
   });
-  // Across 640px the rows change their order (groups or one list).
-  PHONE?.addEventListener?.('change', () => { if (page.data) draw(); });
+  document.getElementById('watchDashNew')?.addEventListener('click', event => compose({ trigger: event.currentTarget }));
   App.watchDashboard = {
     render, refresh: render, renderGuest, renderSkeleton, focusWatch, addCreated, compose,
     // The page keeps nothing pending (deleting is "End", taken back by no Undo).

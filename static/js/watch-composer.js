@@ -1,16 +1,14 @@
 // The one field that starts a Watch: a Watch is a sentence. The user writes what the Agent should keep an eye
-// on, how often and, optionally, when to stop. The Watches page uses
-// chips; the dialog under an answer has its own rows and an explicit
-// Start action. Both post to /agent/watches. The Watches page holds one
-// (watch-dashboard.js: large on its empty page, a slim field above the
-// list that opens as it is focused), the sheet of the Watch pill under an
-// answer another (watch-sheet.js, in that chat). The schedule picker is
+// on, how often and, optionally, when to stop. The empty page Scheduled
+// (watch-dashboard.js) holds the large one with chips; the sheet, of its
+// "New Watch" and of the pill under an answer (watch-sheet.js), has rows and
+// an explicit Start. Both post to /agent/watches. The schedule picker is
 // also the detail panel's (watch-dashboard.js, "How often").
 //
-//   const composer = App.watchComposer.create({ mode: 'hero'|'inline'|'sheet',
-//     chatId, task, source, onStarted, onSettle });
+//   const composer = App.watchComposer.create({ mode: 'hero'|'sheet',
+//     chatId, task, source, onStarted });
 //   composer.element, .focus(), .setTask(text, { interval, starter, goalExample }), .setOptions({
-//     intervals, limitReached }), .setMode(mode), .reset(), .isEmpty(), .hasDraft()
+//     intervals, limitReached }), .reset(), .isEmpty(), .hasDraft()
 //   `starter`: the words only begin a sentence (the empty page's "Ways to
 //   begin"); Start waits until the user has written on from them, since
 //   the words alone name nothing to watch.
@@ -20,8 +18,8 @@
   'use strict';
   const App = window.App = window.App || {};
   // Shortest first, as the server orders them (agent_watches.ORDER).
-  const ORDER = ['hourly', 'every_6_hours', 'daily', 'weekly'];
-  const TIMED = new Set(['daily', 'weekly']);
+  const ORDER = ['hourly', 'every_6_hours', 'daily', 'weekdays', 'weekly', 'monthly'];
+  const TIMED = new Set(['daily', 'weekdays', 'weekly', 'monthly']);
   const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const DEFAULT_TIME = '08:00';
   const { intervalLabel, weekdayToday } = App.watchFields;
@@ -34,7 +32,6 @@
     pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15.6 5.2 3.2 3.2M4.5 19.5l4.3-1.1L20 7.2a2.26 2.26 0 0 0-3.2-3.2L5.6 15.2Z"/></svg>',
     flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20.5V4"/><path d="M5.5 4.5h11l-2.2 4 2.2 4h-11"/></svg>',
     send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>',
-    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
     clear: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>',
   };
@@ -72,8 +69,9 @@
     const interval = ORDER.includes(value.interval) ? value.interval : 'daily';
     const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(value.run_time || '') ? value.run_time : DEFAULT_TIME;
     const weekday = WEEKDAYS.includes(value.run_weekday) ? value.run_weekday : weekdayToday();
+    const day = Number.isInteger(value.run_day) && value.run_day >= 1 && value.run_day <= 31 ? value.run_day : new Date().getDate();
     return { interval, run_time: TIMED.has(interval) ? time : '', run_weekday: interval === 'weekly' ? weekday : '',
-      time, weekday };
+      run_day: interval === 'monthly' ? day : 0, time, weekday, day };
   }
 
   // The schedule as the app writes it everywhere (watch-fields.js).
@@ -116,6 +114,22 @@
     time.setAttribute('data-i18n-skip', '');
     timeLabel.htmlFor = time.id;
     timeRow.append(timeLabel, time);
+    const dateRow = node('div', 'wc-time-row');
+    const dateLabel = node('label', 'wc-time-label', 'Day of the month');
+    const date = node('select', 'wc-time');
+    date.id = id + '-date';
+    date.setAttribute('data-i18n-skip', '');
+    dateLabel.htmlFor = date.id;
+    for (let day = 1; day <= 31; day += 1) {
+      const option = node('option', '', String(day));
+      option.value = String(day);
+      date.append(option);
+    }
+    date.addEventListener('change', () => {
+      state.day = Number(date.value);
+      sync(true);
+    });
+    dateRow.append(dateLabel, date);
     const note = node('div', 'wc-picker-note');
 
     const segmentButtons = ORDER.map(value => {
@@ -188,7 +202,7 @@
     root.append(caption, segments, days, timeRow, note);
 
     function value() {
-      return normalizeSchedule({ interval: state.interval, run_time: state.time, run_weekday: state.weekday });
+      return normalizeSchedule({ interval: state.interval, run_time: state.time, run_weekday: state.weekday, run_day: state.day });
     }
 
     function sync(changed) {
@@ -213,7 +227,11 @@
         button.setAttribute('aria-checked', String(on));
         button.tabIndex = on ? 0 : -1;
       });
+      segments.classList.toggle('is-two-rows', segmentButtons.filter(button => !button.hidden).length > 4);
       days.hidden = state.interval !== 'weekly';
+      if (state.interval === 'monthly') timeRow.before(dateRow);
+      else dateRow.remove();
+      date.value = String(state.day);
       timeRow.hidden = !TIMED.has(state.interval);
       if (!precise) fillTimes();
       if (time.value !== state.time) time.value = state.time;
@@ -259,7 +277,7 @@
     const id = 'wc' + (++serial);
     const sheet = config.mode === 'sheet';
     const native = !sheet && document.documentElement.classList.contains('native-tabs-ready');
-    const options = { mode: 'inline', chatId: '', source: '', onStarted: null, onSettle: null, ...config };
+    const options = { mode: 'hero', chatId: '', source: '', onStarted: null, ...config };
     const state = { schedule: normalizeSchedule(config.schedule), goal: '', editingGoal: false, busy: false,
       intervals: null, limitReached: false, loaded: false, popover: false, errorKind: '', starter: '', pressing: false };
 
@@ -268,7 +286,6 @@
     form.setAttribute('aria-label', App.t('New Watch'));
     const label = node('label', 'visually-hidden', 'What should the Agent keep an eye on?');
     label.htmlFor = id + '-task';
-    const lead = icon('plus', 'wc-lead');
     const task = node('textarea', 'wc-task');
     task.id = id + '-task';
     task.rows = 1;
@@ -276,14 +293,12 @@
     task.setAttribute('data-i18n-skip', '');
     task.setAttribute('autocomplete', 'off');
     task.setAttribute('enterkeyhint', sheet ? 'done' : 'go');
-    // The placeholder is ours (translated); what is typed stays as written.
-    task.placeholder = App.t('Tell me when registration for IRONMAN Hamburg 2027 opens');
     const field = node(sheet ? 'label' : 'div', 'wc-field');
     if (sheet) {
       // The entire inset, including the pencil, is the text area's label.
       task.setAttribute('aria-label', App.t('What should the Agent keep an eye on?'));
       field.append(task, icon('pencil'));
-    } else field.append(lead, label, task);
+    } else field.append(label, task);
 
     const bar = node('div', 'wc-bar');
     const chips = node('div', 'wc-chips');
@@ -390,7 +405,7 @@
 
     function grow() {
       const area = form.dataset.level === 'goal' ? goal : task;
-      const max = area === goal ? 132 : options.mode === 'inline' ? 168 : 200;
+      const max = area === goal ? 132 : 200;
       area.style.height = 'auto';
       const height = area.scrollHeight;
       area.style.height = Math.min(height, max) + 'px';
@@ -436,7 +451,7 @@
       if (native && TIMED.has(interval)) {
         // The schedule, end condition and start button share a single row.
         // Keep the full interval and weekday for VoiceOver.
-        const day = interval === 'daily' ? App.t('Daily', null, 'watch schedule')
+        const day = interval !== 'weekly' ? intervalLabel(interval)
           : weekdayName(WEEKDAYS.indexOf(weekday), 'short').replace(/\.$/, '');
         whenText.textContent = App.t('{day} · {time}', { day, time });
         when.setAttribute('aria-label', schedule);
@@ -465,21 +480,7 @@
       task.readOnly = state.busy;
       goal.readOnly = state.busy;
       [when, goalAdd, goalClear, whenRow.button, goalRow.button].forEach(button => { button.disabled = state.busy; });
-      const rest = resting();
-      form.classList.toggle('is-resting', rest);
-      form.classList.toggle('is-collapsed', rest && options.mode === 'inline');
-    }
-
-    function setMode(mode) {
-      options.mode = mode;
-      form.classList.remove('is-hero', 'is-inline', 'is-sheet');
-      form.classList.add('is-' + mode);
-      task.rows = mode === 'hero' ? 2 : 1;
-      task.placeholder = mode === 'sheet' || (native && mode === 'hero') ? App.t('What should I watch for?')
-        : mode === 'inline' ? App.t('Keep an eye on something…')
-        : App.t('Tell me when registration for IRONMAN Hamburg 2027 opens');
-      sync();
-      grow();
+      form.classList.toggle('is-resting', resting());
     }
 
     // `kind` 'limit': the refusal of a full plan, which goes by itself once
@@ -678,9 +679,6 @@
         if (sheet) whenRow.button.focus();
         else submit();
       }
-      if (event.key === 'Escape' && options.mode === 'inline' && isEmpty()) {
-        task.blur();
-      }
     });
     form.addEventListener('focusin', () => {
       loadOptions();
@@ -695,7 +693,6 @@
       if (form.contains(document.activeElement) || state.popover || state.pressing) return;
       if (state.errorKind === 'limit' && isEmpty()) showError('');
       sync();
-      options.onSettle?.();
     }
     form.addEventListener('focusout', () => setTimeout(settleIfLeft, 0));
     form.addEventListener('pointerdown', () => {
@@ -711,13 +708,6 @@
       document.addEventListener('pointerup', released, true);
       document.addEventListener('pointercancel', released, true);
     }, true);
-    form.addEventListener('pointerdown', event => {
-      // A click anywhere on the slim field goes into it.
-      if (form.classList.contains('is-collapsed') && !event.target.closest('button, input, textarea')) {
-        event.preventDefault();
-        task.focus();
-      }
-    });
     form.addEventListener('submit', event => {
       event.preventDefault();
       submit();
@@ -742,7 +732,7 @@
       closePopover();
       const schedule = state.schedule;
       const payload = { task: text, goal: line(goal.value), interval: schedule.interval,
-        run_time: schedule.run_time, run_weekday: schedule.run_weekday, timezone: timezone(),
+        run_time: schedule.run_time, run_weekday: schedule.run_weekday, run_day: schedule.run_day, timezone: timezone(),
         ...(options.chatId ? { chat_id: options.chatId } : {}) };
       state.busy = true;
       showError('');
@@ -783,7 +773,7 @@
       // A text set while the field was not drawn (the sheet's dialog still
       // closed) was measured at no height at all.
       grow();
-      task.focus({ preventScroll: options.mode !== 'inline' });
+      task.focus({ preventScroll: true });
       if (end) task.setSelectionRange(task.value.length, task.value.length);
       sync();
     }
@@ -824,7 +814,11 @@
       }
     }) : null;
     measure?.observe(field);
-    setMode(options.mode);
+    form.classList.add(sheet ? 'is-sheet' : 'is-hero');
+    task.rows = sheet ? 1 : 2;
+    task.placeholder = sheet || native ? App.t('What should I watch for?') : App.t('Tell me when registration for IRONMAN Hamburg 2027 opens');
+    sync();
+    grow();
     if (config.task) setTask(config.task);
     return {
       element: form,
@@ -832,12 +826,10 @@
       resize: grow,
       setTask,
       setOptions,
-      setMode,
       reset,
       isEmpty,
       hasDraft: () => Boolean(line(goal.value)) || (Boolean(line(task.value)) && !unfinished()),
       isBusy: () => state.busy,
-      refresh: sync,
       load: loadOptions,
       destroy() {
         measure?.disconnect();

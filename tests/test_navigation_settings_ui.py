@@ -661,13 +661,9 @@ def test_watch_rows_have_no_left_rail():
     """A Watch row is frameless: its state is the words and one dot, never a
     coloured rail down its edge."""
     watch = read("static/css/components-watch.css")
-    row_rule = watch.split(".aw-row {", 1)[1].split("}", 1)[0]
-    card_rule = watch.split(".aw-card {", 1)[1].split("}", 1)[0]
-    capacity_rule = watch.split(".wd-capacity {", 1)[1].split("}", 1)[0]
+    row_rule = watch.split(".aw-open {", 1)[1].split("}", 1)[0]
 
-    assert "border-left" not in row_rule
-    assert "border-left" not in card_rule
-    assert "background" not in capacity_rule
+    assert "border: 0;" in row_rule and "border-left" not in row_rule
     assert ".watch-dash-stat" not in read("static/css/shell.css")
 
 

@@ -356,7 +356,7 @@ html.native-app {
       clip: auto;
       white-space: normal;
     }
-    & :is(.wd-status, .wd-capacity, .aw-hero-title) { display: none; }
+    & .aw-hero-title { display: none; }
     & .aw-hero {
       /* Always reserve one line for the tab title, even during keyboard
          animation. Only the field follows the keyboard. */
@@ -417,9 +417,8 @@ html.native-app {
   }
   html.native-tabs-ready body.keyboard-open.is-watch-view {
     & .aw-hero-compose { margin-top: auto; }
-    & #watchDashLimit { visibility: hidden; }
   }
-  html.native-tabs-ready .watch-page .wc:not(.is-collapsed) {
+  html.native-tabs-ready .watch-page .wc {
     & .wc-bar {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) 40px;
@@ -461,10 +460,6 @@ html.native-app {
   }
   html.native-tabs-ready .watch-page:not(.is-empty) .watch-page-inner,
   html.native-tabs-ready .watch-page.is-empty .aw-foot { padding-bottom: calc(var(--native-foot) + 32px); }
-  html.native-tabs-ready .aw-section.is-group .aw-text:has(.aw-line[hidden]) {
-    & .aw-meta { grid-column: 1 / -1; }
-    & .aw-meta::after { content: none; }
-  }
   html.native-tabs-ready body:not(.keyboard-open) .aw-hero-compose {
     /* Flow after the last row, including when a schedule, goal or translation
        takes two lines. A sticky field would cover the account link. */
@@ -787,7 +782,8 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
         & button { min-height: 44px; font-size: 17px; }
         & .wd-button { border-radius: var(--radius-pill); padding-inline: 23px; }
       }
-      & .wc-segments { grid-template-columns: repeat(4, auto); margin-top: 15px; }
+      & .wc-segments { margin-top: 15px; }
+      & .wc-segments:not(.is-two-rows) { grid-template-columns: repeat(4, auto); }
       & :is(.wc-segment, .wc-day) { min-height: 44px; font-size: 14px; }
       & .wc-days { gap: 0; }
       & .wc-time-label { font-size: 17px; }

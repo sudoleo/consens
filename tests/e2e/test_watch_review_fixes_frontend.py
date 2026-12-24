@@ -79,15 +79,15 @@ def test_the_page_lists_watches_by_what_they_need_and_opens_a_chat(browser, phas
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     try:
-        expect(page.locator(".aw-card")).to_have_count(2)
-        expect(page.locator(".aw-row")).to_have_count(1)
+        expect(page.locator(".aw-row.is-new")).to_have_count(2)
+        expect(page.locator(".aw-row")).to_have_count(3)
         titles = page.locator(".aw-section-title").all_text_contents()
-        assert titles == ["Since you last looked", "Watching"], titles
-        expect(page.locator(".aw-card.is-needs .aw-card-text")).to_have_text("The portal asks for a new login.")
+        assert titles[0] == "New" and titles[1:] in (["Today"], ["Upcoming"]), titles
+        expect(page.locator(".aw-row:has(.aw-sign.is-needs) .aw-line")).to_have_text("The portal asks for a new login.")
         page.locator('.aw-foot-link[data-key="archive"]').click()
         expect(page.locator(".aw-archive-link")).to_have_text("When does GPT-6 ship?")
         page.evaluate("() => { window.__opened = []; window.openBookmark = id => window.__opened.push(id); }")
-        page.locator('.aw-card[data-watch-id="found"]').click()
+        page.locator('.aw-row[data-watch-id="found"] .aw-open').click()
         page.wait_for_function("() => window.__opened.length === 1")
         assert page.evaluate("() => window.__opened") == ["agent_found"]
         assert ("POST", "seen", "found") in state["calls"]
@@ -120,30 +120,30 @@ def test_a_watch_is_paused_and_ended_from_its_panel(browser, phase4_server):
         context.close()
 
 
-def test_the_field_above_the_list_starts_a_watch_in_a_chat_of_its_own(browser, phase4_server):
+def test_new_watch_above_the_list_starts_one_in_a_chat_of_its_own(browser, phase4_server):
     state = {"calls": [], "watches": [_watch("w1", "Check the Garmin 965 price on bike-discount.de.")]}
     context, page = _real_firebase_page(browser, phase4_server, path="/app/watches",
                                         before_goto=lambda page: _watch_routes(page, state))
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     try:
-        field = page.locator("#watchDashCompose .wc")
-        expect(field).to_have_class(re.compile(r"\bis-collapsed\b"))
-        field.locator(".wc-task").click()
-        expect(field).not_to_have_class(re.compile(r"\bis-collapsed\b"))
-        field.locator(".wc-task").fill("Tell me when registration for IRONMAN Hamburg 2027 opens.")
-        field.locator(".wc-goal-add").click()
+        page.locator("#watchDashNew").click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        sheet.locator(".wc-task").fill("Tell me when registration for IRONMAN Hamburg 2027 opens.")
+        sheet.locator(".wc-row-goal").click()
         page.keyboard.type("registration is open")
-        field.locator(".wc-when").click()
-        field.locator('.wc-segment[data-interval="weekly"]').click()
-        expect(field.locator(".wc-when")).to_contain_text("Weekly on")
-        field.locator(".wc-task").press("Enter")
+        sheet.locator(".wc-done").click()
+        sheet.locator(".wc-row-when").click()
+        sheet.locator('.wc-segment[data-interval="weekly"]').click()
+        sheet.locator(".wc-done").click()
+        expect(sheet.locator(".wc-row-when")).to_contain_text("Weekly on")
+        sheet.locator(".wc-start").click()
         expect(page.locator('.aw-row[data-watch-id="new1"]')).to_be_visible()
         created = next(call[2] for call in state["calls"] if call[1] == "create")
         assert created["task"] == "Tell me when registration for IRONMAN Hamburg 2027 opens."
         assert created["goal"] == "registration is open" and created["interval"] == "weekly"
         assert "chat_id" not in created
-        expect(field.locator(".wc-task")).to_have_value("")
+        expect(sheet).to_have_count(0)
         assert not errors, errors
     finally:
         context.close()
@@ -169,7 +169,6 @@ def test_the_watch_page_opened_directly_loads_once(browser, phase4_server):
         expect(page.locator('.aw-row[data-watch-id="w1"]')).to_be_visible()
         page.wait_for_timeout(1500)
         assert counts == {"/agent/watches": 1, "/api/my/watches": 1, "/api/my/telegram": 1}, counts
-        expect(page.locator("#watchDashLimit")).to_have_text("1 of 5 running")
     finally:
         context.close()
 

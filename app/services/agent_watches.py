@@ -35,10 +35,12 @@ again.
 from __future__ import annotations
 
 import asyncio
+import calendar
 import logging
 import secrets
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -75,12 +77,16 @@ INTERVALS = {
     "hourly": timedelta(hours=1),
     "every_6_hours": timedelta(hours=6),
     "daily": timedelta(days=1),
+    "weekdays": timedelta(days=1),
     "weekly": timedelta(days=7),
+    "monthly": timedelta(days=28),
 }
 # Shortest first: what a tier allows is a tail of this order (allowed_intervals).
-ORDER = ("hourly", "every_6_hours", "daily", "weekly")
+ORDER = ("hourly", "every_6_hours", "daily", "weekdays", "weekly", "monthly")
 # These run at a local time of day; the shorter ones every N hours from the start.
-TIMED = frozenset({"daily", "weekly"})
+TIMED = frozenset({"daily", "weekdays", "weekly", "monthly"})
+# What a schedule is made of, on the Watch and in every answer.
+SCHEDULE = ("interval", "run_time", "run_weekday", "run_day", "timezone")
 DEFAULT_RUN_TIME = "08:00"
 
 # A run this far behind its time waits for the next one instead.
@@ -170,9 +176,10 @@ def fit_interval(interval: str, tier) -> str:
     return allowed[0] if allowed else "weekly"
 
 
-def validate_schedule(interval, run_time="", weekday="", timezone_name="") -> dict:
-    """The schedule as stored: daily and weekly at a local time (DEFAULT_RUN_TIME
-    when none is given), the shorter ones without one."""
+def validate_schedule(interval, run_time="", weekday="", timezone_name="", day=0, *, now: datetime | None = None) -> dict:
+    """The schedule as stored: from daily on at a local time (DEFAULT_RUN_TIME
+    when none is given), the shorter ones without one. A monthly one has its
+    day of the month (``run_day``), today's when none is given."""
     interval = str(interval or "")
     if interval not in INTERVALS:
         raise AgentWatchError("invalid_interval", "Choose how often the Watch runs.")
@@ -180,13 +187,36 @@ def validate_schedule(interval, run_time="", weekday="", timezone_name="") -> di
     try:
         if interval in TIMED:
             run_time, zone = watch_service.validate_run_schedule(run_time or DEFAULT_RUN_TIME, zone)
-            weekday = watch_service.validate_run_weekday(weekday, interval, has_run_time=True)
+            weekday = watch_service.validate_run_weekday(weekday if interval == "weekly" else "", interval, has_run_time=True)
         else:
             _time, zone = watch_service.validate_run_schedule(DEFAULT_RUN_TIME, zone)
             run_time = weekday = ""
+        if interval != "monthly":
+            day = 0
+        elif not day:
+            day = (now or utcnow()).astimezone(ZoneInfo(zone)).day
+        elif not isinstance(day, int) or not 1 <= day <= 31:
+            raise AgentWatchError("invalid_run_day", "Choose a day of the month from 1 to 31.")
     except watch_service.WatchError as exc:
         raise AgentWatchError(exc.code, exc.message) from None
-    return {"interval": interval, "run_time": run_time, "run_weekday": weekday, "timezone": zone}
+    return {"interval": interval, "run_time": run_time, "run_weekday": weekday, "run_day": day, "timezone": zone}
+
+
+def _on_its_days(schedule: dict, *, after: datetime) -> datetime:
+    """The first time after ``after`` on Monday to Friday, or on the day of the
+    month. A month without that day runs on its last one."""
+    zone = ZoneInfo(schedule["timezone"])
+    clock = time(*(int(part) for part in schedule["run_time"].split(":")))
+    date = after.astimezone(zone).date()
+    while True:
+        if schedule["interval"] == "weekdays":
+            fits = date.weekday() < 5
+        else:
+            fits = date.day == min(int(schedule.get("run_day") or 1), calendar.monthrange(date.year, date.month)[1])
+        moment = datetime.combine(date, clock, tzinfo=zone).astimezone(timezone.utc)
+        if fits and moment > after:
+            return moment
+        date += timedelta(days=1)
 
 
 def next_run(schedule: dict, *, now: datetime, previous: datetime | None = None) -> datetime:
@@ -195,6 +225,8 @@ def next_run(schedule: dict, *, now: datetime, previous: datetime | None = None)
     the next such local time, today when it is still ahead:
     watch_service.next_scheduled_run counts from a run that just happened."""
     interval = schedule["interval"]
+    if interval in {"weekdays", "monthly"}:
+        return _on_its_days(schedule, after=max(now, previous or now))
     if interval in TIMED:
         weekday = schedule.get("run_weekday") or ""
         if previous is None and not weekday:
@@ -227,7 +259,8 @@ def serialize(watch_id: str, data: dict) -> dict:
         "task": data.get("task") or "",
         "goal": data.get("goal") or "", "status": data.get("status") or STATUS_DONE,
         "interval": data.get("interval") or "", "run_time": data.get("run_time") or "",
-        "run_weekday": data.get("run_weekday") or "", "timezone": data.get("timezone") or "",
+        "run_weekday": data.get("run_weekday") or "", "run_day": int(data.get("run_day") or 0),
+        "timezone": data.get("timezone") or "",
         "next_run_at": nxt.isoformat() if isinstance(nxt, datetime) else None,
         "created_at": created.isoformat() if isinstance(created, datetime) else None,
         "runs": int(data.get("runs") or 0),
@@ -343,7 +376,7 @@ def chat_title(task: str) -> str:
 
 def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | None = None,
            goal: str | None = None, timezone_name: str = "", interval: str | None = None,
-           run_time: str | None = None, weekday: str | None = None, db=None,
+           run_time: str | None = None, weekday: str | None = None, day: int | None = None, db=None,
            now: datetime | None = None) -> dict:
     """Start a Watch in its chat. Three ways in:
 
@@ -375,7 +408,7 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
     own_chat = own and not chat_id
     if own_chat:
         # Checked before the chat exists: a refused Watch leaves no empty chat behind.
-        schedule = validate_schedule(interval or "daily", run_time or "", weekday or "", timezone_name)
+        schedule = validate_schedule(interval or "daily", run_time or "", weekday or "", timezone_name, day or 0, now=now)
         if schedule["interval"] not in allowed:
             raise AgentWatchError("interval_not_allowed", "Runs this often need a higher plan.", status=403)
         slots = _slots_ref(db, uid).get()
@@ -415,7 +448,8 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
             raise AgentWatchError("no_proposal", "This answer has no Watch to start.", status=404)
         schedule = validate_schedule(interval or proposal.get("interval") or "daily",
                                      proposal.get("run_time") if run_time is None else run_time,
-                                     proposal.get("run_weekday") if weekday is None else weekday, timezone_name)
+                                     proposal.get("run_weekday") if weekday is None else weekday, timezone_name,
+                                     proposal.get("run_day") if day is None else day, now=now)
         if schedule["interval"] not in allowed:
             raise AgentWatchError("interval_not_allowed", "Runs this often need a higher plan.", status=403)
         active = dict((slots.to_dict() or {}).get("active") or {}) if slots.exists else {}
@@ -508,6 +542,7 @@ def resume(uid: str, watch_id: str, *, tier, db=None, now: datetime | None = Non
         schedule = {"interval": interval,
                     "run_time": (data.get("run_time") or DEFAULT_RUN_TIME) if interval in TIMED else "",
                     "run_weekday": (data.get("run_weekday") or "") if interval == "weekly" else "",
+                    "run_day": int(data.get("run_day") or 1) if interval == "monthly" else 0,
                     "timezone": data.get("timezone") or "UTC"}
         patch = {"status": STATUS_ACTIVE, **schedule, "next_run_at": next_run(schedule, now=now), "retry_of": None,
                  "updated_at": now}
@@ -541,7 +576,7 @@ def set_channels(uid: str, watch_id: str, *, email: bool | None = None, telegram
 
 def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, telegram: bool | None = None,
            goal: str | None = None, interval: str | None = None, run_time: str | None = None,
-           weekday: str | None = None, timezone_name: str | None = None, db=None,
+           weekday: str | None = None, day: int | None = None, timezone_name: str | None = None, db=None,
            now: datetime | None = None) -> dict:
     """What the user changes on a Watch's page (PATCH): its channels, its
     goal ("" runs it until they end it) and how often it runs. A new
@@ -558,7 +593,7 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
         goal = _line(goal, GOAL_MAX_CHARS + 1)
         if len(goal) > GOAL_MAX_CHARS:
             raise AgentWatchError("invalid_goal", "Keep the goal to one short sentence.")
-    reschedules = any(value is not None for value in (interval, run_time, weekday, timezone_name))
+    reschedules = any(value is not None for value in (interval, run_time, weekday, day, timezone_name))
 
     def operation(tx):
         data = _owned(tx, db, uid, watch_id)
@@ -572,8 +607,9 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
             schedule = validate_schedule(
                 wanted, data.get("run_time") if run_time is None else run_time,
                 ((data.get("run_weekday") if weekday is None else weekday) or "") if wanted == "weekly" else "",
-                data.get("timezone") if timezone_name is None else timezone_name)
-            stored = {key: str(data.get(key) or "") for key in schedule}
+                data.get("timezone") if timezone_name is None else timezone_name,
+                data.get("run_day") if day is None else day, now=now)
+            stored = {key: data.get(key) or ("" if key != "run_day" else 0) for key in schedule}
             # Saved as it stands (the panel's Save without a change): nothing
             # moves, an hourly Watch's next run is not pushed out by an hour.
             if schedule != stored:
@@ -863,10 +899,10 @@ def claim(watch_id: str, *, now: datetime | None = None, db=None, tier=None) -> 
         if running and isinstance(running.get("started_at"), datetime) and now - running["started_at"] < RUN_STALE_AFTER:
             return None, "running"
         scheduled = data.get("retry_of") if isinstance(data.get("retry_of"), datetime) else attempt
-        schedule = {key: data.get(key) for key in ("interval", "run_time", "run_weekday", "timezone")}
+        schedule = {key: data.get(key) for key in SCHEDULE}
         if tier is not None and schedule["interval"] not in allowed_intervals(tier):
             schedule = validate_schedule(fit_interval(schedule["interval"], tier), schedule["run_time"],
-                                         schedule["run_weekday"], schedule["timezone"])
+                                         schedule["run_weekday"], schedule["timezone"], schedule["run_day"], now=now)
         following = next_run(schedule, now=now, previous=scheduled)
         if now - scheduled > LATE_AFTER:
             tx.update(ref, {**schedule, "next_run_at": following, "retry_of": None, "last_skipped_at": now,

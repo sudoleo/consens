@@ -29,6 +29,7 @@ import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
 import { Running } from "./running.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
+import { Schedules } from "./schedules.mjs";
 import { ChatStore } from "./store.mjs";
 import { waits } from "./tasks.mjs";
 import { VERSION } from "./version.mjs";
@@ -109,9 +110,12 @@ export class App {
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
+    const schedules = new Schedules({
+      home: this.access.home, log, claude: () => (["ready", "limited"].includes(this.providers.states.claude?.state) && drivers.claude?.program?.command) || "",
+    });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, changes: this.changes, lookup: this.lookup, hosting: this.hosting, terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({

@@ -1,9 +1,8 @@
-// The sheet that starts a Watch away from the Watches page
-// (agent_watches.py; the same field as the page, watch-composer.js): the
-// Watch pill under an answer starts one in
-// that chat, its question already written. On the Watches page every start
-// goes to the page's own field instead (watch.js startWatch). The Watch the
-// Agent prepared itself has its card under the answer (agent-watch.js).
+// The sheet that starts a Watch (agent_watches.py, watch-composer.js): from
+// the pill under an answer in that chat, its question already written, and
+// from "New Watch" on the page Scheduled, whose empty page has the field
+// itself (watch-dashboard.js compose). The Watch the Agent prepared itself
+// has its card under the answer (agent-watch.js).
 //
 //   App.watchSheet.open({ chatId, task, trigger, source, onStarted })
 (function () {

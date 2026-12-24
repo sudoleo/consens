@@ -23,7 +23,7 @@ pytestmark = pytest.mark.usefixtures("deepseek_default_agent")
 
 TASK = "Check on ironman.com whether registration for IRONMAN Hamburg 2027 is open."
 WATCH = {"task": TASK, "goal": "Registration is open", "interval": "daily"}
-PROPOSAL = {"task": TASK, "goal": "Registration is open", "interval": "daily", "run_time": "", "run_weekday": ""}
+PROPOSAL = {"task": TASK, "goal": "Registration is open", "interval": "daily", "run_time": "", "run_weekday": "", "run_day": 0}
 
 
 def outlook(**fields):
@@ -292,7 +292,7 @@ def test_no_watch_tool_with_google_data_in_a_temporary_chat_or_without_compariso
     ({"task": "Check"}, "task"),
     ({"task": "Check " + "x" * agent_watches.TASK_MAX_CHARS}, "task"),
     ({"task": TASK, "goal": "x" * 201}, "goal"),
-    ({"task": TASK, "interval": "monthly"}, "interval"),
+    ({"task": TASK, "interval": "yearly"}, "interval"),
     ({"task": TASK, "run_time": "8 am"}, "run_time"),
     ({"task": TASK, "visibility": "public"}, "visibility"),
 ])
@@ -338,7 +338,7 @@ def test_the_mock_run_prepares_a_watch_for_browser_tests(store):
     loop.watch_tools.mock_turn("Watch: Check whether the next iPhone ships.")
     assert store.get_turn(UID, loop.chat_id, loop.turn_id)["agent_watch"] == {
         "task": "Check whether the next iPhone ships.", "goal": "It is officially announced",
-        "interval": "daily", "run_time": "", "run_weekday": ""}
+        "interval": "daily", "run_time": "", "run_weekday": "", "run_day": 0}
 
 
 def test_saved_turns_keep_the_proposal_and_a_runs_outcome():

@@ -2222,10 +2222,10 @@ class WatchFrontendContractTests(unittest.TestCase):
 
     def test_every_way_to_start_a_watch_opens_the_one_field(self):
         """One field starts a Watch (watch-composer.js): on
-        the Watches page its own (compose), from the pill under an answer
-        and anywhere else the sheet with the same field. The public page's
-        invitation (?create=1) and a sign-in in between go the same way. The
-        page has no button of its own (two said the same, Max)."""
+        the page Scheduled the field of its empty page or the sheet
+        (compose), from the pill under an answer and anywhere else the
+        sheet with the same field. The public page's
+        invitation (?create=1) and a sign-in in between go the same way."""
         source = Path("static/js/watch.js").read_text(encoding="utf-8")
         sheet = Path("static/js/watch-sheet.js").read_text(encoding="utf-8")
         html_source = Path("templates/index.html").read_text(encoding="utf-8")
@@ -2235,8 +2235,7 @@ class WatchFrontendContractTests(unittest.TestCase):
         self.assertIn("App.watchComposer.create({ mode: 'sheet'", sheet)
         self.assertIn('startWatch({ task: pending.question || "", source: "after_login" })', source)
         self.assertIn('url.searchParams.get("create") === "1"', source)
-        self.assertIn('id="watchDashCompose"', html_source)
-        self.assertNotIn('id="watchDashCreate"', html_source)
+        self.assertIn('id="watchDashNew"', html_source)
         self.assertIn("watch_awaiting_first_run", share_source)
 
     def test_watch_empty_state_explains_the_difference_to_a_scheduled_prompt(self):
@@ -2263,9 +2262,8 @@ class WatchFrontendContractTests(unittest.TestCase):
         self.assertIn('animation: watchSwitchPulse var(--dur-beat) var(--ease-out) 2', css)
         self.assertIn('prefers-reduced-motion: reduce', css)
 
-    def test_watch_limits_are_visible_on_the_page(self):
+    def test_watch_limits_are_visible_in_the_plan_panel(self):
         html_source = Path("templates/index.html").read_text(encoding="utf-8")
-        self.assertIn('id="watchDashLimit"', html_source)
         self.assertIn('id="watchUsageDisplay"', html_source)
 
     def test_share_modal_has_one_scroll_area_and_locks_background(self):
@@ -2312,9 +2310,7 @@ class WatchFrontendContractTests(unittest.TestCase):
 
     def test_long_questions_collapse_on_the_page_like_in_the_app(self):
         """Eine lange Frage darf die Seite nicht aufblaehen: drei Zeilen plus
-        Aufklapp-Link auf Share-/Watch-Seiten, in /app/watches vier Zeilen in
-        einer Karte und eine in einer Zeile — dieselbe Geste wie #threadAsk in
-        /app."""
+        Aufklapp-Link auf Share-/Watch-Seiten, in /app/watches eine Zeile."""
         share_html = Path("templates/share.html").read_text(encoding="utf-8")
         public_css = Path("static/css/public-pages.css").read_text(encoding="utf-8")
         watch_css = Path("static/css/components-watch.css").read_text(encoding="utf-8")
@@ -2335,17 +2331,15 @@ class WatchFrontendContractTests(unittest.TestCase):
         self.assertIn(".share-question.is-clamped", public_css)
         self.assertIn("-webkit-line-clamp: 3", public_css)
         self.assertRegex(public_css, r"@media \(scripting: enabled\) \{\s*\.share-question\.is-clamped")
-        # /app/watches: a finding's card shows up to four
-        # lines, a running Watch's row one; its chat shows all.
-        self.assertIn("-webkit-line-clamp: 4", watch_css.split(".aw-card-text {", 1)[1].split("}", 1)[0])
-        self.assertIn("text-overflow: ellipsis", watch_css.split(".aw-line {", 1)[1].split("}", 1)[0])
+        # /app/watches: a row shows one line, its panel or chat all.
+        self.assertIn("text-overflow: ellipsis", watch_css.split(".aw-title, .aw-line {", 1)[1].split("}", 1)[0])
 
     def test_watch_cards_open_their_settings_in_place_and_keep_their_styles(self):
         dashboard = Path("static/js/watch-dashboard.js").read_text(encoding="utf-8")
         input_css = Path("static/css/components-input.css").read_text(encoding="utf-8")
         # A row's settings are its panel (no "…" menu).
         self.assertIn("open.setAttribute('aria-haspopup', 'dialog')", dashboard)
-        self.assertIn("open.addEventListener('click', () => openDetail(watch.id, open));", dashboard)
+        self.assertIn("openDetail(watch.id, opener)", dashboard)
         # No global button rule may repaint any button on the page: the solid
         # look is opt-in via `.btn`, one rule for it and the older primaries
         # such as `.wd-button.is-primary`.

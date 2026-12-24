@@ -41,6 +41,7 @@ class StartWatch(Strict):
     interval: str | None = Field(default=None, max_length=20)
     run_time: str | None = Field(default=None, max_length=5)
     run_weekday: str | None = Field(default=None, max_length=10)
+    run_day: int | None = Field(default=None, ge=0, le=31)
     timezone: str = Field(default="", max_length=64)
 
 
@@ -51,6 +52,7 @@ class WatchChanges(Strict):
     interval: str | None = Field(default=None, max_length=20)
     run_time: str | None = Field(default=None, max_length=5)
     run_weekday: str | None = Field(default=None, max_length=10)
+    run_day: int | None = Field(default=None, ge=0, le=31)
     timezone: str | None = Field(default=None, max_length=64)
 
 
@@ -87,7 +89,7 @@ def start_watch(request: Request, payload: StartWatch):
         watch = agent_watches.create(
             uid, chat_id=payload.chat_id, turn_id=payload.turn_id, task=payload.task, goal=payload.goal,
             tier=get_user_tier(uid), timezone_name=payload.timezone, interval=payload.interval,
-            run_time=payload.run_time, weekday=payload.run_weekday, db=db_firestore)
+            run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day, db=db_firestore)
     except agent_watches.AgentWatchError as exc:
         return _refusal(exc)
     except Exception as exc:
@@ -158,11 +160,11 @@ def change_watch(request: Request, watch_id: str, payload: WatchChanges):
     require_agent_access(uid)
     watch_id = _watch_id(watch_id)
     reschedules = any(value is not None for value in (payload.interval, payload.run_time, payload.run_weekday,
-                                                       payload.timezone))
+                                                       payload.run_day, payload.timezone))
     return _act(lambda: agent_watches.update(
         uid, watch_id, tier=get_user_tier(uid) if reschedules else None, email=payload.email_enabled,
         telegram=payload.telegram_enabled, goal=payload.goal, interval=payload.interval,
-        run_time=payload.run_time, weekday=payload.run_weekday, timezone_name=payload.timezone,
+        run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day, timezone_name=payload.timezone,
         db=db_firestore))
 
 

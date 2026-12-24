@@ -97,13 +97,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watches"
+            "value" : "Geplant"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watches"
+            "value" : "Scheduled"
           }
         }
       }

@@ -103,6 +103,7 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/projects/{project}/again", body="json"),
     Route("POST", "agent/chats/{chat}/projects/{project}/stop", body="json"),
     Route("POST", "usage", body="json"),
+    Route("POST", "schedules", body="json"),
     # Working on real projects. None of these grants anything: that happens at
     # the computer, and it checks each signature itself (connect/access.mjs).
     Route("GET", "access", {"key": _KEY}),

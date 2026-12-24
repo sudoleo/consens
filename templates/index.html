@@ -184,16 +184,12 @@
       <span>Chat</span>
     </button>
     <button type="button" id="viewSwitchWatches" class="view-switch-btn" aria-pressed="false"
-      title="Watches: the Agent keeps an eye on things for you">
+      title="Scheduled: what runs by itself for you">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"></path>
-        <circle cx="12" cy="12" r="2.5"></circle>
+        <circle cx="12" cy="12" r="8.5"></circle>
+        <path d="M12 7.5V12l3 2"></path>
       </svg>
-      <span>Watches</span>
-    </button>
-    <button type="button" class="sidebar-watch-fold" id="sidebarWatchFold" hidden
-      aria-controls="sidebarWatchList" aria-expanded="true" aria-label="Toggle Watch list">
-      <span class="chevron" aria-hidden="true"></span>
+      <span>Scheduled</span>
     </button>
   </nav>
   <div id="mobileConversationActions" class="mobile-conversation-actions" role="group" aria-label="Conversation actions">
@@ -259,6 +255,8 @@
           <span id="sidebarTasksCount" class="sidebar-tasks-count" aria-hidden="true" data-i18n-skip></span>
         </button>
       </div>
+      <!-- Scheduled, the row under Tasks: mobile-header.js brings #viewSwitch here. -->
+      <div id="desktopSidebarViews"></div>
       <div id="mobileSidebarViews" class="mobile-sidebar-views"></div>
 
       <div id="usageOptions" class="visually-hidden u-mt-0" aria-hidden="true">
@@ -303,17 +301,7 @@
 
     </div>
 
-    <!-- Watches scroll with the projects and chats, outside the chat search results. -->
     <div class="sidebar-content">
-      <section class="sidebar-watches" aria-labelledby="viewSwitchWatches">
-        <div class="chat-list-heading sidebar-watch-heading">
-          <div id="desktopSidebarViews"></div>
-          <button type="button" id="sidebarWatchAdd" class="sidebar-group-add" aria-label="New Watch" data-tooltip="New Watch">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>
-          </button>
-        </div>
-        <div id="sidebarWatchList" data-i18n-skip></div>
-      </section>
       <div class="sidebar-section bookmarks-section is-locked">
         <!-- Die Liste traegt ihre Gruppen selbst (Projekte, angeheftete und letzte Chats); die
              Ueberschrift ordnet sie nur fuer Screenreader ein. -->
@@ -1066,21 +1054,17 @@
   <!-- Watches-Seite (/app/watches): scrollt im Dokument rechts der Seitenleiste,
        der Chat tritt solange zur Seite (body.is-watch-view). app-bootstrap.js
        malt sie bei direktem Aufruf ab dem ersten Bild mit Skelett, watch.js
-       hält URL und Umschalter synchron, watch-dashboard.js rendert die
-       Watches des Agenten: ein
-       Feld zum Anlegen (watch-composer.js, #watchDashCompose), darunter, was
-       den Leser will, und was läuft. Ohne Watch steht das Feld groß in der
-       Seite, der Kopf ist dann nur für Screenreader da (.is-empty). -->
+       hält URL und Umschalter synchron, watch-dashboard.js rendert, was von
+       selbst läuft, Watches wie Aufgaben aus Claude und ChatGPT, als eine
+       Liste: Neues zuerst, dann nach dem nächsten Termin. Ohne beides steht
+       das Feld für eine neue Watch (watch-composer.js) groß in der Seite,
+       der Kopf ist dann nur für Screenreader da (.is-empty). -->
   <main id="watchDashboard" class="watch-page" hidden>
     <div class="watch-page-inner">
       <header class="wd-head">
-        <div class="wd-head-copy">
-          <h1 id="watchDashTitle">Watches</h1>
-          <p id="watchDashStatus" class="wd-status is-empty" aria-live="polite"></p>
-        </div>
-        <div id="watchDashLimit" class="wd-capacity" aria-live="polite" hidden></div>
+        <h1 id="watchDashTitle">Scheduled</h1>
+        <button type="button" id="watchDashNew" class="connect-btn is-quiet is-small" hidden>New Watch</button>
       </header>
-      <div id="watchDashCompose" class="wd-compose" hidden></div>
       <div id="watchDashBody"></div>
     </div>
   </main>

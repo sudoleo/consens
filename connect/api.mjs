@@ -55,8 +55,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, changes, lookup, hosting, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, changes, lookup, hosting, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, changes, lookup, hosting, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, changes, lookup, hosting, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
@@ -78,6 +78,7 @@ export class Api {
       ["POST", "/agent", this.ask],
       ["POST", `/agent/chats/${chat}/resume`, this.resume],
       ["POST", "/usage", this.usage],
+      ["POST", "/schedules", this.scheduled],
       ["GET", `/agent/chats/${chat}/live`, this.follow],
       ["POST", `/agent/chats/${chat}/requests/${part}/stop`, this.stop],
       ["POST", `/agent/chats/${chat}/requests/${part}/notes`, this.note],
@@ -785,6 +786,12 @@ export class Api {
     const place = this.access.grants("folder") && this.access.path(asked.folder);
     const image = place && this.access.usable({ path: place }) ? folderIcon(place, asked.json.dark === true) : "";
     return json(200, { image });
+  }
+
+  /** What Claude and ChatGPT do on a schedule was never said to consens, so only an approved browser reads it. */
+  async scheduled(asked) {
+    this.access.admit(asked, { always: true });
+    return json(200, await this.schedules.read());
   }
 
   /** The programs that go on after an answer of this chat (hosting.mjs). */

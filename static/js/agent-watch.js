@@ -13,8 +13,8 @@
   const App = window.App = window.App || {};
   const MIN_TASK = 8;
   // Shortest first, as the server orders them (agent_watches.ORDER).
-  const INTERVALS = ['hourly', 'every_6_hours', 'daily', 'weekly'];
-  const TIMED = new Set(['daily', 'weekly']);
+  const INTERVALS = ['hourly', 'every_6_hours', 'daily', 'weekdays', 'weekly', 'monthly'];
+  const TIMED = new Set(['daily', 'weekdays', 'weekly', 'monthly']);
   const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const DEFAULT_TIME = '08:00';
   const views = new WeakMap();
@@ -42,7 +42,8 @@
       if (hour * 60 + minute <= now.getHours() * 60 + now.getMinutes()) now.setDate(now.getDate() + 1);
       weekday = WEEKDAYS.includes(proposal.run_weekday) ? proposal.run_weekday : App.watchFields.weekdayToday(now);
     }
-    return { task, goal: line(proposal.goal), interval, run_time: TIMED.has(interval) ? time || DEFAULT_TIME : '', run_weekday: weekday };
+    return { task, goal: line(proposal.goal), interval, run_time: TIMED.has(interval) ? time || DEFAULT_TIME : '', run_weekday: weekday,
+      run_day: interval === 'monthly' ? proposal.run_day || new Date().getDate() : 0 };
   }
 
   function timezone() {
@@ -121,7 +122,7 @@
       .then(data => {
         if (uid !== window.auth?.currentUser?.uid || loading.get(chatId) !== pending) return chats.get(chatId) || null;
         chats.set(chatId, data);
-        syncSidebar(data, chatId);
+        syncSidebar(data);
         shown.forEach(sync);
         // The Watch pill under the answer follows (watch.js syncWatchPill).
         window.dispatchEvent(new CustomEvent('consensio:agent-watches-changed', { detail: { chatId, loaded: true } }));
@@ -133,43 +134,10 @@
     return pending;
   }
 
-  // Full reads come from the dashboard or the quota. A chat read can only
-  // retire that chat's rows. Keep other buttons in place, including focus.
-  function syncRows(watches, chatId) {
-    const list = document.getElementById('sidebarWatchList');
-    const fold = document.getElementById('sidebarWatchFold');
-    if (!list || !fold || !Array.isArray(watches)) return;
-    const previous = new Map(Array.from(list.children, row => [row.dataset.sidebarWatch, row]));
-    for (const watch of watches) {
-      if (!watch.id || !['active', 'paused'].includes(watch.status)) continue;
-      if (chatId && watch.chat_id !== chatId) continue;
-      const id = String(watch.id);
-      let row = previous.get(id);
-      previous.delete(id);
-      if (!row) {
-        row = node('button', 'sidebar-watch-row');
-        row.type = 'button';
-        row.dataset.sidebarWatch = id;
-        row.dataset.chatId = watch.chat_id;
-        row.append(node('span'), node('small'));
-        list.append(row);
-      }
-      const task = line(watch.task);
-      const schedule = watch.status === 'paused' ? App.t('Paused') : App.watchFields.intervalLabel(watch.interval);
-      if (row.title !== task) row.title = row.firstElementChild.textContent = task;
-      if (row.lastElementChild.textContent !== schedule) row.lastElementChild.textContent = schedule;
-    }
-    for (const row of previous.values()) {
-      if (!chatId || row.dataset.chatId === chatId) row.remove();
-    }
-    fold.hidden = !list.childElementCount;
-  }
-
   // The plan line in the sidebar ("Watches 2 / 5", sidebar-quota.js reads
   // #watchUsageDisplay): the Agent's Watches since the Consensus ones are
   // archived (watch.js leaves it to this).
-  function syncSidebar(data, chatId = '') {
-    syncRows(data?.watches, chatId);
+  function syncSidebar(data) {
     const target = document.getElementById('watchUsageDisplay');
     if (!target || !data || !Number.isFinite(data.active_count) || !Number.isFinite(data.active_limit)) return;
     const strong = document.createElement('strong');
@@ -196,7 +164,6 @@
     loading.clear();
     chats.clear();
     seenFor.clear();
-    syncRows([]);
   }
 
   // The chat's running or paused Watch, from its last read (null before it).
@@ -409,7 +376,8 @@
     const timed = TIMED.has(view.choice.interval);
     const payload = { chat_id: view.chatId, turn_id: view.turnId, interval: view.choice.interval,
       run_time: timed ? view.choice.run_time || DEFAULT_TIME : '',
-      run_weekday: view.choice.interval === 'weekly' ? view.choice.run_weekday : '', timezone: timezone() };
+      run_weekday: view.choice.interval === 'weekly' ? view.choice.run_weekday : '',
+      run_day: view.choice.interval === 'monthly' ? view.choice.run_day : 0, timezone: timezone() };
     view.busy = true;
     view.message = '';
     sync(view);
@@ -474,7 +442,7 @@
       view = create(key);
       views.set(body, view);
       shown.add(view);
-      view.choice = { interval: value.interval, run_time: value.run_time, run_weekday: value.run_weekday };
+      view.choice = { interval: value.interval, run_time: value.run_time, run_weekday: value.run_weekday, run_day: value.run_day };
     }
     view.proposal = value;
     view.chatId = String(chatId || '');

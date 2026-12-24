@@ -166,13 +166,13 @@ def test_desktop_watch_dialog_stays_centered_through_both_fades(browser, phase4_
         page.route("**/agent/watches", lambda route: route.fulfill(json={
             "watches": [], "intervals": ["daily", "weekly"], "active_count": 0, "active_limit": 5,
         }))
-        expect(page.locator("#sidebarWatchAdd")).to_be_visible()
+        expect(page.locator(".sidebar #viewSwitchWatches")).to_be_visible()
         page.evaluate("document.fonts.ready")
         assert page.evaluate("App.later.load('watches')")
         # Seek the scrim while the dialog is still painted, including after
         # close() removes [open]. A settled screenshot misses the jump.
         frames = page.evaluate("""async () => {
-          document.getElementById('sidebarWatchAdd').click();
+          App.watchSheet.open();
           const dialog = document.querySelector('dialog.watch-sheet');
           const box = dialog.querySelector('.watch-sheet-content');
           function sample() {

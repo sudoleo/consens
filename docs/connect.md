@@ -470,6 +470,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `GET /tasks` → SSE mit `tasks`, `POST /chats/{chat}/seen {turn}` → 200: siehe
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
+- `POST /schedules` → `{now, zone, sources, tasks, more}`: siehe
+  [Geplante Aufgaben lesen](#geplante-aufgaben-lesen)
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
 - `POST /agent/chats/{chat}/turns/{turn}/review`: [Gegenprüfung](#gegenprüfung)
 - `GET /files/{chat}` → `{files: [...]}`, Dateien wie bei
@@ -919,6 +921,43 @@ für Aufgaben, die ein anderes Gerät begonnen hat oder die ein Neuladen überle
 | Klick auf „Aufgaben“, bis die Seite steht (üblicher Wert, Median) | 50 ms | `tests/e2e/test_connect_tasks_frontend.py` |
 | Klick auf einen Chat, bis er gewählt ist (üblicher Wert, Median) | 100 ms | ebenda |
 | neuer Stand, bis er zu sehen ist (üblicher Wert, Median) | 250 ms | ebenda |
+
+## Geplante Aufgaben lesen
+
+Die Seite „Geplant“ (`/app/watches`) zeigt neben den Watches, was Claude und ChatGPT nach
+Zeitplan tun. Das Programm liest es (`connect/schedules.mjs`, die Zeitpläne in
+`connect/rhythm.mjs`), die Seite zeigt es an (`static/js/plan-schedules.js`,
+`watch-dashboard.js`). Geändert, gestartet oder angehalten wird nichts: Das bleibt in der App,
+in der die Aufgabe entstand.
+
+| `source` | Was | Woher |
+|---|---|---|
+| `claude_app` | Aufgaben der Claude-App | `claude-code-sessions/<Konto>/<Org>/scheduled-tasks.json` im Datenordner der App, der Auftrag aus der `SKILL.md`, jeder Lauf aus seiner `local_*.json` |
+| `claude_cowork` | dasselbe für Cowork | `local-agent-mode-sessions/…` daneben |
+| `claude_cloud` | Aufgaben in der Cloud von Claude | `claude mcp serve`, Werkzeug `RemoteTrigger`, nur `list` und `list_runs` |
+| `chatgpt_app` | Aufgaben der ChatGPT-App | `~/.codex/automations/*/automation.toml`, Termine und Läufe aus `~/.codex/sqlite/codex.db` (nur lesend geöffnet) |
+
+- **Nicht lesbar** sind Aufgaben, die auf chatgpt.com angelegt wurden: Dafür gibt es keinen
+  offiziellen Weg. Unter der Liste steht deshalb ein Link dorthin statt einer Lücke.
+- **Kein Modell, kein Kontingent.** Die Cloud von Claude antwortet über das offizielle,
+  unveränderte Claude Code mit dessen eigener Anmeldung, höchstens einmal je Minute und mit
+  15 s Frist. Private Adressen des Anbieters ruft das Programm nicht auf.
+- **Fremde Formate** können sich mit jedem Update ändern. Eine Quelle, die nicht zu lesen ist,
+  meldet `state: "failed"`, eine, die es hier nicht gibt, `"absent"`; die übrigen stehen trotzdem
+  da. Ein Zeitplan, den `rhythm.mjs` nicht versteht, ist `every: "other"`, nie geraten.
+- **Wer darf.** `POST /schedules` verlangt einen am Rechner erlaubten Browser und dessen
+  [Unterschrift](#unterschrift), weil Aufträge und Ergebnisse so vertraulich sind wie der Verlauf.
+  Vom Ordner geht nur der Name hinaus. Der Server reicht durch und speichert und protokolliert
+  nichts davon.
+- **Fähigkeit.** `hello` trägt `schedules: 1`, `GET /agent/connect` reicht die Zahl weiter,
+  solange der Rechner verbunden ist. Einem älteren Programm fehlt sie; die Seite bittet dann um
+  das Update.
+- **Ist der Rechner aus,** zeigt die Seite den letzten Stand. Er liegt je Konto im Browser
+  (`consensio.planSchedules.v1`), ohne die Aufträge, und verschwindet beim Abmelden und Trennen.
+- **Ein Lauf** ist `{at, due, state, text, needs, url}` mit `state`
+  `running | done | needs | failed | stopped` oder leer. `due` steht nur an einem Lauf, der
+  mehr als 15 Minuten nach seiner Zeit begann (der Rechner schlief). `text` ist der Satz, den
+  die App selbst über den Lauf schrieb.
 
 ## Mehrere Modelle zugleich
 

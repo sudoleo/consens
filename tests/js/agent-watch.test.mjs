@@ -16,7 +16,7 @@ async function settle() {
   for (let i = 0; i < 40; i += 1) await Promise.resolve();
 }
 
-function boot({ watches = [], intervals = ["daily", "weekly"], active_count = 0, active_limit = 2, create = null } = {}) {
+function boot({ watches = [], intervals = ["daily", "weekdays", "weekly", "monthly"], active_count = 0, active_limit = 2, create = null } = {}) {
   const server = { watches, calls: [] };
   const harness = loadScripts(["static/js/watch-fields.js", "static/js/watch-composer.js", "static/js/agent-watch.js"], {
     body: '<div id="agentAnswer"><div id="agentAnswerBody">The answer.</div></div>',
@@ -58,27 +58,14 @@ function boot({ watches = [], intervals = ["daily", "weekly"], active_count = 0,
   return { ...harness, server, render, card, text };
 }
 
-describe("Sidebar Watches", () => {
-  it("only replaces the current chat's rows and drops late replies after logout", async () => {
-    const { document, window, server } = boot();
-    document.body.insertAdjacentHTML("beforeend", '<button id="sidebarWatchFold" hidden></button><div id="sidebarWatchList"></div>');
-    const list = document.getElementById("sidebarWatchList");
+describe("A chat's Watches", () => {
+  it("drops a late reply after logout", async () => {
+    const { window, server } = boot();
     const agent = window.App.agentWatch;
-    const watch = { id: "w1", chat_id: CHAT, task: TASK, status: "active", interval: "daily" };
-    const other = { ...watch, id: "w2", chat_id: "b".repeat(32), task: "Another task", status: "paused" };
-    agent.syncSidebar({ watches: [watch, other] });
-    expect(list.children).toHaveLength(2);
-    const paused = list.lastElementChild;
-    paused.focus();
-    await agent.load(CHAT);
-    expect(list.children).toHaveLength(1);
-    expect(document.activeElement).toBe(paused);
-    expect(paused.lastElementChild.textContent).toBe("Paused");
-    server.watches = [watch];
+    server.watches = [{ id: "w1", chat_id: CHAT, task: TASK, status: "active", interval: "daily" }];
     const pending = agent.load(CHAT, { force: true });
     agent.resetSession();
     await pending;
-    expect(list.children).toHaveLength(0);
     expect(agent.activeFor(CHAT)).toBeNull();
   });
 });
@@ -133,7 +120,7 @@ describe("Agent Watch card", () => {
     await settle();
     const post = server.calls.find(call => call.method === "POST");
     expect(post.url).toBe("/agent/watches");
-    expect(post.body).toEqual({ chat_id: CHAT, turn_id: "t1", interval: "daily", run_time: "08:00", run_weekday: "",
+    expect(post.body).toEqual({ chat_id: CHAT, turn_id: "t1", interval: "daily", run_time: "08:00", run_weekday: "", run_day: 0,
       timezone: window.Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" });
     expect(card().dataset.state).toBe("watching");
     expect(text(".agent-watch-title")).toBe("Watch running");

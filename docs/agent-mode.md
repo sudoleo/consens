@@ -5418,6 +5418,8 @@ nicht.
   auch den Lauf niemand. Was das Konto nicht mehr wählen darf (Pro-Modell nach
   Pro, Modell nicht mehr im Katalog), läuft mit dem Standard, statt den Lauf
   scheitern zu lassen.
+- Intervalle: stündlich, alle 6 Stunden, täglich, Montag bis Freitag,
+  wöchentlich, monatlich (`run_day`; hat der Monat den Tag nicht, sein letzter).
 - Grenzen je Stufe (Admin → Allowance, `agent_watch_*`): Free 2 Watches, höchstens
   täglich; Plus 5, alle 6 Stunden; Pro 20, stündlich. Dazu Tagesgrenzen für den
   ganzen Server (`agent_watch_max_runs_per_day`, 3000) und jedes Konto
@@ -5532,30 +5534,26 @@ fortgesetzte; ihre öffentlichen Seiten bleiben, wie sie zuletzt waren
   alte Watch-Dialog, der Hinweis nach dem dritten Lauf und die Pille selbst
   sind aus dem Frontend entfernt. Wer den Schalter zurücknimmt, braucht ein
   neues Anlegen.
-- **Watches-Seite** (`watch-dashboard.js`, neu gezeichnet 2026-11-04 nach
-  Max' Freigabe des Entwurfs): Ein Feld legt eine Watch an (eine Watch ist
-  ein Satz, `watch-composer.js`), ohne Watch ist es die ganze Seite, sonst
-  eine schmale Zeile über der Liste. Oben „Since you last looked“: was den
-  Leser will (eine breite Karte „Needs you“ mit „Decide“, Karten für Funde
-  und erreichte Ziele; ein Klick öffnet den Chat und gilt als gelesen).
-  Darunter „Watching“: laufende und pausierte Watches, jede mit ihrem Puls
-  (die letzten 14 Blicke als Punkte, ein Ring für den nächsten). Eine Zeile
-  öffnet ihr Panel statt eines „…“-Menüs: die letzten 30 Blicke, was sie
-  fanden, Ziel und Zeitplan (beide änderbar, `PATCH`), Mail und Telegram,
-  Open chat, Pause, End. Ein neuer Zeitplan zählt ab jetzt; einer, der
-  unverändert gespeichert wird, verschiebt nichts (kein nächster Lauf eine
-  Stunde später, kein verworfener Nachholversuch), und die Uhrzeit bleibt in
-  der Zeitzone der Watch, auch von einem Gerät in einer anderen aus (Review
-  2026-11-04). Unten eine Zeile, wohin Funde gehen („Change“
-  öffnet Notifications), die beendeten und die archivierten Watches.
+- **Die Seite „Geplant“** (`watch-dashboard.js`, `/app/watches`): eine Liste aus
+  den Watches und dem, was Claude und ChatGPT auf den verbundenen Rechnern nach
+  Zeitplan tun ([connect.md](connect.md#geplante-aufgaben-lesen)). Gruppen „New“,
+  „Today“, „Upcoming“, „Paused“; jede Zeile hat Bild, Namen, einen Satz zum
+  letzten Lauf und die Zeit, sonst nichts. Ohne Zeile ist das Feld zum Anlegen
+  die ganze Seite. Eine neue Watch öffnet ihren Chat und gilt damit als
+  gelesen, jede andere Zeile ihr Panel: die letzten 30 Blicke, was sie fanden,
+  Ziel und Zeitplan (beide änderbar, `PATCH`), Mail und Telegram, Open chat,
+  Pause, End. Ein neuer Zeitplan zählt ab jetzt; einer, der unverändert
+  gespeichert wird, verschiebt nichts (kein nächster Lauf eine Stunde später,
+  kein verworfener Nachholversuch), und die Uhrzeit bleibt in der Zeitzone der
+  Watch, auch von einem Gerät in einer anderen aus. Der Fuß führt zu
+  Notifications, den beendeten und den archivierten Watches.
 - **Neue Watch** (`watch-composer.js`): der Auftrag in eigenen Worten, zwei
   Chips darunter: wie oft (ein Popover mit den Intervallen der Stufe,
-  Wochentag und Uhrzeit im 24-Stunden-Takt) und „Done when“ (ein Token zum
+  Wochentag oder Tag des Monats und Uhrzeit im 24-Stunden-Takt) und „Done when“ (ein Token zum
   Eintippen); ein Satz darunter sagt, was als Nächstes passiert, Return
-  startet. Von der Seite legt es einen eigenen Chat an, dessen erster Lauf
-  sofort kommt; von der Pille unter der neuesten Antwort öffnet dasselbe
-  Feld in einem Blatt (`watch-sheet.js`) und startet die Watch in diesem
-  Chat. Eine Watch je Chat, deshalb keine Pille unter älteren Antworten und
+  startet. Von der Seite („New Watch“, `watch-sheet.js`) legt es einen eigenen
+  Chat an, dessen erster Lauf sofort kommt; von der Pille unter der neuesten
+  Antwort öffnet dasselbe Blatt und startet die Watch in diesem Chat. Eine Watch je Chat, deshalb keine Pille unter älteren Antworten und
   keine in temporären Chats.
 - **Im Chat** (seit 2026-11-05 ein fortlaufendes Gespräch, Max: „wie bei
   WhatsApp … mit Datum getrennt“): Jeder Tag beginnt mit seinem Namen in

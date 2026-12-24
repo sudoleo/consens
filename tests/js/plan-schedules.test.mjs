@@ -1,0 +1,121 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+/** What Claude and ChatGPT do on a schedule (plan-schedules.js), as the page Scheduled says it. */
+const KEY = "consensio.planSchedules.v1";
+const RAN = "2026-12-20T08:00:00.000Z";
+const TASK = {
+  id: "t1", source: "claude_app", name: "Morning news", about: "", prompt: "SECRET PROMPT", rhythm: { every: "day", n: 1, times: ["08:00"], days: [], dates: [] },
+  enabled: true, next: "2026-12-25T07:00:00.000Z", last: RAN, over: false, folder: "news", model: "claude-opus-5-6", url: "", where: "computer",
+  runs: [{ at: RAN, due: null, state: "done", text: "Two new articles.", needs: "", url: "" }],
+};
+const READY = [{ id: "claude_app", state: "ready" }];
+
+function boot({ device = {}, tasks = [TASK], sources = READY, key = "allowed", answer, plans = ["claude", "chatgpt"], stored } = {}) {
+  const devices = [{ id: "d1", name: "Mac", online: true, schedules: true, providers: { chatgpt: { state: "ready" } }, ...device }];
+  const ask = vi.fn(answer || (async () => ({ tasks, sources })));
+  const { window } = loadScripts(["static/js/plan-schedules.js"], {
+    before(w) {
+      if (stored) w.localStorage.setItem(KEY, JSON.stringify(stored));
+      w.App = {
+        connect: { status: () => "ready", devices: () => devices, allowed: () => plans, user: () => "u1", subscribe: () => () => {}, load: async () => {}, ask },
+        connectAccess: { refresh: async () => {}, of: () => ({ key: { state: key } }), ready: async () => true },
+      };
+    },
+  });
+  return { window, ask, devices, schedules: window.App.planSchedules };
+}
+const rhythm = (every, extra = {}) => ({ rhythm: { every, n: 1, times: ["08:00"], days: [], dates: [], ...extra } });
+
+describe("scheduled tasks of the plans", () => {
+  it("asks an approved computer with a signature and keeps everything but the prompt in the browser", async () => {
+    const { window, ask, schedules } = boot();
+    await schedules.load();
+    expect(ask).toHaveBeenCalledWith("d1", "POST", "/schedules", {}, { sign: true });
+    const [item] = schedules.items();
+    expect([item.key, item.plan, item.computer, item.prompt, item.away]).toEqual(["plan:d1:t1", "claude", "Mac", "SECRET PROMPT", false]);
+    expect(window.localStorage.getItem(KEY)).toContain("Morning news");
+    expect(window.localStorage.getItem(KEY)).not.toContain("SECRET PROMPT");
+  });
+
+  it("drops what it does not know and links to nothing but claude.ai", async () => {
+    const { schedules } = boot({ tasks: [
+      { ...TASK, source: "elsewhere" }, { ...TASK, name: "" }, null, "x",
+      { ...TASK, url: "javascript:alert(1)", rhythm: { every: "<b>", days: [9, "1"], times: "08:00" }, runs: [{ at: "never" }, { at: RAN, state: "odd", url: "https://claude.ai.example.com/x" }] },
+    ] });
+    await schedules.load();
+    expect(schedules.items()).toHaveLength(1);
+    const [item] = schedules.items();
+    expect([item.url, item.rhythm.every, item.rhythm.days, item.runs.length, item.runs[0].state, item.runs[0].url]).toEqual(["", "other", [], 1, "", ""]);
+  });
+
+  it("shows the last list while the computer is away and none of another account", async () => {
+    const stored = { uid: "u1", seen: {}, devices: { d1: { at: Date.now() - 3600_000, name: "Mac", sources: READY, tasks: [TASK] } } };
+    const away = boot({ device: { online: false }, stored });
+    await away.schedules.load();
+    expect(away.ask).not.toHaveBeenCalled();
+    expect(away.schedules.items().map(item => item.away)).toEqual([true]);
+    expect(away.schedules.notes()[0].key).toBe("away:d1");
+    const other = boot({ device: { online: false }, stored: { ...stored, uid: "someone else" } });
+    expect(other.schedules.items()).toEqual([]);
+    expect(other.window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("keeps nothing in a browser that is no longer allowed", async () => {
+    const stored = { uid: "u1", seen: {}, devices: { d1: { at: 1, name: "Mac", sources: READY, tasks: [TASK] } } };
+    const { window, ask, schedules } = boot({ key: "none", stored });
+    await schedules.load();
+    expect(ask).not.toHaveBeenCalled();
+    expect(schedules.items()).toEqual([]);
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+    expect(schedules.notes()[0].key).toBe("closed:d1");
+  });
+
+  it("says what is missing: an old program, a source that failed, chatgpt.com", async () => {
+    const old = boot({ device: { schedules: false } });
+    await old.schedules.load();
+    expect(old.ask).not.toHaveBeenCalled();
+    expect(old.schedules.notes().map(note => note.key)).toEqual(["old:d1", "chatgpt"]);
+    expect(old.schedules.notes()[1].link.href).toBe("https://chatgpt.com/");
+    const failed = boot({ sources: [{ id: "claude_cloud", state: "failed" }], plans: ["claude"] });
+    await failed.schedules.load();
+    expect(failed.schedules.notes().map(note => note.key)).toEqual(["failed:d1"]);
+    expect(failed.schedules.items()).toHaveLength(1);
+    const offline = boot({ answer: async () => { throw new Error("gone"); }, plans: ["claude"] });
+    await offline.schedules.load();
+    expect(offline.schedules.notes().map(note => note.key)).toEqual(["failed:d1"]);
+  });
+
+  it("asks for the reader once per run", async () => {
+    const run = { ...TASK.runs[0], state: "needs", needs: "Sign in again." };
+    const { schedules } = boot({ tasks: [{ ...TASK, runs: [run] }] });
+    await schedules.load();
+    const [item] = schedules.items();
+    expect(schedules.attention(item)).toBe("needs");
+    schedules.look(item);
+    expect(schedules.attention(item)).toBe("");
+    expect(schedules.attention({ ...item, runs: [{ ...run, at: "2026-12-21T08:00:00.000Z" }] })).toBe("needs");
+  });
+
+  it("says the rhythm in words", () => {
+    const { schedules: { rhythmText } } = boot();
+    expect([
+      rhythm("day"), rhythm("day", { n: 3 }), rhythm("week", { days: [1, 2, 3, 4, 5] }), rhythm("week", { days: [6, 7] }), rhythm("week", { days: [2] }),
+      rhythm("week", { days: [1, 3] }), rhythm("week", { n: 2, days: [1] }), rhythm("hour", { n: 4, times: [] }), rhythm("hour", { times: [], days: [1, 2, 3, 4, 5] }),
+      rhythm("month", { dates: [15] }), rhythm("event", { times: [] }), rhythm("other", { times: [] }),
+    ].map(rhythmText)).toEqual([
+      "Daily at 08:00", "Every 3 days at 08:00", "Weekdays at 08:00", "Weekends at 08:00", "Weekly on Tuesday at 08:00",
+      "Mon, Wed at 08:00", "Every 2 weeks, Mon at 08:00", "Every 4 hours", "Weekdays, Every hour",
+      "Monthly on day 15 at 08:00", "On an event", "On its own schedule",
+    ]);
+  });
+
+  it("tells the model's words from ours", () => {
+    const { schedules: { line, modelText } } = boot();
+    expect(line(TASK)).toEqual({ words: "Two new articles.", own: true });
+    expect(line({ ...TASK, runs: [{ at: RAN, state: "stopped", text: "", needs: "" }] })).toEqual({ words: "The last run did not finish.", own: false });
+    expect(line({ ...TASK, runs: [], last: "" })).toEqual({ words: "It has not run yet.", own: false });
+    expect(["claude-opus-5-6", "gpt-5.6-codex", "custom"].map(modelText)).toEqual(["Claude Opus 5.6", "GPT-5.6 Codex", "custom"]);
+  });
+});

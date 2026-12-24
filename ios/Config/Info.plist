@@ -64,7 +64,7 @@
 			<key>UIApplicationShortcutItemTitle</key>
 			<string>ShortcutWatches</string>
 			<key>UIApplicationShortcutItemIconSymbolName</key>
-			<string>eye</string>
+			<string>calendar</string>
 		</dict>
 	</array>
 	<!-- "Open in consens" in the share sheet, for what attachments.js takes.

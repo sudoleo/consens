@@ -841,7 +841,7 @@ body:not(.viewer-is-admin) .limits-notes.admin-only { display: none; }
    -------------------------------------------------------------------------- */
 .app-mobile-header { display: contents; }
 .app-mobile-header-edge, .app-bottom-edge, .mobile-conversation-actions, .mobile-sidebar-views,
-.sidebar-watches, .sidebar-watch-fold, .watch-back-to-chat { display: none; }
+.watch-back-to-chat { display: none; }
 
 /* The view switch draws its own surface and sliding thumb
    (components-watch.css); nothing here may paint the active button. */
@@ -4492,15 +4492,11 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   #viewSwitchWatches > svg { display: none; }
-  .sidebar-watches { display: block; margin-bottom: 8px; }
-  .sidebar-watches .sidebar-watch-heading {
-    display: flex; align-items: center; margin-top: 0; padding-right: 6px;
-  }
-  #desktopSidebarViews { flex: 1; min-height: 20px; }
+  /* The open sidebar takes the switch in as one more row under Tasks
+     (tasks.css .sidebar-tasks-open): same box, same ink, same tint. */
   .sidebar #viewSwitch {
     position: static;
-    display: flex;
-    align-items: center;
+    display: block;
     padding: 0;
     background: transparent;
     transform: none;
@@ -4511,36 +4507,18 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
   .sidebar .view-switch-thumb,
   .sidebar #viewSwitchConsensus { display: none; }
-  .sidebar #viewSwitchWatches > svg { display: block; width: 20px; height: 20px; color: var(--ink-3); }
   .sidebar #viewSwitchWatches {
-    gap: 10px; min-width: 0; height: 28px; margin: -4px -6px; padding: 0 6px;
+    display: flex; align-items: center; justify-content: flex-start; gap: 10px;
+    width: 100%; height: auto; min-height: 36px; margin: 0; padding: 0 10px;
     border-radius: var(--radius-xs); outline-offset: -2px;
-    font: inherit; color: var(--ink);
+    color: var(--ink);
+    font: inherit; font-size: var(--font-size-sm); line-height: var(--line-height-tight); text-align: left;
   }
-  .sidebar #viewSwitchWatches.is-active { background: var(--selected); }
-  .sidebar #viewSwitchWatches.has-watch-pulse::after { top: 4px; right: 1px; }
-  .sidebar .sidebar-watch-fold:not([hidden]) {
-    display: grid; place-items: center; width: 24px; height: 24px; margin-block: -2px;
-    background: transparent; padding: 0; border: 0; cursor: pointer;
-    color: var(--ink-3); border-radius: var(--radius-xs);
-  }
-  .sidebar-watch-fold { --chevron-size: 12px; }
-  .sidebar-watch-fold[aria-expanded="false"] { --chevron-turn: -90deg; }
-  .sidebar-watch-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    width: 100%; min-height: 36px; padding: 8px 10px;
-    background: transparent; border: 0; border-radius: var(--radius-xs); cursor: pointer;
-    color: var(--sidebar-label); font: inherit; font-size: var(--font-size-sm);
-    line-height: var(--line-height-ui); text-align: left;
-  }
-  .sidebar-watch-row span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .sidebar-watch-row small { flex: none; font-size: var(--font-size-xs); color: var(--ink-3); }
-  .sidebar-watch-row:focus-visible,
-  .sidebar-watch-fold:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+  .sidebar #viewSwitchWatches > svg { display: block; width: 20px; height: 20px; color: var(--sidebar-label, inherit); }
+  .sidebar #viewSwitchWatches.is-active { background: var(--sidebar-active, var(--selected)); }
+  .sidebar #viewSwitchWatches.has-watch-pulse::after { top: 50%; right: 14px; margin-top: -3px; }
   @media (hover: hover) and (pointer: fine) {
-    .sidebar #viewSwitchWatches:hover { color: var(--ink); }
-    .sidebar .sidebar-watch-fold:hover,
-    .sidebar-watch-row:hover { background: var(--hover); color: var(--ink); }
+    .sidebar #viewSwitchWatches:hover:not(.is-active) { background: var(--hover); }
   }
 
   /* Head: the menu glyph keeps the place the floating toggle hands over. */

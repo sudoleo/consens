@@ -1293,11 +1293,11 @@ def test_watch_detail_keeps_the_editor_above_the_keyboard_and_retries(browser, p
 
         page.route("**/agent/watches/run", patch)
         tap(page, "watches")
-        expect(page.locator(".is-paused .aw-line")).to_be_hidden()
-        expect(page.locator(".is-paused .aw-meta")).to_be_visible()
+        # Its group says that it is paused.
+        expect(page.locator(".aw-row.is-paused")).to_have_text("Podcast")
         page.locator(".aw-row[data-watch-id=run] .aw-open").tap()
         panel = page.locator("dialog.wd-detail")
-        back = panel.get_by_role("button", name="Zurück zu Watches")
+        back = panel.get_by_role("button", name="Zurück zu Geplant")
         expect(back).to_be_visible()
         goal = panel.locator(".wd-setting[data-key=goal]")
         # Hit the words, well away from the chevron.

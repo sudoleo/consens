@@ -474,50 +474,19 @@ def test_one_line_thread_composer_is_a_pill(browser, phase4_server, width):
         context.close()
 
 
-def test_sidebar_watches_above_projects_fold_open_and_clear_at_logout(browser, phase4_server):
-    def setup(page):
-        with_agent_access(page)
-        page.route('**/bookmarks?*', lambda route: _json(route, {
-            'projects': [{'id': 'a' * 32, 'name': 'Project A'}], 'bookmarks': [], 'next_cursor': None,
-        }))
-        page.route('**/api/my/watches', lambda route: _json(route, {'watches': [], 'archived': True}))
-        page.route('**/api/my/telegram', lambda route: _json(route, {'telegram': {}}))
-        watches = [
-            {'id': 'w1', 'chat_id': 'a' * 32, 'task': 'Memory prices', 'status': 'active', 'interval': 'daily'},
-            {'id': 'w2', 'chat_id': 'b' * 32, 'task': 'New models', 'status': 'active', 'interval': 'weekly'},
-            {'id': 'w3', 'chat_id': 'c' * 32, 'task': 'Old report', 'status': 'done', 'interval': 'daily'},
-        ]
-        page.route('**/agent/watches', lambda route: _json(route, {
-            'watches': watches, 'active_count': 2, 'active_limit': 5, 'intervals': ['daily', 'weekly'],
-        }))
-
-    context, page = _real_firebase_page(browser, phase4_server, before_goto=setup)
+def test_scheduled_is_a_row_of_the_sidebar_like_the_ones_above_it(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access)
     try:
-        rows = page.locator('.sidebar-watch-row')
-        expect(rows.locator('span')).to_have_text(['Memory prices', 'New models'])
-        expect(rows.locator('small')).to_have_text(['Daily', 'Weekly'])
-        project = page.locator('.chat-projects-heading .projects-toggle span').first
-        expect(project).to_be_visible()
-        assert rows.last.bounding_box()['y'] < project.bounding_box()['y']
-        assert abs(page.locator('#viewSwitchWatches span').bounding_box()['x'] - project.bounding_box()['x']) < 1
-        add = page.locator('#sidebarWatchAdd')
-        assert abs(add.bounding_box()['x'] - page.locator('.chat-projects-add').bounding_box()['x']) < 1
-        fold = page.locator('#sidebarWatchFold')
-        fold.click()
-        expect(fold).to_have_attribute('aria-expanded', 'false')
-        expect(fold.locator('.chevron')).to_be_visible()
-        expect(rows.first).to_be_hidden()
-        expect(project).to_be_visible()
-        add.click()
-        expect(page.locator('.watch-sheet .wc-task')).to_be_visible()
-        page.keyboard.press('Escape')
-        fold.press('Enter')
-        rows.first.click()
-        expect(page.locator('dialog.wd-detail')).to_contain_text('Memory prices')
-        page.keyboard.press('Escape')
-        page.evaluate('() => window.__switchE2EUser(null)')
-        expect(rows).to_have_count(0)
-        expect(fold).to_be_hidden()
+        row = page.locator('.sidebar #viewSwitchWatches')
+        expect(row).to_be_visible()
+        page.evaluate("document.documentElement.classList.add('has-tasks')")
+        box = """el => { const box = el.getBoundingClientRect(), style = getComputedStyle(el), glyph = el.querySelector('svg').getBoundingClientRect();
+          return { left: box.left, width: box.width, height: box.height, radius: style.borderRadius, font: style.font, color: style.color,
+            glyph: [glyph.left - box.left, glyph.width], word: el.querySelector('span').getBoundingClientRect().left - box.left }; }"""
+        tasks = page.locator('#sidebarTasks')
+        assert row.evaluate(box) == tasks.evaluate(box)
+        # Nothing stands between the two.
+        assert abs(row.bounding_box()['y'] - tasks.bounding_box()['y'] - tasks.bounding_box()['height']) < 1
     finally:
         context.close()
 
@@ -532,7 +501,6 @@ def test_desktop_watch_switch_returns_to_the_draft(browser, phase4_server, colla
         back = page.locator('#watchBackToChat')
         expect(back).to_be_hidden()
         expect(page.locator('#desktopSidebarViews #viewSwitchWatches svg')).to_be_visible()
-        expect(page.locator('#sidebarWatchFold')).to_be_hidden()
         if collapsed:
             page.locator('#sidebarToggleInner').click()
             expect(page.locator('.app-mobile-header > #viewSwitch')).to_be_visible()
@@ -614,7 +582,7 @@ def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser,
             expect(page.locator(hidden)).to_be_hidden()
         settings = page.locator('#editSystemPromptBtn')
         expect(settings).to_have_accessible_name('Settings')
-        expect(page.locator('#viewSwitchWatches')).to_have_accessible_name('Watches')
+        expect(page.locator('#viewSwitchWatches')).to_have_accessible_name('Scheduled')
         edges = page.evaluate(DRAWER_EDGES)
         assert len(set(edges['glyphs'] + [edges['searchGlyph']])) == 1 and edges['glyphs'][0] == 20, edges
         assert edges['searchText'] == 56, edges

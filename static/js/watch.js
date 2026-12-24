@@ -744,7 +744,7 @@
     const text = watching ? "Watching" : "Watch";
     if (label && label.textContent !== window.App.t(text)) label.textContent = text;
     button.classList.toggle("is-watching", watching);
-    const description = watching ? "This chat has a Watch. Open it on Watches." : "Start a Watch in this chat";
+    const description = watching ? "This chat has a Watch. Open it under Scheduled." : "Start a Watch in this chat";
     button.title = description;
     button.setAttribute("aria-label", description);
   }
@@ -854,22 +854,6 @@
       acknowledgeViewSwitchHint();
       if (watchViewIsOpen() && onWatchPagePath()) return;
       openWatchDashboard();
-    });
-    const list = document.getElementById("sidebarWatchList");
-    const fold = document.getElementById("sidebarWatchFold");
-    fold?.addEventListener("click", () => {
-      list.hidden = !list.hidden;
-      fold.setAttribute("aria-expanded", String(!list.hidden));
-    });
-    document.getElementById("sidebarWatchAdd")?.addEventListener("click", event => {
-      acknowledgeViewSwitchHint();
-      startWatch({ trigger: event.currentTarget, source: "sidebar" });
-    });
-    list?.addEventListener("click", event => {
-      const id = event.target.closest("[data-sidebar-watch]")?.dataset.sidebarWatch;
-      if (!id) return;
-      if (watchViewIsOpen()) window.App.watchDashboard?.focusWatch(id);
-      else openWatchDashboard({ focus: id, animate: false });
     });
     setViewSwitchState(onWatchPagePath());
     initViewSwitchHint();

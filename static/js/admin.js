@@ -2091,9 +2091,9 @@ function formatAdminTime(value) {
     return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
-const WATCH_INTERVALS = { hourly: 'hourly', every_6_hours: 'every 6 hours', daily: 'daily', weekly: 'weekly' };
+const WATCH_INTERVALS = { hourly: 'hourly', every_6_hours: 'every 6 hours', daily: 'daily', weekdays: 'Monday to Friday', weekly: 'weekly', monthly: 'monthly' };
 function watchSchedule(watch) {
-    const day = watch.run_weekday ? ` on ${watch.run_weekday}` : '';
+    const day = watch.run_weekday ? ` on ${watch.run_weekday}` : watch.run_day ? ` on day ${watch.run_day}` : '';
     const time = watch.run_time ? ` at ${watch.run_time}` : '';
     return `${WATCH_INTERVALS[watch.interval] || watch.interval}${day}${time}`;
 }

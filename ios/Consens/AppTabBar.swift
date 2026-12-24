@@ -172,7 +172,7 @@ extension AppNavigation.Tab {
         switch self {
         case .chat: "bubble.left.and.bubble.right"
         case .history: "clock"
-        case .watches: "eye"
+        case .watches: "calendar"
         case .profile: "person.crop.circle"
         }
     }
@@ -181,7 +181,7 @@ extension AppNavigation.Tab {
         switch self {
         case .chat: Text("Chat")
         case .history: Text("History")
-        case .watches: Text("Watches")
+        case .watches: Text("Scheduled")
         case .profile: Text("Profile")
         }
     }

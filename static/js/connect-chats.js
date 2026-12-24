@@ -30,7 +30,8 @@
 
   function clear() {
     clearTimeout(writing);
-    try { localStorage.removeItem(KEY); } catch (_) { /* no storage */ }
+    // Beside the chats the scheduled tasks of the computers (plan-schedules.js), which may not be loaded.
+    try { [KEY, "consensio.planSchedules.v1"].forEach(key => localStorage.removeItem(key)); } catch (_) { /* no storage */ }
     App.connectFolders?.clear();
   }
 
