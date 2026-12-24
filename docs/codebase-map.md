@@ -3165,11 +3165,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`App.connectMemory`) liest Worte und Stand aus `/api/my/memory/changes`, die Antwort nennt nur
   Kennungen. Diese Datei und der Hinweis (`memory-hint.js`, `App.memoryHint`) sind die
   `later`-Gruppe `memory-notes`, die `agent-memory.js` leise lädt.
-  Seit 2026-10-07 zeigt `App.agentMemory.nudge` Konten ohne „Let Agent update
-  memory“ ab der zweiten fertigen Agent-Antwort in diesem Browser unter
-  höchstens drei Antworten eine Zeile mit „Turn on“/„Not now“
-  (`localStorage` `consensio.memoryHint.v1`: answers/shown/off). Seit
-  2026-10-08 entscheidet nur `agent_settings.memory.hint === true` des fertigen
+  `App.agentMemory.nudge` zeigt Konten ohne „Let Agent update memory“ ab der
+  zweiten fertigen Agent-Antwort in diesem Browser unter höchstens drei
+  Antworten eine Zeile mit „Turn on“/„Not now“ (`localStorage`
+  `consensio.memoryHint.v1`: answers/shown/off), nie zwei zugleich. Wer die
+  Frage im ersten Dialog (`first-run.js`) schon beantwortet hat, sieht sie nicht
+  noch einmal. Es entscheidet nur `agent_settings.memory.hint === true` des fertigen
   Live-Turns (kein Extra-Read; `MemorySnapshot.settings()`: Memory lesbar,
   nicht pausiert, Opt-in aus). `auto === false` allein reichte vorher und
   traf auch bewusst pausierte Konten und Turns mit fehlgeschlagenem Read;
