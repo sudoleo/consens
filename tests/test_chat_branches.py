@@ -6,7 +6,7 @@ import pytest
 
 from app.api.routers import chat_branches as routes
 from app.services import agent_compaction, chat_branches, prompt_defaults
-from app.services.chat_store import ChatNotFound, TurnStatusConflict
+from app.services.chat_store import CHAT_STATUS_DELETING, ChatNotFound, TurnStatusConflict
 from test_agent_runs import AUTH, UID, api, pending, store  # noqa: F401  (fixtures)
 
 pytestmark = pytest.mark.usefixtures("deepseek_default_agent")
@@ -126,6 +126,28 @@ def test_a_failed_copy_leaves_no_half_chat(store, monkeypatch):
     with pytest.raises(RuntimeError):
         chat_branches.branch(store, UID, source)
     assert {path for path in store.db.documents if len(path) == 4 and path[2] == "chats"} == before
+
+
+def test_a_chat_being_deleted_is_neither_copied_nor_given_a_side_chat(store, monkeypatch):
+    source, _ = chat(store, ("One", "First"))
+    side = chat_branches.open_side(store, UID, source)[0]
+    answered(store, side, "Aside", "Beside")
+    chats = lambda: {path[3] for path in store.db.documents if len(path) == 4 and path[2] == "chats"}  # noqa: E731
+    before, write = chats(), chat_branches._write_all
+
+    def deleted_meanwhile(*args):
+        store._chat_ref(UID, source).update({"status": CHAT_STATUS_DELETING})
+        return write(*args)
+    monkeypatch.setattr(chat_branches, "_write_all", deleted_meanwhile)
+    with pytest.raises(ChatNotFound):
+        chat_branches.branch(store, UID, source)
+    # From here on it is marked before anyone asks.
+    monkeypatch.setattr(chat_branches, "_write_all", write)
+    for ask in (lambda: chat_branches.branch(store, UID, source), lambda: chat_branches.branch(store, UID, side),
+                lambda: chat_branches.open_side(store, UID, source), lambda: chat_branches.side_view(store, UID, source)):
+        with pytest.raises(ChatNotFound):
+            ask()
+    assert chats() == before
 
 
 @pytest.mark.parametrize("title, named", [

@@ -23,7 +23,7 @@ from app.core.rate_limit import api_uid_limiter, limiter
 from app.core.security import CustomSecurityMiddleware
 from app.core.site import SITE_URL
 from app.core.static_delivery import StaticDeliveryMiddleware
-from app.services import account_deletion, apns, live_activity, push, web_push
+from app.services import account_deletion, apns, live_activity, persistence_guard, push, web_push
 from app.services.push_devices import MAX_DEVICES, FirestorePushDevices, device_id
 from scripts.push_keys import key_pair
 from test_chat_history import FakeChatDatabase
@@ -265,6 +265,8 @@ def test_the_oldest_device_makes_room(db):
     left = push.devices.list(UID)
     assert len(left) == MAX_DEVICES
     assert device_id("device-2") in left and device_id("device-3") not in left and device_id("device-new") in left
+    # Whose it was goes with it: the account's deletion looks only at what is left.
+    assert len([name for name in db.documents if "push_owners" in str(name)]) == MAX_DEVICES
 
 
 def test_a_deleted_account_leaves_no_device(db, keys):
@@ -273,6 +275,11 @@ def test_a_deleted_account_leaves_no_device(db, keys):
     account_deletion.FirestoreAccountDeletion(db)._delete_push_devices(UID)
     assert push.devices.list(UID) == {} and len(push.devices.list(OTHER)) == 1
     assert len([name for name in db.documents if "push_owners" in str(name)]) == 1
+    # A tab still open must not sign on again while the deletion is under way.
+    persistence_guard.deletion_ref(db, UID).set({"status": "pending"})
+    with pytest.raises(persistence_guard.AccountDeletionInProgress):
+        push.devices.put(UID, ENDPOINT, {"transport": "web"})
+    assert push.devices.list(UID) == {}
 
 
 # --- sending ------------------------------------------------------------------------------

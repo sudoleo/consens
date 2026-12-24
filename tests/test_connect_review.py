@@ -191,6 +191,23 @@ def test_a_lost_connection_or_restart_never_pays_twice(server, monkeypatch):
     assert len(server.models.asked) == 2 and ledger(server)["used"] == paid
 
 
+def test_a_run_that_cannot_begin_asks_no_model_and_holds_nothing(server, monkeypatch):
+    held = []
+
+    def broken(uid, key):
+        held.append(ledger(server)["pipeline_holds"])
+        raise ServiceUnavailable("store")
+    monkeypatch.setattr(chat.run_usage_repository, "consume", broken)
+    # More clicks than the house has places: each gives its own back.
+    for number in range(3):
+        assert post(server, f"r{number}").status_code == 202
+        review = ended(server, f"r{number}")
+        assert review["status"] == "failed" and len(review["audit"]["reviewers"]) == 2
+        timer_of(server, f"r{number}")
+    assert len(held) == 3 and all(held) and not server.models.asked
+    assert (ledger(server).get("used", 0), ledger(server)["pipeline_holds"]) == (0, {})
+
+
 def test_a_result_is_its_owners_and_goes_after_an_hour_or_once_it_is_stored(server):
     for review_id in ("r1", "r2"):
         post(server, review_id)
