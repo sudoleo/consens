@@ -2455,8 +2455,10 @@ dass seine Eingabe sich schließt (macOS, Linux). Nach einem Neustart des Progra
 von selbst; was ein Absturz übrig ließ, wird an seiner Kennung und Geburtszeit erkannt und
 beendet, nie etwas Fremdes.
 
-**Grenzen.** 3 je Chat, 6 je Computer, 200 Prozesse, ein Viertel des Speichers und nie über
-6 GB, 64.000 Zeichen Ausgabe. Wird der Speicher des ganzen Computers knapp, endet das größte
+**Grenzen.** Pro Chat laufen höchstens 3 Projekte. Auf einem Computer mit weniger als
+12 GiB Arbeitsspeicher laufen insgesamt höchstens 3 Projekte, ab 12 GiB höchstens 6.
+Pro Projekt gelten 200 Prozesse, ein Viertel des Speichers (höchstens 6 GiB) und
+65.536 Zeichen Ausgabe. Wird der Speicher des ganzen Computers knapp, endet das größte
 Projekt. Ein abgestürztes startet nie von selbst neu. Der Computer schläft wie sonst ein, außer
 am Netzteil, solange jemand hinsieht.
 

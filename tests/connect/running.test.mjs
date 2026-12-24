@@ -127,17 +127,21 @@ test("a port that is taken is named as the reason", async (t) => {
   assert.equal(code, "port_taken");
 });
 
-test("there is a limit for a chat and one for the computer", async (t) => {
-  const { folder, running } = setup(t);
-  for (let i = 0; i < MOST_PER_CHAT; i += 1) running.start({ chat: "c1", command: WAIT, folder, title: String(i) });
-  assert.equal(running.full("c1"), "many_here");
-  assert.throws(() => running.start({ chat: "c1", command: WAIT, folder, title: "x" }), { code: "many_here" });
-  for (let i = 0; i < MOST_PER_CHAT; i += 1) running.start({ chat: "c2", command: WAIT, folder, title: String(i) });
-  assert.equal(running.full("c3"), "many");
-  await running.forget("c1");
-  assert.deepEqual(running.of("c1"), []);
-  assert.equal(running.full("c3"), "");
-});
+for (const [gib, capacity] of [[8, 3], [12, 6]]) {
+  test(`limits per chat and across chats on a computer with ${gib} GiB`, async (t) => {
+    const { folder, running } = setup(t, { total: gib * 1024 ** 3 });
+    const start = (chat, title) => running.start({ chat, command: WAIT, folder, title });
+    for (let i = 0; i < MOST_PER_CHAT; i += 1) start("c1", String(i));
+    assert.equal(running.full("c1"), "many_here");
+    assert.throws(() => start("c1", "x"), { code: "many_here" });
+    for (let i = MOST_PER_CHAT; i < capacity; i += 1) start("c2", String(i));
+    assert.equal(running.full("c3"), "many");
+    assert.throws(() => start("c3", "x"), { code: "many" });
+    await running.forget("c1");
+    assert.deepEqual(running.of("c1"), []);
+    assert.equal(running.full("c3"), "");
+  });
+}
 
 test("one that takes too much memory ends, and so does the largest when the computer has none left", async (t) => {
   const { folder, running } = setup(t);
