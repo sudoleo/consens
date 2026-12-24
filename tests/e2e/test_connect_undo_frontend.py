@@ -53,7 +53,7 @@ def picture(page, name, view):
 
 
 def fits(page):
-    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+    assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     assert page.evaluate("""() => [...document.querySelectorAll('.changed-files button')].every(node => {
         const box = node.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth; })""")
 

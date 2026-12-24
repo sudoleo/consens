@@ -104,7 +104,7 @@ def test_the_notes_open_from_the_answer_and_name_who_noted_what(browser, phase4_
         paints = [card.locator(".diff-answer-mark").evaluate("el => getComputedStyle(el).backgroundColor")
                   for card in (first, second)]
         assert paints[0] != paints[1], paints
-        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         page.screenshot(path=f"test-results/share-notes-{width}-{scheme}.png", full_page=True)
         page.locator("#toggleConsensusView").click()
         expect(page.locator("#consensusView")).to_be_visible()

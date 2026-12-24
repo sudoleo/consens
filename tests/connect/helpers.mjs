@@ -167,9 +167,9 @@ export class FakeServer {
     const id = this.next;
     const exchange = { id, socket: this.socket, parts: [], sizes: [], pulled: 0, refill };
     exchange.text = () => Buffer.concat(exchange.parts).toString("utf8");
-    exchange.finish = async () => {
+    exchange.finish = async (limit = 20_000) => {
       // Only so that a hang ends: many answers one after the other take their time, most of all with the coarse timers of Windows.
-      await until(() => exchange.done || exchange.socket.readyState > 1, 20_000);
+      await until(() => exchange.done || exchange.socket.readyState > 1, limit);
       const text = exchange.text();
       return { status: exchange.status, type: exchange.type, error: exchange.error, bytes: Buffer.concat(exchange.parts), text, json: exchange.type === "application/json" && exchange.done ? JSON.parse(text) : null, frames: frames(text) };
     };

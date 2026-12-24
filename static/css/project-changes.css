@@ -39,12 +39,15 @@
   .copy-ways > .text-link { min-height: 44px; }
 }
 @container changes (max-width: 460px) {
-  .agent-changes-head:has(> .agent-changes-action) > .agent-changes-stat { display: none; }
+  /* A long word on the button goes under the title, a short one stays beside it. */
+  .agent-changes-head.has-action { flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; }
+  .agent-changes-head > .agent-changes-action { margin-left: 0; }
+  .agent-changes-head.has-action > .agent-changes-stat { display: none; }
   .agent-changes-file { padding: 5px 0; }
   .agent-changes-name { flex-direction: column; gap: 0; }
   .agent-changes-name > span { max-width: 100%; }
   .agent-changes-file .agent-changes-stat { min-width: 0; }
   .agent-changes-file:not(:disabled, .is-told) > .agent-changes-kind { display: none; }
   .agent-changes-file.is-told { flex-wrap: wrap; row-gap: 0; }
-  .agent-changes-file.is-told > .agent-changes-kind { order: 1; flex-basis: 100%; padding-left: var(--changes-name, 30px); }
+  .agent-changes-file.is-told > .agent-changes-kind { order: 1; box-sizing: border-box; flex-basis: 100%; padding-left: var(--changes-name, 30px); }
 }

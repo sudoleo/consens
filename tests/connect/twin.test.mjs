@@ -192,6 +192,9 @@ test("what was brought over and is gone from the project again is only in the co
   assert.deepEqual([copies().length, mine("a.txt"), mine("new.txt")], [1, lines({ 2: "two" }), "n\n"]);
   assert.equal((await post("drop", { sure: true })).status, 200);
   assert.deepEqual([copies(), app.store.get(chat).twin, read("stays.txt")], [[], undefined, "s\n"]);
+  // Another window still offers it.
+  const { json: late } = await post("take", {});
+  assert.deepEqual([late.code, late.project.access, "copy" in late.project], ["access_denied", "folder", false]);
   await ask("and now?");
   assert.match(last().text, /copy_discarded_.*\n.*\n.*\n- a\.txt\n- new\.txt\n<\//);
 });
@@ -211,7 +214,8 @@ test("the copy may never do more than the project: withdrawn, exchanged or gone,
   assert.equal((await post("take", {})).status, 409);
   fs.renameSync(`${project}-moved`, project);
   app.access.removeFolder(folder);
-  assert.equal((await post("take", {})).status, 409);
+  const withdrawn = await post("take", {});
+  assert.deepEqual([withdrawn.status, withdrawn.json.project.copy], [409, true], "the copy is still there");
   assert.deepEqual([read("a.txt"), names(await changes())], [lines(), ["a.txt"]]);
   assert.notEqual((await server.ask("POST", "/agent", question(chat, "go on"))).status, 200);
   assert.equal(app.store.get(chat).turn_count, 1, "no answer works in the copy either");

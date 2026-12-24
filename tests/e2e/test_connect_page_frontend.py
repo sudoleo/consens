@@ -81,7 +81,7 @@ def test_a_look_at_the_page_is_a_line_with_its_picture(browser, phase4_server, v
         expect(frames).to_have_count(2)
         expect(frames.first).to_be_visible()
         page.wait_for_function("() => [...document.querySelectorAll('#agentAnswerActivity .agent-vm-picture img')].some(one => one.naturalWidth > 0)")
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         box = frames.first.bounding_box()
         assert box["height"] <= 221 and box["x"] + box["width"] <= view[0]
         shot(page, f"seite-4-offen-{view[0]}-{view[2]}")
@@ -143,7 +143,7 @@ def test_a_website_stands_with_its_name_and_its_address(browser, phase4_server, 
         expect(source).to_be_visible()
         assert source.get_attribute("href") == url
         page.wait_for_function("() => [...document.querySelectorAll('#agentAnswerActivity .agent-vm-picture img')].some(one => one.naturalWidth > 0)")
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         shot(page, f"webseite-{view[0]}-{view[2]}")
     finally:
         context.close()

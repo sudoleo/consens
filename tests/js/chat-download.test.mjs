@@ -49,10 +49,14 @@ describe("downloading a chat", () => {
     await app.chatDownload.save("a");
     expect(app.connectExport.file).toHaveBeenCalledWith("a", "Rom: 3 Tage / Mai?");
     expect(app.saveFile).toHaveBeenCalledWith(file, "Rom 3 Tage Mai.md");
+    // Its part of the page did not come, which later.js has said.
+    app.connectExport.file.mockResolvedValueOnce(undefined);
+    await app.chatDownload.save("a");
+    expect(app.saveFile).toHaveBeenCalledTimes(1);
     // Away: the way to it has said so already.
     app.connectChats.reach.mockResolvedValue(false);
     await app.chatDownload.save("a");
-    expect(app.connectExport.file).toHaveBeenCalledTimes(1);
+    expect(app.connectExport.file).toHaveBeenCalledTimes(2);
     expect(window.fetch).not.toHaveBeenCalled();
     expect(app.showPopup).not.toHaveBeenCalled();
     expect(row.classList.contains("is-loading")).toBe(false);

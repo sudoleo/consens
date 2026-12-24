@@ -91,7 +91,7 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
         expect(rows.nth(2)).to_contain_text("auswertung.js")
         expect(rows.nth(2).locator(".helper-time")).to_have_text(re.compile(r"^3:\d\d$"))
         expect(page.locator(".agent-progress .agent-current-status")).to_have_text("Wartet auf 2 Helfer…")
-        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
         if view[2] == "light":  # the agent's own words come in after six seconds, once is enough a size
             expect(page.locator(".agent-progress-update")).to_be_visible(timeout=9000)
         page.evaluate("() => Promise.all(document.querySelector('.agent-progress').getAnimations({ subtree: true }).filter(motion => motion.effect.getTiming().iterations === 1).map(motion => motion.finished))")
@@ -185,7 +185,7 @@ MANY = ["Kontoauszüge einlesen", "Buchungen in Gruppen einteilen", "Oberfläche
                          ids=lambda view: f"{view[0]}-{view[2]}")
 def test_many_helpers_and_one_that_goes_on(browser, phase4_server, view):
     name = f"{view[0]}-{'dunkel' if view[2] == 'dark' else 'hell'}"
-    fits = "() => document.documentElement.scrollWidth <= innerWidth"
+    fits = "() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"
     computer = Team(device())
     first = helper(ONE, MANY[0], "claude", "done", gist="312 Buchungen aus 6 PDF-Dateien erkannt", wakes=True)
     helpers = [first, *(helper(f"{0xe1 + index:032x}", title, "chatgpt" if index % 2 else "claude", "queued" if index > 6 else "running", waiting=index == 6)

@@ -83,6 +83,7 @@
     if (action) {
       const node = button("connect-btn is-quiet is-small agent-changes-action", [App.t(action.label)], () => own.action?.run());
       node.dataset.focus = "action";
+      head.classList.add("has-action");
       head.append(node);
     }
     const rows = files.filter(file => !file.hidden);

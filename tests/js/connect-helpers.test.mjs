@@ -183,6 +183,26 @@ describe("App.connectHelpers", () => {
     expect(find(".helper-earlier").childElementCount).toBe(0);
   });
 
+  it("knows what one that went on has read, also when the window was closed meanwhile", async () => {
+    const first = { client_request_id: "req-1", question: "Read the statements", consensus: "312 rows.", status: "completed" };
+    const { helpers, document, state } = boot({ answers: { conversation: { turns: [first] }, notes: { status: "added" } } });
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1, "done", { wakes: true })]), MAC);
+    rows.firstElementChild.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const dialog = document.getElementById("helperDialog"), field = dialog.querySelector("form textarea, form input");
+    const write = async (text) => { field.value = text; dialog.querySelector("form").requestSubmit(); await vi.advanceTimersByTimeAsync(0); };
+    await write("And December?");
+    await write("And in euros?");
+    dialog.querySelector(".close-button").click();
+    state.answers.conversation = { turns: [first, { client_request_id: "again", question: "And December?", asked_by: "user", consensus: "40 more.", status: "completed" }] };
+    helpers.update(rows, helpers.read([helper(1, "done", { wakes: true, request: "again", since: new Date(Date.now() + 1000).toISOString() })]), MAC);
+    rows.firstElementChild.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dialog.querySelector(".helper-unread").textContent).toBe("The helper was done before it could read this: “And in euros?”");
+  });
+
   it("has no field for one that is over and cannot go on", async () => {
     const { helpers, document } = boot({ answers: { conversation: { turns: [{ client_request_id: "req-1", question: "x", consensus: "y", status: "completed" }] } } });
     const rows = helpers.create();

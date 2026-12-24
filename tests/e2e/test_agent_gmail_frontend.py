@@ -87,7 +87,7 @@ def test_gmail_draft_revision_document_download_and_restoration(browser,phase4_s
         expect(page.locator('#agentGoogleActions')).to_contain_text('supplier@example.org')
         assert page.locator('#agentGoogleActions script').count()==0
         _snapshot(page,f'gmail-preview-{width}')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         card.get_by_label('I have reviewed this exact change and its recipients.',exact=True).check()
         # The flagged Bcc needs its own explicit acknowledgement.
         expect(send).to_be_disabled()

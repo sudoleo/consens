@@ -104,7 +104,7 @@ def test_drive_file_becomes_an_attachment_with_one_consent_per_chat(browser, pha
         expect(consent).to_be_visible()
         assert page.evaluate('App.agentGoogle.blocker().action') == 'google-consent'
         _snapshot(page, f'drive-consent-{width}')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         consent.check()
         page.locator('#sendButton').click()
         expect(page.locator('#agentAnswerBody')).to_contain_text('cheaper')

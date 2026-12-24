@@ -746,12 +746,16 @@
         : { signature, figure: file ? pictureCard(chatId, { ...file, ...(width && height ? { width, height } : {}) }, scope) : madePlace(width, height, waits) });
     }
     for (const [ref, old] of made.figures) if (shown.get(ref) !== old) watcher?.unobserve(old.figure);
+    const lost = scope === 'answer' && [...made.figures].some(([ref, old]) => !shown.has(ref) && old.figure.hasAttribute('aria-busy'));
     made.figures = shown;
     const figures = [...shown.values()].map(entry => entry.figure);
-    if (figures.length !== made.slot.children.length || figures.some((figure, index) => made.slot.children[index] !== figure)) {
-      made.slot.replaceChildren(...figures);
-    }
-    made.slot.hidden = !figures.length;
+    const draw = () => {
+      if (figures.length !== made.slot.children.length || figures.some((figure, index) => made.slot.children[index] !== figure)) {
+        made.slot.replaceChildren(...figures);
+      }
+      made.slot.hidden = !figures.length;
+    };
+    if (lost && chatId && App.chatScroll?.letGo) App.chatScroll.letGo(made.slot, draw); else draw();
     if (body.parentNode && body.previousElementSibling !== made.slot) body.before(made.slot);
   }
   function madePlace(width, height, waits) {
@@ -1361,6 +1365,12 @@
     project();
     return inflight || Promise.resolve();
   }
+
+  // Stopped or broken off, an answer gets no more pictures: a place still held for one goes.
+  window.addEventListener('consensio:run-registry-change', () => {
+    const body = document.getElementById('agentAnswerBody');
+    if (chat && body?._made?.slot.querySelector('[aria-busy]') && ['canceled', 'failed'].includes(App.runRegistry?.visible?.()?.status)) project();
+  });
 
   // The file list and a picture can each have failed during a reconnect.
   let offline = new Set();

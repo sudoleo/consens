@@ -243,7 +243,7 @@ def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(b
             page.wait_for_timeout(350)
             at.evaluate("node => node.scrollIntoView({ block: 'start' })")
             page.wait_for_timeout(250)
-            assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+            assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
             desk.shot(f"{name}-{width}")
         page.set_viewport_size({"width": 1440, "height": 900})
 

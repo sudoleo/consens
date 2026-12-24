@@ -456,7 +456,7 @@ def test_a_reviewers_marks_stand_while_the_other_still_reviews(browser, phase4_s
         expect(notes).to_be_enabled()
         expect(notes).to_contain_text("2")
         page.wait_for_timeout(1200)
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         _snapshot(page, f"audit-early-marks-{width}")
         open_notes(page, notes, width)
         reader = page.locator("#modelAnswerReader")
@@ -862,7 +862,7 @@ def test_a_reviewers_first_notes_stand_in_the_grey_while_the_other_still_reviews
         expect(marks.nth(1)).to_have_attribute("data-state", "working")
         expect(row.locator('.agent-evidence-link[data-section="differences"]')).to_be_disabled()
         page.wait_for_timeout(700)
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         _snapshot(page, f"findings-first-notes-{width}")
         assert errors == []
     finally:
@@ -973,7 +973,7 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         expect(other).to_have_css("background-color", yellow)
         expect(bar.locator("[role=status]")).to_have_text("1 Korrektur")
         assert abs(body.bounding_box()["y"] - top) <= 1
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         bar.get_by_role("button", name="Aktualisieren (1)" if width < 700 else "Jetzt aktualisieren").click()
         expect(body).to_have_attribute("data-markdown", final)
         expect(body.locator(".agent-correction")).to_have_count(0)
@@ -1886,7 +1886,7 @@ def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_ser
         assert len({round(cell["top"]) for cell in cells}) == 1, cells
         row = page.locator("#agentAnswer .agent-review")
         assert row.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), cells
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && scrollX === 0")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth && scrollX === 0")
         assert max(cell["right"] for cell in cells) <= width - 15, cells
         words = page.evaluate(f"() => [...document.querySelectorAll({ROW_WORDS})].map(el => el.getBoundingClientRect().width)")
         assert words and not any(words), words

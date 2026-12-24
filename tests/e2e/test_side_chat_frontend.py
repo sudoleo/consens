@@ -162,7 +162,7 @@ def test_a_side_question_leaves_the_chat_as_it_is(browser, phase4_server, width,
         expect(turn).to_have_count(2)
         page.keyboard.press('Escape')
         expect(panel).to_be_hidden()
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         assert not errors
     finally: context.close()
 

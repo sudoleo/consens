@@ -454,15 +454,20 @@ export class Api {
     return this.written(asked, () => this.runs.undo.step(id, turn, { back, paths }));
   }
 
-  /** What writes in a folder of the person's on their click: an approved browser asks for it, on every level. */
-  async written(asked, work) {
+  /**
+   * What writes in a folder of the person's on their click: an approved
+   * browser asks for it, on every level. `id`: the chat whose copy it is
+   * about. Another window may have discarded that, and the page does not know.
+   */
+  async written(asked, work, id = "") {
     this.access.admit(asked, { always: true });
     try {
       return json(200, { files: await work() });
     } catch (error) {
       if (error.code === "undo_gone") return refuse(404, "undo_gone", "These changes cannot be taken back any more.");
       if (error.code === "folder_busy") return refuse(409, "folder_busy", "An answer is at work in this folder.", error.more);
-      if (["access_denied", "folder_gone", "copy_unknown"].includes(error.code)) return refuse(409, error.code === "copy_unknown" ? "folder_gone" : error.code, "This folder cannot be used any more.");
+      if (["access_denied", "folder_gone", "copy_unknown"].includes(error.code)) return refuse(409, error.code === "copy_unknown" ? "folder_gone" : error.code, "This folder cannot be used any more.",
+        id ? { project: publicProject(this.store.get(id)) } : {});
       throw error;
     }
   }
@@ -472,14 +477,14 @@ export class Api {
     const { json: { paths } } = asked;
     if (!named(paths)) return refuse(422, "invalid_request");
     const { projects, undo } = this.runs;
-    return this.written(asked, () => projects.take(id, { undo, names: paths && new Set(paths), busy: (folder) => this.runs.atWork(folder) }));
+    return this.written(asked, () => projects.take(id, { undo, names: paths && new Set(paths), busy: (folder) => this.runs.atWork(folder) }), id);
   }
 
   /** Takes back what was brought over last. `take` says which one that is: a click that comes twice must not reach the one before. */
   untake(asked, id) {
     const { json: { take } } = asked;
     if (!ID.test(take || "")) return refuse(422, "invalid_request");
-    return this.written(asked, () => this.runs.projects.untake(id, take, { undo: this.runs.undo }));
+    return this.written(asked, () => this.runs.projects.untake(id, take, { undo: this.runs.undo }), id);
   }
 
   /** The chat gives its copy up. Whatever is only in there is gone with it, so the person says yes to that first (`sure`). */

@@ -107,6 +107,21 @@ describe('a file in which something of the user is gone', () => {
   });
 });
 
+describe('the way back', () => {
+  it('stays the way it was when the computer could not be asked', async () => {
+    const undo = vi.fn();
+    const { box, given } = boot({ files: [file('a.js', { undo: true }), file('b.js', { undo: true })], undo });
+    const button = () => box().querySelector('.changed-files-turn');
+    undo.mockImplementationOnce(async () => { given.files[0].back = true; return { stays: { 'b.js': 'Why' }, said: '' }; }).mockImplementationOnce(async () => ({ said: 'Not reachable' }));
+    button().click();
+    await settle();
+    expect(button().textContent).toBe('Bring back');
+    button().click();
+    await settle();
+    expect([button().textContent, box().textContent.includes('Not reachable')]).toEqual(['Bring back', true]);
+  });
+});
+
 describe('new files the answer shows itself', () => {
   const made = (path, more) => file(path, { kind: 'added', removed: 0, ...more });
   const there = () => true;

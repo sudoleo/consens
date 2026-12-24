@@ -219,7 +219,7 @@ def test_the_level_in_the_menu(browser, phase4_server, view):
             page.locator("#questionInput").click()
         expect(page.locator("#composerAccess")).to_contain_text("website")
         picture(page, "1c-feld", view)
-        assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:
         context.close()
 
@@ -551,7 +551,7 @@ def test_the_way_to_allow_a_phone_follows_the_last_word(browser, phase4_server, 
 
 
 def fits(page):
-    return page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+    return page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
 
 
 def asked(page):

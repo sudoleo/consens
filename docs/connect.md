@@ -1055,6 +1055,8 @@ zusammenführen lassen.
   ist es, solange im Projekt oder in der Kopie eine Antwort arbeitet.
 - `why`: die Gründe von dort, dazu `clash`, `guarded`, `unreadable` und `rest` (über 500 Dateien oder
   200 MB auf einen Klick; der nächste macht weiter).
+- Darf der Chat dort nicht mehr schreiben (409 `access_denied`), steht sein `project` dabei: Fehlt darin `copy`, hat ein
+  anderes Fenster die Kopie verworfen.
 - `…/copy/back {take}` nimmt die letzte Übernahme zurück, danach die davor, höchstens zehn. Eine andere als
   die letzte: 404 `undo_gone`. Jeder Klick wartet auf den davor.
 - **An derselben Stelle geändert:** Zu jeder Nachricht hört das Modell des Chats, welche Dateien das
@@ -1077,9 +1079,10 @@ den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie
 **Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
 (`connect-access.js ownCopy`): Die Nachricht bleibt im Feld, darüber stehen der Titel des anderen Chats und
 zwei Wege, „In eigener Kopie“ und „Direkt im Projekt“. Der Klick schickt ab, was dann im Feld steht.
-- Die Antwort gilt für den Chat. „Direkt im Projekt“ merkt sich der Browser für 50 Chats
-  (`consensio.planDirect.v1`). Der Wunsch nach einer Kopie bleibt, bis der Rechner sie angelegt hat; eine
-  abgelehnte erste Nachricht gibt ihn an den nächsten neuen Chat weiter.
+- Die Antwort gilt für diesen einen Chat. „Direkt im Projekt“ merkt sich der Browser für 50 Chats
+  (`consensio.planDirect.v1`). Der Wunsch nach einer Kopie bleibt, bis der Rechner sie angelegt hat. Lehnt er die erste
+  Nachricht ab, gilt der Wunsch für den neuen Chat, in dem sie noch einmal hinausgeht.
+- Die Frage verschwindet, sobald der andere Chat fertig ist.
 - Nicht gefragt wird bei Nachrichten, die von selbst hinausgehen, und bei Fragen an mehrere Modelle.
 - Für einen neuen Chat, oder einen, der noch im Projekt arbeitet, steht „In eigener Kopie“ auch als Schalter
   unter „Zugriff“ › „Deine Ordner“.
@@ -1088,7 +1091,8 @@ zwei Wege, „In eigener Kopie“ und „Direkt im Projekt“. Der Klick schickt
   „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
 - Unter der neuesten Antwort steht zugeklappt, was dem Projekt noch fehlt, mit „Ins Projekt übernehmen“, „Kopie
   verwerfen“ und der Zahl der Commits. Offen stehen nur Dateien, die man vorher ansehen sollte (`open`,
-  `replaces`). Nach dem Übernehmen gibt es „Übernahme zurücknehmen“ (`connect-copy.js`).
+  `replaces`). Nach dem Übernehmen gibt es „Übernahme zurücknehmen“ (`connect-copy.js`). Hat ein anderes Fenster die
+  Kopie verworfen, sagt die Seite das beim nächsten Klick und die Liste geht.
 - Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
   sichtbare Nachricht. Das geschieht nie von selbst.
 - Ohne `copies` im `hello` des Programms bietet die Seite nichts davon an.

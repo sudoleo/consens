@@ -60,7 +60,7 @@ test("wherever the program dies, nothing confirmed is lost, nothing runs on and 
     turns.set(body.client_request_id, { chat, words });
     return { body, answer };
   };
-  const end = async ({ answer }) => (await answer.finish()).frames.at(-1).data;
+  const end = async ({ answer }) => (await answer.finish(PATIENCE)).frames.at(-1).data;
 
   const one = await make({ title: "one" });
   await server.ask("PUT", `/files/${one}/${"ab".repeat(16)}?name=a.txt`, Buffer.from("hello"));

@@ -259,7 +259,10 @@
       changed() { if (view === own) { asked(own.asked); draw(); } },
       took: event => taken(own, event),
       over() {
-        for (const item of own.mail.sent) own.mail.unread.set(item.noteId, item.text);
+        // The window may have been closed, or its answer over at once: what it went on with it has read.
+        const rounds = [...own.earlier, own.turn];
+        const heard = item => item.after && rounds.slice(item.after).some(round => round?.asked_by === "user" && round.question === item.text);
+        for (const item of own.mail.sent) if (!heard(item)) own.mail.unread.set(item.noteId, item.text);
         own.mail.sent = [];
       },
       again() {
@@ -405,7 +408,8 @@
       if (!App.holdGuard.settling(parts.hold)) reply(own, text, parts.hold._hold);
       return;
     }
-    const item = message(text);
+    // `after`: how many answers there were when it was written to one that was over.
+    const item = { ...message(text), ...(own.turn ? { after: own.earlier.length + 1 } : {}) };
     own.mail.sent.push(item);
     parts.field.value = "";
     sentAt = Date.now();

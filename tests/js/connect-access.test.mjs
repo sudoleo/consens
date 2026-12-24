@@ -165,6 +165,20 @@ describe('a copy of its own', () => {
     expect(App.connectAccess.offer()).toBe(null);
   });
 
+  it('is no question anymore once the other chat is done', async () => {
+    const tasks = [there];
+    const { App, asks } = await inFolder({ tasks });
+    let heard;
+    App.connectTasks.subscribe = vi.fn(listener => { heard = listener; });
+    App.agentChat.syncComposer = vi.fn();
+    expect(asks()).toBe(null);
+    heard({ steps: [there.id] });
+    expect(App.agentChat.syncComposer).not.toHaveBeenCalled();
+    tasks.length = 0;
+    heard({});
+    expect([App.agentChat.syncComposer.mock.calls.length, App.connectAccess.offer()]).toEqual([1, null]);
+  });
+
   it.each([
     ['a program that makes none', { copies: undefined }],
     ['nobody at work there', { tasks: [] }],
@@ -221,6 +235,51 @@ describe('a copy of its own', () => {
       expect(asks()).toBe(copy);
       expect(App.connectAccess.value()).toBe(copy ? 'website · copy' : 'website');
     }
+  });
+
+  // The computer names a project of every chat from the moment it is made (connect/access.mjs publicProject).
+  const begin = async (App, id) => { expect((await (await App.connect.startChat(DEVICE, { title: 'Neu' })).json()).chat.id).toBe(id); };
+  const NEXT = `pc_${DEVICE}_${'c'.repeat(32)}`;
+  const making = (answer = () => null) => {
+    const ids = [OWN, NEXT].map(id => id.slice(-32));
+    return path => (path === '/chats' ? [200, { chat: { id: ids.shift(), project: project('own') } }] : answer(path));
+  };
+
+  it.each([[true, 'website · copy'], [false, 'website']])('chosen for a new chat (%s) is over with it, also where the computer names its project at once', async (copy, words) => {
+    const { App, asks } = await inFolder({ answer: making() });
+    asks();
+    App.connectAccess.decide(copy);
+    await begin(App, OWN);
+    // Made, and its message not out yet: the choice counts for it already.
+    expect([App.connectAccess.ownCopy(DEVICE, OWN, project('folder')), App.connectAccess.value()]).toEqual([copy, words]);
+    await App.connect.fetch('/agent', message({ project: project('folder'), ...(copy ? { own_copy: true } : {}) }));
+    expect([App.connectAccess.apart(DEVICE, OWN), App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))]).toEqual([copy, copy]);
+    // The next one is asked again, and gets none unasked.
+    expect([App.connectAccess.value(), asks()]).toEqual(['website', null]);
+    await begin(App, NEXT);
+    expect(App.connectAccess.apart(DEVICE, NEXT)).toBe(false);
+  });
+
+  it('refused, the choice holds for the same words sent again and for a chat made anew, and then for no other', async () => {
+    let refused = true;
+    const { App, asks } = await inFolder({ answer: making(path => (path === '/agent' && refused ? [409, { code: 'copies_full' }] : null)) });
+    App.connectAccess.decide(true);
+    await begin(App, OWN);
+    await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: true }));
+    expect([asks(), App.connectAccess.ownCopy(DEVICE, OWN, project('folder'))]).toEqual([true, true]);
+    refused = false;
+    await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: true }));
+    expect([asks(), App.connectAccess.apart(DEVICE, OWN)]).toEqual([null, true]);
+  });
+
+  it('the level of a chat that takes up another one is over with it as well', async () => {
+    const { App } = await inFolder({ answer: making() });
+    App.connect.learn(NEXT, project('own'));
+    App.connectAccess.like(NEXT);
+    expect(App.connectAccess.value()).toBe('New folder');
+    await begin(App, OWN);
+    await App.connect.fetch('/agent', message({ project: project('own') }));
+    expect(App.connectAccess.value()).toBe('website');
   });
 
   it('declined is not offered to that chat again, also after a reload', async () => {

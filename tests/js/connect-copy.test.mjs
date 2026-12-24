@@ -117,6 +117,22 @@ describe('into the project', () => {
     expect(title()).toBe('1 file not in your project yet');
   });
 
+  it('says that the copy is gone when another window discarded it, and what else refused where it is still there', async () => {
+    const left = { id: 'p', access: 'folder', keyed: true };
+    const { App, host, action } = await boot({ found: { files: [file('a.js')] }, answer: refuse('access_denied', { project: left }) });
+    action().click();
+    await settle();
+    expect([host.childElementCount, App.toast.mock.calls.map(([{ message }]) => message)]).toEqual([0, ['The copy is gone. This chat works in the project now.']]);
+    expect(App.connect.learn).toHaveBeenCalledWith(CHAT, left);
+    ctx.window.close();
+    for (const data of [{ project: { ...left, copy: true } }, undefined]) {
+      const still = await boot({ found: { files: [file('a.js')] }, answer: refuse('access_denied', data) });
+      still.action().click();
+      await settle();
+      expect([still.said(), still.App.connect.learn.mock.calls]).toEqual([['This chat may no longer work in this folder.'], []]);
+    }
+  });
+
   it('asks nothing of the computer for a browser nobody approved', async () => {
     const { action, asked, said } = await boot({ found: { files: [file('a.js')] }, ready: false });
     action().click();

@@ -4934,7 +4934,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   diesen Platz im selben Layout auf. Der ResizeObserver beobachtet Spalte
   und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
-  Änderungen über dem Leser aus. Bei einem anderen Chat, Lauf oder einer
+  Änderungen über dem Leser aus. `letGo(element, change)` hält bis zur nächsten Frage
+  auch mehr als 64 px frei: Es nimmt den Platz eines Bildes weg, das doch nicht
+  entsteht (`agent-workspace.js fillMade`). Bei einem anderen Chat, Lauf oder einer
   anderen Fensterbreite wird die gemerkte Höhe verworfen.
   `openBookmark()` ruft nach der Projektion `App.chatScroll.opened()` auf,
   auch bei noch lokal vorhandenen Runs. Unter Watches oder Aufgaben und in einer
@@ -5111,7 +5113,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`connect-search.js`**, **`connect-archive.js`**, **`connect-export.js`** — dasselbe für
   Chats auf dem Computer des Nutzers: `App.connectSearch.finder` (Text der Chats),
   `App.connectArchive` (erledigen, zurückholen, löschen, Archive lesen; trennt eine
-  gemischte Auswahl nach Ort), `App.connectExport.file` (Markdown wie `chat_export.py`;
+  gemischte Auswahl nach Ort), `App.connectExport.file` (`later`: `chat-export`, erst nach dem Klick geladen; Markdown wie `chat_export.py`;
   `tests/fixtures/chat_export.*` hält beide Fassungen gleich).
 - **`answer-copy.js`** (seit 2026-11-16) — `App.answerCopy`: Copy unter einer
   Agent-Antwort (`button(answerBody, {eligible})`, erste der Aktionen vor Watch
@@ -13666,7 +13668,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
 - Ob ein Chat eine eigene Kopie bekommt, weiß `connect-access.js`: `ownCopy` (ja, nein oder `null`, solange am
   Feld gefragt wird), `offer` (die Worte dort, gezeichnet von `agent-chat.js syncComposer`), `decide`, `apart`,
-  `back` nach einer abgelehnten ersten Nachricht. `agent-chat.js send` macht daraus `own_copy`,
+  `back` nach einer abgelehnten ersten Nachricht. Was für einen neuen Chat gewählt wurde, steht unter seinem Rechner, bis
+  `connect.js startChat` mit `began(chat)` den Chat nennt und dessen erste Nachricht hinausgeht (`sent`). `agent-chat.js send` macht daraus `own_copy`,
   `connect-outbox.js` hebt es mit der wartenden Nachricht auf.
 - `connect-mention.js` (`App.connectMention.isOpen`, `named`, `images`, `picture`): `@` in `#questionInput` öffnet
   `#mentionMenu`, solange der Chat auf dem Rechner des Nutzers liegt. Der Fokus bleibt im

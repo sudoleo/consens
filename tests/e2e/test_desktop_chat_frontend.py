@@ -2,6 +2,7 @@
 reach the message field, and what stays where it was (docs/codebase-map.md,
 chat-address.js, composer-keys.js)."""
 import re
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
@@ -134,14 +135,40 @@ def test_a_chat_opens_again_where_it_was_being_read(desk):
 def test_a_chat_that_is_gone_leads_to_the_start_screen(desk):
     page = desk
     opened(page, "Bewerbung kürzen", "Kürze die Bewerbung.")
-    page.computer.chats = [chat for chat in page.computer.chats if chat["id"] != SECOND]
-    page.route(f"**/connect/d/*/bookmarks/{SECOND}**", lambda route: route.fulfill(status=404, json={"error": "x", "code": "chat_not_found"}))
+    # The computer answers once this browser shows what it kept of the chat. Before that there is nothing to explain.
+    held, there = [], []
+    gone = lambda route: route.fulfill(status=404, json={"error": "x", "code": "chat_not_found"})
+    page.route(f"**/connect/d/*/bookmarks/{SECOND}**", lambda route: gone(route) if there else held.append(route))
     page.reload()
+    expect(page.locator("#threadAsk")).to_contain_text("Kürze die Bewerbung.")
+    page.computer.chats = [chat for chat in page.computer.chats if chat["id"] != SECOND]
+    there.append(True)
+    for route in held:
+        gone(route)
     page.wait_for_function("() => App.connect?.fresh() === true && !App.runRegistry.opening()")
     expect(page.locator("body")).to_have_class(HERO)
     # This browser still had it and showed it, so its leaving is explained.
     expect(page.locator("#appToasts")).to_contain_text("Dieser Chat liegt nicht mehr auf deinem Computer.")
     assert path(page) == "/app"
+
+
+def test_a_chat_of_the_computer_is_saved_as_a_file(desk):
+    page = desk
+    def save():
+        entry = page.locator("#bookmarksContainer .bookmark", has_text="Bewerbung kürzen")
+        entry.hover()
+        entry.locator(".bookmark-menu-button").click()
+        page.locator('.bookmark-menu-item[data-action="download"]').click()
+    # What writes it comes with the click.
+    page.route("**/later-chat-export*", lambda route: route.abort())
+    save()
+    expect(page.locator("#appToasts")).to_contain_text("Dieser Teil konnte nicht geladen werden.")
+    expect(page.locator(".bookmark.is-loading")).to_have_count(0)
+    page.unroute("**/later-chat-export*")
+    with page.expect_download() as download:
+        save()
+    text = Path(download.value.path()).read_text(encoding="utf-8")
+    assert "Kürze die Bewerbung." in text and "Hier ist die kurze Fassung." in text
 
 
 def test_a_middle_click_opens_a_tab(desk):

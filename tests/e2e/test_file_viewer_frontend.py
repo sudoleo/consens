@@ -152,7 +152,7 @@ def test_a_shared_deck_shows_its_first_slide_and_opens_beside_the_chat(browser, 
         expect(viewer).to_be_hidden()
         assert not page.evaluate("document.body.classList.contains('file-viewer-docked')")
         expect(deck.locator('.agent-file-open')).to_be_focused()
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         assert not errors, errors
     finally:
         context.close()
@@ -215,7 +215,7 @@ def test_on_a_phone_the_preview_covers_the_screen(browser, phase4_server):
         assert viewer.locator('.file-viewer-page').first.bounding_box()['width'] > 300
         expect(page.locator('#attachmentViewerModal')).not_to_have_attribute('open', '')
         _shot(page, 'file-viewer-phone-dark')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         viewer.get_by_role('button', name='Close preview').click()
         expect(viewer).to_be_hidden()
         assert page.evaluate("[...document.querySelectorAll('body > [inert]')].map(el => el.id || el.className)") == inert_before

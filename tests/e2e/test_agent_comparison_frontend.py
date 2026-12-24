@@ -288,7 +288,7 @@ def test_mobile_agent_plus_menu_opens_tools_from_single_line_composer(browser, p
         menu.locator('[data-setting-value="high"]').tap()
         expect(page.locator('#agentReasoningEffort')).to_have_value('high')
         expect(page.locator('#agentReasoningMenuState')).to_have_text('High')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
     finally:
         context.close()
 
@@ -462,7 +462,7 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
             assert all(a['right'] <= b['left'] + 0.5 for a, b in zip(boxes, boxes[1:])), boxes
             assert abs(boxes[0]['glyph'] - row['body']['left']) <= 1, (boxes[0], row['body'])
             assert boxes[-1]['right'] <= row['body']['right'], (boxes[-1], row['body'])
-            assert not row['scrolls'] and page.evaluate("document.documentElement.scrollWidth <= innerWidth && scrollX === 0")
+            assert not row['scrolls'] and page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth && scrollX === 0")
             assert evidence_links.evaluate_all('''links => links.filter(link => link.offsetParent).every(link => {
                 const box = link.getBoundingClientRect();
                 return [...link.children].every(child => {
@@ -594,7 +594,7 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         page.locator('.agent-evidence-link[data-section="differences"]').click()
         expect(page.locator('#answerReaderInspector')).to_contain_text('Whether the smaller plan includes five seats')
         page.keyboard.press('Escape')
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         assert_composer_layout()
         # Older/incomplete traces still have useful, persisted review evidence.
         saved['agent_activity'] = []
@@ -691,7 +691,7 @@ def test_saved_agent_paper_urls_become_source_pills(browser, phase4_server, widt
         _snapshot(page, f'agent-paper-citations-{width}')
         page.evaluate('turn => window.App.followup.renderStoredTurns([turn])', turn)
         expect(page.locator('.thread-history-turn .src-ref')).to_have_count(3)
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         assert not errors
     finally:
         context.close()
@@ -839,7 +839,7 @@ def test_differences_reader_stays_calm_with_missing_models(browser, phase4_serve
         expect(cards.nth(1)).to_have_attribute('open', '')
         expect(cards.first).not_to_have_attribute('open', '')
         assert page.evaluate("() => { const s = document.getElementById('answerReaderScroll'); return s.scrollWidth <= s.clientWidth + 1; }")
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         cards.nth(1).locator('.diff-jump-link').last.click()
         if width < 641:
             # A phone turns to that model's page.
@@ -1081,7 +1081,7 @@ def test_live_comparison_quotes_model_reasoning_in_turn_only_while_comparing(bro
         expect(activity).not_to_contain_text("Comparing the seat limits")
         expect(activity).not_to_contain_text("Gemini 3.5 Flash-Lite:")
         expect(activity.locator(".agent-progress")).to_be_hidden()
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         assert not errors
     finally:
         context.close()

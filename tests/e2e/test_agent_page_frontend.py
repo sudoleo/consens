@@ -180,7 +180,7 @@ def test_a_shared_page_runs_in_the_answer_at_the_height_of_its_content(browser, 
         assert 'agent-page-open' in page.evaluate('document.activeElement.className')
         # Its own look on a white sheet in both themes; the line under it is the app's.
         assert page.evaluate("getComputedStyle(document.querySelector('.agent-page-frame')).backgroundColor") == 'rgb(255, 255, 255)'
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         assert len(asked) == 1
         _shot(page, f'agent-page-{width}-{"dark" if dark else "light"}')
         assert not errors, errors

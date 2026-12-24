@@ -43,7 +43,8 @@
       if (own) {
         if (!await App.connectChats.reach(id)) return;
         const written = await App.connectExport.file(id, meta.title || meta.query);
-        if (!stale()) App.saveFile(written, fileName(meta.title || meta.query));
+        // Nothing when its part of the page did not come (later.js said so).
+        if (written && !stale()) App.saveFile(written, fileName(meta.title || meta.query));
         return;
       }
       let zone = "UTC";

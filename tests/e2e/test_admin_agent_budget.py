@@ -59,7 +59,7 @@ def test_admin_agent_budget_save_and_reset(browser, phase4_server, width):
         assert [method for method, _ in writes] == ['PUT', 'POST']
         assert writes[0][1]['revision'] == 0 and writes[0][1]['tier_limits']['free'] == 500000
         assert writes[1][1] == {'revision': 1}
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         if os.environ.get('AGENT_SCREENSHOTS'):
             target = Path(os.environ['AGENT_SCREENSHOTS']); target.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(target / f'admin-budget-{width}.png'))

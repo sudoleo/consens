@@ -151,7 +151,7 @@ def test_a_placed_picture_stands_in_the_text_and_the_others_under_it_after_the_r
         expect(slot.locator(".agent-file-name")).to_have_text(["A map of the city"])
         assert page.evaluate("el => el.isConnected && !!el.closest('.md-picture[data-picture=\"p1\"]')", placed)
         assert "picture:" not in body.inner_text()
-        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         # The activity panel stays closed until its icon is clicked.
         assert not page.locator("#agentSidebar:visible").count()
         body.scroll_into_view_if_needed()
@@ -379,7 +379,7 @@ def test_pictures_on_one_line_are_a_collage_the_viewer_pages_through(browser, ph
         assert beside["bottom"] < third["top"] and (lead["right"] - lead["left"]) > (beside["right"] - beside["left"])
         assert not fourth["shown"] and boxes["more"] == '"+1"'
         assert boxes["body"]["left"] - 1 <= lead["left"] and third["right"] <= boxes["body"]["right"] + 1
-        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")
+        assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
         body = page.locator("#agentAnswerBody")
         body.scroll_into_view_if_needed()
         _snapshot(page, f"agent-picture-collage-{width}-{'dark' if dark else 'light'}")

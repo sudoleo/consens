@@ -108,7 +108,7 @@ def test_composer_mode_bar(browser, phase4_server, width, dark):
         assert abs(rect['x'] - input_rect['x'] - 12) <= 1
         assert abs(input_rect['width'] - rect['width'] - 24) <= 1
         assert rect['x'] >= 0 and rect['x'] + rect['width'] <= width + 1
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         page.locator('.input-section').screenshot(path=str(output / f'{width}-{"dark" if dark else "light"}-dock.png'))
         page.screenshot(path=str(output / f'{width}-{"dark" if dark else "light"}-direct.png'))
         page.evaluate("document.body.classList.remove('composer-collapsed')")
@@ -196,7 +196,7 @@ def test_toolbar_reasoning_and_uploads_are_open_and_plan_gates_stay_calm(browser
         page.screenshot(path=str(output / f'{width}-info.png'))
         page.keyboard.press('Escape')
         expect(modal).to_be_hidden()
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         # The explicit sidebar information link remains available after dismissal.
         page.locator('#upgradeLink').evaluate('(el) => el.click()')
         expect(modal).to_be_visible()

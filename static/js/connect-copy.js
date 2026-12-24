@@ -124,11 +124,18 @@
     render(list);
   }
 
+  // Another window may have discarded the copy: the computer names the chat's project as it is.
+  function refused(list, { said, data }) {
+    const { spec } = list;
+    if (spec.own && data?.project && data.project.copy !== true) gone(spec.chat, data.project);
+    else tell(list, [said]);
+  }
+
   const take = list => busy(list, list.host.querySelector(".agent-changes-action"), async () => {
     const focused = list.host.contains(document.activeElement);
     const done = await post(list.spec.answer, "take", {});
     if (!done) return;
-    if (done.said) { tell(list, [done.said]); return; }
+    if (done.said) { refused(list, done); return; }
     const files = listOf(done), came = files.filter(file => file.done === true).length;
     const stays = Object.fromEntries(files.filter(file => file.done !== true && !["clash", "guarded", "unreadable", "rest"].includes(file.why)).map(file => [file.path, reason(file.why)]));
     await settle(list, [...(came ? [counted(came, "1 file is in the project now.", "{count} files are in the project now.")] : []),
@@ -140,7 +147,7 @@
   async function back(list) {
     const done = await post(list.spec.answer, "back", { take: list.taken?.id || "" });
     if (!done) return;
-    if (done.said && done.code !== "undo_gone") { tell(list, [done.said]); return; }
+    if (done.said && done.code !== "undo_gone") { refused(list, done); return; }
     const kept = listOf(done).filter(file => file.back !== true);
     const nameOf = file => file.path.slice(file.path.lastIndexOf("/") + 1).slice(0, 200);
     await settle(list, done.said ? [done.said] : [...kept.slice(0, SHOWN).map(file => `${nameOf(file)}: ${reason(file.why)}`),
@@ -172,7 +179,11 @@
       else App.toast?.({ message: done.said });
       return;
     }
-    App.connect.learn(chat, done.project);
+    gone(chat, done.project);
+  }
+
+  function gone(chat, project) {
+    App.connect.learn(chat, project);
     App.connectAccess.dropped(chat);
     for (const one of lists) if (one.spec.own && one.spec.chat === chat) { App.projectChanges.clear(one.host); lists.delete(one); }
     App.connect.changed();

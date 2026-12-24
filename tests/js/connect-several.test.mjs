@@ -45,6 +45,22 @@ describe("App.connectSeveral.missing", () => {
     expect(window.App.agentChat.bringOver).toHaveBeenCalledWith("Bring the changes from Opus’s answer into the project.", "one");
   });
 
+  it("says nothing while its part of the page does not come, and asks again when the line is back", async () => {
+    const { window, first, follow, missing } = boot();
+    const load = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    window.App.later = { load };
+    missing(first, chosen());
+    await settled();
+    expect(follow).not.toHaveBeenCalled();
+    window.dispatchEvent(new window.Event("online"));
+    await settled();
+    expect(follow).toHaveBeenCalledTimes(1);
+    expect(load.mock.calls).toEqual([["project-files", { quiet: true }], ["project-files", { quiet: true }]]);
+    window.dispatchEvent(new window.Event("online"));
+    await settled();
+    expect(follow).toHaveBeenCalledTimes(1);
+  });
+
   it("looks again after a later answer of the same chat, and when the computer could not be asked", async () => {
     const { first, second, follow, missing } = boot();
     follow.mockRejectedValueOnce(new Error("away"));

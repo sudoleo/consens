@@ -92,7 +92,7 @@ def calls_for_help(page, helpers):
 
 def fits(page):
     return page.evaluate("""() => { const panel = document.querySelector('#connectPanel'), box = panel.getBoundingClientRect();
-        return document.documentElement.scrollWidth <= innerWidth && [...panel.querySelectorAll('.connect-panel-level:not([inert]) *')].filter(node => node.getClientRects().length && !node.closest('.file-diff, svg'))
+        return document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...panel.querySelectorAll('.connect-panel-level:not([inert]) *')].filter(node => node.getClientRects().length && !node.closest('.file-diff, svg'))
           .every(node => { const at = node.getBoundingClientRect(); return at.left >= box.left - 1 && at.right <= box.right + 1; }); }""")
 
 

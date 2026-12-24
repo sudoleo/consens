@@ -63,7 +63,7 @@ def test_selected_calendar_and_exact_confirmation(browser,phase4_server,width):
                 return [s.borderBottomLeftRadius,s.borderBottomRightRadius,s.borderBottomWidth]}""")
             assert shape==['0px','0px','0px']
         _snapshot(page,f'calendar-sheet-{width}')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         sheet.get_by_label('Use selected calendars',exact=True).check()
         sheet.get_by_label('Personal calendar · Europe/Copenhagen',exact=True).check()
         sheet.get_by_role('button',name='Done',exact=True).click()
@@ -84,7 +84,7 @@ def test_selected_calendar_and_exact_confirmation(browser,phase4_server,width):
         button=card.get_by_role('button',name='Create event',exact=True)
         expect(button).to_be_disabled();assert not confirmed
         _snapshot(page,f'calendar-preview-{width}')
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
         card.get_by_label('I have reviewed this exact change and its recipients.',exact=True).check()
         button.click()
         expect(page.locator('#agentGoogleActions')).to_contain_text('Google confirmed this action.')
@@ -97,7 +97,7 @@ def test_selected_calendar_and_exact_confirmation(browser,phase4_server,width):
         assert page.evaluate("App.agentGoogle.blocker()") is None
         assert page.evaluate("App.agentGoogle.consent()") is True
         expect(page.locator('#sendButton')).to_be_enabled()
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
     finally:context.close()
 
 

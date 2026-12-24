@@ -53,7 +53,7 @@ def test_configuration_tab_shows_prompts_read_only_and_saves_settings(browser, p
         zone = page.locator('#promptReferenceTimezone')
         expect(zone).to_have_value('Europe/Berlin')
         expect(page.locator('#savePromptConfigBtn')).to_be_enabled()
-        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
 
         # System prompts are read-only: one collapsible entry per catalog item,
         # no editors, no restore buttons, and nothing a save could send.
@@ -69,7 +69,7 @@ def test_configuration_tab_shows_prompts_read_only_and_saves_settings(browser, p
         assert agent.evaluate('(element) => getComputedStyle(element).whiteSpace') == 'pre-wrap'
         expect(page.locator('#promptCatalog details[data-prompt-key="agent"]')).to_contain_text(
             'prompt_defaults.py:AGENT_AUDIT_SYSTEM_PROMPT')
-        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
 
         page.locator('#delegationConfig').evaluate('(element) => { element.closest("details").open = true; }')
         expect(page.locator('#delegation-max_parallel')).to_be_visible()
@@ -117,7 +117,7 @@ def test_configuration_tab_shows_prompts_read_only_and_saves_settings(browser, p
         expect(page.locator('#promptConfigMeta')).to_contain_text('Revision 3')
         expect(page.locator('#savePromptConfigBtn')).to_be_disabled()
         assert all("prompts" not in write["config"] for write in writes)
-        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         page.evaluate('window.scrollTo(0, 0)')
         output = Path('test-results/admin-prompt-config')
         output.mkdir(parents=True, exist_ok=True)

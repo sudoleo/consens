@@ -125,13 +125,13 @@ def test_the_place_is_there_before_the_picture_and_nothing_moves(chat, view):
     page.wait_for_timeout(400)
     assert page.evaluate(PLACES) == before, "the picture takes its place and moves nothing"
     page.evaluate("([text, activity]) => window.__finish(text, activity)", [SPOKEN, [{**STEP, "status": "succeeded"}]])
-    expect(page.locator("#sendButton")).not_to_have_class(re.compile("is-stop"))
+    page.wait_for_function("() => !window.isRunActive()")
     page.wait_for_timeout(500)
     after = page.evaluate(PLACES)
     assert (after["field"][2:], after["text"][1] - after["field"][1]) == (before["field"][2:], before["text"][1] - before["field"][1])
     expect(page.locator(".agent-made-pictures .agent-vm-picture")).to_have_count(1)
     expect(page.locator(".agent-made-pictures figcaption")).to_contain_text("Made with AI")
-    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+    assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), "nothing stands out at the side"
     shot(page, f"bild-fertig-{view[0]}-{view[2]}")
     assert page.errors == []
 
@@ -171,6 +171,53 @@ def test_a_picture_that_was_refused_leaves_a_calm_word_and_no_hole(chat, view):
     expect(page.locator("#agentAnswerBody")).to_contain_text(text)
     page.wait_for_timeout(500)
     shot(page, f"bild-abgelehnt-{suffix(view)}")
+    assert page.errors == []
+
+
+TOPS = """() => [document.querySelector('#threadAsk'), document.querySelector('#agentAnswerBody')].map(node => node && node.getClientRects().length ? Math.round(node.getBoundingClientRect().top) : null)"""
+
+
+@VIEWS
+def test_a_picture_that_is_not_made_after_all_moves_nothing_below_the_question(chat, view):
+    page = chat(view)
+    push(page, "delta", text=SPOKEN)
+    page.evaluate("([text, activity]) => window.__finish(text, activity)", [SPOKEN, []])
+    # Two sends right after each other count as one (run-registry.js claimStartAction).
+    page.wait_for_function("() => !window.isRunActive() && Date.now() - App.runRegistry.visible().startedAt > 450")
+    page.locator("#questionInput").fill("Und jetzt eines bei Nacht")
+    page.locator("#sendButton").click()
+    page.wait_for_function("() => document.querySelector('#threadAsk')?.textContent.includes('bei Nacht') || document.querySelector('#threadPendingAsk')?.textContent.includes('bei Nacht')")
+    push(page, "activity", **{**STEP, "width": 768, "height": 1376}, status="running")
+    expect(page.locator(".agent-made-pictures .agent-vm-picture")).to_have_count(1)
+    push(page, "delta", text="Ich male es.")
+    page.wait_for_timeout(1200)
+    before = page.evaluate(TOPS)
+    trace = page.evaluate_handle("""() => { const seen = []; const node = document.querySelector('#threadAsk'); let on = true;
+        const look = () => { seen.push(Math.round(node.getBoundingClientRect().top)); if (on) requestAnimationFrame(look); }; look(); return { end() { on = false; return [...new Set(seen)]; } }; }""")
+    push(page, "activity", **STEP, status="failed", outcome="failed", code="refused")
+    expect(page.locator(".agent-made-pictures .agent-vm-picture")).to_have_count(0)
+    page.wait_for_timeout(500)
+    tops = trace.evaluate("trace => trace.end()")
+    assert max(tops) - min(tops) <= 1, (before, tops)
+    push(page, "delta", text=" Der Bildanbieter hat dieses Bild abgelehnt.")
+    page.evaluate("([text, activity]) => window.__finish(text, activity)", ["Ich male es. Der Bildanbieter hat dieses Bild abgelehnt.", [{**STEP, "status": "failed", "outcome": "failed", "code": "refused"}]])
+    page.wait_for_timeout(700)
+    assert abs(page.evaluate(TOPS)[0] - before[0]) <= 1
+    shot(page, f"bild-abgelehnt-danach-{view[0]}-{view[2]}")
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("view", [WIDE, PHONE], ids=suffix)
+def test_stopped_no_place_waits_for_a_picture(chat, view):
+    page = chat(view)
+    push(page, "activity", **STEP, status="running")
+    expect(page.locator(".agent-made-pictures .agent-vm-picture")).to_have_count(1)
+    # A press right after the send counts as its repeat, not as a stop (query-send.js).
+    page.wait_for_function("() => Date.now() - App.runRegistry.visible().startedAt > 450")
+    page.locator("#sendButton.is-cancel-action").click()
+    page.wait_for_function("() => App.runRegistry.visible()?.status === 'canceled'")
+    expect(page.locator(".agent-made-pictures .agent-vm-picture")).to_have_count(0)
+    shot(page, f"bild-gestoppt-{suffix(view)}")
     assert page.errors == []
 
 

@@ -174,7 +174,8 @@
       button.removeAttribute("aria-busy");
       if (!done || !state.box.isConnected) return;
       const held = state.box.contains(document.activeElement) || document.activeElement === document.body;
-      state.stays = done.stays || {};
+      // Nothing was asked of the files when the computer was away: what is known of them stays.
+      if (done.stays) state.stays = done.stays;
       state.said = done.said || "";
       // Why a file stays has to be seen, also behind the button for the rest.
       state.whole ||= state.view.files.some(file => state.stays[file.path]);

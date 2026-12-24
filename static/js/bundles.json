@@ -444,10 +444,6 @@
           "note": "App.connectArchive: settling, bringing back and deleting chats, wherever they live, and the archives of the user's computers. chat-select.js, chat-archive.js and firebase.js ask it at runtime."
         },
         {
-          "file": "static/js/connect-export.js",
-          "note": "App.connectExport: a chat on the user's computer as a Markdown file, written in the browser as chat_export.py writes the others. chat-download.js asks it at runtime."
-        },
-        {
           "file": "static/js/connect-tasks.js",
           "note": "App.connectTasks: what every connected computer works on and what ended there unseen, from one stream each, joined with this page's own runs. After connect.js and connect-chats.js; chat-list.js asks it at runtime."
         },
@@ -847,6 +843,19 @@
         {
           "file": "static/js/connect-copy.js",
           "note": "App.connectCopy: what a copy has that the project lacks, bringing it over, taking that back, discarding the copy. Uses the two above."
+        }
+      ]
+    },
+    {
+      "name": "chat-export",
+      "note": "A chat on the user's computer as a Markdown file, only wanted by a click on Download (chat-download.js).",
+      "provides": {
+        "connectExport": { "waits": ["file"] }
+      },
+      "files": [
+        {
+          "file": "static/js/connect-export.js",
+          "note": "App.connectExport: written in the browser as chat_export.py writes the others. Asks connect.js and connect-several.js at runtime."
         }
       ]
     },

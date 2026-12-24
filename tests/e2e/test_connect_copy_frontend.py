@@ -77,7 +77,8 @@ def opened(browser, server, view, lacks, **more):
 
 
 def fits(page):
-    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+    # A phone's innerWidth grows with a page that is too wide.
+    assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     assert page.evaluate("""() => [...document.querySelectorAll('.several-missing button, #agentComposerNotice button')].filter(node => node.offsetParent).every(node => {
         const box = node.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth; })""")
 
@@ -130,6 +131,30 @@ def test_directly_in_the_project_is_the_answer_for_the_whole_chat(browser, phase
         page.wait_for_function("() => window.__asked.length === 2")
         assert "own_copy" not in page.evaluate("() => window.__asked[1].body")
         assert len([line for line in station.signed if line == "POST /agent"]) == 0, "the stand-in for the stream answers these"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("answer, copy", [("In eigener Kopie", True), ("Direkt im Projekt", False)])
+def test_the_answer_holds_for_that_chat_alone(browser, phase4_server, answer, copy):  # noqa: F811
+    context, page, station = begun(browser, phase4_server, (1440, 900, "light"), working=[works()])
+    try:
+        notice = page.locator("#agentComposerNotice")
+        write(page)
+        notice.get_by_role("button", name=answer).click()
+        page.wait_for_function("() => Boolean(window.__frame)")
+        body = page.evaluate("() => window.__asked[0].body")
+        assert body.get("own_copy", False) is copy
+        saved = turn(1, "Bau die Kontaktseite um.", "Fertig.", "claude")
+        project = {**PROJECT, **({"copy": True} if copy else {})}
+        frame(page, "final", response="Fertig.", chat_id=body["chat_id"], turn_id=saved["id"], turn=saved, bookmark_meta=chat_row(1, "Kontakt", provider="claude", id=body["chat_id"], project=project))
+        page.evaluate("() => { window.__end(); window.__frame = null; }")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Fertig.")
+        page.evaluate("() => App.agentChat.anotherChat()")
+        expect(page.locator("#composerAccess")).to_have_text("website")
+        write(page, "Und jetzt die Startseite.")
+        expect(notice.get_by_role("button")).to_have_text(["In eigener Kopie", "Direkt im Projekt"])
+        assert page.evaluate("() => window.__asked.length") == 1
     finally:
         context.close()
 
@@ -202,6 +227,9 @@ def test_what_needs_a_look_stands_there_at_once(browser, phase4_server, view):  
         expect(box).to_contain_text("1 Datei ist jetzt im Projekt.")
         expect(box.locator(".agent-changes-stays")).to_contain_text("schreibgeschützt")
         fits(page)
+        head = box.locator(".agent-changes-head").evaluate("""node => { const [title, button] = ['.agent-changes-title', '.agent-changes-action'].map(name => node.querySelector(name).getBoundingClientRect());
+            return { apart: title.right <= button.left || title.bottom <= button.top, lines: Math.round(title.height / parseFloat(getComputedStyle(node).lineHeight)) }; }""")
+        assert head["apart"] and head["lines"] <= 2, head
         picture(page, "7-eine-bleibt", view)
         # Only what clashes is left: the chat's own AI is asked, on a click.
         station.lacks, station.stays = lacks[:1], {}

@@ -334,12 +334,16 @@
   // A program that can write there itself does so on the click; for an older one the chat's AI is asked.
   async function follows(host, list) {
     const { device } = App.connect.chat(list.chat);
+    // Nobody clicked: a slow line or none is no news. It is asked again when the chat is drawn or the line is back.
+    if (await App.later?.load("project-files", { quiet: true }) === false) throw new Error("not there yet");
     if (list.own || App.connect.devices?.().find(({ id }) => id === device)?.copies) await App.connectCopy.follow(host, list);
     else await App.projectChanges?.follow(host, { chat: list.answer, bring: list.bring });
   }
   function look(list) {
-    follows(list.host, list).then(() => App.connectPanel?.refresh()).catch(() => { list.after = ""; });
+    list.lost = false;
+    follows(list.host, list).then(() => App.connectPanel?.refresh()).catch(() => { list.after = ""; list.lost = true; });
   }
+  window.addEventListener("online", () => { for (const list of lists) if (list.lost && list.host.isConnected) look(list); });
   // What of it still waits, for the panel beside the chat (connect-panel.js).
   const waiting = chat => [...lists].filter(list => list.chat === chat && list.host.isConnected && list.host._changes?.count)
     .map(list => ({ list, own: list.own === true, answer: list.answer, files: list.host._changes.count }));

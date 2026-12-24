@@ -1136,9 +1136,11 @@
     const response = await fetch(`/connect/d/${encodeURIComponent(device)}/chats`, { method: "POST", signal,
       headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ title, temporary }) });
     const answer = readResponse(response, device);
-    if (!temporary) return answer;
     const data = await answer.json();
-    if (data?.chat?.id) temporaryChats.add(data.chat.id);
+    if (data?.chat?.id) {
+      if (temporary) temporaryChats.add(data.chat.id);
+      App.connectAccess?.began(data.chat.id);
+    }
     return { ...answer, json: async () => data };
   }
 

@@ -70,6 +70,8 @@
   // Keep a couple of live lines from pulling the page down when they fold
   // at the bottom. A closed tool output must never leave a screen of space.
   const MAX_RESERVE = 64;
+  // More of it for this turn: a picture's place that was given up (letGo).
+  let given = 0;
   let floor = "", peak = 0, tallest = 0;
   // Only a peak holding space under the reader can shrink on scroll.
   // Normal streaming growth is observed on the column and the reserve.
@@ -126,7 +128,7 @@
         // Round down to a layout unit so fractional lines do not add a scroll pixel.
         if (!hold) {
           const visible = Math.floor((tallest - after - bounds.top) * 64) / 64;
-          peak = Math.min(peak, content + MAX_RESERVE, Math.max(content, visible));
+          peak = Math.min(peak, content + MAX_RESERVE + given, Math.max(content, visible));
         }
         if (running) peak = Math.max(peak, content);
         else if (peak <= content) peak = 0;
@@ -317,6 +319,16 @@
       syncButton();
     };
   }
+  // `change` takes something large out of the running answer: a picture that is
+  // not made after all. What the reader sees below stays where it is, over room
+  // that the answer's next words fill. Out of view, it goes like any live line.
+  function letGo(element, change) {
+    const height = () => (element?.isConnected && element.getClientRects().length ? element.getBoundingClientRect().height : 0);
+    const restore = preserveAbove(element, element?.nextElementSibling), before = height();
+    change();
+    if (valid()) given += Math.max(0, before - height());
+    restore?.();
+  }
   function finish() {
     const kind = jump;
     jump = null; started = null; place = null;
@@ -414,7 +426,7 @@
         || context?.auth?.generation !== next?.auth?.generation || !eligible) {
       pause();
       context = eligible ? next : null;
-      peak = 0;
+      peak = given = 0;
     } else if (button?.isConnected && reserve?.isConnected) {
       // run-view calls changed() once the projection has actually written.
       return;
@@ -521,7 +533,7 @@
   let width = window.innerWidth;
   window.addEventListener("resize", () => {
     // Another width sets the turn anew; the phone's keyboard does not.
-    if (window.innerWidth !== width) { width = window.innerWidth; peak = 0; tallest = 0; }
+    if (window.innerWidth !== width) { width = window.innerWidth; peak = given = 0; tallest = 0; }
     changed();
   }, { passive: true });
   window.visualViewport?.addEventListener("resize", changed, { passive: true });
@@ -560,6 +572,6 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, returnTo, fitFloor,
+  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, returnTo, fitFloor,
     writing: () => { if (attached || jump) pause(); } };
 })();
