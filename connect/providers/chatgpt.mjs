@@ -522,7 +522,8 @@ export class ChatGPTSession {
     };
     if (this.resuming) {
       try {
-        this.agreed(await this.request("thread/resume", { threadId: this.thread, ...shared }));
+        // Otherwise Codex sends the whole history back in one line, which grows with the chat until no line may be that long.
+        this.agreed(await this.request("thread/resume", { threadId: this.thread, excludeTurns: true, ...shared }));
       } catch (error) {
         if (error.code) throw error;
         // Only when Codex says so: after a timeout the record is still there, and a new session would forget it.

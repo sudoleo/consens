@@ -226,7 +226,9 @@ export class Running extends EventEmitter {
   said(entry, text) {
     // A line that is drawn again and again (a progress bar) counts once.
     const line = entry.log.lastIndexOf("\n") + 1;
-    const fresh = (entry.log.slice(line) + stripVTControlCharacters(text)).replace(/\r\n/g, "\n").replace(/[^\n]*\r(?=[^\n])/g, "");
+    const lines = (entry.log.slice(line) + stripVTControlCharacters(text)).replace(/\r\n/g, "\n").split("\n");
+    // A "\r" at the end may still get its "\n".
+    const fresh = lines.map((one) => one.slice(one.slice(0, -1).lastIndexOf("\r") + 1)).join("\n");
     entry.log = (entry.log.slice(0, line) + fresh).slice(-LOG_CHARS);
   }
 

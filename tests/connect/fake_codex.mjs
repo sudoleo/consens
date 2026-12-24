@@ -106,7 +106,8 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     say({ id, result: { thread: { id: "t-1" }, ...agreed(params) } });
     start(params);
   } else if (method === "thread/resume") {
-    say(params.threadId === "t-1" ? { id, result: agreed(params) } : { id, error: { message: params.threadId === "slow" ? "timed out" : `no rollout found for thread id ${params.threadId}` } });
+    const history = fs.existsSync(path.join(here, "long")) && !params.excludeTurns ? ["x".repeat(33 * 1024 * 1024)] : [];
+    say(params.threadId === "t-1" ? { id, result: { ...agreed(params), thread: { id: "t-1", turns: history } } } : { id, error: { message: params.threadId === "slow" ? "timed out" : `no rollout found for thread id ${params.threadId}` } });
     start(params);
   }
   else if (method === "turn/start") {

@@ -356,6 +356,16 @@ test("without a question run only commands that can do nothing but read in the f
     "rg x src", "rg x", "rg x a.txt .", "rg x src --files", "grep -rn x src", "grep -r x", "cat a.txt | grep -r x", "grep x src", "find . -delete", "git status", "cat a.txt || rm x", "cat {a.txt,/etc/passwd}", "cat *", "A=b cat a.txt",
     "cat a.txt'/../../x'", "cat missing", "./ls", "/tmp/ls", "command ls", "env ls", "ls;rm x", "cat \"a\\\"b\"", "cat \"$HOME\"", "",
   ]) assert.equal(quiet(command), false, command);
+  // The system walks a link before the "..", so the way leads past the folder the link lies in.
+  const elsewhere = tempDir();
+  fs.mkdirSync(path.join(elsewhere, "sub"));
+  fs.writeFileSync(path.join(elsewhere, "a.txt"), "y");
+  fs.symlinkSync(path.join(elsewhere, "sub"), path.join(folder, "away"));
+  fs.symlinkSync(path.join(folder, "src"), path.join(folder, "near"));
+  for (const command of ["cat away/../a.txt", "ls away/..", "rg --files away/..", "cat src/../away/../a.txt", `cat ${folder}/away/../a.txt`]) assert.equal(quiet(command), false, command);
+  for (const command of ["cat near/../a.txt", "cat src/../a.txt", "ls src/..", `cat ${folder}/src/../a.txt`]) assert.equal(quiet(command), true, command);
+  // "--files" makes a place of a word in front of it.
+  for (const command of ["rg /etc --files", "rg .. --files", "rg src --files"]) assert.equal(quiet(command), false, command);
   assert.equal(quiet("ls", "/etc"), false);
   assert.equal(quiet("cat a.txt", path.join(folder, "link")), false);
   for (const line of ["ls", "/tmp/zsh -c ls", "/bin/zsh -c ls; rm x", "/bin/zsh -ic ls", "/bin/zsh -c 'ls' x"]) assert.equal(readsOnly(line, { folder, cwd: folder }), false, line);

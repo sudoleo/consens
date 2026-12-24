@@ -415,6 +415,12 @@ test("ChatGPT answers, takes a note, stops, resumes and refuses every request fo
   assert.equal((await session.ask("die", collect())).code, "provider_error");
 });
 
+test("a very long ChatGPT chat goes on: its history is not sent back in one line", posix, async (t) => {
+  const fake = program(t, "codex");
+  fs.writeFileSync(path.join(fake.bin, "long"), "");
+  assert.equal((await chatgpt(t, fake, { session: "t-1" }).ask("hi", collect())).k, "done");
+});
+
 test("what a reviewer found reaches the AI with a step, never as the person's words", posix, async (t) => {
   const once = (words) => () => words.shift() || null;
   const fake = program(t, "claude");
