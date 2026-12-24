@@ -124,5 +124,13 @@ test("a poll stays small and says when there is more", () => {
 test("thoughts are quoted whole or not at all", () => {
   assert.equal(reasoningLine("First thought here. Version 2.5 is out and it is fine. And then an open"), "Version 2.5 is out and it is fine.");
   assert.equal(reasoningLine(`${"long ".repeat(60)}. `), "");
+  for (const [text, line] of [
+    ["Is this right?! Yes, it is all there... and so on", "Yes, it is all there..."], ["...what comes after the dots counts.", "what comes after the dots counts."],
+    ["See foo.bar.baz() in a.b.c", ""], ["It is a.b.c, says the file.", "It is a.b.c, says the file."], ["Whole sentence number one. !?. Short.", "Whole sentence number one."], ["", ""], ["?!", ""],
+  ]) assert.equal(reasoningLine(text), line, text);
+  const since = performance.now();
+  for (let i = 0; i < 5; i += 1) assert.equal(reasoningLine("foo.bar.baz qux ".repeat(1000)), "");
+  // It is looked for again and again while the model thinks, and all chats stand still meanwhile.
+  assert.ok(performance.now() - since < 500);
   assert.deepEqual(reasoningSections("**One**\n\nText a.\n\nText b.\n\n**Two**\n\nText c."), [{ title: "One", text: "Text a.\n\nText b." }, { title: "Two", text: "Text c." }]);
 });

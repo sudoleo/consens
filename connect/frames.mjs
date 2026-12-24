@@ -52,8 +52,8 @@ export function reasoningLine(text) {
   for (const line of text.split("\n").reverse()) {
     const title = heading(line);
     if (title && title.length <= LINE_CHARS) return title;
-    const sentences = clean(line).match(/[^.!?]+(?:[.!?](?!\s|$)[^.!?]*)*[.!?]+(?=\s|$)/g) || [];
-    const fitting = sentences.map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 12 && sentence.length <= LINE_CHARS);
+    const sentences = clean(line).split(/(?<=[.!?])(?=\s)/).map((sentence) => sentence.replace(/^[.!?]+/, "").trim());
+    const fitting = sentences.filter((sentence) => sentence.length >= 12 && sentence.length <= LINE_CHARS && /[.!?]$/.test(sentence));
     if (fitting.length) return fitting.at(-1);
   }
   return "";
