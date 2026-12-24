@@ -534,7 +534,11 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   nur ein grauer Rand. **+ › Beispielfragen** zeigt die aktuellen
   Vorschläge und übernimmt nur Text. Ausgeblendete Einträge verfallen auch
   in einem bereits geöffneten Menü.
-  Ältere Clients behalten die Web-Menüs.
+  Bei einem eigenen Abo öffnet „Prüfer“ die Auswahl mit den Angaben zu
+  Anbieter und Verbrauch. Das native Untermenü „Prüfstufe“ zeigt für einen
+  aktiven Prüfer die unterstützten Stufen mit Erklärung und Häkchen, falls
+  es eine Wahl gibt. `nativeModelMenu` liefert die Einträge an die bestehende
+  Brücke. Ältere Clients behalten die Web-Menüs.
 - **Anmelden** öffnet direkt den Dialog mit beiden Reitern. Im leeren
   Gastchat steht **Demo** neben dem Abspielsymbol. Während die Seite
   die Beispielfrage schreibt, ist das Feld schreibgeschützt. Die Kopfzeile

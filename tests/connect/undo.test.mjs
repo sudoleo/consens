@@ -413,5 +413,14 @@ test("the versions of a chat have an end, the oldest first", () => {
   assert.deepEqual(fs.readdirSync(dir).map((name) => name[0] + name.length), ["a37", "b97", "c97"]);
   trim(dir, "b".repeat(32), 10);
   assert.deepEqual(fs.readdirSync(dir).map((name) => name[0] + name.length), ["a37", "b97"]);
-  assert.deepEqual([overlap("/a", "/a/b"), overlap("/a/b", "/a"), overlap("/a", "/ab"), overlap("", "/a")], [true, true, false, false]);
+});
+
+test("a folder overlaps itself and its children, not a sibling with the same prefix", () => {
+  const parent = path.resolve("a");
+  const child = path.join(parent, "b");
+  assert.equal(overlap(parent, parent), true);
+  assert.equal(overlap(parent, child), true);
+  assert.equal(overlap(child, parent), true);
+  assert.equal(overlap(parent, path.resolve("ab")), false);
+  assert.equal(overlap("", parent), false);
 });

@@ -5473,7 +5473,7 @@ function serverFor(provider, form, { env, workspace }) {
 }
 
 // connect/version.mjs
-var VERSION = "1.6.0";
+var VERSION = "1.6.1";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -14077,6 +14077,37 @@ function showFolder(folder, run2 = spawn2) {
     });
   });
 }
+function folderIcon(root, dark = false) {
+  const names3 = [...dark ? ["favicon-dark.png"] : [], "favicon.png", "favicon.ico", "apple-touch-icon.png"];
+  for (const sub of ["", "public", "static", "app", "src/app"]) {
+    const dir = path28.join(root, sub);
+    try {
+      if (fs25.realpathSync.native(dir) !== dir) continue;
+    } catch {
+      continue;
+    }
+    for (const name of names3) {
+      const file = path28.join(dir, name);
+      let fd;
+      try {
+        const before = fs25.lstatSync(file, { bigint: true });
+        if (!before.isFile() || before.nlink !== 1n || before.size > 65536n || before.size < 24n) continue;
+        fd = fs25.openSync(file, fs25.constants.O_RDONLY | (fs25.constants.O_NOFOLLOW || 0) | (fs25.constants.O_NONBLOCK || 0));
+        const after = fs25.fstatSync(fd, { bigint: true });
+        if (!after.isFile() || after.ino !== before.ino || after.dev !== before.dev || after.nlink !== 1n || fs25.realpathSync.native(file) !== file) continue;
+        const bytes = Buffer.alloc(Number(before.size));
+        if (fs25.readSync(fd, bytes) !== bytes.length) continue;
+        const png = bytes.toString("hex", 0, 8) === "89504e470d0a1a0a" && bytes.toString("latin1", 12, 16) === "IHDR" && [16, 20].every((offset) => bytes.readUInt32BE(offset) > 0 && bytes.readUInt32BE(offset) <= 512);
+        const ico = bytes.readUInt32LE(0) === 65536 && bytes.readUInt16LE(4) > 0 && bytes.readUInt16LE(4) <= 32;
+        if (png || ico) return `data:image/${png ? "png" : "x-icon"};base64,${bytes.toString("base64")}`;
+      } catch {
+      } finally {
+        if (fd !== void 0) fs25.closeSync(fd);
+      }
+    }
+  }
+  return "";
+}
 
 // connect/search.mjs
 var LEAST = 3;
@@ -14296,6 +14327,7 @@ var Api = class {
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/again`, this.projectAgain],
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/stop`, this.stopProject],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/find", this.findFilesIn],
+      ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/icon", this.icon],
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download],
@@ -14846,7 +14878,7 @@ var Api = class {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }), tools: this.extras.shown() });
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }), folder_icons: true, tools: this.extras.shown() });
   }
   /** What a person at the computer has to type where no window opens. */
   typed(command2) {
@@ -14929,6 +14961,12 @@ var Api = class {
     this.access.admit(asked, { always: true });
     const place3 = this.access.grants("folder") ? this.access.path(folder) : "";
     return json(200, place3 && this.access.usable({ path: place3 }) ? await this.lookup.find(place3, words5) : { files: [], more: false });
+  }
+  icon(asked) {
+    this.access.admit(asked, { always: true });
+    const place3 = this.access.grants("folder") && this.access.path(asked.folder);
+    const image = place3 && this.access.usable({ path: place3 }) ? folderIcon(place3, asked.json.dark === true) : "";
+    return json(200, { image });
   }
   /** The programs that go on after an answer of this chat (hosting.mjs). */
   shownProjects(_request, id) {

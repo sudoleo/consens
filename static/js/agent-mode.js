@@ -432,12 +432,13 @@
     // The account's reviewers setting (Settings > Agent) says whether they
     // check at all: "Reviewers off", their marks stepped back (composer.css).
     const setting = window.App.words.reviewerSetting();
-    // On the user's own plan nobody reviews: nothing stands beside the model.
     // A phone's start screen shows no model, so the reviewers' place under the
     // greeting says there whose plan answers (composer.css .own-plan).
     const alone = Boolean(plan);
     document.body.classList.toggle("asks-own-plan", alone);
-    const words = alone ? [plan.count ? window.App.t("{count} models", { count: plan.count }) : window.App.t(window.App.connect.PROVIDERS[plan.plan].short), window.App.connectAccess?.beside()].filter(Boolean).join(" · ") : reviewing ? window.App.words.reviewing(count, setting) : "";
+    window.App.connectAccess?.chip?.();
+    const beside = alone && window.App.connectAccess?.beside();
+    const words = alone ? [plan.count ? window.App.t("{count} models", { count: plan.count }) : window.App.t(window.App.connect.PROVIDERS[plan.plan].short), beside].filter(Boolean).join(" · ") : reviewing ? window.App.words.reviewing(count, setting) : "";
     // Beside it stands who checks the plan's answers (plan-checker.js).
     // Several plans asked at once: who checks depends on the answer that is taken.
     const plans = new Set((window.App.connectSeveral?.chosen?.() || []).map(one => one.plan));
@@ -466,6 +467,18 @@
     if (label) {
       label.hidden = !reviewing;
       if (reviewing) write(label, "text", words);
+      const next = alone && window.App.connectAccess?.next?.();
+      if (next?.id && next.name && beside && words.endsWith(beside)) {
+        let mark = label.querySelector(".folder-art");
+        if (!mark) {
+          mark = document.createElement("span");
+          mark.className = "folder-art";
+          mark.setAttribute("aria-hidden", "true");
+          mark.innerHTML = window.App.chatProjects.glyph();
+          label.replaceChildren(words.slice(0, -beside.length), mark, beside);
+        }
+        window.App.connectFolders?.decorate?.(mark, next.device, next.id);
+      } else if (label.querySelector(".folder-art")) label.textContent = words;
       if (reviewing) label.dataset.short = shortText; else delete label.dataset.short;
     }
     if (picker) {

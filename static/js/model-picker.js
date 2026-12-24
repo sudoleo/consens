@@ -1195,6 +1195,7 @@
       }
       const checker = window.App.planChecker?.view?.();
       if (checker) foot.append(valueRow('Reviewer', checker.value, 'checker', enter('checker')));
+      if (canChooseDepth(checker)) foot.append(depthRow(select, state, checker));
       const access = window.App.connectAccess?.value();
       if (access) foot.append(valueRow('Access', access, 'access', enter('access')));
     }
@@ -1256,12 +1257,20 @@
     const { planChecker } = window.App;
     const checker = planChecker?.view?.();
     if (!checker) return false;
-    const source = checker.all.find(item => state.view === `checker:${item.id}`);
-    if (source) drawCheckerSource(select, state, checker, source);
-    else drawCheckerSources(select, state, checker);
+    const choosing = state.view.startsWith('checker-depth:');
+    const parent = choosing ? state.view.slice('checker-depth:'.length) : state.view;
+    const source = checker.all.find(item => parent === `checker:${item.id}`);
+    if (choosing && (source ? source.depths?.length > 1 : canChooseDepth(checker))) {
+      drawDepthOptions(select, state, source || checker, parent);
+    } else if (source) {
+      state.view = parent;
+      drawCheckerSource(select, state, checker, source);
+    } else drawCheckerSources(select, state, checker);
     syncCustomModelPicker(select);
     return true;
   }
+
+  const canChooseDepth = checker => checker?.state === 'on' && checker.depths?.length > 1;
 
   function drawCheckerSources(select, state, checker) {
     const { planChecker } = window.App;
@@ -1319,17 +1328,17 @@
       });
       state.menu.append(row);
     }
+    if (canChooseDepth(checker)) state.menu.append(depthRow(select, state, checker));
   }
 
   // Who gets what and which limit it uses: read once, before agreeing.
   // Without "Pass notes to the agent" nobody refines, and nothing is said of it.
   function checkerTerms(source, writer) {
     const t = window.App.t, { name: provider } = source, refines = window.App.userSettings?.get?.('findings_to_agent') !== false;
-    // What it reads stands under "Depth", in view with this.
+    // The chosen scope is visible next to the confirmation button.
     if (source.depths?.length > 1) {
-      return [...(refines ? [t('{provider} then improves the answer once.', { provider: writer })] : []),
-        source.id === 'same' ? t('This uses the same limit as the answer.') : refines ? t('Each uses its own limit.') : t('This uses your {provider} limit.', { provider }),
-        t('The bigger the task, the less checking adds to it.')];
+      return [...(refines ? [t('{provider} can revise the answer once based on feedback.', { provider: writer })] : []),
+        source.id === 'same' ? t('This uses the same limit as the answer.') : refines ? t('Each uses its own limit.') : t('This uses your {provider} limit.', { provider })];
     }
     if (source.id === 'same') {
       return [refines ? t('{provider} reads the chat once more, checks the answer and improves it once.', { provider })
@@ -1391,7 +1400,10 @@
           focusPickerMenu(state);
         } });
     }
-    if (source.depths?.length > 1) state.menu.append(checkerDepth(select, state, source));
+    if (source.depths?.length > 1) {
+      state.menu.append(depthRow(select, state, source));
+      if (!agreed) state.menu.append(given(el('p', 'model-picker-plan-note model-picker-checker-note', depthNote(source.depth))));
+    }
     // An own set is put together elsewhere: coming back, it still has to start.
     if (source.model && (!agreed || (preset === 'custom' && source.id === 'consens' && !current))) {
       const foot = el('div', 'model-picker-checker-start');
@@ -1422,42 +1434,31 @@
   }
 
   const CHECK_DEPTHS = {
-    answer: ['Quick', '{provider} reads only the chat and the answer.'],
-    work: ['Normal', '{provider} also reads the commands and changed files at the end.'],
-    along: ['Thorough', '{provider} reads along during the work and pauses as soon as a step looks risky.'],
+    answer: ['Quick', 'Checks only the chat and the answer.'],
+    work: ['Normal', 'Also checks commands and file changes at the end.'],
+    along: ['Thorough', 'Checks as work progresses and can pause it if there’s a risk.'],
   };
+  const depthNote = id => window.App.t(CHECK_DEPTHS[id][1]);
 
-  // How far the reviewer looks, in one line: what that means for the chosen one
-  // stands below, as this decides what goes to the provider.
-  function checkerDepth(select, state, source) {
-    const box = el('div', 'model-picker-checker-depth');
-    const row = el('div', 'model-picker-checker-depths');
-    row.setAttribute('role', 'radiogroup');
-    row.setAttribute('aria-label', 'Depth');
-    row.append(el('span', 'model-picker-checker-depth-name', 'Depth'));
+  function depthRow(select, state, source) {
+    // When choosing a new reviewer, return to that provider without starting it.
+    const row = valueRow('Review depth', window.App.t(CHECK_DEPTHS[source.depth][0]), 'checker-depth',
+      () => enterOwnLevel(select, state, `checker-depth:${state.view}`, row));
+    return row;
+  }
+
+  function drawDepthOptions(select, state, source, parent) {
+    const key = 'level:checker-depth';
+    renderBackRow(select, state, 'Review depth', parent, select, key);
     for (const id of source.depths) {
-      const option = el('button', '', CHECK_DEPTHS[id][0]);
-      option.type = 'button';
-      option.dataset.focusKey = `checker-depth:${id}`;
-      option.setAttribute('role', 'radio');
-      option.setAttribute('aria-checked', String(id === source.depth));
-      option.addEventListener('click', event => {
-        event.preventDefault(); event.stopPropagation();
-        window.App.planChecker.pickDepth(id);
-        renderCustomModelPicker(select);
-        state.menu.querySelector(`[data-focus-key="checker-depth:${id}"]`)?.focus({ preventScroll: true });
-      });
-      row.append(option);
+      const row = checkerOption(CHECK_DEPTHS[id][0], id === source.depth, `checker-depth:${id}`, () => {
+        if (id !== source.depth) window.App.planChecker.pickDepth(id);
+        returnToLevel(select, parent, key);
+      }, false);
+      row.classList.add('model-picker-depth-option');
+      row.append(given(el('span', 'model-picker-option-description', depthNote(id))));
+      state.menu.append(row);
     }
-    // All in the room of the longest: the row must not move under the finger.
-    const notes = el('div', 'model-picker-checker-notes');
-    for (const id of source.depths) {
-      const note = given(el('p', 'model-picker-plan-note', window.App.t(CHECK_DEPTHS[id][1], { provider: source.name })));
-      if (id !== source.depth) note.setAttribute('aria-hidden', 'true');
-      notes.append(note);
-    }
-    box.append(row, notes);
-    return box;
   }
 
   function checkerOption(label, selected, key, onPick, raw = true) {
@@ -1790,6 +1791,20 @@
           title: t(state.secondaryLabel), symbol: "brain", disabled: effort.disabled,
           detail: t(effort.selectedOptions[0]?.textContent || "Auto"), children: options(effort),
         };
+      }
+      const checker = planOf(select) && window.App.planChecker?.view?.();
+      if (checker) {
+        // The provider choice includes consent and quota information in the sheet.
+        result.checker = { title: t('Reviewer'), detail: checker.value, symbol: 'checkmark.shield',
+          disabled: select.disabled, run: () => openModelPicker(select, { level: 'checker' }) };
+        if (canChooseDepth(checker)) {
+          result.depth = { title: t('Review depth'), detail: t(CHECK_DEPTHS[checker.depth][0]), symbol: 'slider.horizontal.3',
+            children: checker.depths.map(id => ({
+              title: t(CHECK_DEPTHS[id][0]), detail: depthNote(id), checked: checker.depth === id,
+              identity: ['checker-depth', checker.plan, checker.id, checker.depth, id],
+              run: () => window.App.planChecker.pickDepth(id),
+            })) };
+        }
       }
       const access = planOf(select) && window.App.connectAccess?.nativeRow();
       if (access) result.access = access;

@@ -4492,7 +4492,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   #viewSwitchWatches > svg { display: none; }
-  .sidebar-watches { display: block; margin-bottom: 20px; }
+  .sidebar-watches { display: block; margin-bottom: 8px; }
   .sidebar-watches .sidebar-watch-heading {
     display: flex; align-items: center; margin-top: 0; padding-right: 6px;
   }
@@ -4511,12 +4511,13 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
   .sidebar .view-switch-thumb,
   .sidebar #viewSwitchConsensus { display: none; }
+  .sidebar #viewSwitchWatches > svg { display: block; width: 20px; height: 20px; color: var(--ink-3); }
   .sidebar #viewSwitchWatches {
-    min-width: 0; height: 28px; margin: -4px -6px; padding: 0 6px;
+    gap: 10px; min-width: 0; height: 28px; margin: -4px -6px; padding: 0 6px;
     border-radius: var(--radius-xs); outline-offset: -2px;
-    font: inherit; color: var(--ink-3);
+    font: inherit; color: var(--ink);
   }
-  .sidebar #viewSwitchWatches.is-active { color: var(--ink); }
+  .sidebar #viewSwitchWatches.is-active { background: var(--selected); }
   .sidebar #viewSwitchWatches.has-watch-pulse::after { top: 4px; right: 1px; }
   .sidebar .sidebar-watch-fold:not([hidden]) {
     display: grid; place-items: center; width: 24px; height: 24px; margin-block: -2px;
@@ -5028,11 +5029,9 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     font-size: var(--font-size-ui);
   }
   #bookmarksContainer > .chat-list-heading:not(.chat-list-heading ~ .chat-list-heading) { margin-top: 0; }
-  /* The heading itself creates a project. Its named button remains
-     available to VoiceOver and keyboard users. */
-  .sidebar .chat-projects-heading { position: relative; min-height: 44px; box-sizing: border-box; }
-  .chat-projects-add { position: absolute; inset: 0; width: 100%; height: auto; margin: 0; }
-  .chat-projects-add svg { display: none; }
+  .sidebar .chat-projects-heading { min-height: 44px; box-sizing: border-box; padding-block: 0; }
+  .sidebar .projects-toggle { min-height: 44px; }
+  .chat-projects-add { width: 44px; height: 44px; margin: 0 -12px 0 0; }
   .chat-projects-add:focus-visible { outline-offset: -2px; }
 
   /* On touch the title gets the space of the hover action. */
@@ -5167,3 +5166,27 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     user-select: none;
   }
 }
+
+/* Collections belong with Watches. A computer's working folder only
+   appears with the corresponding chats in the dated history. */
+.chat-projects-heading > h3 { flex: 1; }
+.projects-toggle {
+  border: 0; margin: 0; padding: 0; width: 100%; min-height: 30px;
+  background: transparent; color: var(--ink); font: inherit; cursor: pointer;
+}
+.projects-toggle .chat-project-glyph { margin-right: 3px; }
+.projects-toggle .when-open { display: none; }
+.projects-toggle:disabled { cursor: default; }
+.sidebar .chat-project[data-project-id] { grid-template-columns: 18px minmax(0, 1fr); column-gap: 12px; }
+.sidebar .chat-project[data-project-id] > .chat-project-glyph { width: 14px; height: 14px; }
+
+.sidebar [data-moving] { opacity: .35; }
+.sidebar-drag-ghost, .sidebar-drop-line {
+  position: fixed; top: 0; pointer-events: none; z-index: 10001; box-sizing: border-box;
+}
+.sidebar-drag-ghost {
+  padding: 9px 12px; border-radius: var(--radius-sm); box-shadow: var(--field-lift);
+  background: var(--field); color: var(--ink); font-size: var(--font-size-xs);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .95;
+}
+.sidebar-drop-line { height: 2px; border-radius: 2px; background: var(--ink); z-index: 10002; }

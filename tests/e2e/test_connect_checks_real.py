@@ -365,7 +365,8 @@ def start(page, view, depth):
     page.evaluate("""depth => { App.userSettings.set("plan_checker", "other"); App.userSettings.set("plan_checker_known", "other"); App.userSettings.set("plan_checker_depth", depth);
       App.agentChat.choosePlan(App.connect.entry(`plan:chatgpt:gpt-6.3-astra#${App.connect.devices()[0].id}`)); }""", depth)
     # On a phone the button only shows once somebody writes.
-    expect(page.locator("#composerReviewers")).to_have_attribute("aria-label", "Opus 5.6 prüft die Antwort")
+    words = {"work": "die Arbeit", "along": "live", "answer": "die Antwort"}
+    expect(page.locator("#composerReviewers")).to_have_attribute("aria-label", f"Opus 5.6 prüft {words[depth]}")
 
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)

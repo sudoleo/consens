@@ -1476,7 +1476,10 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
 - Kommt die letzte Runde nicht zustande, bleibt, was der Prüfer an der Arbeit fand:
   `status: "partial"`, die Marken tragen `live: true`.
 - Eine unbekannte oder geschlossene Tiefe wird zur nächsten darunter, nie zu einer
-  darüber. `consens` bekommt nie ein Protokoll und zeigt keine Tiefe.
+  darüber. Bei aktiver Prüfung mit einem eigenen Abo steht die Auswahl direkt
+  unter „Prüfer“ im Modellmenü, sofern mehrere Stufen verfügbar sind. Der Text
+  am Eingabefeld nennt die wirksame Stufe. „Prüfstufe“ öffnet die Liste mit einer
+  Erklärung je Stufe. Die Wahl führt zurück und startet von sich aus keine Prüfung. `consens` bekommt nie ein Protokoll und zeigt keine Tiefe.
 
 **Fähigkeit:** Die Begrüßung des Programms trägt `check` als Zahl, die Geräteliste gibt
 sie weiter: 1 prüft die Antwort, 2 auch die Arbeit am Ende, 3 liest mit. Ohne sie bietet die
@@ -1860,6 +1863,7 @@ Der Server speichert nichts davon, auch keine Ordnernamen.
 {most: "" | "own" | "folder" | "all",        // am Computer erteilt, "" = noch nie gefragt
  asking: "" | "access" | "folder" | "tool",            // offene Frage am Computer; ein wartendes Gerät steht in `devices`
  now: 1797954402615,                          // Uhr des Computers, ms
+ folder_icons: true,                          // optional, unterstützt die signierte Icon-Abfrage
  folders: [{id, name, place, gone?: true}],   // zuletzt benutzte zuerst, höchstens 50
  chosen: {id, at} | null,                     // am Computer zuletzt gewählter Ordner, auch ein bekannter
  commands: {claude: {own, folder, all}, chatgpt: {…}},
@@ -1880,6 +1884,11 @@ weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2
 - `POST /access/ask {what: "tool", tool: id}` → 202 `{asking: "tool"}`: dieselbe Frage zu einem
   Eintrag aus `tools`. 409 `access_denied` unterhalb von `all`, 404 `tool_unknown`, wenn es ihn
   nicht mehr gibt. Ohne Fenster nennt `command` `consens-connect asks`.
+- `POST /access/folders/{folder}/icon {dark, proof}` → `{image}`. Nur für ein freigegebenes Gerät
+  mit gültiger Unterschrift und einen zugänglichen Ordner. `connect/folder.mjs` sucht feste Namen
+  (`favicon-dark.png` im dunklen Modus, `favicon.png`, `favicon.ico`, `apple-touch-icon.png`) direkt
+  im Ordner, in `public`, `static`, `app` oder `src/app`. Höchstens 64 KiB, keine Links, kein SVG.
+  Das Ergebnis ist eine PNG- oder ICO-Daten-URL oder die leere Zeichenkette. Keine externe Anfrage.
 - `DELETE /access/folders/{folder}`, `DELETE /access/devices/{key}` und `DELETE
   /access/tools/{tool}` → 200. Wegnehmen geht immer und von überall. Läuft noch eine Antwort
   damit, endet sie.
@@ -2446,8 +2455,10 @@ dass seine Eingabe sich schließt (macOS, Linux). Nach einem Neustart des Progra
 von selbst; was ein Absturz übrig ließ, wird an seiner Kennung und Geburtszeit erkannt und
 beendet, nie etwas Fremdes.
 
-**Grenzen.** 3 je Chat, 6 je Computer, 200 Prozesse, ein Viertel des Speichers und nie über
-6 GB, 64.000 Zeichen Ausgabe. Wird der Speicher des ganzen Computers knapp, endet das größte
+**Grenzen.** Pro Chat laufen höchstens 3 Projekte. Auf einem Computer mit weniger als
+12 GiB Arbeitsspeicher laufen insgesamt höchstens 3 Projekte, ab 12 GiB höchstens 6.
+Pro Projekt gelten 200 Prozesse, ein Viertel des Speichers (höchstens 6 GiB) und
+65.536 Zeichen Ausgabe. Wird der Speicher des ganzen Computers knapp, endet das größte
 Projekt. Ein abgestürztes startet nie von selbst neu. Der Computer schläft wie sonst ein, außer
 am Netzteil, solange jemand hinsieht.
 
@@ -2812,10 +2823,12 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   baut sie selbst.
 - Seitenleiste: Abo-Chats stehen zwischen den anderen, nach Datum, mit dem Zeichen
   des Anbieters, der zuletzt geantwortet hat (`provider` im Listeneintrag). Chats, die in
-  einem Ordner des Nutzers arbeiten, stehen unter diesem Ordner, unter der Überschrift
-  „Projekte“ nach den Projekten von consens: zuerst die fünf neuesten, der Rest hinter
+  einem Ordner des Nutzers arbeiten, stehen in ihrem Zeitabschnitt als aufklappbare Gruppe
+  mit den unmittelbar benachbarten Chats desselben Ordners. Der Browser merkt sich pro Konto
+  die Reihenfolge nach dem Verschieben. Ein Ordner zeigt bei mehr als sechs Chats die ersten
+  fünf und den offenen Chat, den Rest hinter
   „Alle 9 Chats anzeigen“. Was läuft, wartet oder angeheftet ist, steht oben und kehrt
-  danach zurück. Ein Klick am Ordner beginnt dort einen neuen Chat. Der Browser merkt
+  danach zurück. Das Schreibsymbol am Ordner beginnt dort einen neuen Chat. Der Browser merkt
   sich je Konto die letzten 50 Einträge (Kennung, Titel, Zeit, Anbieter, angeheftet,
   Kennung und Name des Ordners), damit die Liste beim Laden nicht springt und bei
   ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie.

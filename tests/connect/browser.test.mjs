@@ -14,7 +14,7 @@ import { spawn, spawnSync } from "node:child_process";
 
 import { Browser, findBrowser, memoryOf } from "../../connect/browser.mjs";
 import { Page, keyOf } from "../../connect/page.mjs";
-import { strays } from "../../connect/process.mjs";
+import { lives, strays } from "../../connect/process.mjs";
 import { Way } from "../../connect/way.mjs";
 import { computer, frames, newChat, question, tempDir, until } from "./helpers.mjs";
 import { site } from "./browser_site.mjs";
@@ -244,7 +244,9 @@ test("a public page and the projects of the chat are kept apart", real, async (t
       new Worker(URL.createObjectURL(new Blob(['fetch("${project}/worker", { mode: "no-cors" }).catch(() => {})'])));</script>`)),
     "/hop": (_request, response) => response.writeHead(302, { location: `${project}/hop` }).end(),
   });
-  const { act, look, ref, notes, place } = await open(t, { "/": html("<h1>Project</h1><input id=a>") }, { gate: internet({ "books.example": shop }) });
+  // Edge may fetch the project's default icon after the public page opens.
+  const home = html("<h1>Project</h1><input id=a>", '<link rel="icon" href="data:,">');
+  const { act, look, ref, notes, place } = await open(t, { "/": home }, { gate: internet({ "books.example": shop }) });
   project = place.origin;
   const before = place.asked.length;
   assert.deepEqual(await act({ do: "open", address: "http://books.example/" }, { do: "wait", seconds: 1 }), { done: 2, error: "" });
@@ -445,14 +447,20 @@ test("a browser that dies in the middle of a step ends the call, leaves nothing,
   const { act, browser, page, tmp, place } = await open(t);
   const one = browser.running;
   const { profile } = one;
-  assert.ok((await strays({ tmp: profile })).length > 0, "its processes are known by its folder");
+  // strays() has no Windows implementation. Chromium knows its own
+  // helpers before the crash, so their PIDs can still be checked afterwards.
+  const { processInfo } = await one.send("SystemInfo.getProcessInfo");
+  const pids = processInfo.map(({ id }) => id).filter((id) => id > 0);
+  assert.ok(pids.includes(one.child.pid));
+  if (process.platform !== "win32") assert.ok((await strays({ tmp: profile })).length > 0, "its processes are known by its folder");
   const going = act({ do: "wait", seconds: 5 });
   process.kill(one.child.pid, "SIGKILL");
   await assert.rejects(going, { told: true, code: "gone" });
   await one.gone;
   assert.equal(page.now, null);
   assert.equal(fs.existsSync(profile), false);
-  assert.deepEqual(await strays({ tmp: profile }), []);
+  await until(() => !pids.some(lives));
+  if (process.platform !== "win32") assert.deepEqual(await strays({ tmp: profile }), []);
   const next = new Page({ projects: () => [place.project], address: async () => place.project, outside: async () => "" });
   await next.open(browser);
   assert.deepEqual(await next.act([{ do: "open" }]), { done: 1, error: "" });

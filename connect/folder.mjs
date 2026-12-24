@@ -50,3 +50,34 @@ export function showFolder(folder, run = spawn) {
     child.once("spawn", () => { child.unref(); resolve(); });
   });
 }
+
+// No path supplied by a page, no SVG, links, or unbounded reads. A site may
+// have a separate light-on-dark mark for the browser's dark tab strip.
+export function folderIcon(root, dark = false) {
+  const names = [...(dark ? ["favicon-dark.png"] : []), "favicon.png", "favicon.ico", "apple-touch-icon.png"];
+  for (const sub of ["", "public", "static", "app", "src/app"]) {
+    const dir = path.join(root, sub);
+    try {
+      if (fs.realpathSync.native(dir) !== dir) continue;
+    } catch { continue; }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      let fd;
+      try {
+        const before = fs.lstatSync(file, { bigint: true });
+        if (!before.isFile() || before.nlink !== 1n || before.size > 65536n || before.size < 24n) continue;
+        fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+        const after = fs.fstatSync(fd, { bigint: true });
+        if (!after.isFile() || after.ino !== before.ino || after.dev !== before.dev || after.nlink !== 1n || fs.realpathSync.native(file) !== file) continue;
+        const bytes = Buffer.alloc(Number(before.size));
+        if (fs.readSync(fd, bytes) !== bytes.length) continue;
+        const png = bytes.toString("hex", 0, 8) === "89504e470d0a1a0a" && bytes.toString("latin1", 12, 16) === "IHDR"
+          && [16, 20].every(offset => bytes.readUInt32BE(offset) > 0 && bytes.readUInt32BE(offset) <= 512);
+        const ico = bytes.readUInt32LE(0) === 65536 && bytes.readUInt16LE(4) > 0 && bytes.readUInt16LE(4) <= 32;
+        if (png || ico) return `data:image/${png ? "png" : "x-icon"};base64,${bytes.toString("base64")}`;
+      } catch { /* Missing or unreadable: try the next common location. */ }
+      finally { if (fd !== undefined) fs.closeSync(fd); }
+    }
+  }
+  return "";
+}

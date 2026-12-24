@@ -1134,7 +1134,7 @@ iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
 `modal-dialog.js`, `popover.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
-`dictation.js`, der `auth-bootstrap.js`-Watchdog, `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `chat-archive.js` (Archiv erledigter Chats). Danach kommen
+`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `chat-archive.js` (Archiv erledigter Chats). Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
 Login-Dialog öffnet schon beim Auswerten von `firebase.js`), dann deferred
@@ -10251,12 +10251,19 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Titel, Frage (`meta.query`) und Projektnamen. Bereits geladene Zeilen
   werden sofort gefiltert, die Leermeldung wartet auf die ausstehenden
   Metadaten. Pfeil abwärts setzt den Fokus auf den ersten sichtbaren Chat.
+- **Reihenfolge in der Seitenleiste.** `sidebar-order.js` (`App.sidebarOrder`) merkt sich im Browser
+  unter `consensio.sidebarOrder.v1.<uid>` nur Kennungen. `chat-list.js` ordnet beim Aufbau die bekannten
+  Einträge ein, neue erhalten ihren zeitlichen Platz. Ziehen oder Alt+Pfeil verschiebt Projekte,
+  Ordnerblöcke und freie Chats im jeweiligen Zeitabschnitt sowie die Chats innerhalb eines Projekts,
+  eines Ordnerblocks oder der angehefteten Chats. Suchergebnisse und laufende Aufgaben behalten
+  ihre Reihenfolge. Die Dateizugriffe und die gespeicherte Projektzuordnung ändern sich dabei nie.
 - **Chatliste: Projekte (seit 2026-11-19, Entwurf Fable).** `static/js/chat-projects.js`
   (`App.chatProjects`) hält die Projekte des Kontos; `chat-list.js` stellt sie als erste Gruppe in
-  `#bookmarksContainer`: Überschrift `div.chat-list-heading.chat-projects-heading` („Projects“ mit „+“),
+  `#bookmarksContainer`: Überschrift `div.chat-list-heading.chat-projects-heading` (aufklappbar über
+  `.projects-toggle`, „+“ legt auch bei geschlossener Liste ein Projekt an),
   je Projekt `.chat-project` (Ordner-Glyphe offen/zu statt Chevron, Name als `<button
   .chat-project-toggle aria-expanded>` mit `data-i18n-skip`, „…“-Menü New chat · Instructions · Rename · Delete project),
-  darunter seine Chats neuester zuerst (`.bookmark.in-project`, an der Wortkante; zu = `.is-folded`),
+  darunter seine Chats standardmäßig neuester zuerst (`.bookmark.in-project`, an der Wortkante; zu = `.is-folded`),
   ein offenes leeres Projekt zeigt die Zeile „New chat“ (`.chat-project-empty`). Ein Projekt-Chat steht
   nur dort, nie zusätzlich unter Pinned oder einem Datum (`project_id` schlägt `pinned`; das Menü eines
   Projekt-Chats hat statt Pin „Remove from project“). Zugehörigkeit: `meta.project_id`, sonst
@@ -13219,7 +13226,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect_access.automatic_checks` (`CONNECT_CHECK_OFF`) sagt Rechner und Seite, was offen
   ist; `Line.checks` ist die Fähigkeit des Programms. Wer bei consens liest, sagt der Server
   (`reviewers` in `GET /agent/connect`), damit Zeichen und Anzahl am Feld stimmen
-  (`planChecker.consensFamilies`). Was die Prüfer der eigenen Abos von der Arbeit sehen
+  (`planChecker.consensFamilies`). Bei einem aktiven Prüfer aus einem eigenen Abo zeigt
+  `model-picker.js` die wirksame Stufe als eigene Zeile im Modellmenü und bei der
+  Prüferwahl. Die Unterseite `checker-depth:<Ausgangsansicht>` erklärt alle verfügbaren
+  Stufen und führt zur aufrufenden Zeile zurück. `planChecker.view()` liefert dem Composer
+  den Text zur wirksamen Stufe. Auf dem iPhone liefert `nativeModelMenu` dieselben
+  Stufen als Untermenü mit Häkchen. Die Prüferwahl öffnet die gemeinsame Ansicht mit
+  den Informationen zur Freigabe und zum Verbrauch.
+  Was die Prüfer der eigenen Abos von der Arbeit sehen
   („Tiefe“, `plan_checker_depth`), schreibt `connect/worklog.mjs` mit (geänderte Zeilen aus den Dateiwerkzeugen, `connect/wrote.mjs`); `connect/secrets.mjs`
   nimmt Schlüssel vorher heraus (`cleanUrl` für eine ganze Adresse, `withoutSecrets` für Text). Bei „Gründlich“ liest ein Prüfer in Runden mit
   (`connect/watch.mjs`, `connect/rounds.mjs`), `connect/along.mjs` bindet ihn an die Antwort,
@@ -13317,11 +13331,18 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Rechner erst beim Senden aus, übernimmt `moveToOutbox`. Regeln: `docs/connect.md`
   „Oberfläche“. Tests: `tests/js/connect-outbox.test.mjs`.
 - `connect-folders.js` (`App.connectFolders`): die Ordner auf den Rechnern in der
-  Seitenleiste. `group(rows, elsewhere)` ordnet die Zeilen, `chat-list.js` setzt sie unter
-  dieselbe Überschrift wie die Projekte von consens und nimmt dafür `glyph` und `motion` aus
-  `chat-projects.js`. Die Zeile ist `.chat-project.connect-folder` ohne `data-project-id`:
-  Die Klicks von `chat-projects.js` lassen sie aus. Zugeklapptes steht in
-  `consensio.closedFolders.v1`.
+  Seitenleiste. `group(dates)` fasst direkt aufeinanderfolgende Chats desselben Arbeitsordners
+  je Zeitabschnitt zusammen. Kopf (`.chat-project.connect-folder`), Chats (`.folder-chat`) und
+  ggf. „Alle anzeigen“ bleiben direkte Kinder von `#bookmarksContainer`. Die Blöcke merken ihren
+  Zustand in `consensio.closedFolders.v1`. `decorate` fordert beim ersten Ordner die Gruppe
+  `folder-icons` über `App.later` an. `folder-icons.js` (`App.folderIcons`) liest beim Laden und
+  beim Wechsel der Farbdarstellung die aktuellen Ordner erneut und lädt dasselbe lokale Icon für die Liste und
+  `#composerAccess` über `POST /access/folders/{folder}/icon` nur mit Freigabe und Unterschrift
+  (Fähigkeit `folder_icons` in `GET /access`, siehe `docs/connect.md`). Ohne Bild gilt das Ordnersymbol.
+  Auf dem Startbildschirm steht die Ordnerwahl links in `#composerTools`, am Handy im
+  Modellnamen (`#composerModelLabel`). Der Zusatz „Kopie“ bleibt neben dem Ordnernamen.
+  Im Chat bei den Modellen hat das Symbol für eine Kopie oder den ganzen Rechner Vorrang
+  vor dem Favicon, weil der Text bei wenig Platz verschwindet.
 - `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
   Fassung, Settings › Connections; `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt

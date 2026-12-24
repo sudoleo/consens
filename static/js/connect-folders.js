@@ -1,6 +1,6 @@
 // App.connectFolders: the folders on the user's computers in the sidebar
 // (docs/connect.md, "Die Leiste am Chat"): a chat that works in one stands
-// under it, below the account's own projects. chat-list.js places the rows,
+// under it in its date group. chat-list.js places the rows,
 // this module knows which folder a chat belongs to, draws the folders' rows
 // and does what is done with them: open, close, a new chat in one.
 //
@@ -47,21 +47,41 @@
     if (/^[0-9a-f]{12}$/.test(folder?.id) && typeof folder.name === "string" && folder.name) kept.set(chat, { id: folder.id, name: folder.name.slice(0, 200) });
   }
 
-  // `rows`: what the list has, newest first. What it says of itself elsewhere
-  // (it runs, it is pinned) stands there and still keeps its folder in the list.
-  function group(rows, elsewhere) {
-    const found = new Map();
-    for (const row of rows) {
-      const folder = of(row.dataset.id);
-      if (!folder) continue;
-      if (!found.has(folder.key)) found.set(folder.key, { ...folder, rows: [] });
-      if (!elsewhere(row)) found.get(folder.key).rows.push(row);
+  // The same folder can occur twice with unrelated chats in between.
+  // Keep the first block's key stable when a new message arrives.
+  function group(sections) {
+    const found = new Map(), names = new Map(), occurrences = new Map();
+    for (const { group, rows } of sections) {
+      let last;
+      for (const row of rows) {
+        const folder = of(row.dataset.id);
+        if (!folder) { last = null; continue; }
+        if (!names.has(folder.name)) names.set(folder.name, new Set());
+        names.get(folder.name).add(folder.key);
+        if (last?.source !== folder.key) {
+          const base = `${folder.key}/${group.key}`;
+          const n = occurrences.get(base) || 0;
+          occurrences.set(base, n + 1);
+          last = { ...folder, source: folder.key, key: n ? `${base}/${n}` : base, rows: [] };
+          found.set(last.key, last);
+        }
+        last.rows.push(row);
+      }
     }
-    const names = new Map();
-    for (const { name } of found.values()) names.set(name, (names.get(name) || 0) + 1);
-    for (const folder of found.values()) folder.label = names.get(folder.name) > 1 ? `${folder.name} · ${App.connect.deviceName(folder.device)}` : folder.name;
-    for (const [key, made] of nodes) if (!found.has(key)) { made.node.remove(); nodes.delete(key); }
+    for (const folder of found.values()) {
+      folder.label = names.get(folder.name).size > 1 ? `${folder.name} · ${App.connect.deviceName(folder.device)}` : folder.name;
+    }
+    for (const key of nodes.keys()) if (!found.has(key)) nodes.delete(key);
     return [...found.values()];
+  }
+
+  function decorate(host, device, id) {
+    if (id && App.later?.ready("folder-icons") === false) App.later.load("folder-icons", { quiet: true });
+    App.folderIcons?.decorate(host, device, id);
+  }
+
+  function refreshIcons() {
+    for (const { art, folder } of nodes.values()) decorate(art, folder.device, folder.id);
   }
 
   // How many of its chats a folder shows. The open one is never among the others.
@@ -76,7 +96,10 @@
       const node = document.createElement("div");
       node.className = "chat-project connect-folder";
       node.dataset.folder = folder.key;
-      node.innerHTML = App.chatProjects.glyph();
+      const art = document.createElement("span");
+      art.className = "folder-art";
+      art.innerHTML = App.chatProjects.glyph();
+      node.append(art);
       const toggle = document.createElement("button"), name = document.createElement("span"), start = document.createElement("button");
       toggle.type = start.type = "button";
       toggle.className = "chat-project-toggle";
@@ -84,14 +107,18 @@
       name.translate = false;
       name.setAttribute("data-i18n-skip", "");
       name.setAttribute("data-tooltip-overflow", "");
-      toggle.append(name);
+      const arrow = document.createElement("span");
+      arrow.className = "chevron";
+      arrow.setAttribute("aria-hidden", "true");
+      toggle.append(name, arrow);
       start.className = "connect-folder-new";
       start.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${App.chatProjects.icons.newChat}"/></svg>`;
       node.append(toggle, start);
-      made = { node, name, start, more: null };
+      made = { node, name, start, art, more: null };
       nodes.set(folder.key, made);
     }
     made.folder = folder;
+    decorate(made.art, folder.device, folder.id);
     if (made.name.textContent !== folder.label) {
       made.name.textContent = folder.label;
       made.start.setAttribute("aria-label", App.t("New chat in {name}", { name: folder.label }));
@@ -154,6 +181,6 @@
     else if (made.node.querySelector(".chat-project-toggle").getAttribute("aria-disabled") !== "true") toggle(made.folder.key);
   });
 
-  App.connectFolders = Object.freeze({ of, keep, group, rowFor, moreFor, shownOf, isOpen: key => !closed.has(key),
-    clear() { kept.clear(); closed.clear(); whole.clear(); saveClosed(); } });
+  App.connectFolders = Object.freeze({ of, keep, group, decorate, refreshIcons, rowFor, moreFor, shownOf, isOpen: key => !closed.has(key),
+    clear() { App.folderIcons?.clear(); kept.clear(); closed.clear(); whole.clear(); saveClosed(); } });
 })();

@@ -164,3 +164,60 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
   .agent-ask-row:not([aria-checked="true"]) .agent-ask-row-check svg { visibility: hidden; }
   .agent-ask-row[aria-checked="true"] .agent-ask-row-check { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
+
+/* A folder mark occupies the same square in the list and at the field. */
+.folder-art, .composer-access-mark { display: grid; place-items: center; width: 16px; height: 16px; }
+:is(.folder-art, .composer-access-mark) img { width: 100%; height: 100%; object-fit: contain; }
+:is(.folder-art, .composer-access-mark).with-icon svg { display: none; }
+/* A chat can hide the name and its copy suffix. Keep the scope visible. */
+body:not(.is-hero) .composer-access-mark.with-icon:is([data-level="copy"], [data-level="all"]) img { display: none; }
+body:not(.is-hero) .composer-access-mark.with-icon:is([data-level="copy"], [data-level="all"]) svg { display: block; }
+#composerModelLabel .folder-art { display: inline-grid; margin-right: 5px; vertical-align: -3px; }
+.composer-tools > .composer-access { max-width: min(100%, 210px); }
+.composer-tools > .composer-access ~ .composer-tool .composer-tool-label { display: none; }
+.composer-tools > .composer-access ~ .composer-tool { flex: none; width: 32px; justify-content: center; padding: 0; }
+.composer-access .chevron { --chevron-size: 10px; color: var(--ink-3); }
+.composer-access:not(.has-folder) .chevron { display: none; }
+@media (min-width: 1000px) {
+  body:not(.is-hero, .file-viewer-docked, .agent-sidebar-open) .composer-reviewers:not([hidden]) ~ * .composer-access.has-folder .composer-access-name { display: block; max-width: 112px; }
+}
+@media (max-width: 700px) {
+  .composer-access .chevron { display: none; }
+}
+
+/* The bookmark rows remain direct children of the list for navigation,
+   selection and search. Their backgrounds form one continuous surface. */
+.sidebar .connect-folder, .sidebar .bookmark.folder-chat, .sidebar .connect-folder-more {
+  --folder-bg: color-mix(in srgb, var(--ink) 5%, transparent);
+  position: relative; isolation: isolate; margin: 0; border-radius: 0;
+  background: var(--folder-bg);
+}
+.sidebar .connect-folder {
+  padding: 8px 36px 6px 12px; margin-top: 8px; border-radius: 13px 13px 0 0;
+  column-gap: 8px; font-weight: var(--font-weight-medium);
+}
+.connect-folder > .chat-project-toggle, .projects-toggle { display: flex; align-items: center; gap: 7px; }
+.connect-folder .chevron, .projects-toggle .chevron { --chevron-size: 11px; color: var(--ink-3); flex: none; }
+.connect-folder:not(.is-open) .chevron, .projects-toggle[aria-expanded="false"] .chevron { --chevron-turn: -90deg; }
+.sidebar .bookmark.folder-chat, .sidebar .connect-folder-more { padding-left: 12px; }
+.sidebar .bookmark.folder-chat:not(.is-renaming) > p {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere;
+}
+.sidebar .connect-folder-more, .sidebar .connect-folder.folder-end, .sidebar .bookmark.folder-chat.folder-end { border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; margin-bottom: 8px; }
+.sidebar .bookmark.folder-chat.folder-end { padding-bottom: 10px; }
+.sidebar .bookmark.folder-chat:not(.is-folded), .sidebar .connect-folder-more { min-height: 34px; }
+.sidebar .bookmark.folder-chat.is-active::before, .sidebar .connect-folder.is-current::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 4px; background: var(--selected); border-radius: 9px;
+}
+.sidebar .bookmark.folder-chat.is-active.folder-end::before { bottom: 4px; }
+.sidebar .connect-folder.is-current::before { top: 4px; bottom: 4px; }
+@media (hover: hover) and (pointer: fine) {
+  .sidebar .bookmark.folder-chat:not(.is-active):hover, .sidebar .connect-folder:hover, .sidebar .connect-folder-more:hover {
+    background: var(--hover);
+  }
+}
+@media (pointer: coarse) {
+  .sidebar .bookmark.folder-chat:not(.is-folded), .sidebar .connect-folder-more, .sidebar .connect-folder { min-height: 44px; }
+  .sidebar .bookmark.folder-chat.folder-end { padding-bottom: 4px; }
+  .sidebar .chat-project.connect-folder { padding-right: 44px; }
+}

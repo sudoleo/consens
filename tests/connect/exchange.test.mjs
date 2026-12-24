@@ -34,12 +34,12 @@ function before(t, name, count, work) {
 test("a file changes, comes, goes and keeps its rights, and nothing lies beside it", () => {
   const { folder, at, read, all } = place({ "a/b.txt": "new" });
   assert.equal(exchange(folder, "a/b.txt", look(folder, "a/b.txt"), text("old", 0o755), NAMES), true);
-  assert.deepEqual([read("a/b.txt"), all()], ["old", ["a", "a/b.txt"]]);
+  assert.deepEqual([read("a/b.txt"), all()], ["old", ["a", path.join("a", "b.txt")]]);
   if (process.platform !== "win32") assert.equal(fs.statSync(at("a/b.txt")).mode & 0o777, 0o755);
   assert.equal(exchange(folder, "a/b.txt", look(folder, "a/b.txt"), null, NAMES), true);
   assert.deepEqual(all(), ["a"]);
   assert.equal(exchange(folder, "new/deep/c.txt", null, text("c"), NAMES), true);
-  assert.deepEqual([read("new/deep/c.txt"), all()], ["c", ["a", "new", "new/deep", "new/deep/c.txt"]]);
+  assert.deepEqual([read("new/deep/c.txt"), all()], ["c", ["a", "new", path.join("new", "deep"), path.join("new", "deep", "c.txt")]]);
 });
 
 test("what somebody else saved stays, whenever they did", (t) => {
