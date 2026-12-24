@@ -210,5 +210,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  App.agentDrive = {refresh, sync, exports: EXPORTS};
+  App.agentDrive = {refresh, sync};
 })();

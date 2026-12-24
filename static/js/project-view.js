@@ -554,5 +554,5 @@
     else if (online && view.state === "offline") { if (view.loaded) tell(""); else begin(); }
   }));
 
-  App.projectView = Object.freeze({ open, showing: () => (view ? { chat: view.chat, id: view.id } : null) });
+  App.projectView = Object.freeze({ open });
 })();
