@@ -226,6 +226,11 @@ class AgentRequest(BaseModel):
     # request's identity.
     project_id: str | None = Field(default=None, pattern=r"^p_[A-Za-z0-9]{12}$")
 
+    # "Continue" under a response that broke off: the turn it goes on from.
+    # Refused once the chat has gone on (a second click, tab or device), so
+    # the work is not picked up twice. No part of the request's identity.
+    resume_turn_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
+
     @field_validator("timezone")
     @classmethod
     def known_timezone(cls, value):
@@ -631,6 +636,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         if payload.recover_only:
             return JSONResponse({"error": "No saved answer is available for this request.",
                 "code": "answer_unavailable", "recoverable": False}, status_code=404)
+        if payload.resume_turn_id and (chat_data or {}).get("agent_turn_id") != payload.resume_turn_id:
+            return JSONResponse({"error": "This answer has gone on already. Open the chat again to see it.",
+                                 "code": "not_resumable", "recoverable": False}, status_code=409)
         # A new message of the account goes to the AI providers: only with its
         # consent. A Watch's run was set up from a chat that had it.
         if watch_run is None:
@@ -982,6 +990,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             interrupted = _save_interrupted(uid, payload, store, turn["id"])
             if interrupted is not None:
                 pending = interrupted["status"] == "pending"
+                if (interrupted.get("agent_failure") or {}).get("resumable"):
+                    failure["resumable"] = True
                 failure["recoverable"] = True
                 failure["recovery_state"] = "running" if pending else "saved"
                 # A temporary chat's answer has no sidebar entry, but is saved

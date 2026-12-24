@@ -203,3 +203,58 @@ describe("a follow-up that ended after its review began", () => {
     dom.window.close();
   });
 });
+
+/**
+ * A response that broke off with work behind it (agent_failure.resumable,
+ * agent_resume.py): the next message goes on from there, once.
+ */
+describe("a response that broke off after its work began", () => {
+  const FAILURE = { code: "run_interrupted", error: "The server restarted during this response.", resumable: true };
+  const turn = failure => ({ id: TURN, question: "Build it", consensus: "", status: "failed", agent_failure: failure });
+  const show = (window, failure) => window.App.runRegistry.showSavedView({ bookmarkId: "b_agent_1" }, { chatId: CHAT, turnId: TURN,
+    bookmarkId: "b_agent_1", executionMode: "agent", question: "Build it", consensus: "", currentTurn: turn(failure) });
+  const actions = document => [...document.querySelectorAll("#agentAnswerErrorActions button")].map(button => button.textContent);
+
+  function bootWithActions() {
+    const app = boot();
+    app.document.getElementById("agentAnswerError").insertAdjacentHTML("afterend", '<div id="agentAnswerErrorActions" hidden></div>');
+    return app;
+  }
+
+  it("offers Continue, which names the response it goes on from", async () => {
+    const { window, document, dom } = bootWithActions();
+    await selectAgent(window);
+    show(window, FAILURE);
+    await vi.waitFor(() => expect(actions(document)).toEqual(["Continue"]));
+    document.querySelector("#agentAnswerErrorActions button").click();
+    await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalledTimes(1));
+    const body = window.streamSSERequest.mock.calls[0][1];
+    expect(body).toMatchObject({ chat_id: CHAT, question: "Continue.", resume_turn_id: TURN, recover_only: false });
+    expect(body).not.toHaveProperty("resume");
+    window.App.runRegistry.cancel(window.App.runRegistry.visible().runId, "user");
+    // The send ends after the run does.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    dom.window.close();
+  });
+
+  it("offers the same message again where nothing was done yet", async () => {
+    const { window, document, dom } = bootWithActions();
+    await selectAgent(window);
+    show(window, { ...FAILURE, resumable: undefined });
+    await vi.waitFor(() => expect(actions(document)).toEqual(["Retry"]));
+    dom.window.close();
+  });
+
+  it("offers nothing once the response has gone on elsewhere", async () => {
+    const { window, document, dom } = bootWithActions();
+    await selectAgent(window);
+    show(window, FAILURE);
+    await vi.waitFor(() => expect(actions(document)).toEqual(["Continue"]));
+    window.streamSSERequest = vi.fn(async () => ({ ok: false, status: 409, streamed: false,
+      data: { code: "not_resumable", error: "This answer has gone on already. Open the chat again to see it.", recoverable: false } }));
+    document.querySelector("#agentAnswerErrorActions button").click();
+    await vi.waitFor(() => expect(document.getElementById("agentAnswerError").textContent).toContain("gone on already"));
+    expect(actions(document)).toEqual([]);
+    dom.window.close();
+  });
+});

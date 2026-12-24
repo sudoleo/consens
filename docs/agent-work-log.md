@@ -66,6 +66,7 @@ Modelle von `compare_models` und die Seitenabrufe der App für `read_source`
 ```
 
 - `seq`: fortlaufend je Turn, vergeben unter einer Sperre, auch bei Workern.
+- `call`: bei `tool` die ID des Aufrufs, zu dem das Ergebnis gehört.
 - `data`: woher der Inhalt stammt (`user`, `web`, `file`, `google`, `memory`,
   `agent` für Modellausgaben, `vm` für das, was die eigene VM des Agenten
   zurückgab, `app`). Inhalt aus `web`, `file`, `google`, `agent` und `vm` ist

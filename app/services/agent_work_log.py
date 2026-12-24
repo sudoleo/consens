@@ -244,9 +244,10 @@ class WorkLog:
 
     # --- Recording ------------------------------------------------------------
 
-    def add(self, kind, *, actor="app", name="", data="app", step=None, content="", fields=None):
+    def add(self, kind, *, actor="app", name="", data="app", step=None, content="", fields=None, call=None):
         """Append one entry; returns its sequence number (None if refused).
-        ``fields``: measurements of ENTRY_FIELDS beside the content."""
+        ``fields``: measurements of ENTRY_FIELDS beside the content; ``call``:
+        the id of the tool call an entry answers."""
         try:
             text = content if isinstance(content, str) else _json(content)
             with self._condition:
@@ -258,6 +259,8 @@ class WorkLog:
                          "format": "text" if isinstance(content, str) else "json", "chars": len(text)}
                 if step:
                     entry["step"] = str(step)[:80]
+                if call:
+                    entry["call"] = str(call)[:200]
                 for key, value in (fields or {}).items():
                     if key in ENTRY_FIELDS and _measure(value):
                         entry[key] = value
@@ -373,7 +376,7 @@ class WorkLog:
             with self._condition:
                 self._logged.setdefault(actor, set()).add(id(message))
             self.add("tool", actor=actor, name=name, data=TOOL_DATA.get(name, "app"), step=step,
-                     content=message_text(message), fields={"started_at": started_at, "duration_ms": duration_ms})
+                     content=message_text(message), fields={"started_at": started_at, "duration_ms": duration_ms}, call=call.get("id"))
         except Exception as exc:
             logging.warning("Agent work log tool result dropped category=%s", safe_exception(exc))
             self.incomplete = True

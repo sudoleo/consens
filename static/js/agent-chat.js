@@ -926,13 +926,16 @@
   // reader's unit, the allowance, never ledger terms.
   function failureNotice(failure, review, text, { retry = true, model = null, device = "", unsent = false, kept = false, past = false } = {}) {
     const code = failure?.code || failure?.error_code;
+    // Its work is saved (agent_resume.py): the next message goes on from
+    // there; without any, the same message starts again.
+    const again = !retry ? [] : failure?.resumable === true ? [['continue', 'Continue']] : [['retry', 'Retry']];
     if (device || isPlanId(model)) {
       const card = App.connect?.card?.({ ...failure, plan: failure?.plan || App.connect.planOf(model) },
         { retry, unsent, answered: Boolean(String(text || "").trim()), device });
       if (card) return { card };
     }
     // The allowance of a day that is over holds nobody up any more.
-    if (past && App.planOffer?.spent(code)) return { text: "The day’s allowance was used up.", calm: true, actions: retry ? [['retry', 'Retry']] : [] };
+    if (past && App.planOffer?.spent(code)) return { text: "The day’s allowance was used up.", calm: true, actions: again };
     const spent = App.planOffer?.card(code, { clock: resetTime(), kept });
     if (spent) return { card: spent };
     if (code === 'agent_token_reservation') {
@@ -945,7 +948,7 @@
     // In a Watch's scheduled run nobody was there to wait for (unattended).
     if (code === 'hold_timeout') {
       return { text: failure.unattended ? 'Stopped: this run was scheduled, and nobody was there to decide.'
-        : 'Stopped after 30 minutes without your decision.', actions: retry ? [['retry', 'Retry']] : [] };
+        : 'Stopped after 30 minutes without your decision.', actions: again };
     }
     // The answer is complete; only its sidebar entry was not saved. Said even
     // under a checked answer, which failureNote treats as settled: the
@@ -957,8 +960,8 @@
     // Any other stop (provider busy, timeout, lost connection) can be sent
     // again as it was; a busy model can also be swapped first. A refusal of
     // the request itself (agent_provider_limits) would fail again unchanged.
-    const repeats = ['conversation_too_long', 'file_unavailable', 'provider_rejected', 'model_declined'].includes(code);
-    const actions = retry && !repeats ? [['retry', 'Retry']] : [];
+    const repeats = ['conversation_too_long', 'file_unavailable', 'provider_rejected', 'model_declined', 'not_resumable'].includes(code);
+    const actions = repeats ? [] : again;
     // A refused request names the way out itself: another chat model.
     if (['provider_rate_limited', 'provider_unavailable', 'provider_rejected', 'model_declined'].includes(code)) actions.push(['choose-model', 'Choose another model']);
     return { text: note ?? (failure?.error || failure?.message || ''), actions };
@@ -4695,7 +4698,7 @@
         google_data_consent: context.config.googleDataConsent === true,
         timezone: deviceTimezone(),
         // Which answer goes on: a second page may have clicked before.
-        ...(retry?.resume && planRun(context) ? { resume: true, turn: retry.basis?.turnId } : {}),
+        ...(retry?.resume ? planRun(context) ? { resume: true, turn: retry.basis?.turnId } : { resume_turn_id: retry.basis?.turnId } : {}),
         ...(context.config.projectId ? { project_id: context.config.projectId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
         ...(context.config.ownCopy ? { own_copy: true } : {}),

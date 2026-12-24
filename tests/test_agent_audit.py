@@ -2300,7 +2300,7 @@ def test_a_halt_without_a_decision_stops_the_response_after_its_time(store, monk
     assert store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict().get("cancel_requested")
     # The turn says why, not only "Response stopped".
     assert saved(store, loop)["agent_failure"] == {"code": "hold_timeout",
-                                                   "error": agent_delegation.HOLD_TIMEOUT_STOPPED}
+                                                   "error": agent_delegation.HOLD_TIMEOUT_STOPPED, "resumable": True}
 
 
 def test_a_halt_in_a_scheduled_run_says_that_nobody_was_there(store):
@@ -2310,7 +2310,8 @@ def test_a_halt_in_a_scheduled_run_says_that_nobody_was_there(store):
         list(loop.run())
     # ``unattended`` tells the app which of its two sentences to show.
     assert saved(store, loop)["agent_failure"] == {
-        "code": "hold_timeout", "error": agent_delegation.HOLD_UNATTENDED_STOPPED, "unattended": True}
+        "code": "hold_timeout", "error": agent_delegation.HOLD_UNATTENDED_STOPPED, "unattended": True,
+        "resumable": True}
 
 
 def test_a_halt_while_the_agent_writes_its_answer_holds_the_answer_until_the_user_decides(store):

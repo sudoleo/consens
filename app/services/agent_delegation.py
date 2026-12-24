@@ -543,7 +543,8 @@ class DelegationLoop(AgentLoop):
         # chat's history (agent_compaction.is_summary), the agent's own text.
         from app.services.agent_compaction import is_summary, is_work_record
         from app.services.agent_runs import strip_app_context
-        self.answer_conversation = [{"role": message["role"], "content": strip_app_context(message["content"])}
+        self.answer_conversation = [{"role": message["role"], "content": strip_app_context(
+                                        message["content"].removeprefix(USER_NOTE_OPEN + "\n"))}
                                     for message in self.messages if message["role"] in {"user", "assistant"}
                                     and not is_work_record(message["content"]) and not is_summary(message["content"])]
         # Everything up to this message's question; later steps only append.
@@ -3565,6 +3566,7 @@ class DelegationLoop(AgentLoop):
             # they ask for here quotes them (agent_settings), their links
             # are theirs.
             self.answer_conversation.append({"role": "user", "content": note["text"]})
+            self.completion.user_notes = [*getattr(self.completion, "user_notes", ()), note["text"]]
             self.outgoing.put_nowait(self.activity({"step_id": step, "id": f"note-{note.get('id')}",
                                                     "kind": "progress", "text": note["text"], "from_user": True}))
         self.replying = self.replying or bool(notes)
@@ -4030,15 +4032,18 @@ class DelegationLoop(AgentLoop):
         except Exception as exc:
             logging.warning("Agent answer links not saved category=%s", safe_exception(exc))
 
-    def _keep_record(self):
+    def _keep_record(self, *, unfinished=False):
         """The next message is told what this one did
         (agent_compaction.work_record, "" without a tool call): earlier
         messages reach the agent as question and answer only. Without it
         "Retry" and "Continue" started the work over, and a follow-up that
         did not know a search had run asked the user for what that search
         had found and took its own earlier answer for an unchecked claim."""
-        from app.services.agent_compaction import work_record
-        self.completion.work_record = work_record(self.own_messages(), 0)
+        from app.services.agent_compaction import run_state, work_record
+        # Broken off, it also says where the plan stood and what still runs.
+        processes = getattr(getattr(self.vm_tools, "processes", None), "started", None) or ()
+        state = run_state(self.plan_tools.items if self.plan_tools is not None else (), processes) if unfinished else ""
+        self.completion.work_record = work_record(self.own_messages(), 0, state=state)
 
     def _hand_over(self):
         """The answer is fixed: the chat is free for its next message while
@@ -4646,7 +4651,7 @@ class DelegationLoop(AgentLoop):
                 # chat deleted meanwhile): else the session would stay open,
                 # its VM time uncharged.
                 self._release_workspace()
-            self._keep_record()
+            self._keep_record(unfinished=status != "succeeded")
             if self.work_log is not None:
                 # The log's last entry, saved before finish_run: a write after
                 # it finds the turn no longer pending (save_work_log).

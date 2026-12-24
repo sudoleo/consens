@@ -4061,6 +4061,36 @@ Im Arbeitsprotokoll trägt es die Herkunft seiner Aufrufe
 (`agent_work_log.record_data`): `vm`, sobald einer in der VM lief, sonst
 `web`, `google`, `file` oder `agent`, nie Nutzertext.
 
+**Weiter nach einem Abbruch (`agent_resume.py`).** Endete eine Antwort, bevor
+ihre Arbeit fertig war (Neustart, Anbieterfehler, Zeitlimit einer Pause, Stop
+des Nutzers) oder an einem Limit ihrer Nachricht (`agent_wrap_up`), bekommt die
+nächste Nachricht des Chats mehr als den kurzen Arbeitsstand. An seiner Stelle
+steht er um die neuesten Ergebnisse ergänzt, so wie der Agent sie sah
+(`work_state`, aus dem Arbeitsprotokoll, höchstens `STATE_CHARS` = 60.000
+Zeichen, je Ergebnis 12.000 mit gekürzter Mitte), dazu die letzte
+Zusammenfassung des Laufs und die Funde von Helfern, die nicht mehr berichten
+konnten. Brach auch „Weitermachen“ ab, gilt das für bis zu drei Antworten
+hintereinander. Jede spätere Nachricht liest wieder nur den kurzen Stand. Nach
+einem Abbruch nennt der Stand zusätzlich den Plan, die Hintergrundprozesse und
+jeden Aufruf, dessen Ergebnis fehlt („may still have taken effect“). Gelesen
+wird das Protokoll vom Ende her, höchstens 120 Sammeldokumente; ist es nicht
+lesbar, bleibt der kurze Stand.
+
+- **Knopf:** `agent_failure.resumable` steht am Turn, sobald er Werkzeuge
+  aufrief und ein neuer Versuch Sinn hat (`NOT_RESUMABLE`: Stop des Nutzers, zu
+  langes Gespräch, fehlende Datei, Google). Die Seite bietet dann „Continue“
+  statt „Retry“ und schickt „Continue.“ mit `resume_turn_id`. Ging der Chat
+  inzwischen weiter (zweiter Klick, zweiter Tab, anderes Gerät), antwortet
+  `POST /agent` mit 409 `not_resumable`, ohne einen Turn anzulegen. Von selbst
+  läuft nichts weiter.
+- **Harter Tod** (SIGKILL, Absturz): `reap_delegation` baut Arbeitsstand,
+  Timeline, Nachrichten des Nutzers und `agent_workspace_used` aus dem
+  Protokoll nach (`AgentSessionStore._recover_work`). Verloren geht höchstens,
+  was in den letzten 5 s noch nicht geschrieben war.
+- **Nachrichten in einen Lauf** stehen als `agent_user_notes` am Turn und im
+  Verlauf jeder späteren Nachricht zwischen Frage und Antwort, in derselben Form
+  wie im Lauf (`USER_NOTE_OPEN`).
+
 **Keine Geheimnisse in der VM.** Kein Befehl bekommt Umgebungsvariablen aus
 dem Backend, `SPRITES_TOKEN` steht nur im Header der Anfragen von
 `agent_vm.py` an `api.sprites.dev` (seit 2026-10-27 auch die Live-Ansicht,
@@ -5852,7 +5882,8 @@ Enthält das Fehlerereignis bereits einen gespeicherten Turn samt Bookmark,
 übernimmt die Oberfläche beides sofort und zeigt den Fehler weiterhin an.
 
 Unter jedem Abbruch nach dem Absenden (Provider busy, Timeout, verlorene
-Verbindung, gespeicherter Fehl-Turn) steht „Retry“: Es schickt dieselbe Frage
+Verbindung, gespeicherter Fehl-Turn) steht „Continue“, wenn schon Arbeit
+getan war („Weiter nach einem Abbruch“), sonst „Retry“: Es schickt dieselbe Frage
 mit denselben Dateien als neuen Turn in denselben Chat und denselben Bookmark,
 mit neuer Request-Identität und dem *jetzt* gewählten Modell. Bei
 `provider_rate_limited`/`provider_unavailable` steht daneben „Choose another
