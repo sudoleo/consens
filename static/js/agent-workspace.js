@@ -29,6 +29,8 @@
 //   viewer and the download get the original (otherwise an opened chat
 //   fetches every picture of every turn at once, up to 5 MB each, as data:
 //   URLs).
+// - The pictures the agent made (create_image) stand above the text, each in
+//   a place of its size from the call on (.agent-made-pictures, fillMade).
 // - A page the agent shared (an HTML file that needs nothing from outside
 //   itself, app/core/html_page.py) runs under the text, between the
 //   pictures and the documents (.agent-answer-pages, pageCard): in a
@@ -54,6 +56,8 @@
   let chat = '', owner = '', turn = '', data = null, error = '', generation = 0, controller = null;
   let lastStart = -Infinity, timer = null, retryTimer = null, inflight = null, waiting = null, rendered = '';
   let revision = 0, retried = false, connection = 0;
+  // A newer list than `data` is on its way: a file it lacks may be in that one.
+  let stale = true;
   // The demo's files (static/demo.js, demo()): fileId -> file with its
   // static addresses; the answer body that shows them.
   const demoFiles = new Map();
@@ -291,11 +295,12 @@
     const context = registry?.visible?.();
     if (context && context.config?.executionMode === 'agent') {
       return { id: context.consensus?.completedTurn?.id || context.metadata?.agentTurnId || '',
+        made: madeSteps(context.consensus?.completedTurn?.agent_activity || context.metadata?.agentActivity, answerWriting()),
         shared: Boolean(error) && sharedFile(context.consensus?.completedTurn?.agent_activity || context.metadata?.agentActivity),
         fileIds: context.metadata?.fileIds || context.consensus?.completedTurn?.agent_settings?.file_ids || [] };
     }
     const basis = registry?.getSelectedConversationBasis?.({ includeHistory: false });
-    return { id: basis?.turnId || basis?.currentTurn?.id || '',
+    return { id: basis?.turnId || basis?.currentTurn?.id || '', made: madeSteps(basis?.currentTurn?.agent_activity),
       shared: Boolean(error) && sharedFile(basis?.currentTurn?.agent_activity), fileIds: basis?.currentTurn?.agent_settings?.file_ids || [] };
   }
 
@@ -713,6 +718,76 @@
       if (!marked.has(figure)) markTile(figure, 0, 0);
     }
   }
+  // Pictures the agent made (create_image, agent_images.py), above the
+  // answer's text in the order they were begun. The call's step names the
+  // picture's size: from then on its place is as large as the picture, and the
+  // text comes below it, so nothing moves when it is there. One that was not
+  // made gives its place up; the step says why. A chat on the user's computer
+  // knows the size a moment after the call (connect/pictures.mjs): no place until then.
+  function madeSteps(activity, running) {
+    return (activity || []).filter(item => item?.name === 'create_image' && item.picture && !item.outcome
+      && (item.status === 'succeeded' || (running && item.status === 'running' && item.width && item.height)))
+      .map(({ picture, width, height }) => ({ ref: picture, width, height }));
+  }
+  function fillMade(body, chatId, steps, files, scope, writing) {
+    if (!body || (!steps.length && !files.length && !body._made)) return;
+    const made = body._made ||= { slot: node('div', 'agent-made-pictures'), figures: new Map() };
+    const byRef = new Map(files.map(file => [file.origin?.ref || file.id, file]));
+    const places = [...steps, ...[...byRef.keys()].filter(ref => !steps.some(step => step.ref === ref)).map(ref => ({ ref }))];
+    const shown = new Map();
+    for (const { ref, width, height } of places) {
+      const file = byRef.get(ref);
+      // Removed, or its time is over: the list on hand is the newest and lacks it.
+      if (!file && !writing && !stale && !error) continue;
+      const waits = !file && !error;
+      const signature = JSON.stringify([chatId, scope, file?.id, file?.name, file?.status, waits, confirmKey === `${scope}:file:${file?.id}`]);
+      const old = made.figures.get(ref);
+      shown.set(ref, old?.signature === signature ? old
+        : { signature, figure: file ? pictureCard(chatId, { ...file, ...(width && height ? { width, height } : {}) }, scope) : madePlace(width, height, waits) });
+    }
+    for (const [ref, old] of made.figures) if (shown.get(ref) !== old) watcher?.unobserve(old.figure);
+    made.figures = shown;
+    const figures = [...shown.values()].map(entry => entry.figure);
+    if (figures.length !== made.slot.children.length || figures.some((figure, index) => made.slot.children[index] !== figure)) {
+      made.slot.replaceChildren(...figures);
+    }
+    made.slot.hidden = !figures.length;
+    if (body.parentNode && body.previousElementSibling !== made.slot) body.before(made.slot);
+  }
+  function madePlace(width, height, waits) {
+    const figure = node('figure', `agent-vm-picture has-size ${waits ? 'is-loading' : 'is-failed'}`);
+    figure.style.setProperty('--picture-width', String(width || 1));
+    figure.style.setProperty('--picture-height', String(height || 1));
+    const field = node('div', 'agent-vm-picture-open');
+    if (waits) figure.setAttribute('aria-busy', 'true');
+    else field.append(node('span', 'agent-vm-picture-failed', 'Picture couldn’t load'));
+    const caption = node('figcaption', 'agent-vm-picture-caption');
+    caption.append(node('span', 'agent-file-name', waits ? 'Creating the picture…' : 'Made with AI'));
+    figure.append(field, caption);
+    return figure;
+  }
+  // The picture goes to the message field as a file of the next message,
+  // which says what should be different.
+  async function changeMade(chatId, file) {
+    const blob = await madeFile(chatId, file);
+    App.attachments.add([blob], 'made_picture');
+    App.connectMention?.picture(chatId);
+    App.quote?.focusComposer?.();
+  }
+  async function madeFile(chatId, file) {
+    const blob = await (await request(`/agent/chats/${chatId}/files/${file.id}`)).blob();
+    return new File([blob], file.name, { type: file.mime });
+  }
+  // In the iPhone app the download is the system's share sheet already.
+  const sharesFiles = file => {
+    if (App.native || typeof navigator.share !== 'function') return false;
+    try { return navigator.canShare?.({ files: [new File([''], file.name, { type: file.mime })] }) === true; } catch { return false; }
+  };
+  async function shareMade(chatId, file) {
+    const files = [await madeFile(chatId, file)];
+    // Closing the sheet rejects as well.
+    await navigator.share({ files }).catch(() => {});
+  }
   function fadeIn(element) {
     if (!element.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: App.motion?.ms?.('state') ?? 200,
@@ -798,7 +873,8 @@
   function pictureCard(chatId, file, scope) {
     const key = `${scope}:file:${file.id}`;
     const web = webSource(file);
-    const name = web ? web.caption || web.host || file.name : file.name;
+    const made = file.kind === 'made_image';
+    const name = web ? web.caption || web.host || file.name : made ? file.origin?.caption || file.name : file.name;
     const figure = node('figure', 'agent-vm-picture'); figure.dataset.filesKey = key;
     // In the answer's text the page's words are its own (data-i18n-skip); this bar is ours (i18n.js).
     figure.setAttribute('data-i18n-ui', '');
@@ -842,7 +918,7 @@
       page: web?.page || '', host: web?.host || '', ...(file.picture === 'svg' ? { picture: 'svg' } : {}),
       ...(own ? {} : { removable: false }) };
     open.addEventListener('click', () => {
-      const set = figure.closest('.md-picture-line, .agent-answer-pictures, .agent-activity-content');
+      const set = figure.closest('.md-picture-line, .agent-answer-pictures, .agent-made-pictures, .agent-activity-content');
       const figures = set ? [...set.querySelectorAll('.agent-vm-picture')].filter(item => item._picture) : [figure];
       App.attachments?.openStored?.({ ...figure._picture, gallery: figures.map(item => item._picture),
         index: Math.max(0, figures.indexOf(figure)) });
@@ -861,9 +937,17 @@
         source.setAttribute('data-i18n-skip', '');
         caption.append(source);
       }
-    } else caption.append(node('span', 'agent-file-name', file.name));
+    } else caption.append(node('span', 'agent-file-name', made ? 'Made with AI' : file.name));
+    const act = run => () => run(chatId, file).catch(failure => App.showPopup?.(fileError(failure)));
+    if (made) {
+      const change = node('button', 'agent-picture-change', 'Change'); change.type = 'button';
+      change.addEventListener('click', act(changeMade));
+      caption.append(change);
+    }
     caption.append(downloadChip(chatId, file, '', false));
-    if (own) caption.append(overflow(key, `More actions for ${name}`, [{ label: 'Remove…', danger: true, run: () => askToRemove(key) }]));
+    const more = [...(made && sharesFiles(file) ? [{ label: 'Share…', run: act(shareMade) }] : []),
+      ...(own ? [{ label: 'Remove…', danger: true, run: () => askToRemove(key) }] : [])];
+    if (more.length) caption.append(overflow(key, `More actions for ${name}`, more));
     figure.append(open, caption);
     if (confirmKey === key) {
       figure.append(confirmation(key, `Remove ${file.name}? The agent can no longer use it in this chat.`, 'Remove file', [file]));
@@ -1095,7 +1179,7 @@
 
   function signature(turnInfo) {
     const origins = (data?.files || []).filter(file => file.origin?.message_id).map(mailOrigin);
-    return JSON.stringify([chat, revision, turnInfo.id, turnInfo.fileIds, turnInfo.shared, error, confirmKey, origins, answerWriting(),
+    return JSON.stringify([chat, revision, turnInfo.id, turnInfo.fileIds, turnInfo.shared, turnInfo.made, stale, error, confirmKey, origins, answerWriting(),
       historyRows().map(row => row.dataset.agentTurnResources)]);
   }
   // The live answer is still being written: its Agent run executes.
@@ -1108,10 +1192,11 @@
     if (resources) { resources.replaceChildren(); resources.hidden = true; }
     // The demo's files stay with its answer until the demo lets them go.
     const body = document.getElementById('agentAnswerBody');
-    if (body !== demoBody) { fillPictures(body, '', [], 'answer'); fillPages(body, '', [], 'answer'); fillDocuments(body, []); }
+    if (body !== demoBody) { fillPictures(body, '', [], 'answer'); fillPages(body, '', [], 'answer'); fillDocuments(body, []); fillMade(body, '', [], [], 'answer', false); }
     for (const row of historyRows()) {
       row.replaceChildren(); row.hidden = true; fillPictures(row._answerBody, '', [], 'turn');
       fillPages(row._answerBody, '', [], 'turn'); fillDocuments(row._answerBody, []);
+      fillMade(row._answerBody, '', [], [], 'turn', false);
     }
     rendered = '';
   }
@@ -1119,7 +1204,9 @@
   // files the agent shared from its VM, the pictures it showed from the web
   // and the mail attachments it fetched. All of it belongs to the answer:
   // under its text, above its evidence row. Uploads are on the message.
-  function turnResources(box, chatId, files, turnId, scope, live, body) {
+  function turnResources(box, chatId, files, turnId, scope, live, body, steps = []) {
+    const made = files.filter(file => turnId && file.kind === 'made_image' && file.turn_id === turnId && available(file));
+    if (body) fillMade(body, chatId, turnId ? steps : [], made, scope, live && answerWriting());
     if (!turnId) { fillPictures(body, chatId, [], scope); fillPages(body, chatId, [], scope); fillDocuments(body, []); return; }
     const own = [];
     for (const group of groupDocuments(files)) {
@@ -1129,7 +1216,7 @@
       if (card) own.push(card);
     }
     const shared = files.filter(file => ['vm_file', 'web_image'].includes(file.kind) && file.turn_id === turnId);
-    const shown = shared.filter(file => isPicture(file) && ['ready', 'partial'].includes(file.status));
+    const shown = [...(body ? [] : made), ...shared.filter(file => isPicture(file) && ['ready', 'partial'].includes(file.status))];
     // In and under the answer text when there is one, else with the other files.
     if (body) fillPictures(body, chatId, shown, scope, live && answerWriting());
     else if (shown.length) {
@@ -1154,10 +1241,10 @@
   function fillHistoryRow(row) {
     row.replaceChildren();
     const turnId = row.dataset.agentTurnResources;
-    if (chat && data) turnResources(row, chat, data.files || [], turnId, `turn:${turnId}`, false, row._answerBody);
+    if (chat && data) turnResources(row, chat, data.files || [], turnId, `turn:${turnId}`, false, row._answerBody, row._madeSteps);
     else {
       fillPictures(row._answerBody, chat, [], `turn:${turnId}`); fillPages(row._answerBody, chat, [], `turn:${turnId}`);
-      fillDocuments(row._answerBody, []);
+      fillDocuments(row._answerBody, []); fillMade(row._answerBody, chat, row._madeSteps || [], [], `turn:${turnId}`, false);
     }
     row.hidden = !row.childElementCount;
   }
@@ -1184,7 +1271,8 @@
         notice.append(retry);
         resources.append(notice);
       }
-      turnResources(resources, chatId, files, turnInfo.id, 'answer', true, document.getElementById('agentAnswerBody'));
+      turnResources(resources, chatId, files, turnInfo.id, 'answer', true,
+        document.getElementById('agentAnswerBody'), turnInfo.made);
       resources.hidden = !resources.childElementCount;
     }
     for (const row of historyRows()) fillHistoryRow(row);
@@ -1200,7 +1288,7 @@
       if (seq !== generation || chatId !== chat || uid !== window.auth?.currentUser?.uid) return;
       data = { files: Array.isArray(body.files) ? body.files : [] };
       // Of the answer that was taken: the chat's own now.
-      for (const file of data.files) beside.delete(file.id); error = ''; revision++;
+      for (const file of data.files) beside.delete(file.id); error = ''; revision++; stale = false;
       clearTimeout(retryTimer); retryTimer = null; retried = false;
     } catch (failure) {
       if (seq !== generation || failure.name === 'AbortError' || chatId !== chat) return;
@@ -1232,7 +1320,7 @@
     generation++; controller?.abort(); controller = null;
     clearTimeout(timer); timer = null; clearTimeout(retryTimer); retryTimer = null;
     waiting?.resolve(); waiting = null;
-    lastStart = -Infinity; data = null; error = ''; revision++; confirmKey = ''; retried = false;
+    lastStart = -Infinity; data = null; error = ''; revision++; stale = true; confirmKey = ''; retried = false;
     pictures.clear();
     // A file of the chat left behind stays in it.
     if (App.fileViewer?.isOpen?.()) App.fileViewer.close({ focus: false });
@@ -1266,6 +1354,7 @@
       return schedule();
     }
     if (force || (!data && !error && !inflight && !waiting && !retryTimer)) {
+      stale = true;
       project();
       return schedule();
     }
@@ -1375,6 +1464,7 @@
     row.classList.add('agent-resources', 'agent-turn-resources');
     row.dataset.agentTurnResources = turnId;
     row._sharedFile = sharedFile(activity);
+    row._madeSteps = madeSteps(activity);
     row.hidden = true;
     if (row.isConnected) fillHistoryRow(row);
     rendered = '';

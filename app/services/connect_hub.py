@@ -193,6 +193,8 @@ class Line:
         self.providers: dict = {}
         # Whether its program knows consens' models as helpers (connect_helpers.py).
         self.helpers = False
+        # Whether it can have consens make pictures (connect_images.py).
+        self.images = False
         # Whether it finds files by name for an "@" in the message field.
         self.files = False
         # Whether its running projects can be looked at (connect_views.py).

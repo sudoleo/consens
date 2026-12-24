@@ -76,6 +76,7 @@ TOOL_DATA = {
     "gmail_read": "google", "calendar_read": "google", "import_gmail_attachment": "google",
     "prepare_gmail_draft": "google", "prepare_calendar_event": "google",
     "update_memory": "memory",
+    "create_image": "app",
     # A helper's report (DelegationLoop.delegate): model output.
     "delegate": "agent",
     "vm_exec": "vm", "vm_read_file": "vm", "vm_write_file": "vm", "vm_edit_file": "vm", "vm_share_file": "vm",

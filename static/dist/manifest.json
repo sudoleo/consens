@@ -1,5 +1,5 @@
 {
-  "sources": "144bee4e0e29",
+  "sources": "3daa5b5d3773",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -729,7 +729,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.0d530762380b.js",
+      "src": "/static/dist/app.790bf38ba452.js",
       "module": false,
       "defer": true
     }
@@ -781,15 +781,15 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.d7d0893fe520.css",
+    "app": "/static/dist/app.2258907f9481.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
-    "public": "/static/dist/public.8a3314620f7d.css"
+    "public": "/static/dist/public.94d3ba3a4a19.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "220f86a0d9ce",
+      "hash": "94345b328cc5",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -888,7 +888,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "3632c3a2302f",
+      "hash": "5a611d8c50eb",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -921,7 +921,7 @@
     "home.387e9047b076.css",
     "landing.012784e6ac01.css",
     "landing.9de411c0a92d.css",
-    "public.0ace56a3c866.css",
-    "public.1bb4b4459a38.css"
+    "public.8a3314620f7d.css",
+    "public.0ace56a3c866.css"
   ]
 }

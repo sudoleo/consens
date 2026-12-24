@@ -1085,7 +1085,7 @@ function stampOf(file) {
 var iso = (at2) => Number.isFinite(at2) ? new Date(at2).toISOString() : null;
 
 // connect/api.mjs
-import { randomBytes as randomBytes15 } from "node:crypto";
+import { randomBytes as randomBytes16 } from "node:crypto";
 
 // connect/branch.mjs
 import fs8 from "node:fs";
@@ -1548,6 +1548,22 @@ var Writer = class {
       started_at: new Date(place3.at).toISOString(),
       project,
       command: command2,
+      ...status === "running" ? {} : { duration_ms: this.clock() - place3.at }
+    });
+  }
+  /** A picture that is being made (pictures.mjs). `width` and `height` hold its place on the page before it is there. */
+  picture(id, status, { width, height, outcome, code }) {
+    this.closeThought();
+    this.acted = true;
+    const place3 = this.tools.get(id) || { step: `${this.id}:${id}`, at: this.clock() };
+    this.tools.set(id, place3);
+    this.activity(place3.step, "tool", "tool", {
+      name: "create_image",
+      status,
+      started_at: new Date(place3.at).toISOString(),
+      picture: id,
+      ...width ? { width, height } : {},
+      ...outcome ? { outcome, code } : {},
       ...status === "running" ? {} : { duration_ms: this.clock() - place3.at }
     });
   }
@@ -2922,7 +2938,8 @@ var TOOL_TOKENS = 25e3;
 var HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper"];
 var PROJECT_TOOLS = ["start_project", "running_project"];
 var PAGE_TOOLS = ["look_at_page", "act_on_page"];
-var OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS];
+var PICTURE_TOOLS = ["create_image"];
+var OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...PICTURE_TOOLS];
 function commandMode({ provider, access = "own", sandbox, allowed, platform = process.platform }) {
   if (allowed === false) return "";
   if (access === "all") return "free";
@@ -5070,9 +5087,9 @@ var CodexProgram = class {
   async download(target, checksum) {
     const url = `${this.registry}/@openai/codex/-/codex-${this.pins.version}-${this.platform}.tgz`;
     let failure3;
-    for (const pause of this.pauses) {
-      if (pause) await new Promise((resolve) => {
-        setTimeout(resolve, pause);
+    for (const pause2 of this.pauses) {
+      if (pause2) await new Promise((resolve) => {
+        setTimeout(resolve, pause2);
       });
       try {
         const response = await this.request(url, { signal: AbortSignal.timeout(15 * 6e4) });
@@ -5437,7 +5454,7 @@ function serverFor(provider, form, { env, workspace }) {
 }
 
 // connect/version.mjs
-var VERSION = "1.5.0";
+var VERSION = "1.6.0";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -6084,7 +6101,7 @@ var ChatGPTAccount = class {
     fs15.rmSync(this.renewed, { force: true });
   }
   /** Resolves to false when OpenAI could not be reached and only this computer forgot the tokens. */
-  async signOut({ attempts = 3, pause = 1e3 } = {}) {
+  async signOut({ attempts = 3, pause: pause2 = 1e3 } = {}) {
     this.cancel();
     if (!this.record()?.refresh_token) return true;
     return locked2(this.lockFile, async () => {
@@ -6092,7 +6109,7 @@ var ChatGPTAccount = class {
       let revoked = false;
       for (let i = 0; i < attempts && !revoked; i += 1) {
         if (i) await new Promise((resolve) => {
-          setTimeout(resolve, pause * 2 ** (i - 1));
+          setTimeout(resolve, pause2 * 2 ** (i - 1));
         });
         try {
           const { revocation_endpoint: endpoint } = await this.getJson(this.endpoints.discovery);
@@ -6323,9 +6340,9 @@ var ChatGPTTurn = class {
       if (stop.signal.aborted) return null;
       this.spend(error.usage);
       const code = searchFailure(error);
-      const refused5 = REFUSED.includes(code);
-      this.answer.tool(id, { state: "failed", ...refused5 ? { reason: "refused" } : {} });
-      return { code, error, text: refused5 ? "The provider refused this search, and would refuse the next one too. Nothing was searched." : `The search failed (${code}). Nothing was found out.`, success: false };
+      const refused6 = REFUSED.includes(code);
+      this.answer.tool(id, { state: "failed", ...refused6 ? { reason: "refused" } : {} });
+      return { code, error, text: refused6 ? "The provider refused this search, and would refuse the next one too. Nothing was searched." : `The search failed (${code}). Nothing was found out.`, success: false };
     } finally {
       this.searches.delete(stop);
     }
@@ -7799,10 +7816,10 @@ var Providers = class {
   async fresh(id) {
     const begun = Date.now();
     const open3 = () => this.unsure[id] || this.drivers[id].marks() !== this.sure[id];
-    for (const [index, pause] of ASK_AGAIN2.entries()) {
+    for (const [index, pause2] of ASK_AGAIN2.entries()) {
       if (!open3() || index > 1 && Date.now() - begun > ASKED_ENOUGH) break;
-      if (pause) await new Promise((resolve) => {
-        setTimeout(resolve, pause);
+      if (pause2) await new Promise((resolve) => {
+        setTimeout(resolve, pause2);
       });
       await (this.finding[id] ||= this.find(id).finally(() => {
         this.finding[id] = null;
@@ -8079,7 +8096,7 @@ var Gate = class {
 
 // connect/review.mjs
 import path23 from "node:path";
-import { randomBytes as randomBytes14 } from "node:crypto";
+import { randomBytes as randomBytes15 } from "node:crypto";
 
 // connect/foreign_review.mjs
 var REVIEW_STATES = ["succeeded", "partial", "failed", "cancelled"];
@@ -8179,8 +8196,8 @@ var Mender = class {
     if (!chat || runs3.running.has(chat.id) || chat.turn_count !== turn.position) return "newer_message";
     const opened = this.opened.get(chat.id);
     if (opened?.turn !== turn.id) return "unavailable";
-    const refused5 = runs3.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish }, { soon: true });
-    return refused5 ? whyNot(refused5.code) : "";
+    const refused6 = runs3.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish }, { soon: true });
+    return refused6 ? whyNot(refused6.code) : "";
   }
   /**
    * The finished review as it stands before the pass: with `pass`, what the
@@ -8218,8 +8235,8 @@ var Mender = class {
 ` : ""}${correctionRequest(answer, due, items)}`, anew).catch((error) => ({ k: "failed", code: error?.code }));
     const code = run2.stopping || (said3.k === "done" ? "" : said3.code || "failed");
     if (code) return { text: answer, review: closed(review, run2.stopping || run2.spent ? whyNot(code) : WHY[code] || "failed") };
-    const refused5 = this.runs.gate.refused({ run: run2, ground: run2, wish: run2.wish });
-    if (refused5) return { text: answer, review: closed(review, whyNot(refused5.code)) };
+    const refused6 = this.runs.gate.refused({ run: run2, ground: run2, wish: run2.wish });
+    if (refused6) return { text: answer, review: closed(review, whyNot(refused6.code)) };
     const results = readCorrections(said3.text, answer, due, items);
     const { text: text4, places: places2 } = correctedAnswer(answer, items, results);
     if (!results.size) return { text: answer, review: closed(review, "unreadable") };
@@ -8296,7 +8313,7 @@ var Mender = class {
 // connect/runs.mjs
 import fs22 from "node:fs";
 import path22 from "node:path";
-import { randomBytes as randomBytes13 } from "node:crypto";
+import { randomBytes as randomBytes14 } from "node:crypto";
 
 // connect/resources.mjs
 import fs19 from "node:fs";
@@ -8635,8 +8652,213 @@ var ConsensHelpers = class {
   }
 };
 
-// connect/helpers.mjs
+// connect/pictures.mjs
 import { randomBytes as randomBytes8 } from "node:crypto";
+var SHAPES2 = ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16"];
+var DESCRIPTION_CHARS = 4e3;
+var MOST_GIVEN = 4;
+var TAKES = /* @__PURE__ */ new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+var LONGEST3 = 24e4;
+var ONE_REQUEST = 45e3;
+var AGAIN2 = 1e3;
+var NAMES_SHOWN = 20;
+var REASONS2 = {
+  not_allowed: "The person has not allowed pictures for this answer. They do so by writing @Image (in German @Bild) in a message: the description and the pictures given along then go to consens and its image provider, and it uses their daily allowance there.",
+  unavailable: "Pictures cannot be made at the moment.",
+  refused: "The image provider declined to make this picture under its rules for content.",
+  template: "One of the files in `pictures` cannot be used: it has to be a JPEG, PNG, WebP or GIF picture.",
+  busy: "The image provider has no room at the moment.",
+  timeout: "The image provider did not finish in time.",
+  failed: "The image provider made no picture.",
+  interrupted: "The connection to consens was cut off.",
+  allowance_reached: "What is left of the person's daily allowance at consens is not enough for a picture. It is full again at 00:00 UTC.",
+  limit: "No more than 4 pictures per message.",
+  calls: "No further attempt at a picture is possible in this message.",
+  storage: "The picture could not be saved on this computer.",
+  cancelled: "This was cut off."
+};
+var refused2 = (reason) => ({ parts: [`${reason} The person sees no picture.`], failed: true });
+var pause = (ms, signal) => new Promise((resolve) => {
+  const timer = setTimeout(resolve, ms);
+  signal.addEventListener("abort", () => {
+    clearTimeout(timer);
+    resolve();
+  }, { once: true });
+});
+var picturesNote = (allowed) => allowed ? "\n\n[Named with @: the person allows `create_image` for this answer]" : "";
+function pictureName(description) {
+  let name = "";
+  for (const word2 of description.replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, "").split(/\s+/).filter(Boolean).slice(0, 7)) {
+    if (name.length + word2.length > 48) break;
+    name = `${name} ${word2}`.trim();
+  }
+  return `${name || "Picture"}.jpg`;
+}
+var Pictures = class {
+  constructor(runs3, { base, token, longest = LONGEST3, again = AGAIN2 }) {
+    Object.assign(this, { runs: runs3, base, token, longest, again });
+    this.able = false;
+  }
+  tools() {
+    if (!this.able) return [];
+    return [{
+      name: "create_image",
+      description: [
+        "Has an image model at consens make a picture from a description, or change pictures of this chat. It works only in an answer to a message in which the person wrote @Image (in German @Bild).",
+        "The description and the given pictures go to consens and its image provider and use the person's daily allowance there. The image model reads nothing else of the conversation. It takes about 10 to 30 seconds; one picture per call, up to 4 per message.",
+        "The app shows the picture above the text of your answer, marked as made with AI, and keeps it as a file of this chat, not in the working folder."
+      ].join("\n"),
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["description"],
+        properties: {
+          description: { type: "string", maxLength: DESCRIPTION_CHARS, description: "What the picture shows, or what changes in the given ones" },
+          pictures: { type: "array", maxItems: MOST_GIVEN, items: { type: "string" }, description: "Pictures of this chat to change or to go by, by file name or id: attached by the person, or made or shown in an earlier answer. Without it: a new picture" },
+          shape: { type: "string", enum: SHAPES2, description: "Width to height. Without it: that of the first given picture, else 1:1" }
+        }
+      },
+      annotations: { title: "Create a picture", readOnlyHint: false, destructiveHint: false, openWorldHint: true }
+    }];
+  }
+  async call(entry, _name, { description: given2, pictures = [], shape }, gone) {
+    const run2 = [...this.runs.running.values()].find((one) => one.entry === entry);
+    if (!run2 || run2.over || run2.stopping || gone.aborted) return refused2("No answer is running in this chat.");
+    this.runs.underWay(run2);
+    if (!run2.images) return refused2(REASONS2.not_allowed);
+    const description = typeof given2 === "string" ? given2.trim().toWellFormed() : "";
+    if (!description || description.length > DESCRIPTION_CHARS) return refused2(`\`description\` has to have 1 to ${DESCRIPTION_CHARS} characters.`);
+    if (shape !== void 0 && !SHAPES2.includes(shape)) return refused2(`\`shape\` is one of ${SHAPES2.join(", ")}.`);
+    if (!Array.isArray(pictures) || pictures.length > MOST_GIVEN) return refused2(`\`pictures\` has at most ${MOST_GIVEN}.`);
+    const { files, unknown } = this.find(run2, pictures);
+    if (unknown !== void 0) return refused2(unknown);
+    run2.came = true;
+    run2.pictures = (run2.pictures || 0) + 1;
+    const ref = `i${run2.pictures}`;
+    const show = (status, more = {}) => {
+      if (run2.over) return;
+      run2.heard = Date.now();
+      run2.writer.picture(ref, status, more);
+    };
+    show("running");
+    const leaving2 = new AbortController();
+    const leave = () => leaving2.abort();
+    gone.addEventListener("abort", leave, { once: true });
+    run2.halted.then(leave);
+    const made = await this.make(run2, { description, files, shape, signal: AbortSignal.any([leaving2.signal, AbortSignal.timeout(this.longest)]), sized: (size3) => show("running", size3) });
+    gone.removeEventListener("abort", leave);
+    const cut5 = run2.over || run2.stopping || leaving2.signal.aborted;
+    const file = !cut5 && made.bytes ? this.keep(run2, made, { ref, description }) : null;
+    const code = cut5 ? "cancelled" : made.code || (file ? "" : "storage");
+    if (code) {
+      show("failed", { outcome: "failed", code });
+      return refused2(REASONS2[code] || REASONS2.failed);
+    }
+    run2.turn.made_images = (run2.turn.made_images || 0) + 1;
+    show("succeeded", { width: made.width, height: made.height });
+    return { parts: [`The picture is made (${made.width} × ${made.height}). The person sees it above the text of your answer; you have not seen it. As a file of this chat it is "${file.name}", id ${file.id}.`] };
+  }
+  /** The files of this chat that `wanted` names, by id or by name, the newest of a name. */
+  find(run2, wanted2) {
+    const own2 = this.runs.store.files(run2.chat).filter((file) => TAKES.has(file.mime) && file.size <= MAX_FILE).reverse();
+    const placed = new Map((run2.turn.attachments || []).filter((file) => file.placed).map((file) => [file.placed, file.id]));
+    const files = [];
+    for (const name of [...new Set(wanted2)]) {
+      const file = own2.find(({ id }) => id === name || id === placed.get(name)) || own2.find((one) => one.name === name || one.origin?.path === name);
+      if (!file) {
+        const known3 = [...new Set(own2.map((one) => one.name))].slice(0, NAMES_SHOWN);
+        return { unknown: `This chat has no picture ${JSON.stringify(String(name).slice(0, 200))}. ${known3.length ? `It has: ${known3.map((one) => JSON.stringify(one)).join(", ")}.` : "It has none."}` };
+      }
+      files.push(file);
+    }
+    return { files };
+  }
+  /** `{ bytes, width, height }` or `{ code }`. Whatever happens, consens keeps nothing of it. */
+  async make(run2, { description, files, shape, signal, sized }) {
+    const id = randomBytes8(16).toString("hex");
+    let begun = false;
+    try {
+      let said3 = await this.ask("POST", "", { json: { id, run: run2.request, prompt: description, ...shape ? { shape } : {}, templates: files.length }, signal });
+      begun = true;
+      for (let i = 0; i < files.length && said3.state === "waiting"; i += 1) {
+        said3 = await this.ask("PUT", `/${id}/templates/${i}`, { bytes: this.runs.store.bytes(run2.chat, files[i].id), signal });
+        if (said3.width) sized({ width: said3.width, height: said3.height });
+      }
+      if (said3.width) sized({ width: said3.width, height: said3.height });
+      while (["working", "made"].includes(said3.state)) said3 = await this.ask("GET", `/${id}`, { signal });
+      return said3.bytes ? said3 : { code: REASONS2[said3.code] ? said3.code : "failed" };
+    } catch (error) {
+      if (!error.code) this.runs.log("picture_failed", { error: error.name });
+      return { code: REASONS2[error.code] ? error.code : signal.aborted ? "timeout" : "failed" };
+    } finally {
+      if (begun || signal.aborted) this.ask("DELETE", `/${id}`, { signal: AbortSignal.timeout(ONE_REQUEST) }).catch(() => {
+      });
+    }
+  }
+  /** One request to consens, asked again while the line is away: each can come twice without beginning anything twice. */
+  async ask(method, address3, { json: json2, bytes, signal }) {
+    for (; ; ) {
+      let response = null;
+      try {
+        response = await fetch(`${this.base}/connect/images${address3}`, {
+          method,
+          redirect: "error",
+          signal: AbortSignal.any([signal, AbortSignal.timeout(ONE_REQUEST)]),
+          headers: { authorization: `Bearer ${this.token}`, ...json2 ? { "content-type": "application/json" } : bytes ? { "content-type": "application/octet-stream" } : {} },
+          body: json2 ? JSON.stringify(json2) : bytes
+        });
+        if (response.status === 204) return {};
+        if (response.ok) return await this.read(response);
+        await response.body?.cancel();
+      } catch (error) {
+        if (error.code || signal.aborted) throw error;
+        response = null;
+      }
+      if (response && ![429, 502, 503, 504].includes(response.status)) {
+        throw Object.assign(new Error("picture"), { code: response.status === 404 ? "interrupted" : "failed" });
+      }
+      await pause(this.again, signal);
+      signal.throwIfAborted();
+    }
+  }
+  async read(response) {
+    if (response.headers.get("content-type") !== "image/jpeg") return response.json();
+    const [width, height] = (response.headers.get("x-image-size") || "").split("x").map(Number);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (!(width > 0 && height > 0) || bytes.length > MAX_FILE || bytes.readUIntBE(0, 2) !== 65496) throw Object.assign(new Error("picture"), { code: "failed" });
+    return { bytes, width, height };
+  }
+  /** null where the disk is full or the chat is gone. */
+  keep(run2, { bytes, width, height }, { ref, description }) {
+    const { store } = this.runs;
+    if (!store.get(run2.chat) || this.runs.going.has(run2.chat)) return null;
+    const file = {
+      id: randomBytes8(16).toString("hex"),
+      name: pictureName(description),
+      title: "",
+      mime: "image/jpeg",
+      size: bytes.length,
+      status: "ready",
+      width,
+      height,
+      created_at: (/* @__PURE__ */ new Date()).toISOString(),
+      kind: "made_image",
+      turn_id: run2.turn.id,
+      origin: { source: "made", ref, caption: description.slice(0, 300).toWellFormed() }
+    };
+    try {
+      store.saveFile(run2.chat, file, bytes);
+      return file;
+    } catch (error) {
+      this.runs.log("save_failed", { chat: run2.chat, error: error.code || error.name });
+      store.dropFile(run2.chat, file.id);
+      return null;
+    }
+  }
+};
+
+// connect/helpers.mjs
+import { randomBytes as randomBytes9 } from "node:crypto";
 
 // connect/resume.mjs
 var QUESTION_SHOWN = 2e3;
@@ -8682,7 +8904,7 @@ var MODELS_CHARS = 1900;
 var PACE2 = 400;
 var SHORTEST_WINDOW = 5 * 3600 * 1e3;
 var WORDS_FIRST = 60;
-var refused2 = (reason) => ({ parts: [reason], failed: true });
+var refused3 = (reason) => ({ parts: [reason], failed: true });
 var unfinished = ({ state }) => state === "queued" || state === "running";
 var object2 = (properties, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, required, properties });
 var WHICH = { type: "integer", minimum: 1, maximum: MOST_HELPERS, description: "The number of the helper in the results" };
@@ -8754,7 +8976,7 @@ var Helpers = class {
   }
   async call(entry, name, input, gone) {
     const run2 = [...this.runs.running.values()].find((one2) => one2.entry === entry);
-    if (!run2 || run2.over || run2.stopping || gone.aborted) return refused2("No answer is running in this chat.");
+    if (!run2 || run2.over || run2.stopping || gone.aborted) return refused3("No answer is running in this chat.");
     this.runs.underWay(run2);
     if (name === "delegate") return this.delegate(run2, input, gone);
     if (name === "wait_for_helpers") {
@@ -8765,20 +8987,20 @@ var Helpers = class {
       return this.report(run2, run2.helpers.filter((one2) => !one2.told), over);
     }
     const one = run2.helpers[input.helper - 1];
-    if (!one) return refused2(`There is no helper ${JSON.stringify(input.helper) ?? ""}. This answer has ${run2.helpers.length}.`);
+    if (!one) return refused3(`There is no helper ${JSON.stringify(input.helper) ?? ""}. This answer has ${run2.helpers.length}.`);
     run2.came = true;
     const text4 = typeof input.message === "string" ? input.message.trim().slice(0, TASK_CHARS) : "";
-    if (name === "message_helper" && !text4) return refused2("`message` is empty.");
-    if (!unfinished(one.helper)) return name === "message_helper" ? this.goAgain(run2, one, text4) : refused2(`Helper ${one.number} is no longer at work.`);
+    if (name === "message_helper" && !text4) return refused3("`message` is empty.");
+    if (!unfinished(one.helper)) return name === "message_helper" ? this.goAgain(run2, one, text4) : refused3(`Helper ${one.number} is no longer at work.`);
     const { id, request } = one.helper;
     if (name === "stop_helper") {
       one.dropped = true;
       this.runs.stop(id, request);
       return { parts: [`Helper ${one.number} is being stopped.`] };
     }
-    if (one.provider === "consens") return refused2(`Helper ${one.number} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
-    const taken3 = await this.runs.note(id, request, { id: randomBytes8(6).toString("hex"), text: text4, fromAgent: true });
-    return taken3 ? { parts: [`Helper ${one.number} has the message.`] } : refused2(`Helper ${one.number} can no longer be told anything.`);
+    if (one.provider === "consens") return refused3(`Helper ${one.number} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
+    const taken3 = await this.runs.note(id, request, { id: randomBytes9(6).toString("hex"), text: text4, fromAgent: true });
+    return taken3 ? { parts: [`Helper ${one.number} has the message.`] } : refused3(`Helper ${one.number} can no longer be told anything.`);
   }
   /** What the call asks for, checked as a whole before anything starts, or the reason why not as text. */
   read(run2, input) {
@@ -8810,7 +9032,7 @@ var Helpers = class {
   /** Resolves when all are over or the person writes. `gone` says that the provider program no longer waits for them. */
   async delegate(run2, input, gone) {
     const wanted2 = this.read(run2, input);
-    if (typeof wanted2 === "string") return refused2(`${wanted2} Nothing was started.`);
+    if (typeof wanted2 === "string") return refused3(`${wanted2} Nothing was started.`);
     run2.came = true;
     run2.calls += 1;
     const call = { run: run2, id: `delegate-${run2.calls}`, helpers: [], gone };
@@ -8863,7 +9085,7 @@ var Helpers = class {
   }
   /** What the model gets to hear of these helpers. Each final text goes to it once. `over` is null when nobody hears it any more (`leave`). */
   async report(run2, some, over) {
-    if (over === null) return refused2("The work was paused.");
+    if (over === null) return refused3("The work was paused.");
     if (!over) await new Promise((resolve) => {
       setTimeout(resolve, WORDS_FIRST);
     });
@@ -9020,17 +9242,17 @@ ${this.cut(text4, room)}`}`)];
   async goAgain(run2, one, text4) {
     const { store, running } = this.runs;
     const { helper, number, provider, label, wanted: wanted2 } = one;
-    if (helper.state === "done" || helper.code === "cancelled" || one.again) return refused2(`Helper ${number} is no longer at work.`);
-    if (provider === "consens") return refused2(`Helper ${number} worked at consens and cannot go on.`);
+    if (helper.state === "done" || helper.code === "cancelled" || one.again) return refused3(`Helper ${number} is no longer at work.`);
+    if (provider === "consens") return refused3(`Helper ${number} worked at consens and cannot go on.`);
     one.again = true;
     await running.get(helper.id)?.finished;
-    if (run2.over || run2.stopping) return refused2("This answer is over.");
+    if (run2.over || run2.stopping) return refused3("This answer is over.");
     const free = Date.parse(helper.resets_at || "") || Date.parse(helper.ended_at || "") + SHORTEST_WINDOW;
     const spent = helper.code === "limit_reached" && !(free <= Date.now());
     const refusal3 = this.runs.refused(provider, wanted2.model) || (spent || this.limited(provider)) && "limit_reached" || !store.get(helper.id) && "provider_error";
     if (refusal3) {
       one.again = false;
-      return refused2(`Helper ${number} cannot go on: ${reasonOf(provider, refusal3)}`);
+      return refused3(`Helper ${number} cannot go on: ${reasonOf(provider, refusal3)}`);
     }
     run2.calls += 1;
     const again = { id: helper.id, request: `${run2.turn.id}-helper-${number}-again`, title: helper.title, provider, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "" };
@@ -9084,7 +9306,7 @@ ${this.cut(text4, room)}`}`)];
 };
 
 // connect/holds.mjs
-import { randomBytes as randomBytes9 } from "node:crypto";
+import { randomBytes as randomBytes10 } from "node:crypto";
 var TEXT = 4e3;
 var COMMAND = 2e4;
 var REMEMBERED = 200;
@@ -9150,7 +9372,7 @@ var Holds = class {
         continue;
       }
       entry.hold = {
-        id: randomBytes9(6).toString("hex"),
+        id: randomBytes10(6).toString("hex"),
         at: (/* @__PURE__ */ new Date()).toISOString(),
         timeout_seconds: seconds2,
         kind: asks ? "ask" : "access",
@@ -9307,7 +9529,7 @@ async function questioned(run2, request, withdrawn) {
 
 // connect/kept.mjs
 import path21 from "node:path";
-import { randomBytes as randomBytes10 } from "node:crypto";
+import { randomBytes as randomBytes11 } from "node:crypto";
 
 // connect/difference.mjs
 var MAX_TEXT = 1024 * 1024;
@@ -9574,7 +9796,7 @@ var Kept = class {
     const older = this.store.files(chat).filter(isKept);
     let free = this.most - older.reduce((sum, { size: size3 }) => sum + size3, 0);
     for (const [name, beside] of [...wanted2].slice(0, FILES)) {
-      const file = { id: randomBytes10(16).toString("hex"), kind: "kept", turn_id: turn.id, path: name, beside };
+      const file = { id: randomBytes11(16).toString("hex"), kind: "kept", turn_id: turn.id, path: name, beside };
       const { id } = file;
       try {
         const { mark: mark2 } = this.projects.sides(beside[0], name, 0).now;
@@ -9668,7 +9890,7 @@ var Kept = class {
 
 // connect/projects.mjs
 import fs21 from "node:fs";
-import { randomBytes as randomBytes11 } from "node:crypto";
+import { randomBytes as randomBytes12 } from "node:crypto";
 var MOST3 = { most: 200, room: 4e4 };
 var EMPTY3 = { files: [], left: 0 };
 var KINDS3 = { added: "new", changed: "changed", deleted: "deleted" };
@@ -9680,7 +9902,7 @@ var WHY2 = {
 };
 var nameOf = (name) => /[\p{C}\p{Zl}\p{Zp}<>"\\]/u.test(name) ? JSON.stringify(name).replace(/[\p{C}\p{Zl}\p{Zp}<>]/gu, (sign) => [...Array(sign.length).keys()].map((at2) => `\\u${sign.charCodeAt(at2).toString(16).padStart(4, "0")}`).join("")) : name;
 function noteOf2({ folder, label, files, left }) {
-  const frame2 = `not_in_the_project_yet_${randomBytes11(4).toString("hex")}`;
+  const frame2 = `not_in_the_project_yet_${randomBytes12(4).toString("hex")}`;
   const lines2 = files.filter(({ text: text4 }) => text4).map(({ path: path44, text: text4 }) => `${nameOf(path44)}
 ${text4}`);
   return [
@@ -9941,7 +10163,7 @@ var News = class {
 
 // connect/tools.mjs
 import http3 from "node:http";
-import { createHash as createHash8, randomBytes as randomBytes12 } from "node:crypto";
+import { createHash as createHash8, randomBytes as randomBytes13 } from "node:crypto";
 var PATH = "/mcp";
 var BODY_LIMIT = 1024 * 1024;
 var SIGN_OF_LIFE = 15e3;
@@ -9980,7 +10202,7 @@ var ToolServer = class {
    */
   async open({ tools: tools2, call }) {
     const { port } = (await this.listen()).address();
-    const token = randomBytes12(32).toString("base64url");
+    const token = randomBytes13(32).toString("base64url");
     const key = keyOf(token);
     const door = { tools: tools2, call, calls: /* @__PURE__ */ new Map() };
     this.doors.set(key, door);
@@ -10038,7 +10260,7 @@ var ToolServer = class {
       return response.writeHead(202).end();
     }
     if (method === "tools/call") return this.answer(door, `${session} ${id}`, message, response);
-    if (method === "initialize") response.setHeader("mcp-session-id", randomBytes12(16).toString("hex"));
+    if (method === "initialize") response.setHeader("mcp-session-id", randomBytes13(16).toString("hex"));
     const result = this.say(door, method, params);
     return send(result ? { jsonrpc: "2.0", id, result } : failure(id, -32601, "Method not found"));
   }
@@ -10160,8 +10382,8 @@ var Runs = class {
   }, onLimits = () => {
   }, onChange = () => {
   }, log: log2 = () => {
-  }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused: refused5 = () => null, offers, limited, label, copies, send }) {
-    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile: profile2, commands, awake, onOutcome, onLimits, onChange, log: log2, warmFor, mayWarm, silence, slots, refused: refused5 });
+  }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused: refused6 = () => null, offers, limited, label, copies, send }) {
+    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile: profile2, commands, awake, onOutcome, onLimits, onChange, log: log2, warmFor, mayWarm, silence, slots, refused: refused6 });
     this.running = /* @__PURE__ */ new Map();
     this.tasks = new Tasks({ store, running: this.running });
     this.news = new News({ store, running: this.running, send });
@@ -10246,8 +10468,8 @@ var Runs = class {
     const full = key === chat ? [...this.running.values()].filter((run2) => !run2.parent && !run2.review).length >= MOST_TASKS : this.full;
     return this.running.has(key) || full ? "busy" : null;
   }
-  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn, check = null }) {
+  /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there. `place`, `device` and `signed` come from access.mjs, `signedIn` from providers.now. */
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named = [], images = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn, check = null }) {
     const now2 = (/* @__PURE__ */ new Date()).toISOString();
     let chat = this.store.get(chatId);
     const last = several || parent || !chat.turn_count ? null : this.store.shown(() => this.store.turn(chatId, chat.turn_count));
@@ -10299,7 +10521,7 @@ var Runs = class {
       // From the first moment on the disk: cut off again while it still waits in line, it is still the work of the one before.
       ...resume ? { resumed: true } : {},
       // Ends with the answer. If this program dies first, the next one tells consens that it is over.
-      ...named.length ? { named: true } : {},
+      ...named.length || images ? { named: true } : {},
       ...files.length ? { attachments: files.map(({ id: id2, name, mime, size: size3 }) => ({ name, mime, size: size3, id: id2 })) } : {}
     };
     this.store.saveTurn(turn);
@@ -10327,7 +10549,7 @@ var Runs = class {
       live.record(type, data);
       if (type === "activity") this.step(run2, data);
     } });
-    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place: place3, device, reads: [], at: parent ? parent.run.at : place3.path ? identityOf(place3.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], known: [], waits: /* @__PURE__ */ new Set(), helping: 0, named, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
+    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place: place3, device, reads: [], at: parent ? parent.run.at : place3.path ? identityOf(place3.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], known: [], waits: /* @__PURE__ */ new Set(), helping: 0, named, images, check: several ? null : check, signedIn, side: Boolean(chat.side_of) };
     run2.apart = several ? this.several : provider === "consens" ? this.consens : null;
     run2.holds = new Holds({
       signed: proofs,
@@ -10826,7 +11048,7 @@ var Runs = class {
         throw error;
       }
       const profile2 = { ...rest, ...may ? { memory } : {}, ...run2.timezone ? { timezone: run2.timezone } : {} };
-      const tmp = privateDir(path22.join(this.tmp(), randomBytes13(2).toString("hex")));
+      const tmp = privateDir(path22.join(this.tmp(), randomBytes14(2).toString("hex")));
       entry.tmp = tmp;
       entry.memory = Boolean(profile2.memory) || Boolean(known3 && this.recalls(provider, known3));
       const { skills, servers } = this.extras.ready(extras, { provider, workspace: folder });
@@ -10904,7 +11126,7 @@ var Runs = class {
 [Attached files in ${where}: ${own2.map((file) => file.placed).join(", ")}]` : turn.question;
     const last = turn.position > 1 && !words5 && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
     const question = [followUp(last, (known3?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
-    const notes = `${namedNote(run2.named)}${run2.missing ? `
+    const notes = `${namedNote(run2.named)}${picturesNote(run2.images)}${run2.missing ? `
 
 ${run2.missing.note}` : ""}`;
     const carried = new Map([...missed.flatMap((one) => one.attachments || []), ...own2].filter((file) => file.placed).map((file) => [file.id, file]));
@@ -11014,7 +11236,7 @@ ${run2.missing.note}` : ""}`;
       if (bytes === "large") kept.push(name);
       if (!Buffer.isBuffer(bytes)) continue;
       const file = {
-        id: randomBytes13(16).toString("hex"),
+        id: randomBytes14(16).toString("hex"),
         name: path22.basename(name),
         title: "",
         mime: typeOf(name),
@@ -11071,7 +11293,7 @@ ${keptFiles(kept, path22.basename(folder), this.known.value.language)}`);
     this.live.finish(run2.chat, run2.request);
     if (run2.parent) this.helpers.ended(run2);
     if (run2.helpers.length) this.helpers.stop(run2, resumable(run2.turn) ? "interrupted" : "cancelled");
-    if (run2.named.length) this.consens.over(run2.request);
+    if (run2.named.length || run2.images) this.consens.over(run2.request);
     run2.entry?.door?.forget();
     this.news.ended(run2);
     this.told(run2);
@@ -11437,7 +11659,7 @@ ${keptFiles(kept, path22.basename(folder), this.known.value.language)}`);
 // connect/review.mjs
 var REVIEWED_CHARS = 1e5;
 var EARLIER_CHARS = 6e4;
-var LONGEST3 = 10 * 6e4;
+var LONGEST4 = 10 * 6e4;
 var ONCE_FROM = 12e3;
 var KEPT2 = 50;
 var NOT_SENT = "[left out, too long]";
@@ -11506,14 +11728,19 @@ function reviewMaterial(turn, before) {
     const clean3 = cleanUrl(url);
     return [clean3, { title: withoutSecrets(String(title ?? "")), url: clean3 }];
   }));
-  const files = [...turn.attachments || [], ...turn.agent_activity.filter((item) => item.name === "vm_share_file").map(({ path: name }) => ({ name }))];
+  const files = [
+    ...turn.attachments || [],
+    ...turn.agent_activity.filter((item) => item.name === "vm_share_file").map(({ path: name }) => ({ name })),
+    // Without it a reviewer finds an answer that speaks of a picture nobody sees.
+    ...turn.agent_activity.filter((item) => item.name === "create_image" && item.status === "succeeded").map(({ picture }) => ({ name: `picture ${picture}, made for this answer and shown above it` }))
+  ];
   return { earlier, question: turn.question, answer: turn.assistant_response, web_pages: [...pages2.values()].slice(0, 60), files: files.map(({ name }) => name) };
 }
 var reviewRequest = (turn, before, log2 = null) => JSON.stringify({ ...reviewMaterial(turn, before), ...log2 ? { work: log2.summary() } : {} });
 var failure2 = (code, resetsAt = null) => ({ code, error: FAILURES[code], ...resetsAt ? { resets_at: resetsAt } : {} });
 var Reviews = class {
   /** Reviews stand beside the answers in `runs.running`, so that the rules for those hold: Stop, a closed provider, sleep, updates. */
-  constructor(runs3, mender, { longest = LONGEST3 } = {}) {
+  constructor(runs3, mender, { longest = LONGEST4 } = {}) {
     Object.assign(this, { runs: runs3, mender, longest });
     this.away = /* @__PURE__ */ new Map();
   }
@@ -11572,8 +11799,8 @@ var Reviews = class {
   /** What was taken away while a check is at consens stays so for it, also when it is given back before the result comes. */
   enforce() {
     for (const sent of this.away.values()) {
-      const refused5 = !sent.stopped && this.runs.gate.refused(sent);
-      if (refused5) sent.stopped = whyNot(refused5.code);
+      const refused6 = !sent.stopped && this.runs.gate.refused(sent);
+      if (refused6) sent.stopped = whyNot(refused6.code);
     }
   }
   /** The end of a check at consens: what was found, or why there is nothing. Null when it is not one of this answer. Unless it is `heeded`, what was found is only shown (api.mjs). */
@@ -11700,7 +11927,7 @@ var Reviews = class {
   /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. */
   async reader(chat, { provider, model, effort }, instructions2, once = false) {
     const { runs: runs3 } = this;
-    const folder = path23.join(runs3.tmp(), randomBytes14(2).toString("hex"));
+    const folder = path23.join(runs3.tmp(), randomBytes15(2).toString("hex"));
     let left;
     const gone = new Promise((resolve) => {
       left = resolve;
@@ -13098,7 +13325,7 @@ var Api = class {
       question,
       files,
       ...models[0],
-      ...models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models) },
+      ...models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true },
       place: place3,
       device,
       signed: signed2,
@@ -13321,7 +13548,7 @@ var Api = class {
   async note(asked, id, request) {
     const { json: body } = asked;
     const text4 = typeof body.text === "string" ? body.text.trim() : "";
-    const note = body.note_id === void 0 ? randomBytes15(6).toString("hex") : body.note_id;
+    const note = body.note_id === void 0 ? randomBytes16(6).toString("hex") : body.note_id;
     if (!text4) return refuse(422, "invalid_request", "Write a message first.");
     if (!REQUEST.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse(422, "invalid_request");
     if (text4.length > NOTE_CHARS5) return refuse(413, "too_large");
@@ -14328,7 +14555,7 @@ import { createHash as createHash11 } from "node:crypto";
 // connect/skills.mjs
 import fs27 from "node:fs";
 import path29 from "node:path";
-import { createHash as createHash10, randomBytes as randomBytes16 } from "node:crypto";
+import { createHash as createHash10, randomBytes as randomBytes17 } from "node:crypto";
 var MOST_FILES2 = 2e3;
 var MOST_BYTES2 = 50 * 1024 * 1024;
 var MOST_DEPTH = 12;
@@ -14435,7 +14662,7 @@ function keepSkill({ name, dir, within: within3, print: print2 }, root) {
     }
   };
   if (good(copy2)) return copy2;
-  const fresh = path29.join(privateDir(root), `.${randomBytes16(6).toString("hex")}`);
+  const fresh = path29.join(privateDir(root), `.${randomBytes17(6).toString("hex")}`);
   try {
     for (const one of filesOf(dir, within3)) {
       const file = path29.join(fresh, name, one.name);
@@ -14927,6 +15154,7 @@ var Link = class {
         platform: this.platform,
         providers: this.providers(),
         consens_helpers: true,
+        consens_images: true,
         access: 2,
         check: 3,
         chats: 1,
@@ -15198,7 +15426,7 @@ var LiveRuns = class {
 
 // connect/looks.mjs
 import net4 from "node:net";
-import { randomBytes as randomBytes17 } from "node:crypto";
+import { randomBytes as randomBytes18 } from "node:crypto";
 
 // connect/outline.mjs
 var NAME6 = 200;
@@ -15406,7 +15634,7 @@ var SIZES = [240, 2560];
 var PHONE = 600;
 var QUIET3 = 300;
 var TIMES = { load: 2e4, hangs: 8e3, settle: 5e3 };
-var LONGEST4 = 24 * 36e5;
+var LONGEST5 = 24 * 36e5;
 var MOST_WINDOWS = 5;
 var MOST_NOTES = 20;
 var NOTE2 = 400;
@@ -15941,7 +16169,7 @@ var Page = class {
       }
     }
     const { now: now2 } = this;
-    const { errorText } = await now2.until(now2.patient(now2.send("Page.navigate", { url }, LONGEST4), this.times.load)).catch((error) => {
+    const { errorText } = await now2.until(now2.patient(now2.send("Page.navigate", { url }, LONGEST5), this.times.load)).catch((error) => {
       if (error.code === "late") return { errorText: `no answer within ${this.times.load / 1e3} seconds` };
       throw error;
     }) || {};
@@ -16131,8 +16359,8 @@ var NOTES_CHARS = 5e3;
 var KEPT_CHARS = 2e3;
 var MOST_ASKED = 5;
 var MOST_PICTURES = 60;
-var refused3 = (reason) => ({ parts: [reason], failed: true });
-var REASONS2 = {
+var refused4 = (reason) => ({ parts: [reason], failed: true });
+var REASONS3 = {
   no_browser: "There is no browser on this computer that could show the page. It takes an installed Google Chrome, Microsoft Edge, Brave or Chromium.",
   no_memory: "This computer has too little free memory for a browser right now.",
   no_start: "The browser on this computer did not start.",
@@ -16213,10 +16441,10 @@ var Looks = class {
   }
   async call(entry, name, input, gone) {
     const run2 = [...this.runs.running.values()].find((one) => one.entry === entry);
-    if (!run2 || run2.over || run2.stopping || gone.aborted) return refused3("No answer is running in this chat.");
+    if (!run2 || run2.over || run2.stopping || gone.aborted) return refused4("No answer is running in this chat.");
     const acts = name === "act_on_page";
     const { steps = [], line: line4 = 1 } = input;
-    if (acts && (!Array.isArray(steps) || !steps.length || steps.length > MOST_STEPS || !steps.every((step) => step && typeof step === "object"))) return refused3(`\`steps\` must be a list of 1 to ${MOST_STEPS} steps.`);
+    if (acts && (!Array.isArray(steps) || !steps.length || steps.length > MOST_STEPS || !steps.every((step) => step && typeof step === "object"))) return refused4(`\`steps\` must be a list of 1 to ${MOST_STEPS} steps.`);
     this.runs.underWay(run2);
     run2.came = true;
     const seat = run2.seat ||= { calls: 0, pictures: 0, asked: 0, page: null, address: "", lines: [], line: Promise.resolve() };
@@ -16225,7 +16453,7 @@ var Looks = class {
     });
     let leave;
     const left = new Promise((resolve) => {
-      leave = () => resolve(refused3("This was cut off."));
+      leave = () => resolve(refused4("This was cut off."));
       gone.addEventListener("abort", leave, { once: true });
     });
     try {
@@ -16235,7 +16463,7 @@ var Looks = class {
     }
   }
   async turn(run2, seat, wanted2, gone) {
-    if (run2.over || gone.aborted) return refused3("No answer is running in this chat.");
+    if (run2.over || gone.aborted) return refused4("No answer is running in this chat.");
     clearTimeout(seat.timer);
     seat.left = new Promise((resolve) => {
       gone.addEventListener("abort", resolve, { once: true });
@@ -16259,11 +16487,11 @@ var Looks = class {
       show(failed2 ? "failed" : "succeeded", { url, title, page: text4.slice(0, KEPT_CHARS).toWellFormed(), output: text4, ...file ? { view: file } : {}, ...web && !failed2 ? { sources: [{ url, title: title || new URL(url).hostname }] } : {} });
       return { parts: [text4, ...view ? [{ type: "image", data: view, mimeType: "image/jpeg" }] : []], failed: failed2 };
     } catch (error) {
-      const code = REASONS2[error.code] ? error.code : REASONS2[seat.page?.ended] ? seat.page.ended : "";
+      const code = REASONS3[error.code] ? error.code : REASONS3[seat.page?.ended] ? seat.page.ended : "";
       if (seat.page?.ended) await this.leave(run2);
       show("failed", { ...code ? { reason: code } : {} });
       if (!code && !error.told) this.runs.log("look_failed", { error: error.code || error.name });
-      return refused3(code ? REASONS2[code] : error.told ? error.message : "The page could not be shown: an error in the program on this computer.");
+      return refused4(code ? REASONS3[code] : error.told ? error.message : "The page could not be shown: an error in the program on this computer.");
     } finally {
       if (!run2.over && !gone.aborted) {
         seat.timer = setTimeout(() => this.leave(run2), this.idle);
@@ -16370,7 +16598,7 @@ ${shown.join("\n")}` : lines2.length ? `The page's text has ${lines2.length} lin
     if (run2.over || seat.pictures >= MOST_PICTURES) return null;
     const bytes = Buffer.from(data, "base64");
     const file = {
-      id: randomBytes17(16).toString("hex"),
+      id: randomBytes18(16).toString("hex"),
       name: "page.jpg",
       title,
       mime: "image/jpeg",
@@ -16871,7 +17099,7 @@ function leaving(paths) {
 import fs32 from "node:fs";
 import path33 from "node:path";
 import { execFile } from "node:child_process";
-import { createHash as createHash13, randomBytes as randomBytes18 } from "node:crypto";
+import { createHash as createHash13, randomBytes as randomBytes19 } from "node:crypto";
 import { promisify } from "node:util";
 var MAX_FILES = 4e4;
 var AT_ONCE = 64;
@@ -17094,7 +17322,7 @@ var Copies = class {
     if (`${root}${path33.sep}`.startsWith(source + path33.sep)) throw problem("project_large");
     const files = await look2(source);
     on();
-    const id = randomBytes18(8).toString("hex");
+    const id = randomBytes19(8).toString("hex");
     privateDir(this.path(id));
     const folder = createWorkspace(this.files, title);
     const copy2 = { id, project: source, at: at2, folder, made: identityOf(folder), large: {}, marks: {}, handled: {} };
@@ -17197,7 +17425,7 @@ var Copies = class {
       for (let got, at2 = 0; (got = (await readPart(handle, part, 0, part.length, at2)).bytesRead) > 0 && markOf(fs32.fstatSync(handle)) === mark2; at2 += got) hash3.update(part.subarray(0, got));
       if (markOf(fs32.fstatSync(handle)) !== mark2) throw new Error("changed");
     } catch {
-      return randomBytes18(16).toString("hex");
+      return randomBytes19(16).toString("hex");
     } finally {
       if (handle !== void 0) fs32.closeSync(handle);
     }
@@ -17436,7 +17664,7 @@ import fs34 from "node:fs";
 import os17 from "node:os";
 import path35 from "node:path";
 import { EventEmitter } from "node:events";
-import { randomBytes as randomBytes19 } from "node:crypto";
+import { randomBytes as randomBytes20 } from "node:crypto";
 import { spawn as spawn5 } from "node:child_process";
 import { StringDecoder as StringDecoder2 } from "node:string_decoder";
 import { stripVTControlCharacters } from "node:util";
@@ -17562,7 +17790,7 @@ var PATH_WAIT = 6e3;
 var unended = ({ state }) => state !== "ended";
 async function shellPath({ env = process.env, platform = process.platform, home = os17.homedir(), execute = run } = {}) {
   if (platform === "win32") return env.PATH || env.Path || "";
-  const mark2 = randomBytes19(6).toString("hex");
+  const mark2 = randomBytes20(6).toString("hex");
   const { stdout } = await execute(env.SHELL || "/bin/sh", ["-ilc", `echo ${mark2}; printenv PATH; echo ${mark2}`], { env: childEnv(env), cwd: home, timeout: PATH_WAIT });
   const found = stdout.split(mark2)[1]?.trim() || env.PATH || "";
   return [.../* @__PURE__ */ new Set([...found.split(":"), path35.join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].filter((dir) => path35.isAbsolute(dir)).join(":");
@@ -17622,9 +17850,9 @@ var Running2 = class extends EventEmitter {
    * be looked at. `access`, `place`, `device`, `at` and `lies` are the right it
    * began with (runs.mjs `lost`).
    */
-  start({ id = randomBytes19(8).toString("hex"), chat, command: command2, folder, title, port = 0, locked: locked3 = false, access = "own", ...right }) {
-    const refused5 = this.shut ? "shut" : this.full(chat);
-    if (refused5) throw Object.assign(new Error(refused5), { code: refused5 });
+  start({ id = randomBytes20(8).toString("hex"), chat, command: command2, folder, title, port = 0, locked: locked3 = false, access = "own", ...right }) {
+    const refused6 = this.shut ? "shut" : this.full(chat);
+    if (refused6) throw Object.assign(new Error(refused6), { code: refused6 });
     const entry = {
       id,
       chat,
@@ -17671,7 +17899,7 @@ var Running2 = class extends EventEmitter {
   async launch(entry) {
     const { folder, command: command2, locked: locked3, access } = entry;
     const search = await this.search();
-    entry.mark = privateDir(path35.join(this.tmp(), randomBytes19(6).toString("hex")));
+    entry.mark = privateDir(path35.join(this.tmp(), randomBytes20(6).toString("hex")));
     if (entry.state === "ended") return this.clear(entry);
     const quiet = { TMPDIR: entry.mark, PATH: search, BROWSER: "none", NO_COLOR: "1", NEXT_TELEMETRY_DISABLED: "1", ASTRO_TELEMETRY_DISABLED: "1" };
     let [program, args, env] = this.platform === "win32" ? [system("cmd"), ["/d", "/s", "/c", `"${command2}"`], childEnv(this.env, { TEMP: entry.mark, TMP: entry.mark, BROWSER: "none", NO_COLOR: "1" })] : ["/bin/sh", ["-c", command2], childEnv(this.env, { ...quiet, ...this.env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: this.env.SSH_AUTH_SOCK } : {} })];
@@ -17947,7 +18175,7 @@ var COMMAND_CHARS = 8e3;
 var LOG_LINES = 40;
 var LOG_CHARS3 = 6e3;
 var FIRST_LOOK = 6e4;
-var refused4 = (reason) => ({ parts: [reason], failed: true });
+var refused5 = (reason) => ({ parts: [reason], failed: true });
 var object4 = (properties, required = []) => ({ type: "object", additionalProperties: false, required, properties });
 var ENDS2 = {
   stopped: "the person stopped it",
@@ -18008,36 +18236,36 @@ var ProjectTools = class {
   }
   async call(entry, name, input, gone) {
     const run2 = [...this.runs.running.values()].find((one) => one.entry === entry);
-    if (!run2 || run2.over || run2.stopping || gone.aborted) return refused4("No answer is running in this chat.");
+    if (!run2 || run2.over || run2.stopping || gone.aborted) return refused5("No answer is running in this chat.");
     this.runs.underWay(run2);
     return name === "start_project" ? this.start(run2, entry, input, gone) : this.look(run2, input);
   }
   async start(run2, entry, { command: given2, title, port, unrestricted }, gone) {
     const command2 = typeof given2 === "string" ? given2.trim() : "";
-    if (!command2 || typeof title !== "string" || !plainText(title, 60)) return refused4("`command` and `title` are needed. Nothing was started.");
-    if (command2.length > COMMAND_CHARS || command2.includes("\0")) return refused4("This command is too long. Put it into a script in the working folder. Nothing was started.");
-    if (port !== void 0 && !(Number.isInteger(port) && port > 0 && port < 65536)) return refused4("`port` is not a port. Nothing was started.");
+    if (!command2 || typeof title !== "string" || !plainText(title, 60)) return refused5("`command` and `title` are needed. Nothing was started.");
+    if (command2.length > COMMAND_CHARS || command2.includes("\0")) return refused5("This command is too long. Put it into a script in the working folder. Nothing was started.");
+    if (port !== void 0 && !(Number.isInteger(port) && port > 0 && port < 65536)) return refused5("`port` is not a port. Nothing was started.");
     const way = this.way(entry);
     const free = way !== "locked" || unrestricted === true && this.leaves(entry);
     const there2 = this.running.active.find((one) => one.chat === run2.chat && one.command === command2 && one.folder === run2.folder && one.locked === !free);
     if (there2) return this.told(run2, there2.id, command2, gone);
     const full = this.running.full(run2.chat);
-    if (full) return refused4(`Nothing was started: ${LOCK2[full]}.`);
+    if (full) return refused5(`Nothing was started: ${LOCK2[full]}.`);
     run2.came = true;
     if (way === "asks" || way === "locked" && free) {
       const said3 = await questioned(run2, { command: command2, why: "", folder: "", stays: true }, new Promise((resolve) => {
         gone.addEventListener("abort", resolve, { once: true });
       }));
-      if (said3.action !== "continue") return refused4(said3.text ? `Nothing was started. The person says: ${said3.text}` : `Nothing was started: ${said3.action === "deny" ? LOCK2.access : "the person did not answer"}.`);
+      if (said3.action !== "continue") return refused5(said3.text ? `Nothing was started. The person says: ${said3.text}` : `Nothing was started: ${said3.action === "deny" ? LOCK2.access : "the person did not answer"}.`);
     }
-    if (!this.runs.may(run2) || this.way(entry) !== way || gone.aborted) return refused4("Nothing was started: this answer is over or its access has changed.");
+    if (!this.runs.may(run2) || this.way(entry) !== way || gone.aborted) return refused5("Nothing was started: this answer is over or its access has changed.");
     const { place: place3, device, at: at2, lies: lies2 } = run2;
     try {
       const { id } = this.running.start({ chat: run2.chat, command: command2, folder: run2.folder, title, port, locked: !free, access: place3.access, place: place3, device, at: at2, lies: lies2 });
       return await this.told(run2, id, command2, gone);
     } catch (error) {
       if (!LOCK2[error.code]) throw error;
-      return refused4(`Nothing was started: ${LOCK2[error.code]}.`);
+      return refused5(`Nothing was started: ${LOCK2[error.code]}.`);
     }
   }
   /** Waits for its first sign of life. The answer's own list says which one it was, and the page opens it from there. */
@@ -18051,15 +18279,15 @@ var ProjectTools = class {
     write2("running");
     const state = await this.running.ready(id, { limit: this.firstLook, signal: gone });
     write2(!state || state.state === "ended" ? "failed" : "succeeded");
-    if (!state) return refused4("It is gone.");
+    if (!state) return refused5("It is gone.");
     return { parts: [this.say(state)], failed: state.state === "ended" };
   }
   async look(run2, { project, stop }) {
     const all = this.running.of(run2.chat);
     const some = project === void 0 ? all : all.filter(({ id }) => id === project);
-    if (!some.length) return project === void 0 && stop !== true ? { parts: ["No project was started in this chat."] } : refused4("There is no such project in this chat.");
+    if (!some.length) return project === void 0 && stop !== true ? { parts: ["No project was started in this chat."] } : refused5("There is no such project in this chat.");
     if (stop === true) {
-      if (project === void 0) return refused4("`project` says which one to stop.");
+      if (project === void 0) return refused5("`project` says which one to stop.");
       await this.running.stop(project, "ended");
     }
     return { parts: this.running.of(run2.chat).filter(({ id }) => some.some((one) => one.id === id)).map((one) => this.say(one)) };
@@ -18076,7 +18304,7 @@ ${log2}` : ""}`;
 
 // connect/view.mjs
 import net5 from "node:net";
-import { createHash as createHash14, randomBytes as randomBytes20 } from "node:crypto";
+import { createHash as createHash14, randomBytes as randomBytes21 } from "node:crypto";
 import { constants, createDeflateRaw } from "node:zlib";
 var [OPEN, DATA, END, CLOSE, ALLOW, PING] = [1, 2, 3, 4, 5, 6];
 var [OPENED, REFUSED2, PONG] = [16, 17, 20];
@@ -18086,7 +18314,7 @@ var WINDOW2 = 64 * 1024;
 var MOST_CONNECTIONS = 72;
 var MOST_VIEWS = 12;
 var UNUSED = 30 * 6e4;
-var LONGEST5 = 12 * 36e5;
+var LONGEST6 = 12 * 36e5;
 var TICK3 = 1e4;
 var DIAL2 = 1e4;
 var REACH = 5e3;
@@ -18334,7 +18562,7 @@ var Views = class {
   }, mains = pluggedIn, log: log2 = () => {
   }, clock = Date.now, Socket, times = {} }) {
     Object.assign(this, { running, awake, mains, log: log2, clock });
-    this.times = { unused: UNUSED, longest: LONGEST5, tick: TICK3, ...times };
+    this.times = { unused: UNUSED, longest: LONGEST6, tick: TICK3, ...times };
     this.all = /* @__PURE__ */ new Map();
     this.line = new ViewLine(this, { url, token, Socket, log: log2 });
   }
@@ -18352,7 +18580,7 @@ var Views = class {
     let view = [...this.all.values()].find((one) => one.project === id && one.device === device);
     if (!view) {
       if (this.all.size >= MOST_VIEWS) this.end([...this.all.values()].sort((a, b) => a.used - b.used)[0]);
-      view = { name: randomBytes20(32).toString("hex"), project: id, device, began: this.clock(), used: this.clock(), pipes: /* @__PURE__ */ new Set(), free: this.running.viewed(id) };
+      view = { name: randomBytes21(32).toString("hex"), project: id, device, began: this.clock(), used: this.clock(), pipes: /* @__PURE__ */ new Set(), free: this.running.viewed(id) };
       this.all.set(view.name, view);
     }
     view.used = this.clock();
@@ -18535,6 +18763,8 @@ var App = class {
       return tmp;
     }, log: log2, ...hosts.browser }));
     this.runs.toolbox.parts.push(this.looks);
+    this.pictures = new Pictures(this.runs, device);
+    this.runs.toolbox.parts.push(this.pictures);
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
@@ -18612,13 +18842,14 @@ var App = class {
     this.runs.enforce();
     this.hosting.enforce();
   }
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, news }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, news }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
     this.checks.welcome(checks, depths);
     allowed.forEach((id) => this.providers.first(id));
     for (const run2 of [...this.runs.running.values()]) if (!run2.apart && !allowed.includes(run2.provider)) this.runs.stop(run2.chat, run2.request, "not_eligible");
     this.runs.consens.linked(able === true);
+    this.pictures.able = pictures === true;
     this.runs.news.linked(news === true);
     this.downSince = 0;
     this.farewell = "";
@@ -18730,7 +18961,7 @@ import readline2 from "node:readline";
 
 // connect/arrival.mjs
 import http5 from "node:http";
-import { createHash as createHash15, randomBytes as randomBytes21, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+import { createHash as createHash15, randomBytes as randomBytes22, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 var LIFETIME = 10 * 6e4;
 var POLL = 25e3;
 var GOODBYE = 3e3;
@@ -18751,7 +18982,7 @@ wait();
 </script>` : ""}`;
 var Arrival = class {
   constructor({ base, lifetime = LIFETIME }) {
-    Object.assign(this, { base, lifetime, verifier: randomBytes21(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
+    Object.assign(this, { base, lifetime, verifier: randomBytes22(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
     this.state = createHash15("sha256").update(this.verifier).digest("hex");
     this.code = new Promise((resolve, reject) => {
       Object.assign(this, { take: resolve, refuse: reject });
@@ -18788,7 +19019,7 @@ var Arrival = class {
     }
     const words5 = /^de/i.test(request.headers["accept-language"] || "") ? WORDS5.de : WORDS5.en;
     const waiting = Boolean(ours && this.taken && url.pathname === "/wait");
-    const nonce = randomBytes21(16).toString("base64");
+    const nonce = randomBytes22(16).toString("base64");
     response.writeHead(waiting ? 200 : 400, {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
@@ -18912,8 +19143,8 @@ var Updater = class {
         return false;
       }
       const { version, sha256, size: size3 } = manifest;
-      const { refused: refused5, refused_at: refusedAt } = this.state;
-      if (!newer(version, this.version) || refused5 === version && Date.now() - refusedAt < REFUSED_FOR) return false;
+      const { refused: refused6, refused_at: refusedAt } = this.state;
+      if (!newer(version, this.version) || refused6 === version && Date.now() - refusedAt < REFUSED_FOR) return false;
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
       if (bytes.length !== size3 || createHash16("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
       privateDir(path37.dirname(this.file(version)));
@@ -19002,7 +19233,7 @@ var realDrivers = ({ paths, log: log2, entry }) => ({
   claude: new RealClaude({ paths, log: log2 }),
   chatgpt: new RealChatGPT({ paths, log: log2, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] })
 });
-async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, again }) {
+async function work({ paths, entry, drivers, updateKey, pause: pause2 = LOOK_FOR_IDLE, again }) {
   widenPath();
   const log2 = logger(paths);
   const device = readDevice(paths);
@@ -19054,7 +19285,7 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, a
       }
     }
     if (ready && app.runs.idle) finish(RESTART);
-    else timer = setTimeout(update, pause);
+    else timer = setTimeout(update, pause2);
   };
   app = new App({
     paths,

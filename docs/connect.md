@@ -335,7 +335,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, projects?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, projects?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte))
 - `providers {providers}` bei jeder Änderung
@@ -353,7 +353,7 @@ Rechner → Server
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  checks, check_depths, consens_helpers: true, consens_images?: true, news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
   `news`: Der Server will `news` hören)
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?}`, `helper_end {id, text, cut,
   sources: [{url, title}]}` oder `helper_end {id, code}`
@@ -697,6 +697,54 @@ nicht mit `recover_only`. Eine fortgesetzte Antwort („Weiter“) bringt keine 
   (Tageskontingent leer) und `not_allowed` (nicht genannt, oder die Erlaubnis ist vorbei).
   Der Eintrag des Helfers trägt `provider: "consens"` und `family` für sein Zeichen.
 - **Inhalt** nie in Datenbank, Logs oder Ausnahmen, wie bei der Gegenprüfung.
+
+### Bilder
+
+Die KI eines Chats kann ein Bild erstellen oder Bilder des Chats ändern lassen: mit dem
+Werkzeug `create_image` (`connect/pictures.mjs`), vom Bildmodell bei consens
+([`docs/agent-mode.md`](agent-mode.md#bilder-erzeugen-und-ändern-create_image)), auf das
+Tageskontingent gebucht.
+
+**Erlaubnis** wie bei den [Modellen von consens](#modelle-von-consens-als-helfer): Der Nutzer
+schreibt `@Bild` (englisch `@Image`, beide gelten in jeder Sprache) in die Nachricht. Der
+Eintrag steht in derselben Gruppe des Menüs, unter demselben Satz, wohin es geht und was es
+nutzt. `POST /agent` trägt dann `consens_images: true`; der Server prüft Zustimmung, Schalter
+(`IMAGE_GENERATION`) und Schlüssel und merkt sich im Arbeitsspeicher dieses Konto, diesen
+Rechner und diese `client_request_id`: höchstens vier Bilder, acht Versuche, eine Stunde. Sie
+endet mit der Antwort (`helper_over`). Ohne sie beginnt nichts, und das Werkzeug sagt der KI,
+wie der Nutzer es erlaubt. Nicht bei mehreren Modellen zugleich, Zwischenfragen, „Weiter“ und
+Helfern.
+
+**Fähigkeit.** `hello.consens_images` und `welcome.consens_images`; `GET /agent/connect` nennt
+sie je Rechner. Fehlt eine Seite, gibt es weder Eintrag noch Werkzeug.
+
+**Weg.** Neben der Leitung, mit dem Token des Rechners, nur solange seine Leitung offen ist
+(`routers/connect_images.py`):
+
+- `POST /connect/images {id, run, prompt, shape?, templates}` → `{state, width?, height?,
+  code?}`. `id` wählt der Rechner; dieselbe beginnt nie zweimal.
+- `PUT /connect/images/{id}/templates/{n}`: eine Vorlage als Bytes, höchstens 5 MB. Der Server
+  verkleinert sie sofort; mit der letzten beginnt die Arbeit.
+- `GET /connect/images/{id}`: das JPEG mit `X-Image-Size`, sonst nach höchstens 20 s der Stand.
+- `DELETE /connect/images/{id}`: Der Rechner hat es, oder die Antwort wurde gestoppt. Bricht
+  die laufende Anfrage ab.
+
+Antwortet consens gerade nicht (Deploy, neue Leitung), fragt das Programm jede Sekunde
+weiter, zusammen höchstens vier Minuten. Nach einem Neustart kennt der Server das Bild nicht
+mehr (404), dann ist es `interrupted`.
+
+**Was wo liegt.** Beschreibung, Vorlagen und Bild sind beim Server nur im Arbeitsspeicher,
+bis der Rechner das Bild hat, höchstens zehn Minuten, zusammen höchstens `MOST_HELD` Bilder und
+`TEMPLATE_BYTES` Vorlagen. Datenbank und Logs bekommen die Buchung
+(`connect-image:<Rechner>:<id>`), keinen Inhalt. Auf dem Rechner ist das Bild eine Datei des
+Chats (`kind: "made_image"`, `origin {source: "made", ref, caption}`) und geht mit ihm; im
+Arbeitsordner liegt es nicht. Vorlage kann nur eine Bilddatei dieses Chats sein, nie ein Pfad.
+
+**Im Turn** steht der Schritt `create_image` mit `picture`, `width`, `height` wie in
+consens-Chats, die Seite zeichnet beide gleich. Der Platz entsteht, sobald der Schritt die
+Größe nennt; mit `succeeded` lädt die Seite die Dateien des Chats neu. `made_images` zählt sie für den Export.
+Codes: `refused | template | busy | timeout | failed | unavailable | interrupted |
+allowance_reached | limit | calls | storage | cancelled | not_allowed`.
 
 `/live` hält eine beendete Antwort nur verdichtet: Wer hinter dem Ende ist, bekommt
 `reset` mit dem Text und das letzte Ereignis mit dem ganzen Turn. Ältere beendete

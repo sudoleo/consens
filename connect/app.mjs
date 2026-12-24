@@ -16,6 +16,7 @@ import { LiveRuns } from "./live.mjs";
 import { Looks } from "./looks.mjs";
 import { Lookup } from "./lookup.mjs";
 import { Mender } from "./mend.mjs";
+import { Pictures } from "./pictures.mjs";
 import { besides, decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
 import { dropTmp, freshTmp, leftTmp, locked, privateDir, sweepUnfinished, writeJson } from "./paths.mjs";
@@ -98,6 +99,8 @@ export class App {
     this.runs.toolbox.parts.push(new ProjectTools(this.runs, this.running));
     this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, ...hosts.browser }));
     this.runs.toolbox.parts.push(this.looks);
+    this.pictures = new Pictures(this.runs, device);
+    this.runs.toolbox.parts.push(this.pictures);
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
@@ -154,13 +157,14 @@ export class App {
     this.hosting.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, news }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, news }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
     this.checks.welcome(checks, depths);
     allowed.forEach((id) => this.providers.first(id));
     for (const run of [...this.runs.running.values()]) if (!run.apart && !allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
     this.runs.consens.linked(able === true);
+    this.pictures.able = pictures === true;
     this.runs.news.linked(news === true);
     this.downSince = 0;
     this.farewell = "";

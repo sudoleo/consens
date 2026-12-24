@@ -2583,3 +2583,14 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 - [ ] Sidebar-Fuß in EINER Zeile: Imprint · Privacy · Terms links, Feedback-
       und GitHub-Zeichen rechts; das Kontingent-Glyph ist ein Kuchen im Ring
       (kein offener Bogen, der wie ein Ladekreisel aussieht).
+
+### Bilder erstellen und ändern
+- [ ] consens-Chat: „Mal mir …“. Der Platz des Bildes steht sofort in seiner Form
+      über dem Text, beim Eintreffen springt nichts. Antippen öffnet groß; Herunterladen,
+      Teilen und „Ändern“ (Bild als Anhang im Eingabefeld) gehen.
+- [ ] Angehängtes Foto ändern lassen; mitten in der Arbeit stoppen; während der Arbeit
+      neu laden und den Chat auf einem zweiten Gerät öffnen.
+- [ ] Abo-Chat: `@Bild` steht im Menü unter „Modelle von consens“. Ohne das Wort sagt die
+      KI, wie man es erlaubt. Mit einem älteren Programm fehlt der Eintrag.
+- [ ] Chat löschen: Das Bild ist mit weg. Geteilte Seite und Export sagen, dass dort ein
+      Bild war.

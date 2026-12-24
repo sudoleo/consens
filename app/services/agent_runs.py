@@ -798,6 +798,10 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                     # The turn's pauses (DelegationLoop._end_hold): kind, gate,
                     # ask, domain, reviewer, decision and seconds, no reasons.
                     patch["agent_holds"] = completion.holds
+                if getattr(completion, "made_images", 0):
+                    # What a shared page and an export say of them: the files
+                    # stay with the chat, and end before it does.
+                    patch["made_images"] = completion.made_images
                 if isinstance(getattr(completion, "wrap_up", None), dict):
                     # Which limit ended its work (DelegationLoop._wrap_up):
                     # reason code, steps and seconds, no text.

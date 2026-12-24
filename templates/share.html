@@ -172,6 +172,7 @@
       <div id="consensusView" class="share-view">
         <section class="legal-panel">
           <h2>{% if is_agent %}Answer{% else %}Consensus answer{% endif %}</h2>
+          {% if made_images %}<p class="share-made-note">{% if made_images == 1 %}A picture made with AI belongs to this answer. It isn’t part of this page.{% else %}Pictures made with AI belong to this answer. They aren’t part of this page.{% endif %}</p>{% endif %}
           <div class="share-md" data-i18n-skip{% if content_lang %} lang="{{ content_lang }}"{% endif %}>{{ consensus_html | safe }}</div>
         </section>
         {% if has_notes_view %}

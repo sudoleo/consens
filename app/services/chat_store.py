@@ -611,6 +611,8 @@ def turn_detail(turn_id: object, data: object, model_answers: dict[str, dict]) -
                      and type(hold.get("seconds")) in (int, float) and hold["seconds"] > 0) if isinstance(holds, list) else 0
         if waited:
             result["agent_wait_seconds"] = round(waited, 1)
+        if source.get("made_images"):
+            result["made_images"] = source["made_images"]
     if "consensus" in source:
         if source.get("execution_mode") != "agent":
             result["consensus"] = _bounded_text(

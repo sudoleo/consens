@@ -155,6 +155,8 @@
 .mention-option > :first-child { flex: none; width: 17px; height: 17px; }
 .mention-name { flex: 1; min-width: 0; overflow: hidden; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .mention-plan { flex: none; color: var(--ink-3); }
+.mention-option.is-image > .mention-name { flex: 1 0 auto; }
+.mention-option.is-image > .mention-plan { flex: 0 1 auto; line-height: 1.35; text-align: right; }
 
 @media (max-width: 640px) {
   .mention-menu { width: calc(100vw - 24px); }

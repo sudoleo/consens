@@ -4053,6 +4053,13 @@
         if (event.kind === "status" && event.clear_response) context.consensus.streamText = "";
         if (event.settings) context.metadata.agentSettings = event.settings;
         if (event.kind === "usage") context.metadata.agentUsage = event.usage;
+        // Its place above the answer is there before the picture (agent-workspace.js fillMade).
+        if (event.name === "create_image" && event.picture) {
+          context.metadata.resourcesSeen = true;
+          // Consens' own agent says by "resources" that the file is there, a computer only by this step.
+          const there = event.status === "succeeded" && Boolean(App.connect?.chat?.(context.metadata.chatId));
+          if (registry.isVisible(context.runId)) App.agentWorkspace?.refresh(context.metadata.chatId, there);
+        }
         scheduleFlush();
       } },
       // A reader behind the server's frame window: the answer text so far.
@@ -4635,7 +4642,9 @@
       context.consensus.status = "streaming";
       registry.update(context.runId, () => {});
       // What a quote says names nobody.
-      const named = own && !context.config.several && !retry?.resume && App.connectMention?.named(App.quote?.split?.(question).typed ?? question, own.device_id) || [];
+      const mentions = own && !context.config.several && !retry?.resume && App.connectMention;
+      const typed = App.quote?.split?.(question).typed ?? question;
+      const named = mentions ? mentions.named(typed, own.device_id) : [];
       const body = {
         chat_id: chatId, question, client_request_id: context.requestIdentity,
         bookmark_id: context.bookmark.id,
@@ -4644,6 +4653,7 @@
         reasoning_effort: settings.reasoning_effort || "default",
         ...(context.config.several ? { models: context.config.several.map(({ model_id, reasoning_effort }) => ({ model_id, reasoning_effort })) } : {}),
         ...(named.length ? { consens_models: named } : {}),
+        ...(mentions && mentions.images(typed, own.device_id) ? { consens_images: true } : {}),
         comparison_models: context.config.comparisonModels,
         file_ids: context.metadata.fileIds || [],
         google_selection: context.config.googleSelection || null,

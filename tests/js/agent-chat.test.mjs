@@ -1733,6 +1733,11 @@ describe("single-model agent chat", () => {
     expect(step({...looked, count:0, outcome:'failed'})).toBe('Found no pictures');
     w.App.agentActivity.render(host, {running:true, events:[{...looked, status:'running'}]});
     expect(host.querySelector('.agent-current-status').textContent).toBe('Looking at pictures…');
+    // create_image: a picture that was not made names its reason.
+    const made = {id:'m', kind:'tool', name:'create_image', status:'succeeded', picture:'i1', width:1024, height:1024};
+    expect(step(made)).toBe('Created a picture');
+    expect(step({...made, outcome:'failed', code:'refused'})).toBe('The image provider declined this picture');
+    expect(step({...made, outcome:'failed', code:'<b>'})).toBe('Couldn’t create the picture');
     // search_pictures: what Brave's image search gave to choose from.
     const searched = {id:'s', kind:'tool', name:'search_pictures', status:'succeeded', count:10};
     expect(step(searched)).toBe('Found 10 pictures');

@@ -116,13 +116,19 @@ export class FakeServer {
 
   /** Ordinary requests: `pages[path]` is a body, or a function of the sent JSON that returns [status, body]. */
   async page(request, response) {
-    let text = "";
-    for await (const chunk of request) text += chunk;
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const body = Buffer.concat(chunks);
+    const text = body.toString();
     const address = request.url.split("?")[0];
     this.asked.push(address);
+    if (this.painter && address.startsWith("/connect/images")) {
+      this.painter.answer(request, address, body, response);
+      return;
+    }
     const found = this.pages[address];
-    const [status, body] = found === undefined ? [404, "{}"] : typeof found === "function" ? found(text ? JSON.parse(text) : {}) : [200, found];
-    response.writeHead(status).end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+    const [status, said] = found === undefined ? [404, "{}"] : typeof found === "function" ? found(text ? JSON.parse(text) : {}) : [200, found];
+    response.writeHead(status).end(typeof said === "string" || Buffer.isBuffer(said) ? said : JSON.stringify(said));
   }
 
   tell(message) { this.socket.send(JSON.stringify(message)); }
@@ -199,6 +205,48 @@ export class FakeServer {
     this.http.closeAllConnections();
   }
 }
+
+/** The server's side of pictures, as app/api/routers/connect_images.py speaks it. `hold` keeps one at work, `code` ends it so. */
+export class Painter {
+  constructor(server) {
+    Object.assign(this, { server, asked: [], open: new Map(), forgotten: [], hold: false, code: "", away: 0 });
+    server.painter = this;
+  }
+
+  answer(request, address, body, response) {
+    const say = (status, said, headers = { "content-type": "application/json" }) => response.writeHead(status, headers).end(Buffer.isBuffer(said) ? said : JSON.stringify(said));
+    if (request.headers.authorization !== "Bearer cns_dev_test") return say(401, {});
+    if (this.away > 0) {
+      this.away -= 1;
+      return say(503, { code: "device_offline" });
+    }
+    const [, id, , index] = address.slice("/connect/images".length).split("/");
+    if (request.method === "POST") {
+      const asked = JSON.parse(body.toString());
+      if (!this.open.has(asked.id)) {
+        this.asked.push(asked);
+        this.open.set(asked.id, { ...asked, given: [] });
+      }
+      return say(200, this.shown(this.open.get(asked.id)));
+    }
+    const one = this.open.get(id);
+    if (!one) return say(404, { code: "interrupted" });
+    if (request.method === "DELETE") {
+      this.open.delete(id);
+      this.forgotten.push(id);
+      return say(204, Buffer.alloc(0));
+    }
+    if (request.method === "PUT") one.given[Number(index)] = body;
+    else if (!this.hold && !this.code) return say(200, PICTURE, { "content-type": "image/jpeg", "x-image-size": "1376x768" });
+    return this.hold && request.method === "GET" ? setTimeout(() => say(200, this.shown(one)), 20) : say(200, this.shown(one));
+  }
+
+  shown({ templates, given }) {
+    if (given.length < templates) return { state: "waiting" };
+    return this.code ? { state: "failed", code: this.code } : { state: "working", width: 1376, height: 768 };
+  }
+}
+export const PICTURE = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
 /** The server's end of the line for running projects, as app/services/connect_views.py speaks it. */
 export class Viewer {

@@ -78,6 +78,8 @@
       online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
       // Its helpers can be models of consens (docs/connect.md): the program and the server both know how.
       consensHelpers: raw.consens_helpers === true,
+      // Whether an answer there can have pictures made at consens.
+      consensImages: raw.consens_images === true,
       // Whether it finds files of a chat's folder by their name (connect-files.js).
       files: raw.files === true,
       // Whether its running projects can be looked at from here (connect-projects.js). The server says it
@@ -593,6 +595,7 @@
       disabled: ["Your own plans aren’t available right now", [other]],
       not_found: ["This computer is no longer connected", [other]],
       helper_unavailable: ["A model you named with @ isn’t available right now", again],
+      image_unavailable: ["Pictures can’t be made right now", again],
       disk_full: [diskFull(device), again],
       too_large: [t("This message is too large for {provider}", vars), [other]],
     }[code];
@@ -695,7 +698,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "project", "check"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "project", "check"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   const ROUTES = [
@@ -823,7 +826,7 @@
   // allowance. Ids become this page's ids.
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
-    "client_request_id", "agent_answer_fixed_at", "unread_notes"];
+    "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images"];
   const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold"]);
 
@@ -1017,7 +1020,7 @@
   function failureWords(failure, device) {
     if (failure.code === "chat_not_found") return "This chat is no longer on your computer.";
     const view = card({ ...failure, plan: failure.plan || "chatgpt" }, { retry: false, device });
-    return view && (failure.plan || ["disk_full", "helper_unavailable"].includes(failure.code)) ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
+    return view && (failure.plan || ["disk_full", "helper_unavailable", "image_unavailable"].includes(failure.code)) ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
   }
 
   function readResponse(response, device, chat = "") {

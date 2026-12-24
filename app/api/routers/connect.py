@@ -34,13 +34,14 @@ from app.core.security import (
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
-from app.services import account_language, agent_apps, connect_access, connect_paths, connect_state, connect_views, mailer, persistence_guard, push
+from app.services import account_language, agent_apps, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAccountCleanup
 from app.services.connect_devices import (
     DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
 from app.services.connect_helpers import KINDS as HELPER_KINDS, connect_helpers, known_models
+from app.services.connect_images import connect_images
 from app.services.connect_hub import (
     DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, SEND_SECONDS, Line, LineError, Pace, hub, most_lines, parse,
 )
@@ -58,6 +59,7 @@ def _gone(uid: str, device_id: str) -> None:
     """A computer that is no longer connected, or ("") all of an account's:
     what else it does for its user ends with it."""
     connect_helpers.drop(uid, device_id)
+    connect_images.drop(uid, device_id)
     connect_views.drop(uid, device_id)
 
 
@@ -233,6 +235,7 @@ def list_computers(request: Request):
                    **({"check": line.checks} if line is not None and line.checks else {}),
                    **({"chats": line.chats} if line is not None and line.chats else {}),
                    **({"consens_helpers": True} if line is not None and line.helpers else {}),
+                   **({"consens_images": True} if line is not None and line.images and image_generation.enabled() else {}),
                    **({"files": True} if line is not None and line.files else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
                    **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
@@ -610,6 +613,7 @@ async def computer_line(websocket: WebSocket):
     line.chats = connect_state.chats_of(hello.get("chats"))
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since
     line.helpers = hello.get("consens_helpers") is True
+    line.images = hello.get("consens_images") is True
     line.files = hello.get("files") is True
     line.projects = connect_state.projects_of(hello.get("projects"))
     refused = hub.register(line, since)
@@ -656,6 +660,7 @@ async def computer_view(websocket: WebSocket):
 async def _welcome(line: Line, providers) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
                      "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True,
+                     **({"consens_images": True} if image_generation.enabled() else {}),
                      "checks": connect_access.automatic_checks(providers),
                      "check_depths": connect_access.check_depths(),
                      # Nothing is said that nobody would get.
@@ -712,9 +717,12 @@ async def _listen(line: Line) -> None:
         elif kind in {"res", "chunk", "end", "pull"} and not line.receive(message):
             await line.end("protocol")
             return
-        elif kind in HELPER_KINDS and not connect_helpers.receive(line.device.uid, line.device.device_id, message):
-            await line.end("protocol")
-            return
+        elif kind in HELPER_KINDS:
+            if not connect_helpers.receive(line.device.uid, line.device.device_id, message):
+                await line.end("protocol")
+                return
+            if kind == "helper_over":
+                connect_images.withdraw(line.device.uid, line.device.device_id, message["run"], over=True)
         elif kind == "news":
             _news(line, message)
         await pace.wait()
@@ -915,19 +923,62 @@ def _allow_helpers(uid: str, device_id: str, payload: dict) -> str | None:
     require_ai_consent(uid)
     # The default chat model is open to every tier, as in a chat of its own.
     agent.require_model_access(uid, [one for one in ids if one != default_agent_model_id()])
+    key = _provider_key("helper")
+    new = connect_helpers.allow(uid, device_id, run, models, reserve=_reserving(uid, "connect_helper"), api_key=key,
+                                repository=chat.run_usage_repository)
+    return run if new else None
+
+
+def _provider_key(what: str) -> str:
     key = openrouter_api_key(resolve_developer_api_keys())
     if not key and not mock_llm_enabled():
-        logging.error("Connect helper has no provider key")
-        raise _refused("helper_unavailable")
+        logging.error("Connect %s has no provider key", what)
+        raise _refused(f"{what}_unavailable")
+    return key
 
+
+def _reserving(uid: str, purpose: str):
     def reserve(usage_key: str) -> bool:
         # Without the task: the receipt keeps a hash of what it is given.
         _, result, _ = chat.reserve_usage_run(uid, {"usage_run_key": usage_key}, tier=get_user_tier(uid), deep_think=False,
-                                              purpose="connect_helper", mode="compare", planned_operations=1)
+                                              purpose=purpose, mode="compare", planned_operations=1)
         return not result.idempotent
+    return reserve
 
-    new = connect_helpers.allow(uid, device_id, run, models, reserve=reserve, api_key=key, repository=chat.run_usage_repository)
+
+def _allow_images(uid: str, device_id: str, payload: dict) -> str | None:
+    """Lets the agent on the computer have pictures made for this one answer,
+    because its user named @Image (services/connect_images.py). Returns as
+    ``_allow_helpers``."""
+    run = payload.get("client_request_id")
+    if not image_generation.enabled() or not isinstance(run, str) or not connect_paths.REQUEST.fullmatch(run):
+        raise _refused("image_unavailable")
+    require_ai_consent(uid)
+    new = connect_images.allow(
+        uid, device_id, run, reserve=_reserving(uid, "connect_image"), api_key=_provider_key("image"),
+        remaining=lambda: agent_quota.remaining_allowance(db_firestore, uid), repository=chat.run_usage_repository)
     return run if new else None
+
+
+def _allow(line, uid: str, device_id: str, payload: dict) -> list:
+    """What this message allows beside the plan, as ``(services, run)``: a
+    program that does not know a field cannot use what it names."""
+    allowed = []
+    if payload.get("consens_models") and line.helpers:
+        allowed.append((connect_helpers, _allow_helpers(uid, device_id, payload)))
+    if payload.get("consens_images") is True and line.images:
+        try:
+            allowed.append((connect_images, _allow_images(uid, device_id, payload)))
+        except HTTPException:
+            _withdraw(uid, device_id, allowed, over=False)
+            raise
+    return allowed
+
+
+def _withdraw(uid: str, device_id: str, allowed: list, *, over: bool) -> None:
+    for service, run in allowed:
+        if run:
+            service.withdraw(uid, device_id, run, over=over)
 
 
 def _relay_line(request: Request, device_id: str):
@@ -982,17 +1033,16 @@ async def pass_through(request: Request, device_id: str, path: str):
         return refuse("cancelled")
     if len(body) > route.body_limit:
         return refuse("too_large")
-    allowed = None
+    allowed = []
     if route.answer == "stream" and route.body:
         payload = _fields(body)
         reason = _model_allowed(payload, providers)
         if reason:
             return refuse(reason)
-        # A program that does not know the field cannot use what it names.
-        # And one that only asks for an answer it lost allows no new work.
-        if (payload.get("consens_models") and not payload.get("recover_only") and route.pattern == "agent"
-                and line is not None and line.helpers):
-            allowed = await run_sync(_allow_helpers, uid, device_id, payload)
+        # One that only asks for an answer it lost allows no new work.
+        if (payload.get("consens_models") or payload.get("consens_images")) and not payload.get("recover_only") and (
+                route.pattern == "agent" and line is not None):
+            allowed = await run_sync(_allow, line, uid, device_id, payload)
     if line is None:
         return refuse("device_offline")
 
@@ -1023,7 +1073,7 @@ async def pass_through(request: Request, device_id: str, path: str):
         await asyncio.gather(gone, return_exceptions=True)
     if allowed and not isinstance(response, RelayResponse):
         # The computer began no answer with it: it refused the message, or had answered it before.
-        connect_helpers.withdraw(uid, device_id, allowed, over=response.status_code < 400)
+        _withdraw(uid, device_id, allowed, over=response.status_code < 400)
     return response
 
 

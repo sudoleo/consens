@@ -373,6 +373,8 @@ BRIEF_TOOLS = (
                       "only the ones it shows with show_image, in or under the answer with their page."),
     ("search_pictures", "search_pictures finds pictures with Brave's image search, each with its page and the "
                         "page's title; the agent chooses by those, and the user sees only the ones it shows."),
+    ("create_image", "create_image has an image model make or change a picture, which the user sees above the text of "
+                     "the answer. You do not see it, and neither did the agent."),
     ("prepare_", "A prepare_ tool changes nothing by itself: the user confirms or dismisses it on a card."),
     ("vm_", "The VM is the agent's own Linux workspace, as a user without sudo: installing packages there is "
             "normal work. It reaches the open web; the user's own systems are not in it."),

@@ -7127,6 +7127,66 @@ seit 2026-10-29:
 Tests: `tests/test_agent_web_images.py`, die Gate-Fälle in
 `tests/test_agent_gate.py`.
 
+### Bilder erzeugen und ändern (create_image)
+
+Der Agent erstellt ein Bild nach einer Beschreibung oder ändert Bilder dieses
+Chats: ein angehängtes Foto, ein früher erstelltes Bild (`agent_images.py`,
+Aufruf des Bildmodells in `image_generation.py`). Drei Felder: `description`,
+`pictures` (Ids von Dateien des Chats, höchstens 4) und `shape`. Mehrere Bilder
+sind mehrere Aufrufe, höchstens `IMAGES_PER_MESSAGE` (4) je Nachricht und
+`CALLS_PER_MESSAGE` (8) Versuche. Nicht in Watch-Läufen, Zwischenfragen und
+Chats mit Google-Daten, nicht bei Helfern.
+
+**Modell.** Eines für alle, kein Menü: `google/gemini-nano-banana-3` über
+OpenRouters Bild-Schnittstelle (`POST /api/v1/images`), austauschbar per
+`IMAGE_GENERATION_MODEL`, aus mit `IMAGE_GENERATION=0`. Etwa ein Megapixel
+(`RESOLUTION`), sieben Formate (`SHAPES`), 0,0336 $ je Bild. Das Routing ist das
+aller Aufrufe (`provider_routing`, ohne Datensammlung).
+
+**Kontingent.** Gebucht wird, was der Anbieter für das fertige Bild berechnet
+(`DelegationLoop.book_service("image", …)`, eigener Beleg mit `service: "image"`),
+einmal und erst danach. Ein abgelehntes, abgebrochenes oder gescheitertes Bild
+kostet nichts. Vor dem Aufruf muss für jedes laufende und das neue Bild
+`NEEDED_NANOS` frei sein, sonst kommt die Absage ohne Anfrage.
+
+**Was hinausgeht und hereinkommt.** Hinaus gehen Beschreibung und Vorlagen, die
+Vorlagen neu kodiert (aufrecht, höchstens 1536 px, ohne Metadaten). Herein kommt
+Fremdinhalt: Nur Bytes, die ein Bild in erwarteter Größe sind, werden Pixel für
+Pixel als JPEG neu geschrieben, ohne EXIF und nie als SVG. Die Größe bleibt, damit
+Googles unsichtbares Kennzeichen (SynthID) im Bild erhalten bleibt.
+
+**Speicher.** Der Dienst hat 512 MB: höchstens `AT_ONCE` (4) offene Anfragen,
+`ANSWER_BYTES` je Antwort, ein Bild zur Zeit entpackt (`_decoding`), von mehreren
+Vorlagen immer nur ein Original im Speicher. Gemessen mit je vier großen Vorlagen
+(48-Megapixel-Foto, PNG mit 12 MB): ein Bild +92 MB, vier zugleich +136 MB, acht +167 MB.
+
+**Ablage.** Eine Datei des Chats (`AgentFiles`, Art `made_image`,
+`origin {source: "made", ref: "i1", caption}`): Sie geht mit dem Chat, auch mit
+einem temporären, und hat die Frist aller Chat-Dateien. Der Turn merkt sich nur
+die Zahl (`made_images`); der Export und eine geteilte Seite sagen damit, dass
+dort ein Bild fehlt.
+
+**Anzeige.** Über dem Text der Antwort, nicht an einer Stelle im Text: Schon der
+laufende Schritt nennt `picture`, `width` und `height`, sein Platz steht also,
+bevor das Bild da ist, und der Text wird darunter geschrieben (`agent-workspace.js`
+`fillMade`, `.agent-made-pictures`). Dasselbe gilt nach Neuladen und auf einem
+zweiten Gerät, weil Schritt und Datei gespeichert sind. Darunter „Mit KI erstellt“,
+Ändern (das Bild geht als Anhang ins Eingabefeld), Herunterladen, Teilen, Entfernen.
+Solange ein solcher Platz steht, sagt die Zeile unter dem Bild, was gerade läuft
+(`agent-activity.js` `pictured`, `follow`): Eine Zeile darüber schöbe das Bild hinunter und
+ließe es mit dem ersten Wort wieder hoch. Die ausführliche Ansicht behält ihre Schritte darüber.
+
+**Absage des Anbieters.** Ein Fakt für den Agenten (`REASONS`) und ein ruhiger
+Satz im Schritt (`agent-activity.js` `MADE_NOT`). Es gibt keinen eigenen
+Wortfilter. Die Prüfer wissen, dass sie das Bild nicht sehen (`BRIEF_TOOLS`).
+
+**Ohne Kosten proben.** `MOCK_LLM=1` zeichnet eine Farbfläche im richtigen Format;
+`IMAGE_MOCK_MS` ist die Dauer, eine Beschreibung mit `[refused]`, `[timeout]`,
+`[busy]` oder `[failed]` am Anfang endet so.
+
+**Mit Kosten proben.** `scripts/probe_image_model.py` nennt Modell und Preis und ruft
+niemanden; mit `--paid` macht es ein Bild und ändert es (rund 0,07 $).
+
 ### Bildersuche (search_pictures, seit 2026-10-31)
 
 Anlass (Max, 2026-10-31): ChatGPT beantwortet Fragen nach etwas Sichtbarem mit
