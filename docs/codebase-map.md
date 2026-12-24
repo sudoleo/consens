@@ -7247,8 +7247,10 @@ bewusst zuerst `low`, dann minimal → none, nie eine Stufe über der aktuellen)
 unter eigenem `completion:N` (Fortschrittszeile `completion:N/retry`, schon
 gestreamter Text wird zurückgenommen); die leichtere Stufe bleibt für weitere
 Schritte des Turns (`routing_lighter`, auch im Antwortbudget), der Wrap-up
-wiederholt ebenso einmal. Ohne leichtere Stufe oder bei erneutem Leerlauf endet
-der Turn mit `output_limit` und `TURN_OUTPUT_LIMIT` (Rat: niedrigere Denkstufe
+wiederholt ebenso einmal. Ein Schritt, der ohne Wort aufhörte statt am Limit,
+läuft ohne leichtere Stufe unverändert noch einmal (`_thought_only_retry`: sonst
+endete auf `low`, der Stufe von Free, der ganze Turn). Am Limit ohne leichtere
+Stufe oder bei erneutem Leerlauf endet der Turn mit `output_limit` und `TURN_OUTPUT_LIMIT` (Rat: niedrigere Denkstufe
 oder anderes Chatmodell). **429, sobald der Turn Arbeit hat** (bis 2026-11-09:
 nur nach Vergleichen; seitdem wartet ein Turn mit geclaimtem Schritt bis
 `RATE_LIMIT_WAIT_MAX_SECONDS` = 60 s statt 10 s, agent-mode.md): `_orchestrate`

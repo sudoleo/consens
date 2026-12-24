@@ -311,6 +311,17 @@ def _thought_only(value):
         value.finish_reason in {"length", "max_tokens"} and not value.text.strip() and not value.tool_calls)
 
 
+def _thought_only_retry(value, model):
+    """The model of the one retry after such a step (_thought_only): at a
+    lighter level, or None without one. A step that stopped short of its
+    limit without a word is chance (ModelEmptyAnswer): at the lightest level
+    it runs once more as it was, or it would end the whole turn."""
+    lighter = lighter_reasoning(model)
+    if lighter is None and value.finish_reason not in {"length", "max_tokens"}:
+        return model
+    return lighter
+
+
 def _plan_finished(call):
     """An update_plan call may come with the answer only when it closes the
     plan: one with steps still to do is the agent going on with its task,
@@ -4104,12 +4115,13 @@ class DelegationLoop(AgentLoop):
             args = {"answer_candidate": True, "allow_tools": False, "searches_enabled": False}
             value = yield from self._answer_attempt(model, self.messages, index, steps, registry=self.registry, **args)
             if _thought_only(value):
-                lighter = lighter_reasoning(model)
+                lighter = _thought_only_retry(value, model)
                 index = next(steps, None) if lighter else None
                 if index is None:
                     raise ModelOutputLimit(TURN_OUTPUT_LIMIT)
                 yield self.activity({"step_id": f"completion:{index}", "id": "retry", "kind": "progress",
-                                     "text": "The model used its whole output allowance on reasoning before writing. "
+                                     "text": PASSING_RETRY_TEXT if lighter is model else
+                                             "The model used its whole output allowance on reasoning before writing. "
                                              "Writing the answer again with lighter reasoning."})
                 value = yield from self._answer_attempt(lighter, self.messages, index, steps, registry=self.registry,
                                                         **args)
@@ -4257,7 +4269,8 @@ class DelegationLoop(AgentLoop):
                             # Reasoned through the routing allowance without a
                             # complete tool call (prod: Sonnet "max"). One retry with
                             # lighter reasoning, kept for this turn's later steps.
-                            lighter = lighter_reasoning(self.routing_lighter or self.model)
+                            before = self.routing_lighter or self.model
+                            lighter = _thought_only_retry(value, before)
                             index = next(steps, None) if lighter else None
                             if index is None:
                                 raise ModelOutputLimit(TURN_OUTPUT_LIMIT)
@@ -4268,7 +4281,8 @@ class DelegationLoop(AgentLoop):
                             logging.warning("Agent routing step reasoned through its allowance model=%s effort=%s retry_effort=%s",
                                             routing.model, routing.reasoning_effort, lighter.reasoning_effort)
                             yield self.activity({"step_id": f"completion:{index}", "id": "retry", "kind": "progress",
-                                                 "text": "The model used its whole output allowance on reasoning before choosing "
+                                                 "text": PASSING_RETRY_TEXT if lighter is before else
+                                                         "The model used its whole output allowance on reasoning before choosing "
                                                          "its next step. Trying again with lighter reasoning."})
                             self.routing_lighter = lighter
                             self.routing_steps += 1
