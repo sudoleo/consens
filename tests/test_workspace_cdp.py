@@ -288,6 +288,12 @@ def http_get(path, sock_path):
     return head.split(b"\r\n", 1)[0], json.loads(body)
 
 
+def answers(sock_path):
+    """The file is there before its mode is set and before anyone listens."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+        return probe.connect_ex(sock_path) == 0
+
+
 def wait_for(condition, seconds=10):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
@@ -310,7 +316,7 @@ def test_the_hub_offers_chromes_pipe_on_a_socket_of_its_user_alone(tmp_path):
     hub = subprocess.Popen([sys.executable, hub_path, sock_path, sys.executable, str(chrome), "--user-data-dir=x"],
                            env={**os.environ, "FAKE_CHROME_LOG": str(log)})
     try:
-        assert wait_for(lambda: os.path.exists(sock_path))
+        assert wait_for(lambda: answers(sock_path))
         assert stat.S_IMODE(os.stat(sock_path).st_mode) == 0o600
         status, pages = http_get("/json/list", sock_path)
         assert status.endswith(b"200 OK") and pages == [
