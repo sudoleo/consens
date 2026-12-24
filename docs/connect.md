@@ -988,7 +988,8 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   Nutzer sie übernehmen kann.
 - `unreadable` sind Verknüpfungen, Dateien mit einem zweiten Namen und solche, die niemand lesen
   darf.
-- Neue Dateien, die `.gitignore` nennt, werden nur gezählt (`left`); eine, die es im Projekt
+- Neue Dateien, die `.gitignore` nennt, werden nur gezählt (`left`), auch wenn der Ordner in einem größeren
+  Repository liegt und dessen `.gitignore` weiter oben steht (`rulesFor`, gelesen beim Kopieren); eine, die es im Projekt
   schon gab, ist eine Änderung wie jede andere, auch wenn sie nur einen neuen Namen bekam.
 - Unterscheidet die Festplatte groß und klein nicht, gehört die Schreibweise eines Ordners nicht zur
   Datei darin: Ein nur anders geschriebener Ordner bekommt beim Übernehmen den neuen Namen, wenn alles aus

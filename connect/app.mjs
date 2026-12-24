@@ -89,7 +89,7 @@ export class App {
       access: this.access, extras: this.extras, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access), refused: (id, model) => this.providers.refusal(id, model),
       offers: () => this.providers.offers(), limited: (id) => this.providers.states[id].state === "limited", label: (id, model) => this.providers.label(id, model),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
-      copies: () => new Copies({ dir: this.copies, files: paths.files, log }),
+      copies: () => new Copies({ dir: this.copies, files: paths.files, home: this.access.home, log }),
       send: (message) => this.link.send(message),
     });
     this.running = new Running({

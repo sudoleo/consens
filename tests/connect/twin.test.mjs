@@ -421,6 +421,20 @@ test("a folder the person gave other letters keeps them, whatever goes over into
   assert.deepEqual([all(), read("Src/x.js")], [was, "2\n"]);
 });
 
+test("in a folder of a larger repository its rules from further up count as well", async (t) => {
+  const { project, ask, changes, take, all, post } = await twin(t, { ".gitignore": "dist/\n!kept.log\n" }, "");
+  const top = path.dirname(project);
+  git(top, "init", "-q");
+  fs.writeFileSync(path.join(top, ".gitignore"), "build/\n.env.local\n*.log\n");
+  await ask(save({ "a.txt": "mine\n", "build/out.js": "x", ".env.local": "KEY=1", "x.log": "x", "kept.log": "x", "dist/x": "x" }), { own_copy: true });
+  const { left, ...lacks } = await changes();
+  assert.deepEqual([names(lacks), left], [["a.txt", "kept.log"], 4]);
+  assert.deepEqual(how(await take()), { "a.txt": "there", "kept.log": "there" });
+  assert.deepEqual(all(), [".gitignore", "a.txt", "kept.log"]);
+  const { status, json } = await post("drop", {});
+  assert.deepEqual([status, json.code, json.files], [409, "copy_unsaved", 4], "what only the copy has is said before it goes");
+});
+
 test("a deleted chat takes its copy along, but not work that is nowhere else", async (t) => {
   const { server, copies, chat, take, plain, ask, copy, app } = await twin(t, {}, save({ "a.txt": "mine\n" }));
   const other = await newChat(plain);

@@ -18,7 +18,7 @@ import { promisify } from "node:util";
 
 import { count, difference, join, MAX_TEXT, textOf } from "./difference.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
-import { ignoring } from "./ignored.mjs";
+import { ignoredBy, rulesFor } from "./ignored.mjs";
 import { privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
 import { createWorkspace, folded, markOf, openPlain, openWorkspace, readPlain, removeWorkspace, written, writtenThere } from "./workspace.mjs";
 
@@ -290,9 +290,9 @@ const textIn = (file) => (file === null ? "" : file.bytes ? textOf(file.bytes) :
 const stateOf = (file) => (file && typeof file === "object" ? `${runs(file)} ${file.print || createHash("sha256").update(file.bytes).digest("hex")}` : String(file));
 
 export class Copies {
-  /** `dir`: where the beginnings are kept, private to this program. `files`: where folders for work are (~/consens). */
-  constructor({ dir, files, log = () => {}, free = freeAt }) {
-    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, prints: new Map() });
+  /** `dir`: where the beginnings are kept, private to this program. `files`: where folders for work are (~/consens). `home`: a repository further up than that says nothing about a project. */
+  constructor({ dir, files, home = "", log = () => {}, free = freeAt }) {
+    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, home, log, free, prints: new Map() });
   }
 
   /** Whether the disk has room for one more copy. */
@@ -326,7 +326,7 @@ export class Copies {
     privateDir(this.path(id));
     const folder = createWorkspace(this.files, title);
     // Written down first: should this program die in between, `tidy` finds what is half there.
-    const copy = { id, project: source, at, folder, made: identityOf(folder), large: {}, marks: {}, handled: {} };
+    const copy = { id, project: source, at, folder, made: identityOf(folder), large: {}, marks: {}, handled: {}, rules: rulesFor(source, this.home) };
     this.save(copy);
     const mine = () => { if (!sameFolder(copy.made, identityOf(folder))) throw problem("folder_gone"); };
     let entries = 0;
@@ -471,7 +471,7 @@ export class Copies {
     const marks = marksOf(copy);
     const open = () => may() && this.here(copy);
     const now = await look(copy.folder);
-    const ignored = ignoring((name) => {
+    const ignored = ignoredBy(copy.rules, (name) => {
       const file = this.base(copy, name);
       return file?.bytes ? textOf(file.bytes) || "" : "";
     });

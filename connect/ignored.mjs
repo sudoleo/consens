@@ -80,13 +80,27 @@ function repositoryOf(folder, home) {
   return folder;
 }
 
-/** Whether git leaves a name of `folder` out: `(name, isFolder)`. */
-export function ignoredIn(folder, home) {
+/**
+ * What counts in `folder` without standing in it: `rules` of the .gitignore files further up, by their names in the
+ * repository, `above`, the way from there to `folder`, and `own`, what the person's git leaves out without one.
+ */
+export function rulesFor(folder, home) {
   const root = repositoryOf(folder, home);
-  const above = path.relative(root, folder).split(path.sep).filter(Boolean).join("/");
+  const way = path.relative(root, folder).split(path.sep).filter(Boolean);
   const own = [home && path.join(home, ".config", "git", "ignore"), path.join(root, ".git", "info", "exclude")].filter(Boolean).map(rulesIn).join("\n");
-  const ignored = ignoring((name) => `${name === ".gitignore" ? `${own}\n` : ""}${rulesIn(path.join(root, ...name.split("/")))}`);
+  const rules = Object.fromEntries(way.map((_, depth) => [...way.slice(0, depth), ".gitignore"]).map((parts) => [parts.join("/"), rulesIn(path.join(root, ...parts))]));
+  return { above: way.join("/"), own, rules };
+}
+
+/** Whether git leaves a name out, `(name, isFolder)`, by the rules from `rulesFor` and the .gitignore files in the folder itself, which `read` gives as for `ignoring`. */
+export function ignoredBy({ above = "", own = "", rules = {} } = {}, read) {
+  const ignored = ignoring((name) => {
+    const text = !above ? read(name) : name.startsWith(`${above}/`) ? read(name.slice(above.length + 1)) : rules[name] || "";
+    return name === ".gitignore" ? `${own}\n${text}` : text;
+  });
   // A folder that its own repository ignores was still given to the chat: then only what lies in it is asked about.
-  if (above && ignored(above, true)) return ignoring((name) => rulesIn(path.join(folder, ...name.split("/"))));
+  if (above && ignored(above, true)) return ignoring(read);
   return (name, isFolder) => ignored(above ? `${above}/${name}` : name, isFolder);
 }
+
+export const ignoredIn = (folder, home) => ignoredBy(rulesFor(folder, home), (name) => rulesIn(path.join(folder, ...name.split("/"))));
