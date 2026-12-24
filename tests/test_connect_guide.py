@@ -66,7 +66,7 @@ def test_nothing_speaks_of_it_before_it_is_open_for_everyone(client, switches, m
     assert "help/connect" not in client.get("/sitemap-pages.xml").text
     about, privacy, terms = (client.get(path).text for path in ("/about", "/privacy", "/terms"))
     assert "help/connect" not in about and 'id="own-plan"' not in privacy
-    assert "22 December 2026" not in privacy + terms and "a computer you connect" not in terms
+    assert "@Image" not in privacy and "a computer you connect" not in terms
 
 
 @pytest.mark.parametrize("chatgpt, claude, plans", OPEN)
@@ -141,7 +141,7 @@ def test_every_page_names_the_open_plans_and_no_other(client, switches, prefix, 
                  between(guide, '<main id="main"', "</main>"), link, between(privacy, '<li id="own-plan">', "</li>"),
                  re.search(r"<li>[^<]*consens\.io (?:is independent of|ist unabhängig von)[^<]*</li>", terms).group(0)):
         assert named(text) == plans, text[:200]
-    assert "23" in between(privacy, 'class="site-footer"', "</footer>") and "22" in between(terms, 'class="site-footer"', "</footer>")
+    assert all("24" in between(page, 'class="site-footer"', "</footer>") for page in (privacy, terms))
 
 
 @pytest.mark.parametrize("chatgpt, claude, plans", OPEN)

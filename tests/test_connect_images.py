@@ -106,10 +106,10 @@ def test_a_picture_is_made_for_this_answer_and_the_day_pays_it_once(server, cons
     assert consens.named(computer).status_code == 200
     consens.provider.gate.clear()
     begun = consens.begin(computer, shape="16:9")
-    assert begun.json() == {"state": "working", "width": 1376, "height": 768}
+    assert begun.json() == {"state": "working", "width": 1344, "height": 756}
     consens.provider.gate.set()
     made = look(consens, computer)
-    assert (made.content, made.headers["x-image-size"], made.headers["cache-control"]) == (b"\xff\xd8picture", "1376x768", "private, no-store")
+    assert (made.content, made.headers["x-image-size"], made.headers["cache-control"]) == (b"\xff\xd8picture", "1344x756", "private, no-store")
     [asked] = consens.provider.asked
     assert (asked.prompt, asked.shape, asked.templates, asked.key) == ("Ein Boot", "16:9", [], "key")
     book = consens.book()

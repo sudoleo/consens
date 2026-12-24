@@ -7140,7 +7140,7 @@ Chats mit Google-Daten, nicht bei Helfern.
 **Modell.** Eines für alle, kein Menü: `google/gemini-nano-banana-3` über
 OpenRouters Bild-Schnittstelle (`POST /api/v1/images`), austauschbar per
 `IMAGE_GENERATION_MODEL`, aus mit `IMAGE_GENERATION=0`. Etwa ein Megapixel
-(`RESOLUTION`), sieben Formate (`SHAPES`), 0,0336 $ je Bild. Das Routing ist das
+(`RESOLUTION`), sieben Formate (`SHAPES`), rund 0,04 $ je Bild. Das Routing ist das
 aller Aufrufe (`provider_routing`, ohne Datensammlung).
 
 **Kontingent.** Gebucht wird, was der Anbieter für das fertige Bild berechnet

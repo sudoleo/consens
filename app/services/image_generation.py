@@ -4,7 +4,8 @@ connect_images.py).
 
 One model for everybody, IMAGE_MODEL, exchanged by IMAGE_GENERATION_MODEL.
 Google's Nano Banana 3: the current one of the cheapest price ($30 per million
-output tokens, 1,120 tokens for a picture of about one megapixel, so $0.0336),
+output tokens, 1,120 tokens for a picture of about one megapixel, with the
+words and one given picture $0.038 to $0.042),
 it changes a given picture as well as it makes one, takes every shape of
 SHAPES, and has two endpoints that keep nothing for training, which our routing
 asks for (provider_routing). Its pictures carry SynthID, a mark in the pixels:
@@ -47,15 +48,15 @@ from app.services.llm.mock_llm import mock_llm_enabled
 URL = f"{OPENROUTER_BASE_URL}/images"
 IMAGE_MODEL = "google/gemini-nano-banana-3"
 # Of a picture whose answer names no cost: 1,120 output tokens and the words.
-PRICE_NANOS = 34_000_000
+PRICE_NANOS = 38_000_000
 # What must be left of the day for one more: the price and what templates and
 # a long description add.
-NEEDED_NANOS = 40_000_000
+NEEDED_NANOS = 50_000_000
 RESOLUTION = "1K"
 # Shape -> the size the model draws it in, so that the app can hold its place
 # before the picture is there.
 SHAPES = {"1:1": (1024, 1024), "3:2": (1264, 848), "2:3": (848, 1264), "4:3": (1200, 896), "3:4": (896, 1200),
-          "16:9": (1376, 768), "9:16": (768, 1376)}
+          "16:9": (1344, 756), "9:16": (756, 1344)}
 PROMPT_CHARS = 4_000
 TEMPLATES = 4
 # A template as it goes out: enough for a picture of this size.
