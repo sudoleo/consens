@@ -13364,12 +13364,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Aussehen in `file-diff.css`.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
   Zeilen, der Unterschied je Datei erst beim Aufklappen. Ohne Ansicht (`lines: false`, oder
-  `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Zurücknehmen kann
-  consens nichts, das sagen die Stufe „Ganzer Computer“ und die Hilfe in einem Satz.
+  `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die
+  Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile;
+  die Anfrage und die Sätze dazu stehen in `connect-undo.js` (`App.connectUndo.step`, später geladen,
+  [Vertrag](connect.md#zurücknehmen), Tests: `tests/js/connect-undo.test.mjs`).
   Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm den Weg. Die Liste
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
-  (`there`), entfällt die Liste.
+  (`there`), entfällt die Liste, außer in einem Projekt, wo sie sich zurücknehmen lassen.
 - `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
   ([Vertrag](connect.md#geänderte-zeilen-kommentieren)) und Stellen eines laufenden Projekts
   (`pointed`, [Vertrag](connect.md#draufzeigen)). `file-diff.js` gibt ihm
@@ -13476,7 +13478,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   und vergleicht nach seiner Antwort (`arrived`) ([Vertrag](connect.md#kopien-eines-projekts)).
   `kept.mjs` (`Kept.before`/`after`, gerufen aus `Runs.drive`, `conclude` und `recover`) legt vorher
   ab, was der Nutzer selbst an diesen Dateien geändert hatte, und trägt danach in `turn.changes`
-  ein, wovon etwas weg ist. Helfer arbeiten direkt im Projekt. **Ins Projekt schreibt nur das Programm des Anbieters, nie
+  ein, wovon etwas weg ist. Helfer arbeiten direkt im Projekt. **Von selbst schreibt ins Projekt nur das Programm des Anbieters, nie
   dieses.** Welcher Ordner das Projekt ist, sagt `Runs.projectOf` aus der Zugriffsstufe des Chats.
   Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
@@ -13485,6 +13487,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Tests: `tests/connect/{together,projects,project}.test.mjs`.
   Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
   Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann.
+- `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her
+  ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
+  `Runs.shared` sagt, was sicher nicht nur diese Antwort war, `Runs.placeOf`, wo der Chat arbeiten darf.
+  Jedes Schreiben in einen Ordner des Nutzers geht durch `exchange.mjs` (`look`, `exchange`, `mend`).
+  Tests: `tests/connect/{exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
 - `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, eine Seite je Antwort: `run.seat`, welche Adressen: `outside`), `page.mjs`
   (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,
   Speichergrenze, einer je Computer) und `way.mjs` (einziger Weg aus dem Browser, erbt von `Guard`)
@@ -13497,7 +13504,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Ignoriertes, Schlüssel und Verknüpfungen, `best` ordnet. Es wirft nie: zu langsam oder
   gescheitert ist eine leere Liste. Tests: `tests/connect/lookup.test.mjs`.
 - `folder.mjs`: Branch eines Ordners (`branchOf`) und das Öffnen im Dateiverwalter
-  (`showFolder`) für die Leiste am Chat; `api.mjs placeOf` sagt, welcher Ordner es ist.
+  (`showFolder`) für die Leiste am Chat; `Runs.placeOf` sagt, welcher Ordner es ist.
 - `resume.mjs`: was vor der Nachricht steht, die eine abgebrochene Antwort weiterführt.
 - `behind.mjs`: Wartet eine Nachricht, macht der laufende Befehl von Claude der Antwort Platz und läuft dahinter
   weiter; sein Ende trägt es nach ([`connect.md`](connect.md)).
@@ -13516,7 +13523,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte
-  Dateien, nur zum Ansehen, in einem eigenen Thread je Antwort. Im Projekt schreibt das Programm nie selbst; Anhänge liegen im
+  Dateien, in einem eigenen Thread je Antwort. Im Projekt schreibt das Programm nie von selbst; Anhänge liegen im
   eigenen Ordner des Chats, den die Antwort nur liest (`readable` in `runs.mjs`). `person.mjs` ist, was der Mensch am Rechner entscheidet,
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:

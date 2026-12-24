@@ -33,6 +33,8 @@ const QUESTION_CHARS = 200_000;
 const NOTE_CHARS = 4000;
 const NOTES = 20;
 const FILES = 5;
+/** As many as the list below an answer can name. */
+const MOST_PATHS = 200;
 
 const json = (status, value) => ({ status, type: "application/json", body: JSON.stringify(value) });
 const success = (value) => json(200, { status: "success", ...value });
@@ -85,6 +87,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/pick`, this.pick],
       ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.review],
       ["PATCH", `/agent/chats/${chat}/turns/([0-9a-f]{32})/review`, this.checked],
+      ["POST", `/agent/chats/${chat}/turns/([0-9a-f]{32})/undo`, this.undo],
       ["GET", `/agent/chats/${chat}/changes`, this.lacking],
       ["POST", `/agent/chats/${chat}/changes/look`, this.change],
       ["GET", `/agent/chats/${chat}/folder`, this.folder],
@@ -240,6 +243,7 @@ export class Api {
 
   async dropChat(id) {
     await this.runs.release(id);
+    await this.runs.undo.settled(id);
     // It works in the folder that goes now.
     await this.hosting.running.forget(id);
     let kept = false;
@@ -426,6 +430,25 @@ export class Api {
     several.pick(id, turn, body.answer);
     this.checks.picked(this.store.findTurn(id, turnId), body.answer, body.checks, from);
     return json(200, finalFrame(this.store.get(id), this.reviews.shown(this.store.findTurn(id, turnId))));
+  }
+
+  /**
+   * Takes back what an answer changed in the folder, or brings it back again
+   * (undo.mjs). It writes in the person's own files, so an approved browser has
+   * to ask for it, on every level.
+   */
+  async undo(asked, id, turn) {
+    const { json: { back, paths } } = asked;
+    if (typeof back !== "boolean" || !(paths === undefined || (Array.isArray(paths) && paths.length && paths.length <= MOST_PATHS && paths.every((name) => typeof name === "string")))) return refuse(422, "invalid_request");
+    this.access.admit(asked, { always: true });
+    try {
+      return json(200, { files: await this.runs.undo.step(id, turn, { back, paths }) });
+    } catch (error) {
+      if (error.code === "undo_gone") return refuse(404, "undo_gone", "These changes cannot be taken back any more.");
+      if (error.code === "folder_busy") return refuse(409, "folder_busy", "An answer is at work in this folder.", error.more);
+      if (error.code === "access_denied" || error.code === "folder_gone") return refuse(409, error.code, "This folder cannot be used any more.");
+      throw error;
+    }
   }
 
   /** What a chat changed in its copy of the project and the project does not have (projects.mjs). */
@@ -659,19 +682,8 @@ export class Api {
     return found ? json(200, found) : refuse(404, "changes_gone", "These changes are not available any more.");
   }
 
-  /** Where a chat works: its project as long as that is still allowed, else its own folder. "" when there is none within reach. */
-  placeOf(id) {
-    const chat = this.store.get(id);
-    // A helper, or one of several answers, has the rights of the chat it belongs to. Nobody opens its folder from the page.
-    if (!chat || chat.parent) return "";
-    const { access, id: folder } = publicProject(chat);
-    if (access === "own" || !folder) return this.runs.made(chat.folder) ? chat.folder : "";
-    const place = this.access.still({ access, id: folder }) ? this.access.path(folder) : "";
-    return place && this.access.usable({ path: place }) ? place : "";
-  }
-
   folder(_request, id) {
-    const place = this.placeOf(id);
+    const place = this.runs.placeOf(id);
     const project = place && place !== this.store.get(id).folder;
     return json(200, { here: Boolean(place), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
   }
@@ -679,7 +691,7 @@ export class Api {
   /** A window opens on somebody's screen, so an approved browser has to ask for it, on every level. */
   async openFolder(asked, id) {
     this.access.admit(asked, { always: true });
-    const place = this.placeOf(id);
+    const place = this.runs.placeOf(id);
     if (!place) return refuse(404, "folder_gone", "This folder cannot be used any more.");
     try {
       await this.show(place);
@@ -692,7 +704,7 @@ export class Api {
   /** Names of files and folders where the chat works, for an "@" on the page. The words are in the body, for an address ends up in logs. */
   async findFiles({ json: { words } }, id) {
     if (typeof words !== "string") return refuse(422, "invalid_request");
-    const place = this.placeOf(id);
+    const place = this.runs.placeOf(id);
     return json(200, place ? await this.lookup.find(place, words) : { files: [], more: false });
   }
 

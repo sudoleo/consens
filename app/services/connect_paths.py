@@ -88,6 +88,7 @@ ROUTES = (
     Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
     Route("POST", "agent/chats/{chat}/resume", body="json"),
     Route("POST", "agent/chats/{chat}/turns/{turn}/pick", body="json"),
+    Route("POST", "agent/chats/{chat}/turns/{turn}/undo", body="json"),
     Route("GET", "agent/chats/{chat}/changes"),
     Route("POST", "agent/chats/{chat}/changes/look", body="json"),
     Route("GET", "agent/chats/{chat}/folder"),

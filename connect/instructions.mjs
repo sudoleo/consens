@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
@@ -12,8 +13,8 @@ const RULES_BYTES = 32 * 1024;
 
 const WHERE = {
   own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths or repeat the file contents. Files over 5 MB stay on the person's computer.",
-  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed; the app cannot take changes back.",
-  all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder; the app cannot take changes back.",
+  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed and can take changes to these files back there; what else a command did stays.",
+  all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder and can take changes to these files back there; what else a command did stays.",
 };
 
 /** What it reaches and what not is said by the tools (looks.mjs). A program may keep their descriptions from its model until it looks for one. */
@@ -172,6 +173,14 @@ export function withHistory(turns, question, cut = "") {
   return [...(earlier ? [`<earlier_in_this_chat>\n${earlier}\n</earlier_in_this_chat>`] : []), ...(cut ? [cut] : []), question].join("\n\n");
 }
 
+/** What the person took back of an answer's changes (undo.mjs). */
+export const takenBack = (changes) => (changes?.files || []).filter(({ back }) => back).map(({ path: name }) => name);
+const NAMED = 50;
+function backWords(turn) {
+  const names = takenBack(turn.changes);
+  return names.length ? `\n\n[The person took back these changes of the answer afterwards; the files no longer have them: ${names.slice(0, NAMED).map(nameOf).join(", ")}${names.length > NAMED ? ` and ${names.length - NAMED} more` : ""}]` : "";
+}
+
 /** The turns as a model reads them. */
 export function told(turns) {
   let room = HISTORY_CHARS;
@@ -185,7 +194,7 @@ export function told(turns) {
     const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
     const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
     const files = (turn.attachments || []).map((file) => file.placed || file.name).join(", ");
-    const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}`;
+    const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${backWords(turn)}`;
     if (part.length > room) break;
     room -= part.length;
     parts.unshift(part);

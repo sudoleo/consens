@@ -4,6 +4,7 @@
  *   chats/<id>/chat.json            title, list entry, provider sessions (all of them, sessionsOf)
  *   chats/<id>/turns/000001.json    one question with its answer
  *   chats/<id>/files/<id>[.json]    attachments and shared results
+ *   chats/<id>/undo/                what an answer's files were (undo.mjs)
  *
  * Every write goes to a new file first, so a crash leaves the old or the new
  * one, never half of either. A chat that is deleted is first called
@@ -96,7 +97,7 @@ export class ChatStore {
       if (!ID.test(id)) continue;
       // Its chat.json is the first file a chat gets, so a folder without one was never a chat or is none any more.
       if (id !== name || (this.gone(id) && !fs.existsSync(this.path(id, "chat.json")))) sweep(path.join(this.dir, name));
-      else for (const part of ["", "turns", "files"]) sweepUnfinished(this.path(id, part));
+      else for (const part of ["", "turns", "files", "undo"]) sweepUnfinished(this.path(id, part));
     }
   }
 

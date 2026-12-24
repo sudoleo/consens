@@ -15,7 +15,7 @@
  */
 import { keyed } from "./access.mjs";
 import { hashOf } from "./frames.mjs";
-import { endOf, told } from "./instructions.mjs";
+import { endOf, takenBack, told } from "./instructions.mjs";
 
 const PENDING_CHARS = 1000;
 /** Of an answer that is still being written, its end: that is what stands on the screen. */
@@ -61,7 +61,7 @@ export class Beside {
     const done = turns.filter(({ status }) => status !== "pending");
     const pending = turns.findLast(({ status }) => status === "pending");
     return {
-      position: done.at(-1)?.position || 0, mark: hashOf(JSON.stringify(done.map(({ id, assistant_response: text }) => [id, text]))),
+      position: done.at(-1)?.position || 0, mark: hashOf(JSON.stringify(done.map(({ id, assistant_response: text, changes }) => [id, text, takenBack(changes)]))),
       conversation: () => framed(told(done)),
       pending: pending ? framed([`In that chat the agent is still working on this message: ${pending.question.slice(0, PENDING_CHARS).toWellFormed()}`,
         pending.assistant_response && `What it has written so far:\n${endOf(pending.assistant_response, WRITTEN_CHARS)}`].filter(Boolean).join("\n\n")) : "",

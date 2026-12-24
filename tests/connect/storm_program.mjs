@@ -14,7 +14,7 @@ import { locate, writeJson } from "../../connect/paths.mjs";
 import { Slots } from "../../connect/slots.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 
-const { STORM_BASE: base, CONSENS_HOME: home, STORM_PACE: pace = "4", STORM_SLOTS: slots = "4", STORM_KILL: kill = "", STORM_TOKEN: token = "" } = process.env;
+const { STORM_BASE: base, CONSENS_HOME: home, STORM_PACE: pace = "4", STORM_SLOTS: slots = "4", STORM_KILL: kill = "", STORM_TOKEN: token = "", STORM_BROWSER: browser = "" } = process.env;
 const real = { ...fs };
 let left = kill ? Number(kill) : Infinity;
 let full = false;
@@ -37,9 +37,9 @@ const changed = (name, grows) => {
   };
 };
 const makes = (_file, flags = "r") => /^[wa]/.test(flags);
-for (const name of ["writeFileSync", "appendFileSync", "symlinkSync", "mkdtempSync", "copyFileSync", "renameSync"]) changed(name, () => true);
+for (const name of ["writeFileSync", "appendFileSync", "symlinkSync", "mkdtempSync", "copyFileSync", "renameSync", "linkSync"]) changed(name, () => true);
 changed("mkdirSync", (dir) => !real.existsSync(dir));
-changed("rmSync", () => false);
+for (const name of ["rmSync", "unlinkSync", "rmdirSync", "fchmodSync"]) changed(name, () => false);
 fs.openSync = (...args) => {
   if (full && makes(...args)) none();
   const handle = real.openSync(...args);
@@ -86,6 +86,7 @@ const app = new App({
   log: (event, data) => events(`${event} ${JSON.stringify(data)}`),
   link: { times: { firstWait: 10, longestWait: 60, spread: 0, tick: 200, silence: 3000, handshake: 2000, quiet: 1500, full: 30, longestFull: 100, rest: 100 } },
 });
+if (browser && !app.access.local().devices.length) app.access.begin("all", JSON.parse(browser));
 app.runs.mayWarm = async () => true;
 app.runs.slots = new Slots({ total: Number(slots) * 4 * 1024 ** 3, free: async () => 64 * 1024 ** 3, mains: async () => true });
 app.runs.known = { at: now(), value: {} };

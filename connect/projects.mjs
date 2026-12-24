@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 
+import { nameOf } from "./names.mjs";
 import { noSpace } from "./paths.mjs";
 import { sessionsOf } from "./store.mjs";
 import { folded } from "./workspace.mjs";
@@ -30,10 +31,6 @@ const WHY = {
   guarded: ", only the person can take this one over",
   unreadable: ", a link or a file that cannot be read",
 };
-
-/** A name that could be taken for more than a name is written as JSON. */
-const nameOf = (name) => (/[\p{C}\p{Zl}\p{Zp}<>"\\]/u.test(name)
-  ? JSON.stringify(name).replace(/[\p{C}\p{Zl}\p{Zp}<>]/gu, (sign) => [...Array(sign.length).keys()].map((at) => `\\u${sign.charCodeAt(at).toString(16).padStart(4, "0")}`).join("")) : name);
 
 /**
  * What a model hears of a copy with changes the project does not have. Names

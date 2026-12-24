@@ -31,6 +31,7 @@ import { News } from "./news.mjs";
 import { Tasks, gistOf, helping, saidIn, stepOf } from "./tasks.mjs";
 import { Toolbox } from "./toolbox.mjs";
 import { keptFiles } from "./text.mjs";
+import { Undo, overlap } from "./undo.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
 /** Running and in line together. */
@@ -58,6 +59,8 @@ const LAST_WORDS = 2000;
 /** The list searches in it and shows its beginning; the turn holds the whole question. */
 const LISTED_QUESTION = 500;
 
+/** Steps that write nowhere, or say where. After any other one nobody can tell what an answer did. */
+const NAMED_WORK = new Set(["vm_write_file", "vm_edit_file", "vm_read_file", "vm_view_image", "vm_share_file", "web_search", "read_source", "delegate"]);
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 
@@ -78,6 +81,7 @@ export class Runs {
     this.news = new News({ store, running: this.running, send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
     this.kept = new Kept({ store, projects: this.projects, changes, log });
+    this.undo = new Undo({ store, place: (chat) => this.placeOf(chat), busy: (folder) => this.atWork(folder), log });
     this.helpers = new Helpers(this, { offers, limited, label });
     /** Others put their tools in here as well (app.mjs). */
     this.toolbox = new Toolbox([this.helpers], { log });
@@ -133,6 +137,24 @@ export class Runs {
     return this.access.intact({ path: folder }) ? folder : "";
   }
 
+  /** Where a chat works: its project as long as that is still allowed, else its own folder. "" when there is none within reach. */
+  placeOf(id) {
+    const chat = this.store.get(id);
+    // A helper, or one of several answers, has the rights of the chat it belongs to. Nobody opens its folder from the page.
+    if (!chat || chat.parent) return "";
+    const { access, id: folder } = publicProject(chat);
+    if (access === "own" || !folder) return this.made(chat.folder) ? chat.folder : "";
+    const place = this.access.still({ access, id: folder }) ? this.access.path(folder) : "";
+    return place && this.access.usable({ path: place }) ? place : "";
+  }
+
+  /** The chat whose answer works in this folder, above or below it right now, or null. */
+  atWork(folder) {
+    const run = this.active.find((one) => overlap(one.folder, folder));
+    const { id, title = "", temporary } = (run && this.owner(run.chat)) || {};
+    return run ? { chat: id, title: temporary ? "" : title } : null;
+  }
+
   /** The chat's answer and whatever else runs for it. */
   of(chatId) {
     return [...this.running.values()].filter((run) => run.chat === chatId);
@@ -165,6 +187,7 @@ export class Runs {
         this.log("pick_failed", { chat: chat.id, error: error.code || error.name });
       }
     }
+    this.undo.recover();
   }
 
   /** null, or the code of the reason why nothing can start now. `key`: a review's place in `running` (review.mjs). */
@@ -362,6 +385,7 @@ export class Runs {
       run.folder = run.side ? "" : folder;
       run.lies = folder === place.path ? run.at : identityOf(folder);
       this.intact(run);
+      if (run.folder) await this.undo.quiet(run.folder);
       run.missing = await this.missing(run);
       run.reads = run.missing?.folders || [];
       if (run.missing && !parent) await this.kept.before(run.chat, turn, run.missing);
@@ -412,8 +436,21 @@ export class Runs {
     } catch (error) {
       this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
     }
-    const changes = await this.changes.finish(run.changing, edited);
+    const changes = await this.changes.finish(run.changing, edited, this.shared(run));
     if (changes) run.turn.changes = changes;
+  }
+
+  /**
+   * What of the changes in the folder cannot be this answer's: the files other
+   * answers there edited meanwhile, as seen from this one's folder, and then
+   * everything it is not known to have edited itself. null while it was alone
+   * and used commands, which name no file.
+   */
+  shared(run) {
+    const others = [...run.others || []];
+    const steps = this.stepsOf(run.turn);
+    if (!others.length && steps.some(({ name }) => !NAMED_WORK.has(name))) return null;
+    return new Set(others.flatMap((other) => [...this.edited(other)].map((name) => path.relative(run.folder, path.resolve(other.folder, name)))));
   }
 
   /** The copy, a place in the queue, a sign-in and a person who is asked all take time. Afterwards the folder or one it may read can be another one, and the right to it or the device gone. */
@@ -615,6 +652,11 @@ export class Runs {
       run.looked = true;
       // Whoever helps an answer or works in a copy has no list of its own: what the one changed stands with the answer, the other's stays in the copy.
       if (!run.parent && !chat.copy) run.changing = this.changes?.begin({ chat: run.chat, turn: run.turn.id, folder });
+      for (const other of this.active) {
+        if (other === run || !overlap(other.folder, folder) || [run, run.parent?.run].includes(other.parent?.run || other)) continue;
+        (run.others ||= new Set()).add(other);
+        (other.others ||= new Set()).add(run);
+      }
       // What a helper leaves in the folder comes with the answer it helps: with several at work nobody could tell whose it is.
       // In a project the person sees what changed there and not files to download.
       run.before = (run.parent && !run.parent.one.own) || theirs ? null : snapshot(folder);
@@ -654,10 +696,14 @@ export class Runs {
   }
 
   /** The files the answer and its helpers say they edited. */
-  edited({ chat, turn }) {
-    const helpers = this.store.children(chat).filter(({ parent }) => parent.turn === turn.id).map(({ id, turn_count: last }) => this.store.shown(() => this.store.turn(id, last)));
-    const steps = [turn, ...helpers].flatMap((one) => one?.agent_activity || []).filter(({ status }) => status === "succeeded");
-    return new Set(steps.filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
+  edited({ turn }) {
+    return new Set(this.stepsOf(turn).filter(({ status }) => status === "succeeded").filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
+  }
+
+  /** What an answer and its helpers did. */
+  stepsOf(turn) {
+    const helpers = this.store.children(turn.chat_id).filter(({ parent }) => parent.turn === turn.id).map(({ id, turn_count: last }) => this.store.shown(() => this.store.turn(id, last)));
+    return [turn, ...helpers].flatMap((one) => one?.agent_activity || []).filter(({ name }) => name);
   }
 
   /** Where the bytes of a question's file are: with the chat the person asked in. */
@@ -836,7 +882,8 @@ export class Runs {
     const asked = own.length ? `${turn.question}\n\n[Attached files in ${where}: ${own.map((file) => file.placed).join(", ")}]` : turn.question;
     const last = turn.position > 1 && !words && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
     const question = [followUp(last, (known?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
-    const notes = `${namedNote(run.named)}${run.missing ? `\n\n${run.missing.note}` : ""}`;
+    const undone = words ? "" : this.undo.news(chatId, known?.seen || 0);
+    const notes = `${namedNote(run.named)}${undone && `\n\n${undone}`}${run.missing ? `\n\n${run.missing.note}` : ""}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     const carried = new Map([...missed.flatMap((one) => one.attachments || []), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));

@@ -20,6 +20,7 @@ import { fork, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { Browser } from "./browser.mjs";
 import { FakeServer, frames, sleep, tempDir, until } from "./helpers.mjs";
 
 const HOUR = 3_600_000;
@@ -187,11 +188,12 @@ export class Storm {
   async begin(more = {}) {
     this.server = this.real ? new RealServer() : new RoughServer();
     await (this.real ? this.server.open() : once(this.server.http, "listening"));
+    this.browser = await Browser.make("Storm", this.server.computer?.id);
     await this.launch(more);
   }
 
   async launch({ kill = "" } = {}) {
-    const child = fork(PROGRAM, { env: { ...process.env, STORM_BASE: this.server.base, CONSENS_HOME: this.home, STORM_KILL: String(kill), STORM_TOKEN: this.server.computer?.token || "" }, stdio: ["ignore", "pipe", "pipe", "ipc"], execArgv: ["--expose-gc"] });
+    const child = fork(PROGRAM, { env: { ...process.env, STORM_BASE: this.server.base, CONSENS_HOME: this.home, STORM_KILL: String(kill), STORM_TOKEN: this.server.computer?.token || "", STORM_BROWSER: JSON.stringify({ spki: this.browser.spki, name: this.browser.name }) }, stdio: ["ignore", "pipe", "pipe", "ipc"], execArgv: ["--expose-gc"] });
     this.child = child;
     this.words = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (part) => { this.words = (this.words + part).slice(-4000); });
@@ -234,6 +236,18 @@ export class Storm {
       await sleep(20);
     }
     throw new Error(`no certain answer to ${method} ${target}`);
+  }
+
+  /** The same with the browser's signature. The computer says what time it is there. */
+  async signed(target, body) {
+    let at;
+    for (let i = 0; i < 60; i += 1) {
+      const answer = await this.ask("POST", target, await this.browser.sign(`POST ${target}`, body, at ? { at } : {}));
+      if (answer.body?.code === "proof_expired") at = answer.body.now;
+      else if (answer.status && answer.status < 500 && answer.body) return answer;
+      await sleep(20);
+    }
+    throw new Error(`no certain answer to ${target}`);
   }
 
   // --- The page --------------------------------------------------------------------
@@ -306,7 +320,7 @@ export class Storm {
     const { luck } = this;
     const here = () => luck.one(this.chats.filter((chat) => !chat.deleted));
     const kinds = {
-      chat: 1, send: 8, double: 2, note: 4, stop: 2, decide: 3, second: 2, rename: 1, upload: 1, remove: 1, resume: 3, review: 2, side: 1, branch: 1, several: 1,
+      chat: 1, send: 8, double: 2, note: 4, stop: 2, decide: 3, second: 2, rename: 1, upload: 1, remove: 1, resume: 3, review: 2, side: 1, branch: 1, several: 1, files: 3, undo: 5,
       cut: 4, half: 1, lag: 1, kill: 2, killAt: 4, close: 1, freeze: 1, full: 1, clock: 1, ...(this.real ? { deploy: 1, crash: 1 } : {}),
     };
     const all = Object.entries(kinds).flatMap(([name, times]) => Array(times).fill(name));
@@ -322,6 +336,30 @@ export class Storm {
         const message = this.message(chat, words);
         if (words === "delegate") message.text = `delegate ${JSON.stringify([{ title: message.word, task: `slow h${message.word}a` }, { title: "b", task: `think h${message.word}b` }])}`;
         this.later(() => this.settle(message));
+      },
+      // Each of these files belongs to one chat, so `checkFiles` knows what has to be in it.
+      files: () => {
+        const chat = here();
+        if (!chat || chat.side) return;
+        const message = this.message(chat, "");
+        const names = chat.names ||= [];
+        const name = names.length && luck.below(2) ? luck.one(names) : `d${names.length}/${message.word.replace("q", "f")}.txt`;
+        if (!names.includes(name)) names.push(name);
+        message.wrote = { [name]: `${name} as ${message.word}`, [`also-${message.word}.txt`]: "x" };
+        message.text = `run ${JSON.stringify(message.wrote)}`;
+        this.later(() => this.settle(message));
+      },
+      // Two pages at once, and at times against each other.
+      undo: () => {
+        const message = luck.one(this.messages.filter((one) => one.wrote && !one.chat.deleted));
+        if (!message) return;
+        const [back, other, one] = [luck.below(3) > 0, luck.below(3) > 0, luck.below(2)];
+        this.later(async () => {
+          const { body } = await this.ask("GET", `/bookmarks/${message.chat.id}/conversation?limit=100`);
+          const turn = body?.turns?.find(({ client_request_id: request }) => request === message.request);
+          if (!turn?.changes?.files.some(({ undo }) => undo)) return;
+          await Promise.all([back, other].map((way) => this.signed(`/agent/chats/${message.chat.id}/turns/${turn.id}/undo`, { back: way, ...(one ? { paths: [Object.keys(message.wrote)[0]] } : {}) })));
+        });
       },
       // The same click twice, or a second tab that sends what waited.
       double: () => {
@@ -526,6 +564,8 @@ export class Storm {
     // What stands before the question is the conversation so far. A check quotes the question as JSON.
     return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).text)
       .filter((text) => !text.startsWith('{"earlier":'))
+      // What is told of files that were taken back names the message they are from.
+      .map((text) => text.replace(/\n\n<(taken_back_\w+)>[^]*?<\/\1>/, ""))
       .map((text) => text.split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1));
   }
 
@@ -570,11 +610,31 @@ export class Storm {
         this.checkTurn(message, turn[0], label, count);
       }
       assert.equal(turns.length, mine.filter((one) => one.state === "arrived").length, "a turn nobody sent");
+      if (!chat.side) this.checkFiles(chat, turns);
       if (chat.title) assert.equal(JSON.parse(fs.readFileSync(path.join(this.folder(chat.id), "chat.json"), "utf8")).title, chat.title);
       for (const [id, bytes] of chat.files || []) assert.ok((await this.ask("GET", `/files/${chat.id}/${id}`)).bytes.equals(bytes), "a file is not what was sent");
     }
     if (this.failure) throw this.failure;
     return state;
+  }
+
+  /** What is in the folder is what the page says of each answer: taken back or not, and nothing of the program's lies between. */
+  checkFiles(chat, turns) {
+    const { folder, undoing } = JSON.parse(fs.readFileSync(path.join(this.folder(chat.id), "chat.json"), "utf8"));
+    assert.equal(undoing, undefined, "a step was never finished");
+    if (!folder) return;
+    assert.deepEqual(fs.readdirSync(folder, { recursive: true }).filter((name) => path.basename(name).startsWith(".consens-")), [], "left in the folder of a chat");
+    const wrote = this.messages.filter((one) => one.chat === chat && one.wrote && one.state === "arrived");
+    for (const name of new Set(wrote.flatMap((one) => Object.keys(one.wrote)))) {
+      const all = wrote.filter((one) => one.wrote[name]).map((one) => ({ one, turn: turns.find((turn) => turn.client_request_id === one.request) })).sort((a, b) => a.turn.position - b.turn.position);
+      const files = all.map(({ turn }) => turn.changes?.files.find((file) => file.path === name));
+      // Cut off before it could look, nobody knows what such an answer has written.
+      if (!files.every((file) => file?.undo)) continue;
+      this.compared = (this.compared || 0) + 1;
+      const last = all.findLast((_one, index) => !files[index].back);
+      const file = path.join(folder, name);
+      assert.equal(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null, last ? last.one.wrote[name] : null, `${name}: ${files.map(({ back }) => (back ? "back" : "there"))}`);
+    }
   }
 
   checkTurn(message, turn, label, count) {
@@ -655,7 +715,7 @@ export async function weather(seed, options) {
   for (const pid of orphans) process.kill(pid, "SIGKILL");
   if (!error && orphans.length) error = new Error(`${orphans.length} processes of a provider outlived the program`);
   if (!error && storm.closed !== 0) error = new Error("the program did not close when told to");
-  return { seed, row: storm.row, deaths: storm.deaths, sent: storm.messages.filter(({ state: at }) => at === "arrived").length, home: storm.home, leftovers: storm.leftovers(), state, error };
+  return { seed, row: storm.row, deaths: storm.deaths, sent: storm.messages.filter(({ state: at }) => at === "arrived").length, compared: storm.compared || 0, home: storm.home, leftovers: storm.leftovers(), state, error };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
@@ -664,7 +724,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const list = Array.from({ length: given("seeds", 20) }, (_, i) => from + i);
   const failed = [];
   const left = {};
-  const sum = { messages: 0, deaths: 0 };
+  const sum = { messages: 0, deaths: 0, files: 0 };
   const keep = process.argv.includes("--keep");
   const work = async () => {
     for (let seed = list.shift(); seed !== undefined; seed = list.shift()) {
@@ -672,6 +732,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
       for (const name of found.leftovers) { const kind = name.replace(/[0-9a-f]{32}/g, "*").replace(/\d+\.[0-9a-f]{8}$/, "#").replace(/\d{6}/, "N"); left[kind] = (left[kind] || 0) + 1; }
       sum.messages += found.sent;
       sum.deaths += found.deaths;
+      sum.files += found.compared;
       if (!found.error) { process.stdout.write("."); continue; }
       failed.push(seed);
       console.log(`\nseed ${seed}: ${found.error.message}${found.error instanceof assert.AssertionError ? "" : `\n${found.error.stack}`}\n  ${found.row.join(" ")}`);
@@ -679,6 +740,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     }
   };
   await Promise.all(Array.from({ length: given("at", 4) }, work));
-  console.log(`\n${sum.messages} messages, ${sum.deaths} ends of the program\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
+  console.log(`\n${sum.messages} messages, ${sum.deaths} ends of the program, ${sum.files} files compared\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
   process.exit(failed.length ? 1 : 0);
 }

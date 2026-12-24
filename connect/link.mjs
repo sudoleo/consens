@@ -202,7 +202,7 @@ export class Link {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.send({
-        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), consens_helpers: true, access: 2, check: 3, chats: 1, files: true, projects: 1,
+        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), consens_helpers: true, access: 2, check: 3, chats: 1, files: true, projects: 1, undo: 1,
       });
     };
     socket.onmessage = ({ data }) => {

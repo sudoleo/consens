@@ -79,7 +79,7 @@ export class App {
     this.live = new LiveRuns();
     this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.enforce() });
     this.extras = new Extras({ access: this.access, paths, log });
-    this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), log });
+    this.changes = new Changes({ dir: paths.changes, home: this.access.home, kept: (chat) => this.store.path(chat, "changes"), undo: (chat) => this.store.path(chat, "undo"), log });
     this.lookup = new Lookup({ home: this.access.home, log });
     this.providers = new Providers({ drivers, paths, log, session: (id, owner) => this.runs.session(id, owner), onChange: () => this.changed() });
     this.runs = new Runs({

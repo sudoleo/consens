@@ -51,6 +51,8 @@ function copied(turn, chat, position) {
   if (several) copy.agent_activity = copy.agent_activity.filter(({ name }) => name !== "ask_several");
   if (copy.agent_review?.status === "running") delete copy.agent_review;
   if (copy.agent_failure) delete copy.agent_failure.resumable;
+  // Taken back is what the chat did that has the versions for it.
+  if (copy.changes) copy.changes.files = copy.changes.files.map(({ undo: _undo, ...file }) => file);
   if (copy.attachments) copy.attachments = copy.attachments.map(({ placed: _placed, ...file }) => file);
   return copy;
 }

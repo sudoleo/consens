@@ -1,0 +1,226 @@
+/**
+ * The only place where this program changes a file in a folder of the person's
+ * own (undo.mjs): one version of it for another, whole or not at all.
+ *
+ * Somebody can save the file at any moment, also between a look at it and the
+ * change. So nothing is ever written over: the file first gets a name of ours,
+ * is looked at once more under that, and the new one takes the place only while
+ * that is free. Whatever else is found goes back to where it was.
+ *
+ * Every step works inside an open folder, by a path nothing can be exchanged
+ * for: a folder that becomes a link meanwhile leads nowhere.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { createHash, randomBytes } from "node:crypto";
+
+import { openNoLinks, readPlain, written } from "./workspace.mjs";
+
+/** Read into memory as a whole, one at a time. */
+export const MOST = 10 * 1024 * 1024;
+
+export const sumOf = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const native = (name) => name.split("/").join(path.sep);
+const problem = (code) => Object.assign(new Error(code), { code });
+
+/** Names for the two files that lie beside the real one for a moment, so that they are known before they are there. */
+export function besides() {
+  const word = randomBytes(6).toString("hex");
+  return { fresh: `.consens-${word}.new`, aside: `.consens-${word}.old` };
+}
+
+/**
+ * A file as it is now: `{ bytes, mode, sum }`, null where nothing is, or a word
+ * for what this program does not touch: "link" for anything that is no plain
+ * file of its own, "large", "name" where the disk has it in another spelling.
+ */
+export function look(folder, name) {
+  const file = readPlain(folder, native(name), MOST);
+  if (file === null) return null;
+  if (typeof file === "string") return "link";
+  if (written(folder, native(name)) !== native(name)) return "name";
+  if (file.large) return "large";
+  return { bytes: file.bytes, mode: file.mode, sum: sumOf(file.bytes) };
+}
+
+/** Whether two versions are the same, or both none. */
+export const alike = (a, b) => (a === null || b === null ? a === b : Boolean(a?.sum) && a.sum === b?.sum && (process.platform === "win32" || a.mode === b.mode));
+
+/** Works in the open folder `dir` below `folder`: `at(name)` is a path in it. Missing ones are made with `make`. */
+function inside(folder, dir, work, make = false) {
+  const { O_RDONLY, O_DIRECTORY } = fs.constants;
+  if (process.platform === "win32") {
+    const full = path.join(folder, dir);
+    if (make) fs.mkdirSync(full, { recursive: true });
+    if (fs.realpathSync(full) !== full) throw problem("link");
+    return work((name) => path.join(full, name), () => {});
+  }
+  const parts = dir === "." ? [] : dir.split(path.sep);
+  const open = (count) => openNoLinks(path.dirname(folder), path.join(path.basename(folder), ...parts.slice(0, count)), O_RDONLY | O_DIRECTORY);
+  const within = (handle) => {
+    const { dev, ino } = fs.fstatSync(handle);
+    return process.platform === "darwin" ? `/.vol/${dev}/${ino}` : `/proc/self/fd/${handle}`;
+  };
+  let handle = open(make ? 0 : parts.length);
+  try {
+    for (let count = 1; make && count <= parts.length; count += 1) {
+      try {
+        fs.mkdirSync(path.join(within(handle), parts[count - 1]));
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+      const next = open(count);
+      fs.closeSync(handle);
+      handle = next;
+    }
+    const base = within(handle);
+    return work((name) => path.join(base, name), () => { try { fs.fsyncSync(handle); } catch { /* not every disk does that for a folder */ } });
+  } finally {
+    fs.closeSync(handle);
+  }
+}
+
+function readAt(file) {
+  const handle = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+  try {
+    const stat = fs.fstatSync(handle);
+    if (!stat.isFile() || stat.size > MOST) return "link";
+    return { mode: stat.mode & 0o777, sum: sumOf(fs.readFileSync(handle)), stamp: `${stat.size} ${stat.mtimeMs} ${stat.mode}` };
+  } finally {
+    fs.closeSync(handle);
+  }
+}
+const versionAt = (file) => {
+  try {
+    return readAt(file);
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    if (["ELOOP", "EISDIR", "ENXIO"].includes(error.code)) return "link";
+    throw error;
+  }
+};
+const gone = (file) => { try { fs.unlinkSync(file); } catch (error) { if (error.code !== "ENOENT") throw error; } };
+
+/** Gives a file a name that has to be free. Not every disk knows second names; there it is looked at first. */
+function settle(from, to) {
+  try {
+    fs.linkSync(from, to);
+  } catch (error) {
+    if (error.code === "EEXIST" || error.code === "ENOENT") throw error;
+    if (fs.lstatSync(to, { throwIfNoEntry: false })) throw problem("EEXIST");
+    fs.renameSync(from, to);
+    return;
+  }
+  gone(from);
+}
+
+/**
+ * Puts `to` in the place of `from`, both as `look` returns them. Returns whether it did: false when something else
+ * stands there by now, which then stays. Throws what the disk says, and the file
+ * is as it was. `names` as from `besides`, written down before.
+ */
+export function exchange(folder, name, from, to, { fresh, aside }) {
+  const file = native(name);
+  const base = path.basename(file);
+  return inside(folder, path.dirname(file), (at, sync) => {
+    if (!alike(versionAt(at(base)), from)) return false;
+    try {
+      if (to) {
+        const handle = fs.openSync(at(fresh), "wx", 0o600);
+        try {
+          fs.writeFileSync(handle, to.bytes);
+          fs.fchmodSync(handle, to.mode);
+          fs.fsyncSync(handle);
+        } finally {
+          fs.closeSync(handle);
+        }
+      }
+      let found = null;
+      if (from) {
+        try {
+          fs.renameSync(at(base), at(aside));
+        } catch (error) {
+          if (error.code === "ENOENT") return false;
+          throw error;
+        }
+        found = versionAt(at(aside));
+        if (!alike(found, from)) {
+          back(at, base, aside);
+          return false;
+        }
+      }
+      if (to) {
+        try {
+          settle(at(fresh), at(base));
+        } catch (error) {
+          // Somebody has just put a file there. The one before is in `from`, so only theirs is left to keep.
+          if (error.code === "EEXIST") gone(at(aside));
+          else if (from) back(at, base, aside);
+          if (error.code === "EEXIST") return false;
+          throw error;
+        }
+      }
+      // A program that had it open may have written into it under its other name.
+      if (from && versionAt(at(aside))?.stamp !== found.stamp) {
+        if (alike(versionAt(at(base)), to)) {
+          if (to) gone(at(base));
+          back(at, base, aside);
+          return false;
+        }
+      }
+      if (from) gone(at(aside));
+      sync();
+      return true;
+    } finally {
+      gone(at(fresh));
+    }
+  }, Boolean(to));
+}
+
+/** The file gets its own name back. Is that taken, both stay: neither is this program's to remove. */
+function back(at, base, aside) {
+  try {
+    settle(at(aside), at(base));
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+}
+
+/**
+ * After a hard end in the middle of `exchange`: the file is one of the two, and
+ * nothing of ours lies beside it. Returns whether that is `to` now.
+ */
+export function mend(folder, name, from, to, { fresh, aside }) {
+  const file = native(name);
+  const base = path.basename(file);
+  try {
+    return inside(folder, path.dirname(file), (at, sync) => {
+      gone(at(fresh));
+      const left = versionAt(at(aside));
+      const now = versionAt(at(base));
+      const done = alike(now, to);
+      if (left === null) return done;
+      if (alike(left, from) && (now !== null || to === null)) gone(at(aside));
+      else if (now === null) back(at, base, aside);
+      else if (done && to) {
+        gone(at(base));
+        back(at, base, aside);
+        return false;
+      }
+      sync();
+      return to === null ? alike(versionAt(at(base)), null) : done;
+    });
+  } catch (error) {
+    // Without its folder there is no file and nothing of ours either.
+    if (["ENOENT", "ENOTDIR", "ELOOP"].includes(error.code)) return to === null;
+    throw error;
+  }
+}
+
+/** Takes a folder away if nothing is in it. */
+export function dropEmpty(folder, name) {
+  const dir = native(name);
+  try {
+    inside(folder, path.dirname(dir), (at) => fs.rmdirSync(at(path.basename(dir))));
+  } catch { /* somebody has something in it, or it is gone */ }
+}
