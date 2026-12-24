@@ -85,6 +85,8 @@
       projects: showsProjects(raw),
       // Whether its program knows levels of access (connect-access.js).
       access: Number.isInteger(raw.access) ? raw.access : 0,
+      // Whether a chat can work in a copy of its own of a project (connect-copy.js).
+      copies: raw.copies >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -594,10 +596,12 @@
       not_found: ["This computer is no longer connected", [other]],
       helper_unavailable: ["A model you named with @ isn’t available right now", again],
       disk_full: [diskFull(device), again],
+      copies_full: ["There are too many project copies", [["work-direct", "Work in the project directly"], ...again], t("Discard one that a chat no longer needs.")],
+      copy_large: ["This project is too large for a copy of its own", [["work-direct", "Work in the project directly"]]],
       too_large: [t("This message is too large for {provider}", vars), [other]],
     }[code];
     if (!simple) return App.connectAccess?.problem(code, { device, computer, retry }) || null;
-    return simple ? { title: simple[0], tone: "partial", body: "", actions: simple[1] } : null;
+    return { title: simple[0], tone: "partial", body: simple[2] || "", actions: simple[1] };
   }
 
   // A helper that worked at consens: nothing of the plan has to do with it,
@@ -695,7 +699,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "project", "check"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "project", "own_copy", "check"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   const ROUTES = [
@@ -754,7 +758,7 @@
       if (parse(body.model_id)) authors.set(body.chat_id, parse(body.model_id).plan);
       const sent = { ...only(body, ASK), chat_id: own.chat, bookmark_id: own.chat };
       // Looking for an answer begins nothing: it carries no level.
-      if (sent.recover_only) delete sent.project;
+      if (sent.recover_only) { delete sent.project; delete sent.own_copy; }
       return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: !sent.recover_only && signs(own.device, { ...projects.get(body.chat_id), ...sent.project }),
         options: { ...options, body: JSON.stringify(sent) } };
     }
@@ -838,7 +842,7 @@
   function readProject(raw) {
     if (!record(raw) || !LEVELS.includes(raw.access)) return null;
     return { id: /^[0-9a-f]{12}$/.test(raw.id) ? raw.id : "", name: text(raw.name), access: raw.access,
-      ...(raw.keyed === true ? { keyed: true } : {}) };
+      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.copy === true ? { copy: true } : {}) };
   }
 
   const amount = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
@@ -1056,6 +1060,7 @@
       body => fetch(own.url, { ...init, body }));
     // The level of the message is the chat's from now on.
     if (response.ok && own.body.project) App.connectAccess?.sent(own.device, own.chat, own.body.project);
+    else if (own.body.project) App.connectAccess?.back(own.device, own.chat);
     return response;
   }
 

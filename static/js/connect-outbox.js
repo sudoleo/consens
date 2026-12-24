@@ -219,12 +219,12 @@
       const body = () => {
         const project = levelOf(id, item);
         return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "",
-          ...(project ? { project } : {}), ...(named.length ? { consens_models: named } : {}), ...(check ? { check } : {}) };
+          ...(project ? { project, ...(item.own_copy ? { own_copy: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(check ? { check } : {}) };
       };
-      const { project, ...plain } = body();
+      const { project, own_copy, ...plain } = body();
       // From here on it may have arrived, whatever comes back.
       if (!(await mine({ tried: true, fileIds, meta, sums }))) return "";
-      let result = await post(id, listed && project ? { ...plain, project } : plain, headers);
+      let result = await post(id, listed && project ? body() : plain, headers);
       if (result.code === "access_changed" && !listed) {
         if (!(await mine({}))) return "";
         result = await post(id, body(), headers);

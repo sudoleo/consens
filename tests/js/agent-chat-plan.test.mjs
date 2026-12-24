@@ -482,6 +482,31 @@ describe('a message on the own plan', () => {
     await running;
   });
 
+  // Another chat works in the same project (connect-access.js ownCopy).
+  it.each([['own-copy', true], ['work-direct', undefined]])('waits for the answer at the field, and goes out with it: %s', async (action, copy) => {
+    const { w, d, send, field, streams } = await boot({ access: ['connect-key', 'connect-access'], before(w) {
+      w.document.body.insertAdjacentHTML('beforeend', '<div id="agentComposerNotice" hidden><span id="agentComposerMessage"></span><button id="agentComposerAction"></button><button id="agentComposerAlso"></button></div>');
+    } });
+    const place = { id: 'a00000000001', access: 'folder' };
+    let wish = null, open = false;
+    w.App.connectAccess = { ...w.App.connectAccess, blocker: () => null, forMessage: async () => place, changes() {},
+      ownCopy: () => { open = wish === null; return wish; }, decide(own) { wish = own; open = false; },
+      offer: () => (open ? { message: 'Somebody works there.', action: 'own-copy', label: 'Copy', also: { action: 'work-direct', label: 'Direct' } } : null) };
+    await send('Change the prices');
+    const notice = d.getElementById('agentComposerNotice');
+    expect([streams.length, notice.hidden, field.value]).toEqual([0, false, 'Change the prices']);
+    // Send once more asks the same; what is in the field when the answer comes is what goes.
+    await w.App.agentChat.send();
+    field.value = 'Change all prices';
+    const button = [...notice.querySelectorAll('button')].find(node => node.dataset.action === action);
+    expect(button.hidden).toBe(false);
+    button.click();
+    await vi.waitFor(() => expect(streams).toHaveLength(1));
+    expect(w.streamSSERequest.mock.calls[0][1]).toMatchObject({ question: 'Change all prices', project: place });
+    expect(w.streamSSERequest.mock.calls[0][1].own_copy).toBe(copy);
+    expect([field.value, d.getElementById('agentComposerAlso').hidden]).toEqual(['', true]);
+  });
+
   it('keeps unread notes out of the next account when the login changes during rendering', async () => {
     const { w } = await boot();
     const id = `pc_${DEVICE}_${CHAT}`;

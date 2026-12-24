@@ -13366,7 +13366,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Zeilen, der Unterschied je Datei erst beim Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die
   Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile;
-  die Anfrage und die Sätze dazu stehen in `connect-undo.js` (`App.connectUndo.step`, später geladen,
+  die Anfrage und die Sätze dazu stehen in `connect-undo.js` (`App.connectUndo.step`, in der später geladenen
+  Gruppe `project-files` von `bundles.json`, mit `project-changes.js` und `connect-copy.js`,
   [Vertrag](connect.md#zurücknehmen), Tests: `tests/js/connect-undo.test.mjs`).
   Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm den Weg. Die Liste
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
@@ -13633,9 +13634,18 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `project-changes.js` (`App.projectChanges`): geänderte Dateien mit ihrem Unterschied. `draw(host,
   spec)` zeichnet nur, was es bekommt; `follow(host, {chat, bring})` holt die Änderungen einer
   Kopie (Fenster und Spalten mehrerer Modelle) und bietet mit `bring` „Ins Projekt übernehmen“ an.
-  Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`, von
-  `App.answerTail` beachtet) und sieht nach jeder späteren Antwort des Chats neu nach;
-  `App.agentChat.bringOver` schickt die Nachricht. Aussehen in `project-changes.css`.
+  Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`), unter der
+  neuesten eines Chats mit eigener Kopie `body._apart`, beide von `App.answerTail` beachtet. Es sieht nach
+  jeder späteren Antwort des Chats neu nach. Aussehen in `project-changes.css`.
+- `connect-copy.js` (`App.connectCopy`: `follow(host, spec)`, `drop(chat)`): dieselbe Liste, aber mit
+  „Ins Projekt übernehmen“, „Übernahme zurücknehmen“ und „Kopie verwerfen“, die der Rechner ohne Modell
+  ausführt ([Vertrag](connect.md#ein-chat-in-eigener-kopie)). `connect-several.js follows` nimmt sie, sobald
+  der Rechner `copies` meldet, sonst `projectChanges.follow`. Nur was sich überschneidet, geht über
+  `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
+- Ob ein Chat eine eigene Kopie bekommt, weiß `connect-access.js`: `ownCopy` (ja, nein oder `null`, solange am
+  Feld gefragt wird), `offer` (die Worte dort, gezeichnet von `agent-chat.js syncComposer`), `decide`, `apart`,
+  `back` nach einer abgelehnten ersten Nachricht. `agent-chat.js send` macht daraus `own_copy`,
+  `connect-outbox.js` hebt es mit der wartenden Nachricht auf.
 - `connect-mention.js` (`App.connectMention.isOpen`, `named`): `@` in `#questionInput` öffnet
   `#mentionMenu`, solange der Chat auf dem Rechner des Nutzers liegt. Der Fokus bleibt im
   Feld; Enter, Tab, Pfeile und Escape gehen dem Menü vor (Capture auf `document`), sonst
@@ -13657,7 +13667,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/js/agent-helpers-activity.test.mjs`, `tests/e2e/test_connect_helpers_frontend.py`;
   mehrere Modelle: `tests/connect/several.test.mjs`, `tests/e2e/test_connect_several_frontend.py`;
   Kopien eines Projekts: `tests/connect/{project,projects,difference}.test.mjs`,
-  `tests/js/{project-changes,connect-several}.test.mjs`.
+  `tests/js/{project-changes,connect-several,connect-copy}.test.mjs`,
+  `tests/e2e/test_connect_copy_frontend.py`.
 
 **Die App darum** (`desktop/`, Rust, macOS und Windows; Verhalten, Budget und
 Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-windows)):

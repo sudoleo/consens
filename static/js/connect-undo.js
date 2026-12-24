@@ -19,6 +19,8 @@
     failed: "That didn’t work. Try again.",
   };
 
+  const why = code => t(Object.hasOwn(STAYS, code) ? STAYS[code] : STAYS.failed);
+
   function refused(device, error) {
     const code = error?.code;
     if (code === "folder_busy") {
@@ -49,7 +51,7 @@
       const one = said.get(file.path);
       if (!one) continue;
       if (one.back === true) file.back = true; else delete file.back;
-      if (one.why) stays[file.path] = t(Object.hasOwn(STAYS, one.why) ? STAYS[one.why] : STAYS.failed);
+      if (one.why) stays[file.path] = why(one.why);
     }
     const notes = [];
     if (!paths && back) {
@@ -60,5 +62,6 @@
     return { stays, said: notes.join(" ") };
   }
 
-  App.connectUndo = Object.freeze({ step });
+  // connect-copy.js says the same of what it brings over.
+  App.connectUndo = Object.freeze({ step, refused, stays: why });
 })();

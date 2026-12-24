@@ -729,6 +729,11 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 @media (max-width: 640px) {
   #agentComposerNotice:not([hidden]) { display: block; text-wrap: balance; }
   #agentComposerAction { min-height: 0; margin-left: 6px; padding: 0; white-space: nowrap; }
+  /* Two ways stand side by side under the words. */
+  #agentComposerNotice[data-two]:not([hidden]) { display: flex; gap: 6px 22px; }
+  [data-two] > #agentComposerMessage { flex-basis: 100%; }
+  [data-two] > button { min-height: 0; margin: 0; padding: 0; white-space: nowrap; }
+  #agentComposerNotice[data-two] > #agentComposerAction { margin: 0; }
 }
 body.single-agent-active :is(#consensusOutput, .response-section,
   #runProvenance, .consensus-footer-actions,

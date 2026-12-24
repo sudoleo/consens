@@ -1006,6 +1006,26 @@ Repository des Nutzers.
 geschieht ohne `sure: true`. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
 den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie.
 
+**Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
+(`connect-access.js ownCopy`): Die Nachricht bleibt im Feld, darüber stehen der Titel des anderen Chats und
+zwei Wege, „In eigener Kopie“ und „Direkt im Projekt“. Der Klick schickt ab, was dann im Feld steht.
+- Die Antwort gilt für den Chat. „Direkt im Projekt“ merkt sich der Browser für 50 Chats
+  (`consensio.planDirect.v1`). Der Wunsch nach einer Kopie bleibt, bis der Rechner sie angelegt hat; eine
+  abgelehnte erste Nachricht gibt ihn an den nächsten neuen Chat weiter.
+- Nicht gefragt wird bei Nachrichten, die von selbst hinausgehen, und bei Fragen an mehrere Modelle.
+- Für einen neuen Chat, oder einen, der noch im Projekt arbeitet, steht „In eigener Kopie“ auch als Schalter
+  unter „Zugriff“ › „Deine Ordner“.
+- Am Eingabefeld steht dann „website · Kopie“, wo der Name keinen Platz hat das Zeichen für Kopie
+  (am Handy im geöffneten Feld). Die Leiste sagt
+  „Arbeitet in einer eigenen Kopie“ und hat „Kopie verwerfen“.
+- Unter der neuesten Antwort steht zugeklappt, was dem Projekt noch fehlt, mit „Ins Projekt übernehmen“, „Kopie
+  verwerfen“ und der Zahl der Commits. Offen stehen nur Dateien, die man vorher ansehen sollte (`open`,
+  `replaces`). Nach dem Übernehmen gibt es „Übernahme zurücknehmen“ (`connect-copy.js`).
+- Bleibt nur, was sich überschneidet, heißt der Knopf „Von der KI zusammenführen lassen“ und schickt eine
+  sichtbare Nachricht. Das geschieht nie von selbst.
+- Ohne `copies` im `hello` des Programms bietet die Seite nichts davon an.
+- Ein temporärer Chat hat den Eintrag „Kopie verwerfen“ in der Leiste nicht; seine Kopie geht mit ihm.
+
 **Rechte.** Wie das Projekt, nie mehr: Ist der Ordner entzogen, verschoben oder ein anderer, arbeitet auch in
 der Kopie niemand mehr, und nichts wird übernommen.
 
@@ -2850,7 +2870,8 @@ auf ihren Knopf oben rechts; ein Punkt daran heißt, dass etwas auf den Nutzer w
 darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, Branch und Änderungen, die
+Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
+und was dem Projekt aus ihr fehlt, Branch und Änderungen, die
 Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste), die Helfer
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer

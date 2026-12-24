@@ -1,5 +1,5 @@
 {
-  "sources": "1452949bfbe1",
+  "sources": "731f6a095aff",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -153,6 +153,7 @@
     "static/js/connect-approve.js",
     "static/js/connect-archive.js",
     "static/js/connect-chats.js",
+    "static/js/connect-copy.js",
     "static/js/connect-desktop.js",
     "static/js/connect-export.js",
     "static/js/connect-files.js",
@@ -730,7 +731,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.d5f26d3d04b0.js",
+      "src": "/static/dist/app.c73db348d11a.js",
       "module": false,
       "defer": true
     }
@@ -772,8 +773,9 @@
       "style": "/static/dist/later-project-view.c65c01ef7323.css"
     },
     {
-      "name": "undo",
-      "src": "/static/dist/later-undo.f38ce8bb9594.js"
+      "name": "project-files",
+      "src": "/static/dist/later-project-files.318d7048c0fa.js",
+      "style": "/static/dist/later-project-files.29aa429007c2.css"
     },
     {
       "name": "share",
@@ -786,7 +788,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.6c6d7e2873a0.css",
+    "app": "/static/dist/app.2e4f0049d7a3.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
     "public": "/static/dist/public.8a3314620f7d.css"
@@ -794,7 +796,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "6118d187a54b",
+      "hash": "a63d5f6e51e0",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -910,10 +912,10 @@
     }
   },
   "previous_assets": [
-    "app.d09c1ee8b860.css",
-    "app.d7d0893fe520.css",
-    "app.4b4518b2923d.js",
-    "app.d8ded07742eb.js",
+    "app.77c7c02afd4b.css",
+    "app.5267ffcc0bc2.css",
+    "app.fc6d3e8a1abb.js",
+    "app.b48ea80a5dff.js",
     "auth.c6559e5cf866.js",
     "auth.274581eb7f5c.js",
     "demo.e49145651503.js",

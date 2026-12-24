@@ -379,6 +379,16 @@ describe("App.connectOutbox", () => {
     expect(mac.begun[0].project).toBeUndefined();
   });
 
+  it("keeps the wish for a copy of its own, and never moves into the project instead", async () => {
+    const folder = { id: "a00000000001", access: "folder" };
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message("Go", { project: folder, own_copy: true }));
+    Object.assign(mac, { online: true, project: folder });
+    page.tell();
+    await settle();
+    expect(mac.begun).toEqual([expect.objectContaining({ project: folder, own_copy: true })]);
+  });
+
   it("lets the computer say the level of a chat its list does not name", async () => {
     const mac = computer(), page = boot(database(), mac);
     page.state.known = { id: "", access: "all" };

@@ -306,6 +306,14 @@ describe("App.connectTasks", () => {
     expect(state.request).not.toHaveBeenCalled();
   });
 
+  it("says which project a chat works in itself, also for the runs of this page", async () => {
+    const run = { runId: "run-1", status: "running", question: "Q", startedAt: Date.now(), bookmark: { id: chat(1) }, metadata: {}, config: { executionMode: "agent", planDevice: MAC } };
+    const { tasks, streams } = boot({ runs: [run] });
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "running", { works_in: "a00000000001" }), said(2, "running", { works_in: 7 }), said(3, "running")] });
+    expect(tasks.all().map((task) => task.worksIn)).toEqual(["a00000000001", "", ""]);
+  });
+
   it("puts a task back when the computer could not stop it", async () => {
     const { tasks, streams, state, window } = boot();
     window.App.showPopup = vi.fn();
