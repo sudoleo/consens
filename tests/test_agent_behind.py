@@ -183,3 +183,43 @@ def test_a_comparison_goes_on_and_its_answers_still_count(store, fake_vm, slow, 
     list(loop.run())
     assert results(script.seen[1])[0]["status"] == "running"
     assert "Green." in script.seen[2][-1]["content"] and loop.outside_in_view
+
+
+def test_a_helper_left_behind_ends_when_the_answer_no_longer_waits_for_it(store, fake_vm, slow):
+    """Its report has no reader any more, and every further step would come
+    off the user's day."""
+    began, over, ended = threading.Event(), threading.Event(), []
+
+    class Helped(Talking):
+        def factory(self):
+            completion = super().factory()
+            plain = completion.stream
+
+            def stream(*, model, messages, cancellation=None, **kwargs):
+                if completion.step_id.startswith("completion:"):
+                    yield from plain(model=model, messages=messages, **kwargs)
+                    return
+                completion.usage = measured_usage({"prompt_tokens": 50, "completion_tokens": 20, "cost": .0001}, model)
+                loop._receive_notes({"user_notes": [{**NOTE, "now": False}]})
+                began.set()
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    if loop.workers and next(iter(loop.workers.values())).cancellation.cancelled:
+                        ended.append("stopped")
+                        over.set()
+                        raise ProviderCancelled("stopped")
+                    time.sleep(.01)
+                ended.append("ran on")
+                completion.text, completion.finish_reason = "Report.", "stop"
+                yield {"type": "delta", "text": "Report."}
+            completion.stream = stream
+            return completion
+
+    wrote = []
+    script = Helped([[("delegate", {"task": "Look it up"})]], before={1: lambda: wrote.append(over.wait(1))})
+    loop = vm_loop(store, script, delegates=True)
+    plain = loop._turn_limit
+    loop._turn_limit = lambda: agent_delegation.TURN_STEP_LIMIT if began.is_set() else plain()
+    list(loop.run())
+    assert store.get_turn(UID, loop.chat_id, loop.turn_id)["status"] == "completed"
+    assert wrote == [True] and ended == ["stopped"]

@@ -2846,6 +2846,10 @@ class DelegationLoop(AgentLoop):
             worker.stop.cancel()
         for (worker, _), _ in self.behind.values():
             worker.join()
+        for helper in self.workers.values():
+            # Its delegate call ended without it, and a helper nobody
+            # waits for would go on spending the allowance kept for the answer.
+            helper.cancellation.cancel()
         self.behind.clear()
 
     def _start_job(self, job):
