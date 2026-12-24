@@ -845,10 +845,7 @@
         "projectView": {
           "waits": [
             "open"
-          ],
-          "until": {
-            "showing": null
-          }
+          ]
         }
       },
       "files": [

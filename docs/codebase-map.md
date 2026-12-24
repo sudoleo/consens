@@ -10831,9 +10831,8 @@ Hash und Zahl, nie den Text.
   Der zugeklappte
   `<details id="consensusDifferencesPanel" class="consensus-differences
   consensus-differences-panel">`; `#differencesCards` und das Karten-Rendering
-  sind inhaltlich unverändert. `window.App.differencesPanel.{setSynthesizing,
-  expandForFallback}` steuert offen/zu: während der Synthese offen (Spinner),
-  danach zu (strukturierte Karten) bzw. offen (Freitext-Fallback).
+  sind inhaltlich unverändert. `window.App.differencesPanel.expandForFallback`
+  klappt es beim Freitext-Fallback auf; sonst bleibt es zu.
   Der Consensus-Prompt glättet Uneinigkeit nicht mehr weg und rahmt die
   Synthese als journalistische, eigenständige Abwägung statt als mechanisches
   Mehrheitsvotum. Eigenes Modellgedächtnis darf dabei aktuelle, in den
@@ -13674,7 +13673,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ([Vertrag](connect.md#laufende-projekte)). `heard` bekommt ihren Stand aus `connect-tasks.js`
   (`/tasks`), `under(body, turn)` setzt die Zeile unter die Antwort (`body._projects`, von
   `App.answerTail` beachtet; aufgerufen in `connectAccess.changes`), `look`, `stop`, `again` und
-  `ask` reden mit dem Rechner. `project-view.js` (`App.projectView`: `open`, `showing`; `later`: `project-view`) ist die Ansicht
+  `ask` reden mit dem Rechner. `project-view.js` (`App.projectView`: `open`; `later`: `project-view`) ist die Ansicht
   darin, eine Ebene der Leiste (`connectPanel.enter`), mit dem Rahmen auf dem App-Host, seinen
   Zuständen und dem Zeigen (`lineNotes.pointed`). `project-point.js` läuft nur im Rahmen, der
   Server setzt es in dessen Seiten ein; es gehört zu keinem Bündel. Aussehen in `connect-projects.css`.
@@ -17118,8 +17117,8 @@ zählen nicht):
   `app-init.js`, `firebase.js`) gehen über den Helfer. Reihenfolge bleibt Vertrag: erst
   `injectMarkdown` (inkl. KaTeX), **danach** `renderConsensusInsights` — sonst
   zerstört der Math-Renderer die Marker bzw. die Ankersuche trifft KaTeX-Knoten.
-- **`window.App.differencesPanel.{setSynthesizing,expandForFallback}`**
-  (definiert in `consensus-insights.js`) steuert das zugeklappte
+- **`window.App.differencesPanel.expandForFallback`**
+  (definiert in `consensus-insights.js`) öffnet das zugeklappte
   `<details>` unter der Antwort. Wer einen neuen Freitext-Fallback-Pfad baut,
   muss `expandForFallback()` rufen — sonst verschwindet die Analyse
   stillschweigend hinter einer zugeklappten Zeile.

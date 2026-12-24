@@ -150,6 +150,17 @@ describe('into the project', () => {
     expect((await boot({ own: false, found: { files: [file('a.js')] } })).action().textContent).toBe('Bring into the copy');
   });
 
+  it('holds on to no list whose chat has left the page', async () => {
+    const { d, w, host, spec, App } = await boot({ found: { files: [file('a.js')] } });
+    host.remove();
+    const next = d.body.appendChild(d.createElement('div'));
+    await App.connectCopy.follow(next, spec);
+    w.dispatchEvent(new w.Event('consensio:auth-state'));
+    expect(next.childElementCount).toBe(0);
+    // Signing out clears every list that is still known.
+    expect(host.childElementCount).toBeGreaterThan(0);
+  });
+
   it('a list that comes late does not take the place of a newer one', async () => {
     const { w, host, spec, state, title } = await boot({ found: { files: [file('a.js')] } });
     let late;

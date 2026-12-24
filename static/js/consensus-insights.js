@@ -3600,7 +3600,6 @@
           // --- Differences-Panel ----------------------------------------------
           // Die Unterschiede sind ein zugeklappter Ueberblick unter der
           // Antwort; ob er aufgeht, entscheidet das Ergebnis.
-          const DIFF_SUMMARY_RUNNING = "Differences";
           const DIFF_SUMMARY_DONE = "See all differences";
 
           function differencesPanel() {
@@ -3616,9 +3615,6 @@
           }
 
           window.App.differencesPanel = {
-            // Zu, nicht offen und ohne Spinner: ein aufgeklapptes leeres Panel
-            // zeigte nur, dass noch nichts da ist.
-            setSynthesizing: function () { setPanelState(false, DIFF_SUMMARY_RUNNING); },
             // Freitext-Fallback: der alte Block muss sichtbar und aufgeklappt
             // erscheinen, sonst verschwindet die Analyse stillschweigend.
             expandForFallback: function () { setPanelState(true, DIFF_SUMMARY_DONE); }

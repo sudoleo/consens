@@ -1783,6 +1783,7 @@
     // What this page knows of the computer may be older than the user's click.
     if (chatSide() && !App.connect.fresh()) {
       return App.connect.load({ force: true }).then(() => {
+        if (registry.visible() !== context) return;
         const blocker = App.connect.sendBlocker(selection());
         if (blocker) App.toast?.({ message: blocker.message });
         else return retryFailed();

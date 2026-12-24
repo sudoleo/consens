@@ -57,6 +57,8 @@
     const { device, chat } = partsOf(spec.answer);
     const found = await App.connect.ask(device, "GET", `/agent/chats/${chat}/changes`);
     if (list.turn !== turn || uid !== App.connect.user()) return;
+    // A list whose chat left the page would keep all of that chat in memory.
+    for (const one of lists) if (one !== list && one.found && !one.host.isConnected) lists.delete(one);
     list.found = found;
     render(list);
   }

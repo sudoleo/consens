@@ -843,8 +843,6 @@
           document.addEventListener("pointercancel", release, true);
         })();
 
-        const consensusDropdown = document.getElementById("consensusModelDropdown");
-
         // Mapping: Response-Box → zugehörige Sidebar-Checkbox
         function getCheckboxForResponse(responseId) {
           const pref = (window.App.modelPrefs || [])
