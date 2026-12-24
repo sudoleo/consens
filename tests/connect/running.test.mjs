@@ -13,11 +13,12 @@ import { listeners, processes, reach, readLsof, readNetstat, readProc, treeOf } 
 import { MOST_PER_CHAT, Running, shellPath } from "../../connect/running.mjs";
 import { sleep, tempDir, until } from "./helpers.mjs";
 
-const NODE = JSON.stringify(process.execPath);
+const NODE = process.platform === "win32" ? `"${process.execPath}"` : JSON.stringify(process.execPath);
+const WAIT = process.platform === "win32" ? "set /p line=" : "sleep 30";
 const TIMES = { tick: 60, soon: 40, fresh: 20, grace: 1500 };
 const lives = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-/** `folder` holds server.mjs, which listens where PORT_FILE says and writes down who it is. */
+/** The server writes its own PID after binding, so a test never guesses when it has started. */
 function setup(t, options = {}) {
   const home = tempDir(t);
   const folder = path.join(home, "project");
@@ -43,11 +44,12 @@ function setup(t, options = {}) {
 const get = async ({ host, port }, target = "/") => (await fetch(`http://${host.includes(":") ? `[${host}]` : host}:${port}${target}`)).text();
 
 test("a program starts, is found on its port, outlives whoever asked and ends with all it started", async (t) => {
-  const { folder, running, pid, tmp } = setup(t);
+  const { folder, running, pid, tmp, write } = setup(t);
   const changes = [];
   running.on("change", (chat) => changes.push([chat, running.of(chat)[0]?.state]));
   // Two layers, as `npm run dev` has them.
-  const { id, state, title } = running.start({ chat: "c1", command: `${NODE} -e 'require("child_process").spawn(process.execPath, ["server.cjs"], { stdio: "inherit" })'`, folder, title: "My\u202e page" });
+  write("launch.cjs", 'require("node:child_process").spawn(process.execPath, ["server.cjs"], { stdio: "inherit" });');
+  const { id, state, title } = running.start({ chat: "c1", command: `${NODE} launch.cjs`, folder, title: "My\u202e page" });
   assert.deepEqual([state, title], ["starting", "My page"]);
   const up = await running.ready(id);
   assert.equal(up.state, "up");
@@ -67,12 +69,18 @@ test("a program starts, is found on its port, outlives whoever asked and ends wi
 
 test("the end of the first program ends what it left in the background, and says how it went", async (t) => {
   const { folder, running, pid, write } = setup(t);
-  const { id } = running.start({ chat: "c1", command: `${NODE} server.cjs 0 127.0.0.1 b & while [ ! -f pid-b ]; do sleep 0.05; done; echo broken >&2; exit 3`, folder, title: "a" });
+  // Windows has no POSIX process group. As with a dev server there, the
+  // inherited input pipe must close even if its launcher has already exited.
+  write("background.cjs", `require("./server.cjs");
+    if (process.platform === "win32") process.stdin.on("end", () => process.exit(0)).resume();`);
+  write("launch.cjs", `const server = require("node:child_process").spawn(process.execPath, ["background.cjs", "0", "127.0.0.1", "b"], { stdio: ["inherit", "pipe", "inherit"] });
+    server.stdout.once("data", () => { require("node:fs").writeSync(2, "broken"); process.exit(3); });`);
+  const { id } = running.start({ chat: "c1", command: `${NODE} launch.cjs`, folder, title: "a" });
   const over = await running.ready(id).then((one) => (one.state === "ended" ? one : until(() => running.of("c1").find(({ state }) => state === "ended"))));
   assert.equal(over.exit, 3);
   assert.match(running.log(id), /broken/);
   await running.stop(id);
-  assert.ok(!lives(pid("b")));
+  await until(() => !lives(pid("b")));
   write("fails.cjs", "throw new Error('no config')");
   const failed = await running.ready(running.start({ chat: "c1", command: `${NODE} fails.cjs`, folder, title: "b" }).id);
   assert.deepEqual([failed.state, failed.code, failed.exit], ["ended", "failed", 1]);
@@ -89,14 +97,17 @@ test("a server that lets go of its parents ends as well", { skip: process.platfo
 });
 
 test("only a port that a program of this start listens on is ever given out", async (t) => {
-  const { folder, running } = setup(t);
+  const { folder, running, write } = setup(t);
   const other = http.createServer((_q, r) => r.end("somebody else's")).listen(0, "127.0.0.1");
   await once(other, "listening");
   t.after(() => other.close());
   const { port } = other.address();
   // It names the port of another program and never gets one of its own.
-  const { id } = running.start({ chat: "c1", command: `echo http://localhost:${port}; sleep 30`, folder, title: "a", port });
-  assert.equal((await running.ready(id, { limit: 400 })).state, "starting");
+  write("announce.cjs", `console.log("http://localhost:${port}"); setTimeout(() => {}, 30000);`);
+  const { id } = running.start({ chat: "c1", command: `${NODE} announce.cjs`, folder, title: "a", port });
+  await until(() => running.log(id).includes(`localhost:${port}`));
+  await running.tick();
+  assert.equal(running.get(id).state, "starting");
   assert.equal(await running.address(id), null);
   await running.stop(id);
   // The port was its own and is somebody else's by now.
@@ -118,10 +129,10 @@ test("a port that is taken is named as the reason", async (t) => {
 
 test("there is a limit for a chat and one for the computer", async (t) => {
   const { folder, running } = setup(t);
-  for (let i = 0; i < MOST_PER_CHAT; i += 1) running.start({ chat: "c1", command: "sleep 30", folder, title: String(i) });
+  for (let i = 0; i < MOST_PER_CHAT; i += 1) running.start({ chat: "c1", command: WAIT, folder, title: String(i) });
   assert.equal(running.full("c1"), "many_here");
-  assert.throws(() => running.start({ chat: "c1", command: "sleep 30", folder, title: "x" }), { code: "many_here" });
-  for (let i = 0; i < MOST_PER_CHAT; i += 1) running.start({ chat: "c2", command: "sleep 30", folder, title: String(i) });
+  assert.throws(() => running.start({ chat: "c1", command: WAIT, folder, title: "x" }), { code: "many_here" });
+  for (let i = 0; i < MOST_PER_CHAT; i += 1) running.start({ chat: "c2", command: WAIT, folder, title: String(i) });
   assert.equal(running.full("c3"), "many");
   await running.forget("c1");
   assert.deepEqual(running.of("c1"), []);
@@ -136,7 +147,7 @@ test("one that takes too much memory ends, and so does the largest when the comp
   await running.stop(id);
   running.largest = Infinity;
   running.free = async () => 0;
-  const small = running.start({ chat: "c1", command: "sleep 30", folder, title: "small" });
+  const small = running.start({ chat: "c1", command: WAIT, folder, title: "small" });
   const large = running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "large" });
   await until(() => running.of("c1").find((one) => one.id === large.id).code === "memory");
   running.free = async () => Infinity;
@@ -168,8 +179,8 @@ test("nobody looks for long: it ends, sooner on battery, and never while an answ
 
 test("a right that is gone ends it", async (t) => {
   const { folder, running } = setup(t);
-  running.start({ chat: "c1", command: "sleep 30", folder, title: "a", device: "k1" });
-  running.start({ chat: "c2", command: "sleep 30", folder, title: "b", device: "k2" });
+  running.start({ chat: "c1", command: WAIT, folder, title: "a", device: "k1" });
+  running.start({ chat: "c2", command: WAIT, folder, title: "b", device: "k2" });
   running.enforce(({ right }) => (right.device === "k1" ? "cancelled" : ""));
   assert.deepEqual([running.of("c1")[0].code, running.of("c2")[0].state], ["access", "starting"]);
 });
@@ -183,7 +194,7 @@ test("after a crash what is left ends, nothing begins again, and nobody else's p
   const saved = fs.readFileSync(file, "utf8");
   // The system says to the second when a program began.
   await sleep(1100);
-  const stranger = spawn("sleep", ["30"], { stdio: "ignore" });
+  const stranger = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
   t.after(() => stranger.kill());
   const [entry] = JSON.parse(saved).entries;
   assert.ok(entry.birth && entry.mark);
@@ -233,12 +244,13 @@ test("the program ends: everything ends with it, and nothing starts any more", a
   await running.ready(running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "a" }).id);
   await running.shutdown();
   assert.ok(!lives(pid()));
-  assert.throws(() => running.start({ chat: "c1", command: "sleep 1", folder, title: "b" }), { code: "shut" });
+  assert.throws(() => running.start({ chat: "c1", command: WAIT, folder, title: "b" }), { code: "shut" });
 });
 
 test("the output stays small, without colours and without every step of a progress bar", async (t) => {
-  const { folder, running } = setup(t);
-  const { id } = running.start({ chat: "c1", folder, title: "a", command: `${NODE} -e 'for (let i = 0; i < 20000; i++) console.log("line " + i); process.stdout.write("10%\\r50%\\r"); console.log("\\x1b[31mred\\x1b[0m"); setTimeout(() => {}, 30000)'` });
+  const { folder, running, write } = setup(t);
+  write("output.cjs", `for (let i = 0; i < 20000; i++) console.log("line " + i); process.stdout.write("10%\\r50%\\r"); console.log("\\x1b[31mred\\x1b[0m"); setTimeout(() => {}, 30000)`);
+  const { id } = running.start({ chat: "c1", folder, title: "a", command: `${NODE} output.cjs` });
   await until(() => /red/.test(running.log(id)));
   assert.equal(running.log(id, { tail: 2 }), "line 19999\nred");
   assert.ok(running.get(id).log.length <= 64 * 1024);
