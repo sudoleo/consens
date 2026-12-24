@@ -86,6 +86,12 @@ describe(":has() in the app's stylesheets", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("is never asked of just any element: each one added to an answer would style all of its blocks again", () => {
+    const offenders = RULES.filter(({ selector }) => splitSelectors(selector)
+      .some(one => compounds(one).some(part => part.startsWith(":has("))));
+    expect(offenders).toEqual([]);
+  });
+
   it("does not grow: a script that knows the state sets a class instead", () => {
     expect(RULES.length).toBeLessThanOrEqual(220);
   });

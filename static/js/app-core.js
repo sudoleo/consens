@@ -81,7 +81,7 @@
 
     const maxQuestionLength = 64;
     const shortened = normalized.length > maxQuestionLength
-      ? `${normalized.slice(0, maxQuestionLength - 1).trimEnd()}…`
+      ? `${normalized.slice(0, maxQuestionLength - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()}…`
       : normalized;
     setTitle(`${shortened} | consens.io`);
     if (heading) heading.textContent = shortened;

@@ -351,7 +351,7 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 /* The app shows the picture itself: an image the agent named in its text
    (a file name or VM path, never loadable) leaves no placeholder there
    (markdown-stream.js is-local-ref). */
-:has(> .agent-answer-pictures:not([hidden])) > .consensus-answer-body :is(.blocked-remote-image.is-local-ref:not(.is-unresolved), .local-ref-line:not(:has(.is-unresolved))),
+.consensus-answer-body:has(~ .agent-answer-pictures:not([hidden])) :is(.blocked-remote-image.is-local-ref:not(.is-unresolved), .local-ref-line:not(:has(.is-unresolved))),
 .consensus-answer-body:has(.md-picture:not(:empty)) :is(.blocked-remote-image.is-local-ref:not(.is-unresolved), .local-ref-line:not(:has(.is-unresolved))) { display: none; }
 
 /* ---- A page the agent shared (vm_share_file of an HTML file) ----

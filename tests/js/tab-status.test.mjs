@@ -80,6 +80,12 @@ describe("tab status", () => {
     expect(window.document.title).toBe("Working… · consens.io");
   });
 
+  it("cuts a long question before an emoji, never through it", () => {
+    const app = boot(["static/js/app-core.js"]);
+    app.window.App.setAppTitle(`${"a".repeat(62)}\u{1F600} and more words behind it`);
+    expect(app.title()).toBe(`${"a".repeat(62)}… | consens.io`);
+  });
+
   // Each projection of the visible run sets the page title again
   // (App.setAppTitle from run-view.js and agent-chat.js), right after the
   // registry event: a Compare run did it with every streamed chunk and wiped
