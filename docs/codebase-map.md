@@ -8022,7 +8022,10 @@ Run-Zeile wird sofort die gespeicherte Zeile des Chats mit Menü
 (`App.bookmarkUi.settleStopped`, Meta vorläufig in `bookmarksData`, wenn der
 Chat dort noch fehlt), Löschen geht ohne Reload. Ein temporärer Chat beginnt
 nach dem Stop seiner ersten Nachricht neu, ein Stop vor dem Absenden behält
-nichts. Eine gescheiterte Folge-Nachricht und eine gestoppte im temporären Chat
+nichts. Wird der Chat nach einem Wechsel wieder geöffnet, kommt er vom Server oder
+Rechner: Eine frühere Antwort dieser Seite steht nicht mehr für ihn, sobald eine
+spätere Nachricht hinausging und scheiterte oder gestoppt wurde
+(`run-registry.js findByBookmarkId`). Eine gescheiterte Folge-Nachricht und eine gestoppte im temporären Chat
 lassen die Basis davor gewählt, auch mit begonnener Prüfung: Ohne Basis begänne
 die nächste Nachricht still einen anderen Chat. Nach dem Absenden liegt `{at, body, title, followup, settings,
 attachmentMeta, stop?, queue?}` in `sessionStorage["agent_pending_runs_<uid>"]` (≤ 4,

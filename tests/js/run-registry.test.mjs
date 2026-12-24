@@ -348,6 +348,23 @@ describe("App.runRegistry", () => {
     dom.window.close();
   });
 
+  it.each(["canceled", "failed"])("leaves a chat to its saved copy when a later message of it was %s there", status => {
+    const { registry, dom } = bootRegistry();
+    const bookmarkId = "bookmark-shared";
+    const successful = registry.create(spec("Successful", { bookmarkId }));
+    registry.setStatus(successful.runId, "succeeded");
+    const later = registry.create(spec("Later", { bookmarkId }));
+    later.metadata.requestSent = true;
+    expect(registry.findByBookmarkId(bookmarkId)).toBe(later);
+    registry.setStatus(later.runId, status);
+    expect(registry.findByBookmarkId(bookmarkId)).toBe(null);
+
+    const next = registry.create(spec("Next", { bookmarkId }));
+    registry.setStatus(next.runId, "succeeded");
+    expect(registry.findByBookmarkId(bookmarkId)).toBe(next);
+    dom.window.close();
+  });
+
   it("owns costly post-actions under the same admission and logout boundary", () => {
     const { registry, window, dom } = bootRegistry();
     const runA = registry.create(spec("Action A"));

@@ -697,22 +697,22 @@
     renderVisible();
   }
 
+  // The run that shows this chat as it is now, or null where only its saved
+  // copy does. A follow-up that failed or was stopped knows just itself and
+  // never stands for the chat. Did it reach the server, it is a turn there,
+  // and the answer before it is no longer the chat's last either.
   function findByBookmarkId(bookmarkId) {
     const id = cleanId(bookmarkId);
     if (!id) return null;
-    const matches = Array.from(runs.values()).filter(context => (
-      context.bookmark.id === id
-      && context.bookmark.deleted !== true
-      // A failed/canceled follow-up is only a diagnostic run snapshot. It must
-      // not shadow the last authoritative server bookmark when that bookmark
-      // is opened again.
-      && (EXECUTING.has(context.status) || context.status === "succeeded")
-      // Nor may a follow-up resumed after a reload (agent-chat.js resume)
-      // once saved: it knows none of its chat's earlier turns.
-      && !(context.status === "succeeded" && context.metadata?.historyMissing)
-    ));
-    matches.sort((left, right) => right.createdAt - left.createdAt);
-    return matches[0] || null;
+    const matches = Array.from(runs.values()).reverse()
+      .filter(context => context.bookmark.id === id && context.bookmark.deleted !== true)
+      .sort((left, right) => right.createdAt - left.createdAt);
+    const executing = matches.find(context => EXECUTING.has(context.status));
+    if (executing) return executing;
+    const last = matches.find(context => context.status === "succeeded" || context.metadata?.requestSent);
+    // Nor does a follow-up resumed after a reload (agent-chat.js resume) once
+    // saved: it knows none of its chat's earlier turns.
+    return last?.status === "succeeded" && !last.metadata?.historyMissing ? last : null;
   }
 
   function list() {
