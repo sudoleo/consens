@@ -721,7 +721,8 @@ nicht mit `recover_only`. Eine fortgesetzte Antwort („Weiter“) bringt keine 
 Die KI eines Chats kann ein Bild erstellen oder Bilder des Chats ändern lassen: mit dem
 Werkzeug `create_image` (`connect/pictures.mjs`), vom Bildmodell bei consens
 ([`docs/agent-mode.md`](agent-mode.md#bilder-erzeugen-und-ändern-create_image)), auf das
-Tageskontingent gebucht.
+Tageskontingent gebucht. Bis dahin hält jedes laufende Bild dort `NEEDED_NANOS` frei; reicht
+der Rest des Tages dafür nicht, kommt `allowance_reached` ohne Anfrage.
 
 **Erlaubnis** wie bei den [Modellen von consens](#modelle-von-consens-als-helfer): Der Nutzer
 schreibt `@Bild` (englisch `@Image`, beide gelten in jeder Sprache) in die Nachricht. Der
