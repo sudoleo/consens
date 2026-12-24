@@ -382,6 +382,11 @@ def test_what_stands_beside_the_model(browser, phase4_server, view, language):  
                 "el => [...el.querySelectorAll('*')].filter(item => item.getClientRects().length && item.scrollWidth > item.clientWidth + 1 && getComputedStyle(item).overflowX !== 'visible').map(item => `${item.className} ${item.textContent}`)")
             assert not cut or view[0] == 320, cut
             snap(page, f"{number}-{tag}")
+            if view[0] > 700:
+                # A long folder name gives way, not the model.
+                page.locator(".composer-access-name").evaluate("el => { el.textContent = 'a-folder-with-a-very-long-name-2026'; }")
+                assert page.locator(".agent-model-picker .model-picker-display-text").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+                assert page.locator(".composer-access-name").evaluate("el => el.clientWidth") >= 60
             if "leer" in number:
                 open_models(page)
                 menu_level(page, "checker")
