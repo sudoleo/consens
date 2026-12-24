@@ -267,10 +267,14 @@ def prepare(root, process_id, command, cwd, seconds=60):
 
 
 def wait_for(path, seconds=15):
+    """The shell makes the file before it writes into it: only with its text it counts."""
     end = time.monotonic() + seconds
-    while time.monotonic() < end and not Path(path).exists():
+
+    def written():
+        return Path(path).exists() and Path(path).stat().st_size > 0
+    while time.monotonic() < end and not written():
         time.sleep(.2)
-    return Path(path).exists()
+    return written()
 
 
 def test_the_supervisor_runs_a_command_to_its_end(shell, tmp_path):
