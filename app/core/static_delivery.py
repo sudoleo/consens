@@ -143,26 +143,29 @@ def static_cache_control(path: str, query_string: str = "") -> "str | None":
 _MAX_FILE_PATH = 512
 
 
+def _names_a_file(path: str, static_root: Path = STATIC_ROOT) -> bool:
+    """Whether ``path`` is the one spelling of a place below /static. A
+    request can spell a file's path in endless ways (dot segments, doubled
+    slashes), so whatever keeps an entry per path asks here first."""
+    if len(path) > _MAX_FILE_PATH:
+        return False
+    root = static_root.resolve()
+    try:
+        target = (root.parent / path.lstrip("/")).resolve()
+    except (OSError, ValueError):
+        return False
+    return target.is_relative_to(root) and path == f"/{root.name}/{target.relative_to(root).as_posix()}"
+
+
 def _is_current_version(path: str, digest: str) -> bool:
     """Whether ``digest`` is the hash asset_url gives ``path`` now.
 
     During a deploy the new page can ask an old instance for a new hash (or
     the other way round): pinned for a year, the old bytes would stay in the
     browser and the CDN under the new URL. Only files below /static are
-    hashed, and only under the one spelling of their path: asset_url keeps
-    an entry per path it is given, and a request can spell a file's path in
-    endless ways (dot segments, doubled slashes).
+    hashed.
     """
-    if len(path) > _MAX_FILE_PATH:
-        return False
-    root = STATIC_ROOT.resolve()
-    try:
-        target = (root.parent / path.lstrip("/")).resolve()
-    except (OSError, ValueError):
-        return False
-    if not target.is_relative_to(root) or path != f"/static/{target.relative_to(root).as_posix()}":
-        return False
-    return asset_url(path) == f"{path}?v={digest}"
+    return _names_a_file(path) and asset_url(path) == f"{path}?v={digest}"
 
 
 def _media_type(headers: Headers) -> str:
@@ -244,6 +247,8 @@ class CompressedFiles:
         with self._lock:
             if key in self._asked or key[2] > self.MAX_FILE or self._size >= self.MAX_BYTES:
                 return
+            if content is None and not _names_a_file(key[0], self.root):
+                return
             self._asked.add(key)
         self._work.submit(self._make, key, content)
 
@@ -257,8 +262,12 @@ class CompressedFiles:
         except Exception as exc:
             logging.warning("static file not compressed: %s category=%s", key[0], safe_exception(exc))
             return
+        size = sum(map(len, made.values()))
         with self._lock:
-            self._size += sum(map(len, made.values()))
+            # Many can have been queued before the first of them was counted.
+            if self._size + size > self.MAX_BYTES:
+                return
+            self._size += size
             self._made[key] = made
 
     def warm(self) -> None:

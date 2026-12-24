@@ -337,3 +337,25 @@ def test_a_file_that_may_change_is_never_kept_compressed(tmp_path):
     _made(files, APP_JS)
     (tmp_path / APP_JS.lstrip("/")).write_text("changed();\n" * 400)
     assert client.get(APP_JS, headers={"Accept-Encoding": "gzip"}).text == "changed();\n" * 400
+
+
+def test_a_file_is_kept_compressed_under_one_spelling_and_never_beyond_the_room_for_all(tmp_path):
+    client, files, text = _small_site(tmp_path)
+    # %2e: the client itself would tidy up a plain dot.
+    for spelling in ("/static//dist/app.0123456789ab.js", "/static/%2e/dist/app.0123456789ab.js", "/static/dist//app.0123456789ab.js",
+                     "/static/dist/%2e%2e/dist/app.0123456789ab.js", "/static/%2e%2e/static/dist/app.0123456789ab.js"):
+        client.get(spelling, headers={"Accept-Encoding": "gzip"})
+        assert files.get(spelling.replace("%2e", "."), {"gzip"}) is None
+    assert not files._asked and not files._made
+    files.get(APP_JS, {"gzip"})
+    _made(files, APP_JS)
+    # All of these are queued before the first one is counted.
+    files.MAX_BYTES = files._size * 3
+    dist = tmp_path / "static" / "dist"
+    names = [f"/static/dist/more{number}.0123456789ab.js" for number in range(12)]
+    for name in names:
+        (dist / name.rsplit("/", 1)[1]).write_text(text)
+    for name in names:
+        files._queue(files._key(name))
+    files._work.shutdown(wait=True)
+    assert len(files._made) == 3 and files._size == sum(len(data) for made in files._made.values() for data in made.values()) <= files.MAX_BYTES
