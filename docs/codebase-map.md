@@ -795,7 +795,7 @@ sichtbaren Bereich. „Demo ansehen“ springt zum Film.
 
 In `#harness` zeigt der stumme Hauptfilm eine Reiseplanung: Frage und
 Antwort, eine rot markierte Etappe mit Anmerkung und Quelle, die Korrektur
-per „Jetzt aktualisieren“, ein erstelltes Titelbild und eine Watch, die sich
+per „Jetzt übernehmen“, ein erstelltes Titelbild und eine Watch, die sich
 Wochen später meldet. Die Bilder sind Zustände der echten App mit
 nachgestellten Antworten. Die fünf Kapitel beginnen bei `#harness`, `#notes`,
 `#refinement`, `#picture` und `#follow-up`. In `templates/landing.html` steht
@@ -9479,8 +9479,8 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
 
 - Standardmäßig hält `agent-corrections.js` (`App.agentCorrections.create`,
   vor `agent-review.js`) die lokale Lesefassung am Antwortkörper
-  (`body._corrections`). Die Kopfzeile bietet Anzahl und „Jetzt aktualisieren“
-  für alle Änderungen, auf schmalen Flächen „Aktualisieren (2)“ mit der
+  (`body._corrections`). Die Kopfzeile bietet Anzahl und „Jetzt übernehmen“
+  für alle Änderungen, auf schmalen Flächen „2 Korrekturen übernehmen“ mit der
   jeweiligen Anzahl. Die Leiste steht vor dem Aktivitäts-`details` auf
   derselben Zeile. Dessen `summary` zeigt rechts „Details“ mit dem
   aufklappenden Pfeil. In schmalen Spalten bleibt der Text für Screenreader erhalten. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
