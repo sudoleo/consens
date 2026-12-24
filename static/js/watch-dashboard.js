@@ -29,6 +29,7 @@
     release: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg>',
     news: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h5m-5 3h5m4-3h1m-1 3h1"/></svg>',
     eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
   };
@@ -157,9 +158,15 @@
     return watch.status === 'active' && (watch.looking === true || firstRunPending(watch));
   }
 
+  // Something that runs once (agent_watches.ONCE).
+  const isOnce = watch => watch.interval === 'once';
+  const unrun = watch => isOnce(watch) && watch.status === 'done' && !['ran', 'user'].includes(watch.ended);
+
   // The one line under the task: what its last run found, or where it stands.
   function lineOf(watch) {
     const last = shownRun(watch);
+    if (unrun(watch)) return App.watchFields.unrunLine(watch.ended);
+    if (isOnce(watch) && !last?.summary) return looking(watch) ? App.t('Running now.') : App.t('Once', null, 'watch schedule');
     const summary = last?.summary || '';
     if (watch.status === 'done') {
       if (watch.ended === 'goal') return summary || App.t('It reached its goal.');
@@ -237,6 +244,7 @@
     const frame = el('span', 'aw-picture' + (size ? ' is-' + size : ''));
     frame.setAttribute('aria-hidden', 'true');
     const image = watch.image;
+    const symbol = SVG[isOnce(watch) ? 'clock' : 'eye'];
     if (image?.url) {
       frame.classList.add('is-' + (['item', 'article', 'logo'].includes(image.kind) ? image.kind : 'item'));
       const img = el('img');
@@ -246,12 +254,12 @@
       img.decoding = 'async';
       img.addEventListener('error', () => {
         frame.className = 'aw-picture is-symbol' + (size ? ' is-' + size : '');
-        frame.innerHTML = SVG.eye;
+        frame.innerHTML = symbol;
       }, { once: true });
       frame.append(img);
     } else {
       frame.classList.add('is-symbol');
-      frame.innerHTML = SVG.eye;
+      frame.innerHTML = symbol;
     }
     return frame;
   }
@@ -289,7 +297,8 @@
   }
 
   // What a row says, whatever it is. `sign`: why it is new. `at` orders it.
-  const SIGNS = { needs: 'Needs you', found: 'Found something', goal: 'Goal reached', ended: 'Ended', failed: 'Did not finish' };
+  const SIGNS = { needs: 'Needs you', found: 'Found something', goal: 'Goal reached', ended: 'Ended', failed: 'Did not finish',
+    ran: 'Done', unrun: 'Did not run' };
 
   function signDot(sign) {
     const dot = el('span', 'aw-sign is-' + sign);
@@ -297,11 +306,14 @@
     return dot;
   }
 
+  // One that never ran in a chat of its own: its panel says why.
+  const chatless = watch => unrun(watch) && chatPending(watch);
+
   function watchEntry(watch) {
     const state = stateOf(watch);
     const now = looking(watch);
     const run = shownRun(watch);
-    const sign = state === 'needs' ? 'needs' : state !== 'fresh' ? '' : watch.ended === 'goal' ? 'goal' : watch.status === 'done' ? 'ended' : 'found';
+    const sign = state === 'needs' ? 'needs' : state !== 'fresh' ? '' : unrun(watch) ? 'unrun' : isOnce(watch) ? 'ran' : watch.ended === 'goal' ? 'goal' : watch.status === 'done' ? 'ended' : 'found';
     const group = sign ? 'new' : state === 'ended' ? 'ended' : watch.status === 'paused' ? 'paused' : now || daysTo(watch.next_run_at) === 0 ? 'today' : 'upcoming';
     // Its group already says "Paused" or "Ended"; what it found stays.
     const quiet = !isFinding(watch) && run?.outcome !== 'needs_you'
@@ -309,8 +321,8 @@
     const past = group === 'new' || group === 'ended';
     return { id: watch.id, group, sign, now, at: (past ? run?.at || watch.created_at : watch.next_run_at) || '', mark: picture(watch), title: watch.task,
       line: quiet ? '' : lineOf(watch), own: isFinding(watch),
-      when: past ? [run?.at ? App.format.relative(run.at) : ''] : now ? [App.t('Looking now')] : group === 'paused' ? [] : ahead(watch.next_run_at),
-      open: opener => (sign ? openChat(watch) : openDetail(watch.id, opener)) };
+      when: past ? [run?.at ? App.format.relative(run.at) : ''] : now ? [App.t(isOnce(watch) ? 'Running now' : 'Looking now')] : group === 'paused' ? [] : ahead(watch.next_run_at),
+      dialog: !sign || chatless(watch), open: opener => (sign && !chatless(watch) ? openChat(watch) : openDetail(watch.id, opener)) };
   }
 
   function planEntry(item) {
@@ -326,7 +338,7 @@
       open: opener => openDetail(item.key, opener) };
   }
 
-  function row({ id, group, sign, now, mark, title, line, own, when, away, open: run }) {
+  function row({ id, group, sign, now, mark, title, line, own, when, away, dialog = true, open: run }) {
     const item = el('li', 'aw-row is-' + group + (away ? ' is-away' : ''));
     item.dataset.watchId = id;
     const open = el('button', 'aw-open');
@@ -346,7 +358,7 @@
       if (time) box.append(el('span', day ? 'aw-when-hour' : '', (day ? ', ' : '') + time));
       open.append(box);
     }
-    if (!sign || planById(id)) open.setAttribute('aria-haspopup', 'dialog');
+    if (dialog) open.setAttribute('aria-haspopup', 'dialog');
     open.addEventListener('click', () => run(open));
     item.append(open);
     return item;
@@ -498,7 +510,7 @@
     const info = page.data;
     if (!info || !page.composer) return;
     page.composer.setOptions({ intervals: Array.isArray(info.intervals) ? info.intervals : undefined,
-      limitReached: Number(info.active_count) >= Number(info.active_limit) });
+      limitReached: Number(info.active_count) >= Number(info.active_limit), once: info.once });
   }
 
   // --- the foot: where findings go, the ended ones, the archive -----------------------
@@ -763,6 +775,11 @@
       native ? App.t('Back to {page}', { page: App.t('Scheduled') }) : App.t(phone() ? 'Back' : 'Close'));
     renderDetail();
     // Its card has done its work; the panel says it now.
+    const watch = watchById(id);
+    if (watch?.unread && chatless(watch)) {
+      seen(watch);
+      draw();
+    }
     const task = planById(id);
     if (task && App.planSchedules.attention(task)) {
       App.planSchedules.look(task);
@@ -777,12 +794,18 @@
     if (page.detail?.sheet.dialog.open) App.modalDialog?.close(page.detail.sheet.dialog);
   }
 
+  function onceStatus(watch) {
+    if (watch.status === 'done') return App.t(watch.ended === 'user' ? 'Deleted' : unrun(watch) ? 'Did not run' : 'Done');
+    return looking(watch) ? App.t('Running now') : App.t('Runs {when}', { when: App.format.upcoming(watch.next_run_at) });
+  }
+
   function statusLine(watch) {
     const p = el('p', 'wd-detail-status');
     const tone = watch.status === 'active' ? (looking(watch) ? 'is-now' : 'is-on')
       : watch.status === 'paused' ? 'is-off' : watch.ended === 'goal' ? 'is-on' : 'is-off';
     let text;
-    if (watch.status === 'active') {
+    if (isOnce(watch)) text = onceStatus(watch);
+    else if (watch.status === 'active') {
       text = looking(watch) ? App.t('Running · looking now') : watch.next_run_at
         ? App.t('Running · next look {when}', { when: App.format.upcoming(watch.next_run_at) }) : App.t('Running');
     } else if (watch.status === 'paused') {
@@ -831,6 +854,15 @@
     axis.append(el('span', '', App.format.date(looks[0].at)),
       el('span', '', watch.status === 'active' ? App.t('Next look') : App.format.date(looks[looks.length - 1].at)));
     box.append(said, strip, axis);
+    return box;
+  }
+
+  // A one-time task: its result or why there is none, and nothing before it ran.
+  function outcomeOf(watch) {
+    if (watch.status !== 'done' || watch.ended === 'user') return null;
+    const box = el('section', 'wd-finds');
+    const own = isFinding(watch) && !unrun(watch);
+    box.append(el('h3', 'wd-finds-title', App.t('Result')), (own ? data : el)('p', 'wd-find-text', lineOf(watch)));
     return box;
   }
 
@@ -978,7 +1010,7 @@
     const rowBox = el('div', 'wd-setting is-editing');
     rowBox.dataset.key = 'schedule';
     const picker = App.watchComposer.schedulePicker({ schedule: page.detail.draft?.schedule || scheduleNow(watch),
-      allowed: page.data?.intervals || ['daily', 'weekly'],
+      allowed: isOnce(watch) ? ['once'] : page.data?.intervals || ['daily', 'weekly'],
       onChange(value) { page.detail.draft = { ...page.detail.draft, schedule: value }; } });
     const actions = el('div', 'wd-edit-actions');
     const cancel = button('text-link', App.t('Cancel'), () => {
@@ -994,7 +1026,7 @@
       // Its time stays in its own time zone ("Daily at 08:00 (Berlin time)"),
       // edited from anywhere; the reader's only for a Watch that has none.
       const changed = await act(watch, '', { method: 'PATCH', body: { interval: value.interval, run_time: value.run_time,
-        run_weekday: value.run_weekday, run_day: value.run_day, timezone: watch.timezone || (() => {
+        run_weekday: value.run_weekday, run_day: value.run_day, ...(isOnce(watch) ? { run_date: value.run_date } : {}), timezone: watch.timezone || (() => {
           try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { return 'UTC'; }
         })() } });
       save.disabled = false;
@@ -1032,15 +1064,15 @@
       control.dataset.focusKey = key;
       return control;
     };
-    box.append(page.detail.editing === 'goal' ? goalEditor(watch)
+    if (!isOnce(watch)) box.append(page.detail.editing === 'goal' ? goalEditor(watch)
       : setting('goal', App.t(nativeTabs() ? 'End condition' : 'Done when'), watch.goal || App.t('Runs until you end it'),
         { valueData: Boolean(watch.goal), action: change('goal', App.t(watch.goal ? 'Change' : 'Add')) }));
     const schedule = scheduleOf(watch);
     const scheduleRow = page.detail.editing === 'schedule' ? scheduleEditor(watch)
-      : setting('schedule', App.t('How often'), schedule, { action: change('schedule', App.t('Change')) });
+      : setting('schedule', App.t(isOnce(watch) ? 'When' : 'How often'), schedule, { action: change('schedule', App.t('Change')) });
     scheduleRow.querySelector('.wd-setting-value')?.setAttribute('data-i18n-skip', '');
     box.append(scheduleRow);
-    box.append(toggle('email', App.t('Email'), App.t('When a look finds something'), watch.email_enabled,
+    box.append(toggle('email', App.t('Email'), App.t(isOnce(watch) ? 'With the result' : 'When a look finds something'), watch.email_enabled,
       value => act(watch, '', { method: 'PATCH', body: { email_enabled: value } }).then(() => renderDetail({ focus: 'email' }))));
     const telegram = telegramSetting(watch);
     if (telegram) box.append(telegram);
@@ -1153,20 +1185,22 @@
     parts.title.textContent = watch.task;
     parts.title.setAttribute('data-i18n-skip', '');
     parts.head.replaceChildren(picture(watch, 'large'));
-    const sections = [statusLine(watch), activity(watch), finds(watch)].filter(Boolean);
+    const once = isOnce(watch);
+    const sections = (once ? [statusLine(watch), outcomeOf(watch)] : [statusLine(watch), activity(watch), finds(watch)]).filter(Boolean);
     if (watch.status === 'active' || watch.status === 'paused') sections.push(settings(watch));
     const actions = el('div', 'wd-detail-actions');
     const chat = button('wd-button is-primary is-wide', App.t('Open chat'), () => openChat(watch));
     chat.dataset.focusKey = 'chat';
-    actions.append(chat);
+    // Its own chat comes with its run: nothing to open before.
+    if (!once || !chatPending(watch)) actions.append(chat);
     if (watch.status === 'active' || watch.status === 'paused') {
       const more = el('div', 'wd-detail-more');
       const pause = button('wd-button', App.t(watch.status === 'active' ? 'Pause' : 'Resume'),
         () => act(watch, watch.status === 'active' ? '/pause' : '/resume').then(() => renderDetail({ focus: 'pause' })));
       pause.dataset.focusKey = 'pause';
-      const stop = button('wd-button is-danger', App.t('End Watch'), () => end(watch));
+      const stop = button('wd-button is-danger', App.t(once ? 'Delete task' : 'End Watch'), () => end(watch));
       stop.dataset.focusKey = 'end';
-      more.append(pause, stop);
+      more.append(...(once ? [stop] : [pause, stop]));
       actions.append(more);
     }
     parts.main.replaceChildren(...sections, actions);
@@ -1288,6 +1322,9 @@
     }, FOLLOW_DELAYS[Math.min(page.followTries, FOLLOW_DELAYS.length - 1)]);
   }
 
+  // Deleted before it ran: gone at once, whatever the server still keeps.
+  const deleted = watch => isOnce(watch) && watch.ended === 'user';
+
   // The list alone decides when the page is drawn; the rest follows by itself.
   async function load() {
     const token = ++page.token;
@@ -1301,7 +1338,7 @@
     // Nor may it turn into a list a moment later, where a computer has tasks to show.
     if (!page.data && idle(agent)) await others;
     if (token !== page.token) return false;
-    page.data = agent;
+    page.data = { ...agent, watches: (agent.watches || []).filter(watch => !deleted(watch)) };
     return true;
   }
 
@@ -1454,9 +1491,12 @@
     page.token += 1;
     const list = page.data.watches || (page.data.watches = []);
     const index = list.findIndex(item => item.id === watch.id);
-    if (index >= 0) list[index] = watch;
+    if (deleted(watch)) page.data.watches = list.filter(item => item.id !== watch.id);
+    else if (index >= 0) list[index] = watch;
     else list.unshift(watch);
-    page.data.active_count = list.filter(item => item.status === 'active').length;
+    const active = page.data.watches.filter(item => item.status === 'active');
+    page.data.active_count = active.filter(item => !isOnce(item)).length;
+    if (page.data.once) page.data.once.active_count = active.filter(isOnce).length;
     draw();
   }
 
@@ -1473,15 +1513,19 @@
     }
   }
 
+  // Seen at once here; the chat marks it on the server too (agentWatch.opened).
+  function seen(watch) {
+    watch.unread = false;
+    ui().api('POST', `/agent/watches/${encodeURIComponent(watch.id)}/seen`, {}).catch(() => {});
+  }
+
   function openChat(watch) {
     if (watch.unread) {
-      // Seen at once here; the chat marks it on the server too (agentWatch.opened).
-      watch.unread = false;
-      ui().api('POST', `/agent/watches/${encodeURIComponent(watch.id)}/seen`, {}).catch(() => {});
+      seen(watch);
       draw();
     }
     if (chatPending(watch)) {
-      App.toast?.({ message: App.t(firstRunPending(watch) ? 'Its first look is under way. Its chat appears in a moment.'
+      App.toast?.({ message: App.t(isOnce(watch) ? 'Its chat appears once it has run.' : firstRunPending(watch) ? 'Its first look is under way. Its chat appears in a moment.'
         : watch.status === 'done' ? 'It ended before its first look, so it has no chat.'
           : 'Its chat appears once it has looked for the first time.') });
       return;
@@ -1491,11 +1535,15 @@
   }
 
   async function end(watch) {
-    const confirmed = await App.confirm({ title: App.t('End this Watch?'),
-      body: App.t('It stops looking. Its chat and what it found stay.'), confirmLabel: App.t('End Watch'), danger: true });
+    const once = isOnce(watch);
+    const confirmed = await App.confirm(once
+      ? { title: App.t('Delete this task?'), body: App.t('It will not run.'), confirmLabel: App.t('Delete task'), danger: true }
+      : { title: App.t('End this Watch?'), body: App.t('It stops looking. Its chat and what it found stay.'),
+        confirmLabel: App.t('End Watch'), danger: true });
     if (!confirmed) return;
     const ended = await act(watch, '/stop');
-    if (ended) renderDetail({ focus: 'chat' });
+    if (ended && once) closeDetail();
+    else if (ended) renderDetail({ focus: 'chat' });
   }
 
   const isOpen = () => document.getElementById('watchDashboard')?.hidden === false;

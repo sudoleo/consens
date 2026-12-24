@@ -58,6 +58,9 @@ const limitGroups = [
             ['agent_watch_free_active_limit', 'Active, Free'],
             ['agent_watch_plus_active_limit', 'Active, Plus'],
             ['agent_watch_pro_active_limit', 'Active, Pro'],
+            ['agent_watch_free_once_limit', 'One-time tasks ahead, Free'],
+            ['agent_watch_plus_once_limit', 'One-time tasks ahead, Plus'],
+            ['agent_watch_pro_once_limit', 'One-time tasks ahead, Pro'],
             ['agent_watch_free_min_hours', 'Shortest interval in hours, Free'],
             ['agent_watch_plus_min_hours', 'Shortest interval in hours, Plus'],
             ['agent_watch_pro_min_hours', 'Shortest interval in hours, Pro'],
@@ -2093,6 +2096,7 @@ function formatAdminTime(value) {
 
 const WATCH_INTERVALS = { hourly: 'hourly', every_6_hours: 'every 6 hours', daily: 'daily', weekdays: 'Monday to Friday', weekly: 'weekly', monthly: 'monthly' };
 function watchSchedule(watch) {
+    if (watch.interval === 'once') return `once on ${watch.run_date} at ${watch.run_time}`;
     const day = watch.run_weekday ? ` on ${watch.run_weekday}` : watch.run_day ? ` on day ${watch.run_day}` : '';
     const time = watch.run_time ? ` at ${watch.run_time}` : '';
     return `${WATCH_INTERVALS[watch.interval] || watch.interval}${day}${time}`;
@@ -2106,7 +2110,7 @@ const agentWatchFailing = watch => watch.failing === true;
 const LOOK_WORDS = {
     finding: 'found something', needs_you: 'needs its owner', done: 'reached its goal', quiet: 'nothing new',
     failed: 'failed', not_started: 'did not start', cannot_run: 'cannot run', chat_gone: 'chat deleted',
-    google_data: 'chat holds Google data', already_ran: 'already ran',
+    google_data: 'chat holds Google data', missed: 'missed its time', already_ran: 'already ran',
 };
 
 function agentWatchRow(watch) {

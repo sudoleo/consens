@@ -5373,6 +5373,9 @@ erinnern …“, consens.io könne niemanden benachrichtigen. Das Tool legt
   den Rest des Chats steht), ein optionales Ziel („fertig, wenn …“, ≤ 200),
   das Intervall (`hourly`, `every_6_hours`, `daily`, `weekly`) und für
   daily/weekly Uhrzeit und Wochentag.
+- Mit `interval: "once"` und `run_date` bereitet es eine
+  [einmalige Aufgabe](#einmalige-aufgaben) vor. Liegt ihre Zeit in der Zeitzone
+  des Nutzers schon hinter ihm, lehnt es ab.
 - Es fragt lesend `agent_watches.outlook`: Hat dieser Chat schon eine Watch,
   ist ein Platz frei, welche Intervalle hat die Stufe? Ein zu kurzes Intervall
   wird das kürzeste erlaubte, mit Hinweis an das Modell. Das Modell erhält
@@ -5427,7 +5430,34 @@ nicht.
   (`agent_watch_max_runs_per_account_day`, 500), damit ein Konto nie die Läufe
   aller anderen aufbraucht. Ein Intervall, das die Stufe nicht mehr erlaubt,
   läuft ab dem nächsten Lauf im kürzesten erlaubten.
-- Unter `MOCK_LLM` bereitet „Watch: <Auftrag>“ einen Vorschlag vor.
+- Unter `MOCK_LLM` bereitet „Watch: <Auftrag>“ einen Vorschlag vor und
+  „Once: <Auftrag>“ eine einmalige Aufgabe für morgen.
+
+### Einmalige Aufgaben
+
+„Erinnere mich morgen um 9“ und „schau am 3. Januar noch einmal nach“ sind
+Watches mit `interval: "once"` (`agent_watches.ONCE`), einem Tag (`run_date`),
+einer Uhrzeit auf die Minute und einer Zeitzone. Sie laufen einmal und sind
+danach vorbei:
+
+- **Sie melden sich immer.** Wer sie anlegt, will zu dieser Zeit etwas hören.
+  Meldet der Lauf selbst etwas (`report_finding`), geht das raus, sonst der
+  Anfang seiner Antwort. Scheitert er, startet er nicht oder wäre er mehr als
+  zwei Stunden zu spät, sagt die Nachricht das und trägt den Auftrag in den
+  Worten des Nutzers, ohne einen weiteren Modell-Aufruf. So kommt eine reine
+  Erinnerung in jedem Fall an. Sie geht per Mail und Telegram und, anders als
+  bei einer Watch, auch an die Geräte des Kontos (`push.tell`, nur Art und Chat).
+- **Eigene Plätze**: Free 5, Plus 20, Pro 50 noch ausstehende
+  (`agent_watch_*_once_limit`), in jeder Stufe. Im Dokument der Plätze stehen
+  sie als `once` neben `active`. Ein Chat kann neben seiner Watch beliebig viele
+  davon haben; die Pille unter der Antwort meint weiter nur die Watch.
+- **Sie räumen sich weg**: Der Datensatz geht sieben Tage nach dem Ende
+  (`purge_once`, täglich), einer, den niemand geöffnet hat, nach dreißig. Der
+  Chat bleibt, außer die Aufgabe hatte einen eigenen und lief nie.
+- Ihr Lauf hat nur `report_finding`: Es gibt nichts zu pausieren und kein Ziel
+  (`RUN_ONCE_PROMPT`). Ändern lässt sich die Zeit, nicht der Rhythmus.
+- `GET /agent/watches` nennt ihre Plätze unter `once`, getrennt von `intervals`:
+  Eine ältere offene Seite bietet sie nicht an, statt sie falsch zu zeichnen.
 
 ### Ein geplanter Lauf
 
@@ -5477,7 +5507,8 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
 - **Melden nur mit Beleg:** `report_finding` nimmt nur eine Adresse an, die
   dieser Lauf gesehen hat (ein Suchtreffer dieser Nachricht oder eine
   Adresse in einem ihrer Werkzeugergebnisse), nie eine nur aus dem Chat oder
-  dem eigenen Text. `finish_watch` beendet die Watch, wenn ihr Ziel erreicht
+  dem eigenen Text. Ohne Adresse geht es nur, wenn der Lauf gar keine gesehen
+  hat, etwa bei einer Erinnerung an jedem Montag. `finish_watch` beendet die Watch, wenn ihr Ziel erreicht
   ist. Beide stehen am Turn (`agent_watch_run`).
 - **Ohne Ziel läuft sie weiter:** Eine Watch ohne Ziel (etwa „fasse jede neue
   EZB-Entscheidung zusammen“) hat nichts, das erreicht sein könnte. Ihr Lauf

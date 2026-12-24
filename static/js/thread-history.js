@@ -824,7 +824,8 @@
     // A Watch's run that found nothing (no finding, no end, no pause) and finished.
     quietWatchRun(turnData) {
       const run = turnData?.agent_watch_run;
-      return Boolean(turnData?.agent_settings?.watch_run) && turnData.status === "completed"
+      const scheduled = turnData?.agent_settings?.watch_run;
+      return Boolean(scheduled) && !scheduled.once && turnData.status === "completed"
         && !(run && (run.finding || run.done || run.pause));
     },
 

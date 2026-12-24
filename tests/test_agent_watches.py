@@ -87,11 +87,11 @@ def test_each_tier_has_its_shortest_interval_and_its_slots():
 
 def test_daily_runs_at_its_local_time_and_the_short_ones_by_the_hour():
     schedule = agent_watches.validate_schedule("daily", "", "", "Europe/Berlin")
-    assert schedule == {"interval": "daily", "run_time": "08:00", "run_weekday": "", "run_day": 0, "timezone": "Europe/Berlin"}
+    assert schedule == {"interval": "daily", "run_time": "08:00", "run_weekday": "", "run_day": 0, "run_date": "", "timezone": "Europe/Berlin"}
     # 12:00 UTC is 13:00 in Berlin: the next 08:00 there is tomorrow, 07:00 UTC.
     assert agent_watches.next_run(schedule, now=NOW) == datetime(2026, 11, 4, 7, 0, tzinfo=timezone.utc)
     hourly = agent_watches.validate_schedule("hourly", "09:30", "monday", "")
-    assert hourly == {"interval": "hourly", "run_time": "", "run_weekday": "", "run_day": 0, "timezone": "UTC"}
+    assert hourly == {"interval": "hourly", "run_time": "", "run_weekday": "", "run_day": 0, "run_date": "", "timezone": "UTC"}
     assert agent_watches.next_run(hourly, now=NOW) == NOW + timedelta(hours=1)
     # From a run that was due long ago: the next slot after now, not a backlog.
     assert agent_watches.next_run(hourly, now=NOW, previous=NOW - timedelta(hours=5, minutes=30)) == NOW + timedelta(minutes=30)
