@@ -4054,7 +4054,9 @@
         // Its place above the answer is there before the picture (agent-workspace.js fillMade).
         if (event.name === "create_image" && event.picture) {
           context.metadata.resourcesSeen = true;
-          if (registry.isVisible(context.runId)) App.agentWorkspace?.refresh(context.metadata.chatId);
+          // Consens' own agent says by "resources" that the file is there, a computer only by this step.
+          const there = event.status === "succeeded" && Boolean(App.connect?.chat?.(context.metadata.chatId));
+          if (registry.isVisible(context.runId)) App.agentWorkspace?.refresh(context.metadata.chatId, there);
         }
         scheduleFlush();
       } },

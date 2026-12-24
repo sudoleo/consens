@@ -7172,6 +7172,9 @@ bevor das Bild da ist, und der Text wird darunter geschrieben (`agent-workspace.
 `fillMade`, `.agent-made-pictures`). Dasselbe gilt nach Neuladen und auf einem
 zweiten Gerät, weil Schritt und Datei gespeichert sind. Darunter „Mit KI erstellt“,
 Ändern (das Bild geht als Anhang ins Eingabefeld), Herunterladen, Teilen, Entfernen.
+Solange ein solcher Platz steht, sagt die Zeile unter dem Bild, was gerade läuft
+(`agent-activity.js` `pictured`, `follow`): Eine Zeile darüber schöbe das Bild hinunter und
+ließe es mit dem ersten Wort wieder hoch. Die ausführliche Ansicht behält ihre Schritte darüber.
 
 **Absage des Anbieters.** Ein Fakt für den Agenten (`REASONS`) und ein ruhiger
 Satz im Schritt (`agent-activity.js` `MADE_NOT`). Es gibt keinen eigenen

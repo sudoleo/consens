@@ -471,7 +471,8 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
    copy. Use the space above the composer without extending the scroll range.
    The review has its own status in this spot. */
 .agent-answer .agent-answer-pending { display: none; }
-#agentAnswerActivity:has(> .is-answering) ~ #agentAnswerBody:not(.is-answer-checking):not(:empty) ~ .agent-answer-pending:not([hidden]) {
+#agentAnswerActivity:has(> .is-answering) ~ #agentAnswerBody:not(.is-answer-checking):not(:empty) ~ .agent-answer-pending:not([hidden]),
+.agent-answer > .agent-answer-pending.is-under-picture:not([hidden]) {
   display: block; position: absolute; pointer-events: none; max-width: 100%;
   margin-top: var(--space-4); color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh);
 }

@@ -84,8 +84,9 @@ describe("the menu behind an @", () => {
     const { w, d, field, type, press } = boot({ images: true });
     w.App.t = words => ({ Image: "Bild" })[words] || words;
     expect(type("@")).toEqual(["GPT-5.6 Sol", "Bild", ...LABELS]);
-    expect(d.querySelector("#mentionList [role=group] [role=option]").textContent).toBe("Bildcreate or change");
+    expect(d.querySelector("#mentionList [role=group] [role=option]").textContent).toBe("Bildgoes to an image provider");
     type("Mach ein @bi");
+    expect(d.getElementById("mentionConsensCost").textContent).toBe("Description and photo go to consens and use your daily allowance.");
     press("Enter");
     expect(field.value).toBe("Mach ein @Bild ");
     expect(type("@Bild von einem Boot, @")).not.toContain("Bild");

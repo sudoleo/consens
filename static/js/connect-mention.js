@@ -202,10 +202,11 @@
   }
 
   function imageRow(item, { label }) {
+    item.classList.add("is-image");
     const name = Object.assign(document.createElement("span"), { className: "mention-name", textContent: label });
     name.setAttribute("data-i18n-skip", "");
     item.append(iconOf("M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 17l5-5 4 4 2.5-2.5L20 18M15.5 9h.01"), name,
-      Object.assign(document.createElement("span"), { className: "mention-plan", textContent: "create or change" }));
+      Object.assign(document.createElement("span"), { className: "mention-plan", textContent: "goes to an image provider" }));
     return item;
   }
 
@@ -232,7 +233,8 @@
     if (kind === "consens") {
       group.setAttribute("aria-describedby", "mentionConsensCost");
       group.append(Object.assign(document.createElement("p"), { className: "mention-cost", id: "mentionConsensCost",
-        textContent: "What you give them goes to consens and uses your daily allowance." }));
+        textContent: rows.every(row => row.classList.contains("is-image")) ? "Description and photo go to consens and use your daily allowance."
+          : "What you give them goes to consens and uses your daily allowance." }));
     }
     const inner = Object.assign(document.createElement("ul"), { className: "mention-list" });
     inner.setAttribute("role", "presentation");

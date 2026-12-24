@@ -722,10 +722,11 @@
   // answer's text in the order they were begun. The call's step names the
   // picture's size: from then on its place is as large as the picture, and the
   // text comes below it, so nothing moves when it is there. One that was not
-  // made gives its place up; the step says why.
+  // made gives its place up; the step says why. A chat on the user's computer
+  // knows the size a moment after the call (connect/pictures.mjs): no place until then.
   function madeSteps(activity, running) {
     return (activity || []).filter(item => item?.name === 'create_image' && item.picture && !item.outcome
-      && (item.status === 'succeeded' || (running && item.status === 'running')))
+      && (item.status === 'succeeded' || (running && item.status === 'running' && item.width && item.height)))
       .map(({ picture, width, height }) => ({ ref: picture, width, height }));
   }
   function fillMade(body, chatId, steps, files, scope, writing) {

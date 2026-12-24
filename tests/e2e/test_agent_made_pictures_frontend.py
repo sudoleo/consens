@@ -108,10 +108,13 @@ def test_the_place_is_there_before_the_picture_and_nothing_moves(chat, view):
     push(page, "activity", **STEP, status="running")
     figure = page.locator(".agent-made-pictures .agent-vm-picture")
     expect(figure).to_have_attribute("aria-busy", "true")
+    page.wait_for_timeout(400)
+    begun = page.evaluate(PLACES)["field"]
     push(page, "delta", text=SPOKEN)
     expect(page.locator("#agentAnswerBody")).to_contain_text("im Hintergrund stehen Berge")
     page.wait_for_timeout(500)
     before = page.evaluate(PLACES)
+    assert before["field"] == begun, "the first words move nothing"
     assert abs(before["field"][2] / before["field"][3] - 1376 / 768) < 0.02, "the place has the picture's shape"
     assert before["field"][2] >= min(view[0] - 60, 480), "large enough to look at"
     shot(page, f"bild-entsteht-{view[0]}-{view[2]}")
@@ -199,8 +202,9 @@ def test_in_a_chat_with_the_own_plan_the_message_allows_it(browser, phase4_serve
         page.keyboard.type("Mach ein @")
         group = menu.get_by_role("group", name="Modelle von consens")
         expect(group).to_contain_text("geht an consens und nutzt dein Tageskontingent.")
-        expect(group.get_by_role("option").first).to_have_text("Bilderstellen oder ändern")
+        expect(group.get_by_role("option").first).to_have_text("Bildgeht an einen Bildanbieter")
         assert menu.evaluate("node => node.scrollWidth <= node.clientWidth")
+        assert group.locator(".mention-name").first.evaluate("node => node.scrollWidth <= node.clientWidth"), "the word to write is there whole"
         page.keyboard.type("bi")
         shot(page, f"abo-bild-nennen-{name}")
         page.keyboard.press("Enter")

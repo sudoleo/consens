@@ -741,7 +741,8 @@ Chats (`kind: "made_image"`, `origin {source: "made", ref, caption}`) und geht m
 Arbeitsordner liegt es nicht. Vorlage kann nur eine Bilddatei dieses Chats sein, nie ein Pfad.
 
 **Im Turn** steht der Schritt `create_image` mit `picture`, `width`, `height` wie in
-consens-Chats, die Seite zeichnet beide gleich. `made_images` zählt sie für den Export.
+consens-Chats, die Seite zeichnet beide gleich. Der Platz entsteht, sobald der Schritt die
+Größe nennt; mit `succeeded` lädt die Seite die Dateien des Chats neu. `made_images` zählt sie für den Export.
 Codes: `refused | template | busy | timeout | failed | unavailable | interrupted |
 allowance_reached | limit | calls | storage | cancelled | not_allowed`.
 

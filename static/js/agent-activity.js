@@ -1182,11 +1182,13 @@
   // have none). While words arrive they are the sign of work, and an answer
   // that pauses for a breath must not make it flicker.
   const STILL_MS = 1200;
-  function follow(view, host, text, answerText) {
+  function follow(view, host, text, answerText, picture = false) {
     const row = host.parentElement?.querySelector(':scope > .agent-answer-pending');
     if (!row) return;
     const now = performance.now();
     view.stillWords = text;
+    view.underPicture = picture;
+    row.classList.toggle('is-under-picture', picture);
     if (view.stillText !== answerText) { view.stillText = answerText; view.stillSince = now; }
     clearTimeout(view.stillTimer);
     const left = view.stillSince + STILL_MS - now;
@@ -1206,7 +1208,7 @@
   // line under them has to leave all the same.
   function wrote(host, answerText) {
     const view = host?._agentActivity;
-    if (view?.running) follow(view, host, view.stillWords || '', answerText);
+    if (view?.running) follow(view, host, view.stillWords || '', answerText, view.underPicture);
   }
   function dropPaced(view) {
     for (const line of view.paced?.values() || []) clearTimeout(line.timer);
@@ -2778,7 +2780,15 @@
     // A provider can leave its first sentence on screen while it writes a
     // file. The progress line has already given way to that sentence.
     view.details.classList.toggle("is-answering", answering && inlinePhase && !saving && !reviewing && !progressLabel);
-    follow(view, host, view.details.classList.contains('is-answering') ? (behind ? calmStep(behind, Boolean(device)) : writing ? 'Still writing…' : heading) : '', answerText);
+    // A picture has its place between these lines and the answer's text
+    // (agent-workspace.js madeSteps). A line over it would push it down and let
+    // it up again with the first word, so what goes on stands under it, where
+    // that word will be. The place itself says that its picture is being made.
+    const pictured = calm && running && !held && tools.some(item => item.name === 'create_image' && item.picture && !item.outcome
+      && (item.status === 'succeeded' || (item.status === 'running' && item.width && item.height)));
+    const under = pictured && (!answering || !inlinePhase) && !saving && !reviewing;
+    follow(view, host, under ? (activeTool?.name === 'create_image' && inlinePhase ? '' : heading)
+      : view.details.classList.contains('is-answering') ? (behind ? calmStep(behind, Boolean(device)) : writing ? 'Still writing…' : heading) : '', answerText, under);
     view.details.classList.toggle("is-refining", refining);
     if (view.details.dataset.status !== status) view.details.dataset.status = status;
     // Completion collapses a manually opened live history only offscreen
@@ -2870,13 +2880,14 @@
     const messages = all.filter(message => !below.includes(message));
     // One that went back to the field is off the page. Read after all, it comes in anew.
     for (const id of view.placed) if (!messages.some(message => message.id === id)) view.placed.delete(id);
+    if (pictured) lines = lines.filter(item => !['calm-status', 'live-update', 'waiting', 'comparison-highlight'].includes(item.id));
     if (calm && running && !answering) lines = converse(view, lines, messages, events);
     else land(view, messages, answering, below);
     if (steering?.under) stay(view, steering.under, below);
     // Only a connection or waiting notice needs a separate line here.
     // The open timeline still names the current step.
     const reviewPhase = refines && !held && (answering || refining);
-    const standing = (answering || refining) && !held && (reconnecting || waiting);
+    const standing = (answering || refining) && !held && !pictured && (reconnecting || waiting);
     const standingStep = standing ? heading : !reviewPhase ? ''
       : progressLabel || (checking ? 'Refining the answer…' : review?.versions?.length ? 'Reviewing the answer…' : 'Writing answer…');
     if (standing) {
@@ -3014,7 +3025,7 @@
           if (height) view.previewMotion = motion(view.preview, [{ height: '0px', overflow }, { height: `${height}px`, overflow }], () => {}, SETTLE_MS);
         }
       }
-    } else if (answering) clearPreview(view);
+    } else if (answering || pictured) clearPreview(view);
     else hidePreview(view);
     const ids = new Set();
     // The plan stands once in the history, where it was first made, with its
