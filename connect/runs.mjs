@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 
 import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { mayStayWarm } from "./resources.mjs";
-import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
+import { FAILURES, TOOLS, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { OWN, above, keyed, publicProject } from "./access.mjs";
 import { Beside } from "./beside.mjs";
 import { ConsensHelpers, namedNote } from "./consens_helpers.mjs";
@@ -60,8 +60,13 @@ const LAST_WORDS = 2000;
 /** The list searches in it and shows its beginning; the turn holds the whole question. */
 const LISTED_QUESTION = 500;
 
-/** Steps that write nowhere, or say where. After any other one nobody can tell what an answer did. */
-const NAMED_WORK = new Set(["vm_write_file", "vm_edit_file", "vm_read_file", "vm_view_image", "vm_share_file", "web_search", "read_source", "delegate"]);
+/** Steps that write nowhere in the folder, or say where. After any other one nobody can tell what an answer did. */
+export const NAMED_WORK = new Set([
+  TOOLS.write, TOOLS.edit, TOOLS.read, TOOLS.view, TOOLS.search, TOOLS.fetch, TOOLS.browse,
+  "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image",
+]);
+/** The others: a command, a program that goes on, a tool of the person's, and one this program does not know. */
+export const UNNAMED_WORK = new Set([TOOLS.command, TOOLS.own, "start_project", "other"]);
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 
@@ -738,10 +743,15 @@ export class Runs {
     return new Set(this.stepsOf(turn).filter(({ status }) => status === "succeeded").filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
   }
 
-  /** What an answer and its helpers did. */
+  /**
+   * What an answer and its helpers did. A helper can go on several times, and
+   * for another answer than the one it began with: the entries of this answer
+   * say which of its rounds are its own.
+   */
   stepsOf(turn) {
-    const helpers = this.store.children(turn.chat_id).filter(({ parent }) => parent.turn === turn.id).map(({ id, turn_count: last }) => this.store.shown(() => this.store.turn(id, last)));
-    return [turn, ...helpers].flatMap((one) => one?.agent_activity || []).filter(({ name }) => name);
+    const rounds = (turn.agent_activity || []).flatMap(({ helpers = [] }) => helpers).filter(({ id }) => id)
+      .map(({ id, request }) => this.store.shown(() => this.store.findTurn(id, turnId(id, request))));
+    return [turn, ...rounds].flatMap((one) => one?.agent_activity || []).filter(({ name }) => name);
   }
 
   /** Where the bytes of a question's file are: with the chat the person asked in. */

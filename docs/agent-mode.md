@@ -7159,6 +7159,9 @@ Googles unsichtbares Kennzeichen (SynthID) im Bild erhalten bleibt.
 `ANSWER_BYTES` je Antwort, ein Bild zur Zeit entpackt (`_decoding`), von mehreren
 Vorlagen immer nur ein Original im Speicher. Gemessen mit je vier großen Vorlagen
 (48-Megapixel-Foto, PNG mit 12 MB): ein Bild +92 MB, vier zugleich +136 MB, acht +167 MB.
+Ein progressives JPEG hält libjpeg vor dem Verkleinern ganz: bis 160 MB, eines zur
+selben Zeit im ganzen Dienst (`image_decode.HELD_BYTES`, `whole_decodes`); darüber
+gilt es als zu groß.
 
 **Ablage.** Eine Datei des Chats (`AgentFiles`, Art `made_image`,
 `origin {source: "made", ref: "i1", caption}`): Sie geht mit dem Chat, auch mit

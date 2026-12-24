@@ -162,12 +162,12 @@ export class Projects {
 
   async given(id, sure, before) {
     if (!this.store.get(id)) return null;
-    const lost = this.there(id) ? await this.copies.unsaved(copyOf(this.store.get(id)), () => this.allowed(id)).catch(() => null) : { files: 0, git: false };
+    const lost = this.there(id) ? await this.copies.unsaved(copyOf(this.store.get(id)), () => this.allowed(id)).catch(() => null) : { files: 0, names: [], git: false };
     // What nobody can look at may hold something.
-    if (!sure && (!lost || lost.files || lost.git)) return lost || { files: 0, git: true };
+    if (!sure && (!lost || lost.files || lost.git)) return { files: lost?.files || 0, git: lost ? lost.git : true };
     // Whatever still runs in there ends first.
     await before();
-    const files = lost?.files ? (await this.changes(id).catch(() => EMPTY)).files.map(({ path: name }) => name) : [];
+    const files = lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, ...chat } = this.store.get(id);
     if (twin) this.copies.leaving(twin.id);
     this.store.save({ ...chat, moved: { after: chat.turn_count, lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most) } });

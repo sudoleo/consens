@@ -1070,7 +1070,8 @@ Repository des Nutzers.
 
 **Verwerfen.** `POST …/copy/drop {sure?}` → `{project}`. Geht mit der Kopie etwas verloren, erst 409
 `copy_unsaved` mit `{files, git}` (Zahl der Dateien, neuer Stand in einem Repository), und nichts
-geschieht ohne `sure: true`. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
+geschieht ohne `sure: true`. Es zählt, was das Projekt in diesem Moment hat, nicht, was einmal
+übernommen wurde: Im Projekt kann es seitdem wieder verschwunden sein. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
 den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie.
 
 **Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
@@ -2343,11 +2344,15 @@ gefragt ist zweimal dieselbe Antwort.
   neue Dateien entstanden, gehen, wenn sie leer sind.
 - `why`: `changed`, `shared` (siehe unten), `guarded` ([dieselben Dateien](#kopien-eines-projekts)
   wie bei einer Kopie), `link` (Verknüpfung, zweiter Name, nicht lesbar), `large` (über 10 MB),
-  `kept` (keine Version mehr da), `access` (mittendrin entzogen), `full`, `denied` (geöffnet,
+  `kept` (keine Version mehr da), `access` (mittendrin entzogen), `full`, `disk` (ein Laufwerk, auf
+  dem der Mac offene Ordner nicht sicher ansprechen kann, etwa exFAT), `denied` (geöffnet,
   schreibgeschützt), `failed`.
 - **Was andere währenddessen taten, gehört nicht der Antwort.** Arbeitete im selben Ordner noch
   eine Antwort, oder kam diese ganz ohne Befehle aus, lässt sich nur zurücknehmen, was sie nach
-  ihren Schritten selbst bearbeitet hat; der Rest ist `shared`. Hat sie Befehle benutzt, weiß
+  ihren Schritten selbst bearbeitet hat; der Rest ist `shared`. Dazu zählen ihre Helfer mit jeder
+  Runde, die sie für diese Antwort gearbeitet haben (`Runs.stepsOf`). Welcher Schritt sagt, was er
+  schreibt, und welcher nicht, steht in `NAMED_WORK` und `UNNAMED_WORK` (`runs.mjs`); ein neues
+  Werkzeug gehört in eine der beiden Listen. Hat sie Befehle benutzt, weiß
   niemand, ob ein Befehl oder der Nutzer eine Datei gespeichert hat: Dann geht beides zurück, und
   beides kommt mit „Wiederherstellen“ wieder.
 - **Die Versionen** liegen beim Chat (`undo/<Antwort>.json` und je Version eine Datei) und gehen

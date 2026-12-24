@@ -46,6 +46,23 @@ export function look(folder, name) {
 /** Whether two versions are the same, or both none. */
 export const alike = (a, b) => (a === null || b === null ? a === b : Boolean(a?.sum) && a.sum === b?.sum && (process.platform === "win32" || a.mode === b.mode));
 
+/** A path to an open folder that nothing can be exchanged for. */
+function pathOf(handle) {
+  const { dev, ino } = fs.fstatSync(handle);
+  return process.platform === "darwin" ? `/.vol/${dev}/${ino}` : `/proc/self/fd/${handle}`;
+}
+
+/** Whether the disk of this folder has such paths: one in exFAT, as on many sticks, has none on a Mac. Without them nothing is changed there. */
+export function workable(folder) {
+  if (process.platform === "win32") return true;
+  const handle = openNoLinks(path.dirname(folder), path.basename(folder), fs.constants.O_RDONLY | fs.constants.O_DIRECTORY);
+  try {
+    return Boolean(fs.statSync(pathOf(handle), { throwIfNoEntry: false })?.isDirectory());
+  } finally {
+    fs.closeSync(handle);
+  }
+}
+
 /** Works in the open folder `dir` below `folder`: `at(name)` is a path in it. Missing ones are made with `make`. */
 function inside(folder, dir, work, make = false) {
   const { O_RDONLY, O_DIRECTORY } = fs.constants;
@@ -57,15 +74,11 @@ function inside(folder, dir, work, make = false) {
   }
   const parts = dir === "." ? [] : dir.split(path.sep);
   const open = (count) => openNoLinks(path.dirname(folder), path.join(path.basename(folder), ...parts.slice(0, count)), O_RDONLY | O_DIRECTORY);
-  const within = (handle) => {
-    const { dev, ino } = fs.fstatSync(handle);
-    return process.platform === "darwin" ? `/.vol/${dev}/${ino}` : `/proc/self/fd/${handle}`;
-  };
   let handle = open(make ? 0 : parts.length);
   try {
     for (let count = 1; make && count <= parts.length; count += 1) {
       try {
-        fs.mkdirSync(path.join(within(handle), parts[count - 1]));
+        fs.mkdirSync(path.join(pathOf(handle), parts[count - 1]));
       } catch (error) {
         if (error.code !== "EEXIST") throw error;
       }
@@ -73,7 +86,7 @@ function inside(folder, dir, work, make = false) {
       fs.closeSync(handle);
       handle = next;
     }
-    const base = within(handle);
+    const base = pathOf(handle);
     return work((name) => path.join(base, name), () => { try { fs.fsyncSync(handle); } catch { /* not every disk does that for a folder */ } });
   } finally {
     fs.closeSync(handle);

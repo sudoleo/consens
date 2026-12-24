@@ -238,7 +238,7 @@ def _looks_like_text(raw: bytes) -> bool:
     return bool(text and text.strip())
 
 
-_whole_decodes = threading.Lock()
+_whole_decodes = image_decode.whole_decodes
 
 
 def shrink_image(raw: bytes, mime: str) -> tuple[bytes, str]:
@@ -272,11 +272,11 @@ def shrink_image(raw: bytes, mime: str) -> tuple[bytes, str]:
     # A JPEG decodes already reduced (draft, below); every other format
     # decodes whole, four bytes a pixel, in the one server process.
     reduced = image_decode.is_jpeg(source)
-    if width * height > (IMAGE_MAX_PIXELS if reduced else IMAGE_MAX_PIXELS_DECODED):
+    if not image_decode.fits(source, IMAGE_MAX_PIXELS, IMAGE_MAX_PIXELS_DECODED):
         source.close()
         raise ImagePixelLimitExceeded("image pixel budget exceeded")
 
-    whole = not reduced and width * height > IMAGE_FREE_DECODE_PIXELS
+    whole = image_decode.held_bytes(source) > image_decode.FREE_BYTES if reduced else width * height > IMAGE_FREE_DECODE_PIXELS
     with _whole_decodes if whole else contextlib.nullcontext():
         try:
             if reduced:

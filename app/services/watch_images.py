@@ -551,8 +551,7 @@ def make_thumbnail(content: bytes, *, box=None, aspect=(1 / 3, 3)):
         with Image.open(io.BytesIO(content), formats=_IMAGE_FORMATS) as source:
             width, height = source.size
             jpeg = image_decode.is_jpeg(source)
-            limit = MAX_PIXELS if jpeg else MAX_PIXELS_DECODED
-            if min(width, height) < MIN_SIDE or width * height > limit:
+            if min(width, height) < MIN_SIDE or not image_decode.fits(source, MAX_PIXELS, MAX_PIXELS_DECODED):
                 return None
             orientation = None
             if jpeg:
@@ -570,7 +569,7 @@ def make_thumbnail(content: bytes, *, box=None, aspect=(1 / 3, 3)):
             if not (aspect[0] <= width / height <= aspect[1]):
                 return None
             if jpeg:
-                image_decode.draft(source, (fit[0] * 2, fit[1] * 2))
+                image_decode.load(source, (fit[0] * 2, fit[1] * 2))
             if source.mode in ("RGB", "RGBA"):
                 # Erst verkleinern, dann kopieren: nur ein großer Puffer lebt.
                 source.thumbnail(fit, Image.Resampling.LANCZOS)

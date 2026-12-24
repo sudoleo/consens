@@ -20,7 +20,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { join, textOf } from "./difference.mjs";
-import { alike, besides, dropEmpty, exchange, look, mend, sumOf } from "./exchange.mjs";
+import { alike, besides, dropEmpty, exchange, look, mend, sumOf, workable } from "./exchange.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace, readJson, writeJson, writePrivate } from "./paths.mjs";
@@ -218,7 +218,7 @@ export class Undo {
       try {
         // It takes a while, and the person can take the folder away meanwhile.
         if (!sameFolder(record.at, identityOf(folder)) || !this.place(chat, folder)) why = "access";
-        else why = full ? "full" : this.one(chat, turn, record, file, back);
+        else why = full ? "full" : !workable(folder) ? "disk" : this.one(chat, turn, record, file, back);
       } catch (error) {
         full ||= noSpace(error);
         why = noSpace(error) ? "full" : ["EACCES", "EPERM", "EBUSY", "EROFS"].includes(error.code) ? "denied" : "failed";

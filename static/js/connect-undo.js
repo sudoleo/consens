@@ -15,6 +15,7 @@
     kept: "The other version isn’t kept anymore.",
     access: "This chat may no longer work in this folder.",
     full: "There isn’t enough space left on your computer.",
+    disk: "consens can’t change files safely on this drive, so it stays as it is.",
     denied: "Your computer doesn’t let anyone change it right now. It may be open or write-protected.",
     failed: "That didn’t work. Try again.",
   };

@@ -10171,6 +10171,19 @@ function look(folder, name) {
   return { bytes: file.bytes, mode: file.mode, sum: sumOf2(file.bytes) };
 }
 var alike = (a, b) => a === null || b === null ? a === b : Boolean(a?.sum) && a.sum === b?.sum && (process.platform === "win32" || a.mode === b.mode);
+function pathOf2(handle) {
+  const { dev, ino } = fs21.fstatSync(handle);
+  return process.platform === "darwin" ? `/.vol/${dev}/${ino}` : `/proc/self/fd/${handle}`;
+}
+function workable(folder) {
+  if (process.platform === "win32") return true;
+  const handle = openNoLinks(path22.dirname(folder), path22.basename(folder), fs21.constants.O_RDONLY | fs21.constants.O_DIRECTORY);
+  try {
+    return Boolean(fs21.statSync(pathOf2(handle), { throwIfNoEntry: false })?.isDirectory());
+  } finally {
+    fs21.closeSync(handle);
+  }
+}
 function inside2(folder, dir, work2, make = false) {
   const { O_RDONLY, O_DIRECTORY } = fs21.constants;
   if (process.platform === "win32") {
@@ -10182,15 +10195,11 @@ function inside2(folder, dir, work2, make = false) {
   }
   const parts = dir === "." ? [] : dir.split(path22.sep);
   const open3 = (count5) => openNoLinks(path22.dirname(folder), path22.join(path22.basename(folder), ...parts.slice(0, count5)), O_RDONLY | O_DIRECTORY);
-  const within3 = (handle2) => {
-    const { dev, ino } = fs21.fstatSync(handle2);
-    return process.platform === "darwin" ? `/.vol/${dev}/${ino}` : `/proc/self/fd/${handle2}`;
-  };
   let handle = open3(make ? 0 : parts.length);
   try {
     for (let count5 = 1; make && count5 <= parts.length; count5 += 1) {
       try {
-        fs21.mkdirSync(path22.join(within3(handle), parts[count5 - 1]));
+        fs21.mkdirSync(path22.join(pathOf2(handle), parts[count5 - 1]));
       } catch (error) {
         if (error.code !== "EEXIST") throw error;
       }
@@ -10198,7 +10207,7 @@ function inside2(folder, dir, work2, make = false) {
       fs21.closeSync(handle);
       handle = next;
     }
-    const base = within3(handle);
+    const base = pathOf2(handle);
     return work2((name) => path22.join(base, name), () => {
       try {
         fs21.fsyncSync(handle);
@@ -10521,7 +10530,7 @@ var Undo = class {
       let why = "";
       try {
         if (!sameFolder(record.at, identityOf(folder)) || !this.place(chat, folder)) why = "access";
-        else why = full2 ? "full" : this.one(chat, turn, record, file, back3);
+        else why = full2 ? "full" : !workable(folder) ? "disk" : this.one(chat, turn, record, file, back3);
       } catch (error) {
         full2 ||= noSpace(error);
         why = noSpace(error) ? "full" : ["EACCES", "EPERM", "EBUSY", "EROFS"].includes(error.code) ? "denied" : "failed";
@@ -10767,10 +10776,10 @@ var Projects = class {
   }
   async given(id, sure, before) {
     if (!this.store.get(id)) return null;
-    const lost = this.there(id) ? await this.copies.unsaved(copyOf(this.store.get(id)), () => this.allowed(id)).catch(() => null) : { files: 0, git: false };
-    if (!sure && (!lost || lost.files || lost.git)) return lost || { files: 0, git: true };
+    const lost = this.there(id) ? await this.copies.unsaved(copyOf(this.store.get(id)), () => this.allowed(id)).catch(() => null) : { files: 0, names: [], git: false };
+    if (!sure && (!lost || lost.files || lost.git)) return { files: lost?.files || 0, git: lost ? lost.git : true };
     await before();
-    const files = lost?.files ? (await this.changes(id).catch(() => EMPTY3)).files.map(({ path: name }) => name) : [];
+    const files = lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, ...chat } = this.store.get(id);
     if (twin) this.copies.leaving(twin.id);
     this.store.save({ ...chat, moved: { after: chat.turn_count, lost: files.slice(0, MOST4.most), more: Math.max(0, files.length - MOST4.most) } });
@@ -11415,7 +11424,21 @@ var TOOLS_OF_CODEX = "search_web";
 var STOP_LIMIT = 15e3;
 var LAST_WORDS2 = 2e3;
 var LISTED_QUESTION2 = 500;
-var NAMED_WORK = /* @__PURE__ */ new Set(["vm_write_file", "vm_edit_file", "vm_read_file", "vm_view_image", "vm_share_file", "web_search", "read_source", "delegate"]);
+var NAMED_WORK = /* @__PURE__ */ new Set([
+  TOOLS.write,
+  TOOLS.edit,
+  TOOLS.read,
+  TOOLS.view,
+  TOOLS.search,
+  TOOLS.fetch,
+  TOOLS.browse,
+  "vm_share_file",
+  "delegate",
+  "ask_several",
+  "helper_messages",
+  "create_image"
+]);
+var UNNAMED_WORK = /* @__PURE__ */ new Set([TOOLS.command, TOOLS.own, "start_project", "other"]);
 var CAME = ["text", "aside", "tool", "wrote", "note"];
 var Runs = class {
   /**
@@ -12062,10 +12085,14 @@ var Runs = class {
   edited({ turn }) {
     return new Set(this.stepsOf(turn).filter(({ status }) => status === "succeeded").filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
   }
-  /** What an answer and its helpers did. */
+  /**
+   * What an answer and its helpers did. A helper can go on several times, and
+   * for another answer than the one it began with: the entries of this answer
+   * say which of its rounds are its own.
+   */
   stepsOf(turn) {
-    const helpers = this.store.children(turn.chat_id).filter(({ parent }) => parent.turn === turn.id).map(({ id, turn_count: last }) => this.store.shown(() => this.store.turn(id, last)));
-    return [turn, ...helpers].flatMap((one) => one?.agent_activity || []).filter(({ name }) => name);
+    const rounds = (turn.agent_activity || []).flatMap(({ helpers = [] }) => helpers).filter(({ id }) => id).map(({ id, request }) => this.store.shown(() => this.store.findTurn(id, turnId(id, request))));
+    return [turn, ...rounds].flatMap((one) => one?.agent_activity || []).filter(({ name }) => name);
   }
   /** Where the bytes of a question's file are: with the chat the person asked in. */
   attached({ chat, parent }, file) {
@@ -16013,13 +16040,18 @@ var Copies = class {
       return sum + (said3 ? said3.subarray(since).toString("utf8").split("\n").filter((line5) => /\tcommit\b/.test(line5)).length : 0);
     }, 0);
   }
-  /** What would be gone with the copy because the project never got it: how many files, and whether its repositories have something new. */
+  /**
+   * What would be gone with the copy because the project does not have it right
+   * now: how many files, the `names` of those that are known, and whether its
+   * repositories have something new. Layers do not count, as in `needless`:
+   * what was brought over can have been undone there since.
+   */
   async unsaved(id, may = always2) {
-    const copy2 = this.get(id);
+    const { layers: _layers, ...copy2 } = this.get(id);
     const { found, left } = await this.changed(copy2, may);
     const repositories = [];
     await look2(copy2.folder, repositories);
-    return { files: found.length + left, git: copy2.git !== standing(copy2.folder, repositories) };
+    return { files: found.length + left, names: found.map(({ name }) => name), git: copy2.git !== standing(copy2.folder, repositories) };
   }
   /** Whether the files of the copy are still those of `now`, and its repositories as they were when it was made. Asked right before it goes. */
   async untouched(copy2, now2) {

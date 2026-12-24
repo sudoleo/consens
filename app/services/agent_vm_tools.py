@@ -469,11 +469,10 @@ def model_picture(mime, raw):
                 return mime, raw
             # JPEG decodes already shrunk (draft); the others whole, so fewer pixels.
             jpeg = image_decode.is_jpeg(source)
-            limit = PICTURE_DECODED_PIXELS if jpeg else watch_images.MAX_PIXELS_DECODED
-            if width * height > limit:
+            if not image_decode.fits(source, PICTURE_DECODED_PIXELS, watch_images.MAX_PIXELS_DECODED):
                 return mime, raw
             if jpeg:
-                image_decode.draft(source, (PICTURE_SIDE, PICTURE_SIDE))
+                image_decode.load(source, (PICTURE_SIDE, PICTURE_SIDE))
             image = ImageOps.exif_transpose(source)
             alpha = image.mode in ("RGBA", "LA", "PA") or (image.mode == "P" and "transparency" in image.info)
             image = image.convert("RGBA" if alpha else "RGB")

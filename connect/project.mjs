@@ -713,13 +713,18 @@ export class Copies {
     }, 0);
   }
 
-  /** What would be gone with the copy because the project never got it: how many files, and whether its repositories have something new. */
+  /**
+   * What would be gone with the copy because the project does not have it right
+   * now: how many files, the `names` of those that are known, and whether its
+   * repositories have something new. Layers do not count, as in `needless`:
+   * what was brought over can have been undone there since.
+   */
   async unsaved(id, may = always) {
-    const copy = this.get(id);
+    const { layers: _layers, ...copy } = this.get(id);
     const { found, left } = await this.changed(copy, may);
     const repositories = [];
     await look(copy.folder, repositories);
-    return { files: found.length + left, git: copy.git !== standing(copy.folder, repositories) };
+    return { files: found.length + left, names: found.map(({ name }) => name), git: copy.git !== standing(copy.folder, repositories) };
   }
 
   /** Whether the files of the copy are still those of `now`, and its repositories as they were when it was made. Asked right before it goes. */

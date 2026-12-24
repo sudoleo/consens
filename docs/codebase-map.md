@@ -15454,8 +15454,11 @@ alte Gemini-ADC-JSON ist entfernt.
   (20 MP) und über 9 MP nur eines zur selben Zeit. Was als JPEG zählt
   (auch Pillows `MPO`: HDR- und Tiefenfotos vom Handy) und wie es im
   Seitenverhältnis verkleinert dekodiert, steht einmal in
-  `services/image_decode.py`; `watch_images`, `agent_web_images` und
-  `agent_vm_tools.model_picture` nutzen dasselbe. Ein 422 nennt höchstens
+  `services/image_decode.py`; `watch_images`, `agent_web_images`,
+  `image_generation` und `agent_vm_tools.model_picture` nutzen dasselbe. Ein
+  JPEG in mehreren Durchgängen (progressiv) hält libjpeg vor dem Verkleinern
+  ganz im Speicher: Es zählt nach diesem Bedarf (`HELD_BYTES`, 160 MB), und
+  über 36 MB wird nur eines zur selben Zeit dekodiert (`whole_decodes`). Ein 422 nennt höchstens
   `MAX_VALIDATION_DETAILS` (20) Probleme und zählt den Rest (`omitted`), damit
   ein Body mit vielen Schlüsseln keine riesige Antwort erzeugt.
 - Firebase Web-Config: `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`,

@@ -5,10 +5,12 @@ import path from "node:path";
 import test from "node:test";
 
 import { sumOf } from "../../connect/exchange.mjs";
+import { TOOLS } from "../../connect/frames.mjs";
 import { identityOf } from "../../connect/identity.mjs";
 import { ChatStore } from "../../connect/store.mjs";
+import { NAMED_WORK, UNNAMED_WORK } from "../../connect/runs.mjs";
 import { Undo, begin, entry, overlap, trim } from "../../connect/undo.mjs";
-import { fullDisk, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+import { FakeServer, Painter, fullDisk, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const PICTURE = Buffer.from([0x89, 0x50, 0, 1, 2, 3]);
@@ -176,6 +178,65 @@ test("what another answer or the person did meanwhile is not taken back with it"
   assert.ok((last?.changes?.files || []).every(({ undo }) => !undo));
 });
 
+const calls = (...list) => `use ${JSON.stringify(list)}`;
+const part = (task) => ({ tasks: [{ title: "Part", task }] });
+const edit = (files) => `write ${JSON.stringify(files)}`;
+
+test("a picture and what helpers tell each other write nothing: what the person saved meanwhile stays", async (t) => {
+  const fake = await FakeServer.open(t, { greeting: { consens_helpers: true, consens_images: true } });
+  const painter = new Painter(fake);
+  const { app, server, plain, write, back, read } = await answered(t, { "a.txt": "1", "mine.txt": "before" }, null, { server: fake });
+  app.pictures.again = 5;
+  const during = async (chat, words, ready, end) => {
+    const asked = server.request("POST", "/agent", question(chat, words, { consens_images: true }));
+    await until(ready);
+    write("mine.txt", "person");
+    end();
+    const { turn } = (await asked.finish()).frames.at(-1).data;
+    assert.deepEqual(turn.changes.files.map((file) => [file.path, file.undo === true]), [["a.txt", true], ["mine.txt", false]]);
+    assert.deepEqual(how(await back(null, turn, chat)), { "a.txt": "back", "mine.txt": "shared" });
+    assert.deepEqual([read("a.txt"), read("mine.txt")], ["1", "person"]);
+    write("mine.txt", "before");
+    return turn.agent_activity.map(({ name }) => name);
+  };
+  painter.hold = true;
+  const painted = await during(await newChat(plain), calls(["delegate", part(edit({ "a.txt": "2" }))], ["create_image", { description: "A boat" }]), () => painter.asked.length, () => { painter.hold = false; });
+  assert.ok(painted.includes("create_image"));
+  const talking = await newChat(plain);
+  const together = { together: true, tasks: [{ title: "A", task: "slow slow slow" }, { title: "B", task: calls(["message_helper", { helper: 1, message: "I do a.txt" }]) }] };
+  const told = await during(talking, calls(["delegate", together], ["delegate", { together: false, ...part(edit({ "a.txt": "2" })) }]), () => app.runs.running.size === 3 && app.runs.running.get(talking)?.looked, () => {});
+  assert.ok(told.includes("helper_messages"));
+});
+
+test("every step says of itself whether it tells what it writes", () => {
+  const source = fs.readFileSync(new URL("../../connect/frames.mjs", import.meta.url), "utf8");
+  const several = fs.readFileSync(new URL("../../connect/several.mjs", import.meta.url), "utf8");
+  const written = [...source.matchAll(/\bname(?:: | = )"([a-z_]+)"/g), ...several.matchAll(/^const NAME = "([a-z_]+)"/gm)].map(([, name]) => name);
+  assert.ok(["delegate", "create_image", "helper_messages", "start_project", "vm_share_file", "ask_several"].every((name) => written.includes(name)), written.join());
+  for (const name of new Set([...Object.values(TOOLS), ...written, "other"])) assert.ok(NAMED_WORK.has(name) !== UNNAMED_WORK.has(name), name);
+});
+
+test("what a helper did in any of its rounds for this answer is the answer's, and nothing of an earlier one", async (t) => {
+  const { app, server, chat, ask, write, back, read } = await answered(t, { "a.txt": "1", "b.txt": "1" }, null);
+  const thanked = (task) => calls(["delegate", part(task)], ["message_helper", { helper: 1, message: "thanks" }], ["wait_for_helpers", {}]);
+  for (const task of [edit({ "a.txt": "2" }), `run ${JSON.stringify({ "a.txt": "2" })}`]) {
+    const turn = await ask(thanked(task));
+    assert.deepEqual(turn.changes.files.map((file) => [file.path, file.undo === true]), [["a.txt", true]], task);
+    assert.deepEqual([how(await back(null, turn)), read("a.txt")], [{ "a.txt": "back" }, "1"]);
+  }
+  // Cut off, and the next answer goes on with the same helper.
+  const first = server.request("POST", "/agent", question(chat, calls(["delegate", part(edit({ "a.txt": "3" }))], ["delegate", part("slow slow slow slow slow slow")])));
+  await until(() => read("a.txt") === "3" && app.runs.running.get(chat)?.helpers.length === 2);
+  app.runs.stop(chat, app.runs.running.get(chat).request, "provider_error");
+  await first.finish();
+  await until(() => app.runs.idle);
+  const { id } = app.store.turn(chat, app.store.get(chat).turn_count);
+  const open = app.runs.changes.finish.bind(app.runs.changes);
+  app.runs.changes.finish = (...given) => { write("a.txt", "person"); return open(...given); };
+  const next = await ask(calls(["message_helper", { helper: 1, message: edit({ "b.txt": "3" }) }], ["wait_for_helpers", {}]), { resume: true, turn: id });
+  assert.deepEqual(next.changes.files.map((file) => [file.path, file.undo === true]), [["a.txt", false], ["b.txt", true]]);
+});
+
 test("the model hears what was taken back, once, and so does one that only reads about it", async (t) => {
   const { ask, back, again, drivers, turn } = await answered(t, { "a.txt": "1", "b.txt": "1" }, { "a.txt": "2", "b.txt": "2" });
   const heard = (id = "claude") => drivers[id].log.at(-1).text;
@@ -225,6 +286,19 @@ test("a name that only got other letters goes back to its old ones", { skip: pro
   assert.deepEqual(setup.all(), ["Readme.txt"]);
   assert.deepEqual(how(await setup.again()), { "README.txt": "there", "Readme.txt": "there" });
   assert.deepEqual(setup.all(), ["README.txt"]);
+});
+
+test("a drive without safe paths to an open folder keeps every file and says why", { skip: process.platform !== "darwin" }, async (t) => {
+  const { turn, back, all, read, app, chat } = await answered(t, { "a.txt": "1", "d/gone.txt": "g" }, { "a.txt": "2", "d/gone.txt": null, "n/new.txt": "n" });
+  const before = all();
+  // As on exFAT, where a Mac knows no file by its number.
+  const { statSync } = fs;
+  fs.statSync = (file, options) => (String(file).startsWith("/.vol/") ? undefined : statSync(file, options));
+  t.after(() => { fs.statSync = statSync; });
+  assert.deepEqual(how(await back(null, turn)), { "a.txt": "disk", "d/gone.txt": "disk", "n/new.txt": "disk" });
+  assert.deepEqual([all(), read("a.txt"), app.store.get(chat).undoing], [before, "2", undefined]);
+  fs.statSync = statSync;
+  assert.deepEqual(how(await back(null, turn)), { "a.txt": "back", "d/gone.txt": "back", "n/new.txt": "back" });
 });
 
 test("a deleted chat takes its versions along, a branch has none", async (t) => {

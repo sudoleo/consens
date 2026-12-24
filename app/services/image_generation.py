@@ -126,10 +126,10 @@ def template(raw) -> bytes:
     try:
         with _decoding, Image.open(io.BytesIO(raw), formats=TEMPLATE_FORMATS) as source:
             jpeg = image_decode.is_jpeg(source)
-            if source.width * source.height > (MAX_TEMPLATE_PIXELS if jpeg else MAX_PIXELS_WHOLE):
+            if not image_decode.fits(source, MAX_TEMPLATE_PIXELS, MAX_PIXELS_WHOLE):
                 raise ImageError("template")
             if jpeg:
-                image_decode.draft(source, (TEMPLATE_SIDE, TEMPLATE_SIDE))
+                image_decode.load(source, (TEMPLATE_SIDE, TEMPLATE_SIDE))
             # A palette has no colours between its own: it is shrunk as what it shows.
             image = source.convert("RGBA") if source.mode in ("P", "1") else source
             image.thumbnail((TEMPLATE_SIDE, TEMPLATE_SIDE), Image.Resampling.LANCZOS)

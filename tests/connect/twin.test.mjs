@@ -139,6 +139,14 @@ test("a clash is put together by the chat's own model in the copy, and then goes
   assert.equal(read("c.txt"), "and again\n");
 });
 
+test("a helper puts a clash together, also one that is told something afterwards", async (t) => {
+  const { write, ask, take, read } = await twin(t, { "c.txt": "1\n" }, save({ "c.txt": "mine\n" }));
+  write("c.txt", "theirs\n");
+  const task = `write ${JSON.stringify({ "c.txt": "mine\ntheirs\n" })}`;
+  await ask(`use ${JSON.stringify([["delegate", { tasks: [{ title: "Part", task }] }], ["message_helper", { helper: 1, message: "thanks" }], ["wait_for_helpers", {}]])}`);
+  assert.deepEqual([how(await take()), read("c.txt")], [{ "c.txt": "there" }, "mine\ntheirs\n"]);
+});
+
 test("a commit stays in the copy and is counted, and giving the copy up asks first", async (t) => {
   const { app, chat, post, changes, take, read, copy, copies, project, ask, last } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }) }), {
     prepare: (at) => { git(at("."), "init", "-q"); git(at("."), "add", "."); git(at("."), "commit", "-qm", "one"); },
@@ -171,6 +179,21 @@ test("a copy with nothing of its own goes without a question", async (t) => {
   await take();
   assert.equal((await post("drop", {})).status, 200);
   assert.deepEqual([copies(), app.store.get(chat).apart], [[], undefined]);
+});
+
+test("what was brought over and is gone from the project again is only in the copy: giving it up asks", async (t) => {
+  const { app, chat, post, take, write, at, copies, mine, read, ask, last } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }), "new.txt": "n\n", "stays.txt": "s\n" }));
+  await take();
+  // As `git checkout` and `git clean` do it, or a hand.
+  write("a.txt", lines());
+  fs.rmSync(at("new.txt"));
+  const { status, json } = await post("drop", {});
+  assert.deepEqual([status, json.code, json.files, json.git, "names" in json], [409, "copy_unsaved", 2, false, false]);
+  assert.deepEqual([copies().length, mine("a.txt"), mine("new.txt")], [1, lines({ 2: "two" }), "n\n"]);
+  assert.equal((await post("drop", { sure: true })).status, 200);
+  assert.deepEqual([copies(), app.store.get(chat).twin, read("stays.txt")], [[], undefined, "s\n"]);
+  await ask("and now?");
+  assert.match(last().text, /copy_discarded_.*\n.*\n.*\n- a\.txt\n- new\.txt\n<\//);
 });
 
 test("the copy may never do more than the project: withdrawn, exchanged or gone, and only an approved browser", async (t) => {
