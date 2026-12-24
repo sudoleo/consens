@@ -262,6 +262,24 @@ test("the output stays small, without colours and without every step of a progre
   assert.ok(running.get(id).log.length <= 64 * 1024);
 });
 
+test("a line without an end costs no more than its length, and what was drawn over goes all the same", (t) => {
+  const { running } = setup(t);
+  const drawn = (...parts) => {
+    const entry = { log: "" };
+    for (const part of parts) running.said(entry, part);
+    return entry.log;
+  };
+  for (const [parts, log] of [
+    [["a\rb\rc"], "c"], [["10%\r"], "10%\r"], [["10%\r", "50%"], "50%"], [["a\r", "\nb"], "a\nb"], [["a\r\n\rb\r\n"], "a\nb\n"], [["a\r\r\nb"], "a\r\nb"], [["\r"], "\r"], [["one\ntwo\rthree\nfour"], "one\nthree\nfour"],
+  ]) assert.equal(drawn(...parts), log, JSON.stringify(parts));
+  const entry = { log: "x".repeat(64 * 1024) };
+  const since = performance.now();
+  for (let i = 0; i < 3; i += 1) running.said(entry, "y".repeat(100));
+  // All chats stand still meanwhile.
+  assert.ok(performance.now() - since < 500);
+  assert.ok(entry.log.endsWith("y".repeat(300)));
+});
+
 test("the shell's own PATH is found, also with a greeting around it", { skip: process.platform === "win32" }, async (t) => {
   const home = tempDir(t);
   const shell = path.join(home, "shell");
