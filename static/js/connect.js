@@ -93,6 +93,8 @@
       copies: raw.copies >= 1,
       // Whether it can read what Claude and ChatGPT do there on a schedule (plan-schedules.js).
       schedules: raw.schedules >= 1,
+      // Whether a message can bring the instructions of the chat's project (plan-project.js).
+      guides: raw.guides >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -749,7 +751,8 @@
   // browser's signature. Once it is allowed there it signs whatever it says:
   // the computer alone knows for sure which chat needs it.
   const reaches = project => ["folder", "all"].includes(project?.access);
-  const signs = (device, project) => reaches(project) || project?.keyed === true || App.connectAccess?.of(device)?.key.state === "allowed";
+  const inFiles = project => reaches(project) || project?.keyed === true;
+  const signs = (device, project) => inFiles(project) || App.connectAccess?.of(device)?.key.state === "allowed";
 
   // {url, options, device, chat} of a plan chat's request, with `line`, `body`
   // and `sign` where it may need a signature; a ready answer ({answer}), or
@@ -1062,10 +1065,21 @@
     return body.file_ids?.length && window.crypto?.subtle ? { ...body, attached: await sums(body.file_ids) } : body;
   }
 
+  // A message brings the instructions of its chat's project as they are now:
+  // none as well, or the chat would keep those of before. Nothing is said while
+  // this page does not know the projects.
+  async function guided({ device, chat: id, line, body }) {
+    if (line !== "POST /agent" || body.recover_only || temporaryChats.has(id) || !App.chatProjects?.heard()
+      || !state.devices.find(item => item.id === device)?.guides) return body;
+    const project = App.chatProjects.guiding(id);
+    const words = project ? await App.planProject.words(project, { files: inFiles({ ...projects.get(id), ...body.project }) }) : "";
+    return { ...body, project_instructions: words ?? null };
+  }
+
   // Every request that may carry a signature leaves here.
   async function send(own, init) {
     if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project);
-    const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: await vouched(own.body), sign: own.sign },
+    const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: await vouched(await guided(own)), sign: own.sign },
       body => fetch(own.url, { ...init, body }));
     // The level of the message is the chat's from now on.
     if (response.ok && own.body.project) App.connectAccess?.sent(own.device, own.chat, own.body.project);
@@ -1176,6 +1190,8 @@
     project: id => projects.get(id) || null, learn,
     // Whether what is said in this chat goes out with this browser's signature.
     signs: id => Boolean(chat(id)) && signs(chat(id).device, projects.get(id)),
+    // Whether the AI of a chat works in the person's files, with the level of its next message.
+    inFiles: (id, level) => inFiles({ ...projects.get(id), ...level }),
     // Whether the server can send the way to the computer by email.
     mail: () => state.mail,
     // Chats on a computer: `chat(id)` tells one from its id.

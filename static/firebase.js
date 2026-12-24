@@ -2524,7 +2524,9 @@ function bookmarkMeta(bookmark) {
     pinned_at: bookmark?.pinned === true ? bookmark.pinned_at || null : null,
     // The project the chat sits in (chat-projects.js). A save that does not
     // say leaves it as it was (upsertBookmarkMeta).
-    project_id: typeof bookmark?.project_id === "string" ? bookmark.project_id
+    // For a chat on the user's computer only that module knows it.
+    project_id: window.App?.connect?.chat?.(bookmark?.id) ? window.App.chatProjects?.placeOf(bookmark.id) ?? null
+      : typeof bookmark?.project_id === "string" ? bookmark.project_id
       : bookmark?.project_id === null ? null : undefined,
     has_consensus: bookmark?.responses && typeof bookmark.responses === "object"
       ? Boolean(String(responses.consensus || "").trim())
@@ -3505,7 +3507,7 @@ function drawKeptBookmarks() {
   const skeleton = container?.querySelector(".bookmarks-skeleton");
   const kept = !bookmarksLoaded && skeleton && authState.expecting ? window.App.keptChats?.list() : null;
   if (!kept) return;
-  window.App.chatProjects?.adopt?.(kept.projects, { kept: true });
+  window.App.chatProjects?.adopt?.(kept.projects, { kept: true, placed: kept.placed });
   appendBookmarkPage(kept.chats);
   const ids = new Set(kept.chats.map(chat => chat.id));
   keptBookmarks = new Set((window.bookmarksData || []).filter(meta => ids.has(meta.id)));
@@ -3622,7 +3624,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       if (!response.ok) throw new Error(data.detail || `Your chats couldn’t be loaded (${response.status}).`);
       // The first page names the projects; an open project's chats come
       // before the list shows (chat-projects.js, bounded wait).
-      const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects) : null;
+      const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects, { placed: data.plan_chats }) : null;
       const skeleton = container?.querySelector(".bookmarks-skeleton");
       const shown = append ? null : new Set(container?.children || []);
       // The pinned chats come with the first page whatever their age; one
@@ -4308,6 +4310,7 @@ async function deleteBookmark(bookmarkId, { request = null } = {}) {
       bookmarkDetailCache.delete(bookmarkId);
       bookmarkViewCache.delete(bookmarkId);
       window.App.connectKept?.forget(bookmarkId);
+      window.App.chatProjects?.left(bookmarkId);
       window.App.keptChats?.forget(bookmarkId);
       window.App.connectOutbox?.drop(bookmarkId);
       if (openedBookmarkId === bookmarkId) openedBookmarkId = null;
@@ -4527,7 +4530,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const projects = window.App.chatProjects;
   const inProject = projects?.known?.(meta?.project_id) === true;
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
-    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "download", "select", "delete"].includes(action)
+    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "move", "unproject", "instructions", "download", "select", "delete"].includes(action)
         && !(action === "settle" && window.App.connectArchive?.can(row.dataset.id))) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
     if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;

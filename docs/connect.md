@@ -339,10 +339,11 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, guides?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
-  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie))
+  `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
+  `guides`: [Projekte von consens](#projekte-von-consens))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -3039,7 +3040,8 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
 - Eine Nachricht, die noch niemand gelesen hat, trägt einen Stift und ein Kreuz: Sie kommt
   zurück ins Feld, vor das, was dort schon steht, oder verschwindet. Der Rechner entscheidet, ob
   sie noch zu haben war; war sie gelesen, bleibt sie stehen und die Seite sagt es.
-- Teilen, Watches, die Projekte von consens und Google-Daten gibt es für Abo-Chats nicht.
+- Projekte von consens nehmen auch Abo-Chats auf, siehe [Projekte von consens](#projekte-von-consens).
+- Watches und Google-Daten gibt es für Abo-Chats nicht.
 - Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
   Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen
   grau und das leere Feld nennt den Grund („MacBook Pro ist nicht erreichbar.“).
@@ -3067,6 +3069,45 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   je Antwort auf Klick, siehe [Gegenprüfung](#gegenprüfung). Knopf, Verlauf und Gründe
   stehen in `static/js/plan-review.js` und `static/css/plan-review.css`, das Ergebnis
   zeichnet `agent-review.js` wie jede Prüfung.
+
+### Projekte von consens
+
+Ein Projekt der Seitenleiste nimmt jeden Chat auf, egal welches Modell antwortet und auf welchem
+Rechner er liegt: über „In Projekt verschieben“, die Mehrfachauswahl, Ziehen auf das Projekt und
+„Neuer Chat“ im Projekt.
+
+**Zuordnung.** consens speichert nur `{Kennung des Chats: Projekt}` (32 Hex, ohne Rechner, höchstens
+`MAX_PLAN_CHATS` = 2.000 je Konto) im Feld `plan_chats` neben der Projektliste
+(`app/services/chat_projects.py`). Titel und Inhalt bleiben auf dem Rechner. `POST /projects/plan-chats
+{chats, project_id}` ordnet bis zu 100 zu oder nimmt sie heraus (`null`), `GET /bookmarks` bringt auf
+der ersten Seite alle mit. Beim Löschen eines Projekts gehen seine Einträge in derselben Transaktion
+mit, beim Löschen eines Chats schickt die Seite `null`, die Kontolöschung nimmt das Dokument. Die
+Kennung nennt keinen Rechner: Nach dem Trennen und neuem Verbinden steht der Chat wieder in seinem
+Projekt. Einer, den es nirgends mehr gibt, zeigt nichts an.
+
+**Rechner aus.** Die Zeilen eines Projekts kommen aus der Liste, die der Browser behält; er behält bis
+zu 100 Projekt-Chats über die neuesten 50 hinaus. Ist ein Projekt offen und fehlt ihm ein Chat, blättert
+`connect-chats.js` in den Listen der Rechner nach ihm, je Chat einmal.
+
+**Projekt und Ordner.** Ein Chat steht genau an einer Stelle: im Projekt, sonst bei den Chats seines
+Ordners. Ein Projekt hat keinen eingestellten Ordner. Ein neuer Abo-Chat darin beginnt in dem Ordner, in
+dem der neueste Abo-Chat des Projekts arbeitet (`connect-access.js along`); der Knopf am Feld zeigt ihn
+und ändert ihn wie immer. Mehr Zugriff als dieser Chat bekommt er dadurch nie.
+
+**Anweisungen.** Fähigkeit `guides`. Die Seite schreibt in jedes `POST /agent` `project_instructions`:
+den Text, `""` für keine, `null`, wenn sie ihn nicht laden konnte. Das Feld fehlt, solange sie die
+Projekte nicht kennt, in temporären und Nebenchats und bei `recover_only`. Der Rechner legt den Text
+am Chat ab (`guide`, `connect/guide.mjs`), damit auch gilt, was ohne diese Seite weitergeht: eine
+Fortsetzung, ein Helfer, eine Zwischenfrage. `null` und ein fehlendes Feld lassen den alten stehen, über
+8.000 Zeichen gibt es 422. Der Wortlaut für das Modell ist der des Agenten von consens. Geänderte
+Anweisungen beginnen bei Codex einen neuen Thread mit dem Verlauf von hier.
+
+**Einmal zeigen.** Arbeitet der Chat in Dateien des Nutzers, zeigt die Seite den Text vor dem ersten
+Mal und nach jeder Änderung einmal und fragt, ob er mitgeht (`static/js/plan-project.js`). Was in
+diesem Browser geschrieben wurde, gilt als gezeigt; gemerkt wird je Projekt nur die Summe
+(`consensio.planProject.v1`). „Weglassen“ gilt, bis sich der Text ändert. Gefragt wird nur vor dem
+Senden; eine Nachricht, die wartet und von selbst hinausgeht, geht mit `null`, wenn sich der Text
+inzwischen geändert hat. Ein Programm ohne `guides` nennt die Seite je Rechner einmal.
 
 ### Geänderte Zeilen kommentieren
 

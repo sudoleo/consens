@@ -847,6 +847,19 @@
       ]
     },
     {
+      "name": "plan-project",
+      "note": "A project's instructions on the way to a chat on the user's computer. connect.js and agent-chat.js ask for it only when such a chat stands in a project with instructions.",
+      "provides": {
+        "planProject": { "waits": ["ask", "words", "saw"] }
+      },
+      "files": [
+        {
+          "file": "static/js/plan-project.js",
+          "note": "App.planProject: shows the words once before they reach an AI that works in the person's files, and hands them to connect.js. Uses App.connect, connect-key.js, project-instructions.js and App.confirm at runtime."
+        }
+      ]
+    },
+    {
       "name": "project-view",
       "note": "A running project of the user's computer as it looks, beside its chat. connect-projects.js and connect-panel.js have the buttons that open it.",
       "provides": {

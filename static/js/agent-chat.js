@@ -1658,7 +1658,6 @@
     if (App.agentGoogle?.selection?.()) return { message: 'Your own plan can’t read your Google data here.', ...leave };
     const large = (window.pendingAttachments || []).find(file => Number(file?.size) > App.connect.FILE_LIMIT);
     if (large) return { message: App.t('{name} is too large for your computer. The limit is 5 MB per file.', { name: large.name }) };
-    if (!basis && App.chatProjects?.armed?.()) return { message: 'Chats on your own plan can’t be part of a project.', ...leave };
     return null;
   }
   function sendBlocker() {
@@ -4516,6 +4515,11 @@
     if (basis && (!basis.chatId || basis.continuationUnavailable)) {
       App.showPopup?.("Reopen this saved chat before continuing."); return;
     }
+    const guide = own && App.chatProjects?.guiding(home);
+    if (guide) {
+      await App.planProject.ask(guide, { device: own.device_id, files: App.connect.inFiles(home, App.connectAccess?.next()) });
+      if (asked() !== clicked) return;
+    }
     if (waits) {
       // A second click while the first is written down is the same message.
       if (App.attachments?.isImporting?.() || putAside) return;
@@ -4557,7 +4561,7 @@
     // A new chat started in a project (chat-projects.js): its first message
     // carries the project and the server files the chat there. Read before
     // the run exists: its showing ends the armed project.
-    const projectId = basis || temporary || own ? null
+    const projectId = basis || temporary ? null
       : retry ? retry.projectId || null : App.chatProjects?.armed?.() || null;
     const mcpServers = own || home ? undefined : retry ? retry.mcpServers : App.agentMcp?.draft(temporary);
     let context, signal;
@@ -4661,7 +4665,10 @@
         }
         chatId = data.chat.id;
         // On the computer the chat is its own list entry, under one id.
-        if (own) App.bookmarkUi?.adoptRunId?.(context, chatId);
+        if (own) {
+          App.bookmarkUi?.adoptRunId?.(context, chatId);
+          App.chatProjects?.join(chatId, context.config.projectId);
+        }
         // Left while the server created it: the chat goes again at once.
         if (temporary && !temporaryChat?.adopt?.(temporaryToken, chatId)) return;
       }
@@ -4696,7 +4703,7 @@
         timezone: deviceTimezone(),
         // Which answer goes on: a second page may have clicked before.
         ...(retry?.resume && planRun(context) ? { resume: true, turn: retry.basis?.turnId } : {}),
-        ...(context.config.projectId ? { project_id: context.config.projectId } : {}),
+        ...(!own && context.config.projectId ? { project_id: context.config.projectId } : {}),
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
         ...(context.config.ownCopy ? { own_copy: true } : {}),
         // Who checks this message's work: what the composer showed (Settings >

@@ -1330,6 +1330,13 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
   line-height: var(--line-height-ui);
 }
 
+/* A project's instructions can fill it (plan-project.js); the answer stays in sight. */
+#appConfirmBody {
+  max-height: min(46dvh, 380px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
 .confirm-modal-actions {
   display: flex;
   gap: 10px;
