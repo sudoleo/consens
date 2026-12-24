@@ -619,7 +619,7 @@
     const timer = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
     let response;
     try {
-      response = await fetch(ENDPOINT, {
+      const ask = () => fetch(ENDPOINT, {
         method,
         headers,
         body: body ? JSON.stringify(body) : undefined,
@@ -627,6 +627,7 @@
         keepalive: keepalive === true,
         signal: controller ? controller.signal : undefined,
       });
+      response = await ((method === "GET" ? window.App.earlyRequests?.take(ENDPOINT, candidate.uid, ask) : null) ?? ask());
     } finally {
       clearTimeout(timer);
     }

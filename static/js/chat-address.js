@@ -238,9 +238,16 @@
   const left = id => registry().opening() ? registry().opening() !== id : shown() !== "" || document.body.classList.contains("is-hero");
   async function begin() {
     const state = window.__consensioAuthState;
-    if (settled || begun || !loaded || !state?.known) return;
+    if (settled || begun || !loaded) return;
+    if (!state?.known) {
+      // A chat this browser has kept (kept-chats.js) need not wait until
+      // Firebase has said who is signed in; if it is nobody, the page leaves it.
+      if (!App.authState?.expecting || !await App.keptChats?.view(expected)) return;
+      if (settled || begun) return;
+      if (window.__consensioAuthState?.known) { begin(); return; }
+    }
     begun = true;
-    if (!state.uid) { giveUp(); return; }
+    if (state?.known && !state.uid) { giveUp(); return; }
     const id = expected;
     expected = "";
     if (!left(id) && await window.openBookmark?.(id, { quiet: true, unasked: true }) === false && shown() === "") { giveUp(); return; }

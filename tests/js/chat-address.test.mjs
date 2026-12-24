@@ -124,6 +124,35 @@ describe("the address of a chat", () => {
     expect([ctx.at(), ctx.shown(), ctx.registry.opening()]).toEqual(["/app", "", ""]);
   });
 
+  it("opens a chat this browser has kept before Firebase answers, and leaves it if nobody is signed in", async () => {
+    for (const uid of ["u1", null]) {
+      const ctx = load("/app#chat=b1");
+      ctx.window.App.authState = { expecting: "u1" };
+      ctx.window.App.keptChats = { view: async id => (id === "b1" ? { turns: [] } : null) };
+      ctx.document.dispatchEvent(new ctx.window.Event("DOMContentLoaded"));
+      await later();
+      expect(ctx.shown()).toBe("b1");
+      // As firebase.js clears the page of somebody who is signed out.
+      if (!uid) ctx.registry.clearAll();
+      ctx.auth(uid);
+      await later();
+      expect(ctx.opened).toEqual([["b1", true]]);
+      expect([ctx.at(), ctx.shown()]).toEqual(uid ? ["/app#chat=b1", "b1"] : ["/app", ""]);
+    }
+  });
+
+  it("waits for Firebase with a chat this browser has not kept", async () => {
+    const ctx = load("/app#chat=b1");
+    ctx.window.App.authState = { expecting: "u1" };
+    ctx.window.App.keptChats = { view: async () => null };
+    ctx.document.dispatchEvent(new ctx.window.Event("DOMContentLoaded"));
+    await later();
+    expect(ctx.opened).toEqual([]);
+    ctx.auth("u1");
+    await later();
+    expect(ctx.shown()).toBe("b1");
+  });
+
   it("goes back to the chat on screen when the next one cannot be opened, without a step", async () => {
     const ctx = load();
     await ctx.ready();

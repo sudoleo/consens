@@ -1297,6 +1297,37 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`registry.create({background: true})`). Mittelklick und Cmd/Strg-Klick auf eine
   Chatzeile öffnen einen eigenen Tab. `#q=`, `#connect` und `#signin=` fasst das
   Modul nicht an.
+- **`early-requests.js`** (Head-Bundle, nach `chat-address.js`, `App.earlyRequests`) —
+  die ersten Anfragen eines angemeldeten Starts (`/user_status`, `/bookmarks`,
+  `/api/my/settings`, `/agent/models`, der Chat der Adresse) gehen schon aus dem
+  Kopf der Seite los, mit dem ID-Token, das dieser Browser vom letzten Mal hat
+  (`localStorage.id_token`, gleiche UID, bestätigte E-Mail, noch über eine Minute
+  gültig). Firebase braucht für seine Antwort erst seine Module und eine Anfrage
+  bei Google. Gezeichnet wird daraus nichts: `firebase.js` und `user-settings.js`
+  holen die Antwort mit `take(path, uid, again)`, sobald Firebase dasselbe Konto
+  nennt, jede nur einmal und höchstens 15 s alt; bei 401 oder abgerissener
+  Leitung fragen sie neu. Eine neue Anfrage jedes Starts gehört hierher.
+  Tests: `tests/js/early-requests.test.mjs`.
+- **`kept-chats.js`** (Auth-Bundle, `App.keptChats`) — was `/app` vor jeder Antwort
+  zeigen kann: die Chatliste (`consensio.chatList.v1` in `localStorage`: neueste
+  Seite, angeheftete, Chats offener Projekte, Projektnamen) und der Inhalt der 20
+  zuletzt geöffneten consens-Chats (`App.deviceStore`, Bereich `chats`, 30 Tage).
+  `firebase.js` zeichnet die Liste beim Laden (`drawKeptBookmarks`) und gleicht sie
+  mit der ersten Seite Zeile für Zeile ab (`confirmKeptBookmarks`): Was bleibt,
+  bewegt sich nicht. `openBookmark` legt einen gemerkten Chat als bekannte Ansicht
+  hin und prüft ihn wie sonst im Hintergrund; `chat-address.js` öffnet so auch den
+  Chat der Adresse, bevor Firebase geantwortet hat. Bis dahin gilt
+  `authState.expecting` (das Konto, das dieser Browser erwartet): `isCurrent`
+  zählt es als aktuell, und nennt Firebase dasselbe, bleibt die Generation
+  dieselbe. Kommt ein anderes oder keines, räumt `clearAuthenticatedUiState` alles
+  ab. Nicht gemerkt werden temporäre Chats, Chats mit Google-Daten
+  (`google_data` in `/conversation`) und laufende Antworten; eine neue Nachricht
+  nimmt den Chat heraus, nach Antwort und Prüfung kommt er wieder hinein. Kennt die
+  Liste eine neuere Zeit als die Kopie, zählt die Kopie nicht. Chats auf eigenen
+  Computern merken sich `connect-chats.js` und `connect-kept.js`; gibt es welche,
+  wartet die ganze Liste auf das App-Bundle, damit nichts nachrückt.
+  Tests: `tests/js/kept-chats.test.mjs`, `tests/js/auth-session-expected.test.mjs`,
+  `tests/e2e/test_kept_start_frontend.py`.
 - **`composer-drafts.js`** (Head-Bundle, nach `chat-address.js`) — das
   Eingabefeld gehört zu einem Chat. Welcher das ist, folgt allein aus der
   Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte

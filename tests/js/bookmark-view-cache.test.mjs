@@ -48,7 +48,7 @@ function harness(views, { fetch = null } = {}) {
     "isCurrentAuthenticatedUser", "hideChatOpening", "showChatOpening", "loadSingleBookmarkUI",
     "bookmarkViewCache", "BOOKMARK_VIEW_CACHE_SIZE", "bookmarkDetailCache", "activeBookmarkId",
     "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "console", "fetch",
-    "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges",
+    "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges", "sessionUid",
     `${slice("function giveViewBack(", "// Detail and transcript of one chat")}
     ${slice("function bookmarkChangesOf(",  "window.loadAllBookmarkMetadata")}
     ${slice("async function renameBookmark(", "// Pin moves the chat")}
@@ -57,7 +57,7 @@ function harness(views, { fetch = null } = {}) {
     id => { active = id ?? active; page.log.push(`row ${active}`); }, () => true,
     () => { page.opening = false; }, id => { page.opening = true; page.log.push(`skeleton ${id}`); return {}; },
     (bookmark, ...rest) => { page.log.push(`chat ${bookmark.id}`); drawn(bookmark, ...rest); }, cache, 10, details, () => active,
-    () => {}, loadBookmarkView, null, { warn() {}, error() {} }, fetch, null, 5000, new Map());
+    () => {}, loadBookmarkView, null, { warn() {}, error() {} }, fetch, null, 5000, new Map(), () => "owner");
   return { press: win.press, keepAhead: win.keepAhead, open: win.openBookmark, rename: win.renameBookmark, drawn, cache, details, loadBookmarkView, win, page, document };
 }
 
@@ -335,7 +335,7 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
       "bookmarkViewCache", "BOOKMARK_VIEW_CACHE_SIZE", "bookmarkDetailCache", "activeBookmarkId",
       "trackAppEvent", "loadBookmarkView", "openedBookmarkId", "console",
       "undoableBookmarkDeletes", "collapseBookmarkRow", "expandBookmarkRow", "BOOKMARK_UNDO_MS", "deleteBookmark",
-      "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges",
+      "bookmarkAhead", "BOOKMARK_AHEAD_MS", "bookmarkChanges", "sessionUid",
       `${slice("function giveViewBack(", "// Detail and transcript of one chat")}
       ${slice("function bookmarkChangesOf(", "window.loadAllBookmarkMetadata")}
       ${slice("function leaveDeletedChat(", "// Settles every deletion")}
@@ -344,7 +344,7 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
       // The chat on screen before stays the selected one until the new one is drawn.
       () => true, () => {}, () => ({}), drawn, new Map(), 10, new Map(), () => "x",
       () => {}, loadBookmarkView, null, { warn() {}, error() {} },
-      new Map(), () => {}, () => {}, 5000, deleteBookmark, null, 5000, new Map());
+      new Map(), () => {}, () => {}, 5000, deleteBookmark, null, 5000, new Map(), () => "owner");
     const row = document.querySelector(".bookmark");
 
     const opening = win.openBookmark("y");

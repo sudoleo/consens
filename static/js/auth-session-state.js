@@ -5,6 +5,11 @@
   let uid = null;
   let generation = 0;
   let known = false;
+  // Until Firebase has answered: the account this browser remembers as signed
+  // in here (app-bootstrap.js). What it kept of that account may be shown
+  // meanwhile, and nothing of it is late once Firebase names the same one.
+  const session = window.App.expectedSession?.();
+  let expecting = (session?.verified && !session.known && session.uid) || null;
 
   function snapshot() {
     return Object.freeze({ known, uid, generation });
@@ -18,8 +23,9 @@
     const normalized = nextUid || null;
     if (normalized !== uid) {
       uid = normalized;
-      generation += 1;
+      if (normalized !== expecting) generation += 1;
     }
+    expecting = null;
     syncCompatibilityState();
     return generation;
   }
@@ -43,6 +49,7 @@
 
   function publish(nextUid) {
     known = true;
+    expecting = null;
     uid = nextUid || null;
     rememberSignedIn(!!uid);
     syncCompatibilityState();
@@ -54,15 +61,18 @@
   function isCurrent(expectedUid, expectedGeneration, providerUid) {
     return expectedGeneration === generation
       && !!expectedUid
-      && uid === expectedUid
-      && providerUid === expectedUid;
+      && (expecting
+        ? expecting === expectedUid && (!providerUid || providerUid === expectedUid)
+        : uid === expectedUid && providerUid === expectedUid);
   }
+  window.addEventListener("consensio:auth-unavailable", () => { expecting = null; });
 
   syncCompatibilityState();
   window.App.authState = Object.freeze({
     get uid() { return uid; },
     get generation() { return generation; },
     get known() { return known; },
+    get expecting() { return expecting; },
     setIdentity,
     publish,
     isCurrent,

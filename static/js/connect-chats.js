@@ -72,9 +72,9 @@
   }
 
   // The kept ones stand from the first list on, before the account's status
-  // says anything about plans.
+  // says anything about plans, and before Firebase says who that is.
   function begin() {
-    const account = window.auth?.currentUser?.uid || "";
+    const account = window.auth?.currentUser?.uid || App.authState?.expecting || "";
     if (!account || account === uid) return;
     uid = account;
     restore(account);

@@ -109,6 +109,7 @@ export function load(address = "/app", server = {}, { behind = "", before = null
     "trackAppEvent",
     `const bookmarkViewCache = new Map(), BOOKMARK_VIEW_CACHE_SIZE = 10, bookmarkDetailCache = new Map();
     let bookmarkAhead = null, openedBookmarkId = null;
+    const sessionUid = () => auth.currentUser?.uid || null;
     const BOOKMARK_AHEAD_MS = 5000, bookmarkChanges = new Map();
     ${slice(FIREBASE, 'window.addEventListener("consensio:run-registry-change", event => {', "function publishAuthState(")}
     ${slice(FIREBASE, "function activeBookmarkId(", "// Detail and transcript of one chat")}

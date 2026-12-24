@@ -1360,6 +1360,8 @@ def load_bookmark_conversation(
             "status": "success",
             "chat_id": chat_id,
             **({"mcp_servers": page["mcp_servers"]} if agent_history and page.get("mcp_servers") else {}),
+            # The browser keeps no copy of such a chat (kept-chats.js).
+            **({"google_data": True} if page.get("google_data") else {}),
             "turns": [t for t in page["turns"] if _transcript_turn(t, agent_history, running)],
             "next_cursor": page.get("next_cursor"),
             "has_more": page.get("has_more") is True,

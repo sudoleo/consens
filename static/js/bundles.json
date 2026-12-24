@@ -78,6 +78,10 @@
           "note": "App.chatAddress: /app#chat=<id>. After run-registry.js, which it tells about the chat to open before the first paint; before composer-drafts.js, which then starts with that chat's draft."
         },
         {
+          "file": "static/js/early-requests.js",
+          "note": "App.earlyRequests: the first requests of a signed-in start, sent from the head with the account's stored ID token instead of after Firebase's answer. After chat-address.js, which knows the chat to open; firebase.js and user-settings.js take the answers."
+        },
+        {
           "file": "static/js/composer-drafts.js",
           "note": "App.composerDrafts: the draft (text, quote, files) of each chat; exchanges the composer's content when the registry shows another chat. After run-registry.js, before every other listener of its changes, which then find the field already exchanged."
         },
@@ -202,6 +206,10 @@
         {
           "file": "static/js/chat-archive.js",
           "note": "App.chatArchive: the settled chats (Archived chats in the account menu: search, open, unarchive, delete). Built on App.modalDialog and App.confirm; uses App.bookmarkUi from firebase.js only when called, and firebase.js opens and resets it."
+        },
+        {
+          "file": "static/js/kept-chats.js",
+          "note": "App.keptChats: the first rows of the chat list and the consens chats opened last, kept in this browser (localStorage, App.deviceStore) so that they stand there before the network has answered. Reads the chat the address names at once; before firebase.js, which draws the list from it."
         }
       ]
     },

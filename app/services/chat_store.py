@@ -1234,9 +1234,11 @@ class ChatStore:
             turn_detail(turn_id, data, answers_by_turn.get(turn_id, {}))
             for turn_id, data in visible
         ]
+        chat_data = chat.to_dict() or {}
         return {
             "turns": turns,
-            "mcp_servers": branch_servers(chat.to_dict() or {}),
+            "mcp_servers": branch_servers(chat_data),
+            "google_data": bool(chat_data.get("google_data")),
             "next_cursor": page["next_cursor"],
             "has_more": page["has_more"],
         }

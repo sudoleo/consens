@@ -247,6 +247,9 @@ let bookmarksLoaded = false;
 let bookmarksNextCursor = null;
 let bookmarksLoading = false;
 let bookmarksLoadRequestId = 0;
+// The rows drawn from this browser's copy of the list (kept-chats.js), as long
+// as the server has not confirmed them.
+let keptBookmarks = null;
 let openedBookmarkId = null;
 const bookmarkDetailCache = new Map();
 // Every request for a chat gets the next number. Two for the same chat can be
@@ -294,6 +297,15 @@ function clearAccountMenuDocumentListener() {
 function setActiveAuthIdentity(uid) {
   return authState.setIdentity(uid);
 }
+
+// Whose page this is: the account signed in, or until Firebase has answered
+// the one this browser expects (auth-session-state.js).
+function sessionUid() {
+  return auth.currentUser?.uid || authState.expecting || null;
+}
+// Resolves once Firebase has said who is signed in.
+let announceAccount;
+const accountDecided = new Promise(resolve => { announceAccount = resolve; });
 
 function isCurrentAuthenticatedUser(uid, generation) {
   return authState.isCurrent(uid, generation, auth.currentUser?.uid);
@@ -372,6 +384,8 @@ function clearAuthenticatedUiState() {
 
   const container = document.getElementById("bookmarksContainer");
   if (container) container.innerHTML = "";
+  keptBookmarks = null;
+  window.App?.keptChats?.forgetList?.();
   bookmarksLoaded = false;
   bookmarksNextCursor = null;
   bookmarksLoading = false;
@@ -451,13 +465,14 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
   let refused = false;
 
   try {
-    const response = await fetch("/user_status", {
+    const ask = () => fetch("/user_status", {
       method: "GET",
       headers: {
         "Authorization": "Bearer " + token,
         "Content-Type": "application/json"
       }
     });
+    const response = await (window.App.earlyRequests?.take("/user_status", user.uid, ask) ?? ask());
     if (!isCurrentAuthenticatedUser(user.uid, generation)) return;
 
     // A refusal is an answer; a server or network error is not.
@@ -576,14 +591,18 @@ async function loadFirstBookmarks(user, token, generation) {
   await appStarted;
   if (bookmarksLoaded || !isCurrentAuthenticatedUser(user.uid, generation)) return;
   const loaded = await loadBookmarks({ firstPage });
-  if (loaded && isCurrentAuthenticatedUser(user.uid, generation)) bookmarksLoaded = true;
+  if (loaded && isCurrentAuthenticatedUser(user.uid, generation)) {
+    bookmarksLoaded = true;
+    setTimeout(saveKeptBookmarks, 1000);
+  }
 }
 
 // The Agent's model list, asked for beside the status check. It lies unused
 // until that check has allowed Agent, and agent-chat.js (loadModels) takes it
 // only for the very user and generation named here. null: it asks itself.
 function requestAgentModels(user, token, generation) {
-  const answer = fetch("/agent/models", { headers: { "Authorization": "Bearer " + token } })
+  const ask = () => fetch("/agent/models", { headers: { "Authorization": "Bearer " + token } });
+  const answer = (window.App.earlyRequests?.take("/agent/models", user.uid, ask) ?? ask())
     .then(async response => (response.ok ? { response, data: await response.json() } : null))
     .catch(() => null);
   window.App.earlyAgentModels = { user, generation, answer };
@@ -603,6 +622,7 @@ onIdTokenChanged(auth, async (user) => {
   // account switch still clears the previous session unconditionally.
   const keepInput = !previousAuthUid && !authState.known;
   const generation = setActiveAuthIdentity(user?.emailVerified ? user.uid : null);
+  announceAccount();
 
   if (user) {
     // Unbestaetigt: kein Token persistieren, keine authentifizierten Calls —
@@ -2520,7 +2540,7 @@ function upsertBookmarkMeta(bookmark, {
   prepend = true,
   runId = null,
   writeType = "model",
-  requestUid = auth.currentUser?.uid || null,
+  requestUid = sessionUid(),
   nameIt = true
 } = {}) {
   const meta = bookmarkMeta(bookmark);
@@ -3142,7 +3162,8 @@ async function loadConversationPage(bookmarkId, { cursor = "", limit, request: {
   const request = [path, {
     headers: { "Authorization": "Bearer " + idToken }
   }];
-  const response = await (window.App?.connect?.fetch?.(...request) ?? fetch(...request));
+  const ask = () => window.App?.connect?.fetch?.(...request) ?? fetch(...request);
+  const response = await (window.App?.earlyRequests?.take(path, uid, ask) ?? ask());
   sameAccount();
   // A proxy's page in front of a restarting server is no JSON: its status
   // still decides whether the chat is asked again.
@@ -3184,6 +3205,8 @@ async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
   // An Agent turn still running (another tab, another device): agent-chat.js
   // follows it (followRunning). The newest page names it.
   let running = null;
+  // The user's mail, calendar or files are in it: this browser keeps no copy.
+  let google = false;
   let cursor = "";
   // A program from before this order sends the chat from its start, and all of
   // it is read as it always was.
@@ -3198,6 +3221,7 @@ async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
     fromTheEnd ??= data.order === "newest";
     if (SERVER_ID.test(chatId)) window.App.agentMcp?.remember(chatId, data.mcp_servers);
     if (data.running && typeof data.running === "object" && !(fromTheEnd && cursor)) running = data.running;
+    if (data.google_data === true) google = true;
     const page = (Array.isArray(data.turns) ? data.turns : []).filter(turn => {
       const turnId = String(turn?.id || turn?.turn_id || "");
       if (turnId && seenTurnIds.has(turnId)) return false;
@@ -3216,7 +3240,7 @@ async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
     turns = turns.filter(normalizeConversationTurn);
     turns[0] = { ...turns[0], earlier: { chat: bookmarkId, cursor } };
   }
-  return { chatId: chatId || "", turns, running };
+  return { chatId: chatId || "", turns, running, google };
 }
 // The turns before a chat's oldest one here (chat-pages.js), as its view has them.
 async function loadEarlierPage(bookmarkId, cursor) {
@@ -3455,7 +3479,8 @@ function restoreRegistryRunRows() {
 
 function renderBookmarksLoadError(container) {
   if (!container) return;
-  container.replaceChildren(...[...container.children].filter(node => window.App?.connect?.chat?.(node.dataset.id)));
+  // The rows from last time (drawKeptBookmarks) still say more than none.
+  if (!keptBookmarks) container.replaceChildren(...[...container.children].filter(node => window.App?.connect?.chat?.(node.dataset.id)));
   restoreRegistryRunRows();
   const state = document.createElement("div");
   state.className = "bookmarks-load-error";
@@ -3471,6 +3496,50 @@ function renderBookmarksLoadError(container) {
   state.append(message, retry);
   container.appendChild(state);
 }
+
+// The list as this browser saw it last (kept-chats.js) stands there before
+// Firebase or the server has said a word. The first page confirms it row by
+// row (confirmKeptBookmarks): what stays does not move.
+function drawKeptBookmarks() {
+  const container = document.getElementById("bookmarksContainer");
+  const skeleton = container?.querySelector(".bookmarks-skeleton");
+  const kept = !bookmarksLoaded && skeleton && authState.expecting ? window.App.keptChats?.list() : null;
+  if (!kept) return;
+  window.App.chatProjects?.adopt?.(kept.projects, { kept: true });
+  appendBookmarkPage(kept.chats);
+  const ids = new Set(kept.chats.map(chat => chat.id));
+  keptBookmarks = new Set((window.bookmarksData || []).filter(meta => ids.has(meta.id)));
+  skeleton.remove();
+  window.App.chatList?.sync?.();
+  syncActiveBookmark();
+}
+// `items`: the first page. A kept row the server did not name again is gone,
+// unless it stands in an open project whose chats are still on their way.
+function confirmKeptBookmarks(items) {
+  const unconfirmed = keptBookmarks;
+  keptBookmarks = null;
+  const projects = window.App.chatProjects;
+  const stays = meta => !unconfirmed.has(meta)
+    || Boolean(meta.project_id && projects?.isOpen?.(meta.project_id) && projects.known(meta.project_id) && !projects.hasChats(meta.project_id));
+  const gone = new Set(window.bookmarksData.filter(meta => !stays(meta)).map(meta => meta.id));
+  const place = new Map(items.map((item, index) => [item.id, index]));
+  window.bookmarksData = window.bookmarksData.filter(meta => !gone.has(meta.id))
+    .sort((a, b) => (place.get(a.id) ?? items.length) - (place.get(b.id) ?? items.length));
+  document.querySelectorAll("#bookmarksContainer .bookmark:not(.run-entry, .is-pending)").forEach(row => {
+    if (gone.has(row.dataset.id)) row.remove();
+    // Its place by the time the server names, as in a list that just loaded.
+    else if (!window.App?.connect?.chat?.(row.dataset.id)) delete row.dataset.listTime;
+  });
+}
+// Kept for the next start as it stands when the page is left, and once it has
+// loaded: a phone may end the page without a word.
+function saveKeptBookmarks() {
+  if (!bookmarksLoaded || !auth.currentUser || authState.uid !== auth.currentUser.uid) return;
+  window.App.keptChats?.saveList((window.bookmarksData || []).filter(meta => !undoableBookmarkDeletes.has(meta.id)
+    && bookmarkWriteAllowed(auth.currentUser.uid, meta.id)));
+}
+window.addEventListener("pagehide", saveKeptBookmarks);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveKeptBookmarks(); });
 
 // Rows a page must add to the list the reader sees before it counts as
 // loaded; past BOOKMARK_EXTRA_PAGES more pages, "Load more" takes over.
@@ -3497,7 +3566,8 @@ async function requestBookmarkPage(idToken, cursor = null) {
   // 35 statt 30: auf einem grossen Monitor stand der "Load more"-Button
   // sonst dauerhaft unter einer Liste, die ohnehin komplett sichtbar war.
   const path = "/bookmarks?limit=35" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
-  const response = await fetch(path, { headers: { "Authorization": "Bearer " + idToken } });
+  const ask = () => fetch(path, { headers: { "Authorization": "Bearer " + idToken } });
+  const response = await (window.App.earlyRequests?.take(path, authState.uid, ask) ?? ask());
   return { response, data: await response.json() };
 }
 
@@ -3531,19 +3601,21 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
     let cursor = append ? bookmarksNextCursor : null;
     if (!append) {
       // The chats on the user's computers load beside this list and stay.
-      window.bookmarksData = (window.bookmarksData || []).filter(item => window.App?.connect?.chat?.(item?.id));
+      // So do the ones kept from last time, until the first page is there.
+      if (!keptBookmarks) window.bookmarksData = (window.bookmarksData || []).filter(item => window.App?.connect?.chat?.(item?.id));
       bookmarksNextCursor = null;
       // Keep the first-paint placeholder until the metadata actually arrives.
       const skeleton = container?.querySelector(".bookmarks-skeleton");
       const kept = [...(container?.children || [])].filter(node => window.App?.connect?.chat?.(node.dataset.id));
-      if (container) container.replaceChildren(...(skeleton ? [skeleton] : []), ...kept);
+      if (container && !keptBookmarks) container.replaceChildren(...(skeleton ? [skeleton] : []), ...kept);
+      container?.querySelector(".bookmarks-load-error")?.remove();
       // A metadata refresh must not make an in-flight bookmark disappear.
       ensurePendingBookmarkDOM(window.App.bookmarkSession?.pending);
       restoreRegistryRunRows();
     }
     let extraPages = 0, more = false;
     do {
-      const before = loadAll ? 0 : shownBookmarkRows(container);
+      const before = loadAll || keptBookmarks ? 0 : shownBookmarkRows(container);
       const { response, data } = await (firstPage || requestBookmarkPage(idToken, cursor));
       firstPage = null;
       if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) return false;
@@ -3555,11 +3627,13 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       const shown = append ? null : new Set(container?.children || []);
       // The pinned chats come with the first page whatever their age; one
       // that comes again with its own page keeps its one row.
-      appendBookmarkPage([...(data.pinned || []), ...(data.bookmarks || [])]);
+      const page = [...(data.pinned || []), ...(data.bookmarks || [])];
+      appendBookmarkPage(page);
       if (projectChats) {
         await projectChats;
         if (!isCurrentAuthenticatedUser(requestUid, requestGeneration) || requestId !== bookmarksLoadRequestId) return false;
       }
+      if (keptBookmarks) confirmKeptBookmarks(page);
       // Date headings and pinned rows in place before the page fades in,
       // so the headings arrive with their rows (chat-list.js).
       // A search can still be loading pages. New rows must match the
@@ -3649,7 +3723,8 @@ async function loadBookmarkDetail(bookmarkId) {
   const request = ["/bookmarks/" + encodeURIComponent(bookmarkId), {
     headers: { "Authorization": "Bearer " + idToken }
   }];
-  const response = await (window.App?.connect?.fetch?.(...request) ?? fetch(...request));
+  const ask = () => window.App?.connect?.fetch?.(...request) ?? fetch(...request);
+  const response = await (window.App?.earlyRequests?.take(request[0], requestUid, ask) ?? ask());
   if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
     throw new Error("The account changed while this chat was loading.");
   }
@@ -3756,6 +3831,7 @@ function giveViewBack() {
 // that is missing, broken or belongs to another chat falls back to the saved
 // continuation data.
 async function loadBookmarkView(bookmarkId) {
+  if (authState.expecting && !auth.currentUser) await accountDecided;
   const asked = ++bookmarkAsks;
   const conversation = loadBookmarkConversation(bookmarkId).catch(error => ({ error }));
   const bookmark = await loadBookmarkDetail(bookmarkId);
@@ -3763,6 +3839,7 @@ async function loadBookmarkView(bookmarkId) {
   let turns = [];
   let running = null;
   let conversationLoadFailed = false;
+  let google = false;
   if (bookmark?.chat_id) {
     // consens keeps nothing of a plan's chat to show in its place.
     if (result.error && window.App?.connect?.chat?.(bookmarkId)) throw result.error;
@@ -3773,9 +3850,10 @@ async function loadBookmarkView(bookmarkId) {
     } else {
       turns = result.turns;
       running = result.running || null;
+      google = result.google === true;
     }
   }
-  return { bookmark, turns, conversationLoadFailed, running, asked };
+  return { bookmark, turns, conversationLoadFailed, running, asked, google };
 }
 function bookmarkChangesOf(bookmarkId) { return bookmarkChanges.get(bookmarkId) || 0; }
 // {bookmarkId, turnId}: the message a chat is being opened at (chat-search.js).
@@ -3813,6 +3891,7 @@ function rememberBookmarkView(bookmarkId, view, { opened = true } = {}) {
   bookmarkViewCache.delete(bookmarkId);
   if (view.conversationLoadFailed || view.outdated) return;
   window.App.connectKept?.[opened ? "keep" : "update"](bookmarkId, view.turns);
+  window.App.keptChats?.keep(bookmarkId, view);
   bookmarkViewCache.set(bookmarkId, view);
   while (bookmarkViewCache.size > BOOKMARK_VIEW_CACHE_SIZE) {
     bookmarkViewCache.delete(bookmarkViewCache.keys().next().value);
@@ -3822,7 +3901,7 @@ function rememberBookmarkView(bookmarkId, view, { opened = true } = {}) {
 // click that follows finds it on its way. Not on hover, as the server answers
 // 30 chats a minute; and not under a finger, which may be about to scroll.
 function loadBookmarkAhead(bookmarkId) {
-  const uid = auth.currentUser?.uid;
+  const uid = sessionUid();
   if (!uid || !bookmarkWriteAllowed(uid, bookmarkId) || bookmarkViewCache.has(bookmarkId) || activeBookmarkId() === bookmarkId
     || window.App.runRegistry?.findByBookmarkId?.(bookmarkId) || window.App.connectChats?.isAway?.(bookmarkId)) return;
   const view = loadBookmarkView(bookmarkId);
@@ -3832,7 +3911,7 @@ function loadBookmarkAhead(bookmarkId) {
 async function takeBookmarkView(bookmarkId) {
   const ahead = bookmarkAhead?.bookmarkId === bookmarkId ? bookmarkAhead : null;
   bookmarkAhead = null;
-  const fresh = ahead?.uid === auth.currentUser?.uid && Date.now() - ahead.at < BOOKMARK_AHEAD_MS;
+  const fresh = ahead?.uid === sessionUid() && Date.now() - ahead.at < BOOKMARK_AHEAD_MS;
   // Pressed but not opened then: what it left behind may be old by now.
   if (ahead && !fresh) bookmarkDetailCache.delete(bookmarkId);
   return loadCurrentBookmarkView(bookmarkId, fresh ? { ahead: ahead.view, changes: ahead.changes } : {});
@@ -3858,7 +3937,10 @@ async function keepBookmarkAhead(bookmarkId) {
 // detail cache; keeping it unchanged sent a stale share version (409).
 function patchCachedBookmark(bookmarkId, patch) {
   const view = bookmarkViewCache.get(bookmarkId);
-  if (view?.bookmark) view.bookmark = { ...view.bookmark, ...patch };
+  if (view?.bookmark) {
+    view.bookmark = { ...view.bookmark, ...patch };
+    window.App.keptChats?.keep(bookmarkId, view);
+  }
   const detail = bookmarkDetailCache.get(bookmarkId);
   if (detail) bookmarkDetailCache.set(bookmarkId, { ...detail, ...patch });
 }
@@ -3890,6 +3972,7 @@ function dropGoneBookmark(bookmarkId, { quiet = false } = {}) {
   const onComputer = Boolean(window.App.connect?.chat?.(bookmarkId));
   bookmarkViewCache.delete(bookmarkId);
   bookmarkDetailCache.delete(bookmarkId);
+  window.App.keptChats?.forget(bookmarkId);
   window.App.connectChats?.forget?.(bookmarkId);
   const run = registry.visible();
   if (registry.opening() || (run && registry.isExecuting(run.runId)) || activeBookmarkId() !== bookmarkId) return false;
@@ -3909,7 +3992,7 @@ async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
   // Its computer is away, and what this browser kept of it stays.
   if (window.App.connectChats?.isAway?.(bookmarkId)) { window.App.connectKept?.unchecked(bookmarkId); return; }
   const registry = window.App.runRegistry;
-  const uid = auth.currentUser?.uid || null;
+  const uid = sessionUid();
   const generation = authState.generation;
   const sameAccount = () => isCurrentAuthenticatedUser(uid, generation);
   const shownRun = registry.visible();
@@ -3961,7 +4044,12 @@ window.openBookmark = (bookmarkId, options = {}) => window.App.runRegistry.choos
 async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked = false, turnId = "" }) {
   const registry = window.App.runRegistry;
   bookmarkTurnWanted = turnId ? { bookmarkId, turnId } : null;
-  if (!bookmarkWriteAllowed(auth.currentUser?.uid, bookmarkId)) return false;
+  if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) return false;
+  // A row kept from last time is there before the modules that draw a chat.
+  if (authState.expecting && document.readyState === "loading") {
+    await appStarted;
+    if (!wanted()) return undefined;
+  }
   // The chat on screen gets its new answer by itself: no skeleton takes the
   // place of what is being read, and a chat that stands there whole keeps
   // the reader where they are.
@@ -3975,6 +4063,13 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     if (bookmarkAhead?.bookmarkId !== bookmarkId) loadBookmarkAhead(bookmarkId);
     const kept = await window.App.connectKept.view(bookmarkId);
     if (!wanted() || generation !== authState.generation) return undefined;
+    if (kept && !known()) bookmarkViewCache.set(bookmarkId, kept);
+  } else if (!standing && window.App.keptChats && !window.App.connect?.chat?.(bookmarkId) && !known()) {
+    // One of consens the same way. The server is asked meanwhile.
+    const uid = sessionUid(), generation = authState.generation;
+    if (bookmarkAhead?.bookmarkId !== bookmarkId) loadBookmarkAhead(bookmarkId);
+    const kept = await window.App.keptChats.view(bookmarkId);
+    if (!wanted() || (uid && !isCurrentAuthenticatedUser(uid, generation))) return undefined;
     if (kept && !known()) bookmarkViewCache.set(bookmarkId, kept);
   }
   // On a computer that is away and never opened here, it says so and stays closed (connect-chats.js).
@@ -4001,7 +4096,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     trackAppEvent("app_bookmark_opened", { source: "run_registry" });
     return true;
   }
-  const requestUid = auth.currentUser?.uid || null;
+  const requestUid = sessionUid();
   const requestGeneration = authState.generation;
   const shownRun = registry.visible();
   const whole = standing && !shownRun;
@@ -4213,6 +4308,7 @@ async function deleteBookmark(bookmarkId, { request = null } = {}) {
       bookmarkDetailCache.delete(bookmarkId);
       bookmarkViewCache.delete(bookmarkId);
       window.App.connectKept?.forget(bookmarkId);
+      window.App.keptChats?.forget(bookmarkId);
       window.App.connectOutbox?.drop(bookmarkId);
       if (openedBookmarkId === bookmarkId) openedBookmarkId = null;
       (window.App.runRegistry?.list?.() || [])
@@ -5002,7 +5098,10 @@ function addBookmarkToDOM(bookmark, { prepend = true, page = null } = {}) {
   // Prüfen, ob das Bookmark schon existiert (Update-Fall), um Duplikate zu vermeiden.
   // Ein Pending-Eintrag bleibt dabei absichtlich gesperrt.
   const existing = page ? page.rows.has(bookmark.id) : document.querySelector(`.bookmark[data-id="${bookmark.id}"]`);
-  if (existing) return;
+  if (existing) {
+    if (page) updateBookmarkDOM(bookmark);
+    return;
+  }
   page?.rows.add(bookmark.id);
 
   const div = createReadyBookmarkRow(bookmark);
@@ -5107,3 +5206,11 @@ window.App.bookmarkUi = Object.freeze({
     return bookmarkWriteAllowed(uid, bookmarkId);
   }
 });
+
+// After everything it draws with. The chats on the user's own computers are
+// kept by a module of the app bundle (connect-chats.js): where there are any,
+// the whole list waits for them, so that nothing moves in afterwards.
+let keptPlanChats = false;
+try { keptPlanChats = Boolean(localStorage.getItem("consensio.planChats.v1")); } catch (_) { /* no storage, no list */ }
+if (keptPlanChats) appStarted.then(drawKeptBookmarks);
+else drawKeptBookmarks();

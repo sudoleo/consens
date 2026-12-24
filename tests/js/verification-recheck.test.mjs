@@ -45,7 +45,7 @@ function verificationHarness() {
   Function(
     "onIdTokenChanged", "auth", "authState", "window", "document", "fetch", "setActiveAuthIdentity",
     "resetLoadedRunAfterLogout", "clearAuthenticatedUiState", "clearLocalProviderKeys", "showEmailVerificationGate",
-    "trackAppEvent", "setBookmarksAccess", "publishAuthState", "sendVerificationMail", "signOut",
+    "trackAppEvent", "setBookmarksAccess", "publishAuthState", "sendVerificationMail", "signOut", "announceAccount",
     `${source.slice(recheckStart, recheckEnd)}\n${source.slice(handlerStart, handlerEnd)}`
   )(
     (_auth, callback) => { handler = callback; },
@@ -60,7 +60,8 @@ function verificationHarness() {
     () => {},
     () => {},
     async () => {},
-    async () => {}
+    async () => {},
+    () => {}
   );
   return { counts, user, start: () => handler(user), gate: () => gate };
 }

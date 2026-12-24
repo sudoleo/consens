@@ -364,9 +364,11 @@
   // The first page brings the projects; the open ones bring their chats
   // before the list fades in (firebase.js waits on this), so an open project
   // never fills up under the reader's eyes.
-  function adopt(list) {
+  // `kept`: the projects as this browser saw them last, before anybody can ask.
+  function adopt(list, { kept = false } = {}) {
     projects = clean(list);
     loaded.clear();
+    if (kept) return Promise.resolve();
     const wanted = ordered().filter(project => !project.draft && open.has(project.id));
     const first = wanted.slice(0, FIRST_PAINT_PROJECTS).map(project => fetchChats(project.id, { quietly: true }));
     wanted.slice(FIRST_PAINT_PROJECTS).forEach(project => fetchChats(project.id, { quietly: true }));
@@ -955,7 +957,7 @@
   }
 
   App.chatProjects = Object.freeze({
-    syncHeading, collapsed: () => folded, adopt, ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
+    syncHeading, collapsed: () => folded, adopt, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle,
     showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, glyph, motion: Object.freeze({ fold, softly }), arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });
 })();
