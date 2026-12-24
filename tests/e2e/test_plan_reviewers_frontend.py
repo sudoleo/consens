@@ -16,6 +16,7 @@ from test_connect_frontend import (
     DARK, DESKTOP, MAC, MENU, PHONE_DARK, _iso, ask, device, frame, open_app, open_models, pick, provider, shot, suffix, turn,
 )
 from test_connect_access import Station
+from test_ios_navigation import command, host, native_menu
 from test_plan_review_frontend import HAIKU, SEEK
 
 from app.services import agent_audit
@@ -225,15 +226,15 @@ def test_the_way_to_a_reviewer(browser, phase4_server, view, language):  # noqa:
         context.close()
 
 
-BEFORE = {"de": "ChatGPT verbessert die Antwort danach einmal. Beides zählt auf dein jeweiliges Limit. Je größer die Aufgabe, desto weniger fällt das Prüfen ins Gewicht.",
-          "en": "ChatGPT then improves the answer once. Each uses its own limit. The bigger the task, the less checking adds to it."}
+BEFORE = {"de": "ChatGPT kann die Antwort nach der Prüfung einmal überarbeiten. Beides zählt auf dein jeweiliges Limit.",
+          "en": "ChatGPT can revise the answer once based on feedback. Each uses its own limit."}
 # The panel scrolls on a computer, the sheet itself on a phone.
 IN_VIEW = "menu => [menu, ...menu.querySelectorAll('.model-picker-panel')].filter(box => box.scrollHeight > box.clientHeight + 1).map(box => [box.className, box.scrollHeight, box.clientHeight])"
 DEPTHS = {
-    "de": {"answer": "Claude liest nur den Chat und die Antwort.", "work": "Claude liest am Ende auch die Befehle und geänderten Dateien.",
-           "along": "Claude liest schon bei der Arbeit mit und hält an, sobald ihm ein Schritt riskant vorkommt."},
-    "en": {"answer": "Claude reads only the chat and the answer.", "work": "Claude also reads the commands and changed files at the end.",
-           "along": "Claude reads along during the work and pauses as soon as a step looks risky."},
+    "de": {"answer": "Prüft nur Chat und Antwort.", "work": "Prüft am Ende auch Befehle und Dateiänderungen.",
+           "along": "Liest während der Arbeit mit und kann bei Risiken pausieren."},
+    "en": {"answer": "Checks only the chat and the answer.", "work": "Also checks commands and file changes at the end.",
+           "along": "Checks as work progresses and can pause it if there’s a risk."},
 }
 
 
@@ -246,40 +247,73 @@ def test_how_far_a_reviewer_looks(browser, phase4_server, view, language):  # no
         pick(page, ASTRA)
         open_models(page)
         menu_level(page, "checker", "checker:other")
-        row = menu.locator(".model-picker-checker-depths")
-        assert row.get_by_role("radio", checked=True).get_attribute("data-focus-key") == "checker-depth:work", "the usual one"
-        snap(page, f"40-tiefe-vor-der-wahl-{tag}")
-        # What it reads stands once, under the choice, and all of it is in view.
-        words = menu.locator(".model-picker-checker-depth p:not([aria-hidden])")
+        row = menu.locator('[data-picker-level="checker-depth"]')
+        options = menu.locator(".model-picker-depth-option")
+        expect(row).to_contain_text("Normal")
         expect(menu.locator(".model-picker-checker-words p")).to_have_text(BEFORE[language])
-        expect(words).to_have_text(DEPTHS[language]["work"])
+        expect(menu.locator(".model-picker-checker-note")).to_have_text(DEPTHS[language]["work"])
+        snap(page, f"40-tiefe-vor-der-wahl-{tag}")
         assert menu.evaluate(IN_VIEW) == [], "nothing to scroll to before agreeing"
-        assert row.evaluate("row => row.scrollWidth <= row.clientWidth + 1 && [...row.children].every(item => item.scrollWidth <= item.clientWidth + 1)"), "whole words"
+        menu_level(page, "checker-depth")
+        expect(options).to_have_count(3)
+        expect(options.locator(".model-picker-option-description")).to_have_text(list(DEPTHS[language].values()))
+        expect(options.nth(1)).to_have_attribute("aria-selected", "true")
+        assert menu.evaluate(IN_VIEW) == [], "all three explanations fit"
+        assert options.evaluate_all("rows => rows.every(el => el.scrollWidth <= el.clientWidth + 1)")
+        snap(page, f"40b-stufen-{tag}")
+        menu.locator('[data-focus-key="back:checker:other"]').click()
+        expect(row).to_be_focused()
         menu.locator('[data-focus-key="checker-start"]').click()
         page.wait_for_timeout(400)
-        expect(row).to_be_visible()
-        expect(row.get_by_role("radio")).to_have_count(3)
-        expect(row.locator('[data-focus-key="checker-depth:work"]')).to_have_attribute("aria-checked", "true")
+        expect(row).to_contain_text("Normal")
         assert row.evaluate("row => row.scrollWidth <= row.clientWidth + 1")
         snap(page, f"40a-tiefe-im-menü-{tag}")
-        row.locator('[data-focus-key="checker-depth:along"]').click()
+        for index, depth in enumerate(("answer", "work", "along")):
+            menu_level(page, "checker-depth")
+            options.nth(index).click()
+            expect(row).to_be_focused()
+            expect(row).to_contain_text({"de": ["Schnell", "Normal", "Gründlich"], "en": ["Quick", "Normal", "Thorough"]}[language][index])
         expect(page.locator(CHIP)).to_have_accessible_name(re.compile("prüft live" if language == "de" else "checks live"))
-        menu_level(page, "checker")
-        expect(words).to_have_text(DEPTHS[language]["along"])
-        menu_level(page, "checker:other")
-        expect(words).to_have_text(DEPTHS[language]["along"])
-        tops = set()
-        for number, depth in enumerate(("answer", "work", "along"), 41):
-            row.locator(f'[data-focus-key="checker-depth:{depth}"]').click()
-            expect(words).to_have_text(DEPTHS[language][depth])
-            expect(row.locator(f'[data-focus-key="checker-depth:{depth}"]')).to_be_focused()
-            page.wait_for_timeout(300)
-            tops.add(round(row.bounding_box()["y"]))
-            snap(page, f"{number}-tiefe-{depth}-{tag}")
-        assert len(tops) == 1, "the row stays where it was pressed"
+        menu_level(page, "checker", "checker-depth")
+        expect(options.last).to_have_attribute("aria-selected", "true")
+        options.first.click()
+        expect(row).to_be_focused()
+        menu_level(page, "checker:other", "checker-depth")
+        expect(options.first).to_have_attribute("aria-selected", "true")
+        options.last.click()
+        expect(row).to_be_focused()
         menu.locator('[data-focus-key="back:checker"]').click()
         menu_level(page, "checker:consens")
         expect(row).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_native_plan_depth_and_reviewer(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Along(mac(check=3)), PHONE_DARK, handheld=True,
+                             before=host(native_chat=True) + chosen())
+    try:
+        pick(page, ASTRA)
+        page.wait_for_function("() => snapshots.at(-1)?.menus && document.querySelector('#composerModelPicker.own-plan')")
+        key, rows = native_menu(page, "model")
+        depth = next(row for row in rows if row["title"] == "Prüfstufe")
+        assert depth["detail"] == "Normal"
+        assert [item["title"] for item in depth["children"]] == ["Schnell", "Normal", "Gründlich"]
+        assert [item["detail"] for item in depth["children"]] == list(DEPTHS["de"].values())
+        assert [item["checked"] for item in depth["children"]] == [False, True, False]
+        assert command(page, "choice", key=key, index=depth["children"][2]["run"])
+        assert page.evaluate("App.planChecker.view().depth") == "along"
+        key, rows = native_menu(page, "reviewers")
+        assert next(row for row in rows if row["title"] == "Prüfstufe")["detail"] == "Gründlich"
+        reviewer = next(row for row in rows if row["title"] == "Prüfer")
+        assert command(page, "choice", key=key, index=reviewer["run"])
+        expect(page.locator(MENU).locator('[data-focus-key="checker-switch"]')).to_be_visible()
+        page.locator(MENU).locator('[data-focus-key="checker-switch"]').click()
+        expect(page.locator(MENU).locator('[data-picker-level="checker-depth"]')).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(page.locator(MENU)).to_have_count(0)
+        page.wait_for_function("() => App.nativeNavigation.chatInFront() && snapshots.at(-1).surface === 'start'")
+        assert not any(row["title"] == "Prüfstufe" for row in native_menu(page, "model")[1])
     finally:
         context.close()
 

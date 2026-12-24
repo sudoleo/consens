@@ -61,7 +61,7 @@
 .connect-panel .agent-changes { margin: 8px 0 18px; font-size: var(--font-size-ui); }
 .connect-panel .agent-changes button:where(:not(.takes-notes *)) { border-radius: 0; }
 .connect-panel .agent-changes .agent-changes-action { border-radius: var(--radius-pill); }
-.connect-panel .agent-changes-file { gap: 10px; min-height: 42px; color: var(--ink); }
+.connect-panel .agent-changes-file { --changes-name: 26px; gap: 10px; min-height: 42px; color: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
   .connect-panel .agent-changes-file:hover { background: transparent; }
 }
@@ -73,7 +73,7 @@
 
 /* Its header has said already what these files are. */
 .connect-panel-scroll[data-kind="missing"] .agent-changes-title { display: none; }
-.connect-panel-scroll[data-kind="missing"] .agent-changes-action { margin: 0 auto 0 0; padding-inline: 0; background: none; color: var(--ink); }
+.connect-panel-scroll[data-kind="missing"] .agent-changes .agent-changes-action { margin: 0 auto 0 0; padding-inline: 0; background: none; color: var(--ink); }
 
 /* Second level: a helper (helpers.css has it as a window). The level's header
    names it, so its own head keeps the model alone. */

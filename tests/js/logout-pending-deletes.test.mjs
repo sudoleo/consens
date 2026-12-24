@@ -90,3 +90,23 @@ describe("logout with a deletion still pending", () => {
     }
   });
 });
+
+describe("a session that ended", () => {
+  it("is said when it ended elsewhere, not after the reader's own logout", async () => {
+    const source = readFileSync(path.join(ROOT, "static/firebase.js"), "utf8");
+    const start = source.indexOf("const endedSession = {");
+    const toast = vi.fn();
+    const endedSession = Function("window", `${source.slice(start, source.indexOf("async function openLogoutConfirm()", start))}\nreturn endedSession;`)({ App: { toast } });
+    // The page's first word about a guest is no end of a session.
+    endedSession.note(null);
+    endedSession.leaving = true;
+    endedSession.note("uid-1");
+    expect(toast).not.toHaveBeenCalled();
+    endedSession.note("uid-1");
+    expect(toast).toHaveBeenCalledWith({ message: "Your session has ended. Log in again.", tone: "error" });
+    // Every way out of the page's own says so before it signs out.
+    const ways = [...source.matchAll(/^.*\bsignOut\(auth\).*$/gm)].map(match => source.slice(match.index - 80, match.index));
+    expect(ways.length).toBe(4);
+    expect(ways.filter(before => before.includes("endedSession.leaving = true;"))).toHaveLength(3);
+  });
+});

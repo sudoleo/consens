@@ -193,6 +193,17 @@ describe("a message that waits for the end", () => {
     expect(kept()).toMatchObject({ state: "queued", unsure: true });
   });
 
+  it("says after a reload that it waits, not that the user takes it back", async () => {
+    const { w, d, context } = await boot({ own: true });
+    // As restoreQueue brings it back, before it is sent into the run once more.
+    context.metadata.queue = [{ key: 9, text: "Later", state: "queued", noteId: "note-9", unsure: true }];
+    w.App.agentChat.project(context);
+    const shown = d.getElementById("agentAnswerActivity").textContent;
+    expect(shown).toContain("Later");
+    expect(shown).toContain("Sends after this response");
+    expect(shown).not.toContain("Taking it back");
+  });
+
   it("is asked for at the run when nobody knows whether it arrived", async () => {
     const { say, button, deletes, w, field } = await boot({ post: async () => { throw new TypeError("cut"); }, remove: async () => json(409, { code: "note_read" }) });
     await say("Did it arrive?");
@@ -200,6 +211,40 @@ describe("a message that waits for the end", () => {
     await vi.waitFor(() => expect(w.App.toast).toHaveBeenCalled());
     expect(deletes()).toHaveLength(1);
     expect(field.value).toBe("");
+  });
+
+  it("goes out again by itself, the same message, as soon as the line is back", async () => {
+    let cut = true;
+    const { say, calls, queue } = await boot({ post: async () => { if (cut) throw new TypeError("cut"); return json(200, { status: "added" }); } });
+    await say("Did it arrive?");
+    expect(queue.querySelector(".agent-queue-state").textContent).toBe("Goes out as soon as the connection is back");
+    cut = false;
+    await vi.waitFor(() => expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step"), { timeout: 5000 });
+    const sent = calls.filter(([method]) => method === "POST").map(([, , body]) => body);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+  });
+
+  it("goes out again also when the timer is up before the clock is", async () => {
+    let cut = true;
+    const { w, say, calls } = await boot({ post: async () => { if (cut) throw new TypeError("cut"); return json(200, { status: "added" }); } });
+    const now = w.Date.now();
+    w.Date.now = () => now;
+    await say("Did it arrive?");
+    cut = false;
+    await vi.waitFor(() => expect(calls.filter(([method]) => method === "POST")).toHaveLength(2), { timeout: 5000 });
+  });
+
+  it("says what it waits for once that takes more than a moment", async () => {
+    const { w, context, say, queue } = await boot();
+    const label = () => queue.querySelector(".agent-queue-state").textContent;
+    context.metadata.agentActivity.push({ kind: "tool", id: "one", name: "vm_exec", status: "running" });
+    await say("Also the prices");
+    expect(label()).toBe("Read before the next step");
+    context.metadata.queue[0].waits -= 5000;
+    w.App.runRegistry.update(context.runId, () => {});
+    await say("And the dates");
+    expect(label()).toBe("Waits for the running command");
   });
 
   it("takes one of several and leaves the others", async () => {

@@ -61,9 +61,9 @@ final class Shell {
     @ObservationIgnored private let starts: StartMemory
     @ObservationIgnored private let network = NetworkWatch()
     @ObservationIgnored private var opening: URL?
-    /// The page the shell started on, or the one a widget opened: "Try
-    /// again" loads it again.
-    @ObservationIgnored private var entry: URL
+    /// What was asked for last, which "Try again" loads again: the chat a
+    /// notification or an ended page process had to bring, not the start.
+    @ObservationIgnored private var address: URL
     @ObservationIgnored private var loading: Task<Void, Never>?
     /// Counts the loads, so that only the latest one moves the cover.
     @ObservationIgnored private var visit = 0
@@ -95,7 +95,7 @@ final class Shell {
         self.inbox = inbox
         self.notices = notices
         self.live = live
-        entry = config.home
+        address = config.home
         widgetAccess = WidgetAccess(config: config, credentials: widgetCredentials)
         appearance = memory.remembered
         start = starts.remembered
@@ -164,7 +164,7 @@ final class Shell {
     func start(at link: URL? = nil) {
         guard watching == nil else { return }
         watching = Task { [weak self] in await self?.reloadAfterCrashes() }
-        entry = link.flatMap { AppLink.page(for: $0, at: config) } ?? config.home
+        let entry = link.flatMap { AppLink.page(for: $0, at: config) } ?? config.home
         if entry != config.home { forgetStart() }
         open(entry)
         network.start { [weak self] in self?.networkReturned() }
@@ -181,7 +181,7 @@ final class Shell {
 
     private func reconnect() {
         retrying = true
-        open(entry)
+        open(address)
     }
 
     /// A widget's link while the app runs. Only the links `AppLink` knows
@@ -189,7 +189,6 @@ final class Shell {
     /// shell.
     func follow(_ link: URL) {
         guard let page = AppLink.page(for: link, at: config) else { return }
-        entry = page
         forgetStart()
         open(page)
     }
@@ -228,7 +227,7 @@ final class Shell {
             // page that does not know its account yet drops the address, so
             // it hears of the chat once more.
             entrance = next
-            if let address = next.address(at: config) { go(home: address) }
+            if let address = next.address(at: config) { go(to: address) }
         case .tab(let tab) where start != nil || (phase == .ready && navigation?.visible == true):
             Task.immediate { await select(tab) }
         default:
@@ -241,7 +240,7 @@ final class Shell {
         guard let next = entrance, let detail = next.detail, phase == .ready else { return }
         // The admin page of a widget's link, say. The next page takes it.
         guard navigation != nil else {
-            if opening == nil, page.url?.path.hasPrefix(config.home.path) != true { go(home: config.home) }
+            if opening == nil, page.url?.path.hasPrefix(config.home.path) != true { go(to: config.home) }
             return
         }
         entrance = nil
@@ -251,12 +250,11 @@ final class Shell {
                     "return !window.dispatchEvent(new CustomEvent(name, {cancelable: true, detail}))",
                     arguments: ["name": Entrance.eventName, "detail": detail]) as? Bool
             guard taken != true, let self, let address = next.address(at: config) else { return }
-            go(home: address)
+            go(to: address)
         }
     }
 
-    private func go(home url: URL) {
-        entry = config.home
+    private func go(to url: URL) {
         forgetStart()
         open(url)
     }
@@ -282,6 +280,7 @@ final class Shell {
         visit += 1
         let visit = visit
         opening = url
+        address = url
         let navigation = page.load(URLRequest(url: url, timeoutInterval: 15))
         loading = Task { [weak self] in
             do {

@@ -95,7 +95,7 @@ it("keeps the marked row when the words of the chats arrive under it", async () 
   ctx.press("ArrowDown");
   ctx.press("Enter");
   expect(palette(ctx).open).toBe(false);
-  expect(ctx.window.openBookmark).toHaveBeenCalledWith("b3");
+  expect(ctx.window.openBookmark).toHaveBeenCalledWith("b3", expect.objectContaining({ turnId: expect.any(String) }));
   expect(ctx.App.chatScroll.returnTo).toHaveBeenCalled();
 });
 

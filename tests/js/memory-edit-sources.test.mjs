@@ -123,7 +123,8 @@ it("only acts once on the current range and account, and sends titles to UIKit",
   menu.choose("user", "ask");
   expect(asked).toEqual([]);
   // A newer app draws whatever the page lists; the older one knows its keys.
-  window.App.sideChat = { available: () => true, open: vi.fn() };
+  window.App.sideButton = { beside: () => ({ chatId: "c" }) };
+  window.App.sideChat = { open: vi.fn() };
   expect(menu.open("list", { list: true }).map(item => [item.action, item.title, Boolean(item.symbol)])).toEqual([
     ["ask", "Ask about this", true], ["side", "Ask on the side", true],
     ["add", "Remember", true], ["correct", "Correct memory", true],
@@ -151,7 +152,8 @@ it("does not quote a previous account's selection after a silent account change"
   const ctx = boot('<div id="agentAnswerBody"><p>Private words</p></div>');
   const { window, document } = ctx;
   const quotes = [];
-  window.App.sideChat = { available: () => true, open: ({ quote }) => quotes.push(quote) };
+  window.App.sideButton = { beside: () => ({ chatId: "c" }) };
+  window.App.sideChat = { open: ({ quote }) => quotes.push(quote) };
   window.auth.currentUser = { uid: "first" };
   select(ctx, document.querySelector("#agentAnswerBody p"));
   const button = document.querySelector('[data-selection-action="side"]');

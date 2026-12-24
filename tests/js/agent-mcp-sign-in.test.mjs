@@ -22,7 +22,7 @@ function boot({native = null, blocked = false, standalone = false, left = ''} = 
       w.open = vi.fn(() => blocked ? null : popup);
       w.BroadcastChannel = class { constructor(name) { state.channel = this; this.name = name; } };
       w.App = {mcpAccount: 'owner', native, agentGoogle: {agentActive: () => true, usesGoogle: () => false},
-        settingsTabs: {activate: vi.fn()}, toast: ({message}) => state.toasts.push(message), closeIcon: () => '',
+        openSettings: vi.fn(async () => true), toast: ({message}) => state.toasts.push(message), closeIcon: () => '',
         modalDialog: {bind: (d, opts) => { d.onDone = opts.onClose; }, open: d => { d.open = true; },
           close: d => { d.open = false; d.onDone(); }}, confirm: vi.fn(async () => true)};
       w.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -281,10 +281,10 @@ describe('Signing in to your tools', () => {
     expect(installed.state.sent[0].body.mode).toBe('page');
 
     const back = boot({left: 'owner'});
-    expect(back.window.App.settingsTabs.activate).toHaveBeenCalledTimes(1);
+    expect(back.window.App.openSettings).toHaveBeenCalledTimes(1);
     back.window.App.agentMcp.sync();
-    expect(back.window.App.settingsTabs.activate).toHaveBeenCalledTimes(1);
-    expect(boot({left: 'someone'}).window.App.settingsTabs.activate).not.toHaveBeenCalled();
+    expect(back.window.App.openSettings).toHaveBeenCalledTimes(1);
+    expect(boot({left: 'someone'}).window.App.openSettings).not.toHaveBeenCalled();
   });
 
   it("uses Safari's sheet in the app and redeems the answer itself", async () => {

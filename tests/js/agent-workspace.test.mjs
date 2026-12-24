@@ -8,7 +8,7 @@ const ANSWER = '<section id="agentAnswer"><div id="agentAnswerActivity"></div><d
 
 function reply(files) { return { ok: true, json: async () => ({ files }) }; }
 function boot({ files = [], turn = TURN_TWO, body = ANSWER, connect } = {}) {
-  const loaded = loadScripts(['static/js/agent-workspace.js'], { body, before(window) {
+  const loaded = loadScripts(['static/js/file-kinds.js', 'static/js/agent-workspace.js'], { body, before(window) {
     window.auth = { currentUser: { uid: 'owner', getIdToken: async () => 'token' } };
     window.App = {
       connect, agentChat: { isSelected: () => true }, showPopup: vi.fn(),
@@ -51,7 +51,7 @@ describe('private Agent workspace', () => {
     expect(card.querySelector('.agent-doc-title > span').textContent).toBe('Decision brief');
     // One quiet row: a later version says its number, no
     // badge, no hint; size and expiry are the download's tooltip.
-    expect(card.querySelector('.agent-doc-meta').textContent).toBe('Version 2');
+    expect(card.querySelector('.agent-doc-meta').textContent).toBe('Document · Version 2');
     expect(card.querySelector('.agent-files-badge')).toBeNull();
     expect(card.textContent).not.toContain('Ask for changes');
     expect(card.querySelector('.agent-doc-head > .agent-doc-downloads')).not.toBeNull();
@@ -85,9 +85,9 @@ describe('private Agent workspace', () => {
     const { window, document, dom } = boot({ files: DOCS, turn: TURN_ONE });
     await window.App.agentWorkspace.refresh(CHAT);
     const card = document.querySelector('.agent-answer-documents .agent-doc-card');
-    // A first version says nothing under its title; its name says it.
+    // A first version has only its type under its title; its name says it.
     expect(card.getAttribute('aria-label')).toBe('Decision brief, version 1');
-    expect(card.querySelector('.agent-doc-meta:not([hidden])')).toBeNull();
+    expect(card.querySelector('.agent-doc-meta').textContent).toBe('Document');
     expect(card.textContent).not.toContain('Version 2');
     expect(card.querySelector('.agent-doc-earlier')).toBeNull();
     const other = boot({ files: DOCS, turn: 'f'.repeat(32) });
@@ -491,6 +491,29 @@ describe('private Agent workspace', () => {
     dom.window.close();
   });
 
+  it('loads the picture of a step also when it stood there before its chat was known here', async () => {
+    const VIEW = { id: 'a'.repeat(32), width: 1280, height: 800 };
+    const { window, document, dom } = boot();
+    const watched = [];
+    window.IntersectionObserver = class {
+      constructor(callback) { this.callback = callback; watched.push(this); this.targets = new Set(); }
+      observe(target) { this.targets.add(target); }
+      unobserve(target) { this.targets.delete(target); }
+      disconnect() { this.targets.clear(); }
+    };
+    window.App.runRegistry.visible = () => ({ config: { executionMode: 'agent' }, metadata: { chatId: CHAT } });
+    window.fetch = vi.fn(async url => url.includes(`/files/${VIEW.id}`)
+      ? { ok: true, blob: async () => new window.Blob([new Uint8Array([255, 216])], { type: 'image/jpeg' }) } : reply([]));
+    const figure = window.App.agentWorkspace.pageView(VIEW, 'Shop');
+    document.getElementById('agentAnswerActivity').append(figure);
+    await window.App.agentWorkspace.refresh(CHAT);
+    const observer = watched.at(-1);
+    expect(observer.targets.has(figure)).toBe(true);
+    observer.callback([{ target: figure, isIntersecting: true }]);
+    await vi.waitFor(() => expect(figure.querySelector('img').getAttribute('src')).toMatch(/^data:image\/jpeg;base64,/));
+    dom.window.close();
+  });
+
   it('holds a picture’s place in the skeleton until it is drawn, and says so when it cannot come', async () => {
     const PICTURE = { id: 'e'.repeat(32), name: 'chart.png', mime: 'image/png', size: 17000, status: 'ready', kind: 'vm_file',
       turn_id: TURN_TWO, expires_at: '2099-10-29T10:00:00Z' };
@@ -526,7 +549,7 @@ describe('private Agent workspace', () => {
     const NOTES = { ...LOGO, id: '7'.repeat(32), name: 'notes.svg', picture: undefined, width: undefined, height: undefined };
     const source = '<svg viewBox="0 0 24 12" onload="window.pwned=1"><title>Logo</title><path d="M1 1h22" stroke="#217863"/></svg>';
     const files = [LOGO, NOTES];
-    const loaded = loadScripts(['static/js/diagram-render.js', 'static/js/agent-workspace.js'], { body: ANSWER, before(window) {
+    const loaded = loadScripts(['static/js/diagram-render.js', 'static/js/file-kinds.js', 'static/js/agent-workspace.js'], { body: ANSWER, before(window) {
       window.TextEncoder = TextEncoder;
       window.auth = { currentUser: { uid: 'owner', getIdToken: async () => 'token' } };
       window.App = {

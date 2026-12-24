@@ -276,7 +276,7 @@ def test_the_shared_links_rise_from_the_share_sheet(app):
     app.route("**/api/my/shares", lambda r: _json(r, {"shares": []}))
     app.wait_for_function("() => typeof window.openShareDialog === 'function' && window.auth?.currentUser")
     app.evaluate("""async () => {
-      openShareDialog('confirm', {prepare: async () => 'result', title: 'Berlin?'});
+      await openShareDialog('confirm', {prepare: async () => 'result', title: 'Berlin?'});
       await frame();
       await settled(shareModal);
     }""")

@@ -96,10 +96,9 @@
     option.hidden = !active();
     if (owner && App.mcpSignIn?.returned(owner)) manage();
   }
-  function manage() {
+  async function manage() {
     if (dialog) App.modalDialog.close(dialog);
-    el('editSystemPromptBtn')?.click();
-    App.settingsTabs?.activate('agentSettingsSection', {focus: true});
+    if (!await App.openSettings('agentSettingsSection')) return;
     requestAnimationFrame(() => {
       if (App.popover?.phone?.()) settings.querySelector('[data-settings-open-page]')?.click();
       else settings.scrollIntoView({block: 'center'});

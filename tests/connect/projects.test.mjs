@@ -42,6 +42,15 @@ async function place(t, files = {}, options = {}) {
   return { ...all, user, project, read, folders, chat: await newChat(all.server) };
 }
 
+test("in a folder too large to look at whole, what the AI and its helpers say they wrote is listed", async (t) => {
+  const { app, server, chat } = await place(t);
+  app.changes.limits.files = 2;
+  for (const [words, name] of [["file", "ergebnis.csv"], [hand("bring own words"), "a.txt"]]) {
+    const { turn } = last(await server.ask("POST", "/agent", question(chat, words)));
+    assert.deepEqual([turn.changes.files.map(({ path: listed }) => listed), turn.changes.partial], [[name], true]);
+  }
+});
+
 test("helpers work in the project itself, and what they changed there is shown with the answer they helped", async (t) => {
   const { server, app, drivers, project, read, folders, chat } = await place(t);
   const { turn, response } = last(await server.ask("POST", "/agent", question(chat, hand(save({ "a.txt": lines({ 2: "two" }) }), { task: save({ "new/b.txt": "b\n" }), model: GPT }))));
@@ -290,6 +299,120 @@ test("of a file that two chosen answers changed, bringing over the one leaves th
     const { folder } = app.store.get(ids[0]);
     assert.ok(fs.existsSync(path.join(folder, "a.txt")), "each version is whole only in its copy");
   }
+});
+
+/** One answer is chosen that changed line 2, and meanwhile the person was at the project. */
+async function chosen(t, { files = { "a.txt": lines({ 2: "the AI" }) }, options = {} } = {}) {
+  const made = await place(t, { "b.txt": lines() }, options);
+  const { ids, pick, changes } = await answered(made, files);
+  return { ...made, ids, changes, put: (name, content) => fs.writeFileSync(path.join(made.project, name), content), pick: () => pick(ids[0]),
+    ask: (words, more) => made.server.ask("POST", "/agent", question(made.chat, words, more)),
+    lines: async (turn, index) => (await made.server.ask("GET", `/chats/${made.chat}/turns/${turn.id}/changes/${index}`)).json,
+    own: async (file) => (await made.server.ask("GET", `/files/${made.chat}/${file.own}`)).text,
+    kept: () => made.app.store.files(made.chat).filter(({ kind }) => kind === "kept") };
+}
+
+test("whose lines in the project are gone after the AI brought a change over is told, and the whole file as it was can be had", async (t) => {
+  const made = await chosen(t, { files: { "a.txt": lines({ 2: "the AI" }), "b.txt": lines({ 2: "the AI" }) } });
+  const { server, read, chat, put, pick, ask, own, kept } = made;
+  const [mine, beside] = [lines({ 2: "the person", 12: "more of the person" }), lines({ 18: "the person" })];
+  put("a.txt", mine);
+  put("b.txt", beside);
+  await pick();
+  assert.equal(last(await ask("Hello")).turn.changes, undefined);
+  assert.deepEqual(kept(), [], "nothing was replaced, so nothing stays");
+
+  const { turn } = last(await ask("carry it over"));
+  assert.equal(read("a.txt"), lines({ 2: "the AI" }));
+  const [a, b] = turn.changes.files;
+  assert.deepEqual([a.path, a.replaced, a.lines, b.path, b.replaced], ["a.txt", true, true, "b.txt", true], "also a change at another place, where the AI takes the file as a whole");
+  assert.deepEqual([await own(a), await own(b)], [mine, beside]);
+  assert.ok((await made.lines(turn, 0)).lines.some(([sign, words]) => sign === "-" && words === "the person"));
+  assert.deepEqual((await server.ask("GET", `/files/${chat}`)).json, { files: [] }, "it is no file the AI made");
+  assert.equal(fs.statSync(path.join(made.app.store.path(chat, "files"), a.own)).mode & 0o077, process.platform === "win32" ? 0o066 : 0);
+
+  const branch = await server.ask("POST", `/agent/chats/${chat}/branch`, { turn_id: turn.id });
+  assert.equal((await server.ask("GET", `/files/${branch.json.chat_id}/${a.own}`)).text, mine, "it goes along when the chat branches off");
+});
+
+test("what the AI put together with the person's lines is told of nobody, and neither is a file the person did not touch", async (t) => {
+  const made = await chosen(t, { files: { "a.txt": lines({ 2: "the AI" }), "b.txt": lines({ 2: "the AI" }) } });
+  made.put("a.txt", lines({ 2: "the person", 18: "more of the person" }));
+  await made.pick();
+  const { turn } = last(await made.ask(save({ "a.txt": lines({ 2: "the AI\nthe person", 18: "more of the person" }), "b.txt": lines({ 2: "the AI" }) })));
+  assert.deepEqual(turn.changes.files.map(({ path: name, replaced, own }) => [name, replaced, own]), [["a.txt", undefined, undefined], ["b.txt", undefined, undefined]]);
+  assert.deepEqual(made.kept(), []);
+});
+
+test("a picture, a deleted file and one in a folder too large for a list: each says that the person's version is not there any more, and gives it back whole", async (t) => {
+  const made = await chosen(t, { files: { "bild.png": "\0the AI", "a.txt": null, "b.txt": lines({ 2: "the AI" }) } });
+  made.app.changes.finish = async (job) => { made.app.changes.drop(job); return null; };
+  const large = "\0".padEnd(6 * 1024 * 1024, "person");
+  made.put("bild.png", large);
+  made.put("a.txt", lines({ 2: "the person" }));
+  made.put("b.txt", lines({ 2: "the person" }));
+  await made.pick();
+  assert.equal(last(await made.ask("Hello")).turn.changes, undefined, "nobody was at it");
+  const { finish } = made.app.changes;
+  made.app.changes.finish = async (job) => { fs.utimesSync(path.join(made.project, "bild.png"), 1, 1); return finish(job); };
+  assert.equal(last(await made.ask("Hello")).turn.changes, undefined, "written again and still the same");
+  made.app.changes.finish = finish;
+  const { turn } = last(await made.ask("carry it over"));
+  assert.deepEqual(turn.changes.files.map(({ own: _own, ...file }) => file), [
+    { path: "a.txt", kind: "deleted", added: 0, removed: 20, lines: true, replaced: true },
+    { path: "b.txt", kind: "changed", added: 1, removed: 1, lines: true, replaced: true },
+    { path: "bild.png", kind: "changed", added: 0, removed: 0, lines: false, replaced: true }]);
+  assert.deepEqual((await made.lines(turn, 1)).lines.slice(0, 3), [[" ", "line 1"], ["-", "the person"], ["+", "the AI"]]);
+  assert.deepEqual([(await made.own(turn.changes.files[0])).length, await made.own(turn.changes.files[2])], [lines({ 2: "the person" }).length, large]);
+});
+
+test("an answer that was stopped, and one this program died over, also say whose lines are gone", async (t) => {
+  const home = tempDir(t);
+  const made = await chosen(t, { options: { home } });
+  const { app, server, chat, user, project, store = app.store } = made;
+  made.put("a.txt", lines({ 2: "the person" }));
+  await made.pick();
+  const begin = async () => {
+    server.request("POST", "/agent", question(chat, "carry deaf hush"));
+    await until(() => made.read("a.txt") === lines({ 2: "the AI" }));
+    return store.get(chat).running;
+  };
+  const position = await begin();
+  const now = store.turn(chat, position);
+  await until(() => store.shown(() => store.turn(chat, position))?.status === "pending");
+  // The disk as it is in this moment, for what comes later is only written because the program ends in good order.
+  const [dir, then] = [app.device.dir, path.join(home, "then")];
+  fs.cpSync(dir, then, { recursive: true });
+  assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${now.client_request_id}/stop`)).status, 200);
+  await until(() => !app.runs.running.has(chat));
+  const stopped = store.turn(chat, position);
+  assert.deepEqual([stopped.status, stopped.changes.files.map(({ replaced }) => replaced)], ["failed", [true]]);
+  await app.stop();
+
+  fs.rmSync(dir, { recursive: true });
+  fs.renameSync(then, dir);
+  const next = await opened(await computer(t, { home, userHome: user }), project);
+  const cut = next.app.store.turn(chat, position);
+  assert.equal(cut.status, "failed");
+  assert.deepEqual(cut.changes.files.map(({ path: name, replaced, lines: shown }) => [name, replaced, shown]), [["a.txt", true, true]]);
+  assert.equal((await next.server.ask("GET", `/files/${chat}/${cut.changes.files[0].own}`)).text, lines({ 2: "the person" }));
+});
+
+test("the versions kept of a chat have an end: the oldest go first, and one that is too large is told without it", async (t) => {
+  const made = await chosen(t, { files: { "a.txt": "the AI\n", "b.txt": "the AI\n" } });
+  const [first, second] = ["the person\n".padStart(300, "x"), "somebody\n".padStart(400, "y")];
+  made.app.runs.kept.most = 500;
+  made.put("a.txt", first);
+  await made.pick();
+  const one = last(await made.ask(save({ "a.txt": "neither\n" }))).turn;
+  assert.equal(await made.own(one.changes.files[0]), first);
+  made.put("a.txt", second);
+  const two = last(await made.ask(save({ "a.txt": "again\n" }))).turn;
+  assert.deepEqual([await made.own(two.changes.files[0]), made.kept().length], [second, 1]);
+  assert.equal((await made.server.ask("GET", `/files/${made.chat}/${one.changes.files[0].own}`)).status, 404);
+  made.put("a.txt", "z".repeat(600));
+  const three = last(await made.ask(save({ "a.txt": "once more\n" }))).turn;
+  assert.deepEqual([three.changes.files[0].replaced, three.changes.files[0].own], [true, undefined]);
 });
 
 test("this program dies after the choice: the other copies are gone with its next start, the chosen one waits", async (t) => {

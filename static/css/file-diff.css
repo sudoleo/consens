@@ -1,0 +1,23 @@
+/* One changed file wherever it is listed (file-diff.js): its counts and its
+   difference. Colour only on the counts and on the lines. */
+.file-diff-stat { display: inline-flex; gap: 7px; flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; font-weight: 500; }
+.file-diff-stat .is-added { color: var(--agree); }
+.file-diff-stat .is-removed { color: var(--dispute); }
+
+.file-diff { margin: 0 0 14px; max-height: min(60vh, 520px); overflow: auto; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.file-diff-lines { min-width: max-content; padding: 8px 0; font: 12.5px/1.65 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.file-diff-line { display: flex; padding-right: 16px; color: var(--ink-3); }
+.file-diff-number { flex: none; box-sizing: border-box; width: 52px; padding-right: 12px; color: var(--ink-rest); text-align: right; user-select: none; font-variant-numeric: tabular-nums; }
+.file-diff-sign { flex: none; width: 18px; user-select: none; }
+.file-diff .file-diff-text { padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: pre; }
+.file-diff-line:is(.is-added, .is-removed) { color: var(--ink); }
+.file-diff-line.is-added { background: color-mix(in srgb, var(--agree-bg) 62%, transparent); }
+.file-diff-line.is-removed { background: color-mix(in srgb, var(--dispute-bg) 62%, transparent); }
+.is-added > .file-diff-sign { color: var(--agree); }
+.is-removed > .file-diff-sign { color: var(--dispute); }
+.file-diff-gap { height: 1px; margin: 9px 0; background: var(--line-soft); }
+.file-diff .file-diff-cut { position: sticky; left: 0; margin: 0; padding: 4px 16px 12px; color: var(--ink-3); font-size: 12.5px; }
+.file-diff:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+@media (forced-colors: active) {
+  .file-diff { border: 1px solid CanvasText; }
+}

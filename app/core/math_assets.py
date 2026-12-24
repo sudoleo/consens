@@ -38,22 +38,35 @@ _MATH_END_RES = {
 }
 # An inline formula as math-render.js sets one (DOLLAR_INLINE_RE,
 # LATEX_SIGNAL_RE, MAX_INLINE_MATH_CHARS): a "$" pair whose content touches
-# both signs, stays on its line, is short and holds a LaTeX signal. Every
-# other "$" is text, a price above all. ASCII, as JavaScript's \w is.
+# both signs, stays on its line, is short and holds a LaTeX signal or is a
+# plain formula ("$K$", "$n = 240$"; SIMPLE_MATH_RE). Every other "$" is
+# text, a price above all. ASCII, as JavaScript's \w is.
 _INLINE_FORMULA = re.compile(
     r"(^|[^\\$\w])\$(?!\s)((?:[^$\n\\]|\\[^\n])*?(?:[^$\s\\]|\\[^\s\\]))\$(?![\w$])", re.ASCII
 )
 _MAX_INLINE_FORMULA_CHARS = 200
-# "$...$" on one line, at most 200 characters, with a LaTeX signal inside --
+# "$...$" on one line, at most 200 characters, with a formula inside --
 # the form math-render.js converts to "\(...\)". The lookahead finds
 # overlapping pairs, so "$5 and $x^2$" is still seen.
 _DOLLAR_PAIR = re.compile(r"(?=\$((?:[^$\n\\]|\\[^\n]){1,200}?)\$)")
 _LATEX_SIGNAL = re.compile(r"\\[A-Za-z]|[\^_{}]")
+_SIMPLE_FORMULA = re.compile(
+    r"^(?!.*[A-Za-z\u0391-\u03a9\u03b1-\u03c9]{2})(?=[^A-Za-z\u0391-\u03a9\u03b1-\u03c9=<>]*[A-Za-z\u0391-\u03a9\u03b1-\u03c9=<>]|\d[\d.,]*$)"
+    r"[A-Za-z\u0391-\u03a9\u03b1-\u03c9\d(+\-−|[]"
+    r"(?:[A-Za-z\u0391-\u03a9\u03b1-\u03c9\d .,:;()+\-−*\/=<>≤≥≠≈±·×|'!∈∞[\]]*[A-Za-z\u0391-\u03a9\u03b1-\u03c9\d)\]|'!∞])?$",
+    re.ASCII,
+)
 # A TeX script with braces right after a base and without any delimiter
 # ("O(2^{εn})"), which math-render.js sets as inline math.
 _BARE_SCRIPT = re.compile(r"[\w)][\^_]\{")
 
 _MAX_DEPTH = 8
+
+
+def is_inline_formula(body: str) -> bool:
+    """Whether what stands between two "$" is a formula (isInlineMath in math-render.js)."""
+    return len(body) <= _MAX_INLINE_FORMULA_CHARS and bool(
+        _LATEX_SIGNAL.search(body) or _SIMPLE_FORMULA.search(body))
 
 
 def math_spans(text):
@@ -91,7 +104,7 @@ def formula_spans(text):
     for start, end in [*math_spans(text), (len(text), len(text))]:
         for match in _INLINE_FORMULA.finditer(text[cursor:start]):
             body = match[2]
-            if len(body) <= _MAX_INLINE_FORMULA_CHARS and _LATEX_SIGNAL.search(body):
+            if is_inline_formula(body):
                 yield cursor + match.start(2) - 1, cursor + match.end()
         if start < end:
             yield start, end
@@ -109,7 +122,7 @@ def contains_math(value, _depth: int = 0) -> bool:
         if _DELIMITER.search(value):
             return True
         return any(
-            _LATEX_SIGNAL.search(match.group(1))
+            is_inline_formula(match.group(1))
             for match in _DOLLAR_PAIR.finditer(value)
         )
     if _depth >= _MAX_DEPTH:

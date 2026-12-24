@@ -152,8 +152,9 @@ export class Projects {
 
   /**
    * What answers the person took in this chat changed and the project lacks, or
-   * null: `note` for the model, `folders` it may read for it, and `were`, how
-   * the project's files were then.
+   * null: `note` for the model, `folders` it may read for it, `were`, how the
+   * project's files were then, and `theirs`, those of them that somebody else
+   * changed as well (kept.mjs).
    */
   async missing(chatId) {
     const found = [];
@@ -164,7 +165,17 @@ export class Projects {
       if (lacks.state === "open") found.push({ id, label, ...lacks });
       else this.settle(id, lacks);
     }
-    return found.length ? { note: found.map(noteOf).join("\n"), folders: found.map(({ folder }) => folder), were: new Map(found.map(({ id, were }) => [id, were])) } : null;
+    return found.length ? { note: found.map(noteOf).join("\n"), folders: found.map(({ folder }) => folder), were: new Map(found.map(({ id, were }) => [id, were])), theirs: new Map(found.map(({ id, theirs }) => [id, theirs])) } : null;
+  }
+
+  /** The project a copy was made of. */
+  project(id) {
+    return this.copies.get(this.store.get(id).copy).project;
+  }
+
+  /** One of its files, `base` as the copy began with it and `now`. */
+  sides(id, name, limit) {
+    return this.copies.versions(this.store.get(id).copy, name, limit);
   }
 
   /** Whether every copy that may be read is still the one that was looked at. */

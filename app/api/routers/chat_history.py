@@ -17,6 +17,7 @@ from app.core.security import (
 )
 from app.services import mcp_connections
 from app.services.chat_store import (
+    AnswerStillRunning,
     CHAT_PAGE_SIZE,
     CHAT_PAGE_SIZE_MAX,
     MAX_TASK_ITEMS,
@@ -145,6 +146,9 @@ def _raise_store_error(exc: Exception, *, operation: str, uid: str) -> None:
         raise HTTPException(status_code=503, detail="Chat pagination unavailable") from exc
     if isinstance(exc, ChatIdempotencyConflict):
         raise HTTPException(status_code=409, detail="Idempotency conflict") from exc
+    if isinstance(exc, AnswerStillRunning):
+        # Asked from another tab or device while this chat still answers there.
+        raise HTTPException(status_code=409, detail="An answer is already running in this chat.") from exc
     if isinstance(exc, TurnStatusConflict):
         raise HTTPException(status_code=409, detail="Turn state conflict") from exc
     if isinstance(exc, ChatStoreError):

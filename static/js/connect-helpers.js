@@ -333,7 +333,8 @@
     const failed = sent.filter(item => item.state === "failed");
     return { keys, under: parts.waiting, items: sent.map(item => ({ key: item.key, text: item.text, row: false, sent: item.sent,
       change: ["waiting", "failed"].includes(item.state) && App.connect.knows(own.chat) ? edit => withdraw(own, item, edit) : null })),
-      label: has("sending") ? "Sending…" : failed.length ? failed.at(-1).why || "Not sent. Is your computer on?" : has("now") ? "Sending now…" : "Read before the next step",
+      label: has("sending") ? "Sending…" : failed.length ? failed.at(-1).why || "Not sent. Is your computer on?" : has("now") ? "Sending now…"
+        : waits && Date.now() - waits.waits >= App.agentActivity.WAITS_MS ? App.agentActivity.waitsFor(own.events, own.text) : "Read before the next step",
       hurry: has("sending") ? null : failed.length ? { title: "Send this message again", keys: "", run: () => failed.forEach(item => deliver(own, item)) }
         : waits && !has("now") ? { title: "Stop the current step and give the helper this message now", keys: "", run: () => hurry(own, waits) } : null };
   }
@@ -416,6 +417,10 @@
       own.mail.sent = own.mail.sent.filter(one => one !== item);
       own.mail.unread.set(item.noteId, item.text);
     } else item.state = status === 200 ? "waiting" : "failed";
+    if (item.state === "waiting") {
+      item.waits = Date.now();
+      setTimeout(() => { if (item.state === "waiting") redraw(own); }, App.agentActivity.WAITS_MS + 20);
+    }
     redraw(own);
   }
 

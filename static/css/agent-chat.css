@@ -5,7 +5,7 @@
    No card, no shadow; only the narrow-screen sheet floats (below). */
 .agent-sidebar {
   --agent-enter-x: 12px; --agent-enter-y: 0px; --agent-panel-bg: var(--ground);
-  position: fixed; z-index: 120; top: 0; right: 0; bottom: 0; width: 346px;
+  position: fixed; z-index: 120; top: 0; right: 0; bottom: 0; width: var(--agent-panel-width, 346px);
   display: flex; flex-direction: column;
   box-sizing: border-box; padding: 12px 12px 8px 16px; overflow: hidden;
   border: 0; border-left: 1px solid var(--line-soft); border-radius: 0; background: var(--agent-panel-bg);
@@ -14,7 +14,7 @@
 /* The top right (Temporary chat; a guest's Log in / Sign up) stays at the
    column's top right, not over the panel. */
 @media (min-width: 1200px) {
-  body.agent-sidebar-open .app-top-actions { right: calc(346px + 16px); }
+  body.agent-sidebar-open .app-top-actions { right: calc(var(--agent-panel-width, 346px) + 16px); }
 }
 /* It leaves the way it came (agent-delegation.js setPanelVisible): the same
    distance and direction. Transitions, not keyframes: closed while it still
@@ -317,8 +317,8 @@ body.workspace-view-open .agent-workspace-toggle { color: var(--ink); background
   /* The open panel takes its own lane: the column narrows and re-centres in
      the space left of it instead of running underneath. */
   body.single-agent-active.agent-sidebar-open:not(.answer-reader-docked) .container {
-    --agent-chat-width: min(var(--app-container-width), calc(100vw - var(--app-sidebar-offset) - 346px - 48px));
-    margin-left: calc((var(--app-sidebar-offset) + 100% - 346px - var(--agent-chat-width)) / 2);
+    --agent-chat-width: min(var(--app-container-width), calc(100vw - var(--app-sidebar-offset) - var(--agent-panel-width, 346px) - 48px));
+    margin-left: calc((var(--app-sidebar-offset) + 100% - var(--agent-panel-width, 346px) - var(--agent-chat-width)) / 2);
   }
 }
 /* The one scrim (foundation.css). An --ink tint dimmed in light mode but
@@ -340,7 +340,7 @@ body.workspace-view-open .agent-workspace-toggle { color: var(--ink); background
    from the right like the desktop panel. */
 @media (min-width: 700px) and (max-width: 1199px) {
   .agent-sidebar { --agent-enter-x: var(--space-4); --agent-enter-y: 0px; top: var(--space-3); left: auto;
-    width: min(346px, calc(100vw - 2 * var(--space-3))); max-height: none; }
+    width: min(var(--agent-panel-width, 346px), calc(100vw - 2 * var(--space-3))); max-height: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .agent-sidebar-scrim { opacity: 1; transition: opacity var(--dur-state) var(--ease-standard); }
@@ -543,8 +543,8 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 .agent-queue-item:is([data-state="sending"], [data-state="now"]) .agent-queue-state { animation: agent-queue-pulse var(--dur-beat) var(--ease-standard) infinite alternate; }
 @keyframes agent-queue-pulse { to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .agent-queue-item:is([data-state="sending"], [data-state="now"]) .agent-queue-state { animation: none; } }
-/* The app's one close cross (.close-button); 44px under a finger. The pencil
-   before it is the one of a message that was sent (.thread-ask-edit). */
+/* The app's one close cross (.close-button). The pencil before it is the one
+   of a message that was sent (.thread-ask-edit). */
 .agent-queue-edit { margin-left: calc(-1 * var(--space-2)); }
 .agent-queue-remove { margin-left: calc(-1 * var(--space-3)); }
 .agent-queue-edit svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -566,6 +566,8 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
   .agent-queue-text { grid-area: 1 / 1; }
   .agent-queue-state { grid-area: 2 / 1; padding-right: 0; }
   .agent-queue-item > button { grid-row: 1 / span 2; margin-left: 0; }
+  /* Side by side, each needs its own 44px: the cross takes the message away. */
+  .agent-queue-item > .close-button { width: 44px; height: 44px; margin-block: -4px; }
   .agent-queue-now { min-height: 44px; padding-inline: var(--space-2); }
 }
 /* Every card above the field (agent-chat.js holdCard: a reviewer's pause, a
@@ -690,7 +692,7 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
    title under the header). The code field shows three lines there. */
 @media (max-width: 1099px) {
   .agent-hold-card {
-    max-height: var(--hold-room, calc(100dvh - var(--app-mobile-header-height, 56px) - 96px - env(safe-area-inset-bottom, 0px)));
+    box-sizing: border-box; max-height: var(--hold-room, calc(100dvh - var(--app-mobile-header-height, 56px) - 96px - env(safe-area-inset-bottom, 0px)));
     overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0;
   }
   .agent-hold-actions { position: sticky; bottom: 0; margin-top: 0; padding: var(--space-3) 0 var(--space-4); background: var(--raise); }
@@ -926,6 +928,8 @@ body.single-agent-active:not(.is-hero) .consensus-section { margin-top: 0; }
 .agent-corrections > button[hidden] { display: none; }
 .agent-corrections > button:focus-visible, .agent-correction:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .agent-corrections-undo { min-width: 32px; }
+/* Its background may come closer to the word before it than the glyph does. */
+.agent-corrections > .has-word { padding-inline: 10px 12px; margin-inline-start: -6px; }
 .agent-corrections-undo svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .agent-corrections > button:active { background: var(--line); }
 .agent-correction {
@@ -986,11 +990,12 @@ body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="c
   .agent-corrections-compact { display: inline; }
   .agent-corrections { gap: 8px; font-size: .8125rem; }
   .agent-corrections > .agent-corrections-apply { padding-inline: 10px; font-size: .8125rem; }
+  .agent-corrections > .has-word { margin-inline-start: -2px; }
   .agent-corrections + .agent-activity > summary { column-gap: 4px; }
-  .agent-corrections-undo { min-width: 28px; }
 }
 @container agent-head (max-width: 315px) {
   .agent-corrections-undo > span { display: none; }
+  .agent-corrections > .has-word { padding: 0; margin: 0; }
 }
 /* A mask keeps ink present in every frame, including inside emphasis.
    Never add padding, weight or inline boxes that could rewrap the line. */
@@ -1331,7 +1336,7 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 @media (hover: hover) and (pointer: fine) {
   .agent-activity > summary:hover { color: var(--ink); }
 }
-.agent-activity-title { font-weight: 500; font-variant-numeric: tabular-nums; }
+.agent-activity-title { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A field of fixed width for the clock (agent-activity.js setTitle): the
    verb is as wide as the wider of "Working for" and "Thought for" (the
    other one stands invisibly in the same cell), the time as wide as its
@@ -1722,6 +1727,14 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-vm-fold-list { margin-top: var(--space-2); }
 .agent-vm-fold-list > .agent-vm { margin: 0 0 var(--trace-gap); }
 .agent-vm-fold-list > :last-child { margin-bottom: 0; }
+/* The steps between two sentences of the opened history (agent-activity.js
+   chapters): the line belongs to the words above it. */
+.agent-activity-steps { font-size: var(--font-size-ui); line-height: var(--trace-lh); }
+.agent-activity-steps > .agent-vm-fold-list > * + * { margin-top: var(--space-3); }
+.agent-activity-steps > .agent-vm-fold-list > .agent-vm { margin-bottom: 0; }
+p.agent-activity-update { color: var(--ink); }
+/* agent-activity.js ownStep */
+.agent-activity-timeline.shows-step > .agent-activity-current { display: none; }
 .agent-vm-output[hidden] { display: none; }
 /* Restore the workspace to before this message (agent-activity.js, admins): a quiet
    text action under the usage line, no frame. */

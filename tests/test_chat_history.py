@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import unicodedata
 import copy
+import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -1019,6 +1020,29 @@ def test_list_turn_details_checks_the_chat_once_for_the_whole_page(chat_api):
     assert all(turn["model_answers"] for turn in page["turns"])
     chat_reads = [path for path in database.read_log if len(path) == 4]
     assert len(chat_reads) == 1
+
+
+def test_list_turn_details_reads_the_turns_beside_the_chat(chat_api, monkeypatch):
+    client, database = chat_api
+    chat = create_chat(client)
+    create_turn(client, chat["id"])
+    store = chat_store.ChatStore(database)
+    asked = threading.Event()
+    original_stream, original_get = FakeQuery.stream, FakeDocumentRef.get
+
+    def stream(self):
+        asked.set()
+        return original_stream(self)
+
+    def get(self, *args, **kwargs):
+        if len(self.path) == 4:
+            assert asked.wait(5), "the turns wait for the chat"
+        return original_get(self, *args, **kwargs)
+
+    monkeypatch.setattr(FakeQuery, "stream", stream)
+    monkeypatch.setattr(FakeDocumentRef, "get", get)
+
+    assert len(store.list_turn_details("owner-uid", chat["id"])["turns"]) == 1
 
 
 def test_list_turn_details_batches_model_answers_instead_of_one_query_per_turn(chat_api, monkeypatch):

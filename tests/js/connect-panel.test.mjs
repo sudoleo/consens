@@ -22,7 +22,7 @@ function boot({ project = { access: "folder", id: "1".repeat(12), name: "website
       win.auth = { currentUser: { uid: "one" } };
       win.App = {
         t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]), sideLane: vi.fn(),
-        connect: { chat: (id) => { const [, device, chat] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return chat ? { device, chat } : null; },
+        connect: { handheld: () => false, chat: (id) => { const [, device, chat] = /^pc_([^_]+)_(.+)$/.exec(id) || []; return chat ? { device, chat } : null; },
           chatId: (device, id) => `pc_${device}_${id}`, project: () => state.project, deviceName: () => "Mac", systemOf: () => "mac",
           devices: () => [{ id: MAC, online: state.online, platform: "darwin" }], subscribe: (listener) => { state.listener = listener; },
           ask: vi.fn(async (device, method, path, body, options) => { state.asked.push([method, path, options?.sign === true]); if (!state.place) throw new Error("not_found"); return state.place; }) },
@@ -205,6 +205,40 @@ describe("App.connectPanel", () => {
     }
   });
 
+  it("a running project has its row first and opens one level down, from the chat as well", async () => {
+    const { follow, button, window, words, panel } = boot();
+    const listeners = [];
+    const projects = [{ id: "p1", title: "Shop", state: "up" }, { id: "p2", title: "Api", state: "ended" }];
+    window.App.connectProjects = { able: () => true, of: () => projects, words: (chat, project) => (project.state === "ended" ? "Crashed" : ""), subscribe: (listener) => listeners.push(listener) };
+    window.App.projectView = { open: vi.fn() };
+    follow();
+    await settle();
+    button.click();
+    expect(words().slice(0, 2)).toEqual(["Shop", "Api"]);
+    expect(panel().textContent).toContain("Crashed");
+    [...panel().querySelectorAll("button")].find((node) => node.textContent.includes("Shop")).click();
+    expect(window.App.projectView.open).toHaveBeenCalledWith(CHAT, "p1", expect.anything());
+    const leave = vi.fn();
+    expect(window.App.connectPanel.enter(null, { kind: "project", title: "Shop", leave })).not.toBe(null);
+    expect(panel().dataset.level).toBe("project");
+    window.App.connectPanel.back();
+    expect([leave.mock.calls.length, panel().dataset.level]).toEqual([1, undefined]);
+  });
+
+  it("over the chat it makes room and comes back as it was, and the browser's step back closes it", () => {
+    const { follow, window } = boot({ wide: false });
+    follow();
+    const { connectPanel: panel } = window.App, leave = vi.fn();
+    expect(panel.stepBack()).toBe(false);
+    panel.enter(null, { kind: "project", title: "Shop", leave });
+    panel.rest();
+    expect([panel.isOpen(), leave.mock.calls.length]).toEqual([false, 0]);
+    expect([panel.wake(null), panel.isOpen()]).toEqual([true, true]);
+    expect([panel.stepBack(), leave.mock.calls.length, panel.isOpen()]).toEqual([true, 1, true]);
+    expect([panel.stepBack(), panel.isOpen(), panel.stepBack()]).toEqual([true, false, false]);
+    expect(panel.wake(null), "nothing is left to come back to").toBe(false);
+  });
+
   it("forgets everything with the account", async () => {
     const { follow, button, window, panel } = boot();
     follow();
@@ -214,5 +248,29 @@ describe("App.connectPanel", () => {
     await new Promise((resolve) => setTimeout(resolve, 260));
     expect(button.hidden).toBe(true);
     expect(panel().hidden).toBe(true);
+  });
+
+  it("sums the changes only of a chat it has whole", () => {
+    const { follow, button, window, document } = boot();
+    const answer = id => ({ id, agent_activity: [], changes: { files: [{ path: "a.txt", kind: "update", added: 3, removed: 1 }], more: 0 } });
+    let turns = [{ ...answer("t1"), earlier: { chat: CHAT, cursor: "c" } }];
+    window.App.chatPages = { join: () => turns, turns: () => turns };
+    follow({ turn: answer("t2") });
+    button.click();
+    const row = () => [...document.querySelectorAll(".connect-panel-row")].find((node) => node.textContent.startsWith("Changes")).textContent;
+    expect(row()).toBe("Changes");
+    turns = [answer("t0"), answer("t1")];
+    window.dispatchEvent(new window.CustomEvent("consensio:chat-pages", { detail: { chat: CHAT } }));
+    expect(row()).toBe("Changes+9\u22123");
+  });
+
+  it("takes no level of a chat that is no longer the open one", () => {
+    const { follow, window, document } = boot();
+    const panel = window.App.connectPanel, other = `pc_${MAC}_${HEX(9)}`;
+    follow();
+    follow({ chat: other });
+    expect(panel.enter(null, { kind: "project", chat: CHAT, title: "Shop", leave() {} })).toBe(null);
+    expect(document.querySelector("#connectPanel.is-open, .project-view")).toBe(null);
+    expect(panel.enter(null, { kind: "project", chat: other, title: "Shop", leave() {} })).not.toBe(null);
   });
 });

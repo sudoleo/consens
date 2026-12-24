@@ -1,9 +1,12 @@
 // App.connectKey and App.connectAccess: which level a message carries, what is
 // signed with which key, and that a computer that knows no levels sees none.
 import { webcrypto } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sumOf } from '../../connect/proof.mjs';
 import { loadScripts } from './helpers/appWindow.mjs';
 
+const HOLD_GUARD = readFileSync(new URL('../../static/js/hold-guard.js', import.meta.url), 'utf8');
 const DEVICE = 'a1b2c3d4e5f60718';
 const CHAT = 'c'.repeat(32);
 const OWN = `pc_${DEVICE}_${CHAT}`;
@@ -28,7 +31,7 @@ async function boot({ knows = 1, access = {}, key = 'allowed', answer, chat = ''
         agentChat: { pick: () => pick, openChat: () => chat, anotherChat: vi.fn() }, readJson: response => response.json(),
         httpError: (response, data) => Object.assign(new Error('no'), { status: response.status, code: data?.code, data }) };
       w.fetch = vi.fn(async (url, options = {}) => {
-        const body = options.body ? JSON.parse(options.body) : undefined;
+        const body = typeof options.body === 'string' ? JSON.parse(options.body) : options.body;
         const path = String(url).replace(`/connect/d/${DEVICE}`, '');
         calls.push({ path, method: options.method || 'GET', body });
         const given = answer?.(path, body, calls);
@@ -217,6 +220,47 @@ describe('the signature', () => {
     expect(await other.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
   });
 
+  it('covers the question an answer is for, as it came from the computer', async () => {
+    const { App, w, calls } = await boot();
+    w.eval(HOLD_GUARD);
+    const raw = { id: 'h1', at: new Date().toISOString(), timeout_seconds: 60, kind: 'access', proof: true, access: { kind: 'command', command: 'git push \u202e ü', why: 'x'.repeat(500), folder: '' } };
+    const read = given => App.connect.stream('/agent', { chat_id: OWN }).frame('hold', { hold: given }).hold;
+    const seen = App.holdGuard.seen(read(raw));
+    // The same question said differently is another one: its card is drawn anew.
+    expect(App.holdGuard.same(seen, App.holdGuard.seen(read(structuredClone(raw))))).toBe(true);
+    expect(App.holdGuard.same(seen, App.holdGuard.seen(read({ ...raw, access: { ...raw.access, command: 'git status' } })))).toBe(false);
+    await App.connect.fetch(`/agent/chats/${OWN}/requests/r1/hold`, { method: 'POST', body: JSON.stringify({ ...seen, action: 'continue' }), sign: true });
+    expect(calls[0].body).toMatchObject({ id: 'h1', action: 'continue', shown: sumOf(JSON.stringify(raw)) });
+    expect(await signedWell(App, calls[0])).toBe(true);
+  });
+
+  it('covers the files of a message, by the name and the bytes this browser sent', async () => {
+    const put = path => /^\/files\/c+\/([0-9a-f]{32})$/.exec(path)?.[1];
+    const { App, calls } = await boot({ answer: path => (put(path) ? [200, { file: { id: put(path) } }] : null) });
+    const upload = async (name, words) => (await (await App.connect.fetch(`/agent/chats/${OWN}/files`, { method: 'POST',
+      body: JSON.stringify({ name, data: `data:text/plain;base64,${Buffer.from(words).toString('base64')}` }) })).json()).file.id;
+    const long = `${'漢'.repeat(150)}.txt`;
+    const [one, two] = [await upload('Plan ü.txt', 'hello'), await upload(long, 'there')];
+    calls.length = 0;
+    await App.connect.fetch('/agent', message({ file_ids: [one, two, 'e'.repeat(32)] }));
+    const { attached } = calls[0].body;
+    expect(attached).toEqual({ [one]: { name: 'Plan ü.txt', sum: sumOf('hello') }, [two]: { name: expect.stringMatching(/^漢+\.txt$/), sum: sumOf('there') } });
+    // The relay takes no longer name than this (connect_paths.py FILE_NAME).
+    expect(encodeURIComponent(attached[two].name).length).toBeLessThanOrEqual(900);
+    expect(await signedWell(App, calls[0])).toBe(true);
+    // A message that waits keeps them over a reload.
+    const later = await boot();
+    for (const [id, file] of Object.entries(await App.connect.sums([one, two]))) later.App.connect.attached(id, file);
+    later.App.connect.attached('f'.repeat(32), { name: 'c.txt', data: Buffer.from('late').toString('base64') });
+    expect(await later.App.connect.sums([one, two, 'f'.repeat(32)])).toEqual({ ...attached, ['f'.repeat(32)]: { name: 'c.txt', sum: sumOf('late') } });
+  });
+
+  it('is for no file under another id than the one it was sent under', async () => {
+    const { App } = await boot({ answer: path => (path.startsWith('/files/') ? [200, { file: { id: 'e'.repeat(32) } }] : null) });
+    const response = await App.connect.fetch(`/agent/chats/${OWN}/files`, { method: 'POST', body: JSON.stringify({ name: 'a.txt', data: 'aGVsbG8=' }) });
+    expect(response.ok).toBe(false);
+  });
+
   it('takes the clock of the computer once, and not a second time', async () => {
     const now = Date.now() + 3600e3;
     const { App, calls } = await boot({ answer: path => (path === '/agent' ? [403, { code: 'proof_expired', now }] : null) });
@@ -285,6 +329,14 @@ describe('what an answer changed', () => {
     expect(await view.lines(1)).toBe(null);
     const error = await view.lines(2).catch(caught => caught);
     expect(view.trouble(error)).toBe('Mac isn’t reachable.');
+  });
+
+  it('hands over the user’s own version of a replaced file, and says when it is gone', async () => {
+    const { App, view } = await drawn({ files: [file('src/a.js', { replaced: true, own: 'f'.repeat(32) })] });
+    App.agentWorkspace = { download: vi.fn(async () => {}) };
+    await view.own(view.files[0]);
+    expect(App.agentWorkspace.download).toHaveBeenCalledWith(OWN, { id: 'f'.repeat(32), name: 'a.js' });
+    expect(view.trouble(Object.assign(new Error(), { status: 404 }))).toBe('This version isn’t available anymore.');
   });
 });
 

@@ -1914,6 +1914,11 @@ p.memory-field-hint {
   outline-offset: 1px;
 }
 
+/* The thumb is a background, which this mode drops. */
+@media (forced-colors: active) {
+  .memory-segmented-thumb { border: 2px solid Highlight; }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .memory-segmented [role="tab"]:hover,
   .memory-segmented [role="radio"]:hover {

@@ -1270,6 +1270,10 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
   }
 }
 
+@media (pointer: coarse) {
+  .faq-question { min-height: 44px; }
+}
+
 .faq-number {
   color: var(--accent);
   font-weight: var(--font-weight-bold);
@@ -2928,6 +2932,13 @@ span.settings-row-chevron {
     min-width: 0;
   }
 
+  /* Where not even the longest word of the name fits (320px), the state
+     beside it is cut short: nobody reads "OpenR-outer". */
+  #systemPromptModal[data-presentation="page"] .settings-row:not(.is-preview) > .settings-row-text {
+    flex-shrink: 9999;
+    min-width: min-content;
+  }
+
   #systemPromptModal[data-presentation="page"] .settings-row.is-preview .settings-row-text {
     flex: 0 0 auto;
     max-width: 75%;
@@ -2964,7 +2975,8 @@ span.settings-row-chevron {
   }
 
   #systemPromptModal[data-presentation="page"] .settings-row-value {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 50%;
     overflow: hidden;
     color: var(--ink-3);

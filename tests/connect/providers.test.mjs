@@ -443,8 +443,9 @@ test("the ChatGPT configuration keeps the token out and the computer closed", (t
   const text = codexConfig({ workspace: "/w \"x\"", tmp: "/t", tokenCommand: ["/node", "/x.mjs", "token"], commands: false });
   assert.match(text, /":root" = "deny"/);
   assert.match(text, /shell_tool = false/);
-  // The current models have no other way into the web.
-  assert.match(text, /\[model_providers\.openai_chatgpt_plan\]\n(?:\w.*\n)*supports_standalone_web_search = true\n/);
+  // The search is a tool of this program (websearch.test.mjs), and there are never two.
+  assert.match(text, /^web_search = "disabled"$/m);
+  assert.ok(!text.includes("standalone_web_search"));
   assert.match(text, /approval_policy = "never"/);
   assert.match(text, /\[projects\."\/w \\"x\\""\]/);
   assert.ok(!/env_key|danger/.test(text));

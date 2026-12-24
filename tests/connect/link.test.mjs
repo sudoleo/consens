@@ -69,6 +69,30 @@ test("a page of a long conversation stays under what the server passes on", asyn
   assert.deepEqual(seen, [1, 2, 3, 4, 5, 6, 7, 8]);
 });
 
+test("a long conversation comes from its end, each page in order and within the same bytes", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  for (let i = 0; i < 8; i += 1) await server.ask("POST", "/agent", question(chat, "hi"));
+  const pages = async (query) => {
+    const seen = [];
+    let cursor = "";
+    do {
+      const { json, bytes } = await server.ask("GET", `/bookmarks/${chat}/conversation?order=newest${query}&cursor=${cursor}`);
+      assert.ok(bytes.length < 1024 * 1024);
+      assert.equal(json.order, "newest");
+      seen.push(json.turns.map((turn) => turn.position));
+      cursor = json.next_cursor;
+      assert.equal(json.has_more, Boolean(cursor));
+    } while (cursor);
+    return seen;
+  };
+  assert.deepEqual(await pages("&limit=3"), [[6, 7, 8], [3, 4, 5], [1, 2]]);
+  for (let i = 1; i <= 8; i += 1) app.store.saveTurn({ ...app.store.turn(chat, i), assistant_response: "x".repeat(150_000) });
+  const heavy = await pages("");
+  assert.ok(heavy.length > 1);
+  assert.deepEqual(heavy.toReversed().flat(), [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
 test("one open request too many is refused, the others go on", async (t) => {
   const { server } = await computer(t);
   const waiting = Array.from({ length: MAX_OPEN }, () => server.request("GET", "/bookmarks", undefined, { window: 0, refill: false }));
@@ -95,10 +119,10 @@ test("silence, bad messages and requests before the greeting end the line, and i
   await until(() => app.link.up);
 });
 
-test("a computer that slept connects anew at once", async (t) => {
+for (const [what, ms] of [["that slept", 60_000], ["whose clock was set back", -3600_000]]) test(`a computer ${what} connects anew at once`, async (t) => {
   const { server, app } = await computer(t, { times: { tick: 20, silence: 60_000, longestWait: 60_000 } });
   const { lines } = server;
-  app.link.beat -= 60_000;
+  app.link.beat -= ms;
   await until(() => server.lines > lines && app.link.up, 1000);
 });
 

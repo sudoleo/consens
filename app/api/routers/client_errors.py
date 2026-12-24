@@ -70,11 +70,11 @@ _MAX_CLIENT_FRAMES = 5
 _LONG_QUOTED = re.compile(r'"[^"]{25,}"|\'[^\']{25,}\'|`[^`]{25,}`')
 _URL_TEXT = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 _EMAIL_TEXT = re.compile(r"[^\s@'\"`()]+@[^\s@'\"`()]+\.[A-Za-z]{2,}")
-_BUNDLE_ASSET = re.compile(r"dist/(?:(?:head|auth|firebase|demo|app)\.[a-f0-9]{12}\.js|app\.[a-f0-9]{12}\.css)")
+_BUNDLE_ASSET = re.compile(r"dist/(?:(?:head|auth|firebase|demo|app|later-[a-z-]+)\.[a-f0-9]{12}\.js|(?:app|later-[a-z-]+)\.[a-f0-9]{12}\.css)")
 _STATIC_ASSETS = {
     "js/analytics-opt-out.js",
     "vendor/marked/12.0.2/marked.min.js",
-    "vendor/dompurify/3.4.17/dist/purify.min.js",
+    "vendor/dompurify/3.5.2/dist/purify.min.js",
     "vendor/katex/0.19.0/dist/katex.min.js",
     "vendor/katex/0.19.0/dist/katex.min.css",
     "vendor/katex/0.19.0/dist/contrib/auto-render.min.js",

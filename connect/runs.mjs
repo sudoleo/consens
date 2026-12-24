@@ -22,12 +22,14 @@ import { instructions, projectRules, withHistory } from "./instructions.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { cutOff, resumable } from "./resume.mjs";
+import { Kept } from "./kept.mjs";
 import { Projects } from "./projects.mjs";
 import { Slots } from "./slots.mjs";
 import { Several, undecided } from "./several.mjs";
 import { askedAt, deriveTitle, sessionsOf } from "./store.mjs";
 import { News } from "./news.mjs";
-import { Tasks, gistOf, helping, stepOf } from "./tasks.mjs";
+import { Tasks, gistOf, helping, saidIn, stepOf } from "./tasks.mjs";
+import { Toolbox } from "./toolbox.mjs";
 import { keptFiles } from "./text.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
@@ -48,6 +50,7 @@ const PROFILE_FRESH = 10 * 60_000;
 export const UNLINKED_LIMIT = 60 * 60_000;
 /** Without any sign of the provider program. Longer than its longest command (10 minutes) and than any known silent thinking. */
 const SILENCE = 30 * 60_000;
+const TOOLS_OF_CODEX = "search_web";
 /** An interrupted provider program is killed long before that. */
 export const STOP_LIMIT = 15_000;
 /** How long a program that was told to end may take before its folder is looked at anyway. */
@@ -74,7 +77,10 @@ export class Runs {
     this.tasks = new Tasks({ store, running: this.running });
     this.news = new News({ store, running: this.running, send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
+    this.kept = new Kept({ store, projects: this.projects, changes, log });
     this.helpers = new Helpers(this, { offers, limited, label });
+    /** Others put their tools in here as well (app.mjs). */
+    this.toolbox = new Toolbox([this.helpers], { log });
     this.consens = new ConsensHelpers(this, { send });
     this.several = new Several(this);
     this.beside = new Beside({ store });
@@ -144,7 +150,10 @@ export class Runs {
         continue;
       }
       if (turn?.named) this.consens.over(turn.client_request_id);
-      if (turn?.status === "pending") this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
+      if (turn?.status === "pending") {
+        this.kept.after(chat.id, turn);
+        this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
+      }
       // The answer had ended, and only its chat was not written any more.
       else this.store.keep(turn ? this.ended(chat, turn) : { ...chat, running: 0 });
     }
@@ -250,6 +259,7 @@ export class Runs {
     const step = stepOf(item);
     if (!step || run.over) return;
     run.step = step;
+    run.said = saidIn(item) || run.said;
     if (run.parent) this.helpers.stepped(run);
     else this.tasks.changed(run.chat, false);
   }
@@ -354,6 +364,7 @@ export class Runs {
       this.intact(run);
       run.missing = await this.missing(run);
       run.reads = run.missing?.folders || [];
+      if (run.missing && !parent) await this.kept.before(run.chat, turn, run.missing);
       if (run.stopping || run.over) return this.end(run, { k: "failed", code: run.stopping || "interrupted" });
       this.intact(run);
       let result = await this.ask(run, folder);
@@ -394,7 +405,14 @@ export class Runs {
 
   /** What the answer changed in its folder, for the turn. */
   async compared(run) {
-    const changes = run.changing && !run.over && await this.changes.finish(run.changing);
+    if (!run.changing || run.over) return;
+    let edited = [];
+    try {
+      edited = [...this.edited(run)];
+    } catch (error) {
+      this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
+    }
+    const changes = await this.changes.finish(run.changing, edited);
     if (changes) run.turn.changes = changes;
   }
 
@@ -630,11 +648,16 @@ export class Runs {
   }
 
   /** Tells of a file whether the answer or a helper of it is known to have written it: an edit names it. What a command did with a file nobody can tell. */
-  worked({ chat, turn }) {
+  worked(run) {
+    const edits = this.edited(run);
+    return (name) => edits.has(name);
+  }
+
+  /** The files the answer and its helpers say they edited. */
+  edited({ chat, turn }) {
     const helpers = this.store.children(chat).filter(({ parent }) => parent.turn === turn.id).map(({ id, turn_count: last }) => this.store.shown(() => this.store.turn(id, last)));
     const steps = [turn, ...helpers].flatMap((one) => one?.agent_activity || []).filter(({ status }) => status === "succeeded");
-    const edits = new Set(steps.filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
-    return (name) => edits.has(name);
+    return new Set(steps.filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
   }
 
   /** Where the bytes of a question's file are: with the chat the person asked in. */
@@ -669,9 +692,9 @@ export class Runs {
     return folder;
   }
 
-  /** Where a provider's record of a chat belongs to. Codex keeps the rules and tools a thread began with, and what it was told then of the person's skills (`taught`); Claude Code only the folder. */
+  /** Where a provider's record of a chat belongs to. Codex keeps the rules and tools a thread began with, and what it was told then of the person's skills (`taught`); Claude Code only the folder. `TOOLS_OF_CODEX` changes with the tools of this program: a thread that began without one never gets it. */
   origin(provider, folder, commands, taught = "") {
-    return provider === "chatgpt" ? `${folder} ${commands}${taught && ` ${taught}`}` : folder;
+    return provider === "chatgpt" ? `${folder} ${commands}${taught && ` ${taught}`} ${TOOLS_OF_CODEX}` : folder;
   }
 
   remember(chatId, provider, session) {
@@ -712,10 +735,10 @@ export class Runs {
     run.origin = this.origin(provider, folder, commands, extras.taught);
     const chat = this.store.get(chatId);
     const before = chat.sessions[provider];
-    // One without a place was made when every chat had only its own folder.
+    // One of Claude Code's without a place was made when every chat had only its own folder.
     const may = access === "own" && !keyed(chat);
     const beside = run.side ? this.beside.read(chatId) : null;
-    let known = before && (before.origin ?? this.origin(provider, chat.folder, commands === "asks" ? "none" : commands)) === run.origin && (may || !this.recalls(provider, before)) && !this.foreign(before, who) ? before : null;
+    let known = before && (before.origin ?? (provider === "claude" && chat.folder)) === run.origin && (may || !this.recalls(provider, before)) && !this.foreign(before, who) ? before : null;
     run.home = known?.home;
     const home = this.store.path(run.home || chatId);
     // Without its record the work would begin again from the start, on files it has changed already.
@@ -743,7 +766,7 @@ export class Runs {
     } else {
       this.closeWarm(chatId);
       entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null };
-      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.parent || run.side ? null : this.helpers.door(entry)]);
+      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.parent || run.side ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
         door?.close();
@@ -768,7 +791,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), copy: Boolean(chat.copy),
-          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills,
+          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && this.looks?.there),
         }),
       };
       const opening = this.drivers[provider].open({
@@ -966,6 +989,7 @@ export class Runs {
     if (run.over) return;
     run.over = true;
     run.holds.close();
+    this.looks?.leave(run);
     if (run.changing) this.changes.drop(run.changing);
     // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
     try {
@@ -1076,6 +1100,7 @@ export class Runs {
     const record = run.read && chat.sessions[run.provider];
     if (record) chat = { ...chat, sessions: { ...chat.sessions, [run.provider]: { ...record, seen: turn.position } } };
     let failure = result.k === "done" ? null : result;
+    if (run.missing) this.kept.after(run.chat, turn);
     let saved = this.close(chat, turn, failure);
     if (!failure) this.after?.concluding(run, turn);
     const error = this.store.keep(saved, turn);
@@ -1367,7 +1392,7 @@ export class Runs {
       }
     }
     this.closeWarm();
-    this.helpers.server.close();
+    this.toolbox.close();
     await Promise.all(opening);
     while (this.leaving.size) await Promise.all(this.leaving);
   }

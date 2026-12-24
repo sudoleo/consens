@@ -15,6 +15,7 @@ import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
 import { accountKey, shownPath } from "../text.mjs";
 import { VERSION } from "../version.mjs";
+import { reportOf, RESPONSES, SEARCH_WEB, SearchError, searchFor, searchWeb } from "../websearch.mjs";
 import { typeOf } from "../workspace.mjs";
 import { codexWrote } from "../wrote.mjs";
 import { AGENT_NAME } from "./siwc.mjs";
@@ -67,6 +68,25 @@ export function chatgptFailure(error) {
   return status === 429 || status >= 500 || info ? "provider_busy" : "provider_error";
 }
 
+const OWN_CODES = ["unreachable", "too_slow", "broken_off", "not_searched"];
+
+/** Why a search brought nothing, for the log and the model. The first two are OpenAI's no to this kind of request, which the next one would get as well. */
+export function searchFailure(error) {
+  const code = String(error?.code || "");
+  if (!(error instanceof SearchError)) return code || "provider_error";
+  if (/route_not_supported|hardened_oauth/.test(code)) return "route_not_supported";
+  if (/unsupported_capability/.test(code)) return "unsupported_capability";
+  if (OWN_CODES.includes(code)) return code;
+  const known = chatgptFailure({ message: code, codexErrorInfo: { response: { httpStatusCode: error.status } } });
+  return known === "provider_busy" && error.status >= 400 && error.status < 500 && error.status !== 429 && !/unavailable/.test(code) ? "refused" : known;
+}
+
+/** OpenAI said no, instead of something going wrong on the way. */
+const REFUSED = ["route_not_supported", "unsupported_capability", "not_eligible", "refused"];
+
+/** Names of OpenAI's go into the log only in the shape of one: there is never content in it. */
+const nameOnly = (value) => (/^[\w.[\]-]{1,80}$/.test(value || "") ? value : "");
+
 function describe(item, workspace, servers) {
   const state = { inProgress: "running", completed: "succeeded", failed: "failed", declined: "failed" }[item.status] || "running";
   if (item.type === "commandExecution") {
@@ -116,6 +136,9 @@ export class ChatGPTTurn {
     this.steps = new Set();
     /** The note the current step is being broken off for. */
     this.hurried = null;
+    /** What each search that still runs is broken off with, and what they used. */
+    this.searches = new Set();
+    this.searched = { input_tokens: 0, output_tokens: 0 };
   }
 
   notification(method, params) {
@@ -196,7 +219,54 @@ export class ChatGPTTurn {
     else if (end) this.drafts.end(end);
   }
 
+  /** A search of the model's. It shows like one of the provider's own: what was searched for, each page that was opened, and the sources. Resolves to what the model reads, or null once nobody waits for it. */
+  async search(id, given, withdrawn, look) {
+    const asked = searchFor(given);
+    if (!asked.question) return { text: "Say in `question` what to find out.", success: false };
+    const stop = new AbortController();
+    this.searches.add(stop);
+    withdrawn.then(() => stop.abort());
+    const words = ({ queries = [] }) => ({ query: queries[0] || asked.question, ...(queries.length > 1 ? { queries } : {}) });
+    const pages = new Set();
+    const shown = (found) => found.pages.forEach(({ url, state }, index) => {
+      if (pages.has(url)) return;
+      pages.add(url);
+      this.answer.tool(`${id}-page-${index}`, { name: "fetch", url, state });
+    });
+    this.answer.tool(id, { name: "search", ...words(asked), state: "running" });
+    try {
+      const found = await look(asked, { signal: stop.signal, seen: (sofar) => {
+        if (stop.signal.aborted) return;
+        if (sofar.queries.length) this.answer.tool(id, { ...words(sofar), state: "running" });
+        shown(sofar);
+      } });
+      if (stop.signal.aborted) return null;
+      this.spend(found.usage);
+      this.answer.tool(id, { ...words(found.queries.length ? found : asked), sources: found.sources, state: "succeeded" });
+      return { text: reportOf(found), success: true };
+    } catch (error) {
+      if (stop.signal.aborted) return null;
+      this.spend(error.usage);
+      const code = searchFailure(error);
+      const refused = REFUSED.includes(code);
+      this.answer.tool(id, { state: "failed", ...(refused ? { reason: "refused" } : {}) });
+      return { code, error, text: refused ? "The provider refused this search, and would refuse the next one too. Nothing was searched." : `The search failed (${code}). Nothing was found out.`, success: false };
+    } finally {
+      this.searches.delete(stop);
+    }
+  }
+
+  spend({ input_tokens = 0, output_tokens = 0 } = {}) {
+    this.searched.input_tokens += input_tokens;
+    this.searched.output_tokens += output_tokens;
+  }
+
+  endSearches() {
+    for (const stop of this.searches) stop.abort();
+  }
+
   completed(turn) {
+    this.endSearches();
     // An error that ended the step is the end: a used-up plan would only be asked again.
     const error = turn.error || this.error;
     if (turn.status === "interrupted" && this.hurried && !this.stopping && !error) {
@@ -218,8 +288,10 @@ export class ChatGPTTurn {
       this.goOn();
       return;
     }
+    const { inputTokens = 0, outputTokens = 0 } = this.usage || {};
     this.emit({
-      k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0,
+      k: "usage", input_tokens: inputTokens + this.searched.input_tokens, output_tokens: outputTokens + this.searched.output_tokens,
+      ...(this.searched.input_tokens ? { context_tokens: inputTokens } : {}),
     });
     this.answer.settle("succeeded");
     // Nothing came after it, so it was the answer.
@@ -234,7 +306,8 @@ export class ChatGPTTurn {
   }
 
   fail(code) {
-    this.answer.settle("failed");
+    this.endSearches();
+    this.answer.settle(code === "cancelled" ? "cancelled" : "failed");
     this.finish({ k: "failed", code, session: this.thread, ...(code === "limit_reached" ? this.free() : {}) });
   }
 }
@@ -269,8 +342,11 @@ export function planWindows(limits) {
 
 /** One running app-server for one chat. */
 export class ChatGPTSession {
-  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], review = false, mend = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
-    Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, onIdleLimits, thread: session || "" });
+  /** `token` resolves to the key of the sign-in, for the searches this program makes. Without it there are none. */
+  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
+    Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, log, onIdleLimits, thread: session || "" });
+    // In a folder of the person's and in a review an address could carry away what was read, so nothing but OpenAI's copy of the web is looked at there.
+    this.look = token && !mend ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder", token, base: baseUrl }) : null;
     this.resuming = Boolean(session);
     this.servers = new OwnServers(review || mend ? [] : servers, access);
     this.turn = null;
@@ -288,7 +364,8 @@ export class ChatGPTSession {
     if (access !== "all") writePrivate(path.join(tmp, GIT_CONFIG), gitConfig(access));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
-      env: childEnv(env, { CODEX_HOME: codexHome, ...(review || mend ? {} : { RUST_LOG: CODEX_LOG }), ...(tools ? besideProxy(env) : {}), ...overrides }),
+      // Nothing Codex reads: it is how the next start of this program knows it after a crash (process.mjs, strays).
+      env: childEnv(env, { CODEX_HOME: codexHome, CONSENS_SESSION: tmp, ...(review || mend ? {} : { RUST_LOG: CODEX_LOG }), ...(tools ? besideProxy(env) : {}), ...overrides }),
       tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (message) => this.message(message),
       onLog: review || mend ? null : (line) => {
@@ -354,6 +431,10 @@ export class ChatGPTSession {
   /** Codex asks and waits, without a limit of its own. */
   async serve({ id, method, params }) {
     const { turn } = this;
+    if (method === "item/tool/call" && params?.tool === SEARCH_WEB.name) {
+      await this.search(turn, id, params);
+      return;
+    }
     // A server of the person's wants something typed in. There is no form for that here.
     if (method === "mcpServer/elicitation/request") {
       this.lines.send({ id, result: { action: "decline", content: null } });
@@ -365,6 +446,14 @@ export class ChatGPTSession {
     }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send(result ? { id, result } : { id, error: { code: -32601, message: "not available" } });
+  }
+
+  async search(turn, id, { callId, arguments: given }) {
+    const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
+    const said = turn && !turn.stopping && this.look ? await turn.search(String(callId || id), given || {}, withdrawn, this.look) : null;
+    this.asked.delete(id);
+    if (said?.code) this.log("search_failed", { provider: "chatgpt", code: said.code, status: said.error.status || 0, said: nameOnly(said.error.code), param: nameOnly(said.error.param) });
+    this.lines.send(said ? { id, result: { contentItems: [{ type: "inputText", text: said.text }], success: said.success } } : { id, error: { code: -32601, message: "not available" } });
   }
 
   /**
@@ -402,7 +491,7 @@ export class ChatGPTSession {
   }
 
   async open() {
-    await this.request("initialize", { clientInfo: { name: AGENT_NAME, title: "consens", version: VERSION }, ...(this.review ? {} : { capabilities: { experimentalApi: true } }) });
+    await this.request("initialize", { clientInfo: { name: AGENT_NAME, title: "consens", version: VERSION }, capabilities: { experimentalApi: true } });
     this.lines.send({ method: "initialized" });
     const shared = {
       cwd: this.workspace, model: this.model, ...codexThread(this.commands), developerInstructions: this.instructions || null,
@@ -421,8 +510,9 @@ export class ChatGPTSession {
       await this.servers.started();
       return;
     }
+    const search = this.look ? [SEARCH_WEB] : [];
     // A review replaces what makes Codex a coding agent, and leaves no record.
-    const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER] });
+    const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...search] });
     this.agreed(started);
     this.thread = started.thread.id;
     await this.servers.started();
@@ -545,6 +635,7 @@ export class ChatGPTSession {
     const { turn } = this;
     if (!turn || turn.stopping) return;
     turn.stopping = true;
+    turn.endSearches();
     if (turn.id) this.interrupt(turn);
     setTimeout(() => {
       if (this.turn === turn) this.lines.kill();

@@ -24,7 +24,7 @@ export function resumable(turn) {
 }
 
 function stepOf(item) {
-  const what = item.command || item.path || item.queries?.join(", ") || item.host || item.helpers?.map(({ title }) => title).join(", ") || "";
+  const what = item.command || item.path || item.queries?.join(", ") || item.host || item.url || item.helpers?.map(({ title }) => title).join(", ") || "";
   return `- ${item.name}${what ? `: ${line(what)}` : ""}${item.status === "succeeded" ? "" : item.status === "cancelled" ? " (cut off, may have taken effect)" : " (failed)"}`;
 }
 

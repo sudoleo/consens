@@ -292,6 +292,10 @@
               <p id="folder_gone">It was moved, renamed or deleted on your computer. Click “Choose a folder” and pick another one. A new chat begins with it.</p>
             </details>
             <details>
+              <summary>The project is not running</summary>
+              <p id="project_over">The reason and its last output are shown there. Click “Start again”, or ask in the chat what went wrong. A project also ends when nobody has looked at it for a long time or when your computer restarts.</p>
+            </details>
+            <details>
               <summary>The answer couldn’t start</summary>
               <p id="sandbox_unavailable">consens couldn’t make sure that the AI stays within this chat’s access, so nothing was run. Ask a consens model instead.</p>
             </details>
@@ -318,13 +322,17 @@
           <p id="cost">{% if plans == "both" %}Nothing at consens. Your messages count towards the limits of your Claude or ChatGPT plan.{% elif plans == "claude" %}Nothing at consens. Your messages count towards the limits of your Claude plan.{% else %}Nothing at consens. Your messages count towards the limits of your ChatGPT plan.{% endif %}</p>
         </details>
         <details>
+          <summary>Can I look at a website while it’s being built?</summary>
+          <p id="projects">Yes, also on your phone. Ask for it to be started. “View” then stands under the answer. With the arrow symbol you point at a part of the page and write what should change. The website runs on your computer, so that has to be on, and nobody else can open it.</p>
+        </details>
+        <details>
           <summary>Does consens see my password?</summary>
           <p id="password">{% if plans == "both" %}No. For ChatGPT you sign in with OpenAI, for Claude with Anthropic in Claude Code. The sign-ins stay on your computer.{% elif plans == "claude" %}No. You sign in with Anthropic in Claude Code, and the sign-in stays on your computer.{% else %}No. You sign in directly with OpenAI, and the sign-in stays on your computer.{% endif %}</p>
         </details>
         {%- if plans != "chatgpt" %}
         <details>
           <summary>How does Claude work here?</summary>
-          <p id="claude">Claude answers through Claude Code, which you install on your computer yourself. The consens program gives it your messages and brings the answers back. consens is independent of Anthropic.</p>
+          <p id="claude">Claude answers through Claude Code, which you install on your computer yourself. The consens app gives it your messages and brings the answers back. consens is independent of Anthropic.</p>
         </details>
         {%- endif %}
         <details>
@@ -365,6 +373,10 @@
             <p>Your phone or another browser can work in your folders once you have allowed it on the computer.</p>
             <p>Below an answer you see the files it changed. consens can’t undo changes to files, but a backup or Git can.</p>
           </div>
+        </details>
+        <details>
+          <summary>Can the AI open websites and try out what it builds?</summary>
+          <p id="tries">Yes. It has an invisible browser on your computer that opens public websites and projects it started in the chat. It needs Chrome, Edge, Brave or Chromium, uses none of your logins and enters no passwords or payment details. With “Your folders” it asks you before it opens an address or loads anything from there. Some websites turn it away. The pictures of the page stay on your computer. The AI sees them, and when you look at them in the chat, they pass through our server without being stored.</p>
         </details>
         {%- if apps.mac %}
         <details>

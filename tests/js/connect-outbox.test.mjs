@@ -31,7 +31,7 @@ function computer() {
 
 function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}) {
   const listeners = [];
-  const state = { uid, known: null, needed: false };
+  const state = { uid, known: null, needed: false, attached: new Map() };
   const seen = { back: [], popups: [], followed: [], refreshed: [], open: CHAT };
   const app = loadScripts([...scripts, "static/js/device-store.js", "static/js/agent-activity.js", "static/js/connect-outbox.js"], { before(window) {
     Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
@@ -57,6 +57,8 @@ function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}
         devices: () => (mac.disconnected ? [] : [device()]), deviceName: () => "MacBook", planOf: () => "claude",
         entry: pick => (pick?.model_id ? { ...pick, device_id: "mac", available: mac.online && !mac.limited, reason: !mac.online ? "offline" : mac.limited ? "limited" : "",
           unavailable_reason: mac.limited ? "Used up for now." : "" } : null),
+        sums: async ids => Object.fromEntries(ids.filter(id => state.attached.has(id)).map(id => [id, state.attached.get(id)])),
+        attached: (id, { name, sum, data }) => { if (sum || data) state.attached.set(id, { name, sum: sum || `sum of ${data}` }); },
         project: () => state.known, load() {}, card: ({ code }) => (code === "limit_reached" ? { title: "Usage limit reached" } : null),
         subscribe: listener => listeners.push(listener),
         chatPage: async () => { if (!mac.online) throw new Error("offline"); if (mac.listed) state.known = mac.project; return { bookmarks: mac.listed ? [{ id: CHAT }] : [] }; },
@@ -331,6 +333,31 @@ describe("App.connectOutbox", () => {
     await settle(120);
     expect(mac.files.map(file => file.name)).toEqual(["a.txt", "b.txt"]);
     expect(mac.begun[0].file_ids).toEqual(["f1", "f2"]);
+  });
+
+  it("still knows after a reload what it attached", async () => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    const sums = { f1: { name: "a.txt", sum: "sum of QQ==" }, f2: { name: "b.txt", sum: "sum of Qg==" } };
+    await page.outbox.put(CHAT, message("Look", { files: [{ name: "a.txt", data: "QQ==" }, { name: "b.txt", data: "Qg==" }] }));
+    mac.online = true;
+    mac.answer = () => { mac.answer = null; return { status: 409, code: "busy" }; };
+    page.tell();
+    await settle(120);
+    const next = boot(base, mac);
+    next.tell({ account: true });
+    await settle(120);
+    expect(mac.begun.length).toBe(1);
+    expect(Object.fromEntries(next.state.attached)).toEqual(sums);
+    // One whose bytes this browser let go of already, because the message was about to be answered.
+    mac.online = false;
+    next.state.attached = new Map([["f9", { name: "c.txt", sum: "abc" }]]);
+    await next.outbox.put(CHAT, message("And this", { fileIds: ["f9"], meta: [] }));
+    const last = boot(base, mac);
+    mac.online = true;
+    last.tell({ account: true });
+    await settle(120);
+    expect(mac.begun[1].file_ids).toEqual(["f9"]);
+    expect(last.state.attached.get("f9")).toEqual({ name: "c.txt", sum: "abc" });
   });
 
   it("never asks for more access than the chat has now, nor than it had then", async () => {

@@ -12,6 +12,7 @@ from test_agent_workspace_frontend import CHAT, TURN_TWO, _routes, _shot
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json  # noqa: F401
 from test_agent_chat_frontend import _choose_mode
 from test_persisted_journeys import Journey, journey_server  # noqa: F401
+from test_touch_targets import assert_tappable
 
 SIDE = 'd' * 32
 COPY = 'e' * 32
@@ -114,6 +115,8 @@ def test_a_side_question_leaves_the_chat_as_it_is(browser, phase4_server, width,
         else:
             assert box['width'] == (inner if width < 700 else 420)
         assert page.evaluate("document.querySelector('#appMain').inert") is (width < 700)
+        if width < 700:
+            assert_tappable(page, '.side-chat-send', drawn=[36, 36])
         field.fill('Can I do the Forum on another day?')
         field.press('Enter') if width > 700 else panel.locator('.side-chat-send').click()
         turn = panel.locator('.thread-history-turn')

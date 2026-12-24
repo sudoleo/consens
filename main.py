@@ -45,7 +45,8 @@ from app.core.concurrency import apply_worker_thread_budget
 from app.core.request_limits import RequestBodyLimitMiddleware
 from app.core.app_host import AppHostMiddleware
 from app.core.network_block import NetworkBlockMiddleware
-from app.core.static_delivery import StaticDeliveryMiddleware
+from app.core.static_delivery import StaticDeliveryMiddleware, compressed_files
+from app.core.i18n import TRANSLATED_LANGUAGES, client_bundle
 from app.core.i18n_middleware import I18nMiddleware
 from app.core.e2e_profile import e2e_test_mode_enabled
 from app.core.not_found import not_found_page, wants_html_page
@@ -195,6 +196,7 @@ def _drain_agent_runs_on_sigterm():
             # Before uvicorn closes the lines without a word: the computers
             # then connect to the next process at once.
             loop.call_soon_threadsafe(connect.hub.begin_shutdown)
+            loop.call_soon_threadsafe(connect.connect_views.lines.close_all)
         except RuntimeError:
             pass  # Loop already closed: nothing left to drain.
         finally:
@@ -226,6 +228,9 @@ async def lifespan(app: FastAPI):
     # Else the first Agent message after every start builds all of it itself,
     # between its turn and its first model request. No database, no model call.
     agent_warmup.warm_later()
+    compressed_files.warm()
+    for bundle in map(client_bundle, TRANSLATED_LANGUAGES):
+        compressed_files.text(bundle.url, bundle.body, set())
     # Writes the local code's normalized defaults into app_config/models,
     # which every live process then adopts through the sync loop below.
     model_config_backfill_task = _scheduler_task(

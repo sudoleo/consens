@@ -27,6 +27,8 @@
   // A store that does not answer must not hold back the tap on a chat.
   const PATIENCE_MS = 600;
   const AFTER_RUN_MS = 1500;
+  // chat id -> the wait before the rest of it is fetched
+  const rests = new Map();
   const EXECUTING = new Set(["starting", "running"]);
 
   const deviceOf = id => connect.chat(id)?.device || "";
@@ -39,8 +41,7 @@
   async function view(id) {
     if (!deviceOf(id)) return null;
     const raw = await Promise.race([store.get(id), new Promise(resolve => setTimeout(resolve, PATIENCE_MS, null))]);
-    let saved = null;
-    try { saved = JSON.parse(raw || "null"); } catch (_) { /* not ours */ }
+    const saved = read(raw);
     if (!Array.isArray(saved?.turns) || !saved.turns.length) return null;
     const { bookmark } = await (await connect.fetch(`/bookmarks/${encodeURIComponent(id)}`)).json();
     if (!metaOf(id)) Object.assign(bookmark, { title: saved.title, query: saved.title, timestamp: saved.time });
@@ -57,13 +58,41 @@
   function keep(id, turns, { since = now(), known = false } = {}) {
     if (!deviceOf(id) || temporary(id) || !Array.isArray(turns) || !turns.length) return;
     // After the chat stands on the page: a long one takes a moment to write.
-    setTimeout(() => {
-      if (!who() || since !== now() || temporary(id)) return;
+    setTimeout(async () => {
+      const stale = () => !who() || since !== now() || temporary(id);
+      if (stale()) return;
+      // The computer sends the newest part first. What was kept of the rest
+      // stays, and what was never here is fetched while nobody waits for it:
+      // away from its computer the chat has to be whole.
+      const whole = turns[0].earlier ? before(turns, read(await store.get(id))?.turns) : turns;
+      if (stale()) return;
       const meta = metaOf(id) || {};
-      const kept = JSON.stringify({ title: String(meta.title || meta.query || ""), time: meta.timestamp || null, project: connect.project(id), turns });
+      const kept = JSON.stringify({ title: String(meta.title || meta.query || ""), time: meta.timestamp || null, project: connect.project(id), turns: whole });
       if (known) store.change(id, old => (old ? kept : undefined));
       else store.put(id, kept);
+      if (whole[0].earlier && !known) fetchRest(id, whole, since);
     });
+  }
+  function read(raw) {
+    try { return JSON.parse(raw || "null"); } catch (_) { return null; /* not ours */ }
+  }
+  const turnId = turn => String(turn?.id || turn?.turn_id || "");
+  // `turns` with the ones `held` has before them; no gap is ever closed.
+  function before(turns, held) {
+    const at = Array.isArray(held) ? held.findIndex(turn => turnId(turn) === turnId(turns[0])) : -1;
+    if (at <= 0) return turns;
+    const { earlier: _, ...first } = turns[0];
+    return [...held.slice(0, at), first, ...turns.slice(1)];
+  }
+  const REST_AFTER_MS = 3000;
+  function fetchRest(id, turns, since) {
+    clearTimeout(rests.get(id));
+    rests.set(id, setTimeout(async () => {
+      rests.delete(id);
+      if (since !== now() || App.connectChats?.isAway?.(id)) return;
+      const whole = before(turns, await App.chatPages?.until(id).catch(() => null));
+      if (!whole[0].earlier) keep(id, whole, { since, known: true });
+    }, REST_AFTER_MS));
   }
   const update = (id, turns) => keep(id, turns, { known: true });
 
@@ -72,6 +101,7 @@
     forgotten += 1;
     clearTimeout(timers.get(id));
     timers.delete(id);
+    clearTimeout(rests.get(id));
     store.remove(id);
   }
 
@@ -112,8 +142,10 @@
   connect.subscribe(({ account = false } = {}) => {
     if (account) {
       devices = missed = "";
-      timers.forEach(clearTimeout);
-      timers.clear();
+      for (const waits of [timers, rests]) {
+        waits.forEach(clearTimeout);
+        waits.clear();
+      }
       forgotten += 1;
       // An account that may no longer use its plans here keeps nothing of them.
       if (connect.user() && !connect.allowed().length) store.remove(() => true);

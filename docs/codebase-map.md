@@ -86,7 +86,7 @@ aus Google Drive als normale Anhänge; zurückgeschrieben wird standardmäßig n
 - Drive: `drive_picker()` liefert die öffentliche Picker-Konfiguration
   (`GOOGLE_CLIENT_ID`, `GOOGLE_PICKER_API_KEY`, `GOOGLE_PROJECT_NUMBER`) oder `None`;
   kein Server-Secret, keine gespeicherte Verbindung. `GET /agent/google/connections`
-  meldet zusätzlich `writes` und `drive`. `agent-drive.js` (Bundle nach
+  meldet zusätzlich `writes` und `drive`. `agent-drive.js` (`later`: `google`, nach
   `agent-google.js`) zeigt die Kachel `#attachDriveOption` („Drive“) im (+)-Menü nur im Agent-Modus bei
   konfiguriertem Picker, holt per Google Identity Services ein kurzlebiges
   `drive.file`-Token (nur im Seitenspeicher), öffnet Googles Picker (`setAppId` =
@@ -109,6 +109,13 @@ aus Google Drive als normale Anhänge; zurückgeschrieben wird standardmäßig n
   steht im `aria-label`. Dialog „Gmail & Calendar“; Info-Chip „Private chat ·
   Google data“.
   Dokumentation: `docs/google-integrations-setup.md`.
+- Laden: `agent-google.js` und `agent-drive.js` gehören nicht zum Start. Bis dahin
+  vertritt sie `google-gate.js` (`App.googleGate`): Es merkt sich je Chat, ob er
+  Google-Daten hält und die Zustimmung vorliegt, sperrt Senden schon vorher mit
+  derselben Regel und lädt die Gruppe, wo Chat, Entwurf, Konto (Hinweis im
+  `sessionStorage`) oder Gast etwas damit zu tun haben. Ob es Google gibt, fragt
+  der erste Buchstabe oder das (+)-Menü einmal je Tab. Ein Chat ohne Google-Daten
+  fragt nie nach `GET /agent/chats/{id}/actions`.
 - Sichtbarkeit: `user_allowed(uid)` prüft `GOOGLE_TEST_USERS` (bestätigte
   consens-E-Mails, `*` = alle, leer = niemand; E-Mail per Firebase Admin, 5 min
   gecacht). Andere Konten bekommen von `GET /agent/google/connections`
@@ -119,7 +126,7 @@ aus Google Drive als normale Anhänge; zurückgeschrieben wird standardmäßig n
   `entries_for_everyone()` (`GOOGLE_TEST_USERS` = `*` und `available()` bzw.
   `drive_picker()`) geht über `pages.py` als `data-google-for-everyone` ins
   Template, `app-bootstrap.js` legt es als `window.GOOGLE_FOR_EVERYONE` ab,
-  `agent-google.js::guestEntry(kind)` entscheidet für beide Einträge; ein Klick
+  `google-gate.js::guestEntry(kind)` entscheidet für beide Einträge; ein Klick
   öffnet den Login („Log in to use Gmail and Calendar.“ / „Log in to add
   files.“). Mit einer Testnutzer-Liste sieht ein Gast, was ein nicht gelistetes
   Konto sieht: nichts.
@@ -207,7 +214,8 @@ host for apps (`AGENT_APP_HOST`; "App im eigenen Browser" below).
 One view and one terminal per account (the newest wins, `agent_workspace.claim_view`), its open time counted as VM time, 6 opens a minute, the reason of its end as its last state and as close code (`_end`: `ended`/`replaced`/`no_time`/`too_many`, 4410/4409/4402/4429; the browser reads the state, because the proxies in front of the server pass a close on without its code; since 2026-10-30 the first state carries `left_seconds`, the day's VM time left, and every end is logged with its code and side and counted anonymously in `ops_metrics/workspace-view-{day}`); all need Agent access and the VM (`routers/agent.py::vm_allowed`: admins only
 since 2026-10-27, `AGENT_VM_ACCESS=all` (or the older `pro`) for every account
 since 2026-10-31) on a server with a VM provider.
-`workspace-view.js` (bundle after `agent-github.js`, `window.App.workspaceView`:
+`workspace-view.js` (loaded once `/user_status` says that the account has a
+workspace, `later`: `workspace-view`; `window.App.workspaceView`:
 `open({ takeOver })`, `close`, `init`, `isOpen`, `showTab`, `holder`, `handBack`
 (also without an open view), `agentWaits(request)`, `agentStep(line)` (the
 agent's step for the status line, from `agent-activity.js`, since 2026-10-30);
@@ -454,7 +462,9 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   u. a. verboten), und ihr `style`-Attribut darf nur setzen, wie Worte und
   Kästen an ihrem Platz aussehen (`keepAnswerStyle` liest die Deklarationen
   über `element.style`; Position, Abstände, Größen, Transformationen und
-  `z-index` fallen weg). Tests: `tests/js/markdown-answer-isolation.test.mjs`,
+  `z-index` fallen weg). Von `class` bleiben nur die Namen, die der Renderer
+  selbst schreibt (`ANSWER_CLASS`): Wer dort eine neue Klasse ins Markup
+  setzt, trägt sie ein. Tests: `tests/js/markdown-answer-isolation.test.mjs`,
   `tests/e2e/test_answer_html_isolation.py`.
 - **CI**: `.github/workflows/tests.yml` (Backend/Frontend bei jedem Push,
   `dependency-audit` mit pip-audit, nachts zusätzlich Browser/Emulator/Rules,
@@ -583,7 +593,12 @@ Beleg, und die ES-Module von Mermaid und pdf.js importieren einander ohne
 `?v=`-Marke (ein Diagramm fragte sonst bei jedem Seitenaufruf 28 Dateien neu
 an). Eine vendorte Datei wird deshalb nie an Ort und Stelle geändert. Jede andere
 `/static`-Antwort `no-cache` (ETag-Revalidierung), statische Textassets und
-HTML ab 1 KiB gzip bei passendem `Accept-Encoding`. API-JSON und
+HTML ab 1 KiB komprimiert bei passendem `Accept-Encoding`: Dateien mit
+unveränderlicher URL in ihrer kleinsten Form (Brotli 11, sonst gzip 9), die ein
+eigener Thread einmal je Prozess herstellt und im Speicher hält
+(`CompressedFiles`; die Startbundles und das deutsche Wörterbuch `/i18n/…` gleich
+nach dem Start, jede andere Datei nach ihrer ersten Anfrage), alles Übrige und bis dahin schnelles gzip im
+Durchlauf. Die `.br`-Dateien werden bewusst nicht committet. API-JSON und
 `text/event-stream` laufen unverändert Frame für Frame durch (SSE wird nie
 komprimiert oder gepuffert); `tests/test_static_delivery.py` sichert beides ab.
 Seit 2026-10-08 tragen alle App-SSE-Antworten `Cache-Control: … no-transform`
@@ -670,7 +685,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
 | `memory_import.py` | `POST /api/my/memory/import/preview` und `POST /api/my/memory/import` (seit 2026-12-10): Erinnerungen aus eingefügtem Text oder aus der Gedächtnisnotiz, Vorschau ohne Schreiben, dann eine Änderung (`source="import"`), optional mit Leeren der Notiz. Firebase-Auth wie `users.py`, Vorschau hinter `require_ai_consent`. Siehe §3 „Gedächtnis als ein Profil“, **Import aus Text**. |
 | `mcp.py` | `POST /mcp` (seit 2026-12-10): read-only Remote-MCP-Server (Streamable HTTP, zustandslos, nur JSON-Antworten), Auth per `Authorization: Bearer cns_mem_…`; `GET`/`DELETE /mcp` → 405. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
-| `bookmarks.py` | `GET /bookmarks` liefert ausschließlich kompakte Metadaten, standardmäßig 30 Einträge und einen opaken Cursor; seit 2026-10-16 liest die Liste per Projektions-Query nur `query`, `title`, `title_source`, `mode`, `consensus_model` (bei Agent-Chats als `model_label`, der Name aus der Auswahl; die iPhone-App zeigt ihn im Kopf, während der Chat noch lädt), `timestamp`, `pinned`, `pinned_at`, `project_id` (seit 2026-11-19), `archived`/`archived_at` (seit 2026-12-10) und `list_summary` (statt ganzer Dokumente mit allen Antworten, bis 750 kB, Audit C4). Seit 2026-10-22 heftet `PATCH /bookmarks/{id}/pin` (`{pinned: bool}`, strikt) einen Chat oben an: `persistence_guard.write_bookmark` merged `pinned: true` + `pinned_at` (bzw. `false`/`null`), legt nie ein gelöschtes Bookmark neu an (404) und übersteht wie der Name jeden späteren Save; die erste Seite von `GET /bookmarks` (ohne Cursor) bringt zusätzlich `pinned` mit (samt Projekten neben der Seite gelesen, `_first_page_reads`), alle angehefteten Chats (Gleichheitsfilter `pinned == true`, automatischer Einzelfeld-Index; seit 2026-11-07 bis zur Bookmark-Grenze `MAX_PINNED_BOOKMARKS` = `MAX_BOOKMARKS_PER_USER` = 5000 statt 50 in Dokumentreihenfolge, ein Read je Pin; neuester Pin zuerst, in Python nach `pinned_at` sortiert, weil `order_by` einen Composite-Index bräuchte), damit ein alter angehefteter Chat nicht erst auf Seite fünf kommt; scheitert diese Zusatzabfrage, kommt die Seite ohne sie. **Als Markdown:** `GET /bookmarks/{id}/markdown?zone=` (20/min) liefert den ganzen Chat als `text/markdown` in Sprache und Zeitzone des Lesers (`chat_export.py`: alle Seiten per Projektion ohne die Aktivität der Turns, Frage, Antwort mit Modell und Zeit, „[S1]“ und Quellenliste als Links; nichts von Prüfern und Vergleichen, keine laufende Nachricht; ein Eintrag ohne gespeicherte Nachrichten aus seinen eigenen Texten). **Mehrere Chats:** `POST /bookmarks/bulk` (`{action: archive|unarchive|move|delete, ids, project_id?}`, höchstens `MAX_BULK_CHATS` = 100, 30/min) wendet die Regeln der Einzelwege auf jeden Chat an und antwortet mit `done`, `missing` und `failed` je ID: Merker setzt `persistence_guard.mark_bookmarks` in Transaktionen zu je 20, Löschen geht über dasselbe `_delete_chat_entry` wie `DELETE /bookmark`, die Kaskaden der Chats laufen nach der Antwort (`BackgroundTasks`, ihr Auftrag steht schon). Ein fehlendes Projekt ist 404 `project_not_found`, ein Konto in Löschung 403, 500 nur, wenn kein Chat ging. **Erledigt/Archiv (seit 2026-12-10):** `PATCH /bookmarks/{id}/archive` (`{archived: bool}`, strikt, 30/min) legt einen Chat als erledigt ab: `write_bookmark` merged `archived: true` + `archived_at` (bzw. `false`/`null`) wie beim Pin, legt nie ein gelöschtes Bookmark neu an (404); Pin, Projekt und Name bleiben, damit ein wiederhergestellter Chat an seinen Platz zurückkehrt. Seiten, Pin-Block und `GET /projects/{id}/bookmarks` lassen archivierte Chats in Python weg (`_active`; ein `archived != true`-Filter ließe jedes Bookmark ohne das Feld fallen, `== false` neben `order_by` bräuchte Composite-Index und Backfill), eine Seite kann dadurch dünn oder leer sein, ihr Cursor geht trotzdem hinter ihr weiter. `GET /bookmarks/archived` (vor `/bookmarks/{bookmark_id}` deklariert, keine echte ID heißt so) liefert alle archivierten Chats als Listenmeta (Gleichheitsfilter `archived == true`, Einzelfeld-Index, bis zur Bookmark-Grenze, in Python nach `archived_at` absteigend). Ein Save mit neuem Inhalt (Patch mit `timestamp`: Agent-`_save_bookmark`, `POST /bookmark`) holt einen archivierten Chat in derselben Transaktion zurück (`persistence_guard._reopen_settled`); Pin, Projekt, Name und Share-Vorbereitung tun das nicht. **Projekte (seit 2026-11-19, `app/services/chat_projects.py`):** die erste Seite bringt außerdem `projects` (`[{id, name, created_at, instructions: bool}]`, Liste in `users/{uid}/chat_state/projects`, höchstens `MAX_PROJECTS` = 100, Namen bis 80 Zeichen, eine Zeile); `GET/POST /projects`, `PATCH/DELETE /projects/{id}` (Transaktion mit Löschsperre, 409 an der Grenze oder bei laufender Kontolöschung), `GET/PUT /projects/{id}/instructions` (`{instructions: str}`, höchstens 8.000 Zeichen, 422 darüber, leer entfernt sie; Text im eigenen Dokument, Merker in der Liste, beides in einer Transaktion), `GET /projects/{id}/bookmarks` (alle Chats eines Projekts: Gleichheitsfilter auf `project_id`, Einzelfeld-Index, bis zur Bookmark-Grenze, in Python nach `timestamp` sortiert) und `PATCH /bookmarks/{id}/project` (`{project_id: str|null}`, strikt; `write_bookmark` merged wie beim Pin und liest die Projektliste in derselben Transaktion, ein unbekanntes Projekt ist 404 und ändert nichts). Löschen nimmt zuerst das Projekt aus der Liste, dann setzt `clear_bookmarks` `project_id` seiner Chats per `update` auf `null` (Batches zu 400, nie ein `set`, das einen gelöschten Chat neu anlegte); ein Chat, der ein Projekt nennt, das die Liste nicht hat, ist für Browser und Liste ein gewöhnlicher Chat. `/projects*` ist wie `/bookmarks` `private, no-store` (`security.py`). `list_summary` (`has_consensus`, `model_count`, `source_count`, `attachment_count`) schreibt `persistence_guard.write_bookmark` bei JEDEM Save neu aus dem zusammengeführten Dokument; ältere Bookmarks ohne gültige Summary liest die Liste weiterhin voll (`get_all`, nur diese Zeilen), bis `scripts/backfill_bookmark_list_summary.py --apply` sie nachträgt. Neue Listenfelder brauchen deshalb einen Eintrag in `_BOOKMARK_LIST_FIELDS`; `GET /bookmarks/{id}` liefert owner-geschützt den Vollinhalt. Sidebar-Name: `title` ist die erste Frage (`query` die letzte); seit 2026-10-03 benennt `POST /bookmarks/{id}/title` die Unterhaltung einmalig ChatGPT-artig mit 2–6 Wörtern (`app/services/chat_titles.py`: ein strukturierter Call über `query_engine_json` mit dem Chat-Memory-Modell der ersten verfügbaren Familie, Gemini zuerst, auf Betreiberkosten; MOCK_LLM liefert `Topic: …`; höchstens `BOOKMARK_TITLES_PER_HOUR` = 30 Modellaufrufe pro Konto und Stunde, darüber `skipped`). Der Titel landet zuerst auf dem Chat-Dokument (Agent- und Follow-up-Saves kopieren dessen `title`), dann mit `title_source: "generated"` auf dem Bookmark; `persistence_guard.write_bookmark` verwirft in derselben Transaktion jedes spätere `title` ohne `title_source`, damit Modell-/Consensus-Saves desselben Laufs den Namen nicht zurücksetzen. Scheitert der Call, bleibt die Frage der Name (`status: "skipped"`, nie ein Fehler); fehlende Bookmarks werden nicht neu angelegt. Listenmetadaten tragen `title_source`. Auf dieselbe Art sagt seit 2026-10-16 `POST /api/my/starter-questions` die Beispielfragen eines leeren neuen Chats voraus (`app/services/starter_questions.py`): Projektions-Query `select(["title", "query"])` der neuesten 12 Bookmarks (nie die Antworten), ab 3 Chats ein strukturierter Call mit demselben Modell wie die Titel (Namen + letzte Frage als Daten, Datum im Prompt), Rückgabe höchstens drei `{label, question}` (Wiederholungen schon gestellter Fragen, Labels über 40 Zeichen und weniger als zwei brauchbare verworfen); `STARTER_PREDICTIONS_PER_HOUR` = 12 pro Konto und Stunde, geprüft vor dem Read; jedes Scheitern ist `status: "skipped"`. MOCK_LLM liefert `More on …?`. Chat-Bookmarks referenzieren additiv `chat_id`/letzte `turn_id`; `GET /bookmarks/{id}/conversation` paginiert dafür die vollständigen owner-gebundenen completed Turns aus `ChatStore`, statt den wachsenden Transcript in ein Bookmark-Dokument zu kopieren; seit 2026-10-29 nennt es bei Agent-Chats zusätzlich `running` (`_running_agent_turn`: der neueste `pending`-Turn mit `id`, `question`, `client_request_id`, `position`, `attachments` und den Identitätsfeldern seiner `agent_settings`, sonst `null`), damit ein zweiter Tab oder ein anderes Gerät dem laufenden Turn folgt (`agent-chat.js` `followRunning`, A-B2); der Normalpfad läuft über `ChatStore.list_turn_details` (Chat einmal pro Seite geprüft; seit 2026-10-16 holt `_page_model_answers` die Modellantworten aller completed Turns der Seite gesammelt per `get_all` über die aus `included_models` bekannten Dokument-IDs, je 100 Dokumente ein Aufruf, Audit C6; pending/failed Turns lesen keine Antworten, nur completed Turns ohne `included_models` behalten die Query pro Turn) und benötigt damit meist 3 SDK-Aufrufe pro Seite statt `2 + N`. Abgerechnet werden weiterhin Dokument-Reads: Chat + gelesene Turn-Dokumente (inklusive Pagination-Sentinel) + alle zurückgegebenen Antwortdokumente; eine Query ist nicht ein einzelner Dokument-Read. Scheitert nur dieser optimierte Collection-Read, fällt der Endpoint korrektheitshalber auf `list_turns` + owner-gebundene Turn-Details zurück, statt den Browser auf zwei Bookmark-Snapshots zu reduzieren. Der Endpunkt ist bewusst ein synchrones `def`, damit die blockierenden Reads im Threadpool statt auf dem Event-Loop laufen. `/bookmark` (POST/DELETE), `/bookmark/consensus` sowie `POST /bookmark/consensus/share-result` erhalten Speichern, Löschen und die sichere Share-/Watch-Rehydration. Consensus-Inhalte werden aus einem owner-gebundenen Pending Result oder completed Turn serverseitig materialisiert, nicht aus frei behaupteten Clientfeldern; ein neuer Share-Snapshot eines Bookmarks entsteht ausschließlich aus dessen completed Turn (`_completed_turn_payload`, Abschnitt „Sharing“), weil `POST /bookmark` `query` und `sources` weiterhin überschreiben darf; die alten, ignorierten Client-Kopien bleiben für gecachte Clients im Schema, werden aber nicht mehr formvalidiert und können den autoritativen Save daher nicht mit 422 blockieren. Quellenlisten werden nicht nach Anzahl gekürzt; die bestehenden Dokument- und Request-Bytebudgets begrenzen den Save ausdrücklich. `persist_authoritative_consensus_bookmark` ist der gemeinsame Writer für den primären `/consensus`-Abschluss und den idempotenten `/bookmark/consensus`-Fallback. Der breite slowapi-IP-Schutz sitzt vor der Tokenprüfung; die eigentlichen Modell- und Consensus-Save-Budgets gelten danach pro UID, damit der interne Preset-Fan-out nicht mit fremden Nutzern an einem Proxy-/NAT-Bucket konkurriert. Persistent gelten höchstens 5000 Bookmarks, 750 kB je Dokument und 250 MB geschätztes Gesamtbudget pro UID; das Chat-Limit davor liegt bei 2000 Chats (`MAX_CHATS_PER_OWNER`, archivierte zählen mit). Die Bookmark-Grenze ist nur Netz unter dem Chat-Limit (`MAX_CHATS_PER_OWNER`, vor dem Lauf): sie greift erst nach dem bezahlten Lauf und liegt deshalb mindestens beim Doppelten (Test). Lehnt sie den Agent-Abschluss ab, meldet `/agent` „Your saved chats are full …“ (Code `bookmark_count_limit`/`bookmark_storage_limit`, `recoverable`, Recover → 409 statt 500); nach dem Freiräumen holt „Recover saved answer“ den Eintrag nach. Die App zeigt die `bookmark_*`-Codes (auch `bookmark_unavailable`) immer, selbst unter einer geprüften Antwort (`agent-chat.js` failureNotice); das Chat-Limit erscheint vor dem Lauf als „Message not sent. You've reached the maximum number of saved chats …“, der Entwurf bleibt im Feld. `DELETE /bookmark` liest die Chat-Bindung und legt **vor** dem Entfernen des Bookmarks per `ChatStore.request_chat_deletion` in einer Transaktion Tombstone (`status=deleting`), einmaligen Zählerabzug und einen dauerhaften Auftrag `chat_deletion_jobs/{sha256(uid:chat)[:40]}` an; erst danach wird das Bookmark gelöscht und `run_chat_deletion` versucht die Kaskade sofort. Scheitert sie (auch zwischen zwei Batches) oder stirbt der Prozess, bleibt der Auftrag mit `attempts`, `last_error` (nur Kategorie) und Backoff (`next_attempt_at`, 1 min bis 6 h) sichtbar und `resume_chat_deletions` im stündlichen Retention-Loop beendet ihn; quittiert wird erst nach vollständiger Kaskade. Kann der Auftrag nicht angelegt werden, bleibt das Bookmark bestehen und die Antwort ist 500 (nichts gelöscht, erneut versuchbar). Seit 2026-11-28 nimmt `DELETE /bookmark` optional `chatId` (der Browser sendet den Chat eines Laufs dieses Bookmarks mit): fehlt das Bookmark noch, weil der Stop einer eben gestoppten Nachricht ihren Eintrag erst nach dem Settle speichert, löscht es diesen Chat, und der späte Save findet keinen aktiven Chat mehr; ein vorhandenes Bookmark löscht immer seinen eigenen Chat. Saves akzeptieren eine validierte stabile `bookmarkId`, sodass alle Turns einer laufenden Unterhaltung dasselbe Sidebar-Bookmark aktualisieren; Legacy-Saves ohne ID bleiben fragebasiert. `previous_question`/`previous_turn` bleiben als kompatibler Ein-Turn-Fallback für alte Bookmarks ohne Chat-Bindung erhalten. Alle Bookmark-Antworten sind wie `/chats` `private, no-store`. Die Save-Endpunkte liefern weiterhin den zusammengeführten Datensatz zurück; der Client reduziert ihn sofort auf Listenmetadaten und hält höchstens das geöffnete Detail im Cache. Der seltene Browser-Fallback sendet nur IDs plus kleine Legacy-Texte, nutzt `keepalive`, wiederholt Netz-/408-/425-/429-/5xx-Fehler begrenzt und zeigt einen endgültigen Fehler dedupliziert verständlich an. `POST /bookmarks/search` findet Chats nach ihrem Text (§4 „Suche im Text der Chats“). |
+| `bookmarks.py` | `GET /bookmarks` liefert ausschließlich kompakte Metadaten, standardmäßig 30 Einträge und einen opaken Cursor; seit 2026-10-16 liest die Liste per Projektions-Query nur `query`, `title`, `title_source`, `mode`, `consensus_model` (bei Agent-Chats als `model_label`, der Name aus der Auswahl; die iPhone-App zeigt ihn im Kopf, während der Chat noch lädt), `timestamp`, `pinned`, `pinned_at`, `project_id` (seit 2026-11-19), `archived`/`archived_at` (seit 2026-12-10) und `list_summary` (statt ganzer Dokumente mit allen Antworten, bis 750 kB, Audit C4). Seit 2026-10-22 heftet `PATCH /bookmarks/{id}/pin` (`{pinned: bool}`, strikt) einen Chat oben an: `persistence_guard.write_bookmark` merged `pinned: true` + `pinned_at` (bzw. `false`/`null`), legt nie ein gelöschtes Bookmark neu an (404) und übersteht wie der Name jeden späteren Save; die erste Seite von `GET /bookmarks` (ohne Cursor) bringt zusätzlich `pinned` mit (samt Projekten neben der Seite gelesen, `_first_page_reads`), alle angehefteten Chats (Gleichheitsfilter `pinned == true`, automatischer Einzelfeld-Index; seit 2026-11-07 bis zur Bookmark-Grenze `MAX_PINNED_BOOKMARKS` = `MAX_BOOKMARKS_PER_USER` = 5000 statt 50 in Dokumentreihenfolge, ein Read je Pin; neuester Pin zuerst, in Python nach `pinned_at` sortiert, weil `order_by` einen Composite-Index bräuchte), damit ein alter angehefteter Chat nicht erst auf Seite fünf kommt; scheitert diese Zusatzabfrage, kommt die Seite ohne sie. **Als Markdown:** `GET /bookmarks/{id}/markdown?zone=` (20/min) liefert den ganzen Chat als `text/markdown` in Sprache und Zeitzone des Lesers (`chat_export.py`: alle Seiten per Projektion ohne die Aktivität der Turns, Frage, Antwort mit Modell und Zeit, „[S1]“ und Quellenliste als Links; nichts von Prüfern und Vergleichen, keine laufende Nachricht; ein Eintrag ohne gespeicherte Nachrichten aus seinen eigenen Texten). **Mehrere Chats:** `POST /bookmarks/bulk` (`{action: archive|unarchive|move|delete, ids, project_id?}`, höchstens `MAX_BULK_CHATS` = 100, 30/min) wendet die Regeln der Einzelwege auf jeden Chat an und antwortet mit `done`, `missing` und `failed` je ID: Merker setzt `persistence_guard.mark_bookmarks` in Transaktionen zu je 20, Löschen geht über dasselbe `_delete_chat_entry` wie `DELETE /bookmark`, die Kaskaden der Chats laufen nach der Antwort (`BackgroundTasks`, ihr Auftrag steht schon). Ein fehlendes Projekt ist 404 `project_not_found`, ein Konto in Löschung 403, 500 nur, wenn kein Chat ging. **Erledigt/Archiv (seit 2026-12-10):** `PATCH /bookmarks/{id}/archive` (`{archived: bool}`, strikt, 30/min) legt einen Chat als erledigt ab: `write_bookmark` merged `archived: true` + `archived_at` (bzw. `false`/`null`) wie beim Pin, legt nie ein gelöschtes Bookmark neu an (404); Pin, Projekt und Name bleiben, damit ein wiederhergestellter Chat an seinen Platz zurückkehrt. Seiten, Pin-Block und `GET /projects/{id}/bookmarks` lassen archivierte Chats in Python weg (`_active`; ein `archived != true`-Filter ließe jedes Bookmark ohne das Feld fallen, `== false` neben `order_by` bräuchte Composite-Index und Backfill), eine Seite kann dadurch dünn oder leer sein, ihr Cursor geht trotzdem hinter ihr weiter. `GET /bookmarks/archived` (vor `/bookmarks/{bookmark_id}` deklariert, keine echte ID heißt so) liefert alle archivierten Chats als Listenmeta (Gleichheitsfilter `archived == true`, Einzelfeld-Index, bis zur Bookmark-Grenze, in Python nach `archived_at` absteigend). Ein Save mit neuem Inhalt (Patch mit `timestamp`: Agent-`_save_bookmark`, `POST /bookmark`) holt einen archivierten Chat in derselben Transaktion zurück (`persistence_guard._reopen_settled`); Pin, Projekt, Name und Share-Vorbereitung tun das nicht. **Projekte (seit 2026-11-19, `app/services/chat_projects.py`):** die erste Seite bringt außerdem `projects` (`[{id, name, created_at, instructions: bool}]`, Liste in `users/{uid}/chat_state/projects`, höchstens `MAX_PROJECTS` = 100, Namen bis 80 Zeichen, eine Zeile); `GET/POST /projects`, `PATCH/DELETE /projects/{id}` (Transaktion mit Löschsperre, 409 an der Grenze oder bei laufender Kontolöschung), `GET/PUT /projects/{id}/instructions` (`{instructions: str}`, höchstens 8.000 Zeichen, 422 darüber, leer entfernt sie; Text im eigenen Dokument, Merker in der Liste, beides in einer Transaktion), `GET /projects/{id}/bookmarks` (alle Chats eines Projekts: Gleichheitsfilter auf `project_id`, Einzelfeld-Index, bis zur Bookmark-Grenze, in Python nach `timestamp` sortiert) und `PATCH /bookmarks/{id}/project` (`{project_id: str|null}`, strikt; `write_bookmark` merged wie beim Pin und liest die Projektliste in derselben Transaktion, ein unbekanntes Projekt ist 404 und ändert nichts). Löschen nimmt zuerst das Projekt aus der Liste, dann setzt `clear_bookmarks` `project_id` seiner Chats per `update` auf `null` (Batches zu 400, nie ein `set`, das einen gelöschten Chat neu anlegte); ein Chat, der ein Projekt nennt, das die Liste nicht hat, ist für Browser und Liste ein gewöhnlicher Chat. `/projects*` ist wie `/bookmarks` `private, no-store` (`security.py`). `list_summary` (`has_consensus`, `model_count`, `source_count`, `attachment_count`) schreibt `persistence_guard.write_bookmark` bei JEDEM Save neu aus dem zusammengeführten Dokument; ältere Bookmarks ohne gültige Summary liest die Liste weiterhin voll (`get_all`, nur diese Zeilen), bis `scripts/backfill_bookmark_list_summary.py --apply` sie nachträgt. Neue Listenfelder brauchen deshalb einen Eintrag in `_BOOKMARK_LIST_FIELDS`; `GET /bookmarks/{id}` liefert owner-geschützt den Vollinhalt. Sidebar-Name: `title` ist die erste Frage (`query` die letzte); seit 2026-10-03 benennt `POST /bookmarks/{id}/title` die Unterhaltung einmalig ChatGPT-artig mit 2–6 Wörtern (`app/services/chat_titles.py`: ein strukturierter Call über `query_engine_json` mit dem Chat-Memory-Modell der ersten verfügbaren Familie, Gemini zuerst, auf Betreiberkosten; MOCK_LLM liefert `Topic: …`; höchstens `BOOKMARK_TITLES_PER_HOUR` = 30 Modellaufrufe pro Konto und Stunde, darüber `skipped`). Der Titel landet zuerst auf dem Chat-Dokument (Agent- und Follow-up-Saves kopieren dessen `title`), dann mit `title_source: "generated"` auf dem Bookmark; `persistence_guard.write_bookmark` verwirft in derselben Transaktion jedes spätere `title` ohne `title_source`, damit Modell-/Consensus-Saves desselben Laufs den Namen nicht zurücksetzen. Scheitert der Call, bleibt die Frage der Name (`status: "skipped"`, nie ein Fehler); fehlende Bookmarks werden nicht neu angelegt. Listenmetadaten tragen `title_source`. Auf dieselbe Art sagt seit 2026-10-16 `POST /api/my/starter-questions` die Beispielfragen eines leeren neuen Chats voraus (`app/services/starter_questions.py`): Projektions-Query `select(["title", "query"])` der neuesten 12 Bookmarks (nie die Antworten), ab 3 Chats ein strukturierter Call mit demselben Modell wie die Titel (Namen + letzte Frage als Daten, Datum im Prompt), Rückgabe höchstens drei `{label, question}` (Wiederholungen schon gestellter Fragen, Labels über 40 Zeichen und weniger als zwei brauchbare verworfen); `STARTER_PREDICTIONS_PER_HOUR` = 12 pro Konto und Stunde, geprüft vor dem Read; jedes Scheitern ist `status: "skipped"`. MOCK_LLM liefert `More on …?`. Chat-Bookmarks referenzieren additiv `chat_id`/letzte `turn_id`; `GET /bookmarks/{id}/conversation` paginiert dafür die vollständigen owner-gebundenen completed Turns aus `ChatStore`, statt den wachsenden Transcript in ein Bookmark-Dokument zu kopieren; seit 2026-10-29 nennt es bei Agent-Chats zusätzlich `running` (`_running_agent_turn`: der neueste `pending`-Turn mit `id`, `question`, `client_request_id`, `position`, `attachments` und den Identitätsfeldern seiner `agent_settings`, sonst `null`), damit ein zweiter Tab oder ein anderes Gerät dem laufenden Turn folgt (`agent-chat.js` `followRunning`, A-B2); der Normalpfad läuft über `ChatStore.list_turn_details` (Chat einmal pro Seite geprüft, die Turns währenddessen gelesen; seit 2026-10-16 holt `_page_model_answers` die Modellantworten aller completed Turns der Seite gesammelt per `get_all` über die aus `included_models` bekannten Dokument-IDs, je 100 Dokumente ein Aufruf, Audit C6; pending/failed Turns lesen keine Antworten, nur completed Turns ohne `included_models` behalten die Query pro Turn) und benötigt damit meist 3 SDK-Aufrufe pro Seite statt `2 + N`. Abgerechnet werden weiterhin Dokument-Reads: Chat + gelesene Turn-Dokumente (inklusive Pagination-Sentinel) + alle zurückgegebenen Antwortdokumente; eine Query ist nicht ein einzelner Dokument-Read. Scheitert nur dieser optimierte Collection-Read, fällt der Endpoint korrektheitshalber auf `list_turns` + owner-gebundene Turn-Details zurück, statt den Browser auf zwei Bookmark-Snapshots zu reduzieren. Der Endpunkt ist bewusst ein synchrones `def`, damit die blockierenden Reads im Threadpool statt auf dem Event-Loop laufen. `/bookmark` (POST/DELETE), `/bookmark/consensus` sowie `POST /bookmark/consensus/share-result` erhalten Speichern, Löschen und die sichere Share-/Watch-Rehydration. Consensus-Inhalte werden aus einem owner-gebundenen Pending Result oder completed Turn serverseitig materialisiert, nicht aus frei behaupteten Clientfeldern; ein neuer Share-Snapshot eines Bookmarks entsteht ausschließlich aus dessen completed Turn (`_completed_turn_payload`, Abschnitt „Sharing“), weil `POST /bookmark` `query` und `sources` weiterhin überschreiben darf; die alten, ignorierten Client-Kopien bleiben für gecachte Clients im Schema, werden aber nicht mehr formvalidiert und können den autoritativen Save daher nicht mit 422 blockieren. Quellenlisten werden nicht nach Anzahl gekürzt; die bestehenden Dokument- und Request-Bytebudgets begrenzen den Save ausdrücklich. `persist_authoritative_consensus_bookmark` ist der gemeinsame Writer für den primären `/consensus`-Abschluss und den idempotenten `/bookmark/consensus`-Fallback. Der breite slowapi-IP-Schutz sitzt vor der Tokenprüfung; die eigentlichen Modell- und Consensus-Save-Budgets gelten danach pro UID, damit der interne Preset-Fan-out nicht mit fremden Nutzern an einem Proxy-/NAT-Bucket konkurriert. Persistent gelten höchstens 5000 Bookmarks, 750 kB je Dokument und 250 MB geschätztes Gesamtbudget pro UID; das Chat-Limit davor liegt bei 2000 Chats (`MAX_CHATS_PER_OWNER`, archivierte zählen mit). Die Bookmark-Grenze ist nur Netz unter dem Chat-Limit (`MAX_CHATS_PER_OWNER`, vor dem Lauf): sie greift erst nach dem bezahlten Lauf und liegt deshalb mindestens beim Doppelten (Test). Lehnt sie den Agent-Abschluss ab, meldet `/agent` „Your saved chats are full …“ (Code `bookmark_count_limit`/`bookmark_storage_limit`, `recoverable`, Recover → 409 statt 500); nach dem Freiräumen holt „Recover saved answer“ den Eintrag nach. Die App zeigt die `bookmark_*`-Codes (auch `bookmark_unavailable`) immer, selbst unter einer geprüften Antwort (`agent-chat.js` failureNotice); das Chat-Limit erscheint vor dem Lauf als „Message not sent. You've reached the maximum number of saved chats …“, der Entwurf bleibt im Feld. `DELETE /bookmark` liest die Chat-Bindung und legt **vor** dem Entfernen des Bookmarks per `ChatStore.request_chat_deletion` in einer Transaktion Tombstone (`status=deleting`), einmaligen Zählerabzug und einen dauerhaften Auftrag `chat_deletion_jobs/{sha256(uid:chat)[:40]}` an; erst danach wird das Bookmark gelöscht und `run_chat_deletion` versucht die Kaskade sofort. Scheitert sie (auch zwischen zwei Batches) oder stirbt der Prozess, bleibt der Auftrag mit `attempts`, `last_error` (nur Kategorie) und Backoff (`next_attempt_at`, 1 min bis 6 h) sichtbar und `resume_chat_deletions` im stündlichen Retention-Loop beendet ihn; quittiert wird erst nach vollständiger Kaskade. Kann der Auftrag nicht angelegt werden, bleibt das Bookmark bestehen und die Antwort ist 500 (nichts gelöscht, erneut versuchbar). Seit 2026-11-28 nimmt `DELETE /bookmark` optional `chatId` (der Browser sendet den Chat eines Laufs dieses Bookmarks mit): fehlt das Bookmark noch, weil der Stop einer eben gestoppten Nachricht ihren Eintrag erst nach dem Settle speichert, löscht es diesen Chat, und der späte Save findet keinen aktiven Chat mehr; ein vorhandenes Bookmark löscht immer seinen eigenen Chat. Saves akzeptieren eine validierte stabile `bookmarkId`, sodass alle Turns einer laufenden Unterhaltung dasselbe Sidebar-Bookmark aktualisieren; Legacy-Saves ohne ID bleiben fragebasiert. `previous_question`/`previous_turn` bleiben als kompatibler Ein-Turn-Fallback für alte Bookmarks ohne Chat-Bindung erhalten. Alle Bookmark-Antworten sind wie `/chats` `private, no-store`. Die Save-Endpunkte liefern weiterhin den zusammengeführten Datensatz zurück; der Client reduziert ihn sofort auf Listenmetadaten und hält höchstens das geöffnete Detail im Cache. Der seltene Browser-Fallback sendet nur IDs plus kleine Legacy-Texte, nutzt `keepalive`, wiederholt Netz-/408-/425-/429-/5xx-Fehler begrenzt und zeigt einen endgültigen Fehler dedupliziert verständlich an. `POST /bookmarks/search` findet Chats nach ihrem Text (§4 „Suche im Text der Chats“). |
 | `saved_prompts.py` | `GET/POST /prompts`, `PUT/DELETE /prompts/{prompt_id}`: eigene Prompts des Kontos (Firebase-Login, no-store), siehe §4 „Befehle, Tastenkürzel und eigene Prompts“. |
 | `share.py` | `/api/share` (POST), `/api/share/{id}` (DELETE), `/api/my/shares` (neueste zuerst, in Firestore sortiert über Index `shares(owner_uid, created_at desc)`, `?cursor=`, Antwort mit `has_more`/`next_cursor`; der Dialog zeigt einen Hinweis, wenn ältere Links fehlen), `/api/share/{id}/report`, öffentliche Seite `/s/{slug_id}` mit Vorschaukarte `/s/{slug_id}/og.png` (Frage, Agreement, Modell-/Widerspruchszahl, Antwortdatum; für Watches seit 2026-10-20 „Watch · <Kopfzeile der Seite>“ und Modellzahl ohne Score), `/questions` (Watch-Zeilen mit der Kopfzeile ihrer Seite), `sitemap-shares.xml`. |
 | `agent_watches.py` | Watches, die den Agenten laufen lassen (seit 2026-11-03, `app/services/agent_watches.py`): `POST /agent/watches` `{chat_id, turn_id, interval?, run_time?, run_weekday?, timezone}` startet den Vorschlag des Turns (Auftrag und Ziel vom gespeicherten Turn, 201 `{watch}`; Fehler `{error, code}`: `already_watched` 409, `limit_reached` 429, `interval_not_allowed` 403, `temporary_chat`/`google_data` 422, `no_proposal`/`chat_not_found` 404), `GET /agent/watches?chat_id=` (die Watches des Kontos, mit `chat_id` die des Chats, dazu `active_count`, `active_limit`, `intervals` der Stufe), `POST /agent/watches/{id}/stop` (Ende durch den Nutzer; seit 2026-11-05 nimmt das Ende einer Watch, die die Seite mit eigenem Chat anlegte und die noch nie lief, diesen leeren Chat ohne Seitenleisten-Eintrag samt Watch mit, `agent_watches._drop_unused_chat`). Seit dem Abend von 2026-11-03 auch mit eigenem Auftrag: `{chat_id, task, goal}` in diesem Chat (die Pille unter der Antwort), `{task, goal}` ohne Chat legt einen eigenen Chat an (Titel aus dem Auftrag, erster Lauf sofort, `invalid_task` 422); `POST …/pause`, `POST …/resume` (`limit_reached` 429, ein Intervall, das die Stufe nicht mehr hat, wird ihr kürzestes), `POST …/seen` (der Befund ist gelesen), `PATCH /agent/watches/{id}` `{email_enabled?, telegram_enabled?, goal?, interval?, run_time?, run_weekday?, timezone?}` (seit 2026-11-04 auch Ziel und Zeitplan einer laufenden oder pausierten Watch, `agent_watches.update`: ein neuer Zeitplan zählt ab jetzt, ein unverändert gespeicherter (Intervall, Uhrzeit, Tag und Zeitzone gleich) lässt nächsten Lauf und `retry_of` stehen, die Stufe entscheidet das Intervall, ohne Stufe die von Free, `interval_not_allowed` 403; eine beendete behält beides, `ended` 409; `""` als Ziel lässt sie laufen, bis der Nutzer sie beendet). Jede Watch trägt seit 2026-11-04 `looks` (ihre letzten 30 Läufe, älteste zuerst, je `{at, outcome, summary}`, ein Befund als eine Zeile von höchstens 280 Zeichen; eine Watch von davor zeigt ihren letzten Lauf allein, außer er war `already_ran`) und `looking` (ein Lauf geht gerade, `running` jünger als `RUN_STALE_AFTER`) für den Puls der Seite. `GET|POST /agent-watch/unsubscribe?token=` ist der Link „Stop emails“ der Mail (`List-Unsubscribe` One-Click): GET fragt (`notice.html`), POST schaltet nur die Mails der Watch aus, sie läuft weiter. |
@@ -1125,8 +1140,19 @@ Login-Dialog öffnet schon beim Auswerten von `firebase.js`), dann deferred
 `app-ui.js` und die Feature-Module unter `static/js/` in fester Reihenfolge,
 zuletzt `tooltip.js`, `app-init.js` und `app-dom-events.js`.
 
-In Produktion liefert `npm run build` daraus fünf inhaltsgehashte Bundles
-(419 KB statt 872 KB in 36 lokalen JS-Requests); ohne Build-Output oder mit
+Was wenige Besuche öffnen, gehört nicht zum Start: Die Gruppen unter `later` in
+`bundles.json` holt `later.js` (`App.later`, zu Beginn der Gruppe `app`) beim
+ersten Klick, nach dem Start schon im Voraus in den Zwischenspeicher. Ihre
+`App.*`-Namen gibt es trotzdem von Anfang an, mit den Funktionen und Antworten
+aus `provides`; `waits`-Funktionen liefern ein Promise. Settings öffnet man aus
+Skripten mit `await App.openSettings(section)`, nie per Klick auf den Knopf.
+Klickt ein Skript doch einen Knopf aus `opens` und macht danach weiter, fragt es
+vorher `App.later.before(knopf)`: Auf einen Knopf können mehrere Gruppen warten.
+Vertrag und Vorgehen: [`frontend-build.md`](frontend-build.md) „Was nicht zum
+Start gehört“.
+
+In Produktion liefert `npm run build` daraus fünf inhaltsgehashte Bundles für
+den Start und je eins pro `later`-Gruppe; ohne Build-Output oder mit
 `FRONTEND_DEV=1` gehen dieselben Dateien einzeln raus. Siehe
 `docs/frontend-build.md`. Das Build-Manifest inventarisiert alle Inputs
 einschließlich Konfiguration, Build-Skript und lokaler Modulabhängigkeiten, damit
@@ -1289,10 +1315,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, files, addFiles, current, save, forget, drop, waiting, mcp, setMcp}`:
+  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, lift, land, files, addFiles, current, save, forget, drop, waiting, mcp, setMcp}`:
   `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
-  steht, sonst in seinen Entwurf, immer vor neuerem Text), `drop(id)` gehört
+  steht, sonst in seinen Entwurf, immer vor neuerem Text), `lift()` nimmt alles
+  aus dem Feld und `land(message)` setzt es in den Chat, der dann auf dem
+  Schirm steht (Wechsel zwischen consens-Modell und eigenem Abo), `drop(id)` gehört
   zum gelöschten Chat, `waiting()` hält das automatische Neuladen auf, solange
   es etwas verlöre, und `untouched()` sagt ihm danach, dass seit dem Laden
   nichts getippt wurde (`app-update.js`).
@@ -3693,7 +3721,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `MOCK_LLM`: „Settings: claim_counts=on, reasoning=low“ bereitet das vor.
 - **`math-render.js`** — gemeinsame KaTeX-Brücke für App und öffentliche
   Share-/Watch-Seiten. Bewahrt `\[...\]`/`\(...\)` durch den Markdown-Pass und
-  exponiert `window.ConsensusMath.{prepareMarkdown,outsideMath,stripMath,render}`;
+  exponiert `window.ConsensusMath.{prepareMarkdown,outsideMath,stripMath,openingAt,warm,render}`;
   `outsideMath(text, onPlain, onMath)` trennt Formeln vom Text drumherum,
   ohne ihn umzuformen (`sources.js` nummeriert und verlinkt nur außerhalb).
   **KaTeX nur bei Formel (seit 2026-10-18):** Share-, Watch- und Topic-Seiten
@@ -3723,7 +3751,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Ohne Escape-Schutz verschluckt `17{,}5\%` → `17{,}5%` als
   TeX-Kommentar das Ergebnis. `$...$` wird nur dann als Formel gelesen, wenn
   der Inhalt ohne Leerzeichen an beiden Dollarzeichen liegt, in einer Zeile
-  bleibt und ein LaTeX-Signal trägt — „6,7 Mrd. $ in Q1“ bleibt Betrag.
+  bleibt und ein LaTeX-Signal trägt oder schlicht eine Formel ist (`$K$`,
+  `$n = 240$`: einzelne Buchstaben, Zahlen, Rechenzeichen, kein Wort;
+  `SIMPLE_MATH_RE`) — „6,7 Mrd. $ in Q1“ bleibt Betrag. `math_assets.py`
+  trägt dieselben Muster (`is_inline_formula`), auch für den Korrekturlauf.
   Die Regex dafür kommt ohne Lookbehind aus: Safari/iOS unter 16.4 kann ihn
   nicht parsen und verwarf damit das ganze verkettete App-Bundle
   (`tests/js/frontend-syntax.test.mjs` verbietet `(?<=`/`(?<!` im Frontend).
@@ -4111,7 +4142,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     (`md-steps-inline`, ohne Strich der Schiene, nichts fällt weg). Im wachsenden Teil eines Streams
     (`renderMarkdownFragment(md, { growing: true })`) darf der letzte Punkt
     noch nur Titel oder leer sein, damit die Liste nicht erst als normale
-    Liste erscheint und dann auf die Schiene springt. Weil
+    Liste erscheint und dann auf die Schiene springt; ein letzter Punkt nur
+    aus Titel bleibt ab drei Punkten auch in der fertigen Antwort einer. Weil
     `renderMarkdownFragment` sie ruft, stehen Schritte überall, wo es rendert
     (Antwort, Vergleichsantwort, Verlaufsdetails, Dateivorschau); die
     CSS-Regeln der Schiene setzen deshalb keinen Container voraus und
@@ -4124,7 +4156,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   leisen Ton. Das eine Wort unter den Zahlen („unbegrenzt“, „Total“) steht
   als `is-among-numbers` ebenfalls rechts, bleibt aber Text (darf umbrechen,
   keine Tabellenziffern).
-  Spaltenbreiten: `markShortTableCells` markiert jede Zelle bis zwölf
+  Spaltenbreiten: `AnswerShapes.markShortCells` markiert (auch auf
+  öffentlichen Seiten) jede Zelle bis zwölf
   Zeichen als `is-short`. Sie bleibt einzeilig und nimmt nur den Platz ihrer
   Wörter; die Mindestbreite für lesbaren Fließtext (7rem, am Handy 10rem,
   `components-consensus.css`) gilt nur für längere Textzellen. Zwölf Zeichen
@@ -4138,8 +4171,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ihre Formen also auch. Gezählt wird je geschriebener Antwort und Form
   einmal (`app_shape`, `agent-chat.js` `countShapes`, `AnswerShapes.present`).
   Öffentliche Seiten: `public_markdown.py` rendert unverändert; enthält die
-  Antwort eine Tabelle, ein `<ol>` oder zwei Überschriften mit einer `<ul>`
-  (Dafür/Dagegen nebeneinander), lädt `partials/answer_blocks.html`
+  Antwort eine Tabelle, ein `<ol>`, zwei Überschriften mit einer `<ul>`
+  (Dafür/Dagegen nebeneinander) oder arabische bzw. hebräische Schrift
+  (`AnswerShapes.directions` setzt `dir`, im Strom wie hier), lädt `partials/answer_blocks.html`
   (`page_has_shapes`) `answer-shapes.js` mit `data-draw-answers=".share-md"`,
   das dieselben Regeln anwendet. Jedes Wort bleibt im Server-HTML; die
   Tabellen dort tragen dieselben Haarlinien wie in `/app`.
@@ -4346,7 +4380,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Modellantwort-Bookmarks verschiebt `rewriteSourceTags` ausserdem einen
   eindeutigen, reinen `[S…]`-Block vor dem ersten Wort hinter die erste
   vollstaendige Aussage; der Consensus-Renderpfad ruft diese Reparatur nicht auf.
-- **`file-viewer.js`** (`App.fileViewer`, seit 2026-11-01) — die Vorschau einer
+- **`file-kinds.js`** (`App.fileKinds`) sagt schon beim Start, wie eine Datei heißt
+  und ob sie eine Vorschau hat; **`file-viewer.js`** (`App.fileViewer`, `later`:
+  `file-viewer`) — die Vorschau einer
   Datei neben dem Chat: Präsentationen, Word, Tabellen und PDFs Seite für Seite
   mit Miniaturen, Code und Text mit Zeilennummern, Markdown gelesen, CSV als
   Tabelle. Details unter „Agent-Dateien“, Abschnitt „Vorschau neben dem Chat“.
@@ -4804,7 +4840,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und laufen in den 20 px am Rand per Maske aus; ihr Text beginnt an der
   Textkante. Absage/Grenze (`.run-blocked`) als ruhige Fläche über die
   Textbreite, Aktionen als Knöpfe über die Breite. „Neueste Nachricht“
-  (`chat-scroll.css`) ist am Handy ein runder 40-px-Knopf auf der Fläche des
+  (`chat-scroll.css`) macht einem Feld im Gespräch Platz, solange darin
+  geschrieben wird (Kommentar an einer Zeile, frühere Frage), und ist am Handy
+  ein runder 40-px-Knopf auf der Fläche des
   Felds (`--composer-surface`), der beim Gehen ausblendet
   (`transition-behavior: allow-discrete`). Das Feld (`composer.css`, Handy):
   im Dunkeln ohne Haarlinie in Ruhe, beim Tippen `--line-soft` (temporäre
@@ -5008,8 +5046,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `#modeExplainerTrigger` samt `#modeExplainer`-Section (Modi werden dort
   erklaert, wo man sie schaltet) und `#clearButton` (→ „New comparison").
   Alle betroffenen JS-Stellen waren bereits null-gesichert.
-- **`share-dialog.js`** — `window.openShareDialog`, Share-Liste und
-  `window.App.sharedModal.close()` (einziger innerer Scrollbereich,
+- **`answer-share.js`** — der Teilen-Knopf unter Antworten (`App.answerShare`)
+  und `window.openShareDialog`; beide rufen den Dialog über `App.sharedModal`.
+- **`share-dialog.js`** (`later`: `share`) — Dialog, Share-Liste und
+  `window.App.sharedModal{open,answer,close}` (einziger innerer Scrollbereich,
   Background-Scroll-Lock, Escape/Focus-Restore). Esc schließt nur diese
   Ebene (`preventDefault` + `stopPropagation`, nichts bei `isComposing`);
   die Watch-Seite darunter hat seit 2026-10-20 gar keinen Esc-Handler mehr
@@ -5059,8 +5099,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   An Veröffentlichung, Zustimmung und Sperren ändert das nichts.
 - **`chat-branch.js`** — `App.chatBranch`: „Continue in a new chat“, die
   letzte der Aktionen unter einer Agent-Antwort (nach `App.answerShare.button`
-  aufrufen), und **`side-chat.js`** — `App.sideChat`: der kleine Chat neben dem
-  Chat. Siehe §4 „Nebenbei fragen und In neuem Chat weitermachen“.
+  aufrufen), **`side-chat.js`** (`later`: `side-chat`) — `App.sideChat`: der kleine
+  Chat neben dem Chat, und **`side-button.js`** — `App.sideButton`: sein Knopf und
+  welcher Chat daneben gehört, schon ohne ihn. Siehe §4 „Nebenbei fragen und In neuem Chat weitermachen“.
 - **`commands.js`**, **`command-palette.js`**, **`composer-slash.js`**,
   **`saved-prompts.js`**, **`read-aloud.js`** — Befehle nach Namen, ⌘/Strg+K, `/` im Nachrichtenfeld und
   eigene Prompts, Vorlesen, siehe §4 „Befehle, Tastenkürzel und eigene Prompts“.
@@ -5077,6 +5118,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`clean`, `text` für „Copy consensus“, `payload` = Markdown als Text +
   gerendertes HTML; `write` legt Text und HTML zusammen auf die
   Zwischenablage, auch für eine einzelne Tabelle aus `markdown-stream.js`).
+  `App.copyText(text, button)` kopiert eine Zeile Text (Befehl, Link, Token) und
+  gehört zum Start: Safari erlaubt Kopieren nur direkt nach dem Klick, nicht
+  erst nach dem Nachladen einer späteren Gruppe.
   Dazu das „…“ der Leiste am Handy (`.agent-more-pill`, am Ende der
   Evidenzzeile): ein Blatt über `App.popover` mit einer Zeile aus Glyphe und
   Wort je Zelle, die das Stylesheet am Handy ausblendet (`display: none`,
@@ -5718,7 +5762,36 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ohne das Zeichen am Titelende einer Schritte-Liste (`answer-shapes.js`
   `dropTitleStop`) und ohne halbe `**` eines Satzes, dessen Fettung über die
   Satzgrenze läuft; ein `<br>` zählt als Satzende wie beim Server.
+- **`far-turns.js`** — `App.farTurns.watch(history)`: Turns, die mehr als
+  1500 px vom Fenster entfernt sind, tragen `.is-far` (shell.css,
+  `content-visibility: auto`) und kosten weder Stil noch Layout noch Malen. Ihre
+  Höhe ist die zuletzt ausgelegte (`--turn-height`), nie geschätzt; neue Breite
+  oder Schrift misst alle einmal neu. Seitensuche, Markieren, Drucken und
+  Bildschirmleser erreichen sie weiter, `innerText` dagegen ist für sie leer:
+  Text alter Turns über `textContent` oder einen Klon lesen. Muss vor
+  `thread-history.js` stehen, das es nach jeder Änderung des Verlaufs ruft.
+- **`chat-pages.js`** — `App.chatPages`: die Turns der zuletzt geöffneten Chats,
+  soweit diese Seite sie hat. Ein Chat öffnet mit seiner neuesten Seite
+  (`firebase.js loadBookmarkConversationOnce`, 20 Turns, `order=newest`); hat er
+  ältere, trägt der älteste Turn `earlier: {chat, cursor}`. Diese Marke wandert
+  mit den Turns durch Registry und Caches: `join(turns)` setzt jeder Kopie die
+  hier bekannten davor, solange sich beide überlappen (sonst gilt nur die neue).
+  `older`/`until` laden weitere Seiten zu je 50 (`App.bookmarkUi.earlierPage`),
+  danach kommt `consensio:chat-pages`. Wer **alle** Turns eines Chats braucht,
+  darf `historyTurns` nicht für vollständig halten, sondern fragt hier.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
+  **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
+  baut die letzten 10 Turns, die davor entstehen beim Hochscrollen (2500 px
+  Vorlauf) und werden 6000 px vorher geladen. Über ihnen hält `.thread-earlier`
+  ihre geschätzte Höhe frei; ein gebauter Turn nimmt sich seinen Platz daraus,
+  deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
+  unter dem Finger). Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
+  ruht. Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`
+  (was die Seite hat), `reach(turnId)` (lädt nach), `before(node)` (der Turn
+  davor) oder `whole()` (alles Bekannte). ⌘F, ⌘A, ⌘S, ⌘G und Drucken holen den
+  ganzen Chat; aus dem Menü gedruckt, sagt das Papier, dass Früheres fehlt.
+  `openBookmark(id, {turnId})` lädt bis zu dieser Nachricht, die Lesestelle
+  (`reading-place.js turnOf`) ebenso.
   `window.App.followup`: baut den Verlauf ueber der neuesten Antwort eines
   Chats aus den gespeicherten Turns (`renderStoredTurns`, `buildHistoryTurn`,
   `turnKey`, `clearHistory`), fuer Agent-Turns und die Turns gespeicherter
@@ -7910,7 +7983,13 @@ ohne Stream-Byte (`MAX_FOLLOW_MS`; seit 2026-10-29 erst nach einem leeren
 Poll geprüft und nie, solange eine Pause auf den Nutzer wartet, Option
 `paused`; ein bestätigtes `running` und die Rückkehr nach einer Zeit ohne
 Verbindung beginnen die Frist neu; vorher ab Beginn des Folgens gezählt, A-B1) geben auf, mit
-dem ursprünglichen Fehler. `app_stream_resumed` zählt nur einen wirklich
+dem ursprünglichen Fehler. Ausnahme (Option `unsent`): Hat der Server auf den
+POST gar nicht geantwortet (offline gesendet) und kennt den Turn nicht, endet
+das Folgen beim ersten Nein, `follow` wirft `undelivered`, und `send` schickt
+denselben Body einmal neu; `client_request_id` verhindert einen zweiten Turn.
+Geht auch das verloren, kehrt die Nachricht ins Feld zurück
+(`notDispatched`). Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
+und nicht beim Reload. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
 angewandte Nummern, `reset` setzt `streamText` (seit 2026-11-01 auch bei der
@@ -8199,28 +8278,53 @@ das Vorgehen ändern. Der Agent kann sie in der Sprache des Nutzers
 neben den Werkzeugaufruf schreiben. Sie bleiben in `agent_activity`, getrennt von
 Antwort und Vergleichsaufträgen. Dafür läuft kein zusätzlicher Modellaufruf.
 
-**Ruhige Live-Zeile.** Ohne `detailed_progress` zeigt `workUpdate` die
-jüngste öffentliche `/note` als eigenen Absatz über der Statuszeile,
-sobald `workScope` eine größere Recherche erkennt. Dafür zählen ab der
-letzten Nutzernachricht oder Pause drei verschiedene Suchanfragen, zwei
-zum Lesen geöffnete Websites, ein Modellvergleich oder ein mehrteiliger
-Plan. Eine einfache Websuche bleibt bei der Statuszeile. Die Anzahl der
-Treffer spielt keine Rolle. Andere Arbeiten behalten sechs Sekunden Ruhe
-zu Beginn. **Was schon als Anfang der Antwort dastand** (`<Schritt>/retract` im
-selben Schritt), bleibt dagegen sofort und immer stehen: Es verschwände sonst
-beim Lesen. `liveUpdate` wählt den Text aus. Die erste Zeile
-darf bis zu 220 Zeichen haben, sonst kommt der erste vollständige Satz
-dieser Länge infrage. Die aufklappbare Aktivität enthält den ganzen Text.
-Nur wenn eine passende Notiz fehlt, kann `workSummary` ab zwölf Sekunden abgeschlossene Planschritte,
-gelesene Seiten oder Dateien oder verschiedene Suchtreffer nennen. Wenn
-dafür die Daten fehlen, benennt `waitingForStep` das noch ausstehende
-Ergebnis eines laufenden Werkzeugs. Eine direkte Antwort ohne Arbeitsschritt
-bekommt keinen Ersatztext. Bei 30 und 60 Sekunden im selben Werkzeug
-aktualisiert `longStep` den Stand. Die Zeit zählt ab dem beobachteten Start
-des Schritts. `workTimer` weckt die Ansicht auch ohne weiteres Stream-Ereignis.
-Neues Rendern und `dispose` löschen den Timer. Eine Nutzernachricht oder
-Pause beginnt die Wartezeit von vorn. Bei Verbindungsabbruch, Token-Wartezeit
-und Antwort übernimmt der jeweilige Status. Die Zwischenantwort übernimmt
+**Auf dem Laufenden.** Was der Nutzer während der Arbeit sieht, sagt der Agent
+selbst, in seinen Worten und ohne eigenen Modellaufruf. Alle Modelle bekommen dafür
+denselben kurzen Text, consens' Agent als `AGENT_BETWEEN_STEPS`
+(`prompt_defaults.py`), Claude und ChatGPT als `BETWEEN_STEPS`
+(`connect/instructions.mjs`); ein Test hält beide gleich. Er nennt nur, was der Nutzer
+wann sieht und wozu, keine Längen, Häufigkeiten oder Beispiele. Helfer, Nebenfragen
+und Prüfer der Abos bekommen ihn nicht.
+
+**Ruhige Live-Zeile.** Ohne `detailed_progress` zeigt `workUpdate` einen Satz
+der jüngsten öffentlichen `/note` als eigenen Absatz über der Statuszeile, nie
+mehr als einen. Sofort, sobald `workScope` eine Aufgabe erkennt: etwas wird
+gemacht, geändert, ausgeführt oder weitergegeben (`WORK`, auch schon, während das
+Modell den Aufruf schreibt), drei verschiedene Suchanfragen, zwei gelesene
+Websites oder ein mehrteiliger Plan. Eine einfache Suche bleibt bei der
+Statuszeile, einzelne kleine Schritte behalten sechs Sekunden Ruhe zu Beginn.
+**Was schon als Anfang der Antwort dastand** (`<Schritt>/retract` im selben
+Schritt), bleibt sofort und immer stehen, und was der Agent auf eine Nachricht
+sagt, erscheint ohne Wartezeit. `sentenceOf` wählt den Text: die erste Zeile
+bis 220 Zeichen, sonst den ersten ganzen Satz dieser Länge, auch aus einer
+späteren Zeile, zuletzt am Wort gekürzt; nie Code oder Tabellen. Ein Satz steht
+so lange, wie man zum Lesen braucht (`readingTime`: 50 ms je Zeichen,
+mindestens 6 s), und **geht nie ohne einen neuen**: auch nicht bei Pause,
+Rückfrage, Token-Wartezeit oder Verbindungsabbruch. Schreibt der Nutzer, bleibt
+er über der Nachricht, auch wenn sie aus einem anderen Fenster kommt (`said`).
+Fehlt eine Notiz, kann `workSummary` ab zwölf Sekunden abgeschlossene Planschritte,
+gelesene Seiten oder Dateien oder verschiedene Suchtreffer nennen; sonst sagt
+nur die Statuszeile, was läuft. Dauert ein Schritt länger, steht seine Zeit hinter ihren
+Worten (`stepTime`: „Running the tests · 30s“, dann jede volle Minute). `workTimer`
+weckt die Ansicht auch ohne weiteres Stream-Ereignis. Ein Befehl mit `behind: true`
+läuft hinter der Antwort weiter und ist nicht mehr der laufende Schritt; steht
+der Text darüber still, nennt ihn `.agent-answer-pending`.
+Derselbe Satz steht in der Aufgabenliste (`connect-tasks.js` `line`, `said` in
+`GET /tasks`, bei Läufen dieser Seite `newestSentence`) und unter jedem Modell, wenn
+mehrere zugleich antworten (`.several-said`).
+
+**Der Verlauf, aufgeklappt,** liest sich als kurze Geschichte (`chapters`): die Sätze
+des Agenten, Nachrichten, Pausen, Plan, Helfer und Seitenkarten stehen offen, die
+Schritte dazwischen in einer Zeile mit ihrer Anzahl („2 files changed, 3
+commands“, `.agent-activity-steps`), jeder Schritt mit seinem Befehl erst dahinter. Bis zu drei
+Suchen oder gelesene Seiten bleiben mit ihren Quellen einzeln stehen. Es sind
+dieselben Elemente, nur umgehängt; mit `detailed_progress` stehen alle offen.
+
+Gemessen wird das mit ganzen Abläufen, Sekunde für Sekunde
+(`tests/js/helpers/flows.mjs`, `tests/js/agent-live-flows.test.mjs`): ein neuer
+Fall kommt dort als Ablauf dazu.
+
+Die Zwischenantwort übernimmt
 keine Gedanken, Befehle oder Ausgabetexte. In der Detailansicht
 steht die Notiz direkt beim Schritt. Der Status `calm-status` sagt, was der Agent
 gerade tut (`calmStep`: Befehle nach ihrem Zweck, abgelesen am gestarteten
@@ -12543,7 +12647,9 @@ Antwort neben der Anfrage (`later`, eigener Pool; ein Fehler kostet nur den
 Treffer). Das Bookmark eines neuen Chats trägt `text_indexed`; fehlt es (älterer
 Chat) oder ist es `0` (abgezweigter Chat), schreibt
 `GET /bookmarks/{id}/conversation` den Text der ohnehin gelesenen Nachrichten
-und markiert das Bookmark mit der letzten Seite. Einen Lauf über alle alten
+und markiert das Bookmark mit der letzten Seite. Die Oberfläche liest vom Ende
+her und oft nur die erste Seite (`order=newest`): Dann holt `later_whole` den
+Rest des Chats einmal im selben Pool nach. Einen Lauf über alle alten
 Chats gibt es nicht. Temporäre Chats und Chats mit Google-Daten stehen nicht
 darin. Die erste Google-Markierung entfernt die Textteile in derselben
 Transaktion, auch wenn keine Antwort mehr folgt. Bei überlappenden Änderungen
@@ -12898,7 +13004,7 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   beschreibt die Gegenrichtung. `MCP_TOKEN_KEYS` schaltet die Funktion frei
   (Einrichtung und Grenzen in [agent-integrations.md](agent-integrations.md)).
   `/user_status.mcp_enabled` → `static/firebase.js` → `App.mcpAccount`.
-- `agent-mcp.js` (`App.agentMcp`, nach `agent-google.js`) lädt den Bestand
+- `agent-mcp.js` (`App.agentMcp`, nach `google-gate.js`) lädt den Bestand
   erst beim Öffnen. `#mcpSettings` unter Agent ist am Handy eine eigene Seite
   von `settings-phone.js`. `#attachMcpOption` öffnet die Schalter des Chats,
   auch über das native Plus-Menü (`native-chat.js`). Bis zum Senden gehört
@@ -12933,6 +13039,7 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   GET/PATCH/DELETE `/{id}` liest die Werkzeuge, setzt eine Vorgabe oder ein
   Recht bzw. trennt den Server. POST `/{id}/test` prüft und aktualisiert.
   PUT `/chats/{chat}` speichert die Auswahl. Alle nur für den Kontoinhaber.
+  Von den gemeinsamen Plätzen für fremde Server hält ein Konto höchstens die Hälfte (`SHARE`).
   `mcp_connections.py` schreibt in `users/{uid}/mcp_connections` den kleinen
   Index `index` und je Server ein Dokument mit versiegelter Adresse und
   Anmeldung, Katalog als JSON-Text und bis zu 256 abgeschalteten Namen,
@@ -13117,8 +13224,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ist; `Line.checks` ist die Fähigkeit des Programms. Wer bei consens liest, sagt der Server
   (`reviewers` in `GET /agent/connect`), damit Zeichen und Anzahl am Feld stimmen
   (`planChecker.consensFamilies`). Bei einem aktiven Prüfer aus einem eigenen Abo zeigt
-  `model-picker.js` die verfügbaren Stufen direkt in der Übersicht und mit Erklärungen
-  bei der Prüferwahl. `planChecker.view()` liefert dem Composer den Text zur wirksamen Stufe.
+  `model-picker.js` die wirksame Stufe als eigene Zeile im Modellmenü und bei der
+  Prüferwahl. Die Unterseite `checker-depth:<Ausgangsansicht>` erklärt alle verfügbaren
+  Stufen und führt zur aufrufenden Zeile zurück. `planChecker.view()` liefert dem Composer
+  den Text zur wirksamen Stufe. Auf dem iPhone liefert `nativeModelMenu` dieselben
+  Stufen als Untermenü mit Häkchen. Die Prüferwahl öffnet die gemeinsame Ansicht mit
+  den Informationen zur Freigabe und zum Verbrauch.
   Was die Prüfer der eigenen Abos von der Arbeit sehen
   („Tiefe“, `plan_checker_depth`), schreibt `connect/worklog.mjs` mit (geänderte Zeilen aus den Dateiwerkzeugen, `connect/wrote.mjs`); `connect/secrets.mjs`
   nimmt Schlüssel vorher heraus (`cleanUrl` für eine ganze Adresse, `withoutSecrets` für Text). Bei „Gründlich“ liest ein Prüfer in Runden mit
@@ -13154,6 +13265,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   alles über `drop`. Ob das Programm es kann, steht in `Line.helpers` (`hello`). Vertrag:
   [`docs/connect.md`](connect.md#modelle-von-consens-als-helfer). Je Konto höchstens
   `MOST_AT_ONCE` zugleich. Tests: `tests/test_connect_helpers.py`, ohne Modellaufruf.
+- Laufende Projekte ([Vertrag](connect.md#laufende-projekte)): `WS /connect/view` ist die zweite,
+  binäre Leitung eines Rechners, nur solange jemand ein Projekt ansieht (`connect_views.py`:
+  `ViewLines`, `serve`, `issue_open`/`read_session`). `POST /connect/views` macht aus der Freigabe
+  des Rechners eine Adresse auf dem App-Host; `agent_app_proxy.py` holt das Ziel dort aus dem
+  Cookie, entweder eine App im Arbeitsplatz oder eine `View`. Was im Rahmen anders ist, steht in
+  `connect_view_pages.py` (Kopfzeilen, Cookies, eigene Seiten, `static/js/project-point.js`).
+  Nichts davon wird gespeichert. `hub.on_drop` und das Abschalten beenden auch diese Leitungen.
+  Die CSP von `/app` erlaubt dafür als einzige Seite den App-Host in `frame-src`.
 - Gegenprüfung auf der Seite: `App.planReview` (`static/js/plan-review.js`,
   `static/css/plan-review.css`). `connect.js` liest `agent_review` eines Turns mit
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
@@ -13209,8 +13328,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `#composerAccess` über `POST /access/folders/{folder}/icon` nur mit Freigabe und Unterschrift
   (Fähigkeit `folder_icons` in `GET /access`, siehe `docs/connect.md`). Ohne Bild gilt das Ordnersymbol.
   Auf dem Startbildschirm steht die Ordnerwahl links in `#composerTools`, im Chat bei den Modellen.
-- `connect-setup.js` (`App.connectSetup`): Einrichten, neue Fassung, Settings ›
-  Connections; `connect-scene.js` zeichnet dazu. `connect-desktop.js` nimmt
+- `connect-setup.js` (`App.connectSetup`, `later`: `connect-setup`): Einrichten, neue
+  Fassung, Settings › Connections; `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
+  ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt; ohne
   `connectSetup.begun()` (gerade hier geladen) fragt `handOver(…, {ask: true})`, bevor es
   einen Code gibt.
@@ -13257,6 +13377,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   das Terminal zeigt. Ist `most` nach dem Verbinden leer, sagen Fenster und Menü, dass am
   Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
   dafür weiter nach.
+- `file-diff.js` (`App.fileDiff`): wie eine geänderte Datei überall aussieht – Zeichen
+  (`typeOf`, `mark`), Zahlen (`stat`) und der Unterschied (`draw`). `changed-files.js` (unter der
+  Antwort) und `project-changes.js` (Leiste, mehrere Versuche, Helfer) zeichnen ihre Zeilen damit.
+  Aussehen in `file-diff.css`.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
   Zeilen, der Unterschied je Datei erst beim Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Zurücknehmen kann
@@ -13266,8 +13390,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
   (`there`), entfällt die Liste.
 - `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
-  ([Vertrag](connect.md#geänderte-zeilen-kommentieren)). `changed-files.js` und
-  `project-changes.js` geben ihm mit `on(box, lines, {source, path, rows})` ihre Zeilen;
+  ([Vertrag](connect.md#geänderte-zeilen-kommentieren)) und Stellen eines laufenden Projekts
+  (`pointed`, [Vertrag](connect.md#draufzeigen)). `file-diff.js` gibt ihm
+  mit `on(box, lines, {source, path, rows})` seine Zeilen;
   `source` ist `<Chat>:<Antwort>`, ohne sie (Kopien, Helfer) nehmen die Zeilen nichts an. Die
   wartenden (`#composerLines`, über `#questionInput` eingesetzt) gehören zum Entwurf:
   `composer-quote.js` trägt sie in `snapshot`/`set` als `{quote, lines}`, hängt sie in `compose`
@@ -13352,6 +13477,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   [Vertrag](connect.md#suchen-archivieren-abzweigen). Tests: `tests/connect/search.test.mjs`,
   `beside.test.mjs`, `branch.test.mjs`, `withdraw.test.mjs`. Die Seite erkennt ein Programm,
   das sie kann, an `chats` in `GET /agent/connect`.
+- `websearch.mjs`: die Websuche der ChatGPT-Modelle ([Vertrag](connect.md#an-echten-projekten-arbeiten)):
+  das Werkzeug `search_web`, seine Anfrage an `/v1/responses` mit der eingebauten Suche und der
+  Bericht daraus. `chatgpt.mjs` bietet es Codex an und zeigt es (`ChatGPTTurn.search`).
+  Tests: `tests/connect/websearch.test.mjs` gegen `fake_openai.mjs`.
 - `news.mjs`: sagt consens Kennung und Art, wenn ein Lauf endet oder wartet, für die Mitteilungen.
 - `consens_helpers.mjs`: Helfer, die ein Modell von consens sind. Ihr Lauf hat den Anbieter
   `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`
@@ -13364,7 +13493,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `projects.mjs` gibt mehreren Modellen mit derselben Frage je eine Kopie des Projekts, sagt dem
   Agenten bei jeder Nachricht, was von der gewählten Antwort noch im Projekt fehlt (`missing`),
   und vergleicht nach seiner Antwort (`arrived`) ([Vertrag](connect.md#kopien-eines-projekts)).
-  Helfer arbeiten direkt im Projekt. **Ins Projekt schreibt nur das Programm des Anbieters, nie
+  `kept.mjs` (`Kept.before`/`after`, gerufen aus `Runs.drive`, `conclude` und `recover`) legt vorher
+  ab, was der Nutzer selbst an diesen Dateien geändert hatte, und trägt danach in `turn.changes`
+  ein, wovon etwas weg ist. Helfer arbeiten direkt im Projekt. **Ins Projekt schreibt nur das Programm des Anbieters, nie
   dieses.** Welcher Ordner das Projekt ist, sagt `Runs.projectOf` aus der Zugriffsstufe des Chats.
   Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
@@ -13373,6 +13504,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Tests: `tests/connect/{together,projects,project}.test.mjs`.
   Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
   Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann.
+- `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, eine Seite je Antwort: `run.seat`, welche Adressen: `outside`), `page.mjs`
+  (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,
+  Speichergrenze, einer je Computer) und `way.mjs` (einziger Weg aus dem Browser, erbt von `Guard`)
+  ([Vertrag](connect.md#der-browser-der-ki)). Bilder sind Teile eines Werkzeugergebnisses (`tools.mjs`) und Dateien des
+  Chats (`kind: "page_view"`), die Seite zeichnet sie unter ihrem Schritt (`agent-activity.js pageView`).
+  Tests: `tests/connect/{browser,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei
+  zugleich laufen), `tests/js/agent-page-view.test.mjs`, `tests/e2e/test_connect_page_frontend.py`, am Protokoll der echten Programme `desktop/tests/pictures.mjs`.
 - `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`
   ([Vertrag](connect.md#dateien-mit-)). `names` liest den Ordner in einem Thread ohne
   Ignoriertes, Schlüssel und Verknüpfungen, `best` ordnet. Es wirft nie: zu langsam oder
@@ -13380,6 +13518,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `folder.mjs`: Branch eines Ordners (`branchOf`) und das Öffnen im Dateiverwalter
   (`showFolder`) für die Leiste am Chat; `api.mjs placeOf` sagt, welcher Ordner es ist.
 - `resume.mjs`: was vor der Nachricht steht, die eine abgebrochene Antwort weiterführt.
+- `behind.mjs`: Wartet eine Nachricht, macht der laufende Befehl von Claude der Antwort Platz und läuft dahinter
+  weiter; sein Ende trägt es nach ([`connect.md`](connect.md)).
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   `runs.mjs` übergibt Modell-ID und Anzeigename an `instructions.mjs`.
@@ -13480,10 +13620,22 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Aussehen in `helpers.css`. Der Inhalt
   (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
   `connectPanel.take` dorthin um, sonst liegt er im Dialog.
-- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `refresh`, `isOpen`): die
+- `connect-projects.js` (`App.connectProjects`): laufende Projekte auf dem Rechner des Nutzers
+  ([Vertrag](connect.md#laufende-projekte)). `heard` bekommt ihren Stand aus `connect-tasks.js`
+  (`/tasks`), `under(body, turn)` setzt die Zeile unter die Antwort (`body._projects`, von
+  `App.answerTail` beachtet; aufgerufen in `connectAccess.changes`), `look`, `stop`, `again` und
+  `ask` reden mit dem Rechner. `project-view.js` (`App.projectView`: `open`, `showing`; `later`: `project-view`) ist die Ansicht
+  darin, eine Ebene der Leiste (`connectPanel.enter`), mit dem Rahmen auf dem App-Host, seinen
+  Zuständen und dem Zeigen (`lineNotes.pointed`). `project-point.js` läuft nur im Rahmen, der
+  Server setzt es in dessen Seiten ein; es gehört zu keinem Bündel. Aussehen in `connect-projects.css`.
+  Die Breite der Seitenleisten neben dem Chat ist `--agent-panel-width` (sonst 346 px).
+- `connect-panel.js` (`App.connectPanel`: `follow`, `take`, `back`, `enter`, `rest`, `wake`, `stepBack`, `refresh`, `isOpen`): die
   Leiste am Chat (`#connectPanel`, Knopf `#connectPanelButton`,
   [Vertrag](connect.md#die-leiste-am-chat)). `agent-chat.js` meldet mit `follow`, welcher Chat
-  zu sehen ist und was er tut; `null` für jeden anderen. Zwei Ebenen, die untere über `down`.
+  zu sehen ist und was er tut; `null` für jeden anderen. Zwei Ebenen, die untere über `down`,
+  von außen über `enter(from, spec)`; `rest` schließt am Handy, ohne die Ebene zu verlieren, `wake`
+  holt sie zurück. `stepBack` ist der Schritt zurück des Browsers, solange sie den Chat verdeckt
+  (`chat-address.js`).
   Grund, Kopf und Bewegung kommen von der Aktivitätsleiste (`agent-sidebar`), den Platz neben
   dem Chat teilen sich beide über `App.sideLane(who, open, sheet)` aus `agent-delegation.js`.
   Aussehen in `connect-panel.css`.
@@ -14396,6 +14548,8 @@ app/services/
   live_activity.py           Der laufende Lauf auf dem Sperrbildschirm des iPhones, Adressen nur im Speicher
   connect_state.py           Was ein Rechner über sich und seine Abos sagt, auf seine Form gekürzt; MINIMUM_VERSION
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
+  connect_views.py           Laufende Projekte auf dem Rechner des Nutzers: zweite Leitung (ViewLines, Stream), Freigabe als Cookie (View), Grenzen
+  connect_view_pages.py      Was ein solches Projekt im Rahmen der Seite anders hat: Kopfzeilen, Cookies, eigene Seiten, das Skript zum Draufzeigen
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen
   connect_relay.py           Antworten des Rechners an den Browser: JSON, Dateien, Live-Frames; Ablehnungen (REFUSALS)
   connect_review.py          Gegenprüfung durch consens-Modelle: Besetzung ohne Familie der Antwort, Lauf, Buchung, Ergebnis nur im Speicher
@@ -16950,7 +17104,11 @@ zählen nicht):
   `connect-src`-Ziele, Frames) müssen explizit in die Policy. Sonst blockt der
   Browser still. jsDelivr steht seit 2026-10-15 nicht mehr darin (Marked,
   DOMPurify und KaTeX kommen überall aus `static/vendor`); dazu
-  `object-src 'none'` und `base-uri 'self'`. `img-src` ist `'self' data:` plus
+  `object-src 'none'`, `base-uri 'self'` und `form-action 'self'`.
+  `frame-ancestors 'none'` steht überall außer auf `/app` und `/app/*`: Dort zeigt die
+  Dateivorschau Rahmen aus eigenen Blobs, und Safari misst auch die daran. Den Rahmen um
+  `/app` selbst verbietet `X-Frame-Options: DENY`; `frame-ancestors 'self'` würde
+  diesen Header außer Kraft setzen. `img-src` ist `'self' data:` plus
   `lh3.googleusercontent.com`, ohne Wildcard `https:` (seit 2026-10-28,
   Sicherheitsaudit): Watch- und Topic-Bilder (`/api/watch|topics/…/image/…`)
   und alle Favicons (`/api/topics/favicon`) laufen über den Server, Bilder in
@@ -18062,9 +18220,15 @@ drei behalten ihr Wort.
 zerlegt die wachsende Antwort an Leerzeilen außerhalb von Code-/Mathe-Blöcken in
 Top-Level-Blöcke; fertige Blöcke werden genau einmal geparst, nur der letzte
 offene neu. Listen/Zitate über Leerzeilen bleiben zusammen, eine Grenze gilt erst
-mit vollständiger Folgezeile. Ein im offenen Block begonnenes, noch nicht
-geschlossenes `**` rendert `closeOpenStrong` schon fett statt mit rohen
-Sternchen (nicht in Code-Fences). Fremde Schreibzugriffe oder nicht nur wachsender
+mit vollständiger Folgezeile; ein Zaun schließt nur mit gleichem Zeichen und
+mindestens gleicher Länge, und zwischen `<details>` (oder einem anderen
+HTML-Kasten) und seinem Ende liegt keine Grenze. **Halbe Zeichen stehen nie
+roh da:** `finishOpenMarks` liest den letzten Absatz des offenen Blocks und
+rendert begonnene Hervorhebung (`**`, `*`, `_`, `~~`) und Code (`` ` ``), als
+wären sie schon geschlossen; ein Link, ein HTML-Tag und eine Formel warten, bis
+sie ganz sind (`ConsensusMath.openingAt` entscheidet, was eine Formel sein kann;
+beim ersten Anfang lädt KaTeX schon). Was zurückgehalten wird, betrachtet nur
+den Text nach dem letzten geschlossenen Codeblock (`proseStart`). Fremde Schreibzugriffe oder nicht nur wachsender
 Text starten neu. Seit 2026-10-20 (Apple-Audit D4/A5/A6) wird der offene Block
 nicht mehr ersetzt, sondern in die gezeigten Knoten **gemorpht**
 (`morphNodes`: gleiche Knotenart bleibt dasselbe Objekt, Text wächst per

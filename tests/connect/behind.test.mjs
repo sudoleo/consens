@@ -1,0 +1,131 @@
+/** A message while a command runs: the command goes on behind the answer, and nothing of it is lost or left over. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { inFront } from "../../connect/behind.mjs";
+import { ClaudeSession } from "../../connect/providers/claude.mjs";
+import { sleep, tempDir, until } from "./helpers.mjs";
+
+const posix = { skip: process.platform === "win32" };
+
+function claude(t, behaviour = {}, more = {}) {
+  const dir = tempDir(t);
+  fs.copyFileSync("tests/connect/fake_claude.mjs", path.join(dir, "claude.mjs"));
+  fs.writeFileSync(path.join(dir, "fake.json"), JSON.stringify(behaviour));
+  const command = path.join(dir, "claude");
+  fs.writeFileSync(command, `#!/bin/sh\nexec "${process.execPath}" "${path.join(dir, "claude.mjs")}" "$@"\n`, { mode: 0o755 });
+  const workspace = path.join(dir, "work");
+  fs.mkdirSync(workspace);
+  const session = new ClaudeSession({ command, workspace, tmp: path.join(dir, "tmp"), model: "opus", commands: "contained", ...more });
+  t.after(() => session.close());
+  const events = [];
+  const lines = (name) => { try { return fs.readFileSync(path.join(dir, name), "utf8").trim().split("\n").map((line) => JSON.parse(line)); } catch { return []; } };
+  return { session, events, emit: (event) => events.push({ ...event, at: Date.now() }), moves: () => lines("moves.jsonl").map(({ subtype }) => subtype), seen: () => lines("seen.jsonl")[0],
+    steps: () => events.filter((event) => event.k === "tool" && event.id === "c-1").map(({ state, behind, exit_code: code }) => [state, behind, code]) };
+}
+
+const begun = (events) => until(() => events.some((event) => event.k === "tool"));
+
+test("a message is read while the command runs on, and the answer ends with what became of it", posix, async (t) => {
+  const { session, events, emit, moves, steps } = claude(t);
+  const answer = session.ask("build", emit);
+  await begun(events);
+  assert.equal(await session.note("n1", "make it blue"), true);
+  assert.deepEqual(await answer, { k: "done", text: "Built.", model: "claude-opus-5-6", session: "s-1" });
+  assert.deepEqual(moves(), ["background_tasks"]);
+  assert.deepEqual(steps(), [["running", undefined, undefined], ["running", true, undefined], ["succeeded", false, 0]]);
+  const order = events.filter(({ k }) => ["note", "text", "aside"].includes(k)).map(({ k, text }) => [k, text]);
+  assert.deepEqual(order, [["note", "make it blue"], ["text", "Blue it is."], ["aside", "Blue it is."], ["text", "Built."]]);
+  assert.ok(session.alive, "what goes on by itself belongs to this answer");
+  assert.equal((await session.ask("hi", emit)).text, "hello");
+});
+
+test("without a message a command stays where it is", posix, async (t) => {
+  const { session, emit, moves, steps } = claude(t);
+  assert.equal((await session.ask("build", emit)).text, "Built at once.");
+  assert.deepEqual([moves(), steps().at(-1)], [[], ["succeeded", undefined, 0]]);
+});
+
+test("Claude Code can show a command before it is able to move it", posix, async (t) => {
+  const { session, events, emit, moves } = claude(t);
+  const answer = session.ask("shy endless build", emit);
+  await begun(events);
+  await session.note("n1", "make it blue");
+  await until(() => events.some(({ text }) => text === "Blue it is."), 3000);
+  assert.deepEqual(moves(), ["background_tasks", "background_tasks"]);
+  session.stop();
+  assert.equal((await answer).code, "cancelled");
+});
+
+test("what ends while the model still speaks reaches it all the same", posix, async (t) => {
+  const { session, events, emit, steps } = claude(t);
+  const answer = session.ask("quick build, slow words, breaks", emit);
+  await begun(events);
+  await session.note("n1", "make it blue");
+  assert.equal((await answer).text, "Built.");
+  assert.deepEqual(steps().at(-1), ["succeeded", false, 2], "a command that ran and failed is a finished step");
+});
+
+test("a command gets no more time than it had, and then the answer ends with what was said", posix, async (t) => {
+  const { session, events, emit, moves, steps } = claude(t, {}, { commandLimit: 200 });
+  const answer = session.ask("endless build", emit);
+  await begun(events);
+  await session.note("n1", "make it blue");
+  assert.equal((await answer).text, "Blue it is.");
+  assert.deepEqual([moves(), steps().at(-1)[0]], [["background_tasks", "stop_task"], "failed"]);
+});
+
+test("a Stop takes the command along", posix, async (t) => {
+  const { session, events, emit, moves } = claude(t);
+  const answer = session.ask("endless build", emit);
+  await begun(events);
+  await session.note("n1", "make it blue");
+  await until(() => events.some(({ text }) => text === "Blue it is."));
+  session.stop();
+  assert.equal((await answer).code, "cancelled");
+  await until(() => moves().includes("stop_task"));
+  assert.ok(moves().indexOf("stop_task") > 0);
+});
+
+test("a command that a later one of the same step waits for is not moved", posix, async (t) => {
+  const { session, events, emit, moves } = claude(t);
+  const answer = session.ask("two endless build", emit);
+  await begun(events);
+  await session.note("n1", "make it blue");
+  await sleep(150);
+  assert.deepEqual(moves(), []);
+  session.close();
+  assert.equal((await answer).k, "failed");
+});
+
+test("one that does not know the request leaves everything as it was", posix, async (t) => {
+  const { session, events, emit, moves } = claude(t, { old: true });
+  const answer = session.ask("build", emit);
+  await begun(events);
+  await session.note("n1", "make it blue");
+  assert.equal((await answer).text, "Built at once.");
+  assert.deepEqual(moves(), ["background_tasks"]);
+});
+
+test("the model itself puts nothing into the background, and taking the wish away allows nothing", posix, async (t) => {
+  assert.deepEqual(inFront({ command: "npm start", run_in_background: true }), { command: "npm start" });
+  assert.equal(inFront({ command: "npm start" }), null);
+  const { session, emit } = claude(t);
+  await session.ask("hi", emit);
+  const said = [];
+  session.lines.send = (message) => said.push(message);
+  const ask = (input) => session.permit({ request_id: "x", request: { subtype: "hook_callback", callback_id: "PreToolUse", input: { tool_input: input } } });
+  await ask({ command: "npm start", run_in_background: true });
+  await ask({ command: "ls" });
+  assert.deepEqual(said.map(({ response }) => response.response), [{ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { command: "npm start" } } }, {}]);
+});
+
+test("only a chat that runs commands has them at all", posix, async (t) => {
+  for (const [more, off] of [[{}, undefined], [{ commands: "" }, "1"], [{ review: true }, "1"]]) {
+    const { session, emit, seen } = claude(t, {}, more);
+    await session.ask("hi", emit);
+    assert.equal(seen().env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, off);
+  }
+});

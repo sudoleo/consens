@@ -1239,6 +1239,24 @@ body.is-hero #verifyBanner {
   transform: translateY(var(--hero-shift, 0px));
 }
 
+/* A phone's start screen docks the field and pins the greeting over the
+   list (composer.css), so nothing follows the composer there: the one step
+   left stands under the header, in the place of both. */
+@media (max-width: 640px) {
+  body.is-hero.is-unverified:not(.direct-comparison-active) #verifyBanner {
+    position: fixed;
+    top: calc(var(--app-mobile-header-height, 56px) + 12px);
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    margin: 0;
+    transform: none;
+  }
+  body.is-hero.is-unverified:not(.direct-comparison-active) .input-section > :is(.hero-greeting, .composer-starters),
+  body.is-hero.is-unverified:not(.direct-comparison-active) .hero-greeting {
+    display: none;
+  }
+}
+
 .verify-banner-icon {
   display: inline-flex;
   flex: none;
@@ -2457,6 +2475,43 @@ body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold) {
   margin-top: 38px;
 }
 
+/* The turns of a long chat that are not built yet (thread-history.js), about
+   as tall as they will be. Never what the browser holds the page by. */
+.thread-earlier {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: clip;
+  overflow-anchor: none;
+}
+
+/* In the middle of the window for whoever is quicker than the chat. */
+.thread-earlier-note {
+  position: sticky;
+  bottom: 45vh;
+  margin: 0;
+  padding: var(--space-4) 0;
+  color: var(--ink-2);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.thread-earlier-note button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media print {
+  .thread-earlier { height: auto !important; }
+  .thread-earlier-note:not([data-state="missing"]) { display: none; }
+}
+
 .thread-history-turn {
   display: flex;
   flex-direction: column;
@@ -2520,6 +2575,14 @@ body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold) {
    --space-5 from the question to its answer (the live turn's empty
    .consensus-section adds nothing in Agent mode, agent-chat.css), --space-7
    from the row under the answer to the next question. */
+/* Far from the window (far-turns.js), at the height it was laid out with.
+   Paper has no window: a printed chat is whole. */
+@media screen {
+  .thread-history-turn.is-far {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--turn-height);
+  }
+}
 .thread-history-turn.is-agent-turn {
   gap: 0;
   margin-bottom: var(--space-7);
@@ -4676,7 +4739,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     padding: 0 44px 0 10px; border-radius: var(--radius-sm); font-size: var(--font-size-sm);
   }
   .chat-project-glyph { width: 18px; height: 18px; }
-  .connect-folder-new { right: 2px; width: 40px; height: 40px; margin-top: -20px; opacity: 1; }
+  .connect-folder-new { right: 0; width: 44px; height: 44px; margin-top: -22px; opacity: 1; }
   .connect-folder-new svg { width: 17px; height: 17px; }
   .sidebar .bookmark.in-project { padding-left: 42px; }
   .chat-project-empty {
@@ -5018,6 +5081,8 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     background: var(--button-bg); color: var(--button-text);
     font-size: var(--font-size-base); font-weight: var(--font-weight-medium);
   }
+  /* At 320px „Neuer Chat“ missed the line of its neighbours by a hair. */
+  @media (max-width: 340px) { #appSidebar .sidebar-footer-row #newRunButton { padding: 0 14px; } }
   #appSidebar .sidebar-footer-row #newRunButton:active { background: var(--button-bg-hover); }
   #appSidebar .sidebar-footer-row #newRunButton span { overflow: hidden; text-overflow: ellipsis; }
 

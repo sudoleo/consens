@@ -13,7 +13,7 @@ const TABLE_HTML = `
   </table>`;
 
 function boot(html = TABLE_HTML) {
-  return loadScripts(["static/js/markdown-stream.js"], {
+  return loadScripts(["static/js/answer-shapes.js", "static/js/markdown-stream.js"], {
     before(window) {
       window.marked = { parse: vi.fn(() => html) };
       window.DOMPurify = { sanitize: vi.fn(value => value) };

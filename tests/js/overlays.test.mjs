@@ -290,6 +290,20 @@ describe("App.popover (C4, E6, E10)", () => {
     expect(document.activeElement.id).toBe("opener");
   });
 
+  it("goes on from the opener with Tab, also from a menu at the end of the page", () => {
+    const { window, document } = boot(`<button id="opener">…</button><button id="next">Next</button><div id="menu"><button>One</button></div>`);
+    const menu = document.getElementById("menu");
+    const close = vi.fn(() => menu.remove());
+    window.App.popover.menuKeys(menu, { items: () => [...menu.querySelectorAll("button")], close, opener: document.getElementById("opener") });
+    menu.querySelector("button").focus();
+    const event = new window.KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.activeElement.dispatchEvent(event);
+    // The browser moves on from here itself.
+    expect(event.defaultPrevented).toBe(false);
+    expect(close).toHaveBeenCalledWith(expect.objectContaining({ reason: "tab" }));
+    expect(document.activeElement.id).toBe("opener");
+  });
+
   it("gives every popover a way in and a way out in CSS", () => {
     const overlays = read("static/css/overlays.css");
     for (const popover of [".attach-menu", ".email-popup", ".model-picker-menu", ".sidebar-quota",

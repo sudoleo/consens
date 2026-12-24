@@ -1,20 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 // static/js/native-live.js: which runs stand on the iPhone's Lock Screen,
 // and that none stays there which nobody can end.
-const settle = (ms = 5) => new Promise(resolve => setTimeout(resolve, ms));
+// In turns, not in time: on a busy machine five milliseconds may pass in one.
+const settle = async (turns = 12) => { for (let n = 0; n < turns; n += 1) await new Promise(resolve => setTimeout(resolve, 0)); };
 const agent = (more = {}) => ({ runId: "r1", status: "running", startedAt: 1000, bookmark: { id: "c1" }, metadata: {},
   config: { executionMode: "agent", agentSettings: { model_id: "sonnet" } }, ...more });
 
 function boot({ active = true, capable = true, hidden = false, answers = [], allowed = true } = {}) {
-  const state = { runs: [], hidden, active, waits: [] };
+  const state = { runs: [], hidden, active, waits: [], open: 0 };
   const calls = { live: [], requests: [] };
   const { window } = loadScripts(["static/js/tab-status.js", "static/js/native-live.js"], {
     before(w) {
       Object.defineProperty(w.document, "hidden", { configurable: true, get: () => state.hidden });
       const later = w.setTimeout.bind(w);
-      w.setTimeout = (work, ms) => { state.waits.push(ms); return later(work, 0); };
+      w.setTimeout = (work, ms) => { state.waits.push(ms); state.open += 1; return later(() => { state.open -= 1; work(); }, 0); };
       w.App = {
         t: text => text,
         native: {
@@ -43,7 +44,8 @@ function boot({ active = true, capable = true, hidden = false, answers = [], all
     async emit(...runs) {
       state.runs = runs;
       window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change"));
-      await settle();
+      // Until no pause of its own is left, however slowly the computer runs them.
+      do await settle(); while (state.open);
     },
   };
 }
@@ -87,7 +89,7 @@ describe("a running answer on the Lock Screen", () => {
   it("waits for a server that has not heard of the run yet", async () => {
     const app = boot({ answers: [409, 409] });
     await app.emit(agent());
-    expect(app.requests).toHaveLength(3);
+    await vi.waitFor(() => expect(app.requests).toHaveLength(3));
     expect(app.state.waits).toEqual(expect.arrayContaining([1000, 3000]));
     expect(app.live).toEqual([["start", "c1", 1000]]);
   });

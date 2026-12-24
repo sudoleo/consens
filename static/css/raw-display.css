@@ -425,6 +425,8 @@ html.raw-display .dark-mode {
     .agent-files-menu,
     .file-viewer-menu,
     .md-diagram-viewer,
+    .project-strip,
+    .project-pick,
     .toast
   ) {
     box-shadow: 0 0 0 1px CanvasText !important;

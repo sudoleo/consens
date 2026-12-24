@@ -47,6 +47,9 @@ class FrontendAssets:
     scripts: tuple[ScriptTag, ...]
     style: str
     built: bool
+    # What static/js/later.js needs to know of the groups that come when they
+    # are first wanted (bundles.json "later"), as index.html writes it.
+    later: tuple[dict, ...] = ()
 
 
 # Cache keyed by the inputs' (mtime_ns, size) so a source edit invalidates it
@@ -108,6 +111,19 @@ def _group_files(group: dict) -> list[str]:
     return files
 
 
+def _later(files) -> tuple[dict, ...]:
+    """The later groups with their URLs, which ``files(group)`` answers as
+    (scripts, styles)."""
+    groups = []
+    for group in _load_bundles().get("later", []):
+        scripts, styles = files(group)
+        groups.append({
+            "name": group["name"], "scripts": scripts, "styles": styles,
+            "opens": group.get("opens", []), "paths": group.get("paths", []), "provides": group.get("provides", {}),
+        })
+    return tuple(groups)
+
+
 def _source_assets() -> FrontendAssets:
     config = _load_bundles()
     scripts: list[ScriptTag] = []
@@ -130,7 +146,11 @@ def _source_assets() -> FrontendAssets:
                 )
             )
 
-    return FrontendAssets(scripts=tuple(scripts), style=_source_style_url(), built=False)
+    later = _later(lambda group: (
+        [asset_url(f"/{relative}") for relative in _group_files(group)],
+        [],  # style.css has every rule; only the build tells the groups' apart.
+    ))
+    return FrontendAssets(scripts=tuple(scripts), style=_source_style_url(), built=False, later=later)
 
 
 def _source_style_url() -> str:
@@ -164,7 +184,10 @@ def _built_assets() -> FrontendAssets:
         )
         for item in manifest["scripts"]
     )
-    return FrontendAssets(scripts=scripts, style=manifest["styles"]["app"], built=True)
+    built = {item["name"]: item for item in manifest.get("later", [])}
+    later = _later(lambda group: ([built[group["name"]]["src"]],
+                                  [style] if (style := built[group["name"]].get("style")) else []))
+    return FrontendAssets(scripts=scripts, style=manifest["styles"]["app"], built=True, later=later)
 
 
 def frontend_assets() -> FrontendAssets:
@@ -199,6 +222,8 @@ def source_fingerprint() -> str:
                 relatives.append(group["entry"])
             else:
                 relatives.extend(_group_files(group))
+        for group in config.get("later", []):
+            relatives.extend(_group_files(group))
         for style in config["styles"]:
             relatives.append(style["entry"])
         relatives.extend(

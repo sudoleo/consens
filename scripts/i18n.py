@@ -856,16 +856,22 @@ SERVER_TEXT_KEYS = {"app/services/starter_questions.py": {"label", "question"}, 
 # Files that mark every fixed word themselves: the first argument of these
 # calls is a key, whatever it looks like ("Why" is no prose to the heuristic).
 SERVER_MARKED = {"app/services/mailer.py": {"_t", "_h", "_N"}, "app/core/oauth_callback.py": {"_t"},
-                 "app/core/web_app.py": {"_t"}, "app/services/agent_app_proxy.py": {"_t"}}
+                 "app/core/web_app.py": {"_t"}, "app/services/agent_app_proxy.py": {"_t"},
+                 "app/services/connect_view_pages.py": {"_t", "_N"}}
 # Services whose exceptions carry a sentence for the page: the first argument
 # of ``raise Name("…")`` for these classes reaches a card as the server's
 # ``error`` (routers/agent.py: the hold, secret and notes endpoints answer
 # with ``str(exc)``), e.g. "This pause is already over."
 SERVER_RAISED = {"app/services/agent_sessions.py": {"TurnStatusConflict", "NotesFull"}}
+# Exceptions that write their one sentence themselves: ``super().__init__("…")``.
+SERVER_WORDED = {"app/services/agent_provider_limits.py"}
 # Services whose progress lines reach the activity as they are: the "text"
 # of a dict with "kind": "progress" ("The reviewers check this request
 # before you decide." stood in English in a German run).
 SERVER_ACTIVITY = {"app/services/agent_delegation.py"}
+# Services whose ``error`` is saved with a turn and stands under its answer:
+# why a response ended, why a reviewer left no marks.
+SERVER_SAVED = ("app/services/agent_runs.py", "app/services/agent_audit.py", "app/services/agent_provider_limits.py")
 
 
 def server_keys(relative: str) -> list[Found]:
@@ -877,6 +883,11 @@ def server_keys(relative: str) -> list[Found]:
     found: list[Found] = []
 
     def add(node: ast.AST) -> None:
+        # One of two sentences ("a" if failed else "b") can reach the page.
+        if isinstance(node, ast.IfExp):
+            add(node.body)
+            add(node.orelse)
+            return
         text = _string_of(node)
         if text and looks_like_text(text) and (_PROSE.search(re.sub(r"\{[^{}]*\}", "x", text)) or relative in SERVER_TEXT_KEYS):
             found.append(Found(i18n.normalize(text), relative, getattr(node, "lineno", 0)))
@@ -887,6 +898,9 @@ def server_keys(relative: str) -> list[Found]:
             name = raised.attr if isinstance(raised, ast.Attribute) else (raised.id if isinstance(raised, ast.Name) else "")
             if name in SERVER_RAISED.get(relative, ()):
                 add(node.exc.args[0])
+        if (relative in SERVER_WORDED and isinstance(node, ast.Call) and node.args
+                and isinstance(node.func, ast.Attribute) and node.func.attr == "__init__"):
+            add(node.args[0])
         if isinstance(node, ast.Call):
             name = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
             if name in SERVER_MARKED.get(relative, ()) and node.args:
@@ -936,7 +950,7 @@ def script_files() -> list[str]:
 
 def server_files() -> list[str]:
     files = sorted((ROOT / "app" / "api" / "routers").glob("*.py")) + [ROOT / "main.py"]
-    files += [ROOT / name for name in (*SERVER_TEXT_KEYS, *SERVER_MARKED, *SERVER_RAISED, *SERVER_ACTIVITY)]
+    files += [ROOT / name for name in (*SERVER_TEXT_KEYS, *SERVER_MARKED, *SERVER_RAISED, *SERVER_WORDED, *SERVER_ACTIVITY, *SERVER_SAVED)]
     return [path.relative_to(ROOT).as_posix() for path in files if path.name != "admin.py"]
 
 

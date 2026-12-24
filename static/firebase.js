@@ -159,18 +159,33 @@ async function performLogout() {
     // This browser is no longer allowed on the user's computers and gets no
     // more of the account's notifications.
     await Promise.race([Promise.allSettled([window.App?.connectAccess?.leave?.(), window.App?.push?.leave?.()]), new Promise(resolve => setTimeout(resolve, 3000))]);
+    endedSession.leaving = true;
     await signOut(auth);
     setActiveAuthIdentity(null);
     resetLoadedRunAfterLogout();
     clearAuthenticatedUiState();
     clearLocalProviderKeys();
   } catch (error) {
+    endedSession.leaving = false;
     console.error("Logout failed:", error);
     window.App?.toast?.({ message: "You couldn’t be logged out. You’re still logged in. Try again.", tone: "error" });
   } finally {
     performLogout.inProgress = false;
   }
 }
+
+// The session was ended elsewhere (password changed, account blocked, logged
+// out in another tab): the page turned into a guest's without a word.
+// ``leaving``: the reader ended it here, by a logout or a deletion.
+const endedSession = {
+  leaving: false,
+  note(previousUid) {
+    if (previousUid && !this.leaving) {
+      window.App?.toast?.({ message: "Your session has ended. Log in again.", tone: "error" });
+    }
+    this.leaving = false;
+  },
+};
 
 async function openLogoutConfirm() {
   const confirmed = await window.App.confirm({
@@ -462,6 +477,9 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
       // only with it. Its settings, restore and composer button follow.
       document.body.classList.toggle("viewer-has-workspace", Boolean(data.vm_time));
       window.App.vmTime = data.vm_time || null;
+      // Only such an account ever needs the live view; it takes up a takeover
+      // from before a reload by itself.
+      if (data.vm_time) window.App.later?.load("workspace-view", { quiet: true });
       // Which of the user's own plans (Claude, ChatGPT) may be used here;
       // toggles body.viewer-has-plans (connect.js).
       window.App.planAccess = { uid: user.uid, plans: data.connect || data.plans || null };
@@ -868,7 +886,7 @@ onIdTokenChanged(auth, async (user) => {
       // Vollstaendig steht sie im Tooltip und oben im Menue.
       accountIdentity.textContent = displayName || user.email.split("@")[0];
       accountIdentity.title = user.email;
-      accountIdentity.setAttribute("aria-label", `Account menu for ${user.email}`);
+      accountIdentity.setAttribute("aria-label", window.App.t("Account menu for {email}", { email: user.email }));
       accountIdentity.setAttribute("aria-expanded", "false");
       accountIdentity.hidden = false;
       accountIdentity.onclick = e => { e.stopPropagation(); toggleAccountMenu(accountIdentity); };
@@ -971,6 +989,7 @@ onIdTokenChanged(auth, async (user) => {
         resetLoadedRunAfterLogout({ keepInput });
         clearAuthenticatedUiState();
         if (previousAuthUid) clearLocalProviderKeys();
+        endedSession.note(previousAuthUid);
         window.App.userSettings.stop();
         fetch("/auth/session", {
           method: "DELETE",
@@ -993,7 +1012,12 @@ onIdTokenChanged(auth, async (user) => {
         const upgradeLinkOff = document.getElementById("upgradeLink");
         if (upgradeLinkOff) upgradeLinkOff.style.display = "none";
         const accountIdentityOff = document.getElementById("accountIdentity");
-        if (accountIdentityOff) { accountIdentityOff.hidden = true; accountIdentityOff.textContent = ""; accountIdentityOff.onclick = null; }
+        if (accountIdentityOff) {
+          accountIdentityOff.hidden = true;
+          accountIdentityOff.textContent = "";
+          accountIdentityOff.onclick = null;
+          for (const name of ["title", "aria-label"]) accountIdentityOff.removeAttribute(name);
+        }
         const accountPlanLineOff = document.getElementById("accountPlanLine");
         if (accountPlanLineOff) accountPlanLineOff.hidden = true;
 
@@ -2262,6 +2286,7 @@ document.getElementById("deleteAccountBtn")?.addEventListener("click", async eve
       try { localStorage.removeItem("id_token"); } catch {}
       window.App.userSettings.stop();
       window.App.toast({ message: data.message || "Your account is blocked. Remaining data cleanup is queued and will be retried automatically.", duration: Infinity });
+      endedSession.leaving = true;
       await signOut(auth).catch(() => {});
       leave();
     } else if (res.ok && data.status === "deleted" && data.cleanup_pending !== true) {
@@ -2270,6 +2295,7 @@ document.getElementById("deleteAccountBtn")?.addEventListener("click", async eve
       window.App.userSettings.stop();
       window.App.toast({ message: "Your account and data have been deleted.", tone: "success", duration: Infinity });
       // Der Auth-Account existiert nicht mehr; lokale Session beenden und zur Startseite
+      endedSession.leaving = true;
       signOut(auth).catch(() => {});
       leave();
     } else {
@@ -3101,85 +3127,108 @@ function materializeConversationBookmark(bookmark, conversationTurns) {
   };
 }
 
-// The transcript of a chat bookmark, by bookmark ID alone: it loads beside
-// the bookmark detail instead of after it. The caller checks
-// `chatId` against the detail's chat. A bookmark without a chat answers with
-// no chat and no turns.
-async function loadBookmarkConversationOnce(bookmarkId) {
-  if (!auth.currentUser) return { chatId: "", turns: [], running: null };
-  const bookmark = { id: bookmarkId };
-  let chatId = null;
-  const requestUser = auth.currentUser;
-  const requestUid = requestUser.uid;
-  const requestGeneration = authState.generation;
-  const idToken = await requestUser.getIdToken(false);
-  if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
-    throw new Error("The account changed while this chat was loading.");
+// One page of a chat's transcript, by bookmark ID alone. ``cursor`` is the one
+// the page before named.
+async function loadConversationPage(bookmarkId, { cursor = "", limit, request: { user, uid, generation } }) {
+  const idToken = await user.getIdToken(false);
+  const sameAccount = () => {
+    if (!isCurrentAuthenticatedUser(uid, generation)) throw new Error("The account changed while this chat was loading.");
+  };
+  sameAccount();
+  const path = "/bookmarks/" + encodeURIComponent(bookmarkId)
+    + "/conversation?order=newest&limit=" + limit
+    + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
+  // A chat of the user's own plan is asked for at their computer (connect.js).
+  const request = [path, {
+    headers: { "Authorization": "Bearer " + idToken }
+  }];
+  const response = await (window.App?.connect?.fetch?.(...request) ?? fetch(...request));
+  sameAccount();
+  // A proxy's page in front of a restarting server is no JSON: its status
+  // still decides whether the chat is asked again.
+  const data = await window.App.readJson(response);
+  sameAccount();
+  if (!response.ok) {
+    const error = new Error(data.detail || (window.App?.connect?.chat?.(bookmarkId) && data.error) || "This chat couldn’t be loaded.");
+    error.retryable = response.status === 429 || response.status >= 500;
+    error.gone = response.status === 403 || response.status === 404;
+    error.code = data.code || "";
+    throw error;
   }
-  const turns = [];
+  const next = data.has_more ? String(data.next_cursor || "") : "";
+  if (data.has_more && !next) throw new Error("This chat’s conversation was incomplete.");
+  return { data, next };
+}
+const conversationRequest = () => ({ user: auth.currentUser, uid: auth.currentUser.uid, generation: authState.generation });
+
+// What a chat opens with, and what is fetched at once further up.
+const FIRST_TURNS = 20;
+const MORE_TURNS = 50;
+// Enough above the newest answer for the page to stand on, also where most of
+// the first page's turns are not shown (a comparison never finished).
+const ENOUGH_TURNS = 4;
+
+// The newest part of a chat's transcript: it loads beside the bookmark detail
+// instead of after it. The caller checks `chatId` against the detail's chat. A
+// bookmark without a chat answers with no chat and no turns. Where earlier
+// turns are left, the oldest one says so (chat-pages.js).
+// ``reached(turns)``: false while a turn is missing that has to be there from
+// the start, the one the chat was left at or a search has found.
+async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
+  if (!auth.currentUser) return { chatId: "", turns: [], running: null };
+  const request = conversationRequest();
+  let chatId = null;
+  let turns = [];
   const seenTurnIds = new Set();
   const seenCursors = new Set();
   // An Agent turn still running (another tab, another device): agent-chat.js
   // follows it (followRunning). The newest page names it.
   let running = null;
   let cursor = "";
+  // A program from before this order sends the chat from its start, and all of
+  // it is read as it always was.
+  let fromTheEnd = null;
   do {
-    const path = "/bookmarks/" + encodeURIComponent(bookmark.id)
-      + "/conversation?limit=50"
-      + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
-    // A chat of the user's own plan is asked for at their computer (connect.js).
-    const request = [path, {
-      headers: { "Authorization": "Bearer " + idToken }
-    }];
-    const response = await (window.App?.connect?.fetch?.(...request) ?? fetch(...request));
-    if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
-      throw new Error("The account changed while this chat was loading.");
-    }
-    // A proxy's page in front of a restarting server is no JSON: its status
-    // still decides whether the chat is asked again.
-    const data = await window.App.readJson(response);
-    if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
-      throw new Error("The account changed while this chat was loading.");
-    }
-    if (!response.ok) {
-      const error = new Error(data.detail || (window.App?.connect?.chat?.(bookmarkId) && data.error) || "This chat couldn’t be loaded.");
-      error.retryable = response.status === 429 || response.status >= 500;
-      error.gone = response.status === 403 || response.status === 404;
-      error.code = data.code || "";
-      throw error;
-    }
+    const { data, next } = await loadConversationPage(bookmarkId, { cursor, limit: cursor ? MORE_TURNS : FIRST_TURNS, request });
     const pageChat = String(data.chat_id || "");
     if (chatId !== null && pageChat !== chatId) {
       throw new Error("This chat didn’t match its saved conversation.");
     }
     chatId = pageChat;
+    fromTheEnd ??= data.order === "newest";
     if (SERVER_ID.test(chatId)) window.App.agentMcp?.remember(chatId, data.mcp_servers);
-    if (data.running && typeof data.running === "object") running = data.running;
-    (Array.isArray(data.turns) ? data.turns : []).forEach(turn => {
+    if (data.running && typeof data.running === "object" && !(fromTheEnd && cursor)) running = data.running;
+    const page = (Array.isArray(data.turns) ? data.turns : []).filter(turn => {
       const turnId = String(turn?.id || turn?.turn_id || "");
-      if (turnId && seenTurnIds.has(turnId)) return;
+      if (turnId && seenTurnIds.has(turnId)) return false;
       if (turnId) seenTurnIds.add(turnId);
-      turns.push(turn);
+      return true;
     });
-    const nextCursor = data.has_more ? String(data.next_cursor || "") : "";
-    if (data.has_more && !nextCursor) {
-      throw new Error("This chat’s conversation was incomplete.");
-    }
-    if (nextCursor && seenCursors.has(nextCursor)) {
+    turns = fromTheEnd ? [...page, ...turns] : [...turns, ...page];
+    if (next && seenCursors.has(next)) {
       throw new Error("This chat’s conversation repeated a page.");
     }
-    if (nextCursor) seenCursors.add(nextCursor);
-    cursor = nextCursor;
-  } while (cursor);
+    if (next) seenCursors.add(next);
+    cursor = next;
+  } while (cursor && !(fromTheEnd && turns.filter(normalizeConversationTurn).length >= ENOUGH_TURNS && reached(turns)));
+  if (cursor) {
+    // Only turns that are shown can carry the mark.
+    turns = turns.filter(normalizeConversationTurn);
+    turns[0] = { ...turns[0], earlier: { chat: bookmarkId, cursor } };
+  }
   return { chatId: chatId || "", turns, running };
 }
-
+// The turns before a chat's oldest one here (chat-pages.js), as its view has them.
+async function loadEarlierPage(bookmarkId, cursor) {
+  const { data, next } = await loadConversationPage(bookmarkId, { cursor, limit: MORE_TURNS, request: conversationRequest() });
+  return { turns: (data.turns || []).map(normalizeConversationTurn).filter(Boolean), cursor: next };
+}
 async function loadBookmarkConversation(bookmarkId) {
   try {
-    return await loadBookmarkConversationOnce(bookmarkId);
+    return await loadBookmarkConversationOnce(bookmarkId, turns => !turnMissing(bookmarkId, turns));
   } catch (error) {
     if (!error?.retryable) throw error;
-    return await loadBookmarkConversationOnce(bookmarkId);
+    return await loadBookmarkConversationOnce(bookmarkId, turns => !turnMissing(bookmarkId, turns));
   }
 }
 
@@ -3266,6 +3315,10 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
     }
     window.App?.followup?.reset?.();
     window.App?.bookmarkSession?.restore?.(sourceBookmark?.id);
+    // What this page has of its earlier turns stays with them.
+    if (materialized.historyTurns.length) {
+      window.App?.chatPages?.learn(sourceBookmark?.id || "", [...materialized.historyTurns, materialized.currentTurn]);
+    }
     // One step, never emptied first: turns already on the page stay
     // (thread-history.js renderStoredTurns).
     window.App?.followup?.renderStoredTurns?.(materialized.historyTurns.length
@@ -3725,6 +3778,15 @@ async function loadBookmarkView(bookmarkId) {
   return { bookmark, turns, conversationLoadFailed, running, asked };
 }
 function bookmarkChangesOf(bookmarkId) { return bookmarkChanges.get(bookmarkId) || 0; }
+// {bookmarkId, turnId}: the message a chat is being opened at (chat-search.js).
+let bookmarkTurnWanted = null;
+// The turn a chat is to be opened at, "" once it is among ``turns``: it can
+// stand further up than the newest page reaches.
+function turnMissing(bookmarkId, turns) {
+  const turnId = bookmarkTurnWanted?.bookmarkId === bookmarkId ? bookmarkTurnWanted.turnId
+    : window.App.readingPlace?.turnOf?.(bookmarkId, turns[turns.length - 1]);
+  return turnId && !turns.some(turn => String(turn.id || turn.turn_id) === turnId) ? turnId : "";
+}
 function noteBookmarkChange(bookmarkId) {
   bookmarkChanges.set(bookmarkId, bookmarkChangesOf(bookmarkId) + 1);
   bookmarkDetailCache.delete(bookmarkId);
@@ -3801,11 +3863,12 @@ function patchCachedBookmark(bookmarkId, patch) {
   if (detail) bookmarkDetailCache.set(bookmarkId, { ...detail, ...patch });
 }
 // What a chat's view is made of, to tell whether a background check found
-// anything new.
-function bookmarkViewSignature(view) {
+// anything new. ``count``: only its newest turns, as many as the other view
+// has: how far back each was read says nothing.
+function bookmarkViewSignature(view, count = Infinity) {
   return JSON.stringify([view.bookmark?.timestamp || null, view.bookmark?.title || "", view.bookmark?.responses?.consensus?.length || 0,
     view.bookmark?.share_result_id || "",
-    (view.turns || []).map(turn => [turn.id || turn.turn_id, turn.status, turn.agent_review?.status, String(turn.consensus || "").length]),
+    (view.turns || []).slice(-count).map(turn => [turn.id || turn.turn_id, turn.status, turn.agent_review?.status, String(turn.consensus || "").length]),
     view.running?.id || null]);
 }
 
@@ -3864,7 +3927,8 @@ async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
     // A transcript that failed to load says nothing new: the full view on
     // screen stays, and so does its cache entry.
     if (!stillShown || fresh.conversationLoadFailed || fresh.outdated) return;
-    if (!shown || bookmarkViewSignature(fresh) !== bookmarkViewSignature(latest)) {
+    const both = Math.min(fresh.turns?.length || 0, latest?.turns?.length || 0) || Infinity;
+    if (!shown || bookmarkViewSignature(fresh, both) !== bookmarkViewSignature(latest, both)) {
       if (opened && performance.now() - openedAt < UNREAD_MS) window.App.agentReview?.unread(document.getElementById("agentAnswerBody"));
       loadSingleBookmarkUI(fresh.bookmark, fresh.turns, { conversationLoadFailed: fresh.conversationLoadFailed,
         running: fresh.running, unasked: true });
@@ -3891,10 +3955,12 @@ async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
 // load, a turn that ended), nobody chose: any choice comes first.
 // Such an opening closes nothing that was opened by hand: no menu, no page
 // over the chat, no refusal under the field.
+// ``turnId``: a message that has to be there once the chat is.
 window.openBookmark = (bookmarkId, options = {}) => window.App.runRegistry.choose(bookmarkId,
   wanted => openChosenBookmark(bookmarkId, wanted, options), options);
-async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked = false }) {
+async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked = false, turnId = "" }) {
   const registry = window.App.runRegistry;
+  bookmarkTurnWanted = turnId ? { bookmarkId, turnId } : null;
   if (!bookmarkWriteAllowed(auth.currentUser?.uid, bookmarkId)) return false;
   // The chat on screen gets its new answer by itself: no skeleton takes the
   // place of what is being read, and a chat that stands there whole keeps
@@ -3958,6 +4024,12 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   // A chat seen a moment ago is there at once and checked in the background;
   // only a change since then redraws it, without moving the reader.
   let cached = bookmarkViewCache.get(bookmarkId);
+  // Not where the message it is opened at is further up than this page has it.
+  const missing = cached && turnMissing(bookmarkId, cached.turns || []);
+  if (missing && window.App.chatPages?.has(bookmarkId, missing) === false) {
+    bookmarkViewCache.delete(bookmarkId);
+    cached = null;
+  }
   if (cached) {
     bookmarkViewCache.delete(bookmarkId);
     bookmarkViewCache.set(bookmarkId, cached);
@@ -4310,7 +4382,11 @@ function openableRow(target) {
 document.addEventListener("pointerdown", event => {
   if (event.pointerType !== "mouse" || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
   const row = window.App.chatSelect?.active?.() ? null : openableRow(event.target);
-  if (row) loadBookmarkAhead(row.dataset.id);
+  if (!row) return;
+  // Found by its words: it opens at that message.
+  const turnId = window.App.chatSearch?.hitOf(row)?.turn_id;
+  bookmarkTurnWanted = turnId ? { bookmarkId: row.dataset.id, turnId } : null;
+  loadBookmarkAhead(row.dataset.id);
 });
 document.addEventListener("click", event => {
   const container = document.getElementById("bookmarksContainer");
@@ -4393,20 +4469,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   openBookmarkMenu = { menu, button, row };
   // Read at every key: "Move to project" fills the menu anew (chat-projects.js).
   const menuItems = () => [...menu.querySelectorAll(".bookmark-menu-item")];
-  const focusItem = index => {
-    const items = menuItems();
-    items[(index + items.length) % items.length]?.focus({ preventScroll: true });
-  };
-  menu.addEventListener("keydown", event => {
-    const items = menuItems();
-    const index = items.indexOf(document.activeElement);
-    if (event.key === "ArrowDown") { event.preventDefault(); focusItem(index + 1); }
-    else if (event.key === "ArrowUp") { event.preventDefault(); focusItem(index - 1); }
-    else if (event.key === "Home") { event.preventDefault(); focusItem(0); }
-    else if (event.key === "End") { event.preventDefault(); focusItem(items.length - 1); }
-    else if (event.key === "Escape") { event.preventDefault(); closeBookmarkMenu({ focus: true }); }
-    else if (event.key === "Tab") closeBookmarkMenu();
-  });
+  window.App.popover?.menuKeys?.(menu, { items: menuItems, close: options => closeBookmarkMenu(options), opener: button });
   menu.addEventListener("click", event => {
     const item = event.target.closest(".bookmark-menu-item");
     if (!item) return;
@@ -4435,7 +4498,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   // Keyboard users land on the first item; after a pointer press the menu
   // itself holds focus, so the arrow keys still reach the items.
   menu.tabIndex = -1;
-  if (keyboard) focusItem(0);
+  if (keyboard) menuItems()[0]?.focus({ preventScroll: true });
   else menu.focus({ preventScroll: true });
 }
 function deleteBookmarkRow(bookmarkId, { trigger = null, keyboard = false } = {}) {
@@ -5024,6 +5087,7 @@ window.App.bookmarkUi = Object.freeze({
     return loadCurrentBookmarkView(bookmarkId);
   },
   remember: rememberBookmarkView,
+  earlierPage: loadEarlierPage,
   refresh(bookmarkId) {
     if (activeBookmarkId() !== bookmarkId || window.App.runRegistry?.isExecuting?.(window.App.runRegistry.visible()?.runId)) return Promise.resolve();
     return checkShownBookmark(bookmarkId, window.App.runRegistry?.visible?.() ? null : bookmarkViewCache.get(bookmarkId));

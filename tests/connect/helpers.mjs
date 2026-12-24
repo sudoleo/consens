@@ -1,3 +1,4 @@
+import { constants, inflateRawSync } from "node:zlib";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -99,6 +100,11 @@ export class FakeServer {
     this.http = http.createServer((request, response) => this.page(request, response)).listen(0, "127.0.0.1");
     this.wss = new WebSocketServer({ server: this.http, maxPayload: 1024 * 1024 });
     this.wss.on("connection", (socket, request) => {
+      if (request.url === "/connect/view") {
+        this.viewer = new Viewer(socket, request.headers);
+        this.viewers = (this.viewers || 0) + 1;
+        return;
+      }
       this.lines += 1;
       this.socket = socket;
       this.headers.push(request.headers);
@@ -191,6 +197,59 @@ export class FakeServer {
     this.wss.close();
     this.http.close();
     this.http.closeAllConnections();
+  }
+}
+
+/** The server's end of the line for running projects, as app/services/connect_views.py speaks it. */
+export class Viewer {
+  constructor(socket, headers) {
+    Object.assign(this, { socket, headers, next: 0, pipes: new Map(), said: [] });
+    socket.on("message", (data) => {
+      const kind = data.readUInt8(0);
+      const pipe = this.pipes.get(data.readUInt32BE(1));
+      const body = data.subarray(5);
+      this.said.push(kind);
+      if (!pipe) return;
+      if (kind === 16) pipe.opened = JSON.parse(body.toString());
+      else if (kind === 17) Object.assign(pipe, { refused: body.toString(), over: true });
+      else if (kind === 2) {
+        pipe.parts.push(Buffer.from(body));
+        if (pipe.refill) this.send(5, pipe.id, body.length);
+      } else if (kind === 5) pipe.room += body.readUInt32BE(0);
+      else if (kind === 3) pipe.over = true;
+      else if (kind === 4) Object.assign(pipe, { over: true, broken: true });
+    });
+    socket.send("ready");
+  }
+
+  send(kind, id, body = Buffer.alloc(0)) {
+    const bytes = typeof body === "number" ? Buffer.alloc(4) : Buffer.from(body);
+    if (typeof body === "number") bytes.writeUInt32BE(body);
+    const head = Buffer.alloc(5);
+    head.writeUInt8(kind);
+    head.writeUInt32BE(id, 1);
+    this.socket.send(Buffer.concat([head, bytes]));
+  }
+
+  open(view, { window = 128 * 1024, refill = true } = {}) {
+    this.next += 1;
+    const pipe = { id: this.next, parts: [], room: 0, refill, size: () => pipe.parts.reduce((sum, part) => sum + part.length, 0),
+      // Read as far as it came: a stream that is not over yet has no end.
+      text: () => (pipe.parts.length ? inflateRawSync(Buffer.concat(pipe.parts), { finishFlush: constants.Z_SYNC_FLUSH }).toString() : "") };
+    this.pipes.set(pipe.id, pipe);
+    this.send(1, pipe.id, view);
+    this.send(5, pipe.id, window);
+    return pipe;
+  }
+
+  /** One request of a browser's. Resolves to the whole answer, or `refused`. */
+  async get(view, address = "/") {
+    const pipe = this.open(view);
+    await until(() => pipe.opened || pipe.over);
+    if (pipe.refused) return { refused: pipe.refused };
+    this.send(2, pipe.id, `GET ${address} HTTP/1.1\r\nhost: localhost:${pipe.opened.port}\r\nconnection: close\r\n\r\n`);
+    await until(() => pipe.over, 15_000);
+    return { ...pipe.opened, broken: pipe.broken, text: pipe.text() };
   }
 }
 

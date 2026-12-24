@@ -223,3 +223,83 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         for one in (desk, phone):
             if one:
                 one.context.close()
+
+
+def test_a_change_of_the_persons_own_in_the_way_is_named_before_and_kept_after(browser, server, tmp_path):
+    project = tmp_path / "shop"
+    project.mkdir()
+    ground = "".join(f"zeile {number}\n" for number in range(1, 41))
+    (project / "preis.txt").write_text(ground, encoding="utf-8")
+    (project / "texte.txt").write_text(ground, encoding="utf-8")
+    theirs = ground.replace("zeile 20\n", "zeile 20, von mir\n")
+    pictures = Path(os.environ.get("AGENT_SCREENSHOTS") or tmp_path)
+    pictures.mkdir(parents=True, exist_ok=True)
+    desk = Device(browser, server, DESKTOP, pictures, "echt-eigenes")
+    page, person = desk.page, None
+
+    def shots(name, at):
+        for width, height in ((1440, 900), (390, 844), (320, 568)):
+            page.set_viewport_size({"width": width, "height": height})
+            page.wait_for_timeout(350)
+            at.evaluate("node => node.scrollIntoView({ block: 'start' })")
+            page.wait_for_timeout(250)
+            assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "nothing stands out at the side"
+            desk.shot(f"{name}-{width}")
+        page.set_viewport_size({"width": 1440, "height": 900})
+
+    try:
+        person = Person(server, tmp_path / "home", page.evaluate("() => App.connectSetup.newPairing()")["code"])
+        person.does("grant", level="all")
+        person.does("folder", path=str(project))
+        for _ in range(100):
+            page.evaluate("() => App.connect.load({ force: true })")
+            if page.evaluate("() => App.connect.devices()[0]?.access >= 1 && App.connect.devices()[0].providers.claude?.state === 'ready'"):
+                break
+            page.wait_for_timeout(200)
+        page.evaluate("id => App.agentChat.choosePlan(App.connect.entry('plan:claude:opus#' + id))", person.device)
+        page.evaluate("() => App.connectAccess.reload()")
+        page.wait_for_function("id => App.connectAccess.of(id)?.key.state === 'allowed' && App.connectAccess.of(id)?.folders?.length", arg=person.device)
+        page.evaluate("id => App.connectAccess.choose('folder', App.connectAccess.of(id).folders[0])", person.device)
+        page.evaluate("id => { App.connectSeveral.set(true); App.connectSeveral.flip('plan:chatgpt:gpt-test#' + id); }", person.device)
+        changed = {"preis.txt": ground.replace("zeile 20\n", "zeile 20, von der KI\n"), "texte.txt": ground.replace("zeile 20\n", "zeile 20, neu\n")}
+        sends(page, f"save {json.dumps(changed)}")
+        page.locator(".several-take:visible").nth(1).wait_for(timeout=20000)
+
+        # Meanwhile the person works on both, on one of them at the same place.
+        (project / "preis.txt").write_text(theirs, encoding="utf-8")
+        (project / "texte.txt").write_text(ground.replace("zeile 2\n", "zeile 2, von mir\n"), encoding="utf-8")
+        page.locator(".several-take:visible").first.click()
+        rows = page.locator(".several-missing .agent-changes-file")
+        expect(rows).to_have_count(2, timeout=15000)
+        expect(rows.nth(0).locator(".agent-changes-kind")).to_have_text("Auch im Projekt geändert")
+        expect(rows.nth(1).locator(".agent-changes-kind")).to_have_count(0)
+        shots("vorher", page.locator(".several-missing"))
+        page.set_viewport_size({"width": 320, "height": 568})
+        expect(rows.nth(0).locator(".agent-changes-kind")).to_be_visible()
+        page.set_viewport_size({"width": 1440, "height": 900})
+
+        # The AI takes its own version of both, and says nothing of it.
+        sends(page, "carry")
+        box = page.locator(".changed-files:visible").last
+        row = box.locator(".changed-files-item", has_text="preis.txt")
+        expect(row.locator(".changed-files-kind")).to_have_text("Andere Änderung ersetzt", timeout=20000)
+        row.locator(".changed-files-file").click()
+        expect(row.locator(".file-diff-line.is-removed")).to_contain_text("zeile 20, von mir")
+        with page.expect_download() as given:
+            row.get_by_role("button", name="Vorherige Fassung herunterladen").click()
+        assert given.value.suggested_filename == "preis.txt"
+        assert Path(given.value.path()).read_text(encoding="utf-8") == theirs
+        shots("nachher", box)
+        page.emulate_media(color_scheme="dark")
+        shots("nachher-dunkel", box)
+
+        # Saved like that, and shown the same after a reload.
+        page.reload()
+        desk.ready()
+        page.locator(".sidebar .bookmark").first.click()
+        expect(row.locator(".changed-files-kind")).to_have_text("Andere Änderung ersetzt", timeout=20000)
+        assert not desk.errors
+    finally:
+        if person:
+            person.close()
+        desk.context.close()

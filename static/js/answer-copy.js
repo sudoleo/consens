@@ -4,6 +4,7 @@
 // clipboard (Copy consensus in consensus-actions.js copies through it too).
 // Export: window.App.answerCopy {button, opener, clean, text, payload, write}.
 // (write: also what copies one table of an answer, markdown-stream.js.)
+// and window.App.copyText (text, button) for a line of text elsewhere.
 // Uses window.App.sourceRefs (sources.js) and App.answerTail
 // (agent-workspace.js) at runtime.
 // =====================================================================
@@ -123,6 +124,36 @@
     if (copied) return;
     if (!navigator.clipboard?.writeText) throw new Error("Copy unavailable");
     await navigator.clipboard.writeText(words);
+  }
+
+  // Copies `text`; the button `trigger` says so for a moment (its label comes
+  // back). Part of the start: Safari lets a page copy only right after the
+  // click, not once it has loaded something first.
+  async function copyText(text, trigger) {
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch (_) {
+      ok = false;
+    }
+    if (!ok) {
+      App.toast?.({ message: "Copy to clipboard failed.", tone: "error" });
+      return false;
+    }
+    if (trigger) {
+      clearTimeout(trigger.__copiedTimer);
+      if (!trigger.dataset.label) trigger.dataset.label = trigger.textContent;
+      trigger.textContent = "Copied";
+      trigger.classList.add("is-copied");
+      trigger.__copiedTimer = setTimeout(() => {
+        trigger.textContent = trigger.dataset.label;
+        trigger.classList.remove("is-copied");
+      }, 1600);
+    }
+    return true;
   }
 
   // The cell under an answer: the build of Watch and Share (watch.js,
@@ -343,5 +374,6 @@
     if (!row.parentNode || (!sharedRow && after.nextElementSibling !== row)) after.after(row);
   }
 
+  App.copyText = copyText;
   App.answerCopy = { button: syncAnswerCopyButton, opener, clean, text, payload, write };
 })();

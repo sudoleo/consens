@@ -42,11 +42,13 @@
 @import url('./css/helpers.css');
 /* The panel beside such a chat (connect-panel.js); after the panel it is built on. */
 @import url('./css/connect-panel.css');
+@import url('./css/connect-projects.css');
 /* Several models of those plans at once (connect-several.js). */
 @import url('./css/several.css');
 @import url('./css/project-changes.css');
 @import url('./css/plan-review.css');
 @import url('./css/connect-access.css');
+@import url('./css/file-diff.css');
 @import url('./css/changed-files.css');
 @import url('./css/line-notes.css');
 @import url('./css/chat-scroll.css');

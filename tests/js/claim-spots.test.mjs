@@ -15,7 +15,7 @@ afterEach(() => {
 
 // `markdown` loads the vendored Markdown library as the app does: with it,
 // stripMarkdown keeps an unpaired "**" (the bundle-free fallback drops it).
-const MARKDOWN = ["static/vendor/marked/12.0.2/marked.min.js", "static/vendor/dompurify/3.4.17/dist/purify.min.js"];
+const MARKDOWN = ["static/vendor/marked/12.0.2/marked.min.js", "static/vendor/dompurify/3.5.2/dist/purify.min.js"];
 
 function boot(html, mode = null, { markdown = false } = {}) {
   const env = loadScripts([...(markdown ? MARKDOWN : []),

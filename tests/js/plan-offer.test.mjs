@@ -17,6 +17,7 @@ async function boot({ devices = [], plans = { chatgpt: true }, storage = {}, has
   const opened = [], logins = [], toasts = [];
   ctx = loadScripts(['static/js/user-settings.js', 'static/js/connect.js', 'static/js/plan-offer.js'], {
     before(w) {
+      if (handheld) Object.defineProperty(w.navigator, 'userAgent', { value: 'iPhone', configurable: true });
       w.Date = Date;
       w.localStorage.setItem('consensio.settingsReset', '2026-10-12');
       Object.entries(storage).forEach(([key, value]) => w.localStorage.setItem(key, JSON.stringify(value)));
@@ -24,7 +25,7 @@ async function boot({ devices = [], plans = { chatgpt: true }, storage = {}, has
       w.auth = { currentUser: user };
       w.App = { withRequestDeadline: run => run(new AbortController().signal), authState: { known: true, uid: user?.uid || '' },
         planAccess: user && { uid: user.uid, plans }, toast: item => toasts.push(item.message),
-        openAuthModal: (...args) => logins.push(args), connectSetup: { open: () => opened.push(true), handheld: () => handheld } };
+        openAuthModal: (...args) => logins.push(args), connectSetup: { open: () => opened.push(true) } };
       w.fetch = async url => new Response(JSON.stringify(String(url).endsWith('/settings')
         ? { settings, revision: 1, field_revisions: {} } : { devices, apps: {}, mail: true }), { status: 200 });
     },

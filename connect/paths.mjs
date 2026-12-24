@@ -27,6 +27,23 @@ export function locate(env = process.env) {
 
 const temporaryName = (file) => `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
 
+const UNFINISHED = /\.(\d+)\.[0-9a-f]{8}$/;
+
+/**
+ * New files whose program died before they had their place. `names`: only what
+ * was to become one of these, for where others write as well.
+ */
+export function sweepUnfinished(dir, names = null) {
+  let found = [];
+  try {
+    found = fs.readdirSync(dir);
+  } catch { /* none there */ }
+  for (const name of found) {
+    const [end, pid] = UNFINISHED.exec(name) || [];
+    if (end && (!names || names.includes(name.slice(0, -end.length))) && Number(pid) !== process.pid && dead(Number(pid))) sweep(path.join(dir, name));
+  }
+}
+
 /** What this program and its installers put into `home`. Whole names only: other tools and the user keep something there as well. */
 export function ownNames({ home, files: _, ...paths }) {
   const own = new Set([...Object.values(paths).map((file) => path.basename(file)), "node", "device.json.lock", "settings.json.lock", "connect.log.1", "connect.sock", "connect.sock.claim"]);
@@ -87,12 +104,18 @@ export function sweep(target) {
   } catch { /* in use */ }
 }
 
-export function dropTmp(paths) {
+/** The folder of a program that has not cleared it away, or "": it runs, or it crashed. */
+export function leftTmp(paths) {
   let target = "";
   try {
     target = fs.readlinkSync(paths.tmp);
   } catch { /* none, or a folder on Windows */ }
-  if (/^(\/private)?\/tmp\/c-\w{6}$/.test(target)) sweep(target);
+  return /^(\/private)?\/tmp\/c-\w{6}$/.test(target) ? target : "";
+}
+
+export function dropTmp(paths) {
+  const left = leftTmp(paths);
+  if (left) sweep(left);
   sweep(paths.tmp);
 }
 

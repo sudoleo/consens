@@ -182,7 +182,7 @@
   function size(bytes) {
     const value = Number(bytes) || 0;
     if (!value) return '';
-    if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+    if (value >= 1024 * 1024) return `${App.format.number(value / (1024 * 1024), { digits: 1 })} MB`;
     return `${Math.max(1, Math.round(value / 1024))} KB`;
   }
   function expiry(file) {
@@ -224,24 +224,25 @@
   }
   // A card's mark becomes its first page; under its name its type and pages.
   function previewMark(mark, meta, item, extra = []) {
-    const viewer = App.fileViewer;
-    if (!viewer) return;
-    const type = viewer.describe(item);
+    const type = App.fileKinds.describe(item);
     const say = () => {
       const pages = pageCounts.get(item.key);
       const unit = type.family === 'presentation' || type.family === 'spreadsheet' ? type.family : 'page';
       // Each part in the page's language (countText translates with the number).
-      meta.textContent = [App.t(type.label), pages ? viewer.countText(unit, pages) : '', ...extra.map(part => App.t(part))]
+      meta.textContent = [App.t(type.label), pages ? App.fileKinds.countText(unit, pages) : '', ...extra.map(part => App.t(part))]
         .filter(Boolean).join(' · ');
       meta.hidden = false;
     };
     say();
-    viewer.thumbnail(mark, item, info => {
+    if (type.view !== 'pdf') return;
+    const draw = () => App.fileViewer?.thumbnail?.(mark, item, info => {
       // A landscape PDF is a deck: its pages are slides.
       if (type.family === 'pdf' && info.landscape) type.family = 'presentation';
       pageCounts.set(item.key, info.pages);
       say();
     });
+    if (App.later?.ready('file-viewer') !== false) draw();
+    else App.later.load('file-viewer', { quiet: true }).then(there => { if (there) draw(); });
   }
   function previewHint() {
     const hint = node('span', 'agent-file-preview-hint', 'Preview');
@@ -503,7 +504,7 @@
     main.append(name);
     // A file the preview can show (file-viewer.js): mark, name and the
     // word Preview are one button, as a document's row.
-    const item = available(file) && App.fileViewer?.previews(file) ? previewItem(chatId, file) : null;
+    const item = available(file) && App.fileKinds.previews(file) ? previewItem(chatId, file) : null;
     const typeMeta = item ? node('span', 'agent-file-kind') : null;
     if (typeMeta) { main.append(typeMeta); type.classList.add('agent-file-thumb'); previewMark(type, typeMeta, item); }
     const origin = mailOrigin(file);
@@ -542,7 +543,7 @@
     return wrap;
   }
   function answerTail(body) {
-    for (const slot of [body?._missing?.host, body?._changedFiles?.box, body?._documents, body?._pages, body?._pictures]) {
+    for (const slot of [body?._missing?.host, body?._changedFiles?.box, body?._projects, body?._documents, body?._pages, body?._pictures]) {
       if (slot?.isConnected && slot.parentNode === body.parentNode && !slot.hidden) return slot;
     }
     return body;
@@ -841,7 +842,7 @@
       page: web?.page || '', host: web?.host || '', ...(file.picture === 'svg' ? { picture: 'svg' } : {}),
       ...(own ? {} : { removable: false }) };
     open.addEventListener('click', () => {
-      const set = figure.closest('.md-picture-line, .agent-answer-pictures');
+      const set = figure.closest('.md-picture-line, .agent-answer-pictures, .agent-activity-content');
       const figures = set ? [...set.querySelectorAll('.agent-vm-picture')].filter(item => item._picture) : [figure];
       App.attachments?.openStored?.({ ...figure._picture, gallery: figures.map(item => item._picture),
         index: Math.max(0, figures.indexOf(figure)) });
@@ -867,6 +868,15 @@
     if (confirmKey === key) {
       figure.append(confirmation(key, `Remove ${file.name}? The agent can no longer use it in this chat.`, 'Remove file', [file]));
     }
+    return figure;
+  }
+  // In the line of a step: the picture alone, without a name or buttons of its own.
+  function pageView({ id, width, height }, title) {
+    const chatId = chatOnScreen();
+    if (!chatId) return null;
+    const figure = pictureCard(chatId, { id, name: `${title || 'Page'}.jpg`, mime: 'image/jpeg', kind: 'page_view', width, height }, 'step');
+    figure.lastElementChild.remove();
+    figure.classList.add('is-step');
     return figure;
   }
   // The address a frame loads a shared page from, and how long a load under
@@ -1246,7 +1256,11 @@
       return Promise.resolve();
     }
     if (chatId !== chat || uid !== owner) {
+      // The first answer of a chat stands there before the chat is known here:
+      // the pictures of its steps still wait to come near the screen.
+      const waits = chat ? [] : [...document.querySelectorAll('.agent-vm-picture.is-step')].filter(figure => figure._whenNear);
       reset(); chat = chatId; owner = uid;
+      for (const figure of waits) whenNear(figure, figure._whenNear);
       if (!force && knownEmpty(chatId)) { data = { files: [] }; project(); return Promise.resolve(); }
       project();
       return schedule();
@@ -1314,7 +1328,7 @@
         // Offline or unreachable is the message's problem, not the file's:
         // the run says so and puts the message back (agent-chat.js failRun).
         if (['offline', 'unreachable', 'timeout'].includes(App.userError.kind(failure))) throw failure;
-        throw new Error(`Couldn’t upload ${file.name}. ${fileError(failure, 'upload')}`);
+        throw new Error(App.t('Couldn’t upload {name}. {reason}', { name: file.name, reason: App.t(fileError(failure, 'upload')) }));
       }
       if (!App.runRegistry.isAuthCurrent(context) || signal.aborted) { stopped(); throw new DOMException('Stopped', 'AbortError'); }
       result.push(data.file); waiting(index + 1);
@@ -1415,6 +1429,6 @@
     reset(); chat = ''; owner = ''; beside.clear(); openState.versions.clear(); hideAll();
   });
   App.agentWorkspace = { refresh, upload, request, button, download, openFile, openPreview, pageAddress, pageFrame,
-    removeFile, renderTurnResources, besideFiles, demo };
+    removeFile, renderTurnResources, besideFiles, pageView, demo };
   App.answerTail = answerTail;
 })();

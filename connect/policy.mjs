@@ -74,7 +74,13 @@ const TOOL_WAIT = 24 * 3600;
 const TOOL_TOKENS = 25_000;
 
 /** What the agent of a chat can do with helpers (helpers.mjs). */
-export const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper"];
+const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_helper"];
+/** And with programs that go on after its answer (projects_tool.mjs). */
+const PROJECT_TOOLS = ["start_project", "running_project"];
+/** And with the page of such a program (looks.mjs). */
+const PAGE_TOOLS = ["look_at_page", "act_on_page"];
+/** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by
@@ -143,13 +149,14 @@ const PRIVATE = {
 
 /**
  * Hooks of the person's or a project's are not read at all, as no settings of
- * theirs are (`--setting-sources ""`). `hears`: this program has one of its
- * own (claude.mjs), which the switch would turn off as well.
+ * theirs are (`--setting-sources ""`). `own`: this program has some of its own
+ * (claude.mjs), which the switch would turn off as well.
  */
-const privateFor = (hears) => ({ ...PRIVATE, ...(hears ? {} : { disableAllHooks: true }) });
+const privateFor = (own) => ({ ...PRIVATE, ...(own ? {} : { disableAllHooks: true }) });
 
 export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own", reads = [], hears = false, delegate = false }) {
-  if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...privateFor(hears) };
+  const own = hears || Boolean(given);
+  if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...privateFor(own) };
   const rule = rulePath(workspace);
   const asks = given === "asks";
   const commands = Boolean(given) && !asks;
@@ -163,7 +170,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
-      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? HELPER_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
+      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
       ...(asks ? { ask: ["Bash"] } : {}),
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
@@ -195,7 +202,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       },
       credentials: { preset: "standard" },
     },
-    ...privateFor(hears),
+    ...privateFor(own),
   };
 }
 
@@ -268,7 +275,7 @@ export const claudeReviewArgs = ({ settingsFile, promptFile, model, effort, side
  */
 export function claudeMendSettings(options) {
   const { permissions, sandbox } = claudeSettings({ ...options, access: "own" });
-  const helpers = options.delegate ? HELPER_TOOLS.map((name) => `mcp__consens__${name}`) : [];
+  const helpers = options.delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [];
   return {
     permissions: { ...permissions, allow: [], ask: ["Read", "Write", "Edit", "Bash", "WebSearch", "WebFetch", ...helpers] },
     sandbox: { ...sandbox, autoAllowBashIfSandboxed: false },
@@ -329,25 +336,21 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  * cannot read, and not in the environment (`bearer_token_env_var`).
  *
  * `review`: for reading over an answer. Nothing can be written and no picture
- * opened. There and in a folder of the user's the search reads OpenAI's own copy
- * of the web: with "live" the model may open any address, and an address can
- * carry away what it has read. Codex makes "live" of "cached" where commands run
- * with the user's rights (measured), so the provider says it as well.
- * `mend`: for mending one, the same without any search.
+ * opened. `mend`: for mending one, the same.
  *
- * `supports_standalone_web_search`: the current models get no search from the
- * Responses API any more, and Codex gives them its own only where a provider
- * says this. Without it they look for the web with commands or a helper.
+ * `web_search`: Codex itself never searches. It leaves the built-in search out
+ * for the current models, and OpenAI refuses this sign-in at the address of the
+ * one Codex has instead. The search is a tool of this program (websearch.mjs),
+ * and no model ever has two of them.
  */
 export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], tools = null, review: checks = false, mend = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   const review = checks || mend;
-  const cached = review || access === "folder";
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 ${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}
 ${commands === "asks" ? 'approvals_reviewer = "user"' : 'approval_policy = "never"'}
-web_search = "${mend ? "disabled" : cached ? "cached" : "live"}"
+web_search = "disabled"
 project_doc_max_bytes = 0
 project_doc_fallback_filenames = []
 project_root_markers = []
@@ -362,14 +365,13 @@ base_url = ${toml(baseUrl)}
 wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = false
-supports_standalone_web_search = true
 
 [model_providers.openai_chatgpt_plan.auth]
 command = ${toml(tokenCommand[0])}
 args = ${toml(tokenCommand.slice(1))}
 timeout_ms = 30000
 refresh_interval_ms = 300000
-${cached ? "\n[model_providers.openai_chatgpt_plan.capabilities]\nexternal_web_access = false\n" : ""}
+
 [features]
 network_proxy = ${!open(commands)}
 shell_tool = ${Boolean(commands)}
@@ -383,7 +385,7 @@ tool_timeout_sec = ${TOOL_WAIT}
 supports_parallel_tool_calls = true
 default_tools_approval_mode = "approve"
 
-${HELPER_TOOLS.map((name) => `[mcp_servers.consens.tools.${name}]\noutput_token_limit = ${TOOL_TOKENS}\n`).join("\n")}
+${OWN_TOOLS.map((name) => `[mcp_servers.consens.tools.${name}]\noutput_token_limit = ${TOOL_TOKENS}\n`).join("\n")}
 ` : ""}[skills]
 include_instructions = false
 

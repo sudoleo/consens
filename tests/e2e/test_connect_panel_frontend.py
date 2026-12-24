@@ -12,6 +12,7 @@ from test_connect_access import DIFF, FILES, WEBSITE, Station, changed
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, _iso, _json, ask, chat_row, device, frame, open_app, phase4_server, pick, suffix, shot, turn)
 from test_connect_helpers_frontend import FOUR, ONE, THREE, TWO, Team, helper, team, told
+from test_touch_targets import assert_tappable
 import pytest
 
 PROJECT = {"id": WEBSITE, "name": "website", "access": "folder", "keyed": True}
@@ -93,7 +94,7 @@ def calls_for_help(page, helpers):
 
 def fits(page):
     return page.evaluate("""() => { const panel = document.querySelector('#connectPanel'), box = panel.getBoundingClientRect();
-        return document.documentElement.scrollWidth <= innerWidth && [...panel.querySelectorAll('.connect-panel-level:not([inert]) *')].filter(node => node.getClientRects().length && !node.closest('.agent-diff, svg'))
+        return document.documentElement.scrollWidth <= innerWidth && [...panel.querySelectorAll('.connect-panel-level:not([inert]) *')].filter(node => node.getClientRects().length && !node.closest('.file-diff, svg'))
           .every(node => { const at = node.getBoundingClientRect(); return at.left >= box.left - 1 && at.right <= box.right + 1; }); }""")
 
 
@@ -121,7 +122,7 @@ def test_where_the_chat_works_and_what_it_changed(browser, phase4_server, view):
         expect(files.locator("h2")).to_have_text("Änderungen")
         expect(files.locator(".connect-panel-asked")).to_have_text(["Und das Impressum?", QUESTION])
         files.locator(".agent-changes-file").nth(1).click()
-        expect(files.locator(".agent-diff-line.is-added").first).to_contain_text("Schreib uns")
+        expect(files.locator(".file-diff-line.is-added").first).to_contain_text("Schreib uns")
         assert fits(page)
         shot(page, f"leiste-aenderungen-{suffix(view)}")
         files.get_by_role("button", name="Zurück").click()
@@ -272,6 +273,8 @@ def test_a_chat_without_a_project_has_it_too(browser, phase4_server, view):
         expect(top.locator(".connect-panel-made .agent-file-row")).to_have_count(1)
         expect(top.locator(".connect-panel-made")).to_contain_text("kometenkick.html")
         assert fits(page)
+        if view[0] < 700:
+            assert_tappable(page, ".connect-panel-made .agent-files-icon-btn")
         shot(page, f"leiste-dateien-{suffix(view)}")
         page.keyboard.press("Escape")
         calls_for_help(page, team()[1:])
@@ -364,6 +367,8 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
         expect(page.locator(".sidebar .bookmark:visible")).to_have_count(9)
         page.evaluate("() => { document.getElementById('chatSearch').value = ''; filterBookmarks(''); }")
 
+        if phone:
+            assert_tappable(page, ".sidebar .connect-folder-new")
         folders.nth(1).hover()
         page.get_by_role("button", name="Neuer Chat in notizen").click()
         expect(page.locator("#composerAccess")).to_contain_text("notizen")

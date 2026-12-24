@@ -1,11 +1,12 @@
 {
-  "sources": "ef7be6abbbe2",
+  "sources": "ef91f0df6483",
   "inputs": [
     "package-lock.json",
     "package.json",
     "scripts/build_frontend.mjs",
     "scripts/frontend-output.mjs",
     "scripts/frontend-sourcemaps.mjs",
+    "scripts/frontend-styles.mjs",
     "scripts/vendor_frontend.mjs",
     "static/app-ui.js",
     "static/css/admin-benchmark.css",
@@ -39,10 +40,12 @@
     "static/css/connect-access.css",
     "static/css/connect-guide.css",
     "static/css/connect-panel.css",
+    "static/css/connect-projects.css",
     "static/css/connect.css",
     "static/css/consensus-engine.css",
     "static/css/demo-action.css",
     "static/css/diagram.css",
+    "static/css/file-diff.css",
     "static/css/file-viewer.css",
     "static/css/first-run.css",
     "static/css/foundation.css",
@@ -87,6 +90,8 @@
     "static/css/workspace-view.css",
     "static/demo.js",
     "static/firebase.js",
+    "static/js/admin-benchmark.js",
+    "static/js/admin.js",
     "static/js/agent-activity.js",
     "static/js/agent-chat.js",
     "static/js/agent-corrections.js",
@@ -108,6 +113,7 @@
     "static/js/ai-consent.js",
     "static/js/answer-copy.js",
     "static/js/answer-shapes.js",
+    "static/js/answer-share.js",
     "static/js/app-bootstrap.js",
     "static/js/app-core.js",
     "static/js/app-dom-events.js",
@@ -125,6 +131,7 @@
     "static/js/chat-branch.js",
     "static/js/chat-download.js",
     "static/js/chat-list.js",
+    "static/js/chat-pages.js",
     "static/js/chat-projects.js",
     "static/js/chat-scroll.js",
     "static/js/chat-search.js",
@@ -157,6 +164,7 @@
     "static/js/connect-mention.js",
     "static/js/connect-outbox.js",
     "static/js/connect-panel.js",
+    "static/js/connect-projects.js",
     "static/js/connect-reader.js",
     "static/js/connect-scene.js",
     "static/js/connect-search.js",
@@ -176,12 +184,17 @@
     "static/js/draft-files.js",
     "static/js/email-verify.js",
     "static/js/error-reporter.js",
+    "static/js/far-turns.js",
     "static/js/feature-access.js",
     "static/js/feedback-dialog.js",
+    "static/js/file-diff.js",
+    "static/js/file-kinds.js",
     "static/js/file-viewer.js",
     "static/js/first-run.js",
+    "static/js/google-gate.js",
     "static/js/hold-guard.js",
     "static/js/image-zoom.js",
+    "static/js/later.js",
     "static/js/letter-clouds.js",
     "static/js/limits.js",
     "static/js/line-notes.js",
@@ -215,6 +228,7 @@
     "static/js/popover.js",
     "static/js/project-changes.js",
     "static/js/project-instructions.js",
+    "static/js/project-view.js",
     "static/js/push.js",
     "static/js/query-send.js",
     "static/js/read-aloud.js",
@@ -229,6 +243,7 @@
     "static/js/settings-phone.js",
     "static/js/settings-search.js",
     "static/js/share-dialog.js",
+    "static/js/side-button.js",
     "static/js/side-chat.js",
     "static/js/sidebar-order.js",
     "static/js/sidebar-quota.js",
@@ -256,8 +271,8 @@
     "static/js/watch.js",
     "static/js/workspace-view.js",
     "static/style.css",
-    "static/vendor/dompurify/3.4.17/LICENSE",
-    "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+    "static/vendor/dompurify/3.5.2/LICENSE",
+    "static/vendor/dompurify/3.5.2/dist/purify.min.js",
     "static/vendor/highlightjs/11.12.0/LICENSE",
     "static/vendor/highlightjs/11.12.0/es/highlight.min.js",
     "static/vendor/katex/0.19.0/LICENSE",
@@ -683,24 +698,27 @@
     "static/vendor/silvero-vad-js/0.1.0/src/silero_vad.js",
     "static/vendor/silvero-vad-js/0.1.0/src/weights_loader.js",
     "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.bin",
-    "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.manifest.json"
+    "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.manifest.json",
+    "templates/admin.html",
+    "templates/admin_benchmark.html",
+    "templates/index.html"
   ],
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.c999577cde4d.js",
+      "src": "/static/dist/head.44635c62728e.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.191d9ead84ef.js",
+      "src": "/static/dist/auth.ed8a6e38dc4c.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.1b9906b99d98.js",
+      "src": "/static/dist/firebase.779943f054cc.js",
       "module": true,
       "defer": false
     },
@@ -712,21 +730,67 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.906706809023.js",
+      "src": "/static/dist/app.045df5938421.js",
       "module": false,
       "defer": true
     }
   ],
+  "later": [
+    {
+      "name": "settings",
+      "src": "/static/dist/later-settings.d6acff6e737c.js",
+      "style": "/static/dist/later-settings.90dd1541e7e0.css"
+    },
+    {
+      "name": "connect-setup",
+      "src": "/static/dist/later-connect-setup.8f5a37bc8477.js",
+      "style": "/static/dist/later-connect-setup.c455498db65e.css"
+    },
+    {
+      "name": "watches",
+      "src": "/static/dist/later-watches.8dd5bb7a61e6.js",
+      "style": "/static/dist/later-watches.fc9f760ef754.css"
+    },
+    {
+      "name": "google",
+      "src": "/static/dist/later-google.70442cb2dbee.js",
+      "style": "/static/dist/later-google.a1b694828cab.css"
+    },
+    {
+      "name": "workspace-view",
+      "src": "/static/dist/later-workspace-view.afa8fefe28ea.js",
+      "style": "/static/dist/later-workspace-view.04f968ad1541.css"
+    },
+    {
+      "name": "file-viewer",
+      "src": "/static/dist/later-file-viewer.6be400482d2b.js",
+      "style": "/static/dist/later-file-viewer.1db431a27c34.css"
+    },
+    {
+      "name": "project-view",
+      "src": "/static/dist/later-project-view.6edd33580376.js",
+      "style": "/static/dist/later-project-view.c65c01ef7323.css"
+    },
+    {
+      "name": "share",
+      "src": "/static/dist/later-share.96a7a1675987.js",
+      "style": "/static/dist/later-share.4e5470fcb659.css"
+    },
+    {
+      "name": "side-chat",
+      "src": "/static/dist/later-side-chat.229ab4b8c44d.js"
+    }
+  ],
   "styles": {
-    "app": "/static/dist/app.5c7660d998f3.css",
+    "app": "/static/dist/app.b2721852f4fd.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
-    "public": "/static/dist/public.0ace56a3c866.css"
+    "public": "/static/dist/public.8a3314620f7d.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "e57a37f6c92f",
+      "hash": "05522cfe09dd",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -755,9 +819,11 @@
         "static/css/composer.css",
         "static/css/connect-access.css",
         "static/css/connect-panel.css",
+        "static/css/connect-projects.css",
         "static/css/connect.css",
         "static/css/demo-action.css",
         "static/css/diagram.css",
+        "static/css/file-diff.css",
         "static/css/file-viewer.css",
         "static/css/first-run.css",
         "static/css/foundation.css",
@@ -823,7 +889,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "54b20867a528",
+      "hash": "3632c3a2302f",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -840,23 +906,25 @@
     }
   },
   "previous_assets": [
-    "app.24d7c7aed420.css",
-    "app.7fa20872ce27.css",
-    "app.b7f9916b801d.js",
-    "app.b1ee3a3c6bf6.js",
-    "auth.c6559e5cf866.js",
-    "auth.274581eb7f5c.js",
+    "app.d7d0893fe520.css",
+    "app.514459f9a575.css",
+    "app.0d530762380b.js",
+    "app.4ef5527dc6ba.js",
+    "auth.08f2ac757b41.js",
+    "auth.7ca7419f6395.js",
     "demo.e49145651503.js",
     "demo.042e9c330d52.js",
-    "firebase.e5c4618075f7.js",
-    "firebase.9500792a3404.js",
-    "head.e1baa851a8e6.js",
-    "head.5f52070c8027.js",
+    "firebase.6b0723c1d4f2.js",
+    "firebase.1b9906b99d98.js",
+    "head.d7c9e92359d4.js",
+    "head.c999577cde4d.js",
     "home.21dfec0de07d.css",
     "home.387e9047b076.css",
     "landing.012784e6ac01.css",
     "landing.9de411c0a92d.css",
-    "public.1bb4b4459a38.css",
-    "public.d792af7c50b8.css"
+    "later-connect-setup.5b1fb3b5af5c.css",
+    "later-watches.1d12c341e8f9.css",
+    "public.0ace56a3c866.css",
+    "public.1bb4b4459a38.css"
   ]
 }

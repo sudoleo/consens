@@ -75,14 +75,14 @@ export function reasoningSections(text) {
 
 export const TOOLS = {
   command: "vm_exec", read: "vm_read_file", write: "vm_write_file", edit: "vm_edit_file", view: "vm_view_image",
-  search: "web_search", fetch: "read_source", own: "own_tool",
+  search: "web_search", fetch: "read_source", own: "own_tool", browse: "browser",
 };
 
 function toolFields(tool) {
   if (tool.name === "command") {
     return { command: tool.command, ...(tool.output === undefined ? {} : { output: tool.output }), ...(Number.isInteger(tool.exit_code) ? { exit_code: tool.exit_code } : {}) };
   }
-  if (tool.name === "search") return { queries: tool.queries || (tool.query ? [tool.query] : []), ...(tool.sources ? { sources: tool.sources, count: 1 } : {}) };
+  if (tool.name === "search") return { queries: tool.queries || (tool.query ? [tool.query] : []), ...(tool.sources ? { sources: tool.sources, count: 1 } : {}), ...(tool.reason ? { reason: tool.reason } : {}) };
   // What went in and came out can hold anything of the person's. The page shows only which one it was.
   if (tool.name === "own") return { server: tool.server, tool: tool.tool };
   if (tool.name === "fetch") {
@@ -92,6 +92,8 @@ function toolFields(tool) {
     } catch { /* shown without a name */ }
     return { host, ...(tool.state === "succeeded" ? { read: "completed", sources: [{ url: tool.url, title: host }] } : {}) };
   }
+  // `view` is the picture's file of the chat, `page` the beginning of what stood there (looks.mjs).
+  if (tool.name === "browse") return Object.fromEntries(["action", "target", "url", "title", "page", "view", "reason", "sources"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
   return tool.path === undefined ? {} : { path: tool.path };
 }
 
@@ -117,8 +119,8 @@ export class Writer {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    // Helpers are reached only through their entry, and what the person wrote is never lost. Both are few.
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.from_user) saved.push({ ...event });
+    // Helpers and running projects are reached only through their entry, and what the person wrote is never lost. All are few.
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.from_user) saved.push({ ...event });
     this.record("activity", { type: "activity", ...event });
   }
 
@@ -237,15 +239,18 @@ export class Writer {
   }
 
   tool(tool) {
-    this.closeThought();
+    // The end of a command that went on behind the answer (behind.mjs) is no step of its own.
+    const later = tool.behind === false;
+    if (!later) this.closeThought();
     let place = this.tools.get(tool.id);
     if (!place) {
       place = { step: `${this.id}:${tool.id}`, at: this.clock() };
       this.tools.set(tool.id, place);
     }
-    this.acted = true;
+    if (!later) this.acted = true;
     this.activity(place.step, "tool", "tool", {
       name: TOOLS[tool.name] || "other", status: tool.state, started_at: new Date(place.at).toISOString(), ...toolFields(tool),
+      ...(tool.behind === undefined ? {} : { behind: tool.behind }),
       ...(tool.state === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });
   }
@@ -266,6 +271,17 @@ export class Writer {
     });
   }
 
+  /** A program that goes on after the answer (projects_tool.mjs): the page opens it from here. How it stands now is no part of the turn. */
+  project(id, status, { project, command }) {
+    this.closeThought();
+    this.acted = true;
+    const place = this.tools.get(id) || { step: `${this.id}:${id}`, at: this.clock() };
+    this.tools.set(id, place);
+    this.activity(place.step, "tool", "tool", {
+      name: "start_project", status, started_at: new Date(place.at).toISOString(), project, command, ...(status === "running" ? {} : { duration_ms: this.clock() - place.at }),
+    });
+  }
+
   /** What the answer waits for, and later how that ended (holds.mjs). */
   hold(id, data) {
     this.activity("hold", `hold-${id}`, "hold", data);
@@ -275,8 +291,9 @@ export class Writer {
     this.activity(`share:${index}`, "tool", "tool", { name: "vm_share_file", status: "succeeded", path: file.name });
   }
 
-  usage({ input_tokens, output_tokens }) {
-    const usage = { input_tokens, output_tokens };
+  /** `context_tokens`: how much of it was the conversation itself, where searches of their own came on top. */
+  usage({ input_tokens, output_tokens, context_tokens }) {
+    const usage = { input_tokens, output_tokens, ...(context_tokens === undefined ? {} : { context_tokens }) };
     this.turn.agent_usage = usage;
     this.activity("run", "usage", "usage", { usage });
   }

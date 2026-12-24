@@ -91,10 +91,34 @@
       });
     }
 
+    // The line belongs to the run mode as much as to the files: a restored
+    // draft stands there before the mode is known, and switching the mode
+    // changes nothing about the files.
+    function renderProviderNotice(families, incompatible) {
+      const words = incompatible && families.length
+        ? families.map(family => family.label).join(", ") + " paused · No attachment support" : "";
+      let notice = document.getElementById("attachmentProviderNotice");
+      if (!words) { notice?.remove(); return; }
+      if (!notice) {
+        notice = document.createElement("p");
+        notice.id = "attachmentProviderNotice";
+        notice.className = "attachment-provider-notice";
+        notice.setAttribute("role", "status");
+        notice.setAttribute("aria-live", "polite");
+        bar.appendChild(notice);
+      }
+      if (notice.dataset.words !== words) {
+        notice.dataset.words = words;
+        notice.textContent = words;
+        notice.title = attachmentBlockMessage(families);
+      }
+    }
+
     function syncAttachmentCompatibility() {
       const families = attachmentBlockedFamilies();
       const blockedIds = new Set(families.map(family => family.checkId));
       const incompatible = hasSendableAttachments();
+      renderProviderNotice(families, incompatible);
       const message = attachmentBlockMessage(families);
 
       (window.App?.modelPrefs || []).forEach(family => {
@@ -759,8 +783,8 @@
     // (Compare) from its bytes; a Word file there keeps the note below.
     function openInFileViewer(att) {
       const viewer = window.App?.fileViewer;
-      if (!viewer || !att || String(att.mime || "").indexOf("image/") === 0 || !viewer.previews(att)) return false;
-      const type = viewer.describe(att);
+      if (!viewer || !att || String(att.mime || "").indexOf("image/") === 0 || !window.App.fileKinds.previews(att)) return false;
+      const type = window.App.fileKinds.describe(att);
       const label = (String(att.name || "").match(/\.([a-z0-9]{1,5})$/i)?.[1] || type.label).toUpperCase();
       if (att.fileId && window.App?.agentWorkspace?.openPreview) {
         viewer.open({
@@ -1013,7 +1037,7 @@
     }
 
     function formatFileSize(bytes) {
-      if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+      if (bytes >= 1024 * 1024) return window.App.format.number(bytes / (1024 * 1024), { digits: 1 }) + " MB";
       return Math.max(1, Math.round(bytes / 1024)) + " KB";
     }
 
@@ -1319,19 +1343,6 @@
 
         bar.appendChild(chip);
       });
-
-      const blockedFamilies = attachmentBlockedFamilies();
-      if (hasSendableAttachments() && blockedFamilies.length) {
-        const notice = document.createElement("p");
-        notice.id = "attachmentProviderNotice";
-        notice.className = "attachment-provider-notice";
-        notice.setAttribute("role", "status");
-        notice.setAttribute("aria-live", "polite");
-        notice.textContent = blockedFamilies.map(family => family.label).join(", ")
-          + " paused · No attachment support";
-        notice.title = attachmentBlockMessage(blockedFamilies);
-        bar.appendChild(notice);
-      }
 
       syncAttachmentCompatibility();
       // Files arriving from the picker/paste must stay visible on mobile,

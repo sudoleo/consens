@@ -16,7 +16,6 @@
 //   the words alone name nothing to watch.
 //   App.watchComposer.schedulePicker({ schedule, allowed, onChange })
 //     -> { element, value() }
-//   App.watchComposer.weekdayToday()
 (function () {
   'use strict';
   const App = window.App = window.App || {};
@@ -25,16 +24,11 @@
   const TIMED = new Set(['daily', 'weekly']);
   const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
   const DEFAULT_TIME = '08:00';
+  const { intervalLabel, weekdayToday } = App.watchFields;
   // The server's bounds (agent_watches.TASK_MIN_CHARS, TASK_MAX_CHARS, GOAL_MAX_CHARS).
   const TASK_MIN = 8;
   const TASK_MAX = 1000;
   const GOAL_MAX = 200;
-  // The segment's word for each interval (one "watch schedule" context:
-  // German "Täglich", not the preset's "Alltag").
-  const SEGMENTS = { hourly: 'Hourly', every_6_hours: '6 hours', daily: 'Daily', weekly: 'Weekly' };
-  function intervalLabel(value) {
-    return SEGMENTS[value] ? App.t(SEGMENTS[value], null, 'watch schedule') : '';
-  }
   const ICONS = {
     clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
     pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15.6 5.2 3.2 3.2M4.5 19.5l4.3-1.1L20 7.2a2.26 2.26 0 0 0-3.2-3.2L5.6 15.2Z"/></svg>',
@@ -68,9 +62,6 @@
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { return 'UTC'; }
   }
 
-  function weekdayToday(now = new Date()) {
-    return WEEKDAYS[(now.getDay() + 6) % 7];
-  }
 
   // Monday 2026-11-02 + index: the weekday's name in the reader's language.
   function weekdayName(index, style) {
@@ -858,5 +849,5 @@
     };
   }
 
-  App.watchComposer = { create, schedulePicker, scheduleText, intervalLabel, weekdayToday, normalizeSchedule, ORDER, TIMED };
+  App.watchComposer = { create, schedulePicker, scheduleText, normalizeSchedule, ORDER, TIMED };
 })();

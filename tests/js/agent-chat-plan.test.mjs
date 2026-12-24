@@ -18,7 +18,7 @@ const DEVICES = [{ id: DEVICE, name: 'MacBook Pro', platform: 'macos', online: t
 let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
-async function boot({ given = true, agrees = true, turn = {}, ok = true, access = [] } = {}) {
+async function boot({ given = true, agrees = true, turn = {}, ok = true, code = 'provider_busy', access = [], before = null } = {}) {
   const calls = [];
   const streams = [];
   const asked = vi.fn(async options => (agrees && await options.onAgree() ? {} : null));
@@ -32,6 +32,7 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, access 
         getModelOptionLabel: option => option?.textContent || '', firstRun: { ask: asked, apply: vi.fn() }, createModelMark: () => w.document.createElement('i') };
       w.injectMarkdown = (element, markdown) => { element.textContent = markdown; };
       w.acceptPersistedConsensusBookmark = vi.fn();
+      before?.(w);
       w.fetch = vi.fn(async (url, options = {}) => {
         calls.push([options.method || 'GET', String(url)]);
         const data = url === '/agent/connect' ? { enabled: true, devices: DEVICES }
@@ -44,7 +45,7 @@ async function boot({ given = true, agrees = true, turn = {}, ok = true, access 
       w.streamSSERequest = vi.fn(async (url, payload) => {
         const own = w.App.connect.stream(url, payload);
         streams.push(own?.url || url);
-        if (!ok) return { ok: false, status: 200, streamed: true, data: own.frame('error', { code: 'provider_busy', error: 'busy' }) };
+        if (!ok) return { ok: false, status: 200, streamed: true, data: own.frame('error', { code, error: 'busy' }) };
         return { ok: true, data: own.frame('final', { response: 'Answer', chat_id: CHAT, turn_id: 'b'.repeat(32), bookmark_meta: { id: CHAT, title: 'T', provider: 'claude' },
           turn: { id: 'b'.repeat(32), question: 'Question', consensus: 'Answer', ...turn } }) };
       });
@@ -94,8 +95,41 @@ describe('the yes before a message to the own plan', () => {
   });
 });
 
+describe('a message the computer does not take now', () => {
+  it.each([['because this chat still answers elsewhere', true, 'An answer is already running in this chat'],
+    ['because it works on too much', false, 'MacBook Pro is busy right now']])('says so, %s', async (_, another, title) => {
+    const { w, d, send } = await boot({ ok: false, code: 'busy' });
+    w.App.connectTasks = { another: vi.fn(() => another), get: () => null, subscribe() {} };
+    await send('One');
+    w.App.agentChat.project(w.App.runRegistry.list()[0]);
+    expect(d.getElementById('agentPlanCard').textContent).toContain(title);
+  });
+});
+
 describe('a message to a chat whose computer is away', () => {
   afterEach(() => { DEVICES[0].online = true; });
+
+  it.each([['the start screen', false, 1], ['a new chat chosen meanwhile', true, 0]])(
+    'brings its chat along after a reload on %s', async (_, chosen, opened) => {
+      const id = `pc_${DEVICE}_${CHAT}`;
+      const basis = { bookmarkId: id, chatId: id, turnId: 'b'.repeat(32), question: 'One', executionMode: 'agent', title: 'Chat', historyTurns: [],
+        currentTurn: { id: 'b'.repeat(32), question: 'One', consensus: 'Answer', status: 'completed' } };
+      const body = { chat_id: id, question: 'Two', client_request_id: 'req-a', bookmark_id: id, recover_only: false, model_id: PICK.model_id,
+        reasoning_effort: 'default', comparison_models: {}, file_ids: [] };
+      let answer;
+      const { w } = await boot({ before(window) {
+        window.sessionStorage.setItem('agent_pending_runs_owner', JSON.stringify([{ at: Date.now(), title: 'Chat', followup: true, body }]));
+        Object.defineProperty(window, 'streamSSERequest', { get: () => () => new Promise(resolve => { answer = resolve; }), set() {} });
+        window.openBookmark = vi.fn(async () => { window.App.runRegistry.showSavedView({ type: 'bookmark', bookmarkId: id }, basis); return true; });
+      } });
+      await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+      if (chosen) w.App.runRegistry.clearVisible();
+      answer({ ok: false, status: 503, data: { code: 'device_offline' } });
+      await vi.waitFor(() => expect(w.App.runRegistry.list()).toHaveLength(1));
+      expect(w.openBookmark).toHaveBeenCalledTimes(opened);
+      if (opened) expect(w.App.runRegistry.visible().historyTurns).toMatchObject([{ question: 'One' }]);
+      else expect(w.App.runRegistry.visible()).toBeNull();
+    });
 
   async function away({ stored = true, ...options } = {}) {
     const page = await boot(options);
@@ -141,6 +175,46 @@ describe('a message to a chat whose computer is away', () => {
   });
 });
 
+describe('a model of the other side in an open chat', () => {
+  const newChat = (w, d) => {
+    const button = d.createElement('button');
+    button.id = 'newRunButton';
+    button.addEventListener('click', () => w.App.runRegistry.clearVisible());
+    d.body.append(button);
+  };
+
+  it('begins a new chat with the words and the passage of the field', async () => {
+    const { w, d, send, field } = await boot();
+    newChat(w, d);
+    await send('Question');
+    field.value = 'And in general?';
+    w.App.quote.set('Answer');
+    const select = d.getElementById('agentModelDropdown');
+    select.value = 'x';
+    select.dispatchEvent(new w.Event('change', { bubbles: true }));
+    expect(w.App.agentChat.openChat()).toBe('');
+    expect([field.value, w.App.quote.snapshot(), w.App.agentChat.pick()?.device_id]).toEqual(['And in general?', 'Answer', undefined]);
+  });
+
+  it('is called by its first words, not by how the passage is sent', async () => {
+    const { w, send } = await boot();
+    w.App.quote.set('Answer');
+    await send('And in general?');
+    const [, options] = w.fetch.mock.calls.find(([url, options]) => options?.method === 'POST' && String(url).endsWith('/chats'));
+    expect(JSON.parse(options.body).title).toBe('And in general?');
+    expect(w.App.runRegistry.list()[0].question).toContain('Quoted from the previous answer');
+  });
+
+  it('puts a question that got no answer into the field as it was asked', async () => {
+    const { w, d, send, field } = await boot({ turn: { status: 'failed', agent_failure: { code: 'plan_limit' } } });
+    newChat(w, d);
+    w.App.quote.set('One passage');
+    await send('What does this mean?');
+    w.App.agentChat.anotherChat(w.streamSSERequest.mock.calls[0][1].question);
+    expect([field.value, w.App.quote.snapshot()]).toEqual(['What does this mean?', 'One passage']);
+  });
+});
+
 describe('a message on the own plan', () => {
   it.each([[true, 'continue', 'Continue.', true], [undefined, 'retry', 'One', undefined]])('goes on after a cut-off answer (%s) instead of asking again', async (resumable, action, question, resume) => {
     const failure = { code: 'provider_error', ...(resumable ? { resumable } : {}) };
@@ -151,6 +225,18 @@ describe('a message on the own plan', () => {
     await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(2));
     const body = w.streamSSERequest.mock.calls[1][1];
     expect([body.question, body.resume]).toEqual([question, resume]);
+  });
+
+  it('says over an answer that failed what it says after a reload', async () => {
+    const turn = { status: 'failed', agent_failure: { code: 'provider_error' }, agent_duration_ms: 3000 };
+    const { w, d, send } = await boot({ turn });
+    await send('One');
+    w.App.agentChat.project(w.App.runRegistry.list()[0]);
+    const title = d.querySelector('#agentAnswerActivity .agent-activity-title').textContent;
+    const later = d.createElement('div');
+    w.App.agentActivity.renderTurn(later, w.App.runRegistry.list()[0].consensus.completedTurn);
+    expect(title).toMatch(/^Failed after/);
+    expect(later.querySelector('.agent-activity-title').textContent).toMatch(/^Failed/);
   });
 
   it('takes along who the person named at consens, again with a retry, and nobody from a quote or into an answer that goes on', async () => {
@@ -365,6 +451,36 @@ describe('a message on the own plan', () => {
       end();
       await running;
     });
+
+  // Being allowed at the computer takes a moment, and the answer is still for the question that stood there.
+  it.each([['Allow once', 'continue'], ['Don’t allow', 'deny']])('takes the answer to a question of the own computer: %s', async (label, action) => {
+    const { w, d, send } = await boot({ access: ['connect-key', 'connect-access'] });
+    const host = d.createElement('div'); host.id = 'agentHold'; host.hidden = true;
+    d.getElementById('questionInput').before(host);
+    const said = [];
+    w.App.connectAccess = { ...w.App.connectAccess, ready: async () => true };
+    w.App.connectKey = { ...w.App.connectKey, sum: async text => `sum of ${text}`,
+      sent: async ({ body, sign }) => { said.push([sign, body]); return new Response('{"status":"decided"}'); } };
+    const hold = { id: 'b00000000001', at: new Date().toISOString(), timeout_seconds: 43200, kind: 'access', proof: true,
+      access: { kind: 'command', command: 'npm install', why: '', folder: '' } };
+    let end;
+    const stream = w.streamSSERequest.getMockImplementation();
+    w.streamSSERequest.mockImplementation(async (url, payload, signal, handlers) => {
+      handlers.hold.receive(w.App.connect.stream(url, payload).frame('hold', { hold }));
+      await new Promise(resolve => { end = resolve; });
+      return stream(url, payload);
+    });
+    const running = send('Set it up');
+    await vi.waitFor(() => expect(host.querySelector('.agent-hold-card')).not.toBeNull());
+    await vi.waitFor(() => expect(host.querySelector('[data-settling]')).toBeNull());
+    [...host.querySelectorAll('button')].find(button => button.textContent === label).click();
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    expect(said[0][0]).toBe(action !== 'deny');
+    expect(said[0][1]).toMatchObject({ id: hold.id, action });
+    expect(said[0][1].shown).toBe(action === 'deny' ? undefined : `sum of ${JSON.stringify(hold)}`);
+    end();
+    await running;
+  });
 
   it('keeps unread notes out of the next account when the login changes during rendering', async () => {
     const { w } = await boot();

@@ -249,6 +249,8 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 @media (prefers-reduced-motion: reduce) {
   .agent-vm-picture.is-loading .agent-vm-picture-open::after { animation: none; background: none; }
 }
+/* The page as the AI saw it, under its step (agent-activity.js pageView). */
+.agent-vm-picture.is-step { --picture-max-height: 220px; margin-top: var(--space-2); }
 /* A picture whose size the store knows (agent_files.picture_size) keeps
    its own place from the first frame: as wide as it will
    be drawn (its own width, the answer's, or what the height limit allows)
@@ -431,6 +433,8 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
   .agent-files-chip, .agent-files-more, .agent-files-icon-btn, .agent-files-danger, .agent-files-ghost,
   .agent-files-menu-item, .agent-doc-earlier > summary, button.agent-doc-main, .agent-file-open { min-height: 44px; }
   .agent-files-more, .agent-files-icon-btn { width: 44px; }
+  /* The panel gives every button of its own a lower height (agent-chat.css). */
+  .agent-sidebar .agent-files-icon-btn { min-height: 44px; }
   .agent-doc-version .agent-files-chip { min-height: 44px; }
   /* A picture's caption keeps its 32px glyph place; the finger reaches past. */
   .agent-vm-picture-caption :is(.agent-files-icon-btn, .agent-files-more) { position: relative; }

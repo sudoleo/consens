@@ -622,6 +622,11 @@ def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser,
         new_chat = page.locator('.sidebar-footer-row #newRunButton').bounding_box()
         watch = page.locator('.sidebar-footer-row #viewSwitchWatches').bounding_box()
         gear = settings.bounding_box()
+        # The German name is the longer one and keeps the line as well.
+        page.evaluate("() => { document.querySelector('#newRunButton span').textContent = 'Neuer Chat'; }")
+        german = page.locator('#newRunButton').bounding_box()
+        # Safari sets the words a fraction wider: past the 8px gap it needs air.
+        assert german['y'] == new_chat['y'] and german['x'] - watch['x'] - watch['width'] >= 9, (watch, german)
         assert gear['x'] + gear['width'] <= watch['x'] < watch['x'] + watch['width'] <= new_chat['x']
         assert abs(gear['y'] - new_chat['y']) <= 1 and gear['y'] == watch['y']
         listing = page.locator('.sidebar-content').bounding_box()

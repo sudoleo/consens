@@ -117,6 +117,12 @@ describe("App.userError", () => {
     expect(App.userError(App.httpError(response(500, ""), {}))).toBe("Something went wrong on our side. Try again in a moment.");
     expect(App.userError(App.httpError(response(503, ""), {}))).toBe("consens.io can’t be reached right now. Try again in a moment.");
     expect(App.userError(App.httpError(response(401, ""), {}))).toBe("Your session has ended. Log in again.");
+    // The server's label for its log says nothing to a reader; its sentence does.
+    expect(App.userError(App.httpError(response(401, ""), { detail: "Authentication failed" }))).toBe("Your session has ended. Log in again.");
+    expect(App.userError(App.httpError(response(401, ""), { detail: "Log in to use Agent." }))).toBe("Log in to use Agent.");
+    // No token any more (session ended elsewhere): sending again never helps.
+    expect(App.userError(Object.assign(new Error("Firebase: Error (auth/user-token-expired)."), { code: "auth/user-token-expired" }), { context: "send" }))
+      .toBe("Your session has ended. Log in again.");
     expect(App.userError(App.httpError(response(404, ""), { detail: "Not Found" }))).toBe("This is no longer available.");
     expect(App.userError(new Error("Consensus HTTP 503"))).toBe("consens.io can’t be reached right now. Try again in a moment.");
     // FastAPI's validation list is no sentence.

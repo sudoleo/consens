@@ -253,7 +253,7 @@ import XCTest
             XCTAssertLessThanOrEqual(compact.maxX, mic.frame.minX)
             question.typeKey("\n", modifierFlags: .shift)
             question.typeText("5")
-            expectText("4\n5", in: question)
+            let lines = expectLines("4", "5", in: question)
             XCTAssertTrue(options.isHittable && mic.isHittable)
             XCTAssertGreaterThanOrEqual(options.frame.width, 44)
             XCTAssertEqual(options.frame.midY, send.frame.midY, accuracy: 1)
@@ -264,10 +264,10 @@ import XCTest
             XCTAssertGreaterThan(wide.maxX, send.frame.midX)
             XCTAssertEqual(wide.maxY, send.frame.minY, accuracy: 1)
             question.typeKey("\n", modifierFlags: [])
-            XCTAssertTrue(app.buttons["Sent 4|5"].waitForExistence(timeout: 5))
+            let sent = "Sent " + lines.replacingOccurrences(of: "\n", with: "|")
+            XCTAssertTrue(app.buttons[sent].waitForExistence(timeout: 5))
             XCTAssertEqual(question.frame.width, compact.width, accuracy: 1)
 
-            // A synthesized Shift-Return can auto-repeat on a busy simulator.
             // The resize check needs a known draft with the caret away from the end.
             app.buttons["Restore draft"].tap()
             let handle = app.buttons["chat.resize"]
@@ -325,6 +325,19 @@ import XCTest
             let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
             _ = XCTWaiter().wait(for: [typed], timeout: 4)
             XCTAssertEqual(field.value as? String, text, file: file, line: line)
+        }
+
+        /// A synthesized Shift-Return can auto-repeat on a busy simulator, so any
+        /// number of line breaks between the two is right. Returns what stands there.
+        @MainActor private func expectLines(
+            _ first: String, _ last: String, in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+        ) -> String {
+            let typed = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "value MATCHES %@", "\(first)\n+\(last)"), object: field)
+            let result = XCTWaiter().wait(for: [typed], timeout: 4)
+            let text = field.value as? String ?? ""
+            XCTAssertEqual(result, .completed, "The field says \(text.debugDescription)", file: file, line: line)
+            return text
         }
 
         // Use the Debug build's ordinary local origin. No network outside the

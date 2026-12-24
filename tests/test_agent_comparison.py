@@ -604,9 +604,11 @@ def test_later_run_failure_keeps_finished_review_result(store):
     assert [row["status"] for row in saved["agent_review"]["audit"]["reviewers"]] == ["completed", "completed"]
 
 
-@pytest.mark.parametrize("committed,failures", [(False, 1), (True, 1), (False, 3)])
+@pytest.mark.parametrize("committed,failures", [(False, 1), (True, 1), (False, 6)])
 def test_transient_settlement_failure_never_repeats_model_or_leaves_run_pending(store, monkeypatch, committed, failures):
     from google.api_core.exceptions import ServiceUnavailable
+    from app.services import agent_delegation
+    monkeypatch.setattr(agent_delegation, "RECEIPT_RETRY_SECONDS", 0)
     original = store.settle
     failed = []
     def settle(*args, **kwargs):
@@ -624,7 +626,7 @@ def test_transient_settlement_failure_never_repeats_model_or_leaves_run_pending(
     assert failed and len(script.calls) == len({step for step, model in script.calls})
     saved = saved_turn(store, loop)
     assert saved["status"] == "completed"
-    # One failed write is retried; three in a row cost that one answer.
+    # A failed write is retried; one that fails to the last costs that one answer.
     assert len(saved["agent_review"]["comparisons"][0]["answers"]) == (2 if failures == 1 else 1)
     root = store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict()
     assert root["run_status"] == "succeeded" and "running" not in root["step_states"].values()

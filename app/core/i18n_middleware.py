@@ -37,6 +37,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from app.core import html_page, i18n
 from app.core.observability import call_on_path
 from app.core.site import OAUTH_CALLBACK_PATHS, SITE_URL
+from app.core.static_delivery import accepted_encodings, compressed_files
 
 
 # The OAuth callbacks write their own language under their own strict policy
@@ -268,7 +269,12 @@ class I18nMiddleware:
             (b"cache-control", b"public, max-age=31536000, immutable" if digest == bundle.digest else b"no-cache"),
             (b"vary", b"Accept-Encoding"),
         ]
-        if "gzip" in headers.get("accept-encoding", "").lower():
+        accepted = accepted_encodings(headers.get("accept-encoding", ""))
+        made = compressed_files.text(bundle.url, body, accepted)
+        if made:
+            coding, body = made
+            response_headers.append((b"content-encoding", coding.encode()))
+        elif "gzip" in accepted:
             key = bundle.url
             compressed = self._gzipped.get(key)
             if compressed is None:

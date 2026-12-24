@@ -110,7 +110,8 @@ export class Mender {
   async mend(run, turn, review, { due, items }, material) {
     const answer = turn.assistant_response;
     run.mending = true;
-    const anew = turn.provider === "chatgpt" && turn.agent_usage?.input_tokens >= ANEW_FROM;
+    const { input_tokens = 0, context_tokens = input_tokens } = turn.agent_usage || {};
+    const anew = turn.provider === "chatgpt" && context_tokens >= ANEW_FROM;
     const said = await this.ask(run, turn, `${anew ? `${ANEW}${material()}\n\n` : ""}${correctionRequest(answer, due, items)}`, anew).catch((error) => ({ k: "failed", code: error?.code }));
     const code = run.stopping || (said.k === "done" ? "" : said.code || "failed");
     if (code) return { text: answer, review: closed(review, run.stopping || run.spent ? whyNot(code) : WHY[code] || "failed") };
@@ -159,7 +160,7 @@ export class Mender {
     try {
       const tmp = privateDir(path.join(folder, "t"));
       // Without the tools it had, the provider would read its whole session anew. These ones refuse whatever is asked of them.
-      door = tools && provider === "claude" ? await runs.helpers.shown(tools) : null;
+      door = tools && provider === "claude" ? await runs.toolbox.shown(tools) : null;
       opening = runs.drivers[provider].open({
         ...opened, session: anew ? "" : before, tmp, mend: true, copy: folder, tools: door && { url: door.url, token: door.token },
       });

@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
-import { ignoring } from "./ignored.mjs";
+import { ignoredIn } from "./ignored.mjs";
 import { KEYS, plainName } from "./places.mjs";
 import { holdsKeys } from "./secrets.mjs";
 
@@ -19,42 +19,15 @@ export const LIMITS = { names: 60_000, depth: 40, walk: 1500, answer: 3000, show
 /** Belong to a computer and not to a project, also where no .gitignore says so. */
 const HEAVY = new Set(["node_modules", "bower_components", "__pycache__", "venv", ".venv", "site-packages", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".gradle",
   ".next", ".nuxt", ".turbo", ".cache", ".parcel-cache", "pods", "deriveddata", ".hg", ".svn", ".ds_store", ".cc-writes"]);
-const RULES_BYTES = 256 * 1024;
 /** The page writes a path into a message in quotes, so one with a quote or a line break in it could not be told from the words around it. */
 const UNWRITABLE = /[\p{Cc}\p{Cf}\u2028\u2029"]/u;
-
-function rulesIn(file) {
-  try {
-    const stat = fs.lstatSync(file);
-    return stat.isFile() && stat.size <= RULES_BYTES ? fs.readFileSync(file, "utf8") : "";
-  } catch {
-    return "";
-  }
-}
-
-/** The repository `folder` belongs to, up to the person's home, or `folder` itself. Its rules count in a folder further down as well. */
-function repositoryOf(folder, home) {
-  for (let at = folder; at !== home && path.dirname(at) !== at; at = path.dirname(at)) if (fs.lstatSync(path.join(at, ".git"), { throwIfNoEntry: false })) return at;
-  return folder;
-}
-
-/** Whether git leaves a name of `folder` out: `(name, isFolder)`. */
-function ignores(folder, home) {
-  const root = repositoryOf(folder, home);
-  const above = path.relative(root, folder).split(path.sep).filter(Boolean).join("/");
-  const own = [home && path.join(home, ".config", "git", "ignore"), path.join(root, ".git", "info", "exclude")].filter(Boolean).map(rulesIn).join("\n");
-  const ignored = ignoring((name) => `${name === ".gitignore" ? `${own}\n` : ""}${rulesIn(path.join(root, ...name.split("/")))}`);
-  // A folder that its own repository ignores was still given to the chat: then only what lies in it is asked about.
-  if (above && ignored(above, true)) return ignoring((name) => rulesIn(path.join(folder, ...name.split("/"))));
-  return (name, isFolder) => ignored(above ? `${above}/${name}` : name, isFolder);
-}
 
 /** `[{path, folder?: true}]`, the folders further up first. `whole`: nothing was left out for want of time or room. */
 export function names(given, { home = "", limits = LIMITS, clock = Date.now } = {}) {
   const until = clock() + limits.walk;
   // A link above it is the person's way of naming the place, the folder itself is never one.
   const folder = path.join(fs.realpathSync.native(path.dirname(given)), path.basename(given));
-  const left = ignores(folder, home);
+  const left = ignoredIn(folder, home);
   const found = [];
   let whole = true;
   let level = [""];

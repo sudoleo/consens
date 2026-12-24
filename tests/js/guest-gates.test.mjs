@@ -37,7 +37,7 @@ describe("A guest at the composer's doors", () => {
 
   function guest({ everyone = {} } = {}) {
     const ctx = loadScripts(["static/js/motion.js", "static/js/modal-dialog.js", "static/js/user-settings.js", "static/js/run-mode.js",
-      "static/js/attachments.js", "static/js/agent-mode.js", "static/js/agent-google.js", "static/js/agent-drive.js"], {
+      "static/js/attachments.js", "static/js/agent-mode.js", "static/js/google-gate.js", "static/js/agent-google.js", "static/js/agent-drive.js"], {
       body: COMPOSER,
       before(window) {
         window.GOOGLE_FOR_EVERYONE = everyone;

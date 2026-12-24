@@ -12,7 +12,8 @@
  *
  * The new chat works where the old one does and may do no more: folder, level,
  * and whether every question needs a signature. It counts as signed only when
- * every chat its messages come from does. What the person allowed a chat for
+ * every chat its messages come from does. Unless what was said on the side is
+ * signed as well, it begins on the lowest level. What the person allowed a chat for
  * good was allowed that one. A project stays as it is, and of the chat's own
  * folder the new one gets a copy as it is now: nobody keeps older versions.
  */
@@ -100,9 +101,11 @@ export class Branches {
     const last = turns.at(-1);
     const answered = turns.findLast((turn) => turn.assistant_response);
     const { branching: _branching, ...made } = store.get(id) || no("chat_not_found");
+    const project = main.project || OWN;
+    const apart = parts.some(([other]) => other !== main.id && store.get(other)?.signed !== true);
     // From here on it is in the list.
     store.save({
-      ...made, project: main.project || OWN, ...(keyed(main) ? { keyed: true } : {}), signed, updated_at: new Date().toISOString(),
+      ...made, project: apart ? { ...project, access: "own" } : project, ...(keyed(main) ? { keyed: true } : {}), signed, updated_at: new Date().toISOString(),
       turn_count: turns.length, turns: turns.map((turn) => turn.id), query: last.question.slice(0, LISTED_QUESTION).toWellFormed(), model_label: last.agent_settings.label,
       attachment_count: last.attachments?.length || 0, provider: (answered || last).provider, unseen: null, ...(answered ? { answered: true } : {}),
       gist: last.status === "completed" ? gistOf(last.assistant_response) : "",

@@ -144,7 +144,9 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
             'Compared perspectives', 'Reviewing the answer…'])
         _snapshot(page, f'agent-live-expanded-{snapshot_variant}')
         if quiet != 'colors':
-            assert details.locator('.agent-activity-update').first.evaluate('el => getComputedStyle(el).color') == trace_color
+            # What the agent said is the story of the opened history, the steps stand back.
+            assert details.locator('.agent-activity-update').first.evaluate('el => getComputedStyle(el).color') == (
+                'rgb(245, 245, 245)' if dark else 'rgb(10, 10, 10)')
         # Exercise rapid reversal without leaving a frozen height or a stale close callback.
         page.evaluate("""() => {
           const summary = document.querySelector('#agentAnswerActivity summary');

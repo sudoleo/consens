@@ -1279,8 +1279,15 @@ def load_bookmark_conversation(
     bookmark_id: str,
     cursor: str = Query(default="", max_length=512),
     limit: int = Query(default=TURN_PAGE_SIZE, ge=1, le=TURN_PAGE_SIZE_MAX),
+    order: str = Query(default="", max_length=16),
 ):
-    """Return one owner-bound page of complete turns for a chat bookmark."""
+    """Return one owner-bound page of complete turns for a chat bookmark.
+
+    ``order=newest``: the first page ends with the chat's newest turn and each
+    next one holds the turns before; ``has_more`` then means earlier ones. The
+    answer names the order, as the program on a user's computer may be too old
+    to know it (static/js/chat-pages.js)."""
+    newest = order == "newest"
     uid = _bookmark_uid(request)
     if not BOOKMARK_ID_RE.fullmatch(bookmark_id):
         raise HTTPException(status_code=404, detail="Bookmark not found")
@@ -1307,7 +1314,8 @@ def load_bookmark_conversation(
         agent_history = bookmark.get("execution_mode") == "agent"
         try:
             page = store.list_turn_details(
-                uid, chat_id, cursor=cursor, limit=limit, status=None if agent_history else "completed"
+                uid, chat_id, cursor=cursor, limit=limit, status=None if agent_history else "completed",
+                newest=newest,
             )
         except (ChatNotFound, InvalidChatCursor, ChatCursorUnavailable):
             raise
@@ -1322,7 +1330,7 @@ def load_bookmark_conversation(
                 safe_exception(exc),
             )
             metadata_page = store.list_turns(
-                uid, chat_id, cursor=cursor, limit=limit
+                uid, chat_id, cursor=cursor, limit=limit, newest=newest
             )
             page = {
                 "turns": [
@@ -1334,15 +1342,20 @@ def load_bookmark_conversation(
                 "next_cursor": metadata_page.get("next_cursor"),
                 "has_more": metadata_page.get("has_more") is True,
             }
-        running = (_running_agent_turn(page["turns"], more=page.get("has_more") is True)
-                   if agent_history else None)
+        # From the chat's end, later turns stand on the page before this one.
+        later = bool(cursor) if newest else page.get("has_more") is True
+        running = _running_agent_turn(page["turns"], more=later) if agent_history else None
         if bookmark.get(chat_text_search.INDEXED_FIELD) != chat_text_search.INDEX_VERSION:
             # A chat from before its text was indexed: its messages are read
-            # here anyway, page after page to its end.
-            chat_text_search.later(
-                db_firestore, uid, chat_id, bookmark_id,
-                [turn for turn in page["turns"] if turn.get("status") in {"completed", "failed"}],
-                whole=None if page.get("has_more") is True else entry_ref)
+            # here anyway, page after page to its end. From the end, the pages
+            # before the first come only if somebody scrolls that far.
+            if newest and (cursor or page.get("has_more") is True):
+                chat_text_search.later_whole(db_firestore, uid, chat_id, bookmark_id, entry_ref)
+            else:
+                chat_text_search.later(
+                    db_firestore, uid, chat_id, bookmark_id,
+                    [turn for turn in page["turns"] if turn.get("status") in {"completed", "failed"}],
+                    whole=None if page.get("has_more") is True else entry_ref)
         return {
             "status": "success",
             "chat_id": chat_id,
@@ -1350,6 +1363,7 @@ def load_bookmark_conversation(
             "turns": [t for t in page["turns"] if _transcript_turn(t, agent_history, running)],
             "next_cursor": page.get("next_cursor"),
             "has_more": page.get("has_more") is True,
+            **({"order": "newest"} if newest else {}),
             "running": running,
         }
     except HTTPException:

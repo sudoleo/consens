@@ -171,10 +171,10 @@ export class Link {
     this.drop("stopped");
   }
 
-  /** A computer that slept notices it by the clock: the old line is dead even where the system has not said so yet. */
+  /** A computer that slept notices it by the clock: the old line is dead even where the system has not said so yet. One whose clock was set back would not notice a silent line until it has caught up. */
   tick() {
     const now = Date.now();
-    const slept = now - this.beat > this.times.tick * 3 + 1000;
+    const slept = Math.abs(now - this.beat) > this.times.tick * 3 + 1000;
     this.beat = now;
     if (this.stopped) return;
     if (slept) {
@@ -202,7 +202,7 @@ export class Link {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.send({
-        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), consens_helpers: true, access: 2, check: 3, chats: 1, files: true,
+        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), consens_helpers: true, access: 2, check: 3, chats: 1, files: true, projects: 1,
       });
     };
     socket.onmessage = ({ data }) => {

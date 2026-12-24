@@ -28,6 +28,35 @@ else {
   /** Words that came while a long command ran: read when it is over, or when a request names one of them. */
   let long = false;
   const queued = [];
+  /** As recorded from 2.1.355: a command can be moved once it is announced, its call is then answered at once, and its end begins a new step by itself. */
+  let build = null;
+  const system = (subtype, more) => say({ type: "system", subtype, ...more });
+  const over = (status, code) => {
+    clearTimeout(build.timer);
+    const { moved } = build;
+    build.running = false;
+    system("task_notification", { task_id: "b1", tool_use_id: "c-1", status, output_file: moved ? "/x/b1.output" : "", summary: moved && code !== undefined ? `Background command "x" completed (exit code ${code})` : "x" });
+    if (moved && status !== "stopped" && !build.speaking) woken();
+  };
+  const woken = () => {
+    system("init", { session_id: "s-1", model: "claude-opus-5-6", apiKeySource: "none" });
+    system("status", { status: "requesting" });
+    text("Built.");
+    done({ origin: { kind: "task-notification" } });
+  };
+  const goOn = (output) => {
+    say({ type: "user", uuid: "u-1", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "c-1", is_error: false, content: output }] } });
+    system("status", { status: "requesting" });
+    for (const one of queued.splice(0)) say({ type: "user", uuid: one.uuid, message: one.message, isReplay: true });
+    long = false;
+    text(build.moved ? "Blue it is." : "Built at once.");
+    build.speaking = true;
+    setTimeout(() => {
+      build.speaking = false;
+      done();
+      if (build.moved && !build.running && !build.told) woken();
+    }, build.slow ? 150 : 0);
+  };
   const waiting = new Map();
   let counting = null;
   let hooks = {};
@@ -52,6 +81,23 @@ else {
       servers = Object.keys(message.request.servers).map((name) => ({ name, status: fake.down?.includes(name) ? "failed" : "connected" }));
       if (fake.silent) continue;
       setTimeout(() => say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { added: servers.map(({ name }) => name), removed: [], errors: {} } } }), 30);
+    } else if (message.request?.subtype === "background_tasks") {
+      fs.appendFileSync(path.join(here, "moves.jsonl"), `${JSON.stringify(message.request)}\n`);
+      if (fake.old) {
+        say({ type: "control_response", response: { subtype: "error", request_id: message.request_id, error: "Unsupported control request subtype" } });
+        continue;
+      }
+      build.asked += 1;
+      const moves = build.asked > (build.shy ? 1 : 0) && build.running && !build.moved;
+      say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { backgrounded: moves } } });
+      if (!moves) continue;
+      build.moved = true;
+      system("task_updated", { task_id: "b1", patch: { is_backgrounded: true } });
+      goOn("Command was manually backgrounded by user with ID: b1.");
+    } else if (message.request?.subtype === "stop_task") {
+      fs.appendFileSync(path.join(here, "moves.jsonl"), `${JSON.stringify(message.request)}\n`);
+      if (build?.running) over("stopped");
+      say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
     } else if (message.request?.subtype === "interrupt" && message.request.send_now) {
       const waits = queued.some(({ uuid }) => uuid === message.request.message_uuid);
       say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { still_queued: queued.map(({ uuid }) => uuid), send_now: waits ? "stopped" : "nothing" } } });
@@ -64,7 +110,7 @@ else {
       text("instead");
       done();
     } else if (message.type === "control_request" && !fake.deaf) {
-      if (hanging || counting) done({ subtype: "error_during_execution", is_error: true });
+      if (hanging || counting || build?.running) done({ subtype: "error_during_execution", is_error: true });
       clearInterval(counting);
       counting = null;
     } else if (message.type === "user" && long) queued.push(message);
@@ -137,6 +183,21 @@ else {
         text(`noted ${asked}`);
         done();
         done();
+      } else if (asked.includes("build")) {
+        long = true;
+        build = { asked: 0, running: true, moved: false, shy: asked.includes("shy"), slow: asked.includes("slow words") };
+        say({ type: "stream_event", event: { type: "message_start", message: { id: "m-1" } } });
+        say({ type: "assistant", message: { id: "m-1", content: [{ type: "tool_use", id: "c-1", name: "Bash", input: { command: "npm run build" } }] } });
+        if (asked.includes("two")) say({ type: "assistant", message: { id: "m-1", content: [{ type: "tool_use", id: "c-2", name: "Bash", input: { command: "npm test" } }] } });
+        setTimeout(() => say({ type: "stream_event", event: { type: "message_stop" } }), 20);
+        setTimeout(() => system("task_started", { task_id: "b1", tool_use_id: "c-1", is_backgrounded: false, task_type: "local_bash" }), 10);
+        if (!asked.includes("endless")) build.timer = setTimeout(() => {
+          if (build.moved) over(asked.includes("breaks") ? "failed" : "completed", asked.includes("breaks") ? 2 : 0);
+          else if (!asked.includes("two")) {
+            over("completed");
+            goOn("ok");
+          }
+        }, asked.includes("quick") ? 60 : 250);
       } else if (asked.includes("long command")) {
         long = true;
         text("begun");

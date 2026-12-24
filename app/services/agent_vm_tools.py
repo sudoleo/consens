@@ -1316,6 +1316,8 @@ class VMTools:
         self.shared = {}
         # The command running now, to end it on a reviewer's halt (interrupt).
         self._running = None
+        # Commands the agent left for a message of the user's (leave).
+        self._left = []
         # Pictures vm_view_image read, for the loop to show after the batch.
         self._pictures, self._pictures_lock = [], threading.Lock()
         # The PDFs vm_render_office made in this message, by the file's
@@ -1547,14 +1549,23 @@ class VMTools:
             timeout = min(timeout, max(1, int(day)))
         return timeout
 
-    def interrupt(self):
+    def leave(self):
+        """The running command goes on behind the agent's next step
+        (DelegationLoop._leave)."""
+        with self.session._lock:
+            if self._running is not None:
+                self._left.append(self._running)
+                self._running = None
+
+    def interrupt(self, *, left=True):
         """A reviewer's halt (DelegationLoop.request_hold) or a message the
         user sent now (DelegationLoop._hurry): the running command ends now,
-        as if the user had stopped it."""
+        as if the user had stopped it. ``left``: also those that go on behind
+        the agent, which hold up no message."""
         with self.session._lock:
-            running = self._running
-        if running is not None:
-            running.cancel()
+            running = [command for command in (self._running, *(self._left if left else ())) if command is not None]
+        for command in running:
+            command.cancel()
 
     def exec(self, args, *, cancellation, report=None):
         report = report or (lambda fields: None)
@@ -1615,6 +1626,8 @@ class VMTools:
             with self.session._lock:
                 if self._running is command:
                     self._running = None
+                elif command in self._left:
+                    self._left.remove(command)
         with self.session._lock:
             self.session.commands += 1
             self.session.seconds += outcome.seconds

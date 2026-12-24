@@ -397,7 +397,7 @@ body.agent-mode-transitioning:not(.agent-mode-enabled) .response-section > .resp
   padding: 10px 18px 10px 0;
   border: 0;
   border-bottom: 1px solid var(--line-soft);
-  text-align: left;
+  text-align: start;
   vertical-align: top;
   /* The answer may break anywhere (a long URL); in a table that made the
      columns as narrow as a letter and split "Wärmepumpe" in two. Here a
@@ -407,7 +407,7 @@ body.agent-mode-transitioning:not(.agent-mode-enabled) .response-section > .resp
 }
 
 /* Running text keeps a column it can be read in. A short cell
-   (markdown-stream.js markShortTableCells) fits that width anyway: it stays
+   (answer-shapes.js markShortCells) fits that width anyway: it stays
    on one line and takes only the room of its words, so the columns of
    sentences get what "Rang" and "93" do not need. */
 .markdown-table td:not(.is-short, .is-numeric) {

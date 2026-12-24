@@ -77,7 +77,7 @@ export function shownHold({ access, request, choices, options, ...hold }, folder
   }
   return {
     ...hold,
-    access: access.kind === "command" ? { kind: "command", command: visible(access.command), why: plainText(access.why, 500), folder: plainText(folder, 500) }
-      : { kind: "network", host: visible(access.host), ...(access.page ? { page: true } : {}) },
+    access: access.kind === "command" ? { kind: "command", command: visible(access.command), why: plainText(access.why, 500), folder: plainText(folder, 500), ...(access.stays ? { stays: true } : {}) }
+      : { kind: "network", host: visible(access.host), ...(access.page ? { page: true } : {}), ...(access.loads ? { loads: true } : {}) },
   };
 }

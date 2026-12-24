@@ -65,6 +65,11 @@
     if (raw.online === true) newer.set(raw.id, Number.isInteger(raw.chats) ? raw.chats : 0);
     return newer.get(raw.id) || 0;
   }
+  const shows = new Set();
+  function showsProjects(raw) {
+    if (raw.online === true) shows[raw.projects === true ? "add" : "delete"](raw.id);
+    return shows.has(raw.id);
+  }
   function readDevice(raw) {
     if (!text(raw?.id)) return null;
     const providers = {};
@@ -75,6 +80,9 @@
       consensHelpers: raw.consens_helpers === true,
       // Whether it finds files of a chat's folder by their name (connect-files.js).
       files: raw.files === true,
+      // Whether its running projects can be looked at from here (connect-projects.js). The server says it
+      // while the computer is there; this page remembers it.
+      projects: showsProjects(raw),
       // Whether its program knows levels of access (connect-access.js).
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
@@ -206,6 +214,7 @@
     loading = null;
     Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 });
     projects.clear();
+    attachments.clear();
     elsewhere.clear();
     newer.clear();
     for (const listener of Array.from(listeners)) listener({ account: true });
@@ -580,7 +589,7 @@
       provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
       provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
       not_resumable: ["This answer has gone on already", []],
-      busy: [t("{computer} is busy right now", vars), again],
+      busy: [failure.same_chat ? "An answer is already running in this chat" : t("{computer} is busy right now", vars), again],
       disabled: ["Your own plans aren’t available right now", [other]],
       not_found: ["This computer is no longer connected", [other]],
       helper_unavailable: ["A model you named with @ isn’t available right now", again],
@@ -612,8 +621,8 @@
   // program saves it as soon as there is room again.
   function diskFull(id) {
     const device = state.devices.find(item => item.id === id);
-    return { mac: "There is no storage space left on your Mac.", windows: "There is no storage space left on your PC." }[device && systemOf(device.platform)]
-      || "There is no storage space left on your computer.";
+    return { mac: "There is no storage space left on your Mac", windows: "There is no storage space left on your PC" }[device && systemOf(device.platform)]
+      || "There is no storage space left on your computer";
   }
 
   // What a message can go on with once a plan is used up. The other plan
@@ -687,6 +696,8 @@
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
   const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "project", "check"];
+  // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
+  const attachments = new Map();
   const ROUTES = [
     { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, to: id => `/bookmarks/${id}/conversation`, query: true },
     { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/title$/, to: id => `/bookmarks/${id}/title`, body: ["title"] },
@@ -708,7 +719,7 @@
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/changes$/, to: id => `/agent/chats/${id}/changes` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/changes\/look$/, to: id => `/agent/chats/${id}/changes/look`, body: ["path"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/hold$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text"] },
+      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text", "shown"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files$/, to: id => `/files/${id}`, files: true },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files\/([^/]+)$/, to: (id, file) => `/files/${id}/${file}` },
   ];
@@ -776,15 +787,32 @@
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ bookmark }), text: async () => JSON.stringify({ bookmark }) };
   }
 
+  // A name as it fits into the header: what is longer there arrives as none.
+  const NAME_BYTES = 900;
+  function headerName(name) {
+    const end = /\.[^.]{1,12}$/.exec(name)?.[0] || "";
+    const letters = Array.from(name.slice(0, name.length - end.length));
+    while (letters.length && encodeURIComponent(letters.join("") + end).length > NAME_BYTES) letters.pop();
+    return letters.join("") + end;
+  }
+
+  // Remembers a file as this browser has it, for the signature of its message.
+  // Resolves the bytes to send.
+  function attached(id, file) {
+    const bytes = Uint8Array.from(atob(String(file.data || "").split(",").pop()), char => char.charCodeAt(0));
+    if (App.connectKey) attachments.set(id, { name: headerName(file.name || ""), sum: App.connectKey.sum(bytes) });
+    return bytes;
+  }
+
   // A file goes as its bytes under an id made here. Its name stands in a header:
   // addresses end up in the logs of proxies.
   function upload(own, options, base) {
     const file = bodyOf(options);
     const id = crypto.randomUUID().replaceAll("-", "");
-    const bytes = Uint8Array.from(atob(String(file.data || "").split(",").pop()), char => char.charCodeAt(0));
+    const bytes = attached(id, file);
     const headers = { ...options.headers, "Content-Type": "application/octet-stream",
-      "X-File-Name": encodeURIComponent(file.name || "") };
-    return { device: own.device, url: `${base}/files/${own.chat}/${id}`,
+      "X-File-Name": encodeURIComponent(headerName(file.name || "")) };
+    return { device: own.device, file: id, url: `${base}/files/${own.chat}/${id}`,
       options: { ...options, method: "PUT", headers, body: bytes } };
   }
 
@@ -821,8 +849,9 @@
     // Its place in the list is the file's address: nothing is left out here.
     const files = raw.files.slice(0, 200).map(file => ({ path: typeof file?.path === "string" ? file.path.slice(0, 1000) : "",
       kind: ["added", "deleted"].includes(file?.kind) ? file.kind : "changed", added: amount(file?.added), removed: amount(file?.removed),
-      lines: file?.lines === true, ...(Array.isArray(file?.rights) && file.rights.length === 2 ? { rights: file.rights.map(value => text(value, 4)) } : {}) }));
-    return files.length ? { files, more: amount(raw.more) } : null;
+      lines: file?.lines === true, ...(Array.isArray(file?.rights) && file.rights.length === 2 ? { rights: file.rights.map(value => text(value, 4)) } : {}), ...(file?.ends === true ? { ends: true } : {}),
+      ...(file?.replaced === true ? { replaced: true, ...(/^[0-9a-f]{32}$/.test(file.own) ? { own: file.own } : {}) } : {}) }));
+    return files.length ? { files, more: amount(raw.more), ...(raw.partial === true ? { partial: true } : {}) } : null;
   }
 
   // Why a reviewer stops the work (connect/along.mjs), as with consens' own agent.
@@ -834,7 +863,9 @@
   function readHold(raw, device) {
     if (!record(raw) || typeof raw.id !== "string" || !["access", "ask", ...HALTS].includes(raw.kind)) return null;
     // `plan`: consens's own agent asks in the same frames, with other cards.
-    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true };
+    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true,
+      // The whole question, for the signature under the answer (send).
+      shown: JSON.stringify(raw) };
     // The computer's own time, as this device's clock would say it.
     const at = (typeof raw.at === "number" ? raw.at : Date.parse(raw.at)) - (App.connectAccess?.ahead(device) || 0);
     if (Number.isFinite(at)) hold.at = new Date(at).toISOString();
@@ -847,14 +878,14 @@
         ...(["yes", "cut", "no"].includes(raw.ran) ? { ran: raw.ran } : {}) };
     }
     if (raw.kind === "ask") {
-      const options = (Array.isArray(raw.options) ? raw.options : []).map(item => ({ label: text(item?.label, 300), description: text(item?.description, 600) }));
+      const options = (Array.isArray(raw.options) ? raw.options : []).map(item => ({ label: text(item?.label, 300), description: text(item?.description, 1000) }));
       const choices = (Array.isArray(raw.choices) ? raw.choices : []).map(item => text(item, 300));
-      return { ...hold, ask: "choice", request: text(raw.request, 2000), choices, options, multiple: raw.multiple === true };
+      return { ...hold, ask: "choice", request: text(raw.request, 4000), choices, options, multiple: raw.multiple === true };
     }
     const access = record(raw.access) ? raw.access : {};
-    if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true } };
+    if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true, loads: access.loads === true } };
     if (access.kind === "command" && typeof access.command === "string") {
-      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 300), outside: access.outside === true } };
+      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true, ...(access.stays === true ? { stays: true } : {}) } };
     }
     return null;
   }
@@ -932,6 +963,7 @@
       if ((file.mime === "text/html" || /\.html?$/i.test(file.name)) && file.size <= 2 * 1024 * 1024) return { ...file, page: "html" };
       return file;
     });
+    if (raw.order === "newest") data.order = "newest";
     if (raw.chat_id) data.chat_id = chatId(device, raw.chat_id);
     if (record(raw.chat)) {
       data.chat = { id: chatId(device, raw.chat.id) };
@@ -999,10 +1031,27 @@
       json, text: async () => JSON.stringify(await json()), blob: () => response.blob() };
   }
 
+  // {id: {name, sum}} of those among them that this browser attached.
+  async function sums(ids) {
+    const known = await Promise.all(ids.filter(id => attachments.has(id)).map(async id => [id, { ...attachments.get(id), sum: await attachments.get(id).sum }]));
+    return Object.fromEntries(known.filter(([, { sum }]) => sum));
+  }
+  // What the user saw here goes under the signature with the rest: the
+  // question an answer is for, and the files of a message. The computer
+  // compares both with what it has. Always sent, also to a program that does
+  // not look at it: which one does could only be learned over the same line.
+  async function vouched({ shown, ...body }) {
+    if (shown) {
+      const sum = await App.connectKey.sum(shown);
+      return sum ? { ...body, shown: sum } : body;
+    }
+    return body.file_ids?.length && window.crypto?.subtle ? { ...body, attached: await sums(body.file_ids) } : body;
+  }
+
   // Every request that may carry a signature leaves here.
   async function send(own, init) {
     if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project);
-    const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: own.body, sign: own.sign },
+    const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: await vouched(own.body), sign: own.sign },
       body => fetch(own.url, { ...init, body }));
     // The level of the message is the chat's from now on.
     if (response.ok && own.body.project) App.connectAccess?.sent(own.device, own.chat, own.body.project);
@@ -1013,7 +1062,9 @@
     const own = route(url, options);
     if (!own) return null;
     if (own.answer) return Promise.resolve(own.answer);
-    return (own.line && App.connectKey ? send(own, own.options) : fetch(own.url, own.options)).then(response => {
+    return (own.line && App.connectKey ? send(own, own.options) : fetch(own.url, own.options)).then(async response => {
+      // Its message names a file by the id it got here, never by another one.
+      if (own.file && response.ok && (await response.clone().json().catch(() => null))?.file?.id !== own.file) return refusal(502, "");
       // A program that keeps no list of files has none to show.
       if (own.files && response.status === 404) return { ...refusal(404, ""), ok: true, status: 200, json: async () => ({ files: [] }) };
       return readResponse(response, own.device, own.chat);
@@ -1088,8 +1139,12 @@
   window.addEventListener("focus", comeBack);
   window.addEventListener("online", comeBack);
 
+  // A phone or a tablet, where the program cannot be installed.
+  const agent = navigator.userAgent || "";
+  const handheld = () => /iPhone|iPad|iPod|Android/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+
   App.connect = {
-    PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    handheld, PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", gist: id => gists.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
     load, request, ask, inUse,
@@ -1107,7 +1162,9 @@
     // Whether the server can send the way to the computer by email.
     mail: () => state.mail,
     // Chats on a computer: `chat(id)` tells one from its id.
-    chat, chatId, fetch: planFetch, stream, startChat, chatPage, chatComputer,
+    chat, chatId, fetch: planFetch,
+    // What this browser attached, for a message that waits longer than the page is open (connect-outbox.js).
+    sums, attached(id, { name, sum, ...file }) { if (sum) attachments.set(id, { name, sum }); else if (!attachments.has(id) && file.data) attached(id, { name, ...file }); }, stream, startChat, chatPage, chatComputer,
     deviceName, version: () => version,
     // Whether the state is recent enough to act on without asking again.
     fresh: () => state.status === "ready" && Date.now() - state.loadedAt < 5000,

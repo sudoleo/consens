@@ -368,13 +368,13 @@
     $("memoryConnectClose")?.addEventListener("click", requestClose);
     $("memoryConnectName")?.addEventListener("input", syncActions);
     $("memoryConnectTokenCopy")?.addEventListener("click", async event => {
-      if (sheet.token && await App.userMemory.copy(sheet.token, event.currentTarget)) sheet.copied = true;
+      if (sheet.token && await App.copyText(sheet.token, event.currentTarget)) sheet.copied = true;
     });
     dialog.querySelectorAll("[data-copy-from]").forEach(trigger => {
       trigger.addEventListener("click", async () => {
         const source = $(trigger.dataset.copyFrom);
         if (!source?.textContent) return;
-        const ok = await App.userMemory.copy(source.textContent, trigger);
+        const ok = await App.copyText(source.textContent, trigger);
         if (ok && source.id === "memorySetupExport") sheet.copied = true;
       });
     });

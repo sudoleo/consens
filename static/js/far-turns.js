@@ -1,0 +1,109 @@
+// =====================================================================
+// far-turns.js
+// App.farTurns: turns of a long chat that are far from the window cost the
+// browser no layout, no style and no paint (content-visibility). They stay
+// in the page: find-in-page, a selection across them, printing and screen
+// readers reach them as before.
+//
+// A skipped turn keeps the height it was laid out with. An estimate would
+// do for the first moment only: scrolling up, the text jumped with every
+// turn whose real height took its place. That is why a turn is skipped only
+// after it has been on the page once, and is itself again well before it
+// comes into view: skipping also clips what stands out of the turn's box.
+//
+// Exports: window.App.farTurns
+//   watch(history)   after its turns changed (thread-history.js)
+// =====================================================================
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const FAR = "is-far";
+  // Two to three windows: a flick of the wheel or a finger does not outrun it.
+  const NEAR_PX = 1500;
+  // A window being dragged to a new width asks for every width on the way.
+  const SETTLE_MS = 250;
+  const able = typeof window.IntersectionObserver === "function" && typeof window.ResizeObserver === "function"
+    && Boolean(window.CSS?.supports?.("content-visibility", "auto"));
+
+  const watched = new Set();
+  let list = null, shape = "", settling = 0;
+
+  const near = able ? new IntersectionObserver(entries => {
+    for (const { target, isIntersecting, boundingClientRect } of entries) {
+      if (!target.isConnected) forget(target);
+      else if (isIntersecting) wake(target);
+      // Folded or under another page (Watches) it has no height to keep.
+      else if (boundingClientRect.height && !settling && !target.classList.contains(FAR)) {
+        target.style.setProperty("--turn-height", `${boundingClientRect.height}px`);
+        target.classList.add(FAR);
+      }
+    }
+  }, { rootMargin: `${NEAR_PX}px 0px` }) : null;
+
+  function forget(turn) {
+    near.unobserve(turn);
+    watched.delete(turn);
+  }
+
+  // What changed in it meanwhile (a mark that came late) shows in its height
+  // now. Above the window that must not move the text being read, and not
+  // every browser holds it by itself (overflow-anchor).
+  function wake(turn) {
+    if (!turn.classList.contains(FAR)) return;
+    // In the page's coordinates, and to a fixed place: a browser that holds
+    // the text already has then nothing added to it.
+    const end = () => turn.getBoundingClientRect().bottom + window.scrollY;
+    const y = window.scrollY, before = end();
+    turn.classList.remove(FAR);
+    turn.style.removeProperty("--turn-height");
+    const shift = end() - before;
+    if (Math.abs(shift) > .5 && before <= y) window.scrollTo({ top: y + shift, left: window.scrollX, behavior: "instant" });
+  }
+
+  function measureAgain() {
+    for (const turn of watched) {
+      turn.classList.remove(FAR);
+      turn.style.removeProperty("--turn-height");
+    }
+    window.clearTimeout(settling);
+    settling = window.setTimeout(() => {
+      settling = 0;
+      // Observed anew, every turn is reported once more.
+      for (const turn of [...watched]) {
+        near.unobserve(turn);
+        if (turn.isConnected) near.observe(turn);
+        else watched.delete(turn);
+      }
+    }, SETTLE_MS);
+  }
+  // Every height kept is for this width and these letters.
+  const sized = able ? new ResizeObserver(entries => {
+    const { width } = entries[entries.length - 1].contentRect;
+    const now = width ? `${width} ${window.getComputedStyle(list).fontSize}` : shape;
+    if (now === shape) return;
+    const first = !shape;
+    shape = now;
+    if (!first) measureAgain();
+  }) : null;
+
+  function watch(history) {
+    if (!able || !history) return;
+    if (history !== list) {
+      if (list) sized.unobserve(list);
+      list = history;
+      shape = "";
+      sized.observe(history);
+    }
+    for (const turn of watched) if (!turn.isConnected) forget(turn);
+    for (const turn of history.children) {
+      if (watched.has(turn) || !turn.classList.contains("thread-history-turn")) continue;
+      watched.add(turn);
+      near.observe(turn);
+    }
+  }
+
+  // The app's own letters replace the fallback after the first turns stand.
+  document.fonts?.addEventListener?.("loadingdone", () => { if (list) measureAgain(); });
+
+  App.farTurns = Object.freeze({ watch });
+})();

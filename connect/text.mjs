@@ -68,10 +68,10 @@ const MESSAGES = {
     "This consens account will then be able to use your plans through this computer:\n\n  {account}\n\nIs that your own account? Connect? (y/n) ",
   ],
   "pair.browser": [
-    "\nDiesen Browser gleich mit freigeben? {name}\nSag nur Ja, wenn auf consens.io vor dir dieselbe Zahl steht: {number}\nVerbinden geht auch ohne. Freigeben? (j/n, Enter = nein) ",
-    "\nApprove this browser right away? {name}\nSay yes only if consens.io in front of you shows the same number: {number}\nConnecting works without it as well. Approve? (y/n, Enter = no) ",
+    "\nDiesen Browser gleich mit erlauben? {name}\nSag nur Ja, wenn auf consens.io vor dir dieselbe Zahl steht: {number}\nVerbinden geht auch ohne. Erlauben? (j/n, Enter = nein) ",
+    "\nAllow this browser right away? {name}\nSay yes only if consens.io in front of you shows the same number: {number}\nConnecting works without it as well. Allow? (y/n, Enter = no) ",
   ],
-  "pair.browser_no": ["Der Browser ist nicht freigegeben. Das geht später auf consens.io.", "The browser is not approved. You can do that later on consens.io."],
+  "pair.browser_no": ["Der Browser ist nicht erlaubt. Das geht später auf consens.io.", "The browser is not allowed. You can do that later on consens.io."],
   "pair.window": ["Bestätige die Verbindung jetzt in der consens-App auf diesem Computer.", "Now confirm the connection in the consens app on this computer."],
   "pair.busy": ["In der consens-App ist schon eine Verbindung offen. Schließ sie dort erst ab.", "A connection is already being set up in the consens app. Finish it there first."],
   "pair.declined": ["Nicht verbunden. Es wurde nichts freigegeben.", "Not connected. Nothing was shared."],
@@ -201,21 +201,21 @@ In a single chat you can always choose less, and change this later: consens-conn
   "folder.added": ["Freigegeben: {folder}", "Shared: {folder}"],
   "folder.hint": ["Einen Ordner freigeben: {command} folder <Pfad>", "Share a folder: {command} folder <path>"],
   "folder.level": ["Damit Chats dort arbeiten können, fehlt noch die Erlaubnis dafür: {command} access", "For chats to work there, the permission is still missing: {command} access"],
-  "tools.none": ["Für Claude Code und Codex sind auf diesem Computer keine Skills oder Werkzeuge eingerichtet.", "No skills or tools are set up for Claude Code and Codex on this computer."],
+  "tools.none": ["Für Claude Code und Codex sind auf diesem Computer keine Skills oder Tools eingerichtet.", "No skills or tools are set up for Claude Code and Codex on this computer."],
   "tools.usage": ["Ein- und ausschalten: {command} tools on|off <Nummer>", "Turn on and off: {command} tools on|off <number>"],
-  "tools.level": ["Skills und Werkzeuge gelten nur für Chats, die am ganzen Computer arbeiten dürfen: {command} access", "Skills and tools are only for chats that may work on the whole computer: {command} access"],
+  "tools.level": ["Skills und Tools gelten nur für Chats, die am ganzen Computer arbeiten dürfen: {command} access", "Skills and tools are only for chats that may work on the whole computer: {command} access"],
   "tools.on": ["an ", "on "],
   "tools.off": ["aus", "off"],
   "tools.changed": ["aus (seit dem Einschalten geändert)", "off (changed since it was turned on)"],
   "tools.skill": ["Skill", "Skill"],
-  "tools.server": ["Werkzeuge (MCP)", "Tools (MCP)"],
+  "tools.server": ["Tools (MCP)", "Tools (MCP)"],
   "tools.only": ["nur mit {name}", "only with {name}"],
   "tools.ask_skill": [
     "\n{name}  ({origin})\n\n{text}\n\nIst der Skill an, folgen deine Chats am ganzen Computer seiner Anleitung, wo sie passt.",
     "\n{name}  ({origin})\n\n{text}\n\nOnce it is on, your chats on the whole computer follow its instructions where they fit.",
   ],
   "tools.ask_server": [
-    "\n{name}  ({origin})\n\n{text}\n\nSind die Werkzeuge an, starten deine Chats am ganzen Computer das und nutzen sie ohne Rückfrage.",
+    "\n{name}  ({origin})\n\n{text}\n\nSind die Tools an, starten deine Chats am ganzen Computer das und nutzen sie ohne Rückfrage.",
     "\n{name}  ({origin})\n\n{text}\n\nOnce the tools are on, your chats on the whole computer start this and use them without asking.",
   ],
   "tools.given": ["Mitgegeben wird: {names}", "It is given: {names}"],
@@ -240,8 +240,8 @@ In a single chat you can always choose less, and change this later: consens-conn
   "asks.done": ["Mehr wartet nicht.", "Nothing else is waiting."],
   "asks.passed": ["Weitergegeben.", "Passed on."],
   "asks.device": [
-    "Dieses Gerät möchte deine Chats auf diesem Computer steuern: {name}\nEs zeigt diesen Code: {code}\n\nIst es deines und stimmt der Code? Freigeben? (j/n) ",
-    "This device wants to control your chats on this computer: {name}\nIt shows this code: {code}\n\nIs it yours, and is the code the same? Approve? (y/n) ",
+    "Dieses Gerät möchte deine Chats auf diesem Computer steuern: {name}\nEs zeigt diesen Code: {code}\n\nIst es deines und stimmt der Code? Erlauben? (j/n) ",
+    "This device wants to control your chats on this computer: {name}\nIt shows this code: {code}\n\nIs it yours, and is the code the same? Allow? (y/n) ",
   ],
   "asks.command": ["\n{name} möchte{chat} diesen Befehl ausführen, mit deinen Rechten:\n\n{text}\n", "\n{name} wants to run this command{chat}, with your rights:\n\n{text}\n"],
   "asks.folder": ["Ordner: {folder}", "Folder: {folder}"],
@@ -251,6 +251,7 @@ In a single chat you can always choose less, and change this later: consens-conn
     "Run it? (y = yes, a = always in this chat, n = no, or write what to do instead) ",
   ],
   "asks.network": ["\n{name} möchte{chat} diese Adresse erreichen: {host}\nErlauben? (j/n) ", "\n{name} wants to reach this address{chat}: {host}\nAllow? (y/n) "],
+  "asks.loads": ["\nDie Seite, die {name}{chat} geöffnet hat, möchte etwas von dieser Adresse laden: {host}\nIn diesem Chat erlauben? (j/n) ", "\nThe page {name} has open{chat} wants to load from this address: {host}\nAllow it in this chat? (y/n) "],
   "asks.page": ["\n{name} möchte{chat} eine Seite dieser Adresse öffnen: {host}\nIn diesem Chat erlauben? (j/n) ", "\n{name} wants to open a page of this address{chat}: {host}\nAllow it in this chat? (y/n) "],
   "asks.question": ["\n{name} fragt{chat}:\n\n{request}\n", "\n{name} asks{chat}:\n\n{request}\n"],
   "asks.number": ["Nummer oder eigene Antwort: ", "Number or your own answer: "],
@@ -294,7 +295,7 @@ In a single chat you can always choose less, and change this later: consens-conn
   logout           bei ChatGPT abmelden
   access           festlegen, was deine Chats hier dürfen
   folder [Pfad]    einen Ordner für deine Chats freigeben
-  tools            eigene Skills und Werkzeuge ein- und ausschalten
+  tools            eigene Skills und Tools ein- und ausschalten
   asks             offene Rückfragen und Geräte beantworten
   devices          freigegebene Geräte ansehen und wegnehmen
   commands on|off  Befehle auf diesem Computer erlauben oder abschalten

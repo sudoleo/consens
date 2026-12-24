@@ -289,10 +289,12 @@ def test_the_question_sent_as_a_guest_goes_out_after_the_sign_in(browser, phase4
         page.route("**/ask_*", lambda route: _json(route, {"response": "An answer", "sources": []}))
         release = _hold_back(page, first)
         # What a guest's Send left behind, then the page the sign-in reloads.
-        page.evaluate("""pending => {
+        # Written as this page goes: it is signed in, and any late answer it
+        # gets would use the question up itself.
+        page.evaluate("""pending => window.addEventListener('pagehide', () => {
           localStorage.setItem('consensio.questionDraft.v1', 'Is creatine safe for teenagers?');
           localStorage.setItem('consensio.sendAfterLogin.v1', JSON.stringify({ ...pending, at: Date.now() }));
-        }""", {"source": "example"})
+        })""", {"source": "example"})
         page.reload(wait_until="domcontentloaded")
         release()
 

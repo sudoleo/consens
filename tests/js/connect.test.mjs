@@ -193,6 +193,26 @@ describe('what comes back from a computer', () => {
     expect(data.events.map(event => event.seq)).toEqual(shape.events.map(event => event.seq));
   });
 
+  it('takes from the list of changed files only what it knows, and each keeps its place', async () => {
+    const own = 'f'.repeat(32);
+    const files = [{ path: 'a.js', kind: 'changed', added: 1, removed: 2, lines: true, replaced: true, own }, 'x', { path: 'b.js', kind: 'evil', replaced: 1, own }, { path: 'c.js', kind: 'deleted', replaced: true, own: '../c' }];
+    const turn = { id: 't'.repeat(32).replaceAll('t', '1'), question: 'Q', consensus: 'A', status: 'completed', agent_settings: {}, changes: { files, more: 0 } };
+    const { connect } = await boot(undefined, { answer: url => (url.includes('/conversation') ? new Response(JSON.stringify({ turns: [turn] }), { status: 200, headers: { 'Content-Type': 'application/json' } }) : null) });
+    const { turns } = await (await connect.fetch(`/bookmarks/${OWN}/conversation`)).json();
+    const plain = { added: 0, removed: 0, lines: false };
+    expect(turns[0].changes.files).toEqual([{ path: 'a.js', kind: 'changed', added: 1, removed: 2, lines: true, replaced: true, own }, { path: '', kind: 'changed', ...plain },
+      { path: 'b.js', kind: 'changed', ...plain }, { path: 'c.js', kind: 'deleted', ...plain, replaced: true }]);
+  });
+
+  it('says which end of a chat its page is from', async () => {
+    const answers = [{ order: 'newest' }, { order: '<b>' }, {}];
+    const { connect } = await boot(undefined, { answer: url => (url.includes('/conversation')
+      ? new Response(JSON.stringify({ status: 'success', chat_id: CHAT, turns: [], has_more: false, next_cursor: null, ...answers.shift() })) : null) });
+    const orders = [];
+    for (let i = 0; i < 3; i++) orders.push((await (await connect.fetch(`/bookmarks/${OWN}/conversation?order=newest&limit=20`)).json()).order);
+    expect(orders).toEqual(['newest', undefined, undefined]);
+  });
+
   it('says its own words for a refusal, never the computer’s', async () => {
     const { connect } = await boot(undefined, { answer: url => (url.includes('/conversation')
       ? new Response(JSON.stringify({ error: '<b>pwned</b>', code: 'device_offline' }), { status: 503 }) : null) });
@@ -353,7 +373,7 @@ describe('the card of a message that stopped', () => {
 
   it.each([['macos', 'your Mac'], ['windows', 'your PC'], ['linux', 'your computer']])('names a full disk on %s', async (platform, words) => {
     const { connect } = await boot([computer({ platform })]);
-    expect(card(connect, 'disk_full').title).toBe(`There is no storage space left on ${words}.`);
+    expect(card(connect, 'disk_full').title).toBe(`There is no storage space left on ${words}`);
   });
 
   it('has words of its own for a helper that ran at consens, and nothing to press', async () => {

@@ -5,7 +5,23 @@
     "minifies it and writes a content-hashed file to static/dist/.",
     "app/core/assets.py renders the tags from the same list, so a new script",
     "is added here and nowhere else -- there is no ?v= mark left to forget.",
-    "Order is load order. An entry may be a plain path or {file, note}."
+    "Order is load order. An entry may be a plain path or {file, note}.",
+    "",
+    "`later` lists what is not part of the start. Each of its groups is a file of",
+    "its own that static/js/later.js loads when it is first wanted. A file is in",
+    "`groups` or in `later`, never in both. Its sheet needs no entry: the build",
+    "takes out of app.css what only this group's files can bring to the page.",
+    "Next to the files stands all the rest of the page may know until then:",
+    "  opens     selectors whose click waits for the group",
+    "  paths     addresses whose page it is; there it loads at once",
+    "  markup    the id of a <dialog> in index.html that nothing else opens.",
+    "  provides  its App.* names: `waits` are functions that load the group first",
+    "            and answer with a promise, `until` what others answer meanwhile.",
+    "  standIn   for names that must decide something until then: the file of the",
+    "            start that defines them itself, instead of `provides`.",
+    "Later files run after all of the start and may use it at once. No file of the",
+    "start may use a later one while it is itself being run.",
+    "tests/js/later.test.mjs holds every caller to this."
   ],
   "groups": [
     {
@@ -212,20 +228,12 @@
           "note": "Shared base (window.App): central config + helpers. MUST load first."
         },
         {
+          "file": "static/js/later.js",
+          "note": "App.later: loads the groups under \"later\" when they are first wanted and stands in for their App.* names until then. After app-core.js, before every file that may ask."
+        },
+        {
           "file": "static/js/feedback-dialog.js",
           "note": "App.feedback: the Send feedback dialog (guest hint, inline status, POST /feedback). Uses App.modalDialog, window.auth and App.openAuthModal at call time."
-        },
-        {
-          "file": "static/js/reviewer-instructions.js",
-          "note": "Settings > Agent > Instructions for the reviewers: keeps the field in the account setting reviewer_instructions without a Save button. Needs only App.userSettings (head bundle)."
-        },
-        {
-          "file": "static/js/settings-search.js",
-          "note": "App.settingsSearch: the search field of Settings (word parts, typos, English and German keywords). After app-ui.js: ends a search through App.settingsTabs; app-ui.js clears it when Settings opens."
-        },
-        {
-          "file": "static/js/settings-phone.js",
-          "note": "App.settingsPhone: Settings on a phone as a stack of pages (overview, section, page), choices as sheets, the edge swipe back. After settings-search.js, whose input it follows; App.settingsTabs calls follow() at runtime, user-memory.js and agent-github.js call refresh()."
         },
         {
           "file": "static/js/reading-place.js",
@@ -265,8 +273,8 @@
           "note": "App.streamReveal: pace and letter-by-letter light of a streamed Agent answer (CSS Custom Highlight API). agent-chat.js calls it at runtime with renderMarkdownStream / morphMarkdown as its painters."
         },
         {
-          "file": "static/js/file-viewer.js",
-          "note": "App.fileViewer: the preview of a document, code or text file beside the chat (pdf.js from static/vendor/pdfjs, imported when a preview first needs it). attachments.js and agent-workspace.js open it at runtime."
+          "file": "static/js/file-kinds.js",
+          "note": "App.fileKinds: what a file is called and whether it has a preview. The cards under an answer and attachments.js ask it at runtime; file-viewer.js when it loads."
         },
         {
           "file": "static/js/image-zoom.js",
@@ -283,7 +291,10 @@
           "file": "static/js/answer-copy.js",
           "note": "App.answerCopy: Copy under an Agent answer (first of its actions, Watch and Share follow) and the one preparation of an answer for the clipboard. consensus-actions.js copies through it at click time; uses App.sourceRefs (sources.js)."
         },
-        "static/js/share-dialog.js",
+        {
+          "file": "static/js/answer-share.js",
+          "note": "App.answerShare: the Share pill under an Agent answer and window.openShareDialog; the dialog itself is the later group share. After answer-copy.js, beside whose pill it stands."
+        },
         {
           "file": "static/js/chat-branch.js",
           "note": "App.chatBranch: Continue in a new chat, the last of the answer's actions. After answer-copy.js and share-dialog.js, beside whose pills it stands; opens the copy through App.bookmarkUi and window.openBookmark at runtime."
@@ -294,42 +305,14 @@
           "note": "App.watchFields: the one wording of a Watch's schedule. Before watch-sheet.js, watch-dashboard.js and agent-watch.js, which use it."
         },
         {
-          "file": "static/js/watch-composer.js",
-          "note": "App.watchComposer: the one field that starts a Watch (a sentence, how often, done when) and the schedule picker. After watch-fields.js; watch-sheet.js and watch-dashboard.js create it, App.watchUi and App.popover only at runtime."
-        },
-        {
-          "file": "static/js/watch-sheet.js",
-          "note": "App.watchSheet: the sheet with the Watch field for the pill under an answer (its chat) and starts away from the Watches page. watch.js opens it at runtime; uses App.modalDialog and App.watchComposer."
-        },
-        {
           "file": "static/js/watch.js",
           "note": "The Watches page's route and view switch, the Watch pill under an Agent answer, Telegram pairing. Publishes window.App.watch and window.App.watchUi; opens App.watchSheet at runtime."
-        },
-        {
-          "file": "static/js/watch-dashboard.js",
-          "note": "Renders /app/watches: the field to start one, what wants the reader, the running ones with their pulse, a panel per Watch, Notifications, the archive. Uses App.watchUi (api, Telegram) and App.watchComposer; watch.js calls App.watchDashboard.render and compose at view time."
         },
         {
           "file": "static/js/mobile-header.js",
           "note": "Moves the existing Share/Cite controls and the view switch after consensus-actions.js has built them."
         },
         "static/js/user-tier.js",
-        {
-          "file": "static/js/user-memory.js",
-          "note": "App.userMemory: Settings › Memory as one grouped profile. Before its three neighbours, which use App.userMemory (request, accept, load, snapshot, copy) at runtime."
-        },
-        {
-          "file": "static/js/memory-history.js",
-          "note": "App.memoryHistory: Settings › Memory › Recently changed; user-memory.js calls listChanged and reset at runtime."
-        },
-        {
-          "file": "static/js/memory-import.js",
-          "note": "App.memoryImport: the import sheet (pasted text or the earlier note). Uses App.aiConsent, App.modalDialog and App.userMemory at runtime."
-        },
-        {
-          "file": "static/js/memory-connections.js",
-          "note": "App.memoryConnections: Connected apps and the connect sheet with the token shown once. user-memory.js calls panelLoaded and reset at runtime."
-        },
         "static/js/memory-edit.js",
         {
           "file": "static/js/composer-quote.js",
@@ -337,7 +320,7 @@
         },
         {
           "file": "static/js/line-notes.js",
-          "note": "App.lineNotes: comments on changed lines, written in a difference and waiting over the message field. composer-quote.js hands them on with the draft and into the message; changed-files.js and project-changes.js give it their lines at runtime."
+          "note": "App.lineNotes: comments on changed lines, written in a difference and waiting over the message field. composer-quote.js hands them on with the draft and into the message; file-diff.js gives it the lines at runtime."
         },
         {
           "file": "static/js/native-passages.js",
@@ -401,6 +384,10 @@
           "note": "App.connectKey: this browser's own key per account (WebCrypto, IndexedDB), with which it signs what a computer takes only from an approved browser. connect.js, connect-access.js and connect-setup.js use it at runtime."
         },
         {
+          "file": "static/js/file-diff.js",
+          "note": "App.fileDiff: the mark, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."
+        },
+        {
           "file": "static/js/changed-files.js",
           "note": "App.changedFiles: the files an answer changed, as rows that open their differences. Knows no route; connect-access.js gives it the way to them."
         },
@@ -413,20 +400,8 @@
           "note": "App.planOffer: where the app mentions the user's own plan before one is connected (the card of a used-up allowance, the last row of the model menu, /app#connect) and the wish made on a phone. Needs App.connect and App.userSettings at load; agent-chat.js, model-picker.js and connect-setup.js ask it at runtime."
         },
         {
-          "file": "static/js/connect-scene.js",
-          "note": "App.connectScene: the drawn laptop and the icons of the set-up dialog. Before connect-setup.js."
-        },
-        {
-          "file": "static/js/connect-approve.js",
-          "note": "App.connectApprove: the window in which this browser asks a computer to be allowed there, and the rows for folders and devices in Settings > Connections. Needs App.connect and App.connectAccess at load, App.connectScene and App.modalDialog at runtime."
-        },
-        {
           "file": "static/js/connect-tools.js",
           "note": "App.connectTools: the user's own skills and tools (MCP) of Claude Code and Codex: their row in Settings > Connections and the skills for the \"/\" menu. Needs App.connect and App.connectAccess at load."
-        },
-        {
-          "file": "static/js/connect-setup.js",
-          "note": "App.connectSetup: the set-up dialog, what is left of a plan at the composer, Settings > Connections > Your plans. Needs App.connect and App.connectScene at load."
         },
         {
           "file": "static/js/connect-desktop.js",
@@ -513,6 +488,10 @@
           "note": "App.connectSeveral: one question to several plan models at once, the choice for the model menu and the answers side by side. Asks connect.js, connect-reader.js and connect-helpers.js at runtime."
         },
         {
+          "file": "static/js/connect-projects.js",
+          "note": "App.connectProjects: the running projects of the user's computer, how each stands (connect-tasks.js hands it the news), and their line under the answer (called by connect-access.js). Subscribes to App.connect at load; before connect-panel.js, which subscribes to it."
+        },
+        {
           "file": "static/js/connect-panel.js",
           "note": "App.connectPanel: the panel beside a chat on the user's computer: what waits, the folder, the changes, the helpers. agent-chat.js tells it the chat on the page; connect-helpers.js opens a helper in it. Uses App.sideLane (agent-delegation.js), connect-access.js, connect-several.js and project-changes.js at runtime; subscribes to App.connect at load."
         },
@@ -541,36 +520,39 @@
           "note": "App.agentSignIns: the sites the workspace's browser is logged in to, in Settings → Connections. Uses App.httpError, App.readJson, App.userError and App.format (app-text.js); workspace-view.js reloads it after logging out everywhere."
         },
         {
-          "file": "static/js/workspace-view.js",
-          "note": "App.workspaceView: the account's workspace live (noVNC from static/vendor/novnc, imported when it first opens), takeover, Settings row and the Agent · Beta settings tab (syncSettings, from firebase.js and agent-chat.js). Uses App.confirm, App.t, App.settingsTabs and App.agentChat at runtime; the composer's Workspace button opens it."
-        },
-        {
           "file": "static/js/agent-settings.js",
           "note": "App.agentSettings: the settings-change card under an Agent answer. Uses App.userSettings, App.agentChat and App.activeConsensusPresetId (model-picker.js) at runtime; agent-chat.js renders it."
+        },
+        {
+          "file": "static/js/far-turns.js",
+          "note": "App.farTurns: turns far from the window are skipped by the browser (content-visibility) at the height they were laid out with; thread-history.js calls watch() after every change of the history."
+        },
+        {
+          "file": "static/js/chat-pages.js",
+          "note": "App.chatPages: the turns of the chats opened last, as far back as this page has them, and loading the ones before. firebase.js fills it and gives it the request (App.bookmarkUi.earlierPage); thread-history.js draws from it."
         },
         {
           "file": "static/js/thread-history.js",
           "note": "App.followup: the turns above a chat's newest answer (Agent and saved Consensus chats) and the composer's placeholder. Before run-view.js and agent-chat.js, which render through it."
         },
         "static/js/agent-workspace.js",
-        "static/js/agent-google.js",
+        {
+          "file": "static/js/google-gate.js",
+          "note": "App.googleGate: which chats hold Google data and the consent to it, and whether the (+) menu may offer Google. Stands in for App.agentGoogle and App.agentDrive until the group \"google\" is there. Before agent-mcp.js and agent-chat.js, which ask at runtime."
+        },
         {
           "file": "static/js/agent-mcp-sign-in.js",
           "note": "App.mcpSignIn: signing in to a server under Your tools, in a window, in this tab or in the app's sheet. Before agent-mcp.js, which starts it."
         },
         "static/js/agent-mcp.js",
         {
-          "file": "static/js/agent-drive.js",
-          "note": "Uses App.agentGoogle (config, agentActive) and App.attachments.addRemote; must follow agent-google.js and attachments.js."
-        },
-        {
           "file": "static/js/temporary-chat.js",
           "note": "App.temporaryChat: the temporary Agent chat of this tab (the switch at the top right, the dashed field and the note under it, leaving it deletes it). Listens to App.runRegistry; agent-chat.js, run-view.js and app-update.js ask it at runtime."
         },
         "static/js/agent-chat.js",
         {
-          "file": "static/js/side-chat.js",
-          "note": "App.sideChat: the small chat beside a chat (its own runs, not App.runRegistry's). After agent-chat.js and temporary-chat.js; memory-edit.js and chat-branch.js open it at runtime."
+          "file": "static/js/side-button.js",
+          "note": "App.sideButton: the button \"Ask on the side\" and the chat it belongs to; the small chat itself is the later group side-chat. After agent-chat.js and temporary-chat.js."
         },
         {
           "file": "static/js/run-view.js",
@@ -614,10 +596,305 @@
       ]
     }
   ],
+  "later": [
+    {
+      "name": "settings",
+      "note": "Everything only the Settings dialog shows. App.openSettings (app-ui.js) and the button wait for it.",
+      "markup": "systemPromptModal",
+      "opens": [
+        "#editSystemPromptBtn"
+      ],
+      "provides": {
+        "settingsPhone": {
+          "until": {
+            "follow": null,
+            "refresh": null,
+            "active": false,
+            "level": 0,
+            "back": null
+          }
+        },
+        "settingsSearch": {
+          "until": {
+            "clear": null
+          }
+        },
+        "userMemory": {
+          "waits": [
+            "enableAgentMemory"
+          ]
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/reviewer-instructions.js",
+          "note": "Settings > Agent > Instructions for the reviewers: keeps the field in the account setting reviewer_instructions without a Save button. Needs only App.userSettings (head bundle)."
+        },
+        {
+          "file": "static/js/settings-search.js",
+          "note": "App.settingsSearch: the search field of Settings (word parts, typos, English and German keywords). After app-ui.js: ends a search through App.settingsTabs; app-ui.js clears it when Settings opens."
+        },
+        {
+          "file": "static/js/settings-phone.js",
+          "note": "App.settingsPhone: Settings on a phone as a stack of pages (overview, section, page), choices as sheets, the edge swipe back. After settings-search.js, whose input it follows; App.settingsTabs calls follow() at runtime, user-memory.js and agent-github.js call refresh()."
+        },
+        {
+          "file": "static/js/user-memory.js",
+          "note": "App.userMemory: Settings › Memory as one grouped profile. Before its three neighbours, which use App.userMemory (request, accept, load, snapshot) at runtime."
+        },
+        {
+          "file": "static/js/memory-history.js",
+          "note": "App.memoryHistory: Settings › Memory › Recently changed; user-memory.js calls listChanged and reset at runtime."
+        },
+        {
+          "file": "static/js/memory-import.js",
+          "note": "App.memoryImport: the import sheet (pasted text or the earlier note). Uses App.aiConsent, App.modalDialog and App.userMemory at runtime."
+        },
+        {
+          "file": "static/js/memory-connections.js",
+          "note": "App.memoryConnections: Connected apps and the connect sheet with the token shown once. user-memory.js calls panelLoaded and reset at runtime."
+        }
+      ]
+    },
+    {
+      "name": "connect-setup",
+      "note": "The set-up of the user's own plans and their computers in Settings > Connections. plan-offer.js loads it by itself for a phone that waits for its computer and for the link #connect.",
+      "opens": [
+        "#editSystemPromptBtn"
+      ],
+      "provides": {
+        "connectSetup": {
+          "waits": [
+            "open",
+            "update",
+            "handOver",
+            "newPairing"
+          ],
+          "until": {
+            "begun": false
+          }
+        },
+        "connectApprove": {
+          "waits": [
+            "open"
+          ]
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/connect-scene.js",
+          "note": "App.connectScene: the drawn laptop and the icons of the set-up dialog. Before connect-setup.js."
+        },
+        {
+          "file": "static/js/connect-approve.js",
+          "note": "App.connectApprove: the window in which this browser asks a computer to be allowed there, and the rows for folders and devices in Settings > Connections. Needs App.connect and App.connectAccess at load, App.connectScene and App.modalDialog at runtime."
+        },
+        {
+          "file": "static/js/connect-setup.js",
+          "note": "App.connectSetup: the set-up dialog, what is left of a plan at the composer, Settings > Connections > Your plans. Needs App.connect and App.connectScene at load."
+        }
+      ]
+    },
+    {
+      "name": "watches",
+      "note": "The Watches page and the sheet that starts a Watch. watch.js keeps the route, the switch and the pill.",
+      "opens": [
+        "#viewSwitchWatches",
+        ".agent-watch-change"
+      ],
+      "paths": [
+        "/app/watches"
+      ],
+      "provides": {
+        "watchComposer": {
+          "until": {
+            "schedulePicker": null
+          }
+        },
+        "watchSheet": {
+          "waits": [
+            "open"
+          ]
+        },
+        "watchDashboard": {
+          "waits": [
+            "render",
+            "renderGuest",
+            "focusWatch"
+          ],
+          "until": {
+            "commitPending": null,
+            "compose": false,
+            "renderSkeleton": null,
+            "reset": null
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/watch-composer.js",
+          "note": "App.watchComposer: the one field that starts a Watch (a sentence, how often, done when) and the schedule picker. After watch-fields.js; watch-sheet.js and watch-dashboard.js create it, App.watchUi and App.popover only at runtime."
+        },
+        {
+          "file": "static/js/watch-sheet.js",
+          "note": "App.watchSheet: the sheet with the Watch field for the pill under an answer (its chat) and starts away from the Watches page. watch.js opens it at runtime; uses App.modalDialog and App.watchComposer."
+        },
+        {
+          "file": "static/js/watch-dashboard.js",
+          "note": "Renders /app/watches: the field to start one, what wants the reader, the running ones with their pulse, a panel per Watch, Notifications, the archive. Uses App.watchUi (api, Telegram) and App.watchComposer; watch.js calls App.watchDashboard.render and compose at view time."
+        }
+      ]
+    },
+    {
+      "name": "google",
+      "note": "Gmail, Calendar and Drive as sources of a chat. google-gate.js loads it where an account, a chat or a draft has something to do with Google.",
+      "standIn": {
+        "file": "static/js/google-gate.js",
+        "names": [
+          "agentGoogle",
+          "agentDrive"
+        ]
+      },
+      "files": [
+        {
+          "file": "static/js/agent-google.js",
+          "note": "App.agentGoogle: sources and consent per message, the action cards. Needs App.googleGate at load."
+        },
+        {
+          "file": "static/js/agent-drive.js",
+          "note": "App.agentDrive: Google's file picker. Uses App.agentGoogle (config, agentActive) and App.attachments.addRemote; after agent-google.js."
+        }
+      ]
+    },
+    {
+      "name": "workspace-view",
+      "note": "The account's workspace live. firebase.js asks for it as soon as it knows that the account has one.",
+      "opens": [
+        "#composerWorkspaceButton",
+        "#attachWorkspaceOption"
+      ],
+      "provides": {
+        "workspaceView": {
+          "waits": [
+            "open",
+            "handBack"
+          ],
+          "until": {
+            "isOpen": false,
+            "close": null,
+            "holder": null,
+            "agentWaits": null,
+            "agentStep": null,
+            "syncSettings": null
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/workspace-view.js",
+          "note": "App.workspaceView (noVNC from static/vendor/novnc, imported when it first opens): takeover, the Settings row and today's workspace time (syncSettings, from firebase.js and agent-chat.js). Uses App.confirm, App.t, App.settingsTabs and App.agentChat at runtime."
+        }
+      ]
+    },
+    {
+      "name": "file-viewer",
+      "note": "The preview of a document, code or text file beside the chat. file-kinds.js knows what a file is without it.",
+      "provides": {
+        "fileViewer": {
+          "waits": [
+            "open",
+            "thumbnail"
+          ],
+          "until": {
+            "isOpen": false,
+            "close": null
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/file-viewer.js",
+          "note": "App.fileViewer (pdf.js from static/vendor/pdfjs, imported when a preview first needs it). attachments.js opens it at runtime, agent-workspace.js also asks it for a card's first page. Needs App.fileKinds at load."
+        }
+      ]
+    },
+    {
+      "name": "project-view",
+      "note": "A running project of the user's computer as it looks, beside its chat. connect-projects.js and connect-panel.js have the buttons that open it.",
+      "provides": {
+        "projectView": {
+          "waits": [
+            "open"
+          ],
+          "until": {
+            "showing": null
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/project-view.js",
+          "note": "App.projectView: one running project in its frame, one level down in the panel, and pointing at a part of it (static/js/project-point.js runs in that page and is no part of a bundle). Needs App.connect, App.connectProjects and App.connectPanel at load; connect-access.js and line-notes.js at runtime."
+        }
+      ]
+    },
+    {
+      "name": "share",
+      "note": "The dialog for public links. answer-share.js has the pill and window.openShareDialog.",
+      "provides": {
+        "sharedModal": {
+          "waits": [
+            "open",
+            "answer"
+          ],
+          "until": {
+            "close": null
+          }
+        }
+      },
+      "files": [
+        "static/js/share-dialog.js"
+      ]
+    },
+    {
+      "name": "side-chat",
+      "note": "The small chat beside a chat. side-button.js has the button and says which chat it belongs to.",
+      "opens": [
+        "#sideChatButton"
+      ],
+      "provides": {
+        "sideChat": {
+          "waits": [
+            "open",
+            "toggle"
+          ],
+          "until": {
+            "close": null,
+            "isOpen": false,
+            "hasNews": false,
+            "sync": null
+          }
+        }
+      },
+      "files": [
+        {
+          "file": "static/js/side-chat.js",
+          "note": "App.sideChat: the small chat beside a chat (its own runs, not App.runRegistry's). After agent-chat.js and temporary-chat.js; memory-edit.js and chat-branch.js open it at runtime."
+        }
+      ]
+    }
+  ],
   "styles": [
     {
       "name": "app",
       "entry": "static/style.css",
+      "pages": [
+        "templates/index.html",
+        "templates/admin.html",
+        "templates/admin_benchmark.html",
+        "static/js/admin.js",
+        "static/js/admin-benchmark.js"
+      ],
       "note": "@import aggregator. The build inlines the imports in cascade order into one hashed file; static/dist/ is a sibling of static/css/, so every relative url(../fonts/...) still resolves."
     },
     {

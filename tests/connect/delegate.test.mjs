@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { Helpers } from "../../connect/helpers.mjs";
-import { instructions } from "../../connect/instructions.mjs";
+import { BETWEEN_STEPS, instructions } from "../../connect/instructions.mjs";
 import { claudeSettings, codexConfig } from "../../connect/policy.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession, ClaudeTurn } from "../../connect/providers/claude.mjs";
@@ -355,7 +355,7 @@ test("the token stands in a file of the chat, not in arguments or the environmen
   assert.ok(args.includes("--strict-mcp-config"));
   const plain = { workspace: "/w", tmp: "/t", commands: true, tokenCommand: ["x"] };
   assert.ok(!claudeSettings(plain).permissions.allow.some((rule) => rule.startsWith("mcp")));
-  assert.deepEqual(claudeSettings({ ...plain, delegate: true }).permissions.allow.filter((rule) => rule.startsWith("mcp")), ["delegate", "wait_for_helpers", "message_helper", "stop_helper"].map((name) => `mcp__consens__${name}`));
+  assert.deepEqual(claudeSettings({ ...plain, delegate: true }).permissions.allow.filter((rule) => rule.startsWith("mcp")), ["delegate", "wait_for_helpers", "message_helper", "stop_helper", "start_project", "running_project", "look_at_page", "act_on_page"].map((name) => `mcp__consens__${name}`));
   assert.ok(!codexConfig(plain).includes("mcp_servers"));
   // Codex cuts a result without a word when nothing is set.
   assert.match(codexConfig({ ...plain, tools: { url: "http://127.0.0.1:1/mcp", token: "t" } }), /\[mcp_servers\.consens\.tools\.delegate\]\noutput_token_limit = 25000\n/);
@@ -394,6 +394,8 @@ test("what the models are told are facts, and it stays short enough for both pro
   assert.ok(description.includes("cannot open files") && !description.includes("A helper with a plan:claude"));
   assert.ok(JSON.stringify(inputSchema).length < 5000);
   const told = instructions({ commands: true, helper: true });
+  // What is written between steps goes to a person only from the answer itself.
+  assert.deepEqual([{ helper: true }, { side: true, commands: "" }, {}].map((one) => instructions({ commands: true, ...one }).includes(BETWEEN_STEPS)), [false, false, true]);
   assert.ok(!told.includes("this chat alone") && told.includes("share the working folder"));
   assert.ok(instructions({ commands: true }).includes("this chat alone"));
 });

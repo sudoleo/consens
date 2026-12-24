@@ -72,6 +72,11 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js">
   <link rel="stylesheet" href="{{ frontend.style }}" fetchpriority="high">
+  {% for group in frontend.later if request and request.url.path in group.paths %}
+  {% for style in group.styles %}
+  <link rel="stylesheet" data-later href="{{ style }}" fetchpriority="high">
+  {% endfor %}
+  {% endfor %}
   {% for script in frontend.scripts if script.group == "auth" %}
   <script defer fetchpriority="high" src="{{ script.src }}"></script>
   {% endfor %}
@@ -81,7 +86,7 @@
        document order, so both are in place before firebase.js and the app
        group below. -->
   <script defer src="{{ asset_url('/static/vendor/marked/12.0.2/marked.min.js') }}"></script>
-  <script defer src="{{ asset_url('/static/vendor/dompurify/3.4.17/dist/purify.min.js') }}"></script>
+  <script defer src="{{ asset_url('/static/vendor/dompurify/3.5.2/dist/purify.min.js') }}"></script>
   {# KaTeX sets formulas in model answers, which few answers have: about
      100 KB that would otherwise load before the app on every start.
      math-render.js loads these files the first time a formula streams in. #}
@@ -97,6 +102,8 @@
   {% for script in frontend.scripts if script.group not in ("head", "auth") %}
   <script src="{{ script.src }}"{% if script.module %} type="module"{% endif %}{% if script.defer %} defer{% endif %}></script>
   {% endfor %}
+  {# The groups that come when they are first wanted (static/js/later.js). #}
+  <meta id="laterGroups" data-groups="{{ frontend.later | tojson | forceescape }}">
   {% set content_hashed_app_assets = true %}
   {% include "partials/analytics.html" %}
 </head>
@@ -891,7 +898,7 @@
           {#- Names of models and their makers: never translated (docs/i18n.md). -#}
           <span class="title" translate="no">{{ family.title }}
             <small>
-              <img src="{{ family.icon }}" class="model-icon{% if family.iconClass %} {{ family.iconClass }}{% endif %}" alt="{{ family.title }} icon">
+              <img loading="lazy" src="{{ family.icon }}" class="model-icon{% if family.iconClass %} {{ family.iconClass }}{% endif %}" alt="{{ family.title }} icon">
               <span id="{{ family.textId }}">{{ model_labels.get(default_model, default_model) }}</span>
             </small>
             <span class="model-picker-wrapper">
@@ -1584,7 +1591,7 @@
             <div class="settings-group plans-only">
               <div class="settings-section connect-settings-section" id="ownPlansSettings" data-settings-page data-label="Claude and ChatGPT" data-settings-keywords="claude chatgpt openai anthropic abo abonnement plan subscription computer rechner mac windows linux verbinden connect codex nutzung usage limit">
                 <strong>Claude and ChatGPT</strong>
-                <small>Use the plan you already have, through a small program on your computer.</small>
+                <small>Use the plan you already have, through a small app on your computer.</small>
               </div>
             </div>
             {#- What the Agent reaches through the workspace; without one the

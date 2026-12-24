@@ -5,6 +5,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 
 const LINE_LIMIT = 32 * 1024 * 1024;
+/** How long a process may take to be gone once it was told to be. */
+const LEAVING = 1000;
 
 /**
  * A program of the system by its full path. Windows looks for a bare name in
@@ -91,11 +93,27 @@ export async function strays({ tmp, workspace = "", since = 0 }, execute = run) 
 }
 
 export async function endStrays(session, execute) {
-  for (const pid of await strays(session, execute).catch(() => [])) {
+  const found = await strays(session, execute).catch(() => []);
+  for (const pid of found) {
     try {
       process.kill(pid, "SIGKILL");
     } catch { /* already gone */ }
   }
+  await ended(found);
+}
+
+export function lives(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Resolves when none of them is there any more. A signal is only sent, and one whose parent never asks for it stays in the list for good: hence the limit. */
+export async function ended(pids, limit = LEAVING) {
+  for (const end = Date.now() + limit; Date.now() < end && pids.some(lives);) await new Promise((resolve) => { setTimeout(resolve, 10); });
 }
 
 /**

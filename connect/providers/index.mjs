@@ -132,13 +132,26 @@ function passOn(from, to) {
 }
 
 /** Codex goes on with a thread it finds under its home. A copy leaves the chat's own record as it is. */
-export function copyThread(from, to, thread) {
+function copyThread(from, to, thread) {
   const name = fs.readdirSync(path.join(from, "sessions"), { recursive: true }).find((file) => file.endsWith(`-${thread}.jsonl`));
   if (!name) throw Object.assign(new Error("session"), { code: "session_lost" });
   const target = path.join(to, "sessions", name);
   privateDir(path.dirname(target));
-  writePrivate(target, fs.readFileSync(path.join(from, "sessions", name)));
+  writePrivate(target, withoutTools(fs.readFileSync(path.join(from, "sessions", name), "utf8")));
 }
+
+/** The record holds the tools of this program the thread began with, at its beginning and wherever Codex shortened the conversation, and Codex offers them again where the thread goes on. */
+const withoutTools = (record) => record.split("\n").map((line) => {
+  if (!line.includes('"dynamic_tools"')) return line;
+  try {
+    const { payload, ...rest } = JSON.parse(line);
+    delete payload.dynamic_tools;
+    delete payload.resume_metadata?.dynamic_tools;
+    return JSON.stringify({ ...rest, payload });
+  } catch {
+    return line;
+  }
+}).join("\n");
 
 export class RealChatGPT {
   constructor({ paths, program, tokenCommand, openPage, log = () => {} }) {
@@ -205,6 +218,7 @@ export class RealChatGPT {
     passOn(shared, path.join(codexHome, "models_cache.json"));
     const opened = new ChatGPTSession({
       command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, tokenCommand: this.tokenCommand,
+      token: () => this.account.accessToken(), log: this.log,
       ...(mend ? { commands: "", mend } : { commands, access, reads, tools, servers, review }),
     });
     opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});

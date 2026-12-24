@@ -6,8 +6,9 @@
 # (agent_comparison.AUDIT_COMPARE, its facts in the tool's description), and
 # those models follow its work and review the fixed answer (agent_audit.py,
 # docs/agent-work-log.md).
-# The agent chooses its approach. Longer tasks need a user-facing update
-# beside a call because the interface cannot infer the purpose of that call.
+# The agent chooses its approach. The app shows its newest words between two
+# steps and hides the steps (agent-activity.js), so nobody but the agent can
+# say what a longer task is about and what came of it (AGENT_BETWEEN_STEPS).
 # What must hold is enforced by the app (reviewers,
 # the computer's own users, cards instead of writes). The fourth principle:
 # nothing that harms others or consens.io, whatever the user asks; one of the
@@ -35,11 +36,22 @@ _AGENT_AUDIT_STEERING ="""You are consens.io's agent and work for this user. Use
 # steps from plain tables and lists (answer-shapes.js), and a model that does
 # not know it has no reason to write the table a shape is read from. Again a
 # fact of the app, no request, no frequency.
+# What the user sees while the agent works, and what words are for then. The
+# plan chats say the same (connect/instructions.mjs BETWEEN_STEPS, held
+# together by tests/test_agent_tool_contracts.py). A fact and a purpose, no
+# examples, lengths or frequencies: the models differ in how much they say,
+# and any number here would be wrong for one of them.
+AGENT_BETWEEN_STEPS = ("What you write between your steps reaches the user at once, above a line that names the step "
+                       "at hand; the steps themselves are folded away. A simple question needs only its answer. In a "
+                       "task of several steps, your words in between keep the user up to date, in their language: "
+                       "when something begins, when something comes out of it, when your approach changes. The user "
+                       "can write to you while you work and sees what you say next right under their message, as "
+                       "your reply to it.")
 AGENT_AUDIT_ANSWER_SECTION = """HOW CONSENS.IO WORKS
 
 A message without tool calls is your answer and ends your turn; text beside tool calls shows the user as a note on your work. One exception: text beside calls that only prepare a card for the user is your answer as well, and the turn ends with it.
 
-The user can see a note alongside your tool call. For simple questions and quick lookups, go straight ahead without a note. When starting substantial research, it can help to briefly say what you will check and why in the user's language. Further notes are useful only when a finding changes the picture or your approach. Notes are optional. Keep internal deliberation, commands and private details out of them.
+""" + AGENT_BETWEEN_STEPS + """
 
 A step runs up to four tool calls; its searches and its page and file reads run side by side, other calls one after another in your order. The answer is Markdown: sources as links to their URLs; LaTeX between $...$ or $$...$$ shows as a typeset formula; a ```mermaid code block shows as the diagram it describes and an ```svg code block as the picture it draws; a table or list shows in a form of its own where its structure fits one: a table of one row with two to four short numbers as large figures, a table of a label and one column of amounts in three rows or more as bars (with exactly one row whose label is bold throughout as the highlighted bar), two columns of text that are two separate lists rather than pairs as two sides next to each other, a table whose first column holds only dates as a timeline, and a numbered list whose every item opens with a bold title as steps; a task list item ("- [ ] item") shows as a box to tick off, a step the user does, not a list of facts or options; a picture shows in it only where you place one you showed, as that tool's result says. Your training has a cutoff, so current, sourced information can be newer than what you know. When the user asks which AI or tool suits a task, consens.io is one option among others."""
 

@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { count, difference, join, MAX_TEXT, textOf } from "../../connect/difference.mjs";
+import { count, difference, join, MAX_TEXT, replaced, textOf } from "../../connect/difference.mjs";
 import { tempDir } from "./helpers.mjs";
 
 const text = (...lines) => lines.map((line) => `${line}\n`).join("");
@@ -159,4 +159,40 @@ test("only what has readable lines is text", () => {
   assert.equal(textOf(Buffer.from("ä\n")), "ä\n");
   assert.equal(textOf(Buffer.from("\ufeffa")), "\ufeffa");
   for (const bytes of [Buffer.from([0xff, 0xfe, 0x41]), Buffer.from("a\0b"), Buffer.alloc(MAX_TEXT + 1, 97)]) assert.equal(textOf(bytes), null);
+});
+
+test("whether somebody's lines still stand after another one was at the file", () => {
+  const base = ["a", "", "b", "c", "d"];
+  const cases = [
+    ["both are in it", ["a", "", "B", "c", "d"], ["a", "", "B", "c", "D"], false],
+    ["only the other one's", ["a", "", "B", "c", "d"], ["a", "", "x", "c", "d"], true],
+    ["as it was before", ["a", "", "B", "c", "d"], base, true],
+    ["the line went elsewhere", ["a", "", "B", "c", "d"], ["a", "", "c", "d", "B"], false],
+    ["one of two lines is gone", ["a", "", "B", "c", "d", "e"], ["a", "", "B", "c", "d"], true],
+    ["an equal line is left of two", ["a", "", "a", "b", "c", "d"], ["a", "", "b", "c", "d"], true],
+    ["empty lines are nobody's work", ["a", "", "", "", "b", "c", "d"], base, false],
+    ["what was deleted is back", ["a", "", "c", "d"], ["a", "", "b", "c", "D"], true],
+    ["what was deleted stays away", ["a", "", "c", "d"], ["a", "", "c", "D"], false],
+    ["what was moved stays moved", ["a", "", "c", "d", "b"], ["a", "", "c", "D", "b"], false],
+    ["nothing is left", ["a", "", "B", "c", "d"], [], true],
+  ];
+  for (const [name, there, now, gone] of cases) assert.equal(replaced(...[base, there, now].map((lines) => text(...lines))), gone, name);
+  assert.equal(replaced("a\nb\n", "a\nB\n", "a\r\nB\r\nc\r\n"), false, "other line ends");
+  assert.equal(replaced("", "mine\n", "other\n"), true, "a new file of both");
+});
+
+test("lines of two people that could be joined all still stand in the joined file", () => {
+  const roll = dice(11);
+  let joined = 0;
+  for (let round = 0; round < 1500; round += 1) {
+    const base = many(12);
+    const sides = ["m", "t"].map((who) => edited(roll, base, many(6, who)));
+    const [b, m, t] = [base, ...sides].map((lines) => text(...lines));
+    const both = join(b, m, t).text;
+    if (both === null) continue;
+    joined += 1;
+    assert.equal(replaced(b, t, both), false, `round ${round}`);
+    assert.equal(replaced(b, m, both), false, `round ${round}`);
+  }
+  assert.ok(joined > 100, `${joined} rounds could be joined`);
 });

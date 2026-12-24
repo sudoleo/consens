@@ -26,7 +26,7 @@
   };
   const FILES = ['application/pdf', DOCX, 'text/plain', 'text/markdown', 'text/csv', 'image/png', 'image/jpeg', 'image/webp'];
 
-  let settings = null, scripts = null, token = null, tokenClient = null, tokenClientId = '';
+  let settings = null, scripts = null, token = null, tokenClient = null, tokenClientId = '', starting = false;
 
   function option() { return document.getElementById('attachDriveOption'); }
   function uid() { return window.auth?.currentUser?.uid || ''; }
@@ -85,7 +85,7 @@
   function validToken() {
     return token && token.uid === uid() && token.until > Date.now() + 60000 ? token.value : '';
   }
-  // Must run inside the click: Google opens its consent window from here.
+  // Must run inside the click or right after it: Google opens its consent window from here.
   function requestToken(config, after) {
     if (!tokenClient || tokenClientId !== config.client_id) {
       tokenClientId = config.client_id;
@@ -170,12 +170,26 @@
     App.closeAttachMenu?.();
     if (!uid()) { App.askToLogIn?.('Log in to add files.', { trigger: event.currentTarget, source: 'drive' }); return; }
     if (slots() <= 0) { popup(`You can attach up to ${Number(App.attachments?.maxFiles) || 2} files per question.`); return; }
+    if (settings && ready()) begin();
+    else beginSoon();
+  }
+  // The entry can be there a moment before Google's scripts. The browser lets
+  // the click open Google's window for about a second; after that only another
+  // click may.
+  const PATIENCE_MS = 1000;
+  async function beginSoon() {
+    if (starting) return;
+    starting = true;
+    const owner = uid();
+    const arrived = refresh().then(() => settings && prepare()).catch(() => {});
+    await Promise.race([arrived, new Promise(resolve => setTimeout(resolve, PATIENCE_MS))]);
+    starting = false;
+    if (owner !== uid()) return;
+    if (settings && ready()) begin();
+    else popup('Google Drive is still loading. Try again in a moment.');
+  }
+  function begin() {
     const config = settings;
-    if (!config || !ready()) {
-      popup('Google Drive is still loading. Try again in a moment.');
-      refresh();
-      return;
-    }
     const current = validToken();
     if (current) openPicker(config, current);
     else requestToken(config, value => openPicker(config, value));
@@ -190,7 +204,7 @@
       if (!event.target.closest?.('#attachTrigger')) return;
       setTimeout(() => { if (document.getElementById('attachMenu')?.hidden === false) refresh(); }, 0);
     }, true);
-    sync();
+    if (document.getElementById('attachMenu')?.hidden === false) refresh(); else sync();
   }
   window.addEventListener('consensio:auth-state', () => { token = null; settings = null; sync(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

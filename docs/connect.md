@@ -335,9 +335,9 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, projects?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
-  [Dateien mit `@`](#dateien-mit-))
+  [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -440,8 +440,12 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`.
   `query` ist auf 500 Zeichen gekürzt. Eine Seite endet auch vor `limit`, wenn sie zu
   groß würde (`has_more`), und `pinned` nennt dann nur die zuletzt angehefteten
-- `GET /bookmarks/{chat}/conversation?cursor&limit`: Turns samt `running` (mit
-  `created_at`: wer mitliest, zählt ab dem Beginn weiter)
+- `GET /bookmarks/{chat}/conversation?cursor&limit&order`: Turns samt `running` (mit
+  `created_at`: wer mitliest, zählt ab dem Beginn weiter). Mit `order=newest` endet
+  die erste Seite mit dem neuesten Turn, jede weitere enthält die davor (je Seite in
+  Reihenfolge), und die Antwort nennt `order: "newest"`. Ein älteres Programm kennt
+  das Wort nicht, antwortet ohne es vom Anfang an, und die Oberfläche liest dann wie
+  bisher alle Seiten
 - `PATCH /bookmarks/{chat}/title`, `PATCH /bookmarks/{chat}/pin`
 - `POST /bookmarks/search`, `GET /bookmarks/archived`, `PATCH /bookmarks/{chat}/archive`,
   `POST /agent/chats/{chat}/branch`, `GET`/`POST /agent/chats/{chat}/side` und
@@ -464,10 +468,12 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   `GET /agent/chats/{chat}/files`: Anhänge und Ergebnisse, älteste zuerst
 - `GET /agent/chats/{chat}/folder`, `POST /agent/chats/{chat}/folder/open`:
   [Die Leiste am Chat](#die-leiste-am-chat)
+- `GET /agent/chats/{chat}/projects`, `POST …/projects/{id}/open|close|again|stop`:
+  [Laufende Projekte](#laufende-projekte)
 - `POST /agent/chats/{chat}/find`, `POST /access/folders/{folder}/find`:
   [Dateien mit `@`](#dateien-mit-)
 - `PUT /files/{chat}/{file}` (Name in `query.name`), `GET /files/{chat}/{file}`.
-  `{file}`: 32 Hex-Zeichen
+  `{file}`: 32 Hex-Zeichen. Welche Bytes gemeint sind, sagt die Nachricht: [`attached`](#unterschrift)
 
 `accepted` kommt erst, wenn die Nachricht auf der Platte liegt. Dieselbe
 `client_request_id` startet nie ein zweites Mal, eine wiederholte Notiz mit
@@ -492,7 +498,7 @@ laufenden Schritt ab, damit das Modell sie gleich liest. Die Antwort sagt, ob da
 `status: "now"|"waiting"` am eigenen Weg. `waiting` heißt: Sie ist angenommen und wird vor
 dem nächsten Schritt gelesen, etwa weil die Antwort noch nicht begonnen hat.
 Wie die Programme lesen, gemessen am 2026-12-22 (Claude Code 2.1.355, Codex 0.179.0):
-- Claude Code liest zwischen zwei Schritten; ein langer Befehl hält die Nachricht auf.
+- Claude Code liest zwischen zwei Schritten. Ein Befehl macht der Nachricht von selbst Platz (unten).
   `interrupt` mit `send_now` (Fähigkeit `interrupt_send_now_v1`) bricht ihn nach rund
   10 ms ab, danach geht dieselbe Antwort mit der Nachricht weiter. Ohne die Fähigkeit wäre
   es ein gewöhnlicher Stopp, dann bleibt es bei `waiting`.
@@ -504,6 +510,23 @@ Wie die Programme lesen, gemessen am 2026-12-22 (Claude Code 2.1.355, Codex 0.17
   `limit_reached`.
 - Wer auf Helfer wartet, liest in beiden Fällen sofort („Werkzeuge für
   Helfer“ unter [Das Programm im Einzelnen](#das-programm-im-einzelnen)).
+
+**Ein Befehl macht Platz.** Von selbst bricht nichts ab, auch kein Nachdenken und kein Text. Damit eine
+Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hinter der Antwort weiter:
+- *Claude* (`connect/behind.mjs`): Wartet eine Nachricht, bittet das Programm Claude Code, den laufenden
+  Befehl in den Hintergrund zu nehmen (`background_tasks` mit der ID des Aufrufs). Das geht, sobald Claude Code ihn
+  gemeldet hat, rund 3 s nach seinem Beginn; bis dahin wird jede Sekunde neu gefragt, höchstens 15-mal. Nicht bewegt
+  wird, solange dieselbe Modellnachricht noch weitere Aufrufe bringt oder nach dem Befehl einer kommt, der auf ihn
+  baut. Gemessen mit 2.1.355: gelesen spätestens gut 4 s nach Beginn des Befehls, läuft er schon länger, unter 1 s.
+- Der Befehl bleibt derselbe: gleiche Sandbox, gleiches Zeitlimit (danach `stop_task`), keine neue Erlaubnis. Die
+  Antwort endet erst, wenn er zu Ende ist und das Modell sein Ergebnis hat; Stopp beendet ihn sofort. Das Modell selbst
+  kann nichts in den Hintergrund legen: `run_in_background` nimmt ein `PreToolUse`-Hook heraus. Chats ohne Befehle und
+  Prüfungen haben Hintergrundaufgaben gar nicht.
+- In der Aktivität trägt der Schritt `behind: true`, sein Ende `behind: false`. Er ist dann nicht mehr das, was die
+  Antwort gerade tut, weder in der Zeile noch in `/tasks`. Kennt ein Claude Code den Weg nicht, bleibt es beim Warten.
+- *Codex* braucht das nicht: Ein Befehl gibt nach rund 10 s von selbst ab und läuft weiter. Früher weitergeben brächte
+  nichts, nähme aber das Zurücknehmen.
+- *Helfer*: Ihr Warten endet mit der Nachricht, sie arbeiten weiter.
 
 **Lesefehler.** Kann der Rechner eine Datei gerade nicht lesen, antwortet er 500
 `provider_error` und nie „gibt es nicht“. Die Seite darf dieselbe Anfrage mit
@@ -720,13 +743,16 @@ Programm, sind wartende Fragen `interrupted` und beginnen später nicht von selb
   ungesehen zu Ende ging (höchstens 20, Gescheitertes zuerst). `now` ist die Uhr des
   Rechners; die Seite rechnet Zeiten darauf um.
 - danach nur Änderungen: `tasks` (neuer Stand, ganz), `gone` (Kennungen) und
-  `steps: [{id, step}]`, wenn sich nur der Schritt geändert hat. Gelöschte Chats stehen zusätzlich in
+  `steps: [{id, step, said?}]`, wenn sich nur der Schritt geändert hat; `said` nur, wenn es neu ist. Gelöschte Chats stehen zusätzlich in
   `deleted`.
 
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
-label}`, dazu solange es läuft oder ansteht `{request, since, step}`, danach `{turn,
+label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, danach `{turn,
 request, gist, code, resets_at, resumable, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
-ihre Worte macht, `gist` ist die erste einfache Zeile der Antwort. Beginn und Ende gehen
+ihre Worte macht, `said` ist der Anfang dessen, was das Modell zuletzt zwischen zwei Schritten gesagt hat
+(höchstens 600 Zeichen). Daraus nimmt die Seite denselben Satz wie im Chat (`sentenceOf`), er steht in der
+Zeile vor dem Schritt; ohne ihn, auch bei älteren Programmen, steht dort der Schritt. `gist` ist die erste einfache Zeile der Antwort. Eine Frage an
+mehrere Modelle ist `queued`, solange alle auf Platz warten. Beginn und Ende gehen
 sofort hinaus, Schritte höchstens alle 400 ms. Der Text einer Antwort steht nie darin,
 temporäre Chats auch nicht. Wer neu verbindet, bekommt wieder alles.
 
@@ -852,6 +878,19 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   Haben zwei gewählte Antworten dieselbe Datei geändert, zählt nur gleicher Inhalt. Alles andere
   kann der Nutzer gewesen sein und bleibt offen. Steht eine Datei im Projekt wieder wie am Anfang,
   fehlt sie wieder.
+- **Was der Nutzer selbst an einer solchen Datei geändert hatte, prüft das Programm nach und glaubt
+  dafür nicht der KI** (`connect/kept.mjs`). Vor der Antwort legt es jede dieser Dateien ganz in
+  `chats/<chat>/files` ab (`kind: "kept"`, nicht in `GET /files/{chat}`), auch die, die sich
+  sauber zusammenführen ließen. Danach, auch nach Stopp und beim nächsten Start nach einem
+  Absturz, vergleicht es, ob seine Zeilen noch dastehen (`difference.mjs replaced`): Verschoben
+  zählt als da, umformuliert nicht, eine Löschung ist weg, wenn ihre Zeilen wieder da sind. Ohne
+  lesbare Zeilen (Bild, über 1 MB) zählt jeder andere Inhalt als ersetzt. Steht alles noch, geht
+  die Ablage wieder. Sonst heißt es in `turn.changes` `replaced: true`, und `own` ist die Kennung
+  der ganzen Fassung für `GET /files/{chat}/{file}`. Fehlt die Liste oder die Datei darin, kommt
+  sie dazu. Zurückgeschrieben wird nichts. Je Chat bleiben höchstens 100 MB, die ältesten gehen
+  zuerst; für eine größere Datei steht nur `replaced` da. Ablage und Hinweis gehen mit dem Chat
+  und kommen beim Abzweigen mit. Ist das Projekt danach nicht erreichbar, bleibt die Ablage
+  liegen, und die Liste sagt nichts.
 - **Die Kopie einer gewählten Antwort löscht das Programm nie von selbst.** Fehlt nichts mehr,
   wird sie nur nicht mehr verglichen (`settled`). Im Projekt kann das Ergebnis aus mehreren
   Fassungen zusammengesetzt sein, und nur in der Kopie steht diese eine noch ganz. Sie geht mit
@@ -918,7 +957,8 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
 Beide lesen nur. Der Pfad steht im Körper und nicht in der Adresse, denn Adressen landen in
 Protokollen. `seen` steht für beide Fassungen, wie die Seite sie zeigt. Der Vergleich zeigt immer,
 was im Projekt heute steht und was daraus würde. `clash: true` an einer geschützten Datei
-(`guarded`) heißt, dass der Nutzer sie auch selbst geändert hat.
+(`guarded`) heißt, dass sie auch im Projekt geändert wurde, vom Nutzer oder von einem anderen Chat. Bei `clash` steht schon in der
+geschlossenen Zeile „Auch im Projekt geändert“, bei sauber Zusammengeführtem nicht.
 
 `pick`, `resume` und Notizen an Helfer beginnen Arbeit oder sagen ihr etwas und brauchen deshalb
 die [Unterschrift](#unterschrift) wie `POST /agent`. Wo der Chat keine verlangt, geht es auch ohne;
@@ -928,7 +968,7 @@ etwas ohne Unterschrift gesagt wurde.
 ## Weiter nach einem Abbruch
 
 Eine lange Aufgabe endet manchmal mittendrin: Absturz, Neustart, leeres Limit, Fehler des
-Anbieters, eine Stunde ohne Leitung. **Von selbst geht nie etwas weiter.** Hatte die Antwort
+Anbieters, eine Stunde ohne Leitung (im Ruhezustand läuft sie nicht). **Von selbst geht nie etwas weiter.** Hatte die Antwort
 schon begonnen (`turn.begun`: das erste Zeichen von Arbeit nach der Frage), trägt ihr Fehler
 `resumable: true`, und die Seite bietet „Weitermachen“ statt „Erneut versuchen“: auf der Karte
 im Chat und in `/app/tasks` je Zeile, ab zweien auch für alle zusammen. Bei leerem Limit
@@ -1038,8 +1078,8 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 - **Was er darf:** nur suchen. Die Sitzung ist frisch, arbeitet in einem leeren
   Ordner, wird nicht aufgehoben und endet samt Prozess und Ordner mit der Prüfung.
   Claude Code bekommt als einziges Werkzeug `WebSearch` und öffnet keine Seiten.
-  Codex sucht nur im Zwischenspeicher von OpenAI (`web_search = "cached"`), ohne Netz
-  und Schreibrecht; `apply_patch` lässt sich dort nicht abschalten, scheitert aber an
+  Codex bekommt nur `search_web` („Woher ChatGPT die Suche hat“), das hier allein die Kopie
+  des Webs bei OpenAI liest, und hat weder Netz noch Schreibrecht; `apply_patch` lässt sich dort nicht abschalten, scheitert aber an
   der Sandbox.
 - **Das Zitat im Text findet das Programm** (`connect/marks.mjs`), nicht der Server,
   weil der den Inhalt nicht bearbeiten soll. Die Regeln sind die von `parse_review`,
@@ -1285,8 +1325,8 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
 - Eine unbekannte oder geschlossene Tiefe wird zur nächsten darunter, nie zu einer
   darüber. Bei aktiver Prüfung mit einem eigenen Abo steht die Auswahl direkt
   unter „Prüfer“ im Modellmenü, sofern mehrere Stufen verfügbar sind. Der Text
-  am Eingabefeld nennt die wirksame Stufe. Die Erklärung jeder Stufe steht bei
-  der Modellwahl des Prüfers. `consens` bekommt nie ein Protokoll und zeigt keine Tiefe.
+  am Eingabefeld nennt die wirksame Stufe. „Prüfstufe“ öffnet die Liste mit einer
+  Erklärung je Stufe. Die Wahl führt zurück und startet von sich aus keine Prüfung. `consens` bekommt nie ein Protokoll und zeigt keine Tiefe.
 
 **Fähigkeit:** Die Begrüßung des Programms trägt `check` als Zahl, die Geräteliste gibt
 sie weiter: 1 prüft die Antwort, 2 auch die Arbeit am Ende, 3 liest mit. Ohne sie bietet die
@@ -1362,7 +1402,9 @@ der Kontoeinstellung `findings_to_agent` gehen alle Anmerkungen zur Antwort in *
 Durchgang an die Sitzung, die geantwortet hat. Sie schreibt den Satz neu oder sagt in
 einem Satz, warum er stehen bleibt. Gilt für alle drei Quellen und für eine angeklickte
 Prüfung, wenn ein Prüfer gewählt ist (dort stand, wer zahlt); die Oberfläche schickt dafür
-`findings_to_agent: true` mit `POST` oder dem ersten `PATCH …/review`.
+`findings_to_agent: true` mit `POST` oder dem ersten `PATCH …/review`. Damit sagt die Prüfung der KI
+etwas: Wo der Chat für eine Nachricht eine [Unterschrift](#unterschrift) verlangt, brauchen `POST`, das
+erste `PATCH` und das mit dem Ergebnis sie auch. Ohne sie stehen die Anmerkungen nur bei der Antwort.
 
 - **Es zahlt das antwortende Abo**, eine Anfrage je Antwort. Ohne Anmerkungen gibt es
   keine, eine zweite nach einer unbrauchbaren Ausgabe auch nicht.
@@ -1387,8 +1429,7 @@ Prüfung, wenn ein Prüfer gewählt ist (dort stand, wer zahlt); die Oberfläche
     Server: Werkzeuge, Auftrag und Verlauf der Anfrage sind gleich). Auch die
     Helfer-Werkzeuge stehen darin, dort lehnt das Programm jeden Aufruf ab (`helpers.mjs` `shown`).
   - Codex: eine Kopie der Aufzeichnung in einem eigenen `CODEX_HOME`, leerer Ordner, ohne
-    Befehle, Netz, Suche und Schreibrecht. Die Suche läuft bei OpenAI und lässt sich nur
-    ganz abschalten; dadurch ist die Liste der Werkzeuge kürzer, und das Gespräch wurde in
+    Befehle, Netz, Suche und Schreibrecht. Dadurch ist die Liste der Werkzeuge kürzer, und das Gespräch wurde in
     zwei von drei Messungen einmal neu gelesen. Hatte die letzte Anfrage der Antwort 40.000
     Tokens oder mehr, beginnt deshalb eine neue Sitzung mit Chat, Antwort und dem Protokoll
     der Prüfung, wo es eines gibt (`mend.mjs ANEW_FROM`): Mehr liest sie nie.
@@ -1440,8 +1481,9 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   das Programm im Chat-Ordner nichts über einen Link, auch nicht in einem Teil des
   Pfads, prüft jede Datei am geöffneten Handle und liest nur aus diesem. Anhänge für
   ChatGPT kommen aus der eigenen Ablage, nie aus dem Ordner.
-- Ohne Frage des Nutzers kein Modellaufruf. Hintergrundbefehle sind in Claude Code
-  abgeschaltet; beginnt ein Anbieterprogramm von selbst zu arbeiten, wird es beendet.
+- Ohne Frage des Nutzers kein Modellaufruf. In den Hintergrund kommt ein Befehl nur, wenn er einer Nachricht
+  Platz macht, und die Antwort endet erst nach ihm („Ein Befehl macht Platz“); beginnt ein Anbieterprogramm
+  nach ihrem Ende von selbst zu arbeiten, wird es beendet.
 - Es zahlt das Abo oder niemand. Vor der ersten Frage nennt Claude Code sein Konto;
   hat es einen API-Schlüssel oder kein Abo, wird nichts gefragt (`signed_out`).
 - Seiten liest Claude über einen Durchgang im Programm (`connect/guard.mjs`). Er löst
@@ -1459,7 +1501,7 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   fragt, beginnt die Antwort nicht (`sandbox_unavailable`).
 - Eigene Einstellungen, Hooks, MCP-Server und Plugins des Nutzers in Claude Code
   und Codex werden weder geladen noch verändert. Von selbst gibt es nur den MCP-Server des
-  Programms mit dem Werkzeug `delegate`; dazu kommt auf der Stufe „Ganzer Computer“, was der
+  Programms (`toolbox.mjs`); dazu kommt auf der Stufe „Ganzer Computer“, was der
   Nutzer [einzeln einschaltet](#eigene-skills-und-werkzeuge).
 - Für einen Helfer gelten Sandbox und Rechte jedes Chats.
 - Ein Lauf je Chat. Wie viele zugleich, entscheidet der Computer (`connect/slots.mjs`).
@@ -1578,17 +1620,43 @@ Liste ohne Frage öffnet; das lässt sich nicht einstellen. Was ein Befehl
 erreichen darf, ist davon getrennt: Hier fragt jede Adresse einmal, auch die der Paketregister, die
 auf `own` offen sind. Die Suche fragt nicht, bei keinem der beiden Anbieter.
 ChatGPT fragt nie nach einer Seite: Auf dieser Stufe sucht und liest es nur in der Kopie des
-Webs, die OpenAI selbst hält, und kennt deshalb nicht immer das Neueste. `web_search =
-"cached"` reicht dafür nicht. Laufen Befehle mit den Rechten des Nutzers, macht Codex daraus
-„live“ (gemessen, 0.179.0). Deshalb steht am Anbieter dazu `external_web_access = false`.
+Webs, die OpenAI selbst hält (`external_web_access: false`), und kennt deshalb nicht immer das
+Neueste. Beide KIs erfahren in den Anweisungen, was für sie gilt (`WEB` in
+`connect/instructions.mjs`), und auf jeder Stufe, dass sie am Computer des Menschen arbeiten und
+der Arbeitsplatz in der Cloud nicht zu diesem Chat gehört (`HERE`).
 
-**Woher ChatGPT die Suche hat:** Die aktuellen Modelle bekommen von der Responses-API keine
-Suche mehr. Codex gibt ihnen dafür sein eigenes Werkzeug (`POST {base_url}/alpha/search`), bei
-einem selbst eingetragenen Anbieter aber nur mit `supports_standalone_web_search = true`. Fehlt
-die Zeile, sucht das Modell gar nicht und behilft sich mit Befehlen oder Helfern. `web_search` und
-`external_web_access` gelten dort genauso (gemessen am echten Programm, 0.179.0: offen auf `own`
-und `all`, nur die Kopie auf `folder` und beim Prüfen, gar keine beim Verbessern). Eine Suche kommt als `webSearch` an, erst leer, am
-Ende mit allen Suchwörtern (`action.queries`).
+**Woher ChatGPT die Suche hat:** aus einem Werkzeug dieses Programms, `search_web`
+(`connect/websearch.mjs`). Die Suche läuft beim selben Anbieter und über dasselbe Abo.
+- **Warum nicht aus Codex:** Den aktuellen Modellen gibt Codex die eingebaute Suche der
+  Responses-API nicht mit (`use_responses_lite`). Sein eigenes Werkzeug dafür (`alpha/search`) lehnt
+  OpenAI mit der Anmeldung für andere Programme ab (am echten Abo: 401
+  `hardened_oauth_rule_missing`). Deshalb steht `web_search = "disabled"` in der config.toml, und
+  nie sieht ein Modell zwei Suchen.
+- **Wie:** Codex bekommt das Werkzeug beim Beginn eines Threads (`dynamicTools`, wie `ask_user`)
+  und fragt bei jedem Aufruf dieses Programm (`item/tool/call`). Das schickt eine eigene
+  kleine Anfrage an `/v1/responses` mit `{type: "web_search"}` oben in `tools`, demselben Modell und
+  niedriger Denkstufe. Wer dort sucht, sieht nur die Frage aus dem Aufruf und hat sonst kein
+  Werkzeug. Zurück kommt ein Bericht mit den Quellen, für das Modell als Inhalt gekennzeichnet.
+- **Geprüft:** Die Form der Anfrage hat das echte Abo mit GPT-6.3 Astra angenommen, offen und mit
+  `external_web_access: false`; ob dort wirklich nur die Kopie gelesen wird, sagt OpenAI nur in der
+  Doku. Das Zusammenspiel mit dem echten Codex 0.179.0 ist gegen ein nachgestelltes OpenAI geprüft
+  (`desktop/tests/levels.mjs`), eine ganze Antwort am echten Abo noch nicht.
+- **Stufen:** offen auf `own` und `all`, nur die Kopie auf `folder`, beim Prüfen und bei
+  Nebenfragen, gar keine beim Verbessern. Dafür verliert der kopierte Thread die Werkzeuge
+  (`withoutTools` in `connect/providers/index.mjs`), denn Codex böte sie sonst wieder an.
+- **Threads von früher** kennen das Werkzeug nicht und bekämen es nie: Es steht deshalb in der
+  Herkunft der Sitzung (`Runs.origin`), und solche Chats beginnen einmal einen neuen Thread mit dem
+  Verlauf aus der Ablage hier.
+- **In der Aktivität** steht ein Aufruf als eine Suche mit ihren Suchwörtern und Quellen, dazu
+  jede geöffnete Seite. Stopp und eine Nachricht, die nicht warten kann, brechen die Anfrage ab.
+- **Scheitert sie**, steht das in der Aktivität; `reason: "refused"` heißt, dass OpenAI sie abgelehnt
+  hat. Ins Protokoll kommt `search_failed` mit `code`, dem Status, OpenAIs eigenem Code (`said`)
+  und dem Namen des abgelehnten Felds (`param`), nie ein Suchwort. `code` ist
+  `route_not_supported` (diese Adresse nicht mit dieser Anmeldung), `unsupported_capability` (dieses
+  Werkzeug nicht), `not_eligible`, `refused`, `limit_reached`, `provider_busy`, `signed_out`,
+  `unreachable`, `too_slow` (nach 5 Minuten), `broken_off` oder `not_searched`.
+- **Verbrauch:** Was die Suchen brauchen, zählt zur Antwort. `context_tokens` am Verbrauch sagt, wie
+  lang das Gespräch ohne sie war; danach entscheidet das Verbessern, ob es neu beginnt.
 
 **Das Gedächtnis von consens** bekommt nur ein Chat, der auf `own` steht und nie mehr durfte.
 Nach dem Hochstufen steht es in keiner Anfrage mehr, nach dem Herunterstufen bleibt es weg:
@@ -1708,6 +1776,23 @@ Kennung der Rückfrage verhindern weiter, dass etwas doppelt geschieht.
 | 403 `device_unknown` | dieser Browser ist am Computer nicht freigegeben |
 | 403 `proof_expired`, dazu `now` | Uhr daneben oder `nonce` schon benutzt: einmal mit `now` neu unterschreiben |
 
+**Was der Mensch gesehen hat, steht mit im Körper** und ist damit unterschrieben. Das
+Programm vergleicht es mit dem, was es hat, und nimmt die Anfrage sonst nicht:
+
+| Feld | Bei | Inhalt | Passt es nicht |
+|---|---|---|---|
+| `shown` | `…/hold`, alles außer `deny` | `hex(SHA-256(JSON.stringify(hold)))` über die Rückfrage, wie sie ankam | 409 `hold_changed`, sie wartet weiter |
+| `attached` | `POST /agent` mit `file_ids` | `{Datei-ID: {name, sum}}`, `sum = hex(SHA-256(Bytes))`, für jede Datei, die dieser Browser geschickt hat | 409 `file_changed`, nichts beginnt |
+
+Eine Datei, die `attached` nicht nennt, muss schon zu einer Nachricht dieses Chats gehören
+(noch einmal gefragt nach dem Neuladen) oder von der KI stammen. Die Seite schickt beide
+Felder immer, auch an ein Programm, das sie überliest. Eine Meldung im `hello` gibt es dafür
+nicht: Sie käme über dieselbe Leitung, vor der die Unterschrift schützt. Fehlt ein Feld ganz,
+gilt die Anfrage: So bleiben offene Tabs mit älterer Seite benutzbar, und wegnehmen kann es
+unterwegs niemand, weil der ganze Körper unterschrieben ist. Eine geänderte Berechnung
+bekommt ein neues Feld neben dem alten. Nachrichten im Postausgang behalten ihre
+Prüfsummen (`sums`) im Browser.
+
 **Ein Gerät freigeben.** `POST /access/devices {spki, name, proof}` (`spki` in Base64,
 `name` wie „iPhone, Safari“, mit dem neuen Schlüssel unterschrieben) → 202 `{id,
 state, code}`. Am Computer erscheint die Frage mit Name und `code` (acht Ziffern,
@@ -1750,7 +1835,8 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
   auf jeder Stufe: Die nächste Antwort liest sie alle. Sonst 409 `chat_unsigned`, und die
   Seite bietet einen neuen Chat an. Auch deshalb unterschreibt sie immer, sobald sie kann.
   Chats aus der Zeit davor gelten als nicht unterschrieben. Ein abgezweigter Chat gilt nur
-  dann als unterschrieben, wenn jeder Chat es ist, aus dem seine Nachrichten stammen.
+  dann als unterschrieben, wenn jeder Chat es ist, aus dem seine Nachrichten stammen. Wird aus einer
+  Nebenfrage ohne Unterschrift ein eigener Chat, beginnt er auf `own`.
 - Über dem Erteilten: 409 `access_denied`. Unbekannter Ordner: 409 `folder_unknown`.
   Verschoben, gelöscht oder inzwischen gesperrt: 409 `folder_gone`. Nie wird still
   etwas anderes genommen.
@@ -1762,7 +1848,8 @@ Auf `folder` und `all` brauchen auch Notizen (`…/notes`) eine Unterschrift. **
 aufrufen. Helfer erben die Stufe ihres Chats und bekommen nie mehr. Zwei Routen kommen
 auf jeder Stufe ohne aus:
 - `…/review`: Der Prüfer bekommt nur den Text des Chats, in einem leeren Ordner ohne
-  Dateien und Befehle, und nichts aus dieser Anfrage außer Modell und Nachdenken.
+  Dateien und Befehle, und aus dieser Anfrage nur Modell, Nachdenken und die Worte des Nutzers an seine
+  Prüfer. Was er findet, erfährt die KI des Chats nur mit Unterschrift ([Verfeinern](#verfeinern)).
 - `…/notes/{note}/now`: Sie trägt keinen Text und kennt nur Notizen, die mit Unterschrift
   angekommen sind.
 
@@ -1773,7 +1860,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 
 ```
 {type: "hold", hold: {id: 12 Hex-Zeichen, at, timeout_seconds, kind: "access" | "ask", proof: true | false,
-  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host, page?: true},
+  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host, page?: true, loads?: true},
   ask: "choice", request, choices: ["…"], options: [{label, description}], multiple}}
 {type: "hold", hold: null, id, decision}
 ```
@@ -1785,7 +1872,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
   Befehl außerhalb laufen: `folder` ist dann leer, die Seite schreibt „außerhalb des
   Ordners“. Den Pfad zeigt nur der Computer.
 - `page: true`: Die KI will eine Seite dieser Adresse lesen. Ohne das Feld will ein Befehl sie
-  erreichen.
+  erreichen. Mit `loads: true` lädt die Seite, die die KI [ausprobiert](#der-browser-der-ki), etwas von dort.
 - `proof: true` heißt, jede Antwort außer `deny` braucht eine Unterschrift.
 - Hält ein Prüfer die Arbeit an, ist `kind` der Grund und `ask`/`access` fehlen („Anhalten
   und Hinweise während der Arbeit“).
@@ -1793,8 +1880,9 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
   jede bleibt als Aktivität `{kind: "hold", id: "hold/hold-<id>", state: "waiting" |
   "continue" | "always" | "deny" | "choose" | "steer" | "timeout" | "over", …}` im Turn.
 
-`POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, proof?}`
-→ 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`. Dieselbe Antwort noch
+`POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, shown?, proof?}`
+→ 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`, 409 `hold_changed`
+([`shown`](#unterschrift)). Dieselbe Antwort noch
 einmal ist wieder 200; hat ein anderes Fenster anders entschieden, auch nur mit einer
 anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`:
 
@@ -1942,6 +2030,8 @@ Slash-Befehle bleiben immer aus. Gelesen wird nur, geändert nie etwas.
   Codex über `config.mcp_servers` in `thread/start` und `thread/resume`. Was in einer Konfiguration nur mit Namen steht
   (`${NAME}`, `env_vars`), kommt aus der Umgebung des Programms. Fenster und Terminal nennen jeden
   Namen, den ein Eintrag bekommt, auch den der Variable hinter `${NAME}` in einem Header, und nie einen Wert.
+  Ausgenommen sind Variablen, die bestimmen, was der Befehl ausführt oder woher er es holt (`STEERS`,
+  z. B. `PATH`, `NODE_OPTIONS`, `npm_config_registry`): Sie stehen mit Wert im Befehl, Zugangsdaten darin nicht.
   Im Fenster stehen sie unter dem Befehl in dem Feld, das bis zum Ende gelesen sein muss.
 - **Skills** sind für beide derselbe Text: Das Programm legt eine geprüfte Kopie unter
   `~/.consens/skills/<print>/<Name>` ab und nennt dem Modell Name, Beschreibung und Datei. So gilt auch während
@@ -1963,20 +2053,78 @@ Gemessen am 2026-12-23 auf dem Mac mit Claude Code 2.1.355 und Codex 0.179.0 geg
 nachgestellte Schnittstellen und einen Ordner voller Köder: Beim Modell kam nur an, was
 eingeschaltet war.
 
+### Der Browser der KI
+
+Die KI eines Chats sieht sich an, was sie gebaut hat, probiert es aus und öffnet öffentliche Webseiten
+(`connect/looks.mjs`). Zwei Werkzeuge, auf jeder Stufe:
+
+- `look_at_page {line?}`: Bild (JPEG, als Bild im Ergebnis), Text der Seite in der Reihenfolge
+  eines Vorleseprogramms mit Marken wie `[e5]` an allem Bedienbaren, bei einem Projekt auch Fehler aus
+  Konsole und Netz seit dem letzten Mal. Ein langer Text geht mit `line` weiter.
+- `act_on_page {steps}`: bis zu 20 Schritte (`click`, `hover`, `type`, `key`, `scroll`, `open`, `back`, `size`,
+  `wait`, `accept`, `dismiss`, `window`) bis zum ersten, der nicht geht; zurück kommt dasselbe.
+
+Für einen Klick wird niemand gefragt. Helfer, Prüfer, Verbesserer und Nebenfragen haben die Werkzeuge nicht. Ist ein
+Browser da, steht das auch in den Anweisungen (`instructions.mjs`, `browser`), denn ein Anbieterprogramm kann die
+Beschreibungen der Werkzeuge zurückhalten, bis das Modell danach sucht.
+
+- **Welcher Browser** (`browser.mjs`): das installierte Chrome, Edge, Brave oder Chromium, ohne Fenster, mit
+  leerem eigenem Profil im temporären Ordner des Programms, nie mit dem des Nutzers. Gesteuert wird er
+  über zwei Pipes, ein Port ist nicht offen. **Höchstens einer je Computer**; jeder Chat hat darin einen
+  eigenen Bereich, der mit den anderen nichts teilt. Fehlt er, sagt das Werkzeug das der KI und die
+  Zeile im Chat dem Nutzer; heruntergeladen wird nichts.
+- **Was sie erreicht**, bei jedem Link, Skript, neuen Fenster und Schritt einer Weiterleitung:
+  - Projekte dieses Chats, die gerade laufen (`Running.of`). Vor jeder Verbindung fragt `Running.address`, ob dort noch
+    ein Programm dieses Starts lauscht.
+  - Öffentliche Adressen nach den Regeln der Stufe, an einer Stelle (`Looks.outside`): auf `own` und `all` frei, auf
+    `folder` braucht jede Adresse ein Ja, auch bei ChatGPT. Die Rückfrage ist die für das Lesen von Seiten
+    (`{kind: "network", host, page: true}`), mit `loads: true` für das, was eine Seite nachlädt; das Ja gilt für den Chat.
+    Was die KI selbst nennt, wird immer gefragt, was eine Seite von sich aus will, höchstens fünfmal je Antwort.
+  - Sonst nichts: weder das eigene Netz noch andere Dienste des Rechners. Hat der Rechner einen eigenen Proxy
+    (`ownProxy`), öffnet er keine Webseiten.
+- **Projekte und Webseiten sind getrennt** (`page.mjs Area`): eigener Bereich, eigener Weg nach draußen. Eine Webseite
+  erreicht kein Projekt, auch nicht als Rahmen in dessen Seite. Ein Projekt lädt von außen nur über https.
+- **Zwei Stellen setzen das durch.** Die Seite selbst wird bei jeder Anfrage angehalten (`page.mjs`); der einzige Weg aus
+  dem Browser ist ein Proxy im Programm (`way.mjs`, auf `guard.mjs`), der den Namen auflöst, die Adresse
+  prüft und genau sie anwählt. Der Browser löst selbst keine Namen auf.
+- **Auf Webseiten** tippt die KI nichts in Felder für Passwörter, Codes und Karten (`type`, `autocomplete`); das macht
+  der Nutzer im eigenen Browser. Dass Verbindliches ein Ja im Chat braucht, steht in der Beschreibung des Werkzeugs.
+  Der Browser gibt sich als das aus, was er ist. Weist eine Seite ihn ab, steht der Status im Ergebnis.
+- Keine Downloads, keine Dateien, Kamera, Ortung oder Mitteilungen. Links in andere Programme (`mailto:`) gehen nicht auf.
+- **Ein Aufruf endet immer:** `confirm` und `prompt` zeigt das Ergebnis, der nächste Schritt beantwortet sie. Eine Seite,
+  die 8 s nicht reagiert oder abstürzt, wird geschlossen, und die KI erfährt es. Höchstens fünf Fenster.
+- **Ende:** mit der Antwort, nach 3 Minuten ohne Aufruf, mit dem Programm, auch wenn es abstürzt (die Pipes
+  schließen). Danach sind Prozesse und Profil weg. Wird die Seite neu geöffnet, sagt das Ergebnis, dass Anmeldung
+  und Eingaben fort sind.
+- **Speicher:** Er beginnt nur, wenn 2 GB frei sind. Skripte einer Seite bekommen 1 GB, ein Prozess höchstens 1,5 GB, alle
+  zusammen 3 GB, sonst endet der Browser (`reason: "memory"`).
+
+Im Verlauf steht je Aufruf ein Eintrag `{kind: "tool", name: "browser", status, action, target?, url, title, page,
+view: {id, width, height}, sources?, reason?}`. `sources` hat die Adresse einer Webseite. `action` ist `look`, der einzelne Schritt oder `use` für mehrere; was getippt
+wurde, steht nicht darin. `view.id` ist eine Datei des Chats mit `kind: "page_view"`, die in keiner Liste von
+Dateien erscheint: Das Bild bleibt auf dem Computer und geht mit dem Chat. `reason`: `no_browser`, `no_memory`,
+`no_start`, `memory`, `hangs`, `gone`.
+
 ### Geänderte Dateien
 
 `turn.changes`, auf jeder Stufe, für den Ordner, in dem der Chat arbeitet. Fehlt, wenn
 sich dort nichts geändert hat:
 
 ```
-{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"]}],
- more: 0}
+{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"], ends?: true, replaced?: true, own?: "<32 hex>"}],
+ more: 0, partial?: true}
 ```
 
 `path` ist relativ zum Ordner, mit `/`. Höchstens 200 Einträge, `more` zählt den Rest.
 `added`/`removed` sind Zeilen, `lines` sagt, ob es einen Unterschied zu zeigen gibt.
 `rights`: Die Rechte der Datei vorher und nachher, wenn sie andere sind; eine Datei, an
-der sich nur das geändert hat, steht mit 0 Zeilen da.
+der sich nur das geändert hat, steht mit 0 Zeilen da. `ends`: Nur die Zeilenenden sind andere.
+`replaced`: Was der Nutzer dort vor dieser Antwort geändert hatte, steht so nicht mehr in der Datei
+([wann das geprüft wird](#kopien-eines-projekts)). Die Seite zeigt solche Dateien zuerst und gibt
+mit `own` seine ganze Fassung, auch wo der Unterschied gekürzt ist oder keine Zeilen hat.
+Eine Verknüpfung steht als solche da, ohne Zeilen; wohin sie führt, sieht niemand nach.
+`partial`: Nicht jede Datei ließ sich ansehen, etwa weil es zu viele sind. Dann stehen auch die
+Dateien da, die die KI nach ihren Schritten bearbeitet hat, und die Seite sagt, dass etwas fehlen kann.
 
 **Die Liste zeigt, was sich im Ordner während der Antwort geändert hat**, gleich durch wen: auch,
 was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat. Sie ist nur zum Ansehen
@@ -2000,8 +2148,13 @@ keine Textdatei oder ein Hardlink ist oder nicht rechtzeitig kopiert war, steht
 mit `lines: false` da. Die gezeigten Zeilen (bis 1 MB je Antwort) liegen beim Chat und gehen mit ihm.
 
 Nicht in der Liste stehen Ordner für sich allein, `.git`, `node_modules`, `venv`, Zwischenspeicher,
-Bauordner und alles ab 20 000 Dateien. Was sich vor oder nach der Antwort nicht ansehen ließ
+Bauordner, Ordner, die `.gitignore` nennt, und, was ein Befehl jenseits von 20 000 Dateien geändert hat. Was sich vor oder nach der Antwort nicht ansehen ließ
 (Lesefehler), fehlt ebenfalls: Unbekannt heißt nicht, dass es die Datei nicht gab.
+In Bauordnern und den Ordnern aus `.gitignore` (gelesen wie bei `@`, nach dem Stand vor der Antwort) steht
+nur, was die KI nach ihren Schritten selbst bearbeitet hat: eine neue Datei mit Zeilen, eine vorhandene ohne,
+denn von ihr gibt es keine Kopie. So verdrängt kein Testbericht mit tausend Dateien die eigentliche Änderung.
+Einzelne Dateien, die `.gitignore` nennt, etwa `.env`, stehen in der Liste. Eine eingecheckte Datei in
+einem solchen Ordner, die nur ein Befehl geändert hat, fehlt.
 
 **Leere Ordner von Claude Code:** Mit dem ersten Befehl in seiner Sandbox legt Claude Code im
 Arbeitsordner `.claude/.cc-writes` an, in einem vorhandenen `.git` außerdem `branches`, `glab-cli`,
@@ -2015,7 +2168,7 @@ bleiben leer und stehen nicht in der Liste.
 job = changes.begin({chat, turn, folder})   // folder: echter Pfad; wirft nie
 await job.ready                             // bevor jemand dort schreiben darf
 … das Anbieterprogramm arbeiten lassen …
-turn.changes = await changes.finish(job)    // null, wenn alles beim Alten blieb oder es zu lange dauert
+turn.changes = await changes.finish(job, edited)    // `edited`: Dateien, die die KI bearbeitet hat; null, wenn alles beim Alten blieb oder es zu lange dauert
 changes.drop(job)                           // stattdessen, wenn niemand mehr warten kann
 ```
 
@@ -2053,6 +2206,169 @@ zusieht (nicht im gespeicherten Turn):
 - Der Satz vor einem Schritt wird zur Notiz, sobald er zu Ende ist: Codex kennzeichnet ihn
   mit `phase: "commentary"`. Folgt nichts mehr, war er die Antwort.
 
+## Laufende Projekte
+
+Ein Programm, das nach der Antwort weiterläuft, meist der Entwicklungsserver eines
+Webprojekts: Die KI startet es, der Nutzer sieht es an, auch am Handy. Es gehört dem
+Programm und dem Chat (`connect/running.mjs`), nicht der Antwort.
+
+### Starten
+
+Zwei Werkzeuge, gleich für Claude und ChatGPT (`connect/projects_tool.mjs`), in jedem Chat,
+der Befehle ausführen darf:
+
+- `start_project {command, title, port?, unrestricted?}` kommt zurück, sobald ein Port auf
+  localhost antwortet, nach dem Ende oder nach 60 s mit der letzten Ausgabe. Derselbe
+  Befehl, der schon läuft, wird nicht noch einmal gestartet.
+- `running_project {project?, stop?}`: Stand, Adresse und letzte Ausgabe, oder beenden.
+
+**Nie mehr Rechte als ein Befehl in diesem Chat.** „Ganzer Computer“: wie jeder Befehl dort.
+Sonst auf dem Mac hinter einer eigenen Sperre (`connect/contained.mjs`, `sandbox-exec`):
+Arbeitsordner lesen und schreiben, auf localhost horchen, kein Netz, kein anderes
+Programm des Computers, keine anderen Dateien des Nutzers; was die KI steuert (`.git`, Regeldateien),
+ist nur lesbar. Die Sperre der Anbieter endet mit der Antwort und taugt dafür nicht. Eine
+Sperre für Linux und Windows gibt es nicht; dort fragt jeder Start den Nutzer mit dem ganzen
+Befehl ([Rückfragen](#rückfragen), `access.stays: true`). Dasselbe geschieht auf dem Mac mit
+`unrestricted`. Ein solches Ja gilt einmal, „Immer“ gibt es dafür nicht.
+
+**Enden.** Durch Nutzer oder KI, mit dem Chat, wenn Ordner, Stufe oder Verbindung wegfallen,
+mit dem Programm, und nach 2 Stunden ohne Zuschauer und ohne Antwort im Chat (im Akkubetrieb
+20 Minuten). Auch wenn das Programm hart beendet wird: Ein kleiner Wächter merkt es daran,
+dass seine Eingabe sich schließt (macOS, Linux). Nach einem Neustart des Programms beginnt nichts
+von selbst; was ein Absturz übrig ließ, wird an seiner Kennung und Geburtszeit erkannt und
+beendet, nie etwas Fremdes.
+
+**Grenzen.** 3 je Chat, 6 je Computer, 200 Prozesse, ein Viertel des Speichers und nie über
+6 GB, 64.000 Zeichen Ausgabe. Wird der Speicher des ganzen Computers knapp, endet das größte
+Projekt. Ein abgestürztes startet nie von selbst neu. Der Computer schläft wie sonst ein, außer
+am Netzteil, solange jemand hinsieht.
+
+Die Schnittstelle für andere Teile des Programms: `running.start({chat, command, folder, title,
+port?, …}) → {id, title, port, origin, state}`, `running.stop(id, why)`, `running.of(chat)`,
+`running.log(id, {tail})`, `running.on("change", chat => …)`.
+
+### Routen
+
+`hello` trägt `projects: 1`, `GET /agent/connect` je Rechner `projects: true`, solange er
+verbunden ist und der Server einen App-Host hat (`AGENT_APP_HOST`). Ohne das bietet die Seite
+nichts davon an.
+
+- `GET /agent/chats/{chat}/projects` → `{projects: [{id, title, state: starting|up|ended, port,
+  since, code?, ended?, command, output, limited, outside?}]}`. `output`: die letzten Zeilen,
+  außer es läuft. `code`: `stopped | ended | access | restart | memory | exposed | unseen |
+  port_taken | crashed | finished | failed`
+- `POST …/projects/{id}/open {outside?}` → `{view, key, limited}`,
+  `POST …/projects/{id}/again` → `{id, projects}`: beide immer mit
+  [Unterschrift](#unterschrift), auf jeder Stufe. Das eine zeigt, was in Dateien des Nutzers
+  steht, das andere führt einen Befehl aus. `again` nimmt die Rechte, die der Chat jetzt hat.
+- `POST …/projects/{id}/close {view}`, `POST …/projects/{id}/stop` → `{projects}`
+- `GET /tasks` trägt `projects: {chat: [...]}`: im ersten Frame alle Chats mit Projekten,
+  danach nur geänderte, ohne Befehl und Ausgabe. Temporäre Chats stehen nie darin.
+- In der Antwort steht ein Schritt `{name: "start_project", project: {id, title}, command}`.
+- Ablehnungen: 404 `project_gone`, 409 `project_over`, `many_here`, `many`, `not_allowed`,
+  `folder_gone`, 503 `view_unavailable`, `shut`
+
+### Ansehen
+
+```
+Seite     POST …/projects/{id}/open, unterschrieben    → Computer: {view, key}
+Seite     POST /connect/views {device_id, view, key, framed, path?} → Server: {url}
+Rahmen    GET <url>  (App-Host, /__consens/open)       → Cookie, dann das Projekt
+Computer  WS /connect/view  (eigene Leitung, nur solange jemand hinsieht)
+```
+
+- **Der Computer entscheidet.** `view` (64 Hex-Zeichen) ist eine Freigabe für genau ein Projekt;
+  nur er kennt sie und fragt sie bei jeder Verbindung ab, samt der Frage, ob auf dem Port gerade ein Prozess
+  dieses Starts horcht. Der Server gibt sie verschlüsselt als Cookie des App-Hosts an den Browser
+  zurück und merkt sich nichts. Unbenutzt endet sie nach 30 Minuten, sonst nach 12 Stunden,
+  dazu mit dem Gerät, dem Projekt und seinen Rechten.
+- **Nur auf dem App-Host**, nie unter der Adresse von consens.io, und nur consens.io darf ihn
+  einrahmen (`frame-ancestors`). Das Cookie im Rahmen ist `Partitioned`; Cookies des Projekts
+  bekommen dieselbe Marke. Ein Browser hat dort eine Ansicht zugleich, eine andere löst sie ab.
+- **HTTP und WebSocket**, auch die Verbindung, über die ein Entwicklungsserver Änderungen
+  meldet. Das Projekt sieht Anfragen wie von einem Browser auf demselben Computer. Weiterleitungen
+  auf eine eigene Adresse bleiben auf dem App-Host; führt eine woanders hin, steht im Rahmen eine
+  Seite mit dem Link statt des Ziels.
+- **Zwei Rahmen ineinander:** Der äußere (`mount` in `project-view.js`) ist leer und gehört zur
+  Seite; seine Regel lässt den inneren mit dem Projekt nur auf den App-Host. Die Regel von `/app`
+  allein genügt nicht, sie erlaubt für die Anmeldung weitere Adressen.
+- **Hinter der Sperre** (Stufe „Ordner“) lädt die Ansicht auch im Browser nichts von anderen Adressen, sonst könnte eine Seite
+  hinaustragen, was ihr Server gelesen hat. `open {outside: true}` hebt das für dieses Projekt auf,
+  wenn der Nutzer es will.
+- **Die Leitung.** `WS /connect/view` mit dem Token des Rechners, aufgebaut vom Computer mit der
+  ersten Ansicht, abgebaut mit der letzten; der Server sagt `ready`. Binär, je Nachricht ein
+  Rahmen: Art (1 Byte), Verbindung (4 Byte, big-endian), Inhalt bis 32 KiB.
+
+  | Server → Rechner | Rechner → Server |
+  | --- | --- |
+  | 1 `OPEN` (`view`), 2 `DATA`, 3 `END`, 4 `CLOSE`, 5 `ALLOW` (Bytes), 6 `PING` | 16 `OPENED` `{port, limited, packed}`, 17 `REFUSED` (Grund), 2–5 ebenso, 20 `PONG` |
+
+  Jede Seite schickt je Verbindung nur, was die andere mit `ALLOW` freigegeben hat; langsames Lesen
+  hält so den Entwicklungsserver auf statt Speicher zu füllen. Was das Projekt sagt, kommt gepackt
+  (`packed`: ein Deflate-Strom je Verbindung, nach jedem Stück geleert), weil ein Heimanschluss
+  hinauf viel enger ist als herunter. Eine eigene Leitung, damit eine
+  große Seite keinen Chat aufhält.
+- **Grenzen** je Rechner 48 Anfragen und 16 WebSockets, je Prozess des Servers 320
+  Verbindungen und 60 Leitungen, je Konto 3 GB in der Stunde. Reißt die Leitung, wartet eine
+  Anfrage 4 s auf die neue.
+
+Server: `app/services/connect_views.py` (Leitung, Freigabe), `connect_view_pages.py` (was im
+Rahmen anders ist und die eigenen Seiten darin, in der Sprache der App), `agent_app_proxy.py` (HTTP und WebSocket, geteilt mit den Apps der
+Arbeitsplätze). Programm: `connect/view.mjs`, `connect/hosting.mjs`. Tests:
+`tests/connect/running.test.mjs`, `tests/connect/hosting.test.mjs`, `tests/test_connect_views.py`,
+`tests/js/connect-projects.test.mjs`, `tests/js/project-point.test.mjs`,
+`tests/e2e/test_connect_projects_frontend.py` und der ganze Weg mit Server, Programm und Browser
+in `tests/e2e/test_connect_projects_real.py`.
+
+### Auf der Seite
+
+- **Unter der Antwort**, die das Projekt gestartet hat, steht eine Zeile mit Name, Stand und
+  „Ansehen“ (`static/js/connect-projects.js`, `App.connectProjects`). In
+  [der Leiste](#die-leiste-am-chat) steht je Projekt eine Zeile. Von selbst öffnet sich nichts.
+- **Die Ansicht** ist eine Ebene der Leiste (`static/js/project-view.js`, `App.projectView`): die Seite
+  im Rahmen, dazu zurück, neu laden, zeigen, Handybreite (am Handy: Desktopbreite), eigener Tab und beenden. Neben dem
+  Chat wird die Leiste dafür breiter (`--agent-panel-width`), am Rand ziehbar; der Chat behält
+  mindestens 420 px, die Breite merkt sich der Browser. Schmaler als 1100 px zeigt sie die Seite
+  verkleinert, nicht umgebrochen. Am Handy füllt sie den Bildschirm, ein Wischen vom linken Rand
+  führt zurück.
+- **Was dazwischenkommt**, steht dort mit dem nächsten Schritt: startet noch, beendet (Grund,
+  letzte Zeilen, „Neu starten“ samt Befehl), nicht mehr da, Computer nicht erreichbar, Gerät
+  noch nicht erlaubt, lädt ungewöhnlich lange, in einem anderen Fenster offen, zu viel geladen,
+  Browser ohne Cookie im Rahmen (dann der eigene Tab). Eine stehende Seite
+  bleibt lesbar, während der Computer weg ist. Läuft die Freigabe ab, holt die Seite einmal
+  eine neue; ein Entwicklungsserver, der gerade neu beginnt, wird viermal abgewartet.
+- `GET /agent/connect` sagt über einen Rechner ohne Verbindung nicht, ob er Projekte zeigen kann;
+  die Seite merkt sich, was er zuletzt konnte.
+
+### Draufzeigen
+
+„Auf etwas zeigen“ umrandet, was unter der Maus liegt; ein Klick legt die Stelle über das
+Eingabefeld. Am Handy wählt ein Tippen und „Kommentar“ bestätigt. Die Stelle verhält sich wie eine
+[Anmerkung zu geänderten Zeilen](#geänderte-zeilen-kommentieren), nur dass sie ohne eigene Worte
+mitgehen kann, und geht ebenso erst mit der nächsten Nachricht hinaus, also mit deren Unterschrift.
+
+```
+Parts of the running project, as its page shows them:
+
+[1] "In den Warenkorb", on the page /sorten of “Kaffee-Shop”
+|  element: <button>, role button
+|  selector: #buy
+|  size: 180 × 48, at 32, 290 of a view of 1280 × 800
+|  source: src/components/Buy.vue, line 12, component Buy
+↳ Anmerkung
+```
+
+- Stehen Zeilen und Stellen zusammen, heißt die erste Zeile `Comments on changed lines and parts
+  of the running project:`.
+- `static/js/project-point.js` steht als erstes Skript in jeder HTML-Seite im Rahmen, nie in einem
+  eigenen Tab. Es redet nur mit der Seite von consens.io ganz außen, über einen Kanal
+  je Seite, und lässt nichts in der Seite zurück. Die eigenen Regeln der Seite (CSP) bleiben, wie sie
+  sind: Hat sie eine Nonce, trägt das Skript sie, und wo kein Skript laufen darf, geht das Zeigen nicht.
+- Was in einem Feld steht, liest es nie; es nennt nur dessen Beschriftung.
+- `source` kommt aus dem, was Entwicklungsstände von React, Vue, Svelte und Astro am Element
+  hinterlassen. React 19 kennt nur die Datei, die Zeile fehlt dann. Vom Pfad geht nur der Teil im Projekt mit.
+- Alles ist Text einer fremden Seite: gekürzt, ohne Steuerzeichen, jede Zeile mit `|` davor.
+
 ## Das Programm im Einzelnen
 
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
@@ -2067,9 +2383,22 @@ zusieht (nicht im gespeicherten Turn):
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
 nächste Start genau den Ordner weg, auf den der Verweis zeigt.
 
+**Nach einem harten Ende** (Absturz, Strom weg) räumt der nächste Start auf, bevor er eine
+Leitung öffnet oder etwas beantwortet:
+- Claude Code und Codex überleben das Programm und arbeiten zu Ende, was sie begonnen
+  hatten. Sie werden an dem Ordner erkannt, auf den `tmp` noch zeigt, und beendet; erst danach
+  verschwindet der Verweis. Sonst schriebe nach „Weiter“ ein zweites Programm in denselben
+  Dateien. Unter Windows lassen sie sich so nicht finden.
+- Ein gelöschter Chat heißt zuerst `<id>.gone` und geht dann. Was davon liegen blieb, geht jetzt.
+- Jede Datei entsteht unter `<Name>.<PID>.<Zufall>` und bekommt ihren Namen erst fertig.
+  Unfertige einer PID, die es nicht mehr gibt, gehen ebenfalls.
+
+Beim Schreiben steht der Turn immer vor seinem Chat auf der Platte. Was die Platte nicht nimmt,
+wartet im Speicher und hält nur seinen eigenen Chat auf.
+
 **Werkzeuge für Helfer.** Beide Anbieterprogramme erreichen Helfer über einen eigenen
 MCP-Server im Programm (`connect/tools.mjs`), nur auf `127.0.0.1`, mit zufälligem Port
-und nichts als vier Werkzeugen: `delegate` gibt Aufgaben ab und wartet, `wait_for_helpers`
+und den Werkzeugen des Programms (`toolbox.mjs`). Für Helfer sind es vier: `delegate` gibt Aufgaben ab und wartet, `wait_for_helpers`
 wartet weiter, `message_helper {helper, message}` reicht einem Helfer etwas nach,
 `stop_helper {helper}` beendet ihn. Jede geöffnete Sitzung hat ein eigenes Token, das
 zu ihrem Chat gehört und mit ihr endet; falsches Token, fremder `Host` und jeder `Origin`
@@ -2251,7 +2580,8 @@ Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`. Tests:
   „Damit weiter“. Der Klick wirkt sofort und nimmt sich zurück, wenn der Rechner ablehnt.
 - `model_id` = `plan:<provider>:<model>`. **Ein Chat bleibt, wo er begonnen hat:**
   Abo-Chats auf dem Rechner, alle anderen bei consens. Wer in einem Chat zur
-  anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher.
+  anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher. Was im Feld
+  steht, geht mit: Text, Dateien, Zitate und Anmerkungen (`agent-chat.js startElsewhere`).
 - Im Browser heißt ein Abo-Chat `pc_<device_id>_<chat>`. Eine einzige Stelle in
   `connect.js` macht daraus die Adresse über `/connect/d/…`; kein anderer Code
   baut sie selbst.
@@ -2414,11 +2744,11 @@ auf ihren Knopf oben rechts; ein Punkt daran heißt, dass etwas auf den Nutzer w
 darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), Rechner und Ordner, Branch und Änderungen, die
+Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, Branch und Änderungen, die
 Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste), die Helfer
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
-mit seiner Arbeit, dem Feld und Stopp, die geänderten Dateien je Antwort mit Unterschied.
+mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
 Solange die Leiste offen ist, öffnet auch ein Klick auf einen Helfer im Chat hier, sonst in
 seinem Fenster.
 

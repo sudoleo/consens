@@ -402,6 +402,7 @@
       return t("Allow this device on {computer} first.", where);
     }
     if (code === "proof_expired") return t("Set the time on this device and on {computer} to automatic, then try again.", where);
+    if (code === "hold_changed") return t("{computer} is asking something else than what stands here. Reload the page and look again.", where);
     return code === "device_offline" ? t("{computer} isn’t reachable. Your answer did not arrive.", where) : t("Your answer did not arrive. Try again.");
   }
 
@@ -434,6 +435,7 @@
       project_fixed: ["This chat stays in its folder", t("Start a new chat for another folder."), [choice]],
       folder_unknown: ["The folder is no longer in your list", t("Choose it again on {computer}.", { computer: where }), [folder]],
       folder_gone: ["The folder is no longer there", t("It was moved, renamed or deleted on {computer}. Another folder starts a new chat.", { computer: where }), [folder, ...again]],
+      file_changed: ["An attachment arrived changed", t("Attach it again and send your message once more."), []],
       device_unknown: ["This device isn’t allowed yet", t("Allow it on {computer} once. Then send your message again.", { computer: where }), [["approve", "Allow"]]],
       proof_expired: ["The clocks don’t match", t("Set the time on this device and on {computer} to automatic, then try again.", { computer: where }), again],
     };
@@ -478,7 +480,7 @@
   // tell whether its window for that still stands open.
   const undecided = id => t(lane(id).asking === "access" ? "A question is waiting for you on {computer}." : "Choose on {computer} what the AI may work with.", { computer: computer(id) });
 
-  const handheld = () => App.connectSetup?.handheld?.() === true;
+  const handheld = () => connect.handheld();
 
   function draw(menu, { view, running, back, enter, close }) {
     const here = place();
@@ -619,8 +621,8 @@
   function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device }) {
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
-    given(title).append(...(access.kind === "network" ? around(access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
-      : [t(access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
+    given(title).append(...(access.kind === "network" ? around(access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
+      : [t(access.stays ? "May {provider} start this and leave it running?" : access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
     if (access.why) alert.append(given(el("p", "agent-ask-request", access.why)));
     if (access.command) {
       const box = el("figure", "agent-hold-evidence");
@@ -634,7 +636,9 @@
     }
     const no = button("Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
     const yes = button(access.kind === "network" ? "Allow for this chat" : "Allow once", "btn agent-hold-continue", () => decide("continue"));
-    const always = access.kind === "command"
+    // What goes on after the answer is asked about each time.
+    if (access.stays) body.append(el("p", "agent-ask-request", "It runs without the usual limits until you stop it."));
+    const always = access.kind === "command" && !access.stays
       ? button("Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
     if (hold.proof && device) body.append(unprovenNote(device));
     body.append(status(), actions(no, always, yes));
@@ -694,6 +698,7 @@
 
   // `turn`: a saved answer of a chat on the user's computer, else nothing is drawn.
   function changes(body, turn) {
+    App.connectProjects?.under(body, turn);
     if (!body || !App.changedFiles) return;
     const own = turn?.changes && turn.status !== "pending" ? connect.chat(turn.plan_chat) : null;
     if (!own) { App.changedFiles.draw(body, null); return; }
@@ -701,7 +706,9 @@
     App.changedFiles.draw(body, { key: `${turn.plan_chat}:${turn.id || turn.turn_id}`, ...turn.changes, there: handedOver(turn),
       lines: index => connect.ask(own.device, "GET", `${base}/changes/${index}`)
         .catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
-      trouble: error => (error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(own.device) })
+      own: file => App.agentWorkspace.download(turn.plan_chat, { id: file.own, name: file.path.split("/").at(-1) }),
+      trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.")
+        : error?.code === "device_offline" ? t("{computer} isn’t reachable.", { computer: computer(own.device) })
         : t("That didn’t work. Try again.")) });
   }
 

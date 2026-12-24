@@ -222,4 +222,20 @@ describe("the words of an answer with formulas", () => {
     // The answer on the page keeps its formulas.
     expect(body.querySelectorAll(".katex")).toHaveLength(2);
   });
+
+  it("copies a line of text while the click is still being handled, and says so on the button", async () => {
+    const { window, document } = boot();
+    const writeText = window.navigator.clipboard.writeText;
+    const button = Object.assign(document.createElement("button"), { textContent: "Copy the command" });
+    document.body.append(button);
+    let within = 0;
+    button.addEventListener("click", () => { window.App.copyText("consens asks", button); within = writeText.mock.calls.length; });
+    button.click();
+    expect(within).toBe(1);
+    expect(writeText).toHaveBeenCalledWith("consens asks");
+    await vi.waitFor(() => expect(button.textContent).toBe("Copied"));
+    writeText.mockRejectedValueOnce(new Error("no"));
+    expect(await window.App.copyText("x", button)).toBe(false);
+    expect(window.App.toast).toHaveBeenCalledWith({ message: "Copy to clipboard failed.", tone: "error" });
+  });
 });

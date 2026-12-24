@@ -24,7 +24,7 @@ from app.core.observability import safe_exception
 
 
 DIST_DIR = Path(__file__).resolve().parents[2] / "static" / "dist"
-BUNDLE_SCRIPT = re.compile(r"(?:head|auth|firebase|demo|app)\.[a-f0-9]{12}\.js")
+BUNDLE_SCRIPT = re.compile(r"(?:head|auth|firebase|demo|app|later-[a-z-]+)\.[a-f0-9]{12}\.js")
 _BASE64 = {char: index for index, char in enumerate(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 )}

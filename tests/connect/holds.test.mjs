@@ -12,6 +12,7 @@ import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
 import { shownHold } from "../../connect/person.mjs";
 import { gitIdentity } from "../../connect/policy.mjs";
+import { sumOf } from "../../connect/proof.mjs";
 import { readsOnly } from "../../connect/quiet.mjs";
 import { Browser } from "./browser.mjs";
 import { computer, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
@@ -52,6 +53,25 @@ test("a command waits for a signed yes, and a no needs none", async (t) => {
   const second = await asking(server, chat, "allow");
   assert.equal((await server.ask("POST", second.address, { id: second.hold.id, action: "deny", text: "Do it anyway" })).status, 200);
   assert.match((await response(second.answer)).response, /allow=\{"action":"deny"\}/);
+});
+
+test("a yes counts for the question as it was shown", async (t) => {
+  const { server, app } = await computer(t);
+  const browser = await (await Browser.make()).approved(app);
+  const chat = await newChat(server);
+  const { answer, hold, open, address } = await asking(server, chat, "allow");
+  const shown = (what) => sumOf(JSON.stringify(what));
+  const say = (action, what, more = {}) => browser.send(server, `POST ${address}`, { id: hold.id, action, shown: shown(what), ...more });
+  const another = { ...hold, access: { ...hold.access, command: "git status" } };
+  for (const action of ["continue", "always"]) assert.deepEqual(codeOf(await say(action, another)), [409, "hold_changed"]);
+  assert.deepEqual(codeOf(await say("steer", { ...hold, access: { ...hold.access, why: "for something else" } }, { text: "Do" })), [409, "hold_changed"]);
+  assert.equal((await open()).id, hold.id, "it still waits");
+  assert.deepEqual((await say("continue", hold)).json, { status: "decided" });
+  assert.match((await response(answer)).response, /allow=\{"action":"continue"\}/);
+  // A no is a no, whatever stood there.
+  const second = await asking(server, chat, "allow");
+  assert.equal((await server.ask("POST", second.address, { id: second.hold.id, action: "deny", shown: shown(another) })).status, 200);
+  await response(second.answer);
 });
 
 test("always means this very command in this chat, until the chat goes down a level", async (t) => {
@@ -126,6 +146,7 @@ test("one that waits takes no place, ends with Stop and lets the computer sleep"
   assert.equal(held, 0);
   assert.equal((await server.ask("POST", "/agent", question(await newChat(server), "hi"))).status, 200);
   app.downSince = 1;
+  app.unreached = 24 * 3600_000;
   app.checkLink();
   assert.equal(app.runs.running.size, 2, "an hour without a line does not end a question either");
   app.downSince = 0;
@@ -211,6 +232,40 @@ test("a page is opened where the person's files are only after a yes for its hos
   assert.deepEqual(command.hold.access, { kind: "network", host: "example.org" });
   await server.ask("POST", command.address, { id: command.hold.id, action: "deny" });
   await response(command.answer);
+});
+
+test("the browser asks for a website where the person's files are, with both plans, and a yes for what it loads is one for the chat", async (t) => {
+  const { server, browser, folder, app } = await granted(t);
+  const url = "https://books.example/item";
+  // What a page does with its addresses is in browser.test.mjs.
+  app.looks.make = ({ outside }) => ({
+    now: null, ended: "", ours: () => false, open: async () => {}, close: async () => {}, news: () => ({ notes: [], left: {} }),
+    look: async () => ({ url, title: "Item", web: true, picture: "", lines: ["In stock"], windows: [{}], size: { width: 1, height: 1 }, loading: 0 }),
+    async act() {
+      const why = [await outside("books.example", { page: true, chosen: true }), await outside("cdn.example")].find(Boolean) || "";
+      this.now = { url };
+      return { done: why ? 0 : 1, error: why };
+    },
+  });
+  const opens = `use ${JSON.stringify([["act_on_page", { steps: [{ do: "open", address: url }] }]])}`;
+  for (const model_id of ["plan:claude:opus", "plan:chatgpt:gpt-test"]) {
+    const chat = await newChat(server);
+    const body = { ...question(chat, opens, { model_id }), project: { id: folder, access: "folder" } };
+    const answer = server.request("POST", "/agent", await browser.sign("POST /agent", body));
+    const hold = (id) => until(async () => { const one = (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.running?.hold; return one && one.id !== id && one; });
+    const address = `/agent/chats/${chat}/requests/${body.client_request_id}/hold`;
+    const first = await hold();
+    assert.deepEqual(first.access, { kind: "network", host: "books.example", page: true });
+    assert.equal((await browser.send(server, `POST ${address}`, { id: first.id, action: "continue" })).status, 200);
+    const second = await hold(first.id);
+    assert.deepEqual(second.access, { kind: "network", host: "cdn.example", page: true, loads: true });
+    assert.deepEqual(shownHold(second).access, second.access);
+    assert.equal((await browser.send(server, `POST ${address}`, { id: second.id, action: "always" })).status, 200);
+    const { response: text, turn } = await response(answer);
+    assert.match(text, /content of a website:\nIn stock/);
+    assert.deepEqual(turn.agent_activity.find(({ name }) => name === "browser").sources, [{ url, title: "Item" }]);
+    assert.ok(app.store.get(chat).allowed.pages.includes("cdn.example"));
+  }
 });
 
 test("no other spelling of a name and no link leads to what steers later answers or git", async () => {
@@ -342,7 +397,12 @@ test("Codex that does not go by the rules it was given is asked nothing", posix,
   await session.gone;
   fs.writeFileSync(path.join(fake.dir, "lenient"), "");
   const said = fs.statSync(path.join(fake.dir, "said.jsonl")).size;
-  for (const more of [{}, { session: "t-1" }]) assert.equal((await open(more).ask("run `x`", () => {}, { hold })).code, "sandbox_unavailable");
+  for (const more of [{}, { session: "t-1" }]) {
+    const lenient = open(more);
+    assert.equal((await lenient.ask("run `x`", () => {}, { hold })).code, "sandbox_unavailable");
+    // Whatever still runs in its temporary folder is ended after it: here the next one shares it.
+    await lenient.gone;
+  }
   assert.ok(!fs.readFileSync(path.join(fake.dir, "said.jsonl"), "utf8").slice(said).includes("turn/start"));
 });
 

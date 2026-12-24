@@ -17,6 +17,7 @@
   let sent = null;
   let wired = document.readyState === "complete";
   let waiting = null;
+  let coming = null; // the tab whose files are still on their way (later.js)
 
   const listOpen = () => drawer.classList.contains("active");
 
@@ -58,7 +59,7 @@
   async function sync() {
     if (!root.classList.contains("native-tabs")) return;
     App.nativeChat?.sync();
-    const tab = current();
+    const tab = coming || current();
     const state = { tab, visible: visible(tab), language };
     if (sent?.tab === tab && sent.visible === state.visible) return;
     sent = state;
@@ -94,7 +95,7 @@
 
   // True once the tap is taken: done, or kept until the page is wired.
   function select(target, previewed = false) {
-    const tab = current();
+    const tab = coming || current();
     if (!destinations.includes(target) || !visible(tab) || App.popover?.anyOpen()) return false;
     waiting = null;
     if (target === tab && !behind(target)) {
@@ -117,11 +118,20 @@
       drawer.dataset.goesTo = target;
       document.getElementById("sidebarToggleInner").click();
     }
-    if (target === "profile") document.getElementById("editSystemPromptBtn").click();
-    else if (target === "history") document.getElementById("toggleSidebarButton").click();
-    else if (target !== current()) {
-      document.getElementById(target === "watches" ? "viewSwitchWatches" : "viewSwitchConsensus").click();
-    }
+    const already = !["profile", "history"].includes(target) && target === current();
+    const button = already ? null : document.getElementById({ profile: "editSystemPromptBtn",
+      history: "toggleSidebarButton", watches: "viewSwitchWatches", chat: "viewSwitchConsensus" }[target]);
+    const files = button && App.later?.before(button);
+    coming = files ? target : null;
+    if (!files) button?.click();
+    // Pressed only once they are there, and only if no other tab was tapped
+    // meanwhile. Whether it led there or not, the page then says where it is.
+    files?.then(there => {
+      if (coming !== target) return;
+      coming = null;
+      if (there) button.click();
+      sync();
+    });
     if (drawer.dataset.goesTo) {
       // Only this change: a finger that closes the drawer later slides it.
       // The next frame has styled it. Reading the style here instead would do
@@ -129,7 +139,7 @@
       requestAnimationFrame(() => requestAnimationFrame(() => delete drawer.dataset.goesTo));
     }
     sync();
-    return current() === target;
+    return (coming || current()) === target;
   }
 
   // From anywhere in the page, as native-entry.js asks. A sheet or a dialog

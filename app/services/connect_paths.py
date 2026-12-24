@@ -34,6 +34,8 @@ _ID = r"[0-9a-f]{32}"
 _PARTS = {"chat": _ID, "file": _ID, "turn": _ID, "note": r"[0-9a-f]{12,32}",
           # A browser's key, a folder on the computer, a skill or server there and a file's place in a list of changes.
           "key": _ID, "folder": r"[0-9a-f]{12}", "tool": r"[0-9a-f]{12}", "index": r"[0-9]{1,3}",
+          # A program that goes on after its answer.
+          "project": r"[0-9a-f]{16}",
           # The browser's own request identity (AgentRequest.client_request_id).
           "request": r"[A-Za-z0-9](?:[A-Za-z0-9_:-]|\.(?!\.)){0,127}"}
 _CURSOR, _NUMBER = re.compile(r"[A-Za-z0-9_=.:-]{0,512}"), re.compile(r"[0-9]{1,16}")
@@ -65,7 +67,7 @@ ROUTES = (
     Route("GET", "bookmarks", _PAGE),
     Route("POST", "bookmarks/search", body="json"),
     Route("GET", "bookmarks/archived", _PAGE),
-    Route("GET", "bookmarks/{chat}/conversation", _PAGE),
+    Route("GET", "bookmarks/{chat}/conversation", {**_PAGE, "order": re.compile("newest")}),
     Route("PATCH", "bookmarks/{chat}/title", body="json"),
     Route("PATCH", "bookmarks/{chat}/pin", body="json"),
     Route("PATCH", "bookmarks/{chat}/archive", body="json"),
@@ -91,6 +93,11 @@ ROUTES = (
     Route("GET", "agent/chats/{chat}/folder"),
     Route("POST", "agent/chats/{chat}/folder/open", body="json"),
     Route("POST", "agent/chats/{chat}/find", body="json"),
+    Route("GET", "agent/chats/{chat}/projects"),
+    Route("POST", "agent/chats/{chat}/projects/{project}/open", body="json"),
+    Route("POST", "agent/chats/{chat}/projects/{project}/close", body="json"),
+    Route("POST", "agent/chats/{chat}/projects/{project}/again", body="json"),
+    Route("POST", "agent/chats/{chat}/projects/{project}/stop", body="json"),
     Route("POST", "usage", body="json"),
     # Working on real projects. None of these grants anything: that happens at
     # the computer, and it checks each signature itself (connect/access.mjs).

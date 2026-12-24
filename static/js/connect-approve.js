@@ -45,7 +45,7 @@
     start.append(where, how);
     const run = el("li");
     const command = given(el("code"));
-    const copy = press("connect-btn is-light is-small", "Copy the command", () => App.userMemory.copy(command.textContent, copy));
+    const copy = press("connect-btn is-light is-small", "Copy the command", () => App.copyText(command.textContent, copy));
     copy.setAttribute("aria-live", "polite");
     run.append(el("strong", "", "Paste this command and press Enter"), command, copy);
     const check = el("li");

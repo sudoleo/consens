@@ -108,7 +108,7 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
         window = page.get_by_role("dialog", name="Kontoauszüge einlesen")
         expect(window.locator(".helper-answer li")).to_have_count(2)
         expect(window.get_by_role("button", name="Helfer stoppen")).to_be_hidden()
-        window.get_by_text("Auftrag").click()
+        window.get_by_text("Aufgabe", exact=True).click()
         expect(window.get_by_text(STATEMENTS)).to_be_visible()
         shot(page, f"helfer-fertig-{suffix(view)}")
         # Tab goes round inside the window and leaves nothing out.
@@ -117,7 +117,7 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
         for _ in range(8):
             page.keyboard.press("Tab")
             reached.append(page.evaluate("() => document.activeElement.closest('#helperDialog') ? document.activeElement.textContent.trim() : null"))
-        assert None not in reached and "Auftrag" in reached
+        assert None not in reached and "Aufgabe" in reached
         page.keyboard.press("Escape")
         expect(window).to_be_hidden()
         # One at work: what it does, its words as they come, and Stop.

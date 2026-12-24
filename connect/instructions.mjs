@@ -5,16 +5,48 @@ import path from "node:path";
 import { lies, realFolder } from "./places.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
-const MEMORY_CHARS = 12_000;
+/** The server keeps a note and up to 100 memories of 300 characters each. All of it fits, and this only holds against a server that sends more. */
+const MEMORY_CHARS = 64_000;
 const SKILL_CHARS = 1000;
 const SKILLS_CHARS = 24_000;
 const RULES_BYTES = 32 * 1024;
 
 const WHERE = {
   own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths or repeat the file contents. Files over 5 MB stay on the person's computer.",
-  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed; the app cannot take changes back. Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
+  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed; the app cannot take changes back.",
   all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder; the app cannot take changes back.",
 };
+
+/** What it reaches and what not is said by the tools (looks.mjs). A program may keep their descriptions from its model until it looks for one. */
+const BROWSER = "You have a browser on the person's computer: `act_on_page` opens public web pages, also those that show nothing without a real browser, and projects running in this chat; `look_at_page` shows how they look.";
+
+/** Both come over the line, so only what is one gets into the instructions. */
+const LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/i;
+function zoneOf(timezone) {
+  try {
+    const { timeZone } = new Intl.DateTimeFormat("en", { timeZone: timezone || undefined }).resolvedOptions();
+    return timezone || timeZone;
+  } catch {
+    return "";
+  }
+}
+
+/** So that the model neither says it has no computer nor takes this one for the cloud's. */
+const HERE = "This chat runs on the person's own computer, in the program consens has there. Other chats in consens can have a workspace in the cloud; this one has the person's computer instead.";
+
+/** In a folder of the person's an address could carry away what was read (policy.mjs, websearch.mjs). */
+const WEB = {
+  claude: "Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
+  chatgpt: "The web search reads a stored copy of the web here, so a page may have changed since or be missing.",
+};
+
+/**
+ * What the person sees while the model works, and what words are for then. The
+ * same as consens tells its own agent (prompt_defaults.py AGENT_BETWEEN_STEPS).
+ * Not for a helper, whose words go to the model that asked it, nor for a
+ * question on the side, which is one answer.
+ */
+export const BETWEEN_STEPS = "What you write between your steps reaches the person at once, above a line that names the step at hand; the steps themselves are folded away. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, when something comes out of it, when your approach changes. The person can write to you while you work and sees what you say next right under their message, as your reply to it.";
 
 /** For a question on the side (beside.mjs). */
 const SIDE = "This is a side question: the person asks it beside a chat they have with an agent on their computer. That chat stands in <the_chat_beside>. It goes on without this one and never sees this question or its answer unless the person takes it over. The working folder, the files and the commands are only available in that chat; here you have the web search.";
@@ -80,26 +112,24 @@ export function projectRules(folder) {
  * agent there. `reads`: where what the person attached lies, beside the folder.
  * `copies`: the question names folders that may be read for it. `skills`: those
  * of the person's own they switched on (extras.mjs). Each is a file to read, for
- * neither program can be told to load only some of them. A question on the `side`
- * has no folder at all (beside.mjs).
+ * neither program can be told to load only some of them. `browser`: the tools of
+ * looks.mjs are there, and a browser for them. A question on the `side` has no
+ * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = false, reads = [], copies = false, skills = [], date = new Date() }) {
-  const { language, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone, memory } = profile;
-  let day = "";
-  try {
-    day = new Intl.DateTimeFormat("en-CA", { timeZone: timezone || undefined, dateStyle: "full" }).format(date);
-  } catch {
-    day = date.toDateString();
-  }
+export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = false, reads = [], copies = false, skills = [], provider = "claude", browser = false, date = new Date() }) {
+  const { language, memory } = profile;
+  const timezone = zoneOf(profile.timezone);
+  const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
   return [
     ...(helper ? ["Another model in the consens app gave you this task as part of its own. Your final text goes back to it. The person it answers can read along."]
-      : ["You answer a person in the consens app, in a chat window that shows Markdown.", "Answer directly and in plain words. Reply in the language of the question."]),
+      : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...(side ? [] : [BETWEEN_STEPS])]),
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
-    language ? `The app is set to this language: ${String(language).slice(0, 20)}.` : "",
-    `Today is ${day}.${timezone ? ` The person's time zone is ${String(timezone).slice(0, 64)}.` : ""}`,
-    ...(side ? [SIDE] : [whereOf({ access, helper, project, copy }), runs(access, commands)]),
+    LANGUAGE.test(language) ? `The app is set to this language: ${language}.` : "",
+    `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
+    ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy }), runs(access, commands), access === "folder" ? WEB[provider] : ""]),
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
+    browser ? BROWSER : "",
     "Cite the web pages you used as Markdown links.",
     skillsText(skills),
     ...rules.map(({ name, text }) => `\nThe rules of this project, from its ${name}. What the person asks for comes first:\n<project_rules>\n${text}\n</project_rules>`),

@@ -39,6 +39,7 @@
   let stood = new Map();
 
   const text = (value, most = 200) => (typeof value === "string" ? value.slice(0, most) : "");
+  const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
   const connected = () => Boolean(App.connect) && App.connect.status() === "ready" && App.connect.devices().length > 0;
 
   // --- What a computer says -----------------------------------------------------
@@ -49,12 +50,15 @@
     if (raw?.kind === "progress") return { kind: "progress", text: text(raw.text) };
     if (raw?.kind !== "tool") return null;
     const step = { kind: "tool", name: text(raw.name, 60), status: text(raw.status, 20) };
-    for (const key of ["path", "command", "host"]) if (raw[key]) step[key] = text(raw[key]);
+    for (const key of ["path", "command", "host", "action"]) if (raw[key]) step[key] = text(raw[key]);
     // How many of its helpers a chat still waits for.
     if (helpers && ["delegate", "ask_several"].includes(raw.name)) step.waiting = Math.max(0, Number(helpers.total) - Number(helpers.done)) || 0;
     if (Array.isArray(raw.queries)) step.queries = raw.queries.slice(0, 1).map(query => text(query));
     return step;
   }
+
+  // The newest sentence the model said between its steps, as the chat shows it. An older program sends none.
+  const readSaid = raw => App.agentActivity?.sentenceOf?.(text(raw.said, 1000)) || "";
 
   function readTask(raw, device, offset) {
     const id = App.connect.chatId(device, raw?.id);
@@ -63,11 +67,12 @@
     App.connect.setAuthor(id, plan);
     const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
     return { id, device, state: raw.waiting === true && raw.state === "running" ? "asking" : raw.state, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
-      since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), gist: text(raw.gist), code: text(raw.code, 40),
+      since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), said: readSaid(raw), gist: text(raw.gist), code: text(raw.code, 40),
       resets_at: text(raw.resets_at, 40), resumable: raw.resumable === true };
   }
 
   function take(device, line, data) {
+    if (record(data.projects)) App.connectProjects?.heard(device, data.projects, data.all === true);
     // By far the most of what is said: nothing begins, ends or moves with it.
     const some = name => Array.isArray(data[name]) && data[name].length > 0;
     const only = data.all !== true && !["gone", "deleted", "tasks"].some(some);
@@ -97,7 +102,7 @@
       const id = App.connect.chatId(device, raw?.id);
       const task = line.tasks.get(id);
       if (!task) continue;
-      line.tasks.set(id, { ...task, step: readStep(raw.step, task.helpers) });
+      line.tasks.set(id, { ...task, step: readStep(raw.step, task.helpers), said: raw.said === undefined ? task.said : readSaid(raw) });
       steps.push(id);
     }
     if (only) { if (steps.length) changed(steps); return; }
@@ -221,15 +226,23 @@
 
   const latest = (events, wanted) => (Array.isArray(events) ? events : []).findLast?.(wanted) || null;
 
+  // Whether a run waits for room. A question to several models does as long as all of them do.
+  function inLine(events) {
+    const helpers = latest(events, item => item.name === "ask_several")?.helpers;
+    return latest(events, item => item.kind === "status")?.status === "queued"
+      || Boolean(helpers?.length && helpers.every(({ state }) => state === "queued"));
+  }
+
   function fromRun(run) {
     const { metadata = {}, config = {} } = run;
     const events = metadata.agentActivity;
     const hold = metadata.hold || null;
-    const queued = latest(events, item => item.kind === "status")?.status === "queued";
+    const queued = inLine(events);
     return { id: run.bookmark.id, run: run.runId, device: config.planDevice || "", state: hold ? "asking" : queued ? "queued" : "running",
       title: String(run.bookmark.title || run.question || ""), plan: App.connect?.planOf?.(config.agentSettings?.model_id) || "",
       label: metadata.agentSettings?.label || "", since: run.startedAt, ended: 0, code: "", gist: "", resets_at: "",
-      step: latest(events, item => item.kind === "tool" ? item.name !== "update_plan" : item.kind === "progress" && !item.from_user && !item.from_agent && item.text) };
+      step: latest(events, item => item.kind === "tool" ? item.name !== "update_plan" : item.kind === "progress" && !item.from_user && !item.from_agent && item.text),
+      said: App.agentActivity?.newestSentence?.(events) || "" };
   }
 
   // The tasks by chat. A run of this page comes before what its computer said
@@ -247,7 +260,7 @@
       const said = view.get(own.id);
       // Only the computer knows that one of the helpers waits for the person.
       if (said?.state === "asking" && own.state === "running") own.state = "asking";
-      view.set(own.id, said && EXECUTING.has(said.state) && !own.step ? { ...own, step: said.step } : own);
+      view.set(own.id, said && EXECUTING.has(said.state) && !own.step ? { ...own, step: said.step, said: said.said } : own);
     }
     return view;
   }
@@ -349,7 +362,7 @@
   function runsChanged() {
     const now = (App.runRegistry?.list?.() || []).filter(run => EXECUTING.has(run.status)).map(run =>
       [run.runId, run.bookmark?.id, run.bookmark?.title, Boolean(run.metadata?.hold),
-        latest(run.metadata?.agentActivity, item => item.kind === "status")?.status === "queued"].join("|")).join("\n");
+        inLine(run.metadata?.agentActivity)].join("|")).join("\n");
     if (now !== runsSeen) {
       runsSeen = now;
       changed();
@@ -370,7 +383,7 @@
         { retry: false, device: task.device });
       return card ? App.t(task.code === "limit_reached" ? card.body : card.title) : App.t("The answer couldn’t be completed.");
     }
-    return say(App.agentActivity?.stepWords?.(task.step) || "Thinking…");
+    return task.said || say(App.agentActivity?.stepWords?.(task.step) || "Thinking…");
   }
 
   // Whole minutes gone by; none in the first, where the chat itself counts seconds.
@@ -476,7 +489,13 @@
   window.addEventListener("focus", wake);
   window.addEventListener("online", wake);
   window.addEventListener("consensio:run-registry-change", runsChanged);
-  App.connectTasks = Object.freeze({ all: () => [...all().values()], get: id => all().get(id) || null, groupOf, dress, line, age, look, stop, resume, canResume, freeAt, connected,
+  App.connectTasks = Object.freeze({ all: () => [...all().values()], get: id => all().get(id) || null, groupOf,
+    // An answer of this chat that is not the one to `request`: begun in another tab or on another device.
+    another: (id, request) => [...lines.values()].some(({ tasks }) => {
+      const task = tasks.get(id);
+      return Boolean(task) && ["running", "queued", "asking"].includes(task.state) && task.request !== request;
+    }),
+    dress, line, age, look, stop, resume, canResume, freeAt, connected,
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
     gist: id => gists.get(id) ?? App.connect.gist(id),

@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from app.core import i18n
 from app.core.i18n_middleware import I18nMiddleware
 from app.core.observability import CORRELATION_SCOPE_KEY, CorrelationMiddleware
+from app.core.static_delivery import compressed_files
 from scripts import i18n as i18n_tool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -258,6 +259,25 @@ def test_dynamic_pages_keep_the_dictionary_as_the_first_script(client):
     assert client.get("/i18n/fr.000000000000.js").status_code == 404
 
 
+def test_the_dictionary_goes_out_in_its_smallest_form_once_that_is_made(client):
+    brotli = pytest.importorskip("brotli")
+    bundle = i18n.client_bundle("de")
+    asked = {"Accept-Encoding": "gzip, br"}
+    # The first one does not wait for it.
+    assert client.get(bundle.url, headers=asked).content == bundle.body
+    for _ in range(400):
+        if compressed_files.text(bundle.url, bundle.body, {"br"}):
+            break
+        time.sleep(0.02)
+    with client.stream("GET", bundle.url, headers=asked) as response:
+        raw = b"".join(response.iter_raw())
+    assert response.headers["content-encoding"] == "br" and brotli.decompress(raw) == bundle.body
+    assert response.headers["content-length"] == str(len(raw))
+    assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+    # An older page names an older hash: it gets today's words, never cached.
+    assert client.get("/i18n/de.000000000000.js", headers=asked).headers["cache-control"] == "no-cache"
+
+
 def test_other_pages_follow_the_choice_on_one_address(client):
     german = client.get("/app", headers={"Accept-Language": "de"})
     assert german.headers["content-language"] == "de" and "<p>Neuer Chat</p>" in german.text
@@ -467,6 +487,24 @@ def test_german_ellipses_follow_their_word():
     assert not spaced, "\n".join(spaced)
 
 
+def test_german_uses_one_word_for_one_thing():
+    """The glossary in docs/i18n.md: the same thing must not change its name
+    from one page to the next. The legal pages keep their own words."""
+    other_words = {
+        r"[Ww]erkzeug": "Tool", r"\bnoch mal\b": "noch einmal", r"[Vv]ersuche? es (morgen )?erneut": "noch einmal",
+        r"\b([Pp]er|[Dd]ie|[Dd]er|[Ee]iner?|[Kk]eine) Mail\b": "E-Mail", r"^Warten? auf": "Wartet auf",
+        r"[Hh]eutige[sn]? Kontingent": "Tageskontingent", r"consens-App": "consens-Programm",
+        r"\b[Ll]ogg(e|st)? dich": "Melde dich an", r"\b(einen|den|dem|das) Key\b": "Schlüssel",
+        r"(Antwort|Lauf|Jederzeit) anhalten": "stoppen", r"[Bb]ezahlte Pläne": "Tarife",
+    }
+    found = [f"{path.name}: {value} (use {word})" for path in _dictionary_files()
+             if path.stem not in {"page-privacy", "page-terms"}
+             for value in json.loads(path.read_text(encoding="utf-8")).values()
+             for pattern, word in other_words.items()
+             if isinstance(value, str) and re.search(pattern, value)]
+    assert not found, "\n".join(found)
+
+
 def test_a_service_sentence_that_reaches_a_card_is_found():
     """The hold, secret and notes endpoints answer with the sentence of the
     exception agent_sessions.py raised ("This pause is already over.", B7 in
@@ -475,6 +513,17 @@ def test_a_service_sentence_that_reaches_a_card_is_found():
     assert {"This pause is already over.", "This response is no longer running.",
             "This response already has the most messages it takes while it runs."} <= keys
     assert "app/services/agent_sessions.py" in i18n_tool.server_files()
+
+
+@pytest.mark.parametrize("text", [
+    "Message not sent. This model is busy at its provider right now. It is available again in about 30 seconds, or you can choose another model.",
+    "Message not sent. Couldn’t upload Rezept.pdf. Private file storage is not available right now.",
+    "Active watch limit reached.",
+    "Bookmark changed during the operation.",
+])
+def test_a_refusal_reads_german_down_to_its_reason(text):
+    translated = i18n.catalog("de").lookup(text)
+    assert translated and not re.search(r"\b(not|the|this|right now|limit reached)\b", translated)
 
 
 def test_a_progress_line_of_the_run_is_found():
@@ -640,3 +689,14 @@ def test_the_app_shell_marks_what_scripts_fill_with_content():
     shell = (ROOT / "templates/index.html").read_text(encoding="utf-8")
     assert "<title data-i18n-skip>" in shell
     assert re.search(r'<blockquote id="composerQuoteText"[^>]*data-i18n-skip', shell)
+
+
+def test_what_a_failed_model_says_in_the_chat_has_german():
+    # Composed on the server and saved with the turn: "{why} The comparison
+    # uses the other answers.", so no literal of a script or template.
+    from app.services.agent_comparison import COMPARISON_FAILURES
+    texts = [*COMPARISON_FAILURES.values(), "No complete answer arrived.", "No complete review arrived."]
+    for end in ("The comparison uses the other answers.", "Its marks are missing; the other reviews stand."):
+        for text in texts:
+            german = i18n.t(f"{text} {end}", "de")
+            assert not re.search(r"\b(The|It|No complete|marks|answers)\b", german), german

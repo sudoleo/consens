@@ -17,6 +17,7 @@ import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { claudeStatus, findClaude } from "../../connect/providers/claude.mjs";
 import { levels } from "./levels.mjs";
 import { check, family, finish, sleep, total } from "./measure.mjs";
+import { pictures } from "./pictures.mjs";
 import { rules } from "./rules.mjs";
 
 const WORDS = 60;
@@ -75,6 +76,7 @@ async function codex() {
   session.close();
   await session.gone;
   await levels({ codex: command });
+  await pictures({ codex: command });
 }
 
 async function claude() {
@@ -86,6 +88,7 @@ async function claude() {
   check("Claude Code says that nobody is signed in", state === "signed_out", state);
   await rules(found.command);
   await levels({ claude: found.command });
+  await pictures({ claude: found.command });
 }
 
 await codex();

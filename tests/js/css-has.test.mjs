@@ -92,15 +92,17 @@ describe(":has() in the app's stylesheets", () => {
 });
 
 // Parsed by every phone before the first question can be typed. Grown past
-// the limit: load it with its surface (docs/frontend-build.md), or raise the
-// limit on purpose.
-describe("the size of the app's bundles", () => {
+// the limit: load it with its surface ("later" in bundles.json,
+// docs/frontend-build.md), or raise the limit on purpose.
+describe("the size of what /app loads at the start", () => {
   const built = JSON.parse(read("static/dist/manifest.json"));
   const size = asset => readFileSync(path.join(ROOT, asset)).length / 1000;
 
-  it("stays under its limit", () => {
+  it("stays under its limits", () => {
     const app = built.scripts.find(script => script.name === "app").src;
-    expect(size(app), "app.js in kB").toBeLessThan(1840);
-    expect(size(built.styles.app), "app.css in kB").toBeLessThan(1020);
+    expect(size(app), "app.js in kB").toBeLessThan(1480);
+    expect(size(built.styles.app), "app.css in kB").toBeLessThan(870);
+    const start = [...built.scripts.map(script => script.src), built.styles.app];
+    expect(start.reduce((sum, asset) => sum + size(asset), 0), "all start files in kB").toBeLessThan(2810);
   });
 });

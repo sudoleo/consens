@@ -364,6 +364,9 @@
   const SENTENCE_END = /[.!?…]["’”)]?$/;
   const ENGINE_NAMES = new Set(["TypeError", "SyntaxError", "ReferenceError", "RangeError", "EvalError", "URIError", "InternalError"]);
 
+  // Firebase Auth, asked for a token of an account or session that is gone.
+  const SESSION_GONE = new Set(["auth/user-token-expired", "auth/invalid-user-token", "auth/user-not-found", "auth/user-disabled"]);
+
   const TRY_AGAIN = "Check your connection and try again.";
   const LATER = "Try again in a moment.";
   // `context` names what was being done; it decides the next step a
@@ -439,7 +442,7 @@
     if (network || unreadable) return offlineNow() ? "offline" : "unreachable";
     // A gateway's bare refusal; our own server's 503 carries its sentence.
     if ((status === 502 || status === 503 || status === 504) && !error.serverMessage) return offlineNow() ? "offline" : "unreachable";
-    if (status === 401) return "session";
+    if (status === 401 || SESSION_GONE.has(code)) return "session";
     // A 5xx says the server's words only when they are meant for a reader:
     // a refusal with a code, or a sentence. "Error updating watch" or
     // "Chat storage error" are labels for the log.
@@ -476,7 +479,8 @@
         return serverMessage && !ENGINE.test(serverMessage) ? serverMessage
           : `Too many requests in a short time. ${waitWords(Number(error.retryAfter) || 0)}`;
       case "session":
-        return serverMessage && !ENGINE.test(serverMessage) ? serverMessage : STATUS_WORDS[401];
+        // "Authentication failed" is a label for the log, as with a 5xx.
+        return SENTENCE_END.test(serverMessage) && !ENGINE.test(serverMessage) ? serverMessage : STATUS_WORDS[401];
       case "message":
         return serverMessage || String(error.message).trim();
       case "server":

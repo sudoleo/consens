@@ -257,3 +257,105 @@ def test_a_path_longer_than_any_file_is_not_looked_up(monkeypatch):
     longest = max(len(str(file.relative_to(static_delivery.STATIC_ROOT.parent)))
                   for file in static_delivery.STATIC_ROOT.rglob("*") if file.is_file())
     assert longest * 2 < static_delivery._MAX_FILE_PATH
+
+
+def _made(files, path):
+    """Asks until the thread is through with the file."""
+    import time
+    for _ in range(400):
+        found = files.get(path, {"br", "gzip"})
+        if found:
+            return found
+        time.sleep(0.02)
+    raise AssertionError("never compressed")
+
+
+def _small_site(tmp_path):
+    from fastapi.staticfiles import StaticFiles
+
+    from app.core.static_delivery import CompressedFiles
+
+    dist = tmp_path / "static" / "dist"
+    dist.mkdir(parents=True)
+    text = "window.App = window.App || {};\n" * 400
+    (dist / "app.0123456789ab.js").write_text(text)
+    (dist / "tiny.0123456789ab.js").write_text("1")
+    (dist / "manifest.json").write_text('{"scripts": [{"src": "/static/dist/app.0123456789ab.js"}], "styles": {}}')
+    files = CompressedFiles(tmp_path / "static")
+    app = FastAPI()
+    app.add_middleware(StaticDeliveryMiddleware, files=files)
+    app.mount("/static", StaticFiles(directory=str(tmp_path / "static")), name="static")
+    return TestClient(app), files, text
+
+
+APP_JS = "/static/dist/app.0123456789ab.js"
+
+
+def test_an_unchanging_file_goes_out_in_its_smallest_form_once_that_is_made(tmp_path):
+    client, files, text = _small_site(tmp_path)
+    # The first one does not wait for it.
+    first = client.get(APP_JS, headers={"Accept-Encoding": "gzip"})
+    assert first.headers["content-encoding"] == "gzip" and first.text == text
+    _made(files, APP_JS)
+    with client.stream("GET", APP_JS, headers={"Accept-Encoding": "gzip"}) as response:
+        raw = b"".join(response.iter_raw())
+    assert response.headers["content-length"] == str(len(raw))
+    assert response.headers["content-encoding"] == "gzip" and response.headers["etag"].startswith("W/")
+    assert response.headers["cache-control"] == IMMUTABLE_CACHE_CONTROL
+    assert "accept-encoding" in response.headers["vary"].lower()
+    assert gzip.decompress(raw).decode() == text
+    # Whoever takes neither gets the file, whoever knows it nothing.
+    plain = client.get(APP_JS, headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in plain.headers and plain.text == text
+    refused = client.get(APP_JS, headers={"Accept-Encoding": "br;q=0, gzip;q=0.0"})
+    assert "content-encoding" not in refused.headers and refused.text == text
+    known = client.get(APP_JS, headers={"Accept-Encoding": "gzip", "If-None-Match": response.headers["etag"]})
+    assert known.status_code == 304 and not known.content
+    head = client.head(APP_JS, headers={"Accept-Encoding": "gzip"})
+    assert head.headers["content-length"] == str(len(raw)) and not head.content
+
+
+def test_brotli_comes_first_where_the_browser_takes_it(tmp_path):
+    brotli = pytest.importorskip("brotli")
+    client, files, text = _small_site(tmp_path)
+    files.warm()
+    assert _made(files, APP_JS)[0] == "br"
+    with client.stream("GET", APP_JS, headers={"Accept-Encoding": "gzip, deflate, br, zstd"}) as response:
+        raw = b"".join(response.iter_raw())
+    assert response.headers["content-encoding"] == "br"
+    assert brotli.decompress(raw).decode() == text
+
+
+def test_a_file_that_may_change_is_never_kept_compressed(tmp_path):
+    client, files, _ = _small_site(tmp_path)
+    (tmp_path / "static" / "page.js").write_text("let a = 1;\n" * 400)
+    client.get("/static/page.js", headers={"Accept-Encoding": "gzip"})
+    client.get("/static/dist/gone.0123456789ab.js", headers={"Accept-Encoding": "gzip"})
+    assert not files._asked
+    # Edited under the running server (npm run build:watch keeps no old bytes).
+    client.get(APP_JS, headers={"Accept-Encoding": "gzip"})
+    _made(files, APP_JS)
+    (tmp_path / APP_JS.lstrip("/")).write_text("changed();\n" * 400)
+    assert client.get(APP_JS, headers={"Accept-Encoding": "gzip"}).text == "changed();\n" * 400
+
+
+def test_a_file_is_kept_compressed_under_one_spelling_and_never_beyond_the_room_for_all(tmp_path):
+    client, files, text = _small_site(tmp_path)
+    # %2e: the client itself would tidy up a plain dot.
+    for spelling in ("/static//dist/app.0123456789ab.js", "/static/%2e/dist/app.0123456789ab.js", "/static/dist//app.0123456789ab.js",
+                     "/static/dist/%2e%2e/dist/app.0123456789ab.js", "/static/%2e%2e/static/dist/app.0123456789ab.js"):
+        client.get(spelling, headers={"Accept-Encoding": "gzip"})
+        assert files.get(spelling.replace("%2e", "."), {"gzip"}) is None
+    assert not files._asked and not files._made
+    files.get(APP_JS, {"gzip"})
+    _made(files, APP_JS)
+    # All of these are queued before the first one is counted.
+    files.MAX_BYTES = files._size * 3
+    dist = tmp_path / "static" / "dist"
+    names = [f"/static/dist/more{number}.0123456789ab.js" for number in range(12)]
+    for name in names:
+        (dist / name.rsplit("/", 1)[1]).write_text(text)
+    for name in names:
+        files._queue(files._key(name))
+    files._work.shutdown(wait=True)
+    assert len(files._made) == 3 and files._size == sum(len(data) for made in files._made.values() for data in made.values()) <= files.MAX_BYTES

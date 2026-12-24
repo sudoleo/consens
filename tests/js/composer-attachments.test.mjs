@@ -67,6 +67,21 @@ describe("composer attachment tray", () => {
     expect(window.getAttachmentsPayload()[0].data).toBe(FILE.data);
   });
 
+  it("takes the note about a model that reads no files back once the agent answers", () => {
+    const { window, document } = boot();
+    const label = document.body.appendChild(document.createElement("select"));
+    label.id = "deepseekModel";
+    window.App.modelPrefs = [{ label: "DeepSeek", checkId: "deepseekOn", selectId: "deepseekModel", handlesAttachments: false }];
+    window.renderAttachmentChips();
+    const note = document.getElementById("attachmentProviderNotice");
+    expect(note.textContent).toContain("DeepSeek");
+    window.App.attachments.refreshCompatibility();
+    expect(document.getElementById("attachmentProviderNotice")).toBe(note);
+    window.App.agentChat = { isSelected: () => true };
+    window.App.attachments.refreshCompatibility();
+    expect(document.getElementById("attachmentProviderNotice")).toBeNull();
+  });
+
   it("hands sent files to the message, clears the draft and restores failed drafts in the visible composer", async () => {
     const { window, document } = boot();
     const sent = window.App.attachments.detachForMessage();
@@ -389,7 +404,8 @@ describe("composer attachment tray", () => {
     const { window, document } = boot();
     const page = { fileId: "e".repeat(32), name: "benchmark.html", mime: "text/html", size: 4200, title: "benchmark.html", htmlPage: true };
     const file = new window.Blob(["<p>page</p>"], { type: "application/octet-stream" });
-    window.App.fileViewer = { previews: () => true, describe: () => ({ label: "HTML" }), open: vi.fn() };
+    window.App.fileViewer = { open: vi.fn() };
+    window.App.fileKinds = { previews: () => true, describe: () => ({ label: "HTML" }) };
     window.App.agentWorkspace = {
       pageAddress: vi.fn(async () => ({ url: "/agent/pages/address-1", until: Date.now() + 290000 })),
       pageFrame: (name, className) => {
@@ -436,7 +452,8 @@ describe("composer attachment tray", () => {
 
   it("runs a page written in an answer on the stage, handing its code to the sandboxed document", () => {
     const { window, document } = boot();
-    window.App.fileViewer = { previews: () => true, describe: () => ({ label: "HTML" }), open: vi.fn() };
+    window.App.fileViewer = { open: vi.fn() };
+    window.App.fileKinds = { previews: () => true, describe: () => ({ label: "HTML" }) };
     window.App.agentWorkspace = { pageFrame: pageFrame(document) };
     const saved = [];
     window.HTMLAnchorElement.prototype.click = function () { saved.push([this.download, this.href]); };

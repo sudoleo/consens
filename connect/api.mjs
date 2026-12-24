@@ -10,9 +10,10 @@ import { Branches } from "./branch.mjs";
 import { ownWords } from "./checks.mjs";
 import { branchOf, folderIcon, showFolder } from "./folder.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
+import { isKept } from "./kept.mjs";
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
-import { plainText } from "./proof.mjs";
+import { plainText, sumOf } from "./proof.mjs";
 import { namedModels } from "./consens_helpers.mjs";
 import { resumable } from "./resume.mjs";
 import { MOST_ANSWERS, undecided } from "./several.mjs";
@@ -41,6 +42,8 @@ const stale = () => refuse(409, "not_resumable", "This answer has gone on alread
 const missing = () => refuse(404, "chat_not_found", "Chat not found");
 const belongs = () => refuse(409, "helper_chat", "This chat belongs to an answer in another one.");
 
+const fileName = (given) => given.split(/[\\/]/).at(-1).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200) || "Datei";
+
 const page = (query, standard, most) => {
   const limit = Number(query.get("limit") || standard);
   return { cursor: query.get("cursor") || "", limit: Number.isInteger(limit) ? Math.min(most, Math.max(1, limit)) : standard };
@@ -48,8 +51,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, changes, lookup, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, changes, lookup, terminal, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, changes, lookup, hosting, terminal = false, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, changes, lookup, hosting, terminal, show, forgetSessions, log });
     this.search = new Search({ store });
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
@@ -87,6 +90,11 @@ export class Api {
       ["GET", `/agent/chats/${chat}/folder`, this.folder],
       ["POST", `/agent/chats/${chat}/folder/open`, this.openFolder],
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
+      ["GET", `/agent/chats/${chat}/projects`, this.shownProjects],
+      ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/open`, this.openProject],
+      ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/close`, this.closeProject],
+      ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/again`, this.projectAgain],
+      ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/stop`, this.stopProject],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/find", this.findFilesIn],
       ["POST", "/access/folders/(?<folder>[0-9a-f]{12})/icon", this.icon],
       ["GET", `/files/${chat}`, this.files],
@@ -170,10 +178,11 @@ export class Api {
   }
 
   conversation({ query }, id) {
-    const { turns, ...more } = this.store.conversation(id, page(query, 50, 100));
+    const newest = query.get("order") === "newest";
+    const { turns, ...more } = this.store.conversation(id, { ...page(query, 50, 100), newest });
     const running = turns.findLast((turn) => turn.status === "pending");
     return success({
-      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more,
+      chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more, ...(newest ? { order: "newest" } : {}),
       running: running ? {
         id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position, created_at: running.created_at,
         attachments: publicTurn(running).attachments || [],
@@ -232,6 +241,8 @@ export class Api {
 
   async dropChat(id) {
     await this.runs.release(id);
+    // It works in the folder that goes now.
+    await this.hosting.running.forget(id);
     let kept = false;
     for (const child of [...this.store.children(id), ...this.store.sides(id)]) kept = await this.deleteChat(child.id) || kept;
     const open = await this.runs.projects.leave(id);
@@ -252,6 +263,23 @@ export class Api {
   usage() {
     this.providers.askUsage();
     return success({});
+  }
+
+  /**
+   * Whether these files are the ones the person attached. `attached` says it
+   * under the signature of the message: `{id: {name, sum}}` for what that
+   * browser sent. A file it does not name has to be known in this chat
+   * already. Pages that do not know the field yet leave it out, and nobody on
+   * the way can: the signature covers the whole body.
+   */
+  asSent(id, files, attached) {
+    if (attached === undefined) return true;
+    if (!attached || typeof attached !== "object") return false;
+    return files.every((file) => {
+      if (!Object.hasOwn(attached, file.id)) return file.kind !== "upload" || this.store.sent(id, file.id);
+      const { name, sum } = attached[file.id] || {};
+      return typeof name === "string" && fileName(name) === file.name && sum === sumOf(this.store.bytes(id, file.id));
+    });
   }
 
   /** `body` is what is asked for, `asked` the request the person signed for it (`resume`). */
@@ -276,6 +304,7 @@ export class Api {
     const ids = Array.isArray(body.file_ids) ? body.file_ids : [];
     const files = ids.map((file) => this.store.file(id, file));
     if (ids.length > FILES || new Set(ids).size !== ids.length || files.includes(null)) return refuse(422, "invalid_request", "Invalid file IDs");
+    if (!this.asSent(id, files, body.attached)) return refuse(409, "file_changed", "An attachment is not the one that was sent.", { recoverable: false });
     const signedIn = this.providers.now();
     // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
     for (const { provider, model } of models) {
@@ -348,6 +377,24 @@ export class Api {
     return { place, device };
   }
 
+  /**
+   * Whether the notes of a check may go on to the AI of this chat: they are said
+   * to it like a message, so they need what a message there needs. Without it
+   * they stand beside the answer and nowhere else.
+   */
+  heeded(asked, id) {
+    try {
+      this.access.admit(asked, { always: true });
+      return true;
+    } catch (error) {
+      // An approved browser whose clock is off signs once more.
+      if (!(error instanceof Refusal) || error.code === "proof_expired") throw error;
+    }
+    if (keyed(this.runs.owner(id))) return false;
+    this.runs.unsigned(id);
+    return true;
+  }
+
   /** Whether the cut-off answer the person clicked is still what the chat ends with. */
   goesOn(id, clicked) {
     const last = this.store.turn(id, this.store.get(id).turn_count);
@@ -400,9 +447,9 @@ export class Api {
   /** The overview lets a cut-off answer go on without opening the chat: with the model it had, and with what the page says in the person's language. */
   async resume(asked, id) {
     const { json: body } = asked;
+    // The same click again, because its answer got lost on the way. The chat may have gone on since.
+    if (this.store.findTurn(id, turnId(id, body.client_request_id))) return success({});
     const last = this.store.turn(id, this.store.get(id).turn_count);
-    // The same click twice: the first one's answer is the last by now.
-    if (last?.client_request_id === body.client_request_id) return success({});
     if (!last || !this.goesOn(id, body.turn)) return stale();
     const { selection } = last.agent_settings;
     const { id: folder, access } = publicProject(this.store.get(id));
@@ -435,7 +482,8 @@ export class Api {
    * and brings back what they found. So this is where it goes out, and nothing
    * is handed over before the same question as for a plan (gate.mjs).
    */
-  checked({ json: body }, id, turnId) {
+  checked(asked, id, turnId) {
+    const { json: body } = asked;
     // A page that does not say whether somebody clicked: the answer knows whether it was to be checked by itself.
     const { request_id: request, review: given, code, automatic } = body;
     const ends = given !== undefined || code !== undefined;
@@ -448,19 +496,22 @@ export class Api {
     if (ends) {
       // Its own Stop may not have come through, or only after this.
       if (ours && body.stopped === true) this.reviews.halted(id, request);
-      const ended = ours && this.reviews.finish(turn, given, code);
+      const heeded = !given || !ours || !turn.agent_review.audit.feedback || this.heeded(asked, id);
+      const ended = ours && this.reviews.finish(turn, given, code, heeded);
       return ended ? reviewed(ended) : refuse(409, "answer_unavailable", "This check does not belong to the answer.");
     }
     if (!ours && this.reviews.stands(turn, request)) return reviewed(turn);
     const closed = this.unreviewable(turn);
     if (closed) return closed;
-    const asked = (ours && this.reviews.sent(turn, request)) || this.checks.atConsens(turn, typeof automatic === "boolean" ? automatic : turn.agent_settings.check === "consens");
-    if (asked.stopped || this.runs.gate.refused(asked)) return refuse(409, this.runs.shut ? "device_offline" : "cancelled");
-    return reviewed(ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true, ...asked }), { request: reviewMaterial(turn, this.reviews.before(turn)) });
+    const under = (ours && this.reviews.sent(turn, request)) || this.checks.atConsens(turn, typeof automatic === "boolean" ? automatic : turn.agent_settings.check === "consens");
+    if (under.stopped || this.runs.gate.refused(under)) return refuse(409, this.runs.shut ? "device_offline" : "cancelled");
+    const begun = ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true && this.heeded(asked, id), ...under });
+    return reviewed(begun, { request: reviewMaterial(turn, this.reviews.before(turn)) });
   }
 
   /** A plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
-  async review({ json: body }, id, turnId) {
+  async review(asked, id, turnId) {
+    const { json: body } = asked;
     const signedIn = this.providers.now();
     const request = body.client_request_id;
     const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
@@ -478,7 +529,7 @@ export class Api {
     if (refusal) return refuse(409, refusal);
     const live = this.reviews.start(turn, {
       // Whoever is signed in now is who the person asks, also where somebody else wrote the answer.
-      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true, own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
+      whose: this.runs.gate.chosen(provider, signedIn), ground: this.runs.groundOf(id), mend: body.findings_to_agent === true && this.heeded(asked, id), own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
@@ -587,6 +638,7 @@ export class Api {
     if (above(access, project.access)) throw new Refusal(409, "access_denied");
     if (access === "folder" && !project.id) throw new Refusal(409, "folder_needed", { project });
     this.runs.lower(id, access);
+    this.hosting.enforce();
     return json(200, { project: publicProject(this.store.get(id)) });
   }
 
@@ -594,6 +646,8 @@ export class Api {
     const { json: body } = asked;
     if (!REQUEST.test(request) || typeof body.id !== "string" || !ACTIONS.includes(body.action)) return refuse(422, "invalid_request");
     const hold = this.runs.running.get(id)?.holds?.hold;
+    // A yes is for what stood on the card, letter by letter. `shown` is missing only from pages that do not know it yet: it is signed with the rest.
+    if (hold?.id === body.id && body.action !== "deny" && body.shown !== undefined && body.shown !== sumOf(JSON.stringify(hold))) return refuse(409, "hold_changed", "This is not the question that was shown.");
     if (hold?.id === body.id && body.action !== "deny" && !this.access.enter(asked, { always: hold.proof }).signed) this.runs.unsigned(id);
     const wrong = this.runs.decide(id, request, body.id, body);
     if (wrong === "gone") return refuse(409, "not_running", "This response is no longer running.");
@@ -659,8 +713,32 @@ export class Api {
     return json(200, { image });
   }
 
+  /** The programs that go on after an answer of this chat (hosting.mjs). */
+  shownProjects(_request, id) {
+    return json(200, { projects: this.hosting.list(id) });
+  }
+
+  async openProject(asked, id, project) {
+    return json(200, await this.hosting.open(asked, id, project));
+  }
+
+  closeProject({ json: body }, id, project) {
+    this.hosting.close(id, project, body);
+    return success({});
+  }
+
+  async projectAgain(asked, id, project) {
+    return json(200, { id: await this.hosting.again(asked, id, project), projects: this.hosting.list(id) });
+  }
+
+  async stopProject(_request, id, project) {
+    await this.hosting.stop(id, project);
+    return json(200, { projects: this.hosting.list(id) });
+  }
+
   files(_request, id) {
-    return json(200, { files: this.store.files(id) });
+    // What was kept of the person's own is found at the change it belongs to.
+    return json(200, { files: this.store.files(id).filter((file) => !isKept(file)) });
   }
 
   /** The name comes as encodeURIComponent wrote it, because it travels in a header. */
@@ -669,7 +747,7 @@ export class Api {
     try {
       given = decodeURIComponent(given);
     } catch { /* a plain name with a percent sign in it */ }
-    const name = given.split(/[\\/]/).at(-1).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200) || "Datei";
+    const name = fileName(given);
     if (!body.length) return refuse(422, "invalid_request", "This file is empty.");
     const known = this.store.file(id, fileId);
     if (known) return json(200, { file: known });

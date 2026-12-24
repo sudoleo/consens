@@ -440,26 +440,17 @@
     render();
   }
   // A model of the other side was picked in an open chat. That chat stays
-  // where it is, and a new one begins with the pick; what stands in the field
-  // (or the question a card hands over) goes along.
+  // where it is, and a new one begins with the pick; what stands in the field,
+  // its files and passages too (or the question a card hands over), goes along.
   function startElsewhere(value, words = null) {
     const input = document.getElementById("questionInput");
-    // Comments on changed lines are part of the message and go along.
-    const lines = words === null ? App.lineNotes?.list() || [] : [];
-    const { text, quote } = words === null ? { text: input?.value || "", quote: lines.length ? { quote: "", lines } : "" }
-      : App.quote?.unpack?.([words]) || { text: words };
-    if (words === null && input) input.value = "";
-    if (lines.length) App.lineNotes.clear();
+    const message = words === null ? App.composerDrafts.lift() : App.quote?.draft?.(words) || { text: words };
     document.getElementById("newRunButton")?.click();
-    if (quote) App.quote.set(App.quote.both(App.quote.snapshot(), quote));
     selections.delete(selectionKey());
     rememberSelection(value);
     render();
-    if (!input || !text.trim()) return;
-    if (!input.value.includes(text)) input.value = [text, input.value].filter(part => part.trim()).join("\n\n");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    App.composer?.expand?.();
-    input.focus();
+    App.composerDrafts.land(message);
+    if (message.text?.trim()) input?.focus();
   }
   function activityHost(key) {
     const host = document.getElementById("agentAnswerActivity");
@@ -868,7 +859,8 @@
     if (!card) { host.replaceChildren(); return; }
     const title = document.createElement("h3");
     title.className = "plan-card-title";
-    App.connect.title(title, card.title);
+    // One box for all of its words: the title is a row of the dot and them.
+    title.append(App.connect.title(document.createElement("span"), card.title));
     const actions = document.createElement("div");
     actions.className = "plan-card-actions";
     card.actions.forEach((action, index) => {
@@ -1381,7 +1373,9 @@
       events: state.completedTurn?.agent_activity || context.metadata.agentActivity || [],
       usage: state.completedTurn?.agent_usage || context.metadata.agentUsage, running: registry.isExecuting(context.runId),
       responding: Boolean(state.text || state.streamText),
-      status: context.status, truncated: state.completedTurn?.agent_reasoning_truncated,
+      // A failed run whose turn was saved has ended well for the registry.
+      status: !running && state.completedTurn?.status === 'failed' ? App.agentActivity.endOf(state.completedTurn) : context.status,
+      truncated: state.completedTurn?.agent_reasoning_truncated,
       finishReason: state.completedTurn?.agent_finish_reason,
       review: state.completedTurn?.agent_review || context.metadata.agentReview,
       answerText: state.text || state.streamText || '',
@@ -2456,21 +2450,51 @@
       // Taken, also when the answer that says so breaks off on its way.
       const data = response.ok ? await response.json().catch(() => null) || {} : null;
       // The line to the user's computer broke behind the server: as below.
-      if (response.status >= 500) item.unsure = true;
+      item.unsure = response.status >= 500;
       item.state = !data ? "queued" : item.now && data.now !== false && data.status !== "waiting" ? "now" : "waiting";
     } catch (_) {
-      // Unreachable now: it goes out with the next message instead, unless
-      // the run took it all the same and its activity shows it (delivered).
       item.state = "queued";
       item.unsure = true;
     }
+    if (item.unsure) redeliver(context, item);
+    else item.again = 0;
+    if (item.state === "waiting") waitsNow(context, item);
     persistQueue(context);
     showQueue(context);
   }
+  // The line was gone: the message goes out again under its id, which the run
+  // counts once (add_user_note, connect/runs.mjs note). Without a line until
+  // the response ends it goes out after it, unless the run took it all the
+  // same and its activity shows it (delivered).
+  const AGAIN_MS = [500, 1000, 2000, 4000, 8000];
+  function redeliver(context, item) {
+    const wait = AGAIN_MS[item.tries = (item.tries || 0) + 1];
+    item.again = wait ? Date.now() + AGAIN_MS[0] : 0;
+    const { again } = item;
+    // A timer can be up a moment before the clock is: this one goes by itself alone.
+    if (wait) setTimeout(() => sendAgain(context, item, item.again === again), AGAIN_MS[item.tries - 1]);
+  }
+  function sendAgain(context, item, due = false) {
+    if (!item.again || item.state !== "queued" || (!due && Date.now() < item.again) || !queueOf(context).includes(item)
+        || !registry.isExecuting(context.runId) || !registry.isAuthCurrent(context)) return;
+    item.tried = false;
+    deliver(context, item);
+  }
+  // It says what it waits for once it has waited more than a moment.
+  function waitsNow(context, item) {
+    item.waits = Date.now();
+    setTimeout(() => { if (item.state === "waiting" && registry.isExecuting(context.runId)) showQueue(context); }, App.agentActivity.WAITS_MS + 20);
+  }
+  const labelOf = (context, item) => item.again && item.state === "queued" ? "Goes out as soon as the connection is back"
+    : item.state === "waiting" && Date.now() - item.waits >= App.agentActivity.WAITS_MS
+      ? App.agentActivity.waitsFor(context.metadata.agentActivity, context.consensus?.streamText) : queueLabels[item.state];
   // Typed before the run's first step: it goes in once the run works.
   function deliverQueued(context) {
     if (!readsMessages(context)) return;
-    for (const item of queueOf(context)) if (item.state === "queued" && !item.tried) deliver(context, item);
+    for (const item of queueOf(context)) {
+      if (item.state === "queued" && !item.tried) deliver(context, item);
+      else sendAgain(context, item);
+    }
   }
   // "Send now" on a message the run has not read yet: the run breaks off
   // what it does for it (routers/agent.py hurry_agent_note). Once read, the
@@ -2709,12 +2733,12 @@
   const hurryTitle = `Stop the current step and give the agent this message now (${nowShortcut})`;
   // Sent and not read yet: these stand in the turn as the user's messages.
   // One that goes out after the response has its line above the field alone.
-  const inTurn = item => item.state !== "queued" || !item.tried;
+  const inTurn = item => item.state !== "queued" || !item.tried || Boolean(item.again);
   function steeringOf(context) {
     const items = queueOf(context).filter(inTurn);
     if (!items.length) return { keys: context.metadata.noteKeys };
     const states = items.map(item => item.state);
-    const label = queueLabels[["now", "sending", "waiting"].find(state => states.includes(state)) || "leaving"];
+    const label = labelOf(context, ["now", "sending", "waiting"].reduce((found, state) => found || items.find(item => item.state === state), null) || items.find(item => item.again) || items.find(item => item.state === "queued") || items[0]);
     const hurry = !states.includes("now") && states.includes("waiting")
       ? { title: hurryTitle, keys: hurryKeys, run() { hurryWaiting(context); focusField(); } } : null;
     return { items: items.map(item => ({ ...item, change: withdrawable(context, item) ? edit => withdraw(context, item, { edit }) : null })),
@@ -2751,7 +2775,7 @@
     const rows = queue.filter(item => !inTurn(item) || item.row);
     // Waits for the chat's computer, not for a run of this page.
     const outbox = selectedMode() === "agent" && !registry.opening() ? App.connectOutbox?.waiting(openChat()) : null;
-    const signature = JSON.stringify([rows.map(item => [item.key, item.state, withdrawable(context, item)]), outbox]);
+    const signature = JSON.stringify([rows.map(item => [item.key, labelOf(context, item), withdrawable(context, item)]), outbox]);
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
     host.replaceChildren(...rows.map(item => {
@@ -2765,7 +2789,7 @@
       text.textContent = App.lineNotes?.brief(item.text) ?? item.text;
       const state = document.createElement("span");
       state.className = "agent-queue-state";
-      state.textContent = queueLabels[item.state];
+      state.textContent = labelOf(context, item);
       row.append(text, state);
       if (item.state === "waiting") {
         // A quiet link, as on the pause card: the message goes in after the
@@ -2883,7 +2907,7 @@
     const signs = hold.proof === true && action !== "deny";
     if (signs) {
       if (!(await App.connectAccess?.ready(planRun(context)))) return false;
-      hold = waitingFor(context, { id: hold.id, revision });
+      hold = waitingFor(context, seen);
       if (!hold || hold.deciding) return false;
     }
     hold.deciding = action;
@@ -2891,7 +2915,7 @@
     renderHold();
     const { response, data } = await postDecision(context, "hold",
       { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}),
-        ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}) }, { sign: signs });
+        ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown && action !== "deny" ? { shown: seen.shown } : {}) }, { sign: signs });
     // Decided, or the response or the pause is over (decided in another
     // tab): the card goes, the activity keeps the record. True only when
     // this decision, and a message with it, was taken.
@@ -3614,6 +3638,12 @@
         // The chat this page opens at its address (chat-address.js) follows
         // its own running turn, with the messages before it (followRunning).
         if (registry.opening() === chat) await registry.whenOpened();
+        // Its computer is away, for who knows how long: the message does not
+        // stand alone until then, what this browser kept of its chat comes with it.
+        else if (state === "unknown" && record.followup && planComputer(record.body.chat_id) && intent === registry.intent()
+          && !registry.awaited() && !registry.opening() && !registry.visible() && !registry.getSelectedConversationIdentity()?.bookmarkId) {
+          await window.openBookmark?.(chat, { quiet: true, unasked: true });
+        }
         if (savedOnScreen(chat)) {
           if (state === "running") {
             await takeovers.get(request);
@@ -3646,8 +3676,11 @@
             waiting, App.t("Not sent: “{text}”. The response it waited for is no longer there.", { text: queueStart(waiting) }));
           continue;
         }
-        // Its chat stands there without a run: the run goes on in it.
-        const basis = state === "running" && savedOnScreen(chat) ? registry.getSelectedConversationBasis() : null;
+        // Its chat stands there without a run: the run goes on in it. Also
+        // while nobody can say whether it still runs (the chat's computer is
+        // away): what this browser kept of it stays above.
+        const stood = ["running", "unknown"].includes(state) && savedOnScreen(chat) ? registry.getSelectedConversationBasis() : null;
+        const basis = [stood?.currentTurn, ...(stood?.historyTurns || [])].some(turn => turn?.client_request_id === request) ? null : stood;
         // A new chat, or one that is still on its way, was chosen meanwhile.
         const away = registry.awaited() || (intent !== registry.intent() && !registry.visible() && !savedOnScreen(chat));
         resume(record, uid, { basis: basis?.chatId === record.body.chat_id ? basis : null, away });
@@ -3851,19 +3884,31 @@
   // stream is dead without an error (phones keep half-open connections): the
   // server sends a keepalive at least every 15 s.
   const REVIVE_QUIET_MS = 20000;
+  async function freshHeaders(context) {
+    const user = window.auth?.currentUser;
+    if (!user || !registry.isAuthCurrent(context)) throw new DOMException("Account changed", "AbortError");
+    return { Authorization: `Bearer ${await user.getIdToken()}` };
+  }
   // Follows one Agent turn to its end and returns that end the way
   // streamSSERequest does ({ ok, status, data, streamed }). The server runs
   // the turn independently of this connection (agent_background.py): a
   // broken stream, a sleeping phone or a reload only switch to following it
   // by polling (agent-live.js), they never end it. `post: false` follows a
   // turn that is already running (after a reload) without sending anything.
-  async function follow(context, body, signal, { headers = null, post = true } = {}) {
+  // A POST that nothing of the server ever answered and whose turn it does
+  // not know was lost on the way (sent without network): `undelivered`, at
+  // the first such word with `resend`, otherwise after the usual wait.
+  async function follow(context, body, signal, { headers = null, post = true, resend = false } = {}) {
+    let arrived = false;
+    const lost = error => (arrived ? error : Object.assign(error, { undelivered: true }));
     let timer = null, resumeTracked = false, lastByte = Date.now(), tail = false;
-    // One projection per 100 ms for what the stream brings; whether anything
-    // but the answer's words came since the last (project's paintOnly).
-    let activityDirty = false;
+    // One projection per 100 ms for what the stream brings, the first after a
+    // quiet moment at once: the agent's first word has waited long enough.
+    // Whether anything but the answer's words came since the last (project's paintOnly).
+    let activityDirty = false, flushed = 0;
     const flush = () => {
       timer = null;
+      flushed = performance.now();
       const wordsOnly = !activityDirty;
       activityDirty = false;
       // The visible answer's frame already painted this batch. Replaying
@@ -3880,7 +3925,7 @@
     };
     const scheduleFlush = (dirty = true) => {
       if (dirty) activityDirty = true;
-      if (!timer) timer = setTimeout(flush, 100);
+      if (!timer) timer = setTimeout(flush, Math.max(0, flushed + 100 - performance.now()));
     };
     // Streamed text is painted once per frame, apart from the rest of the
     // projection (every 100 ms): the answer flows instead of jumping on by a
@@ -3915,11 +3960,7 @@
       if (wait > 0) paintTimer = setTimeout(() => { paintTimer = 0; schedulePaint(); }, wait);
       else paintFrame = requestAnimationFrame(paint) || 0;
     };
-    const authHeaders = async () => {
-      const user = window.auth?.currentUser;
-      if (!user || !registry.isAuthCurrent(context)) throw new DOMException("Account changed", "AbortError");
-      return { Authorization: `Bearer ${await user.getIdToken()}` };
-    };
+    const authHeaders = () => freshHeaders(context);
     const stall = { misses: 0 };
     // The answer stands and the chat is free (frame "handover",
     // agent_runs.hand_over): this page takes the answer as done there, and
@@ -4043,6 +4084,7 @@
     const seen = App.agentLive?.sequence();
     const deliver = (type, data, seq) => {
       if (seen && !seen.accept(seq, type)) return;
+      arrived = true;
       if (data && typeof data === "object") handlers[type]?.receive(data);
     };
     const streamHandlers = Object.fromEntries(Object.keys(handlers)
@@ -4063,7 +4105,7 @@
           requestSignal, {}, { headers: current }), { signal, timeoutMs: 15000 });
       } catch (_) { return signal.aborted ? null : "offline"; }
       if (saved?.data?.turn) return saved;
-      if (saved?.data?.recovery_state === "running") return "running";
+      if (saved?.data?.recovery_state === "running") { arrived = true; return "running"; }
       if (!saved || saved.status >= 500 || saved.status === 429) return "offline";
       return null;
     };
@@ -4073,6 +4115,7 @@
       // A pause sends nothing while it waits for the user (up to 30 min):
       // following never gives up on it (agent-live.js MAX_FOLLOW_MS).
       paused: () => Boolean(context.metadata.hold),
+      unsent: () => post && resend && !arrived,
       onEngage: () => App.trackAppEvent?.("app_stream_buffered"),
       onState: ({ reconnecting, offline }) => {
         if (!registry.isAuthCurrent(context)) return;
@@ -4113,6 +4156,7 @@
       // which the workspace's start is estimated (start-progress.js).
       const streaming = App.withRequestDeadline((requestSignal, onProgress) => window.streamSSERequest("/agent", body, requestSignal,
         streamHandlers, { headers, onResponse: response => {
+          arrived = true;
           noteSent(context);
           App.startProgress?.serverDate?.(response?.headers?.get?.("date"));
           live?.responded();
@@ -4142,7 +4186,7 @@
         if (outcome.value) return outcome.value;
         // The follower gave up (no such turn, follow limit): no silent stream
         // may keep the run open.
-        throw Object.assign(new Error("Connection lost before the response was completed."), { streamFailureKind: "stream_incomplete" });
+        throw lost(Object.assign(new Error("Connection lost before the response was completed."), { streamFailureKind: "stream_incomplete" }));
       }
       const { value, error } = outcome;
       // The user's computer lost its line to the server and works on (docs/connect.md),
@@ -4157,7 +4201,7 @@
       if (resumed?.handover) { tail = true; followReview(context, { live }); return resumed; }
       const followed = resumed;
       if (signal.aborted) throw new DOMException("Request cancelled", "AbortError");
-      if (!followed && error) throw error;
+      if (!followed && error) throw lost(error);
       return followed || value;
     } finally {
       if (!tail) live?.stop();
@@ -4235,6 +4279,7 @@
     }
     if (registry.isVisible(context.runId)) { registry.update(context.runId, () => {}); return; }
     // The next message took the live surface: the turn stands in the history.
+    App.chatPages?.changed(saved);
     const node = id && document.querySelector(`.thread-history-turn[data-turn-id="${cssId(id)}"]`);
     const body = node?.querySelector(".consensus-answer-body");
     if (!body) return;
@@ -4302,7 +4347,8 @@
     context.consensus.status = "error";
     context.consensus.error = { message: reason, code,
       ...(planRun(context) ? { plan: App.connect?.planOf?.(context.config.agentSettings?.model_id),
-        device_name: App.connect?.deviceName?.(planRun(context)), resets_at: failure.resets_at } : {}),
+        device_name: App.connect?.deviceName?.(planRun(context)), resets_at: failure.resets_at,
+        ...(code === "busy" && App.connectTasks?.another?.(context.bookmark.id, context.requestIdentity) ? { same_chat: true } : {}) } : {}),
       required_tokens: failure.required_tokens, available_tokens: failure.available_tokens,
       ...(failure.unattended ? { unattended: true } : {}) };
     // "ask" went out with the POST; a refusal still ends that run as
@@ -4479,6 +4525,8 @@
     // once (run-registry.js batch). Two projections in this click read each
     // other's half-written layout and held the first frame back.
     const waited = !retry && following?.text === draft ? following : null;
+    // A new chat is called by its first words, not by how a passage is sent.
+    const title = (App.lineNotes?.brief(question) ?? question).slice(0, 120);
     const begin = () => {
       try {
         context = registry.create({
@@ -4489,7 +4537,7 @@
           attachmentMeta: retry ? retry.attachmentMeta : App.attachments?.messageMeta?.() || [],
           requestIdentity: waited?.id,
           bookmarkId: retry?.bookmarkId || basis?.bookmarkId || `b_agent_${crypto.randomUUID().replaceAll("-", "")}`,
-          bookmarkTitle: basis?.title || question,
+          bookmarkTitle: basis?.title || title,
           config: { executionMode: "agent", agentMode: true, autoConsensus: false,
             deepSearch: false, useOwnKeys: false, providers: [], agentSettings: settings,
             comparisonModels: own ? {} : comparisonModels,
@@ -4551,12 +4599,12 @@
       if (!chatId) {
         const { response, data } = await App.withRequestDeadline(async requestSignal => {
           if (own) {
-            const response = await App.connect.startChat(own.device_id, { title: question.slice(0, 120), temporary, headers, signal: requestSignal });
+            const response = await App.connect.startChat(own.device_id, { title, temporary, headers, signal: requestSignal });
             return { response, data: await response.json() };
           }
           const response = await fetch("/chats", {
             method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: requestSignal,
-            body: JSON.stringify({ title: question.slice(0, 120), execution_mode: "agent",
+            body: JSON.stringify({ title, execution_mode: "agent",
               ...(context.config.mcpServers ? { mcp_servers: context.config.mcpServers } : {}),
               ...(temporary ? { temporary: true } : {}) }),
           });
@@ -4624,7 +4672,19 @@
       if (!context.config.temporary) rememberPending(context, body);
       // From here on a reload finds the message there, no longer as a draft.
       App.composerDrafts?.save();
-      const result = await follow(context, body, signal, { headers });
+      let result;
+      try {
+        // The user's own computer has its own way back (moveToOutbox).
+        result = await follow(context, body, signal, { headers, resend: !own && !recovery });
+      } catch (error) {
+        if (!error.undelivered || own || recovery || signal.aborted || !registry.isAuthCurrent(context)) throw error;
+        // Lost on the way, and the network is back: the same message once
+        // more. Its identity keeps the first one, should it arrive after
+        // all, from becoming a second turn. Lost again, it returns to the field.
+        try {
+          result = await follow(context, body, signal, { headers: await freshHeaders(context) });
+        } catch (again) { throw again.undelivered ? Object.assign(again, { notDispatched: true }) : again; }
+      }
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       adopt(context, result);
     } catch (error) {
@@ -4686,6 +4746,8 @@
   // The user took the workspace's browser over or handed it back (workspace-view.js):
   // the agent's browser card offers the other way.
   window.addEventListener("consensio:workspace-holder", () => renderHold());
+  // The view learns what the agent waits for there once it has loaded.
+  window.addEventListener("consensio:later-ready", event => { if (event.detail.name === "workspace-view") renderHold(); });
   window.addEventListener("consensio:workspace-handback", continueAfterHandback);
   window.addEventListener("consensio:app-restart", restartApp);
   window.addEventListener("consensio:run-registry-change", settleHandback);

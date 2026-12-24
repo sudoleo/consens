@@ -544,6 +544,18 @@ def test_shutdown_during_preparation_saves_an_interrupted_turn(api, runs, live, 
     assert live.stats()["runs"] == 1 and live.read(UID, chat_id, "late")["done"] is True
 
 
+def test_a_question_from_another_tab_hears_that_this_chat_is_still_answering(api, runs, live, monkeypatch):
+    client, store, _ = api
+    gate = Gate(monkeypatch)
+    chat_id, _response = _start(client, "first")
+    assert gate.entered.wait(5)
+    other = client.post("/agent", json={"chat_id": chat_id, "question": "And now?", "client_request_id": "second",
+                                        "bookmark_id": "bm1"}, headers=AUTH)
+    assert other.status_code == 409 and other.json()["detail"] == "An answer is already running in this chat."
+    assert store.get_turn(UID, chat_id, _turn(store, chat_id)["id"])["question"] == "Hi"
+    gate.open.set()
+
+
 def test_a_duplicate_never_ends_the_running_turn_or_its_buffer(api, runs, live, monkeypatch):
     client, store, _ = api
     gate = Gate(monkeypatch)

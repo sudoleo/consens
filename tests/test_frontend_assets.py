@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from html import unescape
 
 import pytest
 
@@ -44,7 +45,9 @@ def source_mode(monkeypatch):
 def test_bundles_json_lists_only_files_that_exist():
     config = json.loads(assets.BUNDLES_FILE.read_text(encoding="utf-8"))
 
-    for group in config["groups"]:
+    for group in config["groups"] + config["later"]:
+        for sheet in group.get("styles", []):
+            assert (assets.ROOT / sheet).is_file(), sheet
         if group.get("kind") == "module":
             assert (assets.ROOT / group["entry"]).is_file(), group["entry"]
             continue
@@ -79,9 +82,53 @@ def test_source_mode_marks_defer_and_module_per_group(source_mode):
     assert all(tag.module and not tag.defer for tag in by_group["firebase"])
 
 
+def _urls_of_later_groups():
+    return [url for group in assets.frontend_assets().later for url in group["scripts"] + group["styles"]]
+
+
 def test_every_source_url_carries_a_content_hash(source_mode):
-    for tag in assets.frontend_assets().scripts:
-        assert re.search(r"\?v=[0-9a-f]{12}$", tag.src), tag.src
+    for url in [tag.src for tag in assets.frontend_assets().scripts] + _urls_of_later_groups():
+        assert re.search(r"\?v=[0-9a-f]{12}$", url), url
+
+
+def test_later_groups_reach_the_page_as_one_file_each_and_no_tag():
+    """static/js/later.js loads them from this list; a tag of their own would
+    bring them back into the start."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.api.routers import pages
+
+    config = json.loads(assets.BUNDLES_FILE.read_text(encoding="utf-8"))
+    app = FastAPI()
+    app.include_router(pages.router)
+    client = TestClient(app)
+    html = client.get("/app").text
+    listed = json.loads(unescape(re.search(r'<meta id="laterGroups" data-groups="([^"]*)">', html)[1]))
+    assert [group["name"] for group in listed] == [group["name"] for group in config["later"]]
+    for group in listed:
+        assert len(group["scripts"]) == 1 and len(group["styles"]) <= 1
+        assert all((assets.ROOT / url.lstrip("/")).is_file() for url in group["scripts"] + group["styles"])
+        assert not any(f'src="{url}"' in html or f'href="{url}"' in html for url in group["scripts"] + group["styles"])
+
+
+def test_a_later_group_brings_its_sheet_with_its_own_page(monkeypatch):
+    """The Watches page is drawn before its script runs: its sheet stands in
+    the head, after the app's own, only there."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.api.routers import pages
+
+    app = FastAPI()
+    app.include_router(pages.router)
+    client = TestClient(app)
+    for path in ("/app", "/app/watches"):
+        html = client.get(path).text
+        for group in assets.frontend_assets().later:
+            for url in group["styles"]:
+                tag = f'<link rel="stylesheet" data-later href="{url}"'
+                assert (tag in html) == (path in group["paths"]), (path, group["name"])
+                if tag in html:
+                    assert html.index(assets.frontend_assets().style) < html.index(tag)
 
 
 def test_editing_a_file_changes_its_url(source_mode, own_asset_tree):
@@ -162,7 +209,7 @@ def test_no_manual_version_marks_hide_inside_app_javascript_imports():
 
     config = json.loads(assets.BUNDLES_FILE.read_text(encoding="utf-8"))
     sources = []
-    for group in config["groups"]:
+    for group in config["groups"] + config["later"]:
         if group.get("kind") == "module":
             sources.append(group["entry"])
         else:

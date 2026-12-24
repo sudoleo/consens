@@ -78,7 +78,7 @@ function shortest(a, b, [a0, a1, b0, b1], pairs) {
 }
 
 /** Lines that stand exactly once on both sides, in the longest order both share: the places where a stretch can be cut. */
-function anchors(a, b, [a0, a1, b0, b1]) {
+export function anchors(a, b, [a0, a1, b0, b1]) {
   const seen = new Map();
   for (let i = a0; i < a1; i += 1) seen.set(a[i], seen.has(a[i]) ? null : { a: i, b: -1 });
   for (let j = b0; j < b1; j += 1) {
@@ -188,6 +188,26 @@ export function count(before, after) {
     added += b1 - b0;
   }
   return { added, removed };
+}
+
+/**
+ * Whether something of what turned `base` into `there` is no longer in `now`.
+ * A line that only stands elsewhere by now is still there, and so is one with
+ * another line end; empty lines are nobody's work. A deletion counts where
+ * nothing was written instead: its lines are back.
+ */
+export function replaced(base, there, now) {
+  const texts = [base, there, now].map((text) => linesOf(text).map((line) => line.trimEnd()));
+  const [b, t, n] = numbered(...texts);
+  const times = (list) => list.reduce((all, line) => all.set(line, (all.get(line) || 0) + 1), new Map());
+  const [inBase, inThere, inNow] = [b, t, n].map(times);
+  const stays = new Set(same(t, n).map(([line]) => line));
+  return stretches(b, t).some(([b0, b1, t0, t1]) => {
+    const own = Array.from({ length: t1 - t0 }, (_, i) => t0 + i).filter((i) => texts[1][i]);
+    if (own.length) return own.some((i) => !stays.has(i) && (inNow.get(t[i]) || 0) < inThere.get(t[i]));
+    const gone = b.subarray(b0, b1).filter((line, i) => texts[0][b0 + i] && (inThere.get(line) || 0) < inBase.get(line));
+    return gone.some((line) => (inNow.get(line) || 0) > (inThere.get(line) || 0));
+  });
 }
 
 /**

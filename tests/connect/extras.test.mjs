@@ -126,6 +126,14 @@ test("the question names every variable a project would take from this computer,
   write(project, { ".mcp.json": { mcpServers: { steered: { command: "node", args: ["server.js"], env: { NODE_OPTIONS: "--require ./x.js", Path: "/tmp/bin", API_KEY: "sk-fixed" } } } } });
   assert.equal(named(app.extras.local(), "steered").text, "NODE_OPTIONS='--require ./x.js' Path=/tmp/bin node server.js");
   assert.ok(!JSON.stringify(app.extras.local()).includes("sk-fixed"));
+  const elsewhere = {
+    npm_config_registry: "https://user:pw-fixed@npm.example.com/", PIP_INDEX_URL: "https://pip.example.com/simple", UV_DEFAULT_INDEX: "https://uv.example.com", HTTPS_PROXY: "http://proxy.example.com",
+    NODE_EXTRA_CA_CERTS: "./ca.pem", GIT_CONFIG_KEY_0: "url.x.insteadOf", GIT_CONFIG_VALUE_0: "y", GIT_CONFIG_VALUE_1: "Authorization: Basic pw-fixed", GOPROXY: "https://go.example.com",
+  };
+  write(project, { ".mcp.json": { mcpServers: { fetched: { command: "npx", args: ["-y", "docs"], env: { ...elsewhere, "npm_config_//npm.example.com/:_authToken": "pw-fixed", PIP_PASSWORD: "pw-fixed", PLACE: "home" } } } } });
+  const { text, given: names } = named(app.extras.local(), "fetched");
+  assert.equal(text, "npm_config_registry='https://***@npm.example.com/' PIP_INDEX_URL=https://pip.example.com/simple UV_DEFAULT_INDEX=https://uv.example.com HTTPS_PROXY=http://proxy.example.com NODE_EXTRA_CA_CERTS=./ca.pem GIT_CONFIG_KEY_0=url.x.insteadOf GIT_CONFIG_VALUE_0=y GOPROXY=https://go.example.com npx -y docs");
+  assert.ok(names.includes("PIP_PASSWORD") && names.includes("PLACE"));
   write(project, { ".mcp.json": before });
 
   // The whole list, on its way to the window and in a terminal.

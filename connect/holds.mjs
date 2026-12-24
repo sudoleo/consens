@@ -36,9 +36,10 @@ export class Holds {
   }
 
   /**
-   * `{command, why, folder, outside}`, `{host}` that a command wants to reach,
-   * `{host, page: true}` the AI wants to read from, `{question, options, multiple}`,
-   * or `{halt, seconds}` of a reviewer.
+   * `{command, why, folder, outside, stays}`, `{host}` that a command wants to reach,
+   * `{host, page: true}` the AI wants to read from, with `loads` one its own page loads from,
+   * `{question, options, multiple}`, or `{halt, seconds}` of a reviewer. `stays`: the command
+   * goes on after the answer, so each start of it needs a yes of its own.
    * Resolves to `{action, text?, picked?}`, where only "continue" is a yes.
    * `withdrawn` is a promise for the provider program taking it back.
    */
@@ -55,7 +56,8 @@ export class Holds {
   }
 
   /** What was decided for this chat or this answer already. A command is known only letter by letter. */
-  known({ command, folder = "", host, page }) {
+  known({ command, folder = "", host, page, stays }) {
+    if (stays) return "";
     const { commands = [], hosts = [], pages = [] } = this.remembered();
     if (command !== undefined) return commands.some((entry) => entry.command === command && entry.folder === folder) ? "continue" : "";
     if (host !== undefined) return (page ? pages : hosts).includes(host) ? "continue" : this.refused.has(host) ? "deny" : "";
@@ -70,7 +72,7 @@ export class Holds {
         entry.resolve({ action: known });
         continue;
       }
-      const { command, why, folder, outside, host, page, question, options = [], multiple, halt, seconds = this.seconds } = entry.request;
+      const { command, why, folder, outside, stays, host, page, loads, question, options = [], multiple, halt, seconds = this.seconds } = entry.request;
       const asks = question !== undefined;
       // Cut, it would no longer be what runs, and nobody can judge what they do not see.
       if (command !== undefined && command.length > COMMAND) {
@@ -80,7 +82,7 @@ export class Holds {
       entry.hold = {
         id: randomBytes(6).toString("hex"), at: new Date().toISOString(), timeout_seconds: seconds, kind: asks ? "ask" : "access", proof: asks || halt ? this.signed : true,
         ...(halt || (asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
-          : { access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}) } })),
+          : { access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}), ...(stays ? { stays } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}), ...(loads ? { loads } : {}) } })),
       };
       entry.timer = setTimeout(() => this.drop(entry, "timeout"), seconds * 1000);
       entry.timer.unref();
@@ -99,7 +101,8 @@ export class Holds {
    * What a person said. Returns "" or why it does not count: "over", or
    * "invalid" when it is no answer to this question.
    */
-  decide(id, { action, choice, choices, text = "" }) {
+  decide(id, { action: given, choice, choices, text = "" }) {
+    let action = given;
     const entry = this.open;
     if (!entry || entry.hold.id !== id) return "over";
     const { kind, multiple, choices: offered = [], access } = entry.hold;
@@ -112,7 +115,9 @@ export class Holds {
     } else if (action === "steer") {
       if (!words) return "invalid";
     } else if (action !== "deny" && !(entry.request.halt && action === "continue") && !(kind === "access" && (action === "continue" || (action === "always" && (access.kind === "command" || access.page))))) return "invalid";
-    const { command, folder = "", host, page } = entry.request;
+    const { command, folder = "", host, page, stays } = entry.request;
+    // A window from before still offers it. This one time is what it can mean here.
+    if (action === "always" && stays) action = "continue";
     if (action === "always" && command !== undefined) this.remember({ commands: [...this.remembered().commands || [], { command, folder }].slice(-REMEMBERED) });
     if (["continue", "always"].includes(action) && host !== undefined) {
       const list = page ? "pages" : "hosts";
@@ -149,4 +154,4 @@ export class Holds {
 
 /** What stays in the turn of a question. */
 const said = ({ kind, access, ask, request, choices, reviewer, reason, entry }) => (reason ? { halt: kind, reviewer, reason, entry } : kind === "ask" ? { halt: kind, ask, request, choices }
-  : { halt: kind, access: access.kind === "command" ? { kind: "command", command: cut(access.command, 2000), folder: access.folder, ...(access.outside ? { outside: true } : {}) } : access });
+  : { halt: kind, access: access.kind === "command" ? { kind: "command", command: cut(access.command, 2000), folder: access.folder, ...(access.outside ? { outside: true } : {}), ...(access.stays ? { stays: true } : {}) } : access });

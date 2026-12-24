@@ -178,6 +178,18 @@ Das Programm für eigene Abos (`connect/`) prüft `npm run test:connect` (`node
 und richtet keinen Dienst ein. Schlägt der erste Test fehl, hilft `npm run
 build:connect`. Unter Windows entfallen die Tests, die eine Shell brauchen.
 
+**Störläufe von Hand.** Zwei Generatoren würfeln aus einem Startwert eine wiederholbare Folge
+aus Nachrichten, zweiten Tabs, Nachträgen, Stopps, gekappten Leitungen, vollen Platten,
+Uhrsprüngen, Datenbankausfällen und harten Enden und prüfen danach feste Aussagen: nichts
+verloren oder doppelt, jeder Lauf endet, Seite und Speicher zeigen dasselbe, nichts bleibt
+übrig. Wenige Startwerte laufen in den Suiten mit. Nach Änderungen an Leitung, Speicher oder
+Läufen lohnt mehr:
+- Programm: `node tests/connect/storm.mjs --from 1000 --seeds 200 --steps 50` (rund 2 min)
+- Programm hinter dem echten Router des Servers, die Leitung an beliebiger Stelle gekappt:
+  dasselbe mit `--real` (braucht `venv`, 40 Startwerte rund 2 min)
+- Server: `AGENT_STORM=100-160 AGENT_STORM_STEPS=40 venv/bin/python -m pytest -q
+  tests/test_agent_storm.py` (rund 4 min)
+
 Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 `cargo test`, wenn ein Rust-Compiler da ist. Alles Weitere prüft
 [`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, bei PRs mit
@@ -185,7 +197,7 @@ Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldung
 (`desktop/tests/programs.mjs`), ob Claude Code die
 Regeln für den Ordner des Chats und für „Deine Ordner“ auf diesem System einhält (`desktop/tests/rules.mjs`), was beide Programme nach einem Wechsel der Stufe
-wirklich anfragen (`desktop/tests/levels.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
+wirklich anfragen (`desktop/tests/levels.mjs`), ob ein Bild aus einem Werkzeug bei beiden als Bild ankommt (`desktop/tests/pictures.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
 gegen einen nachgestellten Server, auch noch einmal aus dem Terminal samt `commands on`,
 unter Windows auch mit dem installierten Paket
 (`desktop/tests/rehearse.mjs`). Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
@@ -794,6 +806,12 @@ den geänderten Dateien durch die gebaute Seite, den Server mit Emulator und das
 Nachgestellt sind nur die Programme der Anbieter (`tests/connect/fake_driver.mjs`) und
 der Mensch am Computer (`tests/connect/person.mjs`). Er braucht kein Konto und läuft in
 der CI mit.
+
+### consens-Chat und Abo-Chat nebeneinander
+
+`tests/e2e/test_chat_seam_real.py` bedient beide Arten von Chats auf derselben Seite und
+wechselt zwischen ihnen. Der Agent von consens läuft ganz, nur sein Anbieter ist ersetzt
+(`tests/e2e/chat_seam_server.py`); auf dem Computer antwortet `tests/connect/fake_driver.mjs`.
 
 ### Eigene Abos: Prüfer
 

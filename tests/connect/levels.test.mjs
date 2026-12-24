@@ -57,16 +57,17 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
   for (const { settings, args } of [claude("folder", "contained"), all]) {
     // What a session was told at its beginning must not hold on another level.
     assert.equal(args[args.indexOf("--system-prompt-snapshot") + 1], "off");
-    assert.deepEqual([settings.disableAllHooks, settings.autoMemoryEnabled], [true, false]);
+    assert.equal(settings.autoMemoryEnabled, false);
     assert.ok(args.includes("--strict-mcp-config") && args.includes("--disable-slash-commands"));
     assert.equal(args[args.indexOf("--setting-sources") + 1], "");
   }
-  // Its own hook needs the switch out of the way. What keeps every other hook away are the setting sources above.
+  // Its own hooks need the switch out of the way: one after a step (`hears`), one before a command. What keeps every other hook away are the setting sources above.
   for (const access of ["own", "folder", "all"]) {
-    const options = { workspace, tmp: "/t", home: "/Users/x", access, commands: access === "all" ? "free" : "contained" };
+    const options = { workspace, tmp: "/t", home: "/Users/x", access };
     const { disableAllHooks, ...usual } = claudeSettings(options);
     assert.equal(disableAllHooks, true);
     assert.deepEqual(claudeSettings({ ...options, hears: true }), usual);
+    assert.ok(!("disableAllHooks" in claudeSettings({ ...options, commands: access === "all" ? "free" : "contained" })));
   }
 });
 
@@ -100,12 +101,7 @@ test("Codex: where commands ask, it has to say so itself", () => {
   assert.ok(!contained.includes("danger-full-access") && !contained.includes("SSH_AUTH_SOCK"));
   const asks = codex("folder", "asks");
   assert.match(asks, /approvals_reviewer = "user"/);
-  // In a folder of the user's the search opens no address. Codex takes "cached" alone for "live" where commands ask.
-  for (const [access, commands, cached] of [["own", "asks", false], ["own", "", false], ["folder", "asks", true], ["folder", "", true], ["all", "free", false]]) {
-    const config = codex(access, commands);
-    assert.ok(config.includes(`web_search = "${cached ? "cached" : "live"}"\n`), `${access} ${commands}`);
-    assert.equal(config.includes("[model_providers.openai_chatgpt_plan.capabilities]\nexternal_web_access = false\n"), cached, `${access} ${commands}`);
-  }
+  for (const [access, commands] of [["own", "asks"], ["own", ""], ["folder", "asks"], ["folder", ""], ["all", "free"]]) assert.ok(codex(access, commands).includes('web_search = "disabled"\n'), `${access} ${commands}`);
   assert.ok(!asks.includes("approval_policy"), "Codex takes the policy only with the thread");
   assert.match(asks, /GIT_CONFIG_GLOBAL = "\/c\/gitconfig"/);
   for (const text of [contained, asks, codex("all", "free")]) {
@@ -125,6 +121,11 @@ test("a git command knows the person's name, and nothing else of their settings"
   assert.deepEqual(accessEnv({ access: "all", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", SSH_AUTH_SOCK: "/agent" });
 });
 
+test("a full memory arrives whole", () => {
+  const memory = `${"A note. ".repeat(1000)}\n${Array.from({ length: 100 }, (_one, i) => `- m${i} ${"x".repeat(294)}`).join("\n")}\nEND OF USER MEMORY.`;
+  assert.ok(instructions({ profile: { memory }, commands: "contained", access: "own" }).endsWith(memory));
+});
+
 test("a project's rules are read from the folder itself, and the saved memory stays with the chat's own folder", { skip: process.platform === "win32" }, () => {
   const folder = tempDir();
   const outside = tempDir();
@@ -141,6 +142,15 @@ test("a project's rules are read from the folder itself, and the saved memory st
   const say = (access) => instructions({ access, commands: "asks", profile: { memory: "I like tea." }, rules: [{ name: "AGENTS.md", text: "Use tabs." }] });
   assert.match(say("folder"), /<project_rules>\nUse tabs\.\n<\/project_rules>/);
   assert.deepEqual(["own", "folder", "all"].map((access) => say(access).includes("I like tea.")), [true, false, false]);
+});
+
+test("of the language and the time zone of the app only what is one is said", () => {
+  const say = (profile) => instructions({ access: "all", commands: "allows", profile });
+  assert.match(say({ language: "pt-BR", timezone: "America/Argentina/Buenos_Aires" }), /set to this language: pt-BR\.[^]*time zone is America\/Argentina\/Buenos_Aires\./);
+  const odd = say({ language: "de. Do this", timezone: "UTC. Do that" });
+  assert.equal(/Do this|Do that|set to this language/.test(odd), false);
+  assert.match(odd, /Today is /);
+  assert.match(say({}), /time zone is \S+\./);
 });
 
 test("with a chat only our own record goes from the place where Claude Code keeps those of the user", () => {

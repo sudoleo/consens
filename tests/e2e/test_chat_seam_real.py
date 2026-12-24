@@ -1,0 +1,187 @@
+"""A chat at consens and one on the user's own computer beside each other, as one
+person uses them: the built page, the app with its Firestore emulator (its agent
+runs in full, chat_seam_server.py) and the program with its fake plan
+(tests/connect/fake_driver.mjs). No provider is reached.
+"""
+import re
+import subprocess
+
+import pytest
+from playwright.sync_api import expect
+from test_connect_checks_real import DESKTOP, Computer, ask, empty_account, open_page
+from test_connect_real import ROOT, serving
+
+PORT = 8048
+# The second word of an answer to "slow", on either side: no answer before it has it.
+SLOW = re.compile(r"Hello (0 1|consens-000)")
+READY = "() => window.App?.connect?.devices?.()[0]?.providers.claude?.state === 'ready'"
+PICK = """own => {
+  const select = document.querySelector('#agentModelDropdown');
+  select.value = [...select.options].find(option => !option.disabled && (own ? option.value.startsWith('plan:claude') : !option.value.startsWith('plan:'))).value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}"""
+FIELD = "() => [document.querySelector('#questionInput').value, App.quote.snapshot(), window.pendingAttachments.map(file => file.name)]"
+
+
+@pytest.fixture(scope="module")
+def world(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("seam")
+    empty_account()
+    try:
+        with serving(folder, port=PORT, app="chat_seam_server", CONNECT_CHATGPT="all", AGENT_FILES_LOCAL_DIR=str(folder / "files")) as (base, log):
+            computer = Computer(base, "")
+            try:
+                yield base, computer
+            finally:
+                shown = (computer.home / "log.txt").read_text(encoding="utf-8")
+                computer.close()
+                print(shown[-3000:], log.read_text(encoding="utf-8")[-3000:])
+    finally:
+        empty_account()
+
+
+@pytest.fixture()
+def page(browser, world):
+    page = open_page(browser, world[0], DESKTOP)
+    page.set_default_timeout(15000)
+    yield page
+    assert page.failures == []
+    page.context.close()
+
+
+def settled(page):
+    page.wait_for_function("() => App.runRegistry.visible() && !App.runRegistry.isExecuting(App.runRegistry.visible().runId)", timeout=30000)
+    # Two messages this close together are one gesture (run-registry.js claimStartAction).
+    page.wait_for_timeout(500)
+
+
+def attach(page, name):
+    page.locator("#attachFileInput").set_input_files({"name": name, "mimeType": "text/plain", "buffer": b"One\nTwo\n"})
+    page.wait_for_function("() => window.pendingAttachments.length === 1 && !App.attachments.isImporting()")
+
+
+def pick(page, own):
+    page.evaluate(PICK, own)
+
+
+def saved(page, chat_id):
+    page.evaluate("id => window.openBookmark(id)", chat_id)
+    page.wait_for_function("id => !App.runRegistry.opening() && App.runRegistry.getSelectedConversationIdentity()?.bookmarkId === id", arg=chat_id)
+
+
+def shown_id(page):
+    return page.evaluate("() => App.runRegistry.getSelectedConversationIdentity()?.bookmarkId || App.runRegistry.visible()?.bookmark.id")
+
+
+def off(computer):
+    computer.process.terminate()
+    computer.process.wait(timeout=15)
+
+
+def on(computer):
+    computer.process = subprocess.Popen(computer.process.args, cwd=ROOT, stdout=computer.log, stderr=computer.log, env=computer.env)
+
+
+def test_what_stands_in_the_field_goes_along_to_the_other_side(page):
+    pick(page, False)
+    ask(page, "How long do eggs take?")
+    settled(page)
+    first = shown_id(page)
+    for own, text, name in ((True, "Write a timer for it", "plan.txt"), (False, "And in general?", "notes.txt")):
+        page.locator("#questionInput").fill(text)
+        attach(page, name)
+        page.evaluate("() => App.quote.set('Hello from')")
+        pick(page, own)
+        assert page.evaluate(FIELD) == [text, "Hello from", [name]]
+        assert not shown_id(page), "a new chat"
+        page.locator("#sendButton").click()
+        settled(page)
+        assert shown_id(page).startswith("pc_") is own
+        expect(page.locator("#threadAskAttachments")).to_contain_text(name)
+        expect(page.locator("#threadAsk")).to_contain_text("Hello from")
+        assert page.evaluate(FIELD) == ["", "", []]
+        if own:
+            # The list says what was asked, not how a passage is sent.
+            expect(page.locator(f'#bookmarksContainer .bookmark[data-id="{shown_id(page)}"] > p')).to_have_text(text)
+    saved(page, first)
+    assert page.evaluate(FIELD) == ["", "", []], "nothing of it stayed behind"
+
+
+def test_a_stopped_and_a_failed_answer_read_the_same_after_a_reload(page):
+    for own in (False, True):
+        page.locator("#newRunButton").click()
+        pick(page, own)
+        ask(page, "slow one")
+        expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
+        page.locator("#sendButton").click()
+        settled(page)
+        ask(page, "crash busy")
+        settled(page)
+        lines = "() => [...document.querySelectorAll('#agentAnswer .agent-activity-title, #threadHistory .agent-activity-title, #threadHistory .agent-review-note')].map(line => line.innerText.replace(/\\d+/g, 'N'))"
+        before = page.evaluate(lines)
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function(READY, timeout=30000)
+        page.wait_for_function("() => document.querySelectorAll('#threadHistory .thread-history-turn').length === 1 && document.querySelector('#agentAnswer .agent-activity-title')")
+        assert page.evaluate(lines) == before
+        assert "Response stopped" not in page.locator("#appMain").inner_text()
+
+
+def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
+    _, computer = world
+    page.locator("#newRunButton").click()
+    pick(page, True)
+    ask(page, "Rename the export")
+    settled(page)
+    desk = shown_id(page)
+    page.locator("#newRunButton").click()
+    pick(page, False)
+    ask(page, "slow everyday question")
+    everyday = shown_id(page)
+    saved(page, desk)
+    page.wait_for_timeout(500)
+    ask(page, "slow and test it")
+    expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    off(computer)
+    try:
+        expect(page.locator("#agentAnswerActivity")).to_contain_text("Wartet auf", timeout=20000)
+        page.evaluate("id => window.openBookmark(id)", everyday)
+        expect(page.locator("#agentAnswerBody")).to_contain_text("from consens.", timeout=25000)
+        page.evaluate("id => window.openBookmark(id)", desk)
+        ask(page, "And the notes")
+        page.wait_for_timeout(1500)
+        page.reload(wait_until="domcontentloaded")
+        # What was said before stands there although nobody can be asked.
+        expect(page.locator("#threadHistory")).to_contain_text("Rename the export", timeout=20000)
+        expect(page.locator("#agentAnswerActivity")).to_contain_text("And the notes")
+        expect(page.locator("#agentAnswerActivity")).not_to_contain_text("zurückgenommen")
+        # Not even when the page comes back on the start screen.
+        page.locator("#newRunButton").click()
+        page.reload(wait_until="domcontentloaded")
+        expect(page.locator("#threadHistory")).to_contain_text("Rename the export", timeout=20000)
+    finally:
+        on(computer)
+    page.wait_for_function(READY, timeout=60000)
+    # Cut off there: it says so, starts nothing again and gives the message back.
+    expect(page.locator("#agentPlanCard")).to_be_visible(timeout=30000)
+    expect(page.locator("#questionInput")).to_have_value("And the notes")
+    page.locator("#questionInput").fill("")
+
+
+def test_a_second_tab_hears_that_this_chat_is_still_answering(page, world):
+    for own in (False, True):
+        page.locator("#newRunButton").click()
+        pick(page, own)
+        ask(page, "Two tabs")
+        settled(page)
+        both = shown_id(page)
+        other = page.context.new_page()
+        other.goto(f"{world[0]}/app", wait_until="domcontentloaded")
+        other.wait_for_function(READY, timeout=30000)
+        saved(other, both)
+        ask(page, "slow one")
+        expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW)
+        ask(other, "And this?")
+        expect(other.locator("#agentAnswer")).to_contain_text("In diesem Chat läuft schon eine Antwort", timeout=15000)
+        expect(other.locator("#questionInput")).to_have_value("And this?")
+        settled(page)
+        other.close()

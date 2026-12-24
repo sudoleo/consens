@@ -52,6 +52,16 @@ describe("App.connectTasks", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it("lets a question to several models wait as long as all of them do", async () => {
+    const asked = (...states) => [{ id: "several", kind: "tool", name: "ask_several", helpers: states.map((state) => ({ state })) }];
+    const run = { runId: "r", status: "running", bookmark: { id: chat(9), title: "Compare" }, startedAt: Date.now(), config: { executionMode: "agent", planDevice: MAC }, metadata: { agentActivity: asked("queued", "queued") } };
+    const { tasks, window } = boot({ runs: [run] });
+    const now = (events) => { run.metadata.agentActivity = events; window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change")); return tasks.get(chat(9)).state; };
+    expect(tasks.get(chat(9)).state).toBe("queued");
+    expect(now(asked("running", "queued"))).toBe("running");
+    expect(now(asked("queued", "done"))).toBe("running");
+  });
+
   it("groups what the computer says, and moves the list only for a chat that changes its group", async () => {
     const { tasks, streams, state } = boot();
     await settle();
@@ -71,6 +81,19 @@ describe("App.connectTasks", () => {
     expect(state.sync.mock.calls.length).toBe(synced + 1);
     streams[0].say({ gone: [HEX(1)] });
     expect(tasks.get(chat(1))).toBeNull();
+  });
+
+  it("shows the sentence the chat shows, and the step where the program sends none", async () => {
+    const { window, tasks, streams } = boot();
+    window.App.agentActivity = { sentenceOf: (text) => (text ? `${text.split("\n")[0]}!` : ""), stepWords: () => "Running the tests…" };
+    await settle();
+    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "running", { said: "The bug is in the sign-in\nMore" }), said(2, "running", { step: { kind: "tool", name: "vm_exec" } })] });
+    expect([1, 2].map((number) => tasks.line(tasks.get(chat(number))))).toEqual(["The bug is in the sign-in!", "Running the tests"]);
+    streams[0].say({ steps: [{ id: HEX(1), step: null, said: "It works now" }] });
+    expect(tasks.line(tasks.get(chat(1)))).toBe("It works now!");
+    // It is said once and stands through the steps after it.
+    streams[0].say({ steps: [{ id: HEX(1), step: { kind: "tool", name: "vm_exec" } }] });
+    expect(tasks.line(tasks.get(chat(1)))).toBe("It works now!");
   });
 
   it("fetches the answer of a task that ends while the page is there, not of those that ended before", async () => {
@@ -159,6 +182,16 @@ describe("App.connectTasks", () => {
     const asked = window.fetch.mock.calls.length;
     await vi.advanceTimersByTimeAsync(9 * 60000);
     expect(window.fetch.mock.calls.length).toBe(asked);
+  });
+
+  it("knows an answer of a chat begun elsewhere from the one that was asked for here", async () => {
+    const { tasks, streams } = boot();
+    await settle();
+    streams[0].say({ all: true, tasks: [said(1, "running", { request: "theirs" }), said(2, "done", { request: "theirs" })] });
+    expect(tasks.another(chat(1), "mine")).toBe(true);
+    expect(tasks.another(chat(1), "theirs")).toBe(false);
+    expect(tasks.another(chat(2), "mine")).toBe(false);
+    expect(tasks.another(chat(3), "mine")).toBe(false);
   });
 
   it("ends the lines of the account before and forgets what they said", async () => {

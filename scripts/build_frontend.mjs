@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 import { vendorFrontend } from "./vendor_frontend.mjs";
 import { previousAssets, publishBuild } from "./frontend-output.mjs";
+import { splitStyles } from "./frontend-styles.mjs";
 import {
   concatenationLayout,
   normalizeBundleMap,
@@ -188,23 +189,51 @@ async function inlineCss(relative, seen = new Set()) {
   return out;
 }
 
-async function buildStyle(style) {
-  const seen = new Set();
-  const source = await inlineCss(style.entry, seen);
-  if (IMPORT_RE.test(source)) {
-    throw new Error(`unresolved @import left in ${style.entry}`);
-  }
+async function minifyCss(source) {
   const result = await esbuild.transform(source, {
     loader: "css",
     minify: true,
     target: TARGET,
     legalComments: "none",
   });
+  return result.code;
+}
+
+/** What the rules of the later groups are told apart by (frontend-styles.mjs). */
+async function surfaces(config, style) {
+  const files = (group) => (group.files ? group.files.map(entryPath) : [group.entry]);
+  const pages = await Promise.all(style.pages.map(read));
+  const groups = [];
+  for (const group of config.later || []) {
+    const texts = await Promise.all(files(group).map(read));
+    if (group.markup) {
+      const start = pages[0].search(new RegExp(`<dialog[^>]*id="${group.markup}"`));
+      const end = pages[0].indexOf("</dialog>", start) + "</dialog>".length;
+      if (start < 0 || end < start) throw new Error(`no <dialog id="${group.markup}"> in ${style.pages[0]}`);
+      texts.push(pages[0].slice(start, end));
+      pages[0] = pages[0].slice(0, start) + pages[0].slice(end);
+    }
+    groups.push({ name: group.name, texts });
+  }
+  return { groups, outside: [...pages, ...await Promise.all(config.groups.flatMap(files).map(read))] };
+}
+
+async function buildStyle(style, config) {
+  const seen = new Set();
+  const source = await inlineCss(style.entry, seen);
+  if (IMPORT_RE.test(source)) {
+    throw new Error(`unresolved @import left in ${style.entry}`);
+  }
+  const { groups, outside } = style.pages ? await surfaces(config, style) : { groups: [], outside: [] };
+  const split = groups.length ? splitStyles(source, groups, outside) : { start: source, later: {} };
+  const code = await minifyCss(split.start);
+  const later = {};
+  for (const [name, css] of Object.entries(split.later)) if (css.trim()) later[name] = await minifyCss(css);
   // The sheets folded into this file. app/core/assets.py re-hashes exactly
   // these to tell whether the bundle still matches its sources; when it does
   // not (an edit without a rebuild), a public page falls back to the source
   // sheet instead of serving stale CSS.
-  return { code: result.code, inputs: [...seen].sort() };
+  return { code, later, inputs: [...seen].sort() };
 }
 
 /**
@@ -241,6 +270,7 @@ async function sourceFingerprint(inputFiles) {
     "scripts/vendor_frontend.mjs",
     "scripts/frontend-output.mjs",
     "scripts/frontend-sourcemaps.mjs",
+    "scripts/frontend-styles.mjs",
     "package.json",
     "package-lock.json",
     ...inputFiles,
@@ -268,33 +298,46 @@ async function build() {
     sources: "",
     inputs: [],
     scripts: [],
+    later: [],
     styles: {},
     style_sources: {},
   };
   const sourceInputs = await vendorFrontend(ROOT, CHECK_ONLY);
+  const publishScript = (name, built) => {
+    sourceInputs.push(...built.inputs);
+    const filename = `${name}.${hash(built.code)}.js`;
+    outputs.set(filename, built.code);
+    outputs.set(`${filename}.map`, serializeMap(built.map(filename)));
+    return `/static/dist/${filename}`;
+  };
 
   for (const group of config.groups) {
     const built =
       group.kind === "module"
         ? await buildModuleGroup(group)
         : await buildClassicGroup(group);
-    const code = built.code;
-    sourceInputs.push(...built.inputs);
-    const filename = `${group.name}.${hash(code)}.js`;
-    outputs.set(filename, code);
-    outputs.set(`${filename}.map`, serializeMap(built.map(filename)));
     manifest.scripts.push({
       name: group.name,
-      src: `/static/dist/${filename}`,
+      src: publishScript(group.name, built),
       module: group.kind === "module",
       defer: group.kind === "module" ? false : Boolean(group.defer),
     });
   }
 
+  // Groups the page loads when they are first wanted (static/js/later.js).
+  for (const group of config.later || []) {
+    manifest.later.push({ name: group.name, src: publishScript(`later-${group.name}`, await buildClassicGroup(group)) });
+  }
+
   manifest.style_sources = {};
   for (const style of config.styles) {
-    const { code, inputs } = await buildStyle(style);
-    sourceInputs.push(style.entry);
+    const { code, later, inputs } = await buildStyle(style, config);
+    sourceInputs.push(style.entry, ...(style.pages || []));
+    for (const [name, css] of Object.entries(later)) {
+      const filename = `later-${name}.${hash(css)}.css`;
+      outputs.set(filename, css);
+      manifest.later.find((group) => group.name === name).style = `/static/dist/${filename}`;
+    }
     const filename = `${style.name}.${hash(code)}.css`;
     outputs.set(filename, code);
     manifest.styles[style.name] = `/static/dist/${filename}`;

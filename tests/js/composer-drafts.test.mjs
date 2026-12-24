@@ -46,7 +46,7 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
   let app = null;
   app = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js",
     "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js",
-    "static/js/agent-activity.js", "static/js/composer-quote.js", "static/js/attachments.js", "static/js/agent-workspace.js",
+    "static/js/agent-activity.js", "static/js/composer-quote.js", "static/js/attachments.js", "static/js/file-kinds.js", "static/js/agent-workspace.js",
     ...scripts, "static/js/hold-guard.js", "static/js/agent-chat.js", "static/js/run-view.js", "static/js/query-send.js"], {
     body: BODY,
     before(window) {
@@ -347,6 +347,54 @@ describe("the draft of a chat", () => {
     app.registry.clearVisible();
     expect(app.input.value).toBe("");
     expect(app.window.App.composerDrafts.waiting()).toBe(false);
+  });
+});
+
+describe("a message that moves on into another chat", () => {
+  const move = async (app, words) => {
+    const { composerDrafts } = app.window.App;
+    const message = words || composerDrafts.lift();
+    app.registry.clearVisible();
+    composerDrafts.land(message);
+    await app.settle();
+  };
+
+  it("takes its files and passages along and leaves nothing behind", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("Make it a task");
+    app.window.App.quote.set("From alpha");
+    app.attach();
+    await move(app);
+    expect([app.input.value, app.window.App.quote.snapshot(), app.files()]).toEqual(["Make it a task", "From alpha", ["plan.txt"]]);
+    app.show("alpha");
+    expect([app.input.value, app.window.App.quote.snapshot(), app.files()]).toEqual(["", "", []]);
+  });
+
+  it("stands before what waited for a new chat, and never twice", async () => {
+    const app = await boot();
+    app.type("Started before");
+    app.attach({ ...FILE, name: "before.txt" });
+    app.show("alpha");
+    app.type("Goes along");
+    app.attach();
+    await move(app);
+    expect([app.input.value, app.files()]).toEqual(["Goes along\n\nStarted before", ["plan.txt", "before.txt"]]);
+    await move(app, { text: "Goes along" });
+    expect(app.input.value).toBe("Goes along\n\nStarted before");
+  });
+
+  it("gets a file that is still being read once it is there", async () => {
+    const app = await boot();
+    app.type("Started before");
+    app.attach({ ...FILE, name: "before.txt" });
+    app.show("alpha");
+    let read;
+    app.window.App.attachments.addRemote({ name: "late.txt", mime: "text/plain", size: 4 }, () => new Promise(resolve => { read = resolve; }));
+    await app.settle();
+    await move(app);
+    read(new app.window.File(["plan"], "late.txt", { type: "text/plain" }));
+    await vi.waitFor(() => expect(app.window.pendingAttachments.map(file => [file.name, Boolean(file.loading)])).toEqual([["before.txt", false], ["late.txt", false]]));
   });
 });
 
