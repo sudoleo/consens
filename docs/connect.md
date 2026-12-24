@@ -628,7 +628,7 @@ unberührt und darf dabei arbeiten.
   Dateien, so wie sie jetzt sind; hat das Original eine [eigene Kopie](#ein-chat-in-eigener-kopie),
   bekommt der neue eine frische. Aus dem eigenen Ordner des Chats (`own`) bekommt
   der neue eine Kopie des heutigen Stands.
-- Anhänge und Ergebnisse werden kopiert und überleben das Löschen des Originals. Bricht das Kopieren
+- Anhänge und Ergebnisse, auch erstellte Bilder, werden kopiert und überleben das Löschen des Originals. Bricht das Kopieren
   ab, verschwindet der halbe Chat, nach einem Absturz beim nächsten Start.
 - 409 `answer_unavailable` (keine fertige Antwort), `temporary_chat`, `folder_gone`.
 

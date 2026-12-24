@@ -40,7 +40,7 @@ export function nextTitle(title) {
 
 const COPIED = ["schema_version", "id", "provider", "status", "question", "mode", "execution_mode", "deep_search", "selected_models", "consensus_model",
   "created_at", "updated_at", "completed_at", "failed_at", "error_code", "client_request_id", "assistant_response", "agent_settings", "agent_activity",
-  "agent_reasoning_truncated", "agent_usage", "agent_finish_reason", "agent_review", "agent_failure", "attachments", "changes"];
+  "agent_reasoning_truncated", "agent_usage", "agent_finish_reason", "agent_review", "agent_failure", "attachments", "changes", "made_images"];
 
 function copied(turn, chat, position) {
   const copy = { ...structuredClone(Object.fromEntries(COPIED.filter((name) => name in turn).map((name) => [name, turn[name]]))), chat_id: chat, position };

@@ -175,6 +175,17 @@ test("a full disk is said, a deleted chat and a temporary one leave nothing", as
   }
 });
 
+test("a chat that goes on from the answer has its own picture and says so in an export", async (t) => {
+  const { server, ask } = await setup(t);
+  const { chat, answer } = await ask(paint("Ein Boot"));
+  const { data } = last(await answer.finish());
+  const { json: { chat_id: next } } = await server.ask("POST", `/agent/chats/${chat}/branch`, { turn_id: data.turn_id });
+  await server.ask("DELETE", `/chats/${chat}`);
+  const [file] = await filesOf(server, next);
+  assert.deepEqual((await server.ask("GET", `/files/${next}/${file.id}`)).bytes, PICTURE);
+  assert.equal((await conversation(server, next)).turns[0].made_images, 1);
+});
+
 test("its name is the first words of the description", () => {
   assert.equal(pictureName("Ein <b>Boot</b>, ganz: still / auf dem See bei Nacht"), "Ein bBootb ganz still auf dem See.jpg");
   assert.equal(pictureName("???"), "Picture.jpg");
