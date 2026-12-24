@@ -13628,7 +13628,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`.helper-waiting`, `steering.under`). Was der Helfer vor seinem Ende nicht mehr
   las, steht im Fenster unter seiner Antwort. Fragt er etwas, bleiben bis 1099 px die
   Knöpfe der Karte immer im Fenster: Zuerst gibt der Befehlstext nach, dann die Karte
-  selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Aussehen in `helpers.css`. Der Inhalt
+  selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Einem fertigen mit
+  `wakes` kann man dort weiter schreiben; `once` führt seine Runden zu einer Zeile zusammen.
+  `connect-rounds.js` (`App.connectRounds`, `later`: `helper-rounds`) zeichnet seine früheren
+  Antworten und die Nachrichten der Helfer untereinander. Aussehen in `helpers.css`. Der Inhalt
   (`.helper-window`) ist ein einziger Knoten: Steht die Leiste offen, zieht er mit
   `connectPanel.take` dorthin um, sonst liegt er im Dialog.
 - `connect-projects.js` (`App.connectProjects`): laufende Projekte auf dem Rechner des Nutzers

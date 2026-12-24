@@ -179,8 +179,8 @@ describe('what comes back from a computer', () => {
   // here on purpose.
   it('takes over every field of a turn but those the page never shows', async () => {
     const { connect } = await boot();
-    const { turn } = connect.stream('/agent', { chat_id: OWN }).frame('final', { turn: { ...SHAPES.turn, unread_notes: [] } });
-    expect([...Object.keys(SHAPES.turn), 'unread_notes'].filter(name => !(name in turn)).sort())
+    const { turn } = connect.stream('/agent', { chat_id: OWN }).frame('final', { turn: { ...SHAPES.turn, unread_notes: [], asked_by: 'user' } });
+    expect([...Object.keys(SHAPES.turn), 'unread_notes', 'asked_by'].filter(name => !(name in turn)).sort())
       .toEqual(['agent_usage', 'assistant_response', 'consensus_model', 'deep_search', 'model_answers', 'position', 'schema_version', 'selected_models']);
   });
 

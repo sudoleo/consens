@@ -29,6 +29,7 @@ function boot({ project = { access: "folder", id: "1".repeat(12), name: "website
         connectAccess: { of: () => ({ folders: [{ id: "1".repeat(12), name: "website", place: "Projekte" }], key: { state: "allowed" } }), apart: () => Boolean(state.project.copy) },
         connectSeveral: { waiting: () => waiting },
         connectHelpers: { read: (list) => list || [], create: () => win.document.createElement("div"), mark: () => [],
+          once: (helpers) => [...new Map(helpers.map((one) => [one.id, one])).values()],
           update: (host, helpers) => { host.textContent = helpers.map((one) => one.title).join(","); }, open: (helper) => state.opened.push(helper.id) },
         projectChanges: { draw: vi.fn(), follow: vi.fn(async () => {}) },
       };
