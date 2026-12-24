@@ -4999,9 +4999,9 @@ wiederholt die App ihn einmal mit leichterer Denkstufe: bewusst zuerst `low`
 Turns, auch für die Antwort. Scheitert auch das, meldet sie `output_limit`
 statt eines Provider-Fehlers und rät zu einer niedrigeren Denkstufe oder einem
 anderen Chatmodell. Lehnt der Provider einen Schritt nach einem Vergleich mit
-429 ab, bevor er etwas erzeugt (kostenlos; OpenAI unter ZDR häufig), versucht
-die App es nach Retry-After (ohne Angabe 3 s, höchstens 10 s, nie kurz vor dem
-harten Stopp) genau einmal erneut (`_answer_attempt`).
+429 ab, bevor er etwas erzeugt (kostenlos; OpenAI unter ZDR häufig), fragt die
+App nach Retry-After oder in wachsenden Abständen erneut, zusammen höchstens
+60 s und nie kurz vor dem harten Stopp (`_answer_attempt`).
 
 Bis 2026-10-15 prüfte `check_contradictions` danach große faktische
 Widersprüche als Hintergrundjob gegen die von den Modellen zitierten Quellen.
@@ -5156,8 +5156,8 @@ seine eigenen Entscheidungen. Direkte Antworten brauchen einen Aufruf statt zwei
   `check_text` standen im Ergebnis die Satzurteile (`passage_check`,
   `checked_text`).
 - Jeder Schritt hat das Antwortbudget samt Denk-Reserve, zeigt Denk-Auszüge und
-  läuft mit Prompt-Cache. Nach einem Vergleich wird ein kostenloser 429 einmal
-  wiederholt, in jedem Turn ein unterwegs abgebrochener Schritt einmal und ein
+  läuft mit Prompt-Cache. Nach einem Vergleich wird ein kostenloser 429 bis zu
+  60 s lang wiederholt, in jedem Turn ein unterwegs abgebrochener Schritt einmal und ein
   ausgedachter einmal leichter.
 - Zugelassen wird jeder Schritt wie ein Steuer-Schritt (Steuer-Budget je
   Such-Segment, `_routing_model`). Das Antwortbudget darüber (`_answer_output`)
@@ -5310,7 +5310,7 @@ Chat-Schritte, keine Warnung und zusammen nur 1.337 bzw. 795 Ausgabetokens samt
 Reasoning. In der App können nur der Provider-Aufruf selbst (bis 180 s ohne
 Fortschritt, dann bricht der Watchdog ab), eine Wiederholung nach einem
 ausgedachten Schritt und `read_source` (bis 60 s je Abruf) minutenlang dauern;
-429 kostet höchstens 10 s.
+ein 429 höchstens 60 s.
 
 **Offene Punkte:**
 
@@ -7373,10 +7373,12 @@ nahm nur 0–3 an. Seitdem:
   vor seinem Claim: Der 429 eines Nutzers beendete so den Vierzig-Minuten-Lauf
   eines anderen bei dessen nächstem Schritt, denn wiederholt wurde nur nach
   einem Vergleich und nur bis 10 s. Jetzt wiederholt jeder Turn, der schon
-  einen Schritt geclaimt hat (`self.claimed`), einmal, nach Retry-After bzw.
-  der Sperre, bis `RATE_LIMIT_WAIT_MAX_SECONDS` (60 s) und nur, wenn bis zum
-  harten Stopp genug Zeit bleibt; der zweite Versuch meidet den Endpunkt des
-  ersten. Der erste Schritt einer Nachricht scheitert weiter sofort: Es ist
+  einen Schritt geclaimt hat (`self.claimed`), nach Retry-After bzw. der
+  Sperre, zusammen bis `RATE_LIMIT_WAIT_MAX_SECONDS` (60 s) und nur, wenn bis
+  zum harten Stopp genug Zeit bleibt. Ohne Retry-After fragt er in wachsenden
+  Abständen erneut (3, 6, 18, 33 s, `_rate_limit_delay`): In Prod traf ein
+  einziger Versuch nach 3 s dreimal von drei Malen dieselbe Grenze, einer nach
+  60 s nicht. Der Verlauf zeigt dafür eine Zeile. Der erste Schritt einer Nachricht scheitert weiter sofort: Es ist
   nichts verloren, und der Nutzer nimmt vielleicht lieber ein anderes Modell.
 - *Der Abschluss des Laufs wird wiederholt* (seit 2026-11-10,
   `_finish_run`, `RUN_END_ATTEMPTS`): `finish_run` hatte einen Versuch. Fiel

@@ -403,10 +403,10 @@ def test_a_thought_only_wrap_up_answer_is_written_again_with_lighter_reasoning(s
 
 # --- A free 429 after paid comparisons: one short retry -------------------
 
-def _answer_with(monkeypatch, store, first, *, retry_seconds=0):
+def _answer_with(monkeypatch, store, *failures, retry_seconds=0):
     monkeypatch.setattr(agent_delegation, "RATE_LIMIT_RETRY_SECONDS", retry_seconds)
     answer = "The first option costs 100."
-    requests, _, _ = transport(monkeypatch, [[first], [
+    requests, _, _ = transport(monkeypatch, [*([failure] for failure in failures), [
         packet({"content": answer}, finish="stop", usage={"prompt_tokens": 50, "completion_tokens": 20, "cost": .0001})]])
     script = Script()
     loop = make_loop(store, script)
@@ -439,6 +439,34 @@ def test_a_turn_with_work_in_hand_waits_out_a_busy_provider(store, monkeypatch):
     list(loop.run())
     assert len(requests) == 2 and waits == [30]
     assert saved(store, loop)["status"] == "completed"
+
+
+def test_a_provider_that_stays_busy_is_asked_again_until_the_wait_is_used_up(store, monkeypatch):
+    """A 429 without Retry-After says nothing about when it ends, and one
+    further attempt after three seconds meets the same limit. The turn keeps
+    asking at growing pauses, RATE_LIMIT_WAIT_MAX_SECONDS in all, and shows
+    one line for it."""
+    waits = []
+    monkeypatch.setattr(agent_delegation.DelegationLoop, "_pause", lambda self, seconds: waits.append(seconds) or iter(()))
+    busy = [_ProviderHTTPStatusError(429) for _ in range(3)]
+    loop, requests, answer = _answer_with(monkeypatch, store, *busy, retry_seconds=3)
+    events = list(loop.run())
+    assert len(requests) == 4 and waits == [3, 6, 18]
+    turn = saved(store, loop)
+    assert turn["status"] == "completed" and turn["consensus"] == answer
+    assert len({e["id"] for e in events if e.get("kind") == "progress" and e["id"].endswith("/rate_limit")}) == 1
+
+
+def test_a_provider_busy_for_the_whole_wait_ends_the_turn(store, monkeypatch):
+    waits = []
+    monkeypatch.setattr(agent_delegation.DelegationLoop, "_pause", lambda self, seconds: waits.append(seconds) or iter(()))
+    busy = [_ProviderHTTPStatusError(429) for _ in range(9)]
+    loop, requests, _ = _answer_with(monkeypatch, store, *busy, retry_seconds=3)
+    with pytest.raises(_ProviderHTTPStatusError):
+        list(loop.run())
+    assert waits == [3, 6, 18, 33] and sum(waits) == agent_delegation.RATE_LIMIT_WAIT_MAX_SECONDS
+    assert len(requests) == 5
+    assert saved(store, loop)["agent_failure"]["code"] == "provider_rate_limited"
 
 
 def test_a_provider_that_asks_for_longer_than_the_wait_ends_the_step(store, monkeypatch):
