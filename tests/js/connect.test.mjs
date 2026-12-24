@@ -49,6 +49,20 @@ async function boot(devices = [computer()], { plans = { claude: true, chatgpt: t
 }
 
 describe('where a request goes', () => {
+  it('says that the page can show a memory change, to a computer that makes one and not from a chat that keeps nothing', async () => {
+    const made = { ok: true, status: 200, headers: new Headers(), json: async () => ({ chat: { id: CHAT } }) };
+    const sent = async (more, { recover_only = false, temporary = false } = {}) => {
+      const { connect, calls } = await boot([computer(more)], { answer: url => (url.endsWith('/chats') ? made : null) });
+      if (temporary) await connect.startChat(DEVICE, { temporary: true });
+      await connect.fetch('/agent', { method: 'POST', body: JSON.stringify({ chat_id: OWN, question: 'Hi', recover_only, consens_memory: true }) });
+      return JSON.parse(calls.at(-1).options.body).consens_memory;
+    };
+    expect(await sent({ consens_memory: true })).toBe(true);
+    expect(await sent({})).toBeUndefined();
+    expect(await sent({ consens_memory: true }, { recover_only: true })).toBeUndefined();
+    expect(await sent({ consens_memory: true }, { temporary: true })).toBeUndefined();
+  });
+
   it.each([
     ['/bookmarks/abc', {}],
     ['/bookmarks/abc/conversation?limit=20', {}],

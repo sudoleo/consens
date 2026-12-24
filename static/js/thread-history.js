@@ -603,7 +603,7 @@
             ended: turnData.status !== "pending"});
         // A pasted text the Agent checked: its result card above the answer.
         window.App.passageCheck?.apply(answerBody, turnData.agent_review);
-        window.App.agentMemory?.render(answerBody, { key: turnId, changes: turnData.agent_memory });
+        window.App.agentMemory?.render(answerBody, { key: turnId, changes: turnData.agent_memory, plan: Boolean(turnData.plan_chat) });
         // Every finished Agent answer has its Watch pill, with the question
         // of its own turn. The history shows no
         // prepared-Watch card, so a turn with one gets the pill as well.

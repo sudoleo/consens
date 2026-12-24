@@ -819,6 +819,9 @@ wechselt zwischen ihnen. Der Agent von consens läuft ganz, nur sein Anbieter is
 verbesserten Antwort, auch das Lesen der Arbeit und den Halt. Die Worte der beiden Abos
 stehen im Test (`tests/connect/scripted.mjs`), alles andere ist das echte Programm.
 
+`tests/e2e/test_connect_memory_real.py` geht genauso den Weg einer Erinnerung: gemerkt auf dem
+Rechner, Undo auf einem zweiten Gerät, danach abgeschaltet.
+
 `tests/connect/measure_checks.mjs` misst an echten Aufgaben, was Arbeit, Prüfen in allen drei
 Tiefen und Verfeinern von den eigenen Abos brauchen. **Es kostet Limit und startet nur von
 Hand**, nie in einem Test, und nur mit dem Einverständnis dessen, dem die Abos gehören:

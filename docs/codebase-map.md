@@ -681,6 +681,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
 | `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
 | `connect_images.py` | `/connect/images`: Bilder, die ein verbundener Rechner für einen Chat machen lässt, mit dessen Token ([`docs/connect.md`](connect.md#bilder)). |
+| `connect_memory.py` | `POST /connect/memory`: Änderungen am Gedächtnis, die die KI eines Chats auf einem verbundenen Rechner macht, mit dessen Token ([`docs/connect.md`](connect.md#gedächtnis)). |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
 | `push.py` | Mitteilungen bei geschlossener App: `PUT /api/my/push/devices` (Browser oder iPhone-App), `DELETE /api/my/push/devices/{id}`, nur mit `Authorization`; `GET /push-worker.js` (Service Worker, `no-cache`, CSP `default-src 'none'`). Siehe §4 „Mitteilungen“ |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -3126,7 +3127,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   „Memory updated“ mit Undo und „Manage memory“ (öffnet Settings und wechselt
   per `App.settingsTabs.activate` auf den Reiter Memory) nur WÄHREND des laufenden Agent-Laufs; `render` ohne
   `running` (fertige, wiedergeöffnete, Verlaufsantwort) entfernt den Hinweis,
-  die Aktivitätszeile „Updated memory“ und Settings behalten den Nachweis.
+  die Aktivitätszeile „Updated memory“ und Settings behalten den Nachweis. In einem Chat auf dem
+  Rechner des Nutzers (`plan`) bleibt er unter der fertigen Antwort: `connect-memory.js`
+  (`App.connectMemory`) liest Worte und Stand aus `/api/my/memory/changes`, die Antwort nennt nur
+  Kennungen. Diese Datei und der Hinweis (`memory-hint.js`, `App.memoryHint`) sind die
+  `later`-Gruppe `memory-notes`, die `agent-memory.js` leise lädt.
   Seit 2026-10-07 zeigt `App.agentMemory.nudge` Konten ohne „Let Agent update
   memory“ ab der zweiten fertigen Agent-Antwort in diesem Browser unter
   höchstens drei Antworten eine Zeile mit „Turn on“/„Not now“
@@ -13275,6 +13280,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect_review.book` unter `connect-image:<Rechner>:<Bild>`; Inhalt nur im Prozessspeicher,
   begrenzt durch `MOST_HELD` und `TEMPLATE_BYTES`. `helper_over` beendet auch diese Erlaubnis.
   Vertrag: [`docs/connect.md`](connect.md#bilder). Tests: `tests/test_connect_images.py`.
+- Gedächtnis für Chats auf dem Rechner (`connect_memory.py`, eine Instanz `connect_memory`; Route in
+  `routers/connect_memory.py`): `routers/connect.py _allow_memory` merkt sich die Nachricht, `update`
+  schreibt über `agent_memory.write_agent_changes` mit einer Kennung, die aus der Anfrage folgt, also
+  höchstens einmal. `user_memory.on_change` meldet jede Änderung am Gedächtnis eines Kontos, der
+  Router sagt sie den Rechnern weiter (`_memory_changed`). Vertrag:
+  [`docs/connect.md`](connect.md#gedächtnis). Tests: `tests/test_connect_memory.py`.
 - Laufende Projekte ([Vertrag](connect.md#laufende-projekte)): `WS /connect/view` ist die zweite,
   binäre Leitung eines Rechners, nur solange jemand ein Projekt ansieht (`connect_views.py`:
   `ViewLines`, `serve`, `issue_open`/`read_session`). `POST /connect/views` macht aus der Freigabe
@@ -13512,6 +13523,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   neben der Leitung (`/connect/images`), legt es als Datei des Chats ab und schreibt den Schritt
   über `Writer.picture`. Arbeitet nur, wenn die Nachricht es erlaubt (`run.images`). Tests:
   `tests/connect/pictures.test.mjs` gegen den `Painter` in `helpers.mjs`.
+- `memory.mjs`: das Werkzeug `update_memory` (Teil der `Toolbox`, bei Codex aus dem Beginn des
+  Threads) und was eine Sitzung vom Gedächtnis weiß (`versionOf`, `memoryNews`). Schreibt nur über
+  `/connect/memory` und nur, wenn die Nachricht es erlaubt (`run.memory`); ob ein Chat es hat,
+  entscheidet `Runs.ask` ([Vertrag](connect.md#gedächtnis)). Tests: `tests/connect/memory.test.mjs`
+  gegen den `Keeper` in `helpers.mjs`.
 - `several.mjs` stellt eine Frage mehreren Modellen zugleich und lässt den Chat mit einer der
   Antworten weitergehen ([Vertrag](connect.md#mehrere-modelle-zugleich)); jede ist ein Lauf wie
   der eines Helfers, mit eigener Kopie des Ordners (`workspace.mjs copyWorkspace`).

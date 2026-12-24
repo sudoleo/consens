@@ -1,5 +1,5 @@
 {
-  "sources": "c2e5a228bb4b",
+  "sources": "fa3a82222596",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -162,6 +162,7 @@
     "static/js/connect-hold.js",
     "static/js/connect-kept.js",
     "static/js/connect-key.js",
+    "static/js/connect-memory.js",
     "static/js/connect-mention.js",
     "static/js/connect-outbox.js",
     "static/js/connect-panel.js",
@@ -206,6 +207,7 @@
     "static/js/math-render.js",
     "static/js/memory-connections.js",
     "static/js/memory-edit.js",
+    "static/js/memory-hint.js",
     "static/js/memory-history.js",
     "static/js/memory-import.js",
     "static/js/mobile-header.js",
@@ -734,7 +736,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.554a6ef43395.js",
+      "src": "/static/dist/app.c08301c2f6ee.js",
       "module": false,
       "defer": true
     }
@@ -790,6 +792,10 @@
       "src": "/static/dist/later-chat-export.a22635657c03.js"
     },
     {
+      "name": "memory-notes",
+      "src": "/static/dist/later-memory-notes.cb21f7bbb9e1.js"
+    },
+    {
       "name": "helper-rounds",
       "src": "/static/dist/later-helper-rounds.6c2c8fa84b1a.js",
       "style": "/static/dist/later-helper-rounds.9fd58559418b.css"
@@ -805,7 +811,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.6a5db82ef7a5.css",
+    "app": "/static/dist/app.447be99ba1a8.css",
     "home": "/static/dist/home.7717f6caf246.css",
     "landing": "/static/dist/landing.bbd7c1e046e1.css",
     "public": "/static/dist/public.94d3ba3a4a19.css"
@@ -813,7 +819,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "c9535bbeae1c",
+      "hash": "6860a6086533",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -929,10 +935,10 @@
     }
   },
   "previous_assets": [
+    "app.6a5db82ef7a5.css",
     "app.7fa20872ce27.css",
-    "app.1f425247a9c3.css",
+    "app.554a6ef43395.js",
     "app.b1ee3a3c6bf6.js",
-    "app.a9ea4aa6229b.js",
     "auth.274581eb7f5c.js",
     "auth.5a023540db48.js",
     "demo.e49145651503.js",

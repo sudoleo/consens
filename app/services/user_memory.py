@@ -450,6 +450,25 @@ def invalidate_profile_snapshots(uid: str) -> None:
     _profile_run_cache.invalidate(str(uid or "").strip())
 
 
+# Wer davon erfaehrt, dass sich das Gedaechtnis eines Kontos geaendert hat
+# (routers/connect.py). Nur in diesem Prozess und nur, dass es so ist.
+_listeners: list = []
+
+
+def on_change(listener) -> None:
+    if listener not in _listeners:
+        _listeners.append(listener)
+
+
+def changed(uid: str) -> None:
+    """Nach jedem Schreiben, nie davor. Wer zuhoert, haelt kein Speichern auf."""
+    for listener in _listeners:
+        try:
+            listener(uid)
+        except Exception as exc:
+            logging.warning("memory listener failed category=%s", safe_exception(exc))
+
+
 def _bounded_get(reference):
     """Einen Dokument-Read mit hartem Budget lesen.
 
@@ -584,6 +603,7 @@ class FirestoreUserMemoryRepository:
             saved["revision"] = revision
 
         self._transaction(operation)
+        changed(uid)
         return saved["profile"], saved["revision"]
 
     def delete(self, uid: str) -> None:

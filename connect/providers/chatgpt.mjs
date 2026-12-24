@@ -189,9 +189,9 @@ export class ChatGPTTurn {
       }
     }
     if (item.type === "agentMessage") {
-      if (!completed && this.open && this.open !== item.id) this.answer.setAside();
+      if (!completed && this.open && this.open !== item.id) this.another();
       if (completed && item.text && this.open !== item.id) {
-        this.answer.setAside();
+        this.another();
         this.answer.add(item.text);
       }
       this.open = item.id;
@@ -208,6 +208,13 @@ export class ChatGPTTurn {
     const tool = describe(item, this.workspace, this.servers);
     if (!tool) return;
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
+  }
+
+  /** One more message of the model. What stood before a call that only saves a memory is the answer already, so the next one goes on with it. */
+  another() {
+    if (this.beside) this.answer.paragraph();
+    else this.answer.setAside();
+    this.beside = false;
   }
 
   /** A piece of a call the model is still writing (drafting.mjs). */
@@ -343,10 +350,12 @@ export function planWindows(limits) {
 /** One running app-server for one chat. */
 export class ChatGPTSession {
   /** `token` resolves to the key of the sign-in, for the searches this program makes. Without it there are none. */
-  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
+  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", tools = null, servers = [], memory = null, review = false, mend = false, tokenCommand, token = null, baseUrl = RESPONSES, log = () => {}, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
     Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, mend, log, onIdleLimits, thread: session || "" });
     // In a folder of the person's and in a review an address could carry away what was read, so nothing but OpenAI's copy of the web is looked at there.
     this.look = token && !mend ? (asked, more) => searchWeb(asked, { ...more, model, cached: review || access === "folder", token, base: baseUrl }) : null;
+    /** `{ tool, call }` of memory.mjs, for a chat that may change the person's memory. */
+    this.memory = review || mend ? null : memory;
     this.resuming = Boolean(session);
     this.servers = new OwnServers(review || mend ? [] : servers, access);
     this.turn = null;
@@ -435,6 +444,10 @@ export class ChatGPTSession {
       await this.search(turn, id, params);
       return;
     }
+    if (method === "item/tool/call" && this.memory && params?.tool === this.memory.tool.name) {
+      await this.remember(turn, id, params);
+      return;
+    }
     // A server of the person's wants something typed in. There is no form for that here.
     if (method === "mcpServer/elicitation/request") {
       this.lines.send({ id, result: { action: "decline", content: null } });
@@ -454,6 +467,15 @@ export class ChatGPTSession {
     this.asked.delete(id);
     if (said?.code) this.log("search_failed", { provider: "chatgpt", code: said.code, status: said.error.status || 0, said: nameOnly(said.error.code), param: nameOnly(said.error.param) });
     this.lines.send(said ? { id, result: { contentItems: [{ type: "inputText", text: said.text }], success: said.success } } : { id, error: { code: -32601, message: "not available" } });
+  }
+
+  async remember(turn, id, { arguments: given }) {
+    const leaving = new AbortController();
+    this.asked.set(id, () => leaving.abort());
+    if (turn) turn.beside = Boolean(turn.answer.text);
+    const said = turn && !turn.stopping ? await this.memory.call(given || {}, leaving.signal).catch(() => null) : null;
+    this.asked.delete(id);
+    this.lines.send(said ? { id, result: { contentItems: said.parts.map((text) => ({ type: "inputText", text })), success: !said.failed } } : { id, error: { code: -32601, message: "not available" } });
   }
 
   /**
@@ -512,7 +534,7 @@ export class ChatGPTSession {
     }
     const search = this.look ? [SEARCH_WEB] : [];
     // A review replaces what makes Codex a coding agent, and leaves no record.
-    const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...search] });
+    const started = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...(this.memory ? [this.memory.tool] : []), ...search] });
     this.agreed(started);
     this.thread = started.thread.id;
     await this.servers.started();

@@ -195,6 +195,8 @@ class Line:
         self.helpers = False
         # Whether it can have consens make pictures (connect_images.py).
         self.images = False
+        # Whether its AI can change the user's memory (connect_memory.py).
+        self.memory = False
         # Whether it finds files by name for an "@" in the message field.
         self.files = False
         # Whether its running projects can be looked at (connect_views.py).
@@ -391,6 +393,10 @@ class Hub:
         with self._lock:
             line = self._lines.get((uid, device_id))
         return line if line is not None and not line.closed.is_set() else None
+
+    def of_account(self, uid: str) -> list[Line]:
+        with self._lock:
+            return [line for key, line in self._lines.items() if key[0] == uid and not line.closed.is_set()]
 
     def of_token(self, token_hash: str) -> Line | None:
         with self._lock:

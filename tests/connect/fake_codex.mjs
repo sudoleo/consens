@@ -38,7 +38,7 @@ const start = ({ config }) => Object.keys(config?.mcp_servers || {}).forEach((na
 const agreed = ({ approvalPolicy, sandbox }) => ({ approvalPolicy: fs.existsSync(path.join(here, "lenient")) ? "never" : approvalPolicy, sandbox: { type: sandbox === "danger-full-access" ? "dangerFullAccess" : "workspaceWrite" } });
 const failure = (message, codexErrorInfo) => end("failed", { message, codexErrorInfo });
 
-/** "run <command>", "patch <file>", "look for <words>" and "unknown" in a question, each answered in the text. */
+/** "run <command>", "patch <file>", "look for <words>", "remember <arguments>" and "unknown" in a question, each answered in the text. */
 async function work(asked) {
   const cwd = process.cwd();
   const [, command] = /run `([^`]*)`/.exec(asked) || [];
@@ -51,6 +51,17 @@ async function work(asked) {
   }
   if (asked.includes("unknown")) answer = await inquire("item/permissions/requestApproval", { permissions: ["all"] });
   if (asked.includes("choose")) answer = await inquire("item/tool/call", { tool: "ask_user", callId: "a1", arguments: { question: "Which?", options: [{ label: "Blue" }, { label: "Red" }] } });
+  const [, changes] = /remember `([^`]*)`/.exec(asked) || [];
+  if (changes) {
+    tell("item/started", { item: { type: "agentMessage", id: "m0", phase: "final_answer" } });
+    tell("item/agentMessage/delta", { itemId: "m0", delta: "Noted." });
+    tell("item/completed", { item: { type: "agentMessage", id: "m0", phase: "final_answer", text: "Noted." } });
+    const item = { type: "dynamicToolCall", id: "r1", tool: "update_memory", arguments: JSON.parse(changes) };
+    tell("item/started", { item: { ...item, status: "inProgress" } });
+    answer = await inquire("item/tool/call", { tool: item.tool, namespace: null, callId: item.id, arguments: item.arguments });
+    tell("item/completed", { item: { ...item, status: "completed" } });
+    tell("item/started", { item: { type: "agentMessage", id: "m1", phase: "final_answer" } });
+  }
   const looks = [...asked.matchAll(/look for `([^`]*)`/g)].map(([, words], index) => ({ type: "dynamicToolCall", id: `w${index + 1}`, tool: "search_web", arguments: words.startsWith("{") ? JSON.parse(words) : { question: words } }));
   if (looks.length) {
     looks.forEach((item) => tell("item/started", { item: { ...item, status: "inProgress" } }));
@@ -115,7 +126,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     if (asked.includes("limit")) failure("subscription_sharing_usage_limit_exceeded", "other");
     else if (asked.includes("signed out")) failure("no", { responseStreamConnectionFailed: { httpStatusCode: 401 } });
     else if (asked.includes("die")) process.exit(1);
-    else if (/run `|patch `|look for `|unknown|choose|compact|own tool/.test(asked)) work(asked);
+    else if (/run `|patch `|look for `|remember `|unknown|choose|compact|own tool/.test(asked)) work(asked);
     else {
       tell("item/agentMessage/delta", { itemId: "m1", delta: "hello" });
       if (asked.includes("a step")) tell("item/started", { item: { type: "commandExecution", id: "c9", status: "inProgress", command: "ls", cwd: process.cwd() } });

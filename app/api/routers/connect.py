@@ -34,14 +34,16 @@ from app.core.security import (
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
-from app.services import account_language, agent_apps, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, push
+from app.services import account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, push, user_memory
 from app.services.agent_memory import FirestoreAgentMemoryRepository
+from app.services.agent_tools import argument_schema
 from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAccountCleanup
 from app.services.connect_devices import (
     DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
 from app.services.connect_helpers import KINDS as HELPER_KINDS, connect_helpers, known_models
 from app.services.connect_images import connect_images
+from app.services.connect_memory import connect_memory
 from app.services.connect_hub import (
     DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, SEND_SECONDS, Line, LineError, Pace, hub, most_lines, parse,
 )
@@ -60,10 +62,20 @@ def _gone(uid: str, device_id: str) -> None:
     what else it does for its user ends with it."""
     connect_helpers.drop(uid, device_id)
     connect_images.drop(uid, device_id)
+    connect_memory.drop(uid, device_id)
     connect_views.drop(uid, device_id)
 
 
+def _memory_changed(uid: str) -> None:
+    """Its computers read the memory anew before their next message. What
+    changed is not said."""
+    for line in hub.of_account(uid):
+        if line.memory:
+            hub.tell(uid, line.device.device_id, {"t": "memory"})
+
+
 hub.on_drop = _gone
+user_memory.on_change(_memory_changed)
 devices = FirestoreConnectDevices(db_firestore)
 account_status = FirestoreApiAccountCleanup(db_firestore)
 memory_repository = FirestoreAgentMemoryRepository(db_firestore)
@@ -166,6 +178,19 @@ def _bearer(value: str | None) -> str:
     return token.strip() if scheme.lower() == "bearer" else ""
 
 
+def open_computer(request: Request, operation: str, limit: int) -> tuple[str, str]:
+    """``(uid, device_id)`` of the computer behind a request beside its line."""
+    try:
+        line = hub.of_token(hash_token(_bearer(request.headers.get("authorization"))))
+    except InvalidToken:
+        raise _refused("revoked") from None
+    if line is None:
+        # Also for a moment while a line that broke is opened anew.
+        raise _refused("device_offline")
+    _throttle(line.device.uid, operation, limit)
+    return line.device.uid, line.device.device_id
+
+
 def _account(request: Request) -> str:
     # Only the header, never the session cookie: these routes reach the
     # user's computer, and a cookie would come along from any other site.
@@ -236,6 +261,7 @@ def list_computers(request: Request):
                    **({"chats": line.chats} if line is not None and line.chats else {}),
                    **({"consens_helpers": True} if line is not None and line.helpers else {}),
                    **({"consens_images": True} if line is not None and line.images and image_generation.enabled() else {}),
+                   **({"consens_memory": True} if line is not None and line.memory else {}),
                    **({"files": True} if line is not None and line.files else {}),
                    **({"undo": line.undo} if line is not None and line.undo else {}),
                    **({"copies": line.copies} if line is not None and line.copies else {}),
@@ -501,17 +527,19 @@ async def computer_profile(request: Request):
             fresh = time.monotonic() - line.checked < CHECKED_SECONDS
             check = asyncio.sleep(0) if fresh else run_sync(_check, device)
         _, memory, language = await asyncio.gather(
-            check, run_sync(_memory, device.uid), run_sync(lambda: account_language.of(device.uid, db=db_firestore)))
+            check, run_sync(_memory, device.uid, line is not None and line.memory), run_sync(lambda: account_language.of(device.uid, db=db_firestore)))
     except (InvalidToken, ApiAccountInactive):
         raise _refused("revoked") from None
     except HTTPException:
         raise
     except Exception as exc:
         raise _unavailable("profile", exc) from None
-    return {"language": language, "memory": memory}
+    return {"language": language, **memory}
 
 
-def _memory(uid: str) -> str:
+def _memory(uid: str, changes: bool) -> dict:
+    """``changes``: the program can have the memory changed (connect_memory.py)
+    and tells its sessions of a newer ``memory_version``."""
     if not _open_providers(uid):
         raise _refused("disabled")
     _throttle(uid, "connect_profile", 60)
@@ -519,7 +547,18 @@ def _memory(uid: str) -> str:
         tier = get_user_tier(uid)
     except TierStatusUnavailable:
         tier = None
-    return memory_view(memory_repository.snapshot(uid, max_notes_chars=cfg.get_memory_char_limit(tier))).memory
+    snapshot = memory_repository.snapshot(uid, max_notes_chars=cfg.get_memory_char_limit(tier))
+    if not changes:
+        return {"memory": memory_view(snapshot).memory}
+    if not snapshot.available:
+        # An empty memory would be news to it. So it goes on with what it knows.
+        raise HTTPException(status_code=503, detail="Memory is temporarily unavailable.", headers={"Retry-After": "5"})
+    said = {"memory_version": [snapshot.revision, snapshot.profile_revision]}
+    if not snapshot.writable:
+        return {**said, "memory": memory_view(snapshot).memory}
+    return {**said, "memory": agent_memory.render_memory_block(snapshot), "memory_update": {
+        "prompt": agent_memory.CONNECT_MEMORY_PROMPT, "description": agent_memory.tool_description(),
+        "schema": argument_schema(agent_memory.AuditUpdateMemoryArgs)}}
 
 
 # --- The line ----------------------------------------------------------------
@@ -616,6 +655,7 @@ async def computer_line(websocket: WebSocket):
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since
     line.helpers = hello.get("consens_helpers") is True
     line.images = hello.get("consens_images") is True
+    line.memory = hello.get("consens_memory") is True
     line.files = hello.get("files") is True
     line.projects = connect_state.projects_of(hello.get("projects"))
     line.undo = connect_state.undo_of(hello.get("undo"))
@@ -663,7 +703,7 @@ async def computer_view(websocket: WebSocket):
 
 async def _welcome(line: Line, providers) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
-                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True,
+                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True,
                      **({"consens_images": True} if image_generation.enabled() else {}),
                      "checks": connect_access.automatic_checks(providers),
                      "check_depths": connect_access.check_depths(),
@@ -726,7 +766,8 @@ async def _listen(line: Line) -> None:
                 await line.end("protocol")
                 return
             if kind == "helper_over":
-                connect_images.withdraw(line.device.uid, line.device.device_id, message["run"], over=True)
+                for service in (connect_images, connect_memory):
+                    service.withdraw(line.device.uid, line.device.device_id, message["run"], over=True)
         elif kind == "news":
             _news(line, message)
         await pace.wait()
@@ -964,6 +1005,19 @@ def _allow_images(uid: str, device_id: str, payload: dict) -> str | None:
     return run if new else None
 
 
+def _allow_memory(uid: str, device_id: str, payload: dict) -> str | None:
+    """Lets the agent on the computer change the user's memory for this one
+    answer (services/connect_memory.py). The page says that it is no temporary
+    chat and no side question; where the chat may reach the person's own files,
+    or several models answer, nothing is allowed whatever it says. Never a
+    reason to refuse the message. Returns as ``_allow_helpers``."""
+    run, project = payload.get("client_request_id"), payload.get("project")
+    own = project is None or (isinstance(project, dict) and project.get("access") == "own")
+    if not own or payload.get("models") or not isinstance(run, str) or not connect_paths.REQUEST.fullmatch(run):
+        return None
+    return run if connect_memory.allow(uid, device_id, run) else None
+
+
 def _allow(line, uid: str, device_id: str, payload: dict) -> list:
     """What this message allows beside the plan, as ``(services, run)``: a
     program that does not know a field cannot use what it names."""
@@ -976,6 +1030,8 @@ def _allow(line, uid: str, device_id: str, payload: dict) -> list:
         except HTTPException:
             _withdraw(uid, device_id, allowed, over=False)
             raise
+    if payload.get("consens_memory") is True and line.memory:
+        allowed.append((connect_memory, _allow_memory(uid, device_id, payload)))
     return allowed
 
 
@@ -1044,7 +1100,7 @@ async def pass_through(request: Request, device_id: str, path: str):
         if reason:
             return refuse(reason)
         # One that only asks for an answer it lost allows no new work.
-        if (payload.get("consens_models") or payload.get("consens_images")) and not payload.get("recover_only") and (
+        if any(payload.get(name) for name in ("consens_models", "consens_images", "consens_memory")) and not payload.get("recover_only") and (
                 route.pattern == "agent" and line is not None):
             allowed = await run_sync(_allow, line, uid, device_id, payload)
     if line is None:

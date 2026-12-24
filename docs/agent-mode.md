@@ -416,7 +416,8 @@ Mikromanagement). Was bis 2026-10-31 nur zum Vergleichsmodus
 gehörte (Vergleichslimit im Prompt, `FREE_PROMPT`, Tiefe, Antwortstart,
 `_consensus_search_handoff`, `_tool_reminder`, das Memory-Feld an den
 Vergleichen, `AGENT_READ_SOURCE_PROMPT` mit `AGENT_READ_SOURCE_REPLACEMENTS`),
-ist ganz entfernt.
+ist ganz entfernt. Eigene Abos haben auf der Stufe `own` dasselbe Werkzeug nach denselben
+Regeln; geschrieben wird an derselben Stelle ([`docs/connect.md`](connect.md#gedächtnis)).
 
 **Die gewählten Modelle fragen** (`compare_models`, seit 2026-10-31; am selben
 Tag zuerst als „Vergleich im Audit“ für Admins, Paket 1 des Decks „ein Modus

@@ -20,7 +20,6 @@ from starlette.responses import JSONResponse, Response
 from app.api.routers import connect
 from app.core.rate_limit import limiter
 from app.services import image_generation
-from app.services.connect_devices import InvalidToken, hash_token
 from app.services.connect_images import PICTURE_ID, connect_images
 from app.services.connect_relay import HEADERS
 from app.services.image_generation import ImageError
@@ -46,15 +45,7 @@ class PictureRequest(BaseModel):
 
 
 def _computer(request: Request):
-    try:
-        line = connect.hub.of_token(hash_token(connect._bearer(request.headers.get("authorization"))))
-    except InvalidToken:
-        raise connect._refused("revoked") from None
-    if line is None:
-        # Also for a moment while a line that broke is opened anew.
-        raise connect._refused("device_offline")
-    connect._throttle(line.device.uid, "connect_images", 240)
-    return line.device.uid, line.device.device_id
+    return connect.open_computer(request, "connect_images", 240)
 
 
 def _found(request: Request, picture_id: str):

@@ -15,6 +15,7 @@ import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
 import { Looks } from "./looks.mjs";
 import { Lookup } from "./lookup.mjs";
+import { Memory } from "./memory.mjs";
 import { Mender } from "./mend.mjs";
 import { Pictures } from "./pictures.mjs";
 import { besides, decideHere, shownHold } from "./person.mjs";
@@ -102,6 +103,8 @@ export class App {
     this.runs.toolbox.parts.push(this.looks);
     this.pictures = new Pictures(this.runs, device);
     this.runs.toolbox.parts.push(this.pictures);
+    this.memory = this.runs.memory = new Memory(this.runs, device);
+    this.runs.toolbox.parts.push(this.memory);
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
@@ -119,6 +122,7 @@ export class App {
         login: () => this.providers.login(),
         logout: () => this.logout(),
         refresh: () => this.providers.seen(),
+        memory: () => { this.runs.outdated(); this.runs.refreshProfile(); },
         helper: (message) => this.runs.consens.heard(message),
       },
     });
@@ -158,7 +162,7 @@ export class App {
     this.hosting.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, news }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, news }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
     this.checks.welcome(checks, depths);
@@ -166,12 +170,15 @@ export class App {
     for (const run of [...this.runs.running.values()]) if (!run.apart && !allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
     this.runs.consens.linked(able === true);
     this.pictures.able = pictures === true;
+    this.memory.able = memory === true;
     this.runs.news.linked(news === true);
     this.downSince = 0;
     this.farewell = "";
     this.link.announce();
     this.note();
     this.log("connected", { version });
+    // While the line was away nobody could say that the memory changed.
+    if (this.memory.able) this.runs.outdated();
     this.runs.refreshProfile();
     this.onWelcome({ version, minimum });
   }

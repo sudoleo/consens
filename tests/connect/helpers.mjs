@@ -126,6 +126,10 @@ export class FakeServer {
       this.painter.answer(request, address, body, response);
       return;
     }
+    if (this.keeper && ["/connect/memory", "/connect/profile"].includes(address)) {
+      this.keeper.answer(request, address, text, response);
+      return;
+    }
     const found = this.pages[address];
     const [status, said] = found === undefined ? [404, "{}"] : typeof found === "function" ? found(text ? JSON.parse(text) : {}) : [200, found];
     response.writeHead(status).end(typeof said === "string" || Buffer.isBuffer(said) ? said : JSON.stringify(said));
@@ -247,6 +251,62 @@ export class Painter {
   }
 }
 export const PICTURE = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+
+/** The person's memory at consens, as app/services/connect_memory.py answers a program that may change it. */
+export class Keeper {
+  constructor(server, { writes = true } = {}) {
+    Object.assign(this, { server, writes, items: [], revision: 1, profile: 1, asked: [], done: new Map(), away: 0, unheard: 0, hold: null, status: 0, refuses: null, profiles: 0 });
+    server.keeper = this;
+  }
+
+  /** As when the person changes it at another place. */
+  change(items) {
+    this.items = items;
+    this.revision += 1;
+    this.server.tell({ t: "memory" });
+  }
+
+  shown() {
+    return {
+      language: "Deutsch", memory: this.items.map(({ id, text }) => `- [${id}] ${text}`).join("\n"), memory_version: [this.revision, this.profile],
+      ...(this.writes ? { memory_update: { prompt: "THE MEMORY CONTRACT", description: "Keep the memory up to date", schema: { type: "object", properties: { changes: { type: "array" } }, required: ["changes"] } } } : {}),
+    };
+  }
+
+  async answer(request, address, text, response) {
+    const say = (status, said) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(said));
+    if (request.headers.authorization !== "Bearer cns_dev_test") return say(401, {});
+    if (address === "/connect/profile") {
+      this.profiles += 1;
+      return say(200, this.shown());
+    }
+    const asked = JSON.parse(text);
+    this.asked.push(asked);
+    if (this.status) return say(this.status, {});
+    if (this.away > 0) {
+      this.away -= 1;
+      return say(503, { code: "device_offline" });
+    }
+    if (this.refuses) return say(200, { status: "refused", ...this.refuses });
+    if (!this.done.has(asked.id)) this.done.set(asked.id, this.apply(asked));
+    await this.hold;
+    if (this.unheard > 0) {
+      this.unheard -= 1;
+      return response.destroy();
+    }
+    return say(200, this.done.get(asked.id));
+  }
+
+  apply({ id, changes }) {
+    this.revision += 1;
+    const made = changes.map(({ op, id: item = `m${this.revision}`, text = "" }) => {
+      const was = this.items.find((one) => one.id === item);
+      this.items = [...this.items.filter((one) => one !== was), ...(op === "delete" ? [] : [{ id: item, text }])];
+      return { change_id: id.slice(0, 16), op, item_id: item, text: text || was?.text || "", group: "" };
+    });
+    return { status: "applied", revision: this.revision, change_id: id.slice(0, 16), changes: made, result: { status: "applied", memory_count: this.items.length, changes: made.map(({ op, item_id: item, text }) => ({ op, id: item, text })) } };
+  }
+}
 
 /** The server's end of the line for running projects, as app/services/connect_views.py speaks it. */
 export class Viewer {

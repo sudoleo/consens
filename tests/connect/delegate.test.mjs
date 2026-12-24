@@ -355,7 +355,7 @@ test("the token stands in a file of the chat, not in arguments or the environmen
   assert.ok(args.includes("--strict-mcp-config"));
   const plain = { workspace: "/w", tmp: "/t", commands: true, tokenCommand: ["x"] };
   assert.ok(!claudeSettings(plain).permissions.allow.some((rule) => rule.startsWith("mcp")));
-  assert.deepEqual(claudeSettings({ ...plain, delegate: true }).permissions.allow.filter((rule) => rule.startsWith("mcp")), ["delegate", "wait_for_helpers", "message_helper", "stop_helper", "helpers_at_work", "start_project", "running_project", "look_at_page", "act_on_page", "create_image"].map((name) => `mcp__consens__${name}`));
+  assert.deepEqual(claudeSettings({ ...plain, delegate: true }).permissions.allow.filter((rule) => rule.startsWith("mcp")), ["delegate", "wait_for_helpers", "message_helper", "stop_helper", "helpers_at_work", "start_project", "running_project", "look_at_page", "act_on_page", "create_image", "update_memory"].map((name) => `mcp__consens__${name}`));
   assert.ok(!codexConfig(plain).includes("mcp_servers"));
   // Codex cuts a result without a word when nothing is set.
   assert.match(codexConfig({ ...plain, tools: { url: "http://127.0.0.1:1/mcp", token: "t" } }), /\[mcp_servers\.consens\.tools\.delegate\]\noutput_token_limit = 25000\n/);

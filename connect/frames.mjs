@@ -305,6 +305,17 @@ export class Writer {
     });
   }
 
+  /** A change of the person's memory (memory.mjs). What it says is not told here. */
+  remembered(id, status, code) {
+    this.closeThought();
+    this.acted = true;
+    const place = this.tools.get(id) || { step: `${this.id}:${id}`, at: this.clock() };
+    this.tools.set(id, place);
+    this.activity(place.step, "tool", "tool", {
+      name: "update_memory", status, started_at: new Date(place.at).toISOString(), ...(code ? { outcome: "failed", code } : {}), ...(status === "running" ? {} : { duration_ms: this.clock() - place.at }),
+    });
+  }
+
   /** What the answer waits for, and later how that ended (holds.mjs). */
   hold(id, data) {
     this.activity("hold", `hold-${id}`, "hold", data);

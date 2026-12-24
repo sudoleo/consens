@@ -11,6 +11,7 @@
  *   write {…}, run {…}  the same, once as an agent edits files, once with a command
  *   bring own words  puts "both" into a.txt, the way an agent edits
  *   use [["tool", {…}]…]  uses the helper tools one after the other and reads notes in between
+ *           (Codex has `update_memory` from its thread, connect/memory.mjs)
  *   After a pause it waits for the helpers it is told of.
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   delegate [{…}]  hands these tasks to helpers and says what came back
@@ -209,8 +210,14 @@ export class FakeSession {
       const list = JSON.parse(question.slice(question.indexOf(" ")).split(/\n\n\[(?:Named with @|Attached files in |You are helper |What the person asked for)/)[0]);
       try {
         for (const [name, input] of question.startsWith("use ") ? list : [["delegate", { tasks: list }]]) {
+          if (this.options.memory?.tool.name === name) {
+            const { parts, failed: no } = await this.options.memory.call(input, this.leaving.signal);
+            say(`${no ? "REFUSED " : ""}${parts.join("\n--\n")}\n`);
+            continue;
+          }
           const { message } = await callTool(this.options.tools, "tools/call", { name, arguments: input }, { signal: this.leaving.signal });
-          say(`${message.result.isError ? "REFUSED " : ""}${message.result.content.map((part) => part.text).join("\n--\n")}\n`);
+          if (message.error) say(`NO TOOL ${message.error.message}\n`);
+          else say(`${message.result.isError ? "REFUSED " : ""}${message.result.content.map((part) => part.text).join("\n--\n")}\n`);
           read();
         }
       } catch (error) {

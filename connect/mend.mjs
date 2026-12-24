@@ -59,7 +59,7 @@ export class Mender {
     const session = this.runs.store.get(chat)?.sessions[turn.provider];
     // A helper's answer belongs to nobody but the answer it helps.
     if (!entry?.opened || (parent && !parent.one.own) || !session?.id || session.seen !== turn.position) return;
-    this.opened.set(chat, { turn: turn.id, ground: groundOf(run, true), who, session: session.id, tools: entry.door ? { place } : null, ...entry.opened });
+    this.opened.set(chat, { turn: turn.id, ground: groundOf(run, true), who, session: session.id, tools: entry.door ? { place, remembers: entry.remembers } : null, ...entry.opened });
     if (this.opened.size > KEPT) this.opened.delete(this.opened.keys().next().value);
   }
 

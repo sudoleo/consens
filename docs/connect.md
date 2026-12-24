@@ -184,7 +184,11 @@ Anfrage nennt keine, und der Link enthält kein Geheimnis. Grenze: 3 in zehn Min
 `GET /connect/profile` (Geräte-Token) → `{language, memory}`: dieselben Fakten wie
 der lesende MCP-Zugang, `memory` ist leer, wenn das Gedächtnis aus ist. Die
 Zeitzone weiß der Rechner selbst, consens speichert keine.
-Der Rechner holt sie zu Beginn einer Nachricht und wartet höchstens 1 s darauf.
+Der Rechner holt sie zu Beginn einer Nachricht und wartet höchstens 1 s darauf. Ein Rechner mit
+`consens_memory` bekommt dazu `memory_version: [Stand der Einträge, Stand der Schalter und der
+Notiz]` und, solange der Agent das Gedächtnis ändern darf, `memory` mit den Kennungen der Einträge
+und `memory_update: {prompt, description, schema}` ([Gedächtnis](#gedächtnis)). Ist es gerade nicht
+lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required, access,
 providers: {claude: Provider, chatgpt: Provider}}`
@@ -335,7 +339,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, projects?: 1, undo?: 1, copies?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie))
@@ -354,8 +358,10 @@ Rechner → Server
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
   `news`: Der Server will `news` hören)
+- `memory {}`: Das Gedächtnis des Kontos hat sich geändert, egal wo. Ohne Inhalt; der Rechner holt
+  `GET /connect/profile` neu. Nur an Rechner mit `consens_memory`
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?}`, `helper_end {id, text, cut,
   sources: [{url, title}]}` oder `helper_end {id, code}`
 - `req {id, method, path, query, type, length}`, dann `chunk`/`end` für den Körper
@@ -412,7 +418,8 @@ unbekannter.
   (`encodeURIComponent`), nicht in der Adresse, denn Adressen stehen in den Logs
   der Proxys. Beim Rechner kommt er als `query.name` an, weiter prozentkodiert.
 - **`POST /agent`**: Der Server liest aus dem Körper nur `model_id` und, wenn mit @ ein
-  consens-Modell genannt ist, `client_request_id` und `consens_models`. Kein
+  consens-Modell genannt ist, `client_request_id` und `consens_models`, bei `consens_images` und
+  `consens_memory` dazu die Stufe (`project.access`) und ob mehrere Modelle antworten. Kein
   Abo-Modell: 422 `model_unavailable`; Anbieter geschlossen: 403 `disabled`; ein
   genanntes Modell, das dieses Konto nicht nutzen kann: 422 `helper_unavailable`.
   Bei der Gegenprüfung ebenso für das prüfende Modell; dass auch der Anbieter der Antwort
@@ -763,6 +770,72 @@ consens-Chats, die Seite zeichnet beide gleich. Der Platz entsteht, sobald der S
 Größe nennt; mit `succeeded` lädt die Seite die Dateien des Chats neu. `made_images` zählt sie für den Export.
 Codes: `refused | template | busy | timeout | failed | unavailable | interrupted |
 allowance_reached | limit | calls | storage | cancelled | not_allowed`.
+
+### Gedächtnis
+
+Die KI eines Chats kann sich selbst etwas im Gedächtnis des Kontos merken, es ändern und löschen,
+nach denselben Regeln wie der Agent von consens (`update_memory`,
+[codebase-map](codebase-map.md), „Agent-Memory“): nur mit „Let Agent update memory“ und
+eingeschaltetem Gedächtnis, mit Undo unter der Antwort und Eintrag im Verlauf unter Settings ›
+Memory. Es gibt genau eine Stelle, die schreibt: `agent_memory.write_agent_changes` und
+`FirestoreAgentMemoryRepository.apply`. Keine Karte, keine Sperre nach Websuche, kein zusätzlicher
+Modellaufruf.
+
+**Wo.** Nur Antworten eines Chats auf `own`, der nie mehr durfte. Nicht auf `folder` und `all`,
+nicht in temporären Chats und Zwischenfragen, nicht bei mehreren Modellen zugleich, Helfern,
+Prüfern und beim Verbessern. Prüfer und Helfer sehen das Werkzeug nicht; beim Verbessern steht es bei
+Claude nur in der Liste, weil sie zum Verlauf gehört, und lehnt jeden Aufruf ab.
+
+**Fähigkeit.** `hello.consens_memory` und `welcome.consens_memory`; `GET /agent/connect` nennt sie je
+Rechner. Fehlt eine Seite, fehlt nur das Werkzeug, das Gedächtnis wird gelesen wie bisher.
+
+**Erlaubnis.** Die Seite schreibt `consens_memory: true` in `POST /agent`, außer in temporären Chats
+und Zwischenfragen, denn die kennt nur sie. Der Server merkt sich daraufhin im Arbeitsspeicher
+Konto, Rechner und `client_request_id`, wenn die Nachricht auf `own` steht und ein Modell antwortet.
+Die Erlaubnis endet mit der Antwort (`helper_over`), spätestens nach sechs Stunden. Ein Programm
+allein kann also ohne laufende Nachricht aus dem Browser des Nutzers nichts ändern, auch kein
+übernommenes. Webseiten und Dateien können das Modell höchstens zu dem bringen, was eine Nachricht
+darf: `MAX_CHANGES_PER_TURN` Änderungen, jede sichtbar und mit Undo.
+
+**Weg.** `POST /connect/memory {id, run, changes}` neben der Leitung, mit dem Token des Rechners, nur
+solange seine Leitung offen ist (`routers/connect_memory.py`, `services/connect_memory.py`).
+
+- Das Konto kommt nur aus dem Token. Opt-in und Schalter liest der Server im Augenblick des
+  Schreibens in derselben Transaktion.
+- `id` (32 Hex) wählt das Programm je Aufruf. Aus Rechner, `run` und `id` entsteht die Kennung der
+  Änderung im Verlauf; dieselbe Anfrage noch einmal schreibt nichts und bekommt dieselbe Antwort,
+  auch nach einem Neustart des Servers. Das Programm fragt bei Netzfehlern, 429, 502, 503 und 504
+  jede Sekunde mit derselben `id` nach, höchstens 30 s; danach sagt es der KI, dass es den Ausgang
+  nicht kennt.
+- Antwort `{status: "applied" | "unchanged", revision, change_id, changes: [{change_id, op, item_id,
+  text, group}], result}` oder `{status: "refused", code, message}`. `result` und `message` gehen
+  wörtlich an die KI.
+- Codes: `not_allowed | invalid_arguments | too_many_changes | turn_limit | auto_memory_off |
+  sensitive_secret | text_too_long | memory_full | not_found | unavailable`.
+- Logs nennen Rechner und Code, nie Inhalt.
+
+**Was die KI weiß.** Beschreibung, Schema und die Sätze dazu kommen fertig vom Server
+(`CONNECT_MEMORY_PROMPT` neben dem Prompt des Agenten), das Programm hat keinen eigenen Text dafür.
+Claude Code bekommt das Werkzeug über die Tür (`tools.mjs`), Codex beim Beginn eines Threads
+(`dynamicTools`); wird das Opt-in umgeschaltet, beginnt Codex deshalb einen neuen mit dem Verlauf
+aus der Ablage hier.
+
+**Nach einer Änderung** gilt das Profil im Programm als alt (`Runs.outdated`), auf jedem Rechner des
+Kontos (`memory`) und nach jedem `welcome`, denn was ohne Leitung geschah, meldet niemand. Die nächste
+Nachricht wartet bis zu 1 s auf das neue. Neue Sitzungen lesen es
+in den Anweisungen. Eine Sitzung, die weiterläuft, bekommt den neuen Stand einmal mit der nächsten
+Nachricht (`memoryNews`); welcher zuletzt gesagt wurde, steht als `told` an der Sitzung. Ihre eigenen
+Änderungen kennt sie schon. Eine Sitzung, in deren Verlauf so etwas steht (`noted`), geht nach dem
+Hochstufen des Chats nicht weiter, auch bei Claude Code nicht.
+
+**Im Turn** stehen der Schritt `update_memory` ohne Text und `agent_memory: [{change_id, op,
+item_id}]`; `event: memory` trägt dasselbe. Was gemerkt wurde, steht dort nie: Gelöschtes lebte sonst
+in jedem Chat weiter. Die Seite liest die Worte und ob etwas zurückgenommen ist oder werden kann aus
+dem Verlauf des Kontos (`GET /api/my/memory/changes`, `static/js/connect-memory.js`), also auch nach
+dem Neuladen und auf anderen Geräten richtig, und zeigt nur Einträge des Agenten. Was dort nach 30
+Tagen oder „Delete all“ fehlt, steht auch nicht mehr unter der Antwort.
+
+Die tägliche Durchsicht (`memory_review.py`) sieht Chats auf dem Rechner weiterhin nicht.
 
 `/live` hält eine beendete Antwort nur verdichtet: Wer hinter dem Ende ist, bekommt
 `reset` mit dem Text und das letzte Ereignis mit dem ganzen Turn. Ältere beendete
@@ -1814,7 +1887,8 @@ der Arbeitsplatz in der Cloud nicht zu diesem Chat gehört (`HERE`).
 - **Verbrauch:** Was die Suchen brauchen, zählt zur Antwort. `context_tokens` am Verbrauch sagt, wie
   lang das Gespräch ohne sie war; danach entscheidet das Verbessern, ob es neu beginnt.
 
-**Das Gedächtnis von consens** bekommt nur ein Chat, der auf `own` steht und nie mehr durfte.
+**Das Gedächtnis von consens** bekommt nur ein Chat, der auf `own` steht und nie mehr durfte
+(ändern darf es dort auch die KI: [Gedächtnis](#gedächtnis)).
 Nach dem Hochstufen steht es in keiner Anfrage mehr, nach dem Herunterstufen bleibt es weg:
 - Claude Code schickt beim Fortsetzen sonst die Anweisungen vom Anfang der Sitzung wieder mit.
   `--system-prompt-snapshot off` lässt immer die gelten, die dieser Start mitbringt.

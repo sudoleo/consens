@@ -874,6 +874,24 @@
       ]
     },
     {
+      "name": "memory-notes",
+      "note": "What stands under few answers: the hint that Agent can remember, and what the AI of a chat on the user's computer changed in the memory. agent-memory.js loads it quietly.",
+      "provides": {
+        "memoryHint": { "waits": ["show", "dismiss"] },
+        "connectMemory": { "waits": ["show"] }
+      },
+      "files": [
+        {
+          "file": "static/js/memory-hint.js",
+          "note": "App.memoryHint: the hint under an answer to switch on \"Let Agent update memory\". Asks agent-memory.js and user-memory.js at runtime."
+        },
+        {
+          "file": "static/js/connect-memory.js",
+          "note": "App.connectMemory: reads the account's change log for the changes such an answer names and has agent-memory.js draw them."
+        }
+      ]
+    },
+    {
       "name": "helper-rounds",
       "note": "What is only seen after a click on helpers of the user's computer: the earlier answers of one that went on, and what helpers wrote to each other (connect-helpers.js and agent-activity.js ask for it).",
       "provides": {

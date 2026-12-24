@@ -144,7 +144,7 @@ class Exchange {
 
 export class Link {
   /**
-   * `on` gets `welcome`, `bye`, `login`, `logout`, `refresh`, `helper`, `up` and `down`.
+   * `on` gets `welcome`, `bye`, `login`, `logout`, `refresh`, `memory`, `helper`, `up` and `down`.
    * `Socket` is the WebSocket class, so that tests can count and cut lines.
    */
   constructor({ url, token, name, platform, api, providers, on = {}, log = () => {}, Socket = globalThis.WebSocket, times = {} }) {
@@ -202,7 +202,7 @@ export class Link {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.send({
-        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), consens_helpers: true, consens_images: true, access: 2, check: 3, chats: 1, files: true, projects: 1, undo: 1, copies: 1,
+        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), consens_helpers: true, consens_images: true, consens_memory: true, access: 2, check: 3, chats: 1, files: true, projects: 1, undo: 1, copies: 1,
       });
     };
     socket.onmessage = ({ data }) => {
@@ -296,6 +296,7 @@ export class Link {
     else if (t === "login" || t === "logout") {
       if (message.provider === "chatgpt") this.on[t]?.();
     } else if (t === "refresh") this.on.refresh?.();
+    else if (t === "memory") this.on.memory?.();
     else if (t === "helper_step" || t === "helper_end") this.on.helper?.(message);
   }
 

@@ -6,21 +6,26 @@
  *   {models: {claude: [...], chatgpt: [...]},
  *    says: [{ask, answer, marks, mends: [{holds, now | stands}], quota: "review" | "mend",
  *            steps: [{command, output, exit_code}], work: [{command, kind, note, source}],
- *            halt: {command, kind, quote, reason}}]}
+ *            halt: {command, kind, quote, reason}, remembers: [changes], without}]}
  *
  * `ask` is a piece of the question. A mend answers the finding whose sentence
  * holds `holds`: with `now` in its place, or with why it stands. `quota` ends
  * that step on a used-up plan. `steps` are commands before the answer, which
  * run only here, `work` what a reviewer notes on one of them, and `halt` where
- * one that reads along stops the work. A check and a mend wait for the files "review"
+ * one that reads along stops the work. `remembers` are changes of the person's
+ * memory, made in one call after the first piece of the answer; `without` is
+ * the answer where there is no such tool. A check and a mend wait for the files "review"
  * and "mend" in the folder, so that a test can look at the page meanwhile.
  */
 import fs from "node:fs";
 import path from "node:path";
 
-import { FakeDriver, FakeSession } from "./fake_driver.mjs";
+import { FakeDriver, FakeSession, callTool } from "./fake_driver.mjs";
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/** What was asked last: a new session gets the chat so far with the question. */
+const latest = (says, text) => says.filter(({ ask }) => text.includes(ask)).sort((one, other) => text.lastIndexOf(other.ask) - text.lastIndexOf(one.ask))[0];
 
 class ScriptedSession extends FakeSession {
   async gate(name) {
@@ -34,7 +39,7 @@ class ScriptedSession extends FakeSession {
     if (review && /follow its work as it grows/.test(this.options.instructions)) return this.along(text, says);
     // Going on after a pause, nobody asks again.
     const paused = text.startsWith("[consens.io, written by the app: the work was paused");
-    const said = paused ? says.find(({ ask }) => ask === this.log.asked) : mend ? says.find(({ mends }) => mends.some(({ holds }) => text.includes(holds))) : review ? says.find(({ ask }) => JSON.parse(text).question.includes(ask)) : says.find(({ ask }) => text.includes(ask));
+    const said = paused ? says.find(({ ask }) => ask === this.log.asked) : mend ? says.find(({ mends }) => mends.some(({ holds }) => text.includes(holds))) : review ? says.find(({ ask }) => JSON.parse(text).question.includes(ask)) : latest(says, text);
     if (!said) return super.ask(text, emit, given);
     this.log.push({ ...this.options, text, id: this.id });
     this.stopping = false;
@@ -61,12 +66,31 @@ class ScriptedSession extends FakeSession {
       emit({ k: "tool", id: `step-${i}`, name: "command", command, ...(this.stopping ? { state: "failed" } : { state: "succeeded", output, exit_code }) });
       if (this.stopping) return { k: "failed", code: "cancelled", session: this.id };
     }
-    for (const part of said.answer.match(/[^]{1,24}/g)) {
+    let { remembers, answer } = said;
+    if (remembers && !await this.canRemember()) [remembers, answer] = [null, said.without];
+    for (const part of answer.match(/[^]{1,24}/g)) {
       emit({ k: "text", text: part });
+      if (remembers) await this.remember(remembers.map((change) => (change.id ? { ...change, id: this.remembered } : change)));
+      remembers = null;
       await sleep(170);
     }
     emit({ k: "usage", input_tokens: 10, output_tokens: 5 });
-    return { k: "done", text: said.answer, model, session: this.id };
+    return { k: "done", text: answer, model, session: this.id };
+  }
+
+  async canRemember() {
+    if (this.options.memory) return true;
+    const { message } = this.options.tools ? await callTool(this.options.tools, "tools/list") : {};
+    return Boolean(message?.result.tools.some(({ name }) => name === "update_memory"));
+  }
+
+  /** As the model of each plan reaches the tool. `id: true` in a script is the memory it made last. */
+  async remember(changes) {
+    const input = { changes };
+    const { parts, failed } = this.options.memory ? await this.options.memory.call(input, new AbortController().signal)
+      : await callTool(this.options.tools, "tools/call", { name: "update_memory", arguments: input }).then(({ message: { result } }) => ({ parts: result.content.map(({ text }) => text), failed: result.isError }));
+    if (failed) throw new Error(parts[0]);
+    this.remembered = JSON.parse(parts[0]).changes[0].id;
   }
 
   noted({ work: notes = [] }, work = []) {

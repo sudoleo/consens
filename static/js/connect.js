@@ -80,6 +80,8 @@
       consensHelpers: raw.consens_helpers === true,
       // Whether an answer there can have pictures made at consens.
       consensImages: raw.consens_images === true,
+      // Whether an answer there can change the user's memory (docs/connect.md "Gedächtnis").
+      consensMemory: raw.consens_memory === true,
       // Whether it finds files of a chat's folder by their name (connect-files.js).
       files: raw.files === true,
       // Whether its running projects can be looked at from here (connect-projects.js). The server says it
@@ -762,6 +764,8 @@
       const sent = { ...only(body, ASK), chat_id: own.chat, bookmark_id: own.chat };
       // Looking for an answer begins nothing: it carries no level.
       if (sent.recover_only) { delete sent.project; delete sent.own_copy; }
+      // Only this page knows a temporary chat and one on the side; the server decides about the rest.
+      else if (!temporaryChats.has(body.chat_id) && state.devices.find(item => item.id === own.device)?.consensMemory) sent.consens_memory = true;
       return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: !sent.recover_only && signs(own.device, { ...projects.get(body.chat_id), ...sent.project }),
         options: { ...options, body: JSON.stringify(sent) } };
     }
@@ -830,9 +834,9 @@
   // allowance. Ids become this page's ids.
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
-    "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by"];
+    "client_request_id", "agent_answer_fixed_at", "unread_notes", "made_images", "asked_by", "agent_memory"];
   const FAILURE = ["code", "error_code", "resets_at", "retry_after", "resumable"];
-  const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold"]);
+  const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold", "memory"]);
 
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 

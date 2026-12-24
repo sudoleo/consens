@@ -81,8 +81,10 @@ const PROJECT_TOOLS = ["start_project", "running_project"];
 const PAGE_TOOLS = ["look_at_page", "act_on_page"];
 /** And with the image model of consens (pictures.mjs). */
 const PICTURE_TOOLS = ["create_image"];
+/** And with the person's memory at consens (memory.mjs). */
+const MEMORY_TOOLS = ["update_memory"];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
-export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...PICTURE_TOOLS];
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...PICTURE_TOOLS, ...MEMORY_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by

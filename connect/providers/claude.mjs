@@ -98,6 +98,8 @@ export function claudeModels(entries) {
 
 /** The program itself shows what became of the tasks it was given (helpers.mjs). */
 const OWN_TOOL = /^mcp__consens__/;
+/** What stands beside a call that only saves a memory is the answer already. */
+const BESIDE = "mcp__consens__update_memory";
 const TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 
 function toolInput(name, input, workspace) {
@@ -235,7 +237,7 @@ export class ClaudeTurn {
     if (event.type === "content_block_start") {
       if (event.content_block?.type === "text") this.answer.paragraph();
       if (event.content_block?.type === "tool_use") {
-        this.answer.setAside();
+        if (event.content_block.name !== BESIDE) this.answer.setAside();
         if (!OWN_TOOL.test(event.content_block.name)) this.drafts.begin(event.index, "json", TOOL_NAMES[event.content_block.name] || "");
       }
       if (event.content_block?.type === "thinking") {

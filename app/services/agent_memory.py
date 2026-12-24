@@ -423,6 +423,20 @@ def _clean_changes(raw, now: datetime) -> list[dict]:
     return changes[-CHANGE_LOG_LIMIT:]
 
 
+def _recorded(data: dict, change_id: str, now: datetime) -> dict | None:
+    """The result of a change that is in the log already, as ``apply`` gave it."""
+    entry = next((one for one in _clean_changes(data.get("changes"), now) if one.get("id") == change_id), None)
+    if entry is None:
+        return None
+    changes = []
+    for op in entry.get("ops") or []:
+        side = op.get("after") or op.get("before") or {}
+        changes.append({"change_id": change_id, "op": op["op"], "item_id": op["item_id"],
+                        "text": str(side.get("text") or ""), "group": clean_group(side.get("group"))})
+    return {"status": "applied", "revision": max(0, int(data.get("revision") or 0)), "change_id": change_id,
+            "changes": changes, "count": len(_clean_items(data.get("items"))), "ops": entry.get("ops") or []}
+
+
 def _bounded_log(log: list[dict]) -> list[dict]:
     """The newest records that fit CHANGE_LOG_LIMIT and CHANGE_LOG_BYTES (the newest always stays)."""
     log = log[-CHANGE_LOG_LIMIT:]
@@ -552,6 +566,7 @@ class MemorySnapshot:
     profile: dict = field(default_factory=user_memory.empty_profile)
     items: tuple = ()
     revision: int = 0
+    profile_revision: int = 0
     # A temporary chat (routers/agent.py): the user's memory is read as in
     # any chat and never changed, and the prompt says so.
     temporary: bool = False
@@ -633,6 +648,7 @@ class FirestoreAgentMemoryRepository:
                 profile=profile,
                 items=tuple(_clean_items(entries.get("items"))),
                 revision=max(0, int(entries.get("revision") or 0)),
+                profile_revision=max(0, int(raw_profile.get("revision") or 0)),
             )
         except Exception as exc:
             # Memory is optional: the answer goes out without it, never blocked.
@@ -643,7 +659,7 @@ class FirestoreAgentMemoryRepository:
     def apply(self, uid: str, changes: list[dict], *, origin: str, expected_revision: int | None = None,
               chat_ref=None, turn_ref=None, chat_id: str = "", turn_id: str = "",
                source: str = "", fence=None, now: datetime | None = None, clear_note: bool = False,
-               expected_profile_revision: int | None = None) -> dict:
+               expected_profile_revision: int | None = None, change_id: str = "") -> dict:
         """Apply normalized changes atomically. All or nothing.
 
         ``origin="agent"`` requires the opt-in in the same transaction and,
@@ -662,9 +678,14 @@ class FirestoreAgentMemoryRepository:
         all (memory_edit.py). ``fence(tx)`` runs after the tombstone check and
         before any write, may read and refuse, and returns ``commit``;
         ``commit(tx, result)`` writes after the change, only when there is one.
+        ``change_id``: the caller's own name for this change (connect_memory.py).
+        One that is in the log already was applied before: the answer to it got
+        lost on the way, so it is given once more and nothing is written.
         """
         if origin not in ORIGINS:
             raise ValueError("Invalid memory origin")
+        if change_id and not CHANGE_ID_RE.fullmatch(change_id):
+            raise ValueError("Invalid change id")
         now = (now or _utcnow()).astimezone(timezone.utc)
         entries_ref, profile_ref = self.entries_ref(uid), self.profile_ref(uid)
         result: dict = {}
@@ -678,6 +699,9 @@ class FirestoreAgentMemoryRepository:
             turn = turn_ref.get(transaction=tx) if turn_ref is not None else None
             data = (entries_snapshot.to_dict() or {}) if entries_snapshot.exists else {}
             revision = max(0, int(data.get("revision") or 0))
+            if change_id and (known := _recorded(data, change_id, now)):
+                result.update(known)
+                return
             if expected_revision is not None and int(expected_revision) != revision:
                 raise AgentMemoryError("revision_conflict",
                                        "Memory changed in another tab or through Agent. Reload to see the latest.",
@@ -707,9 +731,9 @@ class FirestoreAgentMemoryRepository:
                 result.update(status="unchanged", revision=revision, change_id=None,
                               changes=applied, count=len(items), **noted)
                 return
-            change_id = secrets.token_hex(8)
+            new_id = change_id or secrets.token_hex(8)
             log = _clean_changes(data.get("changes"), now)
-            log.append({"id": change_id, "at": now, "origin": origin, "chat_id": chat_id or None,
+            log.append({"id": new_id, "at": now, "origin": origin, "chat_id": chat_id or None,
                         "turn_id": turn_id or None, "ops": ops, "undone_at": None,
                         **({"source": source} if source else {}),
                         **({"note_cleared": True, "note_before": note} if note else {})})
@@ -725,19 +749,26 @@ class FirestoreAgentMemoryRepository:
             # The turn keeps only which memory changed, never its text: a memory
             # the user deletes later must not live on in every chat it touched.
             # The live note gets the texts from the SSE event instead.
-            summary = [{"change_id": change_id, "op": entry["op"], "item_id": entry["item_id"], "undone": False}
+            summary = [{"change_id": new_id, "op": entry["op"], "item_id": entry["item_id"], "undone": False}
                        for entry in applied if entry["op"] != "noop"]
             if turn_ref is not None:
                 previous = list(((turn.to_dict() or {}).get("agent_memory") or []))
                 tx.update(turn_ref, {"agent_memory": (previous + summary)[-MAX_CHANGES_PER_TURN:]})
-            result.update(status="applied", revision=next_revision, change_id=change_id,
-                          changes=[{"change_id": change_id, **entry} for entry in applied], count=len(items),
+            result.update(status="applied", revision=next_revision, change_id=new_id,
+                          changes=[{"change_id": new_id, **entry} for entry in applied], count=len(items),
                           ops=ops, **noted)
             if commit is not None:
                 commit(tx, result)
 
         self._transaction(operation)
+        if result.get("status") == "applied":
+            user_memory.changed(uid)
         return result
+
+    def recorded(self, uid: str, change_id: str, *, now: datetime | None = None) -> dict | None:
+        """What ``apply`` answered to the change of this name, None when there is none in the log."""
+        snapshot = user_memory._bounded_get(self.entries_ref(uid))
+        return _recorded((snapshot.to_dict() or {}) if snapshot.exists else {}, change_id, now or _utcnow())
 
     @staticmethod
     def _apply_ops(items: list[dict], changes: list[dict], *, origin: str, now: datetime):
@@ -864,6 +895,7 @@ class FirestoreAgentMemoryRepository:
             result.update(status="undone", revision=revision + 1, change_id=change_id)
 
         self._transaction(operation)
+        user_memory.changed(uid)
         return result
 
     @staticmethod
@@ -948,6 +980,8 @@ class FirestoreAgentMemoryRepository:
             result["change_id"] = change_id
 
         self._transaction(operation)
+        if result["written"]:
+            user_memory.changed(uid)
         return dict(result)
 
     def clear(self, uid: str, *, now: datetime | None = None) -> int:
@@ -965,6 +999,7 @@ class FirestoreAgentMemoryRepository:
             result["revision"] = revision + 1
 
         self._transaction(operation)
+        user_memory.changed(uid)
         return result["revision"]
 
     def trim_change_log(self, reference, *, now: datetime | None = None) -> bool:
@@ -1151,19 +1186,26 @@ conflicts with the request or may be out of date, and then in one short clause.
 Where a memory conflicts with the question or the evidence, the question and the
 evidence decide."""
 
-AUDIT_MEMORY_WRITE_PROMPT = """MEMORY UPDATES. The user lets you keep their memory across chats with
+_WRITE_WHAT = """MEMORY UPDATES. The user lets you keep their memory across chats with
 update_memory, so that in a later chat you know them the way a good personal
 assistant would: who they are and their situation, what they are working on,
 planning or following, how they want you to work, and what worked or failed
 for them. Keep what a later chat should know and could not read from its
 question, also when it shows only in a correction, in a yes to your offer for
 next time or across this chat, and update or delete a memory that turns out
-outdated or wrong. Give each memory its group. When this message gave you
+outdated or wrong. Give each memory its group."""
+# Where the app shows what stands beside a call as the answer. The user's own
+# Claude Code and Codex decide that themselves.
+_WRITE_WHEN = """When this message gave you
 such a thing, save it in the same step as your answer: text beside a call that
-only saves a memory is your answer, as beside a card. The user sees every
+only saves a memory is your answer, as beside a card."""
+_WRITE_SEEN = """The user sees every
 change while you work and in Settings and can undo it, so the answer itself
 need not mention it. Health, religion, political views and other sensitive
 details only when the user asks you to remember them."""
+
+AUDIT_MEMORY_WRITE_PROMPT = " ".join([_WRITE_WHAT, _WRITE_WHEN, _WRITE_SEEN])
+CONNECT_MEMORY_PROMPT = "\n\n".join([AUDIT_MEMORY_USE_PROMPT, " ".join([_WRITE_WHAT, _WRITE_SEEN])])
 
 AUDIT_MEMORY_READ_ONLY_PROMPT = """Memory is read-only for you: Agent memory updates are switched off (Settings >
 Memory, "Let Agent update memory")."""
@@ -1193,6 +1235,61 @@ def orchestrator_prompt(snapshot: MemorySnapshot) -> str:
 
 # --- Agent tools ------------------------------------------------------------
 
+def tool_description() -> str:
+    """The form in the description too: a description reaches the model with
+    every provider, the nested schema did not (DeepSeek V4.1 Flash, 2026-11-02,
+    as with create_document)."""
+    from app.services.agent_tools import argument_schema, argument_shape
+    return ("Save, update or delete the user's lasting memories; the user sees every change and can undo it. "
+            f"Arguments: {argument_shape(argument_schema(AuditUpdateMemoryArgs))}; add takes text and group, "
+            "update takes id with text, group or both, delete takes id.")
+
+
+def few_changes(changes) -> list:
+    changes = list(changes or [])
+    if len(changes) > MAX_CHANGES_PER_CALL:
+        raise MemoryRefused("too_many_changes",
+                            f"At most {MAX_CHANGES_PER_CALL} memory changes per call. Nothing was saved.")
+    return changes
+
+
+def turn_limit() -> MemoryRefused:
+    return MemoryRefused("turn_limit", f"At most {MAX_CHANGES_PER_TURN} memory changes per message.")
+
+
+def write_agent_changes(changes: list, write, *, counted) -> dict:
+    """The agent's changes checked and written, for a consens chat and for one
+    on the user's computer. Raises ``MemoryRefused`` with a model-readable
+    reason. ``write`` gets the normalized changes and calls ``apply``.
+    ``counted`` runs right before it: three calls with a malformed change used
+    up the message's changes with nothing saved."""
+    normalized = []
+    try:
+        for index, change in enumerate(changes):
+            try:
+                normalized.append(normalize_change(change, origin="agent"))
+            except AgentMemoryError as exc:
+                raise AgentMemoryError(exc.code, f"Change {index + 1}: {exc.message} Nothing was saved.") from None
+        counted()
+        return write(normalized)
+    except AgentMemoryError as exc:
+        raise MemoryRefused(exc.code, exc.message) from None
+    except MemoryRefused:
+        raise
+    except Exception as exc:
+        # Firestore down, contention, account deletion: only the category
+        # is logged, never memory text or evidence.
+        logging.warning("agent memory write failed category=%s", safe_exception(exc))
+        raise MemoryRefused("unavailable", "Memory could not be saved right now. Nothing was saved.") from None
+
+
+def tool_result(result: dict) -> dict:
+    """What the model reads after a change."""
+    return {"status": result["status"], "memory_count": result.get("count"),
+            "changes": [{"op": entry["op"], "id": entry["item_id"], "text": entry["text"], "group": entry.get("group")}
+                        for entry in result.get("changes", [])]}
+
+
 class MemoryTools:
     """Agent's memory tools for one turn; fenced by the opt-in and the turn."""
 
@@ -1212,17 +1309,10 @@ class MemoryTools:
         return bool(self.applied)
 
     def tools(self):
-        from app.services.agent_tools import ReadOnlyTool, argument_schema, argument_shape
+        from app.services.agent_tools import ReadOnlyTool
         if not self.writable:
             return []
-        # The form in the description too: a description reaches the model
-        # with every provider, the nested schema did not (DeepSeek V4.1 Flash,
-        # 2026-11-02, as with create_document).
-        return [ReadOnlyTool("update_memory", "Save, update or delete the user's lasting memories; the user "
-                             "sees every change and can undo it. Arguments: "
-                             f"{argument_shape(argument_schema(AuditUpdateMemoryArgs))}; add takes text and group, "
-                             "update takes id with text, group or both, delete takes id.", AuditUpdateMemoryArgs,
-                             self.update_memory)]
+        return [ReadOnlyTool("update_memory", tool_description(), AuditUpdateMemoryArgs, self.update_memory)]
 
     def update_memory(self, args, *, cancellation=None):
         return self.apply(args.changes)
@@ -1235,39 +1325,26 @@ class MemoryTools:
         """
         if not self.writable:
             raise MemoryRefused("auto_memory_off", "Agent memory updates are switched off for this user.")
-        changes = list(changes or [])
+        changes = few_changes(changes)
         if not changes:
             return {"status": "unchanged", "changes": []}
-        if len(changes) > MAX_CHANGES_PER_CALL:
-            raise MemoryRefused("too_many_changes",
-                                f"At most {MAX_CHANGES_PER_CALL} memory changes per call. Nothing was saved.")
         with self.lock:
             if self.proposed + len(changes) > MAX_CHANGES_PER_TURN:
-                raise MemoryRefused("turn_limit", f"At most {MAX_CHANGES_PER_TURN} memory changes per message.")
-        normalized = []
-        try:
-            for index, change in enumerate(changes):
-                try:
-                    normalized.append(normalize_change(change, origin="agent"))
-                except AgentMemoryError as exc:
-                    raise AgentMemoryError(exc.code, f"Change {index + 1}: {exc.message} Nothing was saved.") from None
-            # Counted once they are well-formed: three calls with a
-            # malformed change used up the message's changes with nothing saved.
+                raise turn_limit()
+
+        def count():
             with self.lock:
                 self.proposed += len(changes)
+
+        def write(normalized):
             loop = self.loop
-            result = self.repository.apply(
+            return self.repository.apply(
                 loop.uid, normalized, origin="agent",
                 chat_ref=loop.store._chat_ref(loop.uid, loop.chat_id),
                 turn_ref=loop.store._turn_ref(loop.uid, loop.chat_id, loop.turn_id),
                 chat_id=loop.chat_id, turn_id=loop.turn_id)
-        except AgentMemoryError as exc:
-            raise MemoryRefused(exc.code, exc.message) from None
-        except Exception as exc:
-            # Firestore down, contention, account deletion: only the category
-            # is logged, never memory text or evidence.
-            logging.warning("agent memory write failed category=%s", safe_exception(exc))
-            raise MemoryRefused("unavailable", "Memory could not be saved right now. Nothing was saved.") from None
+
+        result = write_agent_changes(changes, write, counted=count)
         changed = [entry for entry in result.get("changes", []) if entry["op"] != "noop"]
         if changed:
             with self.lock:
@@ -1276,10 +1353,7 @@ class MemoryTools:
             if outgoing is not None:
                 outgoing.put_nowait({"type": "memory", "changes": [
                     {**entry, "undone": False} for entry in changed]})
-        return {"status": result["status"], "memory_count": result.get("count"),
-                "changes": [{"op": entry["op"], "id": entry["item_id"], "text": entry["text"],
-                             "group": entry.get("group")}
-                            for entry in result.get("changes", [])]}
+        return tool_result(result)
 
     def mock_turn(self, question: str) -> None:
         """MOCK_LLM only: "Remember: <fact>" saves <fact>, for browser tests of the flow."""

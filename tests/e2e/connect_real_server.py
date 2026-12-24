@@ -1,4 +1,4 @@
-"""The real app for tests/e2e/test_connect_real.py and test_connect_checks_real.py: routes, line and Firestore
+"""The real app for tests/e2e/test_connect_real.py and the others with a real computer: routes, line and Firestore
 emulator are the shipped ones. Only Firebase's accounts and the mail server are
 not there. Never imported by production; the E2E profile rejects live projects.
 """

@@ -1,7 +1,8 @@
 // "Memory updated" while an Agent run is working: what Agent saved, changed or
 // forgot during that message, with Undo and a way into Settings > Memory. It
 // disappears once the answer is final (render without `running`); from then on
-// Settings > Memory is the place to review and undo. The server is the only
+// Settings > Memory is the place to review and undo. In a chat on the user's
+// computer it stays (`plan`). The server is the only
 // state, and the saved turn keeps no memory texts (only which entry changed),
 // so the live list comes from the SSE ``memory`` events.
 (function () {
@@ -11,7 +12,7 @@
   // Undos confirmed in this page, so a re-render before the saved turn is
   // reloaded never offers Undo again for the same change.
   const undone = new Set();
-  const VERBS = { add: 'Saved', update: 'Updated', delete: 'Forgot' };
+  const VERBS = { add: 'Saved:', update: 'Updated:', delete: 'Forgot:' };
 
   function icon() {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -24,9 +25,11 @@
     return svg;
   }
 
+  const known = changes => (Array.isArray(changes) ? changes : [])
+    .filter(change => change && VERBS[change.op] && /^[0-9a-f]{16}$/.test(change.change_id || ''));
   function normalize(changes) {
-    return (Array.isArray(changes) ? changes : [])
-      .filter(change => change && VERBS[change.op] && typeof change.text === 'string' && /^[0-9a-f]{16}$/.test(change.change_id || ''))
+    return known(changes)
+      .filter(change => typeof change.text === 'string')
       .map(change => ({ ...change, undone: change.undone === true || undone.has(change.change_id) }));
   }
 
@@ -73,27 +76,52 @@
       item.classList.toggle('is-undone', change.undone);
       const verb = document.createElement('span');
       verb.className = 'agent-memory-verb';
-      verb.textContent = `${VERBS[change.op]}:`;
+      verb.textContent = VERBS[change.op];
       const text = document.createElement(change.op === 'delete' || change.undone ? 's' : 'span');
+      // The user's own words, whatever language the page has.
+      text.dataset.i18nSkip = '';
       text.textContent = change.text;
       item.append(verb, ' ', text);
       return item;
     }));
-    const pending = [...new Set(active.map(change => change.change_id))];
+    const pending = [...new Set(active.filter(change => change.undoable !== false).map(change => change.change_id))];
     view.undo.hidden = !pending.length;
     view.undo.disabled = view.busy;
     view.undo.dataset.changes = pending.join(',');
     view.note.hidden = !changes.length;
   }
 
-  function render(body, { key = '', changes = [], running = false } = {}) {
+  // The answer whose changes stand under a body, in a chat on the user's computer.
+  const own = new WeakMap();
+  // `plan`: a chat on the user's computer. There the note stays under the
+  // finished answer, and `changes` say only which they are: their words come
+  // from the account (connect-memory.js), never from that computer.
+  function render(body, { key = '', changes, running = false, plan = false } = {}) {
     if (!body) return;
+    const refs = plan ? known(changes) : [];
+    own.set(body, refs.length ? key : null);
+    if (refs.length) {
+      const view = views.get(body);
+      if (view && view.key !== key && !refs.every(ref => view.changes.some(change => change.change_id === ref.change_id))) view.note.remove();
+      notes(() => App.connectMemory.show(body, key, refs));
+      return;
+    }
     // The note belongs to the working phase. The finished answer stays clean;
     // the activity row ("Updated memory") and Settings > Memory keep the record.
     if (!running) {
       views.get(body)?.note.remove();
       return;
     }
+    draw(body, { key, changes });
+  }
+
+  function place(body, note) {
+    const review = body._agentReview?.parentNode && body._agentReview.parentNode === body.parentNode ? body._agentReview : null;
+    const anchor = review || body;
+    if (anchor.nextElementSibling !== note) anchor.after(note);
+  }
+
+  function draw(body, { key, changes }) {
     let view = views.get(body);
     if (!view) {
       const note = document.createElement('div');
@@ -132,16 +160,13 @@
     sync(view);
     // Live answers show the note as soon as Agent saved something, which is
     // usually before the answer is written; it stays below the answer.
-    view.note.dataset.running = running ? 'true' : '';
-    const review = body._agentReview?.parentNode && body._agentReview.parentNode === body.parentNode ? body._agentReview : null;
-    const anchor = review || body;
-    if (anchor.nextElementSibling !== view.note) anchor.after(view.note);
+    place(body, view.note);
   }
 
   // Live SSE ``memory`` event: append to the run's list, newest last.
   function receive(list, event) {
     let added = false;
-    for (const change of normalize(event?.changes)) {
+    for (const change of known(event?.changes)) {
       if (!list.some(item => item.change_id === change.change_id && item.item_id === change.item_id && item.op === change.op)) {
         list.push(change);
         added = true;
@@ -152,98 +177,15 @@
     return list;
   }
 
-  // A quiet hint for accounts that have not let Agent update memory yet: from
-  // the second finished answer in this browser, under at most three answers,
-  // until switched on or dismissed. One click turns on "Let Agent update
-  // memory"; it stays opt-in. Whether the hint fits comes from the turn's own
-  // settings, so no extra read: only an explicit `memory.hint === true` (memory
-  // readable, in use, opt-in off). `auto === false` alone is no reason: it is
-  // also false for a deliberately paused memory and for a turn whose memory
-  // read failed. Older turns without the marker show nothing.
-  const HINT_KEY = 'consensio.memoryHint.v1';
-  const HINT_FROM_ANSWER = 2;
-  const HINT_MAX_SHOWN = 3;
-  const hints = new WeakMap();
-  const counted = new Set();
-  function hintState() {
-    try { return { answers: 0, shown: 0, off: false, ...JSON.parse(localStorage.getItem(HINT_KEY) || '{}') }; }
-    catch (_) { return { answers: 0, shown: 0, off: true }; }
-  }
-  function saveHintState(value) {
-    try { localStorage.setItem(HINT_KEY, JSON.stringify(value)); } catch (_) { /* hint just reappears */ }
-  }
-  function dismissNudge() {
-    saveHintState({ ...hintState(), off: true });
+  // The hint that Agent can remember (memory-hint.js) and what stands under an
+  // answer of a chat on the user's computer (connect-memory.js) come when they
+  // are first needed, and one after the other in the order they were asked for.
+  const notes = run => App.later.load('memory-notes', { quiet: true }).then(there => there && run());
+  let hinted = false;
+  function nudge(body, turn = {}) {
+    hinted ||= turn.finished === true && turn.memory?.hint === true;
+    if (hinted) notes(() => App.memoryHint.show(body, turn));
   }
 
-  function nudge(body, { key = '', finished = false, memory = null } = {}) {
-    if (!body) return;
-    let view = hints.get(body);
-    if (view && view.key !== key) { view.note.remove(); hints.delete(body); view = null; }
-    if (view) { place(body, view.note); return; }
-    if (!finished || !memory || memory.hint !== true || !key) return;
-    let state = hintState();
-    if (!counted.has(key)) {
-      counted.add(key);
-      state = { ...state, answers: state.answers + 1 };
-      saveHintState(state);
-    }
-    if (state.off || state.answers < HINT_FROM_ANSWER || state.shown >= HINT_MAX_SHOWN) return;
-    saveHintState({ ...state, shown: state.shown + 1 });
-    window.App?.trackAppEvent?.('app_memory_hint', { action: 'shown' });
-
-    const note = document.createElement('div');
-    note.className = 'agent-memory-note agent-memory-hint';
-    const head = document.createElement('div');
-    head.className = 'agent-memory-head';
-    const text = document.createElement('span');
-    text.textContent = 'Agent can remember details you share, like your diet or your job, and use them in later chats.';
-    const on = document.createElement('button');
-    on.type = 'button';
-    on.className = 'text-link';
-    on.textContent = 'Turn on';
-    const later = document.createElement('button');
-    later.type = 'button';
-    later.className = 'text-link';
-    later.textContent = 'Not now';
-    const status = document.createElement('span');
-    status.className = 'agent-memory-status';
-    status.setAttribute('role', 'status');
-    head.append(icon(), text, on, later, status);
-    note.append(head);
-    view = { note, key };
-    hints.set(body, view);
-    later.addEventListener('click', () => {
-      dismissNudge();
-      window.App?.trackAppEvent?.('app_memory_hint', { action: 'dismissed' });
-      note.remove(); hints.delete(body);
-    });
-    on.addEventListener('click', async () => {
-      on.disabled = later.disabled = true;
-      status.textContent = 'Turning on…';
-      const ok = await window.App?.userMemory?.enableAgentMemory?.();
-      if (!ok) {
-        on.disabled = later.disabled = false;
-        status.textContent = 'Could not turn it on. You can do it in Settings › Memory.';
-        return;
-      }
-      dismissNudge();
-      text.textContent = 'Memory is on. Agent saves what you share; review or undo any change in Settings › Memory.';
-      const manage = document.createElement('button');
-      manage.type = 'button';
-      manage.className = 'text-link';
-      manage.textContent = 'Manage memory';
-      manage.addEventListener('click', openSettings);
-      status.textContent = '';
-      on.replaceWith(manage); later.remove();
-    });
-    place(body, note);
-  }
-  function place(body, note) {
-    const review = body._agentReview?.parentNode && body._agentReview.parentNode === body.parentNode ? body._agentReview : null;
-    const anchor = review || body;
-    if (anchor.nextElementSibling !== note) anchor.after(note);
-  }
-
-  App.agentMemory = { render, receive, nudge, dismissNudge };
+  App.agentMemory = { render, draw, wanted: body => own.get(body), receive, nudge, dismissNudge: () => notes(() => App.memoryHint.dismiss()), icon, place, openSettings };
 })();

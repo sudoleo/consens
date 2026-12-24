@@ -11,8 +11,8 @@ const MODEL = /^consens:([^\s]{1,140})$/;
 const MOST = 4;
 const LABEL_CHARS = 80;
 const SAVE_EVERY = 2000;
-/** As long as the server keeps what a message allowed. */
-const ALLOWED = 60 * 60_000;
+/** As long as the server keeps what a message allowed, at most (connect_memory.py). */
+const ALLOWED = 6 * 60 * 60_000;
 /** The server reads messages of up to 1 MiB. */
 const TASK_BYTES = 1_000_000;
 

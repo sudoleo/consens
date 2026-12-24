@@ -651,7 +651,7 @@
           ended: basis.currentTurn?.status !== 'pending' });
       App.passageCheck?.apply(document.getElementById("agentAnswerBody"), basis.currentTurn?.agent_review);
       App.agentMemory?.render(document.getElementById('agentAnswerBody'), {
-        key: `${basis.chatId}:${basis.turnId}`, changes: basis.currentTurn?.agent_memory,
+        key: `${basis.chatId}:${basis.turnId}`, changes: basis.currentTurn?.agent_memory, plan: Boolean(basis.currentTurn?.plan_chat),
       });
       App.agentMemory?.nudge(document.getElementById('agentAnswerBody'), { key: `${basis.chatId}:${basis.turnId}` });
       App.agentWatch?.render(document.getElementById('agentAnswerBody'), { key: `${basis.chatId}:${basis.turnId}`,
@@ -1446,7 +1446,7 @@
     // result card above the answer.
     App.passageCheck?.apply(answerBody, state.completedTurn?.agent_review || liveReview);
     // Memory changes appear as soon as Agent made them, not only at the end.
-    App.agentMemory?.render(answerBody, { key: context.runId, running,
+    App.agentMemory?.render(answerBody, { key: context.runId, running, plan: Boolean(planRun(context)),
       changes: state.completedTurn?.agent_memory || context.metadata.agentMemory || [] });
     App.agentMemory?.nudge(answerBody, { key: context.runId,
       finished: stands && state.completedTurn?.status === 'completed', memory: state.completedTurn?.agent_settings?.memory });

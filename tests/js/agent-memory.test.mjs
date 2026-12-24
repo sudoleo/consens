@@ -151,57 +151,77 @@ describe("Hint under an Agent answer", () => {
   // The turn's content-free marker: memory readable, in use, opt-in off.
   const off = { used: false, auto: false, hint: true };
   function boot() {
-    const ctx = bootSettings(["static/js/agent-memory.js"], ANSWER);
+    const ctx = bootSettings(["static/js/agent-memory.js", "static/js/memory-hint.js"], ANSWER);
     ctx.window.App.trackAppEvent = vi.fn();
+    ctx.window.App.later = { load: vi.fn(async () => true) };
+    ctx.nudge = async (...given) => { ctx.window.App.agentMemory.nudge(ctx.body, ...given); await settle(); };
     ctx.body = ctx.document.getElementById("agentAnswerBody");
     ctx.hint = () => ctx.document.querySelector(".agent-memory-hint");
     return ctx;
   }
 
-  it("starts at the second finished answer, never while running or with memory updates on", () => {
+  it("starts at the second finished answer, never while running or with memory updates on", async () => {
     const ctx = boot();
-    const { nudge } = ctx.window.App.agentMemory;
-    nudge(ctx.body, { key: "run-1", finished: true, memory: off });
+    const { nudge } = ctx;
+    await nudge({ key: "run-1", finished: true, memory: off });
     expect(ctx.hint()).toBeNull();
-    nudge(ctx.body, { key: "run-2", finished: false, memory: off });
+    await nudge({ key: "run-2", finished: false, memory: off });
     expect(ctx.hint()).toBeNull();
-    nudge(ctx.body, { key: "run-3", finished: true, memory: { used: true, auto: true, hint: false } });
+    await nudge({ key: "run-3", finished: true, memory: { used: true, auto: true, hint: false } });
     expect(ctx.hint()).toBeNull();
-    nudge(ctx.body, { key: "run-4", finished: true, memory: off });
+    await nudge({ key: "run-4", finished: true, memory: off });
     expect(ctx.hint().textContent).toContain("Agent can remember details you share");
     // A re-render of the same answer keeps it; another answer clears it.
-    nudge(ctx.body, { key: "run-4", finished: true, memory: off });
+    await nudge({ key: "run-4", finished: true, memory: off });
     expect(ctx.document.querySelectorAll(".agent-memory-hint")).toHaveLength(1);
-    nudge(ctx.body, { key: "saved:turn" });
+    await nudge({ key: "saved:turn" });
     expect(ctx.hint()).toBeNull();
     ctx.dom.window.close();
   });
 
-  it("shows at most three times and never again after Not now", () => {
+  it("shows at most three times and never again after Not now", async () => {
     const ctx = boot();
-    const { nudge } = ctx.window.App.agentMemory;
-    for (let i = 1; i <= 6; i += 1) nudge(ctx.body, { key: `run-${i}`, finished: true, memory: off });
+    const { nudge } = ctx;
+    for (let i = 1; i <= 6; i += 1) await nudge({ key: `run-${i}`, finished: true, memory: off });
     const state = JSON.parse(ctx.window.localStorage.getItem("consensio.memoryHint.v1"));
     expect(state.shown).toBe(3);
     ctx.window.localStorage.setItem("consensio.memoryHint.v1", JSON.stringify({ answers: 5, shown: 0, off: false }));
-    nudge(ctx.body, { key: "run-7", finished: true, memory: off });
+    await nudge({ key: "run-7", finished: true, memory: off });
     [...ctx.hint().querySelectorAll("button")].find(b => b.textContent === "Not now").click();
     expect(ctx.hint()).toBeNull();
-    nudge(ctx.body, { key: "run-8", finished: true, memory: off });
+    await nudge({ key: "run-8", finished: true, memory: off });
     expect(ctx.hint()).toBeNull();
     ctx.dom.window.close();
   });
 
-  it("never shows for paused memory, a failed memory read or older turns without the marker", () => {
+  it("never shows for paused memory, a failed memory read or older turns without the marker", async () => {
     const ctx = boot();
-    const { nudge } = ctx.window.App.agentMemory;
+    const { nudge } = ctx;
     ctx.window.localStorage.setItem("consensio.memoryHint.v1", JSON.stringify({ answers: 3, shown: 0, off: false }));
     // Paused and unreadable memory both have auto === false; neither may get the hint.
-    nudge(ctx.body, { key: "paused", finished: true, memory: { used: false, auto: false, hint: false } });
+    await nudge({ key: "paused", finished: true, memory: { used: false, auto: false, hint: false } });
     expect(ctx.hint()).toBeNull();
-    nudge(ctx.body, { key: "older-turn", finished: true, memory: { used: false, auto: false } });
+    await nudge({ key: "older-turn", finished: true, memory: { used: false, auto: false } });
     expect(ctx.hint()).toBeNull();
     expect(JSON.parse(ctx.window.localStorage.getItem("consensio.memoryHint.v1")).shown).toBe(0);
+    ctx.dom.window.close();
+  });
+
+  it("asks for its file only once an answer has a reason for it, and is right about the answer that is there then", async () => {
+    const ctx = boot();
+    const { App } = ctx.window;
+    ctx.window.localStorage.setItem("consensio.memoryHint.v1", JSON.stringify({ answers: 3, shown: 0, off: false }));
+    let arrive;
+    App.later.load = vi.fn(() => arriving);
+    const arriving = new Promise(resolve => { arrive = resolve; });
+    await ctx.nudge({ key: "run-1", finished: true, memory: { hint: false } });
+    expect(App.later.load).not.toHaveBeenCalled();
+    await ctx.nudge({ key: "run-2", finished: true, memory: off });
+    expect(App.later.load).toHaveBeenCalledWith("memory-notes", { quiet: true });
+    await ctx.nudge({ key: "another chat" });
+    arrive(true);
+    await settle();
+    expect(ctx.hint()).toBeNull();
     ctx.dom.window.close();
   });
 
@@ -211,7 +231,7 @@ describe("Hint under an Agent answer", () => {
     await open(ctx);
     ctx.server.revision = 5;
     ctx.window.localStorage.setItem("consensio.memoryHint.v1", JSON.stringify({ answers: 3, shown: 0, off: false }));
-    ctx.window.App.agentMemory.nudge(ctx.body, { key: "run-9", finished: true, memory: off });
+    await ctx.nudge({ key: "run-9", finished: true, memory: off });
     const before = ctx.server.calls.length;
     [...ctx.hint().querySelectorAll("button")].find(b => b.textContent === "Turn on").click();
     await vi.waitFor(() => expect(ctx.hint().textContent).toMatch(/Memory is on|Could not/));
@@ -237,7 +257,7 @@ describe("Hint under an Agent answer", () => {
     const field = editRole(ctx, "Half-typed draft");
     ctx.server.revision = 5;
     ctx.window.localStorage.setItem("consensio.memoryHint.v1", JSON.stringify({ answers: 3, shown: 0, off: false }));
-    ctx.window.App.agentMemory.nudge(ctx.body, { key: "run-11", finished: true, memory: off });
+    await ctx.nudge({ key: "run-11", finished: true, memory: off });
     const before = ctx.server.calls.length;
     [...ctx.hint().querySelectorAll("button")].find(b => b.textContent === "Turn on").click();
     await vi.waitFor(() => expect(ctx.hint().textContent).toMatch(/Memory is on|Could not/));
@@ -257,7 +277,7 @@ describe("Hint under an Agent answer", () => {
     const ctx = boot();
     ctx.server.profile = { ...ctx.server.profile, enabled: false };
     ctx.window.localStorage.setItem("consensio.memoryHint.v1", JSON.stringify({ answers: 3, shown: 0, off: false }));
-    ctx.window.App.agentMemory.nudge(ctx.body, { key: "run-10", finished: true, memory: off });
+    await ctx.nudge({ key: "run-10", finished: true, memory: off });
     [...ctx.hint().querySelectorAll("button")].find(b => b.textContent === "Turn on").click();
     await vi.waitFor(() => expect(ctx.hint().textContent).toContain("Could not turn it on"));
     expect(ctx.server.calls.some(call => call.method === "PUT")).toBe(false);
