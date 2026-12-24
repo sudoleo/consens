@@ -55,7 +55,7 @@ GAME_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title
   document.onfullscreenchange = () => { said.full = Boolean(document.fullscreenElement); show(); };
   c.onclick = () => { try { navigator.getGamepads(); said.pads = true; } catch (error) { said.pads = error.name; }
     Promise.resolve(c.requestPointerLock()).catch(error => { said.lock = error.name; show(); }); };
-  c.oncontextmenu = event => { event.preventDefault(); c.requestFullscreen().catch(error => { said.full = error.name; show(); }); };
+  onkeydown = event => { if (event.key === 'f') c.requestFullscreen().catch(error => { said.full = error.name; show(); }); };
   show();
 </script></body></html>"""
 
@@ -436,7 +436,8 @@ def test_a_game_has_what_a_game_needs(browser, page_server, host):
         # it says SecurityError.
         assert json.loads(out.text_content())['lock'] in (True, 'WrongDocumentError')
         expect(out).to_contain_text('"pads":true')
-        frame.locator('#c').click(button='right')
+        # By a key: while the mouse is taken, Chrome tells a page of no contextmenu.
+        page.keyboard.press('f')
         expect(out).to_contain_text('"full":true')
         assert not errors, errors
     finally:
