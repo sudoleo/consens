@@ -93,13 +93,15 @@ html.has-tasks .sidebar-tasks { display: block; }
 .tasks-section-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: 0 0 4px; }
 .tasks-heading { margin: 0; color: var(--ink-3); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); line-height: 1.5; text-align: left; }
 .tasks-list { margin: 0; padding: 0; list-style: none; }
-.tasks-row { position: relative; margin: 0 -12px; }
+.tasks-row {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin: 0 -12px;
+  border-radius: var(--radius-md, 14px); transition: background-color var(--dur-press) var(--ease-standard);
+}
 .tasks-open {
   display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; column-gap: 14px; align-items: center;
   width: 100%; min-height: 66px; padding: 11px 12px;
   border: 0; border-radius: var(--radius-md, 14px); background: transparent;
   color: var(--ink); cursor: pointer; font: inherit; text-align: left;
-  transition: background-color var(--dur-press) var(--ease-standard);
 }
 .tasks-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .tasks-sign { justify-self: center; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 30%, transparent); }
@@ -113,11 +115,9 @@ html.has-tasks .sidebar-tasks { display: block; }
 .tasks-words:empty { display: none; }
 .tasks-mark :is(img, svg, .model-mark) { display: block; width: 16px; height: 16px; }
 .tasks-time { min-width: 56px; color: var(--ink-3); font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; text-align: right; }
-/* Going on is what such a row is there for, so its button always shows. */
-.tasks-row > .tasks-go {
-  position: absolute; top: 50%; right: 12px; translate: 0 -50%;
-}
-.tasks-row:has(> .tasks-go:not([hidden])) .tasks-open { padding-right: 124px; }
+/* Going on is what such a row is there for, so its button always shows. It has
+   its own column: how wide its word is depends on the language. */
+.tasks-row > .tasks-go { margin-right: 12px; }
 .tasks-row:has(> .tasks-go:not([hidden])) .tasks-time { display: none; }
 /* Stop stands where the time does, under the pointer or the focus. */
 .tasks-stop {
@@ -131,7 +131,7 @@ html.has-tasks .sidebar-tasks { display: block; }
 .tasks-stop:focus-visible { opacity: 1; outline: var(--focus-ring); outline-offset: 2px; }
 .tasks-row:has(.tasks-stop:focus-visible) .tasks-time { visibility: hidden; }
 @media (hover: hover) and (pointer: fine) {
-  .tasks-row:hover .tasks-open { background: var(--hover); }
+  .tasks-row:hover { background: var(--hover); }
   .tasks-row:hover .tasks-stop { opacity: 1; }
   .tasks-row:hover:has(.tasks-stop:not([hidden])) .tasks-time { visibility: hidden; }
   .tasks-stop:hover { background: var(--well); }

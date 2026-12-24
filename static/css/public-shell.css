@@ -21,11 +21,6 @@ body {
 .share-report-toggle,
 .share-follow-form input,
 .share-report-form input,
-.watch-position-map,
-.watch-position-cluster,
-.watch-chart-scroll,
-.watch-trajectory-scroll,
-.watch-history-latest,
 .button-primary,
 .button-secondary,
 .hub-arrow {
@@ -43,8 +38,7 @@ body {
    drop shadow.
    -------------------------------------------------------------------------- */
 .share-scoreboard,
-.share-related-item,
-.watch-history-latest {
+.share-related-item {
   border: 0;
   background: var(--surface);
 }
@@ -126,25 +120,11 @@ body {
    same left edge as the question. Fills stay only where something really is
    an object: chips, toggles, buttons, inputs and the amber teaser rail.
    -------------------------------------------------------------------------- */
-.share-shell .share-scoreboard,
-.share-shell .watch-chart-scroll,
-.share-shell .watch-trajectory-scroll,
-.share-shell .watch-history-latest {
+.share-shell .share-scoreboard {
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-
-/* Die Positionskarte ist hier keine Karte in der Karte: sie erbt die
-   Sektionsflaeche, ihre Cluster behalten nur die Schiene. (Auf den kuratierten
-   Topic-Seiten bleibt sie ein eigener Block -- dort sitzt sie in einer Karte.) */
-.share-shell .watch-position-map {
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.share-shell .watch-position-cluster { background: transparent; }
 
 /* Der Kopfbereich traegt seine eigene Trennung (Frage, Zustand, Umschalter);
    ein zweiter Strich direkt darunter waere eine Linie ohne Aussage. */
@@ -152,10 +132,6 @@ body {
   padding-left: 0;
   padding-right: 0;
 }
-
-/* Die sticky erste Spalte muss decken, sonst scrollt Text unter ihr durch --
-   also die Seitenfarbe statt eines eigenen Tons. */
-.share-shell .watch-trajectory th:first-child { background: var(--ground); }
 
 /* A notice reads like every other section: its heading says what it
    is; a dark rail would make it a box of its own kind. */
@@ -200,9 +176,7 @@ body {
 .share-model-chip,
 .share-sources-toggle,
 .share-citation-toggle,
-.share-report-toggle,
-.watch-event-major,
-.watch-dimension-type {
+.share-report-toggle {
   border: 0;
   background: var(--surface-2);
   color: var(--ink-2);
@@ -262,26 +236,6 @@ body {
    two things across the product.
    -------------------------------------------------------------------------- */
 
-.watch-position-map {
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-
-.watch-position-cluster {
-  border-left: 2px solid var(--agree);
-  background: var(--surface-2);
-}
-
-.watch-position-cluster:nth-child(even) { border-left-color: var(--partial); }
-
-.watch-event-major {
-  background: var(--dispute-bg);
-  color: var(--dispute);
-}
-
-.dark-mode .watch-event-major { color: var(--dispute); }
-
 /* "The models contradict each other" teaser: amber rail, shared amber. */
 .share-diff-teaser {
   border: 0;
@@ -329,12 +283,6 @@ body {
    but they use the shared --line-soft so they sit at the same weight as
    every other hairline on the page.
    -------------------------------------------------------------------------- */
-.watch-chart-scroll,
-.watch-trajectory-scroll {
-  border: 0;
-  background: var(--surface);
-  border-radius: var(--radius-md);
-}
 
 .watch-grid { stroke: var(--line); }
 .watch-chart-line { stroke: var(--ink-2); }
@@ -346,25 +294,8 @@ body {
 /* --------------------------------------------------------------------------
    8. Topics (/topics, /topics/{slug})
 
-   topics.css resolves its shadows to none through the shared tokens. This
-   section overrides three things the rest of the product does not do: a
-   framed card with an accent wash in its corner, two panels painted a
-   hardcoded near-black in BOTH themes, and a private amber for the
-   "superseded" notice.
+   topics.css resolves its shadows to none through the shared tokens.
    -------------------------------------------------------------------------- */
-.topic-card {
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  transition: background-color var(--dur-state) var(--ease-standard);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .topic-card:hover {
-    transform: none;
-    background: var(--raise-hover);
-  }
-}
 
 .src-embed {
   border: 0;
@@ -372,61 +303,6 @@ body {
   background: var(--surface);
 }
 
-/* An inverted panel is a fourth surface value the system does not have. Both
-   of these become ordinary panels that follow the theme like everything
-   else, so the page does not flip to near-black in light mode. */
-.topic-explainer,
-.topic-follow-card {
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.topic-explainer-copy,
-.topic-follow-status { color: var(--ink-2); }
-
-.topic-follow-card input {
-  border: 0;
-  background: var(--well);
-  color: var(--ink);
-}
-
-.topic-follow-card input::placeholder { color: var(--ink-3); }
-
-.topic-follow-card button {
-  background: var(--accent);
-  color: var(--ground);
-}
-
-/* Superseded run: the shared amber, and a rail rather than a tinted box. */
-.topic-version-notice {
-  border-left: 2px solid var(--partial);
-  background: var(--partial-bg);
-  color: var(--ink-2);
-}
-
-/* The card footer is a line of text, not a filled bar: painting it
-   --surface-2 would lay a page-coloured block across the bottom of every card. */
-.topic-card-link {
-  border: 0;
-  border-top: 1px solid var(--line-soft);
-  background: none;
-  color: var(--ink-2);
-}
-
-.topic-consensus th,
-.topic-consensus td { border: 1px solid var(--line-soft); }
-
-.topics-method i {
-  background: var(--agree);
-  box-shadow: none;
-}
-
-.timeline-dot { box-shadow: 0 0 0 1px var(--line); }
-.topic-timeline .is-selected .timeline-dot { box-shadow: 0 0 0 3px var(--line); }
-
 @media (prefers-reduced-motion: reduce) {
-  .hub-item,
-  .topic-card { transition: none; }
+  .hub-item { transition: none; }
 }

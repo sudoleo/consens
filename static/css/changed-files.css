@@ -31,7 +31,7 @@ button.changed-files-file { cursor: pointer; }
 .changed-files .changed-files-stays { padding: 0 0 12px 30px; }
 .changed-files .changed-files-one { padding-left: 30px; }
 .changed-files-turn { flex: none; margin-left: auto; }
-.changed-files-item.is-back :is(.changed-files-base, .file-diff-stat) { opacity: 0.55; }
+.changed-files-item.is-back :is(.changed-files-base, .file-diff-stat > *) { color: var(--ink-3); }
 .changed-files button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 @media (hover: hover) and (pointer: fine) {
   .changed-files-all:hover { color: var(--ink); }

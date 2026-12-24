@@ -704,7 +704,7 @@ body.is-guest .sidebar-search-box {
 .sidebar-quota.is-open { display: block; }
 .sidebar-quota > h2 { margin: 0 0 20px; color: var(--ink); font-size: 17px; font-weight: 640; line-height: 22px; letter-spacing: -0.017em; text-align: left; }
 
-.limits { display: grid; color: var(--ink); letter-spacing: -0.006em; }
+.limits { display: grid; grid-template-columns: minmax(0, 1fr); color: var(--ink); letter-spacing: -0.006em; }
 .limits-source + .limits-source { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line-soft); }
 .limits-head { display: flex; align-items: center; gap: 9px; min-height: 22px; margin-bottom: 14px; font-size: 14px; }
 .limits-head b { font-weight: 600; letter-spacing: -0.011em; }
