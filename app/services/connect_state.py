@@ -71,6 +71,12 @@ def undo_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
+def copies_of(value: object) -> int:
+    """Which form of "a chat has a copy of the project of its own" the program
+    knows (connect/projects.mjs), 0 for none."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
 def outdated(version: object) -> bool:
     match = _VERSION.fullmatch(version) if isinstance(version, str) else None
     minimum = _VERSION.fullmatch(MINIMUM_VERSION)

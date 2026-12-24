@@ -199,6 +199,8 @@ class Line:
         self.projects = 0
         # Whether it takes back what an answer changed in a project.
         self.undo = 0
+        # Whether a chat can work in a copy of its project there.
+        self.copies = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

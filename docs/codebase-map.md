@@ -13479,12 +13479,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `kept.mjs` (`Kept.before`/`after`, gerufen aus `Runs.drive`, `conclude` und `recover`) legt vorher
   ab, was der Nutzer selbst an diesen Dateien geändert hatte, und trägt danach in `turn.changes`
   ein, wovon etwas weg ist. Helfer arbeiten direkt im Projekt. **Von selbst schreibt ins Projekt nur das Programm des Anbieters, nie
-  dieses.** Welcher Ordner das Projekt ist, sagt `Runs.projectOf` aus der Zugriffsstufe des Chats.
+  dieses.** Auf Wunsch hat ein Chat eine eigene Kopie (`twin`, angelegt von `Runs.parted` vor der Antwort;
+  [Vertrag](connect.md#ein-chat-in-eigener-kopie)): `take`/`untake` schreiben auf Klick über `Undo.step`, `rejoin` gibt
+  sie auf, `clashes`/`merged` lassen das Modell in der Kopie zusammenführen, `sync`/`recover` richten nach jedem
+  Schreiben und nach einem Absturz die Schichten in `project.mjs` (`layer`, `among`). Welcher Ordner das Projekt ist, sagt `Runs.projectOf` aus der Zugriffsstufe des Chats.
   Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
   `join`) und `ignored.mjs` (`.gitignore` ohne git). In fremden Ordnern liest nur `readPlain` aus
   `workspace.mjs`: Es folgt keiner Verknüpfung.
-  Tests: `tests/connect/{together,projects,project}.test.mjs`.
+  Tests: `tests/connect/{together,projects,project,twin}.test.mjs`.
   Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
   Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann.
 - `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her

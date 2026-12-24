@@ -81,7 +81,7 @@ export class FakeSession {
     }
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
-    const [question, missing = ""] = text.replace(/\n\n<(taken_back_\w+)>[^]*?<\/\1>/, "").split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
+    const [question, missing = ""] = text.replace(/\n\n<((?:taken_back|copy_discarded|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, "").split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
     const [, saves] = /^(save|write|run) \{/.exec(question) || [];
     const hands = saves || /^(?:delegate|use) /.test(question);
     // A reviewer goes by the question alone: the log of the work has words like these as well.

@@ -297,16 +297,17 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.close()
 
 
-def test_the_list_says_whether_a_program_takes_changes_back(server):
+@pytest.mark.parametrize("name", ["undo", "copies"])
+def test_the_list_says_whether_a_program_takes_changes_back_and_keeps_copies(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
-    computer = server.connected(hello={"undo": 1})
-    assert listed()["undo"] == 1
+    computer = server.connected(hello={name: 1})
+    assert listed()[name] == 1
     computer.close()
     until(lambda: not listed()["online"])
     for said in (None, "1", True, -1):
-        older = Computer(server, computer.token, hello={} if said is None else {"undo": said})
+        older = Computer(server, computer.token, hello={} if said is None else {name: said})
         older.next("welcome")
-        assert "undo" not in listed()
+        assert name not in listed()
         older.close()
 
 
@@ -971,6 +972,8 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("PATCH", f"agent/chats/{CHAT}/turns/{FILE}/review", {"request_id": "r1"}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/pick", {"answer": FILE}),
     ("POST", f"agent/chats/{CHAT}/turns/{FILE}/undo", {"back": True, "paths": ["a.txt"]}),
+    ("POST", f"agent/chats/{CHAT}/copy/take", {"paths": ["a.txt"]}), ("POST", f"agent/chats/{CHAT}/copy/back", {"take": FILE}),
+    ("POST", f"agent/chats/{CHAT}/copy/drop", {"sure": True}),
     ("POST", f"agent/chats/{CHAT}/find", {"words": "app"}), ("POST", "access/folders/0123456789ab/find", {"words": "", "proof": {}}),
     ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),

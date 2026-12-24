@@ -74,7 +74,7 @@ export const keyed = (chat) => chat?.keyed === true || (chat?.project || OWN).ac
 /** A chat's project as the page gets it: never with its path, and with whether the next message has to be signed. */
 export const publicProject = (chat) => {
   const { id, name, access } = chat?.project || OWN;
-  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}) };
+  return { id, name, access, ...(keyed(chat) ? { keyed: true } : {}), ...(access !== "own" && (chat?.twin || chat?.apart) ? { copy: true } : {}) };
 };
 
 export class Access {

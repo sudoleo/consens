@@ -87,7 +87,7 @@ export class Hosting {
     if (this.runs.lost({ chat, place, at, folder: entry.folder, lies })) no(409, "folder_gone");
     const locked = place.access !== "all" && lockable(this.platform) && (entry.locked || entry.access === "all");
     try {
-      return this.running.again(id, { locked, access: place.access, folder: entry.folder, place, device: "", at, lies }).id;
+      return this.running.again(id, { locked, access: place.access, folder: entry.folder, place, device: "", at, lies, apart: entry.right.apart }).id;
     } catch (error) {
       return WORDS[error.code] ? no(409, error.code) : Promise.reject(error);
     }

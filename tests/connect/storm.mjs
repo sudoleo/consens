@@ -181,6 +181,10 @@ export class Storm {
   constructor(seed, { steps = 30, real = false, log = () => {} } = {}) {
     Object.assign(this, { seed, steps, real, log, luck: chance(seed), row: [], chats: [], messages: [], branches: [], open: new Set(), deaths: 0, count: 0 });
     this.home = tempDir();
+    // Outside of what belongs to the program, as every project is.
+    this.project = path.join(tempDir(), "Projekt");
+    fs.mkdirSync(this.project);
+    fs.writeFileSync(path.join(this.project, "read.txt"), "read\n");
   }
 
   // --- The program -----------------------------------------------------------------
@@ -193,7 +197,7 @@ export class Storm {
   }
 
   async launch({ kill = "" } = {}) {
-    const child = fork(PROGRAM, { env: { ...process.env, STORM_BASE: this.server.base, CONSENS_HOME: this.home, STORM_KILL: String(kill), STORM_TOKEN: this.server.computer?.token || "", STORM_BROWSER: JSON.stringify({ spki: this.browser.spki, name: this.browser.name }) }, stdio: ["ignore", "pipe", "pipe", "ipc"], execArgv: ["--expose-gc"] });
+    const child = fork(PROGRAM, { env: { ...process.env, STORM_BASE: this.server.base, CONSENS_HOME: this.home, STORM_PROJECT: this.project, STORM_KILL: String(kill), STORM_TOKEN: this.server.computer?.token || "", STORM_BROWSER: JSON.stringify({ spki: this.browser.spki, name: this.browser.name }) }, stdio: ["ignore", "pipe", "pipe", "ipc"], execArgv: ["--expose-gc"] });
     this.child = child;
     this.words = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (part) => { this.words = (this.words + part).slice(-4000); });
@@ -276,7 +280,11 @@ export class Storm {
   async send(message, more) {
     const tab = { at: Date.now() };
     message.tabs.push(tab);
-    const answer = await this.ask("POST", "/agent", this.body(message, more));
+    const { project } = message.chat;
+    const body = this.body(message, { ...more, ...(project ? { project, own_copy: true } : {}) });
+    const sign = (at) => (project ? this.browser.sign("POST /agent", body, at ? { at } : {}) : body);
+    let answer = await this.ask("POST", "/agent", await sign());
+    if (answer.body?.code === "proof_expired") answer = await this.ask("POST", "/agent", await sign(answer.body.now));
     Object.assign(tab, { status: answer.status, done: answer.error === undefined && Boolean(answer.status), code: answer.body?.code, frames: frames(answer.text) });
     const { type } = answer;
     if (type === "text/event-stream" && tab.frames.length) message.state = "arrived";
@@ -320,7 +328,7 @@ export class Storm {
     const { luck } = this;
     const here = () => luck.one(this.chats.filter((chat) => !chat.deleted));
     const kinds = {
-      chat: 1, send: 8, double: 2, note: 4, stop: 2, decide: 3, second: 2, rename: 1, upload: 1, remove: 1, resume: 3, review: 2, side: 1, branch: 1, several: 1, files: 3, undo: 5,
+      chat: 1, send: 8, double: 2, note: 4, stop: 2, decide: 3, second: 2, rename: 1, upload: 1, remove: 1, resume: 3, review: 2, side: 1, branch: 1, several: 1, files: 3, undo: 5, apart: 4, take: 4,
       cut: 4, half: 1, lag: 1, kill: 2, killAt: 4, close: 1, freeze: 1, full: 1, clock: 1, ...(this.real ? { deploy: 1, crash: 1 } : {}),
     };
     const all = Object.entries(kinds).flatMap(([name, times]) => Array(times).fill(name));
@@ -348,6 +356,31 @@ export class Storm {
         message.wrote = { [name]: `${name} as ${message.word}`, [`also-${message.word}.txt`]: "x" };
         message.text = `run ${JSON.stringify(message.wrote)}`;
         this.later(() => this.settle(message));
+      },
+      // A chat in a copy of the project of its own. Each writes only below a folder of its own.
+      apart: () => {
+        const chats = this.chats.filter((chat) => chat.project && !chat.deleted);
+        this.parts = (this.parts || 0) + 1;
+        const own = `c${this.parts}`;
+        this.later(async () => {
+          let chat = chats.length > 1 ? luck.one(chats) : null;
+          if (!chat) {
+            const folder = (await this.state())?.folder;
+            chat = folder && await this.newChat();
+            if (!chat) return;
+            Object.assign(chat, { project: { access: "folder", id: folder }, own, parts: ["always.txt"] });
+          }
+          const message = this.message(chat, "");
+          message.wrote = Object.fromEntries([luck.one(chat.parts), `${message.word.replace("q", "f")}.txt`].map((name) => [`${chat.own}/${name}`, `${name} as ${message.word}`]));
+          chat.parts.push(`${message.word.replace("q", "f")}.txt`);
+          message.text = `run ${JSON.stringify(message.wrote)}`;
+          await this.settle(message);
+        });
+      },
+      take: () => {
+        const chat = luck.one(this.chats.filter((one) => one.project && !one.deleted));
+        const [ways, some] = [[luck.below(3), luck.below(3)], luck.below(3)];
+        if (chat) this.later(() => Promise.all(ways.map((way) => this.takes(chat, way === 0, some))));
       },
       // Two pages at once, and at times against each other.
       undo: () => {
@@ -497,6 +530,14 @@ export class Storm {
     act();
   }
 
+  /** One click on "take over", or on taking that back. */
+  async takes(chat, back, some = 1) {
+    const { body } = await this.ask("GET", `/agent/chats/${chat.id}/changes`);
+    if (!body?.files) return null;
+    if (back) return body.taken ? this.signed(`/agent/chats/${chat.id}/copy/back`, { take: body.taken.id }) : null;
+    return this.signed(`/agent/chats/${chat.id}/copy/take`, some || !body.files.length ? {} : { paths: [body.files[0].path] });
+  }
+
   async last(chat) {
     const { body } = await this.ask("GET", `/bookmarks/${chat.id}/conversation?limit=100`);
     return body?.turns?.at(-1);
@@ -565,7 +606,7 @@ export class Storm {
     return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).text)
       .filter((text) => !text.startsWith('{"earlier":'))
       // What is told of files that were taken back names the message they are from.
-      .map((text) => text.replace(/\n\n<(taken_back_\w+)>[^]*?<\/\1>/, ""))
+      .map((text) => text.replace(/\n\n<((?:taken_back|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, ""))
       .map((text) => text.split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1));
   }
 
@@ -611,6 +652,7 @@ export class Storm {
       }
       assert.equal(turns.length, mine.filter((one) => one.state === "arrived").length, "a turn nobody sent");
       if (!chat.side) this.checkFiles(chat, turns);
+      if (chat.project) await this.checkCopy(chat);
       if (chat.title) assert.equal(JSON.parse(fs.readFileSync(path.join(this.folder(chat.id), "chat.json"), "utf8")).title, chat.title);
       for (const [id, bytes] of chat.files || []) assert.ok((await this.ask("GET", `/files/${chat.id}/${id}`)).bytes.equals(bytes), "a file is not what was sent");
     }
@@ -620,8 +662,9 @@ export class Storm {
 
   /** What is in the folder is what the page says of each answer: taken back or not, and nothing of the program's lies between. */
   checkFiles(chat, turns) {
-    const { folder, undoing } = JSON.parse(fs.readFileSync(path.join(this.folder(chat.id), "chat.json"), "utf8"));
+    const { twin, folder = twin?.folder, undoing } = JSON.parse(fs.readFileSync(path.join(this.folder(chat.id), "chat.json"), "utf8"));
     assert.equal(undoing, undefined, "a step was never finished");
+    if (chat.project && folder !== twin?.folder) return;
     if (!folder) return;
     assert.deepEqual(fs.readdirSync(folder, { recursive: true }).filter((name) => path.basename(name).startsWith(".consens-")), [], "left in the folder of a chat");
     const wrote = this.messages.filter((one) => one.chat === chat && one.wrote && one.state === "arrived");
@@ -635,6 +678,28 @@ export class Storm {
       const file = path.join(folder, name);
       assert.equal(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null, last ? last.one.wrote[name] : null, `${name}: ${files.map(({ back }) => (back ? "back" : "there"))}`);
     }
+  }
+
+  /** What the page lists is what the project lacks, all of it goes over, and all of that back again. */
+  async checkCopy(chat) {
+    const { twin, taking } = JSON.parse(fs.readFileSync(path.join(this.folder(chat.id), "chat.json"), "utf8"));
+    assert.equal(taking, undefined, "a take was never finished");
+    const { project } = this;
+    const below = (root) => {
+      const dir = path.join(root, chat.own);
+      return Object.fromEntries((fs.existsSync(dir) ? fs.readdirSync(dir) : []).sort().map((name) => [`${chat.own}/${name}`, fs.readFileSync(path.join(dir, name), "utf8")]));
+    };
+    if (!twin) return assert.deepEqual(below(project), {}, "something came into the project without a click");
+    const mine = below(twin.folder), before = below(project);
+    const open = async () => (await this.sure("GET", `/agent/chats/${chat.id}/changes`)).body;
+    const lacks = (await open()).files.map(({ path: name }) => name).filter((name) => name.startsWith(`${chat.own}/`));
+    assert.deepEqual(lacks, [...new Set([...Object.keys(mine), ...Object.keys(before)])].filter((name) => mine[name] !== before[name]).sort(), "the list is not what the project lacks");
+    this.taken = (this.taken || 0) + lacks.length;
+    await this.takes(chat, false);
+    assert.deepEqual(below(project), mine, "not everything went over");
+    if (lacks.length) await this.takes(chat, true);
+    assert.deepEqual(below(project), before, "not everything came back");
+    assert.deepEqual(fs.readdirSync(project).filter((name) => name.startsWith(".consens-")), [], "left in the project");
   }
 
   checkTurn(message, turn, label, count) {
@@ -715,7 +780,7 @@ export async function weather(seed, options) {
   for (const pid of orphans) process.kill(pid, "SIGKILL");
   if (!error && orphans.length) error = new Error(`${orphans.length} processes of a provider outlived the program`);
   if (!error && storm.closed !== 0) error = new Error("the program did not close when told to");
-  return { seed, row: storm.row, deaths: storm.deaths, sent: storm.messages.filter(({ state: at }) => at === "arrived").length, compared: storm.compared || 0, home: storm.home, leftovers: storm.leftovers(), state, error };
+  return { seed, row: storm.row, deaths: storm.deaths, sent: storm.messages.filter(({ state: at }) => at === "arrived").length, compared: storm.compared || 0, taken: storm.taken || 0, home: storm.home, leftovers: storm.leftovers(), state, error };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
@@ -724,7 +789,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const list = Array.from({ length: given("seeds", 20) }, (_, i) => from + i);
   const failed = [];
   const left = {};
-  const sum = { messages: 0, deaths: 0, files: 0 };
+  const sum = { messages: 0, deaths: 0, files: 0, taken: 0 };
   const keep = process.argv.includes("--keep");
   const work = async () => {
     for (let seed = list.shift(); seed !== undefined; seed = list.shift()) {
@@ -733,6 +798,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
       sum.messages += found.sent;
       sum.deaths += found.deaths;
       sum.files += found.compared;
+      sum.taken += found.taken;
       if (!found.error) { process.stdout.write("."); continue; }
       failed.push(seed);
       console.log(`\nseed ${seed}: ${found.error.message}${found.error instanceof assert.AssertionError ? "" : `\n${found.error.stack}`}\n  ${found.row.join(" ")}`);
@@ -740,6 +806,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     }
   };
   await Promise.all(Array.from({ length: given("at", 4) }, work));
-  console.log(`\n${sum.messages} messages, ${sum.deaths} ends of the program, ${sum.files} files compared\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
+  console.log(`\n${sum.messages} messages, ${sum.deaths} ends of the program, ${sum.files} files compared, ${sum.taken} taken over\n${failed.length} failed: ${failed.join(" ")}\nleft behind: ${JSON.stringify(left)}`);
   process.exit(failed.length ? 1 : 0);
 }

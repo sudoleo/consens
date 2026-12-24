@@ -80,9 +80,9 @@ export function trim(dir, spared = "", room = ROOM) {
   }
 }
 
-/** One file of an answer for its record. Without the lines of what it left, a later change of somebody else could not be told from its own. */
-export function entry(dir, turn, { path: name, before, after }) {
-  for (const version of [before, textIn(after) === null ? null : after]) keep(dir, turn, version);
+/** One file of an answer for its record. Without the lines of what it left, a later change of somebody else could not be told from its own. `whole`: what it left is nowhere yet, so it is kept in any case. */
+export function entry(dir, turn, { path: name, before, after }, whole = false) {
+  for (const version of [before, whole || textIn(after) !== null ? after : null]) keep(dir, turn, version, whole);
   return { path: name, before: noted(before), after: noted(after) };
 }
 
@@ -94,7 +94,7 @@ export function begin(dir, turn, { folder, at, files, dirs }) {
 
 export class Undo {
   /**
-   * `place(chat)`: the folder a chat may work in right now, or "". `busy(folder)`:
+   * `place(chat, folder)`: whether a chat may write in this folder right now. `busy(folder)`:
    * the chat whose answer is at work there, or null.
    */
   constructor({ store, place, busy, log = () => {}, room = ROOM }) {
@@ -112,6 +112,18 @@ export class Undo {
   /** Resolves once nothing is written in this folder any more. An answer asks before it begins there. */
   async quiet(folder) {
     for (let step; (step = [...this.steps].find((one) => overlap(one.folder, folder)));) await step.done;
+  }
+
+  /** Whether something is being written for this chat right now. */
+  at(chat) { return [...this.steps].some((step) => step.chat === chat); }
+
+  /** Nobody can take this back any more. */
+  forget(chat, turn) {
+    try {
+      for (const name of fs.readdirSync(this.dir(chat))) if (name.startsWith(`${turn}.`)) fs.rmSync(path.join(this.dir(chat), name), { force: true });
+    } catch (error) {
+      if (error.code !== "ENOENT") this.log("undo_failed", { chat, error: error.code || error.name });
+    }
   }
 
   /** The same for a chat that is about to be deleted. */
@@ -141,8 +153,9 @@ export class Undo {
     const record = this.store.get(chat) && this.record(chat, turn);
     if (!record) no("undo_gone");
     const { folder } = record;
-    const place = this.place(chat);
-    if (!place || place !== folder) no("access_denied");
+    // Also the copy of a project that the person discarded.
+    if (!identityOf(folder)) no("folder_gone");
+    if (!this.place(chat, folder)) no("access_denied");
     if (!sameFolder(record.at, identityOf(folder))) no("folder_gone");
     if (record.doing && !this.finish(chat, turn, record)) no("folder_gone");
     const busy = this.busy(folder);
@@ -204,7 +217,7 @@ export class Undo {
       let why = "";
       try {
         // It takes a while, and the person can take the folder away meanwhile.
-        if (!sameFolder(record.at, identityOf(folder)) || this.place(chat) !== folder) why = "access";
+        if (!sameFolder(record.at, identityOf(folder)) || !this.place(chat, folder)) why = "access";
         else why = full ? "full" : this.one(chat, turn, record, file, back);
       } catch (error) {
         full ||= noSpace(error);

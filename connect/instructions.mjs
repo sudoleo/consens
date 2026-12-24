@@ -53,9 +53,14 @@ const SIDE = "This is a side question: the person asks it beside a chat they hav
 
 /** Whoever works beside others is told so. What everyone may do there stays the same. */
 function whereOf({ access, helper, project, copy }) {
+  const everywhere = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
+  if (copy === "chat") {
+    return "Your working folder is a copy of the person's project that belongs to this chat, because others may be at work in the project. Nothing you change in it is in the project until the person takes it over in the app, below your answer. A commit you make stays in the copy. The project may be running from its own folder at the same time, so a port can be taken."
+      + everywhere + (helper ? " You share the copy with that model and with its other helpers, who may be at work in it now." : "");
+  }
   if (copy) {
     return "Your working folder is a copy of the person's project, made when this began. Nothing you change in it is in the project until the person chooses this answer and has it brought over."
-      + (access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "");
+      + everywhere;
   }
   if (!helper) return `${WHERE[access]}${project ? " Others may be at work in it now." : ""}`;
   const shared = "You share the working folder with that model and with its other helpers, who may be at work in it now.";
@@ -106,7 +111,8 @@ export function projectRules(folder) {
 /**
  * `access` and `commands` as in policy.mjs. A `helper` works for the model that
  * gave it the task (helpers.mjs), so other things are true for it. `project` and
- * `copy`: the folder is one of the person's, or a copy of it (projects.mjs). The
+ * `copy`: the folder is one of the person's, or a copy of it (projects.mjs),
+ * "answer" for one of several answers and "chat" for a chat of its own. The
  * person's saved memory comes from the server, so it stays out where an answer
  * can reach their own files: having the account must not be a way to talk to an
  * agent there. `reads`: where what the person attached lies, beside the folder.
@@ -116,7 +122,7 @@ export function projectRules(folder) {
  * looks.mjs are there, and a browser for them. A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = false, reads = [], copies = false, skills = [], provider = "claude", browser = false, date = new Date() }) {
+export function instructions({ profile = {}, commands, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], copies = false, skills = [], provider = "claude", browser = false, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();

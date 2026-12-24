@@ -9,6 +9,7 @@
  * whether the program is locked in (`locked`, contained.mjs) or not.
  */
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
@@ -50,6 +51,14 @@ const SCARCE = 0.06;
 const MOST_PROCESSES = 200;
 const PATH_FRESH = 10 * 60_000;
 const PATH_WAIT = 6000;
+
+/** One nobody uses right now. */
+const freePort = () => new Promise((resolve, reject) => {
+  const server = net.createServer().once("error", reject).listen(0, "127.0.0.1", () => {
+    const { port } = server.address();
+    server.close(() => resolve(port));
+  });
+});
 
 const unended = ({ state }) => state !== "ended";
 
@@ -121,14 +130,14 @@ export class Running extends EventEmitter {
   /**
    * Begins `command` in `folder` and returns at once. `ready` says when it can
    * be looked at. `access`, `place`, `device`, `at` and `lies` are the right it
-   * began with (runs.mjs `lost`).
+   * began with (runs.mjs `lost`), `apart` says that `folder` is a chat's own copy.
    */
   start({ id = randomBytes(8).toString("hex"), chat, command, folder, title, port = 0, locked = false, access = "own", ...right }) {
     const refused = this.shut ? "shut" : this.full(chat);
     if (refused) throw Object.assign(new Error(refused), { code: refused });
     const entry = {
       id, chat, command, folder, title: plainText(title, TITLE_CHARS) || "Project", wanted: port, locked, access, right,
-      port: 0, host: "", state: "starting", code: "", exit: null, since: this.clock(), ended: 0, log: "", mark: "", pid: 0, birth: "", watching: 0, unseen: 0, kb: 0,
+      port: 0, host: "", own: {}, state: "starting", code: "", exit: null, since: this.clock(), ended: 0, log: "", mark: "", pid: 0, birth: "", watching: 0, unseen: 0, kb: 0,
     };
     this.entries.set(entry.id, entry);
     entry.begun = this.launch(entry).catch((error) => {
@@ -157,8 +166,8 @@ export class Running extends EventEmitter {
     // The random name is also how whatever got away from its parents is found again (process.mjs `strays`).
     entry.mark = privateDir(path.join(this.tmp(), randomBytes(6).toString("hex")));
     if (entry.state === "ended") return this.clear(entry);
-    const quiet = { TMPDIR: entry.mark, PATH: search, BROWSER: "none", NO_COLOR: "1", NEXT_TELEMETRY_DISABLED: "1", ASTRO_TELEMETRY_DISABLED: "1" };
-    let [program, args, env] = this.platform === "win32" ? [system("cmd"), ["/d", "/s", "/c", `"${command}"`], childEnv(this.env, { TEMP: entry.mark, TMP: entry.mark, BROWSER: "none", NO_COLOR: "1" })]
+    const quiet = { ...entry.own, TMPDIR: entry.mark, PATH: search, BROWSER: "none", NO_COLOR: "1", NEXT_TELEMETRY_DISABLED: "1", ASTRO_TELEMETRY_DISABLED: "1" };
+    let [program, args, env] = this.platform === "win32" ? [system("cmd"), ["/d", "/s", "/c", `"${command}"`], childEnv(this.env, { TEMP: entry.mark, TMP: entry.mark, BROWSER: "none", NO_COLOR: "1", ...entry.own })]
       : ["/bin/sh", ["-c", command], childEnv(this.env, { ...quiet, ...(this.env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: this.env.SSH_AUTH_SOCK } : {}) })];
     if (locked) {
       if (!lockable(this.platform)) throw Object.assign(new Error("lock"), { code: "lock" });
@@ -190,11 +199,28 @@ export class Running extends EventEmitter {
       entry.exit = code;
       entry.left = true;
       // Its last words can still be on their way.
-      setTimeout(() => this.over(entry, this.reason(entry)), 100);
+      setTimeout(() => {
+        const why = this.reason(entry);
+        if (why === "port_taken" && entry.right.apart && !entry.own.PORT) this.elsewhere(entry).catch(() => this.over(entry, "failed"));
+        else this.over(entry, why);
+      }, 100);
     });
     entry.birth = await birthOf(entry.pid, this);
     this.keep();
     return undefined;
+  }
+
+  /**
+   * The same project runs from its own folder already, so the one from a chat's
+   * copy gets a port of its own, once, the way most servers take one. One that
+   * is fixed to its port ends for good, and the AI hears why.
+   */
+  async elsewhere(entry) {
+    const port = await freePort();
+    await this.finish(entry);
+    if (!unended(entry)) return;
+    Object.assign(entry, { own: { PORT: String(port) }, wanted: 0, child: null, left: false, exit: null, log: "" });
+    await this.launch(entry);
   }
 
   said(entry, text) {

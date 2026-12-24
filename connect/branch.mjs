@@ -108,6 +108,8 @@ export class Branches {
     // From here on it is in the list.
     store.save({
       ...made, project: apart ? { ...project, access: "own" } : project, ...(keyed(main) ? { keyed: true } : {}), signed, updated_at: new Date().toISOString(),
+      // Its changes stay with the other one; this one gets a copy of its own as soon as it works.
+      ...(main.twin || main.apart ? { apart: true, moved: { after: turns.length, branch: true } } : {}),
       turn_count: turns.length, turns: turns.map((turn) => turn.id), query: last.question.slice(0, LISTED_QUESTION).toWellFormed(), model_label: last.agent_settings.label,
       attachment_count: last.attachments?.length || 0, provider: (answered || last).provider, unseen: null, ...(answered ? { answered: true } : {}),
       gist: last.status === "completed" ? gistOf(last.assistant_response) : "",

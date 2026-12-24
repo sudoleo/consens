@@ -1,0 +1,441 @@
+/** A chat in a copy of the project of its own: what it changes stays there until the person takes it over, and that can be taken back as well. */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { MOST_TWINS } from "../../connect/projects.mjs";
+import { ChatStore } from "../../connect/store.mjs";
+import { computer, fullDisk, granted, newChat, question, until } from "./helpers.mjs";
+
+const posix = { skip: process.platform === "win32" };
+const lines = (changed = {}) => Array.from({ length: 20 }, (_, i) => `${changed[i + 1] || `line ${i + 1}`}\n`).join("");
+const save = (files, how = "save") => `${how} ${JSON.stringify(files)}`;
+const how = (files) => Object.fromEntries(files.map(({ path: name, done, back, why }) => [name, why || (done || back === false ? "there" : "back")]));
+const git = (folder, ...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", ...args], { cwd: folder, stdio: "pipe" }).toString();
+
+/** A chat that asked for its copy with its first question, `first`. */
+async function twin(t, files = {}, first = "hello", { prepare = () => {}, ...options } = {}) {
+  const setup = await granted(t, options);
+  const { app, project, browser, folder, drivers } = setup;
+  Object.assign(app.changes.limits, { before: 30_000, after: 30_000 });
+  const at = (name) => path.join(project, name);
+  const put = (root, name, text) => { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), text); };
+  const read = (name, root = project) => { try { return fs.readFileSync(path.join(root, name), "utf8"); } catch { return null; } };
+  for (const [name, text] of Object.entries({ "a.txt": lines(), ".gitignore": "dist/\n", ...files })) put(project, name, text);
+  prepare(at);
+  const server = browser.at(setup.server, { access: "folder", id: folder });
+  const chat = await newChat(setup.server);
+  const ask = async (words, more = {}, id = chat) => (await server.ask("POST", "/agent", question(id, words, more))).frames.at(-1).data.turn;
+  const turn = first && await ask(first, { own_copy: true });
+  const post = (what, body, id = chat) => server.ask("POST", `/agent/chats/${id}/copy/${what}`, body);
+  const copies = () => (fs.existsSync(setup.paths.files) ? fs.readdirSync(setup.paths.files) : []);
+  return {
+    ...setup, server, plain: setup.server, at, read, ask, post, chat, turn, copies,
+    write: (name, text) => put(project, name, text),
+    copy: () => app.store.get(chat).twin.folder,
+    mine: (name) => read(name, app.store.get(chat).twin.folder),
+    all: () => fs.readdirSync(project, { recursive: true }).sort(),
+    changes: async (id = chat) => (await setup.server.ask("GET", `/agent/chats/${id}/changes`)).json,
+    take: async (paths, id = chat) => (await post("take", paths ? { paths } : {}, id)).json.files,
+    back: async (take, id = chat) => (await post("back", { take }, id)).json,
+    last: () => drivers.claude.log.at(-1),
+  };
+}
+const names = ({ files }) => files.map(({ path: name }) => name);
+
+test("a chat works in its copy, says so, and one click brings everything over and another takes it back", async (t) => {
+  const { app, server, chat, turn, project, read, copy, changes, take, back, all, last, plain, folder } = await twin(t, { "old/x.txt": "x\n", "run.sh": "x\n", "same.txt": "same" },
+    save({ "a.txt": lines({ 2: "two" }), "new/deep/n.txt": "n\n", "old/x.txt": null, "run.sh": "y\n" }), { prepare: (at) => fs.chmodSync(at("run.sh"), 0o755) });
+  assert.equal(server.hellos.at(-1).copies, 1);
+  assert.deepEqual([last().workspace, last().reads], [copy(), []]);
+  assert.match(last().instructions, /a copy of the person's project that belongs to this chat/);
+  assert.notEqual(copy(), project);
+  assert.deepEqual([read("a.txt"), read("new/deep/n.txt"), read("old/x.txt")], [lines(), null, "x\n"]);
+  assert.deepEqual(turn.agent_settings.project, { id: folder, name: "shop", access: "folder", keyed: true, copy: true });
+  assert.deepEqual((await plain.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns[0].agent_settings.project.copy, true);
+  const lacks = await changes();
+  assert.deepEqual([names(lacks), lacks.own, lacks.commits, lacks.taken], [["a.txt", "new/deep/n.txt", "old/x.txt", "run.sh"], true, 0, undefined]);
+  const before = all();
+  assert.deepEqual(how(await take()), { "a.txt": "there", "new/deep/n.txt": "there", "old/x.txt": "there", "run.sh": "there" });
+  assert.deepEqual([read("a.txt"), read("new/deep/n.txt"), read("run.sh")], [lines({ 2: "two" }), "n\n", "y\n"]);
+  assert.ok(all().includes("old") && !all().includes("old/x.txt"), "an empty folder stays, as it does in the copy");
+  if (process.platform !== "win32") assert.equal(fs.statSync(path.join(project, "run.sh")).mode & 0o777, 0o755);
+  const taken = await changes();
+  assert.deepEqual([names(taken), taken.taken.files.length], [[], 4]);
+  assert.deepEqual(await take(), [], "a second click finds nothing");
+  const undone = await back(taken.taken.id);
+  assert.deepEqual(how(undone.files), { "a.txt": "back", "new/deep/n.txt": "back", "old/x.txt": "back", "run.sh": "back" });
+  assert.deepEqual([all(), read("a.txt")], [before, lines()]);
+  assert.equal((await back(taken.taken.id)).code, "undo_gone");
+  assert.deepEqual([names(await changes()), (await changes()).taken], [names(lacks), undefined]);
+  assert.deepEqual(how(await take(["a.txt"])), { "a.txt": "there" });
+  assert.deepEqual(names(await changes()), ["new/deep/n.txt", "old/x.txt", "run.sh"]);
+  assert.equal(app.store.get(chat).taking, undefined);
+});
+
+test("the copy goes on after a take: only what is new since is missing, and what the project got meanwhile stays", async (t) => {
+  const { ask, take, back, changes, read, write, mine } = await twin(t, { "b.txt": "1\n" }, save({ "a.txt": lines({ 2: "two" }) }));
+  await take();
+  write("a.txt", lines({ 2: "two", 10: "the person" }));
+  await ask(save({ "a.txt": lines({ 2: "two", 18: "again" }), "b.txt": "2\n" }));
+  assert.deepEqual(names(await changes()), ["a.txt", "b.txt"]);
+  assert.deepEqual(how(await take()), { "a.txt": "there", "b.txt": "there" });
+  assert.equal(read("a.txt"), lines({ 2: "two", 10: "the person", 18: "again" }), "both changes in one file");
+  assert.equal(mine("a.txt"), lines({ 2: "two", 18: "again" }));
+  assert.deepEqual(names(await changes()), []);
+  // Back again one after the other, the newest first.
+  await back((await changes()).taken.id);
+  assert.deepEqual([read("a.txt"), read("b.txt")], [lines({ 2: "two", 10: "the person" }), "1\n"]);
+  assert.deepEqual(names(await changes()), ["a.txt", "b.txt"]);
+  await back((await changes()).taken.id);
+  assert.equal(read("a.txt"), lines({ 10: "the person" }));
+  assert.deepEqual([names(await changes()), (await changes()).taken], [["a.txt", "b.txt"], undefined]);
+  assert.deepEqual(how(await take()), { "a.txt": "there", "b.txt": "there" });
+  assert.equal(read("a.txt"), lines({ 2: "two", 10: "the person", 18: "again" }));
+});
+
+test("what only the person or the AI can decide does not go by itself", posix, async (t) => {
+  const { changes, take, read, write, at, copy } = await twin(t, { "clash.txt": "1\n", "CLAUDE.md": "rules\n", "link.txt": "1", "open.txt": "1\n" },
+    save({ "clash.txt": "mine\n", "CLAUDE.md": "new rules\n", "a.txt": lines({ 3: "x" }), "link.txt": "2", ".git/hooks/pre-commit": "x" }));
+  write("clash.txt", "theirs\n");
+  fs.rmSync(at("link.txt"));
+  fs.symlinkSync("/etc/hosts", at("link.txt"));
+  fs.writeFileSync(path.join(copy(), "large.bin"), Buffer.alloc(11 * 1024 * 1024));
+  const said = Object.fromEntries((await changes()).files.map(({ path: name, open = "" }) => [name, open]));
+  assert.deepEqual([said["clash.txt"], said["CLAUDE.md"], said["a.txt"]], ["clash", "guarded", ""]);
+  const done = how(await take());
+  assert.deepEqual([done["clash.txt"], done["CLAUDE.md"], done["a.txt"], done["large.bin"]], ["clash", "guarded", "there", "large"]);
+  assert.notEqual(done["link.txt"], "there");
+  assert.deepEqual([read("clash.txt"), read("CLAUDE.md"), fs.existsSync(at(".git"))], ["theirs\n", "rules\n", false]);
+  assert.ok(fs.lstatSync(at("link.txt")).isSymbolicLink());
+  assert.deepEqual(how(await take(["CLAUDE.md"])), { "CLAUDE.md": "guarded" }, "also when it is asked for by name");
+});
+
+test("a clash is put together by the chat's own model in the copy, and then goes over like anything else", async (t) => {
+  const { ask, take, back, changes, read, write, last, project } = await twin(t, { "c.txt": "1\n" }, save({ "c.txt": "mine\n" }));
+  write("c.txt", "theirs\n");
+  assert.deepEqual(how(await take()), { "c.txt": "clash" });
+  await ask("what now?");
+  assert.deepEqual(last().reads, [project]);
+  assert.match(last().text, /also_changed_in_the_project.*not write in it: .*\n.*\n- c\.txt\n/s);
+  assert.deepEqual(how(await take()), { "c.txt": "clash" }, "an answer that did nothing about it changes nothing");
+  await ask(save({ "c.txt": "mine\ntheirs\n" }, "write"));
+  assert.deepEqual((await changes()).files.map(({ path: name, open, replaces }) => [name, open, replaces]), [["c.txt", undefined, undefined]]);
+  assert.deepEqual(how(await take()), { "c.txt": "there" });
+  assert.equal(read("c.txt"), "mine\ntheirs\n");
+  await back((await changes()).taken.id);
+  assert.equal(read("c.txt"), "theirs\n");
+  await ask("thanks");
+  assert.deepEqual(last().reads, []);
+  // Whoever leaves out what the project has is said to.
+  write("c.txt", "somebody\n");
+  await ask("look");
+  await ask(save({ "c.txt": "only mine\n" }, "write"));
+  assert.deepEqual((await changes()).files.map(({ path: name, open, replaces }) => [name, open, replaces]), [["c.txt", undefined, true]]);
+  write("c.txt", "and again\n");
+  assert.deepEqual(how(await take()), { "c.txt": "clash" }, "what came after that is no longer the version it was put together with");
+  assert.equal(read("c.txt"), "and again\n");
+});
+
+test("a commit stays in the copy and is counted, and giving the copy up asks first", async (t) => {
+  const { app, chat, post, changes, take, read, copy, copies, project, ask, last } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }) }), {
+    prepare: (at) => { git(at("."), "init", "-q"); git(at("."), "add", "."); git(at("."), "commit", "-qm", "one"); },
+  });
+  const was = git(project, "rev-parse", "HEAD");
+  git(copy(), "commit", "-qam", "two");
+  assert.equal((await changes()).commits, 1);
+  assert.equal(git(project, "rev-parse", "HEAD"), was);
+  assert.deepEqual(how(await take()), { "a.txt": "there" });
+  assert.equal(git(project, "rev-parse", "HEAD"), was);
+  assert.equal(git(project, "status", "--short"), " M a.txt\n");
+  let refused = await post("drop", {});
+  assert.deepEqual([refused.status, refused.json.code, refused.json.files, refused.json.git], [409, "copy_unsaved", 0, true]);
+  await ask(save({ "b.txt": "b" }));
+  refused = await post("drop", {});
+  assert.deepEqual([refused.json.files, refused.json.git, copies().length], [1, true, 1]);
+  const { status, json } = await post("drop", { sure: true });
+  assert.deepEqual([status, json.project.copy, copies(), app.store.get(chat).twin], [200, undefined, [], undefined]);
+  assert.equal(read("a.txt"), lines({ 2: "two" }), "what was taken over stays");
+  await ask("and now?");
+  assert.equal(last().workspace, project);
+  assert.match(last().text, /copy_discarded_.*\n.*You work in the project itself now\.\n.*\n- b\.txt\n/);
+  await ask("once more");
+  assert.ok(!last().text.includes("copy_discarded_"));
+  assert.equal((await post("drop", {})).status, 200, "a second click finds it done");
+});
+
+test("a copy with nothing of its own goes without a question", async (t) => {
+  const { post, copies, take, chat, app } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }) }));
+  await take();
+  assert.equal((await post("drop", {})).status, 200);
+  assert.deepEqual([copies(), app.store.get(chat).apart], [[], undefined]);
+});
+
+test("the copy may never do more than the project: withdrawn, exchanged or gone, and only an approved browser", async (t) => {
+  const { app, chat, take, post, changes, project, folder, plain, browser, read, at, server, copy } = await twin(t, {}, save({ "a.txt": "mine\n" }));
+  assert.equal((await plain.ask("POST", `/agent/chats/${chat}/copy/take`, {})).status, 403);
+  assert.equal((await browser.send(plain, `POST /agent/chats/${chat}/copy/take`, {}, { key: "0".repeat(32) })).status, 403);
+  assert.equal((await plain.ask("POST", `/agent/chats/${chat}/copy/drop`, { sure: true })).status, 403);
+  for (const [what, body] of [["take", { paths: [] }], ["take", { paths: "a" }], ["back", {}], ["back", { take: "x" }]]) assert.equal((await post(what, body)).status, 422);
+  fs.renameSync(project, `${project}-moved`);
+  fs.mkdirSync(project);
+  fs.writeFileSync(at("a.txt"), lines());
+  assert.equal((await post("take", {})).status, 409);
+  assert.equal(read("a.txt"), lines());
+  fs.rmSync(project, { recursive: true });
+  assert.equal((await post("take", {})).status, 409);
+  fs.renameSync(`${project}-moved`, project);
+  app.access.removeFolder(folder);
+  assert.equal((await post("take", {})).status, 409);
+  assert.deepEqual([read("a.txt"), names(await changes())], [lines(), ["a.txt"]]);
+  assert.notEqual((await server.ask("POST", "/agent", question(chat, "go on"))).status, 200);
+  assert.equal(app.store.get(chat).turn_count, 1, "no answer works in the copy either");
+  assert.equal(await app.access.addFolder(project), "");
+  assert.deepEqual(how(await take()), { "a.txt": "there" });
+  fs.rmSync(copy(), { recursive: true });
+  assert.equal((await post("take", {})).status, 409);
+  const { json } = await post("drop", {});
+  assert.equal(json.project.copy, undefined);
+});
+
+test("nothing goes over while an answer works in the project or in the copy", async (t) => {
+  const { app, plain, server, chat, post, take, read, folder } = await twin(t, {}, save({ "a.txt": "mine\n" }));
+  const other = await newChat(plain, { title: "The other one" });
+  for (const [id, what] of [[other, ["take"]], [chat, ["take", "drop"]]]) {
+    const running = server.request("POST", "/agent", question(id, "slow"));
+    await until(() => app.runs.running.get(id)?.folder);
+    if (id === other) assert.equal(app.runs.tasks.describe(other).works_in, folder);
+    for (const one of what) {
+      const { status, json } = await post(one, {});
+      assert.deepEqual([status, json.code, json.chat], [409, "folder_busy", id]);
+    }
+    assert.equal(read("a.txt"), lines());
+    await server.ask("POST", `/agent/chats/${id}/requests/${app.runs.running.get(id).request}/stop`, {});
+    await running.finish();
+  }
+  assert.deepEqual(how(await take()), { "a.txt": "there" });
+});
+
+test("two chats take over at the same time: one after the other, and the second one's part is joined or waits", async (t) => {
+  const { plain, ask, chat, take, read, app } = await twin(t, { "c.txt": "1\n" }, save({ "a.txt": lines({ 2: "one" }), "c.txt": "one\n" }));
+  const other = await newChat(plain);
+  await ask(save({ "a.txt": lines({ 18: "two" }), "c.txt": "two\n" }), { own_copy: true }, other);
+  const both = await Promise.all([take(), take(undefined, other)]);
+  const all = both.map(how);
+  assert.equal(all.filter((one) => one["c.txt"] === "there").length, 1, JSON.stringify(all));
+  assert.ok(["one\n", "two\n"].includes(read("c.txt")));
+  await take(["a.txt"]);
+  await take(["a.txt"], other);
+  assert.equal(read("a.txt"), lines({ 2: "one", 18: "two" }));
+  // The same button twice at once.
+  assert.deepEqual([app.store.get(chat).taking, app.store.get(other).taking], [undefined, undefined]);
+});
+
+test("a double click on both buttons does each thing once", async (t) => {
+  const { take, back, changes, read } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }), "n.txt": "n" }));
+  await Promise.all([take(), take()]);
+  assert.deepEqual([read("a.txt"), read("n.txt"), names(await changes())], [lines({ 2: "two" }), "n", []]);
+  const { id } = (await changes()).taken;
+  await Promise.all([back(id), back(id)]);
+  assert.deepEqual([read("a.txt"), read("n.txt"), (await changes()).taken], [lines(), null, undefined]);
+});
+
+test("a file changed between the look and the write stays as it is", async (t) => {
+  const { app, take, read, at, changes } = await twin(t, { "b.txt": "1\n" }, save({ "a.txt": "mine\n", "b.txt": "2\n" }));
+  const { step } = app.runs.undo;
+  app.runs.undo.step = function late(...given) {
+    fs.writeFileSync(at("a.txt"), "the person\n");
+    return step.apply(this, given);
+  };
+  assert.deepEqual(how(await take()), { "a.txt": "changed", "b.txt": "there" });
+  app.runs.undo.step = step;
+  assert.equal(read("a.txt"), "the person\n");
+  const lacks = await changes();
+  assert.deepEqual(lacks.files.map(({ path: name, open }) => [name, open]), [["a.txt", "clash"]]);
+});
+
+test("without room there is no copy, nothing is left lying around, and the question is refused before it is asked", async (t) => {
+  const { app, server, chat, copies } = await twin(t, {}, "");
+  const { copies: made } = app.runs.projects;
+  made.free = () => 1024;
+  const { status, json } = await server.ask("POST", "/agent", question(chat, "hello", { own_copy: true }));
+  assert.deepEqual([status, json.code, app.store.get(chat).turn_count, app.store.get(chat).apart, copies()], [409, "disk_full", 0, undefined, []]);
+  // It fills up while the copy is made.
+  let asked = 0;
+  made.free = () => ((asked += 1) > 1 ? 1024 : Infinity);
+  const full = (await server.ask("POST", "/agent", question(chat, "hello", { own_copy: true }))).frames.at(-1).data;
+  assert.equal(full.turn?.error_code || full.code, "disk_full", JSON.stringify(full));
+  assert.deepEqual([copies(), app.store.get(chat).twin, app.store.get(chat).apart, fs.readdirSync(made.dir)], [[], undefined, undefined, []]);
+  made.free = () => Infinity;
+  for (let i = 0; i < MOST_TWINS; i += 1) app.store.save({ ...app.store.get(chat), id: i.toString(16).padStart(32, "f"), twin: { id: "0".repeat(16), folder: "/none", at: "" } });
+  assert.equal((await server.ask("POST", "/agent", question(chat, "hello", { own_copy: true }))).json.code, "copies_full");
+});
+
+test("a full disk during the take leaves both sides whole, and the next click goes on", posix, async (t) => {
+  const { take, read, app, changes } = await twin(t, { "b.txt": "1\n" }, save({ "a.txt": "mine\n", "b.txt": "2\n" }));
+  const { step } = app.runs.undo;
+  let free;
+  app.runs.undo.step = async function late(...given) {
+    free = fullDisk(t);
+    try { return await step.apply(this, given); } finally { free(); }
+  };
+  await take();
+  app.runs.undo.step = step;
+  assert.deepEqual([read("a.txt"), read("b.txt")], [lines(), "1\n"]);
+  assert.deepEqual(names(await changes()), ["a.txt", "b.txt"]);
+  assert.deepEqual(how(await take()), { "a.txt": "there", "b.txt": "there" });
+});
+
+test("a program that ends hard at any step of a take has whole files and a list that is true", posix, async (t) => {
+  const { app, chat, copy, project, read, write, mine } = await twin(t, { "b.txt": "1\n" }, save({ "a.txt": lines({ 2: "two" }), "b.txt": null, "n/n.txt": "n\n" }));
+  const { projects, undo } = app.runs;
+  const names = ["writeFileSync", "renameSync", "linkSync", "unlinkSync", "openSync", "mkdirSync", "rmSync", "rmdirSync", "chmodSync"];
+  const real = Object.fromEntries([...names, "fsyncSync"].map((name) => [name, fs[name]]));
+  t.after(() => Object.assign(fs, real));
+  const start = JSON.stringify(app.store.get(chat));
+  const kept = app.store.path(chat), beginnings = projects.copies.path(app.store.get(chat).twin.id);
+  const safe = fs.mkdtempSync(path.join(path.dirname(project), "safe-"));
+  fs.cpSync(kept, path.join(safe, "chat"), { recursive: true });
+  fs.cpSync(beginnings, path.join(safe, "copy"), { recursive: true });
+  const reset = () => {
+    for (const [from, to] of [["chat", kept], ["copy", beginnings]]) { fs.rmSync(to, { recursive: true, force: true }); fs.cpSync(path.join(safe, from), to, { recursive: true, preserveTimestamps: true }); }
+    fs.rmSync(path.join(project, "n"), { recursive: true, force: true });
+    write("a.txt", lines());
+    write("b.txt", "1\n");
+    app.store.chats.set(chat, JSON.parse(start));
+    projects.copies.prints.clear();
+  };
+  fs.fsyncSync = () => {};
+  let ends = 0;
+  for (let at = 1; ; at += 1) {
+    reset();
+    let count = 0, dead = false;
+    for (const name of names) fs[name] = (...given) => {
+      if (name === "openSync" && !/^[wa]/.test(String(given[1] ?? "r"))) return real.openSync(...given);
+      if (dead || (count += 1) === at) { dead = true; throw Object.assign(new Error("end"), { code: "END" }); }
+      return real[name](...given);
+    };
+    await projects.take(chat, { undo, busy: () => null }).catch(() => {});
+    Object.assign(fs, real, { fsyncSync: () => {} });
+    if (!dead) break;
+    ends += 1;
+    // What the next start reads from the disk.
+    const again = new ChatStore(app.store.root ?? path.dirname(path.dirname(kept)));
+    app.store.chats.set(chat, again.get(chat));
+    undo.steps.clear();
+    undo.recover();
+    projects.recover(undo);
+    assert.ok([lines(), lines({ 2: "two" })].includes(read("a.txt")), `a.txt at ${at}`);
+    assert.ok(["1\n", null].includes(read("b.txt")), `b.txt at ${at}`);
+    assert.ok([null, "n\n"].includes(read("n/n.txt")), `n.txt at ${at}`);
+    assert.deepEqual(fs.readdirSync(project, { recursive: true }).filter((name) => /\.consens-/.test(name)), [], `left over at ${at}`);
+    const lacks = (await projects.changes(chat)).files.map(({ path: name }) => name);
+    const open = [["a.txt", read("a.txt") === lines()], ["b.txt", read("b.txt") !== null], ["n/n.txt", read("n/n.txt") === null]].filter(([, is]) => is).map(([name]) => name);
+    assert.deepEqual(lacks, open, `list at ${at}`);
+    assert.equal(app.store.get(chat).taking, undefined, `taking at ${at}`);
+    // And the next click finishes it.
+    await projects.take(chat, { undo, busy: () => null });
+    assert.deepEqual([read("a.txt"), read("b.txt"), read("n/n.txt"), mine("a.txt")], [lines({ 2: "two" }), null, "n\n", lines({ 2: "two" })], `again at ${at}`);
+    while (app.store.get(chat).takes?.length) await projects.untake(chat, app.store.get(chat).takes.at(-1).id, { undo });
+    assert.deepEqual([read("a.txt"), read("b.txt"), read("n/n.txt")], [lines(), "1\n", null], `back at ${at}`);
+  }
+  assert.ok(ends > 20, String(ends));
+  assert.ok(fs.existsSync(copy()));
+  t.diagnostic(`${ends} ends`);
+});
+
+test("other letters in a name, on a disk that takes both for one", { skip: process.platform !== "darwin" }, async (t) => {
+  const { take, back, changes, copy, all } = await twin(t, { "Read.txt": "1\n" });
+  fs.renameSync(path.join(copy(), "Read.txt"), path.join(copy(), "READ.txt"));
+  fs.writeFileSync(path.join(copy(), "READ.txt"), "2\n");
+  assert.deepEqual(names(await changes()), ["READ.txt"]);
+  assert.deepEqual(how(await take()), { "READ.txt": "there" });
+  assert.ok(all().includes("READ.txt") && !all().includes("Read.txt"), String(all()));
+  await back((await changes()).taken.id);
+  assert.ok(all().includes("Read.txt") && !all().includes("READ.txt"), String(all()));
+});
+
+test("a deleted chat takes its copy along, but not work that is nowhere else", async (t) => {
+  const { server, copies, chat, take, plain, ask, copy, app } = await twin(t, {}, save({ "a.txt": "mine\n" }));
+  const other = await newChat(plain);
+  await ask(save({ "b.txt": "b" }), { own_copy: true }, other);
+  await take();
+  assert.equal(copies().length, 2);
+  assert.ok(copy());
+  assert.equal((await server.ask("DELETE", `/chats/${chat}`)).json.folder_kept, false);
+  assert.deepEqual(copies(), [path.basename(app.store.get(other).twin.folder)]);
+  assert.equal((await server.ask("DELETE", `/chats/${other}`)).json.folder_kept, true);
+  assert.equal(copies().length, 1);
+  assert.deepEqual(fs.readdirSync(app.runs.projects.copies.dir), []);
+});
+
+test("several models in a chat with a copy begin from it, and the chosen answer goes back into it", async (t) => {
+  const { server, app, chat, ask, read, mine, project, take, changes, copy } = await twin(t, {}, save({ "b.txt": "b\n" }));
+  const models = ["plan:claude:opus", "plan:chatgpt:gpt-test"].map((model_id) => ({ model_id, reasoning_effort: "default" }));
+  const turn = await ask(save({ "c.txt": "c\n" }), { models });
+  const [{ id }] = turn.agent_activity.find((item) => item.helpers).helpers;
+  assert.equal(read("b.txt", app.store.get(id).folder), "b\n");
+  assert.deepEqual([read("c.txt"), mine("c.txt")], [null, null]);
+  await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/pick`, { answer: id });
+  assert.deepEqual(how(await take(undefined, id)), { "c.txt": "there" });
+  assert.deepEqual([read("c.txt"), mine("c.txt")], [null, "c\n"]);
+  assert.deepEqual(names(await changes()), ["b.txt", "c.txt"]);
+  assert.ok(copy() !== project);
+});
+
+test("the chosen answer of several models goes into the project on one click, and back", async (t) => {
+  const { server, chat, ask, read, take, back, changes, write, last } = await twin(t, {}, "");
+  const models = ["plan:claude:opus", "plan:chatgpt:gpt-test"].map((model_id) => ({ model_id, reasoning_effort: "default" }));
+  const turn = await ask(save({ "a.txt": lines({ 2: "two" }), "c.txt": "c\n" }), { models });
+  const [{ id }] = turn.agent_activity.find((item) => item.helpers).helpers;
+  await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/pick`, { answer: id });
+  write("a.txt", lines({ 18: "the person" }));
+  assert.deepEqual(how(await take(undefined, id)), { "a.txt": "there", "c.txt": "there" });
+  assert.deepEqual([read("a.txt"), read("c.txt")], [lines({ 2: "two", 18: "the person" }), "c\n"]);
+  await ask("go on");
+  assert.ok(!last().text.includes("not_in_the_project_yet"));
+  await back((await changes(id)).taken.id, id);
+  assert.deepEqual([read("a.txt"), read("c.txt")], [lines({ 18: "the person" }), null]);
+  assert.deepEqual(names(await changes(id)), ["a.txt", "c.txt"]);
+  await ask("and now?");
+  assert.match(last().text, /not_in_the_project_yet/);
+});
+
+test("a chat that branches off gets a copy of its own", async (t) => {
+  const { server, chat, turn, app, ask, copy, read, last } = await twin(t, {}, save({ "b.txt": "b\n" }));
+  const { status, json } = await server.ask("POST", `/agent/chats/${chat}/branch`, { turn_id: turn.id });
+  assert.equal(status, 201);
+  const other = json.chat_id;
+  await ask("go on", {}, other);
+  const { twin: made } = app.store.get(other);
+  assert.ok(made && made.folder !== copy());
+  assert.equal(read("b.txt", made.folder), null);
+  assert.match(last().text, /It has a new copy/);
+});
+
+test("a chat without a project has no copy, and one that has asked keeps it without asking again", async (t) => {
+  const { plain, ask, app, chat, copies, copy, last } = await twin(t);
+  const other = await newChat(plain);
+  assert.equal((await plain.ask("POST", "/agent", question(other, "hello", { own_copy: true }))).status, 422);
+  const was = copy();
+  await ask("again");
+  await ask("again", { own_copy: true });
+  assert.deepEqual([copy(), last().workspace, copies().length, app.store.get(chat).apart], [was, was, 1, true]);
+});
+
+test("what a hard end left beside a copy and beside the rights goes at the next start, and the copy stays", async (t) => {
+  const { app, copy, home, server } = await twin(t, {}, save({ "a.txt": "mine\n" }));
+  const { copies } = app.runs.projects;
+  const [id] = fs.readdirSync(copies.dir);
+  copies.layer(id, "a".repeat(32), new Map([["a.txt", null]]));
+  const left = [path.join(copies.path(id), "copy.json.99999999.0123abcd"), path.join(copies.path(id), "layer-nobody"), path.join(app.device.dir, "access.json.99999999.0123abcd")];
+  for (const file of left) if (file.endsWith("nobody")) fs.mkdirSync(file); else fs.writeFileSync(file, "{}");
+  const folder = copy();
+  await app.stop();
+  await computer(t, { server, home });
+  await until(() => !left.some((file) => fs.existsSync(file)));
+  assert.ok(fs.existsSync(folder));
+  assert.ok(fs.existsSync(path.join(copies.path(id), `layer-${"a".repeat(32)}`)));
+});
