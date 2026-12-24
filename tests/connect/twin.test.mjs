@@ -463,6 +463,25 @@ test("several models in a chat with a copy begin from it, and the chosen answer 
   assert.ok(copy() !== project);
 });
 
+test("giving the copy up asks for answers of several models as well that it does not have yet", async (t) => {
+  const { server, chat, ask, take, post, last, app } = await twin(t, {}, save({ "b.txt": "b\n" }));
+  const models = ["plan:claude:opus", "plan:chatgpt:gpt-test"].map((model_id) => ({ model_id, reasoning_effort: "default" }));
+  const turn = await ask(save({ "b.txt": "more\n", "c.txt": "c\n" }), { models });
+  const [{ id }] = turn.agent_activity.find((item) => item.helpers).helpers;
+  await take();
+  const lost = async () => { const { status, json } = await post("drop", {}); return [status, json.code, json.files, json.git]; };
+  assert.deepEqual(await lost(), [409, "copy_unsaved", 2, false], "nobody has taken one yet");
+  await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/pick`, { answer: id });
+  assert.deepEqual(await lost(), [409, "copy_unsaved", 2, false]);
+  assert.deepEqual(how(await take(["c.txt"], id)), { "c.txt": "there" });
+  await take();
+  assert.deepEqual(await lost(), [409, "copy_unsaved", 1, false]);
+  assert.equal((await post("drop", { sure: true })).status, 200);
+  assert.equal(app.store.get(chat).twin, undefined);
+  await ask("and now?");
+  assert.match(last().text, /copy_discarded_.*\n.*\n.*\n- b\.txt\n<\//);
+});
+
 test("the chosen answer of several models goes into the project on one click, and back", async (t) => {
   const { server, chat, ask, read, take, back, changes, write, last } = await twin(t, {}, "");
   const models = ["plan:claude:opus", "plan:chatgpt:gpt-test"].map((model_id) => ({ model_id, reasoning_effort: "default" }));

@@ -167,7 +167,7 @@ export class Projects {
 
   async given(id, sure, before) {
     if (!this.store.get(id)) return null;
-    const lost = this.there(id) ? await this.copies.unsaved(copyOf(this.store.get(id)), () => this.allowed(id)).catch(() => null) : { files: 0, names: [], git: false };
+    const lost = await this.lost(id).catch(() => null);
     // What nobody can look at may hold something.
     if (!sure && (!lost || lost.files || lost.git)) return { files: lost?.files || 0, git: lost ? lost.git : true };
     // Whatever still runs in there ends first.
@@ -178,6 +178,16 @@ export class Projects {
     this.store.save({ ...chat, moved: { after: chat.turn_count, lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most) } });
     if (twin) await this.copies.drop(twin.id);
     return null;
+  }
+
+  /** What would be gone with the chat's copy, as `Copies.unsaved`. Answers of several models that began from it can go nowhere else, so what it lacks of them counts as well. */
+  async lost(id) {
+    const from = this.there(id) ? this.copies.get(copyOf(this.store.get(id))).folder : "";
+    const answers = this.store.children(id).filter((one) => one.copy && !one.settled && this.there(one.id) && this.project(one.id) === from);
+    const all = [];
+    for (const one of from ? [this.store.get(id), ...answers] : []) all.push(await this.copies.unsaved(copyOf(one), () => this.allowed(one.id)));
+    const names = [...new Set(all.flatMap((one) => one.names))];
+    return { files: all.reduce((sum, one) => sum + one.files - one.names.length, names.length), names, git: all.some(({ git }) => git) };
   }
 
   /** That the person put an end to the copy, for a model that has not worked in the project since. */

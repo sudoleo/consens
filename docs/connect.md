@@ -1076,7 +1076,8 @@ Repository des Nutzers.
 
 **Verwerfen.** `POST …/copy/drop {sure?}` → `{project}`. Geht mit der Kopie etwas verloren, erst 409
 `copy_unsaved` mit `{files, git}` (Zahl der Dateien, neuer Stand in einem Repository), und nichts
-geschieht ohne `sure: true`. Es zählt, was das Projekt in diesem Moment hat, nicht, was einmal
+geschieht ohne `sure: true`. Dazu gehört auch, was [mehrere Modelle](#mehrere-modelle-zugleich) von dieser Kopie
+aus geändert haben und noch nicht in ihr steht, denn von dort kommt es nirgends sonst hin. Es zählt, was das Projekt in diesem Moment hat, nicht, was einmal
 übernommen wurde: Im Projekt kann es seitdem wieder verschwunden sein. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
 den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie.
 
