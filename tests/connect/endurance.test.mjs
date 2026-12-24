@@ -312,10 +312,12 @@ test("the profile is there before the first question and never holds up a later 
   app.runs.known.at = 1;
   answer = () => ({ language: "en" });
   const profile = app.runs.profile;
-  app.runs.profile = async () => { await sleep(100); return profile(); };
-  const from = Date.now();
-  assert.deepEqual(await Promise.all([app.runs.readProfile(), app.runs.readProfile()]), [{ language: "de" }, { language: "de" }]);
-  assert.ok(Date.now() - from < 50);
+  let go;
+  app.runs.profile = async () => { await new Promise((resolve) => { go = resolve; }); return profile(); };
+  assert.deepEqual(await Promise.all([app.runs.readProfile(), app.runs.readProfile()]), [{ language: "de" }, { language: "de" }],
+    "whoever asks has the old one at once, and the new one is fetched behind it");
+  await until(() => go);
+  go();
   await until(() => app.runs.known.value.language === "en");
   assert.equal(asked, 2);
 });
