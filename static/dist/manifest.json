@@ -1,5 +1,5 @@
 {
-  "sources": "2fd4048d0cd6",
+  "sources": "7e475d87b8d6",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -819,7 +819,7 @@
   ],
   "styles": {
     "app": "/static/dist/app.6741e2c73430.css",
-    "home": "/static/dist/home.057fa3bf1bd0.css",
+    "home": "/static/dist/home.19035d590a85.css",
     "landing": "/static/dist/landing.d848933c76c3.css",
     "public": "/static/dist/public.68252b0d6002.css"
   },
@@ -895,7 +895,7 @@
     },
     "home": {
       "entry": "static/css/landing-chat.css",
-      "hash": "94d6b3c2fba7",
+      "hash": "bc2f4ac684c3",
       "inputs": [
         "static/css/foundation.css",
         "static/css/landing-chat.css",
@@ -954,8 +954,8 @@
     "firebase.e5c4618075f7.js",
     "head.9ce16b1a4ca5.js",
     "head.44635c62728e.js",
+    "home.057fa3bf1bd0.css",
     "home.320df01df266.css",
-    "home.986cc8d22fa8.css",
     "landing.bbd7c1e046e1.css",
     "landing.012784e6ac01.css",
     "later-connect-setup.8f5a37bc8477.js",

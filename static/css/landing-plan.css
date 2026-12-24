@@ -2,11 +2,10 @@
    unit (--u) carries every size, so the scene scales as one drawing. */
 .pl {
   overflow: hidden;
-  margin-top: clamp(96px, 11vw, 160px);
-  padding-top: clamp(76px, 8.4vw, 124px);
+  padding-top: clamp(40px, 5vw, 76px);
+  /* The ground of the film above goes on; the picture ends at its edge. */
   background: var(--side);
 }
-.pl + .lc-end { margin-top: clamp(96px, 11vw, 160px); }
 .pl-words { padding-inline: var(--page-gutter); text-align: center; }
 /* Two even lines at the desk, one thought in each. */
 .pl .lc-lede { max-width: 66ch; }

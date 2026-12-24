@@ -10,7 +10,6 @@
   const expand = figure.querySelector(".lc-expand");
   const chapters = [...demo.querySelectorAll(".lc-chapters button")];
   const captions = [...demo.querySelectorAll(".lc-caption")];
-  const explanations = [...figure.querySelectorAll(".lc-explainer p")];
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const at = el => Number(el.dataset.at);
   const root = document.documentElement;
@@ -48,16 +47,6 @@
     return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
   }
 
-  function explain(time) {
-    for (const cue of explanations) {
-      const end = Number(cue.dataset.end);
-      const active = time >= at(cue) && time < end;
-      if (active !== (cue.getAttribute("aria-hidden") === "false")) {
-        cue.setAttribute("aria-hidden", String(!active));
-      }
-    }
-  }
-
   function progress() {
     const { currentTime, duration } = video;
     if (failed || !Number.isFinite(duration) || !duration || !video.readyState) return;
@@ -68,7 +57,6 @@
     slider.style.setProperty("--progress", (100 * currentTime / duration) + "%");
     const remaining = clock(Math.ceil(duration - currentTime));
     if (remaining !== output.textContent) output.textContent = remaining;
-    explain(currentTime);
     // Switch the heading halfway through the dissolve back to the opening shot.
     const returning = video.loop && duration - currentTime <= .75;
     const chapter = chapters.filter(button => at(button) <= currentTime).length - 1;
@@ -100,7 +88,6 @@
     // where the video will only be loaded after an explicit play.
     showChapter(index);
     const time = at(chapters[index]);
-    explain(time);
     if (video.readyState) {
       video.currentTime = time;
       progress();
@@ -127,7 +114,6 @@
     failed = false;
     chapters.forEach(button => { button.dataset.clock = clock(at(button)); });
     pending = at(chapters[shown]);
-    explain(pending);
     figure.classList.add("lc-interactive");
     demo.classList.add("lc-enabled");
     autoplay();

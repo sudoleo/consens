@@ -117,30 +117,6 @@ describe("landing movie", () => {
     expect(posters()).toEqual(["demo-tall-dark.webp", "demo-dark.webp"]);
   });
 
-  it("keeps explanations in sync with playback and seeking", () => {
-    const { document, window, videos: [movie], view, settle } = page();
-    view(.9);
-    settle();
-    const active = () => [...document.querySelectorAll('.lc-explainer p[aria-hidden="false"]')].map(el => el.textContent);
-    const tick = time => {
-      movie.currentTime = time;
-      movie.dispatchEvent(new window.Event("timeupdate"));
-      return active();
-    };
-    expect(tick(12)).toEqual([]);
-    expect(tick(16)).toEqual([expect.stringContaining("late May")]);
-    expect(tick(19)).toEqual([]);
-    expect(tick(23)).toEqual([expect.stringContaining("Update now")]);
-    expect(tick(33)).toEqual([expect.stringContaining("Change")]);
-    expect(tick(36)).toEqual([]);
-    expect(tick(48)).toEqual([expect.stringContaining("same chat")]);
-    expect(tick(0)).toEqual([]);
-    const slider = document.querySelector(".lc-film input");
-    slider.value = 8;
-    slider.dispatchEvent(new window.Event("input"));
-    expect(active()).toEqual([expect.stringContaining("still writing")]);
-  });
-
   it("keeps the active caption in sync through seeks, deep links and the loop", () => {
     const { document, window, videos: [movie], view, settle } = page();
     view(.9);

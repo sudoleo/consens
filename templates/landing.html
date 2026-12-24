@@ -142,14 +142,6 @@
                      data-tall-light="{{ asset_url(base ~ '-tall-light.mp4') }}" data-tall-dark="{{ asset_url(base ~ '-tall-dark.mp4') }}"></video>
             </div>
           </div>
-          <div class="lc-explainer">
-            <p data-at="6.6" data-end="10.8" aria-hidden="true">The two reviewers read along while the agent is still writing.</p>
-            <p data-at="13.4" data-end="18.4" aria-hidden="true">The trip is planned for early May. Most years the Stelvio Pass opens in <strong>late May</strong>.</p>
-            <p data-at="21" data-end="25.6" aria-hidden="true">“Update now” replaces the third stop. The rest of the plan stays the same.</p>
-            <p data-at="31.6" data-end="35.2" aria-hidden="true">If something in the picture isn’t right, choose “Change” and say what you want instead.</p>
-            <p data-at="40" data-end="44.6" aria-hidden="true">You start the Watch yourself. It looks every morning at eight.</p>
-            <p data-at="46.8" data-end="51" aria-hidden="true">The message arrives in the same chat.</p>
-          </div>
           <div class="lc-tools">
             <button type="button" class="lc-toggle">
               <span class="lc-play"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.6Q3 .8 4.7 1.8l8.4 5.3q1.5.9 0 1.8l-8.4 5.3Q3 15.2 3 13.4Z"/></svg><span>Play video</span></span>
@@ -175,6 +167,9 @@
         </details>
       </div>
     </section>
+
+    {% set plans = own_plans() %}
+    {% if plans %}{% include "partials/landing_own_plan.html" %}{% endif %}
 
     <section class="scene" id="websites" aria-labelledby="examples-title" data-example="websites">
       <span class="lc-anchor" id="pictures" aria-hidden="true"></span>
@@ -352,9 +347,6 @@
       <a class="lp-link" href="/ai-model-comparison">Model guide</a>
       <p class="lc-access">Some models require Pro. Only selected accounts have access for now. There is no consens subscription to buy yet.</p>
     </section>
-
-    {% set plans = own_plans() %}
-    {% if plans and app_downloads() %}{% include "partials/landing_own_plan.html" %}{% endif %}
 
     <section class="lc-end" aria-labelledby="start-title">
       <h2 class="lc-h2" id="start-title">Try it with your own question.</h2>

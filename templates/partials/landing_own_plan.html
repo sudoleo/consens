@@ -1,4 +1,4 @@
-{#- The visitor's own plan, after the models of consens. `plans` says whose
+{#- The visitor's own plan, right below the film. `plans` says whose
     ("both", "claude", "chatgpt"), and every sentence stands there whole for
     each of them. Other AIs check such an answer only on a click, so the
     picture shows the click and then its result, and no sentence may promise a
@@ -14,13 +14,13 @@
       <a class="lp-link" href="/help/connect" data-umami-event="landing_connect_help">How it works</a>
     </div>
     {%- if plans == "both" %}
-    <p class="pl-note"><span>You install a small app on your Mac or PC once.</span> <span>The computer has to be on for Claude or ChatGPT to answer.</span></p>
+    {% if app_downloads() %}<p class="pl-note"><span>You install a small app on your Mac or PC once.</span> <span>The computer has to be on for Claude or ChatGPT to answer.</span></p>{% else %}<p class="pl-note"><span>To set it up, you paste one line into the terminal on your Mac or PC once.</span> <span>The computer has to be on for Claude or ChatGPT to answer.</span></p>{% endif %}
     <p class="pl-note">Claude runs through Claude Code on your computer. You sign in with Anthropic there, and consens doesn’t see your sign-in details.</p>
     {%- elif plans == "claude" %}
-    <p class="pl-note"><span>You install a small app on your Mac or PC once.</span> <span>The computer has to be on for Claude to answer.</span></p>
+    {% if app_downloads() %}<p class="pl-note"><span>You install a small app on your Mac or PC once.</span> <span>The computer has to be on for Claude to answer.</span></p>{% else %}<p class="pl-note"><span>To set it up, you paste one line into the terminal on your Mac or PC once.</span> <span>The computer has to be on for Claude to answer.</span></p>{% endif %}
     <p class="pl-note">Claude runs through Claude Code on your computer. You sign in with Anthropic there, and consens doesn’t see your sign-in details.</p>
     {%- else %}
-    <p class="pl-note"><span>You install a small app on your Mac or PC once.</span> <span>The computer has to be on for ChatGPT to answer.</span></p>
+    {% if app_downloads() %}<p class="pl-note"><span>You install a small app on your Mac or PC once.</span> <span>The computer has to be on for ChatGPT to answer.</span></p>{% else %}<p class="pl-note"><span>To set it up, you paste one line into the terminal on your Mac or PC once.</span> <span>The computer has to be on for ChatGPT to answer.</span></p>{% endif %}
     {%- endif %}
   </div>
   {%- if plans == "claude" %}

@@ -166,17 +166,15 @@ def switches(monkeypatch):
     return turn
 
 
-@pytest.mark.parametrize("prefix", ["", "/de"])
-@pytest.mark.parametrize("address,shown", [("", False), ("http://downloads.example/consens", False), ("https://downloads.example/consens", True)])
-@pytest.mark.parametrize("system", ["MAC", "WINDOWS"])
-def test_the_own_plan_waits_for_a_download(home, switches, monkeypatch, prefix, system, address, shown):
-    switches("all", "all")
-    monkeypatch.setenv("CONNECT_APP_MAC_URL", "")
-    monkeypatch.setenv(f"CONNECT_APP_{system}_URL", address)
-    page = home.get(prefix + "/").text
-    assert ('id="own-plan"' in page, "landing-plan" in page, "#connect" in page) == (shown,) * 3
-    # The guide in the footer describes the way without one.
-    assert "/help/connect" in page
+@pytest.mark.parametrize("prefix,app,line", [("", "You install a small app", "you paste one line into the terminal"),
+                                             ("/de", "installierst du einmal ein kleines Programm", "fügst du einmal eine Zeile ins Terminal")])
+@pytest.mark.parametrize("claude,chatgpt", [("all", "all"), ("all", "off"), ("off", "all")])
+@pytest.mark.parametrize("address,download", [("", False), ("http://downloads.example/consens", False), ("https://downloads.example/consens", True)])
+def test_the_own_plan_says_how_a_computer_really_connects(home, switches, monkeypatch, prefix, app, line, claude, chatgpt, address, download):
+    switches("all", chatgpt, claude)
+    monkeypatch.setenv("CONNECT_APP_MAC_URL", address)
+    section = home.get(prefix + "/").text.split('id="own-plan"', 1)[1].split("</section>", 1)[0]
+    assert (app in section, line in section) == (download, not download)
 
 
 @pytest.mark.parametrize("main,provider", [("", ""), ("admin", "all"), ("all", "admin"), ("all", "off"), ("off", "all"),
@@ -195,7 +193,7 @@ def test_the_own_plan_names_the_open_ones_and_promises_a_check_on_a_click(home, 
     switches("all", chatgpt, claude)
     page = home.get(prefix + "/").text
     section = page.split('id="own-plan"', 1)[1].split("</section>", 1)[0]
-    assert page.index('id="models"') < page.index('id="own-plan"') < page.index('class="lc-end"')
+    assert page.index('id="demo-video"') < page.index('id="own-plan"') < page.index('id="websites"')
     assert on_click in section and button in section and 'href="/app#connect"' in section
     words, picture = section.split('class="pl-stage"', 1)
     assert {name for name in ("Claude", "ChatGPT") if name in words} == plans

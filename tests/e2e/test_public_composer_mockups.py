@@ -81,7 +81,7 @@ def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_serv
                     Math.abs(screen.height / screen.width - 874 / 402) < .01 && screen.left > device.left &&
                     device.bottom < box('.lc-toggle').top && box('.lc-toggle').width >= 44;
             }''')
-            for extra in ('.lc-chapters', '.lc-explainer', '.lc-tools input', '.lc-clock', '.lc-expand'):
+            for extra in ('.lc-chapters', '.lc-tools input', '.lc-clock', '.lc-expand'):
                 expect(page.locator(extra)).to_be_hidden()
         else:
             expect(page.locator('.lc-toggle')).to_be_in_viewport(ratio=1)
@@ -92,7 +92,7 @@ def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_serv
                 const device = box('.lc-device');
                 return box('.lc-guide').bottom <= device.top &&
                     Math.abs(device.left + device.width / 2 - innerWidth / 2) <= 1 &&
-                    device.width >= Math.min(800, (innerHeight - 300) * 1.6) && device.width <= 1060 &&
+                    device.width >= Math.min(800, (innerHeight - 260) * 1.6) && device.width <= 1060 &&
                     box('.lc-tools').bottom <= innerHeight + 1;
             }''')
         expect(page.locator('[data-chapter="harness"]')).to_have_attribute('aria-pressed', 'true')
@@ -228,19 +228,6 @@ def test_landing_uses_the_page_language_for_the_video_and_poster(browser, phase4
                 assert cue <= video.evaluate('el => el.currentTime') < cue + 2
             page.locator('.lc-toggle').click()
             assert video.evaluate("el => el.paused")
-            hint = page.locator('.lc-explainer p[aria-hidden="false"]')
-            controls = page.locator('.lc-tools')
-            controls_top = controls.evaluate('el => el.getBoundingClientRect().top + scrollY')
-            for moment, word in [
-                (16, 'Ende Mai' if lang == 'de' else 'late May'),
-                (23, 'Jetzt aktualisieren' if lang == 'de' else 'Update now'),
-                (48, 'im selben Chat' if lang == 'de' else 'same chat'),
-            ]:
-                video.evaluate('(el, time) => { el.currentTime = time; }', moment)
-                expect(hint).to_have_count(1)
-                expect(hint).to_contain_text(word)
-                expect(hint).to_be_visible(visible=width > 720)
-                assert abs(controls.evaluate('el => el.getBoundingClientRect().top + scrollY') - controls_top) < 1
             video.evaluate('el => { el.currentTime = el.duration - 2; }')
             expect(video).to_have_attribute("aria-labelledby", "follow-up-title")
             # Sample the start of the dissolve, when hiding the old heading
@@ -260,7 +247,6 @@ def test_landing_uses_the_page_language_for_the_video_and_poster(browser, phase4
             }""")
             expect(video).to_have_attribute("aria-labelledby", "review-title")
             video.evaluate('el => { el.currentTime = 0; }')
-            expect(hint).to_have_count(0)
             expect(video).to_have_attribute("aria-labelledby", "review-title")
     finally:
         context.close()

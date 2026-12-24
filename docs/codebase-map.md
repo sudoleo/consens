@@ -800,8 +800,7 @@ per „Jetzt aktualisieren“, ein erstelltes Titelbild und eine Watch, die sich
 Wochen später meldet. Die Bilder sind Zustände der echten App mit
 nachgestellten Antworten. Die fünf Kapitel beginnen bei `#harness`, `#notes`,
 `#refinement`, `#picture` und `#follow-up`. In `templates/landing.html` steht
-die Startzeit in Sekunden in `data-at` der Kapitelknöpfe. Unter dem Film
-erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
+die Startzeit in Sekunden in `data-at` der Kapitelknöpfe.
 `.lc-credits` nennt die Quellen und die nachgestellten Teile der Demo.
 
 - Die Sprungmarken `#websites`, `#pictures`, `#workspace` und `#watch` öffnen die Beispiele
@@ -818,7 +817,7 @@ erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
   Hochkant gehaltene Handys bekommen `demo-tall-light` und `demo-tall-dark`: den
   ganzen Bildschirm eines iPhones samt Statusleiste (402 × 874 Punkte), den
   `landing-chat.css` in ein gezeichnetes Gehäuse setzt. Dort stehen nur Überschrift,
-  Gerät und Pausenknopf; Kapitel, Regler und Erklärungen gibt es nur auf breiteren
+  Gerät und Pausenknopf; Kapitel und Regler gibt es nur auf breiteren
   Bildschirmen, die Sprungmarken wirken überall. Alle Varianten haben denselben Schnitt.
   Beim Wechsel der Farbe oder beim Drehen behält
   `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
@@ -828,6 +827,18 @@ erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
   pausiert den unsichtbaren Film. Bei reduzierter Bewegung oder aktiviertem
   Datensparmodus startet der Film nur auf Wunsch. Ohne JavaScript bleiben die
   Vorschau, der direkte Film-Link und statische Beispiele sichtbar.
+- `#own-plan` (`partials/landing_own_plan.html`, `landing-plan.css`) zeigt direkt
+  unter dem Film das eigene Abo. Der Abschnitt steht nur im HTML, wenn
+  `connect_access.public_plans()` (in Vorlagen `own_plans()`) etwas nennt: `both`,
+  `claude` oder `chatgpt` (nur Umgebungsvariablen, kein Datenbankzugriff). Kennt
+  `connect_access.app_downloads()` einen Download, nennt der Hinweis die App, sonst die
+  Zeile für das Terminal. Jede Fassung hat eigene ganze Sätze.
+  Andere KIs prüfen dort nur auf Klick, das sagt der Text so. Claude steht dort nur
+  mit Namen, ohne das Logo von Anthropic. Das Bild ist Markup: links
+  der Laptop aus der Einrichtung mit der Antwort und dem Knopf zum Prüfen, rechts am
+  Handy das Ergebnis. `landing-plan.js` spielt es einmal ab, wenn es
+  ins Bild kommt; ohne Skript oder mit reduzierter Bewegung steht es fertig da.
+  „Abo verbinden“ führt auf `/app#connect`.
 - Die Startseite und die separate Beispielseite `/demo/sunday-ride` (deutsch
   mit Präfix `/de`, `pages.sunday_ride`, `noindex`) verwenden gemeinsam
   `partials/sunday_ride.html`, `sunday-ride.css` und `sunday-ride.js`.
@@ -842,18 +853,6 @@ erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
   Zugang während der Testphase. `/about` und `/ai-model-comparison` nutzen
   dasselbe Register über `partials/model_families.html`. Zu den Modellfamilien
   zeigen beide Seiten die Anbieter und die Namen aus der App.
-- `#own-plan` (`partials/landing_own_plan.html`, `landing-plan.css`) zeigt nach
-  `#models` das eigene Abo. Der Abschnitt steht nur im HTML, wenn
-  `connect_access.public_plans()` (in Vorlagen `own_plans()`) etwas nennt: `both`,
-  `claude` oder `chatgpt` (nur Umgebungsvariablen, kein Datenbankzugriff), und wenn
-  `connect_access.app_downloads()` für mindestens ein System einen Download kennt. Jede
-  Fassung hat eigene ganze Sätze.
-  Andere KIs prüfen dort nur auf Klick, das sagt der Text so. Claude steht dort nur
-  mit Namen, ohne das Logo von Anthropic. Das Bild ist Markup: links
-  der Laptop aus der Einrichtung mit der Antwort und dem Knopf zum Prüfen, rechts am
-  Handy das Ergebnis. `landing-plan.js` spielt es einmal ab, wenn es
-  ins Bild kommt; ohne Skript oder mit reduzierter Bewegung steht es fertig da.
-  „Abo verbinden“ führt auf `/app#connect`.
 - `tests/js/landing-chat.test.mjs` verwendet das Player-Markup der Vorlage.
   `tests/e2e/test_public_composer_mockups.py` prüft unter anderem die Sprünge,
   die Sprachen, die Farbvarianten, die Streckenauswahl und den Einstieg in die App.

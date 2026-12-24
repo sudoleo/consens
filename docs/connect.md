@@ -3258,8 +3258,8 @@ Sätze zum eigenen Abo in `/terms`. Jede Fassung ist ein ganzer Satz, nie aus Na
 zusammengesetzt. Der Normalfall ist `both`. Regeln für Claude auf diesen Seiten:
 „Claude Code“ nur als Text, kein Logo von Anthropic (auch nicht in den Bildern), kein
 eigener Anmeldeknopf, kein Eindruck einer Partnerschaft.
-Der Abschnitt der Startseite verlangt zusätzlich, dass es die App für mindestens ein System
-zum Herunterladen gibt (`app_downloads()`); alles andere hängt nur an `public_plans()`.
+Der Abschnitt der Startseite nennt zum Einrichten die App, wenn es sie für mindestens ein
+System zum Herunterladen gibt (`app_downloads()`), sonst die Zeile für das Terminal.
 
 **Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie ist erst öffentlich,
 wenn ein Abo für alle offen ist, sonst 404. Wem ein Anbieter schon vorher offen steht
