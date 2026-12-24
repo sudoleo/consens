@@ -4163,7 +4163,8 @@ der VM) und, nur mit der VM, der Checkpoint:
   `CALL_GOES_ON` als Ergebnis, der nächste Schritt liest die Nachricht, und das
   echte Ergebnis kommt als `RESULT_FROM_BEHIND` vor dem ersten Schritt nach seinem Ende.
   Die Antwort wird erst fertig, wenn nichts mehr dahinter läuft, Stopp beendet
-  alles (`_end_behind`). Aufrufe desselben Batches, die nach ihm kämen, laufen
+  alles. Muss der Lauf an einer Grenze ohne sie antworten, enden sie dort
+  (`_end_behind`), auch die Helfer selbst. Aufrufe desselben Batches, die nach ihm kämen, laufen
   nicht (`CALL_AFTER_LEFT`). Das Werkzeugereignis trägt `behind`. Der erste
   Schritt nach einer Nachricht zeigt seinen Text ab dem ersten Wort statt erst nach
   `ANSWER_HOLD_CHARS` (`value.reply`); folgt ein Aufruf, wird er zur Notiz.
