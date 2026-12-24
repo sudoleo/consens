@@ -1324,8 +1324,8 @@ function reasoningLine(text5) {
   for (const line5 of text5.split("\n").reverse()) {
     const title = heading(line5);
     if (title && title.length <= LINE_CHARS) return title;
-    const sentences = clean(line5).match(/[^.!?]+(?:[.!?](?!\s|$)[^.!?]*)*[.!?]+(?=\s|$)/g) || [];
-    const fitting2 = sentences.map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 12 && sentence.length <= LINE_CHARS);
+    const sentences = clean(line5).split(/(?<=[.!?])(?=\s)/).map((sentence) => sentence.replace(/^[.!?]+/, "").trim());
+    const fitting2 = sentences.filter((sentence) => sentence.length >= 12 && sentence.length <= LINE_CHARS && /[.!?]$/.test(sentence));
     if (fitting2.length) return fitting2.at(-1);
   }
   return "";
@@ -3721,7 +3721,8 @@ function reads(command2, folders2, cwd) {
   let { first } = tool;
   for (let i = 0; i < rest.length; i += 1) {
     const word2 = rest[i];
-    if (tool.list === word2 && !files.length) {
+    if (tool.list === word2) {
+      if (!first) return false;
       first = null;
       lists = true;
     } else if (word2.startsWith("-")) {
@@ -3738,7 +3739,7 @@ function reads(command2, folders2, cwd) {
   if (first || files.length > (tool.most ?? Infinity) || tool.must && !rest.includes(tool.must)) return false;
   if (!files.length && !command2.piped && !tool.alone && !lists && tool.most !== 0) return false;
   const whole2 = tool.alone || lists;
-  return files.every((file) => inside(folders2, path10.resolve(cwd, file), whole2));
+  return files.every((file) => inside(folders2, path10.isAbsolute(file) ? file : `${cwd}/${file}`, whole2));
 }
 function inside(folders2, file, whole2 = true) {
   try {
@@ -6691,7 +6692,7 @@ var ChatGPTSession = class {
     };
     if (this.resuming) {
       try {
-        this.agreed(await this.request("thread/resume", { threadId: this.thread, ...shared }));
+        this.agreed(await this.request("thread/resume", { threadId: this.thread, excludeTurns: true, ...shared }));
       } catch (error) {
         if (error.code) throw error;
         const lost = /no rollout found|thread not found/i.test(error.detail?.message || "");
@@ -19738,7 +19739,8 @@ var Running2 = class extends EventEmitter {
   }
   said(entry2, text5) {
     const line5 = entry2.log.lastIndexOf("\n") + 1;
-    const fresh = (entry2.log.slice(line5) + stripVTControlCharacters(text5)).replace(/\r\n/g, "\n").replace(/[^\n]*\r(?=[^\n])/g, "");
+    const lines2 = (entry2.log.slice(line5) + stripVTControlCharacters(text5)).replace(/\r\n/g, "\n").split("\n");
+    const fresh = lines2.map((one) => one.slice(one.slice(0, -1).lastIndexOf("\r") + 1)).join("\n");
     entry2.log = (entry2.log.slice(0, line5) + fresh).slice(-LOG_CHARS2);
   }
   /** Why one ended that nobody stopped. */
