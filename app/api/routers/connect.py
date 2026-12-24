@@ -267,6 +267,7 @@ def list_computers(request: Request):
                    **({"undo": line.undo} if line is not None and line.undo else {}),
                    **({"copies": line.copies} if line is not None and line.copies else {}),
                    **({"schedules": line.schedules} if line is not None and line.schedules else {}),
+                   **({"carried": line.carried} if line is not None and line.carried else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
                    **({"projects": True} if line is not None and line.projects and agent_apps.host() else {}))
         if line is not None and time.monotonic() - line.refreshed >= REFRESH_SECONDS:
@@ -663,6 +664,7 @@ async def computer_line(websocket: WebSocket):
     line.undo = connect_state.undo_of(hello.get("undo"))
     line.copies = connect_state.copies_of(hello.get("copies"))
     line.schedules = connect_state.schedules_of(hello.get("schedules"))
+    line.carried = connect_state.carried_of(hello.get("carried"))
     refused = hub.register(line, since)
     if refused:
         await _refuse_line(websocket, refused)
@@ -1092,6 +1094,9 @@ async def pass_through(request: Request, device_id: str, path: str):
     if route.body == "file":
         # In a header: an address stands in the logs of every proxy on the way.
         query = {"name": name if connect_paths.FILE_NAME.fullmatch(name := request.headers.get("x-file-name", "")) else ""}
+        # The carried answer it came out of (connect/carried.mjs).
+        if connect_paths.TURN.fullmatch(turn := request.headers.get("x-file-turn", "")):
+            query["turn"] = turn
     try:
         body = await request.body() if route.body else b""
     except ClientDisconnect:

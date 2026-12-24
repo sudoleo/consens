@@ -1,0 +1,84 @@
+/** A conversation that began somewhere else goes on here: what was said, never more rights. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+
+import { computer, granted, newChat, question } from "./helpers.mjs";
+
+const id = (letter) => letter.repeat(32);
+const said = (letter, more = {}) => ({ id: id(letter), question: `question ${letter}`, answer: `answer ${letter}`, status: "completed", label: "Haiku", model_id: "anthropic/haiku", created_at: "2026-12-20T10:00:00Z", ...more });
+const body = (turns, more = {}) => ({ request: "carry-1", title: "Trip", from: { chat: id("9"), entry: "b_agent_1" }, turns, ...more });
+const carry = (server, given) => server.ask("POST", "/chats/carried", given);
+const turns = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
+
+test("the new chat shows what was said and its first question brings it along", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const file = id("c"), made = id("d");
+  const given = body([said("a", { attachments: [{ id: file, name: "plan.txt", mime: "text/plain", size: 8 }], sources: [{ url: "https://example.org/a", title: "A" }, { url: "javascript:alert(1)" }] }), said("b", { status: "failed" })]);
+  const { status, json } = await carry(server, given);
+  assert.deepEqual([status, json.bookmark_meta.title, json.bookmark_meta.query, json.temporary], [201, "Trip", "question b", false]);
+  assert.equal((await carry(server, given)).json.chat_id, json.chat_id, "asked twice it is one chat");
+  assert.equal(app.store.chats.size, 1);
+  const chat = json.chat_id;
+  await server.ask("PUT", `/files/${chat}/${file}?name=plan.txt`, Buffer.from("the plan"));
+  assert.equal((await server.ask("PUT", `/files/${chat}/${made}?name=table.csv&turn=${id("a")}`, Buffer.from("1,2"))).json.file.turn_id, id("a"));
+
+  const [first, last] = await turns(server, chat);
+  assert.deepEqual([first.id, first.consensus, first.agent_settings.label, first.sources, first.carried], [id("a"), "answer a", "Haiku", [{ url: "https://example.org/a", title: "A" }], undefined]);
+  assert.deepEqual([last.status, last.carried], ["failed", { chat: id("9"), entry: "b_agent_1" }]);
+
+  await server.ask("POST", "/agent", question(chat, "go on"));
+  const { text, session } = drivers.claude.log.at(-1);
+  assert.equal(session, "");
+  assert.match(text, /^<earlier_in_this_chat>\nPerson: question a\n\[attached: plan-cccccc.txt\]\n\nAnswer \(Haiku\): answer a\n\[files of this answer: table-dddddd.csv\][^]*Person: question b[^]*somewhere else[^]*<\/earlier_in_this_chat>\n\ngo on$/);
+  assert.deepEqual(fs.readdirSync(app.store.get(chat).folder).filter((name) => /^(plan|table)/.test(name)).sort(), ["plan-cccccc.txt", "table-dddddd.csv"]);
+  await server.ask("POST", "/agent", question(chat, "and then"));
+  assert.equal(drivers.claude.log.at(-1).text, "and then", "its own record knows the rest");
+  assert.equal((await server.ask("PUT", `/files/${chat}/${id("e")}?name=late.csv&turn=${id("a")}`, Buffer.from("1"))).status, 409);
+});
+
+test("back in the chat it came from, only what is new there is added", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "one"));
+  const [one] = await turns(server, chat);
+  const back = body([said("a")], { request: "back", chat, after: one.id });
+  assert.equal((await carry(server, back)).json.chat_id, chat);
+  assert.equal((await carry(server, back)).status, 201, "once more, its answer was lost");
+  assert.equal(app.store.get(chat).turn_count, 2);
+  await server.ask("POST", "/agent", question(chat, "go on"));
+  const { text } = drivers.claude.log.at(-1);
+  assert.match(text, /question a[^]*go on$/);
+  assert.doesNotMatch(text, /Person: one/);
+  assert.equal((await carry(server, body([said("b")], { chat, after: one.id }))).json.code, "chat_moved_on");
+  assert.equal((await turns(server, chat)).length, 3);
+  assert.equal((await carry(server, body([said("b")], { chat: id("8"), after: one.id }))).status, 404);
+});
+
+test("it may do what a new chat may, and only where the person's browser vouches for it", async (t) => {
+  const { server, app, browser, folder } = await granted(t);
+  const at = { project: { id: folder, access: "folder" } };
+  const { chat_id: unsigned } = (await carry(server, body([said("a")]))).json;
+  assert.equal((await browser.send(server, "POST /agent", question(unsigned, "edit", at))).json.code, "chat_unsigned");
+  const { chat_id: chat } = (await browser.send(server, "POST /chats/carried", body([said("a")], { request: "carry-2" }))).json;
+  assert.equal(app.store.get(chat).signed, true);
+  assert.equal(app.store.get(chat).project, undefined);
+  assert.equal((await browser.send(server, "POST /agent", question(chat, "edit", at))).frames.at(-1).type, "final");
+  assert.deepEqual([app.store.get(chat).project.id, app.store.get(chat).signed, app.store.get(chat).fresh], [folder, true, undefined]);
+  assert.equal((await browser.send(server, "POST /agent", question(chat, "elsewhere", { project: { id: "", access: "own" } }))).json.code, "project_fixed");
+  const last = (await turns(server, chat)).at(-1).id;
+  assert.equal((await carry(server, body([said("b")], { request: "carry-3", chat, after: last }))).json.code, "proof_required");
+  assert.equal((await browser.send(server, "POST /chats/carried", body([said("b")], { request: "carry-3", chat, after: last }))).status, 201);
+  assert.deepEqual([app.store.get(chat).signed, app.store.get(chat).keyed], [true, true]);
+});
+
+test("a temporary chat stays one, and anything malformed is refused whole", async (t) => {
+  const { server, app } = await computer(t);
+  const { json } = await carry(server, body([said("a")], { temporary: true }));
+  assert.deepEqual([json.temporary, (await server.ask("GET", "/bookmarks")).json.bookmarks], [true, []]);
+  for (const wrong of [body([]), body([said("a"), said("a")]), body([said("a", { status: "pending" })]), body([said("a", { id: "../x" })]), body([said("a", { question: " " })]),
+    body(Array.from({ length: 101 }, (_, n) => said("a", { id: String(n).padStart(32, "0") }))), body([said("a")], { from: { chat: "../", entry: "x" } }), body([said("a")], { chat: json.chat_id }), body([said("a")], { request: "" })]) {
+    assert.equal((await carry(server, wrong)).status, 422);
+  }
+  assert.equal(app.store.chats.size, 1);
+});

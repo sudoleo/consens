@@ -70,6 +70,8 @@ export const NAMED_WORK = new Set([
 export const UNNAMED_WORK = new Set([TOOLS.command, TOOLS.own, "start_project", "other"]);
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
+/** The files of an earlier message, with those that came with its answer from somewhere else (carried.mjs). */
+const filesOf = ({ attachments = [], brought = [] }) => [...attachments, ...brought];
 
 export class Runs {
   /**
@@ -256,8 +258,9 @@ export class Runs {
       ...(files.length ? { attachments: files.map(({ id, name, mime, size }) => ({ name, mime, size, id })) } : {}),
     };
     this.store.saveTurn(turn);
+    const { fresh: _fresh, ...known } = chat;
     chat = {
-      ...chat, archived_at: null, ...(apart ? { apart: true } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
+      ...known, archived_at: null, ...(apart ? { apart: true } : {}), ...(chat.folder && !chat.folder_at ? { proves: chat.proves ?? chat.turn_count } : {}), project, ...(proofs ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider, unseen: null,
     };
     this.store.save(chat);
@@ -684,7 +687,7 @@ export class Runs {
    */
   lay(run, folder, missed) {
     if (run.side) return "";
-    const files = [...missed.flatMap((one) => one.attachments || []), ...run.turn.attachments || []];
+    const files = [...missed.flatMap(filesOf), ...run.turn.attachments || []];
     const chat = this.store.get(run.chat);
     // Not what is there right now: a project that is gone in this moment is still not this program's to write in.
     const theirs = Boolean(run.place.path || chat.copy);
@@ -971,7 +974,7 @@ export class Runs {
     if (news) this.carries(run);
     const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
-    const carried = new Map([...missed.flatMap((one) => one.attachments || []), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
+    const carried = new Map([...missed.flatMap(filesOf), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
     const whole = withHistory(missed, question + notes, cut);
     const asking = entry.session.ask(words || (beside ? [known ? "" : beside.conversation(), beside.pending, whole].filter(Boolean).join("\n\n") : whole), (event) => {

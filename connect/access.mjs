@@ -346,13 +346,15 @@ export class Access {
     }
     const { id, access } = wanted && typeof wanted === "object" ? wanted : {};
     if (typeof id !== "string" || !(id === "" || FOLDER_ID.test(id)) || !LEVELS.includes(access)) no(422, "invalid_request");
-    if (chat.turn_count && id !== before.id) no(409, "project_fixed", { project: publicProject(chat) });
-    if (chat.turn_count && !id && access === "folder") no(409, "folder_needed", { project: publicProject(chat) });
+    // One that was carried here (carried.mjs) has a past and no folder yet.
+    const begun = chat.turn_count && !chat.fresh;
+    if (begun && id !== before.id) no(409, "project_fixed", { project: publicProject(chat) });
+    if (begun && !id && access === "folder") no(409, "folder_needed", { project: publicProject(chat) });
     if (above(access, "own") && !this.grants(access)) no(409, "access_denied");
     // The next answer reads all that was said before, and somebody without a key may have said it.
     if (chat.turn_count && above(access, before.access) && !chat.signed) no(409, "chat_unsigned", { project: publicProject(chat) });
     const folder = id ? this.state.folders.find((entry) => entry.id === id && !entry.removed) : null;
-    if (!folder && (access === "folder" || (id && access === "all") || (id && !chat.turn_count))) no(409, "folder_unknown");
+    if (!folder && (access === "folder" || (id && access === "all") || (id && !begun))) no(409, "folder_unknown");
     if (folder && access !== "own" && !this.usable(folder)) no(409, "folder_gone");
     return { id, access, name: folder ? plainText(path.basename(folder.path), 200) : before.name || "", path: folder && access !== "own" ? folder.path : "" };
   }

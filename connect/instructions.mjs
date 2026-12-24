@@ -190,6 +190,8 @@ function backWords(turn) {
   return names.length ? `\n\n[The person took back these changes of the answer afterwards; the files no longer have them: ${names.slice(0, NAMED).map(nameOf).join(", ")}${names.length > NAMED ? ` and ${names.length - NAMED} more` : ""}]` : "";
 }
 
+/** Else the model looks here for the files and commands an answer speaks of. */
+const CARRIED = "\n\n[Up to here the conversation took place somewhere else. Of its files, only those named above are here]";
 /** The turns as a model reads them. */
 export function told(turns) {
   let room = HISTORY_CHARS;
@@ -202,8 +204,9 @@ export function told(turns) {
     const notes = (turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text }) => `Person, while it was being answered: ${text}`);
     const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
     const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
-    const files = (turn.attachments || []).map((file) => file.placed || file.name).join(", ");
-    const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${backWords(turn)}`;
+    const names = (files = []) => files.map((file) => file.placed || file.name).join(", ");
+    const files = names(turn.attachments), brought = names(turn.brought);
+    const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${brought ? `\n[files of this answer: ${brought}]` : ""}${backWords(turn)}${turn.carried ? CARRIED : ""}`;
     if (part.length > room) break;
     room -= part.length;
     parts.unshift(part);

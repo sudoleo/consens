@@ -39,7 +39,7 @@ _PARTS = {"chat": _ID, "file": _ID, "turn": _ID, "note": r"[0-9a-f]{12,32}",
           # The browser's own request identity (AgentRequest.client_request_id).
           "request": r"[A-Za-z0-9](?:[A-Za-z0-9_:-]|\.(?!\.)){0,127}"}
 _CURSOR, _NUMBER = re.compile(r"[A-Za-z0-9_=.:-]{0,512}"), re.compile(r"[0-9]{1,16}")
-REQUEST, _KEY = re.compile(_PARTS["request"]), re.compile(_ID)
+REQUEST, _KEY, TURN = re.compile(_PARTS["request"]), re.compile(_ID), re.compile(_ID)
 
 
 @dataclass(frozen=True)
@@ -72,6 +72,8 @@ ROUTES = (
     Route("PATCH", "bookmarks/{chat}/pin", body="json"),
     Route("PATCH", "bookmarks/{chat}/archive", body="json"),
     Route("POST", "chats", body="json"),
+    # A conversation that began somewhere else goes on there (connect/carried.mjs).
+    Route("POST", "chats/carried", body="json"),
     Route("DELETE", "chats/{chat}"),
     Route("POST", "chats/{chat}/seen", body="json"),
     Route("GET", "tasks", answer="stream"),
