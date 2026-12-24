@@ -146,7 +146,7 @@ def test_the_tasks_of_both_plans_stand_among_the_watches(browser, phase4_server,
         page.locator(".aw-filter-choice", has_text="Alle").click()
         plan_rows(page).filter(has_text="Morgenüberblick").locator(".aw-open").click()
         panel = page.locator("dialog.wd-detail[open]")
-        expect(panel).to_contain_text(f"Mo bis Fr um {clock(hours=3)}")
+        expect(panel).to_contain_text(f"Mo bis Fr um {TASKS[0]['rhythm']['times'][0]}")
         expect(panel).to_contain_text("MacBook Pro")
         shot(page, f"geplant-aufgabe-{suffix(view)}")
         panel.locator(".wd-prompt-title").click()
